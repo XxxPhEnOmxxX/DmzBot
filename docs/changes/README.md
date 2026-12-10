@@ -28,4 +28,4 @@
 | 2026-12-10-03 | ajuste | Integrações e serviços auxiliares | Desvincular do repositório `openmausbot-teams` o envio de templates à comunidade (`COMMUNITY_UPLOAD_URL` e `COMMUNITY_REPOSITORY_URL`). | entregue | `14e2b43a` · sem repositório da comunidade, conforme a decisão de 2026-12-10 |
 | 2026-12-10-04 | feature | plataforma | Remover todas as menções restantes ao OpenMausBot (marca, diretório de dados, `OMB_` → `DMZ_`, pacotes, nomes de arquivo e docs), fora os avisos de licença e os domínios da 10. | aberta | |
 | 2026-12-10-05 | ajuste | Distribuição e operação | Copiar a pasta `enterprise/` do commit `edecb2c` do OpenMausBot com a licença original. | entregue | `2e602c26` · idêntica ao `edecb2c`, arquivo por arquivo |
-| 2026-12-10-06 | ajuste | Distribuição e operação | Tornar o DmzBot proprietário da Mega Dmz, com a Apache 2.0 e o `NOTICE` do OpenMausBot só como atribuição em `third_party/openmausbot/`. | entregue | |
+| 2026-12-10-06 | ajuste | Distribuição e operação | Tornar o DmzBot proprietário da Mega Dmz, com a Apache 2.0 e o `NOTICE` do OpenMausBot só como atribuição em `third_party/openmausbot/`. | entregue | `6987897b` |
