@@ -500,7 +500,7 @@ function verifySystemPackage(extracted, label, packageType) {
     "usr",
     "share",
     "applications",
-    "com.openmausbot.app.desktop",
+    "com.dmzbot.app.desktop",
   );
   const scalableIcon = path.join(
     extracted,
@@ -519,7 +519,7 @@ function verifySystemPackage(extracted, label, packageType) {
     "Name=OpenMausBot",
     "Exec=/opt/OpenMausBot/openmausbot %U",
     "Icon=openmausbot",
-    "StartupWMClass=com.openmausbot.app",
+    "StartupWMClass=com.dmzbot.app",
     "Categories=Utility;",
   ]) {
     if (!desktop.includes(expected)) fail(`${label} desktop entry is missing ${JSON.stringify(expected)}`);

@@ -1,4 +1,4 @@
-appId: com.openmausbot.app
+appId: com.dmzbot.app
 productName: OpenMausBot
 artifactName: OpenMausBot-${version}-${arch}.${ext}
 

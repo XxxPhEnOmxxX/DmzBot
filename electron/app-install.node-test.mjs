@@ -44,7 +44,7 @@ test("app ids: only a saved app's id, which launchers and bundle ids are made fr
     assert.equal(validAppId(id), false, String(id));
   }
   assert.equal(launcherLink(L("notes")), `openmausbot://app/${L("notes")}?window=1`);
-  assert.match(launcherBundleId(L("notes")), /^com\.openmausbot\.app\.localapp\.[0-9a-f]{16}$/);
+  assert.match(launcherBundleId(L("notes")), /^com\.dmzbot\.app\.localapp\.[0-9a-f]{16}$/);
   assert.notEqual(launcherBundleId(L("notes")), launcherBundleId(L("notes2")));
   assert.equal(launcherBundleId(L("notes"), "bad id;rm"), launcherBundleId(L("notes")));
   assert.equal(windowsAppUserModelId(L("notes")), launcherBundleId(L("notes")));
@@ -62,8 +62,8 @@ test("Info.plist names the app, a bundle id of its own, the id marker and no Doc
   assert.doesNotMatch(macInfoPlist({ id: L("notes"), name: "N", icon: false }), /CFBundleIconFile/);
   assert.throws(() => macInfoPlist({ id: "x'y", name: "N" }));
   assert.equal(macLauncherScript({ id: L("notes") }),
-    `#!/bin/sh\n/usr/bin/open -b 'com.openmausbot.app' '${launcherLink(L("notes"))}' 2>/dev/null || exec /usr/bin/open '${launcherLink(L("notes"))}'\n`);
-  assert.match(macLauncherScript({ id: L("notes"), hostBundleId: "x'; rm -rf ~" }), /open -b 'com\.openmausbot\.app'/);
+    `#!/bin/sh\n/usr/bin/open -b 'com.dmzbot.app' '${launcherLink(L("notes"))}' 2>/dev/null || exec /usr/bin/open '${launcherLink(L("notes"))}'\n`);
+  assert.match(macLauncherScript({ id: L("notes"), hostBundleId: "x'; rm -rf ~" }), /open -b 'com\.dmzbot\.app'/);
   assert.throws(() => macLauncherScript({ id: "a;b" }));
 });
 
