@@ -51,7 +51,7 @@ describe("host setup", () => {
     const script = (name: string, body: string) => { writeFileSync(name, `#!/bin/sh\n${body}\n`); chmodSync(name, 0o755); };
     // sudo with Debian's secure_path: the command runs with a PATH that leaves out the user's own bin folder.
     script(join(system, "sudo"), `exec env -i PATH=/usr/bin:/bin "$@"`);
-    script(join(own, "openmausbot"), `echo "ran $*"`);
+    script(join(own, "dmzbot"), `echo "ran $*"`);
     const output = execFileSync("/bin/sh", ["-c", LIBRARIES_COMMAND], { encoding: "utf8", env: { PATH: `${system}:${own}:/usr/bin:/bin` } });
     expect(output.trim()).toBe("ran browser install --with-deps");
     const message = new BrowserHostError("libraries", ["libnss3.so"]).message;

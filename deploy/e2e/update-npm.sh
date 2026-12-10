@@ -58,14 +58,14 @@ for version in 0.1.1 0.1.2 0.1.3 0.1.4 0.1.5; do
     '{name:"dmzbot", $version, bin:{dmzbot:"cli.js"}, dependencies:{"update-fixture-dependency":$dep}}' >"$fixture/package/package.json"
   "$npm_bin" pack --quiet --pack-destination "$fixture" "$fixture/package"
 done
-as_account "$npm_bin" install --offline --global --prefix "$home/.local" "$fixture/openmausbot-0.1.1.tgz"
+as_account "$npm_bin" install --offline --global --prefix "$home/.local" "$fixture/dmzbot-0.1.1.tgz"
 ln -s "$npm_bin" "$fixture/npm"
 cat >"$home/.local/bin/npm" <<'EOF'
 #!/bin/bash
 args=("$@")
-release=${args[-1]#openmausbot@}
+release=${args[-1]#dmzbot@}
 unset 'args[-1]'
-exec /var/lib/omb-npm-update-fixture/npm "${args[@]}" --offline "/var/lib/omb-npm-update-fixture/openmausbot-$release.tgz"
+exec /var/lib/omb-npm-update-fixture/npm "${args[@]}" --offline "/var/lib/omb-npm-update-fixture/dmzbot-$release.tgz"
 EOF
 chmod 755 "$home/.local/bin/npm"
 chown "$account:$account" "$home/.local/bin/npm"
@@ -89,7 +89,7 @@ User=$account
 WorkingDirectory=$home
 Environment=HOME=$home
 Environment=PATH=$home/.local/bin:$node_path:/usr/bin:/bin
-ExecStart=$home/.local/bin/openmausbot serve --tunnel
+ExecStart=$home/.local/bin/dmzbot serve --tunnel
 Restart=always
 RestartSec=5
 EOF
@@ -176,8 +176,8 @@ workspace=$home/.openmausbot-update.$run_id
 modules=$home/.local/lib/node_modules
 package=$modules/.openmausbot-update.$run_id
 systemctl stop openmausbot.service
-as_account mv -T "$modules/openmausbot" "$package/failed"
-as_account mv -T "$package/previous" "$modules/openmausbot"
+as_account mv -T "$modules/dmzbot" "$package/failed"
+as_account mv -T "$package/previous" "$modules/dmzbot"
 as_account cp -a "$workspace/snapshot" "$workspace/replacement"
 inode=$(stat -c %i "$workspace/replacement")
 jq --arg inode "$inode" '.phase = "restoring" | .restoreInode = $inode' "$journal" >"$journal.fixture"

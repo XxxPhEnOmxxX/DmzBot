@@ -45,9 +45,9 @@ read_service() {
   service_home=$home
   prefix=$home/.local
   modules=$prefix/lib/node_modules
-  package_dir=$modules/openmausbot
+  package_dir=$modules/dmzbot
   data_dir=$home/.openmausbot
-  cli=$prefix/bin/openmausbot
+  cli=$prefix/bin/dmzbot
   exec_start=$(property ExecStart)
   case "$exec_start" in
     "{ path=$cli ; argv[]=$cli serve --tunnel ; ignore_errors=no ; "*|\

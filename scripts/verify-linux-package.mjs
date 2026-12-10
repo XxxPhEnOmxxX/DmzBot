@@ -445,7 +445,7 @@ const appImage = exactlyOne(".AppImage");
 const deb = exactlyOne(".deb");
 const rpm = exactlyOne(".rpm");
 const unpacked = path.join(releaseDir, "linux-unpacked");
-const executable = path.join(unpacked, "openmausbot");
+const executable = path.join(unpacked, "dmzbot");
 const resources = path.join(unpacked, "resources");
 
 requireExecutable(appImage);
@@ -469,7 +469,7 @@ const fields = execFileSync(
   { encoding: "utf8" },
 );
 for (const expected of [
-  "Package: openmausbot",
+  "Package: dmzbot",
   "Architecture: amd64",
   "Maintainer: Milind Soni",
   "Section: utils",
@@ -510,7 +510,7 @@ function verifySystemPackage(extracted, label, packageType) {
     "hicolor",
     "scalable",
     "apps",
-    "openmausbot.svg",
+    "dmzbot.svg",
   );
   requireFile(desktopFile);
   requireFile(scalableIcon);
@@ -518,7 +518,7 @@ function verifySystemPackage(extracted, label, packageType) {
   for (const expected of [
     "Name=OpenMausBot",
     "Exec=/opt/OpenMausBot/dmzbot %U",
-    "Icon=openmausbot",
+    "Icon=dmzbot",
     "StartupWMClass=com.dmzbot.app",
     "Categories=Utility;",
   ]) {
@@ -541,7 +541,7 @@ const rpmFields = execFileSync(
   { encoding: "utf8" },
 );
 for (const expected of [
-  "Name: openmausbot",
+  "Name: dmzbot",
   "Arch: x86_64",
   `Version: ${JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version}`,
 ]) {
