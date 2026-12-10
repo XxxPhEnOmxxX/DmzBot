@@ -42,7 +42,7 @@ describe("a tailnet share's configuration", () => {
     expect(readTailnetShare({ name: NAME, addresses: ["192.168.1.21"] }, "192.168.1.20")).toBeNull();
   });
 
-  it("reads the environment openmausbot serve --tailscale sets", () => {
+  it("reads the environment dmzbot serve --tailscale sets", () => {
     expect(tailnetShareFromEnv({})).toBeNull();
     expect(tailnetShareFromEnv({ OMB_TAILNET_NAME: NAME, OMB_TAILNET_ADDRESSES: "100.101.102.103, fd7a:115c:a1e0::1" }))
       .toEqual({ name: NAME, addresses: ["100.101.102.103", "fd7a:115c:a1e0::1"] });
@@ -50,7 +50,7 @@ describe("a tailnet share's configuration", () => {
     expect(tailnetShareFromEnv({ OMB_TAILNET_NAME: NAME, OMB_TAILNET_SERVED: `https://${NAME}` })).toEqual({ name: NAME, served: `https://${NAME}` });
   });
 
-  it("keeps listening on the tailnet when openmausbot serve --tailscale lands on 8443 because 443 is taken", () => {
+  it("keeps listening on the tailnet when dmzbot serve --tailscale lands on 8443 because 443 is taken", () => {
     expect(tailnetShareFromEnv({ OMB_TAILNET_NAME: NAME, OMB_TAILNET_SERVED: `https://${NAME}:8443` }))
       .toEqual({ name: NAME, served: `https://${NAME}:8443`, addresses: "interface" });
     expect(tailnetShareFromEnv({ OMB_TAILNET_NAME: NAME, OMB_TAILNET_SERVED: `https://${NAME}:443` })).toEqual({ name: NAME, served: `https://${NAME}` });

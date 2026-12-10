@@ -213,7 +213,7 @@ linux:
   # lone 1024px PNG is not indexed by GNOME's hicolor theme on Ubuntu 24.04.
   icon: build/icon.svg
   category: Utility
-  executableName: openmausbot
+  executableName: dmzbot
   synopsis: Your own team of AI bots, in a chat app
   description: A local-first chat app for running a team of AI agents.
   maintainer: Milind Soni <46266943+milind-soni@users.noreply.github.com>
@@ -230,8 +230,8 @@ linux:
       to: browser-engine
     - from: dist-native/duckdb/linux-x64/node_modules
       to: duckdb/node_modules
-    - from: build/linux-openmausbot-browser.apparmor
-      to: openmausbot-browser.apparmor
+    - from: build/linux-dmzbot-browser.apparmor
+      to: dmzbot-browser.apparmor
   desktop:
     entry:
       Name: OpenMausBot

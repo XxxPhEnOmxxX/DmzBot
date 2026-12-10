@@ -19,10 +19,10 @@ The same TypeScript **harness server** (`server/`) runs in four places:
 
 - **Desktop app** (`electron/`, macOS, Windows, Linux). The app starts the
   server on `127.0.0.1` and shows the web UI (`src/`, React) in its window.
-- **Self-hosted server** (`openmausbot serve`, from npm or the root
+- **Self-hosted server** (`dmzbot serve`, from npm or the root
   `Dockerfile`). People pair browsers, desktops and phones with it.
 - **Hosted or shared workspaces.** Several people sign in to one server
-  (email sign-in, members, `openmausbot fleet`). Members and roles live in
+  (email sign-in, members, `dmzbot fleet`). Members and roles live in
   `enterprise/`, and the hook point is `server/enterprise.ts`.
 - **MausBot Cloud home.** Each customer gets one Fly app with one machine
   (the `cloud-home` stage of the root `Dockerfile`, plus `deploy/fly/`). Caddy
@@ -91,7 +91,7 @@ Bots have tools:
    - The pairing page (`companion/src/control.ts`) is loopback-only and needs
      a per-launch token.
    - The managed Cloudflare tunnel reaches only the desktop's own gateway
-     on `:8812`, or the server's tunnel socket (`openmausbot serve --tunnel`,
+     on `:8812`, or the server's tunnel socket (`dmzbot serve --tunnel`,
      `OMB_TUNNEL_SOCKET`). It never reaches the LAN listener on `:8810`.
      Requests that arrive over the tunnel socket always need a paired session.
 6. **Egress gate for bots' browsers** (`server/browser/egress/`).

@@ -278,7 +278,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     ]);
     // It kept stopping as it started, so it ran in its own container with the server stopped.
     expect(box.state().doctorRuns).toEqual(["run"]);
-    expect(box.calls()).toContain("compose run --rm --no-deps -T omb openmausbot doctor --data --fix --json");
+    expect(box.calls()).toContain("compose run --rm --no-deps -T omb dmzbot doctor --data --fix --json");
     expect(box.state().containers.omb).toMatchObject({ image: NEW.id, status: "running" });
     expect(box.env()).toBe(`${ENV}OMB_IMAGE=${NEW.refs[0]}\n`);
   });
@@ -505,7 +505,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(moving.env()).toBe(`${ENV}OMB_IMAGE=${OLD.refs[1]}\n`);
   });
 
-  // A hardened server answers `openmausbot doctor` without a session with a refusal, so before the server's own count
+  // A hardened server answers `dmzbot doctor` without a session with a refusal, so before the server's own count
   // the check that a bot can still start never ran there.
   it("checks a hardened version's engines with the server's own count, where doctor is refused", () => {
     const hardened = { counts: true, doctor: false };

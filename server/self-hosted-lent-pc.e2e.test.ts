@@ -1,4 +1,4 @@
-// A self-hosted server of one person's own (`openmausbot serve` on a VPS) with a synthetic engine, and the person's Windows
+// A self-hosted server of one person's own (`dmzbot serve` on a VPS) with a synthetic engine, and the person's Windows
 // PC lent to it by the desktop app (apps and screen, no folder, no terminal). A conversation on Auto, with no Local VM set
 // up and no other computer chosen: its turn is told plainly that it has their PC and how to reach it (list_shared_computers,
 // then shared_computer), and nothing in the prompt sends it to a Local VM that is not set up. A conversation a bot

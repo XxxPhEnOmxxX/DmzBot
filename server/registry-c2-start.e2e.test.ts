@@ -96,7 +96,7 @@ it("an older database stops the start with exit 78 and one last line; restarts p
   expect(stopped.exitCode, stopped.output()).toBe(REGISTRY_STOP_EXIT_CODE);
   const last = stopped.output().trim().split("\n").at(-1)!;
   expect(last).toMatch(/^OpenMausBot startup failed: the conversation database is 7 changes behind/);
-  expect(last).toContain("openmausbot doctor --data --recover registry-keep-rows");
+  expect(last).toContain("dmzbot doctor --data --recover registry-keep-rows");
   const stop = readRegistryStop(home)!;
   expect(stop).toMatchObject({ reason: "newer_generation", gap: 7, choices: ["keep-rows"] });
 
@@ -132,7 +132,7 @@ it("the active conversation's row is missing (an older database): the start stop
   const stopped = await boot(home);
   expect(stopped.exitCode, stopped.output()).toBe(REGISTRY_STOP_EXIT_CODE);
   expect(readRegistryStop(home)).toMatchObject({ reason: "missing_active_thread", choices: ["keep-rows"] });
-  expect(stopped.output().trim().split("\n").at(-1)).toContain("openmausbot doctor --data --recover registry-keep-rows");
+  expect(stopped.output().trim().split("\n").at(-1)).toContain("dmzbot doctor --data --recover registry-keep-rows");
 
   expect(doctor(home, "--recover", "registry-keep-rows").report.checks.find((check) => check.id === "registry-stop")).toMatchObject({ status: "fixed" });
   for (let start = 0; start < 2; start++) {

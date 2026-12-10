@@ -147,7 +147,7 @@ describe("phone push switch", () => {
     expect(relay.calls).toEqual([]);
     expect(timers).toEqual([]);
     expect(push.pending()).toBe(0);
-    // The person signs in ("Anywhere, through MausBot", or `openmausbot account login`): the kept phone is registered with
+    // The person signs in ("Anywhere, through MausBot", or `dmzbot account login`): the kept phone is registered with
     // the relay at its first push, which the relay did not know yet.
     access = ACCESS;
     relay.answers.push({ status: 404, error: PUSH_RELAY_ERRORS.unknownDevice });
@@ -599,7 +599,7 @@ describe("where the relay credential comes from", () => {
     expect(source.current()).toBeNull();
   });
 
-  it("then OMB_PUSH_CREDENTIAL, a fleet's credential, then `openmausbot login`'s file", () => {
+  it("then OMB_PUSH_CREDENTIAL, a fleet's credential, then `dmzbot login`'s file", () => {
     const at = (env: NodeJS.ProcessEnv) => new PhonePushAccessSource({ env, tunnelFile: tunnelFile(), defaultControlPlane: "https://accounts.openmausbot.com" }).current();
     expect(at({})).toBeNull();
     writeFileSync(tunnelFile(), JSON.stringify({ companionInstallationCredential: CREDENTIAL }));

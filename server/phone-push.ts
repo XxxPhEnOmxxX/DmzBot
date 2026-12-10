@@ -550,7 +550,7 @@ export function phonePushAccess(controlPlane: unknown, credential: unknown): Ins
 
 /** Where this server's control-plane access comes from, first match wins: the desktop app's private message (its
  * credential lives in the OS store this process cannot read), OMB_PUSH_CREDENTIAL, a fleet's
- * OMB_INSTALLATION_CREDENTIAL, `openmausbot login`'s tunnel-account.json. OMB_CONTROL_PLANE_URL overrides the origin.
+ * OMB_INSTALLATION_CREDENTIAL, `dmzbot login`'s tunnel-account.json. OMB_CONTROL_PLANE_URL overrides the origin.
  * Last, a Cloud home (server/cloud-home.ts) with none of those: its Admin relays, signed with its bootstrap secret. */
 export class PhonePushAccessSource {
   private desktop: InstallationPushAccess | null | undefined;

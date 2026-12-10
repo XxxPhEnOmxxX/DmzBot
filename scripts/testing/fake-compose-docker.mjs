@@ -107,7 +107,7 @@ function compose(rest) {
   fail(`fake docker: unknown compose command: ${line}`, 64);
 }
 
-/** `openmausbot doctor --data --fix --json`, run by `compose exec` in the running server or by `compose run` with it
+/** `dmzbot doctor --data --fix --json`, run by `compose exec` in the running server or by `compose run` with it
  * stopped. `doctor`: what the image's doctor finds, "repairs" (and then the next start works) or "nothing"; an image
  * without one answers as a version before the doctor: a usage error. */
 function doctor(verb, omb) {
@@ -124,7 +124,7 @@ function doctor(verb, omb) {
     save();
     throw new Exit(8);
   }
-  fail("openmausbot doctor: unknown option '--data'", 2);
+  fail("dmzbot doctor: unknown option '--data'", 2);
 }
 
 function inspect(format, target) {

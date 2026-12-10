@@ -517,7 +517,7 @@ function verifySystemPackage(extracted, label, packageType) {
   const desktop = readFileSync(desktopFile, "utf8");
   for (const expected of [
     "Name=OpenMausBot",
-    "Exec=/opt/OpenMausBot/openmausbot %U",
+    "Exec=/opt/OpenMausBot/dmzbot %U",
     "Icon=openmausbot",
     "StartupWMClass=com.dmzbot.app",
     "Categories=Utility;",
@@ -556,7 +556,7 @@ const rpmScripts = new Map(
 );
 for (const [scriptlet, line] of [
   ["postinstall", "repair_chromium_sandbox \"$APP_ROOT/chrome-sandbox\""],
-  ["postuninstall", "profile=$APPARMOR_DIR/openmausbot-browser"],
+  ["postuninstall", "profile=$APPARMOR_DIR/dmzbot-browser"],
 ]) {
   if (!rpmScripts.get(scriptlet)?.includes(line)) {
     fail(`RPM ${scriptlet} scriptlet does not run the Linux package hook`);

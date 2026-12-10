@@ -491,7 +491,7 @@ services:
       OMB_SIGNIN_MEMBER_EMAILS:
       OMB_SIGNIN_SMTP_URL:
       OMB_SIGNIN_SMTP_FROM:
-      # "1": phones pair by QR through MausBot Relay. Sign in once: docker compose exec omb openmausbot login --relay
+      # "1": phones pair by QR through MausBot Relay. Sign in once: docker compose exec omb dmzbot login --relay
       OMB_PHONE_RELAY:
       # The licence, when .env sets it. A license.key in the data folder is read first, and again while the server runs.
       OMB_LICENSE_KEY:
@@ -577,7 +577,7 @@ engine_count() {
   compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 10 "http://127.0.0.1:${OMB_PORT:-8799}/api/health/engines"' 2>/dev/null |
     sed -n 's/.*"engines":\([0-9][0-9]*\).*/\1/p' | head -n 1
 }
-# At least one engine can start a bot, within $1 seconds: the server's count, or `openmausbot doctor` on a version that
+# At least one engine can start a bot, within $1 seconds: the server's count, or `dmzbot doctor` on a version that
 # has no count (it needs the owner's trust, so on a hardened version without the count this cannot tell).
 engine_ready() {
   local deadline=$(($(date +%s) + ${1:-0})) count
@@ -585,7 +585,7 @@ engine_ready() {
     count=$(engine_count)
     if [ -n "$count" ]; then
       [ "$count" -gt 0 ] && return 0
-    elif compose exec -T "$SERVICE" openmausbot doctor >/dev/null 2>&1; then
+    elif compose exec -T "$SERVICE" dmzbot doctor >/dev/null 2>&1; then
       return 0
     fi
     [ "$(date +%s)" -lt "$deadline" ] || return 1
@@ -652,7 +652,7 @@ wait_whole() {
 }
 
 # The new version did not become healthy. Its own doctor may repair what stopped it (a cut-short save, a lease a killed
-# server left): `openmausbot doctor --data --fix` in the server's container while it is up, else, with the server
+# server left): `dmzbot doctor --data --fix` in the server's container while it is up, else, with the server
 # stopped, in a one-off container of the new image. The doctor changes nothing while a server uses the data, copies what
 # it changes into the data folder first, and repairs only what cannot lose data. Succeeds when it repaired something,
 # and the new version is then started once more. A version without the doctor answers a usage error: nothing repaired.
@@ -661,10 +661,10 @@ doctor_repaired() {
   say "Running $(new_name)'s doctor on the data before going back…"
   cid=$(container)
   if [ -n "$cid" ] && [ "$(inspect '{{.State.Running}}' "$cid")" = true ]; then
-    out=$(compose exec -T "$SERVICE" openmausbot doctor --data --fix --json </dev/null 2>>"$LOG")
+    out=$(compose exec -T "$SERVICE" dmzbot doctor --data --fix --json </dev/null 2>>"$LOG")
   else
     compose stop "$SERVICE" >>"$LOG" 2>&1
-    out=$(compose run --rm --no-deps -T "$SERVICE" openmausbot doctor --data --fix --json </dev/null 2>>"$LOG")
+    out=$(compose run --rm --no-deps -T "$SERVICE" dmzbot doctor --data --fix --json </dev/null 2>>"$LOG")
   fi
   printf '%s\n' "$out" >>"$LOG"
   printf '%s\n' "$out" | grep -Eq '"fixed": ?[1-9]' || return 1

@@ -1,5 +1,5 @@
 // Three places of one person, end to end: this computer's server as the desktop app starts it, a server of theirs (a
-// real `openmausbot serve`), and a stand-in for My Cloud (the real server booted as a Cloud home, signed in as the Admin
+// real `dmzbot serve`), and a stand-in for My Cloud (the real server booted as a Cloud home, signed in as the Admin
 // signs a pairing; nothing of MausBot's own is asked). Main's own wiring (electron/bot-link-main.mjs with
 // own-server-links.mjs and server-cloud-links.mjs) links this computer to the server, then has the server link My
 // Cloud itself with a one-time pairing. With this computer gone, the server's bots and My Cloud's hand each other work,
@@ -83,11 +83,11 @@ beforeAll(async () => {
   const file = join(fx.desktopDataDir, "config.json");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), features: { allPlaces: true, placesWorkTogether: true } }));
   await fx.relaunch({ kill: false });
-  // The server: a real `openmausbot serve` whose Claude can run a turn without its shell, scripted.
+  // The server: a real `dmzbot serve` whose Claude can run a turn without its shell, scripted.
   // It asks the Cloud stand-in over plain http on this machine, which only this test switch allows.
   boxFixture = await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.284", OMB_TEST_LOOPBACK_CLOUD: "1" }, undefined, undefined, undefined, undefined, { scripted: true });
   const url = boxFixture.info.url;
-  // `openmausbot pair` on that server, then the link opened in the owner's app: a session of the admin scope.
+  // `dmzbot pair` on that server, then the link opened in the owner's app: a session of the admin scope.
   const opened = await (await fetch(`${url}/api/auth/pairing`, { method: "POST", headers: { "content-type": "application/json", origin: url }, body: JSON.stringify({ label: "My desktop" }) })).json() as { code: string };
   const owner = ((await (await fetch(`${url}/api/auth/pair`, { method: "POST", headers: { "content-type": "application/json", origin: url }, body: JSON.stringify({ code: opened.code, label: "OpenMausBot app" }) })).json()) as { token: string }).token;
   box = { url, dataDir: boxFixture.info.dataDir, owner, plans: {} };

@@ -13,7 +13,7 @@ afterAll(async () => { for (const folder of folders) await removeTempDir(folder)
 describe("host setup", () => {
   it("pins the AppArmor exemption to one root-owned executable", () => {
     const profile = appArmorProfile("/opt/OpenMausBot/resources/chrome/chrome");
-    expect(profile).toContain("profile openmausbot-chrome /opt/OpenMausBot/resources/chrome/chrome flags=(unconfined)");
+    expect(profile).toContain("profile dmzbot-chrome /opt/OpenMausBot/resources/chrome/chrome flags=(unconfined)");
     expect(profile).toContain("userns,");
     for (const path of ["/opt/**/chrome", "/home/a/chrome", "relative/chrome", "/opt/a b/chrome"]) expect(() => appArmorProfile(path)).toThrow();
   });
@@ -30,7 +30,7 @@ describe("host setup", () => {
     const viewer = readFileSync(new URL("../../../src/lib/browser-stream-client.ts", import.meta.url), "utf8");
     expect(viewer).toContain(`"${SANDBOX_STEPS_URL}"`);
     expect(viewer).toContain(JSON.stringify(LIBRARIES_COMMAND));
-    expect(LIBRARIES_COMMAND).toBe('sudo env "PATH=$PATH" openmausbot browser install --with-deps');
+    expect(LIBRARIES_COMMAND).toBe('sudo env "PATH=$PATH" dmzbot browser install --with-deps');
     expect(new BrowserHostError("libraries", ["libnss3.so"]).message).toContain(LIBRARIES_COMMAND);
     expect(await diagnoseLaunchFailure({ executable: "/opt/chrome", output: "something else", platform: "darwin" })).toBeNull();
     expect(sandboxDisabled({})).toBe(false);
@@ -41,7 +41,7 @@ describe("host setup", () => {
     expect(sandboxRefused("Running as root without --no-sandbox is not supported")).toBe(false);
   });
 
-  it.skipIf(process.platform === "win32")("gives a libraries command that finds an openmausbot installed only on the user's own PATH, under sudo's reset PATH", () => {
+  it.skipIf(process.platform === "win32")("gives a libraries command that finds an dmzbot installed only on the user's own PATH, under sudo's reset PATH", () => {
     const folder = mkdtempSync(join(tmpdir(), "omb-libraries-command-"));
     folders.push(folder);
     const own = join(folder, "own-bin");

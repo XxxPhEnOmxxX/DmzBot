@@ -454,7 +454,7 @@ export function describeEdition(status: EditionStatus): string {
     const until = status.expiresAt ? ` until ${status.expiresAt}` : "";
     return `openmausbot enterprise edition for ${status.customer}${until}: ${status.features.join(", ") || "no features"}`;
   }
-  return `openmausbot open-source edition${status.notice ? ` (${status.notice})` : ""}`;
+  return `dmzbot open-source edition${status.notice ? ` (${status.notice})` : ""}`;
 }
 
 /** The edition as Settings shows it: a licence block only while an Enterprise licence is near or past expiry. */

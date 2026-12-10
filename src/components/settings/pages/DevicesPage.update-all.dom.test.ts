@@ -76,7 +76,7 @@ beforeEach(() => {
     servers: [
       { id: "vps", plan: { updates: true, current: "0.1.170", latest: "0.1.175", activeTurns: 1 } },
       { id: "nuc", plan: { updates: false, why: "admin-only", current: "0.1.170", latest: "0.1.175" } },
-      { id: "npm", plan: { updates: false, why: "by-hand", command: "npm install -g openmausbot@0.1.175" } },
+      { id: "npm", plan: { updates: false, why: "by-hand", command: "npm install -g dmzbot@0.1.175" } },
     ],
     app: null, view: idle,
   };
@@ -174,7 +174,7 @@ describe("Update all on the Devices page", () => {
     expect(skipped).toEqual({
       "place:home": "Ada’s Cloud · Updates by itself",
       "place:nuc": "Garage NUC · Sign in there as an admin",
-      "place:npm": "Office box · Update it by handnpm install -g openmausbot@0.1.175",
+      "place:npm": "Office box · Update it by handnpm install -g dmzbot@0.1.175",
       "phone:pixel": "Pixel 9 · Update from the app store",
     });
     expect(dialog.querySelectorAll("table, p table, details")).toHaveLength(0);

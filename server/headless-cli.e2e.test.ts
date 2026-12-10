@@ -24,7 +24,7 @@ function cli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<Ran> {
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
-    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`openmausbot ${args.join(" ")} did not finish: ${stderr}`)); }, 90_000);
+    const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error(`dmzbot ${args.join(" ")} did not finish: ${stderr}`)); }, 90_000);
     child.on("error", reject);
     child.on("close", (code) => { clearTimeout(timer); resolve({ code, stdout, stderr }); });
   });
@@ -62,7 +62,7 @@ it("retries a new-task send in the original conversation", async () => {
   expect(json(await cli(roomArgs))).toMatchObject({ taskId: room.taskId, messageId: room.messageId });
 });
 
-describe("openmausbot headless: team apply → run --wait job → export", () => {
+describe("dmzbot headless: team apply → run --wait job → export", () => {
   let model: string;
   let lead: any;
   let priya: any;

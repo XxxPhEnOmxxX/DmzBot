@@ -63,7 +63,7 @@ export function readTailnetShare(
     : null;
 }
 
-/** `OMB_TAILNET_NAME`, set by `openmausbot serve --tailscale`, follows Tailscale's interface. With `OMB_TAILNET_SERVED`
+/** `OMB_TAILNET_NAME`, set by `dmzbot serve --tailscale`, follows Tailscale's interface. With `OMB_TAILNET_SERVED`
  * (the HTTPS origin `tailscale serve` gives it) nothing is bound on 443, and on another port (8443, 10000) the interface is
  * listened on too; `OMB_TAILNET_ADDRESSES` (a comma list) pins the addresses.
  * Set `OMB_TAILNET_CUSTOM_DOMAIN=1` to allow Headscale / custom MagicDNS suffixes. */

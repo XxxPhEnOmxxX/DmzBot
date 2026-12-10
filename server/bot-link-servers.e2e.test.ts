@@ -1,5 +1,5 @@
 // This computer links a server of the person's own, end to end: this computer's server as the desktop app starts it and
-// a real `openmausbot serve` (scripts/testing/own-home-fixture.ts), with main's own link wiring between them
+// a real `dmzbot serve` (scripts/testing/own-home-fixture.ts), with main's own link wiring between them
 // (electron/bot-link-main.mjs, electron/own-server-links.mjs) behind `features.placesWorkTogether`. The server is reached
 // through a stand-in for its SSH tunnel: a TCP forwarder on this machine's loopback that the test drops and brings back,
 // with something else listening on that port while it is down. Disposable homes; no network.

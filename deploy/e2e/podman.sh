@@ -151,8 +151,8 @@ contains "$OUT/install-again.txt" "the one already installed" "the second run di
 finding "idempotent: a second run kept the version and did not restart the server"
 
 step "a bot turn with the fake engine"
-in_server openmausbot new-bot Probe --json >"$OUT/new-bot.json" 2>"$OUT/new-bot.err" || { cat "$OUT/new-bot.json" "$OUT/new-bot.err"; fail "new-bot failed"; }
-in_server openmausbot run Probe "hello from the podman e2e" --json --timeout 2m >"$OUT/run.json" 2>"$OUT/run.err" || { cat "$OUT/run.json" "$OUT/run.err"; fail "the turn failed"; }
+in_server dmzbot new-bot Probe --json >"$OUT/new-bot.json" 2>"$OUT/new-bot.err" || { cat "$OUT/new-bot.json" "$OUT/new-bot.err"; fail "new-bot failed"; }
+in_server dmzbot run Probe "hello from the podman e2e" --json --timeout 2m >"$OUT/run.json" 2>"$OUT/run.err" || { cat "$OUT/run.json" "$OUT/run.err"; fail "the turn failed"; }
 contains "$OUT/run.json" "hello from fake claude" "the turn did not answer with the fake engine's reply"
 finding "turn: new-bot + run answered \"hello from fake claude\" through the server in the rootless container"
 
@@ -249,7 +249,7 @@ step "--lan: other devices on this network reach it, and must pair; --local take
 healthy_again
 address=$(ip -4 -o route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 # The pairing command the installer prints, without a terminal: a code, and a link on this network's address.
-in_server openmausbot pair >"$OUT/pair-lan.txt" 2>&1 || { cat "$OUT/pair-lan.txt"; fail "pair failed"; }
+in_server dmzbot pair >"$OUT/pair-lan.txt" 2>&1 || { cat "$OUT/pair-lan.txt"; fail "pair failed"; }
 contains "$OUT/pair-lan.txt" "http://$address:8799/pair#code=" "pair did not give a link on this network's address"
 ss -ltnH | grep -qE "(0\.0\.0\.0|\*):8799 " || fail "the server does not listen beyond loopback with --lan"
 ss -ltnH | grep -E ":8800 " >"$OUT/lan-8800.txt" || true
@@ -261,7 +261,7 @@ from_here=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.
 healthy_again
 [ -z "$(new_outside)" ] || fail "--local left something listening beyond loopback: $(new_outside)"
 finding "lan: webhook port with --lan: $(awk '{ print $4 }' "$OUT/lan-8800.txt" | tr '\n' ' ')"
-finding "pair: under --lan, openmausbot pair in the container gave a code and a link on http://$address:8799"
+finding "pair: under --lan, dmzbot pair in the container gave a code and a link on http://$address:8799"
 finding "lan: with --lan, $address got $from_lan and 127.0.0.1 got $from_here on /api/bots; --local went back to loopback"
 
 step "update to $NEW_VERSION, through update.sh"
@@ -272,7 +272,7 @@ new_image=$(sed -n 's/^Image=//p' "$UNIT")
 { [ "$new_image" != "$image" ] && grep -qx "OMB_IMAGE=$new_image" "$DIR/.env"; } || fail "the unit and .env do not name the new image"
 [ "$(podman inspect -f '{{.Image}}' openmausbot)" = "$(podman image inspect -f '{{.Id}}' "$new_image")" ] || fail "the server does not run the new image"
 in_server sh -c 'curl -sf http://127.0.0.1:8799/.well-known/openmausbot/environment' | grep -q "\"version\":\"$NEW_VERSION\"" || fail "the server does not say it is $NEW_VERSION"
-in_server openmausbot bots --json | grep -q Probe || fail "the bot made before the update is gone"
+in_server dmzbot bots --json | grep -q Probe || fail "the bot made before the update is gone"
 podman volume ls -q | grep -q "^openmausbot_data-before-update-" || fail "no copy of the data was kept"
 finding "update: $OLD_VERSION -> $NEW_VERSION by digest, data copied to a Podman volume first, the bot made before it still there"
 
@@ -287,7 +287,7 @@ contains "$OUT/update-broken.txt" "did not work: it stopped as it started (broke
 contains "$OUT/update-broken.txt" "Your server runs $NEW_VERSION again, with its data as it was before the update." "the broken update was not rolled back"
 [ "$(sed -n 's/^Image=//p' "$UNIT")" = "$new_image" ] || fail "the unit does not name $NEW_VERSION again"
 healthy_again
-in_server openmausbot bots --json | grep -q Probe || fail "the bot is gone after the rollback"
+in_server dmzbot bots --json | grep -q Probe || fail "the bot is gone after the rollback"
 finding "rollback: an image that exits at start was rolled back to $NEW_VERSION with its data; the service answers"
 podman rmi -f localhost/omb-broken:e2e >/dev/null 2>&1 || true
 

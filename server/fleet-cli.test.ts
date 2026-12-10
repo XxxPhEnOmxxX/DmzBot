@@ -35,12 +35,12 @@ const io = () => {
 
 const base: FleetInput = {
   action: "list", admins: [], members: [], dryRun: false, yes: false, keepData: false,
-  node: "/usr/bin/node", script: "/usr/lib/node_modules/openmausbot/cli.js", root: "/",
+  node: "/usr/bin/node", script: "/usr/lib/node_modules/dmzbot/cli.js", root: "/",
 };
 const registryFile = "/etc/openmausbot/fleet.json";
 const withRegistry = (workspaces = {}) => ({ [registryFile]: JSON.stringify({ ...emptyRegistry("agentada.cc"), workspaces }) });
 
-describe("openmausbot fleet", () => {
+describe("dmzbot fleet", () => {
   it("updates only managed OpenRouter models and rejects missing, malformed or redirected config", async () => {
     const workspace: FleetWorkspace = { slug: "acme", host: "acme.agentada.cc", port: 8810, webhookPort: 8811, status: "running", createdAt: "" };
     const path = "/var/lib/openmausbot/acme/.config/opencode/opencode.json";
@@ -90,7 +90,7 @@ describe("openmausbot fleet", () => {
   it("refuses an npx cache as the unit's script and asks for the domain", async () => {
     const { deps } = machine({ root: true });
     const bad = io();
-    expect(await runFleetCommand({ ...base, action: "init", domain: "agentada.cc", script: "/root/.npm/_npx/abc/node_modules/openmausbot/cli.js" }, bad.io, deps)).toBe(2);
+    expect(await runFleetCommand({ ...base, action: "init", domain: "agentada.cc", script: "/root/.npm/_npx/abc/node_modules/dmzbot/cli.js" }, bad.io, deps)).toBe(2);
     expect(bad.err[0]).toMatch(/npx|permanently/);
     const missing = io();
     expect(await runFleetCommand({ ...base, action: "init" }, missing.io, deps)).toBe(2);

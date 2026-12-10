@@ -324,14 +324,14 @@ See [MCP server setup and tool reference](docs/mcp-server.md).
 
 ### Run it from scripts and CI
 
-The `openmausbot` command drives a running workspace without a screen: set a
+The `dmzbot` command drives a running workspace without a screen: set a
 team up from a file, give a bot one job, wait until it and every teammate it
 asked are done, and export what they made. One JSON document with `--json`,
 and exit codes a script can branch on.
 
 ```sh
-openmausbot team apply team.yaml
-openmausbot run "Room Lead" "Rehearse the launch of https://example.com" --export ./out
+dmzbot team apply team.yaml
+dmzbot run "Room Lead" "Rehearse the launch of https://example.com" --export ./out
 ```
 
 See [Run OpenMausBot from scripts and CI](docs/headless-cli.md).
@@ -499,11 +499,11 @@ and maintenance; OpenMausBot remains free and open source.
 With Node 24 or newer, install once and run:
 
 ```sh
-npm install -g openmausbot
+npm install -g dmzbot
 openmausbot
 ```
 
-Or use `npx openmausbot` without a global install. First launch guides you with
+Or use `npx dmzbot` without a global install. First launch guides you with
 arrow-key choices: choose AI access, sign in or paste a hidden API key, choose
 a model, and optionally connect a phone. Next time, the same command reuses your
 saved setup and opens OpenMausBot on this computer. Keep the terminal open; Ctrl-C stops
@@ -522,10 +522,10 @@ The web UI can also be installed from Safari or Chrome as a standalone phone
 app. See [Install the phone web app](docs/phone-web-app.md) for Home Screen
 installation and pairing.
 
-Run `openmausbot setup` to reconfigure without resetting bots or conversations;
+Run `dmzbot setup` to reconfigure without resetting bots or conversations;
 the saved model default applies only to new bots. Native setup confirms provider
 sign-in; API setup asks before a potentially billable test message. API keys
-from `openmausbot setup` and the server are saved as plaintext, not encrypted,
+from `dmzbot setup` and the server are saved as plaintext, not encrypted,
 in private `config.json` (`0600` on Unix). The packaged desktop app keeps your
 AI provider and service keys encrypted through the operating system instead;
 its `config.json` still holds OpenCode provider keys, keys given to one engine,
@@ -534,11 +534,11 @@ in the Vault, and `config.json` holds only a pointer to it).
 See the [short setup guide](docs/cli-onboarding.md) for account differences,
 phone choices, credential storage, and cancellation.
 
-For a server on a VPS or an always-on computer, run `npx openmausbot serve`
+For a server on a VPS or an always-on computer, run `npx dmzbot serve`
 with one way in: `--public-url` behind your own cloudflared, Caddy or nginx,
 `--domain` for a certificate on your own domain, `--tailscale` for your
 tailnet, `--lan` for this network only, or `--tunnel` (after
-`npx openmausbot account login`) for a free MausBot web address. It prints one
+`npx dmzbot account login`) for a free MausBot web address. It prints one
 pairing link; paste it into the desktop app under **＋ → Connect to a
 server**. The short path for each install method (npx, Docker, a service) is
 at the top of [docs/self-hosting.md](docs/self-hosting.md); a server from

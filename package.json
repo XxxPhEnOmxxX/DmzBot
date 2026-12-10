@@ -1,5 +1,5 @@
 {
-  "name": "openmausbot",
+  "name": "dmzbot",
   "private": true,
   "version": "0.1.200",
   "description": "A local-first chat app for running a team of AI agents.",

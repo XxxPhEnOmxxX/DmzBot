@@ -258,9 +258,9 @@ test("Linux: an executable copy of the desktop entry in the XDG Desktop folder",
   assert.equal(fs.entries.has(item), false);
   assert.match(fs.text("/home/u/Schreibtisch/Journal.desktop"), /^Name=Journal$/m);
 
-  const moved = createAppInstaller({ ...options, executable: "/opt/OpenMausBot/openmausbot" });
+  const moved = createAppInstaller({ ...options, executable: "/opt/OpenMausBot/dmzbot" });
   await moved.refreshTargets();
-  assert.match(fs.text("/home/u/Schreibtisch/Journal.desktop"), /^Exec="\/opt\/OpenMausBot\/openmausbot" /m);
+  assert.match(fs.text("/home/u/Schreibtisch/Journal.desktop"), /^Exec="\/opt\/OpenMausBot\/dmzbot" /m);
   assert.equal(fs.entries.get("/home/u/Schreibtisch/Journal.desktop").mode, 0o755);
   assert.equal(fs.entries.get(`${dir}/mausbot-app-${L("notes")}.desktop`).mode, 0o644);
 

@@ -835,7 +835,7 @@ function clearRecords(dataDir, stale, removed = () => {}) {
 }
 
 /**
- * Who holds the data directory's lease, read only (`openmausbot doctor`): "none"; "alive", a running process on this
+ * Who holds the data directory's lease, read only (`dmzbot doctor`): "none"; "alive", a running process on this
  * machine; "dead", a process of this machine that is gone, which the next acquireDataDirLease() retires; "other-machine";
  * or "invalid", a record that cannot be read, which acquireDataDirLease() refuses. Never changes a file.
  */

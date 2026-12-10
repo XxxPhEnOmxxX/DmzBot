@@ -1257,7 +1257,7 @@ export async function processMcpMessage(
 }
 
 /** Serve MCP on this process's stdin and stdout until stdin closes (then
- * resolves): what `pnpm mcp`, dist-server/mcp-server.js and `openmausbot mcp` run. */
+ * resolves): what `pnpm mcp`, dist-server/mcp-server.js and `dmzbot mcp` run. */
 export function runStdio(): Promise<void> {
   log("OpenMausBot MCP server running on stdio");
   const activeRequests = new Set<Promise<void>>();

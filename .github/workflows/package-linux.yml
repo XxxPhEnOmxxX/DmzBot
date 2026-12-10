@@ -91,7 +91,7 @@ jobs:
         run: pnpm smoke:linux-package
       - name: Remove the installed upgrade fixture
         if: always()
-        run: sudo dpkg --purge openmausbot || true
+        run: sudo dpkg --purge dmzbot || true
       - name: Prepare release assets
         id: release
         shell: bash

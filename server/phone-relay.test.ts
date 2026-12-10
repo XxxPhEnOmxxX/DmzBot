@@ -436,7 +436,7 @@ describe("phones through MausBot Relay on a server", () => {
     });
     await new Promise<void>((resolve) => controlPlane.listen(0, "127.0.0.1", resolve));
     cleanup.push(() => new Promise<void>((resolve) => controlPlane.close(() => resolve())));
-    // What `openmausbot login --relay` leaves behind: the installation credential, and no tunnel address.
+    // What `dmzbot login --relay` leaves behind: the installation credential, and no tunnel address.
     writeFileSync(join(dir, "tunnel-account.json"), JSON.stringify({ companionInstallationCredential: credential }), { mode: 0o600 });
 
     const relay = await startFakeRelay({ keys });

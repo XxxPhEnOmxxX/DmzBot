@@ -66,7 +66,7 @@ describe.skipIf(!real)("the real CLIs, with config planted in a throwaway HOME",
   it("control: a plain `codex app-server` that lists models runs the planted provider's command", async () => {
     const child = spawn(codex!, ["app-server"], { cwd: home, env, stdio: ["pipe", "pipe", "ignore"] });
     const send = (message: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
-    send({ id: 1, method: "initialize", params: { clientInfo: { name: "openmausbot", version: "1" } } });
+    send({ id: 1, method: "initialize", params: { clientInfo: { name: "dmzbot", version: "1" } } });
     setTimeout(() => { send({ method: "initialized", params: {} }); send({ id: 2, method: "model/list", params: {} }); }, 1_000);
     setTimeout(() => child.kill(), 8_000);
     await ended(child, 12_000);

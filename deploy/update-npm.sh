@@ -23,7 +23,7 @@ physical_dir() {
   service_test -d "$1" && [[ $(as_service /usr/bin/readlink -f -- "$1") == "$1" ]]
 }
 package_version() {
-  as_service /usr/bin/jq -er 'select(.name == "openmausbot" and .bin.openmausbot == "cli.js") | .version | strings' "$1/package.json"
+  as_service /usr/bin/jq -er 'select(.name == "dmzbot" and .bin.dmzbot == "cli.js") | .version | strings' "$1/package.json"
 }
 
 read_service() {
@@ -119,7 +119,7 @@ stop_service() {
 set_work_paths() {
   data_work=$service_home/.openmausbot-update.$run_id
   package_work=$modules/.openmausbot-update.$run_id
-  staged_package=$package_work/install/lib/node_modules/openmausbot
+  staged_package=$package_work/install/lib/node_modules/dmzbot
 }
 write_phase() {
   local next=$1 temporary
@@ -264,7 +264,7 @@ rmdir -- "$run_slot"
 set_work_paths
 as_service /usr/bin/mkdir -m 0700 -- "$data_work" "$package_work"
 printf 'Staging OpenMausBot %s for %s.\n' "$target_version" "$unit"
-as_service npm install --global --prefix "$package_work/install" --no-audit --no-fund "openmausbot@$target_version" ||
+as_service npm install --global --prefix "$package_work/install" --no-audit --no-fund "dmzbot@$target_version" ||
   die "npm could not stage OpenMausBot $target_version. The service was not stopped."
 [[ $(package_version "$staged_package") == "$target_version" ]] ||
   die "The staged package did not report version $target_version. The service was not stopped."

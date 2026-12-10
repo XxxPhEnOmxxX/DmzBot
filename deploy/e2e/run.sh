@@ -36,7 +36,7 @@ OS_VERSION=$(sed -n 's/^VERSION_ID="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/os-rele
 # The botSandbox field of /api/config, as an admin's session reads it (Settings shows it).
 sandbox_status() {
   local code token
-  code=$( (cd "$DIR" && sudo docker compose exec -T omb openmausbot pair --label e2e-sandbox) | grep -o 'code=[A-Z2-9-]*' | head -n 1 | cut -d= -f2)
+  code=$( (cd "$DIR" && sudo docker compose exec -T omb dmzbot pair --label e2e-sandbox) | grep -o 'code=[A-Z2-9-]*' | head -n 1 | cut -d= -f2)
   token=$( (cd "$DIR" && sudo docker compose exec -T omb curl -sf -X POST -H 'content-type: application/json' -d "{\"code\":\"$code\"}" http://127.0.0.1:8799/api/auth/pair) | jq -r .token)
   (cd "$DIR" && sudo docker compose exec -T omb curl -sf -H "authorization: Bearer $token" http://127.0.0.1:8799/api/config) | jq -c '.botSandbox'
 }
@@ -250,7 +250,7 @@ sudo rm -rf "$DIR/data.before-restore" "$DIR/$archive"
 healthy_again && through_caddy "the restore"
 
 step "the first admin's sign-in link, made the way the installer says"
-(cd "$DIR" && sudo docker compose exec -T omb openmausbot pair --label "First admin") >"$OUT/pair.txt" 2>&1 || fail "pair failed: $(cat "$OUT/pair.txt")"
+(cd "$DIR" && sudo docker compose exec -T omb dmzbot pair --label "First admin") >"$OUT/pair.txt" 2>&1 || fail "pair failed: $(cat "$OUT/pair.txt")"
 grep -q "https://$DOMAIN/pair#code=" "$OUT/pair.txt" || fail "pair printed no link for $DOMAIN"
 rm -f "$OUT/pair.txt"
 

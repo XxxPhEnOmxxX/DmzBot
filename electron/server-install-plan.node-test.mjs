@@ -173,7 +173,7 @@ function fakeInstallHome() {
     "  install)",
     "    [ -f \"$HOME/npmfail\" ] && { echo 'npm ERR! network' >&2; exit 1; }",
     "    [ -f \"$HOME/npmslow\" ] && sleep 3",
-    "    D=\"$3/node_modules/openmausbot\"; mkdir -p \"$D/dist-server\" \"$npm_config_cache\"; echo x >\"$D/dist-server/openmausbot.js\"",
+    "    D=\"$3/node_modules/dmzbot\"; mkdir -p \"$D/dist-server\" \"$npm_config_cache\"; echo x >\"$D/dist-server/openmausbot.js\"",
     "    printf '{\\n  \"version\": \"%s\"\\n}\\n' \"${4#openmausbot@}\" >\"$D/package.json\"; head -c 200000 /dev/zero >\"$npm_config_cache/blob\";;",
     "esac",
   ].join("\n") + "\n");
@@ -460,7 +460,7 @@ test("the preflight reads a pre-release as it is, and counts old versions as roo
       box.version(version);
       writeFileSync(join(box.root, "app", version, "blob"), Buffer.alloc(3 * 1024 * 1024, 1));
     }
-    writeFileSync(join(box.root, "app", "3.0.0-beta.1", "node_modules", "openmausbot", "package.json"), '{\n  "name": "openmausbot",\n  "version": "3.0.0-beta.1"\n}\n');
+    writeFileSync(join(box.root, "app", "3.0.0-beta.1", "node_modules", "openmausbot", "package.json"), '{\n  "name": "dmzbot",\n  "version": "3.0.0-beta.1"\n}\n');
     symlinkSync("app/3.0.0-beta.1", join(box.root, "current"));
     symlinkSync("app/0.1.192", join(box.root, "previous"));
     // 0.1.199 is the version this app installs: already there, so kept, not room.
