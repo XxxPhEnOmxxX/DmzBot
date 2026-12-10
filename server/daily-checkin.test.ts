@@ -8,12 +8,15 @@ import { checkinSilenced, createDailyCheckin, DAILY_CHECKIN_FILE } from "./daily
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
-function server(options: { enabled?: () => boolean; ok?: boolean } = {}) {
+const TARGET = { token: "phc_test", host: "https://ph.example.test" };
+
+function server(options: { enabled?: () => boolean; ok?: boolean; target?: typeof TARGET | null } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "omb-checkin-"));
   dirs.push(dataDir);
   const sent: Array<{ url: string; body: Record<string, unknown> }> = [];
   let clock = new Date(2026, 11, 4, 12).getTime();
   const checkin = createDailyCheckin({ dataDir, enabled: options.enabled ?? (() => true), kind: "docker", version: "0.1.200", platform: "linux", now: () => clock,
+    ...("target" in options ? { target: options.target } : { target: TARGET }),
     fetch: (async (url: string, init: RequestInit) => { sent.push({ url, body: JSON.parse(String(init.body)) }); return new Response(null, { status: options.ok === false ? 503 : 200 }); }) as typeof fetch });
   return { checkin, sent, file: join(dataDir, DAILY_CHECKIN_FILE), nextDay: () => { clock += 24 * 3_600_000; } };
 }
@@ -25,13 +28,27 @@ describe("a server's daily check-in", () => {
     expect(await one.checkin.opened()).toBe(false);
     expect(one.sent).toHaveLength(1);
     const [{ url, body }] = one.sent as [{ url: string; body: Record<string, unknown> }];
-    expect(url).toBe("https://us.i.posthog.com/i/v0/e/");
+    expect(url).toBe("https://ph.example.test/i/v0/e/");
+    expect(body.api_key).toBe("phc_test");
     expect(body.event).toBe("app_active");
     expect(body.distinct_id).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(body.properties).toEqual({ app_version: "0.1.200", platform: "docker", $os: "Linux", $process_person_profile: false, $geoip_disable: true });
     one.nextDay();
     await one.checkin.opened();
     expect(one.sent.map((sent) => sent.body.distinct_id)).toEqual([body.distinct_id, body.distinct_id]);
+  });
+
+  it("with no place to send to, sends nothing and makes no id", async () => {
+    const one = server({ target: null });
+    expect(await one.checkin.opened()).toBe(false);
+    expect(one.sent).toEqual([]);
+    expect(existsSync(one.file)).toBe(false);
+  });
+
+  it("this build names no place to send to", async () => {
+    const one = server({ target: undefined });
+    expect(await one.checkin.opened()).toBe(false);
+    expect(one.sent).toEqual([]);
   });
 
   it("tries again on the next page after a send that failed", async () => {

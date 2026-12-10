@@ -4,8 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = new URL("../../", import.meta.url);
 const KEY = ["phc_m2hP39w8y2gLPvHg", "DvSXAu6xcZ3agjf4ruL56rGcMZEe"].join("");
-// 06: the server's daily check-in
-const ALLOWED = ["server/daily-checkin.ts"];
+const ALLOWED: string[] = [];
 
 describe("the OpenMausBot usage-data key", () => {
   it("is sent from nowhere but the files an open change still detaches", () => {

@@ -8,11 +8,9 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
+import { ANALYTICS_TARGET, type AnalyticsTarget } from "./analytics-target.ts";
 import { writeFileAtomic } from "./atomic.ts";
 
-// The app's own PostHog project; the phc_ token is a write-only public key, the same one the app's pages send with.
-const TOKEN = "phc_m2hP39w8y2gLPvHgDvSXAu6xcZ3agjf4ruL56rGcMZEe";
-const ENDPOINT = "https://us.i.posthog.com/i/v0/e/";
 const SEND_TIMEOUT_MS = 10_000;
 export const DAILY_CHECKIN_FILE = "daily-checkin.json";
 
@@ -39,12 +37,15 @@ export interface DailyCheckinDeps {
   platform?: NodeJS.Platform;
   fetch?: typeof fetch;
   now?: () => number;
+  /** Where the check-in goes; null sends nothing. */
+  target?: AnalyticsTarget;
 }
 
 export function createDailyCheckin(deps: DailyCheckinDeps) {
   const file = join(deps.dataDir, DAILY_CHECKIN_FILE);
   const now = deps.now ?? Date.now;
   const send = deps.fetch ?? fetch;
+  const target = deps.target === undefined ? ANALYTICS_TARGET : deps.target;
   let sending: string | null = null;
   const read = () => {
     try { return fileSchema.parse(JSON.parse(readFileSync(file, "utf8"))); } catch { return null; }
@@ -55,6 +56,7 @@ export function createDailyCheckin(deps: DailyCheckinDeps) {
   return {
     /** A page opened this server: today's check-in goes, unless it already went or the switch is off. */
     async opened(): Promise<boolean> {
+      if (!target) return false;
       if (!deps.enabled()) {
         rmSync(file, { force: true });
         return false;
@@ -66,9 +68,9 @@ export function createDailyCheckin(deps: DailyCheckinDeps) {
       if (!saved) write({ id });
       sending = day;
       try {
-        const response = await send(ENDPOINT, {
+        const response = await send(`${target.host}/i/v0/e/`, {
           method: "POST", redirect: "error", cache: "no-store", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-          body: JSON.stringify({ api_key: TOKEN, event: "app_active", distinct_id: id, timestamp: new Date(now()).toISOString(), properties: {
+          body: JSON.stringify({ api_key: target.token, event: "app_active", distinct_id: id, timestamp: new Date(now()).toISOString(), properties: {
             app_version: deps.version, platform: deps.kind, $os: OS[deps.platform ?? process.platform] ?? "other",
             $process_person_profile: false, $geoip_disable: true,
           } }),
