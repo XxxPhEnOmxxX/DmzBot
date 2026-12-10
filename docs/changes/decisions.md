@@ -51,3 +51,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** Tarefa 6 do [plano da 04](../contexts/distribuicao-e-operacao/plans/2026-12-09-desvincular-atualizacoes.md) e a regra da Tarefa 7.
 - **Validade:** até a entrega de 2026-12-09-04.
 - **Efeito:** os scripts de deploy só são travados contra o upstream; os fluxos de canal, release e registro do ghcr.io continuam no código, sem caminho que chegue a eles, e a reescrita fica com a 11. O teste de guarda atribui essas ocorrências à 11.
+
+## 2026-12-10 — Fechamento do gate da mudança 04 sem segunda rodada completa
+
+- **Citação:** “Sim, sem rodar tudo”.
+- **Escopo:** o `pnpm test` do gate de 2026-12-09-04.
+- **Validade:** até a entrega de 2026-12-09-04.
+- **Efeito:** a rodada completa na cópia Linux, sobre `2ce8302`, vale como a suíte inteira. Cada falha é classificada como vinda da 04 (corrigida com teste), anterior à 04 (comprovada no commit `ecbd550`) ou instável sob carga (comprovada rodando sozinha). No último commit roda uma rodada curta com os arquivos que falharam, os testes afetados pelas correções (`vitest --changed 2ce8302`) e os testes que varrem o repositório (catracas, `ci-scope`, traduções e docs). As falhas anteriores à 04 viram mudança de correção à parte.
