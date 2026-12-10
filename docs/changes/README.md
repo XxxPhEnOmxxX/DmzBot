@@ -18,7 +18,7 @@
 | 2026-12-09-03 | ajuste | plataforma | Criar os charters das 5 áreas do roadmap, mapeando arquivos, pontos de entrada, eventos e dados de cada uma. | entregue | `5367a2b` |
 | 2026-12-09-04 | feature | Distribuição e operação | Desvincular do OpenMausBot os canais de atualização do desktop, do servidor e do deploy em VPS. | entregue | `f4ce0fe` · [spec](../contexts/distribuicao-e-operacao/specs/2026-12-09-desvincular-atualizacoes.md) · [plano](../contexts/distribuicao-e-operacao/plans/2026-12-09-desvincular-atualizacoes.md) · [relatório](../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md) |
 | 2026-12-09-05 | ajuste | Interface e desktop | Parar de enviar telemetria ao PostHog do OpenMausBot pelo desktop e pela interface. | entregue | `b7dbd3a` |
-| 2026-12-09-06 | ajuste | Servidor e conversas | Desvincular do OpenMausBot o check-in diário no PostHog, a flag remota de thread-rows e a biblioteca de times. | aberta | |
+| 2026-12-09-06 | ajuste | Servidor e conversas | Desvincular do OpenMausBot o check-in diário no PostHog, a flag remota de thread-rows e a biblioteca de times. | em andamento | |
 | 2026-12-09-07 | ajuste | Distribuição e operação | Desvincular do repositório do OpenMausBot os anúncios, prompts de upgrade e notas de versão buscados pelo servidor. | aberta | |
 | 2026-12-09-08 | ajuste | Provedores e ferramentas | Desvincular do repositório do OpenMausBot o manifesto de modelos e o binário Windows do motor de navegador. | aberta | |
 | 2026-12-09-09 | feature | Distribuição e operação | Trocar a identidade herdada do OpenMausBot: appId, protocolo de deep link, nome do pacote e serviço Bonjour. | aberta | |
@@ -26,3 +26,4 @@
 | 2026-12-09-11 | feature | plataforma | Analisar e definir a arquitetura multi-tenant, com servidor central e clientes desktop, iOS, Android e macOS só como interface. | aberta | |
 | 2026-12-10-01 | remoção | Interface e desktop | Deixar a interface só em português do Brasil, com o inglês só como catálogo-base e sem os outros 17 idiomas. | aberta | |
 | 2026-12-10-02 | correção | plataforma | Corrigir os 9 arquivos de teste que já falhavam antes da 04 na cópia Linux, entre eles `hosted-access`, `deepseek-usage` e `verification-docs`. | aberta | |
+| 2026-12-10-03 | ajuste | Integrações e serviços auxiliares | Desvincular do repositório `openmausbot-teams` o envio de templates à comunidade (`COMMUNITY_UPLOAD_URL` e `COMMUNITY_REPOSITORY_URL`). | aberta | |
