@@ -12,7 +12,7 @@ import type { ProviderInstance } from "../../contracts.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents } from "../../testing/events.ts";
 import { DeepSeekAgentDriver } from "./deepseek.ts";
-import { deepseekStepUsage, sumDeepSeekSteps, watchDeepSeekPromptTokens } from "./deepseek-usage.ts";
+import { deepseekStepUsage, sumDeepSeekSteps, watchDeepSeekPromptTokens, zstdFrames } from "./deepseek-usage.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "testing", "fake-acp-cli.ts");
 const FAST = { times: 8, ms: 5 };
@@ -60,14 +60,17 @@ describe("sumDeepSeekSteps", () => {
 });
 
 describe("watchDeepSeekPromptTokens", () => {
-  it("decompresses consecutive frames together and reads the header from a partial batch", () => {
+  it("splits consecutive frames, which Node's zstd stops reading after the first, and reads the header from a partial batch", () => {
     const first = header("main");
     const next = { type: "user/message", data: { text: randomBytes(8192).toString("hex") } };
     const frames = Buffer.concat([frame(first), frame(next)]);
-    expect(zstdDecompressSync(frames).toString()).toBe(JSON.stringify(first) + "\n" + JSON.stringify(next) + "\n");
-    expect(() => zstdDecompressSync(frames.subarray(0, -1))).toThrow();
+    const skippable = Buffer.concat([Buffer.from([0x50, 0x2a, 0x4d, 0x18, 3, 0, 0, 0]), Buffer.from("pad")]);
+    const split = zstdFrames(Buffer.concat([frames.subarray(0, frame(first).length), skippable, frames.subarray(frame(first).length)]));
+    expect(split?.map((part) => zstdDecompressSync(part).toString())).toEqual([JSON.stringify(first) + "\n", JSON.stringify(next) + "\n"]);
+    expect(zstdFrames(frames.subarray(0, -1))).toBeNull();
+    expect(zstdFrames(Buffer.from("not zstd"))).toBeNull();
+    expect(zstdFrames(Buffer.alloc(0))).toEqual([]);
     const prefix = frames.subarray(0, 4096);
-    expect(() => zstdDecompressSync(prefix)).toThrow();
     expect(zstdDecompressSync(prefix, { finishFlush: constants.ZSTD_e_flush }).toString().split("\n")[0]).toBe(JSON.stringify(first));
   });
 

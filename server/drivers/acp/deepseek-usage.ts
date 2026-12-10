@@ -99,12 +99,59 @@ function* logRecords(text: string): Generator<LogRecord> {
   }
 }
 
+const ZSTD_MAGIC = 0xfd2fb528;
+const FRAME_CONTENT_SIZE_BYTES = [0, 2, 4, 8];
+const DICTIONARY_ID_BYTES = [0, 1, 2, 4];
+
+/** The complete zstd frames in `bytes`, skippable frames left out (RFC 8878, section 3.1), or null when the last
+ * frame is cut off or the bytes are not zstd. Node's zstd decompressor (22.22, 24.19) stops after the first frame. */
+export function zstdFrames(bytes: Buffer): Buffer[] | null {
+  const frames: Buffer[] = [];
+  let at = 0;
+  while (at < bytes.length) {
+    if (at + 8 > bytes.length) return null;
+    const magic = bytes.readUInt32LE(at);
+    if ((magic & 0xfffffff0) === 0x184d2a50) {
+      at += 8 + bytes.readUInt32LE(at + 4);
+      if (at > bytes.length) return null;
+      continue;
+    }
+    if (magic !== ZSTD_MAGIC) return null;
+    const descriptor = bytes[at + 4]!;
+    if (descriptor & 0x08) return null;
+    const singleSegment = (descriptor >> 5) & 1;
+    const contentSizeBytes = FRAME_CONTENT_SIZE_BYTES[descriptor >> 6]! || singleSegment;
+    let end = at + 5 + (singleSegment ? 0 : 1) + DICTIONARY_ID_BYTES[descriptor & 3]! + contentSizeBytes;
+    for (let last = false; !last;) {
+      if (end + 3 > bytes.length) return null;
+      const block = bytes.readUIntLE(end, 3);
+      const type = (block >> 1) & 3;
+      if (type === 3) return null;
+      last = (block & 1) === 1;
+      end += 3 + (type === 1 ? 1 : block >> 3);
+    }
+    if (descriptor & 0x04) end += 4;
+    if (end > bytes.length) return null;
+    frames.push(bytes.subarray(at, end));
+    at = end;
+  }
+  return frames;
+}
+
 async function readAppended(file: string, from: number, size: number): Promise<Iterable<LogRecord> | null> {
   if (size === from) return [];
   const bytes = await readBytes(file, from, size - from);
   if (bytes.length !== size - from) return null;
+  const frames = zstdFrames(bytes);
+  if (!frames) return null;
   try {
-    return logRecords(zstdDecompressSync(bytes, { maxOutputLength: MAX_OUTPUT_BYTES }).toString("utf8"));
+    let output = 0;
+    const text = frames.map((part) => {
+      const decoded = zstdDecompressSync(part, { maxOutputLength: MAX_OUTPUT_BYTES - output });
+      output += decoded.length;
+      return decoded.toString("utf8");
+    }).join("");
+    return logRecords(text);
   } catch {
     // dsh may still be appending the last frame. The next poll starts at the same byte.
     return null;
