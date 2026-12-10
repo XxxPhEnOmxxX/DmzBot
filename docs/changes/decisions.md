@@ -86,3 +86,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-09-07.
 - **Validade:** até a 11 definir uma fonte própria para esses arquivos.
 - **Efeito:** sem fonte, o servidor age como com `OMB_DISABLE_ANNOUNCEMENTS=1`: não mostra cards, nem as notas de versão empacotadas do OpenMausBot, nem os prompts de upgrade para o MausBot Cloud.
+
+## 2026-12-10 — Manifesto de modelos sem fonte e agent-browser oficial no Windows na mudança 08
+
+- **Citação:** “Release oficial Vercel (Recommended)”, escolhida para a pergunta sobre de onde o Windows tira o agent-browser, junto com o plano da 08.
+- **Escopo:** 2026-12-09-08.
+- **Validade:** até a 11 definir uma fonte própria para o manifesto de modelos e para builds vendor do motor de navegador.
+- **Efeito:** o servidor deixa de baixar o manifesto de modelos e usa só o empacotado. No Windows, o servidor e o build do instalador usam o `agent-browser-win32-x64` oficial da vercel-labs na mesma versão das outras plataformas, sem a correção de cold-start do build vendor `0.36.0-omb.1`.
