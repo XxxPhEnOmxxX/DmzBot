@@ -46,7 +46,7 @@ const answers: Record<string, unknown> = {
   "/api/config": {
     anthropic: { configured: true }, composio: { configured: false }, box: { configured: false }, vps: { configured: false, sshAlias: "" },
     rooms: { turnTimeoutMinutes: 10 }, mcp: { callTimeoutMinutes: 5 }, threads: { maxConcurrentPerBot: 3 }, localVm: { mode: "shared", maxInstances: 1 },
-    profile: { name: "Ada", email: "ada@example.com", aboutMe: "" }, features: {}, edition: { edition: "community", features: [] }, browserProfiles: [],
+    profile: { name: "Ada", email: "ada@example.com", aboutMe: "" }, features: {}, browserProfiles: [],
     budgets: {}, billing: { currency: "USD", prices: {} }, pausedBots: [], heldBots: [], newBots: {},
   },
   "/api/routines": { routines, runs: [] },

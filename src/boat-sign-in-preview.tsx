@@ -40,7 +40,7 @@ const CONFIG = {
   rooms: { turnTimeoutMinutes: 10 }, localVm: { mode: "shared", maxInstances: 1 },
   profile: { name: "Maya Shah", email: "maya@example.com" }, features: { savedSteps: false },
   onboarding: { completedAt: "2026-01-01", version: 1, reelSeen: true, hintsSeen: [] },
-  edition: { edition: "community", features: [] }, browserProfiles: [], managedPolicy: null,
+  browserProfiles: [], managedPolicy: null,
   signIn: { admins: [], members: [] }, membership: { authority: "local", pairingCodes: true }, cloudHome: state === "hosted",
 };
 const ANSWERS: Record<string, unknown> = {

@@ -130,7 +130,7 @@ describe("the upgrade card in a chat", () => {
     const cases: Array<[string, () => CloudPlanBridge | null]> = [
       ["a browser tab or a phone: no bridge", () => null],
       ["this computer's own chats", () => { store.config.cloudHome = false; return bridge(); }],
-      ["a self-hosted or company server", () => { store.config.cloudHome = false; store.config.edition = { edition: "enterprise", features: [] }; return bridge(); }],
+      ["a self-hosted or company server", () => { store.config.cloudHome = false; return bridge(); }],
       ["a team's Cloud, its members and its owner alike", () => { store.config.team = { id: "t", name: "Team" }; return bridge(); }],
       ["a Cloud someone else pays for: main answers no plan", () => { snapshot = { status: "none" }; return bridge(); }],
       ["a guest: main refuses the page", () => bridge({ state: vi.fn(async () => { throw new Error("not your Cloud"); }) })],

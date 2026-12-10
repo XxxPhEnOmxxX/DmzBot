@@ -1365,8 +1365,6 @@
   "settings.search": "جستجو",
   "settings.searchAria": "جستجوی تنظیمات",
   "settings.close": "بستن تنظیمات",
-  "settings.license.expiring": "مجوز سازمانی این نصب در {date} منقضی می‌شود ({days} روز باقی مانده). برای حفظ ویژگی‌های سازمانی کلید را تمدید کنید.",
-  "settings.license.grace": "مجوز سازمانی این نصب در {date} منقضی شد. ویژگی‌های سازمانی تا {graceEnd} کار می‌کنند؛ قبل از آن کلید را تمدید کنید.",
   "settings.noMatch": "چیزی با «{query}» مطابقت ندارد",
   "settings.section.general": "عمومی",
   "settings.section.organization": "سازمان",

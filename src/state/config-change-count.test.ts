@@ -26,7 +26,7 @@ const settingsOf = (savedSteps: boolean) => ({
   profile: { name: "Ada", email: "ada@example.com", aboutMe: "" }, language: "", everyBotRules: "",
   features: { skillAuthoring: true, showToolCalls: false, browser: true, savedSteps },
   onboarding: { completedAt: "2026-01-01", version: 1, reelSeen: true, hintsSeen: ["a", "b"] },
-  edition: { edition: "community", features: [] }, browserProfiles: [{ id: "work", name: "Work" }],
+  browserProfiles: [{ id: "work", name: "Work" }],
   budgets: {}, billing: { currency: "USD", prices: {} }, pausedBots: [], heldBots: [],
 });
 /** What GET and PATCH /api/config answer and a config frame carries: the settings and what it says about the place. */

@@ -23,10 +23,6 @@ export interface ModelPrice {
   cachedInputPerMillion?: number;
 }
 
-export function entitledTo(config: ConfigStatus | null | undefined, feature: string): boolean {
-  return config?.edition?.features?.includes(feature) === true;
-}
-
 export function budgetTone(state: BudgetState | null): "quiet" | "warning" | "danger" {
   if (!state) return "quiet";
   return state.exceeded ? "danger" : state.warn ? "warning" : "quiet";
@@ -195,13 +191,11 @@ export function PricesCard() {
 
 export function UsageBudgetCards({ budget }: { budget: BudgetState | null }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
-  const budgets = entitledTo(state.config, "budgets");
-  const billing = entitledTo(state.config, "billing");
-  if (!budgets && !billing) return null;
+  if (!state.config) return null;
   return (
     <>
-      {budgets && <BudgetCard budget={budget} />}
-      {billing && <PricesCard />}
+      <BudgetCard budget={budget} />
+      <PricesCard />
     </>
   );
 }

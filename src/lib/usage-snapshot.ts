@@ -4,7 +4,7 @@ import type { CloudAccountState, CloudPlanSnapshot } from "../../electron/cloud-
 import { engineReady } from "@/components/EngineLibrary";
 import { analyticsEnabled, track } from "@/lib/analytics";
 import {
-  allow, APP, CLOUD_TIER, CONNECTORS_MODE, DECIDER, EDITION, engineForDriver, LOCAL_VM_MODE, TRIAL_CREDIT, VOICE,
+  allow, APP, CLOUD_TIER, CONNECTORS_MODE, DECIDER, engineForDriver, LOCAL_VM_MODE, TRIAL_CREDIT, VOICE,
   type EventProps, type KeyProvider, type PropValue,
 } from "@/lib/analytics-allowlist";
 import { trialRunning } from "@/lib/cloud-plan";
@@ -151,7 +151,6 @@ export function buildUsageSnapshot(input: UsageInput): EventProps {
     cloud_home: config.cloudHome === true,
     cloud_plan: input.cloud === undefined ? undefined : input.cloud?.plan ?? "unknown",
     cloud_trial: input.cloud?.trial,
-    edition: allow(config.edition?.edition ?? "oss", EDITION),
     org_managed: Boolean(config.managedPolicy),
     onboarded: Boolean(config.onboarding?.completedAt),
     first_turn: Boolean(config.onboarding?.firstTurnAt),
