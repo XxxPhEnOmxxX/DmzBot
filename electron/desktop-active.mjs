@@ -2,6 +2,7 @@
 // nothing else on this computer (its pages and its own server send none). It follows the "Daily check-in" switch
 // alone, never usage data's. Security: it carries the check-in's own random id, the app's version, the operating system
 // and the kind of app, nothing else.
+import { ANALYTICS_TARGET } from "./analytics-target.mjs";
 import { desktopPrivacy } from "./desktop-privacy.mjs";
 import { analyticsSilenced, desktopOs, sendDesktopEvent } from "./launch-analytics.mjs";
 
@@ -19,18 +20,18 @@ export function localDay(date) {
  * today. The day is kept once the event was taken, so a send that failed is tried again at the next check, and a
  * restart on the same day sends nothing more. Security: nothing is read, made or sent while no window is in view.
  */
-export function createDesktopActive({ fetch, installId, day, visible, version, platform, now = Date.now, today = () => localDay(new Date(now())) }) {
+export function createDesktopActive({ fetch, installId, day, visible, version, platform, now = Date.now, today = () => localDay(new Date(now())), target = ANALYTICS_TARGET }) {
   let sending = null;
   return {
     check() {
-      if (!visible()) return;
+      if (!target || !visible()) return;
       const id = installId();
       if (!id) return;
       const date = today();
       if (sending === date || day.read() === date) return;
       sending = date;
       const properties = { app_version: version, platform: "desktop", $os: desktopOs(platform), $geoip_disable: true };
-      void sendDesktopEvent(fetch, { event: "app_active", id, at: now(), properties }).then(taken => {
+      void sendDesktopEvent(fetch, target, { event: "app_active", id, at: now(), properties }).then(taken => {
         // Security: a switch turned off while the event was on its way keeps no day.
         if (taken && installId()) day.write(date);
         if (sending === date) sending = null;
@@ -57,12 +58,12 @@ export function checkinIdOf({ prefs, privacy, silenced }) {
  * that changes while the app stays open is counted. A start at login out of sight shows no window, so it counts nothing.
  * `windows()`: the app's own windows. `readConfig()`: the workspace's config.json, which keeps the switch.
  */
-export function installDesktopActive({ app, session, prefs, windows, readConfig, env = process.env, setInterval = globalThis.setInterval }) {
+export function installDesktopActive({ app, session, prefs, windows, readConfig, env = process.env, setInterval = globalThis.setInterval, target = ANALYTICS_TARGET }) {
   const silenced = analyticsSilenced({ packaged: app.isPackaged, env });
   const active = createDesktopActive({
     fetch: (...args) => session.defaultSession.fetch(...args), visible: () => inView(windows()),
     installId: () => checkinIdOf({ prefs, privacy: () => desktopPrivacy(readConfig, env), silenced }),
-    day: { read: () => prefs.activeDay(), write: date => prefs.setActiveDay(date) }, version: app.getVersion(), platform: process.platform,
+    day: { read: () => prefs.activeDay(), write: date => prefs.setActiveDay(date) }, version: app.getVersion(), platform: process.platform, target,
   });
   const check = () => { try { active.check(); } catch {} };
   app.on("browser-window-focus", check);

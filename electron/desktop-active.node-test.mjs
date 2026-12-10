@@ -8,7 +8,9 @@ import { desktopPrivacy } from "./desktop-privacy.mjs";
 
 /** One computer: its prefs file, its workspace's config.json, what left it, and a calendar the test turns. Each
  * `start()` is a launch of the app. */
-function computer({ record = null, config = {}, packaged = true, env = {}, answer = () => ({ ok: true }) } = {}) {
+const TARGET = { token: "phc_test", host: "https://ph.example.test" };
+
+function computer({ record = null, config = {}, packaged = true, env = {}, answer = () => ({ ok: true }), target = TARGET } = {}) {
   let saved = record, workspace = config, date = "2026-11-29", shown = false;
   const sent = [];
   const start = () => {
@@ -16,7 +18,7 @@ function computer({ record = null, config = {}, packaged = true, env = {}, answe
     const fetch = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return answer(); };
     const silenced = analyticsSilenced({ packaged, env });
     const active = createDesktopActive({ fetch, installId: () => checkinIdOf({ prefs, privacy: () => desktopPrivacy(() => workspace, env), silenced }), visible: () => shown,
-      day: { read: () => prefs.activeDay(), write: day => prefs.setActiveDay(day) }, version: "0.1.190", platform: "win32", now: () => Date.UTC(2026, 10, 29, 12), today: () => date });
+      day: { read: () => prefs.activeDay(), write: day => prefs.setActiveDay(day) }, version: "0.1.190", platform: "win32", now: () => Date.UTC(2026, 10, 29, 12), today: () => date, target });
     return { prefs, check: async () => { active.check(); await new Promise(resolve => setImmediate(resolve)); } };
   };
   return { start, sent, saved: () => saved, show: (on = true) => { shown = on; }, day: next => { date = next; }, configure: next => { workspace = next; } };
@@ -29,12 +31,22 @@ test("a window in view sends one app_active under the check-in's own id, with th
   await app.check();
   assert.equal(pc.sent.length, 1);
   const [{ url, body }] = pc.sent;
-  assert.equal(url, "https://us.i.posthog.com/i/v0/e/");
+  assert.equal(url, "https://ph.example.test/i/v0/e/");
+  assert.equal(body.api_key, "phc_test");
   assert.equal(body.event, "app_active");
   assert.equal(body.distinct_id, app.prefs.checkinId());
   assert.notEqual(body.distinct_id, app.prefs.analyticsId(), "never the usage-data id");
   assert.deepEqual(body.properties, { app_version: "0.1.190", platform: "desktop", $os: "Windows", $geoip_disable: true, $process_person_profile: false });
   assert.equal(body.timestamp, "2026-11-29T12:00:00.000Z");
+});
+
+test("with no place to send to, a window in view sends nothing and makes no check-in id", async () => {
+  const pc = computer({ target: null });
+  const app = pc.start();
+  pc.show();
+  await app.check();
+  assert.deepEqual(pc.sent, []);
+  assert.equal(pc.saved()?.checkinId, undefined);
 });
 
 test("one event per local day, however often it is checked and across restarts; a day that changes while the app runs sends the next day's", async () => {
@@ -147,7 +159,7 @@ test("it is checked when a window is shown, restored or focused, and every ten m
   let checks = 0, every = 0, tick = null;
   const prefs = { activeDay: () => null, setActiveDay() {} };
   installDesktopActive({ app, session: { defaultSession: { fetch: async () => ({ ok: true }) } }, prefs, windows: () => { checks++; return []; },
-    readConfig: () => ({}), env: {}, setInterval: (run, ms) => { tick = run; every = ms; return { unref() {} }; } });
+    readConfig: () => ({}), env: {}, target: TARGET, setInterval: (run, ms) => { tick = run; every = ms; return { unref() {} }; } });
   const win = new EventEmitter();
   app.emit("browser-window-created", {}, win);
   win.emit("show"); win.emit("restore"); app.emit("browser-window-focus"); tick();

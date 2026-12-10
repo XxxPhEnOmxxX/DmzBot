@@ -3,12 +3,10 @@
 // switch as the pages. Every event goes under this install's analytics id (desktop-prefs.mjs), the one this computer's
 // own page sends under.
 import { randomUUID } from "node:crypto";
+import { ANALYTICS_TARGET } from "./analytics-target.mjs";
 import { desktopPrivacy, usageDataForced } from "./desktop-privacy.mjs";
 import { readLastRunVersion } from "./startup-cache-eviction.mjs";
 
-// The app's own PostHog project; the phc_ token is a write-only public key, the same one the app's pages send with.
-const TOKEN = "phc_m2hP39w8y2gLPvHgDvSXAu6xcZ3agjf4ruL56rGcMZEe";
-const ENDPOINT = "https://us.i.posthog.com/i/v0/e/";
 const SEND_TIMEOUT_MS = 10_000;
 
 export const LAUNCH_STAGES = Object.freeze([
@@ -60,11 +58,12 @@ export function launchAnalyticsVerdict({ choice, onboarded, usageData = true, fi
 const allowed = (value, list) => (typeof value === "string" && list.includes(value) ? value : "other");
 
 /** One event to the app's analytics; resolves true once it was taken. Security: no address, no URL, no person. */
-export function sendDesktopEvent(fetch, { event, id, at, properties }) {
+export function sendDesktopEvent(fetch, target, { event, id, at, properties }) {
+  if (!target) return Promise.resolve(false);
   try {
-    return Promise.resolve(fetch(ENDPOINT, {
+    return Promise.resolve(fetch(`${target.host}/i/v0/e/`, {
       method: "POST", headers: { "content-type": "application/json" }, credentials: "omit", cache: "no-store",
-      body: JSON.stringify({ api_key: TOKEN, event, distinct_id: id, timestamp: new Date(at).toISOString(), properties: { ...properties, $process_person_profile: false } }),
+      body: JSON.stringify({ api_key: target.token, event, distinct_id: id, timestamp: new Date(at).toISOString(), properties: { ...properties, $process_person_profile: false } }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     })).then(response => response?.ok === true, () => false);
   } catch { return Promise.resolve(false); }
@@ -78,7 +77,7 @@ export const desktopOs = platform => OS[platform] ?? "other";
  * whether its welcome finished (desktop-privacy.mjs). A stage reached while the answer is awaited is held with its own
  * time and sent, or dropped, once `settled()` finds the answer.
  */
-export function createLaunchAnalytics({ fetch, choice, privacy = () => ({ usageData: true, onboarded: true }), installId, lastVersion, version, platform, packaged, env, now = Date.now, id = randomUUID() }) {
+export function createLaunchAnalytics({ fetch, choice, privacy = () => ({ usageData: true, onboarded: true }), installId, lastVersion, version, platform, packaged, env, now = Date.now, id = randomUUID(), target = ANALYTICS_TARGET }) {
   const startedAt = now();
   const firstLaunch = lastVersion === null;
   const updated = !firstLaunch && lastVersion !== version;
@@ -90,8 +89,9 @@ export function createLaunchAnalytics({ fetch, choice, privacy = () => ({ usageD
     return launchAnalyticsVerdict({ choice: choice(), onboarded, usageData, firstLaunch, lastVersion, packaged, env });
   };
   const send = ({ properties, at }) => {
+    if (!target) return;
     const install = installId();
-    if (install) void sendDesktopEvent(fetch, { event: "desktop_launch", id: install, at, properties });
+    if (install) void sendDesktopEvent(fetch, target, { event: "desktop_launch", id: install, at, properties });
   };
   const stage = (name, { reason, hidden } = {}) => {
     if (!LAUNCH_STAGES.includes(name) || reached.has(name)) return;

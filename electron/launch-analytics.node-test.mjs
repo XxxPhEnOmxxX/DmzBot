@@ -4,13 +4,14 @@ import { desktopPrivacy } from "./desktop-privacy.mjs";
 import { analyticsSilenced, createLaunchAnalytics, launchAnalyticsVerdict } from "./launch-analytics.mjs";
 
 const ON = { packaged: true, env: {}, onboarded: true };
+const TARGET = { token: "phc_test", host: "https://ph.example.test" };
 
-function launch({ choice = null, onboarded = true, usageData = true, lastVersion = null, version = "0.1.170", packaged = true, env = {}, platform = "darwin", install = () => "install-id" } = {}) {
+function launch({ choice = null, onboarded = true, usageData = true, lastVersion = null, version = "0.1.170", packaged = true, env = {}, platform = "darwin", install = () => "install-id", target = TARGET } = {}) {
   const sent = [];
   let clock = 1_000, answer = choice, passed = onboarded, shared = usageData;
   const analytics = createLaunchAnalytics({
     fetch: async (url, init) => { sent.push({ url, init, body: JSON.parse(init.body) }); return { ok: true }; },
-    choice: () => answer, privacy: () => ({ usageData: shared, onboarded: passed }), installId: install, lastVersion, version, platform, packaged, env, now: () => clock, id: "launch-id",
+    choice: () => answer, privacy: () => ({ usageData: shared, onboarded: passed }), installId: install, lastVersion, version, platform, packaged, env, now: () => clock, id: "launch-id", target,
   });
   return { analytics, sent, tick: (ms) => { clock += ms; }, choose: (value) => { answer = value; }, onboard: () => { passed = true; }, share: (value) => { shared = value; } };
 }
@@ -25,7 +26,8 @@ test("each stage of one launch is sent once, under the install's id, marked as l
   analytics.stage("server_ready");
   analytics.stage("window_shown", { reason: "painted" });
   assert.deepEqual(sent.map(({ body }) => body.properties.stage), ["started", "server_spawned", "server_ready", "window_shown"]);
-  assert.equal(sent[0].url, "https://us.i.posthog.com/i/v0/e/");
+  assert.equal(sent[0].url, "https://ph.example.test/i/v0/e/");
+  assert.equal(sent[0].body.api_key, "phc_test");
   const [first, , ready, shown] = sent.map(({ body }) => body);
   assert.equal(first.event, "desktop_launch");
   assert.deepEqual(sent.map(({ body }) => body.distinct_id), Array(4).fill("install-id"), "a launch is no user of its own");
@@ -35,6 +37,15 @@ test("each stage of one launch is sent once, under the install's id, marked as l
   });
   assert.equal(ready.properties.ms, 3_500);
   assert.equal(shown.properties.reason, "painted");
+});
+
+test("with no place to send to, a launch sends nothing and asks for no install id", () => {
+  let asked = 0;
+  const { analytics, sent } = launch({ target: null, choice: true, install: () => { asked += 1; return "install-id"; } });
+  analytics.stage("started", { hidden: false });
+  analytics.stage("server_ready");
+  assert.deepEqual(sent, []);
+  assert.equal(asked, 0);
 });
 
 test("a failed server says why in a word from its list, and a main-window crash counts while other pages do not", () => {
