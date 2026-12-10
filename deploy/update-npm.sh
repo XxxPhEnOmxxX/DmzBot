@@ -7,7 +7,7 @@ umask 077
 unit=openmausbot.service
 state_dir=/var/lib/openmausbot-npm-update
 journal=$state_dir/pending.json
-stable_url=https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json
+stable_url=${OMB_STABLE_URL:?set OMB_STABLE_URL to the stable channel this server follows: DmzBot publishes none of its own yet}
 local_url=http://127.0.0.1:8799
 version_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 restore_inode=

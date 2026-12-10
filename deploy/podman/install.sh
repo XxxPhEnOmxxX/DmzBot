@@ -274,7 +274,8 @@ choose_image() {
     esac
     ok "version: the one already installed ($IMAGE); update.sh changes it"
   else
-    stable_image
+    # DmzBot publishes no image of its own yet (mudança 11): the upstream's channel (stable_image) is never asked.
+    fail "Name the server image with OMB_INSTALL_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no image of its own yet."
   fi
   say "Downloading MausBot (the first time is about a gigabyte)..."
   podman pull -q "$IMAGE" >/dev/null || fail "MausBot could not be downloaded ($IMAGE; Podman's message is above). Check this machine's outbound HTTPS, then run this again."
@@ -610,10 +611,16 @@ finish() {
   fi
 }
 
+# The installer's own files come only from the copy named: DmzBot publishes none of its own yet (mudança 11).
+check_source() {
+  [ -n "$SOURCE_ASKED" ] || fail "Name where the installer's files come from with OMB_INSTALL_SOURCE (file:///path/to/DmzBot or https://…)."
+}
+
 run_install() {
   refuse_docker_dir
   update_busy
   check_host
+  check_source
   choose_image
   image_user
   check_local_vm

@@ -603,6 +603,29 @@ services:
     expect(box.journal()).toBe(false);
   });
 
+  it("names no version itself without a channel: it refuses and changes nothing", () => {
+    const box = install();
+    // A closed local proxy: were a default channel ever looked up, nothing would leave this machine.
+    const offline = { OMB_STABLE_URL: "", OMB_NEWEST_URL: "", https_proxy: "http://127.0.0.1:9", HTTPS_PROXY: "http://127.0.0.1:9" };
+    const refused = box.run([], { env: offline });
+    expect(refused.status).toBe(4);
+    expect(refused.said.at(-1)).toBe("Name the version to install: ./update.sh --version X.Y.Z or --image registry/image@sha256:…. Nothing was changed.");
+    expect(box.env()).toBe(ENV);
+    expect(box.calls().some((call) => /^(pull|compose (stop|up)|run|volume)/.test(call))).toBe(false);
+  });
+
+  it("takes a named version from the repository of the install's own image", () => {
+    const own = "registry.example.test/acme/dmzbot";
+    const box = install();
+    box.setState({ images: [{ ...OLD, refs: [`${own}@${id("1")}`] }, { ...NEW, refs: [`${own}@${id("2")}`, `${own}:v0.1.151`] }] });
+    writeFileSync(join(box.deploy, ".env"), `${ENV}OMB_IMAGE=${own}@${id("1")}\n`, { mode: 0o600 });
+    const done = box.run(["--version", "0.1.151"]);
+    expect(done.status, done.stdout).toBe(0);
+    expect(box.calls()).toContain(`pull -q ${own}:v0.1.151`);
+    expect(box.calls().some((call) => call.includes(REPO))).toBe(false);
+    expect(box.env()).toBe(`${ENV}OMB_IMAGE=${own}@${id("2")}\n`);
+  });
+
   it("updates to a named version, and --check changes nothing", () => {
     const box = install();
     const check = box.run(["--check"]);

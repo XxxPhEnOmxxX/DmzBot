@@ -593,6 +593,9 @@ check_version() {
       return
       ;;
   esac
+  # DmzBot publishes no image of its own yet (mudança 11): the upstream's channel and releases below are never asked.
+  fix "Name the server image with OMB_INSTALL_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no image of its own yet."
+  return
   registry_ask stable
   if [ "$REGISTRY_STATUS" = 200 ]; then
     IMAGE="ghcr.io/$IMAGE_REPO:stable"
@@ -623,6 +626,11 @@ check_version() {
   note_sandbox "$release"
 }
 
+# The installer's own files come only from the copy named: DmzBot publishes none of its own yet (mudança 11).
+check_source() {
+  [ -n "$SOURCE_ASKED" ] || fix "Name where the installer's files come from with OMB_INSTALL_SOURCE (file:///path/to/DmzBot or https://…)."
+}
+
 preflight() {
   say "Checking this server..."
   check_tools
@@ -635,6 +643,7 @@ preflight() {
   check_ports
   check_userns
   check_sandbox
+  check_source
   if ! command -v curl >/dev/null 2>&1; then
     note "The domain, outbound reach, the clock and the version were not checked, because they need curl."
     return

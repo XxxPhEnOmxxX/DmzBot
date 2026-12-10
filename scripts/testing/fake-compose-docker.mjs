@@ -153,6 +153,7 @@ function imageInspect(format, ref) {
   if (!found) fail(`No such image: ${ref}`);
   if (format === "{{.Id}}") return out(found.id);
   if (format.includes(".RepoDigests")) return found.refs.filter((name) => name.includes("@sha256:")).forEach((name) => out(name));
+  if (format.includes(".RepoTags")) return found.refs.filter((name) => !name.includes("@")).forEach((name) => out(name));
   // `label`: what the image says it is, when that is not its version (a build of main says the branch).
   if (format.includes("image.version")) return out(found.label ?? (found.version ? `v${found.version}` : ""));
   // `env`: the image's own settings; one with the bots' sandbox says OMB_SERVER_IMAGE=1.

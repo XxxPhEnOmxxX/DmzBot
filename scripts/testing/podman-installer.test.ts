@@ -10,7 +10,8 @@ import { afterEach, describe, expect, it } from "vitest";
 const SCRIPT = join(import.meta.dirname, "..", "..", "deploy", "podman", "install.sh");
 const REPO = "ghcr.io/milind-soni/openmausbot";
 const DIGEST = `${REPO}@sha256:${"2".repeat(64)}`;
-const STABLE = `${REPO}@sha256:${"5".repeat(64)}`;
+/** Named on every run: DmzBot publishes no image or files of its own yet, so the installer takes none by default. */
+const NAMED = { OMB_INSTALL_IMAGE: `${REPO}:v0.1.151`, OMB_INSTALL_SOURCE: "https://files.example.test/dmzbot" };
 const posix = process.platform !== "win32";
 // The shell the one-line install runs in on Debian and Ubuntu.
 const SHELL = existsSync("/bin/dash") ? "/bin/dash" : "/bin/sh";
@@ -86,7 +87,7 @@ function machine(options: { home?: string } = {}) {
   const run = (args: string[] = [], env: Record<string, string> = {}) => {
     const result = spawnSync(SHELL, [SCRIPT, ...args], {
       encoding: "utf8", timeout: 30_000,
-      env: { PATH: bin, HOME: home, XDG_RUNTIME_DIR: root, FAKE: fake, OMB_INSTALL_QUADLET: join(bin, "quadlet"), OMB_INSTALL_HEALTH_WAIT_S: "6", ...env },
+      env: { PATH: bin, HOME: home, XDG_RUNTIME_DIR: root, FAKE: fake, OMB_INSTALL_QUADLET: join(bin, "quadlet"), OMB_INSTALL_HEALTH_WAIT_S: "6", ...NAMED, ...env },
     });
     return { ...result, out: result.stdout + result.stderr };
   };
@@ -107,11 +108,11 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     if (existsSync("/bin/dash")) expect(spawnSync("/bin/dash", ["-n", SCRIPT]).status).toBe(0);
   });
 
-  it("installs the newest release while nothing is stable, pinned by digest, with a health check that reads the port when it runs", () => {
+  it("installs the version named, pinned by digest, with a health check that reads the port when it runs", () => {
     const box = machine();
     const done = box.run(["--port", "8811"]);
     expect(done.status, done.out).toBe(0);
-    expect(done.stdout).toContain("ok    version: v0.1.151, the newest release (no version is stable yet)");
+    expect(done.stdout).toContain(`ok    version: ${REPO}:v0.1.151, as asked`);
     expect(box.pulled()).toEqual([`${REPO}:v0.1.151`]);
     const unit = box.unit()!;
     expect(unit).toContain(`Image=${DIGEST}\n`);
@@ -225,30 +226,6 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     expect(done.stdout).not.toContain("nothing on the open internet can reach it");
   });
 
-  it("takes the stable channel's image, and refuses a channel that fails or names no digest instead of falling back", () => {
-    const stable = machine();
-    const done = stable.run([], { FAKE_STABLE_CODE: "200", FAKE_STABLE_BODY: `{"channel": "stable", "version": "0.1.150", "image": "${STABLE}"}` });
-    expect(done.status, done.out).toBe(0);
-    expect(done.stdout).toContain("ok    version: the stable channel");
-    expect(stable.pulled()).toEqual([STABLE]);
-    expect(stable.unit()).toContain(`Image=${STABLE}\n`);
-
-    for (const [env, words] of [
-      [{ FAKE_STABLE_CODE: "500" }, "The stable channel could not be read (https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json answered 500)."],
-      [{ FAKE_STABLE_CODE: "000" }, "answered 000"],
-      [{ FAKE_STABLE_CODE: "200", FAKE_STABLE_BODY: `{"image": "${REPO}:stable"}` }, "names no image this installer accepts"],
-    ] as const) {
-      const box = machine();
-      const refused = box.run([], env);
-      expect(refused.status, refused.out).toBe(1);
-      expect(refused.stderr).toContain(words);
-      expect(box.pulled()).toEqual([]);
-      expect(box.log("curl").some((call) => call.includes("releases/latest"))).toBe(false);
-      expect(box.unit()).toBeNull();
-      expect(existsSync(box.dir)).toBe(false);
-    }
-  });
-
   it("never keeps a tag it cannot pin by digest, and refuses the latest tag as the Docker installer does", () => {
     const box = machine();
     const unpinned = box.run([], { FAKE_DIGESTS: "" });
@@ -272,6 +249,18 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
       expect(result.status, image).toBe(1);
       expect(result.stderr).toContain(words);
       expect(refused.pulled()).toEqual([]);
+    }
+
+    for (const [env, words] of [
+      [{ OMB_INSTALL_IMAGE: "" }, "Name the server image with OMB_INSTALL_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no image of its own yet."],
+      [{ OMB_INSTALL_SOURCE: "" }, "Name where the installer's files come from with OMB_INSTALL_SOURCE (file:///path/to/DmzBot or https://…)."],
+    ] as const) {
+      const unnamed = machine();
+      const result = unnamed.run([], env);
+      expect(result.status, words).toBe(1);
+      expect(result.stderr).toContain(words);
+      expect(unnamed.pulled()).toEqual([]);
+      expect(unnamed.log("curl").filter((call) => !call.includes("/api/health"))).toEqual([]);
     }
 
     const asked = machine();
@@ -399,7 +388,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     writeFileSync(join(box.dir, ".env"), `OMB_IMAGE=${keep}\n`);
     writeFileSync(join(box.fake, "local"), `${keep}\n`);
     box.reset();
-    const again = box.run();
+    const again = box.run([], { OMB_INSTALL_IMAGE: "" });
     expect(again.status, again.out).toBe(0);
     expect(again.stdout).toContain(`ok    version: the one already installed (${DIGEST}); update.sh changes it`);
     expect(box.pulled()).toEqual([DIGEST]);
@@ -408,7 +397,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     // An image of this machine's own that no registry knows: kept as it is, and said so.
     writeFileSync(join(box.dir, ".env"), `OMB_IMAGE=${keep}\n`);
     box.reset();
-    const local = box.run([], { FAKE_DIGESTS: "" });
+    const local = box.run([], { FAKE_DIGESTS: "", OMB_INSTALL_IMAGE: "" });
     expect(local.status, local.out).toBe(0);
     expect(local.stdout).toContain(`ok    version: the one already installed (${keep}, an image of this machine's own, not pinned by a digest); update.sh changes it`);
     expect(box.pulled()).toEqual([]);

@@ -21,6 +21,8 @@ const BOX_PASSED = '{"box":"bwrap","total":31,"passed":31,"failed":[],"results":
 const BOX_FAILED = '{"box":"bwrap","total":31,"passed":30,"failed":["config-hidden"],"results":[{"id":"config-hidden","ok":false}]}';
 const FILES = "https://raw.githubusercontent.com/milind-soni/OpenMausBot";
 const SOURCE = `${FILES}/v0.1.151`;
+/** Named on every run: DmzBot publishes no image or files of its own yet, so the installer takes none by default. */
+const IMAGE = "ghcr.io/milind-soni/openmausbot:v0.1.151";
 const REAL_TOOLS = ["sed", "awk", "grep", "cat", "head", "tail", "tr", "sort", "cut", "mkdir", "mktemp", "chmod", "chown", "mv", "rm", "dirname", "sh", "stat", "install", "find"];
 
 /** A server that passes every check: Ubuntu 24.04, x86-64, 4 cores, 8 GB, 80 GB free, Docker 27, free ports, a domain that points here. */
@@ -164,7 +166,7 @@ function run(args: string[], server: Server = {}, kept?: { dir: string }) {
   const command = server.umask ? ["-c", `umask ${server.umask}; exec /bin/sh "$0" "$@"`, SCRIPT, ...args] : [SCRIPT, ...args];
   const result = spawnSync("/bin/sh", command, {
     encoding: "utf8",
-    env: { PATH: bin, FAKE_LOG: log, OMB_INSTALL_SYSROOT: sysroot, OMB_INSTALL_DIR: install, MAUSBOT_ADMIN_URL: "https://admin.example.test", ...HEALTHY, ...server.env },
+    env: { PATH: bin, FAKE_LOG: log, OMB_INSTALL_SYSROOT: sysroot, OMB_INSTALL_DIR: install, MAUSBOT_ADMIN_URL: "https://admin.example.test", ...HEALTHY, OMB_INSTALL_IMAGE: IMAGE, OMB_INSTALL_SOURCE: SOURCE, ...server.env },
     timeout: 60_000,
   });
   const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : [];
@@ -212,7 +214,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (const line of [
       "operating system: Ubuntu 24.04.1 LTS", "processor: x86-64", "processor cores: 4", "memory: 7.7 GB", "Docker: 27.3.1, with Compose", "free disk: 80 GB",
       "ports 80 and 443: free", "user namespaces: on", "bots' sandbox: AppArmor is on, so this server can be prepared for it", "DNS: maus.example.com points at this server (203.0.113.7)",
-      "outbound: the image registries and Let's Encrypt are reachable", "clock: right", "version: v0.1.151, the newest release",
+      "outbound: the image registries and Let's Encrypt are reachable", "clock: right", `version: ${IMAGE}, as asked`,
     ]) expect(result.stdout).toContain(`  ok    ${line}`);
     expect(result.docker.filter((call) => !READS.test(call))).toEqual([]);
     expect(existsSync(result.install)).toBe(false);
@@ -245,8 +247,8 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     ["AppArmor without its tools", { without: ["apparmor_parser"] }, /^This server is missing AppArmor or its tools/],
     ["this repository's files blocked", { env: { FAKE_BLOCKED: "raw.githubusercontent.com" } }, /^This server can't reach raw\.githubusercontent\.com over HTTPS/],
     ["a clock an hour off", { env: { FAKE_THEIRS: "1794265200" } }, /^This server's clock is 60 minutes off, so HTTPS certificates will be refused\. Run: sudo timedatectl set-ntp true/],
-    ["a release without an image", { env: { FAKE_RELEASE_STATUS: "404" } }, /^MausBot v0\.1\.151 has no server image yet/],
-    ["a registry that is throttling", { env: { FAKE_RELEASE_STATUS: "429" } }, /^The image registry ghcr\.io did not say whether it has MausBot v0\.1\.151 \(it answered 429\)\. Run this again in a few minutes\.$/],
+    ["no image named", { env: { OMB_INSTALL_IMAGE: "" } }, /^Name the server image with OMB_INSTALL_IMAGE=registry\/image:vX\.Y\.Z: DmzBot publishes no image of its own yet\.$/],
+    ["no source named", { env: { OMB_INSTALL_SOURCE: "" } }, /^Name where the installer's files come from with OMB_INSTALL_SOURCE \(file:\/\/\/path\/to\/DmzBot or https:\/\/…\)\.$/],
     ["the latest tag asked for", { env: { OMB_INSTALL_IMAGE: "ghcr.io/milind-soni/openmausbot:latest" } }, /^OMB_INSTALL_IMAGE names the latest tag/],
   ])("--check on %s prints the one thing to fix", (_name, server, sentence) => {
     const result = run(["--check", "--domain", "maus.example.com"], server);
@@ -258,11 +260,10 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(existsSync(result.install)).toBe(false);
   });
 
-  it("names every blocked address in one line, and both ghcr.io failures when the registry is cut off", () => {
+  it("names every blocked address in one line", () => {
     const result = run(["--check", "--domain", "maus.example.com"], { env: { FAKE_BLOCKED: "ghcr.io registry-1.docker.io" } });
     expect(result.fixes).toEqual([
       "This server can't reach ghcr.io registry-1.docker.io over HTTPS (port 443). Allow outbound HTTPS to them in your firewall, then run this again.",
-      "The image registry ghcr.io did not say which versions exist (it answered 000). Check this server's outbound HTTPS, then run this again.",
     ]);
   });
 
@@ -316,7 +317,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(asked.stderr).toContain("Docker's install script could not be downloaded.");
   });
 
-  it("installs under one folder, pinned to the newest release, and says how the first admin signs in", () => {
+  it("installs under one folder, pinned to the version named, and says how the first admin signs in", () => {
     const result = run(["--domain", "maus.example.com", "--email", "owner@example.com"]);
     expect(result.all).toContain("MausBot is running at https://maus.example.com");
     expect(result.status).toBe(0);
@@ -327,12 +328,9 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const changes = result.docker.filter((call) => !READS.test(call) && !call.includes(" ps -q omb") && !call.startsWith("docker inspect"));
     expect(changes).toEqual([
       "docker compose pull -q",
-      'docker image inspect -f {{index .Config.Labels "org.opencontainers.image.version"}} ghcr.io/milind-soni/openmausbot:v0.1.151',
       "docker image inspect -f {{json .Config.Env}} ghcr.io/milind-soni/openmausbot:v0.1.151",
-      'docker image inspect -f {{index .Config.Labels "org.opencontainers.image.version"}} ghcr.io/milind-soni/openmausbot:v0.1.151',
       "docker run --rm --network none --entrypoint id ghcr.io/milind-soni/openmausbot:v0.1.151 -u",
       "docker run --rm --network none --entrypoint id ghcr.io/milind-soni/openmausbot:v0.1.151 -g",
-      'docker image inspect -f {{index .Config.Labels "org.opencontainers.image.version"}} ghcr.io/milind-soni/openmausbot:v0.1.151',
       "docker compose up -d --remove-orphans",
       "docker compose exec -T omb node dist-server/bot-box/box-check.js --public=none",
     ]);
@@ -344,80 +342,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(result.stdout).toContain(`Your data: ${result.install}/data`);
   });
 
-  it("says, before anything is downloaded, when the version it would install has no bots' sandbox", () => {
-    const digest = (n: string) => `sha256:${n.repeat(64)}`;
-    const registry = (config: string) => ({ env: {
-      FAKE_INDEX: JSON.stringify({ manifests: [
-        { mediaType: "application/vnd.oci.image.manifest.v1+json", digest: digest("a"), size: 1, platform: { architecture: "arm64", os: "linux" } },
-        { mediaType: "application/vnd.oci.image.manifest.v1+json", digest: digest("b"), size: 1, platform: { architecture: "amd64", os: "linux" } },
-        { mediaType: "application/vnd.oci.image.manifest.v1+json", digest: digest("c"), size: 1, platform: { architecture: "unknown", os: "unknown" } },
-      ] }, null, 2),
-      FAKE_MANIFEST: JSON.stringify({ config: { mediaType: "application/vnd.oci.image.config.v1+json", digest: digest("d"), size: 1 }, layers: [] }),
-      FAKE_CONFIG: JSON.stringify({ config: { Env: ["PATH=/usr/bin", "HOME=/data", ...(config ? [config] : [])] } }),
-    } });
-    const without = run(["--check", "--domain", "maus.example.com"], registry(""));
-    expect(without.stdout).toContain("  ok    version: v0.1.151, the newest release\n  note  This version has no bots' sandbox");
-    expect(without.calls.filter((call) => call.includes("-fsSL")).map((call) => call.replace(/^.* (\S+)$/, "$1"))).toEqual([
-      "https://ghcr.io/v2/milind-soni/openmausbot/manifests/v0.1.151",
-      `https://ghcr.io/v2/milind-soni/openmausbot/manifests/${digest("b")}`,
-      `https://ghcr.io/v2/milind-soni/openmausbot/blobs/${digest("d")}`,
-    ]);
-    expect(run(["--check", "--domain", "maus.example.com"], registry("OMB_SERVER_IMAGE=1")).stdout).not.toContain("no bots' sandbox");
-    // Asked for no sandbox, or a registry that does not say: nothing to add.
-    expect(run(["--check", "--domain", "maus.example.com", "--no-sandbox"], registry("")).stdout).not.toContain("no bots' sandbox");
-    expect(run(["--check", "--domain", "maus.example.com"]).stdout).not.toContain("no bots' sandbox");
-    // An install whose bots run in the sandbox is never moved to a version without it.
-    const boxed = run(["--domain", "maus.example.com"]);
-    const downgrade = run(["--check", "--domain", "maus.example.com"], registry(""), { dir: boxed.dir });
-    expect(downgrade.status).toBe(1);
-    expect(downgrade.fixes).toEqual(["This install runs its bots in the sandbox, and the version chosen (v0.1.151) has none, so it would run them without it. Name a version that has it with OMB_INSTALL_IMAGE, or add --no-sandbox to install without the sandbox, on a server you alone sign in to."]);
-  });
-
-  it("reads the newest release without a token, and sends one only when a test run's OMB_INSTALL_GITHUB_TOKEN gives it, never on a command line", () => {
-    const stdin = (dir: string) => (existsSync(join(dir, "calls.log.stdin")) ? readFileSync(join(dir, "calls.log.stdin"), "utf8") : "");
-    const lookups = (result: { calls: string[] }) => result.calls.filter((call) => call.includes("releases/latest"));
-    const PLAIN = "curl -fsS --max-time 15 https://api.github.com/repos/milind-soni/OpenMausBot/releases/latest";
-    const WITH_TOKEN = "curl -K - -fsS --max-time 15 https://api.github.com/repos/milind-soni/OpenMausBot/releases/latest";
-    const plain = run(["--check", "--domain", "maus.example.com"]);
-    expect(plain.stdout).toContain("  ok    version: v0.1.151, the newest release");
-    expect(lookups(plain)).toEqual([PLAIN]);
-    // Only the registry's pull token goes to curl's standard input.
-    expect(stdin(plain.dir).split("\n").filter((line) => line.includes("Authorization") && !line.includes(TOKEN))).toEqual([]);
-
-    const token = run(["--check", "--domain", "maus.example.com"], { env: { OMB_INSTALL_GITHUB_TOKEN: "ghs_apiToken123" } });
-    expect(token.stdout).toContain("  ok    version: v0.1.151, the newest release");
-    expect(lookups(token)).toEqual([WITH_TOKEN]);
-    expect(token.calls.some((call) => call.includes("ghs_apiToken123"))).toBe(false);
-    expect(stdin(token.dir)).toContain('header = "Authorization: Bearer ghs_apiToken123"\n');
-
-    // A token GitHub refuses: the lookup is made once more without it, and the version is found.
-    const refused = run(["--check", "--domain", "maus.example.com"], { env: { OMB_INSTALL_GITHUB_TOKEN: "ghs_expired", FAKE_TOKEN_REFUSED: "1" } });
-    expect(refused.stdout).toContain("  ok    version: v0.1.151, the newest release");
-    expect(refused.fixes).toEqual([]);
-    expect(lookups(refused)).toEqual([WITH_TOKEN, PLAIN]);
-  });
-
-  it("says GitHub's limit can take an hour to reset, and how to name a release instead, when the newest release cannot be read", () => {
-    const result = run(["--check", "--domain", "maus.example.com"], { env: { FAKE_RELEASE: "" } });
-    expect(result.fixes).toContain("The newest MausBot release could not be read from api.github.com. GitHub limits how often one address may ask, and that limit can take up to an hour to reset. To install now, name a release yourself (see github.com/milind-soni/OpenMausBot/releases): ... | sudo OMB_INSTALL_IMAGE=ghcr.io/milind-soni/openmausbot:vX.Y.Z sh -s -- <the same options>. Otherwise check this server's outbound HTTPS and run this again later.");
-  });
-
-  it.each(['abc"def', "abc def", "abc\ndef", "abc\\def", "abc-def"])("never puts a token with anything but letters, digits and _ into curl's config (%j)", (bad) => {
-    const result = run(["--check", "--domain", "maus.example.com"], { env: { OMB_INSTALL_GITHUB_TOKEN: bad } });
-    expect(result.stdout).toContain("  ok    version: v0.1.151, the newest release");
-    expect(result.calls.filter((call) => call.includes("releases/latest"))).toEqual(["curl -fsS --max-time 15 https://api.github.com/repos/milind-soni/OpenMausBot/releases/latest"]);
-    expect(existsSync(join(result.dir, "calls.log.stdin")) ? readFileSync(join(result.dir, "calls.log.stdin"), "utf8") : "").not.toContain(bad);
-  });
-
-  it("uses the stable channel once it is published, and never the latest tag", () => {
-    const result = run(["--domain", "maus.example.com"], { env: { FAKE_STABLE: "200" } });
-    expect(result.stdout).toContain("  ok    version: the stable channel");
-    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain("OMB_IMAGE=ghcr.io/milind-soni/openmausbot:stable\n");
-    expect(script).not.toMatch(/openmausbot:latest/);
-    expect(result.calls.some((call) => call.includes("releases/latest"))).toBe(false);
-  });
-
-  it("keeps the registry's token and the one-time code out of its output, and the token off every command line", () => {
+  it("keeps the one-time code out of its output and off every command line", () => {
     const connector = mkdtempSync(join(tmpdir(), "omb-server-install-connector-"));
     dirs.push(connector);
     writeFileSync(join(connector, "install.sh"), `# stands in for mausbot-connector's installer\necho "$MAUSBOT_ADMIN_URL $MAUSBOT_INSTALL_DIR $# $2" > "${connector}/ran"\nprintf '%s' "$1" > "${connector}/code"\n`);
@@ -427,7 +352,6 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(result.all).not.toContain(CODE);
     expect(result.calls.join("\n")).not.toContain(TOKEN);
     expect(result.calls.join("\n")).not.toContain(CODE);
-    expect(readFileSync(join(result.dir, "calls.log.stdin"), "utf8")).toContain(`header = "Authorization: Bearer ${TOKEN}"`);
     // Customer-run, on this install's own folder: never a second server beside it.
     expect(readFileSync(join(connector, "ran"), "utf8")).toBe(`https://admin.example.test ${result.install} 2 --customer-run\n`);
     expect(readFileSync(join(connector, "code"), "utf8")).toBe(CODE);
@@ -499,7 +423,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     writeFileSync(join(first.install, "compose.yaml"), "broken");
     const before = statSync(join(first.install, "data"));
     const listening = 'LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=9,fd=4))';
-    const second = run([], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1", FAKE_RELEASE: "v0.1.152" } }, { dir: first.dir });
+    const second = run([], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1", OMB_INSTALL_IMAGE: "ghcr.io/milind-soni/openmausbot:v0.1.152" } }, { dir: first.dir });
     expect(second.all).toContain("MausBot is running at https://maus.example.com");
     expect(second.status).toBe(0);
     expect(readFileSync(env, "utf8").split("\n").filter((line) => /^[A-Z_]+=/.test(line))).toEqual([
@@ -610,7 +534,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(refused.docker).not.toContain("docker compose up -d --remove-orphans");
     const unpublished = run(["--domain", "maus.example.com"], { env: { FAKE_SOURCE: "missing" } });
     expect(unpublished.status).toBe(1);
-    expect(unpublished.stderr).toContain(`The files that prepare this server for the bots' sandbox could not be downloaded from ${FILES}.`);
+    expect(unpublished.stderr).toContain(`The files that prepare this server for the bots' sandbox could not be downloaded from ${SOURCE}.`);
     expect(unpublished.docker).not.toContain("docker compose up -d --remove-orphans");
   });
 
@@ -659,22 +583,11 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(script.match(/keyring-denied/g)).toHaveLength(1);
   });
 
-  it("takes the sandbox's files and update.sh from the installed version's tag, from main only when the tag has none, and says which", () => {
-    const tagged = run(["--domain", "maus.example.com"]);
-    expect(tagged.stdout).toContain("  note  The sandbox's files are MausBot v0.1.151's own.");
-    expect(tagged.stdout).toContain("  note  update.sh is MausBot v0.1.151's own.");
-    expect(tagged.calls.some((call) => call.includes(`${FILES}/main/`))).toBe(false);
-    const fallback = run(["--domain", "maus.example.com"], { env: { FAKE_SOURCE: "main-only" } });
-    expect(fallback.status).toBe(0);
-    expect(fallback.stdout).toContain("  note  The sandbox's files are the newest in the repository (v0.1.151 has none).");
-    expect(fallback.stdout).toContain("  note  update.sh is the newest in the repository (v0.1.151 has none).");
-    const order = fallback.calls.filter((call) => call.includes("deploy/box/prepare-host.sh")).map((call) => (call.includes("/v0.1.151/") ? "tag" : "main"));
-    expect(order).toEqual(["tag", "main"]);
-    expect(fallback.calls.filter((call) => call.includes("/v0.1.151/") && call.includes("compose.box.yaml"))).toEqual([]);
-    const stable = run(["--domain", "maus.example.com"], { env: { FAKE_STABLE: "200", FAKE_IMAGE_VERSION: "0.1.160" } });
-    expect(stable.stdout).toContain("  note  The sandbox's files are MausBot v0.1.160's own.");
-    const unlabelled = run(["--domain", "maus.example.com"], { env: { FAKE_IMAGE_VERSION: "" } });
-    expect(unlabelled.stdout).toContain("  note  The sandbox's files are the newest in the repository.");
+  it("takes the sandbox's files and update.sh from the source named, and from nowhere else", () => {
+    const named = run(["--domain", "maus.example.com"]);
+    expect(named.stdout).toContain(`  note  The sandbox's files are ${SOURCE}.`);
+    expect(named.stdout).toContain(`  note  update.sh is ${SOURCE}.`);
+    expect(named.calls.some((call) => call.includes(`${FILES}/main/`))).toBe(false);
     const copy = run(["--domain", "maus.example.com"], { env: { OMB_INSTALL_SOURCE: "https://mirror.example.test/omb" } });
     expect(copy.status).toBe(1);
     expect(copy.calls.some((call) => call.includes("https://mirror.example.test/omb/deploy/box/prepare-host.sh -o "))).toBe(true);
@@ -767,19 +680,19 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("places update.sh as the repository has it, names it as the way to update, and keeps the version it pinned", () => {
-    const first = run(["--domain", "maus.example.com"], { env: { FAKE_STABLE: "200" } });
+    const first = run(["--domain", "maus.example.com"]);
     expect(first.calls.some((call) => call.includes(`${SOURCE}/deploy/update.sh -o `))).toBe(true);
     expect(readFileSync(join(first.install, "update.sh"), "utf8")).toBe("the repository file\n");
     expect(statSync(join(first.install, "update.sh")).mode & 0o777).toBe(0o755);
     expect(first.stdout).toContain(`To update later, with a backup first and a way back:  sudo ${first.install}/update.sh`);
     const env = join(first.install, ".env");
     const pin = `ghcr.io/milind-soni/openmausbot@sha256:${"a".repeat(64)}`;
-    writeFileSync(env, readFileSync(env, "utf8").replace("OMB_IMAGE=ghcr.io/milind-soni/openmausbot:stable", `OMB_IMAGE=${pin}`));
-    const again = run([], { env: { FAKE_STABLE: "200" } }, { dir: first.dir });
+    writeFileSync(env, readFileSync(env, "utf8").replace(`OMB_IMAGE=${IMAGE}`, `OMB_IMAGE=${pin}`));
+    const again = run([], { env: { OMB_INSTALL_IMAGE: "" } }, { dir: first.dir });
     expect(again.status).toBe(0);
     expect(again.stdout).toContain("  ok    version: the one update.sh pinned here; it stays until update.sh changes it");
     expect(readFileSync(env, "utf8")).toContain(`OMB_IMAGE=${pin}\n`);
-    expect(readFileSync(env, "utf8")).not.toContain(":stable");
+    expect(readFileSync(env, "utf8")).not.toContain(IMAGE);
     expect(again.calls.some((call) => call.includes("ghcr.io/token"))).toBe(false);
     const unpublished = run(["--domain", "maus.example.com", "--no-sandbox"], { env: { FAKE_SOURCE: "missing" } });
     expect(unpublished.status).toBe(0);

@@ -37,10 +37,11 @@ umask 022
 # update half-way. Output to a terminal that has gone is lost; .update/update.log keeps it.
 trap '' HUP PIPE
 
-REPO="ghcr.io/milind-soni/openmausbot"
-PINNED="^ghcr\.io/milind-soni/openmausbot@sha256:[0-9a-f]{64}$"
-STABLE_URL=${OMB_STABLE_URL:-https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json}
-NEWEST_URL=${OMB_NEWEST_URL:-https://api.github.com/repos/milind-soni/OpenMausBot/releases/latest}
+# DmzBot publishes no image or channel of its own yet (mudança 11): the repository is this install's own (set_repo), and a
+# channel is looked up only where OMB_STABLE_URL or OMB_NEWEST_URL names one.
+REPO="" PINNED=""
+STABLE_URL=${OMB_STABLE_URL:-}
+NEWEST_URL=${OMB_NEWEST_URL:-}
 SERVICE=${OMB_UPDATE_SERVICE:-omb}
 # A healthy server answers within seconds of starting; two minutes leaves room for a slow first start after an update,
 # and is how long the server is down before a version that never answers is rolled back. OMB_UPDATE_WAIT_S for more.
@@ -114,6 +115,20 @@ compose() { docker compose "$@"; }
 container() { compose ps -aq "$SERVICE" 2>/dev/null | head -n 1; }
 inspect() { docker inspect -f "$1" "$2" 2>/dev/null; }
 image_id() { docker image inspect -f '{{.Id}}' "$1" 2>/dev/null; }
+# The repository this install's image comes from, without tag or digest: .env's OMB_IMAGE, else the running image's.
+image_repo() { # running image id, or nothing
+  local ref
+  ref=$(sed -n 's/^OMB_IMAGE=//p' .env 2>/dev/null | tail -n 1)
+  [ -n "$ref" ] || [ -z "${1:-}" ] || ref=$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null | head -n 1)
+  [ -n "$ref" ] || [ -z "${1:-}" ] || ref=$(docker image inspect -f '{{range .RepoTags}}{{println .}}{{end}}' "$1" 2>/dev/null | head -n 1)
+  ref=${ref%%@*}
+  case "${ref##*/}" in *:*) ref=${ref%:*} ;; esac
+  printf '%s' "$ref"
+}
+set_repo() { # running image id, or nothing
+  REPO=$(image_repo "${1:-}")
+  PINNED="^$(printf '%s' "$REPO" | sed 's/[.]/\\./g')@sha256:[0-9a-f]{64}\$"
+}
 published_ref() { docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null | grep "^$REPO@" | head -n 1; }
 # The released version an image is labelled with; nothing for a build of main, whose label is the branch.
 # The bots' sandbox (deploy/install.sh): an image that has it says OMB_SERVER_IMAGE=1 (OMB_IMAGE=server in builds from
@@ -791,11 +806,13 @@ resolve_target() {
   CHANNEL=""
   if [ -n "$WANT_IMAGE" ]; then
     J_target=$WANT_IMAGE
+  elif [ -z "$REPO" ] || { [ -z "$WANT_VERSION" ] && [ -z "$STABLE_URL" ] && [ -z "$NEWEST_URL" ]; }; then
+    refuse "Name the version to install: ./update.sh --version X.Y.Z or --image registry/image@sha256:…. Nothing was changed."
   elif [ -n "$WANT_VERSION" ]; then
     J_target="$REPO:v$WANT_VERSION"
     J_version=$WANT_VERSION
   else
-    fetch "$STABLE_URL"
+    if [ -n "$STABLE_URL" ]; then fetch "$STABLE_URL"; else false; fi
     case $? in
       0)
         CHANNEL=stable
@@ -805,6 +822,7 @@ resolve_target() {
         ;;
       1)
         # No version has been made stable yet: the newest release, as the server's own update check says then.
+        [ -n "$NEWEST_URL" ] || refuse "Name the version to install: ./update.sh --version X.Y.Z or --image registry/image@sha256:…. Nothing was changed."
         fetch "$NEWEST_URL" || refuse "Could not find the newest release ($NEWEST_URL). Nothing was changed. To name a version yourself: ./update.sh --version X.Y.Z"
         J_version=$(printf '%s' "$BODY" | json_top tag_name)
         J_version=${J_version#v}
@@ -843,6 +861,7 @@ if [ -n "$WANT_VERSION" ] && ! is_version "$WANT_VERSION"; then refuse "--versio
 
 # update-runner.sh asks what a plain run would take before it runs one: "image version", nothing changed.
 if [ "$MODE" = target ]; then
+  set_repo "$(inspect '{{.Image}}' "$(container)")"
   resolve_target
   printf '%s %s\n' "$J_target" "$J_version"
   exit 0
@@ -866,6 +885,7 @@ docker compose version >/dev/null 2>&1 || refuse "This needs Docker with the Com
 [ -f docker-compose.yml ] || [ -f compose.yaml ] || [ -n "${COMPOSE_FILE:-}" ] || refuse "There is no docker-compose.yml or compose.yaml in $DIR. Name the install's folder: ./update.sh --dir PATH"
 fi
 
+set_repo "$(inspect '{{.Image}}' "$(container)")"
 if [ "$MODE" != check ]; then
   take_lock
   trap interrupted INT TERM
