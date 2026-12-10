@@ -79,3 +79,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** `apps/docs/content/docs/security/analytics.mdx`, no plano da 2026-12-09-05, que deixava `apps/docs` de fora.
 - **Validade:** até a entrega de 2026-12-09-05.
 - **Efeito:** a página do site de docs recebe o mesmo texto de `docs/analytics.md`, porque `scripts/testing/analytics-docs.test.ts` exige as duas iguais. O resto do site continua fora.
+
+## 2026-12-10 — Anúncios, notas de versão e prompts sem fonte na mudança 07
+
+- **Citação:** “Nada (Recommended)”, escolhida para a pergunta sobre o que o app mostra sem os três arquivos.
+- **Escopo:** 2026-12-09-07.
+- **Validade:** até a 11 definir uma fonte própria para esses arquivos.
+- **Efeito:** sem fonte, o servidor age como com `OMB_DISABLE_ANNOUNCEMENTS=1`: não mostra cards, nem as notas de versão empacotadas do OpenMausBot, nem os prompts de upgrade para o MausBot Cloud.
