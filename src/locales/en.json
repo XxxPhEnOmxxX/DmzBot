@@ -2817,7 +2817,7 @@
   "sidebar.update.howOther": "Whoever runs that server updates it with: {command}",
   "sidebar.update.howOtherRestart": "Whoever runs that server updates it with: {command}, then restarts it",
   "sidebar.update.checkFailed": "Couldn't check for updates. Try again.",
-  "sidebar.update.manual": "Updates for this server are manual: install each new version yourself.",
+  "sidebar.update.manual": "There are no automatic updates here: install each new version yourself.",
   "sidebar.update.reloadPage": "Reload for v{version}",
   "sidebar.update.pageVersion": "This page is still running v{version}",
   "sidebar.phone.checking": "Checking device status",

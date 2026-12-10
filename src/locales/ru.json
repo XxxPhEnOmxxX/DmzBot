@@ -1631,6 +1631,7 @@
   "settings.toolCalls.aria": "Показывать вызовы инструментов в чате",
   "settings.toolCalls.error": "Не удалось сохранить настройку вызовов инструментов.",
   "settings.updates.title": "Обновления",
+  "settings.updates.manual": "В этой версии обновления ручные: устанавливайте каждую новую версию сами.",
   "settings.updates.checking": "Проверка…",
   "settings.updates.downloading": "Загрузка {percent}%",
   "settings.updates.ready": "Обновление {app} {version} готово — перезапустите приложение, чтобы применить",

@@ -2169,6 +2169,7 @@
   "settings.toolCalls.aria": "แสดงการเรียกใช้เครื่องมือในแชต",
   "settings.toolCalls.error": "บันทึกการตั้งค่าการเรียกใช้เครื่องมือไม่สำเร็จ",
   "settings.updates.title": "อัปเดต",
+  "settings.updates.manual": "เวอร์ชันนี้อัปเดตด้วยตัวเอง: ติดตั้งเวอร์ชันใหม่แต่ละเวอร์ชันเอง",
   "settings.updates.checking": "กำลังตรวจสอบ…",
   "settings.updates.downloading": "กำลังดาวน์โหลด {percent}%",
   "settings.updates.ready": "{app} {version} พร้อมแล้ว รีสตาร์ตแอปเพื่อใช้การอัปเดต",

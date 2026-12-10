@@ -2180,6 +2180,7 @@
   "settings.toolCalls.aria": "Mostra le chiamate agli strumenti nella chat",
   "settings.toolCalls.error": "Impossibile salvare l'impostazione delle chiamate agli strumenti.",
   "settings.updates.title": "Aggiornamenti",
+  "settings.updates.manual": "In questa versione gli aggiornamenti sono manuali: installa tu ogni nuova versione.",
   "settings.updates.checking": "Controllo…",
   "settings.updates.downloading": "Download {percent}%",
   "settings.updates.ready": "{app} {version} è pronto: riavvia l'app per applicarlo.",

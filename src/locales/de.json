@@ -904,6 +904,7 @@
   "settings.toolCalls.aria": "Werkzeugaufrufe im Chat zeigen",
   "settings.toolCalls.error": "Die Einstellung für Werkzeugaufrufe konnte nicht gespeichert werden.",
   "settings.updates.title": "Updates",
+  "settings.updates.manual": "Updates sind in dieser Version manuell: Installier jede neue Version selbst.",
   "settings.updates.checking": "Prüfe…",
   "settings.updates.downloading": "Lade {percent}%",
   "settings.updates.ready": "{app} {version} ist bereit — App zum Anwenden neu starten",

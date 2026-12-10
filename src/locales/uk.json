@@ -767,6 +767,7 @@
   "settings.toolCalls.aria": "Показувати виклики інструментів у чаті",
   "settings.toolCalls.error": "Не вдалося зберегти налаштування викликів інструментів.",
   "settings.updates.title": "Оновлення",
+  "settings.updates.manual": "У цій версії оновлення ручні: встановлюйте кожну нову версію самостійно.",
   "settings.updates.checking": "Перевірка…",
   "settings.updates.downloading": "Завантаження {percent}%",
   "settings.updates.ready": "{app} {version} готова — перезапустіть застосунок, щоб застосувати",

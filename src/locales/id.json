@@ -2224,6 +2224,7 @@
   "settings.toolCalls.aria": "Tampilkan panggilan alat dalam obrolan",
   "settings.toolCalls.error": "Tidak dapat menyimpan pengaturan panggilan alat.",
   "settings.updates.title": "Pembaruan",
+  "settings.updates.manual": "Pembaruan di versi ini dilakukan manual: pasang sendiri setiap versi baru.",
   "settings.updates.checking": "Memeriksa…",
   "settings.updates.downloading": "Mengunduh {percent}%",
   "settings.updates.ready": "{app} {version} siap. Mulai ulang aplikasi untuk menerapkannya.",

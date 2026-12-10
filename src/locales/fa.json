@@ -1605,6 +1605,7 @@
   "settings.toolCalls.aria": "نمایش فراخوانی‌های ابزار در چت",
   "settings.toolCalls.error": "ذخیره تنظیم فراخوانی ابزار ممکن نشد.",
   "settings.updates.title": "به‌روزرسانی‌ها",
+  "settings.updates.manual": "به‌روزرسانی‌ها در این نسخه دستی هستند: هر نسخهٔ جدید را خودتان نصب کنید.",
   "settings.updates.checking": "در حال بررسی…",
   "settings.updates.downloading": "در حال دانلود {percent}٪",
   "settings.updates.ready": "{app} {version} آماده است. برای اعمال آن، برنامه را دوباره راه‌اندازی کنید.",

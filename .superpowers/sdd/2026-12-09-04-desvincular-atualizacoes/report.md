@@ -38,6 +38,10 @@ Commits: `3ba2053`, `45b25a9`, `3af64cf`, `afe3595`, `5f5bab8`, `9c3fe98`, `7f20
 - **Comando de `bot-sandbox`:** o domínio de teste ficou `maus.example.com`, o do teste existente.
 - **Pacote e tela do desktop:** não conferidos, pelos motivos acima.
 - **`pnpm test`:** não concluído no Windows.
+- **Correções vindas da suíte completa na cópia Linux:**
+  - `scripts/ci-scope.mjs` passou a pôr a catraca do upstream nos testes de idioma da CI, porque ela lê os catálogos de outros idiomas (`6aa1f2d`).
+  - O texto de `sidebar.update.manual` mudou para “There are no automatic updates here: install each new version yourself.” / “Aqui não há atualização automática: instale cada versão nova por conta própria.”. O texto do plano dizia “server”, palavra que `everyday-words.test.ts` recusa nas telas do dia a dia.
+  - `settings.updates.manual` ganhou tradução nos outros 17 idiomas, porque `settings-words.test.ts` exige toda chave da janela de Configurações em cada catálogo. O plano previa só en e pt-br.
 
 ## Pendências
 

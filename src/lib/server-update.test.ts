@@ -14,7 +14,7 @@ describe("self-hosted update row", () => {
   it("says the server's updates are manual, with no command to run", () => {
     const check = { current: "0.1.92", install: "docker", available: false, manual: true } as const;
     expect(serverUpdateRow(serverCheckPhase(check, "0.1.92"), check, "0.1.92"))
-      .toEqual({ label: "Updates for this server are manual: install each new version yourself." });
+      .toEqual({ label: "There are no automatic updates here: install each new version yourself." });
   });
 
   it("offers a check before anything is known", () => {
@@ -121,7 +121,7 @@ describe("the Update server row", () => {
 
   it("says a manual server's updates are manual, never up to date, with nothing to press", () => {
     const manual = check({ current: "0.1.150", manual: true });
-    expect(view({ check: manual, status: button({ mode: "none" }) })).toEqual({ label: "Updates for this server are manual: install each new version yourself.", action: null, busy: false });
+    expect(view({ check: manual, status: button({ mode: "none" }) })).toEqual({ label: "There are no automatic updates here: install each new version yourself.", action: null, busy: false });
     expect(serverUpdateRow("up-to-date", check({ install: "managed", manual: true }))).toEqual({ label: "Kept up to date for you" });
   });
 
