@@ -14,15 +14,15 @@ OpenMausBot team while the desktop app and its harness are running.
 The v1 server intentionally cannot approve requests, remember permission grants, delete data, import teams,
 change credentials, or control computer/VM lifecycle. Those actions stay in the human-facing app.
 
-## From the openmausbot command
+## From the dmzbot command
 
-With the `openmausbot` npm package installed, the MCP client can run it
+With the `dmzbot` npm package installed, the MCP client can run it
 directly; it serves the same tools:
 
 ```json
 {
   "mcpServers": {
-    "openmausbot": { "command": "openmausbot", "args": ["mcp"], "env": { "OMB_PORT": "8799" } }
+    "dmzbot": { "command": "dmzbot", "args": ["mcp"], "env": { "OMB_PORT": "8799" } }
   }
 }
 ```
@@ -37,7 +37,7 @@ Start OpenMausBot, then configure the MCP client to run:
 ```json
 {
   "mcpServers": {
-    "openmausbot": {
+    "dmzbot": {
       "command": "pnpm",
       "args": ["--dir", "/absolute/path/to/OpenMausBot", "mcp"]
     }
@@ -66,7 +66,7 @@ client:
    If the desktop selected a fallback port, replace `8799` with the port shown
    in Settings. Copy the returned `token`; the pairing code is single-use.
 3. Put the token in the MCP configuration. While the app runs it records the
-   port it bound in `listen-url.json` in its data folder, so `openmausbot mcp`
+   port it bound in `listen-url.json` in its data folder, so `dmzbot mcp`
    follows a port that moves without probing. For a named local environment,
    also set `OMB_DATA_DIR` to that environment's folder, or pin the port with
    `OMB_PORT` / `OPENMAUSBOT_URL`:
@@ -79,8 +79,8 @@ client:
    ```
 
 The paired client appears under **Settings → Devices** and can be
-revoked there (or with `openmausbot devices revoke ID` once you signed the
-terminal in with `openmausbot login`). Do not share the token or commit it to a repository.
+revoked there (or with `dmzbot devices revoke ID` once you signed the
+terminal in with `dmzbot login`). Do not share the token or commit it to a repository.
 
 ## From the installed desktop app
 
@@ -92,7 +92,7 @@ macOS example:
 ```json
 {
   "mcpServers": {
-    "openmausbot": {
+    "dmzbot": {
       "command": "/Applications/OpenMausBot.app/Contents/MacOS/OpenMausBot",
       "args": ["/Applications/OpenMausBot.app/Contents/Resources/server/mcp-server.js"],
       "env": { "ELECTRON_RUN_AS_NODE": "1" }

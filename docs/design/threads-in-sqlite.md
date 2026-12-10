@@ -903,7 +903,7 @@ nothing that choice moved aside) is dropped with nothing changed.
 Before either file is loaded, every check that can stop the start is made for both files with nothing written, so
 "nothing was changed" is true of every stop.
 
-- **Self-hosted servers and Clouds:** `openmausbot doctor --data --recover registry-keep-rows` (or
+- **Self-hosted servers and Clouds:** `dmzbot doctor --data --recover registry-keep-rows` (or
   `registry-restore-copy`, `registry-before-rows`, `registry-take-inline`). The plain line names the ones that can
   work. It is never one of the doctor's safe fixes: the doctor's own run at a start and a plain `--fix` change nothing.
 - **Desktop:** the boot-failure page shows the reason and one button per choice (PR 15). A button restarts the server
@@ -912,7 +912,7 @@ Before either file is loaded, every check that can stop the start is made for bo
 | Reason | Choices, each only when it can work |
 |---|---|
 | A started choice that could not be finished | "Undo the choice" (`put-back`): every file that choice named `.aside-<time>` goes back to its place, the database's log before the database; what stands there now is moved aside in turn. An undo must be possible from the product, not only from a terminal (owner decision). It is offered only by the stop record that carries the started choice, and the recovery call itself refuses it otherwise. |
-| Database missing, and a finished choice moved a database aside at some earlier time | Not a choice the stop offers, since that set may be weeks old. The line gives its date ("puts back the conversations as they were on <date>; newer ones are not shown") and `openmausbot doctor --data --recover registry-put-back` puts it back. |
+| Database missing, and a finished choice moved a database aside at some earlier time | Not a choice the stop offers, since that set may be weeks old. The line gives its date ("puts back the conversations as they were on <date>; newer ones are not shown") and `dmzbot doctor --data --recover registry-put-back` puts it back. |
 | Database missing, damaged, or a copy from before the flip | "Restore the newest saved copy": a sound copy exists in `registry-backups/` (checked with `quick_check`, version 3, a flipped layout), preferring one whose history holds the current file hash. Nothing makes these copies before the flip release, so until then the choice is not shown. "Start from the last full copy": `bots.before-rows.json` exists and is whole (and `groups.before-rows.json` when `groups.json` is flipped). "Start from the threads in bots.json": every record still carries `tasks` (an older release rewrote the files); the flipped marks are taken off and the folder is unflipped again. |
 | Evidence that the rows are older | "Keep the threads as they are" (threads newer than the rows are not shown; the files are written again to match, and an active thread without a row is made again around its messages by the start's own repair); "Restore the newest saved copy" as above |
 | A registry file that does not read as a list, or is missing while its rows exist | none: the doctor's `registry` check puts back a whole copy an interrupted save left, or the file comes from a backup |

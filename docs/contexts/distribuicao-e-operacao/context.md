@@ -6,7 +6,7 @@
 | --- | --- |
 | Slug | `distribuicao-e-operacao` |
 | Estado | complete |
-| Revisão | 2026-12-09 |
+| Revisão | 2026-12-10 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
@@ -24,6 +24,7 @@ Fica fora: a lógica de runtime que consome limites e licença ([Servidor e conv
 - **Catraca (ratchet):** teste que só deixa um número melhorar: tamanho de arquivo, rotas em `server/index.ts`, imports entre camadas e leituras do store (`scripts/testing/*ratchet*`).
 - **Release:** build de macOS, Windows e Ubuntu a partir de um commit, em rascunho com feeds verificados (`.github/workflows/release.yml`, `scripts/release-ci.mjs`).
 - **Canal stable:** `stable.json` na branch `channels`, promovido manualmente (`.github/workflows/promote-stable.yml`, `scripts/stable-channel.mjs`).
+- **Identidade de build:** appId `com.dmzbot.app`, protocolo `dmzbot://`, serviço Bonjour `_dmzbot._tcp`; pacote npm, comando, executável e pacotes Linux `dmzbot`, perfil AppArmor `dmzbot-browser`; serviços `com.dmzbot.serve`, `com.dmzbot.sentinel`, `com.dmzbot.server` e `dmzbot-server.service` em `~/.dmzbot-server` (`electron-builder.yml`, `scripts/build-npm-package.mjs`, `server/service-unit.ts`, `electron/server-install-plan.mjs`). Não há alias para os nomes do OpenMausBot.
 - **Servidor empacotado:** bundle iniciado fora do repositório, sem `node_modules` (`scripts/bundle-server.mjs`, `scripts/smoke-packaged-server.mjs`).
 - **Camada Enterprise:** pasta `enterprise/` com licença própria, carregada só se existir; sem ela o servidor responde edição `oss` (`server/enterprise.ts`, [LICENSING.md](../../../LICENSING.md)).
 - **Teto de uso (usage cap):** limite diário ou mensal em dólares ou tokens, por servidor e por bot (`server/usage-caps.ts`).
@@ -71,7 +72,7 @@ Testes: `scripts/*.test.*`, as catracas em `scripts/testing/`, `server/license-*
 
 Dívida e riscos conhecidos do fork:
 
-- **Sem canal de atualização próprio.** O desktop e o servidor estão no modo manual (origem `none`). Os instaladores de VPS (`deploy/install.sh`, `deploy/podman/install.sh`) param sem `OMB_INSTALL_IMAGE` e `OMB_INSTALL_SOURCE` explícitos; os fluxos de canal, release e registro do ghcr.io do upstream continuam no código, sem caminho até eles, até a mudança 2026-12-09-11 definir imagem e canal próprios. O `appId` ainda é `com.openmausbot.app` (mudança 09).
+- **Sem canal de atualização próprio.** O desktop e o servidor estão no modo manual (origem `none`). Os instaladores de VPS (`deploy/install.sh`, `deploy/podman/install.sh`) param sem `OMB_INSTALL_IMAGE` e `OMB_INSTALL_SOURCE` explícitos; os fluxos de canal, release e registro do ghcr.io do upstream continuam no código, sem caminho até eles, até a mudança 2026-12-09-11 definir imagem e canal próprios.
 - **Referências ao upstream travadas:** `scripts/testing/upstream-ref-ratchet.test.ts` conta `milind-soni` por arquivo em código de runtime; só as mudanças 05 a 11 têm ocorrências permitidas, e a contagem só desce (`scripts/tighten-ratchets.mjs`).
 - **Workflows dependem de infraestrutura do upstream:** o espelho de releases legado, a Boat e o deploy do broker da Composio exigem segredos que o fork não tem.
 - **A camada Enterprise não existe no checkout:** sem `enterprise/`, o DmzBot roda sempre como edição `oss`.

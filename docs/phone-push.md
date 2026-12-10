@@ -16,7 +16,7 @@ have push yet (see "Switching it on").
 ## Who gets it
 
 Phone push is on by default on every desktop, every Cloud home (My Cloud and
-Team Cloud) and every `openmausbot serve` server. It does anything only for a
+Team Cloud) and every `dmzbot serve` server. It does anything only for a
 phone that is paired and registers: a computer with no paired phone keeps no
 registration, makes no call to the control plane or the Admin, sets no timer and
 holds no connection for it, at start or later.
@@ -31,7 +31,7 @@ credential.
 | A desktop, over Anywhere (the relay) | Yes, with no further step: the relay itself needs the installation credential, so the computer already has it | on |
 | A Cloud (My Cloud or Team Cloud) | Yes, with no further step: the Cloud's Admin relays for it (see "Cloud homes") | on |
 | A desktop on the same Wi-Fi only, never signed in | No: the computer has no account to push as. Turning Anywhere on (and signing in) is the one step; the phone's registration is already kept, and the first push after the sign-in registers it with the control plane | no-account ("Your computer isn't signed in to a MausBot account…") |
-| `openmausbot serve` on a person's own server | Yes once it holds an installation credential: `openmausbot account login`, `OMB_INSTALLATION_CREDENTIAL` or `OMB_PUSH_CREDENTIAL`. Without one, as the row above | on, or no-account |
+| `dmzbot serve` on a person's own server | Yes once it holds an installation credential: `dmzbot account login`, `OMB_INSTALLATION_CREDENTIAL` or `OMB_PUSH_CREDENTIAL`. Without one, as the row above | on, or no-account |
 
 A desktop that was ever signed in for Anywhere keeps its credential, so a phone
 paired with it over Wi-Fi gets pushes too. The pairing route does not matter;
@@ -267,7 +267,7 @@ accepts a previous secret beside the current one.
 
 A desktop has an installation credential once its owner turns on Anywhere
 (Settings → Devices → How your phone reaches this computer → Anywhere, through MausBot),
-and `openmausbot serve` has one after `openmausbot account login` or
+and `dmzbot serve` has one after `dmzbot account login` or
 from `OMB_INSTALLATION_CREDENTIAL` (or a push-only `OMB_PUSH_CREDENTIAL`). A
 Cloud home has none. So **the Admin relays for its homes**, My Clouds and Team
 Clouds alike, keyed by the home's machine id. It is live: the Admin's switch is

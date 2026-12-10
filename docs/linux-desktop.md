@@ -75,7 +75,7 @@ sudo apt install ./OpenMausBot-amd64.deb
 Then open **OpenMausBot** from the GNOME application launcher. To remove it:
 
 ```sh
-sudo apt remove openmausbot
+sudo apt remove dmzbot
 ```
 
 The portable AppImage does not install system files:
@@ -100,7 +100,7 @@ sudo dnf install ./OpenMausBot-*.rpm
 The glob matches both the stable-named download (`OpenMausBot-x86_64.rpm`) and the versioned one from the
 releases page (`OpenMausBot-<version>-x86_64.rpm`), so the command works no matter which asset you saved.
 
-Remove it with `sudo dnf remove openmausbot`. Updates are downloaded by the app, which then copies the `rpm` install
+Remove it with `sudo dnf remove dmzbot`. Updates are downloaded by the app, which then copies the `rpm` install
 command and opens a terminal for you to run it. Other RPM distributions (RHEL, openSUSE) and image-based Fedora
 editions such as Silverblue are untested; use the AppImage there.
 
@@ -122,7 +122,7 @@ pnpm package:arch
 sudo pacman -U release/OpenMausBot-<version>-x64.pacman
 ```
 
-Replace `<version>` with the built version (for example, `0.1.149`). Then launch `openmausbot` from the application launcher or command line.
+Replace `<version>` with the built version (for example, `0.1.149`). Then launch `dmzbot` from the application launcher or command line.
 
 #### Portable AppImage
 A minimal Arch install lacks the FUSE helper and some desktop libraries the AppImage needs, so install them first:

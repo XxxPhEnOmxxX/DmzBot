@@ -10,11 +10,12 @@ const ROOTS = ["server", "electron", "src", "shared", "deploy", "electron-builde
 const SKIP = /(\.test\.|\.node-test\.|\.electron\.test\.|\/e2e\/|\/testing\/)/;
 
 const ALLOWED: Record<string, number> = {
-  // 09: identity: the Linux package's maintainer, documentation and issue links, upstream issues cited in comments
-  "electron-builder.yml": 1,
-  "server/browser/chrome/host-setup.ts": 1,
+  // upstream issues cited in comments (allowed by AGENTS.md)
   "server/tool-schema-profile.ts": 1,
   "server/webhooks.ts": 1,
+  // 2026-12-10-04: visible brand: the Linux package's maintainer, documentation and support links
+  "electron-builder.yml": 1,
+  "server/browser/chrome/host-setup.ts": 1,
   "src/components/CustomDomainSettings.tsx": 1,
   "src/components/LinuxLocalControl.tsx": 2,
   "src/components/bot-settings/ToolSelectionCard.tsx": 1,
@@ -43,7 +44,7 @@ const ALLOWED: Record<string, number> = {
   // 10: Cloud and accounts
   "src/components/CloudCancelPlan.tsx": 1,
   // 11: deploy branches locked by 2026-12-09-04, rewritten once DmzBot has an image and channel of its own (podman's
-  // two documentation links are 09's)
+  // two documentation links are 2026-12-10-04's)
   "deploy/install.sh": 6,
   "deploy/podman/install.sh": 9,
 };
