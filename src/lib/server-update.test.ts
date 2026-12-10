@@ -11,6 +11,12 @@ const check = (patch: Partial<ServerUpdateCheck> = {}): ServerUpdateCheck => ({
 });
 
 describe("self-hosted update row", () => {
+  it("says the server's updates are manual, with no command to run", () => {
+    const check = { current: "0.1.92", install: "docker", available: false, manual: true } as const;
+    expect(serverUpdateRow(serverCheckPhase(check, "0.1.92"), check, "0.1.92"))
+      .toEqual({ label: "Updates for this server are manual: install each new version yourself." });
+  });
+
   it("offers a check before anything is known", () => {
     expect(serverUpdateRow("idle", null)).toEqual({ label: "Check for updates" });
     expect(serverUpdateRow("checking", null)).toEqual({ label: "Checking for updates…" });

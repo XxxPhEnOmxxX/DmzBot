@@ -2631,6 +2631,7 @@
   "sidebar.update.howOther": "Quem cuida desse servidor pode atualizá-lo com: {command}",
   "sidebar.update.howOtherRestart": "Quem cuida desse servidor pode atualizá-lo com: {command}. Depois, precisa reiniciá-lo",
   "sidebar.update.checkFailed": "Não foi possível buscar atualizações. Tente novamente.",
+  "sidebar.update.manual": "As atualizações deste servidor são manuais: instale cada versão nova por conta própria.",
   "sidebar.update.reloadPage": "Recarregar para a v{version}",
   "sidebar.update.pageVersion": "Esta página ainda está na v{version}",
   "sidebar.phone.checking": "Verificando o status do dispositivo",

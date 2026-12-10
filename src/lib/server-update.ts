@@ -9,13 +9,15 @@ export type { ServerUpdateStatus };
 /** GET /api/updates/check (server/update-check.ts). */
 export interface ServerUpdateCheck {
   current: string;
-  install: "desktop" | "managed" | "docker" | "podman" | "podman-service" | "npm" | "git" | "unknown";
+  install: "desktop" | "managed" | "docker" | "podman" | "podman-service" | "desktop-ssh" | "npm" | "git" | "unknown";
   channel?: "stable" | "newest";
   latest?: string;
   available: boolean;
   releaseUrl?: string;
   command?: string;
   restart?: boolean;
+  /** This build has no update source: new versions are installed by hand. */
+  manual?: true;
 }
 
 export type ServerUpdatePhase = "idle" | "checking" | "up-to-date" | "available" | "reload" | "error";
@@ -40,6 +42,7 @@ export function serverUpdateRow(
 ): { label: string; subtitle?: string } {
   if (phase === "checking") return { label: t("sidebar.update.checking") };
   if (phase === "error") return { label: t("sidebar.update.checkFailed") };
+  if (check?.manual) return { label: t("sidebar.update.manual") };
   if (check?.install === "desktop") return { label: t("sidebar.update.howDesktop") };
   if (check?.install === "managed") return { label: t("sidebar.update.managed") };
   if (phase === "available" && check?.latest) {
