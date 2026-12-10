@@ -42,7 +42,7 @@ Invariantes:
 Possuídos:
 
 - Artefatos de release e feeds de atualização (configuração em `electron-builder.yml`; feeds regenerados por `scripts/regenerate-mac-feed.mjs` e `scripts/regenerate-blockmaps.mjs`).
-- Avisos e notas de release em `announcements/`, servidos por `server/announcements/`.
+- Avisos e notas de release em `announcements/`, servidos por `server/announcements/`. O build não tem fonte para eles (`ANNOUNCEMENTS_SOURCE = null` em `shared/announcements-source.ts`): o servidor não baixa os anúncios, as notas de versão nem o switch dos prompts de upgrade, e não mostra nenhum deles, nem as cópias empacotadas.
 - Licença em `license.key` e `license.last-good` no diretório de dados, ou `OMB_LICENSE_KEY` (`server/license-source.ts`); o conteúdo nunca é exibido.
 - Ledger de uso, tetos e resets (`server/usage-ledger.ts`, `server/usage-caps-config.ts`, `server/limit-resets.ts`) e traços em `server/usage-trace/`.
 - Relatórios de diagnóstico, backups e histórico de desempenho (`server/doctor/`, `server/perf/`, `server/cache-sweep/`).

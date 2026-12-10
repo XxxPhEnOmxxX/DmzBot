@@ -10,10 +10,6 @@ const ROOTS = ["server", "electron", "src", "shared", "deploy", "electron-builde
 const SKIP = /(\.test\.|\.node-test\.|\.electron\.test\.|\/e2e\/|\/testing\/)/;
 
 const ALLOWED: Record<string, number> = {
-  // 07: announcements, upgrade prompts and release notes fetched by the server
-  "shared/announcements.ts": 2,
-  "shared/prompts-flag.ts": 1,
-  "shared/release-notes.ts": 1,
   // 08: model manifest and the Windows browser engine binary
   "server/browser-engine-release.ts": 1,
   "server/model-manifest/manifest.ts": 1,

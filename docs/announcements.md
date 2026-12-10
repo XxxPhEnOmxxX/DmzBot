@@ -4,10 +4,15 @@ The app can show a card in its corner (a sponsor's offer, product news, a tip) t
 live in one file in this repository, [`announcements/announcements.json`](../announcements/announcements.json). Merge a
 change to it on `main` and every install that runs this version or later picks it up within about an hour.
 
+**This build reads no announcements folder.** `ANNOUNCEMENTS_SOURCE` is `null` in `shared/announcements-source.ts`, so
+the server downloads neither the cards, nor the release notes, nor the upgrade-prompt switch, and shows none of them, the
+bundled copies included: it behaves as with `OMB_DISABLE_ANNOUNCEMENTS=1`. What follows is how it works in a build that
+names a folder.
+
 ## How it works
 
 - **One file on `main`.** The app's server downloads
-  `https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/announcements/announcements.json` when a page of the app
+  `announcements.json` from the folder `ANNOUNCEMENTS_SOURCE` names when a page of the app
   asks for the cards: at launch, then about hourly while the app is in use. Whoever can merge to `main` can publish a card;
   there is no other sign-in and no backend.
 - **The server fetches, the page decides.** The desktop app's own server, a MausBot Cloud and a self-hosted server all

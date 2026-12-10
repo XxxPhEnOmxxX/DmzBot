@@ -1436,6 +1436,9 @@ and one link.
 
 ## Announcements from the project
 
+This build names no place to download them from (`shared/announcements-source.ts`), so none of what this section
+describes is downloaded or shown, as with `OMB_DISABLE_ANNOUNCEMENTS=1`.
+
 When someone opens the app, the server downloads the project's public announcements file from GitHub
 (`raw.githubusercontent.com`, at most once an hour, a plain GET with nothing of yours in it) and its pages may show one of
 its cards in the corner: product news, a tip, or a sponsor's offer, each once per person
