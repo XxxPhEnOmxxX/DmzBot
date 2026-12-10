@@ -375,11 +375,10 @@ out of its commits and screenshots.
 
 ## Contribution licensing
 
-- No DCO sign-off is required. Submit only code you wrote or have the right
-  to contribute under the applicable project license.
-- Changes under `enterprise/` (source-available, see [LICENSING.md](LICENSING.md))
-  need the [CLA](CLA.md), signed once by commenting on the pull request
-  when the bot asks. Changes outside `enterprise/` do not require a CLA.
+- This repository is proprietary to Mega Dmz (see [LICENSE](LICENSE)). Submit
+  only code you wrote or have the right to contribute.
+- Code adapted from third parties keeps its own license; record it in
+  `third_party/` and in the NOTICE of [`third_party/openmausbot/`](third_party/openmausbot/NOTICE).
 - `enterprise/`, the cloud seam and the licensing files have code owners; a
   maintainer review is required there.
 
@@ -418,8 +417,8 @@ Provider fakes under `server/testing/fake-*.ts` must stay dependency-free: they 
 - [ ] macOS-only code is platform-gated; nothing breaks the packaged app
 - [ ] UI changes follow [`DESIGN.md`](DESIGN.md) and include before/after screenshots
 
-By contributing you agree your contributions are licensed under the
-[Apache License, Version 2.0](LICENSE).
+By contributing you agree your contributions belong to Mega Dmz under the
+terms of [LICENSE](LICENSE).
 
 ## Moving code out of server/index.ts
 

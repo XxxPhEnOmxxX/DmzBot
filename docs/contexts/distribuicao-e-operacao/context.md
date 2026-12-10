@@ -76,7 +76,8 @@ Dívida e riscos conhecidos do fork:
 - **Referências ao upstream travadas:** `scripts/testing/upstream-ref-ratchet.test.ts` conta `milind-soni` por arquivo em código de runtime; só as mudanças 05 a 11 têm ocorrências permitidas, e a contagem só desce (`scripts/tighten-ratchets.mjs`).
 - **Workflows dependem de infraestrutura do upstream:** o espelho de releases legado, a Boat e o deploy do broker da Composio exigem segredos que o fork não tem.
 - **O hook pre-push não está ativo nesta máquina:** as dependências foram instaladas com `--ignore-scripts`, então `core.hooksPath` não foi configurado.
-- **Marca:** OpenMausBot e MausBot são marcas de terceiros ([LICENSING.md](../../../LICENSING.md)); nomes, diretório de dados e URLs ainda usam a marca do upstream.
+- **Marca:** OpenMausBot e MausBot são marcas de terceiros ([atribuição](../../../third_party/openmausbot/NOTICE)); nomes, diretório de dados e URLs ainda usam a marca do upstream.
+- **Licença:** o DmzBot é proprietário da Mega Dmz ([`LICENSE`](../../../LICENSE)). O código herdado do OpenMausBot segue sob Apache 2.0, e o texto da licença e o `NOTICE` dele ficam em `third_party/openmausbot/` e vão em `licenses/` do instalador desktop e do pacote npm.
 
 ## Trabalho vigente e índices
 

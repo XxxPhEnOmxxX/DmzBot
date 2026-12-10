@@ -44,15 +44,16 @@ files:
 asar: true
 
 extraResources:
-  # Ship the app's own license terms in every desktop distribution.
+  # Ship the app's own terms and, as Apache 2.0 §4 requires, the license and
+  # NOTICE of OpenMausBot, which the app derives from, in every distribution.
   - from: LICENSE
+    to: licenses/DmzBot-LICENSE.txt
+  - from: third_party/openmausbot/LICENSE
     to: licenses/OpenMausBot-LICENSE.txt
-  - from: NOTICE
+  - from: third_party/openmausbot/NOTICE
     to: licenses/OpenMausBot-NOTICE.txt
   # cloudflared is distributed under Apache-2.0 as a separate executable.
-  # OpenMausBot itself uses the same full license text; ship another named
-  # copy so the third-party executable's terms remain unambiguous.
-  - from: LICENSE
+  - from: third_party/cloudflared/LICENSE
     to: licenses/cloudflared-LICENSE.txt
   - from: third_party/cloudflared/README.md
     to: licenses/cloudflared-README.md

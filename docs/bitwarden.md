@@ -80,7 +80,7 @@ given and any secret granted to it directly: every bot may use what it reads, so
 - On a Team Cloud only an admin connects it, for the whole team; a member's Vault shows
   `bitwardenSecrets: { connected: false }`. The Admin's signed report does not list it yet.
 
-## The tool, and why OpenMausBot stays Apache-2.0
+## The tool, and why DmzBot stays free of GPL code
 
 The tool is Bitwarden's own command line client, built from github.com/bitwarden/clients, whose code is GPL-3.0 except
 the `bitwarden_license/` folder. OpenMausBot uses its **open-source build** (`bw-oss-*`, made with `build:oss` from the

@@ -35,6 +35,10 @@ if (existsSync(enterpriseBundle)) {
   }
 }
 cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
+// Apache 2.0 §4: every distribution carries the OpenMausBot license and NOTICE.
+mkdirSync(join(out, "licenses"), { recursive: true });
+copyFileSync(join(root, "third_party", "openmausbot", "LICENSE"), join(out, "licenses", "OpenMausBot-LICENSE.txt"));
+copyFileSync(join(root, "third_party", "openmausbot", "NOTICE"), join(out, "licenses", "OpenMausBot-NOTICE.txt"));
 
 // The bin lives next to the bundle so serverEntry() finds index.js by path.
 writeFileSync(join(out, "cli.js"), `#!/usr/bin/env node\nimport "./dist-server/openmausbot.js";\n`);
@@ -46,7 +50,7 @@ writeFileSync(
       name: "dmzbot",
       version: app.version,
       description: "Run the OpenMausBot server anywhere and pair your devices to it",
-      license: "Apache-2.0",
+      license: "UNLICENSED",
       type: "module",
       bin: { dmzbot: "cli.js" },
       // Never bundled, so npm installs them beside the server: DuckDB and
@@ -62,7 +66,7 @@ writeFileSync(
         "@duckdb/node-api": app.dependencies["@duckdb/node-api"],
         "@resvg/resvg-js": app.dependencies["@resvg/resvg-js"],
       },
-      files: ["cli.js", "dist-server", "dist", "skills", "enterprise", "LICENSE", "README.md"],
+      files: ["cli.js", "dist-server", "dist", "skills", "enterprise", "licenses", "LICENSE", "README.md"],
       engines: { node: ">=24" },
       repository: { type: "git", url: "https://github.com/milind-soni/OpenMausBot.git" },
       homepage: "https://github.com/milind-soni/OpenMausBot#readme",

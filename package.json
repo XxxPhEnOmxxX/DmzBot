@@ -12,7 +12,7 @@
     "name": "Milind Soni",
     "email": "46266943+milind-soni@users.noreply.github.com"
   },
-  "license": "Apache-2.0",
+  "license": "UNLICENSED",
   "desktopName": "com.dmzbot.app.desktop",
   "type": "module",
   "main": "electron/boot.mjs",

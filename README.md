@@ -102,7 +102,7 @@ already have:
 Four closed personal-agent products shipped in seven weeks of 2026, and each one keeps the model, the
 computer and your data on its maker's side of the line. OpenMausBot is the open-source version of that
 shape: a team of agents in a chat app, each with its own model, its own computer and its own connected
-apps, running on your machine under Apache 2.0. If you searched for an *open Muse*, *open dots*, an
+apps, running on your machine. If you searched for an *open Muse*, *open dots*, an
 *open-source Grok Bot*, an *open Instinct* or an *open Cue*, this is the repository.
 
 | Looking for | What it is | How OpenMausBot differs | Read more |
@@ -544,11 +544,11 @@ scratch is [docs/deploy-vps.md](docs/deploy-vps.md).
 
 ## License
 
-[Apache License 2.0](LICENSE) © 2026 Milind Soni and OpenMausBot contributors,
-except `enterprise/`, which is source-available under its
-[own license](enterprise/LICENSE); delete that folder and what remains is the
-open-source edition. Details, including how contributions are signed off, are
-in [LICENSING.md](LICENSING.md).
+Proprietary. © 2026 Mega Dmz. All rights reserved; see [LICENSE](LICENSE).
+
+Portions are derived from [OpenMausBot](https://github.com/milind-soni/OpenMausBot),
+used under the Apache License 2.0; its license and NOTICE are in
+[`third_party/openmausbot/`](third_party/openmausbot/) and ship with every distribution.
 
 Packaged Cua Driver components retain their upstream MIT, SIL OFL 1.1, MPL-2.0, and other dependency terms;
 the corresponding notices, license texts, source locations, and SBOM are in
