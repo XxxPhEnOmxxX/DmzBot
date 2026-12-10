@@ -12,10 +12,11 @@ import { afterLaunchSettles } from "../perf/launch-probe.ts";
 import { BUNDLED_MODEL_MANIFEST, bundledEngineCatalog, engineCatalogFrom } from "./bundled.ts";
 import { parseModelManifest, type ManifestEngine, type ManifestPrice, type ModelManifestData } from "./schema.ts";
 
-export const MODEL_MANIFEST_URL = "https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/server/model-manifest/model-manifest.json";
+/** Where this build downloads a newer model list. null: nowhere, so only the bundled copy is used. */
+export const MODEL_MANIFEST_URL: string | null = null;
 export const MANIFEST_DISABLE_ENV = "OMB_DISABLE_MODEL_MANIFEST_FETCH";
 export const MANIFEST_TTL_MS = 60 * 60 * 1000;
-/** GitHub's raw CDN caches about this long, so a shorter window buys nothing. */
+/** A CDN in front of the list usually caches about this long, so a shorter window buys nothing. */
 export const MANIFEST_ON_DEMAND_TTL_MS = 5 * 60 * 1000;
 /** Back off failed fetches so a computer that is offline does not try on every model-list open. */
 export const MANIFEST_RETRY_MS = 5 * 60 * 1000;
@@ -29,6 +30,8 @@ export function modelManifestCachePath(dataDir: string): string {
 
 export interface ModelManifestOptions {
   dataDir: string;
+  /** Where the list is read; defaults to this build's (MODEL_MANIFEST_URL). null: nowhere. */
+  url?: string | null;
   env?: NodeJS.ProcessEnv;
   fetch?: typeof fetch;
   now?: () => number;
@@ -69,7 +72,7 @@ export class ModelManifestStore {
   }
 
   get fetchDisabled(): boolean {
-    return (this.options.env ?? process.env)[MANIFEST_DISABLE_ENV] === "1";
+    return this.url === null || (this.options.env ?? process.env)[MANIFEST_DISABLE_ENV] === "1";
   }
 
   /** The newest usable manifest. Reads the disk cache once and never waits on the network. */
@@ -121,6 +124,10 @@ export class ModelManifestStore {
     }
   }
 
+  private get url(): string | null {
+    return this.options.url === undefined ? MODEL_MANIFEST_URL : this.options.url;
+  }
+
   private get maxBytes(): number {
     return this.options.maxBytes ?? MANIFEST_MAX_BYTES;
   }
@@ -165,12 +172,14 @@ export class ModelManifestStore {
   }
 
   private async download(): Promise<ModelManifestData> {
+    const url = this.url;
+    if (url === null) throw new Error("this build has no address for the model list");
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.options.timeoutMs ?? MANIFEST_FETCH_TIMEOUT_MS);
     try {
-      const response = await (this.options.fetch ?? fetch)(MODEL_MANIFEST_URL, {
+      const response = await (this.options.fetch ?? fetch)(url, {
         headers: { accept: "application/json", "user-agent": "OpenMausBot" },
-        // raw.githubusercontent.com answers directly; anywhere else is not the file we meant to read.
+        // The list is served directly; a redirect leads to a file we did not mean to read.
         redirect: "error",
         signal: controller.signal,
       });

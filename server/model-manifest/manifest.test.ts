@@ -9,6 +9,7 @@ import {
   MANIFEST_ON_DEMAND_TTL_MS,
   MANIFEST_RETRY_MS,
   MANIFEST_TTL_MS,
+  MODEL_MANIFEST_URL,
   ModelManifestStore,
   modelManifestCachePath,
   withCliVersionGate,
@@ -54,7 +55,7 @@ function store(options: Partial<ConstructorParameters<typeof ModelManifestStore>
     dir,
     log,
     advance: (ms: number) => { time += ms; },
-    manifest: new ModelManifestStore({ dataDir: dir, bundled, now: () => time, log, env: {}, ...rest }),
+    manifest: new ModelManifestStore({ dataDir: dir, bundled, now: () => time, log, env: {}, url: "https://models.example.test/model-manifest.json", ...rest }),
   };
 }
 
@@ -63,6 +64,24 @@ function writeCache(dir: string, data: unknown, fetchedAtMs = NOW - 1000): void 
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify({ fetchedAtMs, manifest: data }));
 }
+
+describe("where this build reads the model list", () => {
+  it("is nowhere: only the bundled copy is used and nothing is downloaded, even when forced", async () => {
+    expect(MODEL_MANIFEST_URL).toBeNull();
+    const fetchMock = vi.fn();
+    const subject = new ModelManifestStore({ dataDir: dataDir(), bundled, now: () => NOW, log: vi.fn(), env: {}, fetch: fetchMock as unknown as typeof fetch });
+    expect(subject.fetchDisabled).toBe(true);
+    await expect(subject.refresh({ force: true })).resolves.toBe(bundled);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reads the address it is given", async () => {
+    const fetchMock = vi.fn(async () => json(manifest("2026-11-05T00:00:00Z", ["fetched-model"])));
+    const { manifest: subject } = store({ fetch: fetchMock as unknown as typeof fetch });
+    await subject.refresh({ force: true });
+    expect(fetchMock).toHaveBeenCalledWith("https://models.example.test/model-manifest.json", expect.anything());
+  });
+});
 
 describe("reading the current list", () => {
   it("starts from the bundled copy and never touches the network", () => {
