@@ -20,7 +20,7 @@
 | 2026-12-09-05 | ajuste | Interface e desktop | Parar de enviar telemetria ao PostHog do OpenMausBot pelo desktop e pela interface. | entregue | `b7dbd3a` |
 | 2026-12-09-06 | ajuste | Servidor e conversas | Desvincular do OpenMausBot o check-in diário no PostHog, a flag remota de thread-rows e a biblioteca de times. | entregue | `604e7f4` |
 | 2026-12-09-07 | ajuste | Distribuição e operação | Desvincular do repositório do OpenMausBot os anúncios, prompts de upgrade e notas de versão buscados pelo servidor. | entregue | `2252487` |
-| 2026-12-09-08 | ajuste | Provedores e ferramentas | Desvincular do repositório do OpenMausBot o manifesto de modelos e o binário Windows do motor de navegador. | em andamento | |
+| 2026-12-09-08 | ajuste | Provedores e ferramentas | Desvincular do repositório do OpenMausBot o manifesto de modelos e o binário Windows do motor de navegador. | entregue | `bfb88d4` |
 | 2026-12-09-09 | feature | Distribuição e operação | Trocar a identidade herdada do OpenMausBot: appId, protocolo de deep link, nome do pacote e serviço Bonjour. | aberta | |
 | 2026-12-09-10 | feature | Integrações e serviços auxiliares | Definir o destino de nuvem, contas, relay do celular, broker Composio e relatório @devs, hoje nos domínios do OpenMausBot. | aberta | |
 | 2026-12-09-11 | feature | plataforma | Analisar e definir a arquitetura multi-tenant, com servidor central e clientes desktop, iOS, Android e macOS só como interface. | aberta | |
