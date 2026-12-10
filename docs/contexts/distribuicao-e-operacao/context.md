@@ -26,7 +26,7 @@ Fica fora: a lógica de runtime que consome limites e licença ([Servidor e conv
 - **Canal stable:** `stable.json` na branch `channels`, promovido manualmente (`.github/workflows/promote-stable.yml`, `scripts/stable-channel.mjs`).
 - **Identidade de build:** appId `com.dmzbot.app`, protocolo `dmzbot://`, serviço Bonjour `_dmzbot._tcp`; pacote npm, comando, executável e pacotes Linux `dmzbot`, perfil AppArmor `dmzbot-browser`; serviços `com.dmzbot.serve`, `com.dmzbot.sentinel`, `com.dmzbot.server` e `dmzbot-server.service` em `~/.dmzbot-server` (`electron-builder.yml`, `scripts/build-npm-package.mjs`, `server/service-unit.ts`, `electron/server-install-plan.mjs`). Não há alias para os nomes do OpenMausBot.
 - **Servidor empacotado:** bundle iniciado fora do repositório, sem `node_modules` (`scripts/bundle-server.mjs`, `scripts/smoke-packaged-server.mjs`).
-- **Camada Enterprise:** pasta `enterprise/` com licença própria, carregada só se existir; sem ela o servidor responde edição `oss` (`server/enterprise.ts`, [LICENSING.md](../../../LICENSING.md)).
+- **Camada Enterprise:** o checkout inclui `enterprise/` do commit `edecb2c` do OpenMausBot com sua licença original. O servidor carrega a camada quando a pasta está presente e responde edição `oss` quando ela está ausente (`server/enterprise.ts`, [licença Enterprise](../../../enterprise/LICENSE)).
 - **Teto de uso (usage cap):** limite diário ou mensal em dólares ou tokens, por servidor e por bot (`server/usage-caps.ts`).
 - **Reset de limite:** volta do limite de plano de um provedor (`server/limit-resets.ts`).
 
@@ -75,7 +75,6 @@ Dívida e riscos conhecidos do fork:
 - **Sem canal de atualização próprio.** O desktop e o servidor estão no modo manual (origem `none`). Os instaladores de VPS (`deploy/install.sh`, `deploy/podman/install.sh`) param sem `OMB_INSTALL_IMAGE` e `OMB_INSTALL_SOURCE` explícitos; os fluxos de canal, release e registro do ghcr.io do upstream continuam no código, sem caminho até eles, até a mudança 2026-12-09-11 definir imagem e canal próprios.
 - **Referências ao upstream travadas:** `scripts/testing/upstream-ref-ratchet.test.ts` conta `milind-soni` por arquivo em código de runtime; só as mudanças 05 a 11 têm ocorrências permitidas, e a contagem só desce (`scripts/tighten-ratchets.mjs`).
 - **Workflows dependem de infraestrutura do upstream:** o espelho de releases legado, a Boat e o deploy do broker da Composio exigem segredos que o fork não tem.
-- **A camada Enterprise não existe no checkout:** sem `enterprise/`, o DmzBot roda sempre como edição `oss`.
 - **O hook pre-push não está ativo nesta máquina:** as dependências foram instaladas com `--ignore-scripts`, então `core.hooksPath` não foi configurado.
 - **Marca:** OpenMausBot e MausBot são marcas de terceiros ([LICENSING.md](../../../LICENSING.md)); nomes, diretório de dados e URLs ainda usam a marca do upstream.
 
