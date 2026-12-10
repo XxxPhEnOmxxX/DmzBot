@@ -27,6 +27,7 @@ Regra de divisão dentro de `electron/`: janela, rail, IPC, concessões locais e
 - **Bot panel e bot settings:** painel e configuração de um bot (`src/components/bot-panel/`, `src/components/bot-settings/`).
 - **Transcript:** a conversa renderizada (`src/lib/transcript-*`).
 - **Capabilities:** o que o desktop sabe fazer em cada plataforma (`electron/capabilities.cjs`, tipo `DesktopCapabilities` em `src/types/ogb.d.ts`).
+- **Atualização manual:** estado `manual` do atualizador (`UpdaterState.status`), quando o build não tem origem de atualização (`electron/update-source.mjs`). Configurações → Atualizações mostra `settings.updates.manual`, sem botão nem switch automático, e o menu do perfil esconde a linha do app; a linha do servidor mostra `sidebar.update.manual` quando `/api/updates/check` responde `manual: true`.
 
 Invariantes:
 
@@ -79,6 +80,6 @@ Dívida conhecida, travada por `scripts/testing/file-size-ratchet.test.ts`:
 
 ## Trabalho vigente e índices
 
-Nenhuma ADR, spec ou plano próprio deste contexto. Mudança entregue: 2026-12-09-01, remoção da menção à licença na tela Sobre (commit `76be2af`), no [registro de mudanças](../../changes/README.md).
+Nenhuma ADR, spec ou plano próprio deste contexto. Mudança entregue: 2026-12-09-01, remoção da menção à licença na tela Sobre (commit `76be2af`). Em andamento: 2026-12-09-04, estado `manual` do atualizador ([relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)), no [registro de mudanças](../../changes/README.md).
 
 <!-- unidades: src/ electron/ public/ -->

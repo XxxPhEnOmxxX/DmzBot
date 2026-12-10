@@ -54,7 +54,7 @@ Lê: o diretório de dados `~/.openmausbot` e `config.json`, possuídos por [Ser
 - **Scripts do gate** (`package.json`): `lint`, `typecheck`, `test`, `build`, `i18n:check`, além de `check:layers`, `check:contrast` e `check:electron`.
 - **Jobs de CI** (`.github/workflows/ci.yml`): `static`, `build`, `vitest` em shards, `behavior-evals`, `packaged-server`, `electron-smokes`, `ui-smoke`, `package-linux`, `relay`, `control-plane` e `gate`, entre outros.
 - **Workflows de release:** `prepare-release.yml`, `release.yml`, `promote-stable.yml`, `package-win.yml`, `package-linux.yml`, `docker.yml`, `npm-package.yml`, `server-installer.yml`, em `.github/workflows/`.
-- **Atualização:** o desktop usa electron-updater com o provedor GitHub (`electron-builder.yml`); o servidor consulta `server/update-check.ts`, exposto por `server/routes/update-check.ts`; instalações de VPS usam `deploy/update.sh`.
+- **Atualização:** a origem é uma só, `UPDATE_SOURCE` em `electron/update-source.mjs`, hoje `{ kind: "none" }`. Com ela, o desktop fica no estado `manual` sem carregar o electron-updater, `electron-builder.yml` tem `publish: null` e não grava `app-update.yml`, e `server/update-check.ts` (exposto por `server/routes/update-check.ts`) responde `manual: true` sem rede. Instalações de VPS usam `deploy/update.sh`, que só toma o repositório da própria imagem instalada e só consulta um canal nomeado em `OMB_STABLE_URL` ou `OMB_NEWEST_URL`.
 - **Rotas HTTP desta área** (`server/routes/`): `license.ts`, `usage.ts`, `usage-caps.ts`, `limit-resets.ts`, `update-check.ts`, `perf-diagnostics.ts`.
 - **Hook pre-push:** `scripts/git-hooks/pre-push` chama `scripts/pre-push-check.mjs`; `pnpm install` o instala pelo script `prepare` (`scripts/install-git-hooks.mjs`, que configura `core.hooksPath`).
 - **Eventos de runtime:** não produz eventos. Consome pelo barramento em `server/perf/perf-host.ts` (desempenho) e em `server/usage-trace/recorder.ts` (traços de turno), este alimentado por uma inscrição em `server/index.ts`; o resto se expõe por rotas HTTP.
@@ -71,7 +71,8 @@ Testes: `scripts/*.test.*`, as catracas em `scripts/testing/`, `server/license-*
 
 Dívida e riscos conhecidos do fork:
 
-- **Atualização aponta para o upstream.** `electron-builder.yml` publica e busca releases em `milind-soni/OpenMausBot`, com `appId` `com.openmausbot.app`; `server/update-check.ts` consulta o release e o canal stable do mesmo repositório. Um app do DmzBot instalado a partir de um build sem ajuste receberia as atualizações do OpenMausBot.
+- **Sem canal de atualização próprio.** O desktop e o servidor estão no modo manual (origem `none`). Os instaladores de VPS (`deploy/install.sh`, `deploy/podman/install.sh`) param sem `OMB_INSTALL_IMAGE` e `OMB_INSTALL_SOURCE` explícitos; os fluxos de canal, release e registro do ghcr.io do upstream continuam no código, sem caminho até eles, até a mudança 2026-12-09-11 definir imagem e canal próprios. O `appId` ainda é `com.openmausbot.app` (mudança 09).
+- **Referências ao upstream travadas:** `scripts/testing/upstream-ref-ratchet.test.ts` conta `milind-soni` por arquivo em código de runtime; só as mudanças 05 a 11 têm ocorrências permitidas, e a contagem só desce (`scripts/tighten-ratchets.mjs`).
 - **Workflows dependem de infraestrutura do upstream:** o espelho de releases legado, a Boat e o deploy do broker da Composio exigem segredos que o fork não tem.
 - **A camada Enterprise não existe no checkout:** sem `enterprise/`, o DmzBot roda sempre como edição `oss`.
 - **O hook pre-push não está ativo nesta máquina:** as dependências foram instaladas com `--ignore-scripts`, então `core.hooksPath` não foi configurado.
@@ -79,6 +80,6 @@ Dívida e riscos conhecidos do fork:
 
 ## Trabalho vigente e índices
 
-ADR vigente: [ADR 0001](../../architecture/decisions/0001-adocao-do-framework.md), adoção do framework de desenvolvimento. Sem spec nem plano próprios. A mudança 2026-12-09-02 (exigência de chave Enterprise) toca `server/enterprise.ts` e `server/routes/license.ts`; o estado dela está no [registro de mudanças](../../changes/README.md).
+ADR vigente: [ADR 0001](../../architecture/decisions/0001-adocao-do-framework.md), adoção do framework de desenvolvimento. Mudança em andamento: 2026-12-09-04, desvincular as atualizações do OpenMausBot, com o código em `main` e o gate completo pendente ([spec](specs/2026-12-09-desvincular-atualizacoes.md), [plano](plans/2026-12-09-desvincular-atualizacoes.md), [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). A mudança 2026-12-09-02 (exigência de chave Enterprise) toca `server/enterprise.ts` e `server/routes/license.ts`; o estado dela está no [registro de mudanças](../../changes/README.md).
 
 <!-- unidades: .github/ build/ deploy/ scripts/ evals/ third_party/ .oss-scanner/ .harness/ .superpowers/ .claude/ announcements/ .well-known/ docs/ apps/ server/doctor/ server/perf/ server/usage-trace/ server/cache-sweep/ server/announcements/ server/license-* server/limit-* server/usage-* server/sentinel/ server/headless/ server/fleet-* server/server-* server/self-* server/workspace-* server/cli-* -->
