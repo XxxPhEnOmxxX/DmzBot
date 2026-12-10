@@ -670,34 +670,32 @@ describe("finding the browser engine", () => {
     expect(resolveAgentBrowserReleaseAsset("darwin", "arm64")!.target).toBe("darwin-arm64");
   });
 
-  it("pins the native-verified Windows revision in both download and desktop manifests", () => {
+  it("pins the official Windows release in both download and desktop manifests", () => {
     const asset = resolveAgentBrowserReleaseAsset("win32", "x64")!;
     expect(asset).toEqual({
-      target: "win32-x64", version: "0.36.0-omb.1",
-      asset: "agent-browser-win32-x64-0.36.0-omb.1.exe",
-      url: "https://github.com/milind-soni/OpenMausBot/releases/download/browser-engine-v0.36.0-omb.1/agent-browser-win32-x64-0.36.0-omb.1.exe",
-      bytes: 13806080, sha256: "33bee834f6a6072ec8688b0914726e0262874d758f69f27e8baf7eaac6b5ed15",
+      target: "win32-x64", asset: "agent-browser-win32-x64.exe",
+      bytes: 22651904, sha256: "191a4a04bed6fbecc0260eb0fe73f1ab3779a9595bb74e414606b4f57a0ff120",
     });
-    expect(agentBrowserReleaseVersion(asset)).toBe("0.36.0-omb.1");
+    expect(agentBrowserReleaseUrl(asset)).toBe(`https://github.com/vercel-labs/agent-browser/releases/download/v${AGENT_BROWSER_VERSION}/agent-browser-win32-x64.exe`);
     expect(browserBundleSpec("win32-x64").engine).toEqual({
-      version: asset.version, asset: asset.asset, url: asset.url,
+      version: AGENT_BROWSER_VERSION, asset: asset.asset, url: agentBrowserReleaseUrl(asset),
       bytes: asset.bytes, sha256: asset.sha256, executable: "agent-browser.exe",
     });
-    for (const [platform, arch] of [["darwin", "arm64"], ["darwin", "x64"], ["linux", "arm64"], ["linux", "x64"]] as const) {
+    for (const [platform, arch] of [["darwin", "arm64"], ["darwin", "x64"], ["linux", "arm64"], ["linux", "x64"], ["win32", "x64"]] as const) {
       expect(agentBrowserReleaseVersion(resolveAgentBrowserReleaseAsset(platform, arch))).toBe("0.45.0");
     }
   });
 
-  it("does not reuse a pre-fix Windows managed install for a revised release", () => {
+  it("does not reuse the vendor Windows managed install for the official release", () => {
     const dataDir = join(tmpdir(), "omb-versioned-browser-fixture");
-    const old = join(dataDir, "tools", "agent-browser", "0.36.0", "agent-browser.exe");
-    const revised = pinnedBinaryPath(dataDir, "win32", "x64");
-    expect(revised).toBe(join(dataDir, "tools", "agent-browser", "0.36.0-omb.1", "agent-browser.exe"));
+    const old = join(dataDir, "tools", "agent-browser", "0.36.0-omb.1", "agent-browser.exe");
+    const official = pinnedBinaryPath(dataDir, "win32", "x64");
+    expect(official).toBe(join(dataDir, "tools", "agent-browser", "0.45.0", "agent-browser.exe"));
     const files = new Set([old]);
     const options = { dataDir, platform: "win32" as const, arch: "x64", env: { PATH: "" }, exists: (file: string) => files.has(file) };
     expect(resolveAgentBrowserBinary(options)).toBeNull();
-    files.add(revised);
-    expect(browserEngineStatus(options)).toMatchObject({ kind: "ready", binaryPath: revised, version: "0.36.0-omb.1" });
+    files.add(official);
+    expect(browserEngineStatus(options)).toMatchObject({ kind: "ready", binaryPath: official, version: "0.45.0" });
     expect(resolveAgentBrowserBinary({ ...options, env: { PATH: "", OMB_AGENT_BROWSER_PATH: old } })).toBe(old);
   });
 
