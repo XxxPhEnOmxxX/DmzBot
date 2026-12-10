@@ -70,7 +70,7 @@ try {
   const origin = saved[0].origin;
   const health = await (await fetch(`${origin}/api/health`)).json();
   assert.equal(health.app, "openmausbot");
-  assert.equal(docker("exec", "-u", "maus", NAME, "sh", "-c", "XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-enabled openmausbot-server").trim(), "enabled");
+  assert.equal(docker("exec", "-u", "maus", NAME, "sh", "-c", "XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-enabled dmzbot-server").trim(), "enabled");
 
   const ROOT = "/home/maus/.dmzbot-server";
   const versionsThere = () => docker("exec", "-u", "maus", NAME, "ls", `${ROOT}/app`).trim().split("\n").filter(Boolean).sort((a, b) => compareVersions(a, b));
@@ -125,7 +125,7 @@ try {
   assert.equal((await (await fetch(`${origin}/api/health`)).json()).version, version);
 
   console.log("3. the service restarts there: the tunnel keeps answering");
-  docker("exec", "-u", "maus", NAME, "sh", "-c", "XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user restart openmausbot-server");
+  docker("exec", "-u", "maus", NAME, "sh", "-c", "XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user restart dmzbot-server");
   tunnels.sync(saved.map((entry) => ({ id: entry.id, ssh: entry.ssh })));
   for (let i = 0; i < 60 && tunnels.view()["e2e-id"]?.state !== "up"; i++) await sleep(1000);
   assert.equal(tunnels.view()["e2e-id"]?.state, "up");

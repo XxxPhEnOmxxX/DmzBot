@@ -185,7 +185,7 @@ describe("connected apps' proxy", () => {
       return {};
     });
     const file = join(dir, "lists", "bot", "c.d.json");
-    writeListRecord(file, record(["GMAIL_SEND"], { name: "openmausbot-connectors", version: "1" }), []);
+    writeListRecord(file, record(["GMAIL_SEND"], { name: "dmzbot-connectors", version: "1" }), []);
     const cli = proxy(url, file);
     expect(await cli.handshake()).toEqual(["GMAIL_SEND"]);
     release();
@@ -197,7 +197,7 @@ describe("connected apps' proxy", () => {
   it("keeps the saved list when the harness refuses a listing outside a turn (an engine started ahead)", async () => {
     const { url } = await upstream((rpc) => (rpc.method === "tools/list" ? { status: 401, body: { error: "turn ended" } } : {}));
     const file = join(dir, "lists", "bot", "c.d.json");
-    writeListRecord(file, record(["GMAIL_SEND"], { name: "openmausbot-connectors", version: "1" }), []);
+    writeListRecord(file, record(["GMAIL_SEND"], { name: "dmzbot-connectors", version: "1" }), []);
     const before = readFileSync(file, "utf8");
     const cli = proxy(url, file);
     expect(await cli.handshake()).toEqual(["GMAIL_SEND"]);
