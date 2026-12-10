@@ -93,3 +93,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-09-08.
 - **Validade:** até a 11 definir uma fonte própria para o manifesto de modelos e para builds vendor do motor de navegador.
 - **Efeito:** o servidor deixa de baixar o manifesto de modelos e usa só o empacotado. No Windows, o servidor e o build do instalador usam o `agent-browser-win32-x64` oficial da vercel-labs na mesma versão das outras plataformas, sem a correção de cold-start do build vendor `0.36.0-omb.1`.
+
+## 2026-12-10 — Sem usuários em produção e remoção total do OpenMausBot
+
+- **Citação:** “Como estamos praticamente desenvolvendo um projeto do zero, não temos nenhum usuário utilizando esse projeto de produção ainda.” e “Eu quero tirar totalmente menções a OpenMouseBot desse repositório. Se necessário, não precisa ter testes para validar isso, pois uma vez que foi retirado, a gente está apenas trocando e não tem como voltar, a não ser mexendo no código.”
+- **Escopo:** 2026-12-09-09 e 2026-12-10-04.
+- **Validade:** até a entrega de 2026-12-10-04.
+- **Efeito:** trocas de identidade não têm migração nem compatibilidade com instalações anteriores. A remoção das menções não ganha teste novo (a catraca de identidade sai do plano da 09); os testes existentes são atualizados e o gate continua obrigatório. Ficam os avisos exigidos pela licença (`NOTICE`, `third_party/`, `enterprise/LICENSE`) e, até a 10, os domínios `*.openmausbot.com`.

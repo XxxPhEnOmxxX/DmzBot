@@ -21,9 +21,11 @@
 | 2026-12-09-06 | ajuste | Servidor e conversas | Desvincular do OpenMausBot o check-in diário no PostHog, a flag remota de thread-rows e a biblioteca de times. | entregue | `604e7f4` |
 | 2026-12-09-07 | ajuste | Distribuição e operação | Desvincular do repositório do OpenMausBot os anúncios, prompts de upgrade e notas de versão buscados pelo servidor. | entregue | `2252487` |
 | 2026-12-09-08 | ajuste | Provedores e ferramentas | Desvincular do repositório do OpenMausBot o manifesto de modelos e o binário Windows do motor de navegador. | entregue | `bfb88d4` |
-| 2026-12-09-09 | feature | Distribuição e operação | Trocar a identidade herdada do OpenMausBot: appId, protocolo de deep link, nome do pacote e serviço Bonjour. | aberta | |
+| 2026-12-09-09 | feature | Distribuição e operação | Trocar a identidade herdada do OpenMausBot: appId, protocolo de deep link, nome do pacote e serviço Bonjour. | em andamento | [spec](../contexts/distribuicao-e-operacao/specs/2026-12-10-trocar-identidade.md) · [plano](../contexts/distribuicao-e-operacao/plans/2026-12-10-trocar-identidade.md) |
 | 2026-12-09-10 | feature | Integrações e serviços auxiliares | Definir o destino de nuvem, contas, relay do celular, broker Composio e relatório @devs, hoje nos domínios do OpenMausBot. | aberta | |
 | 2026-12-09-11 | feature | plataforma | Analisar e definir a arquitetura multi-tenant, com servidor central e clientes desktop, iOS, Android e macOS só como interface. | aberta | |
 | 2026-12-10-01 | remoção | Interface e desktop | Deixar a interface só em português do Brasil, com o inglês só como catálogo-base e sem os outros 17 idiomas. | aberta | |
 | 2026-12-10-02 | correção | plataforma | Corrigir os 9 arquivos de teste que já falhavam antes da 04 na cópia Linux, entre eles `hosted-access`, `deepseek-usage` e `verification-docs`. | aberta | |
 | 2026-12-10-03 | ajuste | Integrações e serviços auxiliares | Desvincular do repositório `openmausbot-teams` o envio de templates à comunidade (`COMMUNITY_UPLOAD_URL` e `COMMUNITY_REPOSITORY_URL`). | aberta | |
+| 2026-12-10-04 | ajuste | Distribuição e operação | Copiar a pasta `enterprise/` do commit `edecb2c` do OpenMausBot com a licença original. | em andamento | |
+| 2026-12-10-04 | feature | plataforma | Remover todas as menções restantes ao OpenMausBot (marca, diretório de dados, `OMB_` → `DMZ_`, pacotes, nomes de arquivo e docs), fora os avisos de licença e os domínios da 10. | aberta | |
