@@ -1,0 +1,19 @@
+# Guia para plano de implementação
+
+Crie o plano em `plans/AAAA-MM-DD-kebab-case.md` depois da aprovação da spec; só feature e remoção têm plano em arquivo, e correção e ajuste usam um plano curto no chat. O plano é executável e não introduz decisões arquiteturais novas.
+
+## Cabeçalho
+
+Ligue a spec e resuma objetivo, arquitetura aprovada, stack e restrições globais.
+
+## Tarefas
+
+Divida o trabalho em passos pequenos e ordenados. Para cada tarefa, liste arquivos exatos, interfaces consumidas e produzidas, teste vermelho, implementação mínima, refatoração, comandos, resultado esperado e atualização documental.
+
+## Efeitos e segurança
+
+Declare migrações, dados, serviços, dependências, plugins, subagentes e operações Git. O que não estiver autorizado permanece fora do escopo.
+
+## Verificação e entrega
+
+Inclua testes focados, o gate canônico do projeto, conferência na tela quando houver interface, revisão do diff, commit e push conforme o `AGENTS.md`. A saída é o teste funcional do usuário no ambiente funcional. Qualquer desvio retorna à spec ou ADR antes de continuar.

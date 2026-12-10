@@ -1,0 +1,8 @@
+# Scratch de execução fica fora do Git; versionam-se só o registro do
+# grilling, o ledger e o relatório de entrega de cada mudança.
+*
+!.gitignore
+!*/
+!*/grilling.md
+!*/ledger.md
+!*/report.md

@@ -1,0 +1,8 @@
+# Decisões arquiteturais transversais
+
+ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs internas de um contexto ficam em `docs/contexts/<contexto>/decisions/`.
+
+- Nome `NNNN-kebab-case.md`, numeração sequencial, nunca reutilizada.
+- Estados: `proposed`, `accepted`, `superseded` ou `rejected`. ADR aceita é imutável; a decisão posterior usa `supersedes` e a anterior recebe `superseded-by`.
+- Guia de conteúdo: [`../../contexts/_templates/decision.md`](../../contexts/_templates/decision.md).
+- A `0001` registra a adoção do framework de desenvolvimento, criada no bootstrap.

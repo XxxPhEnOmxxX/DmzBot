@@ -1,29 +1,92 @@
-# OpenMausBot agent notes
+# Contrato de trabalho dos agentes
 
-Before claiming a server or conversation change works, follow
-[`docs/verification/README.md`](docs/verification/README.md). Always launch an
-isolated fixture; never verify mutations against the user's live app or data.
+## Autoridade e aprovação
 
-UI changes follow [`DESIGN.md`](DESIGN.md).
+No escopo do projeto, siga esta precedência: decisão explícita mais recente do usuário, plano aprovado, este arquivo, `ROADMAP.md`, instruções de skills/plugins e padrões do código.
 
-## Comments
+Antes de modificar o repositório, apresente um plano com escopo, arquivos, decisões, validações e efeitos externos. A aprovação autoriza somente esse plano; desvios relevantes exigem nova decisão.
 
-Write a comment only for what the code cannot say:
+Exigem aprovação explícita: o plano de cada mudança, dependência ou versão nova, migração, mudança de fronteira entre contextos, exclusão de arquivos, dados ou volumes, uso de provider ou serviço real, subagentes e operações Git fora das liberadas na seção Git.
 
-- a license or attribution notice;
-- a fact forced by something outside this code (a vendor, CLI, OS, browser,
-  Electron or protocol behaviour), with its version when it has one;
-- the doc comment of a public contract: the wire types in `shared/`, the
-  driver interface, the preload bridge, `config.json` fields people edit;
-- a link to an upstream issue;
-- a security invariant or a known open risk.
+Liberados sem pergunta: leitura local e de documentação pública; repetir uma vez um comando que falhou por intermitência; commits locais previstos no plano; correção de teste que não toca produto; subir e parar o ambiente de desenvolvimento do agente.
 
-Do not narrate what the next line does, restate a name, record history ("used
-to", "no longer", PR or issue numbers, plan or slice names: git has it), point
-at other files, draw banners or leave commented-out code. When our own code
-needs a paragraph to explain a surprise, change the code instead: a better
-name, a type, an extracted function, one shared helper. A rule ("never X",
-"must match Y") belongs in a type, a test or a lint rule. Never suppress a lint
-rule that guards correctness; fix the code.
+Não escolha fallbacks. Se algo falhar, interrompa o trabalho dependente, apresente evidências e alternativas e aguarde. Corrigir a mesma chamada é permitido; substituí-la não é.
 
-More specific `AGENTS.md` files override this note within their directories.
+## Autonomia
+
+Nível do projeto: `conservador`. No `conservador`, todo plano espera aprovação. No `delegado`, o agente aprova os próprios planos de correção e ajuste, executa e reporta ao entregar; feature, remoção e tudo o que a seção anterior lista continuam exigindo aprovação.
+
+Delegações temporárias do usuário ("pode decidir", "todas as recomendações", "finalize as pendências") são registradas em `docs/changes/decisions.md` com data, citação literal, escopo e validade, e expiram quando o escopo termina. Marcar mudanças como `verificada` em lote exige entrada com citação; dispensa de teste não é teste aprovado.
+
+## Documentação
+
+Com contexto limpo, leia: este arquivo, `ROADMAP.md`, `docs/changes/README.md`, `docs/contexts/README.md` e o `context.md` de cada contexto tocado; em feature ou remoção, também as ADRs, a spec e o plano dela. `docs/history/` é arquivo, sem leitura obrigatória.
+
+O charter (`context.md`) é a verdade do estado atual e muda só quando muda o que ele descreve. Specs e planos ficam em `docs/contexts/<contexto>/`; decisões transversais ou duradouras exigem ADR em `docs/architecture/decisions/`. ADR aceita que altere o presente atualiza o charter na mesma mudança. Feature fora dos contextos do roadmap exige ADR e contexto novo antes de qualquer código. Divergência documental bloqueia implementação.
+
+O índice `docs/changes/README.md` só tem a tabela; decisões de ordem e delegações vão para `docs/changes/decisions.md`. Em `.superpowers/sdd/<mudança>/` versionam-se só `grilling.md`, `ledger.md` e `report.md`; o resto é scratch.
+
+## Skills
+
+Skills e plugins são instrução inferior. Se uma skill prescrever estrutura de artefatos, fluxo, delegação a subagentes ou comando que conflite com este arquivo ou com o plano aprovado, pare e reporte; não execute nem improvise.
+
+- Para decisões de produto, arquitetura, UX ou escopo ambíguo, use `grilling` e confirme o entendimento; registre-o no formato de `docs/contexts/_templates/grilling.md`. Use a skill pela interface disponível no agente.
+- Use Superpowers conforme a trilha: TDD, debugging sistemático e verificação antes de concluir sempre; brainstorming e plano em arquivo só em feature e remoção.
+- Execução inline por padrão. Skills não autorizam subagentes.
+- Plugins só quando solicitados ou previstos no plano; instalar, conectar conta ou gravar em sistema externo exige decisão explícita.
+
+## Trilhas
+
+Todo pedido ou achado segue uma trilha, proposta pelo agente e confirmada pelo usuário:
+
+- **Correção:** o comportamento diverge do prometido. Plano curto no chat, teste que falha, correção, commit.
+- **Ajuste:** muda comportamento ou interface dentro de um contexto, sem contrato, tabela ou fronteira novos. Plano curto no chat, TDD.
+- **Feature ou remoção:** contrato, migração, tela nova, fronteira ou dado de outro contexto. Grilling, spec curta e plano em arquivo, TDD, gate inteiro, ledger e relatório em `.superpowers/sdd/`.
+
+Remoção acontece em dois tempos: primeiro o código, com os dados intactos; a exclusão de dados é mudança separada, com alvo nomeado e backup conferido. Fora disso, migração de banco é aditiva.
+
+## Verificação
+
+Teste primeiro: o teste falha antes da implementação. Nenhuma conclusão sem rodar a verificação e ler a saída. Correção e ajuste rodam os checks rápidos e os testes do que foi tocado; o gate inteiro é obrigatório em feature, remoção, migração e antes de atualizar o ambiente funcional.
+
+## Fase do projeto
+
+Os contextos do `ROADMAP.md` estão `complete`, exceto os registrados como `planned`. A unidade de trabalho é a **mudança**, ligada ao contexto que toca e registrada em `docs/changes/README.md`; não há contexto `active` nem ordem sequencial. Ao receber um pedido ou achado, registre-o como `aberta` e proponha a trilha; o usuário confirma e escolhe a ordem.
+
+Estados: `aberta`, `em andamento` (plano aprovado), `entregue` (verificada pelo agente, commitada e enviada conforme a seção Git) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
+
+## Stack oficial
+
+Node 24+, pnpm 10.33.0, TypeScript, Node HTTP, SQLite nativo, React, Vite, Electron e Tailwind. Vitest e Oxlint verificam o código. O lockfile fixa as versões. A documentação em `apps/docs/` segue instruções próprias.
+
+## Arquitetura
+
+Preserve os módulos do [roadmap](ROADMAP.md) e os contratos em `shared/`. Aplique DDD a fronteiras, linguagem e responsabilidades de dados. Em Event-Driven Development, descreva produtores, consumidores e contratos. Avalie ordenação, duplicação, repetição segura e falhas quando aplicável.
+
+## Execução e verificação
+
+Em cada proposta, avalie viabilidade, alternativas, esforço, riscos, impactos em contratos, dados e eventos, e como verificar. Ajuste a profundidade ao escopo. Specification-Driven Development (SDD) exige critérios observáveis no plano curto ou, para feature e remoção, na spec e no plano em arquivo.
+
+Use TDD, testes próximos ao código, drivers falsos e integração isolada. Para correção e ajuste, rode `pnpm lint`, `pnpm typecheck` e testes focados. O gate completo aplicável inclui `pnpm test`, `pnpm build` e o agregador `CI`. Consulte [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Use PT-BR nas conversas, novos documentos internos e commits. Preserve o inglês no código e no catálogo-base.
+
+Comente apenas licenças, atribuições, fatos externos com versão quando houver, contratos públicos, issues upstream, invariantes de segurança e riscos conhecidos. Expresse regras internas em código, tipos, testes ou lint. Preserve lints de correção. Regras de `AGENTS.md` mais específicas valem em seus diretórios.
+
+## Ambientes
+
+Verifique servidor e conversas com a [fixture isolada](docs/verification/README.md), portas temporárias, dados sintéticos, fakes e URL explícita. Acesse o ambiente funcional somente a pedido, com autorização explícita para alterações.
+
+## Segredos
+
+Preserve credenciais como entradas de escrita no mecanismo existente. Exponha apenas o estado da configuração. Mantenha segredos fora de logs, commits, chats, capturas e argumentos de processos.
+
+## Git
+
+Use `main` e o prefixo `dev/` para branches de trabalho aprovadas. Commits previstos no plano seguem `tipo(contexto): resumo (id-da-mudança)`, com autoria de Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria automática. Push e publicação exigem pedido explícito. Hook opcional desativado.
+
+## Frontend
+
+Siga [DESIGN.md](DESIGN.md) e use Impeccable. Confira Midnight e Daylight em tela larga e estreita com dados de teste. Valide catálogos com `pnpm i18n:check`. Consulte bibliotecas com `find-docs`.
+
+Mantenha este arquivo com no máximo 1.300 palavras.
