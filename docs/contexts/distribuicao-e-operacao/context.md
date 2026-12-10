@@ -1,0 +1,84 @@
+# Distribuição e operação
+
+## Metadados
+
+| Campo | Valor |
+| --- | --- |
+| Slug | `distribuicao-e-operacao` |
+| Estado | complete |
+| Revisão | 2026-12-09 |
+| Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
+
+## Propósito e fronteira
+
+Leva o código do commit até a instalação e o mantém operável: gate de verificação e CI, empacotamento (instalador Windows, dmg, deb e AppImage, imagem Docker e Podman, pacote npm, servidor empacotado), canal de release e atualização, deploy em VPS, diagnóstico e desempenho, medição e limites de uso, licenciamento Enterprise e a infraestrutura de processo dos agentes.
+
+Fica fora: a lógica de runtime que consome limites e licença ([Servidor e conversas](../servidor-e-conversas/context.md), [Provedores e ferramentas](../provedores-e-ferramentas/context.md)); o mecanismo de atualização dentro do shell e a UI de configurações ([Interface e desktop](../interface-e-desktop/context.md)); o código de conector, relay e workers ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)), cujos workflows de release ficam aqui.
+
+`docs/` pertence a esta área como infraestrutura de documentação; um documento temático (`docs/composio.md`, `docs/byo-vps.md`) segue a área do tema que descreve.
+
+## Linguagem e invariantes
+
+- **Gate:** o job agregador `CI` em `.github/workflows/ci.yml` exige que os jobs selecionados passem e os demais tenham sido pulados.
+- **Escopo de CI:** seleção de jobs pelos arquivos alterados (`scripts/ci-scope.mjs`; `scripts/ci-scope.test.ts` mantém as listas iguais ao repositório; detalhes em [docs/ci.md](../../ci.md)).
+- **Catraca (ratchet):** teste que só deixa um número melhorar: tamanho de arquivo, rotas em `server/index.ts`, imports entre camadas e leituras do store (`scripts/testing/*ratchet*`).
+- **Release:** build de macOS, Windows e Ubuntu a partir de um commit, em rascunho com feeds verificados (`.github/workflows/release.yml`, `scripts/release-ci.mjs`).
+- **Canal stable:** `stable.json` na branch `channels`, promovido manualmente (`.github/workflows/promote-stable.yml`, `scripts/stable-channel.mjs`).
+- **Servidor empacotado:** bundle iniciado fora do repositório, sem `node_modules` (`scripts/bundle-server.mjs`, `scripts/smoke-packaged-server.mjs`).
+- **Camada Enterprise:** pasta `enterprise/` com licença própria, carregada só se existir; sem ela o servidor responde edição `oss` (`server/enterprise.ts`, [LICENSING.md](../../../LICENSING.md)).
+- **Teto de uso (usage cap):** limite diário ou mensal em dólares ou tokens, por servidor e por bot (`server/usage-caps.ts`).
+- **Reset de limite:** volta do limite de plano de um provedor (`server/limit-resets.ts`).
+
+Invariantes:
+
+- Chaves e segredos são só de escrita e nunca saem em log, evento, commit ou argumento de processo ([CONTRIBUTING.md](../../../CONTRIBUTING.md), seção Secrets).
+- Arquivos acima de 1.000 linhas só encolhem, com teto de 2.000 para os novos (`scripts/testing/file-size-ratchet.test.ts`).
+- Rotas novas não entram em `server/index.ts` (`scripts/testing/index-route-ratchet.test.ts`).
+- `publisherName` só é definido num build realmente assinado (`electron-builder.yml`).
+- Os fakes de `server/testing/` não têm dependências (`server/testing/fakes-self-contained.test.ts`).
+
+## Dados e segurança
+
+Possuídos:
+
+- Artefatos de release e feeds de atualização (configuração em `electron-builder.yml`; feeds regenerados por `scripts/regenerate-mac-feed.mjs` e `scripts/regenerate-blockmaps.mjs`).
+- Avisos e notas de release em `announcements/`, servidos por `server/announcements/`.
+- Licença em `license.key` e `license.last-good` no diretório de dados, ou `OMB_LICENSE_KEY` (`server/license-source.ts`); o conteúdo nunca é exibido.
+- Ledger de uso, tetos e resets (`server/usage-ledger.ts`, `server/usage-caps-config.ts`, `server/limit-resets.ts`) e traços em `server/usage-trace/`.
+- Relatórios de diagnóstico, backups e histórico de desempenho (`server/doctor/`, `server/perf/`, `server/cache-sweep/`).
+
+Lê: o diretório de dados `~/.openmausbot` e `config.json`, possuídos por [Servidor e conversas](../servidor-e-conversas/context.md).
+
+## Contratos e relações
+
+- **Scripts do gate** (`package.json`): `lint`, `typecheck`, `test`, `build`, `i18n:check`, além de `check:layers`, `check:contrast` e `check:electron`.
+- **Jobs de CI** (`.github/workflows/ci.yml`): `static`, `build`, `vitest` em shards, `behavior-evals`, `packaged-server`, `electron-smokes`, `ui-smoke`, `package-linux`, `relay`, `control-plane` e `gate`, entre outros.
+- **Workflows de release:** `prepare-release.yml`, `release.yml`, `promote-stable.yml`, `package-win.yml`, `package-linux.yml`, `docker.yml`, `npm-package.yml`, `server-installer.yml`, em `.github/workflows/`.
+- **Atualização:** o desktop usa electron-updater com o provedor GitHub (`electron-builder.yml`); o servidor consulta `server/update-check.ts`, exposto por `server/routes/update-check.ts`; instalações de VPS usam `deploy/update.sh`.
+- **Rotas HTTP desta área** (`server/routes/`): `license.ts`, `usage.ts`, `usage-caps.ts`, `limit-resets.ts`, `update-check.ts`, `perf-diagnostics.ts`.
+- **Hook pre-push:** `scripts/git-hooks/pre-push` chama `scripts/pre-push-check.mjs`; `pnpm install` o instala pelo script `prepare` (`scripts/install-git-hooks.mjs`, que configura `core.hooksPath`).
+- **Eventos de runtime:** não produz eventos. Consome pelo barramento em `server/perf/perf-host.ts` (desempenho) e em `server/usage-trace/recorder.ts` (traços de turno), este alimentado por uma inscrição em `server/index.ts`; o resto se expõe por rotas HTTP.
+
+## Operação e implementação
+
+No servidor: `server/doctor/`, `server/perf/`, `server/sentinel/` (varredura de custo, repetições e erros de ferramenta), `server/cache-sweep/`, `server/usage-trace/`, `server/announcements/`, `server/headless/` (CLI cliente usada na verificação), e os prefixos `server/license-*`, `server/limit-*`, `server/usage-*`, `server/fleet-*`, `server/server-*` (lançador, atualização e textos do servidor), `server/self-*` (autodiagnóstico e ajuda), `server/workspace-*` (backup do workspace) e `server/cli-*` (CLI e setup do produto; as sondas de CLI dos engines são de [Provedores e ferramentas](../provedores-e-ferramentas/context.md)).
+
+Pontos de entrada: `scripts/ci-scope.mjs`, `scripts/release-ci.mjs`, `scripts/bundle-server.mjs`, `scripts/doctor.mjs`, `deploy/install.sh`, `deploy/update.sh`, `server/enterprise.ts`, `server/update-check.ts`.
+
+Outras pastas desta área: `build/` (ícones, entitlements, scripts pós-instalação do Linux), `evals/` (avaliações offline de comportamento), `third_party/` (componentes vendorizados ligados ao `NOTICE`), `apps/` (site de documentação, com `apps/docs/AGENTS.md` próprio), `.oss-scanner/`, `.harness/` e `.superpowers/` (processo dos agentes), `.claude/` (skills de release e verificação) e `.well-known/`.
+
+Testes: `scripts/*.test.*`, as catracas em `scripts/testing/`, `server/license-*.test.ts`, `server/usage-caps.e2e.test.ts`, `server/doctor/doctor.e2e.test.ts`, `evals/evals.test.ts`.
+
+Dívida e riscos conhecidos do fork:
+
+- **Atualização aponta para o upstream.** `electron-builder.yml` publica e busca releases em `milind-soni/OpenMausBot`, com `appId` `com.openmausbot.app`; `server/update-check.ts` consulta o release e o canal stable do mesmo repositório. Um app do DmzBot instalado a partir de um build sem ajuste receberia as atualizações do OpenMausBot.
+- **Workflows dependem de infraestrutura do upstream:** o espelho de releases legado, a Boat e o deploy do broker da Composio exigem segredos que o fork não tem.
+- **A camada Enterprise não existe no checkout:** sem `enterprise/`, o DmzBot roda sempre como edição `oss`.
+- **O hook pre-push não está ativo nesta máquina:** as dependências foram instaladas com `--ignore-scripts`, então `core.hooksPath` não foi configurado.
+- **Marca:** OpenMausBot e MausBot são marcas de terceiros ([LICENSING.md](../../../LICENSING.md)); nomes, diretório de dados e URLs ainda usam a marca do upstream.
+
+## Trabalho vigente e índices
+
+ADR vigente: [ADR 0001](../../architecture/decisions/0001-adocao-do-framework.md), adoção do framework de desenvolvimento. Sem spec nem plano próprios. A mudança 2026-12-09-02 (exigência de chave Enterprise) toca `server/enterprise.ts` e `server/routes/license.ts`; o estado dela está no [registro de mudanças](../../changes/README.md).
+
+<!-- unidades: .github/ build/ deploy/ scripts/ evals/ third_party/ .oss-scanner/ .harness/ .superpowers/ .claude/ announcements/ .well-known/ docs/ apps/ server/doctor/ server/perf/ server/usage-trace/ server/cache-sweep/ server/announcements/ server/license-* server/limit-* server/usage-* server/sentinel/ server/headless/ server/fleet-* server/server-* server/self-* server/workspace-* server/cli-* -->

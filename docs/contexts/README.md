@@ -20,7 +20,7 @@ docs/contexts/{contexto}/
 └── plans/       # planos de feature e remoção
 ```
 
-Não crie diretórios vazios. Use os guias em [`_templates/`](_templates/) e remova seções condicionais que não se aplicam. Um contexto novo nasce com ADR aprovada e entra na tabela do roadmap. Na adoção de um projeto existente, o `context.md` de uma área nasce na primeira mudança que a toca.
+Não crie diretórios vazios. Use os guias em [`_templates/`](_templates/) e remova seções condicionais que não se aplicam. Um contexto novo nasce com ADR aprovada e entra na tabela do roadmap. Na adoção do DmzBot, os charters das cinco áreas existentes nasceram juntos, na mudança 2026-12-09-03.
 
 Evidências de feature e remoção ficam no `report.md` da mudança em `.superpowers/sdd/<mudança>/`, ligado pelo charter; correção e ajuste têm o commit como evidência.
 
@@ -44,4 +44,12 @@ ADR aceita que altere o presente atualiza o charter na mesma mudança. Correçã
 
 ## Contextos instanciados
 
-Nenhum ainda; o bootstrap e o roadmap definem os primeiros.
+| Contexto | Charter |
+| --- | --- |
+| Servidor e conversas | [servidor-e-conversas/context.md](servidor-e-conversas/context.md) |
+| Provedores e ferramentas | [provedores-e-ferramentas/context.md](provedores-e-ferramentas/context.md) |
+| Interface e desktop | [interface-e-desktop/context.md](interface-e-desktop/context.md) |
+| Integrações e serviços auxiliares | [integracoes-e-servicos/context.md](integracoes-e-servicos/context.md) |
+| Distribuição e operação | [distribuicao-e-operacao/context.md](distribuicao-e-operacao/context.md) |
+
+Cada charter termina com um comentário `unidades` que lista as pastas e prefixos que a área possui; uma pasta ou prefixo pertence a uma área só.

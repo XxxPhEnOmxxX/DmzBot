@@ -1,0 +1,121 @@
+# Provedores e ferramentas
+
+## Metadados
+
+| Campo | Valor |
+| --- | --- |
+| Slug | `provedores-e-ferramentas` |
+| Estado | complete |
+| Revisão | 2026-12-09 |
+| Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
+
+## Propósito e fronteira
+
+Fala com os motores de IA e dá ferramentas aos agentes. Instancia e supervisiona os drivers de provedor (CLIs do Claude e do Codex, engines ACP, Grok, provedores por API), mantém o registro de instâncias e os homes isolados dos engines, e normaliza tudo em eventos de runtime canônicos, que o barramento leva ao servidor. Expõe ferramentas por MCP: o catálogo de ferramentas de agentes, browser, computer-use, dados, mídia e skills, com portão de permissão e OAuth de MCP. Também hospeda os modelos auxiliares que o servidor chama para decidir e extrair.
+
+Fica fora: conversa, thread, turno, persistência e a ordem dos consumidores do barramento ([Servidor e conversas](../servidor-e-conversas/context.md)); conectores, relay e o transporte dos computadores remotos ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)); a UI e o processo que hospeda o computer-use local ([Interface e desktop](../interface-e-desktop/context.md)); medição de uso e limites ([Distribuição e operação](../distribuicao-e-operacao/context.md)).
+
+## Linguagem e invariantes
+
+- **Driver** (`ProviderDriver`): fábrica de um provedor, registrada em `server/drivers/builtIn.ts`.
+- **Instância** (`ProviderInstance`): uma conexão configurada de um driver, guardada em `config.json` na chave `instances`.
+- **Adapter** (`ProviderAdapter`): envia, interrompe e conduz turnos e responde a pedidos; os eventos voltam por `onEvent`.
+- **Shadow:** instância indisponível, por driver desconhecido, aposentado ou que falhou ao criar; mantém a configuração e mostra o motivo (`server/harness/registry.ts`).
+- **Engine:** o CLI ou processo que roda o modelo (`server/engine-*`). **Engine home:** HOME isolado por audiência, com só os sign-ins compartilhados (`server/engine-homes/`).
+- **Capabilities:** o que um driver monta (MCP de agentes, browser, computer, imagem nativa, fila); não se fala de uma ferramenta que o driver não monta.
+- **Skill:** pasta com `SKILL.md`. **Skill Burger:** skill executável por workflow (`server/skill-burger/`).
+- **Escopo de ferramentas e modo de aprovação:** seleção de ferramentas (`shared/tool-scope.ts`) e nível de aprovação reafirmado a cada turno.
+- **Passos salvos:** tarefa de computer-use gravada e repetida sem IA (`server/saved-steps/`).
+
+Invariantes:
+
+- `decodeConfig` lança e `create` rejeita, sem lançar de forma síncrona; o registro rebaixa a falha a shadow ([CONTRIBUTING.md](../../../CONTRIBUTING.md), seção Adding a provider driver).
+- O barramento descarta eventos cujo provedor difere do driver da instância (`server/harness/bus.ts`).
+- `respondToRequest` nunca lança, e indisponível vale como negação (`server/contracts.ts`).
+- Subprocessos de engine não herdam credenciais do workspace (`server/credential-env.ts`); logs nativos guardam só o formato dos segredos (`server/redact.ts`).
+- Tokens OAuth de MCP ficam fora do `config.json` (`server/mcp-oauth-store.ts`); a permissão de uma ferramenta fica presa à instância, ao servidor MCP e à configuração dele (`server/provider-tool-allow.ts`).
+- Schemas de entrada de ferramentas MCP não usam `oneOf`, `anyOf`, `allOf`, `const` nem `format`; o `tools/list` dos agentes é fixado byte a byte por `server/drivers/agents-catalog-wire.test.ts`.
+- O proxy stdio do harness recebe só um token por turno; comandos do engine e credenciais do provedor ficam no servidor (`server/harness-mcp-proxy.ts`).
+
+## Dados e segurança
+
+Possuídos, no diretório de dados:
+
+- O formato das entradas `instances` e `mcpServers` de `config.json`; a escrita do arquivo é de [Servidor e conversas](../servidor-e-conversas/context.md).
+- Homes de engine (`server/engine-homes/layout.ts`) e engines instalados pelo app (`server/engine-roots.ts`).
+- Manifesto de modelos (`server/model-manifest/manifest.ts`), uso de ferramentas (`server/tool-usage.ts`) e catálogo de apps MCP (`server/mcp-app-catalog.ts`).
+- OAuth de MCP em arquivo próprio (`server/mcp-oauth-store.ts`).
+- Skills por bot e para todos os bots, com revisões (`server/skills.ts`, `server/skill-storage.ts`), e o estado de execuções de workflow e de passos salvos.
+
+Segredos: chaves de API entram por variável de ambiente ou `config.json` e são retiradas do ambiente dos subprocessos; o cofre lê o gerenciador de senhas no momento do uso, sem guardar o valor (`server/vault/`).
+
+## Contratos e relações
+
+- **SPI de drivers:** `server/contracts.ts`, com `ProviderDriver`, `ProviderInstance`, `ProviderAdapter`, `ProviderSnapshot` e `SendTurnInput`, além dos erros de turno.
+- **Como adicionar um provedor:**
+  1. Criar um arquivo em `server/drivers/`.
+  2. Registrá-lo com uma linha em `server/drivers/builtIn.ts`.
+  3. Emitir só eventos canônicos com o próprio tipo de driver.
+  4. Tratar CLI ausente como snapshot indisponível.
+  5. Escrever um teste de contrato com CLI falsa.
+- **Eventos produzidos** (`packages/phone-protocol/src/runtime-events.ts`):
+  - sessão: `session.*`;
+  - turno: `turn.started`, `turn.retrying`, `turn.completed`, `cap.exhausted`;
+  - itens: `item.*` e `content.delta`;
+  - subagentes: `subagent.*`;
+  - pedidos: `request.opened`, `request.resolved`;
+  - uso e erros: `thread.token-usage.updated`, `runtime.error`, `runtime.notice`;
+  - contexto: `context.compacted`.
+
+  O barramento `server/harness/bus.ts` junta esses eventos, grava o log por thread e os entrega ao servidor. A união também inclui `turn.progress` (`packages/phone-protocol/src/turn-progress.ts`), que só vai ao vivo.
+- **MCP e ferramentas:**
+  - Catálogo de agentes: `server/drivers/agents-catalog.ts`.
+  - Ponte, portão e OAuth: `server/mcp-bridge.ts`, `server/mcp-gate.ts`, `server/mcp-oauth.ts`.
+  - Proxy do harness para browser, computer e dados: `server/harness-mcp-proxy.ts`.
+  - O MCP de controle para agentes externos fica em `scripts/mcp-server.ts` ([docs/mcp-server.md](../../mcp-server.md)).
+- **Consome:** pedidos de turno, interrupção, resposta e steer vindos de [Servidor e conversas](../servidor-e-conversas/context.md).
+
+## Operação e implementação
+
+Pontos de entrada: `server/drivers/builtIn.ts`, `server/harness/registry.ts`, `server/harness/bus.ts`, `server/harness-mcp-proxy.ts` e `server/mcp-bridge.ts`.
+
+Código por grupo:
+
+- **Drivers e engines:** `server/drivers/`, `server/harness/`, `server/harness-*`, `server/engine-*`, `server/engine-homes/`, `server/claude-*`, `server/grok-*`, `server/provider-*`, `server/model-*`, `server/model-catalog/`, `server/model-manifest/` e `server/fixtures/`.
+  - Exceção: `server/grok-link.ts` e `server/grok-move-mcp.ts` são o conector Grok Bot, de [Integrações e serviços auxiliares](../integracoes-e-servicos/context.md).
+- **Ferramentas:** `server/mcp-*`, `server/tool-*` e `server/agents-*`.
+  - Browser: `server/browser/` e `server/browser-*`.
+  - Computer-use: `server/computer-*`, `server/desktop-*`, `server/local-*`, `server/box-*`, `server/bot-box/` e `server/saved-steps/`.
+  - Dados: `server/data/`.
+  - Mídia e voz: `server/image-*`, `server/video-*`, `server/tts/` e `server/live-*`.
+  - Cofre de logins: `server/vault/`.
+- **Skills:** `server/skill-*`, `server/skills-*`, `server/skill-burger/`, `server/skill-ownership/` e as skills empacotadas em `skills/`.
+- **Modelos auxiliares:** `server/decider/`, `server/extractor/` e `server/suggested-reply/`. A política de roteamento de sala continua em `server/room-*`.
+- **Hook do Claude Code:** `server/hooks/`.
+
+Testes:
+
+- `server/testing/` reúne o driver em memória, as CLIs falsas (Claude, Codex, ACP, Pi, Antigravity), servidores MCP falsos e `recordEvents`.
+- Os fakes de integrações que também moram ali (GitHub, Composio, relay, SMTP) servem a [Integrações e serviços auxiliares](../integracoes-e-servicos/context.md).
+
+Dívida conhecida:
+
+- **Arquivos acima de 1.000 linhas:**
+
+  | Arquivo | Linhas |
+  | --- | --- |
+  | `server/drivers/claude.ts` | 1.793 |
+  | `server/drivers/codex.ts` | 1.570 |
+  | `server/drivers/acp/core.ts` | 1.514 |
+  | `server/skills.ts` | 1.336 |
+  | `scripts/mcp-server.ts` | 1.295 |
+
+- **Arquivos de teste grandes:** `server/testing/fake-claude-cli.ts` tem 1.800 linhas.
+- **Prefixos que misturam produto e engine:** `server/cli-*` (de Distribuição e operação) contém as sondas de CLI dos engines: `cli-probe*`, `cli-program`, `cli-version-probe`, `cli-updates`, `cli-invocation`, `cli-reach`.
+- **Contrato de eventos em lugar inesperado:** ele mora no pacote do telefone (`packages/phone-protocol`), não em `server/contracts.ts`.
+
+## Trabalho vigente e índices
+
+Nenhuma ADR, spec ou plano próprio deste contexto. Referências: [docs/custom-mcp-servers.md](../../custom-mcp-servers.md), [docs/mcp-server.md](../../mcp-server.md), [docs/verification/README.md](../../verification/README.md).
+
+<!-- unidades: skills/ server/drivers/ server/harness/ server/engine-homes/ server/model-catalog/ server/model-manifest/ server/fixtures/ server/browser/ server/bot-box/ server/saved-steps/ server/data/ server/tts/ server/vault/ server/skill-burger/ server/skill-ownership/ server/decider/ server/extractor/ server/suggested-reply/ server/hooks/ server/testing/ server/harness-* server/engine-* server/claude-* server/grok-* server/provider-* server/model-* server/mcp-* server/tool-* server/agents-* server/browser-* server/computer-* server/desktop-* server/local-* server/box-* server/image-* server/video-* server/live-* server/skill-* server/skills-* -->

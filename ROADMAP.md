@@ -6,11 +6,11 @@ O DmzBot adapta a base do OpenMausBot para uso interno em instalação privada e
 
 | Ordem | Contexto | Estado | Charter |
 | --- | --- | --- | --- |
-| 1 | Servidor e conversas | complete | Sob demanda |
-| 2 | Provedores e ferramentas | complete | Sob demanda |
-| 3 | Interface e desktop | complete | Sob demanda |
-| 4 | Integrações e serviços auxiliares | complete | Sob demanda |
-| 5 | Distribuição e operação | complete | Sob demanda |
+| 1 | Servidor e conversas | complete | [context.md](docs/contexts/servidor-e-conversas/context.md) |
+| 2 | Provedores e ferramentas | complete | [context.md](docs/contexts/provedores-e-ferramentas/context.md) |
+| 3 | Interface e desktop | complete | [context.md](docs/contexts/interface-e-desktop/context.md) |
+| 4 | Integrações e serviços auxiliares | complete | [context.md](docs/contexts/integracoes-e-servicos/context.md) |
+| 5 | Distribuição e operação | complete | [context.md](docs/contexts/distribuicao-e-operacao/context.md) |
 
 ## Fronteiras
 
@@ -22,6 +22,6 @@ O DmzBot adapta a base do OpenMausBot para uso interno em instalação privada e
 
 ## Como o trabalho segue
 
-A numeração identifica as áreas. A ordem de trabalho é decidida por mudança no [registro](docs/changes/README.md). Na primeira mudança de uma área, crie seu charter em [`docs/contexts/`](docs/contexts/README.md). Para cada mudança, documente a viabilidade e os critérios de aceite e siga a trilha aprovada no [contrato](AGENTS.md).
+A numeração identifica as áreas. A ordem de trabalho é decidida por mudança no [registro](docs/changes/README.md). Cada área tem seu charter em [`docs/contexts/`](docs/contexts/README.md); leia o das áreas que a mudança toca. Para cada mudança, documente a viabilidade e os critérios de aceite e siga a trilha aprovada no [contrato](AGENTS.md).
 
 A decisão de adoção está no [ADR 0001](docs/architecture/decisions/0001-adocao-do-framework.md).

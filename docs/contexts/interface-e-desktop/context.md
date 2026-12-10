@@ -1,0 +1,84 @@
+# Interface e desktop
+
+## Metadados
+
+| Campo | Valor |
+| --- | --- |
+| Slug | `interface-e-desktop` |
+| Estado | complete |
+| Revisão | 2026-12-09 |
+| Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
+
+## Propósito e fronteira
+
+Entrega tudo o que a pessoa vê e toca: o app React de chat, o shell Electron que o hospeda e os assets estáticos. O app não guarda regra de negócio do servidor: envia comandos por HTTP e recebe o estado ao vivo por um stream (WebSocket num navegador pareado direto, senão SSE). O shell expõe capacidades nativas ao renderer pela ponte `window.ogb`: fala, captura de tela, janelas, rail, tray e pastas.
+
+Fica fora: o estado canônico de conversas, threads e turnos ([Servidor e conversas](../servidor-e-conversas/context.md)); drivers e o contrato das ferramentas de agente ([Provedores e ferramentas](../provedores-e-ferramentas/context.md)); protocolos de relay, telefone e Cloud ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)); empacotamento, feeds de atualização e CI ([Distribuição e operação](../distribuicao-e-operacao/context.md)).
+
+Regra de divisão dentro de `electron/`: janela, rail, IPC, concessões locais e UI de consentimento são desta área; o protocolo e o serviço remoto que um módulo do shell usa pertencem à área dona desse protocolo. O daemon local de computer-use (`electron/cua*`, `electron/screen-control.mjs`) é hospedado aqui, e o contrato da ferramenta é de Provedores e ferramentas. O mecanismo de atualização em runtime (`electron/updater*`, `electron/update-all*`) é daqui; a publicação e o feed são de Distribuição e operação.
+
+## Linguagem e invariantes
+
+- **Rail:** faixa de lugares na borda esquerda, página própria (`rail.html`, `src/rail.tsx`) numa view separada; só a janela principal troca de lugar (`electron/chrome-rail.mjs`).
+- **Lugar (place):** servidor, Cloud ou computador para onde o app aponta (`electron/home-places.mjs`, `electron/place-*`).
+- **Sidebar:** lista de bots e threads de um lugar (`src/components/Sidebar.tsx`, `src/lib/sidebar-*`).
+- **Room feed e room panel:** feed e painel de uma sala (`src/components/room-feed/`, `src/components/room-panel/`).
+- **Inbox:** itens que pedem atenção (`src/components/inbox/`, `src/state/inbox.ts`).
+- **Bot panel e bot settings:** painel e configuração de um bot (`src/components/bot-panel/`, `src/components/bot-settings/`).
+- **Transcript:** a conversa renderizada (`src/lib/transcript-*`).
+- **Capabilities:** o que o desktop sabe fazer em cada plataforma (`electron/capabilities.cjs`, tipo `DesktopCapabilities` em `src/types/ogb.d.ts`).
+
+Invariantes:
+
+- O renderer consome o contrato de capabilities e não infere suporte pela plataforma, pelo user agent ou pela presença da ponte ([CONTRIBUTING.md](../../../CONTRIBUTING.md), seção Platform rules).
+- Páginas remotas recebem só um subconjunto de `window.ogb` (`remoteKeys` em `electron/preload.cjs`); `electron/bridge-contract.json` fixa os caminhos da ponte e `electron/preload-contract.node-test.mjs` o verifica.
+- O catálogo de textos tem fonte em `src/locales/en.json`; cada tradução fica presa ao hash do inglês em `src/locales/source-hashes.json`, e `pnpm i18n:check` falha se o hash ficar defasado ([docs/localization.md](../../localization.md)).
+- Mudanças de interface seguem o [DESIGN.md](../../../DESIGN.md) e são conferidas em Midnight e Daylight, em largura ampla e estreita.
+
+## Dados e segurança
+
+Possuídos:
+
+- Estado do cliente em `src/state/store.tsx` e 48 módulos em `src/state/` (fila otimista de envio, prefetch de threads, inbox, status de turno). Preferências de tela ficam em `localStorage`; não há IndexedDB.
+- No Electron, em `userData`: estado de janela (`electron/window-state-file.mjs`), preferências do desktop (`electron/desktop-prefs.mjs`), ambientes (`electron/environments-file.mjs`) e credenciais cifradas em `credentials.bin` (`electron/secure-credentials.mjs`).
+- O lease do diretório de dados do servidor (`electron/data-dir-lease.mjs`) impede dois processos sobre o mesmo `~/.openmausbot`.
+
+Consumidos: snapshot inicial e frames ao vivo do servidor; nenhum dado de conversa é fonte de verdade no cliente. Credenciais nunca aparecem em log, captura ou argumento de processo.
+
+## Contratos e relações
+
+- **Ponte desktop:** `electron/preload.cjs` expõe `window.ogb`; tipos em `src/types/ogb.d.ts`; uso no app via `src/lib/desktop.ts`. Preloads auxiliares: `electron/startup-screen-preload.cjs`, `electron/talk-panel-preload.cjs`.
+- **HTTP:** `src/state/api.ts` (erros, leituras em segundo plano, Cloud dormindo) e `src/lib/relay-server.ts`.
+- **Stream ao vivo:** `src/lib/live-events.ts` (caminho `/api/events`, fases de conexão) e `src/lib/websocket-events.ts`; indicador em `src/components/LiveConnectionStrip.tsx`.
+- **Frames consumidos:** `ServerFrame` de `packages/phone-protocol/src/wire.ts`, reexportado por `shared/wire.ts` (`hello`, `message`, `message.patch`, `thread`, `bot`, `routine`, `notify`, entre outros), mais os eventos de runtime de `packages/phone-protocol/src/runtime-events.ts` que chegam dentro do frame `runtime`.
+- **Dependência invertida conhecida:** o servidor importa módulos de `src/`: `src/lib/composer-attachments.ts`, `src/lib/citations.ts`, `src/lib/receipts.ts`, `src/lib/peer-message.ts` e os catálogos `src/locales/*.json` (via `server/server-lines.ts` e `server/server-line-packs.ts`). Nenhum contrato aceito define essa direção.
+
+## Operação e implementação
+
+Pontos de entrada:
+
+- `index.html` → `src/main.tsx` → `src/App.tsx`.
+- `rail.html` → `src/rail.tsx`.
+- `electron/boot.mjs` → `electron/main.mjs`.
+- Desenvolvimento: `pnpm dev` (Vite) e `pnpm dev:desktop`.
+
+Organização:
+
+- `src/components/`: 619 arquivos soltos na raiz e 28 subpastas por tela (`src/components/bot-settings/`, `src/components/bot-panel/`, `src/components/settings/`, `src/components/inbox/`, `src/components/room-feed/`, `src/components/onboarding/`, `src/components/routines/`, `src/components/published-apps/`, `src/components/skill-burger/`, `src/components/automations/`, `src/components/cloud-buy/`, entre outras).
+- `src/lib/`: plano, agrupado por prefixo (`bot-*`, `cloud-*`, `room-*`, `app-*`, `team-*`, `live-*`, `sidebar-*`, `place-*`, `browser-*`, `computer-*`, `composer-*`, `transcript-*`), com `src/lib/e2e/` para a cripto do relay.
+- Outras pastas: `src/hooks/`, `src/pair/`, `src/assets/`, `src/types/`, `src/testing/`; assets do PWA em `public/`.
+
+Testes: Vitest colocalizado em `src/` (`*.test.ts`, `*.dom.test.ts`); `node --test` em `electron/` (`*.node-test.mjs`, `pnpm test:electron`).
+
+Dívida conhecida, travada por `scripts/testing/file-size-ratchet.test.ts`:
+
+- `src/state/store.tsx` tem 3.240 linhas e `electron/main.mjs` tem 3.107.
+- Componentes acima de 1.000 linhas: `src/components/ComputerPanel.tsx`, `src/components/Sidebar.tsx`, `src/components/RoutineCalendarPage.tsx`, `src/components/LocalComputerSection.tsx`, `src/components/ChatView.tsx`, `src/components/PhoneSetupFlow.tsx`, `src/components/CursorAvatar.tsx`, `src/components/ChatMarkdown.tsx`.
+- Pastas planas grandes (`src/components/`, `src/lib/`) e 28 páginas `*-preview.html` de protótipo na raiz do repositório.
+- A tela Sobre e os links de ajuda ainda apontam para o repositório do OpenMausBot (`src/lib/app-links.ts`).
+
+## Trabalho vigente e índices
+
+Nenhuma ADR, spec ou plano próprio deste contexto. Mudança entregue: 2026-12-09-01, remoção da menção à licença na tela Sobre (commit `76be2af`), no [registro de mudanças](../../changes/README.md).
+
+<!-- unidades: src/ electron/ public/ -->
