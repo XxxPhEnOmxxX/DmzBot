@@ -72,3 +72,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** a rodada final do gate de 2026-12-09-04, no lugar do `vitest --changed 2ce8302` da entrada “Fechamento do gate da mudança 04”.
 - **Validade:** até a entrega de 2026-12-09-04.
 - **Efeito:** o `--changed` escolhia 2.654 arquivos, porque quase todo teste carrega os catálogos de idioma. A rodada final roda os 16 arquivos que falharam, os testes ligados aos arquivos que usam as chaves alteradas (`sidebar.update.manual` e `settings.updates.manual`), `src/locales/` e `i18n:check`, os testes do `ci-scope` e da origem de atualização, as catracas e os testes de docs, além de `broker:test`, `test:electron` e `test:packaged-server`.
+
+## 2026-12-10 — Espelho da página de privacidade na mudança 05
+
+- **Citação:** “Sim, espelhar”.
+- **Escopo:** `apps/docs/content/docs/security/analytics.mdx`, no plano da 2026-12-09-05, que deixava `apps/docs` de fora.
+- **Validade:** até a entrega de 2026-12-09-05.
+- **Efeito:** a página do site de docs recebe o mesmo texto de `docs/analytics.md`, porque `scripts/testing/analytics-docs.test.ts` exige as duas iguais. O resto do site continua fora.
