@@ -189,6 +189,7 @@ export function useUpdateItem(): UpdateEntry | null {
   }, [upToDate]);
 
   if (!updater || !state) return null;
+  if (state.status === "manual") return null;
 
   const phase = updatePhase(state, upToDate);
   const label = updateLabel(phase, state);

@@ -28,3 +28,10 @@ it("shows this app's update where the desktop app answers, with no Download step
   expect(ready).toContain("Restart and install");
   expect(render({ status: "downloaded", version: "0.2.0", installMode: "handoff" })).toContain("MausBot 0.2.0 is ready. Install it in a terminal.");
 });
+
+it("says updates are manual in a build without an update source, with nothing to press", () => {
+  const html = render({ status: "manual" });
+  expect(html).toContain("Updates are manual in this version: install each new version yourself.");
+  expect(html).not.toContain("<button");
+  expect(html).not.toContain("latest version");
+});

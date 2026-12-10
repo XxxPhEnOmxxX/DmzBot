@@ -12354,6 +12354,7 @@
   "settings.ai.needsKey": "Use a key",
   "settings.overview.groupedBrowser": "Settings are now grouped: {place}, your account and this browser.",
   "settings.updates.fromPackage": "Updates come with your package or store.",
+  "settings.updates.manual": "Updates are manual in this version: install each new version yourself.",
   "settings.app.languageNotifications": "Language and notifications",
   "settings.app.introSimple": "Updates, language, notifications and help. Looks are in Appearance.",
   "connectedWorkspaces.defaultFolderShort": "Default folder",

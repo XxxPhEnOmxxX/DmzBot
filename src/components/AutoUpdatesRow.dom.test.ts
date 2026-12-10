@@ -61,3 +61,11 @@ it("a build without the switch shows no row", async () => {
   await mount();
   expect(toggle()).toBeNull();
 });
+
+it("hides the automatic-updates switch in a build whose updates are manual", async () => {
+  Object.assign(window, { ogb: { updater: { check: vi.fn(), install: vi.fn(), setAutomatic: vi.fn(),
+    onState: (cb: (state: UpdaterState) => void) => { cb({ status: "manual" }); return () => {}; } } } });
+  await mount();
+  expect(toggle()).toBeNull();
+  expect(host.textContent).not.toContain("Install updates automatically");
+});

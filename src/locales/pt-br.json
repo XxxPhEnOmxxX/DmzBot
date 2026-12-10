@@ -12225,6 +12225,7 @@
   "settings.ai.needsKey": "Use uma chave",
   "settings.overview.groupedBrowser": "As configurações agora estão agrupadas: {place}, sua conta e este navegador.",
   "settings.updates.fromPackage": "As atualizações vêm com seu pacote ou loja.",
+  "settings.updates.manual": "As atualizações desta versão são manuais: instale cada versão nova por conta própria.",
   "settings.app.languageNotifications": "Idioma e notificações",
   "settings.app.introSimple": "Atualizações, idioma, notificações e ajuda. A aparência fica em Aparência.",
   "connectedWorkspaces.defaultFolderShort": "Pasta padrão",

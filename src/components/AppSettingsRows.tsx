@@ -26,6 +26,7 @@ export function UpdatesRow({ title = t("settings.updates.title") }: { title?: st
   const s = useUpdaterState();
   const updater = window.ogb?.updater;
   if (!s || !updater) return null;
+  if (s.status === "manual") return <SettingRow title={title} subtitle={t("settings.updates.manual")} />;
   const label =
     s.status === "checking"
       ? t("settings.updates.checking")
@@ -84,6 +85,7 @@ export function AutoUpdatesRow() {
   const s = useUpdaterState();
   const setAutomatic = window.ogb?.updater?.setAutomatic;
   if (!s || !setAutomatic) return null;
+  if (s.status === "manual") return null;
   const on = s.automatic !== false;
   return (
     <SettingRow title={t("settings.updates.automatic")} subtitle={t("settings.updates.automaticShort")}>
