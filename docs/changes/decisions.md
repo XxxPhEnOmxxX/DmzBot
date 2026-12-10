@@ -30,3 +30,17 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** análises e revisões de qualquer mudança: levantamento de código, revisão de diff, mapeamento de áreas.
 - **Validade:** até revogação.
 - **Efeito:** o agente pode usar subagentes Sonnet 5.5 com esforço médio, só para leitura e análise, sem aprovação a cada uso. Subagentes não alteram arquivos nem fazem commits.
+
+## 2026-12-09 — Rodada 1 do grilling da mudança 04
+
+- **Citação:** “Q5 vai ser uma solução que ainda precisamos analisar para que ela seja multi tenant Desktop, IOS e Android, MacOs será somente uma interface de interação” e, para as demais, “Aceito todas”.
+- **Escopo:** 2026-12-09-04 e as mudanças que ela originou.
+- **Validade:** até a entrega de 2026-12-09-04.
+- **Efeito:** atualização automática desligada por enquanto, sem canal próprio; connector, marca, workflows e site de documentação fora da 04; servidor e deploy em VPS só travados contra o upstream, com o canal próprio definido pela arquitetura multi-tenant; telemetria e conteúdo remoto do upstream desligados por padrão no código.
+
+## 2026-12-09 — Reconciliação com o registro de outra sessão
+
+- **Citação:** “Sim, adote a numeração”.
+- **Escopo:** mudanças 2026-12-09-05 a 2026-12-09-11.
+- **Validade:** permanente.
+- **Efeito:** valem as mudanças 05 a 10 registradas pela sessão “Estrutura do repositório APK e desktop”. A telemetria fica em 05 e 06; o conteúdo remoto em 06, 07 e 08, e não dentro da 04; a marca em 09; nuvem, contas e connector em 10. A arquitetura multi-tenant é a 11. A 04 trata só dos canais de atualização do desktop, do servidor e do deploy em VPS.
