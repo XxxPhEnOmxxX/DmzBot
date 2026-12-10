@@ -107,3 +107,17 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-10-03.
 - **Validade:** até uma mudança definir um repositório de comunidade próprio do DmzBot.
 - **Efeito:** sem repositório, o servidor responde que publicar não está disponível e não chama o MausBot Admin. Saem o botão “Enviar pelo GitHub”, a etapa “Publicar na comunidade” e o link padrão para o repositório da comunidade na biblioteca de times. Continuam salvar a pasta, adicionar ao time e publicar no repositório da própria conexão GitHub.
+
+## 2026-12-10 — Sem licença Enterprise e só a licença com menção ao OpenMausBot
+
+- **Citação:** “Eu não vou usar a licensa enterprise então” e “tudo que tiver menção do criador do maus bot e do open mausbot pode remover ou substituir eu quero que o unico ponto do codigo que tenha menção a openmaus bot seja a Licensa”, com “Q10 isso deve ficar para outra mudança” e “restante as recomendações”.
+- **Escopo:** 2026-12-10-07 e 2026-12-10-04; ordem 07, 01, 04.
+- **Validade:** até a entrega de 2026-12-10-04.
+- **Efeito:** a 07 retira `enterprise/`, a licença e os gates, e as funcionalidades ficam ativas por padrão. A 04 passa a cobrir também “MausBot”, “OMB” e o criador. Só `third_party/openmausbot/LICENSE`, `third_party/openmausbot/NOTICE` e a linha do `LICENSE` raiz que aponta para eles continuam citando o OpenMausBot, além dos domínios `*.openmausbot.com` e dos nomes dos serviços ligados a eles até a 2026-12-09-10. Substitui, nesse ponto, a exceção de `enterprise/LICENSE` da decisão “Sem usuários em produção e remoção total do OpenMausBot”.
+
+## 2026-12-10 — Retiradas sem teste novo na mudança 07
+
+- **Citação:** “Aprovo sim, más acredito que não seja tudo que deve ter teste pois as vezes são alterações que serão feitas e não retornarão mais”.
+- **Escopo:** 2026-12-10-07.
+- **Validade:** até a entrega de 2026-12-10-07.
+- **Efeito:** retiradas puras (rotas, módulos, componentes, campos e textos de licença, edição, connector, implantação, CI e build) não ganham teste que afirme a ausência. TDD continua onde um comportamento fica ou muda: funcionalidades disponíveis sem licença (Tarefa 1), seções de Configurações pelas próprias condições (Tarefa 2) e a recusa do boot com modo hospedado (Tarefa 4). Testes existentes são atualizados ou saem com o código que cobrem, e o gate inteiro continua obrigatório.
