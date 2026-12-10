@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { UPDATE_SOURCE } from "./update-source.mjs";
 
 // Never installs the package itself: stock Ubuntu 24.04 hands a .deb to App Center, which may not install a local one.
 
@@ -32,8 +33,12 @@ const PACKAGE_MANAGERS = Object.freeze({
   pacman: Object.freeze(["pacman"]),
 });
 
-/** The portable build that updates itself in place, for a host whose package manager cannot install this one. */
-export const APPIMAGE_URL = "https://github.com/milind-soni/OpenMausBot/releases/latest/download/OpenMausBot.AppImage";
+/** The portable build that updates itself in place, for a host whose package manager cannot install this one;
+ * null when this build has no GitHub release to download it from. */
+export function appImageUrl(source = UPDATE_SOURCE) {
+  if (source.kind !== "github") return null;
+  return `https://github.com/${source.owner}/${source.repo}/releases/latest/download/OpenMausBot.AppImage`;
+}
 
 const BUILDERS = {
   // apt-get, never `dpkg -i`: only apt-get resolves dependencies, and Ubuntu satisfies ours through virtual Provides.
@@ -63,10 +68,11 @@ export function packageManagerFor(packageType, { env = process.env, exists = exi
 export function foreignPackageMessage(packageType, options) {
   if (!Object.hasOwn(PACKAGE_MANAGERS, packageType)) return null;
   if (packageManagerFor(packageType, options)) return null;
+  const url = appImageUrl();
   return (
     `This computer has no ${PACKAGE_MANAGERS[packageType].join(", ")}, so it cannot install a ${packageType} package: ` +
-    `OpenMausBot here was unpacked from one built for another distribution. Install the portable AppImage, which ` +
-    `replaces itself on Restart: ${APPIMAGE_URL}`
+    `OpenMausBot here was unpacked from one built for another distribution.` +
+    (url ? ` Install the portable AppImage, which replaces itself on Restart: ${url}` : "")
   );
 }
 

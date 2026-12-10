@@ -6,8 +6,8 @@ import { join } from "node:path";
 import test from "node:test";
 
 import {
-  APPIMAGE_URL,
   HAND_OFF_PACKAGE_TYPES,
+  appImageUrl,
   foreignPackageMessage,
   linuxPackageType,
   packageInstallCommand,
@@ -51,7 +51,7 @@ test("the manager is read from this host's PATH, not from the package's marker",
 test("a host that cannot install the downloaded package is told so, with the AppImage to use instead", () => {
   const arch = { env: { PATH: "/usr/local/bin:/usr/bin" }, exists: (file) => file.endsWith("/pacman") };
   assert.match(foreignPackageMessage("deb", arch), /has no apt-get, so it cannot install a deb package/);
-  assert.ok(foreignPackageMessage("deb", arch).includes(APPIMAGE_URL), "the notice carries the portable build");
+  assert.ok(!foreignPackageMessage("deb", arch).includes("github.com"), "a build without an update source offers no download");
   assert.match(foreignPackageMessage("rpm", arch), /has no dnf, yum, zypper/);
   assert.equal(
     foreignPackageMessage("deb", { env: { PATH: "/usr/bin" }, exists: (file) => file.endsWith("/apt-get") }),
@@ -59,6 +59,11 @@ test("a host that cannot install the downloaded package is told so, with the App
     "a host that can install it gets the ordinary hand-off",
   );
   assert.equal(foreignPackageMessage("AppImage", arch), null, "an AppImage replaces itself with no package manager");
+});
+
+test("the portable build comes from the configured GitHub source only", () => {
+  assert.equal(appImageUrl({ kind: "github", owner: "acme", repo: "bot" }), "https://github.com/acme/bot/releases/latest/download/OpenMausBot.AppImage");
+  assert.equal(appImageUrl({ kind: "none" }), null);
 });
 
 test("inherited Object names are not install commands", () => {
