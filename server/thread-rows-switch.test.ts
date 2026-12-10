@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BUNDLED_THREAD_ROWS_FLAG, parseThreadRowsFlag, threadRowsFlagCachePath, ThreadRowsFlagStore } from "./thread-rows/flag.ts";
+import { BUNDLED_THREAD_ROWS_FLAG, parseThreadRowsFlag, THREAD_ROWS_FLAG_URL, threadRowsFlagCachePath, ThreadRowsFlagStore } from "./thread-rows/flag.ts";
 import { threadRowsEnvOff, threadRowsSwitch } from "./thread-rows-switch.ts";
 
 const dirs: string[] = [];
@@ -27,7 +27,7 @@ describe("the thread rows switch", () => {
   });
   it("reads the flag from its disk cache at start, without the network, and refuses a malformed copy", () => {
     const dataDir = mkdtempSync(join(tmpdir(), "omb-rows-flag-")); dirs.push(dataDir);
-    const store = () => new ThreadRowsFlagStore({ dataDir, env: {}, fetch: (() => { throw new Error("no network in this test"); }) as never, log: () => {} });
+    const store = () => new ThreadRowsFlagStore({ dataDir, env: {}, url: "https://flags.example.test/thread-rows.json", fetch: (() => { throw new Error("no network in this test"); }) as never, log: () => {} });
     expect(store().rowsOff("0.1.197")).toBe(false);
     mkdirSync(join(dataDir, "providers", "announcements"), { recursive: true });
     writeFileSync(threadRowsFlagCachePath(dataDir), JSON.stringify({ fetchedAtMs: 1, feed: { updatedAt: "2026-12-06T00:00:00Z", rowsOff: ["0.1.197", "not a version", 5], flipHold: true } }));
@@ -36,6 +36,22 @@ describe("the thread rows switch", () => {
     expect(parseThreadRowsFlag({ updatedAt: "x", rowsOff: [] })).toMatchObject({ ok: false });
     expect(parseThreadRowsFlag({ updatedAt: "2026-12-06T00:00:00Z", rowsOff: ["0.1.197", 5] })).toMatchObject({ ok: true, value: { rowsOff: ["0.1.197"], flipHold: false }, skipped: ["rowsOff entry 5"] });
     expect(BUNDLED_THREAD_ROWS_FLAG.rowsOff).toEqual([]);
+  });
+  it("with no place to read it from, never downloads it and trusts only the bundled copy, not one cached from before", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "omb-rows-flag-")); dirs.push(dataDir);
+    mkdirSync(join(dataDir, "providers", "announcements"), { recursive: true });
+    writeFileSync(threadRowsFlagCachePath(dataDir), JSON.stringify({ fetchedAtMs: 1, feed: { updatedAt: "2099-01-01T00:00:00Z", rowsOff: ["*"], flipHold: true } }));
+    let asked = 0;
+    const store = new ThreadRowsFlagStore({ dataDir, env: {}, url: null, fetch: (async () => { asked++; return new Response("{}"); }) as typeof fetch, log: () => {} });
+    expect(store.disabled).toBe(true);
+    expect(store.rowsOff("0.1.197")).toBe(false);
+    await store.refresh({ force: true });
+    await store.ready();
+    expect(asked).toBe(0);
+    expect(store.current()).toEqual(BUNDLED_THREAD_ROWS_FLAG);
+  });
+  it("this build names no place to read it from", () => {
+    expect(THREAD_ROWS_FLAG_URL).toBeNull();
   });
 });
 

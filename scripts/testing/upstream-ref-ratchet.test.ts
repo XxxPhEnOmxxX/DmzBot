@@ -12,7 +12,6 @@ const SKIP = /(\.test\.|\.node-test\.|\.electron\.test\.|\/e2e\/|\/testing\/)/;
 const ALLOWED: Record<string, number> = {
   // 06: remote thread-rows flag and team library
   "server/team-library.ts": 2,
-  "server/thread-rows/flag.ts": 1,
   // 07: announcements, upgrade prompts and release notes fetched by the server
   "shared/announcements.ts": 2,
   "shared/prompts-flag.ts": 1,

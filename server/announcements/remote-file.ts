@@ -33,7 +33,8 @@ export interface RemoteFileOptions {
 export interface RemoteFileSpec<T> {
   /** For the log: `[name] ...`. */
   name: string;
-  url: string;
+  /** null: nowhere to read it from. Nothing is downloaded and only the bundled copy counts, not one cached before. */
+  url: string | null;
   cachePath: string;
   bundled: T;
   maxBytes: number;
@@ -66,7 +67,7 @@ export class RemoteJsonFile<T> {
   }
 
   get disabled(): boolean {
-    return (this.options.env ?? process.env)[ANNOUNCEMENTS_DISABLE_ENV] === "1";
+    return this.spec.url === null || (this.options.env ?? process.env)[ANNOUNCEMENTS_DISABLE_ENV] === "1";
   }
 
   /** The newest usable copy. Reads the disk cache once and never waits on the network. */
@@ -109,6 +110,7 @@ export class RemoteJsonFile<T> {
 
   private loadDiskCache(): void {
     this.diskChecked = true;
+    if (this.spec.url === null) return;
     const path = this.spec.cachePath;
     try {
       if (!existsSync(path) || statSync(path).size > this.maxBytes * 2) return;
@@ -162,10 +164,12 @@ export class RemoteJsonFile<T> {
   }
 
   private async download(): Promise<{ value: T; skipped: string[] }> {
+    const url = this.spec.url;
+    if (url === null) throw new Error("there is nowhere to read it from");
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.options.timeoutMs ?? REMOTE_FILE_FETCH_TIMEOUT_MS);
     try {
-      const response = await (this.options.fetch ?? fetch)(this.spec.url, {
+      const response = await (this.options.fetch ?? fetch)(url, {
         headers: { accept: "application/json", "user-agent": "OpenMausBot" },
         // Nothing of the person's goes with it.
         credentials: "omit",

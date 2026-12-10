@@ -9,6 +9,8 @@
 // The request is the same anonymous GET to the same host; a failed one keeps the copy it has. A newly published copy
 // that turns rows off for this version is applied at once (registry-dual.ts stops the rows), not only at the next
 // start. A published copy must carry an `updatedAt` newer than the bundled one, or it is ignored (remote-file.ts).
+// This build names no place to read it from (THREAD_ROWS_FLAG_URL is null): nothing is downloaded, no timer runs, and only
+// the bundled copy counts.
 import { join } from "node:path";
 
 import bundledJson from "../../announcements/thread-rows.json" with { type: "json" };
@@ -16,7 +18,8 @@ import { DATA_DIR } from "../config.ts";
 import { RemoteJsonFile, type RemoteFileOptions } from "../announcements/remote-file.ts";
 
 export const THREAD_ROWS_FLAG_FILE = "announcements/thread-rows.json";
-export const THREAD_ROWS_FLAG_URL = `https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/${THREAD_ROWS_FLAG_FILE}`;
+/** Where this build reads the flag. null: nowhere, so only the bundled copy and the release default decide. */
+export const THREAD_ROWS_FLAG_URL: string | null = null;
 /** A list of versions and a flag: a few hundred bytes. */
 export const THREAD_ROWS_FLAG_MAX_BYTES = 16 * 1024;
 
@@ -46,10 +49,10 @@ export const BUNDLED_THREAD_ROWS_FLAG: ThreadRowsFlag = parsedBundle.value;
 export const threadRowsFlagCachePath = (dataDir: string): string => join(dataDir, "providers", "announcements", "thread-rows.json");
 
 export class ThreadRowsFlagStore extends RemoteJsonFile<ThreadRowsFlag> {
-  constructor(options: RemoteFileOptions & { bundled?: ThreadRowsFlag }) {
+  constructor(options: RemoteFileOptions & { bundled?: ThreadRowsFlag; url?: string | null }) {
     super(options, {
       name: "thread rows flag",
-      url: THREAD_ROWS_FLAG_URL,
+      url: options.url === undefined ? THREAD_ROWS_FLAG_URL : options.url,
       cachePath: threadRowsFlagCachePath(options.dataDir),
       bundled: options.bundled ?? BUNDLED_THREAD_ROWS_FLAG,
       maxBytes: THREAD_ROWS_FLAG_MAX_BYTES,
