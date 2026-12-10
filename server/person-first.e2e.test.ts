@@ -173,7 +173,7 @@ it("never queues an indeterminate steer again through person-first", async () =>
       headers: { ...Object.fromEntries(new Headers(init.headers)), "x-openmausbot-desktop-owner": owner } });
     const fixture = (launched = await launchVerificationServer({ ...process.env, OMB_TEST_DESKTOP_OWNER_TOKEN: owner, OMB_PERSON_FIRST_MS: "1500",
       FAKE_CODEX_COMMAND: HELD_COMMAND, FAKE_CODEX_COMMAND_GATE: gate, FAKE_CODEX_STEER_HANG: "1" },
-      undefined, undefined, undefined, undefined, undefined, ["codex"]));
+      undefined, undefined, undefined, undefined, ["codex"]));
     const api = async (method: string, path: string, body?: unknown) => {
       const response = await fetch(fixture.info.url + path, { method, headers: { "content-type": "application/json", origin: fixture.info.url },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });

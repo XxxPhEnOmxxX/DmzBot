@@ -8,7 +8,7 @@ import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.
 import type { GroupTask } from "../shared/wire.ts";
 
 it("closes its room thread with its final reply, and a person's next line opens it again", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
   const env = { OPENMAUSBOT_URL: session.info.url };
   const cli = (...args: string[]) => runControlOmb(args, { env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {

@@ -19,7 +19,7 @@ async function fixture(test: (f: Awaited<ReturnType<typeof setup>>) => Promise<v
 
 async function setup(hang: boolean, fakeEnv: NodeJS.ProcessEnv) {
   const env = { ...process.env, ...fakeEnv, FAKE_CLAUDE_VERSION: "2.1.270", ...(hang ? { FAKE_CLAUDE_TEXT_HANG: "1" } : {}) };
-  const session = await launchVerificationServer(env, undefined, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer(env, undefined, undefined, undefined, { scripted: true });
   let ready = false;
   try {
     let restarted: ChildProcess | undefined;
@@ -264,7 +264,7 @@ async function codexSetup(fakeEnv: NodeJS.ProcessEnv) {
   const callLog = join(scratch, "codex-calls.ndjson");
   const env = { ...process.env, FAKE_CODEX_MODE: "happy", FAKE_CODEX_CALL_LOG: callLog, FAKE_CODEX_THREAD_IDS: "distinct", FAKE_CODEX_CONTEXT_TOKENS: "1000,1000,270000",
     FAKE_CODEX_CONTEXT_TOKENS_AFTER_COMPACT: "40000", FAKE_CLAUDE_VERSION: "2.1.270", FAKE_CODEX_COMPACT_HOLD_FILE: join(scratch, "compact-hold"), ...fakeEnv };
-  const session = await launchVerificationServer(env, undefined, undefined, undefined, undefined, undefined, ["codex"])
+  const session = await launchVerificationServer(env, undefined, undefined, undefined, undefined, ["codex"])
     .catch((error) => { rmSync(scratch, { recursive: true, force: true }); throw error; });
   let ready = false;
   try {

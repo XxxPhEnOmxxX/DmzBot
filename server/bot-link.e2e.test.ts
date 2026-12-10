@@ -31,8 +31,8 @@ function place(fixture: Fixture) {
 
 it("a bot on the computer and a bot on the person's own server hand each other work and get the result back", async () => {
   // The computer's Claude is one that can run a turn without its shell (--restricted).
-  const fixtures = [await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, { scripted: true }),
-    await launchVerificationServer({}, undefined, undefined, undefined, undefined, { scripted: true })];
+  const fixtures = [await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, { scripted: true }),
+    await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true })];
   const computer = place(fixtures[0]!), home = place(fixtures[1]!);
   try {
     expect(await computer.api("GET", "/api/bot-link")).toEqual({ on: false });
@@ -259,8 +259,8 @@ it("a bot on the computer and a bot on the person's own server hand each other w
 }, 180_000);
 
 it("bots made, renamed, hidden or shown after the link is on reach the other place without a new session, and a name it cannot find is answered with both places' bots", async () => {
-  const fixtures = [await launchVerificationServer({}, undefined, undefined, undefined, undefined, { scripted: true }),
-    await launchVerificationServer({}, undefined, undefined, undefined, undefined, { scripted: true })];
+  const fixtures = [await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }),
+    await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true })];
   const computer = place(fixtures[0]!), home = place(fixtures[1]!);
   try {
     const writer = (await computer.cli("new-bot", "--name", "Writer")).bot;
@@ -312,8 +312,8 @@ it("bots made, renamed, hidden or shown after the link is on reach the other pla
 }, 180_000);
 
 it("with the link on, an ordinary bot's roster has the other place's bots and a message naming one gets no can't-be-reached note; off, neither", async () => {
-  const fixtures = [await launchVerificationServer({}, undefined, undefined, undefined, undefined, { scripted: true }),
-    await launchVerificationServer({}, undefined, undefined, undefined, undefined, { scripted: true })];
+  const fixtures = [await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }),
+    await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true })];
   const computer = place(fixtures[0]!), home = place(fixtures[1]!);
   try {
     const writer = (await computer.cli("new-bot", "--name", "Writer")).bot;

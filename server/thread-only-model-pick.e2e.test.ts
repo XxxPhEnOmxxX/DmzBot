@@ -7,7 +7,7 @@ const haiku = { instanceId: "claude", model: "claude-haiku-4-5" };
 let session: VerificationServer;
 
 beforeAll(async () => {
-  session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, ["codex"]);
+  session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, ["codex"]);
 }, 60_000);
 afterAll(async () => { await session?.close(); });
 

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlOmb } from "./control-omb.ts";
 
-const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, ["kimi"]);
+const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, ["kimi"]);
 const { url, dataDir } = fixture.info;
 const control = (args: string[]) => runControlOmb([...args, "--url", url]) as Promise<any>;
 const subscription = "kimi-code/kimi-for-coding";

@@ -12,7 +12,7 @@ const secret = "sk-ant-abcdefghijklmnop";
 
 it("persists parallel Claude subagents with parent links and redaction across a server restart", async () => {
   const parentEnv = { ...process.env, FAKE_CLAUDE_MODE: "subagents" };
-  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, undefined, { scripted: false });
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: false });
   let restarted: ChildProcess | undefined;
   try {
     const { url, dataDir } = session.info;

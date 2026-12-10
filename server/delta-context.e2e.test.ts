@@ -113,8 +113,7 @@ async function fixture(test: (f: any) => Promise<void>, options: { env?: NodeJS.
       { FAKE_CODEX_MODE: "resume", FAKE_CODEX_ROOM_PLAN: planPath, FAKE_CODEX_DUMP: codexDumpPath, ...options.codex });
     if (options.acp) config.instances.myAgent.config.cli = wrap("acp", "fake-acp-cli.ts", { FAKE_ACP_RPC_APPEND_FILE: acpRpcPath });
   };
-  const session = await takeServer(JSON.stringify(options), () => launchVerificationServer(parentEnv, undefined, undefined, undefined, undefined,
-    { scripted: true }, [...(options.codex ? ["codex" as const] : []), ...(options.acp ? ["customAcp" as const] : [])],
+  const session = await takeServer(JSON.stringify(options), () => launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: true }, [...(options.codex ? ["codex" as const] : []), ...(options.acp ? ["customAcp" as const] : [])],
     undefined, undefined, configure));
   const cli = (...args: string[]) => runControlOmb(args, { env: { OPENMAUSBOT_URL: session.info.url } }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") =>

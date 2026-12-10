@@ -27,7 +27,7 @@ interface VideoFixture {
 }
 
 async function withVideoFixture(test: (f: VideoFixture) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlOmb(args, { env: { OPENMAUSBOT_URL: session.info.url } });
   const planPath = join(session.info.dataDir, "room-plan.json");
   try {

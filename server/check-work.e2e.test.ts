@@ -8,7 +8,7 @@ import { request } from "../scripts/mcp-server.ts";
 // fix in the same conversation, and the conversation ends on the fixed answer and one line saying it was checked.
 
 it("checks a finished answer with the named bot, has the issues fixed, and ends on the fixed answer with one checked line; off, nothing changes", async () => {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlOmb(args, { env: { OPENMAUSBOT_URL: session.info.url } }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
   try {

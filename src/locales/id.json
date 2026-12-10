@@ -10304,7 +10304,6 @@
   "serverError.email.notSetUp": "masuk dengan email belum disiapkan di server ini; gunakan kode pemasangan",
   "serverError.signIn.tooMany": "terlalu banyak percobaan masuk yang gagal dari alamat Anda; coba lagi dalam {seconds} dtk",
   "serverError.cloud.personal": "My Cloud bersifat pribadi: hanya perangkat Anda sendiri yang dapat terhubung.",
-  "serverError.seats.full": "Paket server ini memiliki {seats} kursi, dan {used} orang sudah dapat masuk. Tambahkan kursi dari akun MausBot Anda, lalu undang lagi.",
   "serverError.model.botBusy": "bot sedang bekerja — hentikan sebelum mengganti model",
   "serverError.model.accountUpdating": "akun penyedia ini sedang diperbarui — coba lagi sebentar lagi",
   "serverError.chat.busyEdit": "percakapan sedang berjalan — hentikan sebelum mengedit",

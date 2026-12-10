@@ -20,7 +20,7 @@ beforeAll(async () => {
   owner = await broker.install();
   sales = broker.account(owner.userId, "gmail", "sales");
   support = broker.account(owner.userId, "gmail", "support");
-  fixture = await launchVerificationServer({ ...process.env, OMB_COMPOSIO_BROKER_URL: broker.url, OMB_COMPOSIO_BROKER_TOKEN: owner.token }, undefined, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer({ ...process.env, OMB_COMPOSIO_BROKER_URL: broker.url, OMB_COMPOSIO_BROKER_TOKEN: owner.token }, undefined, undefined, undefined, { scripted: true });
 }, 60_000);
 
 afterAll(async () => {

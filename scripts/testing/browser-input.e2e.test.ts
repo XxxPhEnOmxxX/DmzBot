@@ -111,7 +111,7 @@ describe("input to a page on the default browser engine", () => {
     });
     await new Promise<void>((resolve) => pages.listen(0, "127.0.0.1", resolve));
     base = `http://127.0.0.1:${(pages.address() as { port: number }).port}`;
-    fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, undefined, { scripted: true });
+    fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, { scripted: true });
     url = fixture.info.url;
     // A self-hosted server's bots reach this machine's own pages only where an admin allows it.
     expect((await api("PATCH", "/api/config", { features: { browser: true }, browserEngine: { egress: { allow: ["127.0.0.1"] } } })).status).toBe(200);

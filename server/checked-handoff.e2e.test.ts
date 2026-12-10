@@ -14,7 +14,7 @@ const told = (turn: any): string => {
 };
 
 async function fixture(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlOmb(args, { env: { OPENMAUSBOT_URL: session.info.url } }) as Promise<any>;
   const api = (path: string, options: RequestInit = {}) => request(path, options, session.info.url) as Promise<any>;
   try {
@@ -90,7 +90,7 @@ it("refuses a report-back thread brief longer than a hand-off carries instead of
 
 it("says which other provider's AI a checker would start on only when asked: null with one provider, the other with two", async () => {
   for (const extra of [[], ["codex"]] as const) {
-    const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, { scripted: true }, [...extra]);
+    const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [...extra]);
     const api = (path: string) => request(path, {}, session.info.url) as Promise<any>;
     try {
       const plain = await api("/api/bot-defaults");

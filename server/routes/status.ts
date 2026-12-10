@@ -7,7 +7,6 @@ import { boundRetentionDays, decisionsCsv, readDecisionRange, readDecisions, typ
 import { doctorSummary } from "../doctor/start.ts";
 import { flushNativeLog } from "../drivers/native.ts";
 import type { EventLogDrops } from "../harness/bus.ts";
-import { editionForMembers, editionStatus } from "../enterprise.ts";
 import { reportableServerVersion } from "../environment.ts";
 import { fleetAvailable, fleetRequest, fleetSocketPath } from "../fleet-client.ts";
 import { noteKeyAccepted, noteKeyRejected } from "../key-rejections.ts";
@@ -107,11 +106,6 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       }
     }
 
-    if (method === "GET" && path === "/api/edition") {
-      // A member learns what is entitled; when the key lapses is for admins.
-      const status = editionStatus();
-      return json(res, 200, auth.scopes.includes("admin") ? status : editionForMembers(status));
-    }
     if (method === "GET" && path === "/api/brand") {
       return json(res, 200, loadBrand());
     }

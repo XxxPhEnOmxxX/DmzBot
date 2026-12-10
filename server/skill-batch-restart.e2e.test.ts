@@ -15,7 +15,7 @@ const HOST = "omb-t-0123456789ab.fly.dev";
 const secret = randomBytes(32).toString("base64url");
 
 it("recovers a partially reviewed skill batch through real server restarts and resumes it once", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, { scripted: true });
   const { url, dataDir, logPath, planPath } = { ...fixture.info, planPath: join(fixture.info.dataDir, "room-plan.json") };
   const port = Number(new URL(url).port);
   const names = ["restart-import-one", "restart-import-two", "restart-import-three"];

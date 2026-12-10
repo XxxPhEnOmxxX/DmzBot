@@ -10,7 +10,7 @@ import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.
 import { request } from "../scripts/mcp-server.ts";
 
 it("deleting a conversation leaves the pinned, running and ordinary conversations it opened on other bots", async () => {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   const base = session.info.url;
   const cli = (...args: string[]) => runControlOmb(args, { env: { OPENMAUSBOT_URL: base } }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, base) as Promise<any>;

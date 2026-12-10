@@ -15,7 +15,7 @@ it("replays received teammate requests as historical input after an instance swi
   try {
     writeFileSync(planPath, "{}");
     session = await launchVerificationServer({ ...process.env, FAKE_CODEX_MODE: "resume", FAKE_CODEX_ROOM_PLAN: planPath,
-    }, undefined, undefined, undefined, undefined, undefined, ["codex"]);
+    }, undefined, undefined, undefined, undefined, ["codex"]);
     const { info } = session;
     const cli = (...args: string[]) => runControlOmb([...args, "--url", info.url]) as Promise<any>;
     const api = (path: string, body?: unknown, method = "POST") => request(path,

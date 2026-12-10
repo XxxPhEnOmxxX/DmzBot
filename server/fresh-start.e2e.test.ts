@@ -11,7 +11,7 @@ import { withoutTurnClock } from "./testing/turn-clock-text.ts";
 const OLD = /OLD_SECRET_ALPHA|OLD_BETA_REPLY|OLD_DELTA_REPLY|OLD_GAMMA_MORE|Earlier conversation summary/;
 
 async function setup(extraEnv: NodeJS.ProcessEnv) {
-  const fixture = await launchVerificationServer({ ...process.env, ...extraEnv }, undefined, undefined, undefined, undefined, undefined, ["codex"]);
+  const fixture = await launchVerificationServer({ ...process.env, ...extraEnv }, undefined, undefined, undefined, undefined, ["codex"]);
   const control = async (...args: string[]) => runControlOmb([...args, "--url", fixture.info.url]) as Promise<any>;
   const bot = (await control("new-bot", "--name", "Fresh probe")).bot;
   const thread: string = bot.activeTaskId;

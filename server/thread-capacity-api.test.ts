@@ -92,7 +92,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     evidence = [];
     // The gated fake goes into the configuration before the first start: set through the API afterwards, the server set
     // Claude up a second time.
-    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, [], undefined, undefined,
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined,
       (config, dataDir) => {
         const wrapper = join(dataDir, "capacity-claude.mjs");
         writeFileSync(wrapper, [

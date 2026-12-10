@@ -8,7 +8,7 @@ import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.
 const skill = (name: string) => `---\nname: ${name}\ndescription: Cuts a video the way this person does.\n---\n\n# ${name}\n\nTrim, then caption.\n`;
 
 it("lets the bot a person's first answer names save a skill, and not one a later answer names", async () => {
-  const session = await launchVerificationServer({}, undefined, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
   const { url, dataDir } = session.info;
   const cli = (...args: string[]) => runControlOmb([...args, "--url", url]) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {

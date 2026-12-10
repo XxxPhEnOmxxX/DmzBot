@@ -85,7 +85,7 @@ beforeAll(async () => {
   await fx.relaunch({ kill: false });
   // The server: a real `dmzbot serve` whose Claude can run a turn without its shell, scripted.
   // It asks the Cloud stand-in over plain http on this machine, which only this test switch allows.
-  boxFixture = await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.284", OMB_TEST_LOOPBACK_CLOUD: "1" }, undefined, undefined, undefined, undefined, { scripted: true });
+  boxFixture = await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.284", OMB_TEST_LOOPBACK_CLOUD: "1" }, undefined, undefined, undefined, { scripted: true });
   const url = boxFixture.info.url;
   // `dmzbot pair` on that server, then the link opened in the owner's app: a session of the admin scope.
   const opened = await (await fetch(`${url}/api/auth/pairing`, { method: "POST", headers: { "content-type": "application/json", origin: url }, body: JSON.stringify({ label: "My desktop" }) })).json() as { code: string };

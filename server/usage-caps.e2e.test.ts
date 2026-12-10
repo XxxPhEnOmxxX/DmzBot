@@ -145,7 +145,7 @@ it("takes a headless server's caps from the environment, and they win over the s
 }, hostTimeout(180_000));
 
 it("lets a run that already started carry on when its hand-off comes back after the cap is reached, and the owner's webhook test run", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, { scripted: true });
   const { url, dataDir } = fixture.info;
   const { ok } = client(url);
   const pepper = await newBot(url, "Pepper");

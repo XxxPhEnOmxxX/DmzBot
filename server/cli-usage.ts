@@ -62,7 +62,7 @@ export const USAGE = `dmzbot — your team of AI bots, ready in a few steps
   dmzbot config backups | restore NAME    (dated copies of the settings file; see --help)
   dmzbot browser install [--with-deps] | status
   dmzbot fleet init --domain HOST [--operator USER] | create NAME --admin EMAIL [--member EMAIL] [--brand FILE]
-                    [--anthropic-key-file FILE] [--cap USD] [--license-key KEY] [--memory 1G]
+                    [--anthropic-key-file FILE] [--cap USD] [--memory 1G]
                   | list | users NAME add|remove EMAIL [--chat-only] | suspend NAME | resume NAME
                   | delete NAME --yes [--keep-data] | upgrade   (all take --dry-run)
                   | agent [--socket PATH] [--group USER]   (root; installed by init --operator)

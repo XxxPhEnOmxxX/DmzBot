@@ -41,7 +41,7 @@ async function withLimitFixture(setup: { recovery?: unknown; features?: Record<s
   writeFileSync(usageFile, JSON.stringify({ providers: [] }));
   const serverEnv = { OMB_TEST_LIMIT_CLOCK: "1", OMB_TEST_RESUME_CLOCK: "1", OMB_TEST_PLAN_USAGE_FILE: usageFile };
   // The engines under test are in config.json before the server's one start.
-  const fixture = await launchVerificationServer(serverEnv, undefined, undefined, undefined, undefined, undefined, [], undefined, undefined, (config, dataDir) => {
+  const fixture = await launchVerificationServer(serverEnv, undefined, undefined, undefined, undefined, [], undefined, undefined, (config, dataDir) => {
     config.instances.claude.environment = { ...config.instances.claude.environment, FAKE_CLAUDE_LIMITED_FILE: join(dataDir, "claude-limited.json"),
       FAKE_CLAUDE_PROMPTS: join(dataDir, "claude-prompts.jsonl"), FAKE_CLAUDE_TOOL_CALLS: "[]",
       ...(setup.signedOut ? { FAKE_CLAUDE_MODE: "not-logged-in" } : {}), ...setup.claudeEnv };

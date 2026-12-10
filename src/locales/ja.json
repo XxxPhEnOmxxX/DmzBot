@@ -10211,7 +10211,6 @@
   "serverError.email.notSetUp": "このサーバーではメールでのサインインが設定されていません。ペアリングコードを使ってください",
   "serverError.signIn.tooMany": "お使いのアドレスからのサインイン失敗が多すぎます。{seconds} 秒後にもう一度お試しください",
   "serverError.cloud.personal": "My Cloud は個人用です。接続できるのはご自身のデバイスだけです。",
-  "serverError.seats.full": "このサーバーのプランは {seats} 席で、すでに {used} 人がサインインできます。MausBot アカウントから席を追加してから、もう一度招待してください。",
   "serverError.model.botBusy": "ボットが作業中です。モデルを変更する前に停止してください",
   "serverError.model.accountUpdating": "このプロバイダーのアカウントは更新中です。しばらくしてからもう一度お試しください",
   "serverError.chat.busyEdit": "スレッドが作業中です。編集する前に停止してください",

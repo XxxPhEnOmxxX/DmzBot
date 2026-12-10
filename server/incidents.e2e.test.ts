@@ -1,16 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
-import { removeTempDir } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
 
-async function launch(boat?: string, enterprise?: { dir: string; licenseKey: string }, env: NodeJS.ProcessEnv = {}) {
-  const fixture = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, enterprise, undefined, [], boat);
+async function launch(boat?: string, env: NodeJS.ProcessEnv = {}) {
+  const fixture = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, undefined, [], boat);
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown, token?: string, expectedStatus = 200) => {
     const response = await fetch(url + path, {
@@ -516,11 +514,7 @@ it("never parks a report behind work the Chief handed on, even for a Chief that 
 }, 150_000);
 
 it("tells the person of a failure whose report waited and was then refused", async () => {
-  // A stand-in enterprise layer grants the monthly spend limit.
-  const layerDir = mkdtempSync(join(tmpdir(), "omb-incidents-layer-"));
-  mkdirSync(join(layerDir, "server"));
-  writeFileSync(join(layerDir, "server", "index.js"), 'export async function register() { return { customer: "Fixture Co", features: ["budgets"], expiresAt: "2099-01-01" }; }\n');
-  const { api, control, file, dump, messages, useCli, incidentsThread, pushes, close } = await launch(undefined, { dir: layerDir, licenseKey: "fixture-key" });
+  const { api, control, file, dump, messages, useCli, incidentsThread, pushes, close } = await launch();
   try {
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
@@ -554,13 +548,12 @@ it("tells the person of a failure whose report waited and was then refused", asy
     }
   } finally {
     await close();
-    await removeTempDir(layerDir);
   }
 }, 150_000);
 
 it("reports a routine that keeps failing the same way once, again when it is spaced out, and again when the failure changes", async () => {
   // A run's automatic second start a second away, not 15 (server/testing/retry-clock-hooks.mjs): whether it is retried does not change.
-  const { dataDir, api, control, messages, useCli, incidentsThread, close } = await launch(undefined, undefined, { OMB_TEST_RETRY_CLOCK: "1" });
+  const { dataDir, api, control, messages, useCli, incidentsThread, close } = await launch(undefined, { OMB_TEST_RETRY_CLOCK: "1" });
   try {
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });

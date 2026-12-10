@@ -28,7 +28,7 @@ async function withLimitedHandoff(setup: { continueAfterLimit: boolean; chief: u
   writeFileSync(usageFile, JSON.stringify({ providers: [] }));
   // The engines under test are in config.json before the server's one start.
   const fixture = await launchVerificationServer({ OMB_TEST_LIMIT_CLOCK: "1", OMB_TEST_RESUME_CLOCK: "1", OMB_TEST_PLAN_USAGE_FILE: usageFile },
-    undefined, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, (config, dataDir) => {
+    undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, (config, dataDir) => {
       config.instances.helper = { ...config.instances.claude, displayName: "Helper Claude",
         environment: { ...config.instances.claude.environment, FAKE_CLAUDE_LIMITED_FILE: join(dataDir, "helper-limited.json") } };
       if (setup.sameSubscriptionBackup) config.instances.helperWork = { ...config.instances.helper, displayName: "Second Helper sign-in" };

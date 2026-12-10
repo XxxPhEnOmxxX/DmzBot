@@ -35,7 +35,7 @@ export function processIsAlive(pid: number): boolean {
 
 export const CONTROL_PLANE_FIXTURE = {
   OMB_CLOUD_READY_TOKEN: "ready-should-not-leak", OMB_CLOUD_BOOTSTRAP: "bootstrap-should-not-leak",
-  OMB_LICENSE_KEY: "license-should-not-leak", OMB_INSTALLATION_CREDENTIAL: "fleet-should-not-leak",
+  OMB_INSTALLATION_CREDENTIAL: "fleet-should-not-leak",
 };
 
 /** The Codex driver on its fake CLI for one test at a time: `create` starts it, and each test's scratch folder,

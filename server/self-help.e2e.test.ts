@@ -45,7 +45,7 @@ const run = async (key: string, steps: unknown[], reply = `Done: ${key}`) => {
 };
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
   ({ url, dataDir } = fixture.info);
   planPath = join(dataDir, "room-plan.json");
   const created = (await api("POST", "/api/bots", { name: "Helper" }, 201)).bot;

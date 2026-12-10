@@ -27,8 +27,7 @@ async function withRecoveryFixture(
   }) => Promise<void>,
 ) {
   // The engines under test are in config.json before the server's one start.
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined,
-    options.scripted ? { scripted: true } : undefined, [], undefined, undefined, (config, dataDir) => {
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, options.scripted ? { scripted: true } : undefined, [], undefined, undefined, (config, dataDir) => {
       const cli = fileURLToPath(new URL("./testing/fake-acp-cli.ts", import.meta.url));
       config.instances.history = {
         driver: "opencodeGo", displayName: "History fixture", config: { cli },

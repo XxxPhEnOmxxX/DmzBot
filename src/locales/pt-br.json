@@ -10311,7 +10311,6 @@
   "serverError.email.notSetUp": "O login por e-mail não está configurado neste servidor. Use um código de pareamento.",
   "serverError.signIn.tooMany": "Houve muitas tentativas de login sem sucesso a partir do seu endereço. Tente novamente em {seconds} s.",
   "serverError.cloud.personal": "O Cloud é pessoal: só os seus dispositivos podem se conectar.",
-  "serverError.seats.full": "O plano deste servidor tem {seats} vagas, e {used} pessoas já podem entrar. Adicione vagas na sua conta MausBot e convide de novo.",
   "serverError.model.botBusy": "O bot está trabalhando. Pare o bot antes de trocar de modelo.",
   "serverError.forkBusy": "Aguarde esta conversa terminar antes de criar uma bifurcação.",
   "serverError.forkNoText": "Esta conversa ainda não tem uma mensagem de texto para usar como ponto de partida da bifurcação.",

@@ -8,7 +8,7 @@ import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.
 let fixture: Awaited<ReturnType<typeof launchVerificationServer>>;
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
 }, 90_000);
 afterAll(async () => { await fixture?.close(); });
 

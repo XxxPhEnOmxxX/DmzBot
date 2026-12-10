@@ -12703,7 +12703,6 @@
   "serverError.auth.proxyPair": "vietato: questa richiesta è passata da un proxy (abbina questo dispositivo per usare il server da remoto)",
   "serverError.auth.loopbackPair": "vietato: è richiesto un host loopback (abbina questo dispositivo per usare il server da remoto)",
   "serverError.auth.lacksScope": "vietato: a questa sessione manca l'ambito {scope}",
-  "serverError.seats.full": "Il piano di questo server ha {seats} posti e {used} persone possono già accedere. Aggiungi posti dal tuo account MausBot, poi invita di nuovo.",
   "chat.notice.acpToolCallFragment": "La risposta di {provider} si è interrotta su una chiamata a uno strumento che non è mai stata eseguita, quindi il turno non è stato completato.",
   "chat.notice.waitFollowUpLost": "{label}: non è stato possibile avviare l'azione successiva, quindi il lavoro non è stato eseguito.",
   "settings.browser.idleTimeout": "Chiudi i browser inutilizzati dopo",

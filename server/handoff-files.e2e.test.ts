@@ -13,7 +13,7 @@ const told = (turn: any): string => {
 const count = (text: string, part: string): number => Math.max(text.split(part).length, text.split(JSON.stringify(part).slice(1, -1)).length) - 1;
 
 async function fixture(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlOmb(args, { env: { OPENMAUSBOT_URL: session.info.url } }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
   try {
@@ -104,7 +104,7 @@ it("refuses a file outside the sender's folders, an unsupported type and too man
 }), 60_000);
 
 it("passes a room handoff image as native input only to an image-capable agent", async () => {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, { scripted: true }, ["customAcp"]);
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, ["customAcp"]);
   const cli = (...args: string[]) => runControlOmb(args, { env: { OPENMAUSBOT_URL: session.info.url } }) as Promise<any>;
   const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
   try {

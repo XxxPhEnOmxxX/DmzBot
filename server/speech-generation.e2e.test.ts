@@ -26,7 +26,7 @@ const messagesSchema = z.object({ messages: z.array(z.object({ role: z.string(),
 
 /** Runs one scripted generate_speech call in a person's chat turn, and answers what the bot was told. */
 async function speakInATurn(tts: Record<string, unknown>, text: string) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   const cli = (...args: string[]) => runControlOmb(args, { env: { OPENMAUSBOT_URL: session.info.url } });
   const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url);
   const planPath = join(session.info.dataDir, "room-plan.json");

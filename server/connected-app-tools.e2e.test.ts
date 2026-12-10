@@ -54,7 +54,7 @@ it("a bot given Gmail by its app switch reaches gmail.search_emails by name on C
   const fixture = await launchVerificationServer({
     ...process.env, OMB_COMPOSIO_BROKER_URL: apps.url, OMB_COMPOSIO_BROKER_TOKEN: apps.token,
     FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_ACP_HANG_ON: "Find Ada's mail again",
-  }, undefined, undefined, undefined, undefined, undefined, ["cline"]);
+  }, undefined, undefined, undefined, undefined, ["cline"]);
   const api = apiOn(fixture.info.url);
   try {
     const bot = (await api("POST", "/api/bots", { name: "Paul" }, 201)).bot;
