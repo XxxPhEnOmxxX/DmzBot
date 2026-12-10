@@ -7,6 +7,9 @@ const ROOT = new URL("../", import.meta.url);
 const SIZES = "scripts/testing/file-size-ratchet.test.ts";
 const ROUTES = "scripts/testing/index-route-ratchet.test.ts";
 const STORE_READS = "scripts/testing/store-read-ratchet.test.ts";
+const UPSTREAM_REFS = "scripts/testing/upstream-ref-ratchet.test.ts";
+/** The upstream repository's owner, as its GitHub, ghcr.io and raw URLs name it. */
+export const UPSTREAM = "milind-soni";
 const LISTED_FROM = 1000;
 
 /** The lines between `const <name> ... = {` and its closing `};`. */
@@ -59,21 +62,33 @@ export function storeReadsIn(source) {
   return names.reduce((sum, name) => sum + (code.match(new RegExp(`(?<!function )\\b${name}\\(\\)`, "g"))?.length ?? 0), 0);
 }
 
-/** Each file keeps the lower of its number and its calls now; a file gone or with none left leaves the list. */
-export function tightenStoreReads(text, readsOf) {
-  const { open, close } = block(text, "READS");
+/** Each file in `name` keeps the lower of its number and its count now; a file gone or with none left leaves the list. */
+function tightenFileCounts(text, name, countOf, none) {
+  const { open, close } = block(text, name);
   const changes = [];
   const lines = text.slice(open, close).split("\n").flatMap((line) => {
     const entry = /^(\s*)"([^"]+)": (\d+),$/.exec(line);
     if (!entry) return [line];
     const [, indent, file, written] = entry;
-    const now = readsOf(file);
-    if (!now) { changes.push(`${file}: removed (${now === null ? "gone" : "no calls"})`); return []; }
+    const now = countOf(file);
+    if (!now) { changes.push(`${file}: removed (${now === null ? "gone" : none})`); return []; }
     if (now >= Number(written)) return [line];
     changes.push(`${file}: ${written} → ${now}`);
     return [`${indent}"${file}": ${now},`];
   });
   return { text: text.slice(0, open) + lines.join("\n") + text.slice(close), changes };
+}
+
+export function tightenStoreReads(text, readsOf) {
+  return tightenFileCounts(text, "READS", readsOf, "no calls");
+}
+
+export function upstreamRefsIn(source) {
+  return source.split(UPSTREAM).length - 1;
+}
+
+export function tightenUpstreamRefs(text, refsOf) {
+  return tightenFileCounts(text, "ALLOWED", refsOf, "no references");
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -85,8 +100,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const reads = tightenStoreReads(readFileSync(path(STORE_READS), "utf8"), (file) => existsSync(path(file)) ? storeReadsIn(readFileSync(path(file), "utf8")) : null);
   if (sizes.changes.length) writeFileSync(path(SIZES), sizes.text);
   if (routes.changes.length) writeFileSync(path(ROUTES), routes.text);
+  const upstream = tightenUpstreamRefs(readFileSync(path(UPSTREAM_REFS), "utf8"), (file) => existsSync(path(file)) ? upstreamRefsIn(readFileSync(path(file), "utf8")) : null);
   if (reads.changes.length) writeFileSync(path(STORE_READS), reads.text);
-  const changes = [...sizes.changes, ...routes.changes, ...reads.changes];
+  if (upstream.changes.length) writeFileSync(path(UPSTREAM_REFS), upstream.text);
+  const changes = [...sizes.changes, ...routes.changes, ...reads.changes, ...upstream.changes];
   for (const change of changes) console.log(change);
   if (!changes.length) console.log("ratchets already tight");
 }

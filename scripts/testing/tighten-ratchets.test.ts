@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { storeReadsIn, tightenRoutes, tightenSizes, tightenStoreReads } from "../tighten-ratchets.mjs";
+import { storeReadsIn, tightenRoutes, tightenSizes, tightenStoreReads, tightenUpstreamRefs, upstreamRefsIn } from "../tighten-ratchets.mjs";
 
 const SIZES = `const LINES: Record<string, number> = {
   "server/index.ts": 16200,
@@ -54,5 +54,27 @@ describe("tighten-ratchets", () => {
 };
 `);
     expect(changes).toEqual(["src/a.tsx: 3 → 1", "src/c.tsx: removed (no calls)", "src/gone.tsx: removed (gone)"]);
+  });
+
+  it("counts the upstream repository's name, and lowers or drops a file's number, never raising one, its comments kept", () => {
+    expect(upstreamRefsIn("github.com/milind-soni/OpenMausBot and ghcr.io/milind-soni/openmausbot")).toBe(2);
+    expect(upstreamRefsIn("github.com/acme/dmzbot")).toBe(0);
+    const allowed = `const ALLOWED: Record<string, number> = {
+  // 09: identity
+  "src/a.ts": 3,
+  "src/b.ts": 2,
+  "src/c.ts": 1,
+  "src/gone.ts": 1,
+};
+`;
+    const now: Record<string, number | null> = { "src/a.ts": 1, "src/b.ts": 4, "src/c.ts": 0, "src/gone.ts": null };
+    const { text, changes } = tightenUpstreamRefs(allowed, (file: string) => now[file] ?? null);
+    expect(text).toBe(`const ALLOWED: Record<string, number> = {
+  // 09: identity
+  "src/a.ts": 1,
+  "src/b.ts": 2,
+};
+`);
+    expect(changes).toEqual(["src/a.ts: 3 → 1", "src/c.ts: removed (no references)", "src/gone.ts: removed (gone)"]);
   });
 });
