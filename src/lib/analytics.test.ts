@@ -51,6 +51,9 @@ const ph = vi.hoisted(() => {
   return ph;
 });
 vi.mock("posthog-js", () => ph.module());
+const TEST_TARGET = { token: "phc_test", host: "https://ph.example.test" };
+const target = vi.hoisted(() => ({ value: null as { token: string; host: string } | null }));
+vi.mock("./analytics-target", () => ({ get ANALYTICS_TARGET() { return target.value; } }));
 
 // The suite runs on the node environment, which has no localStorage.
 const store = new Map<string, string>();
@@ -63,6 +66,7 @@ vi.stubGlobal("localStorage", baseStorage);
 
 beforeEach(() => {
   store.clear();
+  target.value = TEST_TARGET;
   ph.loads = 0;
   ph.fail = false;
   ph.initThrows = false;
@@ -107,6 +111,24 @@ describe("optAction", () => {
 
   it("does nothing when there is no client to stop", () => {
     expect(optAction(false, false)).toBe("none");
+  });
+});
+
+describe("where events go", () => {
+  it("sends to the build's own place", async () => {
+    const analytics = await freshAnalytics();
+    await analytics.initAnalytics();
+    expect(ph.options[0]?.api_host).toBe(TEST_TARGET.host);
+  });
+
+  it("with no place to send to, never loads posthog-js and sends nothing, even with usage data on", async () => {
+    target.value = null;
+    const analytics = await freshAnalytics();
+    await analytics.initAnalytics();
+    analytics.track("bot_created");
+    expect(analytics.analyticsEnabled()).toBe(true);
+    expect(ph.loads).toBe(0);
+    expect(ph.calls).toEqual([]);
   });
 });
 

@@ -1,10 +1,8 @@
-// The phc_ token is a write-only public key, safe to ship in the client.
 // posthog-js loads on demand: a static import would put ~240 kB into the startup bundle.
 import type { CaptureResult, PostHog } from "posthog-js";
 import { appVersion } from "@/lib/app-links";
+import { ANALYTICS_TARGET, type AnalyticsTarget } from "./analytics-target";
 import { desktopSwitch, onUsageDataChange, OPT_OUT_KEY, setLocalUsageChoice, usageDataOn, usageEventsMayStart } from "./usage-data";
-
-const TOKEN = "phc_m2hP39w8y2gLPvHgDvSXAu6xcZ3agjf4ruL56rGcMZEe";
 
 /** A page the desktop app shows: the app's bridge says so, in its own window and on a server's page alike. */
 const desktopPage = () => Boolean(globalThis.window?.ogb);
@@ -66,10 +64,11 @@ function keepStoredOptOut() {
 export function initAnalytics(): Promise<void> {
   keepStoredOptOut();
   wanted = true;
-  if (!analyticsEnabled()) pending = [];
-  if (client || !analyticsEnabled() || !usageEventsMayStart()) return Promise.resolve();
+  if (!analyticsEnabled() || !ANALYTICS_TARGET) pending = [];
+  const target = ANALYTICS_TARGET;
+  if (client || !target || !analyticsEnabled() || !usageEventsMayStart()) return Promise.resolve();
   loading ??= import("posthog-js")
-    .then(({ default: posthog }) => start(posthog))
+    .then(({ default: posthog }) => start(posthog, target))
     .catch(() => {
       pending = [];
     })
@@ -79,13 +78,13 @@ export function initAnalytics(): Promise<void> {
   return loading;
 }
 
-function start(posthog: PostHog) {
+function start(posthog: PostHog, target: NonNullable<AnalyticsTarget>) {
   if (!analyticsEnabled()) {
     pending = [];
     return;
   }
-  posthog.init(TOKEN, {
-    api_host: "https://us.i.posthog.com",
+  posthog.init(target.token, {
+    api_host: target.host,
     autocapture: false, // never capture clicked-element text (conversation leak)
     capture_pageview: false,
     person_profiles: "identified_only",
@@ -170,7 +169,7 @@ export function analyticsSurface(): "local" | "server" {
 }
 
 function whenReady(call: (ph: PostHog) => void) {
-  if (!analyticsEnabled()) return;
+  if (!analyticsEnabled() || !ANALYTICS_TARGET) return;
   if (client) call(client);
   else if ((loading || (wanted && !usageEventsMayStart())) && pending.length < MAX_PENDING) pending.push(call);
 }

@@ -20,6 +20,7 @@ const ph = vi.hoisted(() => ({
   }),
 }));
 vi.mock("posthog-js", () => ph.module());
+vi.mock("./analytics-target", () => ({ ANALYTICS_TARGET: { token: "phc_test", host: "https://ph.example.test" } }));
 
 const store = new Map<string, string>();
 vi.stubGlobal("localStorage", {

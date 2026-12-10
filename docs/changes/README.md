@@ -17,7 +17,7 @@
 | 2026-12-09-02 | remoção | Servidor e conversas | Remover a exigência de chave Enterprise, com avisos e configuração de licença na interface. | aberta | |
 | 2026-12-09-03 | ajuste | plataforma | Criar os charters das 5 áreas do roadmap, mapeando arquivos, pontos de entrada, eventos e dados de cada uma. | entregue | `5367a2b` |
 | 2026-12-09-04 | feature | Distribuição e operação | Desvincular do OpenMausBot os canais de atualização do desktop, do servidor e do deploy em VPS. | entregue | `f4ce0fe` · [spec](../contexts/distribuicao-e-operacao/specs/2026-12-09-desvincular-atualizacoes.md) · [plano](../contexts/distribuicao-e-operacao/plans/2026-12-09-desvincular-atualizacoes.md) · [relatório](../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md) |
-| 2026-12-09-05 | ajuste | Interface e desktop | Parar de enviar telemetria ao PostHog do OpenMausBot pelo desktop e pela interface. | aberta | |
+| 2026-12-09-05 | ajuste | Interface e desktop | Parar de enviar telemetria ao PostHog do OpenMausBot pelo desktop e pela interface. | em andamento | |
 | 2026-12-09-06 | ajuste | Servidor e conversas | Desvincular do OpenMausBot o check-in diário no PostHog, a flag remota de thread-rows e a biblioteca de times. | aberta | |
 | 2026-12-09-07 | ajuste | Distribuição e operação | Desvincular do repositório do OpenMausBot os anúncios, prompts de upgrade e notas de versão buscados pelo servidor. | aberta | |
 | 2026-12-09-08 | ajuste | Provedores e ferramentas | Desvincular do repositório do OpenMausBot o manifesto de modelos e o binário Windows do motor de navegador. | aberta | |
