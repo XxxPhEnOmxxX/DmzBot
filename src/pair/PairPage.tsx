@@ -51,7 +51,7 @@ export function codeReady(code: string): boolean {
 export function openInAppLink(origin: string, code: string): string {
   const read = readPairingInput(code);
   const filled = read.kind === "code" ? `&code=${encodeURIComponent(formatPairingCode(read.code))}` : "";
-  return `openmausbot://pair?address=${encodeURIComponent(origin)}${filled}`;
+  return `dmzbot://pair?address=${encodeURIComponent(origin)}${filled}`;
 }
 
 /** What to do without a code: the command on a server the CLI runs; on one the desktop app runs, which refuses that command

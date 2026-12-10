@@ -22,11 +22,11 @@ test("an app's own page is on the asking server, for a well-formed id only", () 
   assert.equal(appIdFrom({ id: ID }), null);
 });
 
-test("openmausbot://app/<id> reaches the page as a chat link", () => {
-  assert.equal(chatLinkFrom(`openmausbot://app/${ID}`), `openmausbot://app/${ID}`);
-  assert.equal(chatLinkFrom(`OPENMAUSBOT://APP/${ID}`), `OPENMAUSBOT://APP/${ID}`);
-  assert.equal(chatLinkFrom("openmausbot://apps/x"), null);
-  assert.equal(chatLinkFrom(`openmausbot://app/${"x".repeat(2000)}`), null);
+test("dmzbot://app/<id> reaches the page as a chat link", () => {
+  assert.equal(chatLinkFrom(`dmzbot://app/${ID}`), `dmzbot://app/${ID}`);
+  assert.equal(chatLinkFrom(`DMZBOT://APP/${ID}`), `DMZBOT://APP/${ID}`);
+  assert.equal(chatLinkFrom("dmzbot://apps/x"), null);
+  assert.equal(chatLinkFrom(`dmzbot://app/${"x".repeat(2000)}`), null);
 });
 
 test("a window opens at its remembered size, within the largest screen", () => {
@@ -168,18 +168,18 @@ test("only an app's own window may bring up the main window, and only on a chat"
   const { call, chats } = install();
   await call("local-apps:open-window", fromMain, ID);
   const own = { sender: FakeWindow.made[0].webContents };
-  assert.equal(await call("local-apps:open-chat", own, "openmausbot://thread/t1?bot=b1"), true);
-  assert.equal(await call("local-apps:open-chat", own, `openmausbot://app/${ID}`), false);
+  assert.equal(await call("local-apps:open-chat", own, "dmzbot://thread/t1?bot=b1"), true);
+  assert.equal(await call("local-apps:open-chat", own, `dmzbot://app/${ID}`), false);
   assert.equal(await call("local-apps:open-chat", own, "https://example.com"), false);
-  assert.equal(await call("local-apps:open-chat", { sender: new FakeContents() }, "openmausbot://thread/t1?bot=b1"), false);
-  assert.deepEqual(chats, ["openmausbot://thread/t1?bot=b1"]);
+  assert.equal(await call("local-apps:open-chat", { sender: new FakeContents() }, "dmzbot://thread/t1?bot=b1"), false);
+  assert.deepEqual(chats, ["dmzbot://thread/t1?bot=b1"]);
 });
 
 test("a launcher's app opens in its own window on this computer's server once it is up, never in the main window", async () => {
   const { createAppLaunches } = await import("./app-launches.mjs");
   const later = [];
   const launches = createAppLaunches({ later: (run) => { later.push(run); } });
-  launches.fromUrl(`openmausbot://app/${ID}?window=1`);
+  launches.fromUrl(`dmzbot://app/${ID}?window=1`);
   let up = false;
   install({ launches, ready: () => up, launchOrigin: () => "http://127.0.0.1:8799" });
   assert.equal(FakeWindow.made.length, 0);
@@ -187,7 +187,7 @@ test("a launcher's app opens in its own window on this computer's server once it
   later.splice(0).forEach((run) => run());
   assert.equal(FakeWindow.made.length, 1);
   assert.equal(FakeWindow.made[0].loaded, `http://127.0.0.1:8799/local-app?id=${ID}`);
-  launches.fromArgs(["exe", `openmausbot://app/${ID}?window=1`]);
+  launches.fromArgs(["exe", `dmzbot://app/${ID}?window=1`]);
   assert.equal(FakeWindow.made.length, 1);
   assert.equal(FakeWindow.made[0].focused, 1);
 });

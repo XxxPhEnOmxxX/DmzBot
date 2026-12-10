@@ -3,8 +3,8 @@ productName: OpenMausBot
 artifactName: OpenMausBot-${version}-${arch}.${ext}
 
 protocols:
-  - name: OpenMausBot package install
-    schemes: [openmausbot]
+  - name: DmzBot package install
+    schemes: [dmzbot]
 
 # null, never absent: without a value electron-builder infers GitHub from package.json's repository whenever GH_TOKEN is
 # set (app-builder-lib getPublishConfigs). No feed is written, so the app has no app-update.yml.
