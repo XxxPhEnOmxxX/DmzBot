@@ -65,3 +65,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** a origem de atualização da [spec da 04](../contexts/distribuicao-e-operacao/specs/2026-12-09-desvincular-atualizacoes.md).
 - **Validade:** até a entrega de 2026-12-09-04; a 11 decide os canais próprios do desktop e do servidor.
 - **Efeito:** o servidor lê `UPDATE_SOURCE` de `shared/update-source.ts`, e o desktop continua lendo `electron/update-source.mjs`, porque o app empacotado não leva `shared/`. Um teste exige que as duas origens sejam iguais. O import do servidor para `electron/` sai, e a catraca de camadas volta a 53.
+
+## 2026-12-10 — Rodada final enxuta do gate da mudança 04
+
+- **Citação:** “Sim, rodada enxuta”.
+- **Escopo:** a rodada final do gate de 2026-12-09-04, no lugar do `vitest --changed 2ce8302` da entrada “Fechamento do gate da mudança 04”.
+- **Validade:** até a entrega de 2026-12-09-04.
+- **Efeito:** o `--changed` escolhia 2.654 arquivos, porque quase todo teste carrega os catálogos de idioma. A rodada final roda os 16 arquivos que falharam, os testes ligados aos arquivos que usam as chaves alteradas (`sidebar.update.manual` e `settings.updates.manual`), `src/locales/` e `i18n:check`, os testes do `ci-scope` e da origem de atualização, as catracas e os testes de docs, além de `broker:test`, `test:electron` e `test:packaged-server`.
