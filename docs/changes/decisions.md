@@ -58,3 +58,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** o `pnpm test` do gate de 2026-12-09-04.
 - **Validade:** até a entrega de 2026-12-09-04.
 - **Efeito:** a rodada completa na cópia Linux, sobre `2ce8302`, vale como a suíte inteira. Cada falha é classificada como vinda da 04 (corrigida com teste), anterior à 04 (comprovada no commit `ecbd550`) ou instável sob carga (comprovada rodando sozinha). No último commit roda uma rodada curta com os arquivos que falharam, os testes afetados pelas correções (`vitest --changed 2ce8302`) e os testes que varrem o repositório (catracas, `ci-scope`, traduções e docs). As falhas anteriores à 04 viram mudança de correção à parte.
+
+## 2026-12-10 — Origem de atualização do servidor em `shared/`
+
+- **Citação:** “Sim, mover”.
+- **Escopo:** a origem de atualização da [spec da 04](../contexts/distribuicao-e-operacao/specs/2026-12-09-desvincular-atualizacoes.md).
+- **Validade:** até a entrega de 2026-12-09-04; a 11 decide os canais próprios do desktop e do servidor.
+- **Efeito:** o servidor lê `UPDATE_SOURCE` de `shared/update-source.ts`, e o desktop continua lendo `electron/update-source.mjs`, porque o app empacotado não leva `shared/`. Um teste exige que as duas origens sejam iguais. O import do servidor para `electron/` sai, e a catraca de camadas volta a 53.

@@ -1,7 +1,7 @@
 // A self-hosted server cannot replace itself, so this only says whether a newer version exists and how this install is updated.
 import { existsSync } from "node:fs";
 import { join, sep } from "node:path";
-import { UPDATE_SOURCE, type UpdateSource } from "../electron/update-source.mjs";
+import { UPDATE_SOURCE, type UpdateSource } from "../shared/update-source.ts";
 
 /** `stable` is written by .github/workflows/promote-stable.yml: the released version our own Clouds have run for 48 hours. */
 export function updateUrls(source: { owner: string; repo: string }) {

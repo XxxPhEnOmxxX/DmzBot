@@ -52,7 +52,7 @@ Pela mesma regra das Q9 e Q12, também entram os canais de atualização e insta
 
 **Origem das atualizações.**
 
-- O módulo `electron/update-source.mjs` exporta `UPDATE_SOURCE`, com tipos em `electron/update-source.d.mts`.
+- O módulo `electron/update-source.mjs` exporta `UPDATE_SOURCE` para o desktop, com tipos em `electron/update-source.d.mts`; o servidor lê `shared/update-source.ts`, porque o app empacotado não leva `shared/` e a catraca de camadas não aceita import do servidor para `electron/`. Um teste exige que as duas origens sejam iguais (revisão de 2026-12-10, em `docs/changes/decisions.md`).
 - A união é `{ kind: "none" } | { kind: "github", owner, repo } | { kind: "url", url }`, e o valor atual é `{ kind: "none" }`.
 - O módulo fica em `electron/` pelo padrão que o projeto já usa: o servidor importa módulos `.mjs` do Electron com tipos em `.d.mts`, como `electron/server-address.mjs`. O pacote do desktop não leva `shared/`.
 - Só `none` tem comportamento nesta mudança. As outras formas ficam declaradas para a mudança 11.

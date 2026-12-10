@@ -4,7 +4,7 @@
 
 ## Resultado
 
-- **Origem única:** `electron/update-source.mjs` exporta `UPDATE_SOURCE = { kind: "none" }`, lida pelo desktop, pelo servidor e pelo Linux.
+- **Origem:** `UPDATE_SOURCE = { kind: "none" }`, em `electron/update-source.mjs` para o desktop e o Linux e em `shared/update-source.ts` para o servidor; um teste exige que as duas sejam iguais.
 - **Desktop:** com a origem `none`, o atualizador publica o estado `manual` e não carrega o electron-updater, não agenda verificações e não cria coordenador. `electron-builder.yml` tem `publish: null`. Configurações → Atualizações mostra o texto manual sem botão nem switch automático; o menu do perfil esconde a linha do app.
 - **Linux:** o aviso de pacote estrangeiro não oferece o AppImage do upstream; `verify-linux-package.mjs` falha se o pacote trouxer `app-update.yml`.
 - **Servidor:** `/api/updates/check` responde `manual: true` sem rede, exceto em instalações desktop e gerenciadas, que continuam como eram. O modo do botão "Atualizar servidor" é `none`. A linha do servidor no menu e em Configurações mostra o texto manual.
@@ -42,6 +42,7 @@ Commits: `3ba2053`, `45b25a9`, `3af64cf`, `afe3595`, `5f5bab8`, `9c3fe98`, `7f20
   - `scripts/ci-scope.mjs` passou a pôr a catraca do upstream nos testes de idioma da CI, porque ela lê os catálogos de outros idiomas (`6aa1f2d`).
   - O texto de `sidebar.update.manual` mudou para “There are no automatic updates here: install each new version yourself.” / “Aqui não há atualização automática: instale cada versão nova por conta própria.”. O texto do plano dizia “server”, palavra que `everyday-words.test.ts` recusa nas telas do dia a dia.
   - `settings.updates.manual` ganhou tradução nos outros 17 idiomas, porque `settings-words.test.ts` exige toda chave da janela de Configurações em cada catálogo. O plano previa só en e pt-br.
+  - O servidor importava `electron/update-source.mjs`, e a catraca de camadas (`server->electron`) passou de 53 para 54. Por decisão do usuário (“Sim, mover”), o servidor lê `shared/update-source.ts`, e `shared/update-source.test.ts` exige que as duas origens sejam iguais.
 
 ## Pendências
 
