@@ -20,6 +20,8 @@ Commits: `3ba2053`, `45b25a9`, `3af64cf`, `afe3595`, `5f5bab8`, `9c3fe98`, `7f20
 - **`pnpm lint`:** rc 0. **`pnpm typecheck`:** rc 0. **`pnpm i18n:check`:** “locale catalogs valid (19 languages, 13818 English strings)”.
 - **`pnpm build`:** rc 0 com `NODE_OPTIONS=--max-old-space-size=4096`, o mesmo valor do `release.yml`. Sem ele, o `vite build` falhou por falta de memória (heap de 2 GB).
 - **`pnpm test` no Windows: não concluído.** A suíte tem 4.299 arquivos e roda com um worker (`OMB_VITEST_WORKERS`, padrão 1). Foi interrompida após 2h10. Até ali, as falhas vistas eram de links simbólicos negados pelo Windows (EPERM) e de npx, em arquivos que a 04 não toca (`codex-turns-4`, `chat-apps`, memória de bots, skills). Sem linha de base no mesmo ambiente, não há como afirmar que todas são anteriores.
+- **`pnpm test` na cópia Linux:** rodada completa sobre `2ce8302`, com 4 workers, em 1h52: 4.164 arquivos passaram e 16 falharam (46 testes de 55.113). Quatro falhas vinham da 04 e foram corrigidas (`6aa1f2d`, `93c15bd`, `974cba6`). Nove já falhavam no commit anterior à 04 (`ecbd550`), nas mesmas linhas: `hosted-access`, `hosted-models-api`, `deepseek-usage`, `duration-sequencer`, `EnginesSettings.gemini`, `SettingsModal.keys`, `worker-port`, `audio-length` e `verification-docs` (este procura `enterprise/server/workspace-access.ts`, que o fork não tem). Três passam rodando sozinhas, com e sem a 04: `local-computer-proxy`, `no-terminal` e `admin-activity`.
+- **Rodada final enxuta em `5288ca5`** (decisão de 2026-12-10): 45 arquivos de teste, com 468 testes aprovados; falharam só os 9 arquivos anteriores à 04. `i18n:check` válido, `broker:test` com 9 arquivos aprovados, `test:electron` com 2.968 aprovados e 0 falhas, `test:packaged-server` aprovado.
 - **Agregador `CI`:** não roda localmente.
 
 ## Conferência
@@ -37,7 +39,7 @@ Commits: `3ba2053`, `45b25a9`, `3af64cf`, `afe3595`, `5f5bab8`, `9c3fe98`, `7f20
 - **`Dockerfile` local:** sem checagem explícita, porque o Dockerfile não suporta `${VAR:?}`; o `FROM` vazio já para o build.
 - **Comando de `bot-sandbox`:** o domínio de teste ficou `maus.example.com`, o do teste existente.
 - **Pacote e tela do desktop:** não conferidos, pelos motivos acima.
-- **`pnpm test`:** não concluído no Windows.
+- **`pnpm test`:** fechado na cópia Linux, sem segunda rodada completa, por decisão do usuário (“Sim, sem rodar tudo” e “Sim, rodada enxuta”).
 - **Correções vindas da suíte completa na cópia Linux:**
   - `scripts/ci-scope.mjs` passou a pôr a catraca do upstream nos testes de idioma da CI, porque ela lê os catálogos de outros idiomas (`6aa1f2d`).
   - O texto de `sidebar.update.manual` mudou para “There are no automatic updates here: install each new version yourself.” / “Aqui não há atualização automática: instale cada versão nova por conta própria.”. O texto do plano dizia “server”, palavra que `everyday-words.test.ts` recusa nas telas do dia a dia.
@@ -46,7 +48,8 @@ Commits: `3ba2053`, `45b25a9`, `3af64cf`, `afe3595`, `5f5bab8`, `9c3fe98`, `7f20
 
 ## Pendências
 
-- Rodar o `pnpm test` completo e decidir onde: no Windows com mais workers, ou na cópia Linux.
+- Push, que exige pedido explícito, para a 04 passar a `entregue`.
+- As 9 falhas anteriores à 04 ficam na mudança 2026-12-10-02.
 - Conferir o estado manual do desktop num app empacotado (`pnpm package:win`, que baixa binários externos).
 - **Riscos conhecidos, fora do escopo:**
   - `server/self-doctor.ts` diz “não foi possível verificar” para um servidor manual.

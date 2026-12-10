@@ -25,3 +25,4 @@
 | 2026-12-09-10 | feature | Integrações e serviços auxiliares | Definir o destino de nuvem, contas, relay do celular, broker Composio e relatório @devs, hoje nos domínios do OpenMausBot. | aberta | |
 | 2026-12-09-11 | feature | plataforma | Analisar e definir a arquitetura multi-tenant, com servidor central e clientes desktop, iOS, Android e macOS só como interface. | aberta | |
 | 2026-12-10-01 | remoção | Interface e desktop | Deixar a interface só em português do Brasil, com o inglês só como catálogo-base e sem os outros 17 idiomas. | aberta | |
+| 2026-12-10-02 | correção | plataforma | Corrigir os 9 arquivos de teste que já falhavam antes da 04 na cópia Linux, entre eles `hosted-access`, `deepseek-usage` e `verification-docs`. | aberta | |
