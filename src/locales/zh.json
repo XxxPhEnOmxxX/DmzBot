@@ -12635,7 +12635,7 @@
   "serverError.auth.lacksScope": "禁止：此会话缺少 {scope} 范围",
   "server.reports.off": "@devs 反馈已关闭，因此没有向 MausBot 团队发送任何内容。如需发送报告，请在 [设置 → 隐私]({link}) 中开启“分享使用数据并获取网站图标”。",
   "settings.privacy.usageData.title": "分享使用数据并获取网站图标",
-  "settings.privacy.usageData.subtitle": "匿名使用数据有助于改进 MausBot。绝不包含你的消息、文件或密钥。关闭此项也会关闭 @devs 反馈，且不会加载网站图标。",
+  "settings.privacy.usageData.subtitle": "此版本不发送使用数据。关闭此项也会关闭 @devs 反馈，且不会加载网站图标。",
   "settings.privacy.link": "各自会发送什么",
   "settings.privacy.forced": "此服务器已被其环境中的 {variable} 关闭。",
   "settings.privacy.serverOff": "此服务器已被其管理者关闭。",

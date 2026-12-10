@@ -13446,7 +13446,7 @@
   "helperIntro.chip.notify": "Turn on notifications",
   "server.reports.off": "@devs feedback is off, so nothing was sent to the MausBot team. To send reports, turn on Share usage data and fetch website icons in [Settings → Privacy]({link}).",
   "settings.privacy.usageData.title": "Share usage data and fetch website icons",
-  "settings.privacy.usageData.subtitle": "Anonymous usage data helps improve MausBot. Never your messages, files or keys. Turning this off also turns off @devs feedback and loads no website icons.",
+  "settings.privacy.usageData.subtitle": "This version sends no usage data. Turning this off also turns off @devs feedback and loads no website icons.",
   "settings.privacy.link": "What each one sends",
   "settings.privacy.forced": "Turned off for this server by {variable} in its environment.",
   "settings.privacy.serverOff": "Turned off for this server by someone who manages it.",

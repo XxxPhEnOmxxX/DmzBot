@@ -7041,7 +7041,7 @@
   "shortcuts.focus-composer": "Enfocar la entrada del chat",
   "server.reports.off": "Los comentarios de @devs están desactivados, así que no se envió nada al equipo de MausBot. Para enviar informes, activa Compartir datos de uso y cargar iconos de sitios web en [Ajustes → Privacidad]({link}).",
   "settings.privacy.usageData.title": "Compartir datos de uso y cargar iconos de sitios web",
-  "settings.privacy.usageData.subtitle": "Los datos de uso anónimos ayudan a mejorar MausBot. Nunca tus mensajes, archivos ni claves. Al desactivarlo también se desactivan los comentarios de @devs y no se cargan iconos de sitios web.",
+  "settings.privacy.usageData.subtitle": "Esta versión no envía datos de uso. Al desactivarlo también se desactivan los comentarios de @devs y no se cargan iconos de sitios web.",
   "settings.privacy.link": "Qué envía cada uno",
   "settings.privacy.forced": "Desactivado para este servidor por {variable} en su entorno.",
   "settings.privacy.serverOff": "Desactivado para este servidor por alguien que lo administra.",

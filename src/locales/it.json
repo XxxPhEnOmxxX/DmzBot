@@ -12931,7 +12931,7 @@
   "team.defaults.saveFailed": "Impossibile salvare i valori predefiniti del reparto.",
   "server.reports.off": "Il feedback @devs è disattivato, quindi non è stato inviato nulla al team di MausBot. Per inviare segnalazioni, attiva Condividi i dati di utilizzo e carica le icone dei siti in [Impostazioni → Privacy]({link}).",
   "settings.privacy.usageData.title": "Condividi i dati di utilizzo e carica le icone dei siti",
-  "settings.privacy.usageData.subtitle": "I dati di utilizzo anonimi aiutano a migliorare MausBot. Mai i tuoi messaggi, file o chiavi. Disattivandolo si disattiva anche il feedback @devs e non si caricano icone dei siti.",
+  "settings.privacy.usageData.subtitle": "Questa versione non invia dati di utilizzo. Disattivandolo si disattiva anche il feedback @devs e non si caricano icone dei siti.",
   "settings.privacy.link": "Cosa invia ciascuno",
   "settings.privacy.forced": "Disattivato per questo server da {variable} nel suo ambiente.",
   "settings.privacy.serverOff": "Disattivato per questo server da chi lo gestisce.",

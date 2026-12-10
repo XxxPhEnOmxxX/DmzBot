@@ -7730,7 +7730,7 @@
   "shortcuts.focus-composer": "Przejdź do pola czatu",
   "server.reports.off": "Opinie @devs są wyłączone, więc nic nie zostało wysłane do zespołu MausBot. Aby wysyłać zgłoszenia, włącz Udostępniaj dane o użyciu i pobieraj ikony stron w [Ustawienia → Prywatność]({link}).",
   "settings.privacy.usageData.title": "Udostępniaj dane o użyciu i pobieraj ikony stron",
-  "settings.privacy.usageData.subtitle": "Anonimowe dane o użyciu pomagają ulepszać MausBot. Nigdy Twoje wiadomości, pliki ani klucze. Wyłączenie tej opcji wyłącza też opinie @devs i nie wczytuje żadnych ikon stron.",
+  "settings.privacy.usageData.subtitle": "Ta wersja nie wysyła danych o użyciu. Wyłączenie tej opcji wyłącza też opinie @devs i nie wczytuje żadnych ikon stron.",
   "settings.privacy.link": "Co wysyła każda z nich",
   "settings.privacy.forced": "Wyłączone dla tego serwera przez {variable} w jego środowisku.",
   "settings.privacy.serverOff": "Wyłączone dla tego serwera przez osobę, która nim zarządza.",

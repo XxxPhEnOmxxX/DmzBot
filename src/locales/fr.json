@@ -4462,7 +4462,7 @@
   "shortcuts.focus-composer": "Aller à la zone de saisie du chat",
   "server.reports.off": "Les retours @devs sont désactivés, donc rien n'a été envoyé à l'équipe MausBot. Pour envoyer des rapports, activez Partager les données d'utilisation et charger les icônes des sites dans [Paramètres → Confidentialité]({link}).",
   "settings.privacy.usageData.title": "Partager les données d'utilisation et charger les icônes des sites",
-  "settings.privacy.usageData.subtitle": "Les données d'utilisation anonymes aident à améliorer MausBot. Jamais vos messages, fichiers ou clés. Désactiver ceci désactive aussi les retours @devs et ne charge aucune icône de site.",
+  "settings.privacy.usageData.subtitle": "Cette version n'envoie aucune donnée d'utilisation. Désactiver ceci désactive aussi les retours @devs et ne charge aucune icône de site.",
   "settings.privacy.link": "Ce que chacun envoie",
   "settings.privacy.forced": "Désactivé pour ce serveur par {variable} dans son environnement.",
   "settings.privacy.serverOff": "Désactivé pour ce serveur par une personne qui le gère.",

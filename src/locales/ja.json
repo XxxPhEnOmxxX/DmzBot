@@ -13118,7 +13118,7 @@
   "shortcuts.focus-composer": "チャット入力欄にフォーカス",
   "server.reports.off": "@devs フィードバックはオフのため、MausBot チームには何も送信されませんでした。レポートを送るには、[設定 → プライバシー]({link}) で「使用状況データを共有し、Web サイトのアイコンを取得する」をオンにしてください。",
   "settings.privacy.usageData.title": "使用状況データを共有し、Web サイトのアイコンを取得する",
-  "settings.privacy.usageData.subtitle": "匿名の使用状況データは MausBot の改善に役立ちます。メッセージ、ファイル、キーは送信されません。オフにすると @devs フィードバックもオフになり、Web サイトのアイコンは読み込まれません。",
+  "settings.privacy.usageData.subtitle": "このバージョンは使用状況データを送信しません。オフにすると @devs フィードバックもオフになり、Web サイトのアイコンは読み込まれません。",
   "settings.privacy.link": "それぞれが送信する内容",
   "settings.privacy.forced": "このサーバーの環境の {variable} によってオフになっています。",
   "settings.privacy.serverOff": "このサーバーの管理者によってオフになっています。",

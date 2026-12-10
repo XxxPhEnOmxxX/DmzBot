@@ -4912,7 +4912,7 @@
   "shortcuts.focus-composer": "Chat-Eingabe fokussieren",
   "server.reports.off": "Das @devs-Feedback ist ausgeschaltet, deshalb wurde nichts an das MausBot-Team gesendet. Um Berichte zu senden, schalte „Nutzungsdaten teilen und Website-Symbole laden“ in [Einstellungen → Datenschutz]({link}) ein.",
   "settings.privacy.usageData.title": "Nutzungsdaten teilen und Website-Symbole laden",
-  "settings.privacy.usageData.subtitle": "Anonyme Nutzungsdaten helfen, MausBot zu verbessern. Niemals deine Nachrichten, Dateien oder Schlüssel. Wenn du das ausschaltest, ist auch das @devs-Feedback aus und es werden keine Website-Symbole geladen.",
+  "settings.privacy.usageData.subtitle": "Diese Version sendet keine Nutzungsdaten. Wenn du das ausschaltest, ist auch das @devs-Feedback aus und es werden keine Website-Symbole geladen.",
   "settings.privacy.link": "Was jeweils gesendet wird",
   "settings.privacy.forced": "Für diesen Server ausgeschaltet durch {variable} in seiner Umgebung.",
   "settings.privacy.serverOff": "Für diesen Server von jemandem ausgeschaltet, der ihn verwaltet.",

@@ -12773,7 +12773,7 @@
   "helperIntro.chip.notify": "開啟通知",
   "server.reports.off": "@devs 意見回饋已關閉，因此沒有傳送任何內容給 MausBot 團隊。若要傳送回報，請在 [設定 → 隱私權]({link}) 開啟「分享使用資料並取得網站圖示」。",
   "settings.privacy.usageData.title": "分享使用資料並取得網站圖示",
-  "settings.privacy.usageData.subtitle": "匿名使用資料有助於改善 MausBot。絕不包含你的訊息、檔案或金鑰。關閉此項也會關閉 @devs 意見回饋，且不會載入網站圖示。",
+  "settings.privacy.usageData.subtitle": "這個版本不會傳送使用資料。關閉此項也會關閉 @devs 意見回饋，且不會載入網站圖示。",
   "settings.privacy.link": "各自會傳送什麼",
   "settings.privacy.forced": "此伺服器已由其環境中的 {variable} 關閉。",
   "settings.privacy.serverOff": "此伺服器已由其管理者關閉。",

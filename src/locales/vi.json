@@ -6712,7 +6712,7 @@
   "shortcuts.focus-composer": "Chuyển đến ô nhập trò chuyện",
   "server.reports.off": "Phản hồi @devs đang tắt nên không có gì được gửi tới đội MausBot. Để gửi báo cáo, hãy bật Chia sẻ dữ liệu sử dụng và tải biểu tượng trang web trong [Cài đặt → Quyền riêng tư]({link}).",
   "settings.privacy.usageData.title": "Chia sẻ dữ liệu sử dụng và tải biểu tượng trang web",
-  "settings.privacy.usageData.subtitle": "Dữ liệu sử dụng ẩn danh giúp cải thiện MausBot. Không bao giờ gồm tin nhắn, tệp hay khóa của bạn. Tắt mục này cũng tắt phản hồi @devs và không tải biểu tượng trang web nào.",
+  "settings.privacy.usageData.subtitle": "Phiên bản này không gửi dữ liệu sử dụng. Tắt mục này cũng tắt phản hồi @devs và không tải biểu tượng trang web nào.",
   "settings.privacy.link": "Mỗi mục gửi những gì",
   "settings.privacy.forced": "Đã bị tắt cho máy chủ này bởi {variable} trong môi trường của nó.",
   "settings.privacy.serverOff": "Đã bị tắt cho máy chủ này bởi người quản lý nó.",
