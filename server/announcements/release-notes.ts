@@ -19,6 +19,8 @@ export function releasesCachePath(dataDir: string): string {
 }
 
 export interface ReleaseNotesStoreOptions extends RemoteFileOptions {
+  /** Where the file is read; defaults to this build's (RELEASES_URL). null: nowhere. */
+  url?: string | null;
   bundled?: ReleaseFeed;
 }
 
@@ -26,7 +28,7 @@ export class ReleaseNotesStore extends RemoteJsonFile<ReleaseFeed> {
   constructor(options: ReleaseNotesStoreOptions) {
     super(options, {
       name: "release notes",
-      url: RELEASES_URL,
+      url: options.url === undefined ? RELEASES_URL : options.url,
       cachePath: releasesCachePath(options.dataDir),
       bundled: options.bundled ?? BUNDLED_RELEASES,
       maxBytes: RELEASES_MAX_BYTES,

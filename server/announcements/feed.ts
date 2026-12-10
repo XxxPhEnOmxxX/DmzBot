@@ -27,6 +27,8 @@ export function announcementsCachePath(dataDir: string): string {
 }
 
 export interface AnnouncementStoreOptions extends RemoteFileOptions {
+  /** Where the file is read; defaults to this build's (ANNOUNCEMENTS_URL). null: nowhere. */
+  url?: string | null;
   bundled?: AnnouncementFeed;
 }
 
@@ -34,7 +36,7 @@ export class AnnouncementStore extends RemoteJsonFile<AnnouncementFeed> {
   constructor(options: AnnouncementStoreOptions) {
     super(options, {
       name: "announcements",
-      url: ANNOUNCEMENTS_URL,
+      url: options.url === undefined ? ANNOUNCEMENTS_URL : options.url,
       cachePath: announcementsCachePath(options.dataDir),
       bundled: options.bundled ?? BUNDLED_ANNOUNCEMENTS,
       maxBytes: ANNOUNCEMENTS_MAX_BYTES,

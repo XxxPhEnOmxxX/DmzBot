@@ -25,10 +25,10 @@ export const promptsCachePath = (dataDir: string): string => join(dataDir, "prov
 export class PromptsFlagStore extends RemoteJsonFile<PromptsFlag> {
   private readonly env: NodeJS.ProcessEnv | undefined;
 
-  constructor(options: RemoteFileOptions & { bundled?: PromptsFlag }) {
+  constructor(options: RemoteFileOptions & { bundled?: PromptsFlag; url?: string | null }) {
     super(options, {
       name: "prompts",
-      url: PROMPTS_URL,
+      url: options.url === undefined ? PROMPTS_URL : options.url,
       cachePath: promptsCachePath(options.dataDir),
       bundled: options.bundled ?? BUNDLED_PROMPTS_FLAG,
       maxBytes: PROMPTS_MAX_BYTES,

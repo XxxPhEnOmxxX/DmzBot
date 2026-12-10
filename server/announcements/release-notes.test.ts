@@ -4,11 +4,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { compareVersions } from "../../shared/announcements.ts";
-import { RELEASES_URL, type ReleaseFeed } from "../../shared/release-notes.ts";
+import type { ReleaseFeed } from "../../shared/release-notes.ts";
 import { ANNOUNCEMENTS_DISABLE_ENV } from "./remote-file.ts";
 import { BUNDLED_RELEASES, ReleaseNotesStore, releasesCachePath, RELEASES_MAX_BYTES } from "./release-notes.ts";
 
 const NOW = Date.parse("2026-12-01T10:00:00Z");
+const RELEASES_URL = "https://raw.githubusercontent.com/acme/app/main/announcements/releases.json";
 const scratch: string[] = [];
 afterEach(() => { for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
@@ -17,9 +18,9 @@ const release = (version: string, items: string[] = ["**Faster.** Much."]) => ({
 const feed = (updatedAt: string, releases: unknown[]) => ({ version: 1, updatedAt, releases }) as ReleaseFeed;
 const answer = (body: unknown, init: ResponseInit = { status: 200 }) => new Response(typeof body === "string" ? body : JSON.stringify(body), init);
 
-function subject(options: { fetch?: typeof fetch; dir?: string; env?: NodeJS.ProcessEnv } = {}) {
+function subject(options: { fetch?: typeof fetch; dir?: string; env?: NodeJS.ProcessEnv; url?: string | null } = {}) {
   const log = vi.fn();
-  const store = new ReleaseNotesStore({ dataDir: options.dir ?? dataDir(), bundled: feed("2026-11-01T00:00:00Z", [release("0.1.1")]), now: () => NOW, log, env: options.env ?? {}, fetch: options.fetch });
+  const store = new ReleaseNotesStore({ dataDir: options.dir ?? dataDir(), bundled: feed("2026-11-01T00:00:00Z", [release("0.1.1")]), now: () => NOW, log, env: options.env ?? {}, fetch: options.fetch, url: options.url === undefined ? RELEASES_URL : options.url });
   return { store, log };
 }
 
@@ -29,6 +30,16 @@ it("bundles the repository's file: newest first, at most twenty, and well under 
   const versions = BUNDLED_RELEASES.releases.map((entry) => entry.version);
   expect([...versions].sort((a, b) => compareVersions(b, a) ?? 0)).toEqual(versions);
   expect(Buffer.byteLength(JSON.stringify(BUNDLED_RELEASES))).toBeLessThan(RELEASES_MAX_BYTES);
+});
+
+describe("a build with no announcements folder to read", () => {
+  it("downloads no release notes", async () => {
+    const fetchMock = vi.fn(async () => answer(feed("2026-12-01T09:00:00Z", [release("0.1.2")])));
+    const { store } = subject({ fetch: fetchMock as unknown as typeof fetch, url: null });
+    await store.ready();
+    expect(store.disabled).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("the release notes store", () => {

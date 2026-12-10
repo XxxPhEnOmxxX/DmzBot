@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ANNOUNCEMENTS_URL, type AnnouncementFeed } from "../../shared/announcements.ts";
+import type { AnnouncementFeed } from "../../shared/announcements.ts";
+
+const ANNOUNCEMENTS_URL = "https://raw.githubusercontent.com/acme/app/main/announcements/announcements.json";
 import {
   ANNOUNCEMENTS_DISABLE_ENV, ANNOUNCEMENTS_RETRY_MS, ANNOUNCEMENTS_TTL_MS, AnnouncementStore, announcementsCachePath, BUNDLED_ANNOUNCEMENTS,
 } from "./feed.ts";
@@ -20,10 +22,10 @@ const feed = (updatedAt: string, cards: unknown[]): AnnouncementFeed => ({ versi
 const bundled = feed("2026-11-01T00:00:00Z", []);
 const answer = (body: unknown, init: ResponseInit = { status: 200 }) => new Response(typeof body === "string" ? body : JSON.stringify(body), init);
 
-function subject(options: { fetch?: typeof fetch; dir?: string; env?: NodeJS.ProcessEnv; bundled?: AnnouncementFeed } = {}) {
+function subject(options: { fetch?: typeof fetch; dir?: string; env?: NodeJS.ProcessEnv; bundled?: AnnouncementFeed; url?: string | null } = {}) {
   let time = NOW;
   const log = vi.fn();
-  const store = new AnnouncementStore({ dataDir: options.dir ?? dataDir(), bundled: options.bundled ?? bundled, now: () => time, log, env: options.env ?? {}, fetch: options.fetch });
+  const store = new AnnouncementStore({ dataDir: options.dir ?? dataDir(), bundled: options.bundled ?? bundled, now: () => time, log, env: options.env ?? {}, fetch: options.fetch, url: options.url === undefined ? ANNOUNCEMENTS_URL : options.url });
   return { store, log, advance: (ms: number) => { time += ms; } };
 }
 
@@ -39,6 +41,16 @@ it("bundles the repository's file, and never fetches while switched off", async 
 
 it("tests never reach the network: the suite switches it off for every server it starts", () => {
   expect(process.env[ANNOUNCEMENTS_DISABLE_ENV]).toBe("1");
+});
+
+describe("a build with no announcements folder to read", () => {
+  it("downloads nothing and shows no card, not even a bundled one", async () => {
+    const fetchMock = vi.fn(async () => answer(feed("2026-12-01T09:00:00Z", [card("phone-app")])));
+    const { store } = subject({ fetch: fetchMock as unknown as typeof fetch, url: null, bundled: feed("2026-11-01T00:00:00Z", [card("bundled")]) });
+    expect(store.disabled).toBe(true);
+    expect(await store.cardsForPage()).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("downloading the file", () => {

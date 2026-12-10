@@ -3,7 +3,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import formats from "ajv-formats";
 import { describe, expect, it } from "vitest";
 
-import { announcementProblems, lf, MAX_DAYS_AHEAD, MAX_FILE_BYTES, MAX_IMAGE_BYTES, promptsProblems, schemaText } from "./check-announcements.mjs";
+import { announcementProblems, lf, MAX_DAYS_AHEAD, MAX_FILE_BYTES, promptsProblems, schemaText } from "./check-announcements.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const committed = read("announcements/announcements.json");
@@ -65,11 +65,9 @@ describe("what the check refuses", () => {
     expect(problems(withCards(tip({ ends: "2026-11-02T00:00:00Z" })))).toEqual([]);
   });
 
-  it("a picture that is not in the repository, or too large", () => {
-    const pictured = tip({ image: { url: "https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/announcements/images/tip.png", alt: "A tip" } });
-    expect(problems(withCards(pictured))).toEqual(["tip-first-api-key: the picture announcements/images/tip.png is not in the repository"]);
-    expect(problems(withCards(pictured), { fileSize: () => MAX_IMAGE_BYTES + 1 })[0]).toMatch(/larger than/);
-    expect(problems(withCards(pictured), { fileSize: () => 40_000 })).toEqual([]);
+  it("a picture, while this build reads no announcements folder", () => {
+    const pictured = tip({ image: { url: "https://raw.githubusercontent.com/acme/app/main/announcements/images/tip.png", alt: "A tip" } });
+    expect(problems(withCards(pictured), { fileSize: () => 40_000 }).join("\n")).toMatch(/no picture: this build reads no announcements folder/);
   });
 
   it("ignores line endings: a CRLF checkout of an unchanged file is the same file", () => {

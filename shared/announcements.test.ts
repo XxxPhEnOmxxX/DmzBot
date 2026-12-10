@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  ANNOUNCEMENT_IMAGE_PREFIX, audienceMatches, compareVersions, isAnnouncementImageUrl, isHttpsUrl, LIMITS, liveCards, localized, MAX_CARDS,
+  audienceMatches, compareVersions, isAnnouncementImageUrl, isHttpsUrl, LIMITS, liveCards, localized, MAX_CARDS,
   parseAnnouncementCard, parseAnnouncementFeed, type AnnouncementFacts,
 } from "./announcements";
 
@@ -96,9 +96,10 @@ describe("a card", () => {
   });
 
   it("shows a picture only from this repository's announcements folder, and an install drops one it cannot read", () => {
-    expect(isAnnouncementImageUrl(`${ANNOUNCEMENT_IMAGE_PREFIX}images/phone.png`)).toBe(true);
-    for (const bad of [`${ANNOUNCEMENT_IMAGE_PREFIX}../secret.png`, `${ANNOUNCEMENT_IMAGE_PREFIX}images/x.svg`, "https://example.com/x.png",
-      `${ANNOUNCEMENT_IMAGE_PREFIX}images/x.png?track=1`, ANNOUNCEMENT_IMAGE_PREFIX.replace("https", "http") + "x.png"]) expect(isAnnouncementImageUrl(bad), bad).toBe(false);
+    const folder = "https://raw.githubusercontent.com/acme/app/main/announcements/";
+    expect(isAnnouncementImageUrl(`${folder}images/phone.png`, folder)).toBe(true);
+    for (const bad of [`${folder}../secret.png`, `${folder}images/x.svg`, "https://example.com/x.png",
+      `${folder}images/x.png?track=1`, folder.replace("https", "http") + "x.png"]) expect(isAnnouncementImageUrl(bad, folder), bad).toBe(false);
     const parsed = parseAnnouncementCard(card({ image: { url: "https://example.com/tracker.png" } }));
     expect(parsed.ok && parsed.card.image).toBeUndefined();
     expect(parseAnnouncementCard(card({ image: { url: "https://example.com/tracker.png" } }), { strict: true }).ok).toBe(false);

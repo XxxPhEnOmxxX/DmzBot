@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { announcementRoutes } from "../routes/announcements.ts";
 import { ANNOUNCEMENTS_DISABLE_ENV, REMOTE_FILE_TTL_MS } from "./remote-file.ts";
-import { BUNDLED_PROMPTS_FLAG, parsePromptsFlag, PROMPT_NAMES, PROMPTS_FILE, PROMPTS_URL, PromptsFlagStore, UPGRADE_PROMPTS_ENV, type PromptsFlag } from "./prompts.ts";
+import { BUNDLED_PROMPTS_FLAG, parsePromptsFlag, PROMPT_NAMES, PROMPTS_FILE, PromptsFlagStore, UPGRADE_PROMPTS_ENV, type PromptsFlag } from "./prompts.ts";
 
 const NOW = Date.parse("2026-12-09T10:00:00Z");
 const scratch: string[] = [];
@@ -13,10 +13,11 @@ afterEach(() => { for (const dir of scratch.splice(0)) rmSync(dir, { recursive: 
 const dataDir = () => { const dir = mkdtempSync(join(tmpdir(), "omb-prompts-")); scratch.push(dir); return dir; };
 const answer = (body: unknown, init: ResponseInit = { status: 200 }) => new Response(JSON.stringify(body), init);
 const ON = { upgradeCards: true, cloudPopup: true };
+const PROMPTS_URL = "https://raw.githubusercontent.com/acme/app/main/announcements/prompts.json";
 
-function subject(options: { fetch?: typeof fetch; dir?: string; env?: NodeJS.ProcessEnv; bundled?: PromptsFlag } = {}) {
+function subject(options: { fetch?: typeof fetch; dir?: string; env?: NodeJS.ProcessEnv; bundled?: PromptsFlag; url?: string | null } = {}) {
   let time = NOW;
-  const store = new PromptsFlagStore({ dataDir: options.dir ?? dataDir(), bundled: options.bundled ?? { updatedAt: "2026-12-01T00:00:00Z", off: [] }, now: () => time, log: vi.fn(), env: options.env ?? {}, fetch: options.fetch ?? vi.fn(async () => answer({}, { status: 500 })) });
+  const store = new PromptsFlagStore({ dataDir: options.dir ?? dataDir(), bundled: options.bundled ?? { updatedAt: "2026-12-01T00:00:00Z", off: [] }, now: () => time, log: vi.fn(), env: options.env ?? {}, fetch: options.fetch ?? vi.fn(async () => answer({}, { status: 500 })), url: options.url === undefined ? PROMPTS_URL : options.url });
   return { store, advance: (ms: number) => { time += ms; } };
 }
 
@@ -26,7 +27,14 @@ describe("the upgrade prompts' switch", () => {
     const { off } = BUNDLED_PROMPTS_FLAG;
     expect(subject({ bundled: BUNDLED_PROMPTS_FLAG }).store.switches()).toEqual({ upgradeCards: !off.includes("upgrade-cards"), cloudPopup: !off.includes("cloud-popup") });
     expect(subject().store.switches()).toEqual(ON);
-    expect(PROMPTS_URL).toBe("https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/announcements/prompts.json");
+  });
+
+  it("with no announcements folder to read, downloads nothing and lets no prompt show", async () => {
+    const fetchMock = vi.fn(async () => answer({ updatedAt: "2026-12-09T09:00:00Z", off: [] }));
+    const { store } = subject({ fetch: fetchMock as never, url: null, bundled: BUNDLED_PROMPTS_FLAG });
+    await store.ready();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(store.switches()).toEqual({ upgradeCards: false, cloudPopup: false });
   });
 
   it("the published file turns a prompt off on a running server, by name, and back on", async () => {
@@ -105,7 +113,7 @@ describe("the upgrade prompts' switch", () => {
   });
 });
 
-it("GET /api/announcements carries the switches to every page, and says nothing of them with announcements off", async () => {
+it("GET /api/announcements says nothing of the switches with announcements off, or in a build with no folder to read them from", async () => {
   const ask = async () => {
     let body: any;
     await announcementRoutes({ res: {}, path: "/api/announcements", method: "GET", json: (_res: unknown, _status: number, value: unknown) => { body = value; } } as never);
@@ -115,9 +123,7 @@ it("GET /api/announcements carries the switches to every page, and says nothing 
   vi.stubEnv(ANNOUNCEMENTS_DISABLE_ENV, "0"); vi.stubEnv("OMB_THREAD_ROWS", "off"); vi.stubEnv(UPGRADE_PROMPTS_ENV, "off");
   vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("no network in tests"); }));
   try {
-    expect((await ask()).prompts).toEqual({ upgradeCards: false, cloudPopup: false });
     vi.stubEnv(UPGRADE_PROMPTS_ENV, "");
-    const { off } = BUNDLED_PROMPTS_FLAG;
-    expect((await ask()).prompts).toEqual({ upgradeCards: !off.includes("upgrade-cards"), cloudPopup: !off.includes("cloud-popup") });
+    expect(await ask(), "no prompt, card or release note shows").toEqual({ cards: [], disabled: true });
   } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
 });
