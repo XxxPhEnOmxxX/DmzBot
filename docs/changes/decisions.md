@@ -100,3 +100,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-09-09 e 2026-12-10-04.
 - **Validade:** até a entrega de 2026-12-10-04.
 - **Efeito:** trocas de identidade não têm migração nem compatibilidade com instalações anteriores. A remoção das menções não ganha teste novo (a catraca de identidade sai do plano da 09); os testes existentes são atualizados e o gate continua obrigatório. Ficam os avisos exigidos pela licença (`NOTICE`, `third_party/`, `enterprise/LICENSE`) e, até a 10, os domínios `*.openmausbot.com`.
+
+## 2026-12-10 — Templates sem repositório da comunidade na mudança 03
+
+- **Citação:** “Sem comunidade (Recommended)”, escolhida para a pergunta sobre o que o DmzBot faz com o compartilhamento de templates com a comunidade.
+- **Escopo:** 2026-12-10-03.
+- **Validade:** até uma mudança definir um repositório de comunidade próprio do DmzBot.
+- **Efeito:** sem repositório, o servidor responde que publicar não está disponível e não chama o MausBot Admin. Saem o botão “Enviar pelo GitHub”, a etapa “Publicar na comunidade” e o link padrão para o repositório da comunidade na biblioteca de times. Continuam salvar a pasta, adicionar ao time e publicar no repositório da própria conexão GitHub.

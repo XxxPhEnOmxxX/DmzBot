@@ -37,6 +37,7 @@ Invariantes:
 - Sessões que não são do dono são revogadas a cada boot (`server/cloud-owner.ts`); só o dono usa um computador emprestado (`server/cloud-lending.ts`).
 - O refresh do Boat é serializado e o token rotacionado é salvo antes do uso (`server/boat-sign-in.ts`).
 - Importar um template do GitHub aceita só https em `raw.githubusercontent.com`, sem redirecionamento e sem token (`server/share-github.ts`).
+- Não há repositório da comunidade: publicar um template na comunidade não é oferecido e o servidor não chama o MausBot Admin (`COMMUNITY_REPOSITORY` em `server/share-publish.ts`). Salvar a pasta, adicionar aos templates do time e publicar no repositório da própria conexão GitHub continuam.
 
 ## Dados e segurança
 

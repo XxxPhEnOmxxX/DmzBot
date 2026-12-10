@@ -4,9 +4,9 @@ A bot or a whole department can be shared as a **template**: a small folder anyo
 
 - **A bot.** Ask it in chat ("publish yourself to GitHub", "export yourself"), or use **Share → Share as template**.
   The app sends the bot "Create a public template of yourself that I can share with somebody else"; the bot makes the
-  folder, takes personal details out of it, and shows one card with **Publish** and **Details**.
-- **A department.** The department's **…** → **Share** shows its card at once, with **Publish to community** and
-  **Save folder…**. A Chief can also be asked in chat to share its department.
+  folder, takes personal details out of it, and shows one card with **Save folder…** and **Details**.
+- **A department.** The department's **…** → **Share** shows its card at once, with **Add to <team>'s templates**
+  on a team and **Save folder…**. A Chief can also be asked in chat to share its department.
 - **Adding one.** **+** → **Import…**: paste a GitHub link or choose a folder, look at what it brings, then **Add**.
   A bot can also add one when you paste the link or folder path in your own message ("import <link>"). A link to a
   private repository works once GitHub is connected in Apps (below).
@@ -42,15 +42,14 @@ their interpreter (`python3 scripts/report.py`). Older apps ignore the extra fil
 
 ## Publishing
 
-**Publish** sends the folder to the MausBot Admin, which opens a pull request on the community repository
-(`milind-soni/openmausbot-teams`); nobody needs a GitHub account. The card then has **Copy link**, a GitHub folder link
-that **Import…** accepts, and **View on GitHub**. Publishing needs a MausBot sign-in; without one, the card offers
-**Save folder…** and **Upload on GitHub**, the repository's own upload page. The community repository takes each skill's
-SKILL.md alone for now, so a published template leaves its scripts out; the other targets keep them.
+DmzBot has no community repository, so **Publish** and **Publish to community** are not offered: the card says
+**Publishing isn't available here** and leads with **Save folder…**, and the server never contacts the MausBot Admin
+(`server/share-publish.ts`). Saving the folder, adding it to the team's templates and **Your GitHub repo…** work as
+before.
 
 ### Your own GitHub repository
 
-**Your GitHub repo…** (in the card's **…**, and beside **Publish to community** in a department's Share) publishes to a
+**Your GitHub repo…** (in the card's **…**, and beside **Save folder…** in a department's Share) publishes to a
 repository the GitHub connection in Apps can write to: `owner/repo`, an optional folder, and the template goes in
 `<folder>/<slug>/` as one commit on a new branch `mausbot-<slug>-<6 hex>` with a pull request, or straight on the default
 branch with **Commit directly to the default branch**. Files already in that folder under other names stay. Without a
