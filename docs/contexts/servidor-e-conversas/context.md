@@ -51,6 +51,8 @@ Possuídos, em `~/.openmausbot` ou `OMB_DATA_DIR` (`server/data-dir.ts`):
 
 Consumidos: eventos dos drivers, estado de Cloud e conectores, e o ledger de uso (`server/usage-ledger.ts`). Credenciais em `config.json` são só de escrita e nunca saem em evento, log ou resposta HTTP.
 
+Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TARGET = null` em `server/analytics-target.ts`), origem da flag de thread-rows (`THREAD_ROWS_FLAG_URL = null`, valendo só a cópia empacotada) nem biblioteca de times (`TEAM_LIBRARY_SOURCE = null`: catálogo vazio, time não encontrado e nenhum papel para o Chief). Importar um time por link do GitHub continua.
+
 ## Contratos e relações
 
 - **HTTP:** `server/routes/` tem os módulos de rota. A maioria é montada por `ROUTES.push(...)` em `server/index.ts`; `server/routes/table.ts` lista só os poucos que não precisam de dependências. `server/index.ts` aplica o portão de autenticação (`server/request-auth.ts`) antes de percorrer a tabela.
