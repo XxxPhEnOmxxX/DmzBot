@@ -112,6 +112,10 @@ describe("the button's state", () => {
     expect(status({ install: "desktop" }).mode).toBe("none");
   });
 
+  it("shows nothing to press or run for a server whose updates are manual", () => {
+    expect(status({ check: { current: "0.1.92", install: "docker", available: false, manual: true } }).mode).toBe("none");
+  });
+
   it("follows one request from asked to its outcome, by the runner's run number", () => {
     const pending: PendingUpdate = { at: NOW, baseline: 3, from: "0.1.150" };
     expect(runOf(pending, runner.last, "0.1.150", NOW + 1000)).toEqual({ outcome: "requested", from: "0.1.150", at: NOW });

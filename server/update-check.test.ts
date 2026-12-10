@@ -1,7 +1,10 @@
 import { join, sep } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
-import { createUpdateChecker, installKind, isNewerVersion, LATEST_RELEASE_URL, STABLE_CHANNEL_URL, updateChannel, updateCommand } from "./update-check.ts";
+import { createUpdateChecker, installKind, isNewerVersion, updateChannel, updateCommand, updateUrls } from "./update-check.ts";
+
+const SOURCE = { kind: "github", owner: "acme", repo: "bot" } as const;
+const { latest: LATEST_RELEASE_URL, stable: STABLE_CHANNEL_URL } = updateUrls(SOURCE);
 
 const release = (tag: string) =>
   ({ ok: true, status: 200, json: async () => ({ tag_name: tag, html_url: `https://github.com/milind-soni/OpenMausBot/releases/tag/${tag}` }) }) as Response;
@@ -14,6 +17,13 @@ const github = (newest: string, stable: string | null) => vi.fn(async (url: stri
   String(url) === STABLE_CHANNEL_URL ? (stable ? promoted(stable) : missing) : release(newest));
 
 describe("server update check", () => {
+  it("with no update source, answers manual and looks nothing up", async () => {
+    const fetch = vi.fn();
+    expect(await createUpdateChecker({ source: { kind: "none" }, current: "0.1.92", install: "docker", fetch })({ fresh: true }))
+      .toEqual({ current: "0.1.92", install: "docker", available: false, manual: true });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("tells how this server was installed", () => {
     const none = () => false;
     const root = ["", "srv", "OpenMausBot", "server"].join(sep);
@@ -71,7 +81,7 @@ describe("server update check", () => {
 
   it("follows the stable channel, not the newest release, and gives the update command for this install", async () => {
     const fetch = github("v0.1.95", "0.1.93");
-    const check = createUpdateChecker({ current: "0.1.92", install: "docker", fetch });
+    const check = createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "docker", fetch });
     expect(await check()).toEqual({
       current: "0.1.92",
       install: "docker",
@@ -84,22 +94,22 @@ describe("server update check", () => {
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(STABLE_CHANNEL_URL, expect.anything());
-    expect(await createUpdateChecker({ current: "0.1.92", install: "npm", fetch })()).toMatchObject({ latest: "0.1.93", command: "npm install -g openmausbot@0.1.93", restart: true });
+    expect(await createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "npm", fetch })()).toMatchObject({ latest: "0.1.93", command: "npm install -g openmausbot@0.1.93", restart: true });
   });
 
   it("offers nothing to a server that is already on the stable version or past it", async () => {
-    expect(await createUpdateChecker({ current: "0.1.93", install: "docker", fetch: github("v0.1.95", "0.1.93") })()).toMatchObject({ channel: "stable", latest: "0.1.93", available: false });
-    expect(await createUpdateChecker({ current: "0.1.95", install: "docker", fetch: github("v0.1.95", "0.1.93") })()).toMatchObject({ available: false });
+    expect(await createUpdateChecker({ source: SOURCE, current: "0.1.93", install: "docker", fetch: github("v0.1.95", "0.1.93") })()).toMatchObject({ channel: "stable", latest: "0.1.93", available: false });
+    expect(await createUpdateChecker({ source: SOURCE, current: "0.1.95", install: "docker", fetch: github("v0.1.95", "0.1.93") })()).toMatchObject({ available: false });
   });
 
   it("goes by the newest release until a first version has been promoted, or when the owner asked for every release", async () => {
     const unpromoted = github("v0.1.93", null);
-    expect(await createUpdateChecker({ current: "0.1.92", install: "docker", fetch: unpromoted })()).toMatchObject({
+    expect(await createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "docker", fetch: unpromoted })()).toMatchObject({
       channel: "newest", latest: "0.1.93", available: true, command: "git pull && ./update.sh --version 0.1.93",
     });
     expect(unpromoted).toHaveBeenLastCalledWith(LATEST_RELEASE_URL, expect.anything());
     const fetch = github("v0.1.95", "0.1.93");
-    expect(await createUpdateChecker({ current: "0.1.92", install: "docker", channel: "newest", fetch })()).toMatchObject({ channel: "newest", latest: "0.1.95" });
+    expect(await createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "docker", channel: "newest", fetch })()).toMatchObject({ channel: "newest", latest: "0.1.95" });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(updateChannel({})).toBe("stable");
     expect(updateChannel({ OMB_UPDATE_CHANNEL: " Newest " })).toBe("newest");
@@ -108,9 +118,9 @@ describe("server update check", () => {
 
   it("does not take a broken channel record for a version, or fall back past it", async () => {
     const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ version: "0.1.93-rc.1" }) }) as Response);
-    await expect(createUpdateChecker({ current: "0.1.92", install: "docker", fetch })()).rejects.toThrow("The stable channel named no version");
+    await expect(createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "docker", fetch })()).rejects.toThrow("The stable channel named no version");
     fetch.mockImplementation(async () => ({ ok: false, status: 500, json: async () => ({}) }) as Response);
-    await expect(createUpdateChecker({ current: "0.1.92", install: "docker", fetch })()).rejects.toThrow("The stable channel answered 500");
+    await expect(createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "docker", fetch })()).rejects.toThrow("The stable channel answered 500");
   });
 
   it("gives the last answer while the channel cannot be read, for a day, and never the newest release instead", async () => {
@@ -120,7 +130,7 @@ describe("server update check", () => {
       if (down) return { ok: false, status: 503, json: async () => ({}) } as Response;
       return String(url) === STABLE_CHANNEL_URL ? promoted("0.1.93") : release("v0.1.99");
     });
-    const check = createUpdateChecker({ current: "0.1.92", install: "docker", fetch, now: () => now });
+    const check = createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "docker", fetch, now: () => now });
     expect(await check()).toMatchObject({ channel: "stable", latest: "0.1.93", available: true });
     down = true;
     now = 2 * 60 * 60_000;
@@ -133,7 +143,7 @@ describe("server update check", () => {
   it("says up to date, and asks at most once an hour", async () => {
     let now = 0;
     const fetch = github("v0.1.92", "0.1.92");
-    const check = createUpdateChecker({ current: "0.1.92", install: "npm", fetch, now: () => now });
+    const check = createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "npm", fetch, now: () => now });
     expect(await check()).toMatchObject({ available: false, latest: "0.1.92", command: "npm install -g openmausbot@0.1.92", restart: true });
     now = 59 * 60_000;
     await check();
@@ -147,7 +157,7 @@ describe("server update check", () => {
     let now = 0;
     let newest = "v0.1.177";
     const fetch = vi.fn(async () => release(newest));
-    const check = createUpdateChecker({ current: "0.1.177", install: "docker", channel: "newest", fetch, now: () => now });
+    const check = createUpdateChecker({ source: SOURCE, current: "0.1.177", install: "docker", channel: "newest", fetch, now: () => now });
     expect(await check()).toMatchObject({ available: false, latest: "0.1.177" });
     newest = "v0.1.178";
     now = 34 * 60_000;
@@ -162,7 +172,7 @@ describe("server update check", () => {
   it("tells a press of Check for updates that the lookup failed, instead of giving the old answer", async () => {
     let now = 0;
     const fetch = vi.fn(async () => release("v0.1.177"));
-    const check = createUpdateChecker({ current: "0.1.177", install: "docker", channel: "newest", fetch, now: () => now });
+    const check = createUpdateChecker({ source: SOURCE, current: "0.1.177", install: "docker", channel: "newest", fetch, now: () => now });
     await check();
     fetch.mockImplementation(async () => ({ ok: false, status: 403, json: async () => ({}) }) as Response);
     now = 10 * 60_000;
@@ -174,7 +184,7 @@ describe("server update check", () => {
   it("keeps presses of Check for updates to one lookup per five minutes after a failed one too", async () => {
     let now = 0;
     const fetch = vi.fn(async () => release("v0.1.177"));
-    const check = createUpdateChecker({ current: "0.1.177", install: "docker", channel: "newest", fetch, now: () => now });
+    const check = createUpdateChecker({ source: SOURCE, current: "0.1.177", install: "docker", channel: "newest", fetch, now: () => now });
     await check();
     fetch.mockImplementation(async () => ({ ok: false, status: 403, json: async () => ({}) }) as Response);
     now = 10 * 60_000;
@@ -191,14 +201,14 @@ describe("server update check", () => {
   it("does not look anything up for a desktop or hosted server", async () => {
     const fetch = vi.fn();
     for (const install of ["desktop", "managed"] as const) {
-      expect(await createUpdateChecker({ current: "0.1.92", install, fetch })()).toEqual({ current: "0.1.92", install, available: false });
+      expect(await createUpdateChecker({ source: SOURCE, current: "0.1.92", install, fetch })()).toEqual({ current: "0.1.92", install, available: false });
     }
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("fails clearly when GitHub cannot be reached, and tries again next time", async () => {
     const fetch = vi.fn(async () => ({ ok: false, status: 403, json: async () => ({}) }) as Response);
-    const check = createUpdateChecker({ current: "0.1.92", install: "git", channel: "newest", fetch });
+    const check = createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "git", channel: "newest", fetch });
     await expect(check()).rejects.toThrow("GitHub answered 403");
     fetch.mockImplementation(async () => release("v0.1.93"));
     expect(await check()).toMatchObject({ available: true, command: "git pull && pnpm install", restart: true });

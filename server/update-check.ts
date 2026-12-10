@@ -1,10 +1,15 @@
 // A self-hosted server cannot replace itself, so this only says whether a newer version exists and how this install is updated.
 import { existsSync } from "node:fs";
 import { join, sep } from "node:path";
+import { UPDATE_SOURCE, type UpdateSource } from "../electron/update-source.mjs";
 
-export const LATEST_RELEASE_URL = "https://api.github.com/repos/milind-soni/OpenMausBot/releases/latest";
-/** Written by .github/workflows/promote-stable.yml: the released version our own Clouds have run for 48 hours. */
-export const STABLE_CHANNEL_URL = "https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json";
+/** `stable` is written by .github/workflows/promote-stable.yml: the released version our own Clouds have run for 48 hours. */
+export function updateUrls(source: { owner: string; repo: string }) {
+  return {
+    latest: `https://api.github.com/repos/${source.owner}/${source.repo}/releases/latest`,
+    stable: `https://raw.githubusercontent.com/${source.owner}/${source.repo}/channels/stable.json`,
+  };
+}
 const CACHE_MS = 60 * 60_000;
 /** A press of Check for updates looks again unless the last lookup is younger than this. Any session may press it, and
  * GitHub allows a server 60 lookups an hour without a token: presses keep to 12 of them. */
@@ -106,12 +111,15 @@ export interface UpdateCheck {
   releaseUrl?: string;
   command?: string;
   restart?: boolean;
+  /** This build has no update source: new versions are installed by hand. */
+  manual?: true;
 }
 
 type Found = { version: string; releaseUrl?: string };
 
 /** One cached lookup an hour, shared by every caller. */
 export function createUpdateChecker(options: {
+  source?: UpdateSource;
   current: string;
   install: InstallKind;
   channel?: UpdateChannel;
@@ -121,6 +129,7 @@ export function createUpdateChecker(options: {
   const fetchJson = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const channel = options.channel ?? "stable";
+  const source = options.source ?? UPDATE_SOURCE;
   let cached: { at: number; result: UpdateCheck } | undefined;
   /** The last answer that was read, kept past the hour for a channel that cannot be read for a while. */
   let lastGood: { at: number; result: UpdateCheck } | undefined;
@@ -140,16 +149,20 @@ export function createUpdateChecker(options: {
 
   /** Null until a first version has been promoted: the record does not exist yet. */
   async function stable(): Promise<Found | null> {
-    const response = await ask(STABLE_CHANNEL_URL);
+    if (source.kind === "none") throw new Error("This build has no update source");
+    const response = await ask(source.kind === "url" ? source.url : updateUrls(source).stable);
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`The stable channel answered ${response.status}`);
     const record = await response.json() as { version?: unknown; releaseUrl?: unknown };
-    if (typeof record.version !== "string" || !/^\d+\.\d+\.\d+$/.test(record.version)) throw new Error("The stable channel named no version");
+    if (typeof record.version !== "string" || !/^\d+\.\d+\.\d+$/.test(record.version)) {
+      throw new Error(source.kind === "url" ? "The update source named no version" : "The stable channel named no version");
+    }
     return { version: record.version, ...(typeof record.releaseUrl === "string" ? { releaseUrl: record.releaseUrl } : {}) };
   }
 
   async function newest(): Promise<Found> {
-    const response = await ask(LATEST_RELEASE_URL);
+    if (source.kind !== "github") throw new Error("The update source named no version");
+    const response = await ask(updateUrls(source).latest);
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
     const release = await response.json() as { tag_name?: unknown; html_url?: unknown };
     if (typeof release.tag_name !== "string") throw new Error("GitHub sent no release tag");
@@ -158,6 +171,7 @@ export function createUpdateChecker(options: {
 
   /** `fresh`: someone pressed Check for updates, so an answer from up to an hour ago is not good enough. */
   return async function check({ fresh = false }: { fresh?: boolean } = {}): Promise<UpdateCheck> {
+    if (source.kind === "none") return { current: options.current, install: options.install, available: false, manual: true };
     if (options.install === "desktop" || options.install === "managed") return base();
     if (cached && now() - cached.at < (fresh ? FRESH_MS : CACHE_MS)) return cached.result;
     if (fresh && failed && now() - failed.at < FRESH_MS) throw failed.error;
