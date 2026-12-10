@@ -4,7 +4,6 @@ import {
   APP_NAME,
   APP_REPOSITORY,
   DOCS_URL,
-  LICENSE_URL,
   RELEASES_URL,
   appVersion,
   openExternalLink,
@@ -72,7 +71,6 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
           <AboutLink href={APP_REPOSITORY} label="GitHub" />
           <AboutLink href={DOCS_URL} label={t("about.docs")} />
           <AboutLink href={RELEASES_URL} label={t("about.releases")} />
-          <AboutLink href={LICENSE_URL} label={t("about.license")} />
         </div>
         <button
           ref={closeRef}

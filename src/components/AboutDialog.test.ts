@@ -41,6 +41,18 @@ describe("About", () => {
     expect(html).not.toContain("Connected to");
   });
 
+  it.each([
+    ["en", "built on OpenMausBot.", ">Docs<", ">License<"],
+    ["pt-br", "baseado no OpenMausBot.", ">Documentação<", ">Licença<"],
+  ])("in %s, credits the base app without naming a license or linking to one", (locale, credit, docsLink, licenseLink) => {
+    setLocale(locale);
+    const html = about({ location: { host: "bots.example.test" } });
+    expect(html).toContain(credit);
+    expect(html).toContain(docsLink);
+    expect(html).not.toContain("Apache");
+    expect(html).not.toContain(licenseLink);
+  });
+
   it("names the server as it was saved, in the person's language", () => {
     const app = { version: "0.1.127", ownPage: false };
     expect(aboutVersionLines({ app, bundle: "0.1.116", platform: "macOS", server: "Office Mac" })).toEqual([
