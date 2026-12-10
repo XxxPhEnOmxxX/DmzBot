@@ -55,7 +55,8 @@ describe("an audio file's length", () => {
     }
   })();
 
-  // A real encoder's output. ffprobe trims an MP3's encoder delay and padding by its LAME tag; frame counting keeps them.
+  // A real encoder's output. ffprobe 9 trims an MP3's encoder delay and padding by its LAME tag; Ubuntu's ffprobe 6.1
+  // counts them, as frame counting does.
   it.skipIf(!hasFfmpeg)("agrees with ffprobe on audio ffmpeg encoded, to within an MP3's encoder padding", async () => {
     const dir = scratch();
     for (const [name, format, codec] of [["tone.mp3", MP3, ["-c:a", "libmp3lame", "-b:a", "64k"]], ["tone.wav", WAV, ["-c:a", "pcm_s16le"]]] as const) {
@@ -64,7 +65,8 @@ describe("an audio file's length", () => {
       expect(made.status, made.stderr?.toString()).toBe(0);
       const bytes = readFileSync(path);
       const probed = await audioSeconds(path, bytes, format);
-      expect(probed).toBeCloseTo(2.5, 3);
+      if (format === WAV) expect(probed).toBeCloseTo(2.5, 3);
+      else expect(probed! - 2.5).toSatisfy((padding: number) => padding > -0.001 && padding < 0.1);
       const decoded = format.decodedSeconds(bytes)!;
       expect(decoded).toBeGreaterThanOrEqual(probed! - 0.001);
       expect(decoded - probed!).toBeLessThan(0.1);
