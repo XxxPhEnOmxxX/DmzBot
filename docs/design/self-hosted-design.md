@@ -31,7 +31,6 @@ A standalone server becomes connected by enrolling the connector. No reinstall, 
   - `operated`, for a server we run a Team Cloud on: those jobs plus `export-disk` and `import-disk`, a `start` that
     carries the image and the settings, and the Admin's signed requests to the home, pairing among them.
 - **Installer**: one script with a preflight. This repository.
-- **Paid-only features** (SSO, seat checks): `enterprise/` in this repository, under its source-available licence.
 - **Control plane**: our Admin, in a private repository: enrolment, entitlements, update scheduling, health, billing,
   operations.
 - The licence signing key is in neither repository.
@@ -184,16 +183,8 @@ Admin's side (In review, below).
   version does not report healthy (`home.ts`).
 - The connector's own installer with a preflight, `connector/install.sh`, which the Admin is to serve with its address
   and the connector's image digest filled in.
-- The offline licence check for paid features (`enterprise/server/license.ts`), with the optional claims `seats`, `plan`,
-  `sub`, `server` and `iat`.
-- Licence files on a server install: `license.key` in the data folder, `OMB_LICENSE_KEY` and the kept copy of the last
-  licence accepted; the newest issued wins, the file is checked every minute and read every hour, and a new licence
-  takes effect without a restart. 14 days of grace after expiry, then licensed features stop and the server keeps
-  running (`server/license-source.ts`, `server/enterprise.ts`, `GET /api/license`).
-- The connector saves the licence the Admin puts in its signed config to `license.key`, and reports the server's own
-  licence state and id (`customer-run.ts`, section 5).
-- Soft seats: over the licence's seats, new invites are refused and admins see a banner; nobody is locked out
-  (`server/license-seats.ts`). The licence card in Settings on the server's own page.
+- No licence: every feature is on in every server (change 2026-12-10-07). The connector reports the server's own id
+  (`customer-run.ts`).
 - The server installer (`deploy/install.sh`): the preflight, the install under `/opt/openmausbot`, `update.sh` and the
   host runner behind **Update server** placed beside it, and with a one-time code it connects the server
   (`--customer-run`).

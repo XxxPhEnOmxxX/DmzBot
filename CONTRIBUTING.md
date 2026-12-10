@@ -379,8 +379,8 @@ out of its commits and screenshots.
   only code you wrote or have the right to contribute.
 - Code adapted from third parties keeps its own license; record it in
   `third_party/` and in the NOTICE of [`third_party/openmausbot/`](third_party/openmausbot/NOTICE).
-- `enterprise/`, the cloud seam and the licensing files have code owners; a
-  maintainer review is required there.
+- The cloud seam and the licensing files have code owners; a maintainer
+  review is required there.
 
 ## CI, in one glance
 

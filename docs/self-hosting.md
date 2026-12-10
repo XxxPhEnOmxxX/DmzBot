@@ -188,28 +188,6 @@ Add `--check` to only check the server. Running it again repairs;
 writes and what it contacts are in
 [Deploy on a VPS](deploy-vps.md#quick-start-one-command-on-your-own-domain).
 
-A licence goes in with the install, as `OMB_LICENSE_KEY` after `sudo` (it is
-kept in `/opt/openmausbot/.env`). Save the licence in a file first, so it does
-not end up in your shell history; the installer says whether it was accepted:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/install.sh | sudo OMB_LICENSE_KEY="$(cat licence.txt)" sh -s -- --domain maus.example.com
-```
-
-Or put it in later, with no restart: the server also reads `license.key` in
-its data folder, checks it once a minute and takes a newer licence at once:
-
-```sh
-cd /opt/openmausbot && sudo docker compose exec -T omb sh -c 'umask 077; cat > "$OMB_DATA_DIR/license.key"' < licence.txt
-```
-
-When several licences are on offer (`license.key`, `OMB_LICENSE_KEY`, and the
-copy the server keeps of the last one it accepted, `license.last-good`), the
-one issued last wins. A file that is broken, missing or older never takes away
-the licence in force, not even across a restart: it is logged once, and the
-licence stays until its 14-day grace ends. To remove a licence, delete
-`license.key` and `license.last-good`, unset `OMB_LICENSE_KEY`, and restart.
-
 By hand, on any system with Docker:
 
 ```sh
@@ -967,15 +945,13 @@ dmzbot fleet delete acme --yes # add --keep-data to keep the home folder
 Give `init` `--operator USER` (the Unix user your own workspace runs as; the
 user behind `sudo` by default) and it also installs the **fleet agent**: a
 root service on a Unix socket only that user may open. Your workspace then
-shows **Settings → Installations** (with the enterprise `admin` feature): create
+shows **Settings → Installations**: create
 an installation, add or remove who may sign in, suspend, resume, delete, upgrade
 all, and see each one's spend this month. Every action goes through the
 agent's audit log at `/var/log/openmausbot/fleet.jsonl`.
 
 `https://acme.example.com` is up when `create` returns; the first admin signs
-in with an emailed code. `OMB_LICENSE_KEY` in the environment (or
-`--license-key`) is carried into every workspace so a partner's white-label
-key covers them all. Not root? Every command prints the exact steps to run as
+in with an emailed code. Not root? Every command prints the exact steps to run as
 root instead, and `--dry-run` always prints.
 
 ## Signing the engines in without a terminal
@@ -1816,9 +1792,9 @@ curl -H "Authorization: Bearer $TOKEN" -o activity.csv \
 starts 30 days ago. Nothing here is sent to your organization's cloud Admin,
 which keeps its own activity log.
 
-## Spend limits and sell prices (enterprise)
+## Spend limits and sell prices
 
-With the `budgets` entitlement, **Settings → Usage → Monthly spend limit**
+**Settings → Usage → Monthly spend limit**
 caps the workspace: once the month's cost reaches it, no bot starts a turn,
 whether a person wrote, a routine fired, a peer asked or a webhook arrived,
 until an admin raises it. A warning shows at a configurable percentage, and
@@ -1843,7 +1819,7 @@ after the provider, with any trailing tag removed. Only the names DeepSeek's
 own price page lists are priced; the same model through another provider
 (Ollama Cloud, CommandCode) is billed by that provider and stays unpriced.
 
-With the `billing` entitlement, **Sell prices** takes your own price per
+**Sell prices** takes your own price per
 million tokens by model id, `driver/model`, or `default`, and History and the
 CSV export gain a **billable** column next to the provider's cost. For an
 engine that reports no cost, a price you set for that exact model also

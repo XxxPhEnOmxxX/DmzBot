@@ -2,8 +2,7 @@
 
 A server that runs many bots unattended can use a lot before anyone looks.
 Usage caps let its owner set a limit on a day's and a month's usage, for the
-whole server and for each bot. They are part of every edition, and none is
-set by default: a server whose owner sets nothing behaves as it always has.
+whole server and for each bot. None is set by default: a server whose owner sets nothing behaves as it always has.
 
 ## What can be capped
 
@@ -145,10 +144,9 @@ The API, for the owner:
   caps. On a server other people sign in to, the change is recorded in
   Settings → Activity like any other settings change.
 
-## With the licensed monthly spend limit
+## With the monthly spend limit
 
-The licensed edition's **Monthly spend limit** (`budgets.monthlyUsd`, the
-`budgets` entitlement) is unchanged: it stops every kind of turn, has its own
+The **Monthly spend limit** (`budgets.monthlyUsd`) is unchanged: it stops every kind of turn, has its own
 warning level, and notifies admins at the warning and at the limit. Both read
 the same totals from the same engine (`server/usage-caps.ts`). When both are
 set, each applies on its own, and whichever is reached first stops the work

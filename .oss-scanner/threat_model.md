@@ -23,7 +23,7 @@ The same TypeScript **harness server** (`server/`) runs in four places:
   `Dockerfile`). People pair browsers, desktops and phones with it.
 - **Hosted or shared workspaces.** Several people sign in to one server
   (email sign-in, members, `dmzbot fleet`). Members and roles live in
-  `enterprise/`, and the hook point is `server/enterprise.ts`.
+  `server/sessions.ts` and `server/request-auth.ts`.
 - **MausBot Cloud home.** Each customer gets one Fly app with one machine
   (the `cloud-home` stage of the root `Dockerfile`, plus `deploy/fly/`). Caddy
   terminates TLS, and the server stays on loopback. See `docs/cloud-pro.md`.
@@ -279,8 +279,7 @@ These are deliberate product decisions. Do not report them.
   - `shared/redact.ts`, `server/config.ts`, `server/login-*.ts`;
   - `server/webhook*.ts`;
   - `server/cloud-*.ts` and `deploy/fly/Caddyfile`;
-  - `cloudflare/`;
-  - `enterprise/server/`.
+  - `cloudflare/`.
 - **Less:**
   - `src/` (the web UI): in scope for script injection and for CSRF against
     the server;

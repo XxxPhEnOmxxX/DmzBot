@@ -11,9 +11,9 @@
 
 ## Propósito e fronteira
 
-Leva o código do commit até a instalação e o mantém operável: gate de verificação e CI, empacotamento (instalador Windows, dmg, deb e AppImage, imagem Docker e Podman, pacote npm, servidor empacotado), canal de release e atualização, deploy em VPS, diagnóstico e desempenho, medição e limites de uso, licenciamento Enterprise e a infraestrutura de processo dos agentes.
+Leva o código do commit até a instalação e o mantém operável: gate de verificação e CI, empacotamento (instalador Windows, dmg, deb e AppImage, imagem Docker e Podman, pacote npm, servidor empacotado), canal de release e atualização, deploy em VPS, diagnóstico e desempenho, medição e limites de uso e a infraestrutura de processo dos agentes.
 
-Fica fora: a lógica de runtime que consome limites e licença ([Servidor e conversas](../servidor-e-conversas/context.md), [Provedores e ferramentas](../provedores-e-ferramentas/context.md)); o mecanismo de atualização dentro do shell e a UI de configurações ([Interface e desktop](../interface-e-desktop/context.md)); o código de conector, relay e workers ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)), cujos workflows de release ficam aqui.
+Fica fora: a lógica de runtime que consome limites ([Servidor e conversas](../servidor-e-conversas/context.md), [Provedores e ferramentas](../provedores-e-ferramentas/context.md)); o mecanismo de atualização dentro do shell e a UI de configurações ([Interface e desktop](../interface-e-desktop/context.md)); o código de conector, relay e workers ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)), cujos workflows de release ficam aqui.
 
 `docs/` pertence a esta área como infraestrutura de documentação; um documento temático (`docs/composio.md`, `docs/byo-vps.md`) segue a área do tema que descreve.
 
@@ -26,7 +26,7 @@ Fica fora: a lógica de runtime que consome limites e licença ([Servidor e conv
 - **Canal stable:** `stable.json` na branch `channels`, promovido manualmente (`.github/workflows/promote-stable.yml`, `scripts/stable-channel.mjs`).
 - **Identidade de build:** appId `com.dmzbot.app`, protocolo `dmzbot://`, serviço Bonjour `_dmzbot._tcp`; pacote npm, comando, executável e pacotes Linux `dmzbot`, perfil AppArmor `dmzbot-browser`; serviços `com.dmzbot.serve`, `com.dmzbot.sentinel`, `com.dmzbot.server` e `dmzbot-server.service` em `~/.dmzbot-server` (`electron-builder.yml`, `scripts/build-npm-package.mjs`, `server/service-unit.ts`, `electron/server-install-plan.mjs`). Não há alias para os nomes do OpenMausBot.
 - **Servidor empacotado:** bundle iniciado fora do repositório, sem `node_modules` (`scripts/bundle-server.mjs`, `scripts/smoke-packaged-server.mjs`).
-- **Camada Enterprise:** o checkout inclui `enterprise/` do commit `edecb2c` do OpenMausBot com sua licença original. O servidor carrega a camada quando a pasta está presente e responde edição `oss` quando ela está ausente (`server/enterprise.ts`, [licença Enterprise](../../../enterprise/LICENSE)).
+- **Edição única:** não há licença, chave nem camada Enterprise. Teto de gasto mensal (`budgets`), preços de venda (`billing`), marca de `brand.json` e Configurações → Instalações ficam disponíveis em todo servidor, cada um pela própria configuração. Com `OMB_ADMIN_URL`, `OMB_ADMIN_WORKSPACE` ou `OMB_ADMIN_MEMBERSHIP` definidos, o servidor recusa a inicialização: não há login de workspace hospedado (mudança 2026-12-10-07).
 - **Teto de uso (usage cap):** limite diário ou mensal em dólares ou tokens, por servidor e por bot (`server/usage-caps.ts`).
 - **Reset de limite:** volta do limite de plano de um provedor (`server/limit-resets.ts`).
 
@@ -44,7 +44,6 @@ Possuídos:
 
 - Artefatos de release e feeds de atualização (configuração em `electron-builder.yml`; feeds regenerados por `scripts/regenerate-mac-feed.mjs` e `scripts/regenerate-blockmaps.mjs`).
 - Avisos e notas de release em `announcements/`, servidos por `server/announcements/`. O build não tem fonte para eles (`ANNOUNCEMENTS_SOURCE = null` em `shared/announcements-source.ts`): o servidor não baixa os anúncios, as notas de versão nem o switch dos prompts de upgrade, e não mostra nenhum deles, nem as cópias empacotadas.
-- Licença em `license.key` e `license.last-good` no diretório de dados, ou `OMB_LICENSE_KEY` (`server/license-source.ts`); o conteúdo nunca é exibido.
 - Ledger de uso, tetos e resets (`server/usage-ledger.ts`, `server/usage-caps-config.ts`, `server/limit-resets.ts`) e traços em `server/usage-trace/`.
 - Relatórios de diagnóstico, backups e histórico de desempenho (`server/doctor/`, `server/perf/`, `server/cache-sweep/`).
 
@@ -56,19 +55,19 @@ Lê: o diretório de dados `~/.openmausbot` e `config.json`, possuídos por [Ser
 - **Jobs de CI** (`.github/workflows/ci.yml`): `static`, `build`, `vitest` em shards, `behavior-evals`, `packaged-server`, `electron-smokes`, `ui-smoke`, `package-linux`, `relay`, `control-plane` e `gate`, entre outros.
 - **Workflows de release:** `prepare-release.yml`, `release.yml`, `promote-stable.yml`, `package-win.yml`, `package-linux.yml`, `docker.yml`, `npm-package.yml`, `server-installer.yml`, em `.github/workflows/`.
 - **Atualização:** a origem é `UPDATE_SOURCE`, hoje `{ kind: "none" }`: o desktop lê `electron/update-source.mjs` e o servidor lê `shared/update-source.ts`, e `shared/update-source.test.ts` exige que sejam iguais. Com ela, o desktop fica no estado `manual` sem carregar o electron-updater, `electron-builder.yml` tem `publish: null` e não grava `app-update.yml`, e `server/update-check.ts` (exposto por `server/routes/update-check.ts`) responde `manual: true` sem rede. Instalações de VPS usam `deploy/update.sh`, que só toma o repositório da própria imagem instalada e só consulta um canal nomeado em `OMB_STABLE_URL` ou `OMB_NEWEST_URL`.
-- **Rotas HTTP desta área** (`server/routes/`): `license.ts`, `usage.ts`, `usage-caps.ts`, `limit-resets.ts`, `update-check.ts`, `perf-diagnostics.ts`.
+- **Rotas HTTP desta área** (`server/routes/`): `usage.ts`, `usage-caps.ts`, `limit-resets.ts`, `update-check.ts`, `perf-diagnostics.ts`.
 - **Hook pre-push:** `scripts/git-hooks/pre-push` chama `scripts/pre-push-check.mjs`; `pnpm install` o instala pelo script `prepare` (`scripts/install-git-hooks.mjs`, que configura `core.hooksPath`).
 - **Eventos de runtime:** não produz eventos. Consome pelo barramento em `server/perf/perf-host.ts` (desempenho) e em `server/usage-trace/recorder.ts` (traços de turno), este alimentado por uma inscrição em `server/index.ts`; o resto se expõe por rotas HTTP.
 
 ## Operação e implementação
 
-No servidor: `server/doctor/`, `server/perf/`, `server/sentinel/` (varredura de custo, repetições e erros de ferramenta), `server/cache-sweep/`, `server/usage-trace/`, `server/announcements/`, `server/headless/` (CLI cliente usada na verificação), e os prefixos `server/license-*`, `server/limit-*`, `server/usage-*`, `server/fleet-*`, `server/server-*` (lançador, atualização e textos do servidor), `server/self-*` (autodiagnóstico e ajuda), `server/workspace-*` (backup do workspace) e `server/cli-*` (CLI e setup do produto; as sondas de CLI dos engines são de [Provedores e ferramentas](../provedores-e-ferramentas/context.md)).
+No servidor: `server/doctor/`, `server/perf/`, `server/sentinel/` (varredura de custo, repetições e erros de ferramenta), `server/cache-sweep/`, `server/usage-trace/`, `server/announcements/`, `server/headless/` (CLI cliente usada na verificação), e os prefixos `server/limit-*`, `server/usage-*`, `server/fleet-*`, `server/server-*` (lançador, atualização e textos do servidor), `server/self-*` (autodiagnóstico e ajuda), `server/workspace-*` (backup do workspace) e `server/cli-*` (CLI e setup do produto; as sondas de CLI dos engines são de [Provedores e ferramentas](../provedores-e-ferramentas/context.md)).
 
-Pontos de entrada: `scripts/ci-scope.mjs`, `scripts/release-ci.mjs`, `scripts/bundle-server.mjs`, `scripts/doctor.mjs`, `deploy/install.sh`, `deploy/update.sh`, `server/enterprise.ts`, `server/update-check.ts`.
+Pontos de entrada: `scripts/ci-scope.mjs`, `scripts/release-ci.mjs`, `scripts/bundle-server.mjs`, `scripts/doctor.mjs`, `deploy/install.sh`, `deploy/update.sh`, `server/update-check.ts`.
 
 Outras pastas desta área: `build/` (ícones, entitlements, scripts pós-instalação do Linux), `evals/` (avaliações offline de comportamento), `third_party/` (componentes vendorizados ligados ao `NOTICE`), `apps/` (site de documentação, com `apps/docs/AGENTS.md` próprio), `.oss-scanner/`, `.harness/` e `.superpowers/` (processo dos agentes), `.claude/` (skills de release e verificação) e `.well-known/`.
 
-Testes: `scripts/*.test.*`, as catracas em `scripts/testing/`, `server/license-*.test.ts`, `server/usage-caps.e2e.test.ts`, `server/doctor/doctor.e2e.test.ts`, `evals/evals.test.ts`.
+Testes: `scripts/*.test.*`, as catracas em `scripts/testing/`, `server/usage-caps.e2e.test.ts`, `server/doctor/doctor.e2e.test.ts`, `evals/evals.test.ts`.
 
 Dívida e riscos conhecidos do fork:
 
@@ -83,4 +82,4 @@ Dívida e riscos conhecidos do fork:
 
 ADR vigente: [ADR 0001](../../architecture/decisions/0001-adocao-do-framework.md), adoção do framework de desenvolvimento. Mudança entregue: 2026-12-09-04, desvincular as atualizações do OpenMausBot (commit `f4ce0fe`, [spec](specs/2026-12-09-desvincular-atualizacoes.md), [plano](plans/2026-12-09-desvincular-atualizacoes.md), [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)).
 
-<!-- unidades: .github/ build/ deploy/ scripts/ evals/ third_party/ .oss-scanner/ .harness/ .superpowers/ .claude/ announcements/ .well-known/ docs/ apps/ server/doctor/ server/perf/ server/usage-trace/ server/cache-sweep/ server/announcements/ server/license-* server/limit-* server/usage-* server/sentinel/ server/headless/ server/fleet-* server/server-* server/self-* server/workspace-* server/cli-* -->
+<!-- unidades: .github/ build/ deploy/ scripts/ evals/ third_party/ .oss-scanner/ .harness/ .superpowers/ .claude/ announcements/ .well-known/ docs/ apps/ server/doctor/ server/perf/ server/usage-trace/ server/cache-sweep/ server/announcements/ server/limit-* server/usage-* server/sentinel/ server/headless/ server/fleet-* server/server-* server/self-* server/workspace-* server/cli-* -->
