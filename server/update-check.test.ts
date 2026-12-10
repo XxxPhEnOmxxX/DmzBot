@@ -17,6 +17,12 @@ const github = (newest: string, stable: string | null) => vi.fn(async (url: stri
   String(url) === STABLE_CHANNEL_URL ? (stable ? promoted(stable) : missing) : release(newest));
 
 describe("server update check", () => {
+  it("with no update source, a desktop or managed install is still that, not manual", async () => {
+    for (const install of ["desktop", "managed"] as const) {
+      expect(await createUpdateChecker({ source: { kind: "none" }, current: "0.1.92", install, fetch: vi.fn() })()).toEqual({ current: "0.1.92", install, available: false });
+    }
+  });
+
   it("with no update source, answers manual and looks nothing up", async () => {
     const fetch = vi.fn();
     expect(await createUpdateChecker({ source: { kind: "none" }, current: "0.1.92", install: "docker", fetch })({ fresh: true }))

@@ -626,6 +626,16 @@ services:
     expect(box.env()).toBe(`${ENV}OMB_IMAGE=${own}@${id("2")}\n`);
   });
 
+  it("reads the repository from the running image when .env names only this machine's own tag, as after a rollback", () => {
+    const own = "registry.example.test/acme/dmzbot";
+    const box = install();
+    box.setState({ images: [{ ...OLD, refs: [`${own}@${id("1")}`, "openmausbot-before-update:local"] }, { ...NEW, refs: [`${own}@${id("2")}`, `${own}:v0.1.151`] }] });
+    writeFileSync(join(box.deploy, ".env"), `${ENV}OMB_IMAGE=openmausbot-before-update:local\n`, { mode: 0o600 });
+    const done = box.run(["--version", "0.1.151"]);
+    expect(done.status, done.stdout).toBe(0);
+    expect(box.calls()).toContain(`pull -q ${own}:v0.1.151`);
+  });
+
   it("updates to a named version, and --check changes nothing", () => {
     const box = install();
     const check = box.run(["--check"]);

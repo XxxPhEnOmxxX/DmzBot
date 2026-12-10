@@ -7,7 +7,7 @@ umask 077
 unit=openmausbot.service
 state_dir=/var/lib/openmausbot-npm-update
 journal=$state_dir/pending.json
-stable_url=${OMB_STABLE_URL:?set OMB_STABLE_URL to the stable channel this server follows: DmzBot publishes none of its own yet}
+stable_url=${OMB_STABLE_URL:-}
 local_url=http://127.0.0.1:8799
 version_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 restore_inode=
@@ -246,6 +246,8 @@ done
   die "The service CLI does not point into the fixed npm prefix."
 old_version=$(package_version "$package_dir") || die "Can't read the installed OpenMausBot package."
 [[ $old_version =~ $version_pattern ]] || die "Unsupported installed version: $old_version"
+[[ -n $stable_url ]] ||
+  die "Set OMB_STABLE_URL to the stable channel this server follows: DmzBot publishes none of its own yet. The service was not stopped."
 target_version=$(curl --disable -fsS --proto '=https' --max-time 15 --max-filesize 65536 "$stable_url" |
   jq -er '.version | strings') || die "Can't read the stable release. The service was not stopped."
 [[ $target_version =~ $version_pattern ]] || die "The stable channel returned an invalid version."

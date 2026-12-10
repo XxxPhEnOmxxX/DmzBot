@@ -119,6 +119,12 @@ describe("the Update server row", () => {
   });
   const view = (input: Partial<Parameters<typeof serverUpdateView>[0]>) => serverUpdateView({ check: behind, status: button(), bundle: "0.1.150", app: null, ...input });
 
+  it("says a manual server's updates are manual, never up to date, with nothing to press", () => {
+    const manual = check({ current: "0.1.150", manual: true });
+    expect(view({ check: manual, status: button({ mode: "none" }) })).toEqual({ label: "Updates for this server are manual: install each new version yourself.", action: null, busy: false });
+    expect(serverUpdateRow("up-to-date", check({ install: "managed", manual: true }))).toEqual({ label: "Kept up to date for you" });
+  });
+
   it("offers Update server to an admin of a server that can update itself", () => {
     expect(view({})).toEqual({ label: "Version 0.1.151 is available for this server", action: "update-server", busy: false });
   });

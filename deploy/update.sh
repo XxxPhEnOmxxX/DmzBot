@@ -119,6 +119,8 @@ image_id() { docker image inspect -f '{{.Id}}' "$1" 2>/dev/null; }
 image_repo() { # running image id, or nothing
   local ref
   ref=$(sed -n 's/^OMB_IMAGE=//p' .env 2>/dev/null | tail -n 1)
+  # A name of this machine's own (the rollback's KEEP_TAG) has no repository in it: the running image's says it.
+  case "$ref" in */*) ;; *) ref="" ;; esac
   [ -n "$ref" ] || [ -z "${1:-}" ] || ref=$(docker image inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$1" 2>/dev/null | head -n 1)
   [ -n "$ref" ] || [ -z "${1:-}" ] || ref=$(docker image inspect -f '{{range .RepoTags}}{{println .}}{{end}}' "$1" 2>/dev/null | head -n 1)
   ref=${ref%%@*}

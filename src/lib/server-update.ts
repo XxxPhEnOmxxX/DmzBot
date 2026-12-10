@@ -42,9 +42,9 @@ export function serverUpdateRow(
 ): { label: string; subtitle?: string } {
   if (phase === "checking") return { label: t("sidebar.update.checking") };
   if (phase === "error") return { label: t("sidebar.update.checkFailed") };
-  if (check?.manual) return { label: t("sidebar.update.manual") };
   if (check?.install === "desktop") return { label: t("sidebar.update.howDesktop") };
   if (check?.install === "managed") return { label: t("sidebar.update.managed") };
+  if (check?.manual) return { label: t("sidebar.update.manual") };
   if (phase === "available" && check?.latest) {
     const how = otherServer
       ? (check.restart ? "sidebar.update.howOtherRestart" : "sidebar.update.howOther")
@@ -179,6 +179,7 @@ export function serverUpdateView(input: {
   if (bundle !== "dev" && check.current !== bundle && !check.available) {
     return { label: t("sidebar.update.reloadPage", { version: check.current }), subtitle: t("sidebar.update.pageVersion", { version: bundle }), action: "reload", busy: false, ...extra };
   }
+  if (check.manual) return { label: t("sidebar.update.manual"), action: null, busy: false };
   const appBehind = Boolean(input.app && newerVersion(check.current, input.app));
   if (status?.why === "unreleased") {
     const label = check.available && check.latest ? t("serverUpdate.available", { version: check.latest }) : `v${check.current}`;
