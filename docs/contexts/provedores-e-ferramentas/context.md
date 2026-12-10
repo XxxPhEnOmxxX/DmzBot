@@ -6,7 +6,7 @@
 | --- | --- |
 | Slug | `provedores-e-ferramentas` |
 | Estado | complete |
-| Revisão | 2026-12-09 |
+| Revisão | 2026-12-10 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
@@ -43,7 +43,8 @@ Possuídos, no diretório de dados:
 
 - O formato das entradas `instances` e `mcpServers` de `config.json`; a escrita do arquivo é de [Servidor e conversas](../servidor-e-conversas/context.md).
 - Homes de engine (`server/engine-homes/layout.ts`) e engines instalados pelo app (`server/engine-roots.ts`).
-- Manifesto de modelos (`server/model-manifest/manifest.ts`), uso de ferramentas (`server/tool-usage.ts`) e catálogo de apps MCP (`server/mcp-app-catalog.ts`).
+- Manifesto de modelos (`server/model-manifest/manifest.ts`), uso de ferramentas (`server/tool-usage.ts`) e catálogo de apps MCP (`server/mcp-app-catalog.ts`). O build não tem fonte para o manifesto (`MODEL_MANIFEST_URL = null`): o servidor não baixa listas novas e usa só a cópia empacotada.
+- Motor de navegador `agent-browser` fixado por plataforma em `server/browser-engine-release.ts`, todas as plataformas na release oficial da vercel-labs, inclusive o Windows.
 - OAuth de MCP em arquivo próprio (`server/mcp-oauth-store.ts`).
 - Skills por bot e para todos os bots, com revisões (`server/skills.ts`, `server/skill-storage.ts`), e o estado de execuções de workflow e de passos salvos.
 

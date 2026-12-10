@@ -10,9 +10,6 @@ const ROOTS = ["server", "electron", "src", "shared", "deploy", "electron-builde
 const SKIP = /(\.test\.|\.node-test\.|\.electron\.test\.|\/e2e\/|\/testing\/)/;
 
 const ALLOWED: Record<string, number> = {
-  // 08: model manifest and the Windows browser engine binary
-  "server/browser-engine-release.ts": 1,
-  "server/model-manifest/manifest.ts": 1,
   // 09: identity: the Linux package's maintainer, documentation and issue links, upstream issues cited in comments
   "electron-builder.yml": 1,
   "server/browser/chrome/host-setup.ts": 1,
