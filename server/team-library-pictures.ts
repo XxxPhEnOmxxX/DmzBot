@@ -2,7 +2,7 @@
 // renderer never fetches from GitHub itself, so the catalog route reads each picture here (https to
 // raw.githubusercontent.com only, no redirects, 64 KB at most, checked to be the picture its name says) and hands it on
 // as a data: URL. A picture that can't be read is left out this time, and the card draws that bot's mascot instead.
-import { TEAM_LIBRARY_RAW_ROOT, type TeamCatalog } from "./team-library.ts";
+import { TEAM_LIBRARY_SOURCE, type TeamCatalog, type TeamLibrarySource } from "./team-library.ts";
 
 type Fetcher = typeof fetch;
 
@@ -21,11 +21,11 @@ const looksLike = (kind: keyof typeof TYPES, bytes: Uint8Array) => {
 /** Pictures already read, by path. One that couldn't be read is tried again on the next catalog load. */
 const cache = new Map<string, string>();
 
-async function readPicture(path: string, fetcher: Fetcher): Promise<string | null> {
+async function readPicture(path: string, fetcher: Fetcher, rawRoot: string): Promise<string | null> {
   const kind = path.slice(path.lastIndexOf(".") + 1) as keyof typeof TYPES;
   if (!(kind in TYPES)) return null;
   try {
-    const response = await fetcher(`${TEAM_LIBRARY_RAW_ROOT}/${path.split("/").map(encodeURIComponent).join("/")}`, {
+    const response = await fetcher(`${rawRoot}/${path.split("/").map(encodeURIComponent).join("/")}`, {
       headers: { accept: "image/*" }, redirect: "error", signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok || Number(response.headers.get("content-length") ?? 0) > PICTURE_MAX_BYTES) return null;
@@ -38,11 +38,11 @@ async function readPicture(path: string, fetcher: Fetcher): Promise<string | nul
 }
 
 /** The catalog with each named picture read into a data: URL, or left out. */
-export async function withCatalogPictures(catalog: TeamCatalog, fetcher: Fetcher = fetch): Promise<TeamCatalog> {
-  const paths = [...new Set(catalog.teams.flatMap((team) => (team.avatars ?? []).flatMap((face) => (face.picture ? [face.picture] : []))))]
-    .slice(0, MAX_PICTURES);
+export async function withCatalogPictures(catalog: TeamCatalog, fetcher: Fetcher = fetch, source: TeamLibrarySource | null = TEAM_LIBRARY_SOURCE): Promise<TeamCatalog> {
+  const paths = source ? [...new Set(catalog.teams.flatMap((team) => (team.avatars ?? []).flatMap((face) => (face.picture ? [face.picture] : []))))]
+    .slice(0, MAX_PICTURES) : [];
   await Promise.all(paths.filter((path) => !cache.has(path)).map(async (path) => {
-    const picture = await readPicture(path, fetcher);
+    const picture = await readPicture(path, fetcher, source!.rawRoot);
     if (!picture) return;
     if (cache.size >= MAX_CACHED) cache.delete(cache.keys().next().value!);
     cache.set(path, picture);
@@ -52,7 +52,7 @@ export async function withCatalogPictures(catalog: TeamCatalog, fetcher: Fetcher
     teams: catalog.teams.map((team) => team.avatars ? {
       ...team,
       avatars: team.avatars.map(({ picture, ...face }) => {
-        const read = picture ? cache.get(picture) : undefined;
+        const read = picture && source ? cache.get(picture) : undefined;
         return read ? { ...face, picture: read } : face;
       }),
     } : team),

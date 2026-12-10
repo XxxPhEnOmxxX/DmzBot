@@ -28,7 +28,8 @@ export interface TeamCatalogEntry {
 }
 
 export interface TeamCatalog {
-  repositoryUrl: string;
+  /** null: this build reads no template library, and the catalog is empty. */
+  repositoryUrl: string | null;
   teams: TeamCatalogEntry[];
 }
 
@@ -65,5 +66,5 @@ export function catalogFaces(entry: TeamCatalogEntry): TemplateAvatar[] {
 }
 
 /** The GitHub folder link Import reads a template folder from. */
-export const catalogFolderLink = (repositoryUrl: string, entry: TeamCatalogEntry): string | null =>
-  entry.folder ? `${repositoryUrl}/tree/main/${entry.folder}` : null;
+export const catalogFolderLink = (repositoryUrl: string | null, entry: TeamCatalogEntry): string | null =>
+  repositoryUrl && entry.folder ? `${repositoryUrl}/tree/main/${entry.folder}` : null;

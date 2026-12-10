@@ -238,6 +238,7 @@ export function TeamLibraryPanel({
   };
 
   const normalizedSearch = search.trim().toLowerCase();
+  const noLibrary = catalog?.repositoryUrl === null;
   const visibleTeams = (catalog?.teams ?? []).filter((entry) => !normalizedSearch || catalogMatches(entry, normalizedSearch));
   const primary = "flex shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-5 py-2.5 text-[14px] font-medium text-accent-ink hover:bg-accent/90 disabled:opacity-60";
 
@@ -275,7 +276,7 @@ export function TeamLibraryPanel({
             {!pending && <p className="mt-1 text-[13px] text-ink-secondary">{t("templates.subtitle")}</p>}
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            {!pending && (
+            {!pending && !noLibrary && (
               <button
                 onClick={() => void openExternalLink(catalog?.repositoryUrl || COMMUNITY_REPOSITORY_URL).catch(() => {})}
                 className="flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
@@ -376,8 +377,14 @@ export function TeamLibraryPanel({
               )}
               {!catalogLoading && catalog && visibleTeams.length === 0 && (
                 <div className="flex min-h-56 flex-col items-center justify-center text-center">
-                  <div className="text-[13px] font-medium text-ink">{t("templates.noneFound")}</div>
-                  <div className="mt-1 text-[13px] text-ink-secondary">{t("templates.tryDifferentSearch")}</div>
+                  {noLibrary ? (
+                    <div className="text-[13px] text-ink-secondary">{t("templates.noLibrary")}</div>
+                  ) : (
+                    <>
+                      <div className="text-[13px] font-medium text-ink">{t("templates.noneFound")}</div>
+                      <div className="mt-1 text-[13px] text-ink-secondary">{t("templates.tryDifferentSearch")}</div>
+                    </>
+                  )}
                 </div>
               )}
             </div>

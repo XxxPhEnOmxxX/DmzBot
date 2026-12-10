@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson, parsePackageDocument } from "../shared/package-format.ts";
 import { writeShareFolder } from "../shared/share-folder.ts";
 import { fetchGithubTemplate, githubTemplateSource } from "./share-github.ts";
-import { fetchLibraryTeam, TEAM_LIBRARY_RAW_ROOT } from "./team-library.ts";
+import { fetchLibraryTeam } from "./team-library.ts";
+
+const LIBRARY = { repository: "https://github.com/acme/teams", rawRoot: "https://raw.githubusercontent.com/acme/teams/main" };
+const TEAM_LIBRARY_RAW_ROOT = LIBRARY.rawRoot;
 
 const RAW = "https://raw.githubusercontent.com";
 const team = parsePackageDocument(JSON.parse(readFileSync(join(import.meta.dirname, "..", "shared", "package-fixtures", "full-team.v2.json"), "utf8")));
@@ -111,7 +114,7 @@ describe("GitHub template links", () => {
       const body = url.startsWith(`${TEAM_LIBRARY_RAW_ROOT}/teams/sales-desk/`) ? folder[path] : undefined;
       return body === undefined ? new Response("", { status: 404 }) : new Response(typeof body === "string" ? body : new Uint8Array(body));
     }) as typeof fetch;
-    const loaded = await fetchLibraryTeam("sales-desk", fetcher);
+    const loaded = await fetchLibraryTeam("sales-desk", fetcher, LIBRARY);
     expect("package" in loaded && loaded.package.skills?.entries).toHaveLength(3);
   });
 });

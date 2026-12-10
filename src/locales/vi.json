@@ -6718,7 +6718,7 @@
   "settings.privacy.serverOff": "Đã bị tắt cho máy chủ này bởi người quản lý nó.",
   "settings.privacy.failed": "Không lưu được. Hãy thử lại.",
   "settings.privacy.checkin.title": "Điểm danh hằng ngày",
-  "settings.privacy.checkin.subtitle": "Một lần điểm danh ẩn danh mỗi ngày (một ID cài đặt ngẫu nhiên, phiên bản ứng dụng, hệ điều hành và loại ứng dụng) để chúng tôi đếm số bản cài đặt đang hoạt động. Không có gì về bạn hay công việc của bạn.",
+  "settings.privacy.checkin.subtitle": "Phiên bản này không gửi lượt điểm danh hằng ngày.",
   "onboarding.welcome.usageData": "Chia sẻ dữ liệu sử dụng ẩn danh và tải biểu tượng trang web",
   "onboarding.welcome.usageDataLink": "Quyền riêng tư",
   "serverSetup.lede": "Một máy Mac hoặc Linux mà bạn đã đăng nhập được bằng SSH, như Mac mini ở nhà hoặc máy chủ thuê. {app} sẽ tự cài đặt ở đó và kết nối.",

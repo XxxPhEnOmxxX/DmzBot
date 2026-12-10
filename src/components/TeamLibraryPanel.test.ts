@@ -23,4 +23,10 @@ describe("TeamLibraryPanel", () => {
     expect(source).toMatch(/previewImport\(\{ url: link \}\)/);
     expect(source).toMatch(/addImport\(\{ url: from\.link \}, dispatch\)/);
   });
+
+  it("with no library in this build, says so and links to no repository", () => {
+    expect(source).toContain("const noLibrary = catalog?.repositoryUrl === null;");
+    expect(source).toMatch(/\{!pending && !noLibrary && \(/);
+    expect(source).toContain('t("templates.noLibrary")');
+  });
 });

@@ -3,14 +3,18 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  TEAM_LIBRARY_CATALOG_URL,
-  TEAM_LIBRARY_RAW_ROOT,
+  TEAM_LIBRARY_SOURCE,
   fetchGithubTeam,
+  fetchTeamCatalog,
   fetchLibraryTeam,
   githubManifestUrls,
   libraryTeamRoles,
   parseTeamCatalog,
 } from "./team-library.ts";
+
+const SOURCE = { repository: "https://github.com/acme/teams", rawRoot: "https://raw.githubusercontent.com/acme/teams/main" };
+const TEAM_LIBRARY_RAW_ROOT = SOURCE.rawRoot;
+const TEAM_LIBRARY_CATALOG_URL = `${SOURCE.rawRoot}/catalog.json`;
 
 const manifest = {
   format: "openmaus.team",
@@ -56,8 +60,8 @@ function response(value: unknown, status = 200): Response {
 
 describe("team library", () => {
   it("validates catalog paths and adds the trusted repository URL", () => {
-    const parsed = parseTeamCatalog(catalog);
-    expect(parsed.repositoryUrl).toBe("https://github.com/milind-soni/openmausbot-teams");
+    const parsed = parseTeamCatalog(catalog, SOURCE);
+    expect(parsed.repositoryUrl).toBe("https://github.com/acme/teams");
     expect(parsed.teams[0]).toMatchObject({ slug: "engineering", members: 1 });
 
     const unsafe = structuredClone(catalog);
@@ -111,7 +115,7 @@ describe("team library", () => {
       return response({}, 404);
     }) as unknown as typeof fetch;
 
-    const loaded = await fetchLibraryTeam("engineering", fetcher);
+    const loaded = await fetchLibraryTeam("engineering", fetcher, SOURCE);
     if (loaded.format !== "openmaus.team") throw new Error("expected a legacy team");
     expect(loaded.team.name).toBe("Engineering");
     expect(fetcher).toHaveBeenCalledTimes(2);
@@ -159,6 +163,21 @@ describe("team library", () => {
   });
 });
 
+describe("a build with no team library", () => {
+  const fetcher = vi.fn(async () => response(catalog)) as unknown as typeof fetch;
+
+  it("names no library in this build", () => {
+    expect(TEAM_LIBRARY_SOURCE).toBeNull();
+  });
+
+  it("has an empty catalog with no repository, a team that is not found and no roles, and asks the network for nothing", async () => {
+    expect(await fetchTeamCatalog(fetcher, null)).toEqual({ format: "openmaus.catalog", version: 1, repositoryUrl: null, teams: [] });
+    await expect(fetchLibraryTeam("engineering", fetcher, null)).rejects.toMatchObject({ status: 404 });
+    expect(await libraryTeamRoles(fetcher, null)).toEqual([]);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
 describe("the team library as a Chief of Staff reads it", () => {
   const entry = (slug: string, name: string, summary: string, file: { package?: string }) => ({
     ...catalog.teams[0]!, slug, name, summary, ...file,
@@ -187,7 +206,7 @@ describe("the team library as a Chief of Staff reads it", () => {
   }) as unknown as typeof fetch;
 
   it("lists every ready-made team with its summary and roles, marks the team's own lead, and keeps a team whose file is missing", async () => {
-    const teams = await libraryTeamRoles(fetcher);
+    const teams = await libraryTeamRoles(fetcher, SOURCE);
     expect(teams.slice(0, 4)).toEqual([
       { name: "Engineering Team", summary: "Plan and ship software.", roles: [{ name: "Ada", title: "Tech Lead", does: "Coordinates the work" }] },
       { name: "Signal Desk", summary: "Find and explain the signal.", roles: [
@@ -208,6 +227,6 @@ describe("the team library as a Chief of Staff reads it", () => {
   });
 
   it("fails when the catalog itself can't be read", async () => {
-    await expect(libraryTeamRoles(vi.fn(async () => response({}, 503)) as unknown as typeof fetch)).rejects.toThrow("HTTP 503");
+    await expect(libraryTeamRoles(vi.fn(async () => response({}, 503)) as unknown as typeof fetch, SOURCE)).rejects.toThrow("HTTP 503");
   });
 });

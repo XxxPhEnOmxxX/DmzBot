@@ -6538,7 +6538,7 @@
   "settings.privacy.serverOff": "Bu sunucu için onu yöneten biri tarafından kapatıldı.",
   "settings.privacy.failed": "Kaydedilemedi. Tekrar deneyin.",
   "settings.privacy.checkin.title": "Günlük bildirim",
-  "settings.privacy.checkin.subtitle": "Günde bir anonim bildirim (rastgele bir kurulum kimliği, uygulama sürümü, işletim sistemi ve uygulama türü), böylece etkin kurulumları sayabiliriz. Sizinle veya işinizle ilgili hiçbir şey yok.",
+  "settings.privacy.checkin.subtitle": "Bu sürüm günlük yoklama göndermez.",
   "onboarding.welcome.usageData": "Anonim kullanım verilerini paylaş ve site simgelerini getir",
   "onboarding.welcome.usageDataLink": "Gizlilik",
   "serverSetup.lede": "SSH ile zaten giriş yapabildiğiniz bir Mac veya Linux makinesi; örneğin evdeki bir Mac mini ya da kiraladığınız bir sunucu. {app} oraya kendini yükler ve bağlanır.",
