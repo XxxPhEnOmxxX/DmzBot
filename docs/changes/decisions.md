@@ -44,3 +44,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** mudanças 2026-12-09-05 a 2026-12-09-11.
 - **Validade:** permanente.
 - **Efeito:** valem as mudanças 05 a 10 registradas pela sessão “Estrutura do repositório APK e desktop”. A telemetria fica em 05 e 06; o conteúdo remoto em 06, 07 e 08, e não dentro da 04; a marca em 09; nuvem, contas e connector em 10. A arquitetura multi-tenant é a 11. A 04 trata só dos canais de atualização do desktop, do servidor e do deploy em VPS.
+
+## 2026-12-10 — Escopo da Tarefa 6 da mudança 04
+
+- **Citação:** “Travar agora (B)”.
+- **Escopo:** Tarefa 6 do [plano da 04](../contexts/distribuicao-e-operacao/plans/2026-12-09-desvincular-atualizacoes.md) e a regra da Tarefa 7.
+- **Validade:** até a entrega de 2026-12-09-04.
+- **Efeito:** os scripts de deploy só são travados contra o upstream; os fluxos de canal, release e registro do ghcr.io continuam no código, sem caminho que chegue a eles, e a reescrita fica com a 11. O teste de guarda atribui essas ocorrências à 11.

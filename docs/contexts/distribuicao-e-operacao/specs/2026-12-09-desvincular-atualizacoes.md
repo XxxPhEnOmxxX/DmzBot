@@ -6,7 +6,7 @@
 | Contexto principal | [Distribuição e operação](../context.md) |
 | Também toca | [Interface e desktop](../../interface-e-desktop/context.md), [Servidor e conversas](../../servidor-e-conversas/context.md) |
 | Grilling | [.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/grilling.md](../../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/grilling.md) |
-| Estado | proposta, aguardando aprovação |
+| Estado | aprovada em 2026-12-10 |
 
 ## Objetivo e experiência
 
@@ -83,12 +83,13 @@ Pela mesma regra das Q9 e Q12, também entram os canais de atualização e insta
 - `deploy/update.sh` só aceita a imagem do mesmo repositório que estiver em `OMB_IMAGE`, sempre fixada por digest. Ele não consulta `stable.json` nem releases sem `OMB_STABLE_URL` ou `OMB_NEWEST_URL`.
 - `deploy/docker-compose.yml` passa a exigir `OMB_IMAGE` (`${OMB_IMAGE:?…}`), como o compose que o instalador já gera.
 - `deploy/.env.example`, `deploy/podman/install.sh`, `deploy/update-npm.sh` e `deploy/local/Dockerfile` seguem a mesma regra.
+- Revisão de 2026-12-10: os scripts são só travados. Os fluxos de canal, release e registro do ghcr.io ficam no código, sem caminho até eles, e a reescrita fica com a mudança 11.
 
 **Guarda.**
 
 - O teste `scripts/testing/upstream-ref-ratchet.test.ts` conta as ocorrências de `milind-soni` por arquivo. Ele percorre `server/`, `electron/`, `src/`, `shared/`, `deploy/` e `electron-builder.yml`, sem testes nem fixtures de e2e.
 - Ele falha quando um arquivo novo cita o upstream ou quando uma contagem sobe.
-- A lista inicial contém só as ocorrências das mudanças 05 a 10, cada arquivo anotado com a mudança dona.
+- A lista inicial contém só as ocorrências das mudanças 05 a 11 (a 11 com os ramos travados dos scripts de deploy), cada arquivo anotado com a mudança dona.
 - O teste é registrado em `scripts/tighten-ratchets.mjs` para que a lista desça sozinha.
 
 ## Interfaces e UX
@@ -139,7 +140,7 @@ A mudança remove um caminho pelo qual código de terceiros chegaria às instala
 1. Nenhum caminho de atualização do desktop, do servidor ou do deploy consulta o upstream.
 2. A tela de atualizações não mostra erro nem "versão mais recente".
 3. Os scripts de VPS param sem imagem explícita.
-4. O teste de guarda passa, com exceções limitadas às mudanças 05 a 10.
+4. O teste de guarda passa, com exceções limitadas às mudanças 05 a 11.
 5. O gate completo passa.
 
 **Documentação na entrega:**

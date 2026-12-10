@@ -278,55 +278,37 @@ it("says the server's updates are manual, with no command to run", () => {
 
 - [ ] **Passo 5: commit.** `git commit -m "feat(interface): atualização do servidor no modo manual (2026-12-09-04)"`.
 
-### Tarefa 6: scripts de deploy sem origem do upstream
+### Tarefa 6: scripts de deploy travados contra o upstream
+
+> Revista em 2026-12-10 ([decisão](../../../changes/decisions.md)): travar agora, reescrever na 11. Os fluxos de canal, release e registro do ghcr.io ficam no código, sem caminho até eles.
 
 **Arquivos:**
 
 - Modificar `deploy/install.sh`, `deploy/update.sh`, `deploy/docker-compose.yml`, `deploy/.env.example`, `deploy/podman/install.sh`, `deploy/update-npm.sh`, `deploy/local/Dockerfile` e `src/lib/bot-sandbox.ts`.
-- Testar com `scripts/server-installer.test.ts`, `scripts/testing/deploy-update.test.ts`, `scripts/testing/podman-installer.test.ts`, `scripts/testing/deploy-update-podman.test.ts` e `src/lib/bot-sandbox.test.ts`, se existir. Os testes de script só rodam em POSIX.
+- Testar com `scripts/server-installer.test.ts`, `scripts/testing/deploy-update.test.ts`, `scripts/testing/podman-installer.test.ts`, `scripts/testing/deploy-update-podman.test.ts` e `src/lib/bot-sandbox.test.ts`, se existir. Os testes de script só rodam em POSIX, na cópia Linux.
 
 **Regra:**
 
-- A imagem vem de `OMB_INSTALL_IMAGE`, no instalador, ou do `OMB_IMAGE` fixado em `.env`, no update.
-- O repositório da imagem é a parte antes de `:` ou `@`.
-- Os arquivos do instalador vêm de `OMB_INSTALL_SOURCE`.
-- O canal só é consultado com `OMB_STABLE_URL` ou `OMB_NEWEST_URL`.
-- Sem isso, o script para antes de baixar qualquer coisa.
+- **`install.sh`:** sem `OMB_INSTALL_IMAGE` e sem `OMB_IMAGE` fixado por digest no `.env`, a escolha da versão acusa `Name the server image with OMB_INSTALL_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no image of its own yet.` antes de consultar o registro. Sem `OMB_INSTALL_SOURCE`, a checagem acusa `Name where the installer's files come from with OMB_INSTALL_SOURCE (file:///path/to/DmzBot or https://…).`. As duas acontecem antes de qualquer download.
+- **`update.sh`:**
+  - `REPO` vem da imagem em `OMB_IMAGE` do `.env` ou, sem ela, da imagem do container do servidor, sem tag nem digest; `PINNED` é montado a partir dele.
+  - `OMB_STABLE_URL` e `OMB_NEWEST_URL` não têm padrão.
+  - Sem `--image`, sem `--version` e sem canal configurado: `refuse "Name the version to install: ./update.sh --version X.Y.Z or --image registry/image@sha256:…. Nothing was changed."`.
+- **`podman/install.sh`:** sem `OMB_INSTALL_IMAGE` e sem imagem fixada, `fail` com a mesma mensagem do `install.sh`, antes do canal; sem `OMB_INSTALL_SOURCE`, `fail` com a mensagem da fonte antes de baixar arquivos.
+- **`docker-compose.yml`:** `image: ${OMB_IMAGE:?set OMB_IMAGE in .env to the server image}`. **`.env.example`:** `OMB_IMAGE=registry.example.com/acme/dmzbot:vX.Y.Z`. **`update-npm.sh`:** `stable_url=${OMB_STABLE_URL:?…}`. **`local/Dockerfile`:** `ARG BASE_IMAGE` sem padrão, com checagem que falha o build. **`bot-sandbox.ts`:** `sudo sh deploy/install.sh --domain …`.
 
 - [ ] **Passo 1: testes que falham.**
-  - Em `scripts/server-installer.test.ts`, trocar as imagens `ghcr.io/milind-soni/openmausbot` dos casos por `registry.example.test/acme/dmzbot`.
-  - Acrescentar à tabela de recusas `["no image named", { env: {} }, /^Name the server image with OMB_INSTALL_IMAGE/]` e `["no source named", { env: { OMB_INSTALL_IMAGE: "registry.example.test/acme/dmzbot:v0.1.200" } }, /^Name where the installer's files come from with OMB_INSTALL_SOURCE/]`.
-  - Em `scripts/testing/deploy-update.test.ts`, trocar `REPO` por `"registry.example.test/acme/dmzbot"` e acrescentar um caso: sem `OMB_STABLE_URL`, sem `--version` e sem `--image`, o update termina com `refuse` e a mensagem `/^Name the version to install/`, sem mexer em `.env`.
-  - O mesmo padrão vale para os dois testes de Podman.
+  - Os ambientes padrão dos testes de instalador passam `OMB_INSTALL_IMAGE` e `OMB_INSTALL_SOURCE` explícitos, com os valores que os casos já esperam; os casos que exercitam o canal e o release do upstream passam a esperar a recusa.
+  - Casos novos: recusa sem imagem e sem fonte, nos dois instaladores; `update.sh` sem canal e sem versão termina com `refuse` e `/^Name the version to install/`, sem mexer em `.env`; `--version` usa o repositório da imagem do `.env`.
   - Em `bot-sandbox`, o comando esperado passa a ser `sudo sh deploy/install.sh --domain maus.example.test`.
 
-- [ ] **Passo 2: confirmar a falha.** Na cópia Linux (ver Verificação), rodar `npx vitest run scripts/server-installer.test.ts scripts/testing/deploy-update.test.ts scripts/testing/podman-installer.test.ts scripts/testing/deploy-update-podman.test.ts`. Esperado: FAIL nos casos novos.
+- [ ] **Passo 2: confirmar a falha** na cópia Linux.
 
-- [ ] **Passo 3: implementação.**
-  - **`deploy/install.sh`:**
-    - Em `settings()`, `IMAGE_REPO=""`.
-    - Remover `RELEASES_URL`, `SCRIPT_URL` e `REPOSITORY_FILES`, e o uso de `SCRIPT_URL` na linha 77.
-    - Na escolha da imagem: sem `OMB_INSTALL_IMAGE` e sem `OMB_IMAGE` fixado por digest, `fix "Name the server image with OMB_INSTALL_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no image of its own yet."`.
-    - Remover os ramos `registry_ask stable` e `newest_release`.
-    - `IMAGE_REPO` passa a ser a imagem escolhida sem o host do registro e sem a tag, para as consultas de registro e de sandbox.
-    - Em `from_repository`, sem `SOURCE_ASKED`, `fix "Name where the installer's files come from with OMB_INSTALL_SOURCE (file:///path/to/DmzBot or https://…)."`.
-    - Mensagens que citavam `ghcr.io/$IMAGE_REPO:v0.1.151` passam a citar `registry/image:vX.Y.Z`.
-  - **`deploy/update.sh`:**
-    - `REPO` passa a ser lido da imagem fixada em `.env` (parte antes de `@`) e `PINNED` é montado a partir dele.
-    - `STABLE_URL=${OMB_STABLE_URL:-}` e `NEWEST_URL=${OMB_NEWEST_URL:-}`.
-    - Em `resolve_target`, sem `WANT_IMAGE`, sem `WANT_VERSION`, sem `STABLE_URL` e sem `NEWEST_URL`: `refuse "Name the version to install: ./update.sh --version X.Y.Z or --image registry/image@sha256:…. Nothing was changed."`.
-  - **`deploy/docker-compose.yml`:** `image: ${OMB_IMAGE:?set OMB_IMAGE in .env to the server image}`, ajustando o comentário.
-  - **`deploy/.env.example`:** o exemplo vira `OMB_IMAGE=registry.example.com/acme/dmzbot:vX.Y.Z`.
-  - **`deploy/podman/install.sh`:** a mesma regra do `install.sh`, nas linhas 4 e 24 a 28 e na mensagem da 640. As linhas 472 e 601 são links de documentação da mudança 09 e ficam.
-  - **`deploy/update-npm.sh`:** `stable_url=${OMB_STABLE_URL:?…}`.
-  - **`deploy/local/Dockerfile`:** `ARG BASE_IMAGE` sem padrão, com uma checagem que falha o build sem ele.
-  - **`src/lib/bot-sandbox.ts`:** `sandboxInstallCommand` devolve `sudo sh deploy/install.sh --domain ${domain || "maus.example.com"}`.
+- [ ] **Passo 3: implementação**, conforme a regra.
 
-- [ ] **Passo 4: rodar.**
-  - Na cópia Linux, os testes do passo 2: PASS.
-  - No Windows, `npx vitest run src/lib/bot-sandbox` e `bash -n deploy/install.sh deploy/update.sh`: PASS.
+- [ ] **Passo 4: rodar.** Na cópia Linux, os quatro arquivos: PASS. No Windows, `npx vitest run src/lib/bot-sandbox` e `bash -n deploy/install.sh deploy/update.sh`: PASS.
 
-- [ ] **Passo 5: commit.** `git commit -m "feat(distribuicao): deploy sem imagem nem scripts do upstream (2026-12-09-04)"`.
+- [ ] **Passo 5: commit.** `git commit -m "feat(distribuicao): deploy travado contra o upstream (2026-12-09-04)"`.
 
 ### Tarefa 7: teste de guarda contra o upstream
 
@@ -372,8 +354,8 @@ describe("runtime code does not lean on the upstream repository", () => {
 - [ ] **Passo 2: confirmar que ele pega.** Com `ALLOWED` vazio, `npx vitest run scripts/testing/upstream-ref-ratchet.test.ts` dá FAIL e lista os arquivos.
 
 - [ ] **Passo 3: implementação.**
-  - Preencher `ALLOWED` com a contagem atual de cada arquivo listado no passo 2, cada entrada com um comentário que nomeia a mudança dona: 05 a 10, conforme o mapa de ocorrências da spec.
-  - Nenhum arquivo das Tarefas 1 a 6 pode aparecer. Se aparecer, voltar à tarefa dona.
+  - Preencher `ALLOWED` com a contagem atual de cada arquivo listado no passo 2, cada entrada com um comentário que nomeia a mudança dona: 05 a 10, conforme o mapa de ocorrências da spec, e 11 para os ramos travados dos scripts de deploy.
+  - Nenhum arquivo das Tarefas 1 a 5 pode aparecer. Se aparecer, voltar à tarefa dona.
   - Registrar o teste em `scripts/tighten-ratchets.mjs`, no mesmo formato dos três já listados, para baixar as contagens sozinho.
   - Acrescentar o caso correspondente em `scripts/testing/tighten-ratchets.test.ts`.
   - Se o formato do `tighten-ratchets` não comportar um mapa por arquivo, parar e reportar, conforme o contrato.
