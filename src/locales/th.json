@@ -11968,7 +11968,6 @@
   "template.skipped": "ไม่นำเข้า: {list}",
   "template.failed": "เกิดข้อผิดพลาด ลองอีกครั้ง",
   "template.saveFolder": "บันทึกโฟลเดอร์…",
-  "template.uploadOnGithub": "อัปโหลดไปยัง GitHub",
   "template.viewOnGithub": "ดูบน GitHub",
   "template.viewPullRequest": "ดู pull request",
   "template.publish": "เผยแพร่",

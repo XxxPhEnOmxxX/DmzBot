@@ -12474,7 +12474,6 @@
   "template.skipped": "Ficou de fora: {list}",
   "template.failed": "Algo deu errado. Tente de novo.",
   "template.saveFolder": "Salvar pasta…",
-  "template.uploadOnGithub": "Enviar pelo GitHub",
   "template.viewOnGithub": "Ver no GitHub",
   "template.viewPullRequest": "Ver pull request",
   "template.publish": "Publicar",

@@ -79,13 +79,14 @@ describe("a template's chat card", () => {
     expect(words).toContain("Try again");
   });
 
-  it("offers Save folder… and Upload on GitHub instead of Publish when publishing can't happen here", () => {
+  it("offers Save folder… instead of Publish, and no community upload page, when publishing can't happen here", () => {
     const signIn = shown({ ...draft, fallback: "sign_in" });
     expect(signIn).toContain("Save folder…");
-    expect(signIn).toContain("Upload on GitHub");
     expect(signIn).toContain("Sign in to MausBot to publish");
     expect(signIn).not.toMatch(/\bPublish\b/);
-    expect(shown({ ...draft, fallback: "unavailable" })).toContain("Publishing isn't available here");
+    const unavailable = shown({ ...draft, fallback: "unavailable" });
+    expect(unavailable).toContain("Publishing isn't available here");
+    for (const words of [signIn, unavailable]) expect(words).not.toContain("GitHub");
   });
 
   it("shows a deleted template without buttons", () => {

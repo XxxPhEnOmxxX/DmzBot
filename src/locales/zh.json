@@ -11935,7 +11935,6 @@
   "template.skipped": "未包含：{list}",
   "template.failed": "出了点问题。请重试。",
   "template.saveFolder": "保存到文件夹…",
-  "template.uploadOnGithub": "在 GitHub 上上传",
   "template.viewOnGithub": "在 GitHub 上查看",
   "template.viewPullRequest": "查看拉取请求",
   "template.publish": "发布",

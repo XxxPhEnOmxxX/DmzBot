@@ -26,7 +26,7 @@ describe("TeamLibraryPanel", () => {
 
   it("with no library in this build, says so and links to no repository", () => {
     expect(source).toContain("const noLibrary = catalog?.repositoryUrl === null;");
-    expect(source).toMatch(/\{!pending && !noLibrary && \(/);
+    expect(source).toMatch(/\{!pending && catalog\?\.repositoryUrl && \(/);
     expect(source).toContain('t("templates.noLibrary")');
   });
 });

@@ -109,4 +109,13 @@ describe("a department's Save as template", () => {
     expect(dialog().querySelector("[data-template-save]")!.className).toContain("ui-button-primary");
     expect(buttons()).toContain("Publish to community…");
   });
+
+  it("offers only the private choices, and no community upload page, when publishing can't happen here", async () => {
+    fixture.exported.mockResolvedValue({ ...card, fallback: "unavailable" });
+    await open();
+    expect(buttons()).toEqual(expect.arrayContaining(["Add to Acme's templates", "Save folder…"]));
+    expect(dialog().querySelector("[data-template-publish-step]")).toBeNull();
+    expect(dialog().querySelector("[data-template-upload]")).toBeNull();
+    expect(dialog().textContent).not.toContain("Upload on GitHub");
+  });
 });

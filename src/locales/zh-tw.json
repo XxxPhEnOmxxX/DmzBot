@@ -12456,7 +12456,6 @@
   "template.skipped": "未包含項目：{list}",
   "template.failed": "發生錯誤，請再試一次。",
   "template.saveFolder": "儲存資料夾…",
-  "template.uploadOnGithub": "上傳至 GitHub",
   "template.viewOnGithub": "在 GitHub 上檢視",
   "template.viewPullRequest": "檢視 Pull Request",
   "template.publish": "發布",

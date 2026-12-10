@@ -12388,7 +12388,6 @@
   "template.skipped": "Tidak disertakan: {list}",
   "template.failed": "Terjadi kesalahan. Coba lagi.",
   "template.saveFolder": "Simpan folder…",
-  "template.uploadOnGithub": "Unggah ke GitHub",
   "template.viewOnGithub": "Lihat di GitHub",
   "template.viewPullRequest": "Lihat pull request",
   "template.publish": "Publikasikan",

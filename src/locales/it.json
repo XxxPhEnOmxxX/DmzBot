@@ -11933,7 +11933,6 @@
   "template.skipped": "Esclusi: {list}",
   "template.failed": "Qualcosa è andato storto. Riprova.",
   "template.saveFolder": "Salva cartella…",
-  "template.uploadOnGithub": "Carica su GitHub",
   "template.viewOnGithub": "Visualizza su GitHub",
   "template.viewPullRequest": "Visualizza pull request",
   "template.publish": "Pubblica",

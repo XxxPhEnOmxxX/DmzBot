@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Check, ChevronDown, Copy, FolderDown, Github, Library, Loader2, MoreHorizontal, RefreshCw, Trash2, Upload } from "lucide-react";
 
-import { COMMUNITY_UPLOAD_URL, TEMPLATE_UPDATE_MESSAGE, type TemplateAvatar, type TemplateCard, type TemplateDetails, type TemplateRepoPublish } from "../../shared/share-card";
+import { TEMPLATE_UPDATE_MESSAGE, type TemplateAvatar, type TemplateCard, type TemplateDetails, type TemplateRepoPublish } from "../../shared/share-card";
 import { botBodyId } from "../../shared/bot-body";
 import { MAUS_COLOR_NAMES, type MausColor } from "../../shared/wire";
 import { openExternalLink } from "@/lib/app-links";
@@ -191,24 +191,14 @@ export function TemplateButtons({ actions, primary, view, extra, stacked = false
       {card.status === "failed" ? t("common.tryAgain") : primary}
     </button>
   );
-  const githubFallback = card.fallback ? (
-    <button type="button" data-template-upload onClick={() => openLink(COMMUNITY_UPLOAD_URL)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
-      <Github size={14} aria-hidden="true" />{t("template.uploadOnGithub")}
-    </button>
-  ) : null;
-  const secondary = <>
-    {githubFallback}
-    {extra}
-  </>;
-  const hasSecondary = Boolean(card.fallback || extra);
   return (<>
     {publishable && <PublishedByField actions={actions} />}
     {stacked ? (
       <div className="mt-2.5 flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center gap-2">{main}</div>
-        {hasSecondary && <div className="flex flex-wrap items-center gap-2">{secondary}</div>}
+        {extra && <div className="flex flex-wrap items-center gap-2">{extra}</div>}
       </div>
-    ) : <div className="mt-2.5 flex flex-wrap items-center gap-1.5">{main}{secondary}</div>}
+    ) : <div className="mt-2.5 flex flex-wrap items-center gap-1.5">{main}{extra}</div>}
   </>);
 }
 

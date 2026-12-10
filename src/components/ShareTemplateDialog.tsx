@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { FolderDown, Github, Globe, Library, Loader2 } from "lucide-react";
 
-import { COMMUNITY_UPLOAD_URL, type TemplateCard } from "../../shared/share-card";
-import { openExternalLink } from "@/lib/app-links";
+import type { TemplateCard } from "../../shared/share-card";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { exportTemplate } from "@/lib/template-share";
@@ -81,9 +80,7 @@ function DepartmentTemplate({ card }: { card: TemplateCard }) {
         {busy === "save" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <FolderDown size={14} aria-hidden="true" />}{t("template.saveFolder")}
       </button>
       {repoOffered && <button type="button" data-template-repo onClick={() => setRepo(true)} disabled={busy !== null} className={chip}>{t("template.publishToRepo")}</button>}
-      {shown.fallback
-        ? <button type="button" data-template-upload onClick={() => void openExternalLink(COMMUNITY_UPLOAD_URL).catch(() => {})} className={chip}><Github size={14} aria-hidden="true" />{t("template.uploadOnGithub")}</button>
-        : !publicStep && <button type="button" data-template-publish-step onClick={() => setPublishing(true)} disabled={busy !== null} className={chip}><Globe size={14} aria-hidden="true" />{t("template.publishToCommunityAsk")}</button>}
+      {!shown.fallback && !publicStep && <button type="button" data-template-publish-step onClick={() => setPublishing(true)} disabled={busy !== null} className={chip}><Globe size={14} aria-hidden="true" />{t("template.publishToCommunityAsk")}</button>}
     </div>}
     {publicStep && <>
       {shown.status !== "published" && <p data-template-public-step className="mt-2 text-[12px] text-ink-secondary">{t("template.publicNote")}</p>}
