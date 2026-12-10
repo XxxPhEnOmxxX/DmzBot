@@ -14,7 +14,6 @@
 | Id | Trilha | Contexto | Resumo | Estado | Registro |
 | -- | ------ | -------- | ------ | ------ | -------- |
 | 2026-12-09-01 | ajuste | Interface e desktop | Remover da tela Sobre a menção à licença Apache 2.0 e o link para ela. | entregue | `76be2af` |
-| 2026-12-09-02 | remoção | Servidor e conversas | Remover a exigência de chave Enterprise, com avisos e configuração de licença na interface. | aberta | |
 | 2026-12-09-03 | ajuste | plataforma | Criar os charters das 5 áreas do roadmap, mapeando arquivos, pontos de entrada, eventos e dados de cada uma. | entregue | `5367a2b` |
 | 2026-12-09-04 | feature | Distribuição e operação | Desvincular do OpenMausBot os canais de atualização do desktop, do servidor e do deploy em VPS. | entregue | `f4ce0fe` · [spec](../contexts/distribuicao-e-operacao/specs/2026-12-09-desvincular-atualizacoes.md) · [plano](../contexts/distribuicao-e-operacao/plans/2026-12-09-desvincular-atualizacoes.md) · [relatório](../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md) |
 | 2026-12-09-05 | ajuste | Interface e desktop | Parar de enviar telemetria ao PostHog do OpenMausBot pelo desktop e pela interface. | entregue | `b7dbd3a` |
