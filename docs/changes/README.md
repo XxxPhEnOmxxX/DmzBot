@@ -24,3 +24,4 @@
 | 2026-12-09-09 | feature | Distribuição e operação | Trocar a identidade herdada do OpenMausBot: appId, protocolo de deep link, nome do pacote e serviço Bonjour. | aberta | |
 | 2026-12-09-10 | feature | Integrações e serviços auxiliares | Definir o destino de nuvem, contas, relay do celular, broker Composio e relatório @devs, hoje nos domínios do OpenMausBot. | aberta | |
 | 2026-12-09-11 | feature | plataforma | Analisar e definir a arquitetura multi-tenant, com servidor central e clientes desktop, iOS, Android e macOS só como interface. | aberta | |
+| 2026-12-10-01 | remoção | Interface e desktop | Deixar a interface só em português do Brasil, com o inglês só como catálogo-base e sem os outros 17 idiomas. | aberta | |
