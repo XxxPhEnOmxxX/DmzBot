@@ -16,7 +16,7 @@ const CLOUD = "https://home-7f3k2.fly.dev";
 const OTHER = "https://bots.example.test";
 const OWN = "https://omb-c-a.fly.dev";
 
-const fixture = vi.hoisted(() => ({ autoUpdater: null, handlers: new Map(), home: "" }));
+const fixture = vi.hoisted(() => ({ autoUpdater: null, handlers: new Map(), home: "", source: { kind: "github", owner: "acme", repo: "bot" } }));
 
 vi.mock("electron", () => ({
   app: { isPackaged: true, getPath: () => fixture.home, getVersion: () => "1.0.0", hide: vi.fn() },
@@ -26,6 +26,7 @@ vi.mock("electron", () => ({
 vi.mock("node:module", () => ({
   createRequire: () => () => ({ autoUpdater: fixture.autoUpdater }),
 }));
+vi.mock("./update-source.mjs", () => ({ get UPDATE_SOURCE() { return fixture.source; } }));
 
 function page(origin) {
   const mainFrame = { url: `${origin}/` };
@@ -130,6 +131,22 @@ afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
   rmSync(fixture.home, { recursive: true, force: true });
+  fixture.source = { kind: "github", owner: "acme", repo: "bot" };
+});
+
+it("with no update source, stays manual: no updater module, no timers, no lookups", async () => {
+  fixture.source = { kind: "none" };
+  const rule = mainRule();
+  const shown = page(LOCAL);
+  rule.show(shown);
+  const { updater, autoUpdater, handlers } = await load(rule.pageAllowed);
+  updater.attachUpdaterWindow({ webContents: shown.webContents });
+  updater.startUpdater();
+  expect(vi.getTimerCount()).toBe(0);
+  await handlers.get("update:check")(shown.event);
+  await settle();
+  expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+  expect(await handlers.get("update:get-state")(shown.event)).toEqual({ status: "manual" });
 });
 
 function bridgeFor(origin, { clicked = false, rule = null } = {}) {

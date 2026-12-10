@@ -652,7 +652,9 @@ export interface UpdaterState {
     | "installing"
     /** the command is on the clipboard; the user finishes in a terminal */
     | "handed-off"
-    | "error";
+    | "error"
+    /** this build has no update source: new versions are installed by hand */
+    | "manual";
   version?: string;
   /** the release's notes as published (HTML or Markdown), when the feed has them */
   releaseNotes?: string;

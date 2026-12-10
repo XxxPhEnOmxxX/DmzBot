@@ -16,6 +16,7 @@ import { canInstallElevated, installPackageElevated } from "./elevated-install.m
 import { releaseSingleInstanceLock } from "./single-instance.mjs";
 import { openBlankTerminal } from "./terminal-launch.mjs";
 import { UPDATE_TEXT } from "./update-errors.mjs";
+import { UPDATE_SOURCE } from "./update-source.mjs";
 import { createUpdaterCoordinator } from "./updater-coordinator.mjs";
 import { createQuietInstall, installFailed, launchAfter, LOOK_EVERY_MS, updateSeen } from "./update-when-quiet.mjs";
 
@@ -74,6 +75,7 @@ export function reopenedOutOfSight() {
 }
 
 function view() {
+  if (state.status === "manual") return { status: "manual" };
   return {
     ...state,
     automatic: automatic(),
@@ -234,6 +236,11 @@ export function startUpdater(signals = null, given = null) {
   if (!app.isPackaged) {
     updaterCoordinator = null;
     setState({ status: "idle" });
+    return;
+  }
+  if (UPDATE_SOURCE.kind === "none") {
+    updaterCoordinator = null;
+    setState({ status: "manual" });
     return;
   }
   try {
