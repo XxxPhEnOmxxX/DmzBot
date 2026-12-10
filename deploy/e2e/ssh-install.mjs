@@ -72,7 +72,7 @@ try {
   assert.equal(health.app, "openmausbot");
   assert.equal(docker("exec", "-u", "maus", NAME, "sh", "-c", "XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-enabled openmausbot-server").trim(), "enabled");
 
-  const ROOT = "/home/maus/.openmausbot-server";
+  const ROOT = "/home/maus/.dmzbot-server";
   const versionsThere = () => docker("exec", "-u", "maus", NAME, "ls", `${ROOT}/app`).trim().split("\n").filter(Boolean).sort((a, b) => compareVersions(a, b));
   const installId = () => docker("exec", "-u", "maus", NAME, "cat", `${ROOT}/install-id`).trim();
   const firstId = installId();
@@ -113,7 +113,7 @@ try {
   console.log(`   done in ${Math.round((Date.now() - started) / 1000)} s`);
 
   console.log("2b. an update whose new version doesn't start goes back to the one before");
-  docker("exec", "-u", "maus", NAME, "sh", "-c", "d=~/.openmausbot-server/app/9.9.9/node_modules/dmzbot/dist-server && mkdir -p $d && echo 'process.exit(3)' > $d/openmausbot.js");
+  docker("exec", "-u", "maus", NAME, "sh", "-c", "d=~/.dmzbot-server/app/9.9.9/node_modules/dmzbot/dist-server && mkdir -p $d && echo 'process.exit(3)' > $d/openmausbot.js");
   const broken = createServerInstall({
     client, tunnels, version: "9.9.9", deviceLabel: "e2e laptop", freePort: () => freeLoopbackPort(), newId: () => "e2e-id",
     environments: () => saved, save: (entry) => entry.id, fetch, sessionFetch: fetch,
@@ -121,7 +121,7 @@ try {
   broken.start({ target: "e2e-box" });
   while (broken.view().status === "running") await sleep(500);
   assert.deepEqual([broken.view().failure?.step, broken.view().failure?.code], ["start", "rolledBack"]);
-  assert.equal(docker("exec", "-u", "maus", NAME, "readlink", "/home/maus/.openmausbot-server/current").trim(), `app/${version}`);
+  assert.equal(docker("exec", "-u", "maus", NAME, "readlink", "/home/maus/.dmzbot-server/current").trim(), `app/${version}`);
   assert.equal((await (await fetch(`${origin}/api/health`)).json()).version, version);
 
   console.log("3. the service restarts there: the tunnel keeps answering");
@@ -141,7 +141,7 @@ try {
   view = await run({ target: "e2e-box" });
   assert.equal(view.status, "done", JSON.stringify(view.failure));
   const newest = execFileSync("npm", ["view", "openmausbot", "version"], { encoding: "utf8" }).trim();
-  assert.equal(docker("exec", "-u", "maus", NAME, "readlink", "/home/maus/.openmausbot-server/current").trim(), `app/${newest}`);
+  assert.equal(docker("exec", "-u", "maus", NAME, "readlink", "/home/maus/.dmzbot-server/current").trim(), `app/${newest}`);
 
   console.log("4c. an older app keeps the newer server there: no downgrade");
   const older = createServerInstall({
@@ -189,7 +189,7 @@ try {
   console.log("5. uninstall keeps the data");
   const removed = await install.uninstall("e2e-id");
   assert.deepEqual(removed, { ok: true });
-  const left = docker("exec", "-u", "maus", NAME, "sh", "-c", "ls -A ~/.openmausbot-server; ls ~/.config/systemd/user/ 2>/dev/null || true").trim().split("\n");
+  const left = docker("exec", "-u", "maus", NAME, "sh", "-c", "ls -A ~/.dmzbot-server; ls ~/.config/systemd/user/ 2>/dev/null || true").trim().split("\n");
   assert.deepEqual(left.filter((line) => line && line !== "default.target.wants"), ["data", "logs"]);
   console.log("ssh install e2e: passed");
 } finally {

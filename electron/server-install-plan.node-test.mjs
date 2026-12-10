@@ -43,7 +43,7 @@ test("a target is a Host name or user@host, never something ssh reads as an opti
   for (const bad of ["", "-oProxyCommand=touch /tmp/x", "a b", "me@$(id)", "host;rm", "me@-p", "@host", "me@", "x".repeat(200), "me@host:22", "`id`"]) {
     assert.equal(sshTarget(bad).ok, false, bad);
   }
-  assert.equal(validFolder(".openmausbot-server"), true);
+  assert.equal(validFolder(".dmzbot-server"), true);
   assert.equal(validFolder("apps/maus"), true);
   for (const bad of ["../x", "/abs", "a/../b", "a b", "$HOME", "a;b", "", "./a"]) assert.equal(validFolder(bad), false, bad);
 });
@@ -106,14 +106,14 @@ test("install and uninstall scripts take only validated values", () => {
 test("service files quote paths with spaces, quotes, % and $, and refuse line breaks", () => {
   const layout = serviceLayout({ home: "/home/it's 100% $me", port: 8801 });
   const unit = userSystemdUnit(layout);
-  assert.match(unit, /^ExecStart="\/home\/it's 100%% \$\$me\/\.openmausbot-server\/node\/24\.22\.0\/bin\/node" .* "serve" "--port" "8801" "--data-dir" /m);
-  assert.match(unit, /^Environment="OMB_DATA_DIR=\/home\/it's 100%% \$\$me\/\.openmausbot-server\/data"$/m);
+  assert.match(unit, /^ExecStart="\/home\/it's 100%% \$\$me\/\.dmzbot-server\/node\/24\.22\.0\/bin\/node" .* "serve" "--port" "8801" "--data-dir" /m);
+  assert.match(unit, /^Environment="OMB_DATA_DIR=\/home\/it's 100%% \$\$me\/\.dmzbot-server\/data"$/m);
   assert.match(unit, /^WantedBy=default\.target$/m);
   assert.match(unit, /^Environment="OMB_INSTALLED_BY=desktop-ssh"$/m, "the server knows this app updates it");
   assert.doesNotMatch(unit, /^User=/m);
   const plist = userLaunchdPlist(serviceLayout({ home: "/Users/a&b <c>", port: 8799 }));
-  assert.match(plist, /<string>\/Users\/a&amp;b &lt;c&gt;\/\.openmausbot-server\/data<\/string>/);
-  assert.match(plist, /<string>com\.openmausbot\.server<\/string>/);
+  assert.match(plist, /<string>\/Users\/a&amp;b &lt;c&gt;\/\.dmzbot-server\/data<\/string>/);
+  assert.match(plist, /<string>com\.dmzbot\.server<\/string>/);
   assert.throws(() => serviceLayout({ home: "/home/a\nExecStartPre=/bin/evil", port: 8799 }) && userSystemdUnit(serviceLayout({ home: "/home/a\nx", port: 8799 })), /line break/);
 });
 

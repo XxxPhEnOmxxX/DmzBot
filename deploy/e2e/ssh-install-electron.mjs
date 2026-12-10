@@ -210,7 +210,7 @@ try {
   assert.equal(await until(`document.querySelector("[data-setup-ready]") ? "ready" : document.querySelector("[data-setup-failure]")?.textContent ?? ""`, { ms: 600_000, what: "the update to finish" }), "ready");
   await shot("06-updated");
   assert.equal(JSON.parse(box.asMaus("curl -fsS http://127.0.0.1:8799/api/health")).version, NEW);
-  assert.equal(box.asMaus("readlink ~/.openmausbot-server/previous").trim(), `app/${OLD}`);
+  assert.equal(box.asMaus("readlink ~/.dmzbot-server/previous").trim(), `app/${OLD}`);
   await click("[data-setup-done]");
   await until(`Boolean(document.querySelector('[data-device-node="${node}"]'))`, { what: "the server's row after the update" });
   if (!(await inPage(`Boolean(document.querySelector('[data-device-details="${node}"]'))`))) await click(`[data-device-node="${node}"]`);
@@ -230,7 +230,7 @@ try {
   await until(`!document.querySelector('[data-device-node="${node}"]')`, { ms: 120_000, what: "the row to go" });
   await shot("07-uninstalled");
   assert.ok(!environments().environments.some((entry) => entry.id === saved.id), "forgotten here");
-  const left = box.asMaus("ls -A ~/.openmausbot-server; ls ~/.config/systemd/user/ 2>/dev/null || true").trim().split("\n");
+  const left = box.asMaus("ls -A ~/.dmzbot-server; ls ~/.config/systemd/user/ 2>/dev/null || true").trim().split("\n");
   assert.deepEqual(left.filter((line) => line && line !== "default.target.wants"), ["data", "logs"]);
   const egress = existsSync(join(root, "egress.log")) ? readFileSync(join(root, "egress.log"), "utf8").split("\n").filter((line) => line.includes("blocked")) : [];
   log(`   the app's own blocked attempts to reach beyond this computer: ${egress.length}`);

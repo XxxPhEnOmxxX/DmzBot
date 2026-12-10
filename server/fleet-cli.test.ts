@@ -75,7 +75,7 @@ describe("dmzbot fleet", () => {
     const { io: log, out } = io();
     expect(await runFleetCommand({ ...base, action: "init", domain: "agentada.cc" }, log, deps)).toBe(0);
     expect(out[0]).toBe("not running as root; inspect this plan, then rerun the fleet command as root without --dry-run (with --yes where required):");
-    expect(out.join("\n")).toContain("cat > /etc/systemd/system/openmausbot@.service <<'OMB_EOF'");
+    expect(out.join("\n")).toContain("cat > /etc/systemd/system/dmzbot@.service <<'OMB_EOF'");
     expect(out.join("\n")).toContain("systemctl enable --now openmausbot-fence.service");
     expect(calls).toEqual([]);
 
@@ -180,7 +180,7 @@ describe("dmzbot fleet", () => {
     expect(JSON.parse(ready.files.get(registryFile)!).operator).toBe("newadmin");
   });
 
-  it.each(["/var/lib/openmausbot/acme", "/etc/openmausbot/instances/acme.env", "/etc/caddy/omb.d/acme.caddy", "/etc/systemd/system/openmausbot@acme.service.d"])("refuses residual customer path %s before taking action", async (path) => {
+  it.each(["/var/lib/openmausbot/acme", "/etc/openmausbot/instances/acme.env", "/etc/caddy/omb.d/acme.caddy", "/etc/systemd/system/dmzbot@acme.service.d"])("refuses residual customer path %s before taking action", async (path) => {
     const ready = machine({ root: true, files: { ...withRegistry(), [path]: "retained data" } });
     const result = io();
     expect(await runFleetCommand({ ...base, action: "create", slug: "acme", admins: ["a@example.test"] }, result.io, ready.deps)).toBe(2);

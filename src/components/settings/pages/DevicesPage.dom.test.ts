@@ -286,7 +286,7 @@ describe("the Devices page", () => {
   });
 
   it("asks before Uninstall on a server set up over ssh, and uninstalls only on yes", async () => {
-    saved = [...saved, { id: "garage", kind: "remote", name: "Garage NUC", origin: "http://127.0.0.1:47011", ssh: { target: "ada@192.168.1.40", remotePort: 8799, localPort: 47011, folder: ".openmausbot-server" } } as (typeof saved)[number]];
+    saved = [...saved, { id: "garage", kind: "remote", name: "Garage NUC", origin: "http://127.0.0.1:47011", ssh: { target: "ada@192.168.1.40", remotePort: 8799, localPort: 47011, folder: ".dmzbot-server" } } as (typeof saved)[number]];
     const uninstall = vi.fn(async () => ({ ok: true as const }));
     (window as unknown as { ogb: Record<string, unknown> }).ogb.serverInstall = { uninstall, onTunnels: (cb: (view: unknown) => void) => { cb({ garage: { state: "up" } }); return () => {}; } };
     await render({ here: true });

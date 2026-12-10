@@ -18,7 +18,7 @@ export interface ServiceSpec {
 }
 
 export const SYSTEMD_UNIT_NAME = "openmausbot.service";
-export const LAUNCHD_LABEL = "com.openmausbot.serve";
+export const LAUNCHD_LABEL = "com.dmzbot.serve";
 
 function quoteSystemd(value: string): string {
   // systemd's ExecStart splits on whitespace and understands double quotes.
@@ -140,7 +140,7 @@ export function servicePlan(platform: NodeJS.Platform, dataDir: string, home = h
   return null;
 }
 
-export const SENTINEL_LAUNCHD_LABEL = "com.openmausbot.sentinel";
+export const SENTINEL_LAUNCHD_LABEL = "com.dmzbot.sentinel";
 export const SENTINEL_SYSTEMD_NAME = "openmausbot-sentinel";
 export const SENTINEL_INTERVAL_SECONDS = 120;
 

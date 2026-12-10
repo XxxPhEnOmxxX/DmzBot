@@ -497,7 +497,7 @@ test("withPlaceName gives a saved server a name kept on this computer; this comp
 });
 
 test("a server set up over ssh keeps its ssh details, and a bad one loses them or the entry", () => {
-  const ssh = { target: "maus@10.0.0.5", remotePort: 8799, localPort: 47001, folder: ".openmausbot-server" };
+  const ssh = { target: "maus@10.0.0.5", remotePort: 8799, localPort: 47001, folder: ".dmzbot-server" };
   const { parseEnvironments, withSsh } = env;
   const parsed = parseEnvironments({ version: 2, environments: [
     { id: "a", kind: "remote", name: "Box", origin: "http://127.0.0.1:47001", ssh },
@@ -516,12 +516,12 @@ test("a server set up over ssh keeps its ssh details, and a bad one loses them o
 test("an ssh server keeps the hash naming its install, and the same install and folder by another name is one entry", () => {
   const { parseEnvironments, withSsh } = env;
   const install = "0123456789abcdef0123456789abcdef";
-  const ssh = { target: "box", remotePort: 8799, localPort: 47001, folder: ".openmausbot-server", install };
+  const ssh = { target: "box", remotePort: 8799, localPort: 47001, folder: ".dmzbot-server", install };
   const parsed = parseEnvironments({ version: 2, environments: [
     { id: "a", kind: "remote", name: "Box", origin: "http://127.0.0.1:47001", ssh },
     { id: "b", kind: "remote", name: "Odd", origin: "http://127.0.0.1:47002", ssh: { ...ssh, localPort: 47002, install: "not a hash; rm -rf ~" } },
   ] });
-  assert.deepEqual(parsed.environments.map((e) => e.ssh), [ssh, { target: "box", remotePort: 8799, localPort: 47002, folder: ".openmausbot-server" }]);
+  assert.deepEqual(parsed.environments.map((e) => e.ssh), [ssh, { target: "box", remotePort: 8799, localPort: 47002, folder: ".dmzbot-server" }]);
   const state = { environments: [parsed.environments[0]], activeId: "local" };
   // The same install reached as maus@10.0.0.5 with a tunnel of its own is still the one entry.
   const again = withSsh(state, { id: "new", origin: "http://127.0.0.1:47009", name: "", ssh: { ...ssh, target: "maus@10.0.0.5", localPort: 47009 } }, () => "made");

@@ -411,7 +411,7 @@ local_vm_needs() {
 desktops_left() {
   say ""
   say "Local VM desktops it started keep running until you remove them; Podman's socket stays on for your other uses:"
-  say "  podman rm -f \$(podman ps -aq --filter label=com.openmausbot.local-vm=1)"
+  say "  podman rm -f \$(podman ps -aq --filter label=com.dmzbot.local-vm=1)"
   say "  systemctl --user disable --now podman.socket"
 }
 

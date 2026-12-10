@@ -125,7 +125,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     expect(await fleetRequest(socketPath, "POST", "/workspaces/acme/users", { action: "remove", email: "nobody@acme.test" })).toMatchObject({ status: 400, body: { error: expect.stringContaining("not on the list") } });
 
     expect((await fleetRequest(socketPath, "POST", "/workspaces/acme/suspend")).status).toBe(200);
-    expect(m.calls).toContain("systemctl disable --now openmausbot@acme.service");
+    expect(m.calls).toContain("systemctl disable --now dmzbot@acme.service");
     expect((await fleetRequest(socketPath, "DELETE", "/workspaces/acme", { keepData: true })).status).toBe(200);
     expect(m.calls.some((call) => call.startsWith("userdel"))).toBe(false);
     expect(m.files.get(layout.fenceFile)).toContain("omb-acme");
@@ -159,7 +159,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     expect(writeText).not.toHaveBeenCalled();
     expect(remove).not.toHaveBeenCalled();
     expect([...m.files]).toEqual(files);
-    expect(m.calls).toEqual(["systemctl is-active openmausbot@alpha.service", "systemctl is-active openmausbot@beta.service"]);
+    expect(m.calls).toEqual(["systemctl is-active dmzbot@alpha.service", "systemctl is-active dmzbot@beta.service"]);
     expect((await fleetRequest(socketPath, "GET", "/workspaces?statusOnly=false")).status).toBe(200);
     expect(usage).toHaveBeenCalledTimes(3);
   });
@@ -180,7 +180,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     expect(await fleetRequest(socketPath, "POST", "/workspaces", { slug: "beta", admins: ["b@example.test"] })).toMatchObject({ status: 400, body: { error: expect.stringContaining("already exists") } });
     expect(await fleetRequest(socketPath, "POST", "/workspaces/beta/resume")).toMatchObject({ status: 400, body: { error: expect.stringContaining("operator recovery") } });
     expect(await fleetRequest(socketPath, "GET", "/workspaces")).toMatchObject({ status: 200, body: { workspaces: [{ slug: "beta", status: "error", live: "error" }] } });
-    expect(m.calls).not.toContain("systemctl is-active openmausbot@beta.service");
+    expect(m.calls).not.toContain("systemctl is-active dmzbot@beta.service");
   });
 
   it("serializes complete mutations and exposes the reservation while creation is pending", async () => {

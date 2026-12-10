@@ -148,9 +148,9 @@ describe("harness HTTP API", () => {
       const cleared = await api("PUT", "/api/config", { vps: { sshAlias: "" } });
       expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
       expect(cleared.body.notice).toContain("Removed. fixture-vps could not be reached");
-      expect(cleared.body.notice).toContain(`docker -H ssh://fixture-vps ps -a --filter label=com.openmausbot.environment=${environmentId} `);
+      expect(cleared.body.notice).toContain(`docker -H ssh://fixture-vps ps -a --filter label=com.dmzbot.environment=${environmentId} `);
       expect(cleared.body.notice).toContain("docker -H ssh://fixture-vps rm -f <name>");
-      expect(cleared.body.notice).toContain("docker -H ssh://fixture-vps ps -a --filter label=com.openmausbot.vps=1 lists every managed one");
+      expect(cleared.body.notice).toContain("docker -H ssh://fixture-vps ps -a --filter label=com.dmzbot.vps=1 lists every managed one");
       expect(cleared.body.notice).toContain("A name that only starts with openmausbot-vps- does not prove it is this installation's: if you have nothing more, leave it");
       expect((await api("GET", "/api/config")).body.vps.sshAlias).toBe("");
       expect(existsSync(fakeVpsFixture)).toBe(true);

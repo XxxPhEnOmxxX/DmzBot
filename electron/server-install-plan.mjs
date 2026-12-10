@@ -16,10 +16,10 @@ export const NODE_PIN = {
   },
 };
 
-export const DEFAULT_INSTALL_FOLDER = ".openmausbot-server";
+export const DEFAULT_INSTALL_FOLDER = ".dmzbot-server";
 export const DEFAULT_REMOTE_PORT = 8799;
-export const SYSTEMD_USER_UNIT = "openmausbot-server.service";
-export const LAUNCHD_SERVER_LABEL = "com.openmausbot.server";
+export const SYSTEMD_USER_UNIT = "dmzbot-server.service";
+export const LAUNCHD_SERVER_LABEL = "com.dmzbot.server";
 /** Free space the install needs: Node.js, the server package and room for its data to start. */
 export const MIN_FREE_MB = 1024;
 

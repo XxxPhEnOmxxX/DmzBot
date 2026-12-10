@@ -39,7 +39,7 @@ describe("service units", () => {
 
   it("renders a launchd agent that keeps the server alive and logs under the data dir", () => {
     const plist = launchdPlist({ ...spec, home: "/Users/maus", dataDir: "/Users/maus/.openmausbot" });
-    expect(plist).toContain("<string>com.openmausbot.serve</string>");
+    expect(plist).toContain("<string>com.dmzbot.serve</string>");
     expect(plist).toContain("<string>/usr/bin/node</string>");
     expect(plist).toContain("<string>serve</string>");
     expect(plist).toContain("<string>maus.example.com</string>");
@@ -57,7 +57,7 @@ describe("service units", () => {
     expect(linux?.installed).toBe("/etc/systemd/system/openmausbot.service");
     expect(linux?.activate.join("\n")).toContain("systemctl enable --now openmausbot");
     const mac = servicePlan("darwin", "/Users/maus/.openmausbot", "/Users/maus");
-    expect(mac?.installed).toBe("/Users/maus/Library/LaunchAgents/com.openmausbot.serve.plist");
+    expect(mac?.installed).toBe("/Users/maus/Library/LaunchAgents/com.dmzbot.serve.plist");
     expect(mac?.activate.join("\n")).toContain("launchctl bootstrap gui/$(id -u)");
     expect(servicePlan("win32", "C:\\x")).toBeNull();
   });
@@ -68,17 +68,17 @@ describe("service units", () => {
     expect(sentinelCommand(sentinel)).toEqual(["/usr/bin/node", "/usr/lib/node_modules/dmzbot/cli.js", "sentinel", "--once", "--data-dir", "/Users/maus/.openmausbot", "--out", out]);
     expect(sentinelCommand({ ...sentinel, script: "/srv/OpenMausBot/server/openmausbot.ts" })[1]).toBe("--experimental-strip-types");
     const plist = sentinelLaunchdPlist(sentinel);
-    expect(plist).toContain("<string>com.openmausbot.sentinel</string>");
+    expect(plist).toContain("<string>com.dmzbot.sentinel</string>");
     expect(plist).toContain("<key>StartInterval</key>\n\t<integer>120</integer>");
     expect(plist).toContain("<string>sentinel</string>");
     expect(plist).not.toContain("KeepAlive");
     expect(plist).toContain(`<string>${out}/sentinel.log</string>`);
     expect(plist).not.toContain(".openmausbot/logs");
     const mac = sentinelServicePlan("darwin", out, "/Users/maus");
-    expect(mac?.files).toEqual([{ name: "com.openmausbot.sentinel.plist", installed: "/Users/maus/Library/LaunchAgents/com.openmausbot.sentinel.plist" }]);
+    expect(mac?.files).toEqual([{ name: "com.dmzbot.sentinel.plist", installed: "/Users/maus/Library/LaunchAgents/com.dmzbot.sentinel.plist" }]);
     // a path with a space is one argument in the printed commands
-    expect(mac?.activate[0]).toBe("mkdir -p /Users/maus/Library/LaunchAgents && cp '/Users/maus/Library/Application Support/openmausbot-sentinel/com.openmausbot.sentinel.plist' /Users/maus/Library/LaunchAgents/com.openmausbot.sentinel.plist");
-    expect(mac?.deactivate[0]).toBe("launchctl bootout gui/$(id -u)/com.openmausbot.sentinel");
+    expect(mac?.activate[0]).toBe("mkdir -p /Users/maus/Library/LaunchAgents && cp '/Users/maus/Library/Application Support/openmausbot-sentinel/com.dmzbot.sentinel.plist' /Users/maus/Library/LaunchAgents/com.dmzbot.sentinel.plist");
+    expect(mac?.deactivate[0]).toBe("launchctl bootout gui/$(id -u)/com.dmzbot.sentinel");
   });
 
   it("renders Sentinel as a systemd user timer, with no root", () => {
@@ -143,7 +143,7 @@ describe("service units", () => {
     expect(checkSentinelInstall("linux", "/home/maus", fs([spec.node, timer]))).toMatchObject({ status: "stale", missing: ["/srv/omb/cli.js"] });
     // the service without its timer never runs
     expect(checkSentinelInstall("linux", "/home/maus", fs([spec.node, spec.script]))).toMatchObject({ status: "stale", missing: [timer] });
-    expect(checkSentinelInstall("darwin", "/Users/maus", fs([]))).toEqual({ status: "not_installed", unit: "/Users/maus/Library/LaunchAgents/com.openmausbot.sentinel.plist" });
+    expect(checkSentinelInstall("darwin", "/Users/maus", fs([]))).toEqual({ status: "not_installed", unit: "/Users/maus/Library/LaunchAgents/com.dmzbot.sentinel.plist" });
     files.set(unit, "garbage");
     expect(checkSentinelInstall("linux", "/home/maus", fs([]))).toEqual({ status: "unreadable", unit });
     expect(checkSentinelInstall("win32", "C:\\Users\\maus", fs([]))).toEqual({ status: "unsupported" });

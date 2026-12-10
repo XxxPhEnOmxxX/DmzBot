@@ -197,7 +197,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     const off = box.run(["--no-local-vm"]);
     expect(off.status, off.out).toBe(0);
     expect(box.unit()).toBe(plain);
-    expect(off.out).toContain("podman rm -f $(podman ps -aq --filter label=com.openmausbot.local-vm=1)");
+    expect(off.out).toContain("podman rm -f $(podman ps -aq --filter label=com.dmzbot.local-vm=1)");
   });
 
   it("refuses --local-vm with a server version from before it, and changes nothing", () => {
