@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cloudTarget } from "./cloud-account.mjs";
-import { myCloudOrigin, rememberedCloudHome, savedCloudHomeOrigin } from "./cloud-home.mjs";
+import { myCloudOrigin } from "./cloud-home.mjs";
 import { cloudPageSenderAllowed } from "./cloud-home.mjs";
-import { otherOwnClouds, ownCloud } from "./cloud-list.mjs";
+import { otherOwnClouds } from "./cloud-list.mjs";
 import environments from "./environments.cjs";
 import localOriginModule from "./local-origin.cjs";
 
@@ -40,13 +39,8 @@ function mainRule() {
   expect(start).toBeGreaterThanOrEqual(0);
   expect(end).toBeGreaterThan(start);
   expect(source.includes("registerUpdaterIpc({ pageAllowed: updaterPageAllowed, serverPage: event => activePageOrigin(event), confirmRestart: "), "main.mjs wires the updater to updaterPageAllowed").toBe(true);
-  const signInStart = source.indexOf("function ensureCloudAccount() {"), signInEnd = source.indexOf("\n}\n", signInStart) + 3;
-  expect(signInStart).toBeGreaterThanOrEqual(0);
   const window = { isDestroyed: () => false, webContents: null };
   const listeners = new Map();
-  const signIn = { options: null, state: { status: "signed-out", message: "restoring" } };
-  // The bot link hears every change of the sign-in (bot-link-main.mjs ends a link whose account or Cloud changed).
-  const botLink = { look: vi.fn(async () => {}) };
   const context = vm.createContext({
     ipcMain: { handle: () => {}, on: (channel, listener) => listeners.set(channel, listener) },
     senderIsLocal: localOriginModule.isLocalSender, workspaceSenderAllowed: environments.workspaceSenderAllowed, cloudPageSenderAllowed, myCloudOrigin, otherOwnClouds,
@@ -54,23 +48,9 @@ function mainRule() {
     mainWindow: window,
     environmentsState: { environments: [], activeId: environments.LOCAL_ID },
     cloudAccount: { homeTarget: () => ({ origin: CLOUD }), state: () => ({ status: "connected", account: { id: "a1" } }), isOwnCloud: () => false },
-    rememberedHome: null, savedCloudHomeOrigin, cloudSignInRestored: true,
-    // ensureCloudAccount's world: a packaged app, and a sign-in client whose state the test sets.
-    app: { isPackaged: true, getPath: () => "/unused", getVersion: () => "1.0.0" }, process: { platform: "darwin", env: {} }, cloudTarget,
-    path: { join: (...parts) => parts.join("/") }, os: { hostname: () => "mac" }, shell: {}, safeStorage: {},
-    createCloudAccountStore: () => ({}), cloudEncryption: {}, cloudAccountStore: () => ({}), cloudSync: { accountChanged: () => {} }, accounts: { tell: () => {} }, rememberCloudHome: () => {}, rememberedCloudHome, computerSharing: null, updatesConsent: null, botLink,
-    sendUpdaterState: () => {}, refreshCloudMenus: () => {}, announceCloudReady: () => {}, installCloudPlanIpc: () => {}, slog: () => {},
-    includedX: { onState: async () => {} }, includedPages: { onState: async () => {} }, cloudPower: { changed: () => {}, awaiting: () => false }, cloudLogins: { kick: () => {} },
-    createCloudAccountClient: (options) => {
-      signIn.options = options;
-      return {
-        homeTarget: () => (signIn.state.status === "connected" ? { origin: signIn.state.machine.origin } : null),
-        state: () => signIn.state,
-        isOwnCloud: (origin) => signIn.state.status === "connected" && (signIn.state.clouds ?? []).some(cloud => ownCloud(cloud) && cloud.origin === origin),
-      };
-    },
+    rememberedHome: null,
   });
-  vm.runInContext(`${source.slice(start, end)}\n${source.slice(signInStart, signInEnd)}`, context);
+  vm.runInContext(source.slice(start, end), context);
   const show = (shown, activeId = environments.LOCAL_ID) => {
     window.webContents = shown.webContents;
     context.environmentsState = {
@@ -84,17 +64,7 @@ function mainRule() {
     listeners.get("update:offered")(asked);
     return asked.returnValue;
   };
-  const launching = () => {
-    context.cloudAccount = null;
-    context.cloudSignInRestored = false;
-    vm.runInContext("ensureCloudAccount()", context);
-  };
-  const signedIn = (state) => {
-    signIn.state = state;
-    context.cloudSignInRestored = true;
-    signIn.options.onState(state);
-  };
-  return { context, window, show, offered, launching, signedIn, botLink, pageAllowed: vm.runInContext("updaterPageAllowed", context), serverPage: (event) => vm.runInContext("activePageOrigin", context)(event) ?? null };
+  return { context, window, show, offered, pageAllowed: vm.runInContext("updaterPageAllowed", context), serverPage: (event) => vm.runInContext("activePageOrigin", context)(event) ?? null };
 }
 
 async function load(pageAllowed, serverPage = undefined, confirmRestart = undefined) {
@@ -192,51 +162,6 @@ it("My Cloud's page gets the update bridge, and it restarts the app only on the 
   await clicked.bridge.updater.install();
   await clicked.bridge.updater.setAutomatic(false);
   expect(clicked.invoked).toEqual([["update:install"], ["update:set-automatic", false]]);
-});
-
-it("another server's page never gets the update bridge; My Cloud's does, even while the sign-in restores", () => {
-  const rule = mainRule();
-  const has = (origin, activeId) => {
-    rule.show(page(origin), activeId);
-    return "updater" in bridgeFor(origin, { rule }).bridge;
-  };
-  expect(has(OTHER, "vps")).toBe(false);
-  expect(has(CLOUD, "cloud")).toBe(true);
-  rule.show(page(CLOUD), "cloud");
-  expect(rule.offered({ sender: rule.window.webContents, senderFrame: { url: `${CLOUD}/` } })).toBe(false);
-
-  rule.launching();
-  expect(has(CLOUD, "cloud")).toBe(true);
-  expect(has(OTHER, "vps")).toBe(false);
-
-  rule.signedIn({ status: "signed-out" });
-  expect(has(CLOUD, "cloud")).toBe(false);
-  expect(rule.botLink.look, "a change of the sign-in is told to the bot link").toHaveBeenCalledTimes(1);
-
-  rule.signedIn({ status: "connected", account: { id: "a1" }, machine: { origin: CLOUD, status: "ready" } });
-  expect(has(CLOUD, "cloud")).toBe(true);
-  rule.context.desktopRemoteAccess = { endpoint: "https://companion.example.test" };
-  expect(has(CLOUD, "cloud")).toBe(false);
-  rule.context.cloudSignInRestored = false;
-  expect(has(CLOUD, "cloud")).toBe(false);
-
-  expect("updater" in bridgeFor(CLOUD).bridge).toBe(false);
-});
-
-it("another Cloud of the person's own gets the update bridge as My Cloud's page does; a server only signed in with their account does not", () => {
-  const rule = mainRule();
-  const has = (origin, activeId) => {
-    rule.show(page(origin), activeId);
-    return "updater" in bridgeFor(origin, { rule }).bridge;
-  };
-  rule.show(page(CLOUD), "cloud");
-  rule.launching();
-  const cloud = (over) => ({ id: "c-a", name: "Client A", color: null, role: "owner", tier: "pro", runsOn: "cloud", status: "ready", origin: OWN, teamId: null, primary: false, managed: true, ...over });
-  rule.signedIn({ status: "connected", account: { id: "a1" }, machine: { origin: CLOUD, status: "ready" }, clouds: [cloud({ id: "c-home", origin: CLOUD, primary: true }), cloud()] });
-  expect(has(OWN, "own")).toBe(true);
-  expect(has(OTHER, "vps")).toBe(false);
-  rule.signedIn({ status: "connected", account: { id: "a1" }, machine: { origin: CLOUD, status: "ready" }, clouds: [cloud({ id: "c-home", origin: CLOUD, primary: true }), cloud({ runsOn: "server", managed: false })] });
-  expect(has(OWN, "own")).toBe(false);
 });
 
 it("a downloaded update installs when the app quits, except a system package, which is the person's to install", async () => {
@@ -365,36 +290,6 @@ it("automatic updates are only switched from this app's window", async () => {
   const { updater, handlers } = await load(() => false);
   updater.startUpdater(null, { autoUpdates: () => true, setAutoUpdates: vi.fn() });
   expect(() => handlers.get("update:set-automatic")({}, false)).toThrow(/only available/);
-});
-
-it("My Cloud's page hears \"Restart to update\" once the sign-in it loaded before is restored", async () => {
-  const rule = mainRule();
-  rule.launching();
-  const { updater, autoUpdater, handlers } = await load(rule.pageAllowed);
-  rule.context.sendUpdaterState = updater.sendUpdaterState;
-  const cloud = page(CLOUD);
-  rule.show(cloud, "cloud");
-  updater.attachUpdaterWindow(rule.window);
-  updater.startUpdater();
-
-  await vi.advanceTimersByTimeAsync(15_000);
-  await settle();
-  expect(autoUpdater.downloadUpdate).toHaveBeenCalledTimes(1);
-  expect(() => handlers.get("update:get-state")(cloud.event)).toThrow(/only available/);
-  expect(cloud.webContents.send).not.toHaveBeenCalled();
-  await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
-  // The staged 2.0.0 is still offered, so the hourly check looks again (quietly) for something newer; macOS stages
-  // natively and is not re-checked.
-  expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(process.platform === "darwin" ? 1 : 2);
-  expect(cloud.webContents.send).not.toHaveBeenCalled();
-
-  rule.signedIn({ status: "connected", account: { id: "a1" }, machine: { origin: CLOUD, status: "ready" } });
-  expect(cloud.webContents.send).toHaveBeenLastCalledWith("update:state", expect.objectContaining({ status: "downloaded", version: "2.0.0" }));
-
-  const other = page(OTHER);
-  rule.show(other, "vps");
-  rule.signedIn({ status: "connected", account: { id: "a1" }, machine: { origin: CLOUD, status: "ready" } });
-  expect(other.webContents.send).not.toHaveBeenCalled();
 });
 
 it("downloads an update by itself: the first check after launch starts it, and nothing restarts", async () => {

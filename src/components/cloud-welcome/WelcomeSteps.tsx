@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState, type Ref } from "react";
 import { Check, ChevronDown, CircleAlert, FolderOpen, Plug } from "lucide-react";
 import { cloudEngineChoices, useCloudEngineChoices } from "@/components/CloudEngineSignIn";
-import { useCloudPlanSnapshot } from "@/components/CloudTrialNotice";
 import { engineReady } from "@/components/EngineLibrary";
 import { EngineCheckLine, type EngineLiveCheck } from "@/components/EngineLiveCheck";
 import { EngineSetup } from "@/components/EngineSetup";
-import { usd } from "@/lib/cloud-plan";
 import { welcomeCredit } from "@/lib/cloud-welcome";
 import { cn } from "@/lib/cn";
 import { connectAiStep, ConnectAiPlaceContext, useConnectAiSteps } from "@/lib/connect-ai-events";
 import { t } from "@/lib/i18n";
 import { firstAis, signInFollows } from "@/lib/onboarding";
 import type { Bot, InstanceInfo } from "@/state/store";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch } from "@/state/store-select";
 import { CARD, CARD_IDLE, CardIcon, Footer, PRIMARY, QUIET, SECONDARY, StepHeading } from "./parts";
 
 /** Connecting an AI: an AI that already works when the step opens (one signed in here, or the plan's credit) is used as
@@ -20,9 +18,8 @@ import { CARD, CARD_IDLE, CardIcon, Footer, PRIMARY, QUIET, SECONDARY, StepHeadi
  * under them. */
 export function WelcomeEngine({ name, headingRef, onFinish }: { name: string; headingRef: Ref<HTMLHeadingElement>; onFinish: () => void }) {
   const engines = useCloudEngineChoices();
-  const plan = useCloudPlanSnapshot(window.ogb?.cloudPlan);
   const own = engines.instances.some((instance) => !instance.trialCredit && engineReady(instance));
-  const credit = own ? null : welcomeCredit(engines.instances, plan);
+  const credit = own ? null : welcomeCredit(engines.instances);
   const readyOnOpen = useRef(own || credit?.state === "active");
   const [more, setMore] = useState(false);
   const step = useConnectAiSteps("cloud_welcome");
@@ -40,7 +37,7 @@ export function WelcomeEngine({ name, headingRef, onFinish }: { name: string; he
     <StepHeading headingRef={headingRef} title={t("cloudSetup.engine.title")} sub={t("cloudWelcome.engine.sub", { name })} />
     {credit?.state === "active" && <p role="status" data-welcome-credit className="mt-5 flex items-start gap-2.5 rounded-xl bg-success/12 px-3.5 py-3 text-[13px] leading-relaxed text-ink">
       <Check size={16} strokeWidth={2.5} aria-hidden="true" className="mt-px shrink-0 text-success" />
-      <span>{credit.left !== null ? t("cloudWelcome.engine.credit", { amount: usd(credit.left) }) : t("cloudWelcome.engine.creditPlain")}</span>
+      <span>{t("cloudWelcome.engine.creditPlain")}</span>
     </p>}
     {credit && credit.state !== "active" && <p role="status" data-welcome-credit={credit.state} className="mt-5 flex items-start gap-2.5 rounded-xl bg-warning/10 px-3.5 py-3 text-[13px] leading-relaxed text-ink">
       <CircleAlert size={16} aria-hidden="true" className="mt-px shrink-0 text-warning" />
@@ -93,12 +90,9 @@ function useCheckSteps(checks: Record<string, EngineLiveCheck>, instances: reado
   }, [checks, instances]);
 }
 
-/** "folders": in the app on a Cloud of the person's own, this computer is lent to it by itself; from a browser or on a
- * Team Cloud, the desktop app shares folders through Files. */
+/** "folders": the desktop app shares folders through Files. */
 export function WelcomeFiles({ name, headingRef, onFinish }: { name: string; headingRef: Ref<HTMLHeadingElement>; onFinish: () => void }) {
-  const hasTeam = useStoreSelector((s) => Boolean(s.config?.team));
   const dispatch = useStoreDispatch();
-  const lent = Boolean(window.ogb?.cloudPlan) && !hasTeam;
   const card = (id: string, icon: typeof Plug, title: string, body: string, action?: { label: string; run: () => void }) =>
     <div data-welcome-files={id} className={cn(CARD, CARD_IDLE)}>
       <CardIcon icon={icon} />
@@ -109,7 +103,7 @@ export function WelcomeFiles({ name, headingRef, onFinish }: { name: string; hea
   return <section aria-labelledby="cloud-welcome-step" data-welcome-step="files" className="flex flex-col gap-5">
     <StepHeading headingRef={headingRef} title={t("cloudWelcome.files.title")} aside={t("cloudWelcome.files.optional")} sub={t("cloudWelcome.files.sub")} />
     <div className="grid gap-3 @lg/step:grid-cols-2">
-      {card("folders", FolderOpen, t("cloudWelcome.files.folders"), t(lent ? "cloudWelcome.files.foldersLent" : "cloudWelcome.files.foldersDesktop", { name }))}
+      {card("folders", FolderOpen, t("cloudWelcome.files.folders"), t("cloudWelcome.files.foldersDesktop", { name }))}
       {card("apps", Plug, t("cloudWelcome.files.apps"), t("cloudWelcome.files.appsHint"),
         { label: t("cloudWelcome.files.appsAction"), run: () => dispatch({ type: "togglePlugins", open: true, surface: "apps" }) })}
     </div>

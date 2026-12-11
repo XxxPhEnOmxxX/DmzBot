@@ -55,18 +55,12 @@ export const ANNOUNCEMENT_NOTICE = "announcement";
  * come after it there. The rest wait for later launches, in this order.
  */
 export const NOTICES = [
-  TEAMS_NOTICE,
   GROK_MOVE_NOTICE,
-  CLOUD_OFFER_NOTICE,
   WHATS_NEW_NOTICE,
   TEAM_NEWS_NOTICE,
   SIMPLE_MODE_NOTICE,
-  UPDATES_CONSENT_NOTICE,
   TWO_PLACES_NOTICE,
   PRODUCT_HUNT_NOTICE,
-  CLOUD_INTRO,
-  CLOUD_TRIAL_NOTICE,
-  CLOUD_NOTICE,
   TOGETHER_NOTICE,
   MODELGO_CARD_NOTICE,
   ANNOUNCEMENT_NOTICE,
@@ -77,14 +71,14 @@ export type NoticeId = (typeof NOTICES)[number];
 
 export type NoticeFacts = Record<NoticeId, boolean | null>;
 
-/** What may still come in a launch another notice took: the product-updates question and a card from the announcements
- * file, which everyone is to see on the first launch they may show in. Each in its place in NOTICES. */
-export const FOLLOWERS: readonly NoticeId[] = [UPDATES_CONSENT_NOTICE, ANNOUNCEMENT_NOTICE];
+/** What may still come in a launch another notice took: a card from the announcements file, which everyone is to see on
+ * the first launch it may show in. */
+export const FOLLOWERS: readonly NoticeId[] = [ANNOUNCEMENT_NOTICE];
 /** The followers that are cards of their own: they never go ahead of a notice to act on, nor replace a card still up. */
 const FOLLOWING_CARDS: readonly NoticeId[] = [ANNOUNCEMENT_NOTICE];
 /** Notices the person has to act on. An announcement card never goes ahead of one, even one left for a later launch: it
  * waits for that launch and follows it there. */
-export const MUST_ACT: readonly NoticeId[] = [GROK_MOVE_NOTICE, CLOUD_TRIAL_NOTICE, CLOUD_NOTICE];
+export const MUST_ACT: readonly NoticeId[] = [GROK_MOVE_NOTICE];
 
 /** `launch`: the notice this launch already showed (launchNotice), the only one besides FOLLOWERS that may show again in it.
  * `closed`: that notice was closed in this page, so it doesn't come back however its facts read. The following cards follow
@@ -163,38 +157,6 @@ export function dismissNotices(record: OnboardingStatus | undefined, ids: readon
 export function localDay(now: number): string {
   const date = new Date(now), two = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-}
-
-const INTRO_DAYS = `${CLOUD_INTRO}:days`;
-const introDayHint = (count: number) => `${CLOUD_INTRO}:day-${count}`;
-const recordedDays = (record: OnboardingStatus | undefined) => Math.max(0, ...(record?.hintsSeen ?? [])
-  .map(id => id.startsWith(`${CLOUD_INTRO}:day-`) ? Number(id.slice(`${CLOUD_INTRO}:day-`.length)) : 0)
-  .filter(count => Number.isSafeInteger(count)));
-export const OLD_PRO_DISMISSALS = ["pro-introduction-dismissed-v2", "pro-introduction-dismissed-v3"] as const;
-const MAX_INTRO_DAYS = 3;
-
-function introDays(): string[] {
-  try {
-    const parsed: unknown = JSON.parse(stored(INTRO_DAYS) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter((day): day is string => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)).slice(-MAX_INTRO_DAYS) : [];
-  } catch { return []; }
-}
-
-export function introStage(record: OnboardingStatus | undefined, now: number): "due" | "shown-today" | "done" {
-  if (noticeSeen(record, CLOUD_INTRO)) return "done";
-  const days = introDays();
-  if (days.includes(localDay(now))) return "shown-today";
-  const counted = Math.max(days.length, recordedDays(record));
-  const limit = OLD_PRO_DISMISSALS.some(id => noticeSeen(record, id)) ? 1 : MAX_INTRO_DAYS;
-  return counted >= limit ? "done" : "due";
-}
-
-export function introShown(record: OnboardingStatus | undefined, now: number): { onboarding: { hintsSeen: string[] } } | null {
-  const days = introDays(), today = localDay(now);
-  if (days.includes(today)) return null;
-  const next = [...days, today].slice(-MAX_INTRO_DAYS);
-  store(INTRO_DAYS, JSON.stringify(next));
-  return hintSeenPatch(record, introDayHint(Math.min(Math.max(recordedDays(record) + 1, next.length), MAX_INTRO_DAYS)));
 }
 
 /** The line atop a workspace of this computer's own: closed for good with its ✕, else shown on HOME_LINE_DAYS days at most

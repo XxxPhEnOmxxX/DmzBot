@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { isNetlifySiteUrl, type PublishedAppsList } from "../../shared/published-apps.ts";
-import { PAGE_ID } from "../../shared/published-page.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import type { PublishedApps } from "../host/published-apps.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -14,14 +13,6 @@ export interface PublishedAppsRouteDeps {
   framing?: (url: string, origin: string) => Promise<Framing>;
 }
 
-/** Must match src/lib/page-open.ts `isPublishedPageUrl`. */
-function isPageUrl(value: string): boolean {
-  let url: URL;
-  try { url = new URL(value); } catch { return false; }
-  const host = url.hostname.toLowerCase();
-  return url.protocol === "https:" && !url.username && !url.password && !url.port && host.endsWith(".mausbot.page") && PAGE_ID.test(host.slice(0, -".mausbot.page".length));
-}
-
 const deleteBody = z.object({ id: z.string().min(1).max(300) }).strict();
 
 /** GET /api/published-apps: what this viewer's bots put online. POST /api/published-apps/delete `{ id }`: takes one of
@@ -29,7 +20,7 @@ const deleteBody = z.object({ id: z.string().min(1).max(300) }).strict();
  * frame it.
  * Security: the list and the delete answer from the viewer's own list (host/published-apps.ts), so an id of an app they
  * are not shown reads as one that does not exist. The framing check reaches only an address in that list or a public
- * hosting address (a Netlify site's, a published page's), and answers with a verdict, never a page's content. */
+ * hosting address (a Netlify site's), and answers with a verdict, never a page's content. */
 export function createPublishedAppsRoutes(deps: PublishedAppsRouteDeps): RouteHandler {
   const framing = deps.framing ?? checkFraming;
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
@@ -40,7 +31,7 @@ export function createPublishedAppsRoutes(deps: PublishedAppsRouteDeps): RouteHa
     if (path === "/api/published-apps/framing" && method === "GET") {
       const page = url.searchParams.get("url"), origin = url.searchParams.get("origin");
       if (!page || !origin) return json(res, 400, { error: "url and origin are required." });
-      if (!isNetlifySiteUrl(page) && !isPageUrl(page) && !await deps.apps.lists(deps.visibleFor(auth), auth, page)) return json(res, 404, { error: "No such published app." });
+      if (!isNetlifySiteUrl(page) && !await deps.apps.lists(deps.visibleFor(auth), auth, page)) return json(res, 404, { error: "No such published app." });
       return json(res, 200, { framing: await framing(page, origin) });
     }
     if (path === "/api/published-apps/delete" && method === "POST") {

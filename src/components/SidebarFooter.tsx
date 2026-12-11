@@ -4,12 +4,10 @@ import { useRef } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
-import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 import { AccountMoveStatus, useAccountMoveLine } from "./AccountMove";
-import { CloudRoomCard } from "./CloudRoomCard";
-import { CloudUsageCard } from "./CloudUsageMeter";
-import { endCloudHowTo, useWorkspacePlace, type WorkspacePlace } from "./DesktopWorkspaceSwitcher";
+import { useWorkspacePlace, type WorkspacePlace } from "./DesktopWorkspaceSwitcher";
 import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
@@ -18,9 +16,8 @@ import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./Sideb
 import { UpdateIndicator } from "./UpdateIndicator";
 
 export function useSimplePlace(): WorkspacePlace {
-  const { cloudHome, howTo } = useStoreSelector((state) => ({ cloudHome: state.config?.cloudHome === true, howTo: state.cloudHowTo }), sameFields);
-  const dispatch = useStoreDispatch();
-  return useWorkspacePlace({ cloudHome, howTo, onMenuClosed: () => endCloudHowTo(dispatch) });
+  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
+  return useWorkspacePlace({ cloudHome });
 }
 
 export function SidebarPlaceStatus({ place, className }: { place: WorkspacePlace; className?: string }) {
@@ -39,8 +36,6 @@ function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archiv
   const openAccount = () => footer.current?.querySelector("[data-sidebar-account]")?.closest("button")?.click();
   return (
     <div ref={footer} data-sidebar-footer="simple" className="px-4 pb-4 pt-2">
-      <CloudRoomCard />
-      <CloudUsageCard />
       <SidebarPlaceStatus place={place} className="mb-2 px-1" />
       <StorageNotice className="mb-2 px-1" />
       <AccountMoveStatus kind={move.kind} place={move.place} retry={move.retry} onOpen={openAccount} className="ps-1" />
@@ -101,8 +96,6 @@ export function SidebarFooter({ density, simple = false, owner = null, archived,
         </>
       ) : (
         <>
-          <CloudRoomCard />
-          <CloudUsageCard />
           <StorageNotice className="px-2" />
           <div className="flex items-center gap-1 not-first:mt-3">
             <div className="min-w-0 flex-1">

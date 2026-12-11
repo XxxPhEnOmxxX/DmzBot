@@ -53,8 +53,6 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
       `{"enabled":true|false,"key":${TALK_KEYS.map((key) => `"${key}"`).join(" | ")}}`, {
         says: ({ enabled, key }: { enabled: boolean; key: string }) => (enabled ? `Hold ${key.replaceAll("-", "+")} anywhere to talk to MausBot` : "Turn off the talk shortcut"),
       }),
-    flag("account.productEmails", "Product update emails", "MausBot emails you product updates.", "emails", ["emails", "newsletter", "product updates", "email updates"],
-      "Get MausBot product update emails (your email address is sent to MausBot)", "Stop MausBot product update emails"),
     wayIn("remote.wifi", "Same Wi-Fi", "Paired phones reach this computer on the same Wi-Fi network.", "wifi", ["wifi", "wi-fi", "lan", "local network", "remote access"],
       "Let your paired phones reach this computer on the same Wi-Fi"),
     wayIn("remote.tailscale", "Tailscale", "Paired devices reach this computer over your Tailscale network (Tailscale must be installed and signed in).", "private-network", ["tailscale", "tailnet", "remote access"],

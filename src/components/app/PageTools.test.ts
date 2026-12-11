@@ -10,7 +10,6 @@ import { setAdvancedMode } from "@/lib/interface-mode";
 import { addPointedChip, forgetPointedChips, setPointedNote, takePointedChips, usePointedChips } from "@/lib/pointed-chips";
 import { setWebPanels } from "@/lib/web-panel-preferences";
 import { MAX_WEB_PANELS } from "@/lib/web-panels";
-import { usePanelPage, type PanelPage } from "@/lib/page-open";
 import type { AppPayload } from "../../../shared/app";
 import type { PublishedPageCard } from "../../../shared/published-page";
 import { botHtmlDocument } from "../../../shared/app-frame/document";
@@ -32,7 +31,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const fetchMock = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 const openExternal = vi.fn(async () => true);
 const store = { state: {}, dispatch: vi.fn(), flushBotPatches: vi.fn(async () => null) } as unknown as ReturnType<typeof useStore>;
-const LINK = "https://page000000000000000000001.mausbot.page/";
+const LINK = "https://pages.example.test/page000000000000000000001/";
 const LIVE: PublishedPageCard = { state: "live", title: "Pricing", pageId: "page000000000000000000001", url: LINK, usage: { pages: 1, limit: 5 } };
 const OWNER: PublishedPageCard = { state: "live", title: "Pricing", pageId: "page000000000000000000001",
   url: "https://cloud.example.test/api/published-pages/page000000000000000000001/", visibility: "owner" };
@@ -226,49 +225,23 @@ describe("a bot's page in the chat", () => {
     await render(row(payload()));
     await click("Share", card());
     await settle();
-    expect(posts("/app/publish")).toEqual([{ rev: 0, visibility: "public" }]);
-    await render(row(payload(), LIVE));
-    expect(card().querySelector("[data-page-link]")?.textContent).toContain(LINK);
+    expect(posts("/app/publish")).toEqual([{ rev: 0, visibility: "owner" }]);
+    await render(row(payload(), OWNER));
+    expect(card().querySelector("[data-page-link]")?.textContent).toContain(OWNER.url);
     expect(button("Copy link", card())).toBeDefined();
     expect(button("Open in new tab", card()).disabled).toBe(false);
     await click("Open in new tab", card());
-    expect(openExternal).toHaveBeenCalledWith(LINK);
+    expect(openExternal).toHaveBeenCalledWith(OWNER.url);
     await click("Update link", card());
     await settle();
     expect(card().querySelector("[data-page-link]")?.textContent).toContain("Updated at the same link");
     await click("Unpublish", card());
     await settle();
     expect(fetchMock.mock.calls.some(([path, init]) => path === `/api/published-pages/${LIVE.pageId}/unpublish` && init?.method === "POST")).toBe(true);
-    await render(row(payload(), { ...LIVE, state: "unpublished" }));
+    await render(row(payload(), { ...OWNER, state: "unpublished" }));
     expect(card().querySelector("[data-page-link]")).toBeNull();
     expect(card().textContent).toContain("Unpublished. The link no longer opens.");
     expect(button("Open in new tab", card()).disabled).toBe(true);
-  });
-
-  it("chooses only you before sharing, and shares it that way", async () => {
-    await render(row(payload()));
-    await click("Anyone with the link", card());
-    expect(button("Only you", card()).getAttribute("aria-pressed")).toBe("true");
-    await click("Share", card());
-    await settle();
-    expect(posts("/app/publish")).toEqual([{ rev: 0, visibility: "owner" }]);
-  });
-
-  it("switches a published page between anyone with the link and only you", async () => {
-    await render(row(payload(), LIVE));
-    const chip = () => card().querySelector<HTMLElement>("[data-page-visibility]")!;
-    expect(chip().textContent).toContain("Anyone with the link");
-    expect(chip().getAttribute("aria-pressed")).toBe("false");
-    await click("Anyone with the link", card());
-    await settle();
-    expect(posts("/app/publish")).toEqual([{ rev: 0, visibility: "owner" }]);
-    expect(chip().textContent).toContain("Only you");
-    expect(chip().getAttribute("aria-pressed")).toBe("true");
-    await render(row(payload(), OWNER));
-    expect(card().querySelector("[data-page-link]")?.textContent).toContain("Published for you");
-    await click("Only you", card());
-    await settle();
-    expect(posts("/app/publish")).toEqual([{ rev: 0, visibility: "owner" }, { rev: 0, visibility: "public" }]);
   });
 
   it("shows publish_page's link on the page it published", async () => {
@@ -342,32 +315,6 @@ describe("a bot's page in the chat", () => {
     await render(row(payload({ source: "mcp", mcp: { server: "excalidraw", tool: "create_view", resourceUri: "ui://excalidraw/app.html" } })));
     expect(card().querySelector("[data-page-tools]")).toBeNull();
     expect(card().querySelector("[data-page-link]")).toBeNull();
-  });
-});
-
-describe("a shared page's Open in the desktop app", () => {
-  // Pepper's chat is open in the desktop app; Pepper's built-in browser is on and installed.
-  const desktopChat = { selectedId: "pepper", bots: [{ id: "pepper" }], groups: [],
-    config: { features: { browser: true }, browserEngine: { kind: "engine" } } };
-  afterEach(() => { (store as { state: unknown }).state = {}; });
-
-  it("opens the shared link in the bot's built-in browser, not the outside browser, from Open in new tab and the link", async () => {
-    (store as { state: unknown }).state = desktopChat;
-    openExternal.mockClear();
-    const panel: PanelPage[] = [];
-    function Panel() { usePanelPage("pepper", (page) => panel.push(page)); return null; }
-    await act(async () => {
-      root.render(createElement(BotEditorStore, { value: store, children: [
-        createElement(AppMessage, { key: "row", botId: "pepper", botName: "Pepper", threadId: "t1", message: row(payload(), LIVE), pool }),
-        createElement(Panel, { key: "panel" }),
-      ] }));
-    });
-    await settle();
-    await click("Open in new tab", card());
-    await act(async () => { card().querySelector<HTMLAnchorElement>("[data-page-link] a")!.click(); });
-    expect(panel.map((page) => page.url)).toEqual([LINK, LINK]);
-    expect(store.dispatch).toHaveBeenCalledWith({ type: "toggleComputer", open: true });
-    expect(openExternal).not.toHaveBeenCalled();
   });
 });
 

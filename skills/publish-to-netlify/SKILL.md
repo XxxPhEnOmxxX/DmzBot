@@ -1,6 +1,6 @@
 ---
 name: publish-to-netlify
-description: "Put a site or web app online at a public link, on the hosting the Cloud plan includes or on the person's own Netlify account, and update the same link later. Use when the person asks to deploy, host or publish a site or app for people outside, or when it needs functions, a database or a backend; a simple page or report uses publish_page instead."
+description: "Put a site or web app online at a public link, on the hosting the Cloud plan includes or on the person's own Netlify account, and update the same link later. Use when the person asks to deploy, host or publish a site or app for people outside, or when it needs functions, a database or a backend; a page only the person opens uses publish_page instead."
 ---
 
 # Publish to Netlify
@@ -13,7 +13,7 @@ that stays the same when you change the site.
 
 | The person wants | Use |
 |---|---|
-| A page, report or dashboard to look at or share (static files, up to 5 MB and 200 files) | `show_html`, and `publish_page` for a link. Nothing to set up. |
+| A page, report or dashboard for the person to look at (static files, up to 5 MB and 200 files) | `show_html`, and `publish_page` for a link only they can open. Nothing to set up. |
 | A site or app for people outside, a bigger site, or a link to keep changing over time | `publish_app` when you have that tool, else Netlify with `deploy.mjs` (both below). |
 | Forms that save, sign-up lists, an API, a database, a backend | Netlify with its command line (see "Functions, a database, a backend"). |
 

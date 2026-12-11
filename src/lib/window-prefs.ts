@@ -92,10 +92,6 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
     read: async () => { const state = await ogb()?.talkShortcut?.state(); return state?.available ? { enabled: state.enabled, key: state.key } : undefined; },
     write: (change) => ogb()?.talkShortcut?.set(change),
   },
-  "account.productEmails": {
-    read: async () => { const state = await ogb()?.updatesConsent?.state(); return state?.available ? state.status === "opted_in" : undefined; },
-    write: (on) => ogb()?.updatesConsent?.choose({ status: on ? "opted_in" : "withdrawn" }),
-  },
   "remote.wifi": route("wifi"),
   "remote.tailscale": route("tailscale"),
   "remote.keepAwake": { read: async () => (await companion()?.state())?.keepAwake, write: (on) => companion()?.keepAwake(on) },

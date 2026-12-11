@@ -201,3 +201,22 @@ Com o boot recusando o modo Cloud, saíram os testes que sobem um Cloud home ou 
 - `docs/phone-push.md` e os links para ele ficam para a Tarefa 8.
 - **Verificação.** Typecheck, lint e `i18n:check` passam. Na cópia Linux, 87 arquivos tocados (6 por vez): 2.155 aprovados e 9 falhas; uma já conhecida (`social-posts-template.test.ts`) e as 8 de `server/index*.test.ts` e `bot-link/link.test.ts` passaram rodando um arquivo por vez (184 de 184). `pnpm test:electron`: 2.962 aprovados, 0 falhas (primeira rodada completa desde a Tarefa 2). A suíte inteira foi interrompida a pedido do usuário, que preferiu os testes tocados; ela fica para o gate final.
 - Daqui em diante, por tarefa só os testes tocados; o gate completo uma vez, no final.
+
+## Tarefa 6: feita (commit local)
+
+- **Corte.** `@devs`; consulta do host doctor a `app.openmausbot.com`; serviços incluídos; `mausbot.page` e publicação pública de página; ligação da conta Cloud; telas e pontes de Cloud, Plan & billing, contas, Files e abertura de página no painel. A linha “uso desta semana” foi mantida e passou para a página Account (`UsageSummaryCard`).
+- **Também saíram (informar no report).** Pergunta “Get MausBot updates?”; slides de Cloud e Team do What's new; anúncios embutidos de Teams e Cloud; opção Cloud na primeira configuração; popup de limite de bots; entrada de Files no menu (só existia com My Cloud); botão de plano no rodapé do trilho; link “Get a Cloud” em Devices.
+- **Desvios a informar.**
+  - `packages/phone-protocol/src/app-settings.ts`: saiu o campo `account.productEmails` (contrato do celular).
+  - Organization settings e onboarding perderam o botão de entrada no portal padrão; sobra “outro endereço de Admin”. `DEFAULT_ADMIN_ORIGIN` e `DEFAULT_PORTAL_ORIGIN` apagados.
+  - `launch-marks`/`launch-probes`: os tipos de host `accounts` e `cloud` saíram (`HostKind` = `updates | other`).
+  - 149 chaves de idioma sem uso apagadas dos 19 catálogos e dos hashes (só remoção).
+  - A folha “＋” do trilho abre direto o formulário do servidor quando é a única opção.
+  - Testes apagados com o que testavam: `FilesView.test.ts`, trechos de Cloud em AppNotices, SidebarProfileMenu, PlacesRail, DevicesPage, ChatMarkdown, WidgetMessage, PublishedPageCard, StorageNotice, BotApiCard, CloudWelcome, WelcomeGate, mentions, default-bot.
+  - `shared/settings-places.ts` regenerado do índice.
+- **Mortos para a 2026-12-09-11.** `FilesView.tsx`, `lib/cloud-files.ts` (a ponte devolve `undefined`), `components/cloud-buy/` (e chaves `cloudBuy.*`), constantes sem uso em `src/lib/notices.ts` (`CLOUD_INTRO`, `CLOUD_TRIAL_NOTICE`, `CLOUD_NOTICE`, `CLOUD_OFFER_NOTICE`, `UPDATES_CONSENT_NOTICE`), as linhas “sempre ligado / dorme” de `DesktopWorkspaceSwitcher.tsx`, os módulos de Cloud que só rodam com conta conectada. Restam menções a `openmausbot.com` só em previews, fixtures e amostras (`devices-preview.tsx`, `local-apps-preview.tsx`, `electron/fixtures/home-window-world.mjs`, `shared/widget-samples.ts`): vão para a busca final da tarefa 8.
+- **Verificação.** `pnpm typecheck` sem erros; `oxlint --deny-warnings` sem achados; `pnpm i18n:check` válido (13.508 textos em inglês). No WSL (cópia em LF): `vitest run src shared packages` teve 107 falhas na primeira rodada; as de teste da tarefa foram corrigidas e reexecutadas, os testes de servidor (`phone-shared-vm`, `shared-process`, `shared-computers`, `shared-user-profile`, `CopilotModelPicker`, `approval-request-contract`) falharam só porque a cópia tinha CRLF no `#!` do `fake-acp-cli.ts`; com a cópia em LF passam (127/128). `social-posts-template` falha por falta de `NOTICE` na cópia, e já falhava antes. `node --test electron/*.node-test.mjs`: 2.696 passam e 2 falham de forma intermitente (`vendor-updater` relançamento do AppImage e `device-link` limite de silêncio); isolados e no commit anterior passam em parte das rodadas, não ligados à mudança. A rodada completa fica para a verificação final.
+
+### Notas para a tarefa 7
+
+`scripts/ci-scope.test.ts` (linha ~170) usa `cloud-buy-preview.html`, apagado, como exemplo; `scripts/verify-cloud-account.mjs` importa módulo removido; `CONTRIBUTING.md:17` cita `room-card-preview.html` (tarefa 8).

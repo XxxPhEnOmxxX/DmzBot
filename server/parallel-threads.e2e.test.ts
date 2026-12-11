@@ -32,6 +32,7 @@ class Fixture {
   chatInFlight: { thread: string; release: () => void }[] = [];
   chatReleased = false;
   extraEnv: Record<string, string> = {};
+  extraConfig: Record<string, unknown> = {};
   readonly role: Role;
   constructor(role: Role) {
     this.role = role;
@@ -94,6 +95,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
     await new Promise<void>((resolve) => this.chat!.listen(0, "127.0.0.1", resolve));
     const chatUrl = `http://127.0.0.1:${(this.chat.address() as AddressInfo).port}/v1`;
     writeFileSync(join(this.dataDir, "config.json"), JSON.stringify({
+      ...this.extraConfig,
       features: { smartSetupChoices: false },
       instances: {
         ...Object.fromEntries(["codex", "cursor", "githubCopilot", "qwen", "hermes", "pi"].map((id) => [id, { driver: "not-a-real-driver" }])),
@@ -318,13 +320,13 @@ describe.each(["desktop"] as const)("two threads of a bot on the team's shared c
       req.on("data", (chunk) => { raw += chunk; });
       req.on("end", () => {
         const answer = (status: number, payload: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(payload)); };
-        if (path === "/boxes" && req.method === "GET") return answer(200, { ok: true, boxes, pageInfo: { nextCursor: null } });
-        if (path === "/boxes" && req.method === "POST") { const box = { id: "bx_23456789", state: "ready" }; boxes.push(box); return answer(201, { ok: true, box }); }
-        const [, id = "", verb = ""] = /^\/boxes\/([^/]+)(?:\/(.+))?$/.exec(path) ?? [];
+        if (path === "/sandboxes" && req.method === "GET") return answer(200, { ok: true, sandboxes: boxes, pageInfo: { nextCursor: null } });
+        if (path === "/sandboxes" && req.method === "POST") { const box = { id: "bx_23456789", state: "ready" }; boxes.push(box); return answer(201, { ok: true, sandbox: box }); }
+        const [, id = "", verb = ""] = /^\/sandboxes\/([^/]+)(?:\/(.+))?$/.exec(path) ?? [];
         const box = boxes.find((candidate) => candidate.id === id);
         if (!box) return answer(404, { ok: false, code: "not_found", message: "Not found" });
-        if (!verb && req.method === "PATCH") { box.name = JSON.parse(raw).name; return answer(200, { ok: true, box }); }
-        if (!verb && req.method === "GET") return answer(200, { ok: true, box });
+        if (!verb && req.method === "PATCH") { box.name = JSON.parse(raw).name; return answer(200, { ok: true, sandbox: box }); }
+        if (!verb && req.method === "GET") return answer(200, { ok: true, sandbox: box });
         if (verb === "desktop") return answer(200, { desktopUrl: `https://desktop.invalid/${box.id}` });
         if (verb === "commands") return answer(200, { exitCode: 0, stdout: "captured", stderr: "" });
         if (verb === "artifacts") { res.writeHead(200, { "content-type": "image/jpeg", "content-length": String(FRAME.length) }); return res.end(FRAME); }
@@ -335,7 +337,8 @@ describe.each(["desktop"] as const)("two threads of a bot on the team's shared c
     await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
     const relayBase = `http://127.0.0.1:${(relay.address() as AddressInfo).port}`;
     f = new Fixture(role);
-    f.extraEnv = { OMB_BOAT_API: `${relayBase}/own-key-must-not-be-used`, OMB_CLOUD_BOAT_URL: `${relayBase}/relay/api/box/v1`, OMB_CLOUD_BOAT_TOKEN: "box_omb_fixture", OMB_COMPUTER_CALL_WAIT_MS: "500" };
+    f.extraConfig = { box: { token: "box_own_fixture" } };
+    f.extraEnv = { OMB_BOAT_API: `${relayBase}/relay/api/box/v1`, OMB_COMPUTER_CALL_WAIT_MS: "500" };
     await f.start();
     const requestId = randomUUID();
     const made = await f.api("POST", "/api/team-computers", { requestId, name: "Ops desktop", acknowledgeCost: true });

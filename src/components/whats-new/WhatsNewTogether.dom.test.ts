@@ -11,7 +11,7 @@ import { TogetherNotice } from "../TogetherNotice";
 import { WhatsNewPopup } from "./WhatsNewPopup";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const VIEW: WhatsNewView = { slides: ["server", "modelgo", "together"], audience: "own", signedIn: true, staging: false, plans: {}, addKey: true };
+const VIEW: WhatsNewView = { slides: ["server", "modelgo", "together"], addKey: true };
 
 let host: HTMLDivElement, root: Root, said: PlacesTogetherState, lent: boolean, steps: Array<[WhatsNewAction, WhatsNewSlide]>;
 const state = (over: Partial<PlacesTogetherState> = {}): PlacesTogetherState => ({ v: 1, available: true, on: true, here: "computer",
@@ -25,7 +25,7 @@ const page = {
   noticeDone: vi.fn(async () => {}),
   setCommands: vi.fn(async (on: boolean) => { lent = on; return on; }),
 };
-const props = { report: vi.fn((action: WhatsNewAction, slide: WhatsNewSlide) => void steps.push([action, slide])), onBuy: vi.fn(), onSetUpServer: vi.fn(), onAddKey: vi.fn(), onDone: vi.fn() };
+const props = { report: vi.fn((action: WhatsNewAction, slide: WhatsNewSlide) => void steps.push([action, slide])), onSetUpServer: vi.fn(), onAddKey: vi.fn(), onDone: vi.fn() };
 const flush = async () => { for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); }); };
 const show = async (view: WhatsNewView = VIEW) => { await act(async () => { root.render(createElement(WhatsNewPopup, { view, ...props })); }); await flush(); };
 const q = (selector: string) => host.querySelector<HTMLElement>(`[data-whats-new-slide]:not([inert]) ${selector}`);

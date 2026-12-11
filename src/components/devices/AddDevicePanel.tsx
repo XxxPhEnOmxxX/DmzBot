@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronLeft, Cloud, Laptop, Server, Smartphone } from "lucide-react";
+import { Check, ChevronLeft, Laptop, Server, Smartphone } from "lucide-react";
 import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -31,7 +31,7 @@ export const lastInputWasKeys = () => keyAt > pointerAt;
 export const withinPage = (element: Element | null) =>
   !element || element === document.body || Boolean(element.closest("[data-settings-page-body], [data-settings-header], [data-add-panel], [data-devices-page]"));
 
-export type AddKind = "phone" | "computer" | "server" | "cloud";
+export type AddKind = "phone" | "computer" | "server";
 type ComputerDirection = "connect" | "share";
 
 const CARD = "settings-card relative flex flex-col gap-5 rounded-[12px] bg-menu p-4 after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_0.5px_var(--settings-edge)] after:content-['']";
@@ -154,7 +154,6 @@ const GROUP_OF: Record<AddKind, (device: Device) => boolean> = {
   phone: (device) => device.kind === "phone",
   computer: (device) => device.kind === "laptop" || device.kind === "desktop" || device.kind === "server",
   server: (device) => device.kind === "server" || device.kind === "desktop",
-  cloud: (device) => device.kind === "cloud",
 };
 
 export interface AddDeviceProps {
@@ -178,7 +177,6 @@ export interface AddDeviceProps {
   /** Advanced mode: a Cloud's or server's phone code may be for chat and approvals only. */
   advanced?: boolean;
   canConnectServer: boolean;
-  onGetCloud: (() => void) | null;
   onCheck?: () => void;
   checking?: boolean;
   /** A phone-narrow window: its header names this step and goes back, so the page leaves out its own. */
@@ -192,7 +190,7 @@ export interface AddDeviceProps {
  * kind's streamlined form right below. Back (or Escape) steps cleanly back and returns focus.
  */
 export function AddDevicePanel(props: AddDeviceProps) {
-  const { here, cloud, devices, network, networkAction, tailnetAddress, start, onBack, onConnected, phoneSteps, canConnectServer, onGetCloud, onCheck, checking = false, setSub } = props;
+  const { here, cloud, devices, network, networkAction, tailnetAddress, start, onBack, onConnected, phoneSteps, canConnectServer, onCheck, checking = false, setSub } = props;
   const [kind, setKind] = useState<AddKind | null>(start);
   const [computerDir, setComputerDir] = useState<ComputerDirection>(() => (canConnectServer && !cloud ? "connect" : "share"));
   // The devices there before this step, read once every source has answered: one that joins after is the new one.
@@ -248,7 +246,6 @@ export function AddDevicePanel(props: AddDeviceProps) {
     { kind: "phone", title: t("devicesPage.add.phone"), subtitle: t("devicesPage.add.phoneLine", { app: productName() }), icon: <Smartphone size={16} /> },
     { kind: "computer", title: t("devicesPage.add.computer"), subtitle: t("devicesPage.add.computerLine"), icon: <Laptop size={16} /> },
     { kind: "server", title: t("devicesPage.add.server"), subtitle: t("devicesPage.add.serverLine"), icon: <Server size={16} /> },
-    ...(onGetCloud ? [{ kind: "cloud" as const, title: t("devicesPage.add.cloud"), subtitle: t("devicesPage.add.cloudAlwaysOn"), icon: <Cloud size={16} /> }] : []),
   ];
 
   return (
@@ -320,13 +317,6 @@ export function AddDevicePanel(props: AddDeviceProps) {
                   : <p className={BODY}>{t("devicesPage.addFlow.serverDesktopOther", { app: productName() })}</p>}
               </Step>
             </Steps>} />}
-            {kind === "cloud" && onGetCloud && (
-              <div className="flex flex-col items-start gap-3">
-                <p className={BODY}>{t("devicesPage.addFlow.cloudLine", { app: productName() })}</p>
-                <button type="button" data-get-cloud="" className="ui-button ui-button-primary" onClick={onGetCloud}>{t("devicesPage.addFlow.seePlans")}</button>
-                <p className="text-[12px] leading-4 text-ink-tertiary">{t("devicesPage.addFlow.cloudLeaves")}</p>
-              </div>
-            )}
           </>}
         </div>
       )}
@@ -334,5 +324,5 @@ export function AddDevicePanel(props: AddDeviceProps) {
   );
 }
 
-const TITLE = { phone: "devicesPage.add.phoneTitle", computer: "devicesPage.add.computerTitle", server: "devicesPage.add.serverTitle", cloud: "devicesPage.add.cloudAdd" } as const;
-const LEDE = { phone: "devicesPage.addFlow.phoneLede", computer: "devicesPage.addFlow.computerLede", server: "devicesPage.addFlow.serverLede", cloud: "devicesPage.addFlow.cloudLede" } as const;
+const TITLE = { phone: "devicesPage.add.phoneTitle", computer: "devicesPage.add.computerTitle", server: "devicesPage.add.serverTitle" } as const;
+const LEDE = { phone: "devicesPage.addFlow.phoneLede", computer: "devicesPage.addFlow.computerLede", server: "devicesPage.addFlow.serverLede" } as const;

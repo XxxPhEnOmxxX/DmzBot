@@ -9,7 +9,7 @@ const SERVER_LINES = fileURLToPath(new URL("../server/server-line-packs.ts", imp
 
 describe("the server's bundle of the language packs", () => {
   it("keeps only the lines the server writes", () => {
-    expect(serverLinesOnly({ "server.reports.sent": "Sent", "chat.turnStopped": "Stopped", "serverish.key": "x" })).toEqual({ "server.reports.sent": "Sent" });
+    expect(serverLinesOnly({ "server.runs.state.blocked": "Sent", "chat.turnStopped": "Stopped", "serverish.key": "x" })).toEqual({ "server.runs.state.blocked": "Sent" });
   });
 
   it("carries every language's server lines and none of the app's screens", async () => {

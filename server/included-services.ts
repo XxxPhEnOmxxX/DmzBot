@@ -66,9 +66,10 @@ function trialCreditService(url: string | undefined, token: string | undefined):
 
 let held: Included | null = null;
 
-/** Dropped from the environment at startup so nothing the server starts can inherit them. */
+/** The server's startup: it holds no relay of a Cloud plan, so only the person's own keys answer, and a leftover token is
+ * dropped so nothing the server starts can inherit it. The relay code goes with the rest of the Cloud (2026-12-09-11). */
 export function holdIncludedServices(env: NodeJS.ProcessEnv = process.env): void {
-  held = includedFrom(env);
+  held = includedFrom({});
   for (const name of INCLUDED_TOKEN_ENV) delete env[name];
 }
 

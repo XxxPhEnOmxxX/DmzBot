@@ -3,12 +3,10 @@ import { HardDrive } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { readRoomCardHidden } from "@/lib/room-card";
 import { settleSeen, storageBand, storageFullness, storageNotice, storageScope } from "@/lib/storage-report";
 import { markStorageNoticeShown, rememberStorageSeen, storageNoticeShownThisLaunch, useStorageReport, useStorageSeen } from "@/lib/use-storage-report";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useStoreDispatch } from "@/state/store-select";
-import { useCloudRoom } from "./CloudRoomCard";
 
 /** The sidebar reads the report a little after launch, then this often: the report itself changes every few hours. */
 const FIRST_READ_MS = 5_000;
@@ -31,18 +29,9 @@ export function StorageNoticeLine({ band, percent, onOpen, className }: { band: 
   );
 }
 
-/** The Admin's own disk card (with its Upgrade) says the same thing: while it is up, this line keeps out of its way. */
-function useRoomCardOnDisk(): boolean {
-  const { snapshot } = useCloudRoom();
-  const room = snapshot?.status === "paid" ? snapshot.room : null;
-  return Boolean(room && room.cause.kind === "disk" && readRoomCardHidden() !== room.id);
-}
-
 function Shown({ scope, band, percent, className }: { scope: string; band: "near" | "full"; percent: number; className?: string }) {
   const dispatch = useStoreDispatch();
-  const yielded = useRoomCardOnDisk();
-  useEffect(() => { if (!yielded) markStorageNoticeShown(scope, band); }, [yielded, scope, band]);
-  if (yielded) return null;
+  useEffect(() => { markStorageNoticeShown(scope, band); }, [scope, band]);
   return <StorageNoticeLine band={band} percent={percent} className={className} onOpen={() => dispatch({ type: "toggleAppSettings", open: true, section: "storage" })} />;
 }
 

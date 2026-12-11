@@ -115,7 +115,7 @@ if (typeof window !== "undefined") {
 }
 /** A page's typed array can arrive from another realm, where `instanceof Uint8Array` is false. */
 const iconBytes = (value) => (ArrayBuffer.isView(value) ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : undefined);
-const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "placesTogether", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "updatesConsent", "windowControls", "onOpenAppSettings", "windowFrame", "softwareRendering", "appUpdate", "lendComputer"]);
+const REMOTE_SAFE = new Set(["platform", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudSendPage", "placesTogether", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "windowControls", "onOpenAppSettings", "windowFrame", "softwareRendering", "appUpdate", "lendComputer"]);
 /** My Cloud's own page once it is the person's home (main checks the sender again): it is this app's page then. */
 const HOME_PAGE = ["home", "onChatLink", "localApps", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "callActive"];
 function updaterOffered() {
@@ -622,58 +622,6 @@ const bridge = {
       return () => ipcRenderer.removeListener("workspaces:open-settings", handler);
     },
   },
-  cloudAccount: process.argv.includes("--omb-company-desktop=1") ? {
-    state: () => ipcRenderer.invoke("cloud-account:state"),
-    begin: () => ipcRenderer.invoke("cloud-account:begin"),
-    signInAgain: () => ipcRenderer.invoke("cloud-account:signInAgain"),
-    reopen: () => ipcRenderer.invoke("cloud-account:reopen"),
-    cancel: () => ipcRenderer.invoke("cloud-account:cancel"),
-    refresh: () => ipcRenderer.invoke("cloud-account:refresh"),
-    signOut: () => ipcRenderer.invoke("cloud-account:signOut"),
-    openDashboard: () => ipcRenderer.invoke("cloud-account:openDashboard"),
-    offer: () => ipcRenderer.invoke("cloud-account:offer"),
-    checkout: (plan, source) => ipcRenderer.invoke("cloud-account:checkout", String(plan), String(source)),
-    // The buying sheet: plain text in, outcomes out; the attempt, the token and the checkout page stay in main.
-    signInStart: email => ipcRenderer.invoke("cloud-account:signInStart", String(email)),
-    signInVerify: code => ipcRenderer.invoke("cloud-account:signInVerify", String(code)),
-    signInCancel: () => ipcRenderer.invoke("cloud-account:signInCancel"),
-    resetSaved: () => ipcRenderer.invoke("cloud-account:resetSaved"),
-    reopenCheckout: (plan, source) => ipcRenderer.invoke("cloud-account:reopenCheckout", String(plan), String(source)),
-    copyCheckoutLink: () => ipcRenderer.invoke("cloud-account:copyCheckoutLink"),
-    interest: () => ipcRenderer.invoke("cloud-account:interest"),
-    look: () => ipcRenderer.invoke("cloud-account:look"),
-    setLook: (name, color) => ipcRenderer.invoke("cloud-account:setLook", String(name), String(color)),
-    sheet: open => ipcRenderer.invoke("cloud-account:sheet", open === true),
-    readySeen: () => ipcRenderer.invoke("cloud-account:readySeen"),
-    connectHome: () => ipcRenderer.invoke("cloud-account:connectHome"),
-    connectHomeForPhone: () => ipcRenderer.invoke("cloud-account:connectHomeForPhone"),
-    openTeam: teamId => ipcRenderer.invoke("cloud-account:openTeam", String(teamId)),
-    // Cancel trial / Cancel plan and Keep my plan: the survey's words only; main names the Cloud from the verified session.
-    cancelPlan: survey => ipcRenderer.invoke("cloud-account:cancelPlan", survey ?? null),
-    keepPlan: () => ipcRenderer.invoke("cloud-account:keepPlan"),
-    onState: cb => {
-      const handler = (_event, state) => cb(state);
-      ipcRenderer.on("cloud-account:state-changed", handler);
-      return () => ipcRenderer.removeListener("cloud-account:state-changed", handler);
-    },
-    files: {
-      state: () => ipcRenderer.invoke("files:state"),
-      pickFolder: () => ipcRenderer.invoke("files:pick"),
-      checkFolders: paths => ipcRenderer.invoke("files:check", paths),
-      share: token => ipcRenderer.invoke("files:share", token),
-      stopSharing: folderId => ipcRenderer.invoke("files:stop", folderId),
-      answerDeletes: (folderId, remove) => ipcRenderer.invoke("files:deletes", folderId, remove),
-      locate: folderId => ipcRenderer.invoke("files:locate", folderId),
-      setOutputs: enabled => ipcRenderer.invoke("files:outputs", enabled),
-      open: target => ipcRenderer.invoke("files:open", target),
-      moreSpace: () => ipcRenderer.invoke("files:more-space"),
-      onState: cb => {
-        const handler = (_event, state) => cb(state);
-        ipcRenderer.on("files:state-changed", handler);
-        return () => ipcRenderer.removeListener("files:state-changed", handler);
-      },
-    },
-  } : undefined,
   // Either page: the one-time move's line.
   cloudSendPage: process.argv.includes("--omb-company-desktop=1") ? {
     notice: () => ipcRenderer.invoke("cloud-send:notice"),
@@ -780,60 +728,6 @@ const bridge = {
       return () => ipcRenderer.removeListener("two-places:changed", handler);
     },
   },
-  // Who is signed in on this device: this app's own pages only (main checks the sender). No token ever comes through here.
-  accounts: process.argv.includes("--omb-company-desktop=1") ? {
-    list: () => ipcRenderer.invoke("accounts:list"),
-    signOut: id => ipcRenderer.invoke("accounts:sign-out", String(id)),
-    addStart: email => ipcRenderer.invoke("accounts:add-start", String(email)),
-    addVerify: code => ipcRenderer.invoke("accounts:add-verify", String(code)),
-    addBrowser: () => ipcRenderer.invoke("accounts:add-browser"),
-    addReopen: () => ipcRenderer.invoke("accounts:add-reopen"),
-    addResult: () => ipcRenderer.invoke("accounts:add-result"),
-    addCancel: () => ipcRenderer.invoke("accounts:add-cancel"),
-    sheetPending: () => ipcRenderer.invoke("accounts:sheet-pending"),
-    sheetClosed: () => ipcRenderer.invoke("accounts:sheet-closed"),
-    onChanged: cb => {
-      const handler = () => cb();
-      ipcRenderer.on("accounts:changed", handler);
-      return () => ipcRenderer.removeListener("accounts:changed", handler);
-    },
-    onOpenSheet: cb => {
-      const handler = () => cb();
-      ipcRenderer.on("accounts:open-sheet", handler);
-      return () => ipcRenderer.removeListener("accounts:open-sheet", handler);
-    },
-  } : undefined,
-  // Any place's page: opens the accounts sheet on the rail's page, from the person's click. The page learns nothing of them.
-  accountSheet: process.argv.includes("--omb-company-desktop=1") ? {
-    offered: () => ipcRenderer.invoke("accounts:offered"),
-    who: () => ipcRenderer.invoke("accounts:who"),
-    open: () => isLocalPage || navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("accounts:open") : Promise.reject(new Error("Choose your account to open it.")),
-  } : undefined,
-  cloudPlan: process.argv.includes("--omb-company-desktop=1") ? {
-    state: () => ipcRenderer.invoke("cloud-plan:state"),
-    manage: () => isLocalPage || navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("cloud-plan:manage") : Promise.reject(new Error("Choose Manage to open your Plan page.")),
-    signIn: () => isLocalPage || navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("home:sign-in") : Promise.reject(new Error("Choose Sign in to sign in again.")),
-    noticeSeen: () => ipcRenderer.invoke("cloud-plan:notice-seen"),
-    plans: () => ipcRenderer.invoke("cloud-plan:plans"),
-    // The usage meter's Upgrade: both only from the person's click (Upgrade, then the confirm's Upgrade), never by themselves.
-    upgradePreview: (plan, source) => navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("cloud-plan:upgrade-preview", String(plan), String(source)) : Promise.reject(new Error("Choose Upgrade to see the price.")),
-    upgrade: (plan, source) => navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("cloud-plan:upgrade", String(plan), String(source)) : Promise.reject(new Error("Choose Upgrade to change your plan.")),
-    // Cancel trial / Cancel plan and Keep my plan: only from the person's click; the survey's words only, main names the Cloud.
-    cancel: survey => isLocalPage || navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("cloud-plan:cancel", survey ?? null) : Promise.reject(new Error("Choose Cancel to cancel your plan.")),
-    keep: () => isLocalPage || navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("cloud-plan:keep") : Promise.reject(new Error("Choose Keep my plan to keep it.")),
-    // The room card's Not now, and Restart now after its upgrade: only from the person's click.
-    roomNotNow: id => navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("cloud-plan:room-not-now", String(id)) : Promise.reject(new Error("Choose Not now.")),
-    restartNow: () => navigator.userActivation?.isActive === true
-      ? ipcRenderer.invoke("cloud-plan:restart-now") : Promise.reject(new Error("Choose Restart now to restart the Cloud.")),
-  } : undefined,
   organization: process.argv.includes("--omb-company-desktop=1") ? {
     settingsOpened: () => ipcRenderer.invoke("organization:settings-opened"),
     state: () => ipcRenderer.invoke("organization:state"),
@@ -906,13 +800,6 @@ const bridge = {
     updating: onHomePage && reloadedForUpdate(),
     // My Cloud's own page, while its live stream is down: what the Admin says has it down (an update, resize, move...), or null.
     operation: onHomePage ? () => ipcRenderer.invoke("home:operation") : undefined,
-  },
-  updatesConsent: {
-    state: () => ipcRenderer.invoke("updates-consent:state"),
-    choose: choice => ipcRenderer.invoke("updates-consent:choose", {
-      status: String(choice?.status),
-      ...(typeof choice?.email === "string" ? { email: choice.email } : {}),
-    }),
   },
   desktopProfile: {
     systemName: () => ipcRenderer.invoke("desktop-profile:system-name"),

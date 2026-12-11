@@ -20,11 +20,6 @@ it("the rail's own page draws its foot once the page beside can open what it ask
   const railAct = vi.fn(async () => {});
   Object.assign(window, { ogb: {
     rail: { act: railAct, onUnread: (callback: (unread: boolean | null) => void) => { tell = callback; return () => {}; } },
-    cloudAccount: {
-      state: async () => ({ status: "connected", entitlement: { plan: "pro", status: "active", expiresAt: null, version: 1 } }),
-      onState: () => () => {},
-    },
-    cloudPlan: { state: async () => ({ status: "paid", tier: "pro", usage: { tier: "pro", resetsAt: Date.UTC(2026, 11, 8), upgrades: [], meters: [{ kind: "computerHours", used: 270, max: 300 }] } }) },
   } });
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host), onMenu = vi.fn();
@@ -33,15 +28,12 @@ it("the rail's own page draws its foot once the page beside can open what it ask
   expect(onMenu).toHaveBeenLastCalledWith(false);
 
   await act(async () => { tell(false); });
-  const plan = host.querySelector<HTMLButtonElement>('[data-sidebar-shortcut="plan"]');
-  expect(plan).not.toBeNull();
-  expect(plan!.querySelector("[data-usage-dial]")?.getAttribute("data-usage-dial")).toBe("near");
+  expect(host.querySelector('[data-sidebar-shortcut="plan"]')).toBeNull();
   expect(host.querySelector('[data-sidebar-shortcut="announcements"] [data-shortcut-dot]')).toBeNull();
   expect(host.querySelector('[data-sidebar-shortcut="help"]')).not.toBeNull();
-  await act(async () => { plan!.click(); });
   await act(async () => { host.querySelector<HTMLButtonElement>('[data-sidebar-shortcut="announcements"]')!.click(); });
   await act(async () => { host.querySelector<HTMLButtonElement>('[data-sidebar-shortcut="team-map"]')!.click(); });
-  expect(railAct.mock.calls).toEqual([["plan"], ["announcements"], ["team-map"]]);
+  expect(railAct.mock.calls).toEqual([["announcements"], ["team-map"]]);
 
   await act(async () => { tell(true); });
   expect(host.querySelector('[data-sidebar-shortcut="announcements"] [data-shortcut-dot]')).not.toBeNull();
