@@ -34,23 +34,23 @@
 
 **Arquivos:** `shared/app-settings-ids.ts`, `src/lib/skins.ts`, `src/components/SkinPicker.tsx`, `src/styles.css` (blocos das 11 skins), `electron/skin-overlay.cjs`, `shared/theme.ts`, `server/themes/routes.ts`. Saem `src/lib/aurora-field.ts`, `src/lib/festival-dress.ts` e seus testes. Testes: `src/lib/skins.test.ts`, `skins.default.test.ts`, `electron/skin-overlay.test.mjs`, `src/lib/theme/runtime.dom.test.ts`, `src/components/CommandPalette.theme.dom.test.ts`, `shared/bot-body.test.ts`, testes de `server/themes/`.
 
-- [ ] Testes que falham: `SKIN_IDS` é `["midnight", "daylight"]`; `readSkinChoice` com `aurora` salvo devolve o padrão; um tema salvo com `skin: "halloween"` é lido sem erro e sem a skin; `POST` de tema ativo com skin removida responde 400.
-- [ ] Retirar as 11 skins, os efeitos sazonais e suas chaves de catálogo. Nomes exibidos “Marinho” e “Marfim”, taglines novas. Rodar os testes acima, `pnpm check:contrast` e `pnpm i18n:check`. Esperado: PASS.
-- [ ] Commit `feat(interface): só as skins Marinho e Marfim (2026-12-10-08)`.
+- [x] Testes que falham: `SKIN_IDS` é `["midnight", "daylight"]`; `readSkinChoice` com `aurora` salvo devolve o padrão; um tema salvo com `skin: "halloween"` é lido sem erro e sem a skin; `POST` de tema ativo com skin removida responde 400.
+- [x] Retirar as 11 skins, os efeitos sazonais e suas chaves de catálogo. Nomes exibidos “Marinho” e “Marfim”, taglines novas. Rodar os testes acima, `pnpm check:contrast` e `pnpm i18n:check`. Esperado: PASS.
+- [x] Commit `feat(interface): só as skins Marinho e Marfim (2026-12-10-08)`.
 
 #### Tarefa A2: paleta e fonte
 
 **Arquivos:** `src/styles.css` (`@theme`, `:root`, Midnight e Daylight), `package.json` e `pnpm-lock.yaml` (sai `@fontsource-variable/geist`), `src/lib/fonts.test.ts`, `scripts/check-skin-contrast.mjs` (se algum par novo precisar ser medido).
 
-- [ ] Teste que falha: `src/lib/fonts.test.ts` exige `--font-sans` começando por `"Avenir Next", Arial` e nenhum `@font-face` de Geist; Geist Mono mantida.
-- [ ] Tokens das duas skins a partir de marinho `#102533`, azul `#008BD0`, gelo `#C5E5F3` e marfim `#F8F8F3`, com derivados no mesmo matiz; `accent-text` derivado com 4,5:1; `--font-weight-normal` 400; `--tracking-ui` 0. `pnpm remove @fontsource-variable/geist`.
-- [ ] `pnpm check:contrast`, `src/lib/skins.test.ts`, `src/lib/fonts.test.ts`. Esperado: PASS. Capturas de chat, sidebar, bot panel, Configurações, menus e diálogos nas duas skins, larga e estreita.
-- [ ] Commit `feat(interface): paleta e fonte da MegaDMZ (2026-12-10-08)`.
+- [x] Teste que falha: `src/lib/fonts.test.ts` exige `--font-sans` começando por `"Avenir Next", Arial` e nenhum `@font-face` de Geist; Geist Mono mantida.
+- [x] Tokens das duas skins a partir de marinho `#102533`, azul `#008BD0`, gelo `#C5E5F3` e marfim `#F8F8F3`, com derivados no mesmo matiz; `accent-text` derivado com 4,5:1; `--font-weight-normal` 400; `--tracking-ui` 0. `pnpm remove @fontsource-variable/geist`.
+- [x] `pnpm check:contrast`, `src/lib/skins.test.ts`, `src/lib/fonts.test.ts`. Esperado: PASS. Capturas de chat, sidebar, bot panel, Configurações, menus e diálogos nas duas skins, larga e estreita.
+- [x] Commit `feat(interface): paleta e fonte da MegaDMZ (2026-12-10-08)`.
 
 #### Tarefa A3: regras no `DESIGN.md`
 
-- [ ] Seções 3, 4 e 7: paleta e papéis dos quatro tons, tabela dos derivados, regra do azul, botão principal, Avenir Next/Arial e pesos, Geist Mono, símbolo e assinatura, exceção de 16 px para favicon e bandeja. Referências a skins que saíram.
-- [ ] `scripts/testing/verification-docs.test.ts` e testes que leem o `DESIGN.md`. Esperado: PASS. Commit `docs(interface): DESIGN.md com a marca MegaDMZ (2026-12-10-08)`.
+- [x] Seções 3, 4 e 7: paleta e papéis dos quatro tons, tabela dos derivados, regra do azul, botão principal, Avenir Next/Arial e pesos, Geist Mono, símbolo e assinatura, exceção de 16 px para favicon e bandeja. Referências a skins que saíram.
+- [x] `scripts/testing/verification-docs.test.ts` e testes que leem o `DESIGN.md`. Esperado: PASS. Commit `docs(interface): DESIGN.md com a marca MegaDMZ (2026-12-10-08)`.
 
 #### Tarefa A4: ícones e logo (bloqueada até o kit, Q8)
 
