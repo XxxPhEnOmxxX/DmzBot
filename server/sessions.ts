@@ -851,12 +851,6 @@ export class SessionRegistry {
     return this.sessions.some((s) => s.id === sessionId && !this.personal(s.scopes));
   }
 
-  /** A live session by id: what a paired phone with no stream open may still be shown (server/phone-push.ts). */
-  record(sessionId: string): SessionRecord | null {
-    this.prune();
-    return this.sessions.find((s) => s.id === sessionId && s.expiresAt > this.now() && !this.personal(s.scopes)) ?? null;
-  }
-
   /** `personName` names each device's person (server/index.ts sessionPersonName), so the device list can lead with it. */
   list(personName?: (record: SessionRecord) => string): PublicSession[] {
     this.prune();

@@ -6,7 +6,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
-import type { CompanionAccountState } from "../types/ogb";
 import { PhoneSetupFlowView, usePhoneSetupController, type CompanionState } from "./PhoneSetupFlow";
 
 /** Settings' pairing panel: the flow with its own controller, as CompanionSection mounts it. */
@@ -14,18 +13,16 @@ function PhoneSetupFlow() {
   return createElement(PhoneSetupFlowView, { controller: usePhoneSetupController() });
 }
 
-const HOSTED = "https://c-opaque.openmausbot.com";
-const FULL =
-  "Secure HTTPS links are temporarily full. Try again in 10 minutes, or pair on this Wi-Fi or with Tailscale.";
-
-function desktop() {
-  let companion: CompanionState = { enabled: false, keepAwake: false, port: 8810, devices: [], pairing: null };
-  let account: CompanionAccountState = { available: true, status: "ready", email: "ada@example.com" };
-  let finishPrepare: (outcome: "ready" | "full") => void = () => {};
-  const withHosted = () => ({
-    ...companion,
-    endpoints: [{ kind: "hosted" as const, url: HOSTED, priority: 0 }],
-  });
+function desktop(routes?: { wifi: boolean; tailscale: boolean }) {
+  let companion: CompanionState = {
+    enabled: false, keepAwake: false, port: 8810, devices: [], pairing: null,
+    ...(routes ? {
+      routes: {
+        wifi: { on: routes.wifi, since: null },
+        tailscale: { on: routes.tailscale, since: null, name: routes.tailscale ? "ada-mac.tail1234.ts.net" : null },
+      },
+    } : {}),
+  };
   const bridge = {
     companion: {
       state: vi.fn(async () => companion),
@@ -49,46 +46,8 @@ function desktop() {
       browserControl: vi.fn(async () => companion),
       revoke: vi.fn(async () => companion),
     },
-    companionAccount: {
-      state: vi.fn(async () => account),
-      requestCode: vi.fn(async () => account),
-      verifyCode: vi.fn(async () => account),
-      retry: vi.fn(async () => account),
-      signOut: vi.fn(async () => account),
-      prepare: vi.fn(() => new Promise<CompanionAccountState>((resolve) => {
-        finishPrepare = (outcome) => {
-          if (outcome === "ready") {
-            companion = withHosted();
-            account = { ...account, endpoint: HOSTED };
-          } else {
-            account = { available: true, status: "error", email: "ada@example.com", message: FULL };
-          }
-          resolve(account);
-        };
-      })),
-    },
   };
-  return {
-    bridge,
-    finishPrepare: (outcome: "ready" | "full") => finishPrepare(outcome),
-    alreadyHosted() {
-      companion = { ...withHosted(), enabled: true };
-      account = { ...account, endpoint: HOSTED };
-    },
-    stopRetrying() {
-      account = { available: true, status: "ready", email: "ada@example.com" };
-    },
-    withTailscaleRoute() {
-      companion = {
-        ...companion,
-        routes: {
-          wifi: { on: true, since: null },
-          tailscale: { on: true, since: Date.now(), name: "ada-mac.tail1234.ts.net" },
-          https: { on: false, since: null },
-        },
-      };
-    },
-  };
+  return { bridge };
 }
 
 let host: HTMLDivElement;
@@ -117,97 +76,35 @@ async function startPairing(fake: ReturnType<typeof desktop>) {
   button("Pair a device")!.click();
 }
 
-describe("pairing on a computer that holds no HTTPS address yet", () => {
-  it("creates the address under the spinner, then opens the HTTPS QR", async () => {
-    const fake = desktop();
+const qr = () => vi.waitFor(() => expect(host.querySelector('[aria-label="Device pairing QR code"]')).not.toBeNull());
+const address = () => {
+  flushSync(() => button("Reveal")!.click());
+  return text();
+};
+
+describe("Pair a device with no account", () => {
+  it.each([
+    ["no way in saved", undefined],
+    ["Same Wi-Fi on", { wifi: true, tailscale: false }],
+    ["both ways on", { wifi: true, tailscale: true }],
+  ])("opens the Same Wi-Fi code with %s, with no sign-in step", async (_name, routes) => {
+    const fake = desktop(routes);
     await startPairing(fake);
 
-    await vi.waitFor(() => expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledOnce());
+    await qr();
     expect(fake.bridge.companion.start).toHaveBeenCalledOnce();
-    expect(text()).toContain("Creating secure remote access");
-    expect(fake.bridge.companion.pairing).not.toHaveBeenCalled();
-
-    fake.finishPrepare("ready");
-    await vi.waitFor(
-      () => expect(host.querySelector('[aria-label="Device pairing QR code"]')).not.toBeNull(),
-      { timeout: 5_000 },
-    );
+    expect(fake.bridge.companion.refreshTailscale).not.toHaveBeenCalled();
     expect(fake.bridge.companion.pairing).toHaveBeenCalledWith(true);
-    flushSync(() => button("Reveal")!.click());
-    expect(text()).toContain(`Pairing address${HOSTED}`);
-    expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('input[autocomplete="email"]')).toBeNull();
+    expect(address()).toContain("192.168.1.34:8810");
   });
 
-  it("says when to try again when no address is free, and offers Wi-Fi", async () => {
-    const fake = desktop();
-    await startPairing(fake);
-    await vi.waitFor(() => expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledOnce());
-
-    fake.finishPrepare("full");
-    await vi.waitFor(() => expect(text()).toContain(FULL));
-    expect(text()).toContain("Secure access needs attention");
-    expect(host.querySelector('[data-step="account"]')?.getAttribute("data-result")).toBe("failed");
-    expect(button("Copy diagnostics")).not.toBeNull();
-    expect(host.querySelector("[data-remote-access-check]")?.textContent).not.toContain("ada@example.com");
-    expect(button("Try secure access again")).not.toBeNull();
-    expect(button("Pair on this Wi-Fi instead")).not.toBeNull();
-    expect(button("Pair using Tailscale")).toBeNull();
-    expect(fake.bridge.companion.pairing).not.toHaveBeenCalled();
-
-    flushSync(() => button("Pair on this Wi-Fi instead")!.click());
-    await vi.waitFor(() => expect(host.querySelector('[aria-label="Device pairing QR code"]')).not.toBeNull());
-    expect(fake.bridge.companion.pairing).toHaveBeenCalledWith(true);
-    expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledOnce();
-  });
-
-  it("offers Tailscale when the route is ready but hosted capacity is full, and opens its QR", async () => {
-    const fake = desktop();
-    fake.withTailscaleRoute();
-    await startPairing(fake);
-    await vi.waitFor(() => expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledOnce());
-
-    fake.finishPrepare("full");
-    await vi.waitFor(() => expect(text()).toContain(FULL));
-    expect(button("Pair using Tailscale")).not.toBeNull();
-
-    flushSync(() => button("Pair using Tailscale")!.click());
-    await vi.waitFor(() => expect(host.querySelector('[aria-label="Device pairing QR code"]')).not.toBeNull());
-    expect(fake.bridge.companion.pairing).toHaveBeenCalledWith(true);
-    expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledOnce();
-    expect(text()).toContain("123456");
-    flushSync(() => button("Reveal")!.click());
-    expect(text()).toContain("ada-mac.tail1234.ts.net:8810");
-  });
-
-  it("asks again when the desktop stopped retrying while pairing still waits", async () => {
-    const fake = desktop();
-    await startPairing(fake);
-    await vi.waitFor(() => expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledOnce());
-    fake.finishPrepare("full");
-    await vi.waitFor(() => expect(text()).toContain(FULL));
-
-    fake.stopRetrying();
-    await vi.waitFor(
-      () => expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledTimes(2),
-      { timeout: 5_000 },
-    );
-    expect(text()).toContain("Creating secure remote access");
-    fake.finishPrepare("ready");
-    await vi.waitFor(
-      () => expect(host.querySelector('[aria-label="Device pairing QR code"]')).not.toBeNull(),
-      { timeout: 5_000 },
-    );
-  });
-});
-
-describe("pairing on a computer that already holds its HTTPS address", () => {
-  it("opens the QR at once, and tells the desktop someone is pairing over it", async () => {
-    const fake = desktop();
-    fake.alreadyHosted();
+  it("opens the Tailscale code when Tailscale is the only way in", async () => {
+    const fake = desktop({ wifi: false, tailscale: true });
     await startPairing(fake);
 
-    await vi.waitFor(() => expect(host.querySelector('[aria-label="Device pairing QR code"]')).not.toBeNull());
-    expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledOnce();
-    expect(fake.bridge.companion.pairing).toHaveBeenCalledWith(true);
+    await qr();
+    expect(fake.bridge.companion.refreshTailscale).toHaveBeenCalledOnce();
+    expect(address()).toContain("ada-mac.tail1234.ts.net:8810");
   });
 });

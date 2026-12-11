@@ -1,13 +1,11 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { PHONE_PUSH_RELAY_PATHS } from "../shared/phone-push.ts";
 import { CLOCK_STEP_MS, cloudSignedTimestamp, cloudSigningTime, registerCloudClock } from "./cloud-clock.ts";
 import { createWokeNotifier } from "./cloud-woke.ts";
 import { pagesAuthHeaders } from "./pages/access.ts";
-import { cloudHomePushRequest } from "./phone-push-admin.ts";
 
-// A home a resume left behind signs its own calls to the Admin (phone notifications, the wake notice, Pages, Slack, team rules,
+// A home a resume left behind signs its own calls to the Admin (the wake notice, Pages, Slack, team rules,
 // the roster) with the true time its measurement gives, so the Admin, which judges them by its own clock, doesn't refuse them
 // all while the clock waits to be set. Nov 26 2026: a home 40 minutes behind for 10.5 hours.
 const NOW = Date.parse("2026-11-26T12:00:00Z"), BEHIND = 40 * 60_000;
@@ -38,10 +36,8 @@ describe("the time a home signs its own calls with", () => {
     expect(cloudSigningTime(NOW)).toBe(NOW - BEHIND);
   });
 
-  it("is what a phone notification, a Pages call and the wake notice carry", async () => {
+  it("is what a Pages call and the wake notice carry", async () => {
     measured(BEHIND);
-    const push = cloudHomePushRequest({ admin: "https://admin.example", machineId: "m1", secret: "S".repeat(43) }, PHONE_PUSH_RELAY_PATHS.send, { v: 1 }, NOW);
-    expect((push!.init.headers as Record<string, string>)["x-omb-cloud-timestamp"]).toBe(seconds(NOW + BEHIND));
     expect(pagesAuthHeaders({ kind: "home", url: "https://admin.example", machineId: "m1", secret: "S".repeat(43) }, "{}", NOW)["x-omb-cloud-timestamp"]).toBe(seconds(NOW + BEHIND));
     const sent: Request[] = [];
     const notify = createWokeNotifier({ adminOrigin: "https://admin.example", machineId: "m1", secret: "S".repeat(43), now: () => NOW,
@@ -72,7 +68,7 @@ describe("the time a home signs its own calls with", () => {
     const walk = (dir: string) => { for (const name of readdirSync(dir)) { const path = join(dir, name); if (statSync(path).isDirectory()) { if (name !== "node_modules") walk(path); } else if (name.endsWith(".ts") && !name.endsWith(".test.ts")) files.push(path); } };
     walk(root);
     const senders = files.filter((file) => /"x-omb-cloud-timestamp":\s*timestamp/.test(readFileSync(file, "utf8")));
-    expect(senders.length).toBeGreaterThanOrEqual(8);
+    expect(senders.length).toBeGreaterThanOrEqual(7);
     const unsigned = senders.filter((file) => !/const timestamp = cloudSignedTimestamp\(/.test(readFileSync(file, "utf8")) && !file.includes(`${join("server", "testing")}`));
     expect(unsigned.map((file) => relative(root, file))).toEqual([]);
   });

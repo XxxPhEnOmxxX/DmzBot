@@ -222,20 +222,18 @@ function fromPlace(entry: SavedPlace, status: ServerStatus | undefined, lends: b
 }
 
 /** The ways a phone may use to reach this computer right now; null where the phone link doesn't say (an older build). */
-function phoneWays(device: PhoneDevice, routes: CompanionState["routes"] | undefined): DeviceRoute[] | null {
+function phoneWays(routes: CompanionState["routes"] | undefined): DeviceRoute[] | null {
   if (!routes) return null;
-  const anywhere = device.routes !== "local";
   return [
     ...(routes.wifi?.on ? ["local" as const] : []),
     ...(routes.tailscale?.on ? ["tailscale" as const] : []),
-    ...(anywhere && routes.https?.on ? ["internet" as const] : []),
   ];
 }
 
 const RECORDED: Record<NonNullable<PhoneDevice["route"]>, DeviceRoute> = { wifi: "local", tailscale: "tailscale" };
 
 function fromPhone(device: PhoneDevice, connected: ReadonlySet<string>, routes: CompanionState["routes"] | undefined): Device {
-  const ways = phoneWays(device, routes);
+  const ways = phoneWays(routes);
   const recorded = device.route ? RECORDED[device.route] : null;
   const route = recorded && (!ways || ways.includes(recorded)) ? recorded : ways?.[0] ?? "local";
   const closed = ways?.length === 0 && !Object.values(routes ?? {}).some((way) => way.on);

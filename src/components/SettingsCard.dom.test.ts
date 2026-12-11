@@ -17,12 +17,8 @@ vi.mock("./ServerPairingCard", async () => {
 });
 vi.mock("./PhoneSetupFlow", () => ({
   companionBridge: () => ({}),
-  companionAccountBridge: () => null,
-  usePhoneSetupController: () => ({ state: f.state, busy: false, accountBusy: false, account: null, act: f.act, error: null }),
+  usePhoneSetupController: () => ({ state: f.state, busy: false, act: f.act, error: null }),
   PhoneSetupFlowView: () => null,
-  companionAccountActionError: () => null,
-  loadCompanionBridgeState: () => null,
-  shouldHydrateCompanionEmail: () => false,
 }));
 
 const { RichMessageRow, richRowKind } = await import("./RichMessageRow");

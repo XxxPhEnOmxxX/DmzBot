@@ -116,12 +116,6 @@ test("appInstall asks main over its own channels with only the fields it underst
   }
 });
 
-test("account prepare asks for the secure address over its own channel and sends nothing from the page", async () => {
-  const before = invocations.length;
-  await exposed.api.companionAccount.prepare({ endpoint: "https://evil.example.test" });
-  assert.deepEqual(invocations.slice(before), [["companion-account:prepare"]]);
-});
-
 test("onOpenAppSettings subscribes to the exact app:open-settings channel, forwards every emit, and unsubscribes cleanly", () => {
   // main.mjs sends "app:open-settings"; a different name would leave the shortcut inert while menu tests still pass.
   const cbCalls = [];

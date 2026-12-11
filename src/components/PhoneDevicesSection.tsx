@@ -1,31 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
-import type { CompanionAccountState } from "../types/ogb";
 import {
-  companionAccountActionError,
-  companionBridge,
-  loadCompanionBridgeState,
-  shouldHydrateCompanionEmail,
   type CompanionBridge,
   type CompanionRoute,
   type CompanionState,
   type PhoneSetupController,
 } from "./PhoneSetupFlow";
-import { companionPairingMode } from "../lib/phone-setup";
-import { showTunnelRetiredNotice } from "../lib/phone-link";
 import { RemoteAccessCheckRow } from "./RemoteAccessCheck";
 import { SettingRow, SettingsGroup, SettingsLinkRow, SettingsRows, Switch } from "./SettingsPrimitives";
 import { DialogTitle } from "./settings/SettingsDialog";
 export { DialogTitle };
 import { productName } from "../lib/brand";
-
-export {
-  companionAccountActionError,
-  companionPairingMode,
-  loadCompanionBridgeState,
-  shouldHydrateCompanionEmail,
-  showTunnelRetiredNotice,
-};
 
 export interface CompanionPanelStatus {
   label: string;
@@ -63,12 +48,6 @@ export function deriveTailscalePairingStatus(
     : { kind: "waiting", title, detail: t("remote.tailscale.linkOff") };
 }
 
-/** The control plane gives a build with the encrypted connection no free web address (`relay_capable`): there the row
- * shows only while the route is on or the account still holds an address. `renewPairing` is what such a build's bridge adds. */
-export function showHttpsAddressRow(state: Pick<CompanionState, "routes">, account: Pick<CompanionAccountState, "endpoint"> | null, bridge: Pick<CompanionBridge, "renewPairing"> | null): boolean {
-  return state.routes?.https?.on === true || Boolean(account?.endpoint) || typeof bridge?.renewPairing !== "function";
-}
-
 /** Older app builds have no switch: on falls back to the check that turns it on, and off cannot be asked of them. */
 export function setCompanionTailscale(companion: CompanionBridge, on: boolean): Promise<CompanionState> {
   if (companion.setTailscale) return companion.setTailscale(on);
@@ -78,7 +57,6 @@ export function setCompanionTailscale(companion: CompanionBridge, on: boolean): 
 const NOTICE_KEY = {
   wifi: "remote.notice.wifi",
   tailscale: "remote.notice.tailscale",
-  https: "remote.notice.https",
 } as const;
 
 /** The update's one-time notes: each route it kept on, with Turn off beside OK. */
@@ -105,27 +83,6 @@ export function RouteNotices({ c, notices }: { c: PhoneSetupController; notices:
   );
 }
 
-export function pairingSurfaceCopy(
-  route: Pick<PhoneSetupController, "localFallback" | "tailscaleFallback">,
-): { title: string; subtitle: string } {
-  if (route.tailscaleFallback) {
-    return {
-      title: t("remote.pairing.tailscale.title"),
-      subtitle: t("remote.pairing.tailscale.subtitle"),
-    };
-  }
-  if (route.localFallback) {
-    return {
-      title: t("remote.pairing.wifi.title"),
-      subtitle: t("remote.pairing.wifi.subtitle"),
-    };
-  }
-  return {
-    title: t("remote.pairing.https.title"),
-    subtitle: t("remote.pairing.https.subtitle"),
-  };
-}
-
 export function deriveCompanionPanelStatus(
   state: Pick<CompanionState, "enabled" | "routes" | "devices" | "error">,
 ): CompanionPanelStatus | null {
@@ -139,14 +96,6 @@ export function deriveCompanionPanelStatus(
   };
 }
 
-/** Opening this page is what brings a paused address back: no button. */
-export function shouldResumePausedAddress(
-  account: CompanionAccountState | null,
-  state: Pick<CompanionState, "enabled" | "devices" | "error"> | null,
-): boolean {
-  return account?.paused === true && account.available && state?.enabled === true && !state.error && state.devices.length > 0;
-}
-
 export const relative = (at: number) => {
   const seconds = Math.round((Date.now() - at) / 1000);
   if (seconds < 90) return t("remote.time.justNow");
@@ -155,14 +104,6 @@ export const relative = (at: number) => {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return t("remote.time.hours", { count: hours });
   return t("remote.time.days", { count: Math.round(hours / 24) });
-};
-
-const endpointHost = (url: string): string => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
 };
 
 /** "On · since Nov 7", "On · waiting for a paired device", or "Off". */
@@ -218,27 +159,17 @@ function RouteCard({ chosen, onChoose, hint }: {
   );
 }
 
-/** Where Add a phone starts: at the code when a way in is already on (or the HTTPS address was asked for), else at the choice. */
-export const firstPairStep = (state: CompanionState, secureAddress: boolean): PairStep =>
-  state.routes?.wifi?.on === true || state.routes?.tailscale?.on === true || secureAddress ? "pairing" : "consent";
-
-/** What a control outside the steps asked them to start with: the web address (HTTPS Set up). */
-export type PairAsk = "https" | null;
+/** Where Add a phone starts: at the code when a way in is already on, else at the choice. */
+export const firstPairStep = (state: CompanionState): PairStep =>
+  state.routes?.wifi?.on === true || state.routes?.tailscale?.on === true ? "pairing" : "consent";
 
 /**
  * Add a phone's steps on This computer: the way the phone reaches it comes first, then the code (`codeView`, in the
  * page's own look). The page's Back is the way out; a code still open is cancelled when the steps go away.
  */
-export function PairPhoneSteps({ c, state, ask = null, codeView }: { c: PhoneSetupController; state: CompanionState; ask?: PairAsk; codeView: ReactNode }) {
+export function PairPhoneSteps({ c, state, codeView }: { c: PhoneSetupController; state: CompanionState; codeView: ReactNode }) {
   const [wifi, setWifi] = useState(true);
-  const [step, setStep] = useState<PairStep>(() => firstPairStep(state, ask === "https"));
-  const { start } = c;
-  const startAsked = useRef(ask === "https");
-  useEffect(() => {
-    if (!startAsked.current) return;
-    startAsked.current = false;
-    start();
-  }, [start]);
+  const [step, setStep] = useState<PairStep>(() => firstPairStep(state));
   const opened = useRef(false);
   opened.current = step !== "consent";
   const cancel = useRef(c.cancel);
@@ -292,34 +223,22 @@ export function reachLine(state: Pick<CompanionState, "routes">): string {
   const ways = [
     on("wifi") && t("devices.reach.sameWifi"),
     on("tailscale") && t("devices.reach.privateNetwork"),
-    on("https") && t("devices.reach.https", { app: productName() }),
   ].filter((way): way is string => Boolean(way));
   if (ways.length === 0) return t("devices.reach.none");
   return t("devices.reach.line", { ways: new Intl.ListFormat(undefined, { type: "conjunction" }).format(ways) });
 }
 
 /** How a phone reaches this computer: nothing paired and no way on reads as one closed row. The private network is the
- * row in "You're here"; the HTTPS address shows in Advanced or once it is on. HTTPS Set up opens Add a phone's steps
- * at what it asked for. */
-export function ReachSection({ c, state, simple, moreWaysAsked, managedBy, onPair }: {
-  c: PhoneSetupController; state: CompanionState; simple: boolean; managedBy: string | null; onPair: (ask: PairAsk) => void;
-  /** search or a link asked for the HTTPS address, which Simple leaves out until it is on */
-  moreWaysAsked: boolean;
-}) {
+ * row in "You're here". */
+export function ReachSection({ c, state, managedBy }: { c: PhoneSetupController; state: CompanionState; managedBy: string | null }) {
   const [showRoutes, setShowRoutes] = useState(false);
-  const accountActionError = companionAccountActionError(c.account, c.accountError);
-  const httpsOn = state.routes?.https?.on === true;
-  const hosted = state.endpoints?.find((endpoint) => endpoint.kind === "hosted");
   const anyRoute = companionRoutesOn(state);
-  const httpsPeek = simple && moreWaysAsked && !httpsOn;
-  const httpsShown = (!simple || httpsOn || httpsPeek) && showHttpsAddressRow(state, c.account, companionBridge());
-  if (!(showRoutes || state.devices.length > 0 || anyRoute || moreWaysAsked)) {
+  if (!(showRoutes || state.devices.length > 0 || anyRoute)) {
     return (
       <SettingsGroup label={t("phone.reach.title")} block="reach">
         <SettingsRows>
           <SettingsLinkRow title={t("phone.reach.offAdding")} onClick={() => setShowRoutes(true)} data={{ "data-reach-fold": "" }} />
         </SettingsRows>
-        <span data-settings-block="more-ways" className="contents" />
       </SettingsGroup>
     );
   }
@@ -331,23 +250,7 @@ export function ReachSection({ c, state, simple, moreWaysAsked, managedBy, onPai
           <Switch checked={state.keepAwake} aria-label={t("remote.keepAwakeAria")} disabled={c.busy || !anyRoute}
             onClick={() => void c.act((companion) => companion.keepAwake(!state.keepAwake))} />
         </SettingRow>
-        <RemoteAccessCheckRow account={c.account} state={state} />
-        <div data-settings-block="more-ways" className="contents">
-          {httpsShown && <SettingRow title={t("devices.route.https")} tag={httpsPeek ? t("settings.advancedSetting") : undefined} subtitle={t("devices.route.httpsDetail", { app: productName() })}
-            message={(httpsOn && hosted) || c.account?.status === "ready" || accountActionError ? <>
-              {httpsOn && hosted ? t("devices.route.httpsOn", { address: endpointHost(hosted.url) }) : null}
-              {c.account?.status === "ready" && <span className="block">{t("devices.route.httpsAccount", { app: productName() })}</span>}
-              {accountActionError && <span className="block text-danger">{accountActionError}</span>}
-            </> : undefined}>
-            <span data-route-row="https" className="contents">
-              {httpsOn ? (
-                <button type="button" className="ui-button" disabled={c.busy} onClick={() => void c.act((companion) => setRoute(companion, "https", false))}>{t("devices.route.turnOff")}</button>
-              ) : (
-                <button type="button" className="ui-button" disabled={c.busy || c.accountBusy || Boolean(managedBy)} onClick={() => onPair("https")}>{t("devices.route.setUp")}</button>
-              )}
-            </span>
-          </SettingRow>}
-        </div>
+        <RemoteAccessCheckRow state={state} />
       </SettingsRows>
     </SettingsGroup>
   );

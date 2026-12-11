@@ -67,12 +67,12 @@ export function PhoneCodeCard({ link, code, expiresAt, connected, noCode, childr
   );
 }
 
-/** Pair a phone's code on This computer, in the Devices page's own look; any other moment of the flow (signing in,
- * starting up) is the flow's own view. */
-export function PhoneCodeInline({ c, started: asked = false }: { c: PhoneSetupController; /** the steps already started the flow (HTTPS Set up) */ started?: boolean }) {
+/** Pair a phone's code on This computer, in the Devices page's own look; any other moment of the flow (starting up,
+ * a problem) is the flow's own view. */
+export function PhoneCodeInline({ c }: { c: PhoneSetupController }) {
   const pairing = c.state?.pairing;
   // Add a phone already asked for a code: a way in that is on goes straight to it, with no second "Pair" press.
-  const started = useRef(asked);
+  const started = useRef(false);
   const { phase, start, useLocal, useTailscale } = c;
   const routes = c.state?.routes;
   useEffect(() => {
@@ -94,7 +94,6 @@ export function PhoneCodeInline({ c, started: asked = false }: { c: PhoneSetupCo
       noCode={<EncryptedNoCode />}>
       <CopyPhoneLink link={c.pairingLink} />
       <p data-pair-reach="" className="text-[12px] leading-4 text-ink-secondary">{reachLine(c.state)}</p>
-      {/* With an HTTPS address in the code the phone pairs through it whatever a firewall says. */}
       {wifiOnlyCode(c.state) && <HostFirewallNote state={c.state} className="" />}
     </PhoneCodeCard>;
   }

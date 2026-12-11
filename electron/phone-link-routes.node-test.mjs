@@ -130,9 +130,10 @@ test("the share stays off and says why when Tailscale can't start, and off with 
 test("other routes switch on their own, tell main which changed, and wake only when turned on", async () => {
   const w = world();
   await w.links.setRoute("wifi", true);
-  await w.links.setRoute("https", false);
+  await w.links.setRoute("wifi", false);
+  await w.links.setRoute("https", true);
   await w.links.setRoute("nonsense", true);
-  assert.deepEqual(w.changed, [["wifi", true], ["https", false]]);
+  assert.deepEqual(w.changed, [["wifi", true], ["wifi", false]]);
   assert.equal(w.wakes, 1);
   assert.equal(w.routes.nonsense, undefined);
 });

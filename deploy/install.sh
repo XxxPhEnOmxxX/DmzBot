@@ -395,9 +395,6 @@ check_outbound() {
     return
   fi
   ok "outbound: the image registries and Let's Encrypt are reachable"
-  if ! reachable https://accounts.openmausbot.com/; then
-    note "accounts.openmausbot.com is not reachable, so signing in with an emailed code needs a mail server of your own (OMB_SIGNIN_SMTP_URL). Pairing codes work without it."
-  fi
 }
 
 # The bots' sandbox (bubblewrap in the server's container) makes user namespaces. Only the sandbox needs them.

@@ -18,7 +18,7 @@ import { CLOUD_OFFER_IDLE_MS, CLOUD_OFFER_SOURCE, cloudOfferFor, cloudOfferView,
 import { cardWithinDay, CLOUD_POPUP_SOURCE, cloudPopupPatch, cloudPopupRest, firstUsedAt, planLimitMet, rememberCloudPopupHere, upgradePopupView, withCloudPopupHere, type UpgradePopupView } from "@/lib/cloud-popup";
 import { futureMarksPatch, planStep, trialRunning, withUpgradeCardsHere } from "@/lib/upgrade-card";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
-import { ANNOUNCEMENT_NOTICE, CLOUD_INTRO, CLOUD_NOTICE, CLOUD_OFFER_NOTICE, CLOUD_TRIAL_NOTICE, dismissNotice, dismissNotices, GROK_MOVE_NOTICE, introShown, introStage, launchNotice, markLaunchNotice, MODELGO_CARD_CAMPAIGN, MODELGO_CARD_NOTICE, nextNotice, noticeSeen, PHONE_UPDATE_NOTICE, phoneUpdateHint, PRODUCT_HUNT_NOTICE, TOGETHER_NOTICE, PRODUCT_HUNT_UNTIL, PRODUCT_HUNT_URL, SIMPLE_MODE_NOTICE, STAR_NOTICE, TEAMS_NOTICE, TWO_PLACES_NOTICE, UPDATES_CONSENT_NOTICE, usedBefore, TEAM_NEWS_NOTICE, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
+import { ANNOUNCEMENT_NOTICE, CLOUD_INTRO, CLOUD_NOTICE, CLOUD_OFFER_NOTICE, CLOUD_TRIAL_NOTICE, dismissNotice, dismissNotices, GROK_MOVE_NOTICE, introShown, introStage, launchNotice, markLaunchNotice, MODELGO_CARD_CAMPAIGN, MODELGO_CARD_NOTICE, nextNotice, noticeSeen, PRODUCT_HUNT_NOTICE, TOGETHER_NOTICE, PRODUCT_HUNT_UNTIL, PRODUCT_HUNT_URL, SIMPLE_MODE_NOTICE, STAR_NOTICE, TEAMS_NOTICE, TWO_PLACES_NOTICE, UPDATES_CONSENT_NOTICE, usedBefore, TEAM_NEWS_NOTICE, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { rememberNoticeSeen } from "@/lib/announcement-history";
 import { reportTeams, teamsAction } from "@/lib/teams-whats-new";
 import { useTwoPlaces } from "@/lib/two-places";
@@ -33,7 +33,6 @@ import { reportWhatsNew, serverSetupHere, togetherSlideDue, WHATS_NEW_SOURCES, w
 import { cloudSignInDue, onboardingCloudOffered, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { useUpdaterState } from "@/lib/updater";
-import { phonePairingSettingsAction } from "@/lib/phone-pairing";
 import { activeLocale, t } from "@/lib/i18n";
 import { AnnouncementCard, announcementPlaceAction } from "./AnnouncementCard";
 import { engineReady } from "./EngineLibrary";
@@ -56,7 +55,6 @@ import { localDesktopPage } from "./onboarding/welcome-viewer";
 import { UpdatesConsentDialog, updatesConsentBridge, useUpdatesConsent } from "./UpdatesConsent";
 import { useMausBotWelcomeDue } from "./MausBotWelcome";
 import { NewLookNotice, reportNewLook } from "./NewLookNotice";
-import { PhoneUpdateCard, phonesToTell, useRetiredLinkPhones } from "./PhoneUpdateNotice";
 import { reportSimpleModePrompt, SimpleModePrompt } from "./SimpleModePrompt";
 import { TwoPlacesCard } from "./TwoPlacesCard";
 import { TogetherNotice } from "./TogetherNotice";
@@ -165,8 +163,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const togetherDrawn = useTogetherNoticeDrawn();
   const [togetherSlideKept, setTogetherSlideKept] = useState(false);
   const togetherFact = togetherOpen ? true : remote || !local || togetherDue === false ? false : togetherDue === null || liveCall ? null : true;
-  // Phones whose older app lost its way in: this computer's own page only, never a Cloud, a server's page or client mode.
-  const linkPhones = useRetiredLinkPhones(!remote && local);
   useEffect(() => {
     if (!bridge) return;
     let active = true, updated = false;
@@ -382,19 +378,15 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     return () => { clearTimeout(timer); window.removeEventListener("keydown", restart, true); window.removeEventListener("pointerdown", restart, true); };
   }, [cloudOfferQuiet, cloudOfferIdle, cloudOfferOpen]);
   const cloudOfferNow = cloudOfferOpen ? true : !cloudOfferQuiet ? (cloudOfferReady === false ? false : null) : cloudOfferIdle ? true : null;
-  const retiredPhones = phonesToTell(linkPhones, record);
-  const phoneNow = retiredPhones?.length === 0 ? false
-    : retiredPhones === undefined || !viewer || mausBotFirst || liveCall ? null : true;
   const launch = launchNotice();
   // After a closed popup only the product-updates question and an announcement card may follow in this launch (nextNotice's
   // FOLLOWERS); nothing else does.
   const notice = waits && !cloudOfferOpen ? null
     : firstChatQuietNow ? (grokNow === true && (launch === null || launch === GROK_MOVE_NOTICE) ? GROK_MOVE_NOTICE : null)
-    : teamsHere || teamNewsNow !== false || cards || cloudOfferNow !== false || whatsNewOwed || consentHere || simpleDue || announcementNow !== false || twoFact !== false || togetherFact !== false || grokNow !== false || phoneNow !== false || modelgoNow !== false ? nextNotice({
+    : teamsHere || teamNewsNow !== false || cards || cloudOfferNow !== false || whatsNewOwed || consentHere || simpleDue || announcementNow !== false || twoFact !== false || togetherFact !== false || grokNow !== false || modelgoNow !== false ? nextNotice({
     [TEAMS_NOTICE]: teamsNow,
     [TEAM_NEWS_NOTICE]: teamNewsNow,
     [GROK_MOVE_NOTICE]: grokNow,
-    [PHONE_UPDATE_NOTICE]: phoneNow,
     [CLOUD_OFFER_NOTICE]: cloudOfferNow,
     [WHATS_NEW_NOTICE]: whatsNewNow,
     // Never in the launch whose welcome just finished, nor over MausBot's first-launch card.
@@ -511,11 +503,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     return <ModelgoOfferCard addKey={viewer?.canSave !== false} onDone={done} />;
   }
 
-  if (notice === PHONE_UPDATE_NOTICE && retiredPhones?.length) {
-    const done = () => { close(); const patch = dismissNotices(record, retiredPhones.map(phone => phoneUpdateHint(phone.id)));
-      if (patch) void api("/api/config", { method: "PUT", body: JSON.stringify(patch) }).then(config => dispatch({ type: "configStatus", config })).catch(() => {}); };
-    return <PhoneUpdateCard phones={retiredPhones} onOpen={() => { done(); dispatch(phonePairingSettingsAction()); }} onDismiss={done} />;
-  }
 
   if (notice === TOGETHER_NOTICE) return <TogetherNotice onClose={() => { setTogetherOpen(false); close(); }} />;
 

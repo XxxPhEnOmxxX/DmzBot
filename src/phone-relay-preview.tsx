@@ -62,16 +62,14 @@ const bridge = {
   revoke: (id: string) => answer({ devices: state.devices.filter((each) => each.id !== id) }),
   routes: (id: string, routes: "any" | "local") => answer({ devices: state.devices.map((each) => (each.id === id ? { ...each, routes } : each)) }),
 };
-const account = { state: async () => ({ available: true, status: "ready", email: "ada@example.com" }) };
-(globalThis as unknown as { ogb: unknown }).ogb = { companion: bridge, companionAccount: account };
+(globalThis as unknown as { ogb: unknown }).ogb = { companion: bridge };
 
 const link = phonePairingLink({ address: "192.168.1.20", port: 8810, token: TOKEN, code: e2eOn ? undefined : "482913", name: "Ada's MacBook",
   e2e: state.e2e?.descriptor });
 const controller = {
-  state, account: { available: true, status: "ready", email: "ada@example.com" }, phase: "qr", email: "", code: "", codeSent: false,
-  busy: false, accountBusy: false, error: null, accountError: null, pairingLink: link, address: "192.168.1.20",
-  pairingPort: 8810, addressText: "192.168.1.20:8810", hostedReady: false, localFallback: true, tailscaleFallback: false,
-  tailscaleAvailable: true, pairingExpired: false, setupTimedOut: false, act: async () => {}, accountAct: async () => {},
+  state, phase: "qr", busy: false, error: null, pairingLink: link, address: "192.168.1.20",
+  pairingPort: 8810, addressText: "192.168.1.20:8810", localFallback: true, tailscaleFallback: false,
+  tailscaleAvailable: true, pairingExpired: false, setupTimedOut: false, act: async () => {},
 } as unknown as PhoneSetupController;
 
 const shell: SettingsShell = { ctx: fullContext({ advanced: false }), place: { name: "This computer", kind: "computer", color: null, named: false }, page: "devices", anchor: null, go: () => {} };

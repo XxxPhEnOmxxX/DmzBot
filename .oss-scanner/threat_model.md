@@ -34,13 +34,11 @@ Bots have tools:
 - a per-bot Chrome (agent-browser) whose traffic goes through an egress gate;
 - computer use: the local desktop, a local VM, and paid cloud computers;
 - MCP servers, both custom ones and the harness's own;
-- Composio connected apps, through `cloudflare/composio-broker/`;
+- Composio connected apps, with the user's own API key;
 - routines (scheduled turns), rooms (several bots in one conversation),
   webhooks and app-event triggers;
 - file-based memory, saved website logins and 1Password;
-- a phone companion (`companion/`), reached over the LAN, Tailscale, or a
-  managed Cloudflare tunnel (`cloudflare/control-plane/`,
-  `electron/managed-companion-tunnel.mjs`).
+- a phone companion (`companion/`), reached over the LAN or Tailscale.
 
 ## Trust boundaries
 

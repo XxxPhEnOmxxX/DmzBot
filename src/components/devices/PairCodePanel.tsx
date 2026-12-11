@@ -14,9 +14,8 @@ import { Select } from "../Select";
 import { TeamPhoneCard } from "../TeamPhoneCard";
 import { PhoneCodeCard, TypedCode, Waiting } from "./CodeCard";
 
-/** One copyable line to run on a new server: the sign-in a tunnel needs, then the server, in one go. */
+/** One copyable line to run on a new server. */
 export const SERVER_COMMANDS = {
-  anywhere: "npx dmzbot account login && npx dmzbot serve --tunnel",
   tailscale: "npx dmzbot serve --tailscale",
 } as const;
 

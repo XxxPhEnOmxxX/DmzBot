@@ -89,7 +89,7 @@ User=$account
 WorkingDirectory=$home
 Environment=HOME=$home
 Environment=PATH=$home/.local/bin:$node_path:/usr/bin:/bin
-ExecStart=$home/.local/bin/dmzbot serve --tunnel
+ExecStart=$home/.local/bin/dmzbot serve --tailscale
 Restart=always
 RestartSec=5
 EOF

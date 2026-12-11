@@ -8,7 +8,8 @@ Plano: [2026-12-10-retirar-servicos-openmausbot.md](../../../docs/contexts/integ
 | 1. O boot recusa o modo Cloud | `e38afff9` | `server/cloud-home-refused.test.ts`, novo: servidor e supervisor com `OMB_CLOUD_ROLE` ou `OMB_CLOUD_ADMIN_URL` (4 falhas) |
 | 2. Apps conectados só com a chave própria | `2c582bcb` · `b0ebf31a` | `server/composio.test.ts`: com o serviço no ambiente e sem chave, o modo era `managed` (1 falha) |
 | 3. Login por e-mail só com SMTP próprio | `b3571d3d` | `server/account-signin.test.ts`: sem `OMB_SIGNIN_SMTP_URL`, `enabled()` era verdadeiro (1 falha) |
-| 4. Pareamento sem relay | neste commit | `companion/test/e2e/credentials.test.ts` (descritor com relay), `shared/pairing-link.test.ts` (QR) e `electron/companion-e2e.test.mjs` (chave sem conta): 3 falhas |
+| 4. Pareamento sem relay | `5b87615c` | `companion/test/e2e/credentials.test.ts` (descritor com relay), `shared/pairing-link.test.ts` (QR) e `electron/companion-e2e.test.mjs` (chave sem conta): 3 falhas |
+| 5. Sem contas, túnel nem push | neste commit | — (retirada pura) |
 
 ## Desvios e decisões
 
@@ -188,3 +189,15 @@ Com o boot recusando o modo Cloud, saíram os testes que sobem um Cloud home ou 
 - **Gerador.** `node --experimental-strip-types scripts/gen-settings-places.ts` falha por importação sem extensão; `shared/settings-places.ts` foi editado à mão e conferido pelo teste.
 - **Verificação.** Interface, sidecar, desktop, protocolo, scripts e servidor/CLI tocados (6 arquivos por vez): 19.748 aprovados e 17 falhas. Uma já existia em `056c0c38` (`src/lib/social-posts-template.test.ts`), quatro eram reais e foram corrigidas, as demais liam arquivos apagados ainda no índice da cópia. `SettingsModal.keys.dom.test.ts` falhou uma vez sob carga e passou sozinho. Lint, typecheck e `i18n:check` passam.
 - `core.hooksPath` estava gravado de novo no início da sessão e foi retirado.
+
+## Tarefa 5
+
+- **Corte.** Saíram o push do telefone, `account login`/`logout`, `serve --tunnel`, o endereço HTTPS gerenciado, a conta do companion no desktop, `server/phone-link.ts` e as telas correspondentes (login por e-mail no pareamento, linha “HTTPS address”, aviso de telefone com app antigo, comando “Anywhere” do servidor).
+- **Pareamento sem conta.** “Pair a device” abre direto o código do Wi-Fi, ou o do Tailscale quando só ele está ligado; a tela de falha oferece tentar de novo e a outra rota. A rota “automatic” (só endereço hospedado) saiu de `src/lib/companion-pairing.ts`.
+- **Ruling:** `account status` ficou, por ser o único caminho até o estado do servidor — se errado, sobra um subcomando com nome antigo.
+- **Ruling:** uma preferência de CLI salva como `tunnel` agora faz o `serve` pedir `setup` ou `--local`, sem escolher outra rota sozinho.
+- **Ruling:** o aviso “atualize o app no telefone” e a linha de telefones antigos em “Update all” só existiam quando o túnel era encerrado: saíram com ele.
+- **Restos para a 2026-12-09-11.** Empacotamento do `cloudflared` (electron-builder, `after-pack`, verificação Linux, workflows, `scripts/prepare-cloudflared.mjs`, túnel Cloud do Dockerfile) e o ouvinte privado de origem do sidecar (`/hosted-endpoint`, `OMB_COMPANION_HOSTED_URL`) ficaram, inertes: o plano não os cita.
+- `docs/phone-push.md` e os links para ele ficam para a Tarefa 8.
+- **Verificação.** Typecheck, lint e `i18n:check` passam. Na cópia Linux, 87 arquivos tocados (6 por vez): 2.155 aprovados e 9 falhas; uma já conhecida (`social-posts-template.test.ts`) e as 8 de `server/index*.test.ts` e `bot-link/link.test.ts` passaram rodando um arquivo por vez (184 de 184). `pnpm test:electron`: 2.962 aprovados, 0 falhas (primeira rodada completa desde a Tarefa 2). A suíte inteira foi interrompida a pedido do usuário, que preferiu os testes tocados; ela fica para o gate final.
+- Daqui em diante, por tarefa só os testes tocados; o gate completo uma vez, no final.

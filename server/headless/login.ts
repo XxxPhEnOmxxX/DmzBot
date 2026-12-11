@@ -56,7 +56,7 @@ async function serverToSignInTo(ctx: VerbContext): Promise<string> {
     return await mcp.probeBaseUrls(DISCOVERY_PORTS.map((port) => `http://127.0.0.1:${port}`));
   } catch {
     throw new HeadlessError("MausBot is not running on this computer", EXIT.unreachable,
-      "open the MausBot app, or name a server: dmzbot login https://maus.example.com (an OpenMausBot account for --tunnel is dmzbot account login)");
+      "open the MausBot app, or name a server: dmzbot login https://maus.example.com");
   }
 }
 
@@ -148,7 +148,7 @@ export async function logoutVerb(ctx: VerbContext): Promise<VerbOutcome> {
   if (!name || !server) {
     if (ctx.positionals[0]) throw new HeadlessError(`no saved server named "${name}"`, EXIT.notFound, "dmzbot servers lists them");
     return { result: { ok: true, signedOut: null }, exitCode: EXIT.done,
-      human: ["You are not signed in to any server. (To release a --tunnel address and sign this machine out of its OpenMausBot account: dmzbot account logout.)"] };
+      human: ["You are not signed in to any server."] };
   }
   const token = saved.token(name);
   const ended = token

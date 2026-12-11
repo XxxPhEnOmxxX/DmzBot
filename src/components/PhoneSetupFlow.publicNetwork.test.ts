@@ -19,40 +19,27 @@ const state: CompanionState = {
 const noop = () => {};
 const controller = (over: Partial<PhoneSetupController>): PhoneSetupController => ({
   state,
-  account: null,
   phase: "qr",
-  email: "",
-  code: "",
-  codeSent: false,
   busy: false,
-  accountBusy: false,
   error: null,
-  accountError: null,
   pairingLink: "dmzbot://pair?address=192.168.1.34%3A8810",
   address: "192.168.1.34",
   pairingPort: 8810,
   addressText: "192.168.1.34:8810",
-  hostedReady: false,
   localFallback: true,
   tailscaleFallback: false,
   tailscaleAvailable: false,
   pairingExpired: false,
   setupTimedOut: false,
-  setEmail: noop,
-  setCode: noop,
-  changeEmail: noop,
   start: noop,
   useLocal: noop,
   useTailscale: noop,
   refreshTailscale: noop,
-  requestCode: noop,
-  verifyCode: noop,
-  retryAccount: noop,
+  retry: noop,
   cancel: noop,
   refreshCode: noop,
   finish: noop,
   act: async () => null,
-  accountAct: async () => {},
   ...over,
 });
 
@@ -103,17 +90,5 @@ describe("the pairing code", () => {
 
   it("says nothing about scanning once the code expired", () => {
     expect(render({ pairingExpired: true })).not.toContain("scan this code");
-  });
-});
-
-describe("the sign-in step after the relay's sign-in ended", () => {
-  it("offers the email form again instead of only Retry", () => {
-    const html = render({ phase: "sign-in", account: { available: true, status: "error", problem: "sign_in" } });
-    expect(html).toContain('autoComplete="email"');
-  });
-
-  it("keeps Retry for other account errors", () => {
-    const html = render({ phase: "sign-in", account: { available: true, status: "error", problem: "unreachable" } });
-    expect(html).not.toContain('autoComplete="email"');
   });
 });

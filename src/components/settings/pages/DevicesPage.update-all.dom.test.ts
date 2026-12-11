@@ -28,7 +28,6 @@ let pushView: ((view: UpdateAllView) => void) | null;
 let current: UpdateAllView;
 let updateAll: { survey: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn>; retry: ReturnType<typeof vi.fn>; onState: ReturnType<typeof vi.fn> };
 let companion: CompanionState;
-let retired: boolean;
 
 const idle: UpdateAllView = { running: false, rows: {} };
 const saved = [
@@ -49,7 +48,6 @@ function install() {
   (window as unknown as { ogb: unknown }).ogb = {
     platform: "darwin", app: { version: "0.1.180" },
     companion: { state: async () => companion },
-    companionAccount: { state: async () => ({ available: true, status: "ready", email: "ada@example.com", ...(retired ? { tunnelRetired: true } : {}) }) },
     environments: {
       state: async () => ({ localOrigin: "http://127.0.0.1:8799", remote: false, packaged: true, activeId: "local", environments: saved }),
       status: async () => ["vps", "nuc", "npm"].map((id) => ({ id, state: "connected", since: NOW, version: "0.1.170", behind: true, install: "docker" })),
@@ -65,12 +63,11 @@ beforeEach(() => {
   forgetSharedSession();
   pushView = null;
   current = idle;
-  retired = false;
   updater = { status: "downloaded", version: "0.1.182", installMode: "restart" };
   companion = {
     enabled: true, keepAwake: false, port: 8810, pairing: null,
     devices: [{ id: "pixel", name: "Pixel 9", createdAt: NOW, lastSeenAt: NOW, cloudDesktopAccess: false, route: null }],
-    connectedDeviceIds: [], routes: { wifi: { on: true, since: NOW }, tailscale: off, https: off },
+    connectedDeviceIds: [], routes: { wifi: { on: true, since: NOW }, tailscale: off },
   };
   survey = {
     servers: [
@@ -157,7 +154,6 @@ describe("Update all on the Devices page", () => {
   });
 
   it("confirms once, listing each machine and what updates, this app last, the skipped ones folded with their reasons", async () => {
-    retired = true;
     await render();
     await click("[data-update-all]");
     expect(updateAll.survey).toHaveBeenLastCalledWith(true);
@@ -167,7 +163,7 @@ describe("Update all on the Devices page", () => {
     const rows = $$("[data-update-all-row]").map((row) => [...row.querySelectorAll('[role="cell"]')].map((cell) => cell.textContent));
     expect(rows).toEqual([["Hetzner box", "0.1.170 → 0.1.175"], ["This computer", "This app, to 0.1.182 · restarts last"]]);
     const toggle = $("[data-update-all-skipped]")!;
-    expect(toggle.textContent).toBe("4 skipped");
+    expect(toggle.textContent).toBe("3 skipped");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     await click("[data-update-all-skipped]");
     const skipped = Object.fromEntries($$("[data-update-all-skip]").map((line) => [line.getAttribute("data-update-all-skip"), line.textContent]));
@@ -175,7 +171,6 @@ describe("Update all on the Devices page", () => {
       "place:home": "Ada’s Cloud · Updates by itself",
       "place:nuc": "Garage NUC · Sign in there as an admin",
       "place:npm": "Office box · Update it by handnpm install -g dmzbot@0.1.175",
-      "phone:pixel": "Pixel 9 · Update from the app store",
     });
     expect(dialog.querySelectorAll("table, p table, details")).toHaveLength(0);
   });

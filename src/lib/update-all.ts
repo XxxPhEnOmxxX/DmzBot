@@ -29,7 +29,7 @@ export interface UpdateAllPlan {
   activeTurns: number;
 }
 
-type SkipWhy = ServerSkipWhy | "cloud" | "phone" | "ssh-row";
+type SkipWhy = ServerSkipWhy | "cloud" | "ssh-row";
 
 const WHY_TEXT: Record<SkipWhy, Parameters<typeof t>[0]> = {
   unreachable: "devicesPage.updateAll.why.unreachable",
@@ -41,7 +41,6 @@ const WHY_TEXT: Record<SkipWhy, Parameters<typeof t>[0]> = {
   updating: "devicesPage.updateAll.why.updating",
   "too-soon": "serverUpdate.reason.tooSoon",
   cloud: "devicesPage.updateAll.why.cloud",
-  phone: "devicesPage.updateAll.why.phone",
   "ssh-row": "devicesPage.updateAll.why.sshRow",
 };
 
@@ -53,17 +52,16 @@ const engineLines = (engines: readonly EnginePlan[] | undefined) => (engines ?? 
 const placeOf = (device: Device) => device.sources.find((source) => source.type === "place")?.id ?? null;
 
 /**
- * Every machine Update all lists: saved servers by their own answers, this app last, a Cloud as updating by itself and a
- * phone only while it runs an older app. Lent computers, SSH servers and other signed-in computers are left out: no
+ * Every machine Update all lists: saved servers by their own answers, this app last and a Cloud as updating by itself.
+ * Lent computers, SSH servers and other signed-in computers are left out: no
  * version is known for them here.
  */
-export function planUpdateAll({ devices, servers, here = [], app, olderPhones = [] }: {
+export function planUpdateAll({ devices, servers, here = [], app }: {
   devices: readonly Device[];
   servers: UpdateAllSurvey["servers"] | null;
   /** This computer's own engines to update. */
   here?: readonly EnginePlan[];
   app: AppPlan | null;
-  olderPhones?: readonly string[];
 }): UpdateAllPlan {
   const plans = new Map((servers ?? []).map((entry) => [entry.id, entry] as const));
   const updating: UpdateAllLine[] = [];
@@ -93,8 +91,6 @@ export function planUpdateAll({ devices, servers, here = [], app, olderPhones = 
       }
     } else if (place && device.kind === "cloud") {
       skipped.push({ deviceId: device.id, name: device.name, text: whyText("cloud") });
-    } else if (device.kind === "phone" && device.sources.some((source) => source.type === "phone" && olderPhones.includes(source.id))) {
-      skipped.push({ deviceId: device.id, name: device.name, text: whyText("phone") });
     }
   }
   const thisComputer = devices.find((device) => device.here);

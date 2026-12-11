@@ -368,16 +368,6 @@ const __APP_VERSION__: string;
         wakeState(): Promise<DesktopRoutineWake>;
         keepAwake(enabled: boolean): Promise<DesktopRoutineWake>;
       };
-      companionAccount?: {
-        state(): Promise<CompanionAccountState>;
-        requestCode(email: string): Promise<CompanionAccountState>;
-        verifyCode(email: string, code: string): Promise<CompanionAccountState>;
-        retry(): Promise<CompanionAccountState>;
-        /** Create or repair this computer's HTTPS address because a person
-         * is pairing now. Absent in older desktop builds. */
-        prepare?(): Promise<CompanionAccountState>;
-        signOut(): Promise<CompanionAccountState>;
-      };
       /** Local-shell-only bridge for trusted approval-mode transitions. It is
        * absent on remote server pages and in older desktop builds. */
       approvals?: {
@@ -685,22 +675,6 @@ export interface UpdaterState {
   updated?: string;
   /** false once the person turned automatic updates off: nothing is checked, downloaded or installed until they ask */
   automatic?: boolean;
-}
-
-export interface CompanionAccountState {
-  available: boolean;
-  status: "signed-out" | "connecting" | "ready" | "error";
-  email?: string;
-  endpoint?: string;
-  message?: string;
-  /** The HTTPS address was given back after 30 days with no paired phone
-   * seen. Opening the phone page calls prepare(), which brings it back. */
-  paused?: boolean;
-  /** The secure address was ended for old phone apps: a phone that has not used the encrypted connection must be
-   * updated and paired again. */
-  tunnelRetired?: boolean;
-  /** What failed, as one fixed word for the connection diagnosis. Absent on older builds. */
-  problem?: "unconfigured" | "unreachable" | "sign_in" | "busy" | "limit" | "update" | "address" | "failed";
 }
 
 export type AndroidUsbDevice = {

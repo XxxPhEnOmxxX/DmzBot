@@ -19,23 +19,11 @@ export function phoneSubtitle(device: PhoneDevice, connected: boolean, e2eEnable
   return parts.join(" · ");
 }
 
-/** A paired phone's own controls, in its details: cloud desktops and the browser, and Pair again for one with an
- * older app. */
-export function PhoneControls({ device, c, onPairAgain, onChanged }: { device: PhoneDevice; c: PhoneSetupController; onPairAgain?: () => void; onChanged?: () => void }) {
+/** A paired phone's own controls, in its details: cloud desktops and the browser. */
+export function PhoneControls({ device, c, onChanged }: { device: PhoneDevice; c: PhoneSetupController; onChanged?: () => void }) {
   const act = (ask: Parameters<PhoneSetupController["act"]>[0]) => void c.act(ask).then(() => onChanged?.());
-  const retired = c.account?.tunnelRetired && !device.e2eAt;
   return (
     <div data-phone-controls={device.id} className="flex flex-col gap-3">
-      {c.account?.paused && <p className="text-[12px] leading-4 text-ink-secondary">{t("remote.devices.paused")}</p>}
-      {retired && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <p className="flex min-w-0 flex-1 items-start gap-1.5 text-[12px] leading-4 text-warning" data-phone-retired="" title={t("remote.devices.retired")}>
-            <span aria-hidden="true" className="mt-[5px] size-1.5 shrink-0 rounded-full bg-warning" />
-            <span>{t("remote.devices.retiredShort")}</span>
-          </p>
-          {onPairAgain && <button type="button" className="ui-button shrink-0" data-pair-again="" onClick={onPairAgain}>{t("remote.devices.pairAgain")}</button>}
-        </div>
-      )}
       <div className="flex items-center justify-between gap-3">
         <div>
           <div className="text-[14px] leading-5 text-ink">{t("remote.devices.desktopsTitle")}</div>

@@ -132,7 +132,7 @@ test("main takes the link from launch arguments, open-url and a second instance"
 });
 
 test("startup delivers a pending Cloud link before default navigation", () => {
-  const startup = between("  let restoredOrganizationEntry = false;", "  // Reconcile incomplete setup");
+  const startup = between("  let restoredOrganizationEntry = false;", "  // Registering from an unreadable store");
   const delivered = startup.indexOf("const deliveredCloudEntry = await cloudEntry.ready();");
   assert.ok(delivered > startup.indexOf("await deliverOrganizationEntry()"));
   assert.ok(delivered < startup.indexOf("await showStartPlace()"));

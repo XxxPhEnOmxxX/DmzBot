@@ -17,8 +17,8 @@ export interface PhoneDevice {
   route?: "wifi" | "tailscale" | null;
 }
 
-/** Same Wi-Fi, Tailscale, and the HTTPS address. */
-export type CompanionRoute = "wifi" | "tailscale" | "https";
+/** Same Wi-Fi and Tailscale. */
+export type CompanionRoute = "wifi" | "tailscale";
 
 export interface TailnetShareState {
   on: boolean;

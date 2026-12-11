@@ -222,8 +222,8 @@ async function portChecks(probe: HostProbe, options: HostOptions): Promise<HostC
   const named = `sudo ss -ltnp 'sport = :${web[0]}' names it`;
   if (ours) return [server, warn("web-ports", `${which} in use: by this server's Caddy if it serves --domain, else by another program`, named)];
   return [server, options.domain
-    ? fail("web-ports", `${which} taken, and --domain ${options.domain} needs 80 and 443`, `stop that program (${named}), or use --tunnel instead`)
-    : warn("web-ports", `${which} taken: serving on your own domain needs 80 and 443 (a tunnel or Tailscale does not)`, named)];
+    ? fail("web-ports", `${which} taken, and --domain ${options.domain} needs 80 and 443`, `stop that program (${named}), or use --tailscale instead`)
+    : warn("web-ports", `${which} taken: serving on your own domain needs 80 and 443 (your own proxy or Tailscale does not)`, named)];
 }
 
 async function clockCheck(probe: HostProbe): Promise<HostCheck> {
