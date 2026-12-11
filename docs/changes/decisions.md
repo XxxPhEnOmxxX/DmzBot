@@ -121,3 +121,24 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-10-07.
 - **Validade:** até a entrega de 2026-12-10-07.
 - **Efeito:** retiradas puras (rotas, módulos, componentes, campos e textos de licença, edição, connector, implantação, CI e build) não ganham teste que afirme a ausência. TDD continua onde um comportamento fica ou muda: funcionalidades disponíveis sem licença (Tarefa 1), seções de Configurações pelas próprias condições (Tarefa 2) e a recusa do boot com modo hospedado (Tarefa 4). Testes existentes são atualizados ou saem com o código que cobrem, e o gate inteiro continua obrigatório.
+
+## 2026-12-10 — Mudança 01 descartada
+
+- **Citação:** “Descartar a mudança 01”, escolhida para a pergunta sobre o que excluir da 2026-12-10-01, e o plano com “Aprovo”.
+- **Escopo:** 2026-12-10-01 e a ordem das mudanças.
+- **Validade:** até uma mudança nova decidir os idiomas da interface.
+- **Efeito:** os 17 idiomas continuam e os 19 catálogos de `src/locales/` seguem mantidos. A 01 sai da ordem das entradas “Sem licença Enterprise e só a licença com menção ao OpenMausBot” e “Retirar as conexões com os serviços do OpenMausBot na mudança 10”.
+
+## 2026-12-10 — Rebranding MegaDMZ na mudança 08, com a 04 absorvida
+
+- **Citação:** “Preciso planejar o rebrainding nesse projeto para se basear nesse system design, se necessário vamos seguir um fluxo grilling” e “nessa mudança durante as alterações já pode planejar remover menções a openmausbot e colocar o nosso nome oficial”, com “Todas as recomendações” nas rodadas do [grilling](../../.superpowers/sdd/2026-12-10-08-rebranding-megadmz/grilling.md), confirmado com “Sim, confirmo”.
+- **Escopo:** 2026-12-10-08, 2026-12-10-04 e o registro de 2026-12-10-09 a 2026-12-10-12.
+- **Validade:** até a entrega de 2026-12-10-08.
+- **Efeito:** a 08 segue o manual da marca MegaDMZ (Edição 1.0) e absorve a 04, que fica `descartada`. O produto se chama DmzBot e a empresa, MegaDMZ. A ordem passa a ser: 07; o bloco A da 08 (visual) em worktree própria, em paralelo com a 10; o bloco B da 08 (nome, o escopo da 04) depois que a 10 entrar em `main`. Os gates não rodam ao mesmo tempo. Continuam citando o OpenMausBot só `third_party/openmausbot/LICENSE`, `third_party/openmausbot/NOTICE`, a linha do `LICENSE` raiz e os registros do processo (`docs/history/`, `docs/changes/`, `.superpowers/sdd/`); isso substitui as exceções da entrada “Sem licença Enterprise e só a licença com menção ao OpenMausBot” para a 04. Mascote Elo, voz da marca, visual do site de docs e visual do app do celular ficam nas 09 a 12, com a trilha registrada como proposta, a confirmar quando cada uma for a próxima.
+
+## 2026-12-10 — Planejamento da 08 antes da entrega da 07
+
+- **Citação:** “Sim, criar agora”.
+- **Escopo:** o registro e o planejamento de 2026-12-10-08.
+- **Validade:** até a entrega de 2026-12-10-07.
+- **Efeito:** o registro (01 e 04 descartadas, 08 a 12 abertas) e o planejamento da 08 são feitos na branch `dev/2026-12-10-08-rebranding-megadmz`, cortada de `d905b52`, sem tocar `main` nem a pasta em que a 07 roda o gate. Depois da entrega da 07, o commit do registro vai para `main`.
