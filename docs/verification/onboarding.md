@@ -118,16 +118,6 @@ the trial's Claude credit in the engine list. Open the printed `previewUrl`:
 - `POST /__fixture/engines?mode=signed-in` (or `signed-out`, `credit`) changes
   the engine list for the next load.
 
-What was checked this way (Oct 16 2026): every step and the done state in
-Midnight and Daylight at 1280×860, 1024×760 and 390×844, the bring and engine
-steps in the other seven skins, and
-the setup card in short beside Routines. Steps finished there are written to
-the fixture's onboarding record; the record can be cleared with
-`PUT /api/config` (`{"onboarding":{"hintsSeen":[]}}`). The real move and the
-desktop's preload bridge are not exercised here; they are covered by
-`server/one-home.e2e.test.ts` and
-`src/components/cloud-welcome/CloudWelcome.test.ts`.
-
 ## Bring what you already use (Oct 16 2026)
 
 Skills and MCP servers another AI tool keeps on this computer, brought in with

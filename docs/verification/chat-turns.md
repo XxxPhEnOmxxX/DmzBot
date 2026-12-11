@@ -311,7 +311,7 @@ question stayed unanswered for 30 s and the test failed.
 ## Several people in one shared chat
 
 ```sh
-pnpm exec vitest run server/cloud-team-asker-owns.e2e.test.ts server/host/run-owner.test.ts src/components/SharedQueueLine.test.ts
+pnpm exec vitest run server/host/run-owner.test.ts src/components/SharedQueueLine.test.ts
 ```
 
 On a Team Cloud, whoever asked owns the run ([team-cloud.md](../team-cloud.md#whoever-asked-owns-the-run)). The

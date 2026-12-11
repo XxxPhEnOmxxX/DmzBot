@@ -1,0 +1,162 @@
+# Ledger — 2026-12-09-10, retirar as conexões com os serviços do OpenMausBot
+
+Plano: [2026-12-10-retirar-servicos-openmausbot.md](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-10-retirar-servicos-openmausbot.md). Spec: [2026-12-10-retirar-servicos-openmausbot.md](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-10-retirar-servicos-openmausbot.md). Grilling: [grilling.md](grilling.md). Execução inline, sem subagentes. Retiradas puras sem teste novo, pela decisão “Retiradas sem teste novo na mudança 10”.
+
+| Tarefa | Commit | Teste que falhou primeiro |
+| --- | --- | --- |
+| 0. Registro, spec e plano | `1e0f4b88` | — (documentação) |
+| 1. O boot recusa o modo Cloud | commit desta linha | `server/cloud-home-refused.test.ts`, novo: servidor e supervisor com `OMB_CLOUD_ROLE` ou `OMB_CLOUD_ADMIN_URL` (4 falhas) |
+
+## Desvios e decisões
+
+- **Conector do Grok Bot.** O link da importação “mudar do Grok” (`server/grok-link.ts`) é servido pelo broker da Composio hospedado pelo OpenMausBot. Sem o broker, o conector fica indisponível, sem substituto; o plano e o grilling não citavam essa perda. O usuário foi avisado e respondeu “pode seguir o plano e registrar no ledger”.
+- **Hook do git.** `pnpm install` gravou `core.hooksPath` na configuração do repositório; foi retirado, porque o contrato pede o hook desativado.
+
+## Tarefa 1: testes que saíram
+
+Com o boot recusando o modo Cloud, saíram os testes que sobem um Cloud home ou um Team Cloud, apagados com autorização do usuário (“Sim, pode apagar”). O código que eles cobriam continua até a 2026-12-09-11; para recuperar os testes, usar o commit base `d905b529`.
+
+- Parcialmente: `server/live-call.e2e.test.ts`, `server/live-azure-access.e2e.test.ts`, `server/parallel-threads.e2e.test.ts` e `scripts/testing/automations-journey.ui.e2e.test.ts` perderam só os casos de Cloud.
+- `server/no-terminal.e2e.test.ts` e `server/opencode-provider-keys.e2e.test.ts` cobriam também comportamento fora do Cloud, mas só sobre um Cloud home; saíram inteiros.
+- As receitas de `docs/verification/` perderam as citações desses arquivos; parte delas ainda descreve o Cloud (código morto até a 11).
+- Apagados:
+
+  - `scripts/testing/cloud-sleep-wake.e2e.test.ts`
+  - `scripts/testing/department-access-ui.e2e.test.ts`
+  - `scripts/testing/department-reach-ui.e2e.test.ts`
+  - `scripts/testing/one-workspace-ui.e2e.test.ts`
+  - `scripts/testing/rail-profile-ui.e2e.test.ts`
+  - `scripts/testing/team-conversation-share-ui.e2e.test.ts`
+  - `scripts/testing/team-own-chat.e2e.test.ts`
+  - `scripts/testing/team-private-default-ui.e2e.test.ts`
+  - `scripts/testing/team-reach-ui.e2e.test.ts`
+  - `scripts/testing/team-side-switch-ui.e2e.test.ts`
+  - `scripts/testing/work-status-ui.e2e.test.ts`
+  - `server/app-events-cloud.e2e.test.ts`
+  - `server/body-thread-guards.e2e.test.ts`
+  - `server/bot-api-team.e2e.test.ts`
+  - `server/bot-link-mesh.e2e.test.ts`
+  - `server/check-work-team.e2e.test.ts`
+  - `server/client-notifications.e2e.test.ts`
+  - `server/cloud-connected-apps.e2e.test.ts`
+  - `server/cloud-connections.e2e.test.ts`
+  - `server/cloud-credit.e2e.test.ts`
+  - `server/cloud-guest-shell.e2e.test.ts`
+  - `server/cloud-home-server.test.ts`
+  - `server/cloud-legacy-origin.e2e.test.ts`
+  - `server/cloud-lending-browser.e2e.test.ts`
+  - `server/cloud-lending-chrome.e2e.test.ts`
+  - `server/cloud-lending-memory.e2e.test.ts`
+  - `server/cloud-lending.e2e.test.ts`
+  - `server/cloud-lent-mcp.e2e.test.ts`
+  - `server/cloud-lent-screen.e2e.test.ts`
+  - `server/cloud-onepassword.e2e.test.ts`
+  - `server/cloud-personal-slack.e2e.test.ts`
+  - `server/cloud-personal.e2e.test.ts`
+  - `server/cloud-routine-level.e2e.test.ts`
+  - `server/cloud-send-all-bots.e2e.test.ts`
+  - `server/cloud-send-kinds.e2e.test.ts`
+  - `server/cloud-send-move.e2e.test.ts`
+  - `server/cloud-send-rooms.e2e.test.ts`
+  - `server/cloud-send-routine-merge.e2e.test.ts`
+  - `server/cloud-send-store.e2e.test.ts`
+  - `server/cloud-send.e2e.test.ts`
+  - `server/cloud-sharing.e2e.test.ts`
+  - `server/cloud-sign-in.e2e.test.ts`
+  - `server/cloud-sync.e2e.test.ts`
+  - `server/cloud-team-admin.e2e.test.ts`
+  - `server/cloud-team-asker-owns.e2e.test.ts`
+  - `server/cloud-team-away.e2e.test.ts`
+  - `server/cloud-team-bitwarden.e2e.test.ts`
+  - `server/cloud-team-board-dispatch.e2e.test.ts`
+  - `server/cloud-team-board.e2e.test.ts`
+  - `server/cloud-team-bot-access.e2e.test.ts`
+  - `server/cloud-team-box-audience.e2e.test.ts`
+  - `server/cloud-team-browser.e2e.test.ts`
+  - `server/cloud-team-check-backs.e2e.test.ts`
+  - `server/cloud-team-connections.e2e.test.ts`
+  - `server/cloud-team-conversation-share.e2e.test.ts`
+  - `server/cloud-team-engine-homes.e2e.test.ts`
+  - `server/cloud-team-files.e2e.test.ts`
+  - `server/cloud-team-first-look.e2e.test.ts`
+  - `server/cloud-team-gateway-mcp.e2e.test.ts`
+  - `server/cloud-team-inbox-reasons.e2e.test.ts`
+  - `server/cloud-team-inbox.e2e.test.ts`
+  - `server/cloud-team-included-hosting.e2e.test.ts`
+  - `server/cloud-team-mausbot-own-chat.e2e.test.ts`
+  - `server/cloud-team-mausbot-reach.e2e.test.ts`
+  - `server/cloud-team-member-secrets.e2e.test.ts`
+  - `server/cloud-team-network-connector.e2e.test.ts`
+  - `server/cloud-team-new-chat-private.e2e.test.ts`
+  - `server/cloud-team-one-answer.e2e.test.ts`
+  - `server/cloud-team-onepassword.e2e.test.ts`
+  - `server/cloud-team-open-reach.e2e.test.ts`
+  - `server/cloud-team-own-key-apps.e2e.test.ts`
+  - `server/cloud-team-owners.e2e.test.ts`
+  - `server/cloud-team-people.e2e.test.ts`
+  - `server/cloud-team-per-person.e2e.test.ts`
+  - `server/cloud-team-phone-push.e2e.test.ts`
+  - `server/cloud-team-phones.e2e.test.ts`
+  - `server/cloud-team-pictures.e2e.test.ts`
+  - `server/cloud-team-preference.e2e.test.ts`
+  - `server/cloud-team-presence.e2e.test.ts`
+  - `server/cloud-team-privacy-holes.e2e.test.ts`
+  - `server/cloud-team-private-default.e2e.test.ts`
+  - `server/cloud-team-private.e2e.test.ts`
+  - `server/cloud-team-profile.e2e.test.ts`
+  - `server/cloud-team-published-apps.e2e.test.ts`
+  - `server/cloud-team-requests.e2e.test.ts`
+  - `server/cloud-team-routines.e2e.test.ts`
+  - `server/cloud-team-rules-running-turn.e2e.test.ts`
+  - `server/cloud-team-rules.e2e.test.ts`
+  - `server/cloud-team-setup-request.e2e.test.ts`
+  - `server/cloud-team-skills-all-bots.e2e.test.ts`
+  - `server/cloud-team-slack.e2e.test.ts`
+  - `server/cloud-team-sleep.e2e.test.ts`
+  - `server/cloud-team-templates.e2e.test.ts`
+  - `server/cloud-team-tiers.e2e.test.ts`
+  - `server/cloud-team.e2e.test.ts`
+  - `server/connector-stayed.e2e.test.ts`
+  - `server/first-hour.e2e.test.ts`
+  - `server/lent-folders.e2e.test.ts`
+  - `server/move-back.e2e.test.ts`
+  - `server/move-chosen-bots.e2e.test.ts`
+  - `server/no-terminal.e2e.test.ts`
+  - `server/one-home-keep.e2e.test.ts`
+  - `server/one-home-outdated.e2e.test.ts`
+  - `server/one-home-retry.e2e.test.ts`
+  - `server/one-home-session.e2e.test.ts`
+  - `server/one-home-trial-key.e2e.test.ts`
+  - `server/one-home-two-desks.e2e.test.ts`
+  - `server/one-home.e2e.test.ts`
+  - `server/opencode-provider-keys.e2e.test.ts`
+  - `server/outside-lineage.e2e.test.ts`
+  - `server/outside-work-threads.e2e.test.ts`
+  - `server/place-inbox.e2e.test.ts`
+  - `server/places/place-proxy.e2e.test.ts`
+  - `server/question-cards.e2e.test.ts`
+  - `server/question-routing.e2e.test.ts`
+  - `server/recall-memory-layers.e2e.test.ts`
+  - `server/room-thread-close.e2e.test.ts`
+  - `server/room-thread-summaries.e2e.test.ts`
+  - `server/same-name-mentions.e2e.test.ts`
+  - `server/secret-requests.e2e.test.ts`
+  - `server/skill-batch-restart.e2e.test.ts`
+  - `server/starter-bots.e2e.test.ts`
+  - `server/team-mausbot-followup.e2e.test.ts`
+  - `server/team-move.e2e.test.ts`
+  - `server/team-no-ai.e2e.test.ts`
+  - `server/team-phone-data.e2e.test.ts`
+  - `server/team-protocol.e2e.test.ts`
+  - `server/team-refused-handoff.e2e.test.ts`
+  - `server/team-small-fixes.e2e.test.ts`
+  - `server/team-welcome.e2e.test.ts`
+  - `server/thread-pages-team.e2e.test.ts`
+  - `server/use-my-mac.e2e.test.ts`
+  - `server/wait-follow-up-lineage.e2e.test.ts`
+  - `server/workspace-banner.e2e.test.ts`
+  - `scripts/testing/cloud-send-fixture.ts`
+  - `scripts/testing/one-workspace-fixture.ts`
+  - `server/testing/cloud-left-behind.ts`
+  - `scripts/verify-team-bot-access.ts`
+  - `scripts/testing/team-access-preview.tsx`

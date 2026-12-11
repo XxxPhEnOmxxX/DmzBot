@@ -22,7 +22,6 @@ const HOST = "omb-t-0123456789ab.fly.dev";
 const REMOTE = { host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" };
 const ENDPOINT = "https://fixture.openai.azure.com";
 const SESSIONS = `${ENDPOINT}/openai/v1/live/sessions`;
-const TEAM = { id: "team-7f3a", name: "Acme" };
 const secret = randomBytes(32).toString("base64url");
 const REFUSED = { status: 403, body: { error: LIVE_AZURE_REFUSAL } };
 const THROUGH = { status: 502, body: { error: "Azure OpenAI had a problem starting the call. Try again in a moment." } };
@@ -113,11 +112,6 @@ async function boot(env: NodeJS.ProcessEnv, config: Record<string, unknown> = {}
   return { call, redeem, signedSession, newBot, liveSessions, sent, savedLive, start };
 }
 
-const CLOUD_ENV = {
-  OMB_CLOUD_MACHINE_ID: "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93", OMB_CLOUD_ADMIN_URL: "https://cloud.example.test",
-  OMB_CLOUD_BOOTSTRAP_SECRET: secret, OMB_PUBLIC_URL: `https://${HOST}`,
-};
-
 it("on a self-hosted server: the owner and their devices get through; a chat-only device is refused, and from then on a local request is not taken for the owner", async () => {
   const s = await boot({});
   const botId = await s.newBot();
@@ -153,44 +147,6 @@ it("on a self-hosted server with a sign-in list: an admin's session gets through
   expect(s.liveSessions()).toEqual([]);
   const admin = await s.redeem((await s.call("POST", "/api/auth/pairing", { scopes: ["admin", "client"] })).body.code);
   expect(await s.start(botId, admin)).toEqual(THROUGH);
-}, 90_000);
-
-it("on a person's own Cloud: their session gets through, a bot's shell does not", async () => {
-  const s = await boot({ OMB_CLOUD_ROLE: "home", ...CLOUD_ENV });
-  const owner = await s.signedSession();
-  const botId = await s.newBot(owner);
-  expect(await s.start(botId, owner)).toEqual(THROUGH);
-  expect(s.liveSessions()).toEqual([SESSIONS]);
-  expect(await s.start(botId)).toMatchObject({ status: 403, body: { error: expect.stringContaining("may only use the service routes") } });
-  expect(s.liveSessions()).toHaveLength(1);
-}, 90_000);
-
-it("on a Team Cloud: a Super admin and an Admin get through; a User is refused in plain words, on the app or their phone, and a bot's shell does not get through", async () => {
-  const s = await boot({ OMB_CLOUD_ROLE: "team", OMB_CLOUD_TEAM_ID: TEAM.id, OMB_CLOUD_TEAM_NAME: TEAM.name, ...CLOUD_ENV });
-  const session = (email: string, role: string) => s.signedSession({ team: TEAM, member: { email, role } });
-  const owner = await session("olive@acme.test", "owner");
-  const admin = await session("ben@acme.test", "admin");
-  const member = await session("ada@acme.test", "member");
-  const botId = await s.newBot(owner);
-
-  expect(await s.start(botId, owner)).toEqual(THROUGH);
-  expect(await s.start(botId, admin)).toEqual(THROUGH);
-  expect(s.liveSessions()).toEqual([SESSIONS, SESSIONS]);
-
-  expect(await s.start(botId, member)).toEqual(REFUSED);
-  const made = await s.call("POST", "/api/team/phone-pairing", {}, member);
-  expect(made.status, JSON.stringify(made.body)).toBe(200);
-  const phone = await s.redeem(made.body.code);
-  expect(await s.start(botId, phone)).toEqual(REFUSED);
-  // The companion's header carries no authority.
-  expect(await s.start(botId, { ...member, "x-openmausbot-companion": "1", "x-openmausbot-companion-device": "phone-1" })).toEqual(REFUSED);
-  expect(await s.start(botId)).toMatchObject({ status: 403, body: { error: expect.stringContaining("may only use the service routes") } });
-  expect(s.liveSessions()).toHaveLength(2);
-
-  const seen = (await s.call("GET", "/api/config", undefined, member)).body.live;
-  expect(seen).toMatchObject({ provider: "azure" });
-  expect(seen).not.toHaveProperty("azureEndpoint");
-  expect(seen).not.toHaveProperty("azureDeployment");
 }, 90_000);
 
 type Fixture = Awaited<ReturnType<typeof boot>>;

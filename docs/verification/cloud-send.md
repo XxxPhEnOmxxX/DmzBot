@@ -7,68 +7,10 @@ while it goes.
 ## Two real servers
 
 ```sh
-pnpm exec vitest run server/cloud-send.e2e.test.ts server/cloud-send-move.e2e.test.ts server/cloud-send-kinds.e2e.test.ts server/cloud-send-store.e2e.test.ts server/cloud-send.test.ts
+pnpm exec vitest run server/cloud-send.test.ts
 pnpm exec vitest run server/cloud-send-kinds.test.ts server/cloud-send-memory.test.ts server/cloud-send-files.test.ts server/cloud-send-attachments.test.ts server/cloud-send-settings.test.ts
 node --test electron/cloud-send.node-test.mjs electron/cloud-send-move.node-test.mjs electron/cloud-send-check.node-test.mjs electron/cloud-send-kinds.node-test.mjs
 ```
-
-`scripts/testing/cloud-send-fixture.ts` starts this computer's server as the
-desktop app starts it (its private utility-process port over Node's IPC) and a
-Cloud home paired the way the Admin pairs it, with main's own wiring
-(`electron/one-home-main.mjs`, which installs `electron/cloud-send-main.mjs`)
-between them through a fake `ipcMain`. Temp homes, a synthetic Claude CLI and a
-fake 1Password SDK; no network. `fx.olderSend` sends as an older desktop's Send
-everything did, so a test can start from what such a send left on My Cloud.
-
-`server/cloud-send.e2e.test.ts` checks:
-
-- when My Cloud's 1Password refuses this computer's token, everything else
-  arrives and My Cloud's notice says *1Password* and why, never a login's site;
-- an attachment a row names is kept on My Cloud under its own name, once;
-- **a long conversation, carried in pages by the move** (tool-heavy turns, so a
-  few turns make several 300-row pages): a new bot's conversation of three
-  pages and more, a later pass of two pages and more, a context summary that
-  ends a pass, and a room of three pages and more (made on My Cloud under the
-  same ids). Each is read back on both servers the way the chat view pages it,
-  and the path from each server's own leaf, which is what its bot reads, must
-  match row for row, summaries included.
-
-`server/cloud-send-move.e2e.test.ts` runs the move as main runs it (`move`, then
-`move({ final: true })`, then `check`): a 1,599-row conversation with 22
-context summaries, a 610-message room and a conversation both sides added to
-pass the path check; MCP servers with their keys and header tokens, an MCP
-sign-in of its own (left here by the first pass, carried by the final one and
-let go of here), an AI key and the connected-apps
-account (a fake broker) arrive, with equal credential fingerprints; the move's
-session counts as someone using My Cloud; a moved conversation may use a lent
-Mac and feeds its bot's memory on My Cloud; and a move run again changes
-nothing there.
-
-`server/cloud-send-kinds.e2e.test.ts` runs what only a move carries, then the
-check, then the move again: a routine naming this computer's folder, with a
-finished run, arrives switched off under its id, as the owner's, naming My
-Cloud's folder; a scheduled call arrives unscheduled; a webhook arrives off
-with an address and secret of its own; an app event goes only in the final
-pass, and this computer stops collecting it. Bot files arrive by path and
-bytes, a file My Cloud has another version of is kept beside it, and nothing
-under `node_modules` goes. Memory on both sides merges with each fact once,
-daily logs and the journal included, as do what bots learned about the person
-and a team's context and memory. Archived, pinned, Chief, projects and fallback
-models reach the bot; a conversation's project, model, approval and snooze and a
-room conversation's time limit reach it too. A reply over 1 MB arrives whole,
-imported, Claude Code and library skills arrive, and a model on the home network
-stays here. `check()` is ok, and a move run again changes nothing.
-`server/cloud-send-rooms.e2e.test.ts` runs the move over every shape of room: one
-with history arrives; one nobody wrote in yet (as a team setup or a package
-makes it, with a bot that lives only there) arrives as its thread with no rows;
-one whose bots were all deleted here is never made there and the check leaves it
-out with its conversation; one an older send carried and the person then removed
-on My Cloud stays removed and the check leaves it out. `check()` is ok, and a
-move run again changes nothing. A check that finds something missing logs the
-rooms and conversations by id (`electron/one-home.mjs` `missingOf`).
-`server/cloud-send-store.e2e.test.ts` fills My Cloud's attachment store: the
-attachment is refused in plain words, its chat still goes, no partial file is
-left, and the check names the attachment.
 
 `server/cloud-send-chats.test.ts` covers the row cursor (pages, a deleted row
 starting a conversation over, each page's own leaf, a page never ending between
@@ -127,7 +69,7 @@ parse a conversation through the store.
 ## Moving some bots
 
 ```sh
-pnpm exec vitest run server/move-chosen-bots.e2e.test.ts server/cloud-send-scope.test.ts server/bot-moves.test.ts
+pnpm exec vitest run server/cloud-send-scope.test.ts server/bot-moves.test.ts
 node --test electron/bot-move-main.node-test.mjs electron/one-home-check.node-test.mjs
 ```
 
@@ -161,7 +103,6 @@ pairing route. Print each failed item's error, never a value.
 ## The move to My Cloud, by itself
 
 ```sh
-pnpm exec vitest run server/one-home.e2e.test.ts server/one-home-retry.e2e.test.ts server/one-home-trial-key.e2e.test.ts
 pnpm exec vitest run server/move-freeze.test.ts server/cloud-send-arrived.test.ts server/cloud-held-keys.test.ts
 node --test electron/one-home.node-test.mjs
 ```
@@ -212,4 +153,3 @@ tests check:
 - the report goes a moment after a change, at most once a minute, every 15
   minutes otherwise, holds off six hours from an Admin without the route, and a
   send that fails, throws or never answers changes nothing in the move.
-

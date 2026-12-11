@@ -9,7 +9,7 @@ import { Readable } from "node:stream";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  CLOUD_HOME_SECRET_KEYS, CLOUD_SECRETS_FD_ENV, cloudHomeConfiguration, cloudHomeHost, cloudHomeSecrets, prepareCloudHomeVolume,
+  CLOUD_HOME_SECRET_KEYS, CLOUD_MODE_REFUSAL, CLOUD_SECRETS_FD_ENV, cloudHomeConfiguration, cloudHomeConfigured, cloudHomeHost, cloudHomeSecrets, prepareCloudHomeVolume,
   withoutCloudSecrets, withoutIgnoredCloudKeys, type CloudHomeConfig,
 } from "./cloud-home.ts";
 import { procHidepid } from "./bot-box/hidepid.ts";
@@ -430,6 +430,7 @@ export function spawnWithSecrets(command: string, args: string[], env: NodeJS.Pr
 }
 
 export function startCloudHome(processEnv: NodeJS.ProcessEnv = process.env) {
+  if (cloudHomeConfigured(processEnv)) throw new Error(CLOUD_MODE_REFUSAL);
   process.umask(0o077);
   const root = process.getuid?.() === 0;
   if (root && process.platform === "linux") {

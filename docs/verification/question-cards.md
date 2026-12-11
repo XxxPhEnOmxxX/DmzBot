@@ -8,32 +8,7 @@ an answer from either place, by tap or in the person's own words, reaches the bo
 
 ## Server, end to end
 
-```sh
-pnpm exec vitest run server/question-cards.e2e.test.ts
-```
-
-It starts a Team Cloud on the two-server fixture (`scripts/testing/cloud-send-fixture.ts`) with the scripted fake engine
-(`server/testing/room-handoff-agent.ts`): Cleo asks Scout, her Chief, whose chat is her inbox, to have Ledger fix
-something, and Scout hands it on with `coordinate_bots`. Both bots are on "Ask for approval", so the questions are the
-person's. Expected:
-
-- Ledger's envelope offers its card tool for set answers (`ask it with ask_user`), and Ledger's turn calls the real
-  `ask_user` server with three choices. The card is in Ledger's work thread, and its copy is in Cleo's inbox
-  with the same choices, listed under Needs you, with one notification and no chip beside it.
-- A tap on the copy (`POST /api/threads/<inbox>/respond`) answers Ledger's waiting tool call; Ledger's reply quotes the
-  choice, Scout is resumed once with Ledger's report, and both cards read as answered.
-- A line Cleo types in Ledger's thread while Ledger waits answers the card the same way, and stays in the thread
-  under it.
-- Ledger's `NEEDS INPUT:` question becomes a question card with no choices in place of its line, and a copy in the inbox.
-  Scout is resumed once with the question and told not to repeat it; Cleo's reply on the copy reaches Ledger's next
-  turn as `The person answered: "…"`.
-- Stopping Ledger's thread closes an open question as stopped, in the thread and in the inbox.
-
 ## Who answers: Full access and Ask for approval
-
-```sh
-pnpm exec vitest run server/question-routing.e2e.test.ts
-```
 
 The same Team Cloud with Fuchs, Dachs and Otter on their default Full access, then on "Ask for approval".
 Expected:

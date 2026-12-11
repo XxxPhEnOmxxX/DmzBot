@@ -9,7 +9,6 @@ is off, and every memory write is a journaled, undoable row. See [the memory gui
 
 ```sh
 pnpm exec vitest run server/memory-layer.e2e.test.ts
-pnpm exec vitest run server/recall-memory-layers.e2e.test.ts
 pnpm exec vitest run server/memory-evidence-repeat.e2e.test.ts server/memory-capture-calls.test.ts server/memory-fact-checks.test.ts
 pnpm exec vitest run server/reply-behaviour.e2e.test.ts
 pnpm exec vitest run server/memory-forget.test.ts server/drivers/agents-call.test.ts

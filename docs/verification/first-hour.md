@@ -6,10 +6,6 @@ a model or the Electron app.
 
 ## The end-to-end scenario
 
-```sh
-pnpm exec vitest run server/first-hour.e2e.test.ts
-```
-
 It starts a real Cloud home (`OMB_CLOUD_ROLE=home`) in a temporary home with
 the fake Claude CLI, and the connected-apps service from
 `server/testing/broker-fake.ts`, which the Cloud registers with by itself as
