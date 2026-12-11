@@ -4,10 +4,13 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { EVALS_LANE, PACKAGED_SERVER_LANE, vitestLane } from "./ci-linux-lanes.mjs";
 import { SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.mjs";
-import { interpolate } from "./testing/github-expression.ts";
+import { evaluate, interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes"];
+/** Which runs start at all on this private repository: the nightly run and pushes to main only while their repository
+ * variable is "on" (docs/ci.md, DmzBot on GitHub Free). */
+const SWITCHES = "(github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on')";
 
 function runGate(needs: Record<string, unknown>) {
   // Execute the actual gate, not a duplicate of its success/failure logic.
@@ -77,7 +80,7 @@ describe("CI concurrency", () => {
   });
 
   it("allows cancelled summary jobs to stop without skipping failure reporting", () => {
-    expect(workflow.jobs.gate.if).toBe("${{ !cancelled() }}");
+    expect(workflow.jobs.gate.if).toBe(`\${{ !cancelled() && ${SWITCHES} }}`);
     expect(workflow.jobs.gate.needs).toEqual(["static", ...requiredRuntimeJobs]);
   });
 
@@ -189,7 +192,11 @@ describe("CI concurrency", () => {
     // Windows jobs when it carries the windows label.
     expect(workflow.jobs.static.permissions).toEqual({ contents: "read", actions: "read", "pull-requests": "read" });
     const scope = workflow.jobs.static.steps.find((step: { id?: string }) => step.id === "scope");
-    expect(scope.env).toEqual({ GH_TOKEN: "${{ github.token }}", OMB_CI_LINUX_IN_STATIC: "${{ runner.environment == 'self-hosted' }}" });
+    expect(scope.env).toEqual({
+      GH_TOKEN: "${{ github.token }}",
+      OMB_CI_LINUX_IN_STATIC: "${{ runner.environment == 'self-hosted' }}",
+      DMZ_CI_MACOS: "${{ vars.CI_MACOS == 'on' && 'on' || 'off' }}",
+    });
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { permissions?: unknown }][]) {
       if (name !== "static") expect(job.permissions, name).toBeUndefined();
     }
@@ -268,7 +275,7 @@ describe("CI concurrency", () => {
   it("always starts the workflow and validates selection and docs before fanout", () => {
     // ready_for_review: a draft runs only the static checks, so marking it ready must run CI again.
     expect(workflow.on.pull_request).toEqual({ types: ["opened", "synchronize", "reopened", "ready_for_review"] });
-    expect(workflow.jobs.static.if).toBeUndefined();
+    expect(workflow.jobs.static.if).toBe(`\${{ ${SWITCHES} }}`);
     expect(workflow.jobs.static.steps[0].with["fetch-depth"]).toBe(0);
     expect(workflow.jobs.static.steps.find((step: { id?: string }) => step.id === "scope").run).toBe("node scripts/ci-scope.mjs");
     expect(workflow.jobs.static.outputs).toEqual({
@@ -356,6 +363,46 @@ describe("CI concurrency", () => {
     const commands = smoke.jobs.windows.steps.map((step: { run?: string }) => step.run);
     expect(commands).toContain("node --test electron/shared-computer-access.node-test.mjs");
     expect(commands).toContain("pnpm exec vitest run server/shared-computers.e2e.test.ts");
+  });
+});
+
+describe("CI switches on a private repository", () => {
+  const starts = (event: string, vars: Record<string, string> = {}) =>
+    evaluate(SWITCHES, { github: { event_name: event }, vars }) === true;
+
+  it.each(["pull_request", "merge_group", "workflow_dispatch"])("always starts a %s run", (event) => {
+    expect(starts(event)).toBe(true);
+  });
+
+  it("starts the nightly run only while CI_NIGHTLY is on", () => {
+    expect(starts("schedule")).toBe(false);
+    expect(starts("schedule", { CI_NIGHTLY: "off" })).toBe(false);
+    expect(starts("schedule", { CI_MAIN_PUSH: "on" })).toBe(false);
+    expect(starts("schedule", { CI_NIGHTLY: "on" })).toBe(true);
+  });
+
+  it("starts a push to main's run only while CI_MAIN_PUSH is on", () => {
+    expect(starts("push")).toBe(false);
+    expect(starts("push", { CI_NIGHTLY: "on" })).toBe(false);
+    expect(starts("push", { CI_MAIN_PUSH: "on" })).toBe(true);
+  });
+
+  it("runs a macOS job only while CI_MACOS is on", () => {
+    const scope = (workflow.jobs.static.steps as { id?: string; env?: Record<string, string> }[]).find((step) => step.id === "scope")!;
+    const macos = (vars: Record<string, string>) => interpolate(scope.env!.DMZ_CI_MACOS!, { vars });
+    expect(macos({})).toBe("off");
+    expect(macos({ CI_MACOS: "true" })).toBe("off");
+    expect(macos({ CI_MACOS: "on" })).toBe("on");
+  });
+
+  it("skips the gate with static, so a switched-off run spends no runner minutes and reports no red CI", () => {
+    expect(workflow.jobs.static.if).toBe(`\${{ ${SWITCHES} }}`);
+    expect(workflow.jobs.gate.if).toBe(`\${{ !cancelled() && ${SWITCHES} }}`);
+    // Every other job waits on static, directly or through control-plane, so it is skipped with it.
+    for (const [name, job] of Object.entries(workflow.jobs) as [string, { needs?: string | string[] }][]) {
+      if (name === "static") continue;
+      expect(job.needs, name).toBeDefined();
+    }
   });
 });
 

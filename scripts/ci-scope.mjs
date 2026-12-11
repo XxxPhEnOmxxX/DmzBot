@@ -526,6 +526,18 @@ export function laneOf(event) {
   return "full";
 }
 
+/** The checks that take a macOS runner besides the macOS vitest shards. */
+export const MACOS_CHECKS = ["electron-smokes"];
+
+/** A scope and its platforms with no macOS job: what DmzBot's private repository runs while its CI_MACOS variable is
+ * not "on", since GitHub Free bills a macOS minute at about ten Linux minutes (docs/ci.md). */
+export function withoutMacos(scope, oses) {
+  return {
+    scope: { ...scope, checks: scope.checks.filter((check) => !MACOS_CHECKS.includes(check)) },
+    oses: oses.filter((os) => os !== "macos-latest"),
+  };
+}
+
 // The slowest shard sets the run's length. Windows and macOS run only the e2e files that depend on their OS. A macOS
 // shard runs one file at a time: four took 24 minutes each on average in November 2026, and about one in eight hit
 // the 30-minute cap, so macOS runs five. The account runs five macOS jobs at a time; the full lane's other macOS jobs
@@ -795,6 +807,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } catch (error) {
       console.warn(`CI scope: using main's checks because the push diff or its CI is unavailable: ${error.message}`);
     }
+  }
+  if (process.env.DMZ_CI_MACOS === "off") {
+    ({ scope, oses: vitestOs } = withoutMacos(scope, vitestOs));
+    console.log("CI scope: no macOS job, because the CI_MACOS repository variable is not on");
   }
   const linuxInStatic = process.env.OMB_CI_LINUX_IN_STATIC === "true";
   const options = fewerShards ? { lane, skip: deferred } : {};

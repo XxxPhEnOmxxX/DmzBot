@@ -10,8 +10,9 @@ import { parse } from "yaml";
 import { importGraph } from "./ci-import-graph.mjs";
 import {
   ALL_OS, AREA_CHECKS, ciOutputs, codeOfLine, DRAFT_SCOPE, FULL_CI_LABEL, FULL_LANE_EVENTS, FULL_SCOPE, IMPORT_SCOPED_JOBS, JOB_TESTS, jobReach, laneOf, LINUX_OS,
-  MAIN_SCOPE, moveLinuxIntoStatic, PR_DEFERRED_E2E, prDeferredE2e, QUEUED_SCOPE, RENDERER_TESTS_ELSEWHERE, SELECTABLE_JOBS, selectCiScope,
+  MACOS_CHECKS, MAIN_SCOPE, moveLinuxIntoStatic, PR_DEFERRED_E2E, prDeferredE2e, QUEUED_SCOPE, RENDERER_TESTS_ELSEWHERE, SELECTABLE_JOBS, selectCiScope,
   selectPushScope, SRC_OUTSIDE_RENDERER, versionOnlyPackageJson, VITEST_SUBSETS, vitestMatrix, WEB_SHARED, WINDOWS_LABEL, WINDOWS_OS, windowsReason,
+  withoutMacos,
 } from "./ci-scope.mjs";
 import { HOST_E2E } from "./testing/host-e2e.ts";
 
@@ -43,13 +44,13 @@ function fixture(source = "src/page.ts") {
   return { directory, git, base: git("rev-parse", "HEAD") };
 }
 
-function run(directory: string, event: string, payload: unknown) {
+function run(directory: string, event: string, payload: unknown, env: Record<string, string> = {}) {
   const eventPath = join(directory, "event.json");
   const outputPath = join(directory, "output.txt");
   writeFileSync(eventPath, JSON.stringify(payload));
   const result = spawnSync(process.execPath, [script], {
     cwd: directory,
-    env: { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath },
+    env: { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath, ...env },
     encoding: "utf8",
     timeout: 5_000,
   });
@@ -1279,5 +1280,44 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     } finally {
       await api.close();
     }
+  });
+});
+
+describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
+  // A private repository on GitHub Free pays a macOS minute about ten times a Linux one (docs/ci.md), so ci.yml passes
+  // the CI_MACOS repository variable, "off" unless it is set, and ci-scope then selects no macOS job.
+  it("drops the macOS smokes and the macOS shards from a scope", () => {
+    expect(MACOS_CHECKS).toEqual(["electron-smokes"]);
+    const { scope, oses } = withoutMacos(FULL_SCOPE, ALL);
+    expect(scope).toEqual({ areas: FULL_SCOPE.areas, checks: FULL_SCOPE.checks.filter((check) => check !== "electron-smokes") });
+    expect(oses).toEqual(PR);
+    expect(withoutMacos(MAIN_SCOPE, MAIN)).toEqual({ scope: { ...MAIN_SCOPE, checks: MAIN_SCOPE.checks.filter((check) => check !== "electron-smokes") }, oses: MAIN });
+  });
+
+  it.each(["schedule", "workflow_dispatch"])("runs the full lane on Linux and Windows only for %s", (event) => {
+    const { directory } = fixture("docs/guide.md");
+    const { output } = run(directory, event, {}, { DMZ_CI_MACOS: "off" });
+    const { scope, oses } = withoutMacos(FULL_SCOPE, ALL);
+    expect(output).toEqual(ciOutputs(scope, oses));
+    expect(output.jobs).not.toContain("electron-smokes");
+    expect(output.vitest_os).toEqual(PR);
+    expect(output.vitest_matrix.include.some((entry: { os: string }) => entry.os === "macos-latest")).toBe(false);
+  });
+
+  it("leaves the macOS smokes out of a server pull request", () => {
+    const source = "server/original.ts";
+    const { directory, git, base } = fixture(source);
+    git("rm", "--quiet", "--", source);
+    git("commit", "--quiet", "-m", "delete");
+    const { output, stderr } = run(directory, "pull_request", {
+      pull_request: { base: { sha: base }, head: { sha: git("rev-parse", "HEAD") } },
+    }, { DMZ_CI_MACOS: "off" });
+    expect(output).toEqual({ jobs: SERVER_JOBS.filter((job) => job !== "electron-smokes"), vitest_os: LINUX, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(LINUX) });
+    expect(stderr).toBe("");
+  });
+
+  it.each(["on", ""])("keeps macOS when the variable is %j", (value) => {
+    const { directory } = fixture("docs/guide.md");
+    expect(run(directory, "schedule", {}, { DMZ_CI_MACOS: value }).output).toEqual(everything(ALL));
   });
 });

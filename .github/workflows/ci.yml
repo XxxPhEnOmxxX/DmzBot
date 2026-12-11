@@ -51,6 +51,10 @@ jobs:
   # platform, and every smoke reports on its own. One final `CI` check
   # aggregates the required jobs (see docs/ci.md for ruleset migration).
   static:
+    # DmzBot's private repository pays for every runner minute (docs/ci.md): the nightly run and a push to main start
+    # only while the CI_NIGHTLY or CI_MAIN_PUSH repository variable is "on". Every other job needs this one, so a
+    # switched-off run is skipped whole and takes no runner minutes.
+    if: ${{ (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on') }}
     name: >-
       ${{ vars.BOAT_CI == 'on' && contains(fromJSON('["push", "pull_request", "merge_group"]'), github.event_name)
       && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
@@ -97,6 +101,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OMB_CI_LINUX_IN_STATIC: ${{ runner.environment == 'self-hosted' }}
+          # A macOS minute costs about ten Linux minutes there, so no macOS job runs unless CI_MACOS is "on".
+          DMZ_CI_MACOS: ${{ vars.CI_MACOS == 'on' && 'on' || 'off' }}
         run: node scripts/ci-scope.mjs
       - run: pnpm install --frozen-lockfile
       - name: Verify CI selection and documentation references
@@ -414,8 +420,8 @@ jobs:
     name: CI
     needs: [static, build, vitest, behavior-evals, packaged-server, windows-cua, electron-smokes]
     # Still report failed/skipped dependencies, but don't keep a superseded
-    # workflow alive just to schedule its summary jobs.
-    if: ${{ !cancelled() }}
+    # workflow alive just to schedule its summary jobs. A run static's switches skip skips the gate too.
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
