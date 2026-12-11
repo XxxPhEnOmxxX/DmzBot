@@ -63,6 +63,12 @@ describe("theme routes", () => {
     expect(await callRoute(routes, { method: "GET", path: "/api/themes/history", auth: bob })).toEqual({ status: 200, body: { items: [] } });
   });
 
+  it("refuses a skin that left the app", async () => {
+    const { routes, changed } = fixture();
+    expect(await callRoute(routes, { method: "PUT", path: "/api/themes/active", body: { id: null, skin: "aurora" }, auth: ann })).toMatchObject({ status: 400 });
+    expect(changed).toEqual([]);
+  });
+
   it("refuses CSS that loads from elsewhere before saving it", async () => {
     const { routes, store } = fixture();
     const refused = await callRoute(routes, { method: "PUT", path: "/api/themes/leak", body: { theme: { name: "Leak", css: "@import url(https://example.com/x.css);" } }, auth: ann });

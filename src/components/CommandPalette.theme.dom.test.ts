@@ -22,9 +22,9 @@ const bot: Bot = {
   modelSelection: { instanceId: "claude", model: "fake" },
 };
 
-// The real skins set --code-color-scheme per skin; this stands in for the two the command moves between and one more.
+// The real skins set --code-color-scheme per skin; this stands in for the two the command moves between.
 const skinModes = document.createElement("style");
-skinModes.textContent = ':root[data-skin="daylight"], :root[data-skin="linen"] { --code-color-scheme: light; } :root[data-skin="midnight"] { --code-color-scheme: dark; }';
+skinModes.textContent = ':root[data-skin="daylight"] { --code-color-scheme: light; } :root[data-skin="midnight"] { --code-color-scheme: dark; }';
 document.head.append(skinModes);
 
 const values = new Map<string, string>();
@@ -77,8 +77,8 @@ it("lists the command under Commands and wears Daylight from Midnight, saving th
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-it("finds it by typing and takes another light skin to Midnight with Enter", async () => {
-  const input = open("linen");
+it("finds it by typing and takes Daylight to Midnight with Enter", async () => {
+  const input = open("daylight");
   type(input, "dark");
   expect(command()).toBeDefined();
   flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));

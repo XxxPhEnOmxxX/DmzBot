@@ -300,14 +300,14 @@ it("a window preference changes only while the app window's stream is open: refu
 
   await expect.poll(async () => {
     const key = `WINDOW-CLOSED-${Date.now()}`;
-    await start(key, [step({ action: "set", id: "appearance.skin", value: "dusk" }, true)]);
+    await start(key, [step({ action: "set", id: "appearance.skin", value: "daylight" }, true)]);
     return results(await finished(key))[0]?.text;
   }, { timeout: 30_000, message: "the closed window's stream is gone" }).toBe("Open MausBot on this computer first; this setting lives in the app window.");
 
   const reopened = await openWindow();
-  await start("WINDOW-REOPENED", [step({ action: "set", id: "appearance.skin", value: "dusk" })]);
-  expect(results(await finished("WINDOW-REOPENED"))[0]).toMatchObject({ isError: false, text: expect.stringMatching(/^Changed Skin from midnight to dusk\./) });
-  expect(reopened.frames()).toContain('"value":"dusk"');
+  await start("WINDOW-REOPENED", [step({ action: "set", id: "appearance.skin", value: "daylight" })]);
+  expect(results(await finished("WINDOW-REOPENED"))[0]).toMatchObject({ isError: false, text: expect.stringMatching(/^Changed Skin from midnight to daylight\./) });
+  expect(reopened.frames()).toContain('"value":"daylight"');
   await reopened.close();
 }, 120_000);
 

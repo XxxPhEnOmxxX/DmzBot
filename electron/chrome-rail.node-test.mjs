@@ -233,10 +233,10 @@ test("a rail's page that loads after the page beside said its skin still wears i
   const looks = () => w.made[0].webContents.sent.filter(([channel]) => channel === "rail:look").map(([, value]) => value);
   w.made[0].webContents.emit("did-finish-load");
   assert.deepEqual(looks(), [], "nothing said yet: the rail keeps its own skin");
-  w.rail.wearSkin("graphite");
-  assert.deepEqual(looks(), [{ skin: "graphite", paint: {} }], "told at once");
+  w.rail.wearSkin("daylight");
+  assert.deepEqual(looks(), [{ skin: "daylight", paint: {} }], "told at once");
   w.made[0].webContents.emit("did-finish-load");
-  assert.deepEqual(looks().at(-1), { skin: "graphite", paint: {} }, "and again when its page loads again");
+  assert.deepEqual(looks().at(-1), { skin: "daylight", paint: {} }, "and again when its page loads again");
 });
 
 test("the rail wears the whole look the page beside tells, theme and all, until that page's next document", () => {
@@ -247,15 +247,15 @@ test("the rail wears the whole look the page beside tells, theme and all, until 
   const themed = { skin: "midnight", paint: { "--color-frame": "#101418", "--color-ink": "rgb(236 238 240)", "--font-sans": "\"Inter\", sans-serif" } };
   w.say("rail:look", themed);
   assert.deepEqual(looks(), [themed]);
-  w.rail.wearSkin("atelier");
+  w.rail.wearSkin("daylight");
   assert.deepEqual(looks().at(-1), themed, "that page's chosen skin never paints over the theme it wears");
   const other = Object.assign(new EventEmitter(), { mainFrame: {} });
-  w.say("rail:look", { skin: "atelier", paint: {} }, { sender: other, senderFrame: other.mainFrame });
+  w.say("rail:look", { skin: "daylight", paint: {} }, { sender: other, senderFrame: other.mainFrame });
   assert.deepEqual(looks().at(-1), themed, "another window's look isn't the rail's");
   w.page.emit("did-navigate");
-  assert.deepEqual(looks().at(-1), { skin: "atelier", paint: {} }, "the next document's look is its own: the last one's theme goes at once");
-  w.rail.wearSkin("lagoon");
-  assert.deepEqual(looks().at(-1), { skin: "lagoon", paint: {} }, "an older release's document tells its skin alone");
+  assert.deepEqual(looks().at(-1), { skin: "daylight", paint: {} }, "the next document's look is its own: the last one's theme goes at once");
+  w.rail.wearSkin("midnight");
+  assert.deepEqual(looks().at(-1), { skin: "midnight", paint: {} }, "an older release's document tells its skin alone");
   w.win.emit("closed");
   const again = appWindow();
   w.rail.attach(again.win);
@@ -266,14 +266,14 @@ test("the rail wears the whole look the page beside tells, theme and all, until 
 
 test("a look carries a known skin and only what a theme may paint, by a theme file's own rules", () => {
   assert.deepEqual(LOOK_COLOR_ROLES, THEME_COLOR_ROLES, "the same colour roles a theme has");
-  assert.deepEqual(readLook({ skin: "lagoon" }), { skin: "lagoon", paint: {} });
+  assert.deepEqual(readLook({ skin: "midnight" }), { skin: "midnight", paint: {} });
   const font = `"${"Long Family ".repeat(20)}", sans-serif`;
   const paint = { "--color-frame": "oklch(0.97 0.01 90)", "--code-color-scheme": "light", "--tracking-ui": "0", "--font-sans": font };
-  assert.deepEqual(readLook({ skin: "lagoon", paint }), { skin: "lagoon", paint }, "a font as long as a theme allows");
-  for (const bad of [null, "midnight", { skin: "nope" }, { skin: "lagoon", paint: { color: "red" } }, { skin: "lagoon", paint: { "--color-sidebar-x": "red" } },
-    { skin: "lagoon", paint: { "--color-ink": "red; background: blue" } }, { skin: "lagoon", paint: { "--color-ink": "url(https://example.com/a)" } },
-    { skin: "lagoon", paint: { "--color-ink": "image-set(\"https://example.com/a\" 1x)" } }, { skin: "lagoon", paint: { "--color-ink": 3 } },
-    { skin: "lagoon", paint: { "--font-sans": "a{}" } }, { skin: "lagoon", paint: { "--code-color-scheme": "auto" } }])
+  assert.deepEqual(readLook({ skin: "midnight", paint }), { skin: "midnight", paint }, "a font as long as a theme allows");
+  for (const bad of [null, "midnight", { skin: "nope" }, { skin: "midnight", paint: { color: "red" } }, { skin: "midnight", paint: { "--color-sidebar-x": "red" } },
+    { skin: "midnight", paint: { "--color-ink": "red; background: blue" } }, { skin: "midnight", paint: { "--color-ink": "url(https://example.com/a)" } },
+    { skin: "midnight", paint: { "--color-ink": "image-set(\"https://example.com/a\" 1x)" } }, { skin: "midnight", paint: { "--color-ink": 3 } },
+    { skin: "midnight", paint: { "--font-sans": "a{}" } }, { skin: "midnight", paint: { "--code-color-scheme": "auto" } }])
     assert.equal(readLook(bad), null, JSON.stringify(bad));
 });
 
@@ -458,13 +458,13 @@ test("every page beside the rail, from any server, gets the button's bridge, lea
   early.hear("rail:look", "midnight");
   const looks = [], skins = [];
   const unheardLooks = early.bridge.rail.onLook((look) => looks.push(look));
-  early.hear("rail:look", { skin: "atelier", paint: {} });
+  early.hear("rail:look", { skin: "daylight", paint: {} });
   early.hear("rail:look", { paint: {} });
   unheardLooks();
-  assert.deepEqual(looks, [themed, { skin: "atelier", paint: {} }], "the rail's page hears the look main told before it listened, and only looks");
+  assert.deepEqual(looks, [themed, { skin: "daylight", paint: {} }], "the rail's page hears the look main told before it listened, and only looks");
   early.bridge.rail.onSkin((skin) => skins.push(skin));
-  early.hear("rail:look", { skin: "lagoon", paint: {} });
-  assert.deepEqual(skins, ["atelier", "lagoon"], "the older name hears the skin alone");
+  early.hear("rail:look", { skin: "midnight", paint: {} });
+  assert.deepEqual(skins, ["daylight", "midnight"], "the older name hears the skin alone");
   const news = [];
   const unheardNews = local.bridge.rail.onUnread((value) => news.push(value));
   for (const value of [null, false, true, "yes", 1, { unread: true }]) local.hear("rail:unread", value);

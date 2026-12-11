@@ -58,7 +58,7 @@ const variant = z.object({ canvas: hex.optional(), accent: hex.optional(), color
 export const themeFileSchema = z.object({
   name: z.string().trim().min(1).max(60),
   /** The built-in skin underneath: what any colour the theme leaves out comes from. Absent: the one matching the canvas. */
-  skin: z.enum([...SKIN_IDS, "system"]).optional(),
+  skin: z.enum([...SKIN_IDS, "system"]).optional().catch(undefined),
   /** The base background; the app derives its surfaces, lines and text from it. */
   canvas: hex.optional(),
   accent: hex.optional(),

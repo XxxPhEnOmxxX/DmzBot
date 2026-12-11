@@ -22,7 +22,7 @@ const ADVANCED_PREFS = {
   "omb-font": "serif", "omb-chat-width": "full", "omb-show-threads": "1", "openmausbot.sidebarToolsLayout": "toolbar",
   "openmausbot.pinnedCircles": "1", "openmausbot.universalPins": "1", "omb-show-run-card": "0", "omb-web-panels": "[]",
 };
-const KEPT = { "omb-skin": "lagoon", "openmausbot.sidebarDensity": "avatars", "omb-drafts": "{}" };
+const KEPT = { "omb-skin": "daylight", "openmausbot.sidebarDensity": "avatars", "omb-drafts": "{}" };
 
 beforeEach(() => {
   values.clear();
@@ -137,7 +137,7 @@ describe("Advanced mode back, as shipped", () => {
 
   it.each(["due", "seen"])("puts a browser the move found on Advanced (%s) back on it once, with word that it is back, and keeps a later switch to Simple", async (look) => {
     values.set("omb-new-look", look);
-    values.set("omb-skin", "lagoon");
+    values.set("omb-skin", "daylight");
     const first = await boot(false);
     expect(first.mode.readAdvancedMode()).toBe(true);
     expect(values.get("omb-advanced-mode")).toBe("1");

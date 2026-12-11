@@ -35,7 +35,7 @@ afterEach(() => {
 
 describe("with Simple the only mode", () => {
   it("reads Advanced as off whatever this browser stored, and never turns it on", async () => {
-    local.setItem("omb-skin", "lagoon");
+    local.setItem("omb-skin", "daylight");
     local.setItem("omb-advanced-mode", "1");
     const { readAdvancedMode, setAdvancedMode } = await fresh(true);
     expect(readAdvancedMode()).toBe(false);
@@ -68,7 +68,7 @@ describe("with the switch back", () => {
   });
 
   it("defaults an existing install to Advanced so an update hides nothing", async () => {
-    local.setItem("omb-skin", "lagoon");
+    local.setItem("omb-skin", "daylight");
     const { readAdvancedMode, settleAdvancedModeDefault, ADVANCED_MODE_KEY } = await fresh();
     expect(readAdvancedMode()).toBe(true);
     settleAdvancedModeDefault();
