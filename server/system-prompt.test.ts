@@ -658,15 +658,12 @@ describe("how every bot replies", () => {
     expect(withPages.length).toBe(REPLY_HABITS_PROMPT.length + PUBLISH_HABIT.length);
   });
 
-  it("says the same about publishing everywhere: only what others will open, public to anyone with the link, never private details", () => {
+  it("says the same about publishing everywhere: a link only the person can open, from a device signed in to this server", () => {
     const publishPage = PAGE_TOOL_DEFINITIONS.find((tool) => tool.name === "publish_page")!.description;
-    expect(publishPage).toContain("to a public link anyone with it can open, when the person wants others to open it (share, send to someone, post) or asks to publish it");
-    expect(publishPage).toContain("Never publish secrets, or money, health, ID or customer details the person didn't ask to make public; give the file instead.");
-    expect(publishPage).not.toMatch(/\bkeep\b/);
+    expect(publishPage).toContain("to a link only the person can open, on a device signed in to this server");
+    expect(publishPage).toContain("For others to open it, use their own hosting");
     expect(HOSTING_TOOL_DEFINITIONS.find((tool) => tool.name === "publish_app")!.description).toContain("a page or report to share goes through publish_page instead");
     const dashboards = readFileSync(new URL("../skills/data-dashboards/SKILL.md", import.meta.url), "utf8");
-    expect(dashboards).toContain("Publish only when the person wants others to open it (share, send to someone, post) or asks to publish; a page just for them stays in the chat.");
-    expect(dashboards).toContain("A published page is public to anyone with its link, so say so");
     expect(dashboards).not.toContain("Publish only when the person asks to share.");
   });
 

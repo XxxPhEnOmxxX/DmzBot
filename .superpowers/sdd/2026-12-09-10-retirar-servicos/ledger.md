@@ -240,3 +240,11 @@ Com o boot recusando o modo Cloud, saíram os testes que sobem um Cloud home ou 
 - `deploy/install.sh`: fluxo "conectar este servidor por código" removido; hosts de exemplo trocados por `example.*`.
 - Testes: `scripts` 744 pass; 3 falhas em `prepare-duckdb.test.mjs` (links simbólicos no Windows, ambiente). typecheck, oxlint, i18n:check limpos.
 - Deixado e a reportar: login por e-mail ainda usa `accounts.openmausbot.com` (seção em self-hosting.md mantida); links `docs.openmausbot.com`/`www.openmausbot.com`; `apps/docs` (connected-servers, server-plan, computers) ainda cita connector/Cloud; comentários em `server/cloud-*` citam docs apagados (mudança 11); `install.sh` uninstall ainda checa `mausbot-connector`.
+
+## Verificação final — correções do gate completo (WSL, 4.023 arquivos)
+
+Primeira rodada: 21 arquivos com falha (52 testes). Reclassificação contra a base `1b977a30e5`:
+- Anteriores à mudança (falham também na base): `evals/evals`, `evals/golden`, `run-skill-bench`, `run-learned-skill-bench` (`extraProviders.includes`) e `social-posts-template` (sem `NOTICE` na cópia).
+- Intermitentes (passam ao repetir): `wait-probes`, `person-waits.e2e`, `limit-handoff.e2e`, `index-16`, `hooks.e2e`, `engine-status-reads.e2e`, `chatgpt-plan-api`, `automations-lifecycle.e2e`.
+- Da mudança 10 (corrigidos): `app-triggers.test.ts` e `server/testing/broker-fake.ts` apagados (dependiam do worker do broker removido na Task 7); `published-pages` e `chat-pages.e2e` (host de `fake-pages`); `app-settings/host` (lugar Plan & billing removido); `app-settings/places` (texto "Plan & billing" em `electron/cloud-send-main.mjs` e `server/routes/shared-computers.ts`); `cloud-clock-signing` (um assinante a menos: piso 7→6); `system-prompt` (descrição nova de `publish_page`); `server-installer` (recusa de argumento sem o fluxo de código; o teste do Caddyfile falha só na cópia por CRLF).
+- Suíte Electron: 2.697/2.711; a falha (`vendor-updater` relaunch) é intermitente, passa 3/3 isolada na 10 e na base.

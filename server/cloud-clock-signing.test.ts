@@ -68,7 +68,7 @@ describe("the time a home signs its own calls with", () => {
     const walk = (dir: string) => { for (const name of readdirSync(dir)) { const path = join(dir, name); if (statSync(path).isDirectory()) { if (name !== "node_modules") walk(path); } else if (name.endsWith(".ts") && !name.endsWith(".test.ts")) files.push(path); } };
     walk(root);
     const senders = files.filter((file) => /"x-omb-cloud-timestamp":\s*timestamp/.test(readFileSync(file, "utf8")));
-    expect(senders.length).toBeGreaterThanOrEqual(7);
+    expect(senders.length).toBeGreaterThanOrEqual(6);
     const unsigned = senders.filter((file) => !/const timestamp = cloudSignedTimestamp\(/.test(readFileSync(file, "utf8")) && !file.includes(`${join("server", "testing")}`));
     expect(unsigned.map((file) => relative(root, file))).toEqual([]);
   });

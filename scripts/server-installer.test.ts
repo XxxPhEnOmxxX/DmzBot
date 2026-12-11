@@ -277,12 +277,12 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(skipped.stdout).toContain("note  The DNS record of maus.example.com was not checked, as asked.");
   });
 
-  it("refuses a domain, an email or a code that is not one, before anything else", () => {
+  it("refuses a domain or an email that is not one, and an argument it does not know, before anything else", () => {
     for (const [args, sentence] of [
       [["--domain", "https://maus.example.com"], "is not a domain name"],
       [["--domain", "localhost"], "is not a full domain name"],
       [["--domain", "maus.example.com", "--email", "a b@example.com"], "email address doesn't look right"],
-      [["--domain", "maus.example.com", "code;rm"], "That code doesn't look right"],
+      [["--domain", "maus.example.com", "code;rm"], "Unexpected argument code;rm"],
       [["--domain", "maus.example.com", "--dir", "relative"], "--dir needs a full path"],
       [["--frobnicate"], "Unknown option --frobnicate"],
     ] as const) {
