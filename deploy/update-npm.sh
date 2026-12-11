@@ -50,9 +50,8 @@ read_service() {
   cli=$prefix/bin/dmzbot
   exec_start=$(property ExecStart)
   case "$exec_start" in
-    "{ path=$cli ; argv[]=$cli serve --tunnel ; ignore_errors=no ; "*|\
     "{ path=$cli ; argv[]=$cli serve --tailscale ; ignore_errors=no ; "*) ;;
-    *) die "$unit does not start the fixed-prefix npm CLI with --tunnel or --tailscale." ;;
+    *) die "$unit does not start the fixed-prefix npm CLI with --tailscale." ;;
   esac
   env=$(property Environment)
   [[ $env == "HOME=$home PATH="* ]] || die "$unit must set HOME and PATH as in the Linux VPS guide."

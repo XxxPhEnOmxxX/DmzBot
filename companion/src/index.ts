@@ -24,13 +24,11 @@ import {
 } from "./mdns.ts";
 import { notifyDeviceRevoked } from "./harness-notice.ts";
 import { createProxyHandler } from "./proxy.ts";
-import { parseE2EMessage, parseRelayConfig, relayBaseUrlOverride, standaloneTransportKey, type RelayConfig } from "./e2e/config.ts";
+import { parseE2EMessage, standaloneTransportKey } from "./e2e/config.ts";
 import { b64u } from "./e2e/credentials.ts";
 import { handleDirectUpgrade, isE2EUpgrade } from "./e2e/direct.ts";
-import { CLOSE, TRANSPORT_RELAY } from "./e2e/noise.ts";
 import { createE2EOrigin } from "./e2e/origin.ts";
 import { E2ERegistry } from "./e2e/registry.ts";
-import { allowFarRelay, RelayClient } from "./e2e/relay-client.ts";
 import { companionOriginSocket, listenCompanionOrigin } from "./origin.ts";
 import { gzipTunnelReplies } from "./tunnel-gzip.ts";
 import { normalizedPhoneSecretPublicKey } from "./phone-secret-key.ts";
@@ -57,7 +55,6 @@ parentPort?.on("message", ({ data }) => {
     return void providerKeySaves.get(message.id as number)?.({ status: message.status, body: message.body });
   }
   if (message.type === "openmausbot:companion-e2e") return void configureE2E(message);
-  if (message.type === "openmausbot:companion-e2e-redial") return void relay?.redial();
   if (message.type !== "openmausbot:companion-mutation-token") return;
   if (typeof message.token === "string" && /^[A-Za-z0-9_-]{43}$/.test(message.token)) {
     mutationToken = message.token;
@@ -143,17 +140,14 @@ let stopping = false;
 const devices = new DeviceRegistry();
 const mdns = new MdnsResponder();
 const e2e = new E2ERegistry(devices);
-let relay: RelayClient | null = null;
-const relayBaseUrl = relayBaseUrlOverride(process.env.OMB_COMPANION_RELAY_URL);
 
 /** Advertise when a network appears, re-advertise when DHCP moves us, withdraw
  * when it goes. */
 const watcher = createAddressWatcher({
   addresses: advertisableAddresses,
   name: machineName,
-  // Called when the address set (or the name) changes: a relay socket that crossed networks may be dead without knowing it.
-  advertise: () => (relay?.checkAlive(), mdns.advertise(service())),
-  withdraw: () => (relay?.checkAlive(), mdns.stop()),
+  advertise: () => mdns.advertise(service()),
+  withdraw: () => mdns.stop(),
   log: (line) => console.log(`bonjour: ${line}`),
   // On a Mac a failed join is not papered over by the default-route
   // membership, so a join that fails while an interface settles is retried.
@@ -214,44 +208,13 @@ companion.on("upgrade", (req, socket, head) =>
 const managedOrigin = PRIVATE_ORIGIN ? createServer(gzipTunnelReplies((req, res) => proxy(req, res, "origin"))) : null;
 managedOrigin?.on("upgrade", (req, socket, head) => proxy.upgrade(req, socket, head, "origin"));
 
-function applyRelay(config: RelayConfig | null): void {
-  const sameHost = relay && config && e2e.relay?.hostId.equals(config.hostId);
-  if (!config || !e2e.enabled || !sameHost) {
-    relay?.stop();
-    relay = null;
-  }
-  e2e.setRelay(config && e2e.enabled ? { hostId: config.hostId, nodes: config.nodes } : null);
-  if (!config || !e2e.enabled) return;
-  if (relay) return relay.setToken(config.token, config.nodes);
-  allowFarRelay();
-  relay = new RelayClient({
-    nodes: config.nodes,
-    token: config.token,
-    admissionSet: () => e2e.admissionSet(),
-    accept: (transport) => {
-      const session = e2e.accept(transport, TRANSPORT_RELAY, "relay", (context) => e2eOrigin.connect(context));
-      return session && { receive: (data, binary) => session.receive(data, binary), transportClosed: (code) => session.transportClosed(code) };
-    },
-    tokenRejected: () => parentPort?.postMessage({ type: "openmausbot:companion-e2e-token-rejected" }),
-    statusChanged: (status, node) => console.log(`e2e: relay ${status}${node ? ` via ${node}` : ""}`),
-    baseUrl: relayBaseUrl,
-  });
-  relay.start();
-}
-
 /** The desktop app's message; a malformed one changes nothing. */
 function configureE2E(message: Record<string, unknown>): void {
   const config = parseE2EMessage(message);
   if (!config) return void console.warn("e2e: ignored a malformed configuration");
   e2e.setKey(config.transportKey);
-  applyRelay(config.relay);
 }
 
-/** A removal closes the device's sessions with an authenticated GoAway(3) first; the relay drops a session whose
- * admission leaves the set at once (4404), so the smaller set follows a moment later. */
-const ADMISSION_SETTLE_MS = 300;
-devices.onChange(() => setTimeout(() => relay?.refreshAdmission(), ADMISSION_SETTLE_MS).unref());
-e2e.onAdmissionChange(() => relay?.refreshAdmission());
 devices.onDropped((deviceId) => {
   e2e.closeDevice(deviceId);
   console.log("companion: dropped a paired device its phone never used");
@@ -298,26 +261,10 @@ const control = createControlServer({
     void watcher.check();
     return true;
   },
-  e2e: () => ({ enabled: e2e.enabled, relay: relay?.status ?? "off", node: relay?.node ?? null, relayProblem: relay?.problem ?? null, descriptor: e2e.descriptor(null) }),
+  e2e: () => ({ enabled: e2e.enabled, descriptor: e2e.descriptor(null) }),
   liveRoutes: () => e2e.routes(),
-  // The phone hears where it may connect from inside its session first. Narrowed, the relay keeps it a moment so that
-  // lands, then refuses it (4404) and its relay sessions close; direct ones stay. Widened, it is admitted before it hears.
-  routesChanged: (deviceId, routes) => {
-    if (routes === "any") {
-      relay?.refreshAdmission();
-      proxy.sendEndpoints(deviceId);
-      return;
-    }
-    const held = e2e.holdAdmission(deviceId, ADMISSION_SETTLE_MS);
-    proxy.sendEndpoints(deviceId);
-    void held.then(() => e2e.closeDevice(deviceId, CLOSE.normal, "relay"));
-  },
-  setRelay: (body) => {
-    const config = parseRelayConfig(body);
-    if (config === "invalid" || !e2e.enabled) return false;
-    applyRelay(config);
-    return true;
-  },
+  // The phone hears where it may connect from inside its session.
+  routesChanged: (deviceId) => proxy.sendEndpoints(deviceId),
 });
 
 const listen = (server: ReturnType<typeof createServer>, port: number, host: string): Promise<void> =>
@@ -405,7 +352,6 @@ const shutdown = async (signal: string): Promise<void> => {
   if (nameTimer) clearInterval(nameTimer);
   await mdns.stop().catch(() => {});
   // close() waits for open connections, and an SSE stream never ends on its own.
-  relay?.stop();
   e2e.closeAll();
   e2eOrigin.close();
   proxy.closeViewers();

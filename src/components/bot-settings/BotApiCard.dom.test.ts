@@ -52,15 +52,14 @@ beforeEach(() => {
 afterEach(() => { flushSync(() => root.unmount()); host.remove(); });
 
 describe("the Bot API card", () => {
-  it("on Starter is one line and the usual Upgrade: no switch, no key, no command, and nothing asked of the server", async () => {
+  it("on Starter is one line: no switch, no key, no command, and nothing asked of the server", async () => {
     fixture.starter = true;
     Object.assign(fixture.view!, { enabled: true });
     await mount({ webhooksLink: true });
     expect(find("bot-api-starter")!.textContent).toBe("Bot API comes with a higher plan.");
     for (const gone of ["bot-api-switch", "bot-api-curl", "bot-api-copy", "bot-api-new-key", "bot-api-key-note", "bot-api-webhooks"]) expect(find(gone), gone).toBeNull();
     expect(fixture.read).toEqual([]);
-    await click("bot-api-upgrade");
-    expect(fixture.upgrades).toBe(1);
+    expect(find("bot-api-upgrade")).toBeNull();
   });
 
   it("on Starter with no way to change the plan from this page, shows the line alone", async () => {

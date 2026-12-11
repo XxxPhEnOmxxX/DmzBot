@@ -9,7 +9,7 @@ export const GIVE_UP_AFTER_MS = 20_000;
 export const SETTLE_AFTER_CHAT_MS = 1_500;
 const SIDEBAR_ROW = "[data-sidebar-bot-row]", CHAT_ROW = "[data-mid]";
 
-type HostKind = "accounts" | "cloud" | "updates" | "other";
+type HostKind = "updates" | "other";
 export interface PageLaunchPart {
   from: "page";
   timeOrigin: number;
@@ -27,8 +27,6 @@ export function pageHostKind(url: string, own: string): HostKind | null {
   } catch { return "other"; }
   if (host === "127.0.0.1" || host === "localhost") return null;
   if (host === "github.com" || host.endsWith(".github.com") || host.endsWith(".githubusercontent.com")) return "updates";
-  if (host === "accounts.openmausbot.com") return "accounts";
-  if (host.endsWith(".openmausbot.com") || host.endsWith(".mausbot.cloud") || host.endsWith(".fly.dev")) return "cloud";
   return "other";
 }
 

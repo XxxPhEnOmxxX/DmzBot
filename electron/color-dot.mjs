@@ -45,6 +45,9 @@ export function dotIcons(nativeImage, hexes = BOT_COLOR_HEX) {
   };
 }
 
+/** Each saved colour of a place in the default skin (src/lib/mascot.ts MAUS_COLORS), for the native switcher's dot. */
+export const colorDotIcons = nativeImage => dotIcons(nativeImage, { blue: "#377FE6", teal: "#01A492", purple: "#8057C8", orange: "#E78531", red: "#D94B52", yellow: "#D8A729" });
+
 /** The Windows taskbar's unread overlay: a red dot (16 px, sharp at 2x); null where it cannot be drawn. */
 export function unreadBadgeIcon(nativeImage) {
   try {

@@ -1,12 +1,12 @@
 ---
 name: data-dashboards
-description: "Build a fast, good-looking page: a data dashboard, or any page made with show_html (a landing page, a pricing page, a tool), in this chat or at a public link with publish_page. Use when the person asks for a dashboard, charts or KPIs on a page, a page or mock-up to look at, or a data page to share or keep up to date."
+description: "Build a fast, good-looking page: a data dashboard, or any page made with show_html (a landing page, a pricing page, a tool), in this chat or at a link of the person's own with publish_page. Use when the person asks for a dashboard, charts or KPIs on a page, a page or mock-up to look at, or a data page to share or keep up to date."
 ---
 
 # Data dashboards and pages
 
 A page made with `show_html` shows in the chat as one card. The person watches it appear, steps back through
-its versions, opens it full screen, shares it at a public link, and points at a part to change: their next
+its versions, opens it full screen, keeps it at a link only they can open, and points at a part to change: their next
 message then says what they pointed at (a tag, its text, a CSS selector and a bit of its HTML). Change exactly
 that with `show_html` and the page's `app_id`; the same card refreshes.
 
@@ -17,7 +17,7 @@ that with `show_html` and the page's `app_id`; the same card refreshes.
 | A quick answer or one chart | No page. Use the Data tools (`data_sql`, `data_show`) or a markdown table. |
 | A dashboard here on data in your database | A chat page shown with `uses: ["data"]` that reads it with `mausbot.data.query` (below). It shows the data as it is when the page opens: nothing to export or embed. |
 | A small summary to look at here | A chat page (`show_html`) with pre-aggregated rows embedded as CSV. |
-| A link to share, or data not in your database | Query with the Data tools, export the slice with `data_export` (`format: "parquet"`) into a folder beside `index.html`, show the folder in the chat with `show_html` `path`, and `publish_page` it when the person wants a link: the same card gains it. |
+| A link to keep, or data not in your database | Query with the Data tools, export the slice with `data_export` (`format: "parquet"`) into a folder beside `index.html`, show the folder in the chat with `show_html` `path`, and `publish_page` it when the person wants a link: the same card gains it. |
 | "Keep it up to date", "live" | The folder page with `live: true` on `show_html` (and on `publish_page` for a link), plus a schedule (`trigger`, `action=create`, `when=schedule`) whose instructions only re-run the export into the same folder and set `CONFIG.updated`. A live chat card reloads within seconds of the folder changing; a live link is published again by itself (at most once a minute) and open copies reload. Without `live`, the schedule must publish the same folder again; the same path keeps the same link. |
 
 Publish only when the person wants others to open it (share, send to someone, post) or asks to publish; a page just for them stays in the chat. A published page is public to anyone with its link, so say so: never put secrets, personal details or rows they didn't ask to share in it.

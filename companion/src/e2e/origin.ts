@@ -50,7 +50,7 @@ export interface E2EOriginDeadlines {
 }
 
 /** Used when a caller does not pass its own. A stalled header or body must not hold one of the session's streams. */
-export const RELAY_STREAM_DEADLINES: E2EOriginDeadlines = { headersMs: 30_000, requestMs: 300_000 };
+export const STREAM_DEADLINES: E2EOriginDeadlines = { headersMs: 30_000, requestMs: 300_000 };
 
 /** Each stream must send complete request headers within `headersMs` of opening or of its last response, and a request's
  * whole body within `requestMs`; otherwise the stream is destroyed. */
@@ -104,9 +104,9 @@ function enforceDeadlines(server: ReturnType<typeof createServer>, deadlines: E2
 export function createE2EOrigin(
   handle: (req: IncomingMessage, res: ServerResponse) => void,
   upgrade: (req: IncomingMessage, socket: Duplex, head: Buffer) => void,
-  deadlines: E2EOriginDeadlines = RELAY_STREAM_DEADLINES,
+  deadlines: E2EOriginDeadlines = STREAM_DEADLINES,
 ): E2EOrigin {
-  // Gzipped like the tunnel listener: the relay hop is the person's home upload too.
+  // Gzipped like the tunnel listener: the way to a phone may be the person's home upload too.
   const server = createServer(gzipTunnelReplies(handle));
   server.on("upgrade", upgrade);
   const guard = enforceDeadlines(server, deadlines);

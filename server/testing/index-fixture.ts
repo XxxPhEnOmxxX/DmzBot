@@ -974,7 +974,8 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
         res.writeHead(201, { "content-type": "application/json" });
         return res.end(JSON.stringify({
           session_id: "trs_config_test",
-          mcp: { type: "http", url: "https://app.composio.dev/tool_router/v3/trs_config_test/mcp" },
+          // On the stub too, so relayed MCP frames are observable without any network.
+          mcp: { type: "http", url: `http://127.0.0.1:${boatStubPort}/broker/v1/mcp` },
           config: { user_id: body.user_id },
         }));
       }
@@ -1285,9 +1286,6 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
         OMB_BOAT_API: `http://127.0.0.1:${boatStubPort}`,
         OMB_COMPOSIO_API: `http://127.0.0.1:${boatStubPort}/api/v3.1`,
         OMB_COMPOSIO_TOOLKITS_API: `http://127.0.0.1:${boatStubPort}/api/v3`,
-        // A managed connected-apps broker on the stub, so relayed MCP frames are observable without any network.
-        OMB_COMPOSIO_BROKER_URL: `http://127.0.0.1:${boatStubPort}/broker`,
-        OMB_COMPOSIO_BROKER_TOKEN: "a".repeat(64),
         OMB_STATIC_DIR: staticDir,
         // A stand-in binary the fake engines never run: the turn only has to mount it.
         OMB_AGENT_BROWSER_PATH: join(home, "fake-agent-browser"),

@@ -12,7 +12,7 @@ import { InitialsAvatar } from "../Avatar";
 import { PlaceMark } from "../PlaceMark";
 import { profileInitials } from "@/lib/profile-name";
 import { Switch, SettingsTag } from "../SettingsPrimitives";
-import { accountLine, useAccountSummary, useYou } from "./account-summary";
+import { accountLine, useYou } from "./account-summary";
 import { devicesDot, devicesPlaceKey, useDevicesSignal, type NavDot } from "./devices-signal";
 import { usePhonePlaceState } from "./phone-status";
 import type { SettingsPlace } from "./settings-context";
@@ -53,8 +53,7 @@ export function AppIcon({ size }: { size: number }) {
 
 export function YouAvatar({ size }: { size: number }) {
   const { profile } = useYou();
-  const { email } = useAccountSummary();
-  const initials = profileInitials(profile?.name?.trim() || profile?.email?.trim() ? profile : { email: email ?? undefined });
+  const initials = profileInitials(profile);
   return <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={size} fontSize={Math.round(size * 0.42)} className="bg-ink/[0.08]"
     fallback={initials === "?" ? <UserRound size={Math.round(size * 0.5)} aria-hidden="true" /> : undefined} />;
 }
@@ -202,18 +201,13 @@ function moveFocus(event: ReactKeyboardEvent<HTMLElement>) {
 }
 
 export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, onKey, onQuery, onOpen, onHit, onClose, narrow, onAdvanced = setAdvancedMode }: NavProps) {
-  const summary = useAccountSummary();
-  const { profile } = useYou();
-  // Until main shares the account with a Cloud's page, its email is the one the place knows you by.
-  const account = { ...summary, email: summary.email ?? (summary.plan ? profile?.email ?? null : null) };
   const placeLine = usePlaceSubLine(place);
   const appLine = useAppSubLine(ctx.desktop);
   const devicesMark = useDevicesDot(place, !ctx.client);
   const listRef = useRef<HTMLDivElement>(null);
-  const openSource = ctx.desktop && !window.ogb?.cloudAccount && !window.ogb?.cloudPlan;
   const lines: Record<SettingsOwner, { badge: ReactNode; name: string; line: string; page: SettingsPageId }> = {
     place: { badge: <PlaceBadge place={place} size={24} />, name: place.name, line: placeLine, page: "overview" },
-    account: { badge: <YouAvatar size={24} />, name: t("settings.page.account"), line: accountLine(account, { browser: !ctx.desktop, place: place.name, openSource }), page: "account" },
+    account: { badge: <YouAvatar size={24} />, name: t("settings.page.account"), line: accountLine({ browser: !ctx.desktop, place: place.name }), page: "account" },
     app: { badge: <AppIcon size={24} />, name: ctx.desktop ? t("settings.page.app") : t("settings.page.browser"), line: appLine, page: "app" },
   };
   const dot = (page: SettingsPageId) => (page === "devices" ? devicesMark : null);
@@ -376,13 +370,13 @@ function HitRow({ ctx, place, hit, query, onHit }: { ctx: SettingsContext; place
 
 const PAGE_OWNER: Record<SettingsPageId, SettingsOwner> = {
   overview: "place", devices: "place", ai: "place", bots: "place", desktops: "place", vault: "place", usage: "place", transfer: "place", storage: "place",
-  data: "place", people: "place", installations: "place", account: "account", plan: "account", app: "app", general: "app", appearance: "app", privacy: "app", features: "place",
+  data: "place", people: "place", installations: "place", account: "account", app: "app", general: "app", appearance: "app", privacy: "app", features: "place",
 };
 
 const PAGE_KEY: Partial<Record<SettingsPageId, Parameters<typeof t>[0]>> = {
   devices: "settings.page.devices", ai: "settings.group.ai", bots: "settings.page.bots", desktops: "settings.page.desktops",
   vault: "settings.section.vault", usage: "settings.page.spending", transfer: "settings.page.importExport", storage: "settings.page.storage", data: "settings.page.data", people: "settings.section.people",
-  installations: "settings.section.workspaces", plan: "settings.page.plan", general: "settings.section.general", appearance: "settings.section.appearance", privacy: "settings.general.privacy", features: "settings.page.features",
+  installations: "settings.section.workspaces", general: "settings.section.general", appearance: "settings.section.appearance", privacy: "settings.general.privacy", features: "settings.page.features",
 };
 
 /** A result's second line: its owner and its page ("This computer › Devices"), or what a jump opens. */

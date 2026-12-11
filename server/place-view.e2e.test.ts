@@ -30,7 +30,6 @@ describe("a cloud computer that can't start, against the real server", () => {
   let boatServer: Server;
   let boatApi = "";
   let createAnswer: { status: number; body: unknown } | null = null;
-  let included = false;
   let creates = 0;
   const boxes: Array<{ id: string; name: string; state: string }> = [];
 
@@ -86,7 +85,6 @@ describe("a cloud computer that can't start, against the real server", () => {
         TEMP: home, TMP: home, TMPDIR: home, OMB_TEST_SEALED_PATH: "1",
         OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1), OMB_STATIC_DIR: ui,
         OMB_BOAT_API: boatApi, OMB_USER_DATA: join(home, "user-data"),
-        ...(included ? { OMB_CLOUD_BOAT_URL: boatApi, OMB_CLOUD_BOAT_TOKEN: "relay_place_view_fixture" } : {}),
       }, stdio: ["ignore", "pipe", "pipe"],
     });
     child = proc;
@@ -154,7 +152,6 @@ describe("a cloud computer that can't start, against the real server", () => {
   afterEach(async () => {
     await stop();
     createAnswer = null; creates = 0; boxes.length = 0;
-    if (included) { included = false; writeConfig(true); }
   });
 
   it("J5: no hours left says when they come back, offers the plan, and starts nothing", async () => {
@@ -211,19 +208,6 @@ describe("a cloud computer that can't start, against the real server", () => {
     expect(row.tool.name).toBe("error: Cloud desktops can't start right now. It isn't anything you did. Try again.");
     expect(row.tool.name).not.toMatch(/boat|box|Works on to Auto/i);
     expect(row.tool.place).toEqual({ state: "cc-unavailable", params: { bot: "Down Bot" }, source: "works-on" });
-  }, 90_000);
-
-  it("the Admin's subscription_inactive reads as Plan ended, by its code, with See your plan", async () => {
-    included = true;
-    writeConfig(false);
-    await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Ended Bot" });
-    await apiOk("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" });
-    createAnswer = refusal(402, "subscription_inactive", "Cloud computers are included with an active Cloud subscription.");
-    await send(bot.id, bot.threadId, "Open the desktop.");
-    const row = await failedRow(bot.threadId);
-    expect(row.tool.name).toBe("error: Your MausBot Cloud plan has ended, so cloud desktops are off. See your plan on the Plan page.");
-    expect(row.tool.place).toEqual({ state: "cc-ended", params: { bot: "Ended Bot" }, source: "works-on" });
   }, 90_000);
 
   it("an automatic pin that fails is cleared, and the row says the conversation is back on Auto", async () => {

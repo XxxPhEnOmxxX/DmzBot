@@ -20,13 +20,13 @@ const PEOPLE = {
   "This computer, with My Cloud": fullContext({ places: true }),
   "My Cloud's page in the desktop window": fullContext({ here: false, cloud: true, places: true }),
   "My Cloud in a browser (owner)": fullContext({ desktop: false, here: false, cloud: true, environments: false }),
-  "a team member": fullContext({ desktop: false, here: false, cloud: true, team: true, admin: false, plan: false, environments: false }),
-  "a team admin": fullContext({ desktop: false, here: false, cloud: true, team: true, admin: true, plan: false, environments: false }),
+  "a team member": fullContext({ desktop: false, here: false, cloud: true, team: true, admin: false, environments: false }),
+  "a team admin": fullContext({ desktop: false, here: false, cloud: true, team: true, admin: true, environments: false }),
 };
 
 describe("the pages", () => {
   it("lists the place's pages, then Your account, then This app, in one fixed order", () => {
-    expect(ids(fullContext())).toEqual([...PLACE_PAGES, "features", "account", "plan", "app", "general", "appearance", "privacy"]);
+    expect(ids(fullContext())).toEqual([...PLACE_PAGES, "features", "account", "app", "general", "appearance", "privacy"]);
   });
 
   it.each(Object.entries(PEOPLE))("keeps the same place pages, in the same order, for %s", (who, ctx) => {
@@ -36,8 +36,8 @@ describe("the pages", () => {
   });
 
   it.each(["local only", "This computer, with My Cloud", "My Cloud's page in the desktop window", "My Cloud in a browser (owner)"] as const)(
-    "shows Simple's twelve entries for %s", (who) => {
-      expect(ids({ ...PEOPLE[who], advanced: false })).toEqual(["overview", "devices", "ai", "vault", "usage", "transfer", "features", "account", "plan", "app", "appearance", "privacy"]);
+    "shows Simple's eleven entries for %s", (who) => {
+      expect(ids({ ...PEOPLE[who], advanced: false })).toEqual(["overview", "devices", "ai", "vault", "usage", "transfer", "features", "account", "app", "appearance", "privacy"]);
     });
 
   it("is shorter in Simple: the four Advanced pages come back in Advanced, in place", () => {
@@ -102,13 +102,11 @@ describe("the pages", () => {
     expect(JSON.stringify(SETTINGS_PAGES)).not.toContain("thisServer");
   });
 
-  it("shows People to admins of a team or a self-hosted server only, and Plan & billing where the plan can be read", () => {
+  it("shows People to admins of a team or a self-hosted server only", () => {
     expect(ids(PEOPLE["a team admin"])).toContain("people");
     expect(ids(PEOPLE["a team member"])).not.toContain("people");
     expect(ids(fullContext({ desktop: false, here: false, admin: true }))).toContain("people");
     expect(ids(PEOPLE["My Cloud's page in the desktop window"])).not.toContain("people");
-    expect(ids(PEOPLE["a team member"])).not.toContain("plan");
-    expect(ids(fullContext({ plan: false }))).not.toContain("plan");
   });
 
   it("offers a team's member none of the installation's admin pages, and a team's admin all of them", () => {
@@ -145,8 +143,7 @@ describe("old links", () => {
     expect(where("imageGeneration")).toEqual({ page: "ai", anchor: "images" });
     expect(where("computer")).toEqual({ page: "desktops" });
     expect(where("logins")).toEqual({ page: "vault" });
-    expect(where("cloudAccount")).toEqual({ page: "plan", anchor: "plan" });
-    expect(resolveSettingsTarget("cloudAccount", fullContext({ plan: false }))).toEqual({ page: "account" });
+    expect(where("cloudAccount")).toEqual({ page: "account" });
     expect(where("organization")).toEqual({ page: "account", anchor: "organization" });
     expect(where("desktopWorkspaces")).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("backups")).toEqual({ page: "transfer", anchor: "take-out" });
@@ -181,7 +178,6 @@ describe("search", () => {
   it.each(["dark mode", "night mode"])("puts Light or dark first for “%s”", (query) => expect(first(query)?.id).toBe("light-dark"));
   it.each(["sign in", "log in", "log out"])("puts Your account first for “%s”", (query) => expect(first(query)?.page).toBe("account"));
   it.each(["wallpaper", "background"])("puts Sidebar picture first for “%s”", (query) => expect(first(query)?.id).toBe("sidebar-picture"));
-  it.each(["cancel", "billing", "invoice", "subscription", "refund"])("puts Plan & billing first for “%s”", (query) => expect(first(query)?.page).toBe("plan"));
   it.each(["voice", "microphone", "dictation"])("puts the Talk shortcut first for “%s” on the desktop", (query) => expect(first(query)?.id).toBe("talk"));
   it("puts All bots on You and your bots", () => expect(first("all bots")?.page).toBe("bots"));
   it.each(["kimi", "hidden providers", "unhide"])("puts AI › Providers first for “%s”", (query) => expect(first(query)?.id).toBe("providers"));

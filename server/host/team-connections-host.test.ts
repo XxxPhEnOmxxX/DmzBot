@@ -40,7 +40,7 @@ function setup(options: { team?: boolean; requester?: Record<string, string>; se
   const cfg = { mcpServers: options.servers ?? {
     mail: { type: "http", url: "https://mail.example/mcp", headers: { Authorization: "Bearer team-mail-key" }, enabled: true },
     console: { type: "http", url: "https://console.example/mcp", headers: { Authorization: "Bearer team-console-key" }, enabled: true },
-  } } as unknown as AppConfig;
+  }, composio: { apiKey: "ak_team" } } as unknown as AppConfig;
   const minted: Array<{ threadId: string; connectorsFor?: string }> = [];
   const composio = {
     configured: () => true,
@@ -67,7 +67,6 @@ function setup(options: { team?: boolean; requester?: Record<string, string>; se
     isOwnerLive: () => true,
     ...(options.roster ? { roster: () => options.roster! } : {}),
     ...(options.fullAccess ? { fullAccess: options.fullAccess } : {}),
-    brokerUrl: () => ADA_ACCESS.url,
     composio: composio as never,
   });
   return { host, dataDir, minted, composio, cfg, mcpOAuth };
@@ -81,11 +80,10 @@ function adaConnected(host: ReturnType<typeof setup>["host"], dataDir: string, o
   const file = join(dataDir, "people-connections", "apps.json");
   host.people.putKey(ADA, "ada@acme.test", "mail", { url: "https://mail.example/mcp", header: "Authorization", value: "Bearer ada-own-mail-key" });
   if (options.cleo) host.people.putKey(CLEO, "cleo@acme.test", "mail", { url: "https://mail.example/mcp", header: "Authorization", value: "Bearer cleo-own-mail-key" });
-  // As ensureAppsAccess saves it after the service registered her.
-  (host.people as unknown as { write(name: string, value: unknown): void }).write("apps.json", { v: 1, brokerUrl: ADA_ACCESS.url, people: {
-    [ADA]: { email: "ada@acme.test", installationId: "inst-ada", token: ADA_ACCESS.token },
-    ...(options.cleo ? { [CLEO]: { email: "cleo@acme.test", installationId: "inst-cleo", token: CLEO_ACCESS.token } } : {}),
-  } });
+  // A member's own installation, as the Team Cloud holds it; this server registers none.
+  const held = new Map([[ADA, { email: "ada@acme.test", access: ADA_ACCESS }], ...(options.cleo ? [[CLEO, { email: "cleo@acme.test", access: CLEO_ACCESS }] as const] : [])]);
+  host.people.appsAccess = (person) => held.get(person)?.access ?? null;
+  host.people.appsPeople = () => [...held].map(([person, record]) => ({ person, ...record }));
   return file;
 }
 
@@ -579,8 +577,8 @@ describe("a new connection is each person's own", () => {
   });
 
   it("changes nothing where nobody can connect an app of their own", async () => {
-    vi.stubEnv("OMB_COMPOSIO_BROKER", "off");
-    const { host, composio } = asked();
+    const { host, composio, cfg } = asked();
+    delete cfg.composio;
     expect(host.ownAppsNeedKey()).toBe(true);
     expect(await host.cardRefusal(olive, ["slack"])).toBeNull();
     expect(host.personApps()).toEqual([]);

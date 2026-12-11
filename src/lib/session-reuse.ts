@@ -7,7 +7,6 @@ export const SESSION_REUSE_MS = 3_000;
 let generation = 0;
 let kept: { state: SessionState; at: number } | null = null;
 let reading: Promise<SessionState> | null = null;
-let watching = false;
 const forgottenListeners = new Set<() => void>();
 
 /** Runs whenever forgetSharedSession() invalidates cached session state. */
@@ -25,17 +24,10 @@ export function forgetSharedSession(): void {
   for (const listener of forgottenListeners) listener();
 }
 
-function watchDesktopAccount(): void {
-  if (watching || typeof window === "undefined") return;
-  watching = true;
-  window.ogb?.cloudAccount?.onState?.(forgetSharedSession);
-}
-
 /** One session read for readers that ask together: they share the request under way, and its answer serves those that
  * ask within SESSION_REUSE_MS. Only a session or this computer's own trust is kept; a refusal or a failed read is asked
  * again by the next reader. */
 export function sharedSessionRead(read: () => Promise<SessionState>, now: () => number = Date.now): Promise<SessionState> {
-  watchDesktopAccount();
   if (kept) {
     const age = now() - kept.at;
     if (age >= 0 && age < SESSION_REUSE_MS) return Promise.resolve(kept.state);

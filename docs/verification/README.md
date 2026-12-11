@@ -76,7 +76,6 @@ Use only mapped, tested commands:
 - [Chat widgets](widgets.md)
 - [Pages and apps in a room](room-pages.md)
 - [Published apps](published-apps.md)
-- [Included app hosting](included-hosting.md)
 - [The Inbox on every plan](inbox.md)
 - [Reactions](reactions.md)
 - [Chat widgets: prompts to try with a real bot](widget-prompts.md)
@@ -134,10 +133,6 @@ reply box and the Quick asks chat by hand on a packaged side-by-side build; the
 control surface cannot drive a global shortcut or the microphone, so it is not
 in the map above.
 
-The [move to My Cloud fixture](cloud-send.md) runs this computer's server and a
-Cloud home with the desktop's own wiring between them, and runs and checks the
-one-time move as main does.
-
 The [server of the person's own as home fixture](own-home.md) runs this
 computer's server and servers of the person's own with main's wiring for
 **Make <server> my home**: the move, routines that run once, this computer then
@@ -180,9 +175,6 @@ button, hidden handoff, tray restore, and Quit in a disposable Electron profile.
 The [optional organization connection smoke](organization-settings.md) checks
 the real Settings panel and production desktop client against a synthetic
 Admin server, including cancellation, revocation and unchanged normal startup.
-
-The [personal Cloud account smoke](cloud-account.md) checks optional browser
-sign-in, server-verified Pro status and sign-out in a disposable Electron profile.
 
 The [rail of Clouds](cloud-rail.md) checks the session's list of Clouds, which
 pages may read the rail, opening a place by its id, hiding the rail, and buying

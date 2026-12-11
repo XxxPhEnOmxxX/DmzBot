@@ -1,5 +1,4 @@
 // A bot's page in the chat, artifact-style: its version stepper, Point, Share, Open in new tab and Full screen.
-import { useStoreDispatch } from "@/state/store-select";
 import { createContext, useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Copy, Crosshair, Download, Globe, Loader2, Lock, Maximize2, Pin, PinOff, Share2, Trash2, X } from "lucide-react";
@@ -21,7 +20,7 @@ import { canonicalDownloadFilename } from "../AttachmentPreview";
 import { appDownloadPath, publishAppPage, unpublishPage } from "./app-api";
 import { AppFrame, type AppFrameHandle } from "./AppFrame";
 import type { AppSelection } from "./app-frame-host";
-import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_PICKED, ASK_PRIMARY_BUTTON } from "../AskCard";
+import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_PICKED } from "../AskCard";
 import { serverFetch } from "@/lib/relay-server";
 import { SaveAsAppButton, type useSaveAsApp } from "./SaveAsApp";
 
@@ -68,19 +67,16 @@ type Share =
 export function usePageShare(threadId: string, messageId: string, published: PublishedPageCard | undefined) {
   const [share, setShare] = useState<Share>({ kind: "idle" });
   const [again, setAgain] = useState(false);
-  const [visibility, setVisibility] = useState<PublishedPageVisibility>(published?.visibility ?? "public");
-  useEffect(() => { setVisibility(published?.visibility ?? "public"); }, [published?.visibility]);
+  const visibility: PublishedPageVisibility = published?.visibility ?? "owner";
   const live = published?.state === "live" && published.url ? published : null;
-  const run = async (rev: number, next: PublishedPageVisibility = visibility) => {
-    const sameLink = next === (published?.visibility ?? "public");
+  const run = async (rev: number) => {
+    const sameLink = published?.visibility === "owner";
     setShare({ kind: "busy" });
-    const outcome = await publishAppPage(threadId, messageId, rev, next);
-    // A visibility switch publishes to a new link: "updated at the same link" would be false.
+    const outcome = await publishAppPage(threadId, messageId, rev, "owner");
+    // A card published before this one had a public link publishes to a new one: "updated at the same link" would be false.
     setAgain(Boolean(live) && outcome.ok && sameLink);
-    if (outcome.ok) {
-      setVisibility(next);
-      setShare({ kind: "idle" });
-    } else setShare({ kind: "refused", text: outcome.card?.message ?? outcome.error, ...(outcome.card ? { card: outcome.card } : {}) });
+    if (outcome.ok) setShare({ kind: "idle" });
+    else setShare({ kind: "refused", text: outcome.card?.message ?? outcome.error, ...(outcome.card ? { card: outcome.card } : {}) });
   };
   const unpublish = async () => {
     if (!live?.pageId) return;
@@ -88,8 +84,7 @@ export function usePageShare(threadId: string, messageId: string, published: Pub
     setShare(await unpublishPage(live.pageId) ? { kind: "idle" } : { kind: "unpublish-failed" });
     setAgain(false);
   };
-  const toggleVisibility = () => setVisibility((current) => (current === "owner" ? "public" : "owner"));
-  return { share, url: live?.url, visibility, again, unpublished: published?.state === "unpublished", run, unpublish, toggleVisibility };
+  return { share, url: live?.url, visibility, again, unpublished: published?.state === "unpublished", run, unpublish };
 }
 
 /** On a phone the OS share sheet (Save to Files, Share); elsewhere a download, which Electron turns into its save dialog. */
@@ -239,7 +234,7 @@ export interface PageToolsProps {
 export function PageToolbar({ version, point, share, save, ready, fullScreen, room, pin, saveApp, className }: PageToolsProps & { className?: string }) {
   const openPage = usePageOpener();
   const label = version.latest ? t("chat.preview.version", { n: version.rev + 1 }) : t("chat.preview.versionOf", { n: version.rev + 1, count: version.last + 1 });
-  const busy = share.share.kind === "busy", owner = share.visibility === "owner";
+  const busy = share.share.kind === "busy";
   return (
     <div data-page-tools className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-2", className)}>
       <div className="flex items-center gap-0.5 text-[13px] text-ink-secondary">
@@ -257,12 +252,6 @@ export function PageToolbar({ version, point, share, save, ready, fullScreen, ro
           <Crosshair size={14} />{t("chat.preview.point")}
         </button>
         {!room && <>
-          {!share.url && (
-            <button type="button" data-page-visibility aria-pressed={owner} onClick={share.toggleVisibility} disabled={busy}
-              title={t(owner ? "chat.page.makePublicHint" : "chat.page.makeOwnerHint")} className={cn(ASK_CHIP, owner ? ASK_CHIP_PICKED : ASK_CHIP_IDLE)}>
-              {owner ? <Lock size={14} /> : <Globe size={14} />}{t(owner ? "chat.page.ownerOnly" : "chat.page.anyoneLink")}
-            </button>
-          )}
           <button type="button" onClick={() => void share.run(version.rev)} disabled={busy} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Share2 size={14} />}{t("chat.preview.share")}
           </button>
@@ -298,7 +287,6 @@ export function PageToolbar({ version, point, share, save, ready, fullScreen, ro
  * hint. */
 export function PageNotes({ version, point, share, save, room, className }: Pick<PageToolsProps, "version" | "point" | "share" | "save" | "room"> & { className?: string }) {
   const openPage = usePageOpener();
-  const dispatch = useStoreDispatch();
   const { state: copied, copy } = useCopyFeedback(share.url ?? "");
   const state = share.share, owner = share.visibility === "owner";
   const rows: ReactNode[] = [];
@@ -312,13 +300,6 @@ export function PageNotes({ version, point, share, save, room, className }: Pick
         <button type="button" onClick={copy} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
           {copied === "copied" ? <Check size={14} /> : <Copy size={14} />}{t(copied === "copied" ? "chat.page.copied" : "chat.page.copyLink")}
         </button>
-        {!room && (
-          <button type="button" data-page-visibility aria-pressed={owner} disabled={state.kind === "busy"}
-            title={t(owner ? "chat.page.makePublicHint" : "chat.page.makeOwnerHint")}
-            onClick={() => void share.run(version.rev, owner ? "public" : "owner")} className={cn(ASK_CHIP, owner ? ASK_CHIP_PICKED : ASK_CHIP_IDLE)}>
-            {owner ? <Lock size={14} /> : <Globe size={14} />}{t(owner ? "chat.page.ownerOnly" : "chat.page.anyoneLink")}
-          </button>
-        )}
         {!room && (
           <button type="button" onClick={() => void share.run(version.rev)} disabled={state.kind === "busy"} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
             {t("chat.preview.republish")}
@@ -336,9 +317,6 @@ export function PageNotes({ version, point, share, save, room, className }: Pick
     rows.push(
       <div key="refused" role="alert" className="flex items-center gap-2 rounded-2xl bg-inset px-3 py-2 text-[13px] text-ink-secondary">
         <span dir="auto" className="min-w-0 flex-1">{state.text}</span>
-        {state.card?.upgrade && window.ogb?.cloudAccount && !window.ogb.remoteClient?.active && (
-          <button type="button" className={ASK_PRIMARY_BUTTON} onClick={() => dispatch({ type: "openCloudAdd", source: "app_pages" })}>{t("chat.page.morePages")}</button>
-        )}
       </div>,
     );
   }

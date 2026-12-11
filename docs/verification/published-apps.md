@@ -24,10 +24,6 @@ pnpm exec vitest run server/host/netlify-sites.test.ts server/host/published-app
 
 A real Team Cloud with four people (two members, an Admin, the Owner) and real turns:
 
-```sh
-pnpm exec vitest run server/cloud-team-published-apps.e2e.test.ts
-```
-
 A site whose record is in a conversation's own folder (`task-workspaces/<bot>/<thread>`) is that conversation's; one in
 a folder the bot's conversations share is listed where the bot's own message carries its link, and nowhere when it
 never said it. Another member, an Admin and the Owner get 404 for a member's private project by id. Delete answers

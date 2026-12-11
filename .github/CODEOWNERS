@@ -2,6 +2,5 @@
 # the licensing files. Enforced when the ruleset requires code-owner review.
 /server/brand.ts                @milind-soni
 /server/tunnel.ts               @milind-soni
-/cloudflare/control-plane/      @milind-soni
 /LICENSE                        @milind-soni
 /.github/                       @milind-soni

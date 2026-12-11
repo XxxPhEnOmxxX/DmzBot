@@ -13,11 +13,10 @@ import type { MenuMotion } from "./MenuMotion";
 import { MENU_LABEL } from "./menu-recipe";
 import { PersonFace } from "./TeamOwner";
 import { ServiceIcon } from "./ServiceIcon";
-import { DEVS_TAG } from "../../shared/devs-mention";
 
 /** One row of the @ list: a bot, a teammate on a Team Cloud, a connected app the bot may use, a whole department,
- * everyone, or (typed, never offered) the MausBot team (@devs). */
-export type MentionChoice = { id: string; name: string; bot?: Bot; person?: TeamPerson; app?: AppMention; team?: { count: number }; all?: { count: number }; devs?: true };
+ * or everyone. */
+export type MentionChoice = { id: string; name: string; bot?: Bot; person?: TeamPerson; app?: AppMention; team?: { count: number }; all?: { count: number } };
 
 type MentionSection = "people" | "bots" | "apps" | "groups";
 const SECTIONS: readonly MentionSection[] = ["people", "bots", "apps", "groups"];
@@ -30,11 +29,10 @@ export function inMentionSections<T extends MentionChoice>(choices: readonly T[]
   return SECTIONS.flatMap((section) => choices.filter((choice) => sectionOf(choice) === section));
 }
 
-/** The query to say "No one called … here" for: a typed name with nothing to match it, before any space ends it. @devs,
- * a bug report, is never offered but is no one's name either. */
+/** The query to say "No one called … here" for: a typed name with nothing to match it, before any space ends it. */
 export function unmatchedMention(query: string | undefined, choices: readonly unknown[]): string | null {
   const name = query?.trim();
-  return name && !choices.length && !/\s/.test(query!) && !DEVS_TAG.startsWith(name.toLowerCase()) ? name : null;
+  return name && !choices.length && !/\s/.test(query!) ? name : null;
 }
 
 /** Picking a name ends it with a space; a space typed straight after that one is the same space. `at`: where the

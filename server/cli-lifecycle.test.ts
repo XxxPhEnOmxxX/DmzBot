@@ -8,16 +8,9 @@ import { isWorkspaceRunning, runOnboardingCommand, runServe, type CliOptions } f
 import { qrToString } from "./cli-pairing.ts";
 
 const mocks = vi.hoisted(() => ({
-  // the fleet path is off in these tests: no credential in the environment
-  fleetCredential: vi.fn(() => null),
-  fleetAccess: vi.fn(),
-  FLEET_CREDENTIAL_ENV: "OMB_INSTALLATION_CREDENTIAL",
   denyLogOpen: false,
   spawn: vi.fn(),
   tailscaleStatus: vi.fn(), tailscaleServe: vi.fn(), tailscaleStop: vi.fn(), clearLeftoverTailscaleServe: vi.fn(), tailnetListenFallback: vi.fn(),
-  createTunnelAccount: vi.fn(), createTunnelOrigin: vi.fn(), cleanupTunnelOrigin: vi.fn(),
-  describeTunnelAccount: vi.fn(), tunnelAccess: vi.fn(), ensureCloudflared: vi.fn(),
-  guardianEntry: vi.fn(), startTunnel: vi.fn(),
 }));
 vi.mock("node:child_process", async (original) => ({
   ...await original<typeof import("node:child_process")>(), spawn: mocks.spawn,
@@ -39,7 +32,6 @@ vi.mock("./tailscale.ts", () => ({
   tailscaleStatus: mocks.tailscaleStatus, tailscaleServe: mocks.tailscaleServe, tailnetListenFallback: mocks.tailnetListenFallback,
   clearLeftoverTailscaleServe: mocks.clearLeftoverTailscaleServe, explainTailscaleFailure: (failure: string) => failure,
 }));
-vi.mock("./tunnel.ts", () => ({ ...mocks, describeTunnelState: () => "Fixture tunnel" }));
 vi.mock("./browser-engine.ts", () => ({
   browserEngineStatus: () => ({ kind: "ready" }), describeBrowserEngine: () => "Fixture browser ready",
 }));
@@ -79,7 +71,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.denyLogOpen = false;
   dataDir = mkdtempSync(join(process.env.HOME!, "cli-lifecycle-"));
-  options = { command: "serve", port: 18451, dataDir, tailscale: false, tunnel: false, client: false, pair: false, json: false, guided: true, open: false };
+  options = { command: "serve", port: 18451, dataDir, tailscale: false, client: false, pair: false, json: false, guided: true, open: false };
   signalListeners = new Map(["SIGINT", "SIGTERM"].map((signal) => [signal as NodeJS.Signals, new Set(process.listeners(signal))]));
   mocks.spawn.mockImplementation(() => childProcess());
   mocks.tailscaleStatus.mockResolvedValue({ status: { cli: "/fixture/tailscale", dnsName: "fixture.tail.test", addresses: [], backendState: "Running" } });
@@ -87,13 +79,6 @@ beforeEach(() => {
   mocks.tailscaleStop.mockResolvedValue(undefined);
   mocks.tailnetListenFallback.mockReturnValue(null);
   mocks.clearLeftoverTailscaleServe.mockResolvedValue(false);
-  mocks.createTunnelAccount.mockReturnValue({ credentials: { status: "available", read: () => ({}) }, service: { retry: async () => ({}), restore: async () => ({}), dispose: vi.fn() } });
-  mocks.describeTunnelAccount.mockReturnValue({ email: "fixture@example.test" });
-  mocks.tunnelAccess.mockReturnValue({ endpoint: "https://fixture.openmausbot.test" });
-  mocks.ensureCloudflared.mockResolvedValue("/fixture/cloudflared");
-  mocks.guardianEntry.mockReturnValue("/fixture/guardian");
-  mocks.createTunnelOrigin.mockReturnValue({ socketPath: join(dataDir, "fixture.sock") });
-  mocks.startTunnel.mockReturnValue({ started: Promise.resolve(), stop: vi.fn().mockResolvedValue(undefined) });
   vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Unexpected fixture request"); }));
 });
 
@@ -199,7 +184,7 @@ describe("CLI startup lifecycle", () => {
     }
   });
 
-  it("does not start a tunnel after SIGINT during the final readiness response", async () => {
+  it("stops its server after SIGINT during the final readiness response", async () => {
     let healthRequests = 0;
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request) => {
       expect(String(url)).toBe(`http://127.0.0.1:${options.port}/api/health`);
@@ -208,40 +193,9 @@ describe("CLI startup lifecycle", () => {
       if (healthRequests === 3) interrupt();
       return Response.json({ app: "openmausbot", pid: childPid });
     }));
-    expect(await runServe({ ...options, tunnel: true }, vi.fn())).toBe(0);
+    expect(await runServe(options, vi.fn())).toBe(0);
     expect(healthRequests).toBe(3);
-    expect(mocks.startTunnel).not.toHaveBeenCalled();
     expect(children[0]!.kill).toHaveBeenCalledWith("SIGTERM");
-    expect(mocks.cleanupTunnelOrigin).toHaveBeenCalledOnce();
-  });
-
-  it("hands the running tunnel to background endpoint recovery and takes it back on stop", async () => {
-    let healthRequests = 0;
-    // Nothing answers before serve starts its server; then it is up.
-    vi.stubGlobal("fetch", vi.fn(async () => (++healthRequests === 1
-      ? Response.json({}, { status: 503 })
-      : Response.json({ app: "openmausbot", pid: childPid }))));
-    const service = { retry: vi.fn(async () => ({})), restore: vi.fn(), dispose: vi.fn() };
-    mocks.createTunnelAccount.mockReturnValue({ credentials: { status: "available", read: () => ({}) }, service });
-    const running = { started: Promise.resolve(), stop: vi.fn().mockResolvedValue(undefined) };
-    mocks.startTunnel.mockImplementation(() => {
-      setTimeout(interrupt, 10);
-      return running;
-    });
-    let servingAtRestore: unknown = "not called";
-    service.restore.mockImplementation(async () => {
-      servingAtRestore = recovery().running();
-      return {};
-    });
-    const recovery = () => mocks.createTunnelAccount.mock.calls[0]![0].recovery as { running(): unknown };
-
-    expect(await runServe({ ...options, tunnel: true }, vi.fn())).toBe(0);
-    expect(mocks.startTunnel).toHaveBeenCalledOnce();
-    expect(service.restore).toHaveBeenCalledOnce();
-    expect(servingAtRestore).toBe(running);
-    expect(recovery().running()).toBeNull();
-    expect(service.dispose).toHaveBeenCalled();
-    expect(running.stop).toHaveBeenCalledOnce();
   });
 
   it("reopens a matching desktop workspace even when its server PID differs from the lease owner", async () => {

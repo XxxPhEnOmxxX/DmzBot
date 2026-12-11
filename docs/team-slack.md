@@ -6,7 +6,7 @@ there), which works out the team member who wrote and hands each message to that
 for that member**. This page is the Cloud's side: three routes the Admin calls, and one signed report back. The Slack bot
 token never reaches this machine, and this machine never talks to Slack.
 
-A Team Cloud (`OMB_CLOUD_ROLE=team`, [team-cloud.md](team-cloud.md)) has all of it. A My Cloud, one person's own
+A Team Cloud (`OMB_CLOUD_ROLE=team`) has all of it. A My Cloud, one person's own
 (`OMB_CLOUD_ROLE=home`), has the same routes and reports for its owner: see
 [On a My Cloud](#on-a-my-cloud-one-persons-own) for what differs. Everywhere else (the desktop app, a self-hosted
 server) every route below answers 404 with no `code`, and nothing is reported anywhere. Which plans may connect Slack
@@ -20,9 +20,9 @@ as each person's app is paired. So the request is that member's, at their role, 
 - The line is sent the way their composer sends it (`acceptDirectSend`, `server/host/team-slack-host.ts`): their name
   on it, their person key as its sender, `[From Priya (person) · message · their own request]` where several people
   write. It is never the relayed, information-only kind (`onBehalfOf` on the guarded route), which acts for nobody.
-- Their level on the bot decides ([team-cloud.md](team-cloud.md#who-can-use-a-bot)). A bot they can't chat with (No
+- Their level on the bot decides. A bot they can't chat with (No
   access, Can view, or someone else's own MausBot) answers exactly as an id no bot has.
-- They own the run ([team-cloud.md](team-cloud.md#whoever-asked-owns-the-run)): in a shared conversation someone
+- They own the run: in a shared conversation someone
   else's line waits its turn, and only they, or an Owner or Admin, stop it.
 - A line written while the conversation's bot works waits in the queue, as a message sent with "queue" does in the
   app, and runs after as its own turn; it is never steered into the running turn. Lines of one person that waited
@@ -46,8 +46,7 @@ The request names an audience; the Cloud checks it against the conversation and 
   conversation, and nobody's direct message in someone else's: each answers `no_such_conversation`, as an id that does
   not exist.
 - A shared conversation started from Slack is like one its member shared from the app: it stays the team's when they
-  leave. Their direct-message conversations are their private chats, and go with them
-  ([team-cloud.md](team-cloud.md#the-pairing-claim-contract-v1)); what this machine kept of their Slack messages goes too.
+  leave. Their direct-message conversations are their private chats, and go with them; what this machine kept of their Slack messages goes too.
 
 ## Where it came from
 
@@ -137,8 +136,7 @@ a workspace export.
 ## Cards
 
 A card is asked where it always is. In a shared conversation it is in the conversation, where whoever asked, the bot's
-owner or an admin answers it, and a copy reaches the inbox of the bot's owner
-([team-cloud.md](team-cloud.md#one-inbox-per-person)); in a direct message's conversation it stays there, the member's
+owner or an admin answers it, and a copy reaches the inbox of the bot's owner; in a direct message's conversation it stays there, the member's
 own. Either way the report is `waiting` and the Admin's link opens the conversation. A question a finished turn left
 open is part of its reply: the report is `completed`.
 

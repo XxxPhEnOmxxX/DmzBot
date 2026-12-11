@@ -240,8 +240,7 @@ The log stays on this machine: workspace backups leave it out.
   Workers AI key saved here wins for decisions (for reading, only a Workers AI
   key does); clearing it falls back to the included decisions. For decisions the
   relay speaks Jev's API only, so the included decisions are Jev's, and they
-  come before an OpenRouter key whichever provider is selected. See
-  [cloud-pro.md](cloud-pro.md), "Included Boat computers, voice and decisions".
+  come before an OpenRouter key whichever provider is selected.
 
 The keys are write-only: `GET /api/config` reports only whether one is saved,
 the provider and model, the Workers AI account ID (not a secret), and which

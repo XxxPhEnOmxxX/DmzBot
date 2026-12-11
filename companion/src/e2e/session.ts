@@ -232,7 +232,7 @@ export class E2ESession<Id> {
   }
 
   /** The phone side: the computer said, inside the encryption, that this device was removed. Only this, or a 4001 on
-   * a direct route, means "pair again"; a bare 4001 through the relay may be the relay's own and means "keep trying". */
+   * a direct route, means "pair again". */
   get removed(): boolean {
     return this.#removed;
   }
