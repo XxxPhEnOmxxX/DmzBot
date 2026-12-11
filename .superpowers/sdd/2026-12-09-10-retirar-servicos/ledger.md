@@ -6,10 +6,16 @@ Plano: [2026-12-10-retirar-servicos-openmausbot.md](../../../docs/contexts/integ
 | --- | --- | --- |
 | 0. Registro, spec e plano | `1e0f4b88` | — (documentação) |
 | 1. O boot recusa o modo Cloud | `e38afff9` | `server/cloud-home-refused.test.ts`, novo: servidor e supervisor com `OMB_CLOUD_ROLE` ou `OMB_CLOUD_ADMIN_URL` (4 falhas) |
-| 3. Login por e-mail só com SMTP próprio | commit desta linha | `server/account-signin.test.ts`: sem `OMB_SIGNIN_SMTP_URL`, `enabled()` era verdadeiro (1 falha) |
+| 2. Apps conectados só com a chave própria | commit desta linha | `server/composio.test.ts`: com o serviço no ambiente e sem chave, o modo era `managed` (1 falha) |
+| 3. Login por e-mail só com SMTP próprio | `b3571d3d` | `server/account-signin.test.ts`: sem `OMB_SIGNIN_SMTP_URL`, `enabled()` era verdadeiro (1 falha) |
 
 ## Desvios e decisões
 
+- **Eventos de apps.** Só funcionavam pelo serviço retirado; ficam indisponíveis, com o gerenciador mantido. O usuário escolheu a opção 1 (“Sim, opção 1”), e a retomada com chave própria foi registrada como 2026-12-11-01, `aberta`. O cliente HTTP passou para `server/testing/app-event-client.ts`, só para os testes do gerenciador.
+- **Corte da Tarefa 2.** Saíram o registro da instalação, a entrega do token pelo desktop, o endereço padrão, o compartilhamento entre instalações e o caminho do usuário comum. `server/cloud-connected-apps.ts` era todo do serviço e saiu inteiro. O parâmetro `as` (instalação de um membro do Team Cloud) continua em `server/composio.ts` e nos hosts de time, sem quem o produza: código morto para a 2026-12-09-11.
+- **Nomes que ficam.** `OMB_COMPOSIO_BROKER*` continua só nas listas que ocultam segredos (`credential-env`, `bot-box`, diagnóstico), e o conector do Grok passou a ter como padrão nenhum serviço.
+- **Testes da Tarefa 2.** Saíram `server/app-events.e2e.test.ts`, `app-event-account-limit.e2e.test.ts`, `app-events.ui.e2e.test.ts` e `grok-handoff.e2e.test.ts` (recursos que ficaram indisponíveis), os testes dos módulos apagados e os casos que só cobriam o serviço gerenciado; os de cache de catálogo, inventário e slugs passaram a usar um Composio falso com chave própria (`server/testing/fake-catalog-service.ts`). Os testes de permissões por ferramenta, `/setup`, cartão de conexão e ronda proativa passaram a usar chave própria contra um Composio falso; `scripts/control-omb.ts` agora só deixa a chave chegar à fixture junto de um Composio em loopback.
+- **Verificação da Tarefa 2.** Na cópia Linux, 231 arquivos afetados: 6.266 testes aprovados e 44 falhas, todas vindas da própria retirada; corrigidas, os arquivos que falharam passaram em nova rodada. A rodada dos 231 não foi repetida inteira; o gate completo ainda está por rodar.
 - **Ordem.** A Tarefa 3 veio antes da 2, que ficou parada à espera de uma decisão sobre os eventos de apps.
 - **Testes de login.** `server/email-signin.test.ts` e `server/people-invite.test.ts` passaram do control plane falso para uma caixa de correio local (`server/testing/mailbox.ts`, novo), que adianta o relógio do servidor para pular a espera entre dois códigos.
 - **Conector do Grok Bot.** O link da importação “mudar do Grok” (`server/grok-link.ts`) é servido pelo broker da Composio hospedado pelo OpenMausBot. Sem o broker, o conector fica indisponível, sem substituto; o plano e o grilling não citavam essa perda. O usuário foi avisado e respondeu “pode seguir o plano e registrar no ledger”.

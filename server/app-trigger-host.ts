@@ -1,15 +1,14 @@
-// Wires app-event automations into the server: the manager over the managed connected-apps service, the routes the
-// app and the bot tools use, and the chat receipts. index.ts builds it once and hands it what it needs.
+// Wires app-event automations into the server: the manager, the routes the app and the bot tools use, and the chat
+// receipts. No event service is connected, so they are unavailable. index.ts builds it once and hands it what it needs.
 import type { ServerResponse } from "node:http";
 
 import { botMayWatchApp, type AppEventCatalog } from "../shared/app-triggers.ts";
 import { accountLimit, type ConnectorScopes } from "../shared/connector-scopes.ts";
 import type { ConnectorToolGrant } from "../shared/wire.ts";
 import { appEventCatalog, appLabel } from "./app-event-catalog.ts";
-import { brokerClient, type AppTriggerBroker, type BrokerAccess } from "./app-trigger-broker.ts";
+import { noEventService, type AppTriggerBroker } from "./app-trigger-broker.ts";
 import { AppTriggerRequestService, type AppTriggerRequestStore } from "./app-trigger-requests.ts";
 import { AppTriggerError, AppTriggerManager, type AppTriggerPatch } from "./app-triggers.ts";
-import { managedComposioBrokerOff } from "./composio-broker-access.ts";
 import type { RosterMember } from "./peer-roster.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import type { Routine, RoutineManager } from "./routines.ts";
@@ -28,8 +27,7 @@ export interface AppTriggerHostDeps {
   file?: string;
   store: AppTriggerRequestStore & { bot(id: string): Bot | null | undefined };
   /** "self-hosted" when the owner saved their own Composio key, which app events do not support. */
-  connectionMode: () => "managed" | "self-hosted" | "unavailable";
-  access: () => BrokerAccess | null;
+  connectionMode: () => "self-hosted" | "unavailable";
   connectedApps: () => Promise<Connected>;
   routines: () => RoutineManager;
   webhooks: WebhookManager;
@@ -64,12 +62,10 @@ function status(error: unknown): number {
 }
 
 export function createAppTriggerHost(deps: AppTriggerHostDeps) {
-  const broker = deps.broker ?? brokerClient(deps.access);
+  const broker = deps.broker ?? noEventService;
   const service = () => {
     const mode = deps.connectionMode();
-    if (mode === "self-hosted") return { available: false as const, reason: "self-hosted" as const };
-    if (managedComposioBrokerOff()) return { available: false as const, reason: "off" as const };
-    return mode === "managed" && deps.access() ? { available: true as const } : { available: false as const, reason: "unavailable" as const };
+    return { available: false as const, reason: mode === "self-hosted" ? "self-hosted" as const : "unavailable" as const };
   };
   const manager = new AppTriggerManager({
     file: deps.file,

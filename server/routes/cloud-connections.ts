@@ -19,7 +19,6 @@ const SLUG = /^[a-z0-9_][a-z0-9_-]{0,80}$/u;
 const SIGN_IN = /^\/api\/cloud-connections\/mcp\/([a-z][a-z0-9_-]{0,31})\/sign-in$/u;
 const DIGEST = /^[0-9a-f]{64}$/u;
 const connectSchema = z.union([
-  z.object({ share: z.string().regex(/^[0-9a-f]{64}$/u), apps: z.array(z.string().regex(SLUG)).max(500).optional() }).strict(),
   z.object({ apiKey: z.string().trim().min(1).max(500), userId: z.string().min(1).max(200), apps: z.array(z.string().regex(SLUG)).max(500).optional() }).strict(),
 ]);
 
@@ -44,7 +43,6 @@ export interface CloudConnectionRouteDeps {
   /** A Team Cloud: a person's own connections (a share, a sign-in, a mailbox) are refused with one plain line. */
   personalRefusal?: (what: string) => string | null;
   list(): Promise<ConnectionsAnswer>;
-  adoptShare(code: string): Promise<ShareOutcome>;
   adoptOwn(apiKey: string, userId: string): Promise<ShareOutcome>;
   /** Which of these connected apps are connected here now. */
   composioConnected(slugs: string[]): Promise<Record<string, boolean>>;
@@ -94,11 +92,11 @@ export function createCloudConnectionRoutes(deps: CloudConnectionRouteDeps): Rou
     }
 
     const parsed = connectSchema.safeParse(body);
-    if (!parsed.success) return json(res, 400, { error: "send {share, apps} or {apiKey, userId, apps}" });
+    if (!parsed.success) return json(res, 400, { error: "send {apiKey, userId, apps}" });
     const asked = parsed.data;
     let outcome: ShareOutcome;
     try {
-      outcome = "share" in asked ? await deps.adoptShare(asked.share) : await deps.adoptOwn(asked.apiKey, asked.userId);
+      outcome = await deps.adoptOwn(asked.apiKey, asked.userId);
     } catch (error) {
       return json(res, 502, { error: error instanceof Error && error.message ? error.message.slice(0, 300) : "Connected apps could not be shared." });
     }

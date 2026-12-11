@@ -9,7 +9,6 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, rmSync } from "node:fs";
 import { WebSocket } from "ws";
 
-import { managedComposioBrokerOff, normalizeManagedComposioBrokerUrl } from "../electron/managed-composio.mjs";
 import {
   GROK_LINK_ANSWER_MAX,
   GROK_LINK_ATTACH_PATH,
@@ -89,11 +88,6 @@ const dialWs: LinkDial = (url, headers, events) => {
   return { send: (text) => { if (ws.readyState === WebSocket.OPEN) ws.send(text); }, close: () => ws.terminate() };
 };
 
-/** The connected-apps service the desktop app named for this server, "" for none. */
-export function grokLinkBrokerUrl(env: NodeJS.ProcessEnv = process.env): string {
-  return managedComposioBrokerOff(env) ? "" : normalizeManagedComposioBrokerUrl(env.OMB_COMPOSIO_BROKER_URL);
-}
-
 function keptSecret(file: string): LinkSecret | null {
   try {
     const secret = readFileSync(file, "utf8").trim();
@@ -135,7 +129,7 @@ export function createGrokMove(options: {
   fetch?: typeof fetch;
 } = {}): GrokMove {
   const now = options.now ?? Date.now;
-  const brokerUrl = options.brokerUrl ?? grokLinkBrokerUrl;
+  const brokerUrl = options.brokerUrl ?? (() => "");
   const dial = options.dial ?? dialWs;
   let on: On | null = null;
   let seq = 0;

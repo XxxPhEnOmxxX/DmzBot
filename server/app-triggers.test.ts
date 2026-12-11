@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppTriggerRequestService } from "./app-trigger-requests.ts";
 import { appEventCatalog } from "./app-event-catalog.ts";
 import { eventCount } from "./app-events.ts";
-import { brokerClient } from "./app-trigger-broker.ts";
+import { brokerClient } from "./testing/app-event-client.ts";
 import { AppTriggerManager, type AppTriggerManagerOptions } from "./app-triggers.ts";
 import { RoutineManager } from "./routines.ts";
 import { startBrokerFake, type BrokerFake } from "./testing/broker-fake.ts";
@@ -360,71 +360,6 @@ describe("appEventCatalog", () => {
   });
 });
 
-describe("createAppTriggerHost", () => {
-  it("refuses a guest-driven Cloud turn and an app outside the bot's grants; otherwise applies with one receipt and Undo", async () => {
-    const { createAppTriggerHost } = await import("./app-trigger-host.ts");
-    const messages = new Map<string, Array<{ id: string; card?: any }>>();
-    const bots: Record<string, any> = {
-      scout: { id: "scout", name: "Scout", color: "#000" },
-      narrow: { id: "narrow", name: "Narrow", color: "#000", connectorTools: { slack: { tools: "*" } } },
-    };
-    const host = createAppTriggerHost({
-      file: join(dir, "host-app-triggers.json"),
-      store: {
-        bot: (id) => bots[id],
-        messagesFor: (threadId) => messages.get(threadId) ?? [],
-        appendMessage: (threadId, message) => {
-          const line = { id: `m${(messages.get(threadId)?.length ?? 0) + 1}`, ...message };
-          messages.set(threadId, [...(messages.get(threadId) ?? []), line]);
-          return line;
-        },
-        patchMessage: (threadId, messageId, patch) => {
-          const line = messages.get(threadId)?.find((candidate) => candidate.id === messageId);
-          if (line) Object.assign(line, patch);
-          return line;
-        },
-      },
-      connectionMode: () => "managed",
-      access: () => ({ url: broker.url, token: owner.token }),
-      connectedApps: async () => connected,
-      routines: () => routines,
-      webhooks: { list: () => [] } as never,
-      webhookBase: () => "http://127.0.0.1:8800",
-      botState: () => "ready",
-      timeZone: () => "UTC",
-      visibleBot: () => true,
-      emit: () => {},
-      audit: () => {},
-    });
-    const answers: Array<{ status: number; body: any }> = [];
-    const json = ((_res: unknown, status: number, body: unknown) => { answers.push({ status, body }); }) as never;
-    const operation = { action: "create", trigger: { name: "Acme", instructions: "Draft a reply.", app: "gmail", event: "GMAIL_NEW_GMAIL_MESSAGE", filter: { from: "acme.com" } } };
-    const context = (from: any, guestDriven = false) => ({ from, threadId: "thread-1", ownsThread: () => true, guestDriven, outsideDriven: () => false, canCommit: () => true });
-    await host.submit({} as never, json, { ...context(bots.scout, true), operation });
-    expect(answers.at(-1)).toMatchObject({ status: 403, body: { error: expect.stringContaining("Only the Cloud's owner") } });
-    await host.submit({} as never, json, { ...context(bots.narrow), operation });
-    expect(answers.at(-1)).toMatchObject({ status: 403, body: { error: expect.stringContaining("Narrow has not been given access to Gmail") } });
-    expect(host.manager.list()).toEqual([]);
-    await host.submit({} as never, json, { ...context(bots.scout), operation });
-    expect(answers.at(-1)).toMatchObject({ status: 201, body: { state: "applied", action: "create" } });
-    const card = messages.get("thread-1")!.at(-1)!.card;
-    expect(card).toMatchObject({ autoApplied: true, answered: "allow", tool: "create_trigger", appTriggerRequest: { operation: { action: "create" } } });
-    expect(card.subtitle).toBe("When an email arrives in Gmail (sales) from acme.com (it checks every 15 minutes), Scout follows: Draft a reply.");
-    const id = card.appTriggerRequest.resultId as string;
-    await host.submit({} as never, json, { ...context(bots.scout), operation: { action: "update", triggerId: id, changes: { filter: { from: "globex.com" } } } });
-    const updateCard = messages.get("thread-1")!.at(-1)!.card;
-    expect(host.manager.get(id)?.config).toEqual({ query: "from:globex.com" });
-    // An event arriving later does not count as a change, so Undo still applies.
-    await broker.deliver(host.manager.get(id)!.remote.triggerId!, { subject: "Hello" });
-    while (await host.manager.pollOnce(undefined, 0) > 0) { /* drain */ }
-    expect(await host.undo({ botId: "scout", threadId: "thread-1", requestId: updateCard.requestId })).toMatchObject({ state: "undone", action: "update" });
-    expect(host.manager.get(id)).toMatchObject({ filter: { from: "acme.com" }, config: { query: "from:acme.com" } });
-    expect(await host.undo({ botId: "scout", threadId: "thread-1", requestId: card.requestId })).toMatchObject({ state: "undone", action: "create" });
-    expect(host.manager.list()).toEqual([]);
-    expect(broker.harness.composio.instances.size).toBe(0);
-  });
-});
-
 describe("instructions in the person's words", () => {
   it("tells the bot to write plain actions, and tells each run where its event is", async () => {
     const { TRIGGER_PROMPT } = await import("./system-prompt.ts");
@@ -506,26 +441,6 @@ describe("automations made before the owner kept the managed service out", () =>
     expect(restored?.remote.state).toBe("active");
   });
 
-  it("the host reports the switch as off, for the app and for a bot's event list, and calls nothing", async () => {
-    vi.stubEnv("OMB_COMPOSIO_BROKER", "off");
-    try {
-      const { createAppTriggerHost } = await import("./app-trigger-host.ts");
-      const fetches = vi.fn();
-      const host = createAppTriggerHost({
-        file: join(dir, "off-app-triggers.json"),
-        store: { bot: () => undefined } as never,
-        connectionMode: () => "unavailable", access: () => ({ url: broker.url, token: owner.token }),
-        connectedApps: async () => connected, routines: () => routines, webhooks: { list: () => [] } as never,
-        webhookBase: () => "http://127.0.0.1:8800", botState: () => "ready", timeZone: () => "UTC", visibleBot: () => true,
-        emit: () => {}, audit: () => {}, broker: brokerClient(() => null, fetches as unknown as typeof fetch),
-      });
-      expect(host.manager.service()).toEqual({ available: false, reason: "off" });
-      await host.manager.reconcile();
-      expect(fetches).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
 });
 
 describe("app-event automation that keeps one conversation", () => {
@@ -611,38 +526,6 @@ describe("a bot limited to some accounts of an app", () => {
     allowed = undefined;
     expect(triggers.runRefusal(trigger.id)).toBeNull();
     expect(triggers.runRefusal("no-such-automation")).toBeNull();
-  });
-
-  it("refuses the run's turn right before it is sent when the bot lost the account during its setup", async () => {
-    const { createAppTriggerHost } = await import("./app-trigger-host.ts");
-    const bot: Record<string, unknown> = { id: "bot-1", name: "Scout", color: "#000" };
-    const seen: Array<string | null> = [];
-    let host: ReturnType<typeof createAppTriggerHost> | undefined;
-    const starting = new RoutineManager({
-      file: join(dir, "turn-routines.json"), botState: () => "ready", createTask: () => ({ threadId: "thread-turn" }),
-      startTurn: async (_botId, threadId, _prompt, _runOn, _source, _onDispatchError, runId) => {
-        seen.push(host!.turnRefusal(threadId, runId));
-        bot.connectorScopes = { apps: { gmail: "read" }, accounts: { gmail: [support] } };
-        seen.push(host!.turnRefusal(threadId, runId));
-      },
-    });
-    host = createAppTriggerHost({
-      file: join(dir, "turn-app-triggers.json"), store: { bot: (id: string) => (id === bot.id ? bot : undefined) } as never,
-      connectionMode: () => "managed", access: () => ({ url: broker.url, token: owner.token }),
-      connectedApps: async () => connected, routines: () => starting, webhooks: { list: () => [] } as never,
-      webhookBase: () => "http://127.0.0.1:8800", botState: () => "ready", timeZone: () => "UTC", visibleBot: () => true,
-      emit: () => {}, audit: () => {},
-    });
-    try {
-      const trigger = await host.manager.create({ botId: "bot-1", name: "Sales", prompt: "Draft a reply.", app: "gmail", event: "GMAIL_NEW_GMAIL_MESSAGE", account: "sales" });
-      await broker.deliver(trigger.remote.triggerId!, { subject: "Hello", sender: "j@acme.com" }, "msg_turn");
-      await drain(host.manager);
-      await starting.tick();
-      expect(seen).toEqual([null, expect.stringContaining("may no longer use this account")]);
-      expect(host.turnRefusal("thread-turn", undefined)).toBeNull();
-    } finally {
-      starting.close();
-    }
   });
 
   it("lists only the accounts the bot may use in its event list", async () => {

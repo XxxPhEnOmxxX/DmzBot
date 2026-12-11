@@ -42,12 +42,13 @@ describe("the fixture's fake engine knobs", () => {
   });
 });
 
-describe("the fixture's connected-apps service", () => {
-  it("is a loopback one only, with or without a token", () => {
-    expect(childEnv({ OMB_COMPOSIO_BROKER_URL: "http://127.0.0.1:4010" })).toMatchObject({ OMB_COMPOSIO_BROKER_URL: "http://127.0.0.1:4010" });
-    expect(childEnv({ OMB_COMPOSIO_BROKER_URL: "http://127.0.0.1:4010" })).not.toHaveProperty("OMB_COMPOSIO_BROKER_TOKEN");
-    expect(childEnv({ OMB_COMPOSIO_BROKER_URL: "http://127.0.0.1:4010", OMB_COMPOSIO_BROKER_TOKEN: "t" }).OMB_COMPOSIO_BROKER_TOKEN).toBe("t");
-    expect(childEnv({ OMB_COMPOSIO_BROKER_URL: "https://broker.example", OMB_COMPOSIO_BROKER_TOKEN: "t" })).not.toHaveProperty("OMB_COMPOSIO_BROKER_URL");
+describe("the fixture's Composio stand-in", () => {
+  it("lets the key cross only with a loopback stand-in", () => {
+    expect(childEnv({ OMB_COMPOSIO_API: "http://127.0.0.1:4010", COMPOSIO_API_KEY: "ak_fake" })).toMatchObject({
+      OMB_COMPOSIO_API: "http://127.0.0.1:4010", OMB_COMPOSIO_TOOLKITS_API: "http://127.0.0.1:4010", COMPOSIO_API_KEY: "ak_fake",
+    });
+    expect(childEnv({ OMB_COMPOSIO_API: "https://composio.example", COMPOSIO_API_KEY: "ak_live" })).not.toHaveProperty("COMPOSIO_API_KEY");
+    expect(childEnv({ COMPOSIO_API_KEY: "ak_live" })).not.toHaveProperty("COMPOSIO_API_KEY");
   });
 });
 

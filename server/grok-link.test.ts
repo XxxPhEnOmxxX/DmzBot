@@ -1,11 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GROK_EXPORT_FORMAT } from "../shared/grok-import.ts";
 import { GROK_LINK_SECRET_HEADER, linkKey, type LinkSecret } from "../shared/grok-link.ts";
-import { createGrokMove, grokLinkBrokerUrl, type GrokMoveHost, type LinkSocketEvents } from "./grok-link.ts";
+import { createGrokMove, type GrokMoveHost, type LinkSocketEvents } from "./grok-link.ts";
 import { moveManifest } from "./grok-move-mcp.ts";
 
 const BASE = "https://broker.test";
@@ -229,20 +229,4 @@ describe("the Grok Bot link", () => {
     expect(deleted).toHaveLength(2);
   });
 
-  it("is unavailable without a connected-apps service, and reads only a whole secret from the file", async () => {
-    const none = harness({ base: "" });
-    expect(await none.move.connect()).toEqual({ available: false, arrived: [], assets: [], handoffs: [] });
-    expect(existsSync(none.keyFile!)).toBe(false);
-    const junk = harness();
-    writeFileSync(junk.keyFile!, "not-a-secret\n");
-    expect(junk.make().look(0).link).toBeUndefined();
-    await new Promise((later) => setTimeout(later, 20));
-    expect(junk.dials).toEqual([]);
-
-    expect(grokLinkBrokerUrl({})).toBe("");
-    expect(grokLinkBrokerUrl({ OMB_COMPOSIO_BROKER_URL: "https://broker.example/" })).toBe("https://broker.example");
-    expect(grokLinkBrokerUrl({ OMB_COMPOSIO_BROKER_URL: "http://127.0.0.1:8787" })).toBe("http://127.0.0.1:8787");
-    expect(grokLinkBrokerUrl({ OMB_COMPOSIO_BROKER_URL: "http://broker.example" })).toBe("");
-    expect(grokLinkBrokerUrl({ OMB_COMPOSIO_BROKER_URL: "https://broker.example", OMB_COMPOSIO_BROKER: "off" })).toBe("");
-  });
 });

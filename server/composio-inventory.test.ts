@@ -20,7 +20,7 @@ function guard(cfg: AppConfig = {}) {
     team: { id: "fixture", name: "Fixture" }, dataDir, cfg: () => cfg,
     adminOrigin: null, harnessUrl: "http://127.0.0.1:1", audienceOf: () => "room:fixture", requester: () => null,
     mint: () => "fixture", mcpOAuth: { onFirstSignInNeed: () => {} } as never, botMcp: () => ({}), isOwnerLive: () => true,
-    brokerUrl: () => null, composio,
+    composio,
   });
   host.scopes.set("app", "gmail", "person");
   return host;
@@ -28,60 +28,9 @@ function guard(cfg: AppConfig = {}) {
 
 afterEach(async () => {
   await composio.serviceSlugsReadSettled();
-  composio.setManagedBrokerAccess(null);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
-});
-
-describe("broker inventory completeness", () => {
-  it.each(["unavailable", "incomplete", "malformed"])("keeps display and bridge slugs but refuses opaque calls after an %s refresh", async (failure) => {
-    composio.setManagedBrokerAccess({ url: `https://broker.test/${++backend}`, token: "a".repeat(64) });
-    let broken = false;
-    vi.stubGlobal("fetch", async () => {
-      if (broken && failure === "unavailable") throw new Error("synthetic inventory timeout");
-      if (broken && failure === "malformed") return Response.json({});
-      return Response.json({ services: { slack: { connected: true } }, complete: !(broken && failure === "incomplete") });
-    });
-    const context = { harnessUrl: "http://127.0.0.1:1", commsToken: "fixture", botId: "bot", threadId: "room", connectorTools: { slack: { tools: "*" as const } } };
-    const host = guard();
-    const initialBridge = await composio.mcpIntegration({}, context);
-    await expect(composio.connectedServiceSlugs({})).resolves.toEqual(["slack"]);
-    await expect(host.callRefusal(capability, opaqueCalls)).resolves.toBeNull();
-    broken = true;
-    // A fresh display cache cannot prove that a person's app is absent now.
-    await expect(host.callRefusal(capability, opaqueCalls)).resolves.toEqual(expect.stringMatching(/inventory could not be verified/));
-    const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61_000);
-    try {
-      await expect(composio.connectedServiceSlugs({})).resolves.toEqual(["slack"]);
-      expect(await composio.mcpIntegration({}, context)).toEqual(initialBridge);
-      await expect(host.callRefusal(capability, opaqueCalls)).resolves.toEqual(expect.stringMatching(/inventory could not be verified/));
-      broken = false;
-      await expect(host.callRefusal(capability, opaqueCalls)).resolves.toBeNull();
-    } finally {
-      now.mockRestore();
-    }
-  });
-
-  it("reads a broker that sends no complete field as complete, and an explicit false as unverified", async () => {
-    composio.setManagedBrokerAccess({ url: `https://broker.test/${++backend}`, token: "a".repeat(64) });
-    let body: Record<string, unknown> = { configured: true, services: {} };
-    vi.stubGlobal("fetch", async () => Response.json(body));
-    const host = guard();
-
-    await expect(composio.connectedServicesInventory({})).resolves.toEqual({ services: {}, complete: true });
-    await expect(host.callRefusal(capability, opaqueCalls)).resolves.toBeNull();
-
-    body = { configured: true, services: {}, complete: false };
-    await expect(composio.connectedServicesInventory({})).resolves.toEqual({ services: {}, complete: false });
-    await expect(composio.verifiedConnectedServiceSlugs({})).rejects.toThrow(/inventory.*incomplete/i);
-    await expect(host.callRefusal(capability, opaqueCalls)).resolves.toEqual(expect.stringMatching(/inventory could not be verified/));
-
-    body = { configured: true, services: {}, complete: true };
-    await expect(composio.connectedServicesInventory({})).resolves.toEqual({ services: {}, complete: true });
-    await expect(host.callRefusal(capability, opaqueCalls)).resolves.toBeNull();
-    await expect(composio.connectedServiceSlugs({})).resolves.toEqual([]);
-  });
 });
 
 describe.each(["connected_accounts", "toolkits"])("self-hosted %s inventory", (walker) => {
