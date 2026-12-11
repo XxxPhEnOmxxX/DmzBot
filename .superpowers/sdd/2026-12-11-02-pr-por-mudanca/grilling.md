@@ -25,8 +25,12 @@ Pedido do usuário: “Vamos ajustar a finalização da mudança desse harness p
 | Q10 | Ledger e relatório (feature e remoção) seguem commitados na branch antes de marcar pronto; o relatório não declara o estado. |
 | Q11 | A 03 e a 07 (já marcadas `entregue` nas branches delas) voltam a `em andamento` no push do `git merge main` que receberão depois do merge do PR #1. |
 | Q12 | Sequência: commit de finalização, testes de docs, pronto (por outro passo), classificação, merge a pedido, commit de registro na `main`. |
+| Q13 | Onde fica o acompanhamento automático do PR (Auto-fix): só no guia `docs/changes/pull-requests.md`, nos passos 3 e 7; o `AGENTS.md` não muda. Resposta: “Todas as recomendações”. |
+| Q14 | Quando: agora, com o PR #1 já pronto, aceitando que o push cancele o `CI` em curso e rode de novo. Resposta: “Todas as recomendações”. |
 
 A primeira Q7 (entregue antes do merge) foi substituída pela decisão do usuário citada no cabeçalho; não há resposta a ela.
+
+Citação das Q13 e Q14: “O auto fix do PR deve ser algo automático desse harness” e “Todas as recomendações”.
 
 ### Fora do escopo
 
