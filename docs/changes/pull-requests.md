@@ -1,0 +1,48 @@
+# Branch, pull request e handoff das mudanças
+
+Guia do fluxo de uma mudança no GitHub. As regras estão no [`AGENTS.md`](../../AGENTS.md), seção Git; a decisão e os números estão na [ADR 0002](../architecture/decisions/0002-pr-por-mudanca-com-ci.md); o que o CI roda está em [`docs/ci.md`](../ci.md).
+
+## Ciclo
+
+1. **Registro.** A mudança entra em [`README.md`](README.md) como `aberta`, com a trilha proposta.
+2. **Branch.** Com o plano aprovado, a mudança passa a `em andamento` e ganha um worktree com a branch `dev/<id-da-mudança>-<slug>`, criada a partir da `main` atual.
+3. **Rascunho.** O primeiro commit vai junto com o push da branch e o PR em rascunho, com o título no formato dos commits e o corpo do [modelo](../../.github/pull_request_template.md). Cada push no rascunho roda só o job `static` (lint, catálogos, testes do CI, guardas de fonte), cerca de US$ 0,05. Empurre no fim de cada tarefa do plano, não a cada commit.
+4. **Gate local.** `pnpm lint`, `pnpm typecheck` e os testes focados do que foi tocado, mais a conferência na tela quando houver interface. A suíte inteira não roda na máquina, salvo pedido.
+5. **Branch atualizada.** Antes de marcar pronto, traga a `main` atual com `git merge main` (sem rebase, porque reescrever a branch publicada exige push forçado) e rode de novo o gate local se a `main` trouxe algo que toca a mudança.
+6. **Pronto para revisão, uma vez.** `gh pr ready`. Em feature e remoção, aplique antes o label `full-ci`. Essa execução roda os jobs que o `ci-scope` escolhe para a mudança. Acompanhe com `gh pr checks` e `gh run view`, que só leem.
+7. **CI vermelho.** Classifique cada falha (da mudança, anterior a ela, instável) com evidência, corrija com teste e junte as correções num push só: cada push num PR pronto roda a execução inteira de novo e cancela a anterior.
+8. **Entregue.** Com o `CI` verde na última execução, o ledger e o relatório (feature e remoção) commitados na branch e o PR atualizado, a mudança passa a `entregue`, com o link do PR no registro.
+9. **Merge, a pedido.** Só o usuário pede o merge, e só com o `CI` verde e a branch contendo a `main` atual. Use merge commit (`gh pr merge <n> --merge`): o squash troca os commits que o ledger cita por um só, que o ledger não conhece. O repositório privado no plano Free não tem regra de branch, então nada no GitHub impede um merge com o `CI` vermelho; o controle é este fluxo.
+10. **Verificada.** Depois do merge, o usuário testa no ambiente funcional e a mudança passa a `verificada`.
+
+## Ledger
+
+Em feature e remoção, o ledger (`.superpowers/sdd/<id>-<slug>/ledger.md`) abre com os links da spec, do plano e do grilling e com uma linha de estado no GitHub:
+
+```markdown
+Branch: `dev/<id>-<slug>` · PR: [#<n>](<url do PR>) · CI: [execução <id>](<url>) <verde | vermelho: jobs> em <commit>
+```
+
+A tabela segue igual: tarefa, commit e o teste que falhou primeiro. Ao fim de cada tarefa, atualize a linha de estado com a última execução. Correção e ajuste não têm ledger: o PR é o registro, e o registro de mudanças leva o commit de entrega e o link do PR.
+
+## Handoff entre sessões
+
+Uma sessão que para no meio da mudança deixa tudo no GitHub e no repositório, não no chat:
+
+- os commits das tarefas concluídas empurrados para a branch da mudança;
+- o ledger com a última tarefa concluída, a próxima e a linha de estado do CI;
+- o corpo do PR com a lista de tarefas marcada até onde chegou.
+
+Quem retoma lê, nesta ordem: o registro de mudanças, o ledger, `gh pr view <n>` e `gh pr checks <n>`. Um worktree novo da mesma branch sai de `git fetch origin dev/<id>-<slug>`; a branch publicada é a referência, não a cópia local de outra sessão.
+
+## Custo do Actions
+
+O repositório é privado, no plano Free: US$ 12 por mês, debitados por minuto (Linux US$ 0,006, Windows US$ 0,010, macOS US$ 0,062), e o Actions para quando a cota acaba. Por isso três disparos caros ficam desligados até uma variável do repositório (Settings → Secrets and variables → Actions → Variables) valer `on`:
+
+| Variável | Liga | Estimativa por execução |
+| --- | --- | --- |
+| `CI_NIGHTLY` | a rodada noturna, com todas as plataformas | cerca de US$ 12 com macOS; cerca de US$ 2,50 sem |
+| `CI_MAIN_PUSH` | a execução de cada push na `main` (lane main) | cerca de US$ 3 com macOS; cerca de US$ 1,80 sem |
+| `CI_MACOS` | o job de smokes do macOS e os shards do macOS | cerca de US$ 1,25 a mais em cada execução que os seleciona |
+
+As estimativas vêm das durações de `docs/ci.md`, não de execuções deste repositório; a primeira mudança no fluxo mede as reais. Um PR pronto que toca o servidor custa cerca de US$ 0,80 só no Linux, e os jobs do Windows, que o `ci-scope` liga só quando a mudança pode quebrar o Windows, somam cerca de US$ 0,90.

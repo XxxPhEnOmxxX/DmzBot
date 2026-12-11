@@ -8,7 +8,7 @@ O que foi entregue, ligado à spec e ao plano, e os commits de entrega.
 
 ## Testes e gate
 
-Os comandos rodados com o resultado literal (quantidade de testes e falhas) e o gate canônico do projeto.
+Os comandos do gate local com o resultado literal (quantidade de testes e falhas) e o gate canônico do projeto: o link da execução do `CI` no pull request, com o commit testado e o resultado de cada job.
 
 ## Conferência
 
