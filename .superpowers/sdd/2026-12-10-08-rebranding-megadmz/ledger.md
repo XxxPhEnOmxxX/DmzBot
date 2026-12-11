@@ -8,7 +8,7 @@ Plano: [2026-12-10-rebranding-megadmz.md](../../../docs/contexts/interface-e-des
 | A1. Só Marinho e Marfim | `fb6e7994` | `src/lib/skins.test.ts` (`SKIN_IDS` e nomes), `src/lib/skins.default.test.ts` (skin salva `aurora` volta a Midnight), `shared/theme.test.ts` (tema salvo com `halloween` é lido sem a skin), `server/themes/routes.test.ts` (`skin: "aurora"` responde 400): 4 falhas |
 | A2. Paleta e fonte | `560e577d` | `src/lib/fonts.test.ts`: as duas skins começam por `"Avenir Next", Arial`, sem Geist, peso 400 e sem `0.012em` (1 falha) |
 | A3. `DESIGN.md` | `76a79b04` | — (documentação) |
-| A4. Ícones e logo | — | bloqueada até o kit da marca (Q8) |
+| A4. Ícones e logo | `8d5d20ca` | `electron/tray-icon.node-test.mjs` (novo: template no macOS, branco ou marinho conforme o tema), `electron/startup-tray.node-test.mjs` (a bandeja troca de ícone), `src/components/BrandSignature.test.ts` (novo), `src/components/AboutDialog.test.ts` e `src/pair/BrowserSignInPage.test.ts` (assinatura no lugar do ícone): 5 falhas |
 | B1 a B4. Nome | — | esperam a 2026-12-09-10 entrar em `main` |
 
 ## Desvios do plano
@@ -20,6 +20,12 @@ Plano: [2026-12-10-rebranding-megadmz.md](../../../docs/contexts/interface-e-des
 - **A2, tons para contraste.** `accent-ink` é um marinho mais fundo (`#08141c`), o único tom que passa 4,5:1 sobre o azul oficial; `danger` de Marinho passou a `#ff6b7a` com texto marinho. Tabela dos derivados no `DESIGN.md`.
 - **A2, conferência na tela.** O fixture isolado (`scripts/control-omb.ts launch`) não subiu no Windows (log vazio). A conferência foi feita nas páginas de prévia do Vite (`inbox-preview`, `onboarding-preview`, `question-cards-preview`), em Marinho e Marfim, 800 px e 375 px. Fica para a cópia Linux do WSL no gate.
 
+- **Q8, origem dos logos.** Sem o kit, por decisão do usuário (“Não tenho o kit, isso deve ser extraído e aprimorado a qualidade do PDF”), os logos foram extraídos do próprio manual: a página 4 traz as assinaturas e o símbolo como vetores (saída do ReportLab), cortados sem redesenho em `build/brand/*.svg` (principal, reversa, uma tinta marinho e branca; símbolo nas mesmas versões). Vetor resolve a qualidade em qualquer tamanho. Nenhuma ferramenta nova: o PDF foi lido com Python da biblioteca padrão e os PNG saem do `@resvg/resvg-js` já instalado.
+- **A4, gerador.** `build/brand/render.mjs` (novo) desenha ícone do app, PWA, favicon, `.ico`, `.icns`, iconset e bandeja; o fundo do DMG (`build/dmg/background.svg`) virou marfim com seta marinho e a curva do D em gelo.
+- **A4, bandeja.** `electron/tray-icon.mjs` (novo) escolhe o ícone; a bandeja do Windows e do Linux troca de ícone com o tema do sistema (`nativeTheme` `updated`). O indicador de empréstimo usa o ícone do momento em que é criado.
+- **A4, boas-vindas.** Sem `brand.json`, a tela de boas-vindas mostra a assinatura no lugar do mascote do bot padrão.
+- **A4, conferência na tela.** Testes e PNGs conferidos; a assinatura em Sobre, boas-vindas e entrada pelo navegador ainda não foi vista no app rodando.
+
 ## Falhas anteriores vistas nesta cópia Windows
 
-Fora do escopo e já presentes na base: `src/lib/social-posts-template.test.ts` procura `NOTICE` na raiz (movido na 2026-12-10-06); testes de home do Codex (links simbólicos no Windows) e de `toLocaleTimeString` (locale do sistema).
+Fora do escopo e já presentes na base: `src/lib/social-posts-template.test.ts` procura `NOTICE` na raiz (movido na 2026-12-10-06); testes de home do Codex (links simbólicos no Windows) e de `toLocaleTimeString` (locale do sistema); no `pnpm test:electron`, 4 testes de sincronização de arquivos falham com `EPERM` ao criar link simbólico no Windows.

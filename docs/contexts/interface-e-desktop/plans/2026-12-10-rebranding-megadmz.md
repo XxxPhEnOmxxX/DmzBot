@@ -52,13 +52,13 @@
 - [x] Seções 3, 4 e 7: paleta e papéis dos quatro tons, tabela dos derivados, regra do azul, botão principal, Avenir Next/Arial e pesos, Geist Mono, símbolo e assinatura, exceção de 16 px para favicon e bandeja. Referências a skins que saíram.
 - [x] `scripts/testing/verification-docs.test.ts` e testes que leem o `DESIGN.md`. Esperado: PASS. Commit `docs(interface): DESIGN.md com a marca MegaDMZ (2026-12-10-08)`.
 
-#### Tarefa A4: ícones e logo (bloqueada até o kit, Q8)
+#### Tarefa A4: ícones e logo (logos extraídos do manual, Q8)
 
 **Arquivos:** os SVG oficiais em `build/brand/` (novo); `build/icon.svg`, `icon-1024.png`, `icon.icns`, `icon.ico`, `icon.iconset/`, `background.png` e `@2x`; `public/app-icon.svg`, `app-icon-192.png`, `app-icon-512.png`, `apple-touch-icon.png`; `electron/resources/app-icon.png` e ícones de bandeja usados por `electron/system-tray.mjs` e `electron/lending-indicator.mjs`; logo em `src/components/AboutDialog.tsx`, `src/components/onboarding/WelcomeFlow.tsx`, `src/pair/BrowserSignInPage.tsx` e `PairPage.tsx`.
 
-- [ ] Copiar os SVG do kit sem editar. Gerar os PNG, `.icns` e `.ico` com o caminho que o repositório já usa (`build/icon.html`). Se faltar ferramenta, parar e reportar.
-- [ ] Assinatura horizontal nas telas: principal na Marfim, reversa na Marinho, `alt` “MegaDMZ”, largura mínima 132 px, área de proteção 1X. `scripts/testing/web-app-assets.test.ts`, `electron/app-install.node-test.mjs` e testes das telas tocadas. Esperado: PASS.
-- [ ] Conferir favicon e bandeja em 16 px, ícone no Dock/barra de tarefas e DMG. Commit `feat(interface): ícones e logo da MegaDMZ (2026-12-10-08)`.
+- [x] Copiar os SVG do kit sem editar. Gerar os PNG, `.icns` e `.ico` com o caminho que o repositório já usa (`build/icon.html`). Se faltar ferramenta, parar e reportar.
+- [x] Assinatura horizontal nas telas: principal na Marfim, reversa na Marinho, `alt` “MegaDMZ”, largura mínima 132 px, área de proteção 1X. `scripts/testing/web-app-assets.test.ts`, `electron/app-install.node-test.mjs` e testes das telas tocadas. Esperado: PASS.
+- [x] Conferir favicon e bandeja em 16 px, ícone no Dock/barra de tarefas e DMG. Commit `feat(interface): ícones e logo da MegaDMZ (2026-12-10-08)`.
 
 ### Bloco B — nome (depois que a 10 entrar em `main`)
 
