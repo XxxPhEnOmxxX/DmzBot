@@ -45,4 +45,4 @@ Estimativa a partir das durações registradas em `docs/ci.md` (não medidas nes
 
 ## Migração e verificação
 
-O usuário liga o Actions no repositório, cria o label `full-ci` e decide as variáveis. Os testes `scripts/ci-scope.test.ts` e `scripts/ci-workflow.test.ts` travam os desligamentos por variável. A primeira mudança feita no fluxo novo confirma a regra: PR em rascunho com só o `static`, uma execução completa ao marcar pronto, `CI` verde antes do merge. A aceitação desta ADR é o merge da mudança 2026-12-11-02 a pedido do usuário (o commit de registro pós-merge é a primeira aplicação da regra).
+O usuário liga o Actions no repositório, cria o label `full-ci` e decide as variáveis. Os testes `scripts/ci-scope.test.ts` e `scripts/ci-workflow.test.ts` travam os desligamentos por variável. A primeira mudança feita no fluxo novo confirma a regra: PR em rascunho com só o `static`, uma execução completa ao marcar pronto, `CI` verde antes do merge. Aceita pelo usuário em 2026-12-11; entra em vigor com o merge da mudança 2026-12-11-02 (o commit de registro pós-merge é a primeira aplicação da regra).
