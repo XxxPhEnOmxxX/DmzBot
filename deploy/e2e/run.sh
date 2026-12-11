@@ -18,7 +18,8 @@ OUT=${OUT:-$(mktemp -d)}
 mkdir -p "$OUT"
 DOMAIN=installer-e2e.internal
 DIR=/opt/openmausbot
-SETTINGS=(OMB_INSTALL_SKIP_DNS=1 OMB_INSTALL_HTTPS_WAIT_S=20 "OMB_INSTALL_SOURCE=file://$ROOT")
+SOURCE_SETTING="OMB_INSTALL_SOURCE=file://$ROOT"
+SETTINGS=(OMB_INSTALL_SKIP_DNS=1 OMB_INSTALL_HTTPS_WAIT_S=20 "$SOURCE_SETTING")
 # The workflow's token, when it gives one, reaches the installer's lookup of the newest release (deploy/install.sh
 # newest_release), made only when this run names no version: api.github.com answers few reads without one from a runner's
 # shared address. sudo keeps it out of the command line.
@@ -126,8 +127,9 @@ containers_before=$(sudo docker ps -aq | sort)
 # With the version named (OMB_INSTALL_IMAGE), as every later run here names it, the checks ask api.github.com nothing:
 # a shared runner's reads there run out, token or not, and failed this step with a second FIX line. The lookup itself is
 # covered by scripts/server-installer.test.ts; without OMB_INSTALL_IMAGE this step still makes it, as a person's run does.
-CHECK=("${AS_ROOT[@]}")
-if [ -n "${OMB_INSTALL_IMAGE:-}" ]; then CHECK+=(env "OMB_INSTALL_IMAGE=$OMB_INSTALL_IMAGE"); fi
+# CHECK names the source of the files, as the other steps do, because --check requires it: only the DNS record is left to fix.
+CHECK=("${AS_ROOT[@]}" env "$SOURCE_SETTING")
+if [ -n "${OMB_INSTALL_IMAGE:-}" ]; then CHECK+=("OMB_INSTALL_IMAGE=$OMB_INSTALL_IMAGE"); fi
 "${CHECK[@]}" sh "$ROOT/deploy/install.sh" --check --domain "$DOMAIN" >"$OUT/check.txt" 2>&1 || status=$?
 cat "$OUT/check.txt"
 [ "$status" = 1 ] || fail "--check exited $status, not 1"
