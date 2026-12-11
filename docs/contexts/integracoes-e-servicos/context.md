@@ -11,7 +11,7 @@
 
 ## Propósito e fronteira
 
-Liga o servidor ao mundo externo e aos processos satélites: telefones (companion, relay, push), apps conectados (Composio, e-mail, GitHub, Postiz, Slack hospedado), computadores remotos (Cloud home, Boat, VPS do usuário, VM local, computadores emprestados), webhooks de entrada e publicação ou compartilhamento. Cada integração possui as próprias credenciais, pareamentos e estado remoto.
+Liga o servidor ao mundo externo e aos processos satélites: telefones (companion, relay, push), apps conectados (Composio, e-mail, GitHub, Postiz), computadores remotos (Cloud home, Boat, VPS do usuário, VM local, computadores emprestados), webhooks de entrada e publicação ou compartilhamento. Cada integração possui as próprias credenciais, pareamentos e estado remoto.
 
 Fica fora: o formato de conversas, threads e eventos ([Servidor e conversas](../servidor-e-conversas/context.md)); o motor de ferramentas, o cliente MCP e o sandbox de turnos ([Provedores e ferramentas](../provedores-e-ferramentas/context.md)); a UI e o shell ([Interface e desktop](../interface-e-desktop/context.md)); deploy, cobrança e diagnóstico geral ([Distribuição e operação](../distribuicao-e-operacao/context.md)). O serviço Admin, que provisiona os Clouds, é externo: este repositório só tem o lado da máquina ([docs/cloud-pro.md](../../cloud-pro.md)).
 
@@ -56,7 +56,7 @@ Consumidos: `config.json` (alias SSH, backend), bots e rotinas de [Servidor e co
 - **Contratos compartilhados:** `shared/phone-jobs.ts`, `shared/phone-apps.ts`, `shared/pairing-link.ts`, `shared/webhooks.ts`, `shared/place-ids.ts`, `shared/cloud-home.ts`, `shared/share-folder.ts`.
 - **Webhooks:** `server/webhook-ingress.ts` recebe chamadas externas com idempotência; criados por `server/webhooks.ts` e `server/routes/webhooks.ts`.
 - **Rotas assinadas do Admin:** `server/routes/cloud-signed.ts`, além de `server/routes/cloud-send.ts`, `server/routes/cloud-sync.ts` e `server/routes/cloud-connections.ts`.
-- **Outras rotas** (`server/routes/`): `bot-link.ts`, `phones.ts`, `phone-push.ts`, `phone-screen.ts`, `connectors.ts`, `composio-users.ts`, `email.ts`, `github-sign-in.ts`, `postiz.ts`, `share.ts`, `network-connectors.ts`, `published-pages.ts`, `hosted-slack.ts`, `computers.ts`.
+- **Outras rotas** (`server/routes/`): `bot-link.ts`, `phones.ts`, `phone-push.ts`, `phone-screen.ts`, `connectors.ts`, `composio-users.ts`, `email.ts`, `github-sign-in.ts`, `postiz.ts`, `share.ts`, `network-connectors.ts`, `published-pages.ts`, `computers.ts`.
 - **Connector:** `connector/src/protocol.ts` sobre multiplexação yamux.
 - **Eventos:** não produz eventos de runtime próprios; envia notificações ao push do telefone (`server/phone-push.ts`) e frames de hand-off idempotentes pelo bot-link.
 
