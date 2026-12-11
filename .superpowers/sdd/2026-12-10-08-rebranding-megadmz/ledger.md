@@ -24,7 +24,11 @@ Plano: [2026-12-10-rebranding-megadmz.md](../../../docs/contexts/interface-e-des
 - **A4, gerador.** `build/brand/render.mjs` (novo) desenha ícone do app, PWA, favicon, `.ico`, `.icns`, iconset e bandeja; o fundo do DMG (`build/dmg/background.svg`) virou marfim com seta marinho e a curva do D em gelo.
 - **A4, bandeja.** `electron/tray-icon.mjs` (novo) escolhe o ícone; a bandeja do Windows e do Linux troca de ícone com o tema do sistema (`nativeTheme` `updated`). O indicador de empréstimo usa o ícone do momento em que é criado.
 - **A4, boas-vindas.** Sem `brand.json`, a tela de boas-vindas mostra a assinatura no lugar do mascote do bot padrão.
-- **A4, conferência na tela.** Testes e PNGs conferidos; a assinatura em Sobre, boas-vindas e entrada pelo navegador ainda não foi vista no app rodando.
+- **A4, conferência na tela (2026-12-11).** Assinatura vista em Marinho (reversa) e Marfim (principal), em tela larga e a 375 px, sem erro no console. Desta vez o fixture isolado subiu no Windows e o `<App/>` real foi servido pela prévia de `scripts/testing/preview-fixture.ts` (a mesma montagem do `ui launch`), aberta no navegador do app em vez do agent-browser, que exigiria download.
+  - **Sobre:** no app rodando com o fixture.
+  - **Boas-vindas:** em `onboarding-preview.html` (`WelcomeFlow` real; `?w=327` para a estreita), porque o motor falso conta como IA pronta e o app vai direto ao chat.
+  - **Entrada pelo navegador:** numa página isolada e descartada em `.omb-scratch/`, com o `BrowserSignInPage` real, dono falso e credencial fictícia não enviada, por decisão do usuário (“Página isolada”). O caminho real não foi visto: a credencial vem de `sessions.openPairing({ browser: true })`, que nenhuma rota do servidor chama, então o fixture não emite o link.
+  - Os textos ainda dizem MausBot, OpenMausBot e Cloud: o nome muda no bloco B.
 
 ## Falhas anteriores vistas nesta cópia Windows
 
