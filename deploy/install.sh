@@ -541,6 +541,7 @@ newest_release() {
 }
 
 # The stable channel when it is published, else the newest release. Never `latest`, which follows every commit.
+# shellcheck disable=SC2317 # the upstream's channel and releases below are never asked until DmzBot publishes its own image (mudança 11)
 check_version() {
   chosen="${OMB_INSTALL_IMAGE:-}"
   if [ -n "$chosen" ]; then
