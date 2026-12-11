@@ -17,6 +17,12 @@ afterEach(() => {
 });
 
 describe("About", () => {
+  it("leads with the MegaDMZ signature, not the app icon", () => {
+    const html = about({ location: { host: "bots.example.test" } });
+    expect(html).toContain('data-brand-signature="main"');
+    expect(html).not.toContain("/app-icon.svg");
+  });
+
   it("in the app on this computer, shows the app's own version on one line", () => {
     const html = about({ ogb: { platform: "darwin", app: { version: "0.1.127", ownPage: true } }, location: { host: "127.0.0.1:8799" } });
     expect(html).toContain(">Version 0.1.127 · macOS</p>");

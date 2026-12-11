@@ -35,6 +35,7 @@ function fixture(options = {}) {
     constructor(_icon, guid) { super(); this.guid = guid; trayInstance = this; }
     setToolTip(value) { this.tooltip = value; }
     setContextMenu(value) { this.menu = value; }
+    setImage(value) { this.image = value; calls.push("set-image"); }
     isDestroyed() { return this.destroyed ?? false; }
     destroy() { this.destroyed = true; calls.push("destroy-tray"); }
   }
@@ -281,4 +282,13 @@ test("on Linux the lending indicator borrows the one tray icon and hands Open an
   assert.ok(labels().includes("Pause"), "lending again borrows the icon again");
   lending.destroy(); tray.destroy();
   assert.equal(made[0].isDestroyed(), true);
+});
+
+test("the tray takes a new icon when the taskbar turns light or dark", () => {
+  const { tray, trayInstance, calls } = fixture();
+  tray.setIcon(iconPath);
+  assert.deepEqual(calls, ["set-image"]);
+  trayInstance.destroyed = true;
+  tray.setIcon(iconPath);
+  assert.deepEqual(calls, ["set-image"]);
 });

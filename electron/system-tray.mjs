@@ -2,8 +2,7 @@ import nativeText from "./native-text.cjs";
 
 // Retain the Windows notification-area identity across app restarts.
 export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow, onQuit, t = nativeText.englishText.t }) {
-  const tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 20, height: 20 }),
-    "889af657-21b5-4ec9-b5d0-cb798cbdfd30");
+  const tray = new Tray(nativeImage.createFromPath(iconPath), "889af657-21b5-4ec9-b5d0-cb798cbdfd30");
   let hidden = false, lent = false;
   const show = () => {
     const win = getWindow();
@@ -30,6 +29,7 @@ export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow,
     isHidden() { return hidden; },
     windowShown(win) { hidden = false; win.setSkipTaskbar(false); },
     relabel() { if (!tray.isDestroyed()) label(); },
+    setIcon(path) { if (!tray.isDestroyed()) tray.setImage(nativeImage.createFromPath(path)); },
     /**
      * Linux gives StatusNotifierItem to the first tray only; a second one falls back to GtkStatusIcon, which GNOME and
      * KDE on Wayland never show. So the lending indicator borrows this icon while it has something to say, and its

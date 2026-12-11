@@ -2623,6 +2623,11 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   }
 }
 
+/* The MegaDMZ signature: the main version on Marfim, the reverse one on Marinho (src/components/BrandSignature.tsx). */
+[data-brand-signature="reverse"] { display: none; }
+[data-skin="midnight"] [data-brand-signature="main"] { display: none; }
+[data-skin="midnight"] [data-brand-signature="reverse"] { display: block; }
+
 /* Disabled buttons.
    Upstream fades them with `disabled:opacity-40`. On a dark ground that holds:
    the button stays darker than the page and the white label survives. On a

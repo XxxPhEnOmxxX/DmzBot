@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { BotAvatar, MausAvatar } from "@/components/Avatar";
+import { BrandSignature } from "@/components/BrandSignature";
 import { engineReady } from "@/components/EngineLibrary";
 import { brand, productName } from "@/lib/brand";
 import { ConnectAiPlaceContext, useConnectAiSteps } from "@/lib/connect-ai-events";
-import { DEFAULT_BOT_NAME, myDefaultBot, useViewerEmail } from "@/lib/default-bot";
 import { PRIVACY_DOCS_URL } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
 import { aiChoices, aiWorks, firstAis, type FirstAiKind } from "@/lib/onboarding";
@@ -27,7 +26,6 @@ export function FirstAiScreen({ onConnected, onLater, usageData, onUsageData }: 
   onConnected: () => void; onLater: () => void; usageData: boolean | null; onUsageData: (on: boolean) => void;
 }) {
   const state = useStoreSelector((s) => ({ bots: s.bots, instances: s.instances }), sameFields);
-  const maus = myDefaultBot(state.bots, useViewerEmail());
   // OpenCode's free model counts only once picked here.
   const [chosen, setChosen] = useState<string | null>(null);
   const tested = useWelcomeAi(state.instances, true, chosen, "meet");
@@ -63,15 +61,13 @@ export function FirstAiScreen({ onConnected, onLater, usageData, onUsageData }: 
   return (
     <ConnectAiPlaceContext.Provider value="meet">
       <div className="flex min-h-full w-full flex-col items-center justify-center px-4 py-12 text-center">
-        <span className="flex shrink-0" style={{ width: MASCOT_SIZE, height: MASCOT_SIZE }}>
-          {logo ? (
+        {logo ? (
+          <span className="flex shrink-0" style={{ width: MASCOT_SIZE, height: MASCOT_SIZE }}>
             <img src={logo} alt="" width={MASCOT_SIZE} height={MASCOT_SIZE} className="size-full object-contain" />
-          ) : maus ? (
-            <BotAvatar bot={maus} size={MASCOT_SIZE} />
-          ) : (
-            <MausAvatar color="chrome" size={MASCOT_SIZE} label={DEFAULT_BOT_NAME} />
-          )}
-        </span>
+          </span>
+        ) : (
+          <BrandSignature width={200} />
+        )}
         <h1 id="welcome-title" className="mt-6 max-w-[560px] text-[28px] font-normal leading-[34px] tracking-[-0.02em] text-ink">
           {t("onboarding.welcome.title", { app: productName() })}
         </h1>

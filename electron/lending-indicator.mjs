@@ -111,7 +111,7 @@ export function createLendingIndicator({ Tray, Menu, nativeImage, iconPath, onPa
       followProblems(next.problems);
       if (!next.clouds.length && !next.problems.length) { if (tray && !tray.isDestroyed()) tray.destroy(); tray = null; return; }
       if (!tray || tray.isDestroyed()) {
-        tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 18, height: 18 }));
+        tray = new Tray(nativeImage.createFromPath(iconPath));
         tray.on("click", () => tray?.popUpContextMenu?.());
       }
       draw(next);
