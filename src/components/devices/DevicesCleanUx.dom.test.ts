@@ -59,7 +59,7 @@ function setupDevicesWorld(opts: {
   const companion: CompanionState = {
     enabled: true, keepAwake: false, port: 8810, pairing: null,
     devices: [], connectedDeviceIds: [],
-    routes: { wifi: { on: true, since: NOW }, relay: off, tailscale: off, https: off },
+    routes: { wifi: { on: true, since: NOW }, tailscale: off, https: off },
   };
   const bridge = {
     state: vi.fn(async () => companion),

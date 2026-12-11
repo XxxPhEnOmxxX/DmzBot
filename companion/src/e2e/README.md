@@ -1,23 +1,18 @@
 # End-to-end encrypted phone connection, wire spec v1
 
 The phone and this computer agree on keys at QR pairing, and every connection proves both sides. The same encrypted
-connection runs over three routes: straight over Wi-Fi, over Tailscale, and through MausBot Relay, which passes sealed
-bytes between the two and can't open them. This file is the normative spec; `vectors/v1.json` is the contract every
-implementation (desktop, relay, phones) tests against.
+connection runs over two routes: straight over Wi-Fi and over Tailscale. This file is the normative spec;
+`vectors/v1.json` is the contract every implementation (desktop, phones) tests against.
 
 | File | What |
 |---|---|
-| `credentials.ts` | psk, admission value, keyId, strict base64url, relay token mint and verify |
+| `credentials.ts` | psk, keyId, strict base64url |
 | `noise.ts` | `Noise_NKpsk0_P256_AESGCM_SHA256` initiator and responder, transport records |
 | `yamux.ts` | the yamux profile: codec and an I/O-free stream state machine |
 | `descriptor.ts` | the `e2e` pairing descriptor |
 | `gen-vectors.ts` | writes `vectors/v1.json` and `vectors/v1.sha256`; `--check` fails if they would change |
 
 Tests: `companion/test/e2e/`.
-
-
-Everything a Node, Swift or Kotlin implementer needs. MUST and NEVER are binding.
-
 
 Everything a Node, Swift or Kotlin implementer needs. MUST and NEVER are binding.
 
@@ -37,13 +32,10 @@ Everything a Node, Swift or Kotlin implementer needs. MUST and NEVER are binding
 |---|---|---|
 | `T` | The computer's **transport key**, a long-lived P-256 key pair separate from the HPKE credential key | Private half: Electron secure credential document field `e2eTransportKey` (same pattern as `phoneSecretHpke`, `electron/phone-secret-identity.mjs`), handed to the sidecar in memory. Standalone sidecar: `$OMB_COMPANION_DIR/e2e-key.json`, mode 0600 |
 | `keyId` | `SHA256(T.pub)[0:16]` (16 bytes) | Derived |
-| `hostId` | 16 random bytes, made by the control plane once per installation | D1 `installations.relay_host_id`; Electron credential document |
 | `cred` | A device token `omb_…` (`electron/desktop-companion-client.mjs:11`), or the pairing token `omb_pair_…` while a window is open | Phone keychain; desktop stores only `SHA256(cred)` hex (`companion/src/devices.ts:54`) |
 | `psk` | `HMAC-SHA256(key = SHA256(cred), msg = "omb-e2e psk v1" ‖ keyId)` (32 bytes) | Derived on both sides; the desktop computes it from the stored hash |
-| `adm` | `HMAC-SHA256(key = SHA256(cred), msg = "omb-relay admission v1" ‖ hostId)` (32 bytes) | The phone sends it to the relay; the relay only ever holds `SHA256(adm)` |
 
-`SHA256(cred)` is the raw 32-byte digest of the token string's UTF-8 bytes. The desktop gets it by hex-decoding `tokenHash`. Knowing `adm`
-reveals nothing about `psk`: the two are separate HMAC outputs under different labels.
+`SHA256(cred)` is the raw 32-byte digest of the token string's UTF-8 bytes. The desktop gets it by hex-decoding `tokenHash`.
 
 ## 3. Pairing payload (QR link) and descriptors
 
@@ -51,25 +43,20 @@ reveals nothing about `psk`: the two are separate HMAC outputs under different l
   `e2e=<b64u(JSON)>`, where the JSON is:
 
 ```json
-{"v":1,"k":"<b64u 65-byte T.pub, 87 chars>","h":"<b64u 16-byte hostId, 22 chars>","r":["relay1.openmausbot.com","relay2.openmausbot.com"]}
+{"v":1,"k":"<b64u 65-byte T.pub, 87 chars>"}
 ```
 
 - **Field rules:**
   - `v` MUST be 1.
   - `k` is required.
-  - `h` and `r` are present only when the computer has a relay token (signed in, relay enabled). A device restricted to "Wi-Fi and
-    Tailscale only" still gets them: they admit nothing by themselves, and they let a restricted phone away from home probe the relay
-    now and then (4404 until it is allowed again).
-  - `r` lists 1 to 4 hostnames in the order to try. Each MUST match `^relay[1-9][0-9]?\.openmausbot\.com$`.
+  - `h` and `r` named a relay in earlier builds. A descriptor that carries either one is refused.
   - `routes` is optional, `"any"` or `"local"`. `"local"` means the computer restricted this device to Wi-Fi and
-    Tailscale; it may come with `h` and `r` (an older computer sends it without them). Absent means `"any"`, so a
-    descriptor without `h` and `r` and without `"local"` only says the computer has no relay right now (signed out, or
-    outside the rollout). The QR never carries `"local"`: a restriction is set per phone after pairing, and reaches it
-    through the endpoint list and the `companion.endpoints` event.
+    Tailscale; absent means `"any"`. Both routes of this spec are allowed either way. The QR never carries `"local"`: a
+    restriction is set per phone after pairing, and reaches it through the endpoint list and the `companion.endpoints`
+    event.
   - The encoded value is at most 1,024 bytes.
 - **Phone parsing rules:**
-  - A malformed `e2e` rejects the whole invite. That includes bad base64, bad JSON, a bad point, `h` without `r` or `r` without `h`, and a host
-    outside the allowlist.
+  - A malformed `e2e` rejects the whole invite. That includes bad base64, bad JSON, a bad point, and `h` or `r`.
   - `v > 1` shows "Update the MausBot app to pair with this computer". It NEVER falls back to plain pairing.
   - Old app builds ignore the unknown parameter, as they do today.
 - **Direct routes** come from the existing `endpoints` and `hosts` parameters. The phone turns each `lan`, `bonjour` or `tailnet` URL
@@ -79,9 +66,7 @@ reveals nothing about `psk`: the two are separate HMAC outputs under different l
   the device that asks: a restricted device's `e2e` says `"routes":"local"`.
 - **Endpoint event.** When a device's routes change, the sidecar writes the same body plus `"kind":"companion.endpoints"` as one event
   (`data:` only, no `id:` and no `seq`, never replayed) on every `/api/events` stream that device holds, so the phone hears it inside its
-  session. Narrowing to `"local"`: the event first, then the relay keeps the device admitted 300 ms more so the event lands, then the
-  set shrinks (the relay closes its relay sessions with 4404) and the computer closes its own; direct sessions stay. Widening to
-  `"any"`: admitted first, then the event.
+  session.
 - **Pinning:**
   - A phone that holds a QR-pinned `k` MUST NEVER replace it from a network response.
   - A phone paired before this feature (no `k`) accepts `k` once from `/api/companion/endpoints`, over the route it already trusts (trust on
@@ -94,7 +79,6 @@ reveals nothing about `psk`: the two are separate HMAC outputs under different l
 |---|---|---|---|
 | Wi-Fi | `ws://<lan or bonjour host>:<port>/v1/e2e` | `omb-e2e.v1` | `0x02` (direct) |
 | Tailscale | `ws://<name>.ts.net:<port>/v1/e2e` | `omb-e2e.v1` | `0x02` (direct) |
-| Relay | `wss://<r[i]>/v1/phone` | `omb-relay.v1` | `0x01` (relay) |
 
 The sidecar serves `/v1/e2e` on its existing `:8810` upgrade handler (`companion/src/index.ts:145`). It refuses any upgrade that carries an
 `Origin` header, the same rule as `companion/src/proxy.ts:637-639`.
@@ -137,11 +121,10 @@ The message is `e.pub(65) ‖ ciphertext(len(payload1) + 16)`.
 
 **Computer processing message 1:**
 - Compute `es = DH(T.priv, re)` once.
-- Run the symmetric state from the post-initialization snapshot once per candidate `psk`. The candidates are every paired device that is allowed
-  on this transport, plus the open pairing window if there is one (at most 21).
+- Run the symmetric state from the post-initialization snapshot once per candidate `psk`. The candidates are every paired device, plus the
+  open pairing window if there is one (at most 21).
 - Process `psk, e, es` for each candidate and try `DecryptAndHash`. The first success identifies the device.
 - No match, a bad point, or a `payload1` with `v ≠ 1` or missing `conn`: close with 4001 (section 11). Never answer with anything else.
-- A device restricted to "Wi-Fi and Tailscale only" is not a candidate when `transport = 0x01`.
 
 **Message 2, computer to phone:**
 1. Generate `e`. Write `e.pub`. `MixHash(e.pub)`, then `MixKey(e.pub)`.
@@ -155,7 +138,7 @@ The message is `e.pub(65) ‖ ciphertext(len(payload1) + 16)`.
 **Split** (Noise `Split()`): `HKDF(ck, empty, 2)` gives `k_pc`, the key for phone→computer messages, then `k_cp`, the key for
 computer→phone messages. Each starts at `n = 0`. The final `h` is the session's `handshakeHash`. Logs may record `hex(h[0:4])`.
 
-**Deadline:** both sides close if the handshake isn't complete 10 s after the WebSocket opens (or after relay `ready`, section 9).
+**Deadline:** both sides close if the handshake isn't complete 10 s after the WebSocket opens.
 
 ## 6. Transport messages
 
@@ -209,72 +192,17 @@ This uses the yamux wire format (`hashicorp/yamux` spec): a 12-byte header of `v
     - Anything else is closed without opening a stream.
     - `CompanionClient` adds that header on every request for an E2E connection, including `viewerSocketRequest` and `BrowserLiveClient`.
   - **Android:** an in-process `javax.net.SocketFactory` that returns a `java.net.Socket` subclass backed by one stream. There is no port.
-    - The companion `OkHttpClient` uses it together with a `Dns` that maps `h-<hostIdHex>.e2e.invalid` to a placeholder address.
+    - The companion `OkHttpClient` uses it together with a `Dns` that maps `h-<keyIdHex>.e2e.invalid` to a placeholder address.
     - `setSoTimeout` MUST be honoured, so OkHttp's existing read timeouts (90 s for SSE) keep working.
     - The outer WebSocket client is a separate `OkHttpClient` that uses the normal socket factory.
 
-## 9. Relay protocol (outside the encryption)
+## 9. Close codes
 
-- **Hosts.** The relay nodes are `relay1.openmausbot.com` and `relay2.openmausbot.com`, WSS on 443. Caddy terminates TLS and proxies to the
-  relay on `127.0.0.1:8080`. Auth is always the **first WebSocket message**, which works with every WebSocket client (Node's built-in client
-  included).
-- **Pre-auth rules:**
-  - The relay accepts exactly one text message of at most 4 KiB within 5 s.
-  - Anything else before auth, a binary message included, closes with 4400.
-  - The WebSocket `maxPayload` is 70,000 bytes on every socket, before and after auth (1009 if exceeded).
-
-**Host control socket** (`GET /v1/host`, subprotocol `omb-relay.v1`, text JSON only):
-
-| Dir | Message | Meaning |
-|---|---|---|
-| host→relay | `{"t":"auth","v":1,"token":"<relay token>"}` | First message. Sent again to refresh before `exp`. Must keep the same `hid` |
-| relay→host | `{"t":"hello","v":1,"node":"relay1","sessionsMax":16}` | Auth accepted. Every later `auth` on the same socket is acknowledged with `hello` too, which the host uses as a liveness check |
-| host→relay | `{"t":"admit","set":["<b64u SHA256(adm)>",…]}` | The full replacement admission set, at most 32 entries. Required within 5 s of `hello`, and again on every pair, revoke, restriction change, or pairing window open or close. Sessions whose `adm` leaves the set are closed with 4404 |
-| relay→host | `{"t":"open","sid":"<b64u 16 bytes>"}` | A phone is waiting. The host must open a data socket within 10 s |
-| relay→host | `{"t":"restarting","reconnectInMs":0,"tryForMs":15000}` | Deploy or shutdown. Reconnect after `reconnectInMs + random(0, tryForMs)` |
-| relay→host | close 4409 | A newer control socket for the same `hid` took over. Spliced sessions are not affected |
-
-**Host data socket** (`GET /v1/host/data`): the first message is `{"t":"data","v":1,"sid":"…","token":"<relay token>"}`. The token's `hid` must
-own the `sid`, and a `sid` is single-use with a 10 s life. The relay then splices and the socket carries only binary.
-
-**Phone socket** (`GET /v1/phone`):
-- The first message is `{"t":"phone","v":1,"hid":"<b64u hostId>","adm":"<b64u adm>"}`.
-- If that host isn't connected to this node **or** `SHA256(adm)` isn't in its set, the relay closes with **4404** (both cases, so online status
-  doesn't leak).
-- Otherwise it sends `open` to the host, waits for the data socket, and sends `{"t":"ready"}` to the phone. From then on only binary passes.
-- The phone sends handshake message 1 after `ready`. Binary from the phone before `ready` means 4400.
-
-**Close codes:**
-
-| Code | Sent by | Meaning | Phone or host does |
+| Code | Sent by | Meaning | The other end does |
 |---|---|---|---|
-| 4400 | relay | Malformed or out-of-order message | Treat as a bug; back off |
-| 4401 | relay | Host token invalid or expired | Host fetches a new token |
-| 4404 | relay | Computer not connected here, or not admitted | Phone tries the next `r[]` node; when all are tried, "asleep or offline" |
-| 4408 | relay | The host didn't open a data socket in time | Retry once, then back off |
-| 4409 | relay | Replaced by a newer host control socket | Host: stop (the newer one wins) |
-| 4429 | relay | Rate, size or byte limit | Back off, at least 30 s |
-| 4503 | relay | Restarting or full. Reason is JSON `{"retryInMs":N}` | Wait N plus jitter, then try the next node |
 | 4000 | either end | E2E protocol error (AEAD, framing, window) | Hard stop for this session; reconnect with backoff |
-| 4001 | computer | Handshake rejected (no psk matched), or the device was removed (after GoAway(3)) | Phone: on a direct route, or after GoAway(3), "This phone was removed from your computer. Pair again." Through the relay without GoAway(3), the relay may have written it: retry with backoff |
+| 4001 | computer | Handshake rejected (no psk matched), or the device was removed (after GoAway(3)) | Phone: "This phone was removed from your computer. Pair again." |
 | 4002 | either end | Handshake deadline passed | Retry with backoff |
-
-**Relay token** (minted by the control plane, checked by the relay offline):
-- Format: `b64u(payloadJSON) "." b64u(Ed25519 signature over the ASCII bytes of the first part)`.
-- Payload: `{"v":1,"kid":"k1","hid":"<b64u>","iid":"<installation id>","iat":<s>,"exp":<s>}` with `exp = iat + 12 h`.
-- The relay holds public keys only: `RELAY_TOKEN_KEYS = {"k1":"<b64u 32-byte Ed25519 public key>"}`, up to 2 for rotation.
-
-**Control plane endpoint:** `POST /v1/installations/self/relay-token` with `Authorization: Bearer <omb_install_…>`.
-- **Request body:** `{"appVersion":"0.1.150","devices":{"e2e":2,"legacy":1}}`. The counts are for adoption gates and carry no
-  identifiers.
-- **200 response:** `{"token","hostId","nodes":["relay1.openmausbot.com","relay2.openmausbot.com"],"expiresAt","refreshAfter"}`.
-  - `refreshAfter = iat + 1 h`.
-  - `nodes` is ordered by rendezvous hash: highest `SHA256(hostId ‖ nodeName)[0:8]` first. A future US node is ranked first when the
-    request's `cf.continent` is NA or SA.
-- **Other responses:**
-  - `503 relay_unavailable`: rollout off or kill switch. The desktop stays on Wi-Fi and Tailscale.
-  - `401`: install credential expired, which leads to recovery as today.
-  - `429`: more than 60 a hour.
 
 ## 10. Timers and limits
 
@@ -282,26 +210,11 @@ own the `sid`, and a `sid` is single-use with a 10 s life. The relay then splice
 |---|---|
 | Handshake deadline | 10 s, both ends |
 | yamux ping | Every 20 s; dead if no answer in 10 s |
-| Relay WebSocket ping (to every socket it owns) | Every 20 s; dead if no pong in 10 s |
-| Phone direct attempt timeout / relay attempt timeout | 5 s / 10 s |
-| Host reconnect after loss | Immediate, then 1, 2, 4 … 60 s with ±20% jitter. The count resets only after a control socket has stayed connected 30 s, so a relay that accepts and then drops the socket at once is not redialled in a loop. After 4429, at least 30 s |
-| Host waits for `hello` | 15 s after dialling; then the socket is dropped and the next node dialled with the backoff above |
-| Host liveness check | Every 2 min ±20% while connected, and when the network changes: an `auth` with the current token, answered by `hello` within 10 s, or the socket is dropped and dialled again with the backoff above, after at least a random 0–5 s |
-| Host on a network change while not connected | After a failed or silent dial, dial now (the backoff count stays). A wait the relay asked for (4429, 4503, `restarting`) or a wait for a token is kept |
-| Host reconnect after `restarting` / 4503 | `reconnectInMs + random(0, tryForMs)`; default random 1–15 s |
-| Sleep detection (desktop) | A wall-clock jump of more than 5 s against the monotonic clock, checked every 2 s, or Electron `powerMonitor` `resume`: redial now |
-| Host returns to its first node | While on a later node, try the first every 10 min ±2 min. Move when it accepts: open the new control socket, then close the old one |
-| Token refresh | Every 1 h. On failure retry with backoff; spliced sessions survive an expired control socket |
-| Relay per-IP | 60 new sockets a minute (token bucket), 256 open sockets (allows for carrier NAT) |
-| Relay per host | 1 control socket, 16 phone sessions, admission set of 32 |
-| Relay backpressure | Pause the source when the destination's buffered amount is above 1 MiB; resume below 256 KiB. No drain progress for 60 s means close 4429 |
-| Relay heavy session | Averaging more than 50 Mbit/s over 30 min: throttle to 20 Mbit/s |
-| Relay per-host byte budget | 50 GB a day, then 4429 plus an alert (abuse brake) |
-| Relay global | 30,000 sockets per node, then 4503 `{"retryInMs":5000}`. Alert at 70% |
+| Phone direct attempt timeout | 5 s |
 
 ## 11. Fail-closed rules (MUST)
 
-1. There is no plaintext mode, and no message from the relay can switch encryption off or change keys, versions or cipher.
+1. There is no plaintext mode, and no message can switch encryption off or change keys, versions or cipher.
 2. A pin mismatch, a message 2 that fails to decrypt, `v ≠ 1`, or a `conn` mismatch stops the session. The phone shows "Couldn't verify your
    computer. Pair again." and does **not** retry that connection automatically.
 3. Once a connection has a pinned `k`, the phone NEVER again uses the plain HTTP routes (`lan`, `bonjour`, plain `tailnet`) or the `hosted`
@@ -315,15 +228,11 @@ own the `sid`, and a `sid` is single-use with a 10 s life. The relay then splice
 
 | Evidence | Line |
 |---|---|
-| Every route failed and the relay answered 4404 from every node | "Your computer is asleep or offline." |
+| Every route failed | "Your computer is asleep or offline." |
 | The phone has no network (path monitor) | "You're offline." |
-| Direct routes failed and the relay couldn't be reached | "Can't reach MausBot Relay right now. Trying again…" |
-| Restricted device, not on the home Wi-Fi or the tailnet | "This phone is set to Wi-Fi and Tailscale only." |
 | Message 2 failed / pin mismatch | "Couldn't verify your computer. Pair again from your computer's Settings." |
-| GoAway(3) inside the session, or close 4001 on a direct route | "This phone was removed from your computer. Pair again." |
-| Close 4001 through the relay with no GoAway(3) before it | Nothing yet: a relay can forge close codes, so keep retrying with backoff. It reads as "removed" only if a direct route also answers 4001 |
+| GoAway(3) inside the session, or close 4001 | "This phone was removed from your computer. Pair again." |
 | `e2e.v > 1` or 426 | "Update the MausBot app to connect to this computer." |
-| 4429 / 4503 lasting more than 30 s | "MausBot Relay is busy. Trying again…" |
 
 ## 13. Rules the vectors pin
 
@@ -363,43 +272,30 @@ These make the sections above exact where an implementation could otherwise choo
 - `v` must be an integer. `v > 1` means "update the app" whatever the other fields hold; `v < 1`, a string, or a missing
   `v` rejects.
 - Unknown fields are ignored. Field order is free.
-- `routes`, when present, must be the string `"any"` or `"local"`. `"local"` may carry `h` and `r` (vector
-  `routes_local_with_relay`); a restricted phone dials only its direct routes, and probes the relay on a slow backoff only
-  when they fail.
+- `routes`, when present, must be the string `"any"` or `"local"`.
+- `h` or `r`, which named a relay, rejects.
 
 **Removal**
-- A close code travels outside the encryption, and over the relay the relay writes it. When a device is removed, the
-  computer first sends GoAway with `length` 3 inside the session, then closes with 4001. The phone treats only that
-  GoAway(3), or a 4001 on a direct route, as removed. A 4001 from the relay without it (including at the handshake, where
-  no session exists yet) means "couldn't confirm": retry with backoff and try a direct route. The computer refuses a
-  GoAway(3) from the phone as a protocol error.
-- base64url is strict everywhere (descriptor, keys, `h`, `conn`, tokens): the URL-safe alphabet only, no padding, and
+- When a device is removed, the computer first sends GoAway with `length` 3 inside the session, then closes with 4001. The
+  phone treats that GoAway(3), or a 4001, as removed. The computer refuses a GoAway(3) from the phone as a protocol error.
+- base64url is strict everywhere (descriptor, keys, `conn`, tokens): the URL-safe alphabet only, no padding, and
   canonical (unused low bits of the last character are zero). Decode, re-encode and compare is enough.
-
-**Relay token**
-- At most 2,048 characters, exactly one `.`, both halves strict b64u, a 64-byte signature.
-- Payload: `v` = 1, `kid` matching `^k[0-9]{1,3}$`, `hid` the b64u of 16 bytes, `iid` a string of 1 to 64 characters,
-  `iat` and `exp` positive integers with `iat < exp ≤ iat + 43,200`.
-- A `kid` not in `RELAY_TOKEN_KEYS` fails as `kid`; a bad signature as `signature`; `now ≥ exp` as `expired`; a refresh
-  with a different `hid` as `hid`. Error names are informative: only pass or fail is required.
 
 ## 14. Test vectors
 
-`vectors/v1.json` holds V1 to V9; `vectors/v1.sha256` pins it. Copies elsewhere check the SHA-256 so a stale copy fails.
+`vectors/v1.json` holds V1 to V7; `vectors/v1.sha256` pins it. Copies elsewhere check the SHA-256 so a stale copy fails.
 Binary is hex unless a field name ends in `B64u`. Implementations take fixed ephemeral keys and exact payload bytes in
 tests.
 
 | # | Case |
 |---|---|
-| V1 | Derivations: `T.pub`, `keyId`, `SHA256(cred)`, `psk` and `adm` for a device and a pairing token, the DH outputs, and which encodings of a point are valid |
-| V2 | Handshake over the relay (`0x01`) with the device psk: prologue, `h`, `ck` and `k` after every step, both messages, `k_pc`, `k_cp`, final `h` |
-| V3 | The same over a direct route (`0x02`) with the pairing psk |
+| V1 | Derivations: `T.pub`, `keyId`, `SHA256(cred)` and `psk` for a device and a pairing token, the DH outputs, and which encodings of a point are valid |
+| V2 | Handshake (`0x02`) with the device psk: prologue, `h`, `ck` and `k` after every step, both messages, `k_pc`, `k_cp`, final `h` |
+| V3 | The same with the pairing psk |
 | V4 | Transport records of the V2 session: nonce, frame and record for each direction |
 | V5 | yamux frames byte for byte |
 | V6 | Must fail: handshake (computer closes 4001, or phone hard-stops), records (fails at which record), frames (decode), and session scripts |
 | V7 | Pairing descriptors: valid ones and their parsed form; invalid ones and `reject` or `update` |
-| V8 | Relay token: mint, and verify cases |
-| V9 | Relay protocol messages for the vector host (informative) |
 
 **Session scripts (V6 `sessions`).** Run the steps against a fresh mux in `role`. `{"open":true}` opens a stream from the
 phone. `{"consume":{"stream":1,"bytes":N}}` reports N bytes consumed. `{"in":{"header":…,"payload":…}}` delivers one

@@ -60,31 +60,21 @@ const controller = (over: Partial<PhoneSetupController>): PhoneSetupController =
 const render = (over: Partial<PhoneSetupController>) =>
   renderToStaticMarkup(createElement(PhoneSetupFlowView, { controller: controller(over) }));
 const renderE2E = (over: Partial<PhoneSetupController>) =>
-  renderToStaticMarkup(createElement(PhonePairingQr, { c: controller(over), signedIn: false }));
+  renderToStaticMarkup(createElement(PhonePairingQr, { c: controller(over) }));
 
-const e2e = (relay: boolean): CompanionState => ({
-  ...state,
-  e2e: {
-    enabled: true,
-    relay: relay ? "connected" : "off",
-    node: relay ? "relay1.openmausbot.com" : null,
-    descriptor: relay ? { v: 1, k: "k", h: "h", r: ["relay1.openmausbot.com"] } : { v: 1, k: "k" },
-  },
-});
+const e2e = (): CompanionState => ({ ...state, e2e: { enabled: true, descriptor: { v: 1, k: "k" } } });
 
 describe("the pairing panel when ufw likely drops the phone", () => {
   it("says so and gives the exact command for the device port", () => {
-    for (const html of [render({}), renderE2E({ state: e2e(false) })]) {
+    for (const html of [render({}), renderE2E({ state: e2e() })]) {
       expect(html).toContain("data-host-firewall");
       expect(html).toContain("This computer&#x27;s firewall (ufw) may block your phone on Wi-Fi.");
-      expect(html).toContain("turn on Anywhere, through MausBot");
       expect(html).toContain("sudo ufw allow 8810/tcp");
     }
   });
 
-  it("says nothing when the relay carries the pairing, ufw lets it in, the QR is hosted or the code expired", () => {
-    expect(renderE2E({ state: e2e(true) })).not.toContain("data-host-firewall");
-    expect(renderE2E({ state: { ...e2e(false), endpoints: [{ url: "https://c-ada.example.com", kind: "hosted", priority: 0 }] } })).not.toContain("data-host-firewall");
+  it("says nothing when ufw lets it in, the QR is hosted or the code expired", () => {
+    expect(renderE2E({ state: { ...e2e(), endpoints: [{ url: "https://c-ada.example.com", kind: "hosted", priority: 0 }] } })).not.toContain("data-host-firewall");
     for (const over of [{ state: { ...state, hostFirewall: undefined } }, { localFallback: false }, { pairingExpired: true }]) {
       expect(render(over)).not.toContain("data-host-firewall");
     }

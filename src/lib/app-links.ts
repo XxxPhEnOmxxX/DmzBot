@@ -101,8 +101,6 @@ export async function ownerPageFrameUrl(url: string): Promise<string | null> {
   const pageId = ownerPageId(url);
   if (!pageId) return null;
   try {
-    // Over MausBot Relay the app's own address is not the server, so a frame there could not reach the page.
-    if ((await import("./relay-server")).relayLink()) return null;
     const { api } = await import("@/state/api");
     const once = new URL((await api<{ url: string }>(`/api/published-pages/${pageId}/open`, { method: "POST", body: "{}" })).url, window.location.origin);
     return once.pathname === new URL(url).pathname ? new URL(`${once.pathname}${once.search}`, window.location.origin).href : null;

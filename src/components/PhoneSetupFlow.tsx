@@ -50,7 +50,6 @@ import {
   preparePhonePairingRoute,
   queuePhonePairingAttempt,
   releasePhonePairingAttempt,
-  pairThroughRelayWithoutAddress, relayServesPairing,
   secureAddressRequestLapsed,
   shouldArmPhoneSetupProvisioningTimeout,
   shouldPrepareSecureAddress,
@@ -324,7 +323,7 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
       }
       setError(null);
       try {
-        let started = await preparePhonePairingRoute(
+        const started = await preparePhonePairingRoute(
           routeMode,
           Boolean(state?.enabled),
           {
@@ -355,13 +354,14 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
         const prepare = remote?.prepare && shouldPrepareSecureAddress(routeMode, gate, accountOverride ?? account)
           ? remote.prepare
           : null;
-        let mode = routeMode;
+        const mode = routeMode;
         if (gate !== "open") {
-          const relayed = await pairThroughRelayWithoutAddress(gate, accountOverride ?? account, started, { prepare: prepare && (() => mutateCompanionBridgeState(companionMutationEpoch, () => prepare())), latest: () => companion.state(), isCurrent, setAccount, setProvisioning });
-          if (!relayed) return;
-          setState((started = relayed));
-          mode = "local";
-          dispatchFlow({ type: "use-local" });
+          setProvisioning(gate === "wait" || gate === "start");
+          if (!prepare) return;
+          const next = await mutateCompanionBridgeState(companionMutationEpoch, () => prepare());
+          if (!isCurrent()) return;
+          setAccount(next);
+          return;
         } else if (prepare) void Promise.resolve().then(() => prepare()).catch(() => {});
         if (mode !== "automatic" && !companionPairingRoute(started, mode)) {
           setProvisioning(false);
@@ -705,7 +705,7 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
       return;
     }
     if (
-      phonePairingGate(account, state, false) === "open" || relayServesPairing(account, state)
+      phonePairingGate(account, state, false) === "open"
       || (!provisioning && secureAddressRequestLapsed(account, state))
     ) {
       void openPairing("automatic");
@@ -858,7 +858,7 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
   const actionError = companionAccountActionError(c.account, c.accountError);
   const canSubmitEmail = /^\S+@\S+\.\S+$/.test(c.email.trim());
   const manualCodeMode = phonePairingManualCodeMode(Boolean(c.state?.pairing), c.pairingLink);
-  if (c.phase === "qr" && c.state?.e2e?.enabled && c.pairingLink) return <PhonePairingQr c={c} signedIn={Boolean(c.account?.email)} />;
+  if (c.phase === "qr" && c.state?.e2e?.enabled && c.pairingLink) return <PhonePairingQr c={c} />;
 
   if (c.phase === "intro") {
     return (

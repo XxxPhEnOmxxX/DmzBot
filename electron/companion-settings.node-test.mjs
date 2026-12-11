@@ -59,23 +59,22 @@ test("the update turns everything off when nothing was paired, and keeps nothing
 
 test("the update keeps on what a recently seen device could use, each with a notice", () => {
   const phone = migrate({ devices: [device()], managedAddress: true });
-  assert.deepEqual(kept(phone), ["wifi", "relay", "https"]);
-  assert.deepEqual(phone.notices, ["wifi", "relay", "https"]);
+  assert.deepEqual(kept(phone), ["wifi", "https"]);
+  assert.deepEqual(phone.notices, ["wifi", "https"]);
   assert.equal(phone.keepAwake, true);
   assert.equal(phone.version, COMPANION_SETTINGS_VERSION);
 
   assert.deepEqual(kept(migrate({ devices: [device({ routes: "local" })], managedAddress: true })), ["wifi"], "a home-only device keeps Same Wi-Fi only");
-  assert.deepEqual(kept(migrate({ devices: [device({ e2eAt: undefined })] })), ["wifi"], "an old app has no relay");
   const tailnet = migrate({ devices: [device({ routes: "local" })], tailnetAddress: true });
   assert.deepEqual(kept(tailnet), ["wifi", "tailscale"]);
   assert.equal(tailnet.routes.tailscale.name, null, "the name is asked for only on Check again");
 });
 
 test("settings already in the new shape are read as written", () => {
-  const written = { ...on(["relay"]), notices: ["relay", "wifi"] };
+  const written = { ...on(["https"]), notices: ["https", "wifi"] };
   const read = readCompanionSettings(JSON.parse(JSON.stringify(written)), { devices: [device()], tailnetAddress: true });
-  assert.deepEqual(kept(read), ["relay"]);
-  assert.deepEqual(read.notices, ["relay"], "a notice for a route that is off is dropped");
+  assert.deepEqual(kept(read), ["https"]);
+  assert.deepEqual(read.notices, ["https"], "a notice for a route that is off is dropped");
   assert.equal(readCompanionSettings({ version: COMPANION_SETTINGS_VERSION, routes: { wifi: { on: "yes" } } }).routes.wifi.on, false);
 });
 

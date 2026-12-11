@@ -1,7 +1,6 @@
 import { BookOpen, FolderOpen, Trash2, Users } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { joinSkillScanWarnings } from "@/lib/skill-scan-warning";
-import { relayLink } from "@/lib/relay-server";
 import { skillImportLines } from "@/lib/skill-import";
 import type { SkillFolderProblem, SkillImportSummary } from "../../../shared/skill-import";
 import type { LocaleKey } from "@/locales";
@@ -338,7 +337,7 @@ const SKILL_FOLDER_PROBLEM: Record<SkillFolderProblem, LocaleKey> = {
 export function useSkillImport(botId: string, { refresh, setError }: Pick<ReturnType<typeof useManagedSkills>, "refresh" | "setError">, failure: string) {
   const { request: api, draft } = useBotEditor();
   const bridge = globalThis.window?.ogb;
-  const pick = draft || bridge?.remoteClient?.active || relayLink() ? undefined : bridge?.pickSkillFolder;
+  const pick = draft || bridge?.remoteClient?.active ? undefined : bridge?.pickSkillFolder;
   const [source, setSource] = useState("");
   const [importing, setImporting] = useState<"url" | "folder" | null>(null);
   const [imported, setImported] = useState<string[] | null>(null);
@@ -361,7 +360,6 @@ export function useSkillImport(botId: string, { refresh, setError }: Pick<Return
       setError("");
       setImported(null);
       if (picked && "error" in picked) throw new Error(t(SKILL_FOLDER_PROBLEM[picked.error] ?? "skills.import.folder.unreadable"));
-      if (picked && relayLink()) throw new Error(failure);
       const result = await api<{ imported?: SkillImportSummary[] }>(`/api/bots/${botId}/skills${picked ? "?from=folder" : ""}`, {
         method: "POST",
         ...(picked ? { redirect: "error" } : {}),

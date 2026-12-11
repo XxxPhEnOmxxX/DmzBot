@@ -106,7 +106,7 @@ beforeEach(() => {
       { id: "pixel", name: "Pixel 9", createdAt: NOW, lastSeenAt: NOW - 86_400_000, cloudDesktopAccess: false, route: null },
     ],
     connectedDeviceIds: ["iphone"],
-    routes: { wifi: { on: true, since: NOW }, relay: off, tailscale: off, https: off },
+    routes: { wifi: { on: true, since: NOW }, tailscale: off, https: off },
   };
   install();
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
@@ -188,7 +188,7 @@ async function render(over: Partial<SettingsShell["ctx"]> = {}, shellOver: Parti
 describe("the Devices page", () => {
   it("shows the paired-phone computer name on this computer when Advanced is enabled", async () => {
     session = { kind: "loopback", trust: "owner" };
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true }, https: off }, tailnetShare: { on: true, origin: "https://ada.tail1.ts.net:8799", https: true, problem: null } };
+    companion = { ...companion, routes: { wifi: off, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true }, https: off }, tailnetShare: { on: true, origin: "https://ada.tail1.ts.net:8799", https: true, problem: null } };
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       const path = new URL(String(input), "http://127.0.0.1").pathname;
       requests.push(`${init?.method ?? "GET"} ${path} ${init?.body ?? ""}`);
@@ -227,22 +227,13 @@ describe("the Devices page", () => {
   });
 
   it("names a phone's way in only while that way is on", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: { on: true, since: NOW }, tailscale: off, https: off } };
+    companion = { ...companion, routes: { wifi: { on: true, since: NOW }, tailscale: off, https: off } };
     await render();
-    expect($("[data-device-row='phone:iphone'] [data-device-route]")?.textContent).toBe("Anywhere, through MausBot");
-  });
-
-  it("names no way for a phone kept to home whose ways are off, while Anywhere is on, and asks nothing of the person", async () => {
-    companion = { ...companion, devices: [{ ...companion.devices[0]!, routes: "local" }], routes: { wifi: off, relay: { on: true, since: NOW }, tailscale: off, https: off } };
-    await render();
-    const iphone = $("[data-device-row='phone:iphone']")!;
-    expect(iphone.querySelector("[data-device-route]")).toBeNull();
-    expect(iphone.querySelector("[data-row-action]")).toBeNull();
-    expect(iphone.getAttribute("data-device-status")).not.toBe("attention");
+    expect($("[data-device-row='phone:iphone'] [data-device-route]")?.textContent).toBe("Same Wi-Fi");
   });
 
   it("marks a phone as needing the person while no way in is on, and its button goes to the ways in", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, routes: { wifi: off, tailscale: off, https: off } };
     await render();
     const iphone = $("[data-device-row='phone:iphone']")!;
     expect(iphone.querySelector("[data-device-state]")?.textContent).toBe("No way in is on");
@@ -635,11 +626,11 @@ describe("Add a device, in the page", () => {
   });
 
   it("pairs a phone on This computer with Pair a phone's own steps, in the page, never a server code", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, routes: { wifi: off, tailscale: off, https: off } };
     await render();
     await click("[data-add-group=phones]");
     expect($("[data-add-panel] [data-pair-turn-on]")).not.toBeNull();
-    expect(document.querySelectorAll("[data-add-panel] [role=group] input[type=checkbox]")).toHaveLength(2);
+    expect(document.querySelectorAll("[data-add-panel] [role=group] input[type=checkbox]")).toHaveLength(1);
     expect($("[data-pair-dialog]")).toBeNull();
     expect(layers()).toBe(0);
     expect(requests).not.toContain("POST /api/auth/pairing");
@@ -663,7 +654,7 @@ describe("Add a device, in the page", () => {
   });
 
   it("offers Copy link and until when the encrypted QR works, which has no code to type", async () => {
-    companion = { ...companion, lan: "192.168.1.5", hosts: ["192.168.1.5"], e2e: { enabled: true, relay: "connected", node: "relay1", descriptor: null } };
+    companion = { ...companion, lan: "192.168.1.5", hosts: ["192.168.1.5"], e2e: { enabled: true, descriptor: null } };
     bridge.pairing.mockImplementation(async (open: boolean) => {
       companion = { ...companion, pairing: open ? { code: "482913", token: `omb_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } : null };
       return companion;
@@ -682,12 +673,10 @@ describe("Add a device, in the page", () => {
   });
 
   it("says when ufw likely drops the phone on Wi-Fi and gives the command, only for a Wi-Fi-only code", async () => {
-    const relayed = { v: 1 as const, k: "k", h: "h", r: ["relay1.openmausbot.com"] };
     const hosted = [{ url: "https://c-ada.example.com", kind: "hosted" as const, priority: 0 }];
     const cases = [
-      { name: "Wi-Fi only", shows: true, over: { e2e: { enabled: true, relay: "off" as const, node: null, descriptor: { v: 1 as const, k: "k" } } } },
-      { name: "relay in the QR", shows: false, over: { e2e: { enabled: true, relay: "connected" as const, node: null, descriptor: relayed } } },
-      { name: "HTTPS address in the code", shows: false, over: { e2e: { enabled: false, relay: "off" as const, node: null, descriptor: null }, endpoints: hosted } },
+      { name: "Wi-Fi only", shows: true, over: { e2e: { enabled: true, descriptor: { v: 1 as const, k: "k" } } } },
+      { name: "HTTPS address in the code", shows: false, over: { e2e: { enabled: false, descriptor: null }, endpoints: hosted } },
     ];
     const base = companion;
     for (const { name, shows, over } of cases) {
@@ -852,15 +841,13 @@ describe("phones and how they reach this computer, on Devices", () => {
   });
 
   it("keeps each phone's own controls in its details, and each one calls the phone link with nothing over the page", async () => {
-    companion = { ...companion, e2e: { enabled: true, relay: "connected" }, devices: companion.devices.map((device) => ({ ...device, e2eAt: NOW, routes: "any" })) } as CompanionState;
+    companion = { ...companion, e2e: { enabled: true, descriptor: null }, devices: companion.devices.map((device) => ({ ...device, e2eAt: NOW, routes: "any" })) } as CompanionState;
     await render();
     await click("[data-device-node='phone:iphone']");
     await click("[data-phone-cloud-desktop]");
     expect(bridge.cloudDesktop).toHaveBeenCalledWith("iphone", true);
     await click("[data-phone-browser]");
     expect(bridge.browserControl).toHaveBeenCalledWith("iphone", true);
-    await click("[data-phone-routes=local]");
-    expect(bridge.routes).toHaveBeenCalledWith("iphone", "local");
     expect(layers()).toBe(0);
   });
 
@@ -897,7 +884,7 @@ describe("phones and how they reach this computer, on Devices", () => {
   });
 
   it("reads as one closed row while nothing is paired and no way is on, and opens in place", async () => {
-    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, tailscale: off, https: off } };
     await render();
     await openThisComputer();
     expect($("[data-settings-block=reach] [data-reach-fold]")).not.toBeNull();
@@ -915,16 +902,6 @@ describe("phones and how they reach this computer, on Devices", () => {
     expect(bridge.keepAwake).toHaveBeenCalledWith(true);
     expect($("[data-route-row=tailscale]")).toBeNull();
     expect($("[data-settings-disclosure=more-ways]")).toBeNull();
-    expect(layers()).toBe(0);
-  });
-
-  it("opens Add a phone in the page from Anywhere's Sign in, at the sign-in", async () => {
-    account = { available: true, status: "signed-out" };
-    await render();
-    await openThisComputer();
-    await click("[data-relay-sign-in]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-    expect($("[data-pair-turn-on]")).toBeNull();
     expect(layers()).toBe(0);
   });
 
@@ -1158,7 +1135,7 @@ describe("Settings sends every old phone address to its block on Devices", () =>
     ["phone", "phones"], ["companion", "phones"], ["remote", "reach"],
   ] as const)("the old section %s opens Devices at %s, and that block is on the page in every state", async (section, anchor) => {
     expect(resolveSettingsTarget(section, ctx)).toMatchObject({ page: "devices", anchor });
-    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, tailscale: off, https: off } };
     await render();
     await click("[data-add-device]");
     await render({}, { anchor });
@@ -1327,7 +1304,7 @@ describe("a server bots reach over SSH, in its details", () => {
 
 describe("the top of the page", () => {
   it("names what needs the person in its own status words, and a name opens that row with focus on it", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, routes: { wifi: off, tailscale: off, https: off } };
     await render();
     const line = $("[data-devices-attention]")!;
     expect(line.closest("[data-settings-rows]"), "a quiet row in its own card").not.toBeNull();
@@ -1412,33 +1389,30 @@ describe("the top of the page", () => {
   });
 });
 
-describe("Add a phone's ways in", () => {
-  it("lets the person pick both ways, turns on each one picked, then shows the code", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: off, https: off } };
+describe("Add a phone's way in", () => {
+  it("turns Same Wi-Fi on, then shows the code", async () => {
+    companion = { ...companion, routes: { wifi: off, tailscale: off, https: off } };
     await render();
     await click("[data-add-group=phones]");
-    const box = (route: string) => $<HTMLInputElement>(`[data-route-card=${route}] input[type=checkbox]`)!;
-    expect(box("relay").checked, "signed in: Anywhere is picked").toBe(true);
-    expect(box("wifi").checked).toBe(false);
-    await act(async () => box("relay").click());
-    expect($<HTMLButtonElement>("[data-pair-turn-on]")?.disabled, "at least one way").toBe(true);
-    await act(async () => box("wifi").click());
-    await act(async () => box("relay").click());
-    expect(box("wifi").checked && box("relay").checked).toBe(true);
+    const box = () => $<HTMLInputElement>("[data-route-card=wifi] input[type=checkbox]")!;
+    expect(box().checked).toBe(true);
+    await act(async () => box().click());
+    expect($<HTMLButtonElement>("[data-pair-turn-on]")?.disabled, "nothing picked").toBe(true);
+    await act(async () => box().click());
     await click("[data-pair-turn-on]");
-    expect(bridge.setRoute.mock.calls).toEqual([["wifi", true], ["relay", true]]);
+    expect(bridge.setRoute.mock.calls).toEqual([["wifi", true]]);
     expect($("[data-pair-turn-on]")).toBeNull();
   });
 
-  it("draws the ways as plain rows in the step's card, not cards of their own", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: off, https: off } };
+  it("draws the way as a plain row in the step's card, not a card of its own", async () => {
+    companion = { ...companion, routes: { wifi: off, tailscale: off, https: off } };
     await render();
     await click("[data-add-group=phones]");
     for (const row of document.querySelectorAll("[data-route-card]")) {
       expect(row.closest("[data-add-card]")).not.toBeNull();
       expect(row.className).not.toMatch(/rounded|bg-menu/);
     }
-    expect(document.querySelectorAll("[data-route-card]")).toHaveLength(2);
+    expect(document.querySelectorAll("[data-route-card]")).toHaveLength(1);
   });
 });
 

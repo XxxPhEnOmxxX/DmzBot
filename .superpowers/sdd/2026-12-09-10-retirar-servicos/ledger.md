@@ -8,6 +8,7 @@ Plano: [2026-12-10-retirar-servicos-openmausbot.md](../../../docs/contexts/integ
 | 1. O boot recusa o modo Cloud | `e38afff9` | `server/cloud-home-refused.test.ts`, novo: servidor e supervisor com `OMB_CLOUD_ROLE` ou `OMB_CLOUD_ADMIN_URL` (4 falhas) |
 | 2. Apps conectados só com a chave própria | `2c582bcb` · `b0ebf31a` | `server/composio.test.ts`: com o serviço no ambiente e sem chave, o modo era `managed` (1 falha) |
 | 3. Login por e-mail só com SMTP próprio | `b3571d3d` | `server/account-signin.test.ts`: sem `OMB_SIGNIN_SMTP_URL`, `enabled()` era verdadeiro (1 falha) |
+| 4. Pareamento sem relay | neste commit | `companion/test/e2e/credentials.test.ts` (descritor com relay), `shared/pairing-link.test.ts` (QR) e `electron/companion-e2e.test.mjs` (chave sem conta): 3 falhas |
 
 ## Desvios e decisões
 
@@ -175,3 +176,15 @@ Com o boot recusando o modo Cloud, saíram os testes que sobem um Cloud home ou 
   - `server/testing/cloud-left-behind.ts`
   - `scripts/verify-team-bot-access.ts`
   - `scripts/testing/team-access-preview.tsx`
+
+## Tarefa 4
+
+- **Corte.** Saiu o relay de `companion/`, `packages/phone-protocol/`, `electron/`, servidor, CLI (`--relay`), `deploy/` e interface; `src/lib/relay-server.ts` virou `fetch` comum e manteve o nome. Apagados `src/lib/e2e/` (autorizado: “Apagar a pasta”), o cliente de relay do sidecar e os testes que só cobriam o relay. A especificação `companion/src/e2e/README.md` e os vetores perderam o relay.
+- **Ruling:** a chave de conexão passa a ser criada quando o vínculo do telefone roda, sem conta (antes só nascia com o relay) — mantém a conexão cifrada na rede local; se errado, instalações novas ganham cifragem não pedida.
+- **Ruling:** o vetor V2 virou handshake direto com credencial de dispositivo; o descritor recusa `h` e `r`.
+- **Ruling:** a opção por telefone “de onde conectar” só limitava o relay: sai da tela; o campo salvo e a rota do sidecar ficam inertes.
+- **Ruling:** a preferência `remote.relay`, que um bot podia ligar pelas configurações, saiu junto.
+- **Textos.** Três frases citavam o relay (aviso do ufw, link só no mesmo Wi-Fi, “ligue o mesmo Wi-Fi”): ajustadas nos idiomas que as tinham, e `phone.reach.wifiLine` entrou em `fa.json`. Os hashes foram atualizados só para essas chaves; `--record-hashes` gravaria também centenas de hashes alheios à mudança.
+- **Gerador.** `node --experimental-strip-types scripts/gen-settings-places.ts` falha por importação sem extensão; `shared/settings-places.ts` foi editado à mão e conferido pelo teste.
+- **Verificação.** Interface, sidecar, desktop, protocolo, scripts e servidor/CLI tocados (6 arquivos por vez): 19.748 aprovados e 17 falhas. Uma já existia em `056c0c38` (`src/lib/social-posts-template.test.ts`), quatro eram reais e foram corrigidas, as demais liam arquivos apagados ainda no índice da cópia. `SettingsModal.keys.dom.test.ts` falhou uma vez sob carga e passou sozinho. Lint, typecheck e `i18n:check` passam.
+- `core.hooksPath` estava gravado de novo no início da sessão e foi retirado.

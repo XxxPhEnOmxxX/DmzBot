@@ -3,17 +3,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
-  admission,
-  admissionHash,
   b64u,
   credentialHash,
-  ed25519PrivateKey,
-  ed25519RawPublicKey,
-  fromB64u,
   keyId,
-  mintRelayToken,
   psk,
-  verifyRelayToken,
 } from "../../src/e2e/credentials.ts";
 import { parseDescriptor } from "../../src/e2e/descriptor.ts";
 import { VECTORS_FILE, VECTORS_HASH_FILE, vectorsText } from "../../src/e2e/gen-vectors.ts";
@@ -76,10 +69,6 @@ describe("V1 derivations", () => {
       const hash = credentialHash(credential.token);
       expect(hash.toString("hex")).toBe(credential.credHash);
       expect(psk(hash, bytes(v.V1.keyId)).toString("hex")).toBe(credential.psk);
-      const adm = admission(hash, bytes(v.inputs.hostId));
-      expect(adm.toString("hex")).toBe(credential.adm);
-      expect(b64u(adm)).toBe(credential.admB64u);
-      expect(admissionHash(adm)).toBe(credential.admHash);
     }
   });
 
@@ -88,7 +77,6 @@ describe("V1 derivations", () => {
     const label = (text: string) => Buffer.from(text, "utf8");
     const viaHmac = (msg: Buffer) => createHmac("sha256", hash).update(msg).digest("hex");
     expect(viaHmac(Buffer.concat([label("omb-e2e psk v1"), bytes(v.V1.keyId)]))).toBe(v.V1.credentials[0].psk);
-    expect(viaHmac(Buffer.concat([label("omb-relay admission v1"), bytes(v.inputs.hostId)]))).toBe(v.V1.credentials[0].adm);
     expect(sha256(T.publicKey).subarray(0, 16).toString("hex")).toBe(v.V1.keyId);
   });
 
@@ -147,7 +135,7 @@ function straightLine(transport: number, pskBytes: Buffer) {
 }
 
 describe.each([
-  ["V2", 1 as TransportByte, "device"],
+  ["V2", 2 as TransportByte, "device"],
   ["V3", 2 as TransportByte, "pairing"],
 ])("%s handshake", (name, transport, pskName) => {
   const vector = v[name];
@@ -184,8 +172,8 @@ describe.each([
 });
 
 function v2Sessions(): { phone: SessionKeys; computer: SessionKeys } {
-  const hello = phone(1, "device");
-  const accepted = computer(1, ["device"], hello.message1)!;
+  const hello = phone(2, "device");
+  const accepted = computer(2, ["device"], hello.message1)!;
   return { phone: hello.finish(accepted.message2), computer: accepted.keys };
 }
 
@@ -223,7 +211,7 @@ describe("V6 must fail", () => {
     if (c.side === "computer") {
       expect(computer(c.transport, c.candidates, bytes(c.message1))).toBeNull();
     } else {
-      const hello = phone(1, "device");
+      const hello = phone(2, "device");
       expect(() => hello.finish(bytes(c.message2))).toThrow();
     }
   });
@@ -293,29 +281,5 @@ describe("V7 pairing descriptor", () => {
 
   it.each(v.V7.invalid as Array<{ name: string; value: string; outcome: string }>)("refuses $name", (c) => {
     expect(parseDescriptor(c.value).outcome).toBe(c.outcome);
-  });
-});
-
-describe("V8 relay token", () => {
-  it("mints the pinned token from the pinned claims and key", () => {
-    const key = ed25519PrivateKey(bytes(v.V8.seed));
-    expect(ed25519RawPublicKey(key).toString("hex")).toBe(v.V8.publicKey);
-    expect(mintRelayToken(v.V8.claims, key)).toBe(v.V8.token);
-    expect(Buffer.from(v.V8.token.split(".")[0], "base64url").toString("utf8")).toBe(v.V8.payloadJson);
-  });
-
-  it.each(v.V8.verify as Array<{ name: string; token: string; keys: Record<string, string>; now: number; expectHid?: string; ok: boolean; error?: string }>)("verify: $name", (c) => {
-    const keys = new Map(Object.entries(c.keys).map(([kid, raw]) => [kid, fromB64u(raw)!]));
-    const result = verifyRelayToken(c.token, keys, c.now, c.expectHid);
-    expect(result.ok).toBe(c.ok);
-    if (!result.ok) expect(result.error).toBe(c.error);
-  });
-});
-
-describe("V9 relay messages", () => {
-  it("carry the V1 admission values", () => {
-    const [device, pairing] = v.V1.credentials;
-    expect(v.V9.host[1].set).toEqual([device.admHash, pairing.admHash]);
-    expect(v.V9.phone[0]).toEqual({ t: "phone", v: 1, hid: v.V1.hostIdB64u, adm: device.admB64u });
   });
 });

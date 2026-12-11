@@ -40,7 +40,7 @@ export function CopyPhoneLink({ link }: { link: string }) {
 
 /** A phone's code: the QR on its white plate, with what to do, the code to type instead (or, with none, why there is
  * none and until when the QR works) and the wait beside it. */
-/** In place of a code to type: a relay or encrypted code pairs only by its QR or link. */
+/** In place of a code to type: an encrypted code pairs only by its QR or link. */
 export function EncryptedNoCode() {
   return <span data-pair-encrypted="" className="text-[13px] leading-[18px] text-ink-secondary">{t("devicesPage.addFlow.encryptedNoType")}</span>;
 }
@@ -78,7 +78,7 @@ export function PhoneCodeInline({ c, started: asked = false }: { c: PhoneSetupCo
   useEffect(() => {
     if (started.current || phase !== "intro" || !routes) return;
     started.current = true;
-    if (routes.wifi?.on || routes.relay?.on) useLocal();
+    if (routes.wifi?.on) useLocal();
     else if (routes.tailscale?.on) useTailscale();
     else start();
   }, [phase, routes, start, useLocal, useTailscale]);
@@ -94,7 +94,7 @@ export function PhoneCodeInline({ c, started: asked = false }: { c: PhoneSetupCo
       noCode={<EncryptedNoCode />}>
       <CopyPhoneLink link={c.pairingLink} />
       <p data-pair-reach="" className="text-[12px] leading-4 text-ink-secondary">{reachLine(c.state)}</p>
-      {/* With the relay or an HTTPS address in the code the phone pairs through it whatever a firewall says. */}
+      {/* With an HTTPS address in the code the phone pairs through it whatever a firewall says. */}
       {wifiOnlyCode(c.state) && <HostFirewallNote state={c.state} className="" />}
     </PhoneCodeCard>;
   }

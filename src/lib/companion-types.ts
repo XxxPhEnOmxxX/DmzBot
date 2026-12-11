@@ -14,11 +14,11 @@ export interface PhoneDevice {
   /** Its first end-to-end session; a device without one is on the old, unencrypted connection. */
   e2eAt?: number;
   /** Its best live encrypted route right now. */
-  route?: "wifi" | "tailscale" | "relay" | null;
+  route?: "wifi" | "tailscale" | null;
 }
 
-/** Same Wi-Fi, Anywhere through MausBot, Tailscale, and the HTTPS address. */
-export type CompanionRoute = "wifi" | "relay" | "tailscale" | "https";
+/** Same Wi-Fi, Tailscale, and the HTTPS address. */
+export type CompanionRoute = "wifi" | "tailscale" | "https";
 
 export interface TailnetShareState {
   on: boolean;
@@ -60,14 +60,8 @@ export interface CompanionState {
   /** The end-to-end connection; absent or `enabled: false` until this computer serves it. */
   e2e?: {
     enabled: boolean;
-    relay: "connected" | "connecting" | "off";
-    node: string | null;
-    /** Why the relay connection is not up; null once the relay acknowledged this computer. Absent on older builds. */
-    relayProblem?: "no_answer" | "token_refused" | "busy" | "unreachable" | "replaced" | null;
     descriptor: PairingE2EDescriptor | null;
   };
-  /** The relay access token's state and last failure code (never the token). Absent on older builds. */
-  relayToken?: { state: "off" | "fetching" | "ready" | "failed" | "waiting"; code: "unavailable" | "sign_in" | "busy" | "unreachable" | "failed" | null } | null;
   error?: string;
 }
 
@@ -79,7 +73,7 @@ export interface TailscaleProbe {
 
 export type CompanionBridge = {
   state: () => Promise<CompanionState>;
-  /** Turns on `routes` (Same Wi-Fi and the relay when omitted) and starts the phone link. */
+  /** Turns on `routes` (Same Wi-Fi when omitted) and starts the phone link. */
   start: (routes?: CompanionRoute[]) => Promise<CompanionState>;
   stop: () => Promise<CompanionState>;
   keepAwake: (enabled: boolean) => Promise<CompanionState>;

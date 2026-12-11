@@ -24,7 +24,7 @@ function RouteRow({ on, label, value }: { on: boolean; label: string; value: str
 
 /** The pairing screen once this computer serves the encrypted connection: one QR carries every route, renews itself,
  * and has no countdown, no code and no cancel. */
-export function PhonePairingQr({ c, signedIn }: { c: PhoneSetupController; signedIn: boolean }) {
+export function PhonePairingQr({ c }: { c: PhoneSetupController }) {
   const [copied, setCopied] = useState(false);
   const state = c.state;
   const renewing = Boolean(state?.pairing);
@@ -50,7 +50,6 @@ export function PhonePairingQr({ c, signedIn }: { c: PhoneSetupController; signe
   }, [renewing, c]);
   if (!state || !c.pairingLink) return null;
   const lan = state.lan ?? state.addresses?.[0] ?? null;
-  const relay = state.e2e?.descriptor?.r?.length ? state.e2e.relay : null;
   const copy = () => {
     void copyText(c.pairingLink ?? "").then(() => {
       setCopied(true);
@@ -67,18 +66,13 @@ export function PhonePairingQr({ c, signedIn }: { c: PhoneSetupController; signe
       <div className="mt-5 w-full px-2">
         <RouteRow on={Boolean(lan)} label={t("phone.code.e2e.wifi")} value={lan ?? ""} />
         <RouteRow on={Boolean(state.tailnetName)} label={t("phone.code.e2e.tailscale")} value={state.tailnetName ?? t("phone.code.e2e.tailscaleOff")} />
-        <RouteRow
-          on={Boolean(relay)}
-          label={t("phone.code.e2e.relay")}
-          value={relay ? t("phone.code.e2e.fromAnywhere") : signedIn ? t("phone.code.e2e.relayOff") : t("phone.code.e2e.signIn")}
-        />
       </div>
       {c.localFallback && state.publicNetwork && (
         <p role="note" className="mt-3 w-full rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-left text-[12px] leading-relaxed text-warning">
           {t("phone.code.publicNetwork", { network: state.publicNetwork })}
         </p>
       )}
-      {/* With the relay or an HTTPS address in the QR the phone pairs through it whatever the firewall says. */}
+      {/* With an HTTPS address in the QR the phone pairs through it whatever the firewall says. */}
       {wifiOnlyCode(state) && <HostFirewallNote state={state} />}
       <p className="mt-4 flex items-start gap-1.5 px-2 text-left text-[12px] text-ink-tertiary">
         <Lock size={12} className="mt-0.5 shrink-0" />

@@ -212,7 +212,7 @@ describe("Tailscale pairing onboarding", () => {
 
   it("explains every step from off to ready", () => {
     const tailscale = (route: { on: boolean; since: number | null; name?: string | null }) => ({
-      wifi: { on: false, since: null }, relay: { on: false, since: null }, https: { on: false, since: null }, tailscale: route,
+      wifi: { on: false, since: null }, https: { on: false, since: null }, tailscale: route,
     });
     expect(deriveTailscalePairingStatus({ enabled: true }).kind).toBe("off");
     expect(deriveTailscalePairingStatus({ enabled: false, tailscaleProblem: "not-installed" })).toMatchObject({ kind: "not-installed", title: "Tailscale isn't installed on this computer." });

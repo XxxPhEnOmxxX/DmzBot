@@ -1,6 +1,6 @@
 // Dev-only gallery of Remote access with the end-to-end phone connection, served at /phone-relay-preview.html; not in
 // the packaged app. It mounts the real Devices page and pairing screen over a fake companion bridge.
-// ?view=phones|qr&e2e=on|off&relay=connected|off&skin=midnight|daylight&lang=de
+// ?view=phones|qr&e2e=on|off&skin=midnight|daylight&lang=de
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { DevicesPage } from "@/components/settings/pages/DevicesPage";
@@ -16,7 +16,6 @@ import "./styles.css";
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "phones";
 const e2eOn = params.get("e2e") !== "off";
-const relayOn = params.get("relay") !== "off";
 const skin = params.get("skin") ?? "midnight";
 applySkinChoice(SKIN_IDS.includes(skin as SkinId) ? (skin as SkinId) : "midnight");
 await loadLocale(params.get("lang") ?? "en");
@@ -43,7 +42,7 @@ let state: CompanionState = {
   tailnetName: "ada-mac.tail1234.ts.net",
   discovery: { advertising: true, name: "Ada's MacBook" },
   ...(e2eOn
-    ? { e2e: { enabled: true, relay: relayOn ? "connected" : "off", node: relayOn ? "relay1.openmausbot.com" : null, descriptor: relayOn ? { v: 1, k: K, h: "lz81isB3BuNV6rHgYgG3Wg", r: ["relay1.openmausbot.com", "relay2.openmausbot.com"] } : { v: 1, k: K } } }
+    ? { e2e: { enabled: true, descriptor: { v: 1, k: K } } }
     : {}),
 };
 const answer = async (next?: Partial<CompanionState>) => {

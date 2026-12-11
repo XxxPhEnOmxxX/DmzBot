@@ -1,6 +1,5 @@
 {
   "darwin": {
-    "companion/test/e2e/relay-client.test.ts": 7,
     "companion/test/e2e/sidecar.test.ts": 39,
     "companion/test/mdns.test.ts": 6,
     "companion/test/proxy.test.ts": 7,

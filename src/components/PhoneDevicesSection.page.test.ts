@@ -15,14 +15,12 @@ vi.mock("./PhoneSetupFlow", () => ({
   loadCompanionBridgeState: () => null,
   shouldHydrateCompanionEmail: () => false,
 }));
-import { SettingsLook } from "./SettingsPrimitives";
 import { OpenCodeRow, PairPhoneSteps, ReachSection, reachLine, routeStateText, showHttpsAddressRow } from "./PhoneDevicesSection";
 
 const off = { on: false, since: null };
 const NOV_7 = new Date(2026, 10, 7).getTime();
-const routes = (on: Partial<Record<"wifi" | "relay" | "tailscale" | "https", boolean>> = {}) => ({
+const routes = (on: Partial<Record<"wifi" | "tailscale" | "https", boolean>> = {}) => ({
   wifi: on.wifi ? { on: true, since: NOV_7 } : off,
-  relay: on.relay ? { on: true, since: NOV_7 } : off,
   tailscale: on.tailscale ? { on: true, since: NOV_7, name: "mac.tail1.ts.net" } : off,
   https: on.https ? { on: true, since: NOV_7 } : off,
 });
@@ -57,7 +55,7 @@ describe("How your phone reaches this computer", () => {
   it("in Advanced, with a way on, shows the ways in and the HTTPS address, and no Tailscale switch: the private network row has it", () => {
     f.state = state({ routes: routes({ wifi: true }) });
     const html = page(false);
-    expect(html).toMatch(/data-route-row="wifi"[\s\S]*?data-route-row="relay"[\s\S]*?Keep this computer awake[\s\S]*?data-settings-block="more-ways"[\s\S]*?HTTPS address/);
+    expect(html).toMatch(/data-route-row="wifi"[\s\S]*?Keep this computer awake[\s\S]*?data-settings-block="more-ways"[\s\S]*?HTTPS address/);
     expect(html).not.toContain('data-route-row="tailscale"');
     expect(html).not.toContain("More ways in");
   });
@@ -81,43 +79,6 @@ describe("How your phone reaches this computer", () => {
   });
 });
 
-describe("Anywhere's sign-in", () => {
-  const render = (on: boolean, status: "signed-out" | "connecting" | "ready" | "error", managedBy: string | null = null, problem?: string) => {
-    f.account = { available: true, status, problem };
-    const section = createElement(ReachSection, { c: c(), state: state({ routes: routes({ wifi: true, relay: on }) }), simple: true, moreWaysAsked: false, managedBy, onPair: () => {} });
-    const html = renderToStaticMarkup(createElement(SettingsLook.Provider, { value: true }, section)).replaceAll("&#x27;", "'");
-    return html.match(/<div role="group"(?:(?!<div role="group").)*?data-route-row="relay"[\s\S]*?<\/button>/)![0];
-  };
-
-  it("is offered while the route is on but this computer is signed out, and the switch still turns it off", () => {
-    const row = render(true, "signed-out");
-    expect(row).toContain("data-relay-sign-in");
-    expect(row).toMatch(/<span role="status">[^<]*separate from Your account/);
-    expect(row).not.toContain("data-settings-inert");
-    const toggle = row.match(/<button[^>]*role="switch"[^>]*>/)![0];
-    expect(toggle).toContain('aria-checked="true"');
-    expect(toggle).not.toContain('disabled=""');
-  });
-
-  it("is offered while on when the sign-in ended, and not while it is still connecting", () => {
-    expect(render(true, "error", null, "sign_in")).toContain("data-relay-sign-in");
-    expect(render(true, "error", null, "address")).not.toContain("data-relay-sign-in");
-    expect(render(true, "connecting")).not.toContain("data-relay-sign-in");
-  });
-
-  it("is offered under the inert switch while the route is off and signed out", () => {
-    const row = render(false, "signed-out");
-    expect(row).toContain("data-settings-inert");
-    expect(row).toContain("data-relay-sign-in");
-  });
-
-  it("is not offered once signed in, or where the organisation manages remote access", () => {
-    expect(render(true, "ready")).not.toContain("data-relay-sign-in");
-    expect(render(false, "ready")).not.toContain("data-relay-sign-in");
-    expect(render(true, "signed-out", "Managed by Acme")).not.toContain("data-relay-sign-in");
-    expect(render(false, "signed-out", "Managed by Acme")).not.toContain("data-relay-sign-in");
-  });
-});
 
 describe("Keep this computer awake", () => {
   const awake = (html: string) => html.match(/<div role="group"[^>]*>(?:(?!<div role="group").)*?Keep this computer awake[\s\S]*?<button[^>]*role="switch"[^>]*>/)![0];
@@ -174,15 +135,11 @@ describe("Add a phone's steps", () => {
   const steps = (overrides: Partial<CompanionState> = {}) =>
     renderToStaticMarkup(createElement(PairPhoneSteps, { c: c(), state: state(overrides), codeView: "PAIRING_CODE_VIEW" })).replaceAll("&#x27;", "'");
 
-  it("asks how the phone will reach this computer, as two ways it may pick both of, Same Wi-Fi first, before anything listens", () => {
+  it("asks before anything listens, with Same Wi-Fi picked", () => {
     const html = steps();
     expect(html).toContain("How will your phone reach this computer?");
-    expect(html.match(/type="checkbox"/g)).toHaveLength(2);
-    const input = (route: string) => html.match(new RegExp(`<input[^>]*value="${route}"[^>]*>`))![0];
-    expect(input("wifi")).toContain('checked=""');
-    expect(input("relay"), "signed out: Anywhere can't be picked yet, and says why").toContain('disabled=""');
-    expect(input("relay")).not.toContain('checked=""');
-    expect(html).toContain("Needs a free MausBot sign-in.");
+    expect(html.match(/type="checkbox"/g)).toHaveLength(1);
+    expect(html.match(/<input[^>]*value="wifi"[^>]*>/)![0]).toContain('checked=""');
     expect(html).not.toContain('type="radio"');
     expect(html).toContain(">Turn on and show code<");
     expect(html).toContain("You can turn these off any time in Devices.");
@@ -200,7 +157,7 @@ describe("route words", () => {
     expect(routeStateText(off, 0)).toBe("Off");
     expect(routeStateText({ on: true, since: NOV_7 }, 0)).toBe("On · waiting for a paired device");
     expect(reachLine({ routes: routes() })).toBe("No way in is on yet.");
-    expect(reachLine({ routes: routes({ tailscale: true, relay: true }) })).toBe("Reaches this computer on your private network and anywhere through MausBot.");
+    expect(reachLine({ routes: routes({ tailscale: true, wifi: true }) })).toBe("Reaches this computer on the same Wi-Fi and on your private network.");
     expect(reachLine({ routes: routes({ wifi: true }) })).toBe("Reaches this computer on the same Wi-Fi.");
   });
 });

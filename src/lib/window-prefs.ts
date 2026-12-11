@@ -97,7 +97,6 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
     write: (on) => ogb()?.updatesConsent?.choose({ status: on ? "opted_in" : "withdrawn" }),
   },
   "remote.wifi": route("wifi"),
-  "remote.relay": route("relay"),
   "remote.tailscale": route("tailscale"),
   "remote.keepAwake": { read: async () => (await companion()?.state())?.keepAwake, write: (on) => companion()?.keepAwake(on) },
 };

@@ -70,7 +70,7 @@ beforeEach(() => {
   companion = {
     enabled: true, keepAwake: false, port: 8810, pairing: null,
     devices: [{ id: "pixel", name: "Pixel 9", createdAt: NOW, lastSeenAt: NOW, cloudDesktopAccess: false, route: null }],
-    connectedDeviceIds: [], routes: { wifi: { on: true, since: NOW }, relay: off, tailscale: off, https: off },
+    connectedDeviceIds: [], routes: { wifi: { on: true, since: NOW }, tailscale: off, https: off },
   };
   survey = {
     servers: [

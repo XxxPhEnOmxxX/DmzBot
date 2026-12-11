@@ -7,7 +7,6 @@ import { phonePairingLink } from "../../shared/pairing-link.ts";
 import { json, readBody } from "../harness/http.ts";
 import { pairingLinkBase } from "../pairing-base.ts";
 import { pairingRequest } from "../pairing-request.ts";
-import type { PhoneRelay } from "../phone-relay.ts";
 import { requestOrigin, type RequestAuth } from "../request-auth.ts";
 import { formatPairingCode, type SessionRegistry } from "../sessions.ts";
 import { userErrorFields } from "../user-errors.ts";
@@ -16,7 +15,6 @@ export interface PairingCodeDeps {
   sessions: Pick<SessionRegistry, "isLive" | "openPairing">;
   publicUrl(): string | null;
   serverName(): string;
-  relay(): Pick<PhoneRelay, "invite" | "status"> | null;
   phoneSecretsReady(): boolean;
 }
 
@@ -40,8 +38,7 @@ export async function createPairingCode(req: IncomingMessage, res: ServerRespons
   const code = formatPairingCode(opened.code);
   // `inviteUrl` is the custom scheme the native companion scanners accept; they cannot take a typed code.
   const serverName = deps.serverName();
-  const relay = deps.relay();
-  const invite = relay?.invite(opened.credential, serverName, base) ?? (base ? phonePairingLink({ address: base, token: opened.credential, name: serverName }) : null);
+  const invite = base ? phonePairingLink({ address: base, token: opened.credential, name: serverName }) : null;
   return json(res, 200, {
     id: opened.id,
     code,
@@ -49,7 +46,7 @@ export async function createPairingCode(req: IncomingMessage, res: ServerRespons
     expiresAt: opened.expiresAt,
     url: base ? `${base}/pair#code=${code}` : null,
     inviteUrl: invite,
-    serverName, ...(relay ? { relay: relay.status() } : {}), phoneSecrets: deps.phoneSecretsReady(),
+    serverName, phoneSecrets: deps.phoneSecretsReady(),
     hint: base
       ? null
       : "this server has no public address to put in a link: set OMB_PUBLIC_URL, or open /pair on the address you use and type the code",

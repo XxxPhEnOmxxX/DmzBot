@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { CONNECTING_DELAY_MS, MIN_VISIBLE_MS, PhoneControls, phoneSubtitle, relayStatusLine, sortPhones, steadyAt } from "./PairedPhones";
+import { PhoneControls, phoneSubtitle, sortPhones } from "./PairedPhones";
 import type { CompanionState, PhoneDevice, PhoneSetupController } from "./PhoneSetupFlow";
 
 const NOW = Date.now();
@@ -21,17 +21,9 @@ describe("paired phones", () => {
     }
   });
 
-  it("offers Connect from only once the computer serves the encrypted connection", () => {
-    const e2e = { enabled: true, relay: "connected" as const, node: "relay1.openmausbot.com", descriptor: null };
-    expect(row(phone(), state())).not.toContain("Connect from");
-    const markup = row(phone({ routes: "local" }), state({ e2e }));
-    expect(markup).toContain("Connect from");
-    expect(markup).toMatch(/aria-checked="true"[^>]*>Only at home or on my private network</);
-  });
-
   it("says the live route, or when it was last seen, in one line", () => {
-    expect(phoneSubtitle(phone({ route: "relay", e2eAt: NOW }), true, true)).toBe("Connected · Relay");
-    expect(phoneSubtitle(phone({ route: "tailscale", routes: "local", e2eAt: NOW }), true, true)).toBe("Connected · Tailscale · Only at home or on my private network");
+    expect(phoneSubtitle(phone({ route: "wifi", e2eAt: NOW }), true, true)).toBe("Connected · Wi-Fi");
+    expect(phoneSubtitle(phone({ route: "tailscale", routes: "local", e2eAt: NOW }), true, true)).toBe("Connected · Tailscale");
     expect(phoneSubtitle(phone(), true, true)).toBe("Connected · update the app to encrypt");
     expect(phoneSubtitle(phone(), true, false)).toBe("Connected");
     expect(phoneSubtitle(phone(), false, true)).toMatch(/^Last seen /);
@@ -57,19 +49,4 @@ describe("paired phones", () => {
     expect(order).toEqual(["b", "a", "c"]);
   });
 
-  it("shows Connecting only once it lasted 1.5 s, and keeps any line up at least 0.4 s", () => {
-    const shown = { text: "Reachable from anywhere · end-to-end encrypted", at: 1_000 };
-    expect(steadyAt(shown, 1_100, true)).toBe(1_100 + CONNECTING_DELAY_MS);
-    expect(steadyAt(shown, 1_100, false)).toBe(1_000 + MIN_VISIBLE_MS);
-    expect(steadyAt({ text: null, at: 0 }, 5_000, false)).toBe(5_000);
-    expect(steadyAt(shown, 9_000, false)).toBe(9_000);
-  });
-
-  it("names where phones can reach this computer from", () => {
-    const e2e = (relay: "connected" | "connecting" | "off") => ({ enabled: true, relay, node: null, descriptor: null });
-    expect(relayStatusLine(state())).toBeNull();
-    expect(relayStatusLine(state({ e2e: e2e("connected") }))).toBe("Reachable from anywhere · end-to-end encrypted");
-    expect(relayStatusLine(state({ e2e: e2e("off") }))).toBe("On this Wi-Fi and Tailscale · end-to-end encrypted");
-    expect(relayStatusLine(state({ enabled: false, e2e: e2e("connected") }))).toBeNull();
-  });
 });

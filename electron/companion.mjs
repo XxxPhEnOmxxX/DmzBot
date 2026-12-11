@@ -154,10 +154,10 @@ const serialize = (work) => {
 };
 
 /** Resolves with the panel's state; a failed start is a message, never a thrown error. */
-let e2eHooks = { initialMessage: () => null, tokenRejected: () => {}, changed: () => {} };
+let e2eHooks = { initialMessage: () => null, changed: () => {} };
 
-/** The end-to-end connection's part: its configuration goes to every new sidecar over the port, a refused relay token
- * comes back the same way, and pairing changes may need the relay. */
+/** The end-to-end connection's part: its configuration goes to every new sidecar over the port, and a first pairing or
+ * device may be what turns it on. */
 export function setCompanionE2EHooks(hooks) {
   e2eHooks = { ...e2eHooks, ...hooks };
 }
@@ -261,7 +261,6 @@ async function start({ resourcesPath, harnessPort, mutationToken, hostedUrl = nu
     }
   });
   child.on("message", (message) => {
-    if (message?.type === "openmausbot:companion-e2e-token-rejected") e2eHooks.tokenRejected();
     if (message?.type === "openmausbot:companion-provider-key" && Number.isSafeInteger(message.id)) {
       void providerKeySaver(message.patch).then((reply) => {
         try {

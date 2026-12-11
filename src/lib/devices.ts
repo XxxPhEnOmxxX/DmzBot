@@ -14,7 +14,7 @@ export type DeviceKind = "laptop" | "desktop" | "server" | "cloud" | "phone" | "
 export type DeviceStatus = "online" | "offline" | "attention" | "unknown";
 /** How a device reaches the place on screen: `here` is the place itself. `paired` is a device signed in with a code,
  * whose way in the server does not record. */
-export type DeviceRoute = "here" | "local" | "tailscale" | "relay" | "cloud" | "internet" | "ssh" | "paired";
+export type DeviceRoute = "here" | "local" | "tailscale" | "cloud" | "internet" | "ssh" | "paired";
 /** What needs the person, when `status` is `attention` (or `offline` with a way to try again). `no-way-in`: a phone with
  * none of its ways to this computer turned on. `connecting`: its ssh tunnel is opening, which needs nothing from them. */
 export type DeviceNote = "update" | "signed-out" | "insecure" | "unreachable" | "reconnecting" | "connecting" | "no-way-in";
@@ -226,14 +226,13 @@ function phoneWays(device: PhoneDevice, routes: CompanionState["routes"] | undef
   if (!routes) return null;
   const anywhere = device.routes !== "local";
   return [
-    ...(anywhere && routes.relay?.on ? ["relay" as const] : []),
     ...(routes.wifi?.on ? ["local" as const] : []),
     ...(routes.tailscale?.on ? ["tailscale" as const] : []),
     ...(anywhere && routes.https?.on ? ["internet" as const] : []),
   ];
 }
 
-const RECORDED: Record<NonNullable<PhoneDevice["route"]>, DeviceRoute> = { wifi: "local", tailscale: "tailscale", relay: "relay" };
+const RECORDED: Record<NonNullable<PhoneDevice["route"]>, DeviceRoute> = { wifi: "local", tailscale: "tailscale" };
 
 function fromPhone(device: PhoneDevice, connected: ReadonlySet<string>, routes: CompanionState["routes"] | undefined): Device {
   const ways = phoneWays(device, routes);
