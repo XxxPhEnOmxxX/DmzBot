@@ -9,7 +9,7 @@ import nativeText from "./native-text.cjs";
 const page = (url) => decodeURIComponent(url.slice("data:text/html;charset=utf-8,".length));
 const logDir = path.resolve("/logs");
 const logPath = path.join(logDir, "server.log");
-const logLink = `<a target="_blank" rel="noopener" href="${pathToFileURL(logPath).href}" style="color:#fcfcfc">${logPath}</a>`;
+const logLink = `<a target="_blank" rel="noopener" href="${pathToFileURL(logPath).href}" style="color:#f8f8f3">${logPath}</a>`;
 
 test("the page for a server that never came up keeps its English, link and all", () => {
   const html = page(buildErrorPage({ allPortsOccupied: false, logDir }));

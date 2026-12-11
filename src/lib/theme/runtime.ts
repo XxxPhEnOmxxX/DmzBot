@@ -78,7 +78,7 @@ function paint(): void {
     const accent = variant?.accent ?? theme.accent;
     const colors = {
       ...(canvas ? canvasPalette(canvas, mode) : {}),
-      ...(accent ? accentPalette(accent, mode, canvas ?? (mode === "dark" ? "#121212" : "#ffffff")) : {}),
+      ...(accent ? accentPalette(accent, mode, canvas ?? (mode === "dark" ? "#102533" : "#ffffff")) : {}),
       ...theme.colors,
       ...variant?.colors,
     };

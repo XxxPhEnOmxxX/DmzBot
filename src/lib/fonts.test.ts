@@ -36,11 +36,14 @@ describe("fonts", () => {
     for (const id of blocks) expect(FONT_IDS).toContain(id as (typeof FONT_IDS)[number]);
   });
 
-  it("leads both skins with the bundled Geist face", () => {
+  it("sets both skins in the MegaDMZ face, Avenir Next, with Arial where it is missing, and bundles no Geist text face", () => {
     const skins = [...css.matchAll(/\[data-skin="([a-z-]+)"\]\s*\{[^}]*?--font-sans:\s*([^;]+);/g)];
     expect(skins.map(([, skin]) => skin).sort()).toEqual(["daylight", "midnight"]);
-    for (const [, skin, stack] of skins) expect(stack.split(",")[0].trim(), skin).toBe('"Geist Variable"');
-    expect(css).toMatch(/@import "@fontsource-variable\/geist";/);
+    for (const [, skin, stack] of skins) expect(stack.split(",").slice(0, 2).map((face) => face.trim()), skin).toEqual(['"Avenir Next"', "Arial"]);
+    expect(css).not.toMatch(/@import "@fontsource-variable\/geist";/);
+    expect(css).not.toMatch(/"Geist Variable"/);
+    expect(css).toMatch(/--font-weight-normal:\s*400;/);
+    expect([...css.matchAll(/--tracking-ui:\s*([^;]+);/g)].map(([, value]) => value.trim())).not.toContain("0.012em");
     expect(css).toMatch(/--font-mono:\s*"Geist Mono Variable"/);
   });
 

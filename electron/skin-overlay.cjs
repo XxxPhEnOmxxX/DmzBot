@@ -3,8 +3,8 @@
 "use strict";
 
 const SKIN_CHROME = Object.freeze({
-  midnight: Object.freeze({ color: "#121212", symbolColor: "#b5b5b5" }),
-  daylight: Object.freeze({ color: "#fcfcfc", symbolColor: "#575757" }),
+  midnight: Object.freeze({ color: "#102533", symbolColor: "#b9c3c9" }),
+  daylight: Object.freeze({ color: "#f8f8f3", symbolColor: "#4a5a64" }),
 });
 
 const DEFAULT_SKIN = "midnight";

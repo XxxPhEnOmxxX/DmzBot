@@ -55,7 +55,7 @@ export function talkPanelHtml(iconBase64) {
   const labels = JSON.stringify(TALK_LABELS);
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>MausBot</title><style>
 :root{color-scheme:dark light}
-body{color-scheme:dark;--panel:#111111f5;--border:#ffffff16;--ink:#fcfcfc;--ink2:#fcfcfcbf;--accent:#1084fe;--warning:#ff9800;--danger:#ff5667;--hover:#ffffff14}
+body{color-scheme:dark;--panel:#111111f5;--border:#ffffff16;--ink:#f8f8f3;--ink2:#fcfcfcbf;--accent:#008bd0;--warning:#ff9800;--danger:#ff6b7a;--hover:#ffffff14}
 body.light{${LIGHT}}
 @media (prefers-color-scheme: light){body:not(.dark){${LIGHT}}}
 *{box-sizing:border-box}html,body{margin:0;background:transparent;overflow:hidden;font:13px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:var(--ink);-webkit-user-select:none;user-select:none}
