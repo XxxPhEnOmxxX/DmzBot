@@ -48,7 +48,7 @@ and renames that preserve instructions. App-event coverage uses its real
 manager and a loopback broker stand-in; no real connected account is used.
 
 ```sh
-pnpm exec vitest run server/trigger-instructions.e2e.test.ts server/trigger-tools.test.ts server/automation-instructions.test.ts server/routine-requests.test.ts server/webhook-requests.test.ts server/app-triggers.test.ts
+pnpm exec vitest run server/trigger-instructions.e2e.test.ts server/trigger-tools.test.ts server/automation-instructions.test.ts server/routine-requests.test.ts server/webhook-requests.test.ts
 ```
 
 ## Launch the isolated renderer
