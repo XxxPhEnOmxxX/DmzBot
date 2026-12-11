@@ -130,7 +130,7 @@ describe("container images", () => {
 
   it("scans the saved images for every throwaway build directory", () => {
     const scan = (workflow.jobs["build-and-smoke"].steps as { name?: string; run?: string }[])
-      .find(step => step.name?.startsWith("Prove each image ships its files once"))!.run!;
+      .find(step => step.name?.startsWith("Prove the image ships its files once"))!.run!;
     const cache = new RegExp(/cache = re\.compile\(r"(.*)"\)/.exec(scan)![1]);
     const removed = shipped().flatMap(step => [...step.args.matchAll(/\brm -rf ([^;&|]+)/g)].flatMap(match => match[1].trim().split(/\s+/)));
     const throwaway = [...new Set(removed.filter(path => path.startsWith("/tmp/")))].sort();
@@ -238,14 +238,13 @@ describe("container images", () => {
     const runtime = chain("runtime");
     expect(runtime.slice(0, runtime.indexOf(browserRun()))).toContainEqual({ op: "ARG", args: "TARGETARCH" });
     expect(browserRun().args).toMatch(/if \[ "\$TARGETARCH" = arm64 \]; then .*apt-get install -y --no-install-recommends chromium .*ln -s \/usr\/lib\/chromium\/chromium \/opt\/openmausbot-browser\/chrome; +else .*agent-browser install .*; +fi/);
-    // Published for both CPUs; the Cloud home (Fly, amd64) stays as it is.
+    // Published for both CPUs.
     const steps = workflow.jobs.publish.steps as { id?: string; uses?: string; with?: Record<string, string> }[];
-    const server = steps.findIndex(step => step.uses?.startsWith("docker/build-push-action@") && step.id !== "home");
+    const server = steps.findIndex(step => step.uses?.startsWith("docker/build-push-action@"));
     const qemu = steps.findIndex(step => step.uses?.startsWith("docker/setup-qemu-action@"));
     expect(qemu).toBeGreaterThan(-1);
     expect(qemu).toBeLessThan(server);
     expect(steps[server].with!.platforms).toBe("linux/amd64,linux/arm64");
-    expect(steps.find(step => step.id === "home")!.with).not.toHaveProperty("platforms");
     // and an arm64 runner proves the arm64 image boots, serves and browses before anything is published
     const arm = workflow.jobs["arm64-smoke"];
     expect(arm["runs-on"]).toBe("ubuntu-24.04-arm");
@@ -255,29 +254,10 @@ describe("container images", () => {
     expect(armRun).toContain("agent-browser --session ci-browser open");
   });
 
-  it("builds Cloud home from the same Dockerfile in CI, with its own layer cache", () => {
-    const smoke = workflow.jobs["build-and-smoke"].steps.map((step: { run?: string }) => step.run ?? "").join("\n");
-    expect(smoke).toContain("docker build --target cloud-home --build-arg CLOUD_HOME_ENGINES= -t omb-cloud-home:ci .");
-    const steps = workflow.jobs.publish.steps as { id?: string; uses?: string; with?: Record<string, string> }[];
-    const server = steps.find(step => step.uses?.startsWith("docker/build-push-action@") && step.id !== "home")!;
-    const home = steps.find(step => step.id === "home")!;
-    expect(home.with).not.toHaveProperty("file");
-    expect(home.with!.target).toBe("cloud-home");
-    expect(home.with!["build-args"]).not.toContain("BASE_IMAGE");
-    expect(home.with!["cache-from"].split("\n")).toEqual(expect.arrayContaining(["type=gha", "type=gha,scope=cloud-home"]));
-    expect(home.with!["cache-to"]).toBe("type=gha,scope=cloud-home,mode=max");
-    // Both builds key the browser layer on the same Chrome, so they share it.
-    for (const build of [server, home]) expect(build.with!["build-args"]).toContain("CHROME_CACHE_TAG=${{ steps.keys.outputs.chrome }}");
-    // and the arm64 one on Debian's newest Chromium, so a security update rebuilds it
-    for (const build of [server, home]) expect(build.with!["build-args"]).toContain("CHROMIUM_CACHE_TAG=${{ steps.keys.outputs.chromium }}");
-    expect(home.with!["build-args"]).toContain("CLOUD_HOME_ENGINES=${{ steps.keys.outputs.engines }}");
-    expect(home.with!["build-args"]).toContain("ENGINES_CACHE_TAG=${{ steps.keys.outputs.engines_tag }}");
-  });
-
-  it.skipIf(process.platform === "win32")("labels both published images with the data formats this commit reads and writes, outside the layers", () => {
+  it.skipIf(process.platform === "win32")("labels the published image with the data formats this commit reads and writes, outside the layers", () => {
     const steps = workflow.jobs.publish.steps as { id?: string; run?: string; with?: Record<string, string> }[];
     const format = steps.findIndex(step => step.id === "data-format");
-    const metas = ["meta", "home-meta"].map(id => steps.findIndex(step => step.id === id));
+    const metas = ["meta"].map(id => steps.findIndex(step => step.id === id));
     for (const meta of metas) {
       expect(meta).toBeGreaterThan(format);
       expect(steps[meta]!.with!.labels).toBe("${{ steps.data-format.outputs.labels }}");
@@ -307,8 +287,6 @@ describe("container images", () => {
     // the engines' install, not the tools layer's pinned pnpm beneath it
     const engines = home.find(step => npmInstall(step) && step.args.includes("$CLOUD_HOME_ENGINES"));
     expect(engines?.args).toContain("${ENGINES_CACHE_TAG");
-    const keys = (workflow.jobs.publish.steps as { id?: string; env?: Record<string, string> }[]).find(step => step.id === "keys")!;
-    expect(keys.env!.CLOUD_HOME_ENGINES).toBe("@anthropic-ai/claude-code @openai/codex");
   });
 
   it.skipIf(process.platform === "win32")("installs the engines once more when one does not start, and fails the build when it still does not", () => {
@@ -339,14 +317,13 @@ describe("container images", () => {
     expect(run(["claude", "claude"], "@anthropic-ai/claude-code @openai/codex").status).not.toBe(0);
   });
 
-  it.skipIf(!jq)("resolves the current Chrome and engine releases, and keys on the date when a lookup fails", () => {
+  it.skipIf(!jq)("resolves the current Chrome release, and keys on the date when a lookup fails", () => {
     const keys = (workflow.jobs.publish.steps as { id?: string; run?: string; env?: Record<string, string> }[]).find(step => step.id === "keys")!;
     const resolve = (ok: boolean) => {
       const root = mkdtempSync(join(tmpdir(), "omb-docker-keys-"));
       temporaryDirectories.push(root);
       const fake = (name: string, body: string) => writeFileSync(join(root, name), `#!/bin/sh\n${ok ? body : "exit 1"}\n`, { mode: 0o755 });
       fake("curl", `case "$*" in *madison*) printf ' chromium | 150.0.7871.100-1~deb12u1 | bookworm          | arm64\\n chromium | 156.0.8078.73-1~deb12u1  | bookworm-security | arm64\\n';; *) echo '{"channels":{"Stable":{"version":"154.0.8037.92","downloads":{}}}}';; esac`);
-      fake("npm", `case "$2" in @anthropic-ai/claude-code@latest) echo 2.1.291;; @openai/codex@latest) echo 0.160.1;; *) exit 1;; esac`);
       const output = join(root, "output");
       writeFileSync(output, "");
       const result = spawnSync("bash", ["-e", "-c", keys.run!], {
@@ -358,11 +335,9 @@ describe("container images", () => {
     expect(resolve(true)).toEqual({
       chrome: "154.0.8037.92",
       chromium: "156.0.8078.73-1~deb12u1",
-      engines: "@anthropic-ai/claude-code@2.1.291 @openai/codex@0.160.1",
-      engines_tag: "",
     });
     const today = `date-${new Date().toISOString().slice(0, 10)}`;
-    expect(resolve(false)).toEqual({ chrome: today, chromium: today, engines: "@anthropic-ai/claude-code @openai/codex", engines_tag: today });
+    expect(resolve(false)).toEqual({ chrome: today, chromium: today });
   });
 
   // An init collects browser processes whose parents exit, and Chrome gets the

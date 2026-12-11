@@ -877,14 +877,14 @@ place_button() {
   rm -f "$button_log"
 }
 
-# The sandbox's host preparation and Compose settings are this repository's own (deploy/box, connector/profiles),
+# The sandbox's host preparation and Compose settings are this repository's own (deploy/box, with its profiles/ folder),
 # fetched and used as they are, all four from the same place.
 fetch_sandbox() {
   make_folders "$INSTALL_DIR/box" "$INSTALL_DIR/box/profiles"
   fetch deploy/box/prepare-host.sh "$INSTALL_DIR/box/prepare-host.sh" 755 &&
     fetch deploy/box/compose.box.yaml "$INSTALL_DIR/compose.box.yaml" &&
-    fetch "connector/profiles/$SECCOMP" "$INSTALL_DIR/box/profiles/$SECCOMP" &&
-    fetch "connector/profiles/$APPARMOR_PROFILE.apparmor" "$INSTALL_DIR/box/profiles/$APPARMOR_PROFILE.apparmor"
+    fetch "deploy/box/profiles/$SECCOMP" "$INSTALL_DIR/box/profiles/$SECCOMP" &&
+    fetch "deploy/box/profiles/$APPARMOR_PROFILE.apparmor" "$INSTALL_DIR/box/profiles/$APPARMOR_PROFILE.apparmor"
 }
 
 # An image that runs the hardened profile says so in its settings: OMB_SERVER_IMAGE=1 (OMB_IMAGE=server in builds from

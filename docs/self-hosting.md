@@ -308,7 +308,7 @@ copy of the data the last update kept is a Podman volume:
   not include bubblewrap, so bots run in the server's container, beside its
   data, as with the Docker image. Use this install on a machine only you
   sign in to. Bubblewrap itself can run in a rootless container, with the
-  repository's seccomp profile (`connector/profiles/seccomp-omb-home.json`)
+  repository's seccomp profile (`deploy/box/profiles/seccomp-omb-home.json`)
   and `/proc` left uncovered (`--security-opt unmask=/proc/*`). There the
   box's self-check passes 31 of 32 checks; the kernel keyring stays
   reachable. This install sets neither.

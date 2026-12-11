@@ -33,13 +33,10 @@ tmp
 # (keep workspace manifests needed by `pnpm install --frozen-lockfile`)
 apps/docs/**
 !apps/docs/package.json
-cloudflare/**
-!cloudflare/control-plane/package.json
 # electron/ and companion/ stay: the server and the web app import many of their modules.
 electron/resources/cloudflared*
 ios
 android
-relay
 docs
 # The pages scripts/bundle-server.mjs ships beside the server (shipAboutDocs) stay.
 !docs/*.md

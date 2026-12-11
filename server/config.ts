@@ -283,8 +283,7 @@ const appConfigSchema = z.object({
   newBots: newBotsConfigSchema.optional(),
   /** CLI launch preferences; never enables remote access implicitly. */
   cliStartup: z.object({
-    // "tunnel" (a managed address) is only read from older files: starting with it asks for setup again.
-    access: z.enum(["local", "tunnel", "tailscale", "public-url"]),
+    access: z.enum(["local", "tunnel", "tailscale", "public-url"]), // "tunnel" is only read from older files: it asks for setup again
     publicUrl: z.string().url().optional(),
     phone: z.enum(["ios", "android"]).optional(),
   }).optional(),

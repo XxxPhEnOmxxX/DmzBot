@@ -359,10 +359,6 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   it("with a code, checks that MausBot is reachable and hands the code to the connector's own installer, unchanged", () => {
     const blocked = run(["--check", "--domain", "maus.example.com", CODE], { env: { FAKE_BLOCKED: "admin.example.test" } });
     expect(blocked.fixes).toEqual(["This server can't reach admin.example.test over HTTPS (port 443). Allow outbound HTTPS to them in your firewall, then run this again."]);
-    const connectorScript = readFileSync(join(ROOT, "connector", "install.sh"), "utf8");
-    expect(connectorScript).toContain("CONNECTOR=mausbot-connector");
-    expect(connectorScript).toContain("--install-docker) MAUSBOT_INSTALL_DOCKER=1 ;;");
-    expect(connectorScript).toContain('ADMIN_URL="${MAUSBOT_ADMIN_URL:-@MAUSBOT_ADMIN_URL@}"');
     expect(script).toContain('curl -fsSL --max-time 60 "$ADMIN_URL/install.sh"');
     const missing = run(["--domain", "maus.example.com", CODE]);
     expect(missing.status).toBe(1);
@@ -457,7 +453,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   it("prepares the server for the bots' sandbox with the repository's own files, starts with its settings, and checks that it holds", () => {
     const result = run(["--domain", "maus.example.com"]);
     expect(result.status).toBe(0);
-    for (const path of ["deploy/box/prepare-host.sh", "deploy/box/compose.box.yaml", "connector/profiles/seccomp-omb-home.json", "connector/profiles/omb-home-narrow.apparmor"]) {
+    for (const path of ["deploy/box/prepare-host.sh", "deploy/box/compose.box.yaml", "deploy/box/profiles/seccomp-omb-home.json", "deploy/box/profiles/omb-home-narrow.apparmor"]) {
       expect(result.calls.some((call) => call.startsWith("curl ") && call.includes(`${SOURCE}/${path} -o `)), path).toBe(true);
     }
     expect(result.calls).toContain(`prepare-host profiles=${result.install}/box/profiles`);

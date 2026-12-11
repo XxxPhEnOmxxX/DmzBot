@@ -14,7 +14,7 @@ on:
       - Dockerfile
       - deploy/update.sh
       - deploy/update-runner.sh
-      - connector/profiles/**
+      - deploy/box/profiles/**
       - server/bot-box/**
       - server/procs.ts
       - server/drivers/**
