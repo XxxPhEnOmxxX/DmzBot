@@ -121,3 +121,17 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-10-07.
 - **Validade:** até a entrega de 2026-12-10-07.
 - **Efeito:** retiradas puras (rotas, módulos, componentes, campos e textos de licença, edição, connector, implantação, CI e build) não ganham teste que afirme a ausência. TDD continua onde um comportamento fica ou muda: funcionalidades disponíveis sem licença (Tarefa 1), seções de Configurações pelas próprias condições (Tarefa 2) e a recusa do boot com modo hospedado (Tarefa 4). Testes existentes são atualizados ou saem com o código que cobrem, e o gate inteiro continua obrigatório.
+
+## 2026-12-10 — Retirar as conexões com os serviços do OpenMausBot na mudança 10
+
+- **Citação:** “Todas recomendações”, nas duas rodadas do [grilling](../../.superpowers/sdd/2026-12-09-10-retirar-servicos/grilling.md), confirmado com “Confirmo” e o plano com “Aprovo”.
+- **Escopo:** 2026-12-09-10, 2026-12-10-01 e 2026-12-10-04.
+- **Validade:** até a entrega de 2026-12-10-04.
+- **Efeito:** a ordem passa a ser 07, depois 01 em paralelo com 10 (worktree próprio), depois 04. A 10 retira o código que fala com os serviços do OpenMausBot e recusa o modo Cloud no boot; o código morto do Cloud home e do Team Cloud fica para a 2026-12-09-11.
+
+## 2026-12-10 — Retiradas sem teste novo na mudança 10
+
+- **Citação:** “Todas recomendações”, aceitando a Q13 do grilling: a mesma regra de “Retiradas sem teste novo na mudança 07”.
+- **Escopo:** 2026-12-09-10.
+- **Validade:** até a entrega de 2026-12-09-10.
+- **Efeito:** retiradas puras (clientes, rotas, telas, workflows e pastas dos serviços) não ganham teste de ausência. TDD onde o comportamento muda: o boot recusa o modo Cloud, apps conectados sem chave pedem a chave, login por e-mail sem SMTP fica indisponível e o descritor de pareamento com relays é recusado. O gate inteiro continua obrigatório.
