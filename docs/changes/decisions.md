@@ -135,3 +135,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-09-10.
 - **Validade:** até a entrega de 2026-12-09-10.
 - **Efeito:** retiradas puras (clientes, rotas, telas, workflows e pastas dos serviços) não ganham teste de ausência. TDD onde o comportamento muda: o boot recusa o modo Cloud, apps conectados sem chave pedem a chave, login por e-mail sem SMTP fica indisponível e o descritor de pareamento com relays é recusado. O gate inteiro continua obrigatório.
+
+## 2026-12-11 — Correção do e2e do instalador na mudança 03
+
+- **Citação:** “Todas as recomendações”, nas rodadas Q1 a Q7, Q8 a Q10 e Q11 do grilling da 03, e “Pode fazer o push e abrir o PR em rascunho”.
+- **Escopo:** 2026-12-11-03.
+- **Validade:** até a entrega de 2026-12-11-03.
+- **Efeito:** a branch sai da `main`; o `CHECK` de `deploy/e2e/run.sh` nomeia a fonte dos arquivos numa variável única com `SETTINGS`, sem `OMB_INSTALL_SKIP_DNS`; o vermelho é a execução 48889228959 e o verde, o PR em rascunho; sem teste unitário novo e sem e2e na máquina; o SC2317 do shellcheck do ubuntu-24.04 entra na 03 como diretiva acima de `check_version`, sem remover o código morto; `scripts/server-installer.test.ts` roda no WSL numa árvore descartável em LF, com o `node_modules` da cópia Linux por link.
