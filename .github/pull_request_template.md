@@ -47,4 +47,4 @@ Conferência na tela (se houver interface): <!-- larguras, temas, estados -->
 - [ ] Teste que falhou antes da implementação (ou a dispensa registrada em `docs/changes/decisions.md`)
 - [ ] Charter, ADR ou docs atualizados quando muda o que descrevem
 - [ ] Ledger e relatório commitados (feature e remoção)
-- [ ] `CI` verde na última execução; merge só a pedido do usuário, por merge commit
+- [ ] `CI` verde na última execução; merge só a pedido do usuário, por merge commit; a mudança fica `em andamento` até o merge

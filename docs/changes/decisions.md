@@ -135,3 +135,17 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-09-10.
 - **Validade:** até a entrega de 2026-12-09-10.
 - **Efeito:** retiradas puras (clientes, rotas, telas, workflows e pastas dos serviços) não ganham teste de ausência. TDD onde o comportamento muda: o boot recusa o modo Cloud, apps conectados sem chave pedem a chave, login por e-mail sem SMTP fica indisponível e o descritor de pareamento com relays é recusado. O gate inteiro continua obrigatório.
+
+## 2026-12-11 — Aprovar a 02 e entregar só depois do CI e do merge
+
+- **Citação:** “Todas as recomendações”, em todas as rodadas da finalização da 02, e “Vamos ajustar a finalização da mudança desse harness para que toda Mudança seja finalizada após o CI e o Merge do PR”.
+- **Escopo:** 2026-12-11-02 e todas as mudanças seguintes; a Q11 também 2026-12-11-03 e 2026-12-10-07.
+- **Validade:** permanente (é regra, vive no `AGENTS.md` e no guia de pull requests), exceto a Q11, até a entrega da 03 e da 07.
+- **Efeito:** a regra e a ADR 0002 estão aprovadas (`accepted`). `entregue` exige o check `CI` verde na última execução do PR e o merge na `main` a pedido do usuário; até lá a mudança fica `em andamento`, mesmo com o PR pronto, sem estado novo; `verificada` vem depois do teste do usuário. O pedido de merge autoriza um único commit na `main`, só em `docs/changes/README.md`, com o link do PR e o hash do merge, e o push dele. Ledger e relatório seguem commitados na branch antes de marcar pronto, e o relatório não declara o estado. A 03 e a 07, já marcadas `entregue` nas branches delas, voltam a `em andamento` no push do `git merge main` que receberem depois do merge do PR #1. Sequência: commit de finalização, testes de docs, pronto, classificação, merge a pedido, commit de registro.
+
+## 2026-12-11 — Merge do PR #1 com o CI vermelho só por falhas anteriores
+
+- **Citação:** “Todas as recomendações” (Q5 da finalização da 02).
+- **Escopo:** 2026-12-11-02.
+- **Validade:** até o merge do PR #1.
+- **Efeito:** marcado o PR #1 pronto uma vez, se todas as falhas do `CI` forem comprovadamente anteriores à 02, com a causa e a mudança que corrige, o usuário pode pedir o merge com o `CI` vermelho só desta vez; falha da 02, ou sem prova, para tudo. Falhas já conhecidas: instalador do servidor → 2026-12-11-03; evals → 2026-12-10-07 (PR #3); NOTICE → 2026-12-10-05; Podman → 2026-12-11-06, workflow desligado.

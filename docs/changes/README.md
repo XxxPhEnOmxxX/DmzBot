@@ -7,8 +7,8 @@
 - **Uma linha por mudança**, com o id `AAAA-MM-DD-NN` do dia em que foi registrada.
 - **Trilha:** `correção`, `ajuste`, `feature` ou `remoção`. O agente propõe; o usuário confirma.
 - **Contexto:** o contexto ou módulo principal; os demais tocados entram no resumo. Use `plataforma` para o que não é de nenhum contexto (harness, infraestrutura, testes transversais).
-- **Estado:** `aberta` → `em andamento` → `entregue` → `verificada`. `descartada` encerra uma mudança que não será feita.
-- **Registro:** o commit de entrega e o link do pull request; em feature e remoção, também os links da spec e do plano. Branch, PR e handoff seguem [`pull-requests.md`](pull-requests.md).
+- **Estado:** `aberta` → `em andamento` → `entregue` → `verificada`; `entregue` só com o `CI` verde na última execução do PR e o merge feito a pedido do usuário. `descartada` encerra uma mudança que não será feita.
+- **Registro:** o link do pull request e o hash do merge (gravados no commit pós-merge); em feature e remoção, também os links da spec e do plano. Branch, PR e handoff seguem [`pull-requests.md`](pull-requests.md).
 - O resumo cabe numa frase. Este arquivo não tem texto narrativo.
 
 | Id | Trilha | Contexto | Resumo | Estado | Registro |
@@ -31,4 +31,5 @@
 | 2026-12-10-06 | ajuste | Distribuição e operação | Tornar o DmzBot proprietário da Mega Dmz, com a Apache 2.0 e o `NOTICE` do OpenMausBot só como atribuição em `third_party/openmausbot/`. | entregue | `6987897b` |
 | 2026-12-10-07 | remoção | Distribuição e operação | Retirar a `enterprise/` do OpenMausBot e deixar `admin`, `billing`, `budgets` e `whitelabel` ativos por padrão no núcleo, sem chave de licença; sai o login no workspace hospedado pelo portal. | em andamento | [spec](../contexts/distribuicao-e-operacao/specs/2026-12-10-retirar-enterprise.md) · [plano](../contexts/distribuicao-e-operacao/plans/2026-12-10-retirar-enterprise.md) |
 | 2026-12-11-01 | feature | Integrações e serviços auxiliares | Automações disparadas por eventos de apps (e-mail novo, mensagem no Slack, negócio no HubSpot) com a chave própria da Composio; hoje ficam indisponíveis, porque dependiam do serviço retirado na 2026-12-09-10. | aberta | |
-| 2026-12-11-02 | ajuste | plataforma | Trabalhar com uma branch e um pull request por mudança, com o GitHub Actions como gate e os disparos caros desligados por variável no repositório privado. | em andamento | `caebc3d6` · `43fdb0dc` · `f023579e` · [ADR 0002](../architecture/decisions/0002-pr-por-mudanca-com-ci.md) · [relatório](../../.superpowers/sdd/2026-12-11-02-pr-por-mudanca/report.md) · falta push e PR a pedido |
+| 2026-12-11-02 | ajuste | plataforma | Trabalhar com uma branch e um pull request por mudança, com o GitHub Actions como gate e os disparos caros desligados por variável no repositório privado. | em andamento | `caebc3d6` · `43fdb0dc` · `f023579e` · [ADR 0002](../architecture/decisions/0002-pr-por-mudanca-com-ci.md) · [relatório](../../.superpowers/sdd/2026-12-11-02-pr-por-mudanca/report.md) · [PR #1](https://github.com/XxxPhEnOmxxX/DmzBot/pull/1) |
+| 2026-12-11-06 | correção | Distribuição e operação | Fazer o e2e do Podman (`deploy/e2e/podman.sh`) rodar sobre uma imagem que tenha o comando `dmzbot`, em vez da imagem publicada do OpenMausBot. | aberta | |

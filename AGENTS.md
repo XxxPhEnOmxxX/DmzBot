@@ -53,7 +53,7 @@ Teste primeiro: o teste falha antes da implementação. Nenhuma conclusão sem r
 
 Os contextos do `ROADMAP.md` estão `complete`, exceto os registrados como `planned`. A unidade de trabalho é a **mudança**, ligada ao contexto que toca e registrada em `docs/changes/README.md`; não há contexto `active` nem ordem sequencial. Ao receber um pedido ou achado, registre-o como `aberta` e proponha a trilha; o usuário confirma e escolhe a ordem.
 
-Estados: `aberta`, `em andamento` (plano aprovado), `entregue` (verificada pelo agente, commitada e enviada conforme a seção Git) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
+Estados: `aberta`, `em andamento` (plano aprovado, até o merge; o PR pronto não muda o estado), `entregue` (check `CI` verde na última execução do PR e merge na `main` feito a pedido do usuário) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
 
 ## Stack oficial
 
@@ -85,7 +85,7 @@ Preserve credenciais como entradas de escrita no mecanismo existente. Exponha ap
 
 Uma mudança, uma branch `dev/<id-da-mudança>-<slug>` num worktree próprio, e um pull request; o fluxo está em [`docs/changes/pull-requests.md`](docs/changes/pull-requests.md). Commits previstos no plano seguem `tipo(contexto): resumo (id-da-mudança)`, com autoria de Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria automática.
 
-Com o plano aprovado, são liberados: push da branch da mudança, abrir o PR dela em rascunho, aplicar a ele o label `full-ci` e marcá-lo pronto para revisão uma vez, com o gate local verde e a `main` atual na branch. Exigem pedido explícito: merge, push na `main`, push forçado, apagar branch remota, voltar a marcar pronto, re-executar ou disparar workflow, criar labels, mudar variáveis ou configurações do repositório e qualquer outra publicação. Merge só com o check `CI` verde na última execução do PR. Hook opcional desativado.
+Com o plano aprovado, são liberados: push da branch da mudança, abrir o PR dela em rascunho, aplicar a ele o label `full-ci` e marcá-lo pronto para revisão uma vez, com o gate local verde e a `main` atual na branch. Exigem pedido explícito: merge, push na `main`, push forçado, apagar branch remota, voltar a marcar pronto, re-executar ou disparar workflow, criar labels, mudar variáveis ou configurações do repositório e qualquer outra publicação. Merge só com o check `CI` verde na última execução do PR; o pedido de merge autoriza também um único commit na `main`, só em `docs/changes/README.md`, marcando a linha `entregue` com o link do PR e o hash do merge, e o push dele. Hook opcional desativado.
 
 ## Frontend
 

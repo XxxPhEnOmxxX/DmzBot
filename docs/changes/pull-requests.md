@@ -11,9 +11,9 @@ Guia do fluxo de uma mudança no GitHub. As regras estão no [`AGENTS.md`](../..
 5. **Branch atualizada.** Antes de marcar pronto, traga a `main` atual com `git merge main` (sem rebase, porque reescrever a branch publicada exige push forçado) e rode de novo o gate local se a `main` trouxe algo que toca a mudança.
 6. **Pronto para revisão, uma vez.** `gh pr ready`. Em feature e remoção, aplique antes o label `full-ci`. Essa execução roda no Linux os jobs que o `ci-scope` escolhe para a mudança; Windows e macOS ficam de fora enquanto as variáveis estiverem desligadas. Acompanhe com `gh pr checks` e `gh run view`, que só leem.
 7. **CI vermelho.** Classifique cada falha (da mudança, anterior a ela, instável) com evidência, corrija com teste e junte as correções num push só: cada push num PR pronto roda a execução inteira de novo e cancela a anterior.
-8. **Entregue.** Com o `CI` verde na última execução, o ledger e o relatório (feature e remoção) commitados na branch e o PR atualizado, a mudança passa a `entregue`, com o link do PR no registro.
-9. **Merge, a pedido.** Só o usuário pede o merge, e só com o `CI` verde e a branch contendo a `main` atual. Use merge commit (`gh pr merge <n> --merge`): o squash troca os commits que o ledger cita por um só, que o ledger não conhece. O repositório privado no plano Free não tem regra de branch, então nada no GitHub impede um merge com o `CI` vermelho; o controle é este fluxo.
-10. **Verificada.** Depois do merge, o usuário testa no ambiente funcional e a mudança passa a `verificada`.
+8. **Pronto.** Com o `CI` verde na última execução, o ledger e o relatório (feature e remoção) commitados na branch e o PR atualizado, a mudança continua `em andamento` até o merge.
+9. **Merge, a pedido.** Só o usuário pede o merge, e só com o `CI` verde e a branch contendo a `main` atual. Use merge commit (`gh pr merge <n> --merge`): o squash troca os commits que o ledger cita por um só, que o ledger não conhece. O repositório privado no plano Free não tem regra de branch, então nada no GitHub impede um merge com o `CI` vermelho; o controle é este fluxo. O pedido de merge autoriza também um único commit na `main`, só em `docs/changes/README.md`, que marca a linha `entregue` com o link do PR e o hash do merge, e o push dele; nada mais vai à `main`.
+10. **Verificada.** Depois de `entregue`, o usuário testa no ambiente funcional e a mudança passa a `verificada`.
 
 ## Verificação do Windows
 
@@ -43,7 +43,7 @@ Em feature e remoção, o ledger (`.superpowers/sdd/<id>-<slug>/ledger.md`) abre
 Branch: `dev/<id>-<slug>` · PR: [#<n>](<url do PR>) · CI: [execução <id>](<url>) <verde | vermelho: jobs> em <commit>
 ```
 
-A tabela segue igual: tarefa, commit e o teste que falhou primeiro. Ao fim de cada tarefa, atualize a linha de estado com a última execução. Correção e ajuste não têm ledger: o PR é o registro, e o registro de mudanças leva o commit de entrega e o link do PR.
+A tabela segue igual: tarefa, commit e o teste que falhou primeiro. Ao fim de cada tarefa, atualize a linha de estado com a última execução. Correção e ajuste não têm ledger: o PR é o registro, e o registro de mudanças leva o link do PR e o hash do merge, gravados no commit pós-merge.
 
 ## Handoff entre sessões
 

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
 | Data | 2026-12-11 |
 | Escopo | plataforma |
 
@@ -21,9 +21,9 @@ Estimativa a partir das durações registradas em `docs/ci.md` (não medidas nes
 
 ## Decisão
 
-1. **Uma branch e um PR por mudança.** A branch é `dev/<id-da-mudança>-<slug>`, num worktree próprio. Aprovado o plano da mudança, o agente pode, sem pedir de novo, fazer push dessa branch, abrir o PR dela em rascunho e marcá-lo como pronto para revisão uma vez, quando o gate local passou. Merge, push forçado, apagar branch remota, voltar a marcar pronto, re-executar ou disparar workflow, criar label e alterar configuração do repositório exigem pedido explícito do usuário. Nenhum push vai para a `main`.
+1. **Uma branch e um PR por mudança.** A branch é `dev/<id-da-mudança>-<slug>`, num worktree próprio. Aprovado o plano da mudança, o agente pode, sem pedir de novo, fazer push dessa branch, abrir o PR dela em rascunho e marcá-lo como pronto para revisão uma vez, quando o gate local passou. Merge, push forçado, apagar branch remota, voltar a marcar pronto, re-executar ou disparar workflow, criar label e alterar configuração do repositório exigem pedido explícito do usuário. Nenhum push vai para a `main`, salvo o commit único do item 3.
 2. **Rascunho para as checagens baratas, pronto uma única vez.** Enquanto o PR é rascunho, cada push roda só o job `static`. O agente marca o PR como pronto quando o gate local passou e a branch está atualizada com a `main`; essa execução roda a suíte que o `scripts/ci-scope.mjs` escolhe para a mudança. Feature e remoção levam o label `full-ci`, que no CI roda todas as checagens no Linux. Um push num PR pronto cancela a execução anterior do mesmo PR (concurrency por número do PR).
-3. **O gate passa a ser o PR.** O gate local fica com `pnpm lint`, `pnpm typecheck` e os testes focados do que foi tocado; a suíte completa (`pnpm test` e os jobs do CI) roda no Actions. Sem regra de branch no plano Free, o check `CI` verde é exigido por este contrato: o merge só acontece a pedido do usuário, com o `CI` verde na última execução do PR e a branch contendo a `main` atual.
+3. **O gate passa a ser o PR.** O gate local fica com `pnpm lint`, `pnpm typecheck` e os testes focados do que foi tocado; a suíte completa (`pnpm test` e os jobs do CI) roda no Actions. Sem regra de branch no plano Free, o check `CI` verde é exigido por este contrato: o merge só acontece a pedido do usuário, com o `CI` verde na última execução do PR e a branch contendo a `main` atual. O pedido de merge autoriza também um único commit na `main`, só em `docs/changes/README.md`, que marca a linha `entregue` com o link do PR e o hash do merge; `entregue` exige `CI` verde e merge.
 4. **Disparos caros desligados por padrão, por variável do repositório.** No `ci.yml`, a rodada noturna só roda com `CI_NIGHTLY` igual a `on`, o push na `main` só com `CI_MAIN_PUSH` igual a `on`, os jobs do macOS (smokes e shards) só com `CI_MACOS` igual a `on` e os do Windows (shards, smokes, identidade e driver do navegador) só com `CI_WINDOWS` igual a `on`. Sem as variáveis, essas execuções são puladas sem gastar minutos, e o `CI` continua a ser avaliado pelos jobs selecionados.
 
 5. **Windows verificado na máquina do mantenedor.** Decisão do usuário em 2026-12-11: “A verificação Windows eu prefiro que seja local”. O agente trabalha no Windows; quando o job `static` diz `verify Windows locally (<motivo>)` (no rascunho ou no PR pronto), ele roda no Windows, antes de marcar pronto, as checagens focadas de [`docs/changes/pull-requests.md`](../../changes/pull-requests.md) e registra o resultado no PR. Também em feature e remoção, a suíte inteira do Windows só roda se for indispensável, a pedido do usuário (“Só o focado, suíte inteira apenas se for indispensável”).
@@ -45,4 +45,4 @@ Estimativa a partir das durações registradas em `docs/ci.md` (não medidas nes
 
 ## Migração e verificação
 
-O usuário liga o Actions no repositório, cria o label `full-ci` e decide as variáveis. Os testes `scripts/ci-scope.test.ts` e `scripts/ci-workflow.test.ts` travam os desligamentos por variável. A primeira mudança feita no fluxo novo confirma a regra: PR em rascunho com só o `static`, uma execução completa ao marcar pronto, `CI` verde antes do merge. A aceitação desta ADR é o merge da mudança 2026-12-11-02 a pedido do usuário.
+O usuário liga o Actions no repositório, cria o label `full-ci` e decide as variáveis. Os testes `scripts/ci-scope.test.ts` e `scripts/ci-workflow.test.ts` travam os desligamentos por variável. A primeira mudança feita no fluxo novo confirma a regra: PR em rascunho com só o `static`, uma execução completa ao marcar pronto, `CI` verde antes do merge. A aceitação desta ADR é o merge da mudança 2026-12-11-02 a pedido do usuário (o commit de registro pós-merge é a primeira aplicação da regra).

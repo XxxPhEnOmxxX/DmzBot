@@ -1,6 +1,6 @@
 # Guia para relatório de entrega
 
-Grave o relatório em `.superpowers/sdd/<id-da-mudança>-<slug>/report.md` ao entregar uma feature ou remoção. Ele é a evidência versionada da mudança; o charter do contexto aponta para ele.
+Grave o relatório em `.superpowers/sdd/<id-da-mudança>-<slug>/report.md` ao marcar o PR pronto, em feature ou remoção. Ele é a evidência versionada da mudança; o charter do contexto aponta para ele. O relatório não declara o estado da mudança.
 
 ## Resultado
 
@@ -20,4 +20,4 @@ Cada desvio do plano, com a decisão tomada e quem a aprovou. Sem desvios, regis
 
 ## Pendências
 
-O que fica para o usuário: teste funcional, atualização do ambiente funcional ou mudança nova registrada.
+O que fica para o usuário: o merge a pedido, o teste funcional, atualização do ambiente funcional ou mudança nova registrada.

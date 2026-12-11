@@ -1,6 +1,6 @@
 # Relatório — 2026-12-11-02, uma branch e um PR por mudança com o Actions como gate
 
-Trilha `ajuste`, contexto `plataforma`. Decisão: [ADR 0002](../../../docs/architecture/decisions/0002-pr-por-mudanca-com-ci.md), em `proposed` até o merge. Fluxo: [`docs/changes/pull-requests.md`](../../../docs/changes/pull-requests.md).
+Trilha `ajuste`, contexto `plataforma`. Decisão: [ADR 0002](../../../docs/architecture/decisions/0002-pr-por-mudanca-com-ci.md), `accepted` em 2026-12-11. Fluxo: [`docs/changes/pull-requests.md`](../../../docs/changes/pull-requests.md).
 
 ## Resultado
 
@@ -38,26 +38,40 @@ Depois da implementação, no Windows desta sessão:
 - Testes de docs (`analytics-docs`, `model-providers-docs`, `vocabulary`): 3 arquivos, 19 aprovados.
 - `pnpm lint`: saída 0.
 
-Instabilidade vista, fora da mudança: rodando só `ci-scope.test.ts` e `ci-workflow.test.ts` juntos, dois testes do grafo de imports estouraram os 40 s (“runs every test outside src/, scripts/ and electron/…” e “…reads a translation other than English…”) e, numa das rodadas, “runs main's checks for a version bump when the commit before it never ran” não leu a API falsa a tempo. Sozinhos, os dois primeiros passaram, e o terceiro passou 3 de 3; o caminho novo só age com `DMZ_CI_MACOS=off`. O workflow não foi executado de verdade: o Actions está desligado e disparar exige autorização.
+Instabilidade vista, fora da mudança: rodando só `ci-scope.test.ts` e `ci-workflow.test.ts` juntos, dois testes do grafo de imports estouraram os 40 s (“runs every test outside src/, scripts/ and electron/…” e “…reads a translation other than English…”) e, numa das rodadas, “runs main's checks for a version bump when the commit before it never ran” não leu a API falsa a tempo. Sozinhos, os dois primeiros passaram, e o terceiro passou 3 de 3; o caminho novo só age com `DMZ_CI_MACOS=off`.
 
 Merge simulado (`git merge-tree`) com `dev/2026-12-09-10-retirar-servicos` e `dev/2026-12-10-08-rebranding-megadmz`: só `docs/changes/README.md` conflita, nas linhas novas do fim da tabela; `ci.yml`, `ci-scope.mjs` e os testes mesclam sozinhos com a 09-10.
+
+Gate local no commit `d39ec4321d` (Windows), antes de marcar o PR pronto:
+
+| Comando | Resultado |
+| --- | --- |
+| `pnpm lint` | saída 0 (3,4 s) |
+| `pnpm typecheck` | saída 0 (39,0 s) |
+| `pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-linux-lanes.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts` | `Test Files 4 passed (4)`, `Tests 293 passed \| 1 skipped (294)` (132 s) |
+| `pnpm test:packaged-server` | 8 de 8 aprovados, saída 0 (48,9 s); pedido pelo aviso do `static` “verify Windows locally (.gitattributes)” |
+
+Falhas conhecidas do PR #1 em rascunho:
+
+- **Server installer:** anterior à 02, corrigida pela 2026-12-11-03 (PR #2); as mudanças não se misturam.
+- **Podman service** (execução 48889228974): anterior, do rebranding 2026-12-09-09 (`c5c8547548`): `deploy/e2e/podman.sh` chama `dmzbot` sobre a imagem publicada `ghcr.io/milind-soni/openmausbot:v0.1.165`, que não tem o comando (“crun: executable file `dmzbot` not found in $PATH”). O workflow está desligado manualmente; a correção é a 2026-12-11-06.
+- **`CI` de rascunho:** só o job `static` roda e o gate `CI` avisa que é rascunho.
+
+A classificação do `CI` do PR pronto fica no corpo do PR.
 
 ## Desvios
 
 - Não existe no repositório um “guia do handoff”; o handoff e a linha de estado do ledger foram escritos no guia novo `docs/changes/pull-requests.md`.
 - O modelo de PR substitui o `.github/pull_request_template.md` herdado no mesmo caminho, em minúsculas: no Windows, renomear só a caixa para `PULL_REQUEST_TEMPLATE.md` cria um commit frágil, e o GitHub lê os dois nomes.
 - A branch desta mudança é a do worktree do app, `claude/elegant-meitner-48cc65`, não `dev/2026-12-11-02-…`.
-- O plano foi o pedido da sessão principal, sem aprovação do usuário nesta sessão; por isso a ADR está `proposed` e a mudança fica `em andamento`, não `entregue`, até push, PR e merge a pedido.
+- Plano e ADR aprovados pelo usuário em 2026-12-11 (ver [`docs/changes/decisions.md`](../../../docs/changes/decisions.md)). A mudança fica `em andamento` até o `CI` verde e o merge a pedido; só então `entregue`.
 - As dependências foram instaladas no worktree com `pnpm install --frozen-lockfile --ignore-scripts`, sem versão nova.
 
 ## Pendências para o usuário
 
-1. **Aprovar a regra e a ADR 0002**, ou pedir ajustes. O merge desta mudança é a aceitação.
-2. **Ligar o Actions** no repositório (Settings → Actions → General). Sem isso nada roda.
-3. **Criar o label** `full-ci`. O `windows` só faz diferença com `CI_WINDOWS` ligado.
-4. **Variáveis.** Recomendação: deixar `CI_NIGHTLY`, `CI_MAIN_PUSH`, `CI_MACOS` e `CI_WINDOWS` sem valor (desligadas). Ligar `CI_MACOS` só quando uma mudança tocar o desktop no macOS, e desligar depois.
-5. **Outros workflows que disparam sozinhos** assim que o Actions ligar, e não fazem sentido no repositório privado: `docker.yml` (em PR e no push na `main` com `server/**`, `src/**` e outros; no push publica imagem em `ghcr.io/xxxphenomxxx/dmzbot`), `docs.yml`, `release.yml` (push na `main` que muda `package.json`), `relay-image.yml`, `connector-rust.yml`, `connector-e2e.yml`, `npm-package.yml`, `browser-vendor-windows.yml`, `podman-service.yml`, `server-installer.yml`, `server-update-e2e.yml` e `windows-defender-check.yml` (label). Recomendação: desligá-los com `gh workflow disable <arquivo>` logo depois de ligar o Actions e decidir cada um numa mudança própria, depois da 09-10, que já reescreve `docker.yml` e apaga o connector e o relay.
-6. **Método de merge.** Recomendado: merge commit, porque o ledger cita os commits de cada tarefa.
-7. **Medir a cota.** `gh auth refresh -h github.com -s user` libera a leitura do billing para o agente; ou Settings → Billing.
-8. **Alternativa estrutural.** Tornar o repositório público ou assinar o GitHub Pro libera regra de branch com o `CI` obrigatório (e, público, minutos sem cobrança).
-9. **Publicar esta mudança.** Push desta branch (com o nome atual ou renomeada para `dev/2026-12-11-02-pr-por-mudanca`) e PR em rascunho, quando o usuário pedir. Ao mesclar com a 09-10 ou a 08, resolver a tabela do registro mantendo as linhas das duas.
+1. **Merge a pedido do PR #1**, por merge commit, com o `CI` verde na última execução ou, só desta vez, com todas as falhas comprovadamente anteriores à 02 (decisão de 2026-12-11 em `docs/changes/decisions.md`). Depois, o commit único de registro na `main` (linha `entregue` com o link do PR e o hash do merge).
+2. **Repositório (estado em 2026-12-11).** Actions ligado; o label `full-ci` existe; nenhuma variável `CI_*` existe, então todos os disparos caros estão desligados. Desligados manualmente: `docker.yml`, `docs.yml`, `npm-package.yml`, `podman-service.yml` e `release.yml`. `connector-e2e`, `connector-release`, `connector-rust` e `relay-image` saem com o PR. `release.yml` (desligado) ainda chama `connector-release.yml` e `relay-image.yml`, que deixam de existir; ajuste numa mudança própria antes de religá-lo.
+3. **O que o merge dispara.** Só o `ci-stop-closed` (cerca de 1 minuto) e o `ci.yml` com todos os jobs pulados. Os 15 commits da 2026-12-09-10 entram com este merge.
+4. **Medir a cota.** `gh auth refresh -h github.com -s user` libera a leitura do billing para o agente; ou Settings → Billing.
+5. **Alternativa estrutural.** Tornar o repositório público ou assinar o GitHub Pro libera regra de branch com o `CI` obrigatório (e, público, minutos sem cobrança).
+6. **Falha do Podman.** Mudança 2026-12-11-06, aberta no registro.
