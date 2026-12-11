@@ -103,6 +103,8 @@ jobs:
           OMB_CI_LINUX_IN_STATIC: ${{ runner.environment == 'self-hosted' }}
           # A macOS minute costs about ten Linux minutes there, so no macOS job runs unless CI_MACOS is "on".
           DMZ_CI_MACOS: ${{ vars.CI_MACOS == 'on' && 'on' || 'off' }}
+          # Windows is verified on the maintainer's own Windows machine: no Windows job runs unless CI_WINDOWS is "on".
+          DMZ_CI_WINDOWS: ${{ vars.CI_WINDOWS == 'on' && 'on' || 'off' }}
         run: node scripts/ci-scope.mjs
       - run: pnpm install --frozen-lockfile
       - name: Verify CI selection and documentation references

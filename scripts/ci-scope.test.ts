@@ -12,7 +12,7 @@ import {
   ALL_OS, AREA_CHECKS, ciOutputs, codeOfLine, DRAFT_SCOPE, FULL_CI_LABEL, FULL_LANE_EVENTS, FULL_SCOPE, IMPORT_SCOPED_JOBS, JOB_TESTS, jobReach, laneOf, LINUX_OS,
   MACOS_CHECKS, MAIN_SCOPE, moveLinuxIntoStatic, PR_DEFERRED_E2E, prDeferredE2e, QUEUED_SCOPE, RENDERER_TESTS_ELSEWHERE, SELECTABLE_JOBS, selectCiScope,
   selectPushScope, SRC_OUTSIDE_RENDERER, versionOnlyPackageJson, VITEST_SUBSETS, vitestMatrix, WEB_SHARED, WINDOWS_LABEL, WINDOWS_OS, windowsReason,
-  withoutMacos,
+  withoutMacos, WINDOWS_CHECKS, withoutWindows,
 } from "./ci-scope.mjs";
 import { HOST_E2E } from "./testing/host-e2e.ts";
 
@@ -1281,6 +1281,58 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
       await api.close();
     }
   });
+  describe("while CI_WINDOWS is not on (DMZ_CI_WINDOWS=off)", () => {
+    // Windows is verified on the maintainer's own Windows machine (docs/changes/pull-requests.md), so ci.yml passes
+    // "off" unless the CI_WINDOWS repository variable is "on", and the static job's log says when to verify it.
+    const off = { DMZ_CI_WINDOWS: "off" };
+
+    it("runs a change that can break Windows on Linux only, and says to verify Windows locally and why", async () => {
+      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
+      const { output, stdout, stderr } = await runPullRequest(directory, payload, off);
+      expect(output).toEqual(serverJobs(LINUX));
+      expect(stdout).toContain("CI scope: no Windows job, because the CI_WINDOWS repository variable is not on: verify Windows locally (electron-builder.yml)");
+      expect(stderr).toBe("");
+    });
+
+    it("says nothing about Windows for a change that cannot break it", async () => {
+      const { directory, payload } = serverChange("export const greeting = \"hello\";\n");
+      const { output, stdout } = await runPullRequest(directory, payload, off);
+      expect(output).toEqual(serverJobs(LINUX));
+      expect(stdout).not.toContain("verify Windows locally");
+    });
+
+    it("runs every check of the full-ci label on Linux only", async () => {
+      const { directory, payload } = serverChange("export const greeting = \"hello\";\n");
+      const api = await fakeLabelsApi([FULL_CI_LABEL]);
+      try {
+        const { output, stdout } = await runPullRequest(directory, payload, { ...api.env, ...off });
+        const { scope, oses } = withoutWindows(FULL_SCOPE, PR);
+        expect(output).toEqual(ciOutputs(scope, oses));
+        expect(output.jobs).not.toContain("windows-cua");
+        expect(output.vitest_os).toEqual(LINUX);
+        expect(stdout).toContain(`verify Windows locally (the "${FULL_CI_LABEL}" label)`);
+      } finally {
+        await api.close();
+      }
+    });
+
+    it("tells a draft that can break Windows to verify it locally before it is marked ready", async () => {
+      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
+      const api = await fakeLabelsApi([], 200, true);
+      try {
+        const { output, stdout } = await runPullRequest(directory, payload, { ...api.env, ...off });
+        expect(output).toEqual({ ...ciOutputs(DRAFT_SCOPE, LINUX), draft: true });
+        expect(stdout).toContain("verify Windows locally (electron-builder.yml)");
+      } finally {
+        await api.close();
+      }
+    });
+
+    it("keeps the Windows jobs while the variable is on", async () => {
+      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
+      expect((await runPullRequest(directory, payload, { DMZ_CI_WINDOWS: "on" })).output).toEqual(serverJobs(PR));
+    });
+  });
 });
 
 describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
@@ -1319,5 +1371,26 @@ describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
   it.each(["on", ""])("keeps macOS when the variable is %j", (value) => {
     const { directory } = fixture("docs/guide.md");
     expect(run(directory, "schedule", {}, { DMZ_CI_MACOS: value }).output).toEqual(everything(ALL));
+  });
+});
+
+describe("CI scope without Windows (DMZ_CI_WINDOWS=off)", () => {
+  it("drops the Windows CUA smoke and the Windows platform from a scope", () => {
+    expect(WINDOWS_CHECKS).toEqual(["windows-cua"]);
+    expect(withoutWindows(FULL_SCOPE, ALL)).toEqual({
+      scope: { areas: FULL_SCOPE.areas, checks: FULL_SCOPE.checks.filter((check) => check !== "windows-cua") },
+      oses: ["macos-latest", "ubuntu-latest"],
+    });
+  });
+
+  it.each(["schedule", "workflow_dispatch", "push"])("runs on Linux only for %s while CI_MACOS and CI_WINDOWS are off", (event) => {
+    const { directory } = fixture("docs/guide.md");
+    // A push with no readable commits falls back to main's lane, which would run Windows.
+    const { output } = run(directory, event, {}, { DMZ_CI_MACOS: "off", DMZ_CI_WINDOWS: "off" });
+    expect(output.vitest_os).toEqual(LINUX);
+    expect(output.packaged_server_os).toEqual(LINUX);
+    expect(output.jobs).not.toContain("windows-cua");
+    expect(output.jobs).not.toContain("electron-smokes");
+    expect(output.vitest_matrix.include.every((entry: { os: string }) => entry.os === "ubuntu-latest")).toBe(true);
   });
 });

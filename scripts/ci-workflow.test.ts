@@ -196,6 +196,7 @@ describe("CI concurrency", () => {
       GH_TOKEN: "${{ github.token }}",
       OMB_CI_LINUX_IN_STATIC: "${{ runner.environment == 'self-hosted' }}",
       DMZ_CI_MACOS: "${{ vars.CI_MACOS == 'on' && 'on' || 'off' }}",
+      DMZ_CI_WINDOWS: "${{ vars.CI_WINDOWS == 'on' && 'on' || 'off' }}",
     });
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { permissions?: unknown }][]) {
       if (name !== "static") expect(job.permissions, name).toBeUndefined();
@@ -393,6 +394,14 @@ describe("CI switches on a private repository", () => {
     expect(macos({})).toBe("off");
     expect(macos({ CI_MACOS: "true" })).toBe("off");
     expect(macos({ CI_MACOS: "on" })).toBe("on");
+  });
+
+  it("runs a Windows job only while CI_WINDOWS is on", () => {
+    const scope = (workflow.jobs.static.steps as { id?: string; env?: Record<string, string> }[]).find((step) => step.id === "scope")!;
+    const windows = (vars: Record<string, string>) => interpolate(scope.env!.DMZ_CI_WINDOWS!, { vars });
+    expect(windows({})).toBe("off");
+    expect(windows({ CI_WINDOWS: "yes" })).toBe("off");
+    expect(windows({ CI_WINDOWS: "on" })).toBe("on");
   });
 
   it("skips the gate with static, so a switched-off run spends no runner minutes and reports no red CI", () => {
