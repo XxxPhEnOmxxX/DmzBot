@@ -30,7 +30,8 @@ O motivo vem de `windowsReason` em `scripts/ci-scope.mjs`: o label `full-ci`, um
 | sempre que o aviso aparecer | os testes focados da mudança, com os arquivos e2e que ela toca, e `pnpm test:packaged-server` |
 | a mudança toca `electron/` | `pnpm test:electron` |
 | a mudança toca os módulos de controle do computador (área Windows computer control de `docs/ci.md`) | `pnpm build:cua:win`, `pnpm smoke:cua-win` e `pnpm smoke:cua-win-lend` |
-| feature e remoção (label `full-ci`) | a suíte dos shards do Windows, em segundo plano: `$env:OMB_VITEST_E2E = "host"; pnpm exec vitest run` |
+
+Vale para todas as trilhas, feature e remoção incluídas: a verificação do Windows é focada. A suíte dos shards do Windows (`$env:OMB_VITEST_E2E = "host"; pnpm exec vitest run`) só roda quando for indispensável, a pedido do usuário, com o agente mostrando por que os focados não bastam.
 
 Registre cada comando, o commit e o resultado literal na tabela de gate local do PR. Uma falha que só acontece no Windows segue a mesma classificação do CI vermelho.
 

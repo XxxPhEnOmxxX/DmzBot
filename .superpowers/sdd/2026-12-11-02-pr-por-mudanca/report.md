@@ -13,7 +13,7 @@ Trilha `ajuste`, contexto `plataforma`. Decisão: [ADR 0002](../../../docs/archi
 
 Regra nova do `AGENTS.md`: com o plano aprovado, o agente faz push da branch da mudança, abre o PR em rascunho, aplica `full-ci` e marca pronto uma vez; merge, push na `main` ou forçado, re-execução, labels novos e configurações do repositório só a pedido. O gate local fica com lint, typecheck e testes focados; o gate completo é o `CI` do PR pronto, só no Linux, com `full-ci` em feature e remoção.
 
-Windows local: o usuário decidiu, depois da primeira entrega, “A verificação Windows eu prefiro que seja local”. O CI não roda Windows enquanto `CI_WINDOWS` não for `on`; quando o `static` pede `verify Windows locally`, o agente roda no Windows as checagens da tabela do guia (testes focados e `pnpm test:packaged-server`; `pnpm test:electron` se tocar `electron/`; os smokes CUA se tocar o controle do computador; em feature e remoção, a suíte dos shards do Windows com `OMB_VITEST_E2E=host`, em segundo plano) e registra no PR.
+Windows local: o usuário decidiu, depois da primeira entrega, “A verificação Windows eu prefiro que seja local”. O CI não roda Windows enquanto `CI_WINDOWS` não for `on`; quando o `static` pede `verify Windows locally`, o agente roda no Windows as checagens da tabela do guia (testes focados e `pnpm test:packaged-server`; `pnpm test:electron` se tocar `electron/`; os smokes CUA se tocar o controle do computador) e registra no PR. A suíte inteira do Windows só roda se for indispensável, a pedido do usuário, também em feature e remoção (“Só o focado, suíte inteira apenas se for indispensável”).
 
 ## O que foi medido no GitHub (`gh`, só leitura, 2026-12-11)
 
@@ -52,7 +52,7 @@ Merge simulado (`git merge-tree`) com `dev/2026-12-09-10-retirar-servicos` e `de
 
 ## Pendências para o usuário
 
-1. **Aprovar a regra e a ADR 0002**, ou pedir ajustes. Inclui confirmar a suíte do Windows inteira na máquina em feature e remoção, que é longa. O merge desta mudança é a aceitação.
+1. **Aprovar a regra e a ADR 0002**, ou pedir ajustes. O merge desta mudança é a aceitação.
 2. **Ligar o Actions** no repositório (Settings → Actions → General). Sem isso nada roda.
 3. **Criar o label** `full-ci`. O `windows` só faz diferença com `CI_WINDOWS` ligado.
 4. **Variáveis.** Recomendação: deixar `CI_NIGHTLY`, `CI_MAIN_PUSH`, `CI_MACOS` e `CI_WINDOWS` sem valor (desligadas). Ligar `CI_MACOS` só quando uma mudança tocar o desktop no macOS, e desligar depois.
