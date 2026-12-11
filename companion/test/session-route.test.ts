@@ -25,8 +25,8 @@ afterEach(async () => {
   }
 });
 
-const DEVICE: E2EContext = { peer: { kind: "device", id: "web-1" }, route: "relay" };
-const PAIRING: E2EContext = { peer: { kind: "pairing", admHash: "adm" }, route: "relay" };
+const DEVICE: E2EContext = { peer: { kind: "device", id: "web-1" }, route: "wifi" };
+const PAIRING: E2EContext = { peer: { kind: "pairing" }, route: "wifi" };
 
 async function closedPort(): Promise<number> {
   const server = createServer();

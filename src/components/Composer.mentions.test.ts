@@ -197,8 +197,6 @@ describe("the @ list's shape", () => {
     expect(container.querySelector("[data-mention-unmatched]")?.textContent).toBe("No one called “Eng” here");
     type(drafts[2]!, "@Eng team");
     expect(container.querySelector("[data-mention-unmatched]"), "a space ends the name").toBeNull();
-    type(drafts[2]!, "@dev");
-    expect(container.querySelector("[data-mention-unmatched]"), "@devs is typed, never offered, and is no one's name").toBeNull();
     type(drafts[2]!, "@Eng");
     send();
     expect(sent()).toEqual([expect.objectContaining({ type: "sendGroup", groupId: quiet.id, text: "@Eng" })]);

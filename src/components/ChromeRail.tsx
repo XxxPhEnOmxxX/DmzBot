@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
 import { wearLook } from "@/lib/theme/runtime";
-import { AccountsSheet, useAccountsSheet } from "./AccountMenu";
 import { DesktopCapabilitiesProvider } from "./DesktopCapabilities";
 import { PlacesRail } from "./PlacesRail";
 
@@ -13,6 +12,5 @@ export function ChromeRail() {
   // The rail wears the look of the page beside it, theme and all, whichever server that page comes from: never this
   // computer's own theme, which would show beside a Cloud that wears another.
   useEffect(() => window.ogb?.rail?.onLook?.(wearLook), []);
-  const accounts = useAccountsSheet();
-  return <DesktopCapabilitiesProvider><div data-chrome-rail className="h-full"><PlacesRail chrome /></div>{accounts.open && <AccountsSheet onClose={accounts.close} />}</DesktopCapabilitiesProvider>;
+  return <DesktopCapabilitiesProvider><div data-chrome-rail className="h-full"><PlacesRail chrome /></div></DesktopCapabilitiesProvider>;
 }

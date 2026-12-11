@@ -14,60 +14,12 @@ The Connected tab lists every account separately. **Disconnect** revokes only th
 
 The desktop app validates the key before saving it. The key is encrypted using Electron's operating-system-backed `safeStorage`; the local JSON configuration stores only the non-secret Composio user and Session identifiers.
 
-## MausBot Cloud
-
-A MausBot Cloud plan includes connected apps: there is no key to add. At every start a Cloud home's server makes sure it has its own installation on OpenMausBot's managed connection service, the same one the packaged desktop app registers with (`server/cloud-connected-apps.ts`, sharing `electron/managed-composio.mjs` with the app):
-
-- The first start registers the installation (`POST /v1/installations`) and keeps its token in `connected-apps-installation.json` in the data folder (`/data/.openmausbot`), owner-only (0600). The token is never written to `config.json`, sent to a client or logged.
-- Every later start serves that token at once and checks it with `GET /v1/me`. Only a refusal (401) registers a new installation; an outage or a rate limit keeps the token, so the Cloud's connected accounts are never stranded.
-- A token is sent only to the service that issued it. The service's earlier address (`openmausbot-composio.milindsoni201.workers.dev`) and `mcp.mausbot.com` are the same service, so a token from either is kept, for the Cloud's own installation and for each Team Cloud member's.
-- While the Cloud has no token (the service is down or refuses new registrations), the server keeps booting and serving, Connected apps says the service is temporarily unavailable, and it tries again after 30 seconds, then 1, 2, 5, 10 and every 30 minutes, with some jitter.
-- The file never goes into a backup or a move to another computer, and a restore keeps the Cloud's own (`server/workspace-backup-policy.ts`): its connected accounts belong to that installation.
-- A Composio project key the owner saves under **Self-host connected apps** still wins, and while it is saved the server sends the service nothing, not even its start-up check. Clearing it returns to the included service, within about a minute.
-
-The built image uses the default service; `OMB_COMPOSIO_BROKER_URL` names another (a staging service, or a closed port in CI). The server run from source registers only with an explicitly named service, so development and tests never create installations on the real one.
-
 ## App events
 
-An app-event automation runs a bot when something happens in a connected app: a new Gmail message, a Slack
-message in a channel, a HubSpot deal changing stage. It uses Composio triggers through the managed service, on
-the desktop, a headless server and a Cloud alike:
-
-1. `trigger` (`action: "create"`, `when: "app_event"`) or the editor saves the automation in `app-triggers.json` in the data
-   folder and creates its trigger on the service (`POST /v1/triggers`), which checks that the connected account
-   belongs to this installation. A Gmail filter (from, subject, label, words) becomes Gmail's own search, so
-   other mail never arrives; other apps match the filter as events arrive.
-2. Composio posts each event, signed, to the service, which queues it per installation for up to 7 days.
-3. The server long-polls the queue (`GET /v1/events`, 25 seconds at a time) while it has an automation switched
-   on. Each event becomes a routine run, with the event fenced as untrusted data. A burst shares runs: at most 3
-   waiting runs per automation, up to 20 events each. The cursor that acknowledges events moves only after the
-   run is saved, and a redelivered event is recognised by its id, so each event runs once.
-4. The server compares its automations with the service at start and every 15 minutes (hourly while all are
-   paused) and fixes any difference by itself: a lost copy is made again, an unwanted one is removed, on/off is
-   matched. An expired connection shows as **Needs you** with **Reconnect**.
-
-| | Desktop | Paid Cloud |
-| --- | --- | --- |
-| Events kept per day (UTC) | 500 | 2,000 |
-
-A Cloud counts as paid once its server presents the Admin's signed grant (`OMB_CLOUD_CONNECTED_APPS_GRANT`).
-Events over the limit are not run; the automation shows how many were skipped today and why.
-
-Gmail and other polled apps are checked every 15 minutes, the minimum for Composio-managed sign-ins. A server
-that uses its own Composio project key cannot watch apps yet: `trigger_info` (`action: "events"`) and the editor say so, and a
-schedule that checks the app, or a webhook, does the job instead.
-
-## Keeping traffic off the managed service
-
-**With your own project key saved**, the desktop app and a Cloud home do not register or check in with OpenMausBot's managed service, and connected apps go to Composio directly. An app-event automation made before the key was saved can still be paused, deleted or restored, but only here: its copy on the service is left alone and removed if you later go back to the service.
-
-**`OMB_COMPOSIO_BROKER=off`** in the environment of the desktop app, a server or a Cloud home turns the service off whether or not a key is saved: no registration, check-in, tool calls or app events. Connected apps then need your own key, and show the setup message until there is one. A saved installation is kept for if the switch is removed. `OMB_COMPOSIO_BROKER_URL` is not a switch: left blank it means the default service.
-
-A Team Cloud's per-person apps (**each person connects their own**) follow the same rule. With the team's key saved, each member is their own Composio user in the team's project (`omb_member_…`, made from the team's id and a hash of the person, never their address), and their connect links, connections, tool calls and disconnects go to Composio with the team's key. A member who leaves has that user's connections removed from the project; if Composio can't be reached then, it is tried again at the next start. App events are not available for them, as for the team's own apps with a key.
-
-Connections do not carry between the service and a project, or between two projects. After the team saves, removes or changes its key, a member's app shows as not connected, their page and their bot say to connect it again, and nothing is an error. An installation a member made on the service before the key was saved is left there, unused and not erased, and is theirs again if the key is removed; the Admin's signed read counts them (`appsLeftOnService`). Connections made in a project stay in that project when its key is removed or replaced.
-
-With the switch off and no key, a member's own apps can't be connected: their page and their bot say an admin needs to add the team's Composio key.
+App-event automations (a new Gmail message, a Slack message in a channel, a HubSpot deal changing stage) used
+Composio triggers through OpenMausBot's managed connection service, which was retired (change 2026-12-09-10). A
+server with your own Composio project key cannot watch apps: `trigger_info` (`action: "events"`) and the editor say
+so, and a schedule that checks the app, or a webhook, does the job instead.
 
 ## Scoped key permissions
 
@@ -130,7 +82,7 @@ What you then get:
 
 The personal key is kept exactly where the project key is: the desktop app's encrypted key store, or `config.json` (readable by your account only) on a server. As with every key OpenMausBot saves, a bot with full access to this computer can read it, and with it reach your For You apps directly.
 
-Composio marks the resolve route internal: it is in their guide and CLI but not in the public API reference, so it may change. App events (automations started by a new email and the like) still need the managed service.
+Composio marks the resolve route internal: it is in their guide and CLI but not in the public API reference, so it may change.
 
 **Servers several people use.** A personal key opens one person's own apps, so a Team Cloud, a server more than one person signs in to (members, a second admin, an admin for a whole `@domain`) or one with a guest signed in never uses it: saving one is refused, and one saved earlier is kept but not used while that is so (Settings says why). Each member there keeps their own apps as before. A personal key also stays on this computer when connections move to My Cloud: paste it there too.
 
@@ -144,7 +96,6 @@ Yes. Gmail, Google Calendar, Google Drive, and the other Google toolkits can eac
 
 If a provider or restricted Composio project policy prevents another authorization, the safe fallback is a separate OpenMausBot installation/configuration using its own Composio project key, which gives it its own Composio user; a second personal installation on the same project key picks up the earlier installation's user instead. Re-authorizing the same single-account Session is not a safe workaround: it can change which grant is selected. Do not share raw provider tokens or place them in bot prompts.
 
-The hosted/managed connected-apps broker exposes the same account-aware response shape and account-specific removal routes as the self-hosted project-key mode; it does not send broker or provider credentials to the renderer.
 
 Each bot can be kept to some of those accounts: open the bot's settings, then **Access**, turn on **Limit this bot to specific apps**, and under an app with two or more accounts tick **Accounts this bot may use**. The bot's calls that name another account are refused, its app-event automations can watch only the allowed accounts, and an automation whose account is later taken off the list starts no runs.
 
@@ -190,7 +141,6 @@ To grant the permission:
 
 OpenMausBot uses your project's own auth config for an app automatically, in place of the Composio-managed one. If there are several enabled ones for the same app, it uses the most recently created, and it skips disabled ones. Google may require your OAuth app to list the added permissions on its consent screen, and to be verified before people outside your organization can grant them.
 
-On a MausBot Cloud plan, connected apps run through OpenMausBot's managed connection service rather than your own Composio project, so you cannot add permissions yourself; ask OpenMausBot support instead.
 
 ## Files a tool takes
 
@@ -199,10 +149,9 @@ Composio runs app tools on its own servers, so a tool that takes a file (Google 
 - **Which files.** Only a file in the bot's working folder or Local VM folder, or one attached to this conversation (by its exact path: never the attachment store as a whole, which holds every conversation's and every team member's files). Never a file in a hidden folder (`.ssh`, `.aws`, `.config`, any dotfile) below the bot's folder or the home folder, nor in the app's own data (`DATA_DIR`, the desktop app's data folder) unless the bot's own folder is inside it, as its workspace is. Such a file is refused with the reason and the call does not go out.
 - **Anything else goes as it is.** A value that is not an existing file in those folders (a Dropbox path such as `/Apps/report.pdf`, `/images/logo.png`, text that starts with `/`, anything with a line break) is sent unchanged, with no refusal.
 - **When.** The files are read before the call's checks and listed in full (name, path, size) on a "Send on your behalf?" card, ahead of the arguments it cuts at 400 characters. They are uploaded only after the last check before sending, so a call refused there, or whose permission or turn ended meanwhile, uploads nothing.
-- **Where.** The harness asks for an upload link (`POST /v1/files/upload` on the managed service, which gives one only for a toolkit the installation has a working connection to; Composio's `POST /files/upload/request` with your own project key). It puts the bytes only to an HTTPS link on Composio's storage (`*.composio.dev`, AWS S3, or Cloudflare R2; with `OMB_COMPOSIO_API`, that backend's origin), never following a redirect. The call then carries `{ name, mimetype, s3key }`.
+- **Where.** The harness asks Composio for an upload link (`POST /files/upload/request` with your own project key). It puts the bytes only to an HTTPS link on Composio's storage (`*.composio.dev`, AWS S3, or Cloudflare R2; with `OMB_COMPOSIO_API`, that backend's origin), never following a redirect. The call then carries `{ name, mimetype, s3key }`.
 - **Failures.** A failed upload is refused with what failed, and nothing is written to the app. When Composio still cannot fetch a call's file (`Failed to download file with s3key …`), the bot is told to give a local path instead of an invented key. At most 10 files per call. Plain text needs no file: `GOOGLEDRIVE_CREATE_FILE_FROM_TEXT` takes the text itself.
 
-The managed service needs the updated broker as well as the updated app for this.
 
 ## Apps with no Composio-managed sign-in
 
@@ -219,7 +168,7 @@ An account you connected in the Composio dashboard belongs to a different Compos
 
 A bot can also name one auth config for an app: `COMPOSIO_MANAGE_CONNECTIONS` with `"auth_config_id": "ac_…"` next to a single toolkit, or `toolkits: [{ "name": "xero", "action": "add", "auth_config_id": "ac_…" }]` (`auth_config_override` is read as well). OpenMausBot adds `auth_config_id` to the tool's description so bots can see it. It checks the id in your project before it shows the Connect card (it must exist, belong to that app and be enabled) and keeps the choice in `composio-auth-configs.json` in the data folder, so later Sessions use it while it stays usable.
 
-OpenMausBot's managed connection service (the desktop default and MausBot Cloud) runs on OpenMausBot's own Composio project, which cannot use an auth config in yours. For such an app it says so in one line: add your own Composio project key in **Settings → API keys**; OpenMausBot then uses your auth config for that app from that project.
+Connected apps use your own Composio project key, saved in **Settings → API keys**, so a bot's auth config for an app is read from that project.
 
 ## Browser authorization recovery
 
@@ -238,8 +187,7 @@ example an `INITIATED` sign-in that was abandoned, or a `FAILED` or `EXPIRED`
 one) revokes and deletes that account, then links a new one under the same
 label; a label an active account holds is still refused with 409. The
 five-usable-account limit remains; the account being replaced does not count
-toward it. Managed installations need the updated broker as well as the
-updated app; this is not a client-side bypass.
+toward it.
 
 In **Connected apps**, only an `ACTIVE` account shows the app as connected. An
 app whose accounts all stopped working shows **Reconnect**, which removes the

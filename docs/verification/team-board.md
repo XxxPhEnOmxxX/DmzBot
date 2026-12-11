@@ -3,20 +3,13 @@
 The contract is [team-board.md](../team-board.md). The tests drive it with the synthetic Claude CLI:
 
 ```sh
-pnpm exec vitest run server/board server/cloud-team-board.e2e.test.ts server/cloud-team-board-dispatch.e2e.test.ts \
-  server/drivers/agents-catalog-wire.test.ts server/drivers/agents-tool-groups.test.ts
+pnpm exec vitest run server/board server/drivers/agents-catalog-wire.test.ts server/drivers/agents-tool-groups.test.ts
 ```
 
 - `server/board/dispatcher.test.ts`: one bot gets one item at a time and two bots two at once; `forBotId`; a spend cap
   pauses everything and counts no attempt; a bot with no model is passed over for ten minutes; a turn that ends without
   settling hands the item back and the third fails it; nothing starts in the first two minutes or twice; a dependent
   starts once its need is done; a refused start; a person's reply; an inbox answer; `later`.
-- `server/cloud-team-board-dispatch.e2e.test.ts`: a Team Cloud whose board waits run 20 times faster
-  (`OMB_BOARD_TIME_SCALE=0.05`); the tools are listed to every bot with no switch, and a room turn carries the split
-  line; a person's item reaches Writer as
-  unattended work (its usage row's trigger is `bot`) and its done result reaches the review that needed it; an ask
-  lands in the maker's inbox, the room thread shows waiting on you, and her reply goes to Writer although Reviewer is
-  the room's default; `board_add` from Lead, and refused from inside an item's thread; `later`.
 
 What only a real model shows is whether a bot reads its line and uses the tools well. That pass is by hand.
 

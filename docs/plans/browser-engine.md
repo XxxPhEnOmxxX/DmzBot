@@ -170,7 +170,7 @@ system prompt teaches them. No adapter.
   is now where My Chrome is when it cannot be found by itself (another port or
   machine); setting it also makes My Chrome available on a server. It no
   longer attaches every bot. Details of the lent Chrome:
-  [MausBot Cloud](../cloud-pro.md#your-chrome).
+  MausBot Cloud.
 - **Why My Chrome and not a headed built-in browser.** Measured Oct 12 with
   agent-browser 0.37.0 and Chrome 154 on macOS, entering an account that
   does not exist at accounts.google.com: the headless built-in browser and a

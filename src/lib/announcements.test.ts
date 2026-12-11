@@ -149,12 +149,10 @@ describe("what the page knows", () => {
     expect(announcementSurface(true, false)).toBe("desktop");
     expect(announcementSurface(false, true)).toBe("cloud");
     expect(announcementSurface(false, false)).toBe("server");
-    expect(announcementPlan("cloud", null, true)).toBe("team");
-    expect(announcementPlan("cloud", null, false)).toBe("cloud");
-    expect(announcementPlan("server", null, false)).toBeUndefined();
-    expect(announcementPlan("desktop", { kind: "connecting" }, false)).toBeNull();
-    expect(announcementPlan("desktop", { kind: "free" }, false)).toBe("none");
-    expect(announcementPlan("desktop", { kind: "paid", label: "Pro", checking: false }, false)).toBe("cloud");
+    expect(announcementPlan("cloud", true)).toBe("team");
+    expect(announcementPlan("cloud", false)).toBe("cloud");
+    expect(announcementPlan("server", false)).toBeUndefined();
+    expect(announcementPlan("desktop", false)).toBeUndefined();
   });
 
   it("the conditions a tip may ask for", () => {

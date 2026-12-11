@@ -23,9 +23,8 @@ function printedCommands(text: string): string[][] {
   return found;
 }
 
-/** `account` takes login, logout or status; a flag the usage lists beside it is login's. */
 function accepted(words: string[]): string | null {
-  const routed = routeCli(words[0] === "account" && words[1]?.startsWith("--") ? ["account", "login", ...words.slice(1)] : words);
+  const routed = routeCli(words);
   if (routed.headless) return null;
   const parsed = parseArgs(routed.argv, {});
   return "error" in parsed ? parsed.error : null;
@@ -64,7 +63,7 @@ describe("printed commands", () => {
         checked.push(`${command} ${flag}`);
       }
     }
-    expect(checked).toEqual(expect.arrayContaining(["serve --lan", "serve --public-url", "pair --phone", "pair --ttl", "account --email", "account --relay"]));
+    expect(checked).toEqual(expect.arrayContaining(["serve --lan", "serve --public-url", "pair --phone", "pair --ttl"]));
   });
 
   it("writes commands the way the CLI was started", () => {

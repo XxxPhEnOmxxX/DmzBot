@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { connectorCallsIn } from "../shared/outbound.ts";
 import { FILE_MAX_BYTES, limitMegabytes } from "../shared/upload-limits.ts";
 import { guestWorkspaceToHost } from "./bot-attachment.ts";
-import type { BrokerAccess } from "./composio-broker-access.ts";
+import type { BrokerAccess } from "./composio.ts";
 import { requestFileUpload, UploadServiceOutdatedError } from "./composio-files.ts";
 import type { AppConfig } from "./config.ts";
 import { withFailedCallHint } from "./connector-scope-hint.ts";

@@ -103,12 +103,11 @@ it("shows a dashboard folder inline, serves its Parquet to the frame by token on
   expect(evidence(other.id).at(-1).evidence.find((entry: any) => entry.step).response.result.content[0].text).toMatch(/^path: Only files in your working folder/);
 
   const [published] = await turn(analyst, [{ tool: "publish_page", arguments: { path: "dash", title: "Sales dashboard" } }]);
-  const [pageId] = [...stub.service.pages.keys()];
-  expect(published).toContain(`Published “Sales dashboard” at https://${pageId}.mausbot.page/`);
-  expect(Buffer.from(stub.service.pages.get(pageId!)!.files.get("data.parquet")!, "latin1").byteLength).toBeGreaterThan(0);
+  const url = /Published “Sales dashboard” for you only: (\S+)/.exec(published!)?.[1];
+  expect(url, published).toBeTruthy();
   const rows = (await api(`/api/threads/${analyst.activeTaskId}/messages?limit=50`)).body.messages as any[];
   expect(rows.filter((message) => message.kind === "app").map((message) => [message.id, message.publishedPage?.state, message.publishedPage?.url]))
-    .toEqual([[appId, "live", `https://${pageId}.mausbot.page/`]]);
+    .toEqual([[appId, "live", url]]);
   expect(rows.filter((message) => message.publishedPage && message.kind !== "app")).toEqual([]);
 }, 120_000);
 
@@ -141,7 +140,6 @@ it("streams a folder's video to the card by byte range, leaves it out of a publi
 
   const published = await turn(bot, { tool: "publish_page", arguments: { path: "film", title: "Film" } });
   expect(published).toContain("Left out clip.webm (published pages can't carry video).");
-  expect([...[...stub.service.pages.values()].at(-1)!.files.keys()]).not.toContain("clip.webm");
   const kept = await realFetch(`${await base()}clip.webm`, { headers: { range: "bytes=0-9" } });
   expect(kept.status).toBe(206);
   expect(Buffer.from(await kept.arrayBuffer()).equals(movie.subarray(0, 10))).toBe(true);

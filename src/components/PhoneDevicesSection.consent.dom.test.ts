@@ -13,7 +13,7 @@ const { PairPhoneSteps } = await import("./PhoneDevicesSection");
 
 const off = { on: false, since: null };
 const closed: CompanionState = { enabled: false, keepAwake: false, port: 8810, devices: [], pairing: null,
-  routes: { wifi: off, relay: off, tailscale: off, https: off } };
+  routes: { wifi: off, tailscale: off } };
 
 function Page() {
   const c = usePhoneSetupController();

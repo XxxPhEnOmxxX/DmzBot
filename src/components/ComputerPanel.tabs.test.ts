@@ -40,7 +40,6 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 
 const { ComputerPanel } = await import("./ComputerPanel");
-const { requestPanelPage } = await import("@/lib/page-open");
 const { BotEditorStore, initialState } = await import("@/state/store");
 
 const engine = (instanceId: string) => ({
@@ -136,21 +135,6 @@ describe("Computer panel tab", () => {
 
     await open(makeBot({ threadId: "thread-2", tasks: [{ threadId: "thread-2", title: "Second", createdAt: 2, approvalMode: "ask" }] } as Partial<Bot>));
     expect(selected()).toBe("Screen");
-  });
-
-  it("shows the Browser tab with a published page's Open, and hands the page to the browser to open", async () => {
-    fixture.browser = true;
-    await open(makeBot());
-    expect(selected()).toBe("Screen");
-    const PAGE = "https://abcdefghijklmnopqrstuvwxyz.mausbot.page/";
-    flushSync(() => requestPanelPage("scout", PAGE));
-    await settle();
-    expect(selected()).toBe("Browser");
-    expect(fixture.page).toMatchObject({ botId: "scout", url: PAGE });
-    flushSync(() => tab("Data").click());
-    flushSync(() => requestPanelPage("another-bot", PAGE));
-    await settle();
-    expect(selected()).toBe("Data");
   });
 
   it("marks the selected trigger and only that one", async () => {

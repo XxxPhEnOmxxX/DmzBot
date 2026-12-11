@@ -124,7 +124,7 @@ export function UpdateProgress({ name, phase, text, tone, busy, retryLabel = t("
  * Update all on This computer's Devices page: the header button (only while something would update and no run is
  * going), its dialog, and each device's state during and after the run.
  */
-export function useUpdateAllOnPage({ enabled, devices, olderPhones }: { enabled: boolean; devices: readonly Device[]; olderPhones: readonly string[] }) {
+export function useUpdateAllOnPage({ enabled, devices }: { enabled: boolean; devices: readonly Device[] }) {
   const savedIds = devices.flatMap((device) => device.sources.flatMap((source) => (source.type === "place" ? [source.id] : []))).sort().join(",");
   const update = useUpdateAll(enabled, savedIds);
   const { survey, view, app, appMessage, checking, look, start, retry } = update;
@@ -135,7 +135,7 @@ export function useUpdateAllOnPage({ enabled, devices, olderPhones }: { enabled:
     setAsking(true);
     void look(true);
   }, [update.available, look]);
-  const plan = useMemo(() => planUpdateAll({ devices, servers: survey?.servers ?? null, here: survey?.here ?? [], app, olderPhones }), [devices, survey, app, olderPhones]);
+  const plan = useMemo(() => planUpdateAll({ devices, servers: survey?.servers ?? null, here: survey?.here ?? [], app }), [devices, survey, app]);
   const shown = update.available && !view?.running;
   const button = useMemo(() => (shown
     ? <button type="button" data-update-all="" onClick={() => { setAsking(true); void look(true); }} className="ui-button ui-button-sm shrink-0">{t("devicesPage.updateAll.button")}</button>

@@ -46,18 +46,12 @@ export interface ControlOptions {
   e2e?: () => E2EStatus;
   /** The best live encrypted route of each connected device. */
   liveRoutes?: () => Record<string, LiveRoute>;
-  /** After a device's allowed routes change: the relay admission set and its relay sessions follow. */
+  /** After a device's allowed routes change: its phone is told. */
   routesChanged?: (deviceId: string, routes: DeviceRoutes) => void;
-  /** A standalone sidecar's relay identity and token (`PUT /e2e/relay`); false when refused. */
-  setRelay?: (body: unknown) => boolean;
 }
 
 export interface E2EStatus {
   enabled: boolean;
-  relay: "connected" | "connecting" | "off";
-  node: string | null;
-  /** Why the relay's control socket is not connected; null once the relay acknowledged it. */
-  relayProblem?: "no_answer" | "token_refused" | "busy" | "unreachable" | "replaced" | null;
   /** What the pairing QR carries as `e2e`. */
   descriptor: E2EDescriptor | null;
 }
@@ -236,7 +230,7 @@ export function companionState(options: Omit<ControlOptions, "controlToken">) {
     ...(secretPublicKey ? { secretPublicKey } : {}),
     pairing: pairing ? { code: pairing.code, token: pairing.token, expiresAt: pairing.expiresAt } : null,
     devices: options.devices.list().map((device) => ({ ...device, route: options.liveRoutes?.()[device.id] ?? null })),
-    e2e: options.e2e?.() ?? { enabled: false, relay: "off", node: null, descriptor: null },
+    e2e: options.e2e?.() ?? { enabled: false, descriptor: null },
     // An empty list from an unreadable file must not read as "nothing paired".
     ...(options.devices.devicesUnreadable() ? { devicesUnreadable: true } : {}),
     connectedDeviceIds: options.connectedDeviceIds?.() ?? [],
@@ -295,14 +289,6 @@ export function createControlServer(options: ControlOptions): Server {
         code: window.code,
         token: window.token,
       });
-    }
-    const setRelay = options.setRelay;
-    if (method === "PUT" && path === "/e2e/relay" && setRelay) {
-      readSmallJson(req).then(
-        (body) => (setRelay(body) ? json(res, 200, companionState(options)) : json(res, 400, { error: "invalid relay configuration" })),
-        (error: Error) => json(res, 400, { error: error.message }),
-      );
-      return;
     }
     if (method === "POST" && path === "/pairing/renew") {
       const window = options.devices.renewPairing();

@@ -14,14 +14,13 @@ import {
 } from "@/lib/remote-access-diagnosis";
 import type { Device } from "@/lib/devices";
 import { placeDiagnosis } from "@/lib/place-reach";
-import type { CompanionAccountState } from "../types/ogb";
 import type { CompanionState } from "@/lib/companion-types";
 import { SettingsFoldRow } from "./SettingsPrimitives";
 
 const ICON = { ok: Check, failed: X, unchecked: Circle } as const;
 
-export function remoteAccessFacts(account: CompanionAccountState | null, state: CompanionState | null, setupTimedOut = false, accountWanted = false): RemoteAccessFacts {
-  return { account, companion: state, setupTimedOut, appVersion: desktopAppVersion(), accountWanted };
+export function remoteAccessFacts(state: CompanionState | null, setupTimedOut = false): RemoteAccessFacts {
+  return { companion: state, setupTimedOut, appVersion: desktopAppVersion() };
 }
 
 /** The steps, what to try, and Copy diagnostics: shown under a failure message and in Settings, never on its own. */
@@ -68,14 +67,14 @@ export function RemoteAccessSteps({ diagnosis, className }: { diagnosis: RemoteA
 }
 
 /** Under the pairing screen's failure message: the same model as Settings, without a second headline. */
-export function PairingFailureCheck({ account, state, setupTimedOut }: { account: CompanionAccountState | null; state: CompanionState | null; setupTimedOut: boolean }) {
-  return <RemoteAccessSteps className="mt-4" diagnosis={diagnoseRemoteAccess(remoteAccessFacts(account, state, setupTimedOut, true))} />;
+export function PairingFailureCheck({ state, setupTimedOut }: { state: CompanionState | null; setupTimedOut: boolean }) {
+  return <RemoteAccessSteps className="mt-4" diagnosis={diagnoseRemoteAccess(remoteAccessFacts(state, setupTimedOut))} />;
 }
 
 /** Settings → Devices: a closed row whose value is the headline; open, the steps. */
-export function RemoteAccessCheckRow({ account, state }: { account: CompanionAccountState | null; state: CompanionState }) {
+export function RemoteAccessCheckRow({ state }: { state: CompanionState }) {
   const [open, setOpen] = useState(false);
-  const diagnosis = diagnoseRemoteAccess(remoteAccessFacts(account, state));
+  const diagnosis = diagnoseRemoteAccess(remoteAccessFacts(state));
   return (
     <SettingsFoldRow id="connection-check" title={t("remote.diagnosis.title")} open={open} onToggle={() => setOpen(!open)}
       subtitle={<span data-remote-access-headline="" className={cn(diagnosis.failed && "text-danger")}>{diagnosis.headline}</span>}>

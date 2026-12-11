@@ -1,5 +1,6 @@
-// A loopback stand-in for the managed connected-apps service (cloudflare/composio-broker): the connected list, and an MCP
-// endpoint that answers the Google tools the way Composio's multi-execute tool does, as the default connected account.
+// A loopback stand-in for Composio: a project key's Session, connected list and MCP endpoint, which answers the Google tools
+// the way Composio's multi-execute tool does, as the default connected account. The /v1 routes answer a Team Cloud
+// member's own installation. Give a server `env`, or reach it with `url` and `token`.
 import { createServer } from "node:http";
 
 import { CALENDAR_LIST_TOOL, CALENDARS_TOOL, GMAIL_FETCH_TOOL, GMAIL_MESSAGE_TOOL, GMAIL_PROFILE_TOOL, GMAIL_THREAD_TOOL, OUTLOOK_LIST_TOOL, OUTLOOK_MESSAGE_TOOL } from "../connected-reads.ts";
@@ -7,6 +8,7 @@ import { CALENDAR_LIST_TOOL, CALENDARS_TOOL, GMAIL_FETCH_TOOL, GMAIL_MESSAGE_TOO
 export interface FakeConnectedApps {
   url: string;
   token: string;
+  env: { OMB_COMPOSIO_API: string; COMPOSIO_API_KEY: string };
   connected: Record<string, boolean>;
   /** The connected accounts the list names per app. */
   accounts: Record<string, Array<{ id: string; status: string }>>;
@@ -39,7 +41,7 @@ const NOT_FOUND = "Requested entity was not found.";
 const field = (value: unknown, name: string): unknown => (value && typeof value === "object" ? (value as Record<string, unknown>)[name] : undefined);
 
 export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
-  const fake: Omit<FakeConnectedApps, "url" | "token" | "close"> = {
+  const fake: Omit<FakeConnectedApps, "url" | "token" | "env" | "close"> = {
     connected: { gmail: true, googlecalendar: true }, accounts: {}, address: "me@example.test", events: [], emails: [], calls: [], threads: {}, outlook: [], uploads: [],
     calendars: [{ id: "me@example.test", primary: true, accessRole: "owner", selected: true }],
   };
@@ -74,12 +76,43 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
     return { id: `fake-${slug.toLowerCase()}` };
   }
 
+  let user = "user";
+
   const server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const raw = Buffer.concat(chunks).toString("utf8");
     res.setHeader("content-type", "application/json");
-    // Composio's upload link, then the bytes put to it (cloudflare/composio-broker/src/files.ts).
+    const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+    if (req.method === "POST" && url.pathname === "/files/upload/request") {
+      const key = `fake-files/${fake.uploads.length + 1}`;
+      fake.uploads.push({ request: JSON.parse(raw), key });
+      return res.end(JSON.stringify({ key, new_presigned_url: `${url.origin}/upload/${fake.uploads.length}` }));
+    }
+    const inventoryDown = () => {
+      if (fake.inventoryFailsAfter === undefined || fake.inventoryFailsAfter-- > 0) return false;
+      res.statusCode = 503;
+      res.end(JSON.stringify({ error: "fake connected apps: account inventory down" }));
+      return true;
+    };
+    // Only the accounts a test names are listed; a connected app with none is answered as one that needs no account.
+    const accountsOf = (slug: string) => fake.accounts[slug] ?? [];
+    if (/^\/tool_router\/session\/[^/]+\/toolkits$/.test(url.pathname)) {
+      const asked = (url.searchParams.get("toolkits") ?? "").split(",").filter(Boolean);
+      if (inventoryDown()) return;
+      const slugs = asked.length ? asked : Object.keys(fake.connected).filter((slug) => fake.connected[slug]);
+      return res.end(JSON.stringify({ items: slugs.map((slug) => ({ slug, ...(!fake.connected[slug] ? {} : accountsOf(slug)[0] ? { connected_account: accountsOf(slug)[0] } : { is_no_auth: true }) })) }));
+    }
+    if (url.pathname.startsWith("/tool_router/session")) {
+      const wanted = (raw ? JSON.parse(raw) : {}) as { user_id?: string };
+      user = wanted.user_id ?? user;
+      return res.end(JSON.stringify({ session_id: "session", mcp: { type: "http", url: `${url.origin}/v1/mcp` }, config: { user_id: user, multi_account: { enable: true, max_accounts_per_toolkit: 5 } } }));
+    }
+    if (url.pathname === "/auth_configs") return res.end(JSON.stringify({ items: [] }));
+    if (url.pathname === "/connected_accounts") {
+      return res.end(JSON.stringify({ items: Object.keys(fake.connected).flatMap((slug) => accountsOf(slug).map((account) => ({ ...account, user_id: user, toolkit: { slug } }))) }));
+    }
+    // Composio's upload link, then the bytes put to it.
     if (req.method === "POST" && req.url === "/v1/files/upload") {
       const key = `fake-files/${fake.uploads.length + 1}`;
       fake.uploads.push({ request: JSON.parse(raw), key });
@@ -140,6 +173,7 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
   return Object.assign(fake, {
     url: `http://127.0.0.1:${port}`,
     token: "c".repeat(64),
+    env: { OMB_COMPOSIO_API: `http://127.0.0.1:${port}`, COMPOSIO_API_KEY: "ak_fake" },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   });
 }

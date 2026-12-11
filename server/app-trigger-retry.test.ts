@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { brokerClient, BrokerError, type AppTriggerBroker } from "./app-trigger-broker.ts";
+import { BrokerError, type AppTriggerBroker } from "./app-trigger-broker.ts";
+import { brokerClient } from "./testing/app-event-client.ts";
 import { AppTriggerManager } from "./app-triggers.ts";
 
 // tsconfig.server.json targets ES2023: Promise.withResolvers is ES2024.

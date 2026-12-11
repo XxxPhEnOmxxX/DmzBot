@@ -78,12 +78,12 @@ describe("the device list", () => {
     const companion: Pick<CompanionState, "devices" | "connectedDeviceIds" | "routes"> = {
       devices: [phone("a", "Ada's iPhone", { route: "wifi" }), phone("b", "Pixel 9", { route: "tailscale" }), phone("c", "iPad", { route: null })],
       connectedDeviceIds: ["a", "b"],
-      routes: { wifi: { on: true, since: 1 }, relay: { on: true, since: 1 }, tailscale: { on: true, since: 1, name: "ada.ts.net" }, https: { on: false, since: null } },
+      routes: { wifi: { on: true, since: 1 }, tailscale: { on: true, since: 1, name: "ada.ts.net" } },
     };
     const [, a, b, c] = build({ companion });
     expect(a).toMatchObject({ id: "phone:a", kind: "phone", status: "online", route: "local" });
     expect(b).toMatchObject({ status: "online", route: "tailscale" });
-    expect(c).toMatchObject({ status: "offline", route: "relay", lastSeen: NOW - 3_600_000 });
+    expect(c).toMatchObject({ status: "offline", route: "local", lastSeen: NOW - 3_600_000 });
     expect(c!.actions[0]).toEqual({ type: "remove", source: { type: "phone", id: "c" } });
   });
 
@@ -99,7 +99,7 @@ describe("the device list", () => {
 
   it("joins a server reached over Tailscale and the same machine paired here under its host name", () => {
     const devices = build({
-      companion: { devices: [], connectedDeviceIds: [], routes: { wifi: { on: false, since: null }, relay: { on: false, since: null }, tailscale: { on: true, since: 1, name: "me.ts.net", computers: true }, https: { on: false, since: null } } },
+      companion: { devices: [], connectedDeviceIds: [], routes: { wifi: { on: false, since: null }, tailscale: { on: true, since: 1, name: "me.ts.net", computers: true } } },
       places: places([{ id: "mini", kind: "remote", name: "Studio", origin: "http://studio-mini.tail1234.ts.net:8799" }]),
       statuses: [status("mini", { state: "cantReach" })],
       sessions: { current: null, sessions: [{ id: "s1", label: "Studio Mini", scopes: ["admin", "client"], lastSeenAt: NOW - 30_000 }] },
@@ -267,7 +267,7 @@ describe("names", () => {
 
 describe("the private network", () => {
   const routes = (tailscale: Partial<NonNullable<CompanionState["routes"]>["tailscale"]>) => ({
-    wifi: { on: false, since: null }, relay: { on: false, since: null }, https: { on: false, since: null }, tailscale: { on: false, since: null, ...tailscale },
+    wifi: { on: false, since: null }, tailscale: { on: false, since: null, ...tailscale },
   });
   it("is not shown without the desktop's phone link, and unknown until the person asks", () => {
     expect(privateNetwork(null, null)).toBeNull();

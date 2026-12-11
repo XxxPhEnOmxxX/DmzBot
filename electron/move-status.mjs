@@ -3,7 +3,6 @@
 // 6 hours while none is, so an operator can see why a move hasn't finished, or never started. Ids and codes only: never a
 // name, a path or anything the person wrote.
 import { createBackoff, jittered } from "./cloud-cadence.mjs";
-import { teamPlan } from "./cloud-team-plan.mjs";
 import { FAILURE_CODES, FAILURE_PHASES, safeSentence } from "./move-failure.mjs";
 import { awayIn } from "./one-home.mjs";
 
@@ -85,6 +84,9 @@ function failureIn(journal) {
     at: moment(failure?.at),
   };
 }
+
+/** A connected account on a Team or Business plan with no My Cloud of its own. */
+export const teamPlan = state => state?.status === "connected" && !state.machine && state.entitlement?.plan === "pro" && ["team", "business"].includes(state.entitlement.tier ?? "");
 
 /**
  * The report for POST /api/cloud/desktop/move-status (move-status.d.mts MoveStatusReport): `journal` as one-home.mjs keeps

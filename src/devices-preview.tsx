@@ -4,7 +4,7 @@
 //  &check=1 (presses the private network's button once loaded) &select=<device id> &add=choose|phone|computer|server|cloud
 //  &skin=midnight|daylight&advanced=1&page=<Settings page id>&long=1 (long names)&connect=ok (a server link connects)
 //  &join=phone|computer (a new device signs in a few seconds after a code shows)&tailscale=…|not-running|needs-permission
-//  &code=1 (a phone code still open) &notice=1 (an update kept Same Wi-Fi on) &retired=1 (an older phone app's link ended)
+//  &code=1 (a phone code still open) &notice=1 (an update kept Same Wi-Fi on)
 //  &home=on|off (Always-on home on this computer) &vps=default (a default SSH server too; page=ai&advanced=1 shows the
 //  Self-hosted VPS panel under AI's computers) &e2e=0 (an older phone link: a typed code beside the QR)
 //  &map=0|1 (the picture above the list off or on, whatever SHOW_DEVICE_MAP says)
@@ -42,7 +42,6 @@ const long = params.get("long") === "1";
 const join = params.get("join");
 const connectOk = params.get("connect") === "ok";
 const homeParam = params.get("home");
-const retired = params.get("retired") === "1";
 applySkinChoice(SKIN_IDS.includes(skin as SkinId) ? (skin as SkinId) : "midnight");
 setAdvancedMode(params.get("advanced") === "1");
 overrideDeviceMap(params.get("map") === "0" ? false : params.get("map") === "1" ? true : null);
@@ -57,16 +56,16 @@ let companion: CompanionState = {
   enabled: true, keepAwake: false, port: 8810, pairing: null, addresses: ["192.168.1.23"], lan: "192.168.1.23", hosts: ["192.168.1.23"],
   devices: full ? [
     { id: "iphone", name: "Ada’s iPhone 16", createdAt: now - 9e8, lastSeenAt: now - MIN, cloudDesktopAccess: false, e2eAt: now - 5e8, routes: "any", route: "wifi" },
-    { id: "pixel", name: long ? "Theo’s Samsung Galaxy S24 Ultra (the family tablet stand)" : "Pixel 9", createdAt: now - 9e8, lastSeenAt: now - 26 * 60 * MIN, cloudDesktopAccess: true, browserControlAccess: true, ...(retired ? {} : { e2eAt: now - 5e8 }), routes: "local", route: null },
+    { id: "pixel", name: long ? "Theo’s Samsung Galaxy S24 Ultra (the family tablet stand)" : "Pixel 9", createdAt: now - 9e8, lastSeenAt: now - 26 * 60 * MIN, cloudDesktopAccess: true, browserControlAccess: true, e2eAt: now - 5e8, routes: "local", route: null },
     ...(ten ? [
       { id: "ipad", name: "Ada’s iPad Pro", createdAt: now - 9e8, lastSeenAt: now - MIN, cloudDesktopAccess: false, e2eAt: now - 5e8, routes: "any" as const, route: "tailscale" as const },
       { id: "kid", name: "Theo’s Galaxy A54 with a very long name", createdAt: now - 9e8, lastSeenAt: now - 3 * 24 * 60 * MIN, cloudDesktopAccess: false, e2eAt: now - 5e8, routes: "local" as const, route: null },
     ] : []),
   ] : shown === "one" ? [{ id: "iphone", name: "Ada’s iPhone 16", createdAt: now - 9e8, lastSeenAt: now - MIN, cloudDesktopAccess: false, e2eAt: now - 5e8, routes: "any", route: "wifi" }] : [],
   connectedDeviceIds: full ? ["iphone", ...(ten ? ["ipad"] : [])] : shown === "one" ? ["iphone"] : [],
-  routes: { wifi: { on: full || shown === "one", since: now - 9e8 }, relay: { on: full, since: now - 9e8 }, tailscale: tailRoute, https: { on: false, since: null } },
+  routes: { wifi: { on: full || shown === "one", since: now - 9e8 }, tailscale: tailRoute },
   tailnetShare: ready && tailscale !== "unshared" ? { on: true, origin: "http://ada-macbook.tail4c2e.ts.net:8799", https: false, problem: null } : undefined,
-  e2e: { enabled: params.get("e2e") !== "0", relay: "connected", node: "relay1.openmausbot.com", descriptor: null },
+  e2e: { enabled: params.get("e2e") !== "0", descriptor: null },
   ...(params.get("code") === "1" ? { pairing: { code: "482913", token: "omb_pair_PreviewPreviewPreviewPreviewPreviewPreviewP", expiresAt: now + 10 * MIN } } : {}),
   ...(params.get("notice") === "1" ? { notices: ["wifi" as const] } : {}),
 };
@@ -77,7 +76,7 @@ const companionBridge = {
   state: () => reply(), start: () => reply(), stop: () => reply(), keepAwake: () => reply(), refreshTailscale: () => reply(),
   setTailscaleComputers: async () => (problem ? { ...companion, tailscaleProblem: problem } : reply({ routes: { ...companion.routes!, tailscale: { ...tailRoute, on: true, name: "ada-macbook.tail4c2e.ts.net", computers: true } }, tailnetShare: { on: true, origin: "http://ada-macbook.tail4c2e.ts.net:8799", https: false, problem: null } })),
   setTailscale: () => reply(), dismissNotice: () => reply(), renewPairing: () => reply(),
-  setRoute: (route: "wifi" | "relay", on: boolean) => reply({ routes: { ...companion.routes!, [route]: { on, since: now } } }),
+  setRoute: (route: "wifi", on: boolean) => reply({ routes: { ...companion.routes!, [route]: { on, since: now } } }),
   pairing: (open: boolean) => {
     if (open && join === "phone") window.setTimeout(() => void reply({ pairing: null, devices: [...companion.devices, { id: "new-phone", name: "Ada’s Pixel 10", createdAt: Date.now(), lastSeenAt: Date.now(), cloudDesktopAccess: false, e2eAt: Date.now(), routes: "any", route: "wifi" }], connectedDeviceIds: [...(companion.connectedDeviceIds ?? []), "new-phone"] }), 2500);
     return reply({ pairing: open ? { code: "482913", token: "omb_pair_PreviewPreviewPreviewPreviewPreviewPreviewP", expiresAt: Date.now() + 10 * MIN } : null });
@@ -90,7 +89,7 @@ const companionBridge = {
 type PreviewSsh = { target: string; remotePort: number; localPort: number; folder: string };
 const environments: Array<{ id: string; kind: "local" | "remote"; name: string; origin?: string; home?: boolean; color?: string; ssh?: PreviewSsh }> = full ? [
   { id: "local", kind: "local" as const, name: "This computer" },
-  { id: "home", kind: "remote" as const, name: "Ada’s Cloud", origin: "https://ada.mausbot.cloud", home: true, color: "violet" },
+  { id: "home", kind: "remote" as const, name: "Ada’s Cloud", origin: "https://ada.example.test", home: true, color: "violet" },
   { id: "mini", kind: "remote" as const, name: long ? "Studio Mac mini in the back office (rendering and nightly builds)" : "Studio Mac mini", origin: "http://studio-mini.tail4c2e.ts.net:8799" },
   { id: "vps", kind: "remote" as const, name: "Hetzner box", origin: "https://maus.example.com" },
   ...(ten ? [{ id: "lan", kind: "remote" as const, name: "Office NUC", origin: "http://192.168.1.40:8799" }] : []),
@@ -190,7 +189,6 @@ const ogb = {
     serverInstall,
     exportDiagnostics: async () => "/Users/ada/Desktop/MausBot diagnostics.txt",
     openLogsFolder: async () => ({ folder: "/Users/ada/Library/Logs/OpenMausBot", opened: true }),
-    companionAccount: { state: async () => ({ available: true, status: "ready", email: "ada@example.com", ...(retired ? { tunnelRetired: true } : {}) }) },
     ...(homeParam ? { alwaysOnHome: { state: async () => alwaysOnHome, set: async (on: boolean) => Object.assign(alwaysOnHome, { on, openAtLogin: on, awake: on ? "holding" : "off" }) } } : {}),
     environments: { state: async () => ({ localOrigin: "http://127.0.0.1:8799", remote: false, packaged: true, activeId: "local", environments: [...environments] }), status: async () => statuses,
       onStatus: (cb: () => void) => { statusListeners.add(cb); return () => { statusListeners.delete(cb); }; },
@@ -265,7 +263,7 @@ const OFFICE = [
   { id: "nc_head-office01", name: "Head office", sites: ["snipeit.corp:443", "helpdesk.corp:443"], enrolled: true, online: true, reaches: ["snipeit.corp:443", "helpdesk.corp:443"] },
   { id: "nc_warehouse001", name: "Warehouse", sites: ["10.20.0.0/24:443"], enrolled: false, online: false, reaches: null },
 ];
-const OFFICE_INSTALL = { download: "https://acme.mausbot.cloud/network-connector.mjs", run: "node network-connector.mjs --cloud https://acme.mausbot.cloud --code ncc_Q2xh7bTn4kVw9pLs3eRa" };
+const OFFICE_INSTALL = { download: "https://acme.example.test/network-connector.mjs", run: "node network-connector.mjs --cloud https://acme.example.test --code ncc_Q2xh7bTn4kVw9pLs3eRa" };
 ANSWERS["/api/config"] = config;
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href).pathname;

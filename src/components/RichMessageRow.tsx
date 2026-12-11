@@ -1,7 +1,6 @@
 import { AppWindow, Crosshair, MessageSquare } from "lucide-react";
 import type { Message } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { BugReportNote } from "./BugReportNote";
 import { BurstCard } from "./BurstCard";
 import { DraftBlockCard } from "./DraftBlockCard";
 import { EmailDraftCard } from "./EmailDraftCard";
@@ -54,7 +53,6 @@ export function RoomRichRow({ message, from, threadId, groupId }: { message: Mes
 
 export function UserLineNote({ message }: { message: Message }) {
   // A @devs message: its report's status ("Got it, we're looking", then "Fixed in 0.1.x").
-  if (message.bugReport) return <BugReportNote report={message.bugReport} />;
   if (message.pointed?.length) {
     const pages = message.pointed.filter((part) => part.appId);
     const files = message.pointed.filter((part) => !part.appId);

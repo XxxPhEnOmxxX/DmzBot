@@ -254,8 +254,7 @@ the list newest first and moves `updatedAt` forward. Read the diff, then merge i
   file is waited for when the server's copy is past its hour); it can only turn a prompt off, and a server that can't
   fetch it keeps the copy it has. An operator stops
   both with **`OMB_UPGRADE_PROMPTS=off`** in the server's environment, and `OMB_DISABLE_ANNOUNCEMENTS=1` stops them too.
-  A person stops them in Settings → Features → Promotional messages. See [docs/cloud-pro.md](cloud-pro.md), "Upgrade
-  prompts".
+  A person stops them in Settings → Features → Promotional messages.
 - **No in-app switch governs these cards.** The app has no setting for promotional popups: the product-updates question is
   about email, and the usage-analytics switch only stops the counting. A person closes a card with Not now or the X, and
   never sees that card again.

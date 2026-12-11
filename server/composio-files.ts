@@ -1,11 +1,9 @@
 // Where to put one file's bytes so a connected-app tool can read it by `s3key`: Composio's one-time upload link, asked
-// for with the project key, or through the managed connection service, which holds the key
-// (cloudflare/composio-broker/src/files.ts). Chosen the way relayMcp chooses: a member's own installation, else the
-// project key, else the service.
+// for with the project key, or with a Team Cloud member's own installation.
 import { z } from "zod";
 
 import type { AppConfig } from "./config.ts";
-import { brokerAccess, type BrokerAccess } from "./composio-broker-access.ts";
+import type { BrokerAccess } from "./composio.ts";
 import { apiBase, projectHeaders, responseError } from "./composio-project.ts";
 import { projectApiKey } from "./composio-session.ts";
 import { composioUploadLink } from "../shared/composio-storage.ts";
@@ -48,7 +46,7 @@ const serviceAnswerSchema = z.object({ key: z.string().min(1), url: z.string().m
 
 export async function requestFileUpload(cfg: AppConfig, request: FileUploadRequest, as?: BrokerAccess): Promise<{ key: string; url: string }> {
   const apiKey = as ? null : projectApiKey(cfg);
-  const broker = apiKey ? null : as ?? brokerAccess();
+  const broker = apiKey ? null : as ?? null;
   if (!apiKey && !broker) throw new Error("connected apps are unavailable");
   const response = await fetch(apiKey ? `${apiBase()}/files/upload/request` : `${broker!.url}/v1/files/upload`, {
     method: "POST",

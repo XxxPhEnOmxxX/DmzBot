@@ -17,7 +17,7 @@ vi.mock("../lib/session", async (original) => ({ ...await original<typeof import
 const { deriveTailscalePairingStatus } = await import("./PhoneDevicesSection");
 const { TailnetComputers, tailnetShareLine } = await import("./TailnetComputers");
 
-const controller = { busy: false, accountBusy: false, act: async () => {} } as unknown as PhoneSetupController;
+const controller = { busy: false, act: async () => {} } as unknown as PhoneSetupController;
 const tailscale = (on: boolean, computers = false) => (on ? { on: true, since: 1, name: "macmini.tail1234.ts.net", computers } : { on: false, since: null });
 const row = (state: Partial<CompanionState>, blocked: string | null = null) => renderToStaticMarkup(createElement(TailnetComputers, {
   c: controller, blocked, simple: true, state: state as CompanionState, status: deriveTailscalePairingStatus(state as CompanionState),
@@ -111,7 +111,7 @@ describe("the switch", () => {
     const host = document.createElement("div");
     const root = createRoot(host);
     const state = { routes: { tailscale: tailscale(false) } } as unknown as CompanionState;
-    flushSync(() => root.render(createElement(TailnetComputers, { c: { busy: false, accountBusy: false, act } as unknown as PhoneSetupController, blocked: null, simple: true, state, status: deriveTailscalePairingStatus(state) })));
+    flushSync(() => root.render(createElement(TailnetComputers, { c: { busy: false, act } as unknown as PhoneSetupController, blocked: null, simple: true, state, status: deriveTailscalePairingStatus(state) })));
     host.querySelector<HTMLButtonElement>('[role="switch"]')!.click();
     await vi.waitFor(() => expect(calls).toEqual(["computers:true"]));
     flushSync(() => root.unmount());

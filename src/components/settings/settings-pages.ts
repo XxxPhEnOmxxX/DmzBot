@@ -15,7 +15,6 @@ export const SETTINGS_PAGE_IDS = [
   "installations",
   "features",
   "account",
-  "plan",
   "app",
   "general",
   "appearance",

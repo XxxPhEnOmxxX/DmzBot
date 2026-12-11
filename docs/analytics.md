@@ -102,18 +102,15 @@ Besides the AI providers, apps and servers you connect yourself (their own APIs,
 
 | Host | Why | Follows |
 | --- | --- | --- |
-| `cloud.openmausbot.com` | @devs reports and their status; MausBot Cloud sign-in, plans and checkout when you use Cloud | Usage data (for @devs) |
 | `logos.composio.dev`, `www.google.com` (`/s2/favicons`) | Icons of apps the app does not ship a mark for | Usage data |
 | `github.com`, `api.github.com`, `objects.githubusercontent.com` | The desktop app's updates (`latest.yml` and the installer); the server's check for a newer release | Settings → This app → Updates. Neither sends an id: the desktop app no longer sends electron-updater's `x-user-staging-id`, as MausBot uses no staged rollouts |
 | `raw.githubusercontent.com` | Skill libraries you open and the GitHub links you paste to import a team. This build reads no model list update, announcements file, release notes, upgrade-prompt switch, team library or thread-rows switch | Always; nothing about you is sent |
 | `models.dev` | Model names and prices for some engines | Always; nothing about you is sent |
-| `accounts.openmausbot.com`, `relay1.openmausbot.com` | Phone pairing and the relay, a server's public address, Cloud's clock check | Only when you use them |
 | `backend.composio.dev` | Connected apps, while you connect or use one | Only when you use them |
 | The engines' own install sources (`registry.npmjs.org`, their release pages), `storage.googleapis.com` (the bots' Chrome for Testing) | Installing or updating an engine or the bots' browser | Only when you add or update one |
 | Cloudflare | `serve --tunnel`, a self-hosted server's public address | Only when you use it |
 | `boat.dev` | Managed cloud computers | Only when you use them |
 | ElevenLabs, Fish Audio and the other voice providers you pick | Speech and dictation | Only when you use them |
-| `checkout.dodopayments.com` | A Cloud plan's checkout, opened in your browser | Only when you buy a plan |
 
 The desktop app's computer-use helper (cua-driver) runs with `CUA_DRIVER_RS_TELEMETRY_ENABLED=false` and
 `CUA_DRIVER_RS_UPDATE_CHECK=false` on every system, so it sends no telemetry and checks for no updates of its own. The
@@ -168,7 +165,6 @@ Properties are counts, `true` or `false`, or words from fixed lists in the app's
 | Engine | `claude`, `codex`, `gemini`, `opencode`, `qwen`, `hermes`, `cline`, `custom_acp`, `pi`, `openai_compat`, `grok`, `grok_build`, `grok_api`, `kimi`, `droid`, `antigravity`, `minimax`, `mistral`, `cerebras`, `groq`, `greenference`, `modelgo`, `meta`, `muse_code`, `deepseek`, `copilot`, `command_code`, `kiro`, `devin`, `omp`, `mistral_vibe`, `minimax_code`, `qoder`; `grok` is Grok (SuperGrok), the official Grok CLI; older versions also sent `cursor` (the Cursor engine, now Grok Build) |
 | App | The 24 apps Connected apps lists by default: `slack`, `github`, `gmail`, `googlecalendar`, `googlesheets`, `googledocs`, `googledrive`, `notion`, `linear`, `sentry`, `posthog`, `discord`, `twitter`, `reddit`, `zapier`, `hubspot`, `salesforce`, `jira`, `asana`, `trello`, `dropbox`, `airtable`, `figma`, `stripe`. Every other app is `other`. |
 | Starting role | `assistant`, `inbox`, `research`, `coder`, `community`, `ops` |
-| Cloud plan | `starter`, `personal`, `pro`, `max` |
 | Test failure | `signed_out`, `timeout`, `empty` (it answered with nothing), `credits`, `usage_limit`, `rate_limit`, `overloaded`, `server`, `tool_schema`, `tool_count`, `model_no_route`, `refused`, `other` |
 
 An engine is named by the kind of engine it is, never by the account or endpoint it runs on: two Claude accounts both
@@ -226,8 +222,6 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `phone_paired` | true/false | Either count above is more than zero |
 | `members` | count | People signed in to this server with an email, other than you |
 | `cloud_home` | true/false | This server is a MausBot Cloud |
-| `cloud_plan` | `starter`, `personal`, `pro`, `max`, `other`, `none`, `unknown` | The Cloud plan: `none` when free or signed out. While the desktop app's sign-in cannot be checked (offline, expired, signing in again), the plan it last checked, else `none`. `unknown` when the app cannot tell; the snapshot waits up to half a minute while the desktop app is still reading its saved sign-in. Left out on a page that has no way to ask: a server that is not your MausBot Cloud, or the desktop app connected to another server |
-| `cloud_trial` | true/false | A Cloud trial is running |
 | `org_managed` | true/false | An organisation manages this desktop |
 | `onboarded` | true/false | The first-run tour was finished |
 | `first_turn` | true/false | A bot has answered at least once |
@@ -246,7 +240,6 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `sign_in_gate` | The desktop app's own page opens on its sign-in page instead of the app | `reason`: `signed_out`, `session_ended`, `team_left`, `service_trust` |
 | `onboarding_completed` | The first run ends in the chat | `reason`: `completed`, or `skipped` (Set up later, or Escape); `at`: `chat` (no screen was shown) or `meet` (it ended on the screen); `replay`: false |
 | `setup_import_applied` | You bring in the skills and MCP servers found from other AI tools on this computer, in Settings → Import & export | `skills`, `tools`: how many were added. Never their names or where they came from |
-| `onboarding_cloud` | You tap Try Cloud under MausBot's first messages, which opens Add a Cloud | `action`: `start_trial` |
 | `message_sent` | You send a message | To a bot: `driver`: engine; `queued`: true/false. To a room: `room`: true; `mode`: `chat`, `goal`; `queued`: true/false |
 | `call_started` | You start a call with a bot | `driver`: engine; `mode`: `turns`, `live` |
 | `group_call_started` | You start a call with a room | `memberCount`: count |
@@ -259,15 +252,7 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `engine_signed_in` | You finish signing in to an engine inside the app | `engine`: `claude`, `codex`, `grok`, `grok_build`, `kimi` (older versions also sent `cursor`); `method`: `code`, `device_code`, `browser` |
 | `connector_connect` | A Connect you started in Connected apps ends | `app`: app; `result`: `connected` (the account it added works), `failed` or `expired` (that account failed or expired), `timed_out` (neither within two minutes) |
 | `app_snapshot` | Once a day, as described above | The properties in the snapshot table |
-| `cloud_card_shown` | The MausBot Cloud card is shown | `variant`: `signed_out`, `free` |
-| `cloud_card_action` | You act on the MausBot Cloud card | `action`: `start`, `howto`, `signin`, `not_now`, `close` |
 | `whats_new` | The What's new popups (each once per person, and again from Announcements): What's new, one centred popup on every page but a branded build's, a slide comes on screen, counted once per slide each time the popup is up, or you act on it; the Teams one, now only for a Team Cloud's members, it comes on screen or you act on it | `action`: `seen`, `next`, `back` (the slide changed, by its buttons, its dots or the arrow keys), `get_pro` (Get Pro, which opens Add a Cloud), `see_cloud` (See the new Cloud, which opens the Cloud website), `start_team` (Start a Team, which opens the Team plan's checkout on the Cloud website, or Add a Cloud for someone with a plan of their own), `invite` (Invite your team, which opens the team's People page on MausBot Cloud), `set_up_server` (Add your own server, which opens Settings → Devices at Add your own server, in `whats-new-2026-12`), `open_apps` (Open apps, which opened Published apps, in `whats-new-2026-11c` only), `get_key` and `add_key` (the ModelGo slide's Get a ModelGo key and Add key, in `whats-new-2026-11b` and `whats-new-2026-12`), `see_team_plans` (See Team plans, which opens the website's Team plans), `got_it` (the last slide, when it only tells), `not_now` (on a slide that sells or has a button of its own), `close` (the X, Escape or a click outside); `slide`: the slide it happened on, in What's new's order: `server` (Your own server, on this computer's page of the desktop app), `modelgo` (ModelGo, a sponsor, for whom its corner card is), `pro` (the new MausBot Cloud), `team` (Team), `together` (the notice of This computer and My Cloud together, last); in `whats-new-2026-11c` also `apps` (Your apps have a home), `publish` (Publish your bots), `cloudNews` and `teamNews` (what was new on a Cloud and in a team), `teams` (the Teams popup); `audience`: `no_plan` (no Cloud plan on this desktop), `own_plan` (a Cloud plan of one's own), `team_admin` (a Team Cloud's Owner or Admin), `other` (anyone else What's new can't place: a Cloud's or a server's page, a browser, a plan being bought), and for the Teams popup `team_member` (a Team Cloud's member, or a desktop signed in to a team), `no_team` (everyone else); `signed_in`: true/false, signed in to MausBot Cloud in the app (What's new only); `campaign`: the popup's campaign, `whats-new-2026-12` (your own server, ModelGo, the Cloud, Team and the notice of the bots together), `whats-new-2026-11c` (Apps, Publish, the Cloud, Team and the notice of the bots together), `whats-new-2026-11b` (the new Cloud, Team and ModelGo), `whats-new-2026-11` (the earliest, from Announcements) or `teams-2026-11b` |
-| `cloud_howto` | The "Show me how" tip ends | `result`: `no_button`, `skipped`, `closed` |
-| `cloud_dialog_shown` | The Add a Cloud dialog opens | `source`: `app_card`, `app_howto`, `app_menu`, `app_settings`, `app_routines`, `app_whats_new_pro` (Get Pro in the What's new popup), `app_whats_new_team` (Start a Team in it, for someone with a plan of their own), `app_onboarding` (Try Cloud under MausBot's first messages), `update_popup` (Get MausBot Cloud in the one-time Cloud popup); `view`: the dialog's first screen |
-| `cloud_dialog_view` | The Add a Cloud dialog reaches a step | `view`: `received`, `starting`, `ready` |
-| `cloud_signin` | Signing in to MausBot Cloud inside the Add a Cloud dialog takes a step | `step`: `code_sent` (a sign-in code was emailed), `signed_in`, `browser` (Continue in browser); `source`: as for `cloud_dialog_shown` |
-| `cloud_checkout_opened` | A Cloud checkout opens in the browser, from the Add a Cloud dialog or, where the app has none (a browser page, or a desktop showing another computer), straight from the button that asks for it | `plan`: Cloud plan (for `via` `web`, the plan its link asks for: `pro`, or `team` for Start a Team); `trial`: true/false, from the dialog only; `source`: as for `cloud_dialog_shown`; `via`: only without the dialog: `web` (the plan's checkout on the Cloud website opened in a new tab), `cloud_page` (on a Cloud, or for Sign in, the Cloud website's own page for the account opened instead) |
-| `cloud_add_another` | Buying another Cloud, for someone who has one, takes a step | `step`: `plan` (a plan chosen), `checkout_opened`, `ready`; `plan`: Cloud plan, for `plan` and `checkout_opened` |
 | `rail_place_opened` | You open a place from the rail of Clouds at the window's left edge | `kind`: `computer`, `cloud`, `team`, `server` |
 | `rail_add` | You use the rail's ＋ | `step`: `opened` (its sheet opened), `cloud` (Buy a Cloud, on this computer's own sheet), `link` (Connect to another computer), `address` (Enter its address instead), `organization` (a new organization added on the Team plan) |
 | `cloud_setup_started` | A new Cloud starts its first job | none |
@@ -282,8 +267,6 @@ use their own Boat key, and how many bots run on cloud computers, without sendin
 | `new_look_notice` | The notice that Simple is now the only look, shown once in each browser that was on Advanced mode, when nothing else is on screen, is shown or closed (Done, the X, Escape or a click outside) | `action`: `shown`, `closed` |
 | `advanced_back_notice` | The notice that Advanced mode is back, shown once in each browser that was on Advanced mode before Simple became the only look and is put back on it, when nothing else is on screen, is shown or closed (Done, the X, Escape or a click outside) | `action`: `shown`, `closed` |
 | `grok_move_popup` | The one-time Move from Grok Bot popup is shown or you act on it | `action`: `shown`, `start`, `not_now`, `close` |
-| `cloud_offer_popup` | The MausBot Cloud popup is shown or you act on it: on this computer's desktop app to someone with no Cloud plan (once after an update; where the server lets it come back, no sooner than the third day of use and then at most once in 14 days), or, where it comes back, on your own Cloud's page with what the next plan adds | `action`: `shown`, `clicked` (Get MausBot Cloud opened the Add a Cloud dialog, or Upgrade asked for the price), `dismissed` (Not now, the X or Escape), `never` (Don't show again); `campaign`: `cloud-offer-2026-12`; `variant`, only where it comes back: `cloud` or `upgrade` |
-| `upgrade_card` | The card over the message box on your own Cloud, after the chat met one of the plan's limits, is shown or you act on it | `action`: `shown`, `clicked` (Upgrade asked for the price), `dismissed` (its X); `kind`: `wait` (a message waited for memory), `memory` (a task stopped for memory), `cpu` (the Cloud was too busy to start one), `hours` (no cloud desktop hours left), `disk` (storage nearly full) |
 | `two_places_card` | You act on the card that says your bots live in two places (this computer and a server of your own, or My Cloud) | `action`: `bring`, `not_now`; `kind`: `server`, `cloud`, the place it offered |
 
 `api_key_saved` reports `ok` for a key the server checks with its provider before saving it (Boat, Composio,

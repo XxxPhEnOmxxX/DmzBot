@@ -4,8 +4,7 @@
 // and routines run hours late. Its wall clock and its monotonic clock both stopped while it was suspended, so it can't tell
 // by itself; only the outside world can.
 //
-// The outside world here is the `Date` header of HTTPS answers from independent hosts (the Admin, the account service, a
-// phone relay), read fresh each time. A signed request from the Admin whose timestamp is far from this clock is a reason to
+// The outside world here is the `Date` header of HTTPS answers from independent hosts, read fresh each time. A signed request from the Admin whose timestamp is far from this clock is a reason to
 // look, never a source: the amount always comes from two or more of those answers agreeing within CLOCK_AGREE_MS. So an
 // old signed request replayed, one host with a wrong clock, or a proxy's cached answer moves nothing.
 //
@@ -17,8 +16,8 @@
 import { write } from "node:fs";
 import { performance } from "node:perf_hooks";
 
-/** Hosts this home reaches anyway and that keep their own clocks, besides its Admin: the account service and a phone relay. */
-export const CLOCK_HOSTS = ["https://accounts.openmausbot.com", "https://relay1.openmausbot.com"] as const;
+/** Hosts to ask besides the Admin. None: Cloud mode is refused at boot, so nothing here reaches an outside service. */
+export const CLOCK_HOSTS: readonly string[] = [];
 /** Errors smaller than this are left alone. Above cloud-power.ts's resume jump (20 s), so the server sees a step as a resume. */
 export const CLOCK_STEP_MS = 30_000;
 /** Answers must agree within this (each `Date` is whole seconds, and half the round trip is a guess). */
@@ -209,7 +208,7 @@ export function cloudClockWoke() { registered?.woke(); }
 export function cloudClockSettled(): Promise<void> { return registered?.settled() ?? Promise.resolve(); }
 
 /**
- * The time a home signs its own calls to the Admin with (phone notifications, the wake notice, Pages, Slack, team rules and the
+ * The time a home signs its own calls to the Admin with (the wake notice, Pages, Slack, team rules and the
  * roster): this clock, or the true time when a fresh measurement says this clock is CLOCK_STEP_MS or more off (the supervisor
  * has not set it yet, or can't). The Admin judges those timestamps by its own clock, so a home left behind would otherwise lose
  * them all, silently, until the clock is right.

@@ -23,19 +23,15 @@ describe("cloudFirstRun", () => {
 });
 
 describe("welcomeCredit", () => {
-  it("names the amount left where the desktop app's plan says it, and still says there is credit without it", () => {
-    const plan = { status: "paid" as const, credit: { grantedUsd: 5, remainingUsd: 4.2, state: "active" as const } };
-    expect(welcomeCredit([{ trialCredit: "active" }], plan)).toEqual({ state: "active", left: 4.2 });
-    expect(welcomeCredit([{ trialCredit: "active" }], null)).toEqual({ state: "active", left: null });
-    expect(welcomeCredit([{}], plan)).toEqual({ state: "active", left: 4.2 });
+  it("says there is credit while the engines report it, and when it is spent or gone", () => {
+    expect(welcomeCredit([{ trialCredit: "active" }])).toEqual({ state: "active" });
+    expect(welcomeCredit([{ trialCredit: "used_up" }])).toEqual({ state: "used_up" });
+    expect(welcomeCredit([{ trialCredit: "ended" }])).toEqual({ state: "ended" });
   });
 
-  it("says when the credit is spent or gone, and is quiet without one", () => {
-    expect(welcomeCredit([{ trialCredit: "used_up" }], null)).toEqual({ state: "used_up" });
-    expect(welcomeCredit([{ trialCredit: "ended" }], null)).toEqual({ state: "ended" });
-    expect(welcomeCredit([{}], { status: "paid", credit: { grantedUsd: 5, remainingUsd: 0, state: "used_up" } })).toEqual({ state: "used_up" });
-    expect(welcomeCredit([{}], null)).toBeNull();
-    expect(welcomeCredit([], { status: "paid" })).toBeNull();
+  it("is quiet without a report", () => {
+    expect(welcomeCredit([{}])).toBeNull();
+    expect(welcomeCredit([])).toBeNull();
   });
 });
 

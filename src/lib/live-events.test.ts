@@ -13,7 +13,6 @@ import {
   type LiveEventsPlatform,
 } from "./live-events";
 import { cloudAsleep, markCloudAwake, resetCloudPowerForTests } from "./cloud-power";
-import { setRelayLink } from "./relay-server";
 import { resetTurnLive, turnLive } from "@/state/turn-status";
 
 class FakeTarget {
@@ -96,7 +95,7 @@ function harness(options?: { online?: boolean; visible?: boolean; now?: number }
 }
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); setRelayLink(null); resetCloudPowerForTests(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); resetCloudPowerForTests(); });
 
 describe("live events URL", () => {
   it("builds cold and resumable stream URLs", () => {
@@ -730,14 +729,4 @@ describe("browser transport selection", () => {
     stop();
   });
 
-  it("keeps the relay link ahead of direct browser transports", () => {
-    const h = browser();
-    const fetch = vi.fn(async () => new Response("", { headers: { "content-type": "text/event-stream" } }));
-    setRelayLink({ fetch, close: vi.fn() });
-    const stop = h.open();
-    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("/api/events?"), expect.any(Object));
-    expect(h.sockets).toHaveLength(0);
-    expect(h.streams).toHaveLength(0);
-    stop();
-  });
 });

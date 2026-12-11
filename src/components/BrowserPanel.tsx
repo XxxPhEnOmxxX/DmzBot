@@ -38,8 +38,6 @@ const NO_NAV: BrowserNav = { url: "", loading: false, canGoBack: false, canGoFor
 
 /** `expand`: open the browser full size, as a handoff's Take over does. */
 export type BrowserSignIn = { url: string; site: string; nonce: number; expand?: boolean };
-/** A page to open in a new tab once the view is connected and awake: a published page's Open (usePageOpener). */
-export type BrowserPage = { url: string; nonce: number };
 
 /** How long the panel waits for the page to say what is under a point; past it the pick is dropped. */
 const PICK_ANSWER_MS = 3_000;
@@ -56,7 +54,7 @@ function tabsOf(value: unknown): BrowserTab[] {
  * it, else over the v1 live view. Security: a new connection never replays old input. Only the server gives this view a
  * hold: one of the same person's, when none of their views uses it or when they take it over here.
  */
-export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserSignIn; page?: BrowserPage }) {
+export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn }) {
   const { config, signInOpen } = useStoreSelector((state) => ({
     config: state.config,
     signInOpen: state.computerControl?.[bot.id]?.help?.place === "browser",
@@ -113,7 +111,6 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const keepNow = useRef(false);
   const signInHandled = useRef(0);
   const signInWoken = useRef(0);
-  const pageHandled = useRef(0);
   const signInPage = useRef<string | null>(null);
   const pageNow = useRef<string | null>(null);
   const latest = useRef({ openSignInPage: () => {}, takeControl: () => {} });
@@ -300,17 +297,6 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
     const timer = setTimeout(() => { setTakeTries((left) => left - 1); latest.current.takeControl(); }, TAKE_RETRY_MS);
     return () => clearTimeout(timer);
   }, [takeTries, maximized, connected, control, takeStatus]);
-
-  // A new tab, so whatever the bot has open stays as it was; a sleeping browser is woken first.
-  useEffect(() => {
-    if (!page || !connected || pageHandled.current === page.nonce) return;
-    if (asleep) {
-      if (asleep === "asleep" && clientRef.current?.send({ type: "wake" })) setAsleep("waking");
-      return;
-    }
-    pageHandled.current = page.nonce;
-    interact({ type: "tabNew", url: page.url });
-  }, [page, connected, asleep, interact]);
 
   // On macOS a full-screen element takes the window into native full screen, where minimize is disabled.
   useEffect(() => {
@@ -548,7 +534,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   </div>;
 }
 
-export function BrowserPanel({ bot, signIn, page }: { bot: Bot; signIn?: BrowserSignIn; page?: BrowserPage }) {
+export function BrowserPanel({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn }) {
   const config = useStoreSelector((state) => state.config);
   const engine = config?.browserEngine;
   const [requested, setRequested] = useState(false);
@@ -563,7 +549,7 @@ export function BrowserPanel({ bot, signIn, page }: { bot: Bot; signIn?: Browser
     finally { setRequested(false); }
   };
   if (bot.browser === false) return <div className="p-5 text-[13px] text-ink-secondary">{t("browser.panel.enableBot")}</div>;
-  if (engine?.kind === "engine" && !installing && !engine.installError) return <LiveBrowser key={bot.id} bot={bot} signIn={signIn} page={page} />;
+  if (engine?.kind === "engine" && !installing && !engine.installError) return <LiveBrowser key={bot.id} bot={bot} signIn={signIn} />;
   return <div className="flex min-h-0 flex-1 flex-col items-start justify-center gap-3 rounded-xl bg-card p-5">
     <div className="text-[15px] font-medium text-ink">{engine?.kind === "engine" ? t("browser.panel.installIncomplete") : t("browser.panel.engineNotInstalled")}</div>
     <p className="text-[13px] leading-relaxed text-ink-secondary">{engine?.kind === "engine" ? t("browser.panel.installIncompleteHelp") : engine?.installable && admin !== false ? t("browser.panel.engineNotInstalledHelp", { name: bot.name }) : browserUnavailableReason(config)}</p>

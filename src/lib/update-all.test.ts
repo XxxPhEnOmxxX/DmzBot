@@ -55,10 +55,10 @@ describe("planUpdateAll", () => {
     expect(plan.skipped).toEqual([{ deviceId: "place:garage", name: "Garage box", text: "Use Update on its row" }]);
   });
 
-  it("lists a phone only while it runs an older app, and leaves out machines with no known version", () => {
-    const plan = planUpdateAll({ devices: [here, oldPhone, phone, lent, ssh, signedIn], servers: [], app: null, olderPhones: ["p1"] });
+  it("leaves out phones and machines with no known version", () => {
+    const plan = planUpdateAll({ devices: [here, oldPhone, phone, lent, ssh, signedIn], servers: [], app: null });
     expect(plan.updating).toEqual([]);
-    expect(plan.skipped).toEqual([{ deviceId: "phone:p1", name: "Pixel 9", text: "Update from the app store" }]);
+    expect(plan.skipped).toEqual([]);
   });
 
   it("names the terminal when this app's update finishes there", () => {

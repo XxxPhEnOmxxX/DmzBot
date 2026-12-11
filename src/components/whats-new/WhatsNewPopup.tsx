@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, Cloud, Monitor, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Cloud, Monitor, X } from "lucide-react";
 import modelgoDark from "@/assets/whats-new/modelgo-dark.mp4";
 import modelgoDarkStill from "@/assets/whats-new/modelgo-dark.webp";
 import modelgoLight from "@/assets/whats-new/modelgo-light.mp4";
@@ -8,16 +8,12 @@ import serverDark from "@/assets/whats-new/server-dark.mp4";
 import serverDarkStill from "@/assets/whats-new/server-dark.webp";
 import serverLight from "@/assets/whats-new/server-light.mp4";
 import serverLightStill from "@/assets/whats-new/server-light.webp";
-import teamDark from "@/assets/whats-new/team-dark.mp4";
-import teamDarkStill from "@/assets/whats-new/team-dark.webp";
-import teamLight from "@/assets/whats-new/team-light.mp4";
-import teamLightStill from "@/assets/whats-new/team-light.webp";
 import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { useColorScheme } from "@/lib/color-scheme";
 import { t } from "@/lib/i18n";
 import { reducedMotion } from "@/lib/onboarding";
-import { newCloudUrl, startTeamUrl, type PlanSlide, type WhatsNewAction, type WhatsNewSlide, type WhatsNewView } from "@/lib/whats-new";
+import { type WhatsNewAction, type WhatsNewSlide, type WhatsNewView } from "@/lib/whats-new";
 import { MODELGO_URL } from "../../../shared/modelgo";
 import type { LocaleKey } from "@/locales";
 import { CLOSE, PRIMARY, QUIET, SHEET } from "../cloud-buy/parts";
@@ -28,15 +24,13 @@ import { TogetherChoice } from "../TogetherChoice";
 export const WHATS_NEW_POPUP = "[data-whats-new]";
 
 const TITLES: Record<WhatsNewSlide, LocaleKey> = {
-  server: "whatsNew.server.title", modelgo: "modelgoOffer.title", pro: "whatsNew.cloud.title", team: "whatsNew.team.title", together: "together.notice.title",
+  server: "whatsNew.server.title", modelgo: "modelgoOffer.title", together: "together.notice.title",
 };
 /** A slide's words; Server names Settings' page and steps as the app labels them. */
 function body(slide: WhatsNewSlide): string {
   switch (slide) {
     case "server": return t("whatsNew.server.body", { app: productName(), settings: t("settings.title"), devices: t("settings.page.devices"), add: t("devicesPage.add"), server: t("devicesPage.add.server") });
     case "modelgo": return t("modelgoOffer.line");
-    case "pro": return t("whatsNew.cloud.body");
-    case "team": return t("whatsNew.team.bodyInbox");
     case "together": return t("together.notice.body");
   }
 }
@@ -45,13 +39,10 @@ const TELLING: readonly WhatsNewSlide[] = ["together"];
 type Clip = { video: string; still: string };
 type Clips = { label: LocaleKey; focus: string; dark: Clip; light: Clip };
 /** `focus`: where a clip's pointer clicks, kept in view when a taller slide crops the clip's sides. */
-const TEAM_CLIP: Clips = { label: "whatsNew.team.videoLabel", focus: "object-[40%_50%]", dark: { video: teamDark, still: teamDarkStill }, light: { video: teamLight, still: teamLightStill } };
-const PICTURES: Record<"server" | "modelgo" | "team", Clips> = {
+const PICTURES: Record<"server" | "modelgo", Clips> = {
   server: { label: "whatsNew.server.videoLabel", focus: "object-[100%_50%]", dark: { video: serverDark, still: serverDarkStill }, light: { video: serverLight, still: serverLightStill } },
   modelgo: { label: "modelgoOffer.videoLabel", focus: "object-[80%_50%]", dark: { video: modelgoDark, still: modelgoDarkStill }, light: { video: modelgoLight, still: modelgoLightStill } },
-  team: TEAM_CLIP,
 };
-const TEAM_POINTS: readonly LocaleKey[] = ["whatsNew.team.apps", "whatsNew.team.groupChats", "whatsNew.team.memory", "whatsNew.team.handoff", "whatsNew.team.accessUse"];
 const NAV = "ui-button ui-button-pill min-h-9 gap-1 px-3";
 
 const focusLost = (focus: Element | null) => !focus || focus === document.body || !focus.isConnected;
@@ -63,22 +54,11 @@ const controls = (popup: Element | null) => [...(popup?.querySelectorAll<HTMLEle
  * elsewhere, and wherever motion is reduced, its still. */
 function Picture({ slide, active }: { slide: WhatsNewSlide; active: boolean }) {
   if (slide === "together") return <TogetherPicture />;
-  if (slide === "pro") return <CloudPicture />;
   return <ClipPicture slide={slide} active={active} />;
 }
 
 const DRAWN = "relative grid aspect-[2/1] shrink-0 grow place-items-center overflow-hidden bg-ink/[0.035] [@media(max-height:600px)]:hidden";
 const DRAWN_CARD = "rounded-xl border-[0.5px] border-ink/10 bg-app shadow-sm";
-
-/** My Cloud, drawn: a picture of the plans would go stale with each change to how they are sold. */
-function CloudPicture() {
-  return <div data-whats-new-picture="pro" aria-hidden="true" className={DRAWN}>
-    <div className="flex flex-col items-center gap-2.5">
-      <span className="grid size-14 place-items-center rounded-2xl bg-accent/10 text-accent"><Cloud size={26} /></span>
-      <span className="text-[13px] font-medium text-ink">{t("cloudSetup.myCloud")}</span>
-    </div>
-  </div>;
-}
 
 /** Bots of both places in one list, as the sidebar now shows them: drawn, not a clip, so it is the same in every language. */
 const TOGETHER_ROWS = [["Ledger", "orange", "computer"], ["Scout", "blue", "cloud"], ["Git Tasks", "teal", "computer"], ["Atlas", "green", "cloud"]] as const;
@@ -110,13 +90,11 @@ function ClipPicture({ slide, active }: { slide: keyof typeof PICTURES; active: 
 /**
  * What's new after an update, one slide at a time: Next and Back, its dots, the arrow keys. Focus
  * starts at a slide's title and stays inside; Escape (while focus is inside), ×, a click outside, Not now and Got it end it,
- * and so does every button that opens something. `report` counts each slide seen once and each step. `onBuy` opens the
- * app's own Add a Cloud for a slide: Get Pro, and Start a Team for someone with a plan of their own, whom the website's Get
- * Team would only tell to write in. `onSetUpServer` opens Settings → Devices → Add your own server; `onAddKey` opens where
+ * and so does every button that opens something. `report` counts each slide seen once and each step. `onSetUpServer` opens Settings → Devices → Add your own server; `onAddKey` opens where
  * this person saves the sponsor's key.
  */
-export function WhatsNewPopup({ view, report, onBuy, onSetUpServer, onAddKey, onDone }: {
-  view: WhatsNewView; report: (action: WhatsNewAction, slide: WhatsNewSlide) => void; onBuy: (slide: PlanSlide) => void; onSetUpServer?: () => void;
+export function WhatsNewPopup({ view, report, onSetUpServer, onAddKey, onDone }: {
+  view: WhatsNewView; report: (action: WhatsNewAction, slide: WhatsNewSlide) => void; onSetUpServer?: () => void;
   onAddKey?: () => void; onDone: () => void;
 }) {
   const [at, setAt] = useState(0);
@@ -160,25 +138,13 @@ export function WhatsNewPopup({ view, report, onBuy, onSetUpServer, onAddKey, on
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  const buy = (of: PlanSlide) => { report(of === "pro" ? "get_pro" : "start_team", of); onBuy(of); onDone(); };
-  const team = view.team ?? { kind: "start", inApp: view.audience === "own" };
   const actions = (of: WhatsNewSlide): ReactNode => of === "server"
     ? onSetUpServer && <button type="button" data-whats-new-set-up-server className={cn(PRIMARY, "ui-button-lg")} onClick={() => { end("set_up_server"); onSetUpServer(); }}>{t("whatsNew.server.open")}</button>
     : of === "modelgo" ? <>
       <LinkButton url={MODELGO_URL} label={t("modelgoOffer.getKey")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={() => end("get_key")} />
       {view.addKey && onAddKey && <button type="button" className={cn(QUIET, "ui-button-lg")} onClick={() => { end("add_key"); onAddKey(); }}>{t("modelgoOffer.addKey")}</button>}
     </>
-    : of === "pro"
-    ? <>
-      <button type="button" className={cn(PRIMARY, "ui-button-lg")} onClick={() => buy("pro")}>{t("cloudBuy.card.get", { plan: view.plans.pro?.name ?? "Pro" })}</button>
-      <LinkButton url={newCloudUrl(view.staging)} label={t("whatsNew.cloud.see")} className={cn(QUIET, "ui-button-lg gap-1.5")} onOpened={() => end("see_cloud")} />
-    </>
-    : TELLING.includes(of) ? (of === view.slides[count - 1] ? <button type="button" data-whats-new-got-it className={cn(PRIMARY, "ui-button-lg")} onClick={() => end("got_it")}>{t("together.notice.done")}</button> : null)
-    : team.kind === "invite"
-      ? <LinkButton url={team.url} label={t("teamsNew.invite")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={() => end("invite")} />
-      : team.inApp
-        ? <button type="button" className={cn(PRIMARY, "ui-button-lg")} onClick={() => buy("team")}>{t("whatsNew.team.start")}</button>
-        : <LinkButton url={startTeamUrl(view.staging)} label={t("whatsNew.team.start")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={() => end("start_team")} />;
+    : of === view.slides[count - 1] ? <button type="button" data-whats-new-got-it className={cn(PRIMARY, "ui-button-lg")} onClick={() => end("got_it")}>{t("together.notice.done")}</button> : null;
 
   return <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) end("close"); }}>
     <div role="dialog" aria-modal="true" aria-labelledby={titleId(slide)} data-whats-new={slide} tabIndex={-1}
@@ -196,11 +162,7 @@ export function WhatsNewPopup({ view, report, onBuy, onSetUpServer, onAddKey, on
               <p className="mt-2 text-[14px] leading-5 text-ink-secondary [text-wrap:pretty]">{body(of)}</p>
               {of === "modelgo" && <p data-modelgo-sponsor className="mt-1 text-[12px] leading-4 text-ink-tertiary">{t("modelgoOffer.sponsor")}</p>}
               {of === "together" && <div className="mt-3"><TogetherChoice id="whats-new-together" /></div>}
-              {of === "team" && <ul className="mt-3 flex flex-col gap-1.5 text-[13px] leading-[18px] text-ink">
-                {TEAM_POINTS.map(point => <li key={point} className="flex items-start gap-2"><Check size={14} strokeWidth={2} className="mt-0.5 shrink-0 text-ink-tertiary" aria-hidden="true" />{t(point)}</li>)}
-              </ul>}
               {shown && <div className={cn("flex flex-wrap items-start gap-2", of === "together" ? "mt-2" : "mt-5")}>{shown}</div>}
-              {(of === "pro" || of === "team") && view.plans[of] && <p className="mt-2.5 text-[12px] leading-4 text-ink-tertiary">{view.plans[of]!.terms}</p>}
             </div>
           </section>;
         })}

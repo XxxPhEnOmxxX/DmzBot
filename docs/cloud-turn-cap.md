@@ -139,7 +139,7 @@ read once at start. It is in the names a Cloud home's server may be given
 
 ### 2. The Admin's signed plan message
 
-`POST /api/cloud/plan` (signed as today, see [cloud-pro.md](cloud-pro.md)) may
+`POST /api/cloud/plan` (signed as today may
 carry one more optional part:
 
 ```json

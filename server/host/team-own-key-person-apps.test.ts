@@ -24,7 +24,6 @@ const KEY = "ak_team_project_key";
 const EMAILS = { ada: "ada@acme.test", cleo: "cleo@acme.test", ben: "ben@acme.test" };
 const ADA = personKey({ id: "", email: EMAILS.ada }), CLEO = personKey({ id: "", email: EMAILS.cleo }), BEN = personKey({ id: "", email: EMAILS.ben });
 const ADA_USER = memberComposioUser(TEAM.id, ADA), CLEO_USER = memberComposioUser(TEAM.id, CLEO);
-const SERVICE_TOKEN = "5".repeat(64), ADA_SERVICE_TOKEN = "a".repeat(64);
 const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}`, "cleo-chat": `member:${CLEO}`, "room-chat": "room:launch", "main-chat": "team" };
 const GMAIL_CALL = { jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: {} }] } } };
 
@@ -63,12 +62,9 @@ beforeEach(() => {
     fetched.push(input instanceof Request ? input.url : String(input));
     return realFetch(input, init);
   });
-  // The installation a Team Cloud made on the service before its admin saved a key is still held.
-  composio.setManagedBrokerAccess({ url: service.url, token: SERVICE_TOKEN });
 });
 
 afterEach(() => {
-  composio.setManagedBrokerAccess(null);
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -84,7 +80,7 @@ function setup(options: { key?: string | null; dataDir?: string; requester?: Rec
     roster: () => [{ person: BEN, email: EMAILS.ben, role: "admin" as const }, { person: ADA, email: EMAILS.ada, role: "member" as const }, { person: CLEO, email: EMAILS.cleo, role: "member" as const }],
     mint: (capability) => `tok-${capability.threadId}-${capability.connectorsFor ?? "team"}`,
     mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }),
-    botMcp: () => ({}), isOwnerLive: () => true, brokerUrl: () => service.url, composio,
+    botMcp: () => ({}), isOwnerLive: () => true, composio,
   });
   host.scopes.set("app", "gmail", "person");
   const route = createTeamConnectionRoutes({
@@ -113,15 +109,13 @@ function setup(options: { key?: string | null; dataDir?: string; requester?: Rec
   };
   const stored = () => JSON.parse(readFileSync(join(dataDir, "people-connections", "project-apps.json"), "utf8")) as { people: Record<string, { userId: string; sessionId?: string; again?: true }>; removals: string[] };
   /** As a member's installation on the service was saved, before the team had a key. */
-  const onService = (person: string, email: string, token: string) => (host.people as unknown as { write(name: string, value: unknown): void })
-    .write("apps.json", { v: 1, brokerUrl: service.url, people: { [person]: { email, installationId: `inst-${email}`, token } } });
   const connect = async (email: string, user: string) => {
     const started = await as(email, "POST", "/api/team/my-connections/apps/gmail/connect");
     expect(started.status, JSON.stringify(started.body)).toBe(200);
     return project.connect(user, "gmail");
   };
   const myGmail = async (email: string) => (await as(email, "GET", "/api/team/my-connections")).body.apps[0] as { connected: boolean; reconnect?: true };
-  return { host, cfg, dataDir, as, ownCall, stored, onService, connect, myGmail };
+  return { host, cfg, dataDir, as, ownCall, stored, connect, myGmail };
 }
 
 const offService = () => {
@@ -239,29 +233,6 @@ describe("each person's own apps with the team's own Composio key", () => {
 });
 
 describe("a team that changes where its apps connect", () => {
-  it("asks a member who connected on the service to connect again once the team saves a key, and leaves the service alone", async () => {
-    const { host, cfg, onService, myGmail, as } = setup();
-    onService(ADA, EMAILS.ada, ADA_SERVICE_TOKEN);
-    expect(host.people.appsAccess(ADA)).toBeNull();
-    expect(await myGmail(EMAILS.ada)).toEqual({ slug: "gmail", name: "Gmail", connected: false, reconnect: true, accounts: [] });
-    expect((await myGmail(EMAILS.cleo)).reconnect, "Cleo never connected anything").toBeUndefined();
-    const line = await host.callRefusal({ threadId: "ada-chat", generation: "g" }, [{ slug: "GMAIL_FETCH_EMAILS" }]);
-    expect(line).toMatch(/needs to connect theirs again: Acme changed where its apps connect/);
-    expect(line).toContain('"Connect your Gmail again here: https://cloud.example.test/cloud/team/team-acme-1"');
-    expect(await host.adminExtras()).toMatchObject({ appsLeftOnService: 1 });
-    offService();
-
-    expect((await as(EMAILS.ada, "POST", "/api/team/my-connections/apps/gmail/connect")).status).toBe(200);
-    project.connect(ADA_USER, "gmail");
-    expect(await myGmail(EMAILS.ada)).toMatchObject({ connected: true });
-    expect((await myGmail(EMAILS.ada)).reconnect).toBeUndefined();
-    offService();
-
-    // The key is removed: her installation on the service was kept, so it is hers again.
-    cfg.composio = { ...cfg.composio, apiKey: "" };
-    expect(host.people.appsAccess(ADA)).toEqual({ url: service.url, token: ADA_SERVICE_TOKEN });
-    expect((await host.adminExtras() as { appsLeftOnService?: number }).appsLeftOnService).toBeUndefined();
-  });
 
   it("asks a member who connected in the team's project to connect again once the key is removed or names another project", async () => {
     const { host, cfg, connect, myGmail, stored } = setup();
@@ -303,14 +274,4 @@ describe("a team that changes where its apps connect", () => {
     offService();
   });
 
-  it("keeps a member's apps on the service while the team has no key", async () => {
-    const { as, host, dataDir } = setup({ key: null });
-    const started = await as(EMAILS.ada, "POST", "/api/team/my-connections/apps/gmail/connect");
-    expect(started).toEqual({ status: 200, body: { url: "https://backend.composio.dev/link/lk_service" } });
-    expect(service.requests).toEqual(["POST /v1/installations", "POST /v1/connectors/gmail/authorize"]);
-    expect(host.people.appsAccess(ADA)).toMatchObject({ url: service.url });
-    expect((await as(EMAILS.ada, "GET", "/api/team/my-connections")).body).not.toHaveProperty("ownApps");
-    expect(() => readFileSync(join(dataDir, "people-connections", "project-apps.json"))).toThrow();
-    expect(project.requests).toEqual([]);
-  });
 });
