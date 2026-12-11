@@ -6,7 +6,7 @@ Plano: [2026-12-10-retirar-servicos-openmausbot.md](../../../docs/contexts/integ
 | --- | --- | --- |
 | 0. Registro, spec e plano | `1e0f4b88` | — (documentação) |
 | 1. O boot recusa o modo Cloud | `e38afff9` | `server/cloud-home-refused.test.ts`, novo: servidor e supervisor com `OMB_CLOUD_ROLE` ou `OMB_CLOUD_ADMIN_URL` (4 falhas) |
-| 2. Apps conectados só com a chave própria | commit desta linha | `server/composio.test.ts`: com o serviço no ambiente e sem chave, o modo era `managed` (1 falha) |
+| 2. Apps conectados só com a chave própria | `2c582bcb` · `b0ebf31a` | `server/composio.test.ts`: com o serviço no ambiente e sem chave, o modo era `managed` (1 falha) |
 | 3. Login por e-mail só com SMTP próprio | `b3571d3d` | `server/account-signin.test.ts`: sem `OMB_SIGNIN_SMTP_URL`, `enabled()` era verdadeiro (1 falha) |
 
 ## Desvios e decisões
@@ -20,6 +20,12 @@ Plano: [2026-12-10-retirar-servicos-openmausbot.md](../../../docs/contexts/integ
 - **Testes de login.** `server/email-signin.test.ts` e `server/people-invite.test.ts` passaram do control plane falso para uma caixa de correio local (`server/testing/mailbox.ts`, novo), que adianta o relógio do servidor para pular a espera entre dois códigos.
 - **Conector do Grok Bot.** O link da importação “mudar do Grok” (`server/grok-link.ts`) é servido pelo broker da Composio hospedado pelo OpenMausBot. Sem o broker, o conector fica indisponível, sem substituto; o plano e o grilling não citavam essa perda. O usuário foi avisado e respondeu “pode seguir o plano e registrar no ledger”.
 - **Hook do git.** `pnpm install` gravou `core.hooksPath` na configuração do repositório; foi retirado, porque o contrato pede o hook desativado.
+
+## Restos para as próximas tarefas
+
+- A interface ainda tem os ramos do modo `managed` e do estado `service-unavailable` (`src/components/AppTile.tsx`, `src/lib/app-catalog-cache.ts`, `src/components/keys/key-catalog.ts`, analytics e previews); o servidor não os envia mais.
+- `docs/composio.md` ainda descreve o serviço gerenciado e os eventos de apps (Tarefa 8); `cloudflare/composio-broker/` sai na Tarefa 7.
+- O teste da Tarefa 2 sobre o build empacotado cobre o servidor; o registro no desktop saiu sem teste próprio, e `pnpm test:electron` ainda não rodou depois dela.
 
 ## Tarefa 1: testes que saíram
 
