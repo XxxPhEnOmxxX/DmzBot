@@ -239,7 +239,7 @@ Com o boot recusando o modo Cloud, saíram os testes que sobem um Cloud home ou 
 - `docs/self-hosting.md`: seção nova "External access without OpenMausBot services"; sem `--tunnel`/`--relay`. `docs/deploy-vps.md`: Path A virou proxy/túnel próprio com `--public-url`.
 - `deploy/install.sh`: fluxo "conectar este servidor por código" removido; hosts de exemplo trocados por `example.*`.
 - Testes: `scripts` 744 pass; 3 falhas em `prepare-duckdb.test.mjs` (links simbólicos no Windows, ambiente). typecheck, oxlint, i18n:check limpos.
-- Deixado e a reportar: login por e-mail ainda usa `accounts.openmausbot.com` (seção em self-hosting.md mantida); links `docs.openmausbot.com`/`www.openmausbot.com`; `apps/docs` (connected-servers, server-plan, computers) ainda cita connector/Cloud; comentários em `server/cloud-*` citam docs apagados (mudança 11); `install.sh` uninstall ainda checa `mausbot-connector`.
+- Deixado e a reportar: links `docs.openmausbot.com`/`www.openmausbot.com`; `apps/docs` (connected-servers, server-plan, computers) ainda cita connector/Cloud; comentários em `server/cloud-*` citam docs apagados (mudança 11); `install.sh` uninstall ainda checa `mausbot-connector`.
 
 ## Verificação final — correções do gate completo (WSL, 4.023 arquivos)
 
