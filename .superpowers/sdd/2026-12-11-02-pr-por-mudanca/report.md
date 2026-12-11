@@ -8,9 +8,12 @@ Trilha `ajuste`, contexto `plataforma`. Decisão: [ADR 0002](../../../docs/archi
 | --- | --- |
 | `7068c5f8` | Registro da mudança e ADR 0002. |
 | `caebc3d6` | `ci.yml`: `static` e o gate `CI` só começam na rodada noturna com `CI_NIGHTLY=on` e no push na `main` com `CI_MAIN_PUSH=on`; o passo de seleção recebe `DMZ_CI_MACOS`, `off` salvo `CI_MACOS=on`. `ci-scope.mjs`: `withoutMacos` tira o job de smokes do macOS e os shards do macOS da seleção. Testes novos em `ci-scope.test.ts` e `ci-workflow.test.ts`. Seção “DmzBot's private repository” em `docs/ci.md`. |
+| `f023579e` | `CI_WINDOWS`: o `ci.yml` passa `DMZ_CI_WINDOWS`, `off` salvo `CI_WINDOWS=on`, e `withoutWindows` tira os shards, o smoke CUA e os demais jobs do Windows da seleção. Com o Windows desligado, o job `static` escreve `verify Windows locally (<motivo>)` quando a mudança pode quebrar o Windows, inclusive no rascunho. |
 | `43fdb0dc` | `AGENTS.md` (seções Git e Execução e verificação), guia de branch, PR, ledger e handoff, modelos de plano e relatório, registro com o link do PR e o modelo de PR em PT-BR (`.github/pull_request_template.md`). |
 
-Regra nova do `AGENTS.md`: com o plano aprovado, o agente faz push da branch da mudança, abre o PR em rascunho, aplica `full-ci` ou `windows` e marca pronto uma vez; merge, push na `main` ou forçado, re-execução, labels novos e configurações do repositório só a pedido. O gate local fica com lint, typecheck e testes focados; o gate completo é o `CI` do PR pronto, com `full-ci` em feature e remoção.
+Regra nova do `AGENTS.md`: com o plano aprovado, o agente faz push da branch da mudança, abre o PR em rascunho, aplica `full-ci` e marca pronto uma vez; merge, push na `main` ou forçado, re-execução, labels novos e configurações do repositório só a pedido. O gate local fica com lint, typecheck e testes focados; o gate completo é o `CI` do PR pronto, só no Linux, com `full-ci` em feature e remoção.
+
+Windows local: o usuário decidiu, depois da primeira entrega, “A verificação Windows eu prefiro que seja local”. O CI não roda Windows enquanto `CI_WINDOWS` não for `on`; quando o `static` pede `verify Windows locally`, o agente roda no Windows as checagens da tabela do guia (testes focados e `pnpm test:packaged-server`; `pnpm test:electron` se tocar `electron/`; os smokes CUA se tocar o controle do computador; em feature e remoção, a suíte dos shards do Windows com `OMB_VITEST_E2E=host`, em segundo plano) e registra no PR.
 
 ## O que foi medido no GitHub (`gh`, só leitura, 2026-12-11)
 
@@ -22,7 +25,7 @@ Regra nova do `AGENTS.md`: com o plano aprovado, o agente faz push da branch da 
 - Consumo da cota: a API de billing pede o escopo `user`, que o token do `gh` não tem (`gist, read:org, repo, workflow`); não pedi a ampliação.
 - Cota pela documentação do GitHub: US$ 12 por mês no Free, por minuto (Linux US$ 0,006, Windows US$ 0,010, macOS US$ 0,062), bloqueio quando acaba sem forma de pagamento.
 
-Estimativas por execução, a partir das durações de `docs/ci.md`: rascunho cerca de US$ 0,05; PR pronto que toca o servidor, só Linux, cerca de US$ 0,80; Windows quando escolhido, mais cerca de US$ 0,90; smokes do macOS, mais cerca de US$ 1,25; push na `main` cerca de US$ 3; rodada noturna com macOS cerca de US$ 12. Sem os desligamentos, o primeiro merge seguido de uma noite gastaria a cota do mês.
+Estimativas por execução, a partir das durações de `docs/ci.md`: rascunho cerca de US$ 0,05; PR pronto que toca o servidor, só Linux, cerca de US$ 0,80; Windows, se `CI_WINDOWS` for ligado, mais cerca de US$ 0,90; smokes do macOS, mais cerca de US$ 1,25; push na `main` cerca de US$ 3; rodada noturna com macOS cerca de US$ 12. Sem os desligamentos, o primeiro merge seguido de uma noite gastaria a cota do mês.
 
 ## Testes e gate
 
@@ -30,7 +33,7 @@ Teste primeiro: com o `ci-scope.mjs` e o `ci.yml` antigos, os testes novos e aju
 
 Depois da implementação, no Windows desta sessão:
 
-- `pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-linux-lanes.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts` (o passo do `static`): 4 arquivos, 293 aprovados, 1 pulado.
+- `pnpm exec vitest run scripts/ci-scope.test.ts scripts/ci-linux-lanes.test.ts scripts/ci-workflow.test.ts scripts/testing/verification-docs.test.ts` (o passo do `static`): 4 arquivos, 293 aprovados, 1 pulado; depois do `CI_WINDOWS`, 303 aprovados, 1 pulado. Os 10 testes do Windows falharam antes da implementação (`withoutWindows is not a function`, Windows ainda selecionado, aviso ausente, `DMZ_CI_WINDOWS` indefinido).
 - Guardas de fonte do `static` mais `scripts/pre-push-check.test.ts`: 28 arquivos, 111 aprovados, 2 pulados, 3 todo.
 - Testes de docs (`analytics-docs`, `model-providers-docs`, `vocabulary`): 3 arquivos, 19 aprovados.
 - `pnpm lint`: saída 0.
@@ -49,10 +52,10 @@ Merge simulado (`git merge-tree`) com `dev/2026-12-09-10-retirar-servicos` e `de
 
 ## Pendências para o usuário
 
-1. **Aprovar a regra e a ADR 0002**, ou pedir ajustes. O merge desta mudança é a aceitação.
+1. **Aprovar a regra e a ADR 0002**, ou pedir ajustes. Inclui confirmar a suíte do Windows inteira na máquina em feature e remoção, que é longa. O merge desta mudança é a aceitação.
 2. **Ligar o Actions** no repositório (Settings → Actions → General). Sem isso nada roda.
-3. **Criar os labels** `full-ci` e `windows`.
-4. **Variáveis.** Recomendação: deixar `CI_NIGHTLY`, `CI_MAIN_PUSH` e `CI_MACOS` sem valor (desligadas). Ligar `CI_MACOS` só quando uma mudança tocar o desktop no macOS, e desligar depois.
+3. **Criar o label** `full-ci`. O `windows` só faz diferença com `CI_WINDOWS` ligado.
+4. **Variáveis.** Recomendação: deixar `CI_NIGHTLY`, `CI_MAIN_PUSH`, `CI_MACOS` e `CI_WINDOWS` sem valor (desligadas). Ligar `CI_MACOS` só quando uma mudança tocar o desktop no macOS, e desligar depois.
 5. **Outros workflows que disparam sozinhos** assim que o Actions ligar, e não fazem sentido no repositório privado: `docker.yml` (em PR e no push na `main` com `server/**`, `src/**` e outros; no push publica imagem em `ghcr.io/xxxphenomxxx/dmzbot`), `docs.yml`, `release.yml` (push na `main` que muda `package.json`), `relay-image.yml`, `connector-rust.yml`, `connector-e2e.yml`, `npm-package.yml`, `browser-vendor-windows.yml`, `podman-service.yml`, `server-installer.yml`, `server-update-e2e.yml` e `windows-defender-check.yml` (label). Recomendação: desligá-los com `gh workflow disable <arquivo>` logo depois de ligar o Actions e decidir cada um numa mudança própria, depois da 09-10, que já reescreve `docker.yml` e apaga o connector e o relay.
 6. **Método de merge.** Recomendado: merge commit, porque o ledger cita os commits de cada tarefa.
 7. **Medir a cota.** `gh auth refresh -h github.com -s user` libera a leitura do billing para o agente; ou Settings → Billing.

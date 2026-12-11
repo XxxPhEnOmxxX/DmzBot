@@ -27,6 +27,7 @@ Nada de segredos aqui: nem valores, nem trechos de log com eles.
 | `pnpm lint` | | |
 | `pnpm typecheck` | | |
 | testes focados: `pnpm exec vitest run …` | | |
+| Windows, se o `static` pediu `verify Windows locally (…)`: os comandos do guia | | |
 
 Conferência na tela (se houver interface): <!-- larguras, temas, estados -->
 
@@ -35,8 +36,8 @@ Conferência na tela (se houver interface): <!-- larguras, temas, estados -->
 <!-- O que a linha "CI scope:" do job static escolheu, ou o label usado. -->
 
 - **Seleção:** <!-- ex.: server -> build, vitest (8 shards Linux), behavior evals, packaged server, ui-smoke… -->
-- **Label:** <!-- full-ci (obrigatório em feature e remoção) | windows | nenhum -->
-- **Fica de fora:** <!-- macOS enquanto CI_MACOS não for on; Windows quando o ci-scope não o escolhe; e2e lentos adiados (sem full-ci) -->
+- **Label:** <!-- full-ci (obrigatório em feature e remoção) | nenhum -->
+- **Fica de fora:** <!-- Windows (verificado localmente) e macOS enquanto CI_WINDOWS e CI_MACOS não forem on; e2e lentos adiados (sem full-ci) -->
 - **Execução:** <!-- link do run, commit testado, verde ou os jobs vermelhos e a classificação de cada falha -->
 
 ## Checklist

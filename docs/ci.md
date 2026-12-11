@@ -92,17 +92,23 @@ small budget (ADR 0002, `docs/changes/pull-requests.md`):
   change selects, once; a push to a ready PR cancels its older run (`ci-pr-<n>`). Feature and removal changes carry
   `full-ci`.
 - **Switched off until a repository variable is `on`** (Settings → Secrets and variables → Actions → Variables):
-  `CI_NIGHTLY` for the nightly run, `CI_MAIN_PUSH` for a push to main, and `CI_MACOS` for every macOS job (the
-  macOS smokes and the full lane's macOS shards). A switched-off nightly or push run skips `static` and the `CI` gate
+  `CI_NIGHTLY` for the nightly run, `CI_MAIN_PUSH` for a push to main, `CI_MACOS` for every macOS job (the
+  macOS smokes and the full lane's macOS shards) and `CI_WINDOWS` for every Windows job (shards, packaged server,
+  CUA, browser identity and driver). A switched-off nightly or push run skips `static` and the `CI` gate
   with it, so it takes no runner minutes and shows no red check; every other job needs `static`. With `CI_MACOS` off,
   `ci.yml` passes `DMZ_CI_MACOS=off` and `ci-scope.mjs` selects no macOS job (`withoutMacos`), so the gate expects
-  them skipped. `scripts/ci-workflow.test.ts` and `scripts/ci-scope.test.ts` hold the three switches.
+  them skipped; `CI_WINDOWS` works the same way (`DMZ_CI_WINDOWS`, `withoutWindows`). `scripts/ci-workflow.test.ts`
+  and `scripts/ci-scope.test.ts` hold the four switches.
+- **Windows is verified locally.** While `CI_WINDOWS` is off, a run whose change can break Windows (`windowsReason`,
+  the `full-ci` label, or the main and full lanes) logs `verify Windows locally (<reason>)`, a draft's run included,
+  and the maintainer's Windows machine runs the checks in `docs/changes/pull-requests.md` before the PR is marked
+  ready. So `full-ci` runs every check on Linux, and the `windows` label changes nothing.
 - **No required check.** Branch rules and rulesets need GitHub Pro on a private repository, so `CI` cannot be made
   required here; `AGENTS.md` makes a green `CI` on the PR's last run the condition for a merge, which only the owner
   asks for.
 - **No Boat, no secrets.** `BOAT_CI` is not set, so every job runs on GitHub's runners; the CI jobs read no secret
   (the broker deploy warns and skips without `CLOUDFLARE_API_TOKEN`).
-- **Labels.** `full-ci` and `windows` must exist in the repository before a PR can carry them.
+- **Labels.** `full-ci` must exist in the repository before a PR can carry it; `windows` matters only with `CI_WINDOWS` on.
 
 ## Lanes: pull requests, main and the full lane
 
