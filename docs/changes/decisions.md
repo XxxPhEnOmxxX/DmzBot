@@ -135,3 +135,17 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-09-10.
 - **Validade:** até a entrega de 2026-12-09-10.
 - **Efeito:** retiradas puras (clientes, rotas, telas, workflows e pastas dos serviços) não ganham teste de ausência. TDD onde o comportamento muda: o boot recusa o modo Cloud, apps conectados sem chave pedem a chave, login por e-mail sem SMTP fica indisponível e o descritor de pareamento com relays é recusado. O gate inteiro continua obrigatório.
+
+## 2026-12-11 — Finalizar a 07 pelo fluxo de branch e PR
+
+- **Citação:** “Todas as recomendações”, nas três rodadas do [grilling](../../.superpowers/sdd/2026-12-10-07-retirar-enterprise/grilling.md) da finalização (Q1 a Q9).
+- **Escopo:** 2026-12-10-07, 2026-12-11-04 e 2026-12-11-05.
+- **Validade:** até a entrega de 2026-12-10-07.
+- **Efeito:** a 07 é finalizada na branch `dev/2026-12-10-07-retirar-enterprise` com PR; o gate inteiro é o gate da 10 (sobre `298722986a`, que contém a 07) completado pela conferência das 5 falhas anteriores contra `daf030fa`, `pnpm test:packaged-server`, a fixture isolada, a conferência na tela e a revisão do diff, com o agregador `CI` no PR com `full-ci` a pedido; os quatro guias de `docs/` entram na finalização; a falta das linhas de `server/enterprise.ts` no CODEOWNERS fica só registrada como desvio; o código morto do modo hospedado, a chamada a `slack-management`, os comentários de entitlement, o caso de `OMB_ADMIN_WORKSPACE` sozinho no teste de recusa e a recusa depois da reserva da pasta de dados vão para a 2026-12-11-04; as menções em `apps/docs/` seguem com a 2026-12-10-04; a regressão dos evals (`coordination-world.ts`) é corrigida na finalização, com TDD; a falha de `social-posts-template` vira a correção 2026-12-11-05; os demais guias de `docs/` que descreviam o modo hospedado como disponível também foram corrigidos, preservando resultados históricos.
+
+## 2026-12-11 — A main local não é publicada; o PR #1 é mergeado primeiro
+
+- **Citação:** “Todas as recomendações” (Q2 da finalização da 07).
+- **Escopo:** 2026-12-09-10, 2026-12-11-02, 2026-12-11-03 e 2026-12-10-07.
+- **Validade:** até o merge do PR #1.
+- **Efeito:** os 15 commits da 2026-12-09-10 que só existem na main local chegam ao GitHub com o merge do PR #1 (que já os contém), porque o push direto da main dispararia os workflows de push com o `ci.yml` antigo (CI completo com macOS e Windows, `docker`, `docs`, `npm-package` e `release`); até lá os PRs #2 e da 07 mostram a 10 junto, e encolhem com `git merge main` depois.
