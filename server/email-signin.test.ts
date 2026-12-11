@@ -8,7 +8,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
-import { startControlPlaneStub, type ControlPlaneStub } from "./testing/control-plane-stub.ts";
+import { clockPreload, pastResendWait, startMailbox, type Mailbox } from "./testing/mailbox.ts";
 import { openSse } from "./testing/sse.ts";
 import { workerPort } from "./testing/worker-port.ts";
 
@@ -22,7 +22,7 @@ const MBX = "mbx_" + "M".repeat(22);
 
 let home: string;
 let child: ChildProcess;
-let stub: ControlPlaneStub;
+let mailbox: Mailbox;
 let stderr = "";
 
 interface Reply {
@@ -32,7 +32,8 @@ interface Reply {
 }
 
 /** A remote browser: a foreign Host and a forwarded address, like a proxy or tunnel hands us. */
-function call(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string>; from?: string } = {}): Promise<Reply> {
+async function call(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string>; from?: string } = {}): Promise<Reply> {
+  if (path === "/api/auth/email/start") await pastResendWait(child);
   return new Promise((resolve, reject) => {
     const payload = init.body === undefined ? undefined : JSON.stringify(init.body);
     const req = httpRequest(
@@ -76,7 +77,7 @@ const cookieOf = (reply: Reply): string => {
 
 async function signIn(email: string): Promise<string> {
   expect((await call("/api/auth/email/start", { body: { email } })).status).toBe(200);
-  const reply = await call("/api/auth/email/verify", { body: { email, code: stub.otp } });
+  const reply = await call("/api/auth/email/verify", { body: { email, code: mailbox.code(email) } });
   expect(reply.status).toBe(200);
   return cookieOf(reply);
 }
@@ -90,7 +91,7 @@ async function openEvents(cookie: string) {
 }
 
 beforeAll(async () => {
-  stub = await startControlPlaneStub();
+  mailbox = await startMailbox();
   home = mkdtempSync(join(tmpdir(), "omb-email-signin-"));
   const staticDir = join(home, "static");
   mkdirSync(join(home, ".openmausbot"), { recursive: true });
@@ -100,7 +101,7 @@ beforeAll(async () => {
     instances: { fixture: { driver: "email-signin-test-shadow" } },
     signIn: { admins: ["her@example.test", "@agentada.test"], members: ["staff@example.test"] },
   }));
-  child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+  child = spawn(process.execPath, ["--import", clockPreload, join(SERVER_DIR, "index.ts")], {
     cwd: ROOT,
     env: {
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
@@ -114,11 +115,12 @@ beforeAll(async () => {
       OMB_PUBLIC_URL: `https://${HOST}`,
       OMB_ENVIRONMENT_LABEL: "agentada",
       OMB_BROWSER_CONNECTION: join(home, "browser-test-connection.json"),
-      OMB_CONTROL_PLANE_URL: stub.url,
+      OMB_SIGNIN_SMTP_URL: mailbox.url,
+      OMB_SIGNIN_SMTP_FROM: "signin@example.test",
       OMB_SSE_HEARTBEAT_MS: "50",
       OMB_EXTENSION_IDS: EXTENSION_ID,
     },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   child.stderr?.on("data", (chunk) => (stderr += String(chunk)));
   const deadline = Date.now() + 20_000;
@@ -135,7 +137,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await waitForExit(child, { signal: "SIGTERM" });
-  await stub.close();
+  await mailbox.close();
   await removeTempDir(home);
 });
 
@@ -160,19 +162,19 @@ describe("sign in with your email on a hosted server", () => {
     const stranger = await call("/api/auth/email/start", { body: { email: "stranger@example.test" } });
     expect(stranger.status).toBe(403);
     expect(stranger.body.error).toMatch(/not on this server's sign-in list/);
-    expect(stub.calls).not.toContain("POST /api/auth/email-otp/send-verification-otp");
+    expect(mailbox.sent.filter((message) => message.to === "stranger@example.test")).toEqual([]);
   });
 
   it("emails a code to a welcome address, then turns the code into an admin cookie session that shows its email", async () => {
     const started = await call("/api/auth/email/start", { body: { email: "her@example.test" } });
     expect(started.status).toBe(200);
-    expect(stub.calls).toContain("POST /api/auth/email-otp/send-verification-otp");
+    expect(mailbox.sent.at(-1)?.to).toBe("her@example.test");
 
     const wrong = await call("/api/auth/email/verify", { body: { email: "her@example.test", code: "00000000", label: "Her iPad" } });
     expect(wrong.status).toBe(401);
     expect(cookieOf(wrong)).toBe("");
 
-    const right = await call("/api/auth/email/verify", { body: { email: "her@example.test", code: stub.otp, label: "Her iPad" } });
+    const right = await call("/api/auth/email/verify", { body: { email: "her@example.test", code: mailbox.code("her@example.test"), label: "Her iPad" } });
     expect(right.status).toBe(200);
     expect(right.body.session).toMatchObject({ label: "Her iPad", scopes: ["admin", "client"], email: "her@example.test" });
     expect(right.body.environment.environmentId).toBeTruthy();
@@ -193,7 +195,7 @@ describe("sign in with your email on a hosted server", () => {
 
   it("a member address gets a chat-only session; a domain entry welcomes the whole company", async () => {
     await call("/api/auth/email/start", { body: { email: "staff@example.test" } });
-    const member = await call("/api/auth/email/verify", { body: { email: "staff@example.test", code: stub.otp, label: "Staff phone" } });
+    const member = await call("/api/auth/email/verify", { body: { email: "staff@example.test", code: mailbox.code("staff@example.test"), label: "Staff phone" } });
     expect(member.status).toBe(200);
     expect(member.body.session.scopes).toEqual(["client"]);
     const cookie = cookieOf(member);
@@ -203,7 +205,7 @@ describe("sign in with your email on a hosted server", () => {
     expect(config.status).toBe(403);
 
     await call("/api/auth/email/start", { body: { email: "anyone@agentada.test" } });
-    const colleague = await call("/api/auth/email/verify", { body: { email: "anyone@agentada.test", code: stub.otp } });
+    const colleague = await call("/api/auth/email/verify", { body: { email: "anyone@agentada.test", code: mailbox.code("anyone@agentada.test") } });
     expect(colleague.status).toBe(200);
     expect(colleague.body.session.scopes).toEqual(["admin", "client"]);
     // no label and no browser user agent in this test client: the generic fallback
@@ -218,7 +220,8 @@ describe("sign in with your email on a hosted server", () => {
       if (last === 429) break;
     }
     expect(last).toBe(429);
-    const other = await call("/api/auth/email/verify", { body: { email: "her@example.test", code: stub.otp }, from: "198.51.100.43" });
+    await call("/api/auth/email/start", { body: { email: "her@example.test" } });
+    const other = await call("/api/auth/email/verify", { body: { email: "her@example.test", code: mailbox.code("her@example.test") }, from: "198.51.100.43" });
     expect(other.status).toBe(200);
   });
 
@@ -282,7 +285,7 @@ describe("MausBot's app sign-in for a self-hosted member", () => {
   const from = "198.51.100.77";
   const appVerify = async (email: string, headers: Record<string, string> = app, extra: Record<string, unknown> = {}) => {
     expect((await call("/api/auth/email/start", { body: { email }, from })).status).toBe(200);
-    return call("/api/auth/email/app-verify", { body: { email, code: stub.otp, label: "MausBot (Chrome)", installation: MBX, platform: "chrome", ...extra }, headers, from });
+    return call("/api/auth/email/app-verify", { body: { email, code: mailbox.code(email), label: "MausBot (Chrome)", installation: MBX, platform: "chrome", ...extra }, headers, from });
   };
   const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
@@ -298,7 +301,7 @@ describe("MausBot's app sign-in for a self-hosted member", () => {
   });
 
   it("refuses a web page, a bad installation, and keeps each existing refusal with a code", async () => {
-    const page = await call("/api/auth/email/app-verify", { body: { email: "staff@example.test", code: stub.otp, installation: MBX, platform: "chrome" }, headers: { origin: `https://${HOST}` }, from });
+    const page = await call("/api/auth/email/app-verify", { body: { email: "staff@example.test", code: mailbox.code("staff@example.test"), installation: MBX, platform: "chrome" }, headers: { origin: `https://${HOST}` }, from });
     expect(page).toMatchObject({ status: 403, body: { code: "email_app_not_extension" } });
     expect((await appVerify("staff@example.test", app, { installation: "mbx_short" }))).toMatchObject({ status: 400, body: { code: "email_app_bad_request" } });
     const wrong = await call("/api/auth/email/app-verify", { body: { email: "staff@example.test", code: "00000000", installation: MBX, platform: "chrome" }, headers: app, from: "198.51.100.78" });

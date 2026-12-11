@@ -108,12 +108,11 @@ describe("sign-in codes through the server's own mail server", () => {
     expect(mail.check("her@example.test", code)).toBe("wrong");
   });
 
-  it("is what email sign-in uses when OMB_SIGNIN_SMTP_URL is set: no account service, the allow-list as before", async () => {
+  it("is what email sign-in uses when OMB_SIGNIN_SMTP_URL is set: the allow-list as before", async () => {
     const box = mailbox();
     const signIn = createEmailSignIn({
       allow: { admins: ["her@example.test"], members: ["@team.test"] },
-      env: { OMB_SIGNIN_SMTP_URL: URL_, OMB_CONTROL_PLANE_URL: "https://control-plane.invalid" },
-      fetchImpl: async () => { throw new Error("the account service must not be asked"); },
+      env: { OMB_SIGNIN_SMTP_URL: URL_ },
       mailTransport: box.transport,
     });
     expect(await signIn.start("nobody@example.test")).toMatchObject({ ok: false, status: 403 });

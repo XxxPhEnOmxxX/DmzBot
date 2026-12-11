@@ -5,10 +5,13 @@ Plano: [2026-12-10-retirar-servicos-openmausbot.md](../../../docs/contexts/integ
 | Tarefa | Commit | Teste que falhou primeiro |
 | --- | --- | --- |
 | 0. Registro, spec e plano | `1e0f4b88` | — (documentação) |
-| 1. O boot recusa o modo Cloud | commit desta linha | `server/cloud-home-refused.test.ts`, novo: servidor e supervisor com `OMB_CLOUD_ROLE` ou `OMB_CLOUD_ADMIN_URL` (4 falhas) |
+| 1. O boot recusa o modo Cloud | `e38afff9` | `server/cloud-home-refused.test.ts`, novo: servidor e supervisor com `OMB_CLOUD_ROLE` ou `OMB_CLOUD_ADMIN_URL` (4 falhas) |
+| 3. Login por e-mail só com SMTP próprio | commit desta linha | `server/account-signin.test.ts`: sem `OMB_SIGNIN_SMTP_URL`, `enabled()` era verdadeiro (1 falha) |
 
 ## Desvios e decisões
 
+- **Ordem.** A Tarefa 3 veio antes da 2, que ficou parada à espera de uma decisão sobre os eventos de apps.
+- **Testes de login.** `server/email-signin.test.ts` e `server/people-invite.test.ts` passaram do control plane falso para uma caixa de correio local (`server/testing/mailbox.ts`, novo), que adianta o relógio do servidor para pular a espera entre dois códigos.
 - **Conector do Grok Bot.** O link da importação “mudar do Grok” (`server/grok-link.ts`) é servido pelo broker da Composio hospedado pelo OpenMausBot. Sem o broker, o conector fica indisponível, sem substituto; o plano e o grilling não citavam essa perda. O usuário foi avisado e respondeu “pode seguir o plano e registrar no ledger”.
 - **Hook do git.** `pnpm install` gravou `core.hooksPath` na configuração do repositório; foi retirado, porque o contrato pede o hook desativado.
 
