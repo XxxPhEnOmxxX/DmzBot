@@ -314,7 +314,7 @@ question stayed unanswered for 30 s and the test failed.
 pnpm exec vitest run server/host/run-owner.test.ts src/components/SharedQueueLine.test.ts
 ```
 
-On a Team Cloud, whoever asked owns the run ([team-cloud.md](../team-cloud.md#whoever-asked-owns-the-run)). The
+On a Team Cloud, whoever asked owns the run. The
 e2e test pairs an Owner and three members, holds Priya's request in the same scripted CI poll, and checks with
 `OMB_PERSON_FIRST_MS=1500`: Tom's line is queued (never steered, never cut short to be answered first) and runs after
 hers as his own turn; everyone sees the waiting lines with their writers, in order; only a line's writer removes it

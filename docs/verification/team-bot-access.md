@@ -1,8 +1,7 @@
 # Who can see, chat with and change each team bot
 
 A Team Cloud bot is shared like a document: what everyone in the team gets (No access, Can view, Can chat or Can edit)
-and a level for each person added. Admins and the bot's owner always edit. The contract is in
-[team-cloud.md](../team-cloud.md#who-can-use-a-bot).
+and a level for each person added. Admins and the bot's owner always edit. 
 
 ## Driving it
 
@@ -100,7 +99,6 @@ me, and `/?connect=bots` opens Bot access for an admin and nothing for a User.
 
 - No real Admin, phone, Slack worker or model was involved: the Admin's pairing is signed by the fixture, a relayed
   message is the guarded route called on loopback, and the engine is the synthetic CLI.
-- A routine a member wrote keeps its schedule when their level drops; its runs are the bot's (team-cloud.md "What a bot
-  keeps per bot").
+- A routine a member wrote keeps its schedule when their level drops; its runs are the bot's.
 - A reply to a line in a person's inbox goes back to the bot that asked even if they can only view it: the bot asked
   them.

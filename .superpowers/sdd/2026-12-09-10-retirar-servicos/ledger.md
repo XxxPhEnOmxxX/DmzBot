@@ -229,3 +229,14 @@ Com o boot recusando o modo Cloud, saíram os testes que sobem um Cloud home ou 
 ### Notas que vieram da tarefa 6 (já tratadas na 7)
 
 `scripts/ci-scope.test.ts` (linha ~170) usa `cloud-buy-preview.html`, apagado, como exemplo; `scripts/verify-cloud-account.mjs` importa módulo removido; `CONTRIBUTING.md:17` cita `room-card-preview.html` (tarefa 8).
+
+## Task 8 — docs, charters e guias sem os serviços do OpenMausBot
+
+- Apagados: `docs/cloud-pro.md`, `team-cloud.md`, `phone-relay-server.md`, `phone-push.md`; receitas `docs/verification/cloud-account.md`, `cloud-send.md`, `included-hosting.md`. Links corrigidos fora de `docs/history` e dos planos/specs.
+- `docs/composio.md`: sem as seções de Cloud e de serviço gerido; App events reduzido a uma nota.
+- Charters de Integrações e de Distribuição atualizados (código morto até a mudança 11 registrado).
+- `docs/analytics.md` (+ espelho em `apps/docs`): sem os eventos e propriedades do Cloud; `analytics-docs.test.ts` ajustado.
+- `docs/self-hosting.md`: seção nova "External access without OpenMausBot services"; sem `--tunnel`/`--relay`. `docs/deploy-vps.md`: Path A virou proxy/túnel próprio com `--public-url`.
+- `deploy/install.sh`: fluxo "conectar este servidor por código" removido; hosts de exemplo trocados por `example.*`.
+- Testes: `scripts` 744 pass; 3 falhas em `prepare-duckdb.test.mjs` (links simbólicos no Windows, ambiente). typecheck, oxlint, i18n:check limpos.
+- Deixado e a reportar: login por e-mail ainda usa `accounts.openmausbot.com` (seção em self-hosting.md mantida); links `docs.openmausbot.com`/`www.openmausbot.com`; `apps/docs` (connected-servers, server-plan, computers) ainda cita connector/Cloud; comentários em `server/cloud-*` citam docs apagados (mudança 11); `install.sh` uninstall ainda checa `mausbot-connector`.

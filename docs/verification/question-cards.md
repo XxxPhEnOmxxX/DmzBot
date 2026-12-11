@@ -4,7 +4,7 @@ A bot doing work another bot handed it asks the person with a card: a decision w
 engine's question tool, the bot's own choices as buttons, and any other question as the same card with a reply field in
 place of its `NEEDS INPUT:` line. On a Team Cloud the card's copy reaches the person's inbox with the same buttons, and
 an answer from either place, by tap or in the person's own words, reaches the bot. Contract:
-[`docs/runtime-contract.md`](../runtime-contract.md) §2 and §4; routing: [`docs/team-cloud.md`](../team-cloud.md).
+[`docs/runtime-contract.md`](../runtime-contract.md) §2 and §4.
 
 ## Server, end to end
 

@@ -5,7 +5,6 @@
 #   curl -fsSL https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/install.sh | sudo sh -s -- --domain maus.example.com
 #   ... | sudo sh -s -- --check --domain maus.example.com    only checks the server; changes nothing
 #   ... | sudo sh -s -- --uninstall                          stops the server; keeps your data
-#   ... | sudo sh -s -- --domain maus.example.com <code>     also connects the server to MausBot with a one-time code
 #
 # Nothing runs until the last line calls main, so a download that is cut off part-way runs nothing. It sends no
 # telemetry. The addresses it contacts are the ones the checks name: the image registries, Let's Encrypt, GitHub's
@@ -17,7 +16,6 @@ settings() {
   INSTALL_DIR="${OMB_INSTALL_DIR:-/opt/openmausbot}"
   IMAGE_REPO=milind-soni/openmausbot
   RELEASES_URL=https://api.github.com/repos/milind-soni/OpenMausBot/releases/latest
-  ADMIN_URL="${MAUSBOT_ADMIN_URL:-https://cloud.openmausbot.com}"
   SCRIPT_URL=https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/install.sh
   # Where the files this installer places come from: this repository at the tag of the version it installs, and at
   # main when that tag does not have them. OMB_INSTALL_SOURCE names one copy to use instead (https://… or file:///…).
@@ -43,7 +41,6 @@ settings() {
   MODE=install
   DOMAIN=""
   EMAIL=""
-  CODE=""
   INSTALL_DOCKER="${OMB_INSTALL_DOCKER:-}"
   SANDBOX=yes
   FAILED=0
@@ -81,7 +78,6 @@ usage() {
   say "  --install-docker   install Docker with Docker's official script when it is missing, without asking"
   say "  --dir PATH         where the install lives (default /opt/openmausbot)"
   say "  --no-sandbox       do not prepare this server for the bots' sandbox (only for a server you alone sign in to)"
-  say "  <code>             the one-time code MausBot shows, to also connect this server to MausBot"
 }
 
 parse() {
@@ -108,7 +104,7 @@ parse() {
         exit 0
         ;;
       -*) fail "Unknown option $1. $(usage)" ;;
-      *) CODE=$1 ;;
+      *) fail "Unexpected argument $1. $(usage)" ;;
     esac
     shift
   done
@@ -124,9 +120,6 @@ parse() {
     *[!A-Za-z0-9@._+-]* | *@*@*) fail "That email address doesn't look right. Give one address, like you@example.com." ;;
     ?*@?*.?*) ;;
     *) fail "That email address doesn't look right. Give one address, like you@example.com." ;;
-  esac
-  case "$CODE" in
-    *[!A-Za-z0-9-]*) fail "That code doesn't look right. Copy the install command from MausBot again." ;;
   esac
   case "$INSTALL_DIR" in
     /?*) ;;
@@ -380,7 +373,6 @@ check_dns() {
 check_outbound() {
   targets="https://ghcr.io/v2/ https://pkg-containers.githubusercontent.com/ https://registry-1.docker.io/v2/ https://auth.docker.io/ https://production.cloudflare.docker.com/ https://acme-v02.api.letsencrypt.org/directory"
   if [ "$DOCKER_STATE" = missing ]; then targets="$targets https://get.docker.com/ https://download.docker.com/"; fi
-  if [ -n "$CODE" ]; then targets="$targets $ADMIN_URL/"; fi
   case "${SOURCE_ASKED:-$REPOSITORY_FILES}" in https://*) targets="$targets https://$(host_of "${SOURCE_ASKED:-$REPOSITORY_FILES}")/" ;; esac
   blocked=""
   for url in $targets; do
@@ -1082,38 +1074,6 @@ install_server() {
   wait_https || fail "MausBot is running, but https://$DOMAIN did not answer within $HTTPS_WAIT_S seconds, usually because the certificate could not be issued. Check that $DOMAIN points at this server and that ports 80 and 443 are open in your provider's firewall, then run this again. Caddy's reason: cd $INSTALL_DIR && sudo docker compose logs caddy --tail 30"
 }
 
-# The connector has its own installer, which MausBot serves with its address and the connector's image filled in.
-# It is run as it is, with the code.
-connect_server() {
-  say ""
-  say "Connecting this server to MausBot..."
-  connector_script="${MAUSBOT_CONNECTOR_INSTALLER:-}"
-  fetched=""
-  if [ -z "$connector_script" ]; then
-    fetched=$(mktemp)
-    connector_script=$fetched
-    if ! curl -fsSL --max-time 60 "$ADMIN_URL/install.sh" -o "$connector_script"; then
-      rm -f "$fetched"
-      fail "MausBot is installed and running here, but the connector's installer could not be downloaded from $ADMIN_URL. Nothing needs reinstalling: run this again with your code once that address answers."
-    fi
-  fi
-  if ! grep -q 'mausbot-connector' "$connector_script" 2>/dev/null; then
-    [ -z "$fetched" ] || rm -f "$fetched"
-    fail "MausBot is installed and running here, but what $ADMIN_URL sent is not the connector's installer. Nothing needs reinstalling: copy the install command from MausBot again."
-  fi
-  # Always customer-run, on this install's folder (--dir included): the connector attaches to the server installed here
-  # and never starts a second one beside it. A connector installer that does not know --customer-run refuses it, and
-  # nothing is connected.
-  status=0
-  if [ "$INSTALL_DOCKER" = 1 ]; then
-    MAUSBOT_ADMIN_URL="$ADMIN_URL" MAUSBOT_INSTALL_DIR="$INSTALL_DIR" sh "$connector_script" "$CODE" --customer-run --install-docker || status=$?
-  else
-    MAUSBOT_ADMIN_URL="$ADMIN_URL" MAUSBOT_INSTALL_DIR="$INSTALL_DIR" sh "$connector_script" "$CODE" --customer-run || status=$?
-  fi
-  [ -z "$fetched" ] || rm -f "$fetched"
-  [ "$status" = 0 ] || fail "MausBot is installed and running here, but connecting it did not finish (the reason is above). Nothing needs reinstalling: fix that and run this again with a new code."
-}
-
 # The first admin's one-time sign-in link, as `dmzbot pair` prints it: its code line (until when it works) and the
 # link. Nothing when the server would not make one.
 first_admin_link() {
@@ -1162,7 +1122,6 @@ run_install() {
   fi
   if [ "$DOCKER_STATE" = missing ]; then offer_docker; fi
   install_server
-  if [ -n "$CODE" ]; then connect_server; fi
   finish
 }
 

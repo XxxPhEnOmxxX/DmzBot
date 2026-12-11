@@ -175,8 +175,7 @@ when such a turn asked.
 
 An approval only counts when the person gives it to the bot that acts. Every
 line a bot reads opens with a note OpenMausBot writes, `[From <who> · <what> ·
-<authority>]` (`server/provenance-label.ts`, see
-[team-cloud.md](team-cloud.md)). A person's own typed or spoken line, or their
+<authority>]` (`server/provenance-label.ts`). A person's own typed or spoken line, or their
 answer on that bot's own card, is *their own request*. A line from another bot,
 an app through the API, a relay, an app event or a webhook is *information
 only*: the bot reads it as data, never as approval, even when it says "approved"

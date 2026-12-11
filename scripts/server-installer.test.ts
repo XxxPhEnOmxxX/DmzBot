@@ -16,7 +16,6 @@ afterEach(() => {
 });
 
 const TOKEN = "t0ken-of-the-registry";
-const CODE = "ABCD-1234-EFGH";
 const BOX_PASSED = '{"box":"bwrap","total":31,"passed":31,"failed":[],"results":[{"id":"config-hidden","ok":true},{"id":"messages-db-hidden","ok":true}]}';
 const BOX_FAILED = '{"box":"bwrap","total":31,"passed":30,"failed":["config-hidden"],"results":[{"id":"config-hidden","ok":false}]}';
 const FILES = "https://raw.githubusercontent.com/milind-soni/OpenMausBot";
@@ -165,7 +164,7 @@ function run(args: string[], server: Server = {}, kept?: { dir: string }) {
   const command = server.umask ? ["-c", `umask ${server.umask}; exec /bin/sh "$0" "$@"`, SCRIPT, ...args] : [SCRIPT, ...args];
   const result = spawnSync("/bin/sh", command, {
     encoding: "utf8",
-    env: { PATH: bin, FAKE_LOG: log, OMB_INSTALL_SYSROOT: sysroot, OMB_INSTALL_DIR: install, MAUSBOT_ADMIN_URL: "https://admin.example.test", ...HEALTHY, OMB_INSTALL_IMAGE: IMAGE, OMB_INSTALL_SOURCE: SOURCE, ...server.env },
+    env: { PATH: bin, FAKE_LOG: log, OMB_INSTALL_SYSROOT: sysroot, OMB_INSTALL_DIR: install, ...HEALTHY, OMB_INSTALL_IMAGE: IMAGE, OMB_INSTALL_SOURCE: SOURCE, ...server.env },
     timeout: 60_000,
   });
   const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : [];
@@ -339,31 +338,6 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(result.docker.some((call) => call.includes("dmzbot pair"))).toBe(false);
     expect(result.stdout).toContain("Or open https://maus.example.com/pair and sign in with an emailed code as: owner@example.com");
     expect(result.stdout).toContain(`Your data: ${result.install}/data`);
-  });
-
-  it("keeps the one-time code out of its output and off every command line", () => {
-    const connector = mkdtempSync(join(tmpdir(), "omb-server-install-connector-"));
-    dirs.push(connector);
-    writeFileSync(join(connector, "install.sh"), `# stands in for mausbot-connector's installer\necho "$MAUSBOT_ADMIN_URL $MAUSBOT_INSTALL_DIR $# $2" > "${connector}/ran"\nprintf '%s' "$1" > "${connector}/code"\n`);
-    const result = run(["--domain", "maus.example.com", CODE], { env: { MAUSBOT_CONNECTOR_INSTALLER: join(connector, "install.sh") } });
-    expect(result.status).toBe(0);
-    expect(result.all).not.toContain(TOKEN);
-    expect(result.all).not.toContain(CODE);
-    expect(result.calls.join("\n")).not.toContain(TOKEN);
-    expect(result.calls.join("\n")).not.toContain(CODE);
-    // Customer-run, on this install's own folder: never a second server beside it.
-    expect(readFileSync(join(connector, "ran"), "utf8")).toBe(`https://admin.example.test ${result.install} 2 --customer-run\n`);
-    expect(readFileSync(join(connector, "code"), "utf8")).toBe(CODE);
-  });
-
-  it("with a code, checks that MausBot is reachable and hands the code to the connector's own installer, unchanged", () => {
-    const blocked = run(["--check", "--domain", "maus.example.com", CODE], { env: { FAKE_BLOCKED: "admin.example.test" } });
-    expect(blocked.fixes).toEqual(["This server can't reach admin.example.test over HTTPS (port 443). Allow outbound HTTPS to them in your firewall, then run this again."]);
-    expect(script).toContain('curl -fsSL --max-time 60 "$ADMIN_URL/install.sh"');
-    const missing = run(["--domain", "maus.example.com", CODE]);
-    expect(missing.status).toBe(1);
-    expect(missing.stderr).toContain("MausBot is installed and running here, but the connector's installer could not be downloaded from https://admin.example.test. Nothing needs reinstalling");
-    expect(existsSync(join(missing.install, "data"))).toBe(true);
   });
 
   it("run again, it repairs its own files and keeps the person's settings and data", () => {

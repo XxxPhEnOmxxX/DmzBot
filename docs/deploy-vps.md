@@ -83,17 +83,16 @@ Three ways to make the server reachable are covered. Pick one; the rest of the g
 
 | | You need | Who can reach it | Best for |
 |---|---|---|---|
-| **A. Public address, no domain** (`serve --tunnel`) | an OpenMausBot account (email code) | anyone with a pairing code, over HTTPS | the fastest path; a phone on cellular |
+| **A. Your own proxy or tunnel** (`serve --public-url https://…`) | HTTPS in front already (Caddy, nginx, your own `cloudflared`) | anyone with a pairing code, over HTTPS | a server behind a proxy or tunnel you run |
 | **B. Your own domain** (Docker + Caddy) | a domain name, ports 80/443 | anyone with a pairing code, over HTTPS | a permanent address you own |
 | **C. Your Tailscale network** (`serve --tailscale`) | Tailscale on the server and your devices | only your tailnet | the most private; nothing public at all |
 
-Only need the phone app? Add `--relay` to path B or C on a machine signed in with `dmzbot login --relay` (never on a machine with a path A address), or use it on its own: the app pairs by QR through MausBot Relay, end-to-end encrypted, with no domain, open port or VPN. See [Phones through MausBot Relay](phone-relay-server.md).
 
 Whichever you pick, the login is the same: you **pair** each device once with a short code and it stays signed in. A session lasts 30 days; using it with half that or less left renews it to a full 30, up to 180 days from pairing (`OMB_SESSION_TTL_DAYS` and `OMB_SESSION_MAX_DAYS` change both numbers). There is no password.
 
 ## Hetzner launch check (2026-09-07)
 
-Path A was exercised on a blank Hetzner CX43 (x86-64, Ubuntu 24.04), using
+The Hetzner check was done on a blank Hetzner CX43 (x86-64, Ubuntu 24.04), using
 Node 24.20.0 and Codex 0.153.4. The published 0.1.60 baseline was followed by
 local candidate fixes from this change; these results do not certify the
 unmodified published 0.1.60 package.
@@ -147,23 +146,19 @@ Run the `npx` commands and engine sign-ins below in this account. Keep a separat
 administrator shell for system packages and systemd. If you already signed in as
 root, sign in again as `maus`; those accounts have different homes and credentials.
 
-## Path A: a public address with one command
+## Path A: your own proxy or tunnel
 
-No domain, no proxy, no open port. The server gets an address like `https://c-7f3a9c.openmausbot.com` through a Cloudflare tunnel; only traffic through the tunnel reaches it, and that traffic still has to pair.
+You already have HTTPS in front of the machine: Caddy or nginx on the same host, or a tunnel you run yourself (for example your own `cloudflared`). Point it at `127.0.0.1:8799` and tell the server the address it is reached at. OpenMausBot provides no address, tunnel or account for this.
 
 ```sh
 npx dmzbot setup          # once: choose AI access, connect, and choose a model
-npx dmzbot account login          # once: an emailed code signs this machine in and reserves its address
-npx dmzbot serve --tunnel # runs the server there and prints the pairing link with a QR code
+npx dmzbot serve --public-url https://maus.example.com   # runs the server and prints the pairing link with a QR code
 ```
 
-`setup` connects an AI provider; it is separate from the OpenMausBot account.
-Use Codex's device-code option over SSH, or enter a hidden API key for a
+`setup` connects an AI provider. Use Codex's device-code option over SSH, or enter a hidden API key for a
 chat-only connection. More engines can be added later. See [CLI setup](cli-onboarding.md).
 
-`login` asks for your email, sends an 8-digit code, and prints the address it reserved for this machine. `serve --tunnel` downloads `cloudflared` on the first run (a pinned version with a verified digest, into `~/.openmausbot`), starts the server, connects the tunnel, and after a few seconds prints `tunnel: live at https://…`. Leave it running; see "Keep it running" for a service.
-
-The account credentials live in `~/.openmausbot/tunnel-account.json`, readable only by your user. `npx dmzbot account logout` releases the address.
+The proxy must forward the real `Host` and `X-Forwarded-For`, so the server treats the traffic as remote: it still has to pair.
 
 Skip to "Install and sign the engines in".
 
@@ -273,7 +268,7 @@ npx dmzbot pair --label "Kitchen iPad"
 
 ```
 Pairing code   RR8Y-BLR6-H939   works once, until 10:59 · everything
-Link           https://c-7f3a9c.openmausbot.com/pair#code=RR8Y-BLR6-H939
+Link           https://maus.example.com/pair#code=RR8Y-BLR6-H939
 
   Desktop app   ＋ → Connect to another computer, paste the link
   Phone         scan with your camera or the MausBot app
@@ -297,7 +292,7 @@ npx dmzbot account status                # the address others use, and whether i
 
 ## Keep it running
 
-`npx dmzbot serve` is a plain foreground process. `npx dmzbot service install --tunnel` (or `--tailscale`) writes a unit like the one below for you, with a copy of the release it runs beside your data. To write it by hand for systemd (paths A and C),
+`npx dmzbot serve` is a plain foreground process. `npx dmzbot service install --public-url https://maus.example.com` (or `--tailscale`) writes a unit like the one below for you, with a copy of the release it runs beside your data. To write it by hand for systemd (paths A and C),
 install a chosen release first, from the `maus` shell. Replace `X.Y.Z` with the
 published version you want to run:
 
@@ -319,7 +314,7 @@ User=maus
 WorkingDirectory=/home/maus
 Environment=HOME=/home/maus
 Environment=PATH=/home/maus/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/home/maus/.local/bin/openmausbot serve --tunnel
+ExecStart=/home/maus/.local/bin/openmausbot serve --public-url https://maus.example.com
 Restart=always
 RestartPreventExitStatus=78
 RestartSec=5
@@ -330,10 +325,10 @@ WantedBy=multi-user.target
 
 ```sh
 sudo systemctl daemon-reload && sudo systemctl enable --now openmausbot
-journalctl -u openmausbot -f            # the server's log, including "tunnel: live at …"
+journalctl -u openmausbot -f            # the server's log
 ```
 
-Use `--tailscale` instead of `--tunnel` for path C. A service is not a terminal, so `serve` writes no pairing code into the journal; mint one with `npx dmzbot pair` when you need it. Docker (path B) restarts on its own (`restart: unless-stopped`).
+Use `--tailscale` instead of `--public-url` for path C. A service is not a terminal, so `serve` writes no pairing code into the journal; mint one with `npx dmzbot pair` when you need it. Docker (path B) restarts on its own (`restart: unless-stopped`).
 
 **A start that stops and asks for a choice (exit code 78).** The unit above does not start it again
 (`RestartPreventExitStatus=78`), and neither does the unit the Podman installer writes. Docker Compose has no setting
@@ -645,7 +640,7 @@ sudo systemctl start openmausbot
 ```
 
 A service restart keeps the installed release. For foreground `npx` usage,
-start the version you want with `npx --yes dmzbot@X.Y.Z serve --tunnel`.
+start the version you want with `npx --yes dmzbot@X.Y.Z serve --public-url https://maus.example.com`.
 
 ### How far behind a server may fall
 
@@ -747,11 +742,9 @@ Read this before putting anything else in front of the server.
 
 ## Troubleshooting
 
-**`serve --tunnel` says "no account on this machine yet".** Run `npx dmzbot account login` on this machine first; the credentials are per machine.
 
 **The server does not start and says its data "was written by a newer OpenMausBot".** An older version was started on data a newer one had already changed, which happens when a version is put back without its data. Nothing was changed. Install the version the message names (or a newer one), or put back the copy of the data from before that update.
 
-**The tunnel stays on "retrying".** The server is running and usable locally; the public hop is not verified yet. Wait a minute (Cloudflare needs a moment on a fresh address), then check `journalctl`/the terminal for the reason. If it never comes up, `npx dmzbot account logout && npx dmzbot account login` issues a fresh address.
 
 **Path B: the page never loads or shows a certificate error.** Caddy could not get a certificate. Check that the name resolves to the server and that ports 80 and 443 are open; `docker compose logs caddy` shows the reason.
 

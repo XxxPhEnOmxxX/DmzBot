@@ -89,7 +89,7 @@ const companionBridge = {
 type PreviewSsh = { target: string; remotePort: number; localPort: number; folder: string };
 const environments: Array<{ id: string; kind: "local" | "remote"; name: string; origin?: string; home?: boolean; color?: string; ssh?: PreviewSsh }> = full ? [
   { id: "local", kind: "local" as const, name: "This computer" },
-  { id: "home", kind: "remote" as const, name: "Ada’s Cloud", origin: "https://ada.mausbot.cloud", home: true, color: "violet" },
+  { id: "home", kind: "remote" as const, name: "Ada’s Cloud", origin: "https://ada.example.test", home: true, color: "violet" },
   { id: "mini", kind: "remote" as const, name: long ? "Studio Mac mini in the back office (rendering and nightly builds)" : "Studio Mac mini", origin: "http://studio-mini.tail4c2e.ts.net:8799" },
   { id: "vps", kind: "remote" as const, name: "Hetzner box", origin: "https://maus.example.com" },
   ...(ten ? [{ id: "lan", kind: "remote" as const, name: "Office NUC", origin: "http://192.168.1.40:8799" }] : []),
@@ -263,7 +263,7 @@ const OFFICE = [
   { id: "nc_head-office01", name: "Head office", sites: ["snipeit.corp:443", "helpdesk.corp:443"], enrolled: true, online: true, reaches: ["snipeit.corp:443", "helpdesk.corp:443"] },
   { id: "nc_warehouse001", name: "Warehouse", sites: ["10.20.0.0/24:443"], enrolled: false, online: false, reaches: null },
 ];
-const OFFICE_INSTALL = { download: "https://acme.mausbot.cloud/network-connector.mjs", run: "node network-connector.mjs --cloud https://acme.mausbot.cloud --code ncc_Q2xh7bTn4kVw9pLs3eRa" };
+const OFFICE_INSTALL = { download: "https://acme.example.test/network-connector.mjs", run: "node network-connector.mjs --cloud https://acme.example.test --code ncc_Q2xh7bTn4kVw9pLs3eRa" };
 ANSWERS["/api/config"] = config;
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href).pathname;
