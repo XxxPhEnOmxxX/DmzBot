@@ -359,3 +359,11 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-12-07.
 - **Validade:** até o merge do PR #9.
 - **Efeito:** a 07 ganha `GET /api/identity/audit` (só admin, sem reautenticação, paginada por cursor com teto de 100, só leitura, sem hashes da cadeia, tokens nem IP completo) e a página de atividade mostra os eventos de identidade a admins no modo servidor. A página Auditoria com filtros segue sendo da 08.
+
+## 2026-12-12 — "Server installer" vermelho aceito como falha anterior no PR #9
+
+- **Citação:** “Sim, siga as duas recomendações”, relatada pela orquestradora, em resposta à proposta de rodar `pnpm test:packaged-server` e `pnpm test:electron` no Windows e de aceitar o "Server installer" vermelho como falha anterior.
+- **Escopo:** só o PR #9 (2026-12-12-07).
+- **Validade:** até o merge do PR #9; a correção fica na mudança 2026-12-12-21.
+- **Efeito:** o workflow "Server installer" falha na fase de atualização do `deploy/e2e`, que puxa `ghcr.io/xxxphenomxxx/dmzbot:v0.1.182` e recebe `denied`. A falha é anterior à 07 (vem da 2026-12-10-08) e não toca código da 07; fica classificada e aceita só para este merge. Aberta a 2026-12-12-21 (correção, Distribuição e operação) para corrigi-la.
+
