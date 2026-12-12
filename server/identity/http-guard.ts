@@ -3,24 +3,33 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { bearerToken, parseCookies } from "../request-auth.ts";
+import { PAGE_HEADERS } from "../static-files.ts";
 import { IDENTITY_DEVICE_COOKIE, IDENTITY_SESSION_COOKIE } from "./server-mode.ts";
 
 export const PUBLIC_BODY_LIMIT = 8 * 1024;
 
-const HEADERS = {
+const DEFAULTS = {
   "content-security-policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
   "referrer-policy": "same-origin",
-  "x-content-type-options": "nosniff",
 } as const;
 
-/** Sets the headers, and wins over what a handler writes for the same names. */
+/** Sets server mode's policies as the default: a handler that sets its own keeps it, as those serving what people sent
+ * do (a sandbox). The app's own pages are the exception, where `PAGE_HEADERS` gives way to them. Nothing is ever
+ * sniffed, and no identity answer cached. */
 export function applyIdentityHeaders(res: ServerResponse, path: string): void {
-  const headers: Record<string, string> = { ...HEADERS, ...(path.startsWith("/api/identity/") ? { "cache-control": "no-store" } : {}) };
-  for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
+  const forced: Record<string, string> = { "x-content-type-options": "nosniff", ...(path.startsWith("/api/identity/") ? { "cache-control": "no-store" } : {}) };
+  for (const [name, value] of Object.entries({ ...DEFAULTS, ...forced })) res.setHeader(name, value);
   const write = res.writeHead.bind(res) as (...args: unknown[]) => ServerResponse;
   res.writeHead = ((...args: unknown[]) => {
     const given = args.at(-1);
-    if (args.length > 1 && given && typeof given === "object") args[args.length - 1] = { ...given, ...headers };
+    if (args.length > 1 && given && typeof given === "object" && !Array.isArray(given)) {
+      const headers: Record<string, unknown> = { ...given };
+      if (headers["content-security-policy"] === PAGE_HEADERS["content-security-policy"]) {
+        delete headers["content-security-policy"];
+        delete headers["referrer-policy"];
+      }
+      args[args.length - 1] = { ...headers, ...forced };
+    }
     return write(...args);
   }) as ServerResponse["writeHead"];
 }
