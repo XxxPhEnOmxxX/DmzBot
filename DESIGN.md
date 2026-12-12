@@ -299,7 +299,7 @@ a pixel value:
 ## 7. Icons
 
 - **Use `lucide-react` only.** No emoji as icons, no icon fonts, no
-  hand-drawn SVGs for things Lucide has. Product marks (the Maus, the MegaDmz
+  hand-drawn SVGs for things Lucide has. Product marks (the DmzBot mascot, the MegaDmz
   mark, third-party logos) are the exception.
 - **The MegaDmz mark comes from the brand kit's files.** Never redraw, retype,
   recolour or stretch it. The symbol (the MD) is the app icon, favicon and

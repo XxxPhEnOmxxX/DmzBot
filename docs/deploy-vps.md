@@ -11,10 +11,10 @@ From a blank Linux server to DmzBot running on it around the clock, reachable fr
 For a fresh Ubuntu 22.04 or 24.04 server (x86-64, at least 2 CPUs, 4 GB of memory and 20 GB of free disk) and a domain name whose A record already points at it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --domain maus.example.com
+curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --domain bots.example.com
 ```
 
-The installer ([`deploy/install.sh`](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/deploy/install.sh)) does path B below for you and ends with DmzBot answering at `https://maus.example.com`.
+The installer ([`deploy/install.sh`](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/deploy/install.sh)) does path B below for you and ends with DmzBot answering at `https://bots.example.com`.
 
 **It checks the server first, and changes nothing while it checks.** Each check that fails prints one sentence saying what to fix, and nothing is installed until all pass:
 
@@ -36,7 +36,7 @@ The installer ([`deploy/install.sh`](https://github.com/XxxPhEnOmxxX/DmzBot/blob
 To run only the checks, add `--check`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --check --domain maus.example.com
+curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --check --domain bots.example.com
 ```
 
 If Docker is missing, the installer asks before installing it with Docker's official script (`get.docker.com`); `--install-docker` says yes ahead of time. It installs nothing else on the server.
@@ -54,7 +54,7 @@ If Docker is missing, the installer asks before installing it with Docker's offi
 
 `update.sh` and the sandbox's files are this repository's own, taken from the tag of the version being installed so they match it, and from `main` only when that tag does not have them. The installer says which it used.
 
-It runs the newest release, pinned by its version; once a `stable` channel is published it follows that instead. If that version has no bots' sandbox, the checks (`--check` too) say so before anything is downloaded. It never runs `latest`, which follows every commit. It then waits until the server reports healthy and `https://maus.example.com` answers with a valid certificate, and prints the address.
+It runs the newest release, pinned by its version; once a `stable` channel is published it follows that instead. If that version has no bots' sandbox, the checks (`--check` too) say so before anything is downloaded. It never runs `latest`, which follows every commit. It then waits until the server reports healthy and `https://bots.example.com` answers with a valid certificate, and prints the address.
 
 **The bots' sandbox.** A DmzBot version with the hardened profile runs every bot in a sandbox, away from the server's settings, keys and other bots' files, and Docker's defaults do not let a container build one. For such a version the installer prepares the server (a seccomp profile in `/etc/dmzbot` and an AppArmor profile in `/etc/apparmor.d`, the two the DmzBot connector installs), starts the server with the four security settings in `compose.box.yaml` (no `--privileged`, no added capability), and then runs the server's own self-check, which among other things confirms that a bot cannot read `config.json`. If a check fails that means a bot could reach something it must not, or that bots would not work, the installer names it and does not report success; so does a self-check that gives no answer, or a check the installer has never heard of. Five checks that are about neither (the kernel keyring, the sandbox's host name, the CPU list, a hosting provider's address, and reaching the public internet) only print a note. For a version without the hardened profile it says the sandbox is not there yet; run the install command again after updating to one that has it. `--no-sandbox` skips all of this, for a server only you sign in to on a host without AppArmor.
 
@@ -152,7 +152,7 @@ You already have HTTPS in front of the machine: Caddy or nginx on the same host,
 
 ```sh
 npx dmzbot setup          # once: choose AI access, connect, and choose a model
-npx dmzbot serve --public-url https://maus.example.com   # runs the server and prints the pairing link with a QR code
+npx dmzbot serve --public-url https://bots.example.com   # runs the server and prints the pairing link with a QR code
 ```
 
 `setup` connects an AI provider. Use Codex's device-code option over SSH, or enter a hidden API key for a
@@ -164,11 +164,11 @@ Skip to "Install and sign the engines in".
 
 ## Path B: your own domain, with Docker
 
-One container for the server plus Caddy for HTTPS at `https://maus.example.com`.
+One container for the server plus Caddy for HTTPS at `https://bots.example.com`.
 
 The [installer](#quick-start-one-command-on-your-own-domain) does these steps for you on Ubuntu. Do them by hand on another system, to build your own image with `ENGINES`, or to see what it does.
 
-1. **Point a name at the server.** In your DNS provider add an **A record** (name `maus`, value the server's public IP). After a few minutes `ping maus.example.com` should answer with that IP. Ports 80 and 443 must be open; most providers open them by default.
+1. **Point a name at the server.** In your DNS provider add an **A record** (name `bots`, value the server's public IP). After a few minutes `ping bots.example.com` should answer with that IP. Ports 80 and 443 must be open; most providers open them by default.
 2. **Install Docker:**
 
    ```sh
@@ -181,7 +181,7 @@ The [installer](#quick-start-one-command-on-your-own-domain) does these steps fo
    ```sh
    git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot/deploy
    cp .env.example .env
-   nano .env                # DOMAIN=maus.example.com ; ENGINES=@anthropic-ai/claude-code @openai/codex
+   nano .env                # DOMAIN=bots.example.com ; ENGINES=@anthropic-ai/claude-code @openai/codex
    ```
 
    `ENGINES` lists the engine CLIs baked into your image, separated by spaces. Change it later and rebuild if you add one.
@@ -194,7 +194,7 @@ The [installer](#quick-start-one-command-on-your-own-domain) does these steps fo
    docker compose ps        # dmz "healthy", caddy "running"
    ```
 
-   Caddy requests the certificate on its own; give it a minute. Then `https://maus.example.com` shows a page asking for a pairing code. That is correct: nothing works until you pair.
+   Caddy requests the certificate on its own; give it a minute. Then `https://bots.example.com` shows a page asking for a pairing code. That is correct: nothing works until you pair.
 
 In this path, every `npx dmzbot …` command below is run inside the container instead:
 
@@ -210,7 +210,7 @@ From the administrator shell, install Tailscale on the server and sign in (`curl
 npx dmzbot serve --tailscale
 ```
 
-Tailscale terminates HTTPS with its own certificate and the pairing link uses the server's MagicDNS name (`https://maus.tail1234.ts.net`). `serve` runs `tailscale serve` in the foreground, so the share ends when it stops. Only devices on your tailnet can reach it, which is a very good property for a server that can run tools.
+Tailscale terminates HTTPS with its own certificate and the pairing link uses the server's MagicDNS name (`https://bots.tail1234.ts.net`). `serve` runs `tailscale serve` in the foreground, so the share ends when it stops. Only devices on your tailnet can reach it, which is a very good property for a server that can run tools.
 
 ## Give the bots a browser (optional)
 
@@ -268,7 +268,7 @@ npx dmzbot pair --label "Kitchen iPad"
 
 ```
 Pairing code   RR8Y-BLR6-H939   works once, until 10:59 · everything
-Link           https://maus.example.com/pair#code=RR8Y-BLR6-H939
+Link           https://bots.example.com/pair#code=RR8Y-BLR6-H939
 
   Desktop app   ＋ → Connect to another computer, paste the link
   Phone         scan with your camera or the DmzBot app
@@ -292,7 +292,7 @@ npx dmzbot account status                # the address others use, and whether i
 
 ## Keep it running
 
-`npx dmzbot serve` is a plain foreground process. `npx dmzbot service install --public-url https://maus.example.com` (or `--tailscale`) writes a unit like the one below for you, with a copy of the release it runs beside your data. To write it by hand for systemd (paths A and C),
+`npx dmzbot serve` is a plain foreground process. `npx dmzbot service install --public-url https://bots.example.com` (or `--tailscale`) writes a unit like the one below for you, with a copy of the release it runs beside your data. To write it by hand for systemd (paths A and C),
 install a chosen release first, from the `maus` shell. Replace `X.Y.Z` with the
 published version you want to run:
 
@@ -314,7 +314,7 @@ User=maus
 WorkingDirectory=/home/maus
 Environment=HOME=/home/maus
 Environment=PATH=/home/maus/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/home/maus/.local/bin/dmzbot serve --public-url https://maus.example.com
+ExecStart=/home/maus/.local/bin/dmzbot serve --public-url https://bots.example.com
 Restart=always
 RestartPreventExitStatus=78
 RestartSec=5
@@ -640,7 +640,7 @@ sudo systemctl start dmzbot
 ```
 
 A service restart keeps the installed release. For foreground `npx` usage,
-start the version you want with `npx --yes dmzbot@X.Y.Z serve --public-url https://maus.example.com`.
+start the version you want with `npx --yes dmzbot@X.Y.Z serve --public-url https://bots.example.com`.
 
 ### How far behind a server may fall
 

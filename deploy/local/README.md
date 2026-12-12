@@ -66,7 +66,7 @@ Paste that link into DmzBot under **＋ → Connect to another computer**; the a
 accepts plain http on a private network address. The other install methods
 are in [Self-hosting](../../docs/self-hosting.md#golden-paths).
 
-On Windows, `./maus.ps1` forwards arguments to Compose using the repository
+On Windows, `./dmzbot.ps1` forwards arguments to Compose using the repository
 directory. It respects Docker's selected context and `DOCKER_CONTEXT`.
 
 Data and engine credentials persist in the named data volume. For an existing

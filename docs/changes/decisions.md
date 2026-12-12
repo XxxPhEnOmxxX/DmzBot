@@ -275,3 +275,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** equipe A, 2026-12-12-07; equipe B, 2026-12-12-13 e 2026-12-10-09; equipe C, 2026-12-12-12 e depois 2026-12-12-04. A 2026-12-12-14 vem antes da 08 e da 09.
 - **Validade:** até a entrega das mudanças da onda.
 - **Efeito:** cada plano aprovado roda numa sessão executora própria (Sonnet 5.5), aberta pelo orquestrador da equipe (Opus 5.5), sem subagentes; isto substitui o “nesta sessão” do plano da 07. A publicação da `main` com o registro das mudanças 06 a 14 e o merge manual do PR da 12 sem o CI completo também foram aprovados. Os planos da 13, da 09 e da 04 ainda pedem aprovação do usuário.
+
+## 2026-12-12 — PR da 12 sem o CI completo
+
+- **Citação:** “Pode usar um sub agent então”, quando a sessão do orquestrador não tinha a ferramenta de abrir sessões.
+- **Escopo:** a execução da 2026-12-12-12.
+- **Validade:** até o merge do PR #11.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, aprovado pelo usuário na decisão “Primeira onda em três equipes”. A executora rodou como subagente Sonnet, porque a sessão do orquestrador não tinha a ferramenta de abrir sessões. Vale a verificação local: lint, typecheck, catálogos, os testes do que foi tocado e `pnpm test:packaged-server` no Windows.
