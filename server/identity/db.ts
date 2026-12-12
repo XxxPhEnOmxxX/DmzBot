@@ -2,6 +2,7 @@
 import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { noteWrite } from "../request-context.ts";
 
 export const IDENTITY_SCHEMA_VERSION = 1;
 
@@ -134,6 +135,24 @@ export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {
 
 const schemaVersion = (db: DatabaseSync): number => Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
+/** Has every changing statement of `db` ask whether the request at hand may write. */
+function guardWrites(db: DatabaseSync): void {
+  const prepare = db.prepare.bind(db);
+  db.prepare = (sql: string) => {
+    const statement = prepare(sql);
+    if (!/^\s*(?:insert|update|delete|replace)\b/i.test(sql)) return statement;
+    const what = `identity.db ${sql.trim().replace(/\s+/g, " ").slice(0, 60)}`;
+    for (const name of ["run", "get", "all"] as const) {
+      const step = statement[name].bind(statement) as (...args: unknown[]) => unknown;
+      statement[name] = ((...args: unknown[]) => {
+        noteWrite(what);
+        return step(...args);
+      }) as never;
+    }
+    return statement;
+  };
+}
+
 /** Opens or creates identity.db. Throws with the reason when the file cannot be read or a newer build wrote it. */
 export function openIdentityDb(dataDir: string): DatabaseSync {
   const file = join(dataDir, "identity.db");
@@ -160,6 +179,7 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
       db.exec(SCHEMA);
       db.exec(`PRAGMA user_version = ${IDENTITY_SCHEMA_VERSION}`);
     });
+    guardWrites(db);
     return db;
   } catch (error) {
     db.close();

@@ -13513,5 +13513,6 @@
   "serverError.identity.smtpEnv": "O servidor de e-mail vem do ambiente do servidor e não pode ser alterado aqui.",
   "serverError.identity.mail": "Não foi possível enviar a mensagem agora. Tente de novo em alguns minutos.",
   "serverError.identity.invalid": "Algo no pedido não é válido.",
-  "serverError.identity.origin": "Este pedido não veio das páginas deste servidor."
+  "serverError.identity.origin": "Este pedido não veio das páginas deste servidor.",
+  "serverError.identity.signIn": "Entre neste servidor para continuar."
 }

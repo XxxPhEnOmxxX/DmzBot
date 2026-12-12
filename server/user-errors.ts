@@ -30,6 +30,7 @@ export const USER_ERROR = {
   "serverError.identity.mail": "the message could not be sent now; try again in a few minutes",
   "serverError.identity.invalid": "something in that request is not valid",
   "serverError.identity.origin": "forbidden: this request did not come from this server's own pages",
+  "serverError.identity.signIn": "unauthorized: sign in to this server",
   "serverError.auth.installationRemoved": "unauthorized: this copy of DmzBot was removed from this place; connect it again from the app",
   "serverError.auth.crossOrigin": "forbidden: cross-origin request",
   "serverError.auth.browserSessionBearer":

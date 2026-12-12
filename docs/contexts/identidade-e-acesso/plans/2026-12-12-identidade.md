@@ -260,9 +260,9 @@
 - **Rota pública:** no modo servidor, qualquer caminho `/api` fora de `public-routes.ts` responde 401 sem sessão. O teste sobe a fixture e varre os caminhos `/api` citados no código do cliente (`src/**/*.ts*`) mais caminhos inventados. Também confere que cada entrada da lista pública tem handler.
 - **GET sem efeito:** no modo servidor, uma escrita durante um `GET` lança erro nos testes e é logada em produção. As exceções ficam numa lista explícita e comentada (último uso de sessão e de dispositivo). O teste varre, com uma sessão de admin da fixture, os `GET` que o cliente chama e espera zero violações.
 
-- [ ] Testes vermelhos: uma rota `/api` sem sessão fora da lista e um `GET` de teste que grava. Esperado: FAIL.
-- [ ] Implementar. Se algum `GET` existente gravar, ele é corrigido com teste ou entra na lista de exceções com o motivo, e isso vai para o ledger. Esperado: PASS.
-- [ ] Commit `test(identidade): catracas de rota pública e de GET sem efeito no modo servidor (2026-12-12-07)`.
+- [x] Testes vermelhos: uma rota `/api` sem sessão fora da lista e um `GET` de teste que grava. Esperado: FAIL.
+- [x] Implementar. Se algum `GET` existente gravar, ele é corrigido com teste ou entra na lista de exceções com o motivo, e isso vai para o ledger. Esperado: PASS.
+- [x] Commit `test(identidade): catracas de rota pública e de GET sem efeito no modo servidor (2026-12-12-07)`.
 
 ### Tarefa 11: componentes base e DESIGN.md
 

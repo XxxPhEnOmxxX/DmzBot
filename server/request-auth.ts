@@ -939,6 +939,8 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     };
   }
 
+  // Server mode has no pairing: a stranger has only to sign in.
+  if (serverMode) return deny(401, userError("serverError.identity.signIn"));
   if (proxied) {
     return deny(403, userError("serverError.auth.proxyPair"));
   }

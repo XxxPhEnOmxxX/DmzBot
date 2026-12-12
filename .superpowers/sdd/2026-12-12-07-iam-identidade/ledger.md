@@ -174,3 +174,14 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - Ruling: no reenvio que falha, o código anterior volta a valer (o entregue antes continua na caixa da pessoa), mas o envio conta para o limite de 3 — devolver a contagem permitiria reenvio sem limite contra um SMTP fora.
 - Ruling: falha de envio grava `code.failed` na auditoria; `code.sent`/`code.resent` passam a significar aceito pelo SMTP ou ainda a caminho depois do teto de 10 s.
 - Verificação: `server/identity` 254 passed, 1 skipped; `server/bot-box/env` e `ratchet` 21 passed; lint e typecheck saíram com 0.
+
+### Tarefa 10: catracas
+
+- Vermelho primeiro: `get-side-effect-ratchet.test.ts` não carregava (`server/request-context.ts` não existia); a catraca de rota pública listou 2 159 respostas fora da lista (403 "pareie este aparelho" a quem chega sem credencial) e, depois, `GET /api/brand`.
+- Prova de que pegam: com uma rota `/api/made-up` sem sessão e um `DELETE` em `GET /api/identity/me` injetados por um momento em `service.ts`, as duas catracas falharam; a injeção foi desfeita antes do commit.
+- Correção: no modo servidor, quem chega sem credencial e não está no loopback recebe 401 `serverError.identity.signIn` (chave nova em `user-errors.ts`, `en.json` e `pt-br.json`). O modo local não muda.
+- Pendência de contrato: `GET /api/brand` responde sem sessão em qualquer modo (`server/index.ts`, nome e ícone para a tela de entrada) e não está na lista pública da spec. A catraca o registra como exceção com motivo; a lista não mudou. Falta decidir se entra na spec.
+- Ruling: o guarda só existe no modo servidor (o `beforeGate` marca a requisição); lança com `DMZ_GET_WRITES=throw`, que só os testes definem, e em produção registra uma vez por rota, sem corpo, identificador ou nome de arquivo — custo se errado: perder a repetição no log.
+- Ruling: exceções de escrita em `GET`: `sessions.last_used_at` (prazo deslizante) e `script_tokens.last_used_at`. A do dispositivo, citada no plano, não entrou: nenhum `GET` a grava.
+- Ruling: a varredura sem sessão usa GET, POST, PUT, PATCH e DELETE; `404` só é aceito nas rotas de pareamento, que não existem no modo servidor.
+- Verificação: `server/identity`, as duas catracas novas, `env`, `ratchet`, `request-auth` e `atomic`: 39 arquivos, 389 passed, 5 skipped; lint, typecheck, build:server e i18n:check saíram com 0.

@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 
 import { timeBlocking } from "./perf/loop-stalls.ts";
+import { noteWrite } from "./request-context.ts";
 
 export type AtomicWriteOptions = {
   mode?: number;
@@ -51,6 +52,7 @@ export function renameWithRetry(
 }
 
 export function writeFileAtomic(path: string, data: string | Uint8Array, options: AtomicWriteOptions = {}): void {
+  noteWrite("a file");
   timeBlocking("saves", () => writeWhole(path, data, options));
 }
 

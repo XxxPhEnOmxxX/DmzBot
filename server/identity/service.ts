@@ -8,6 +8,7 @@ import type { SessionEndReason } from "../../shared/session-end.ts";
 import { loadConfig } from "../config.ts";
 import { json } from "../harness/http.ts";
 import { isProxied, parseCookies, useIdentityGate } from "../request-auth.ts";
+import { enterRequest } from "../request-context.ts";
 import { createAdminIdentityRoutes } from "../routes/identity-admin.ts";
 import { createMyIdentityRoutes } from "../routes/identity-me.ts";
 import { createPublicIdentityRoutes } from "../routes/identity-public.ts";
@@ -145,6 +146,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     async beforeGate(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
       const path = url.pathname;
       const method = req.method ?? "GET";
+      enterRequest(method, path);
       applyIdentityHeaders(res, path);
       if (foreignChange(req, path, publicUrl)) {
         req.resume();
