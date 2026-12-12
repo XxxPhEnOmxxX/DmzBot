@@ -2,11 +2,7 @@
 
 # DmzBot
 
-**The open-source Grok Bot alternative: your own team of AI bots, in a chat app.**
-
-[**dmzbot.example**](https://www.dmzbot.example) &nbsp;·&nbsp; [Download](https://github.com/XxxPhEnOmxxX/DmzBot/releases) &nbsp;·&nbsp; [Open source Grok Bot alternative, compared](https://www.dmzbot.example/blog/grok-bot-vs-dmzbot)
-
-<sub>DmzBot is an open-source Grok Bot alternative: an independent project inspired by **Grok Bot**, and the open-source alternative to **Meta Muse**, **OpenAI dots** and **Cue by Manus** — bring-your-own-agent, local-first, on the models you already have. Also known as **DmzBot**; formerly **OpenGrokBot**. Not affiliated with xAI, Meta, OpenAI or Manus.</sub>
+**A team of AI bots in a chat app, by MegaDMZ.**
 
 Every bot in the sidebar is a real agent — Claude or Codex running locally under the hood — with its own
 personality, its own model, its own cloud computer, and its own connected apps.
@@ -17,60 +13,6 @@ Talk to them like contacts. Watch them work. Approve what matters.
 ![Electron](https://img.shields.io/badge/Electron-macOS%20%C2%B7%20Windows%20%C2%B7%20Ubuntu-2B2E3A?logo=electron&logoColor=9FEAF9)
 ![Agents](https://img.shields.io/badge/agents-Claude%20·%20Codex-d97757)
 [![Release](https://img.shields.io/github/v/release/XxxPhEnOmxxX/DmzBot?label=release&color=1084fe&cacheSeconds=300)](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest)
-![PRs](https://img.shields.io/badge/PRs-welcome-38d591)
-
-<br>
-
-<a href="https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot.dmg">
-  <img src="https://img.shields.io/github/v/release/XxxPhEnOmxxX/DmzBot?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20Download%20for%20Mac%20%28Apple%20silicon%29&labelColor=070707&color=1084fe&cacheSeconds=300" alt="Download the latest DmzBot for Mac with Apple silicon (.dmg)" height="40">
-</a>
-&nbsp;
-<a href="https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-intel.dmg">
-  <img src="https://img.shields.io/github/v/release/XxxPhEnOmxxX/DmzBot?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20Download%20for%20Mac%20%28Intel%29&labelColor=070707&color=2a9d8f&cacheSeconds=300" alt="Download the latest DmzBot for Intel Macs (.dmg)" height="40">
-</a>
-&nbsp;
-<a href="https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-setup.exe">
-  <img src="https://img.shields.io/github/v/release/XxxPhEnOmxxX/DmzBot?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20Download%20for%20Windows&labelColor=070707&color=4cc2ff&cacheSeconds=300" alt="Download the latest DmzBot for Windows (.exe)" height="40">
-</a>
-&nbsp;
-<a href="https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-amd64.deb">
-  <img src="https://img.shields.io/github/v/release/XxxPhEnOmxxX/DmzBot?style=for-the-badge&label=%E2%AC%87%EF%B8%8F%20%20Download%20for%20Ubuntu&labelColor=070707&color=e95420&cacheSeconds=300" alt="Download the latest DmzBot for Ubuntu (.deb)" height="40">
-</a>
-
-<sub>[latest release](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest) &nbsp;·&nbsp; macOS: Apple silicon & Intel · signed & notarized .dmg &nbsp;·&nbsp; Windows: x64 installer &nbsp;·&nbsp; Ubuntu 24.04 x64: .deb or AppImage beta &nbsp;·&nbsp; Fedora x64: .rpm &nbsp;·&nbsp; [all releases](https://github.com/XxxPhEnOmxxX/DmzBot/releases)</sub>
-
-<br>
-
-<a href="https://github.com/sponsors/XxxPhEnOmxxX">
-  <img src="https://img.shields.io/badge/%E2%9D%A4%EF%B8%8F%20%20Support%20DmzBot-GitHub%20Sponsors-38d591?style=for-the-badge&labelColor=070707" alt="Support DmzBot via GitHub Sponsors" height="40">
-</a>
-
-<br>
-<br>
-
-<sub>Powered by <a href="https://boat.dev">boat.dev</a></sub>
-<br>
-<a href="https://boat.dev">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/sponsors/boat-logo-white.svg">
-    <img src="docs/assets/sponsors/boat-logo.svg" alt="Boat (boat.dev)" height="34">
-  </picture>
-</a>
-
-<br>
-<br>
-
-<sub>Inference provider sponsor</sub>
-<br>
-<a href="https://modelgo.ai/?utm_source=dmzbot&utm_medium=sponsorship&utm_content=readme&campaign_id=dmzbot&ad_group_id=readme">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/sponsors/modelgo-logo-white.svg">
-    <img src="docs/assets/sponsors/modelgo-logo.svg" alt="ModelGo (modelgo.ai)" height="22">
-  </picture>
-</a>
-
-<br>
-<br>
 
 <img src="docs/screenshots/hero.png" alt="DmzBot — a Telegram-style chat app where every chat is a real AI agent" width="900">
 
@@ -78,13 +20,11 @@ Talk to them like contacts. Watch them work. Approve what matters.
 
 ---
 
-> ⚠️ **No affiliation with any cryptocurrency.** DmzBot has no token. Any coin using the DmzBot, Maus, or MegaDMZ name is not created, endorsed, or affiliated with this project or its maintainer. I have received no tokens, payment, or allocation from anyone, and I will not be endorsing any token.
-
 ## Why
 
-One assistant in one box is the wrong shape for agents. DmzBot is an independent, open-source project inspired by **Grok Bot** —
-it keeps the idea (AI as a *messaging app*: a roster of bots you chat with, each with its own personality,
-memory of its thread, model, computer, and apps) and rebuilds it open, local-first, and on the agents you
+One assistant in one box is the wrong shape for agents. DmzBot treats
+AI as a messaging app (a roster of bots you chat with, each with its own personality,
+memory of its thread, model, computer, and apps), local-first, and on the agents you
 already have:
 
 - **Bring your own agents.** Bots run on the `claude` and `codex` CLIs installed on your own machine, or on
@@ -96,25 +36,6 @@ already have:
   safety boundary is currently certified—your own computer, plus 500+ apps through Composio. Host control is
   available on macOS and Ubuntu Xorg after explicit opt-in. Ubuntu Wayland host control remains disabled while
   issue #345 is resolved.
-
-## The open-source alternative to Grok Bot, Muse, dots and Cue
-
-Four closed personal-agent products shipped in seven weeks of 2026, and each one keeps the model, the
-computer and your data on its maker's side of the line. DmzBot is the open-source version of that
-shape: a team of agents in a chat app, each with its own model, its own computer and its own connected
-apps, running on your machine. If you searched for an *open Muse*, *open dots*, an
-*open-source Grok Bot*, an *open Instinct* or an *open Cue*, this is the repository.
-
-| Looking for | What it is | How DmzBot differs | Read more |
-| --- | --- | --- | --- |
-| **Open source Grok Bot** | xAI's roster of bots on one shared cloud computer, Grok only, from a SuperGrok or Cursor plan | Same roster shape; any model per bot; your own machine; approval cards | [Grok Bot vs DmzBot](https://www.dmzbot.example/blog/grok-bot-vs-dmzbot) |
-| **Open Muse** | Meta's single personal agent in a Meta cloud VM, US and Canada only | A team instead of one agent; runs anywhere; data in `~/.dmzbot` | [Meta Muse alternative](https://www.dmzbot.example/blog/open-source-alternative-to-meta-muse) |
-| **Open dots** | OpenAI's always-on agent inside ChatGPT, GPT only, Pro and Business Premium plans | Several agents; your Claude, ChatGPT or Grok Build login; no plan required | [OpenAI dots alternative](https://www.dmzbot.example/blog/openai-dots-alternative) |
-| **Open Cue** | Manus's invite-only agents with their own phone, email and wallet | No invite; OAuth instead of passwords; open source | [Cue by Manus alternative](https://www.dmzbot.example/blog/open-source-alternative-to-cue-by-manus) |
-| **Open Instinct** | Spear Street's invite-only agent that holds your passwords on a cloud computer | Ask for approval when you want it; signs in over OAuth; your machine | [Instinct AI alternative](https://www.dmzbot.example/blog/instinct-ai-alternative) |
-
-All five side by side: [Muse vs Grok Bot vs Dots vs Cue](https://www.dmzbot.example/blog/muse-vs-grok-bot-vs-dots-vs-cue),
-and a decision guide in five questions: [Which AI agent should I use?](https://www.dmzbot.example/blog/which-ai-agent-should-i-use)
 
 ## Features
 
@@ -238,7 +159,7 @@ quality varies outside xAI’s [officially supported languages](https://docs.x.a
 This adds speech synthesis to the existing call flow; microphone transcription remains unchanged.
 
 **Also in the box:** streaming replies with tool-run activity chips · dictation from the
-composer mic (on-device Apple speech recognition on macOS, Fish Audio speech-to-text on Windows and Linux, in the desktop app) · MegaDMZ cursor mascots with role-aware
+composer mic (on-device Apple speech recognition on macOS, Fish Audio speech-to-text on Windows and Linux, in the desktop app) · Cursor mascots with role-aware
 expressions · screenshots of the bot's work folded into the transcript.
 
 ## Powered By
@@ -485,13 +406,6 @@ keys, names, addresses or conversations. On a server, `DMZ_TELEMETRY=0` or `DO_N
 page, and `DMZ_DAILY_CHECKIN=0` the second. [`docs/analytics.md`](docs/analytics.md) lists everything each one sends and
 every host DmzBot contacts.
 
-## Support the project
-
-DmzBot is free and open source. If it does real work for you, you can
-[support its development through GitHub Sponsors](https://github.com/sponsors/XxxPhEnOmxxX)
-with a one-time contribution or a monthly sponsorship. Your support helps fund ongoing development
-and maintenance; DmzBot remains free and open source.
-
 ## Run from a terminal or on a server
 
 With Node 24 or newer, install once and run:
@@ -544,10 +458,9 @@ scratch is [docs/deploy-vps.md](docs/deploy-vps.md).
 
 ## License
 
-Proprietary. © 2026 Mega Dmz. All rights reserved; see [LICENSE](LICENSE).
+Proprietary. © 2026 MegaDMZ. All rights reserved; see [LICENSE](LICENSE).
 
-Portions are derived from [DmzBot](https://github.com/XxxPhEnOmxxX/DmzBot),
-used under the Apache License 2.0; its license and NOTICE are in
+Portions are derived from third-party work used under the Apache License 2.0; its license and NOTICE are in
 [`third_party/openmausbot/`](third_party/openmausbot/) and ship with every distribution.
 
 Packaged Cua Driver components retain their upstream MIT, SIL OFL 1.1, MPL-2.0, and other dependency terms;
@@ -559,6 +472,5 @@ The bot avatar engine and avatar designs come from
 used under the MIT License; its license and our changes are in
 [`packages/phone-protocol/src/open-bot-avatar/`](packages/phone-protocol/src/open-bot-avatar/).
 
-DmzBot is an independent, open-source project inspired by Grok Bot. It is
-not affiliated with, endorsed by, or associated with xAI; "Grok" is a trademark
+DmzBot is not affiliated with, endorsed by, or associated with xAI; "Grok" is a trademark
 of its respective owner.

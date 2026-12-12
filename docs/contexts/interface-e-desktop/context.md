@@ -33,6 +33,7 @@ Invariantes:
 
 - O renderer consome o contrato de capabilities e não infere suporte pela plataforma, pelo user agent ou pela presença da ponte ([CONTRIBUTING.md](../../../CONTRIBUTING.md), seção Platform rules).
 - Páginas remotas recebem só um subconjunto de `window.ogb` (`remoteKeys` em `electron/preload.cjs`); `electron/bridge-contract.json` fixa os caminhos da ponte e `electron/preload-contract.node-test.mjs` o verifica.
+- A marca é a da MegaDMZ: skins `midnight` (Marinho) e `daylight` (Marfim) em `src/lib/skins.ts`, texto em Avenir Next ou Arial sem fonte embutida, e ícones e assinatura gerados de `build/brand/*.svg` por `build/brand/render.mjs`. As regras visuais estão no [DESIGN.md](../../../DESIGN.md).
 - O catálogo de textos tem fonte em `src/locales/en.json`; cada tradução fica presa ao hash do inglês em `src/locales/source-hashes.json`, e `pnpm i18n:check` falha se o hash ficar defasado ([docs/localization.md](../../localization.md)).
 - Mudanças de interface seguem o [DESIGN.md](../../../DESIGN.md) e são conferidas em Midnight e Daylight, em largura ampla e estreita.
 
@@ -42,9 +43,9 @@ Possuídos:
 
 - Estado do cliente em `src/state/store.tsx` e 48 módulos em `src/state/` (fila otimista de envio, prefetch de threads, inbox, status de turno). Preferências de tela ficam em `localStorage`; não há IndexedDB.
 - No Electron, em `userData`: estado de janela (`electron/window-state-file.mjs`), preferências do desktop (`electron/desktop-prefs.mjs`), ambientes (`electron/environments-file.mjs`) e credenciais cifradas em `credentials.bin` (`electron/secure-credentials.mjs`).
-- O lease do diretório de dados do servidor (`electron/data-dir-lease.mjs`) impede dois processos sobre o mesmo `~/.openmausbot`.
+- O lease do diretório de dados do servidor (`electron/data-dir-lease.mjs`) impede dois processos sobre o mesmo `~/.dmzbot`.
 
-Telemetria: o build não tem destino de eventos de uso (`ANALYTICS_TARGET = null` em `src/lib/analytics-target.ts` e `electron/analytics-target.mjs`). As telas não carregam o `posthog-js`, e o desktop não envia as etapas de abertura nem o check-in diário, nem cria ids para eles. O switch de dados de uso continua valendo para ícones de sites, relatórios @devs e o pedido aos engines para desligarem a própria telemetria. `scripts/testing/upstream-analytics-key.test.ts` impede a chave do PostHog do OpenMausBot em todo o repositório. Sem biblioteca de times no build (`repositoryUrl: null`), a galeria de modelos diz isso e esconde o link do repositório.
+Telemetria: o build não tem destino de eventos de uso (`ANALYTICS_TARGET = null` em `src/lib/analytics-target.ts` e `electron/analytics-target.mjs`). As telas não carregam o `posthog-js`, e o desktop não envia as etapas de abertura nem o check-in diário, nem cria ids para eles. O switch de dados de uso continua valendo para ícones de sites, relatórios @devs e o pedido aos engines para desligarem a própria telemetria. `scripts/testing/upstream-analytics-key.test.ts` impede a chave do PostHog do projeto de origem em todo o repositório. Sem biblioteca de times no build (`repositoryUrl: null`), a galeria de modelos diz isso e esconde o link do repositório.
 
 Consumidos: snapshot inicial e frames ao vivo do servidor; nenhum dado de conversa é fonte de verdade no cliente. Credenciais nunca aparecem em log, captura ou argumento de processo.
 
@@ -78,7 +79,6 @@ Dívida conhecida, travada por `scripts/testing/file-size-ratchet.test.ts`:
 - `src/state/store.tsx` tem 3.240 linhas e `electron/main.mjs` tem 3.107.
 - Componentes acima de 1.000 linhas: `src/components/ComputerPanel.tsx`, `src/components/Sidebar.tsx`, `src/components/RoutineCalendarPage.tsx`, `src/components/LocalComputerSection.tsx`, `src/components/ChatView.tsx`, `src/components/PhoneSetupFlow.tsx`, `src/components/CursorAvatar.tsx`, `src/components/ChatMarkdown.tsx`.
 - Pastas planas grandes (`src/components/`, `src/lib/`) e 28 páginas `*-preview.html` de protótipo na raiz do repositório.
-- A tela Sobre e os links de ajuda ainda apontam para o repositório do OpenMausBot (`src/lib/app-links.ts`).
 
 ## Trabalho vigente e índices
 

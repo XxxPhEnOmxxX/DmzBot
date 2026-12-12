@@ -4,8 +4,7 @@
 
 Please **do not open a public issue** for security problems.
 
-- **Email** **soni.mil2001@gmail.com** with the details.
-- **Or, if it is enabled on this repository,** use GitHub's private vulnerability reporting:
+- Use GitHub's private vulnerability reporting:
   <https://github.com/XxxPhEnOmxxX/DmzBot/security/advisories/new>. The report stays visible
   only to you and the maintainers until a fix is published.
 

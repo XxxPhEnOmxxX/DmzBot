@@ -10,7 +10,6 @@ export function baseOptions(): BaseLayoutProps {
       transparentMode: 'none',
     },
     links: [
-      { text: 'Website', url: 'https://dmzbot.example', external: true },
       { text: 'Changelog', url: '/docs/changelog' },
       { type: 'button', text: 'Download', url: 'https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest', external: true },
     ],

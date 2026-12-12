@@ -2,7 +2,7 @@
 
 Estado em 2026-12-09. Fase **mudanças**.
 
-O DmzBot adapta a base do OpenMausBot para uso interno em instalação privada e auto-hospedada. As áreas abaixo já existem na base adotada. Uma oferta pública depende de decisão futura.
+O DmzBot adapta a base de um projeto de origem ([atribuição](third_party/openmausbot/NOTICE)) para uso interno em instalação privada e auto-hospedada. As áreas abaixo já existem na base adotada. Uma oferta pública depende de decisão futura.
 
 | Ordem | Contexto | Estado | Charter |
 | --- | --- | --- | --- |
