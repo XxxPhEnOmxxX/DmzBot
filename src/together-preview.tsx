@@ -2,7 +2,7 @@
 // packaged app. It mounts the real rail, sidebar and notice over fake bridges, with no server behind them.
 // ?view=before|after|notice|notice-cloud-home|notice-off|rail-before|rail-after|rail-cloud-home&mode=simple|advanced&skin=midnight|daylight&lang=pt-br
 // What's new, with the notice as its last slide: ?view=whats-new|whats-new-commands|whats-new-off|whats-new-cloud-home
-//   &slide=1..3 (the slide on screen) &together=0 (main does not call the notice due)
+//   &slide=1..2 (the slide on screen) &together=0 (main does not call the notice due)
 // The one list: ?page=cloud (My Cloud's own page), ?home=cloud (the person's home is My Cloud),
 // ?other=asleep|waking|offline|signin (the other place lists no rows and says why), and ?arranged=1 (the person dragged
 // Scout under Git Tasks and Atlas into Finance).
@@ -81,7 +81,7 @@ Object.assign(window, { ogb: {
   rail: { expand: async () => {}, onSkin: () => () => {} },
 } });
 
-const carousel = whatsNew ? whatsNewCarousel({ server: true, modelgo: false, addKey: true, together: params.get("together") !== "0" }) : null;
+const carousel = whatsNew ? whatsNewCarousel({ server: true, together: params.get("together") !== "0" }) : null;
 const noop = () => {};
 
 /** The slide asked for, as the person gets there: its dot; and the list switch turned off for whats-new-off. */

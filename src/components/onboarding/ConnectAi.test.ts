@@ -282,10 +282,10 @@ describe("the ModelGo option", () => {
   const events = () => vi.mocked(track).mock.calls.filter(([name]) => name === "modelgo_offer").map(([, props]) => props);
   const provider = (ready = false) => engine("modelgo", "modelgo", "ModelGo (API)", ready);
 
-  it("sits among the other ways, labelled a sponsor, and its link opens exactly the sponsor's address", async () => {
+  it("sits among the other ways as a provider, with no Sponsor label, and its link opens exactly the provider's address", async () => {
     f.instances.push(provider());
     await show();
-    expect(option()?.textContent).toContain("ModelGo"); expect(option()?.textContent).toContain("Sponsor");
+    expect(option()?.textContent).toContain("ModelGo"); expect(option()?.textContent).not.toContain("Sponsor"); expect(option()!.querySelector("[data-modelgo-sponsor]")).toBeNull();
     expect(option()?.textContent).toContain("One API key, every model.");
     expect(host.querySelectorAll("[data-modelgo-option]")).toHaveLength(1);
     expect(events()).toEqual([{ action: "shown", place: "onboarding" }]);

@@ -1,9 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Cloud, Monitor, X } from "lucide-react";
-import modelgoDark from "@/assets/whats-new/modelgo-dark.mp4";
-import modelgoDarkStill from "@/assets/whats-new/modelgo-dark.webp";
-import modelgoLight from "@/assets/whats-new/modelgo-light.mp4";
-import modelgoLightStill from "@/assets/whats-new/modelgo-light.webp";
 import serverDark from "@/assets/whats-new/server-dark.mp4";
 import serverDarkStill from "@/assets/whats-new/server-dark.webp";
 import serverLight from "@/assets/whats-new/server-light.mp4";
@@ -14,23 +10,21 @@ import { useColorScheme } from "@/lib/color-scheme";
 import { t } from "@/lib/i18n";
 import { reducedMotion } from "@/lib/onboarding";
 import { type WhatsNewAction, type WhatsNewSlide, type WhatsNewView } from "@/lib/whats-new";
-import { MODELGO_URL } from "../../../shared/modelgo";
 import type { LocaleKey } from "@/locales";
-import { CLOSE, PRIMARY, QUIET, SHEET } from "../cloud-buy/parts";
+import { CLOSE, PRIMARY, SHEET } from "../cloud-buy/parts";
 import { BotAvatar } from "../Avatar";
-import { LinkButton, NotNowButton } from "../NoticeCard";
+import { NotNowButton } from "../NoticeCard";
 import { TogetherChoice } from "../TogetherChoice";
 
 export const WHATS_NEW_POPUP = "[data-whats-new]";
 
 const TITLES: Record<WhatsNewSlide, LocaleKey> = {
-  server: "whatsNew.server.title", modelgo: "modelgoOffer.title", together: "together.notice.title",
+  server: "whatsNew.server.title", together: "together.notice.title",
 };
 /** A slide's words; Server names Settings' page and steps as the app labels them. */
 function body(slide: WhatsNewSlide): string {
   switch (slide) {
     case "server": return t("whatsNew.server.body", { app: productName(), settings: t("settings.title"), devices: t("settings.page.devices"), add: t("devicesPage.add"), server: t("devicesPage.add.server") });
-    case "modelgo": return t("modelgoOffer.line");
     case "together": return t("together.notice.body");
   }
 }
@@ -39,9 +33,8 @@ const TELLING: readonly WhatsNewSlide[] = ["together"];
 type Clip = { video: string; still: string };
 type Clips = { label: LocaleKey; focus: string; dark: Clip; light: Clip };
 /** `focus`: where a clip's pointer clicks, kept in view when a taller slide crops the clip's sides. */
-const PICTURES: Record<"server" | "modelgo", Clips> = {
+const PICTURES: Record<"server", Clips> = {
   server: { label: "whatsNew.server.videoLabel", focus: "object-[100%_50%]", dark: { video: serverDark, still: serverDarkStill }, light: { video: serverLight, still: serverLightStill } },
-  modelgo: { label: "modelgoOffer.videoLabel", focus: "object-[80%_50%]", dark: { video: modelgoDark, still: modelgoDarkStill }, light: { video: modelgoLight, still: modelgoLightStill } },
 };
 const NAV = "ui-button ui-button-pill min-h-9 gap-1 px-3";
 
@@ -90,12 +83,10 @@ function ClipPicture({ slide, active }: { slide: keyof typeof PICTURES; active: 
 /**
  * What's new after an update, one slide at a time: Next and Back, its dots, the arrow keys. Focus
  * starts at a slide's title and stays inside; Escape (while focus is inside), ×, a click outside, Not now and Got it end it,
- * and so does every button that opens something. `report` counts each slide seen once and each step. `onSetUpServer` opens Settings → Devices → Add your own server; `onAddKey` opens where
- * this person saves the sponsor's key.
+ * and so does every button that opens something. `report` counts each slide seen once and each step. `onSetUpServer` opens Settings → Devices → Add your own server.
  */
-export function WhatsNewPopup({ view, report, onSetUpServer, onAddKey, onDone }: {
-  view: WhatsNewView; report: (action: WhatsNewAction, slide: WhatsNewSlide) => void; onSetUpServer?: () => void;
-  onAddKey?: () => void; onDone: () => void;
+export function WhatsNewPopup({ view, report, onSetUpServer, onDone }: {
+  view: WhatsNewView; report: (action: WhatsNewAction, slide: WhatsNewSlide) => void; onSetUpServer?: () => void; onDone: () => void;
 }) {
   const [at, setAt] = useState(0);
   const slide = view.slides[at] ?? view.slides[0]!, count = view.slides.length;
@@ -140,10 +131,6 @@ export function WhatsNewPopup({ view, report, onSetUpServer, onAddKey, onDone }:
 
   const actions = (of: WhatsNewSlide): ReactNode => of === "server"
     ? onSetUpServer && <button type="button" data-whats-new-set-up-server className={cn(PRIMARY, "ui-button-lg")} onClick={() => { end("set_up_server"); onSetUpServer(); }}>{t("whatsNew.server.open")}</button>
-    : of === "modelgo" ? <>
-      <LinkButton url={MODELGO_URL} label={t("modelgoOffer.getKey")} className={cn(PRIMARY, "ui-button-lg gap-1.5")} onOpened={() => end("get_key")} />
-      {view.addKey && onAddKey && <button type="button" className={cn(QUIET, "ui-button-lg")} onClick={() => { end("add_key"); onAddKey(); }}>{t("modelgoOffer.addKey")}</button>}
-    </>
     : of === view.slides[count - 1] ? <button type="button" data-whats-new-got-it className={cn(PRIMARY, "ui-button-lg")} onClick={() => end("got_it")}>{t("together.notice.done")}</button> : null;
 
   return <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) end("close"); }}>
@@ -160,7 +147,6 @@ export function WhatsNewPopup({ view, report, onSetUpServer, onAddKey, onDone }:
               <p className="text-[12px] font-medium uppercase leading-4 tracking-[0.06em] text-ink-tertiary">{t("whatsNew.eyebrow")}</p>
               <h2 id={titleId(of)} tabIndex={-1} className="mt-1 text-[19px] font-semibold leading-6 tracking-[-0.012em] text-ink outline-none! [text-wrap:balance]">{t(TITLES[of])}</h2>
               <p className="mt-2 text-[14px] leading-5 text-ink-secondary [text-wrap:pretty]">{body(of)}</p>
-              {of === "modelgo" && <p data-modelgo-sponsor className="mt-1 text-[12px] leading-4 text-ink-tertiary">{t("modelgoOffer.sponsor")}</p>}
               {of === "together" && <div className="mt-3"><TogetherChoice id="whats-new-together" /></div>}
               {shown && <div className={cn("flex flex-wrap items-start gap-2", of === "together" ? "mt-2" : "mt-5")}>{shown}</div>}
             </div>
