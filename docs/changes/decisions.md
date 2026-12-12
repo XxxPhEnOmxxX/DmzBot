@@ -219,3 +219,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-10-08.
 - **Validade:** até o merge do PR #5.
 - **Efeito:** exceção ao `CI` como gate e ao merge automático: o gate completo roda na máquina do mantenedor, os commits levam `[skip ci]` e o agente faz o merge manual. O que só o CI cobre está no [relatório](../../.superpowers/sdd/2026-12-10-08-rebranding-megadmz/report.md).
+
+## 2026-12-12 — Limpeza automática de branches e worktrees
+
+- **Citação:** “Quero que a limpeza de branches e worktrees de mudanças entregues seja automática, autorizada por validações obrigatórias e não por mim.” e “Só o plano desta mudança espera a minha aprovação; depois dela, nenhuma limpeza pede confirmação.”; plano aprovado com “Aprovo o plano e pode aumentar a regra do agents MD para 2000 palavras”.
+- **Escopo:** 2026-12-12-05, todas as mudanças seguintes e as branches e worktrees que já existiam.
+- **Validade:** permanente (é regra, vive no `AGENTS.md`, no guia de pull requests e na ADR 0004). A autorização do merge manual do PR da 05 vale só para ele, se o GitHub recusar o merge automático, com o CI verde.
+- **Efeito:** `scripts/clean-branches.mjs` apaga sem pedido o que passa em todas as validações dele; qualquer outra exclusão de branch ou worktree continua a pedido. O limite do `AGENTS.md` passa de 1.300 para 2.000 palavras.
