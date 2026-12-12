@@ -201,7 +201,7 @@ A 08 acrescenta as ações de perfis e de rede dos agentes.
 
 - **Por conta:** a partir da 3ª falha seguida, a espera dobra a cada falha (1 s, 2 s, 4 s…). Na 10ª falha em 15 min, a conta fica bloqueada por 15 min, e a pessoa recebe o e-mail de bloqueio com o link de desbloqueio.
 - **Por origem:** são 30 falhas em 15 min por endereço IP (o prefixo /64 no IPv6) antes de um bloqueio de 15 min para essa origem. O IP vem do `X-Forwarded-For` só quando a conexão chega pelo socket do proxy (`DMZ_TUNNEL_SOCKET`). Em qualquer outra conexão, vale o endereço do socket (Q25).
-- **Valem para:** entrar, código, reautenticação, recuperação, aceite de convite e desbloqueio.
+- **Valem para:** entrar, código, reautenticação, recuperação, aceite de convite, desbloqueio e confirmação de e-mail.
 - **Limite de corpo:** as rotas públicas aceitam até 8 KB.
 - **Sem captcha.**
 
@@ -311,6 +311,7 @@ Todas as rotas a seguir existem só no modo servidor e ficam em `server/routes/i
 | `POST /api/identity/invites/accept` | público, com o token | nome e senha |
 | `POST /api/identity/recovery` e `…/recovery/complete` | público | resposta sempre igual / token e senha |
 | `POST /api/identity/unlock` | público, com o token | |
+| `POST /api/identity/email/confirm` | público, com o token | conclui a troca de e-mail |
 | `POST /api/identity/setup`, `…/setup/smtp` e `…/setup/code` | público, com o token de configuração | os três passos da configuração inicial |
 | `GET /api/identity/me` | sessão | conta, papel, verificação, prazos e bloqueio de ações sensíveis |
 | `POST /api/identity/reauth` e `…/reauth/code` | sessão | abre a janela de 10 min |

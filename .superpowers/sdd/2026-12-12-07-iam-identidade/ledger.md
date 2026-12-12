@@ -38,3 +38,9 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 
 - `verifyAudit` passa a comparar o fim da cadeia com `sqlite_sequence` (`9afbf061bc`; 4 testes vermelhos antes, com `{ ok: true }`). Detalhe além do pedido: a poda guarda também `audit_anchor_seq`, para que uma tabela esvaziada à mão depois de uma poda parcial não passe por tabela podada.
 - Os cinco arquivos `2026-12-12-identidade$page-*.png` (nome quebrado) saíram de `docs/contexts/identidade-e-acesso/specs/mockups/`, com autorização do usuário repassada pela orquestradora. A pasta `2026-12-12-identidade/` fica intacta.
+
+### Rota pública de confirmação do e-mail novo
+
+- A spec ganha `POST /api/identity/email/confirm` (pública, com o token) e a confirmação entra nos limites de tentativas. A tabela HTTP não tinha a rota que consome o link enviado ao endereço novo.
+- Aprovação do usuário, dada na sessão da orquestradora e repassada por ela: à pergunta “Posso acrescentar a rota pública `POST /api/identity/email/confirm` à spec da 07?”, respondeu “Sim, acrescente”. Vale só para essa rota.
+- Código nas Tarefas 8 (`email-change.ts`) e 9 (`identity-public.ts`, `public-routes.ts`), com teste vermelho primeiro; a tela do link na Tarefa 12. Token `email-confirm` de uso único, 30 min, por `POST` a partir do fragmento; corpo de até 8 KB; `Origin` e `Sec-Fetch-Site` conferidos; o endereço muda na mesma transação da auditoria; token inválido, expirado ou usado dá a resposta genérica de link inválido; endereço já de outra conta recusa sem revelá-la; não cria sessão.
