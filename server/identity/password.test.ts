@@ -96,3 +96,16 @@ describe("password work limit", () => {
     expect(await verifyPassword("x7#kq9!vz2pm", hash)).toBe(true);
   });
 });
+
+describe("shipping the list", () => {
+  // The image runs `pnpm build:server` on a context without third_party/, so what the bundle step copies from it
+  // has to be let back in (.dockerignore).
+  it("keeps every third_party file the bundle step copies in the image's build context", () => {
+    const root = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+    const copied = [...root("scripts/bundle-server.mjs").matchAll(/join\(root, "third_party", "([^"]+)", "([^"]+)"\)/g)]
+      .map((match) => `third_party/${match[1]}/${match[2]}`);
+    expect(copied).toContain("third_party/seclists/LICENSE");
+    const kept = root(".dockerignore").split(/\r?\n/);
+    expect(copied.filter((file) => !kept.includes(`!${file}`))).toEqual([]);
+  });
+});

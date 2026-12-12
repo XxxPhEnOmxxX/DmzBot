@@ -42,6 +42,8 @@ docs
 !docs/*.md
 evals
 third_party
+# The notice scripts/bundle-server.mjs ships beside the common passwords (server/identity) stays.
+!third_party/seclists/LICENSE
 integrations
 
 # Test files, dev previews, and translation hash metadata (~11 MB, build-irrelevant)
