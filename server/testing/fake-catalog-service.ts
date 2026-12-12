@@ -1,7 +1,9 @@
-// A loopback stand-in for the connected-apps service's catalog and connected list. It counts what reaches it and can hold,
+// A loopback stand-in for Composio's catalog, Session and connected apps, as a project key reaches them. It counts what reaches it and can hold,
 // fail or drop a catalog page, so a test asserts on requests made and on whether a read waited, never on time.
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+
+import type { AppConfig } from "../config.ts";
 
 export interface FakeCatalogService {
   url: string;
@@ -17,7 +19,7 @@ export interface FakeCatalogService {
   garblePage: number;
   /** Whether pages report the catalog's totals; without them a walk can only end on a page with no cursor. */
   totals: boolean;
-  /** Every request answers HTTP 503. */
+  /** Every catalog page and toolkit list answers HTTP 503. */
   down: boolean;
   connected: Record<string, { connected: boolean; status: string }>;
   /** What the connected list says of itself; unset, it says nothing, as an older service does. */
@@ -28,6 +30,12 @@ export interface FakeCatalogService {
   arrival(): Promise<void>;
   close(): Promise<void>;
 }
+
+const accountId = (slug: string) => (slug === "gmail" ? "ca_fixture" : `ca_${slug}`);
+
+/** A config whose project key is `installation`'s own, so nothing held for one is read for another. Name the fake in
+ * OMB_COMPOSIO_API and OMB_COMPOSIO_TOOLKITS_API. */
+export const fakeProjectConfig = (installation: number | string): AppConfig => ({ composio: { apiKey: `ak_fake_${installation}`, userId: "user" } });
 
 export async function startFakeCatalogService(): Promise<FakeCatalogService> {
   let gate: Promise<void> | null = null;
@@ -43,18 +51,20 @@ export async function startFakeCatalogService(): Promise<FakeCatalogService> {
     arrival: () => new Promise<void>((resolve) => { arrived = resolve; }),
   };
   const server = createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", "http://fake");
-    if (url.pathname === "/v1/catalog") fake.requests.catalog += 1;
-    if (url.pathname === "/v1/connectors/connected") fake.requests.connected += 1;
-    if (url.pathname === "/v1/connectors") fake.requests.status += 1;
+    const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+    const catalog = url.pathname === "/toolkits";
+    const sessionToolkits = /^\/tool_router\/session\/[^/]+\/toolkits$/.test(url.pathname);
+    const asked = (url.searchParams.get("toolkits") ?? "").split(",").filter(Boolean);
+    if (catalog) fake.requests.catalog += 1;
+    if (sessionToolkits) fake.requests[asked.length ? "status" : "connected"] += 1;
     arrived();
     if (gate) await gate;
     res.setHeader("content-type", "application/json");
-    if (fake.down) {
+    if (fake.down && (catalog || sessionToolkits)) {
       res.statusCode = 503;
       return res.end(JSON.stringify({ error: "down" }));
     }
-    if (url.pathname === "/v1/catalog") {
+    if (catalog) {
       const page = Number((url.searchParams.get("cursor") ?? "p1").slice(1));
       if (fake.failPage === page) {
         res.statusCode = 500;
@@ -70,15 +80,24 @@ export async function startFakeCatalogService(): Promise<FakeCatalogService> {
         ...(page < fake.pages.length ? { next_cursor: `p${page + 1}` } : {}),
       }));
     }
-    if (url.pathname === "/v1/connectors/connected") {
-      return res.end(JSON.stringify({ services: fake.connected, ...(fake.inventoryComplete === undefined ? {} : { complete: fake.inventoryComplete }) }));
+    const session = { session_id: "session", mcp: { type: "http", url: `${url.origin}/mcp` }, config: { user_id: "user", multi_account: { enable: true, max_accounts_per_toolkit: 5 } } };
+    if (sessionToolkits) {
+      const slugs = asked.length ? asked : Object.keys(fake.connected);
+      const items = slugs.flatMap((slug) => {
+        const state = fake.connected[slug];
+        return state ? [{ slug, connected_account: { id: accountId(slug), status: state.status } }] : [];
+      });
+      return res.end(JSON.stringify({ items }));
     }
-    if (url.pathname === "/v1/connectors") {
-      const asked = (url.searchParams.get("services") ?? "").split(",").filter(Boolean);
-      return res.end(JSON.stringify({ services: Object.fromEntries(asked.map((slug) => [slug, fake.connected[slug] ?? { connected: false, status: "not_connected" }])) }));
+    if (url.pathname.endsWith("/link")) return res.end(JSON.stringify({ redirect_url: "https://connect.composio.dev/fake" }));
+    if (url.pathname.startsWith("/tool_router/session")) return res.end(JSON.stringify(session));
+    if (url.pathname === "/auth_configs") return res.end(JSON.stringify({ items: [] }));
+    if (url.pathname === "/connected_accounts") {
+      // A project key that may not read the accounts leaves the inventory incomplete.
+      if (fake.inventoryComplete === false) res.statusCode = 403;
+      return res.end(JSON.stringify({ items: Object.entries(fake.connected).map(([slug, state]) => ({ id: accountId(slug), status: state.status, user_id: "user", toolkit: { slug } })) }));
     }
-    if (req.method === "POST" && url.pathname.endsWith("/authorize")) return res.end(JSON.stringify({ url: "https://connect.composio.dev/fake" }));
-    if (req.method === "DELETE") return res.end(JSON.stringify({ removed: 1 }));
+    if (req.method === "DELETE") return res.end(JSON.stringify({ success: true }));
     res.statusCode = 404;
     return res.end(JSON.stringify({ error: "not found" }));
   });

@@ -10,7 +10,7 @@ import { CODE, importGraph } from "./ci-import-graph.mjs";
 // where the event runs it), and the subsets in VITEST_SUBSETS.
 export const SELECTABLE_JOBS = [
   "build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes", "cloudflared-linux-arm64",
-  "control-plane", "ui-smoke", "browser-identity", "package-linux", "browser-driver", "relay",
+  "ui-smoke", "browser-identity", "package-linux", "browser-driver",
 ];
 
 // The server imports Electron and renderer modules, and the macOS smokes run
@@ -20,7 +20,7 @@ const SERVER_CHECKS = [
   "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server", "electron-smokes",
   "ui-smoke", "browser-identity", "browser-driver", "package-linux",
 ];
-const EVERY_CHECK = [...SERVER_CHECKS, "windows-cua", "cloudflared-linux-arm64", "control-plane", "relay"];
+const EVERY_CHECK = [...SERVER_CHECKS, "windows-cua", "cloudflared-linux-arm64"];
 
 /** What a pull request's change in each area can affect. */
 export const AREA_CHECKS = {
@@ -36,14 +36,9 @@ export const AREA_CHECKS = {
   desktop: SERVER_CHECKS,
   // The Windows CUA job starts these the way the installed app does, then lends the PC's screen through them.
   "windows-computer-control": [...SERVER_CHECKS, "windows-cua"],
-  "control-plane": ["control-plane"],
   // The announcements file and its pictures: static validates them (scripts/check-announcements.mjs), and nothing else
   // reads them but the server's bundled copy, which that check covers.
   announcements: [],
-  // The relay is its own package with its own lockfile; nothing outside relay/ reaches it except the shared vectors,
-  // which it keeps a pinned copy of.
-  relay: ["relay"],
-  "e2e-vectors": [...SERVER_CHECKS, "relay"],
   everything: EVERY_CHECK,
 };
 
@@ -54,7 +49,6 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/browser/chrome/host-setup.test.ts",
   "server/built-in-instances.test.ts",
   "server/cancelled-turn.e2e.test.ts",
-  "server/cloud-team-gateway-mcp.e2e.test.ts",
   "server/drafts.test.ts",
   "server/host/grok-handoff.test.ts",
   "server/index.test.ts",
@@ -83,107 +77,18 @@ export const VITEST_SUBSETS = {
       "electron/updater.test.mjs",
       "scripts/generate-locale.test.mjs",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
-      "scripts/testing/department-access-ui.e2e.test.ts",
-      "scripts/testing/department-reach-ui.e2e.test.ts",
       "scripts/testing/key-readback.e2e.test.ts",
-      "scripts/testing/one-workspace-ui.e2e.test.ts",
-      "scripts/testing/rail-profile-ui.e2e.test.ts",
       "scripts/testing/secret-card-descriptions.test.ts",
-      "scripts/testing/team-conversation-share-ui.e2e.test.ts",
-      "scripts/testing/team-own-chat.e2e.test.ts",
-      "scripts/testing/team-private-default-ui.e2e.test.ts",
-      "scripts/testing/team-reach-ui.e2e.test.ts",
-      "scripts/testing/team-side-switch-ui.e2e.test.ts",
       "scripts/testing/upstream-ref-ratchet.test.ts",
-      "scripts/testing/work-status-ui.e2e.test.ts",
-      "server/body-thread-guards.e2e.test.ts",
-      "server/bot-link-mesh.e2e.test.ts",
       "server/bot-link-servers.e2e.test.ts",
       "server/bot-move-places.e2e.test.ts",
-      "server/check-work-team.e2e.test.ts",
-      "server/client-notifications.e2e.test.ts",
-      "server/cloud-connections.e2e.test.ts",
-      "server/cloud-lending-browser.e2e.test.ts",
-      "server/cloud-lending-chrome.e2e.test.ts",
-      "server/cloud-lending-memory.e2e.test.ts",
-      "server/cloud-lending.e2e.test.ts",
-      "server/cloud-lent-mcp.e2e.test.ts",
-      "server/cloud-personal-slack.e2e.test.ts",
-      "server/cloud-send-all-bots.e2e.test.ts",
-      "server/cloud-send-kinds.e2e.test.ts",
-      "server/cloud-send-move.e2e.test.ts",
-      "server/cloud-send-rooms.e2e.test.ts",
-      "server/cloud-send-routine-merge.e2e.test.ts",
-      "server/cloud-send-store.e2e.test.ts",
-      "server/cloud-send.e2e.test.ts",
-      "server/cloud-sync.e2e.test.ts",
-      "server/cloud-team-asker-owns.e2e.test.ts",
-      "server/cloud-team-away.e2e.test.ts",
-      "server/cloud-team-bitwarden.e2e.test.ts",
-      "server/cloud-team-board.e2e.test.ts",
-      "server/cloud-team-board-dispatch.e2e.test.ts",
-      "server/cloud-team-box-audience.e2e.test.ts",
-      "server/cloud-team-browser.e2e.test.ts",
-      "server/cloud-team-check-backs.e2e.test.ts",
-      "server/cloud-team-connections.e2e.test.ts",
-      "server/cloud-team-conversation-share.e2e.test.ts",
-      "server/cloud-team-engine-homes.e2e.test.ts",
-      "server/cloud-team-files.e2e.test.ts",
-      "server/cloud-team-gateway-mcp.e2e.test.ts",
-      "server/cloud-team-inbox.e2e.test.ts",
-      "server/cloud-team-inbox-reasons.e2e.test.ts",
-      "server/cloud-team-included-hosting.e2e.test.ts",
-      "server/cloud-team-mausbot-reach.e2e.test.ts",
-      "server/cloud-team-member-secrets.e2e.test.ts",
-      "server/cloud-team-network-connector.e2e.test.ts",
-      "server/cloud-team-new-chat-private.e2e.test.ts",
-      "server/cloud-team-onepassword.e2e.test.ts",
-      "server/cloud-team-open-reach.e2e.test.ts",
-      "server/cloud-team-own-key-apps.e2e.test.ts",
-      "server/cloud-team-owners.e2e.test.ts",
-      "server/cloud-team-people.e2e.test.ts",
-      "server/cloud-team-per-person.e2e.test.ts",
-      "server/cloud-team-phone-push.e2e.test.ts",
-      "server/cloud-team-phones.e2e.test.ts",
-      "server/cloud-team-pictures.e2e.test.ts",
-      "server/cloud-team-presence.e2e.test.ts",
-      "server/cloud-team-privacy-holes.e2e.test.ts",
-      "server/cloud-team-private-default.e2e.test.ts",
-      "server/cloud-team-private.e2e.test.ts",
-      "server/cloud-team-profile.e2e.test.ts",
-      "server/cloud-team-slack.e2e.test.ts",
-      "server/cloud-team-published-apps.e2e.test.ts",
-      "server/cloud-team-requests.e2e.test.ts",
-      "server/cloud-team-routines.e2e.test.ts",
-      "server/cloud-team-setup-request.e2e.test.ts",
-      "server/cloud-team-skills-all-bots.e2e.test.ts",
-      "server/cloud-team-templates.e2e.test.ts",
-      "server/cloud-team-tiers.e2e.test.ts",
-      "server/cloud-team.e2e.test.ts",
       "server/host/brief-words.test.ts",
       "server/host/lending-lifts.test.ts",
-      "server/lent-folders.e2e.test.ts",
-      "server/move-back.e2e.test.ts",
-      "server/move-chosen-bots.e2e.test.ts",
-      "server/one-home-keep.e2e.test.ts",
-      "server/one-home-outdated.e2e.test.ts",
-      "server/one-home-retry.e2e.test.ts",
-      "server/one-home-session.e2e.test.ts",
-      "server/one-home-trial-key.e2e.test.ts",
-      "server/one-home-two-desks.e2e.test.ts",
-      "server/one-home.e2e.test.ts",
       "server/parked-cards.e2e.test.ts",
       "server/places/place-new-bot.e2e.test.ts",
-      "server/places/place-proxy.e2e.test.ts",
       "server/places/place-servers.e2e.test.ts",
-      "server/question-cards.e2e.test.ts",
-      "server/recall-memory-layers.e2e.test.ts",
       "server/shared-computers.e2e.test.ts",
       "server/shared-computers.gate.test.ts",
-      "server/team-move.e2e.test.ts",
-      "server/team-welcome.e2e.test.ts",
-      "server/use-my-mac.e2e.test.ts",
-      "server/workspace-banner.e2e.test.ts",
       "scripts/server-locale-plugin.test.ts",
       "server/server-lines.test.ts",
       "server/host/devs-reports.test.ts",
@@ -205,44 +110,19 @@ export const VITEST_SUBSETS = {
       "server/routine-requests.test.ts",
       "server/routine-request-script.test.ts",
       "server/cloud-send-arrived.test.ts",
-      "server/cloud-team-bot-access.e2e.test.ts",
-      "server/room-thread-summaries.e2e.test.ts",
-      "server/room-thread-close.e2e.test.ts",
-      "server/cloud-team-one-answer.e2e.test.ts",
-      "server/cloud-team-preference.e2e.test.ts",
-      "server/cloud-team-rules.e2e.test.ts",
-      "server/cloud-team-rules-running-turn.e2e.test.ts",
-      "server/outside-work-threads.e2e.test.ts",
       "server/own-home.e2e.test.ts",
       "server/place-move.e2e.test.ts",
       "server/place-move-back.e2e.test.ts",
       "server/places-elsewhere.e2e.test.ts",
-      "server/question-routing.e2e.test.ts",
-      "server/team-protocol.e2e.test.ts",
-      "server/team-small-fixes.e2e.test.ts",
-      "server/team-mausbot-followup.e2e.test.ts",
-      "server/team-no-ai.e2e.test.ts",
-      "server/team-phone-data.e2e.test.ts",
-      "server/team-refused-handoff.e2e.test.ts",
-      "server/thread-pages-team.e2e.test.ts",
       "server/two-places.e2e.test.ts",
       "scripts/ci-workflow.test.ts",
       "scripts/pre-push-check.test.ts",
       "server/host/wait-words.test.ts",
-      "server/place-inbox.e2e.test.ts",
-      "server/bot-api-team.e2e.test.ts",
-      "server/cloud-team-conversation-share.e2e.test.ts",
-      "server/cloud-team-first-look.e2e.test.ts",
-      "server/cloud-team-mausbot-own-chat.e2e.test.ts",
-      "server/connector-stayed.e2e.test.ts",
       "server/email/host.test.ts",
       "server/email/inline-images.test.ts",
       "server/host/outside-lineage.test.ts",
       "server/memory-move.test.ts",
-      "server/outside-lineage.e2e.test.ts",
-      "server/same-name-mentions.e2e.test.ts",
       "server/skill-switch.test.ts",
-      "server/wait-follow-up-lineage.e2e.test.ts",
     ],
     shards: 2,
     nodeTests: true,
@@ -300,13 +180,10 @@ const AREAS = [
   [/^scripts\/.+\.test\.[cm]?[jt]sx?$/, "script-tests"],
   [/^src\/locales\/(?:(?!en\.json$)[^/]+\.json|[^/]+\.test\.ts)$/, "locales"],
   [/^(?:src|public)\/|^[^/]+-preview\.html$/, "web"],
-  [/^companion\/src\/e2e\/vectors\//, "e2e-vectors"],
-  [/^(?:server|shared|packages\/phone-protocol|companion|evals|skills|deploy|cloudflare\/composio-broker)\/|^(?:Dockerfile|\.dockerignore|compose\.yaml)$/, "server"],
+  [/^(?:server|shared|packages\/phone-protocol|companion|evals|skills|deploy)\/|^(?:Dockerfile|\.dockerignore|compose\.yaml)$/, "server"],
   [/^electron\/(?:cua|cua-failure|cua-connection|capabilities|screen-status|shared-cua-connection|shared-computer-access|lent-screen-tools|lent-screen-failures|paced-typing)\.[cm]js$/, "windows-computer-control"],
   [/^(?:electron|build)\/|^(?:electron-builder\.yml|index\.html|rail\.html)$/, "desktop"],
-  [/^cloudflare\/control-plane\//, "control-plane"],
   [/^announcements\//, "announcements"],
-  [/^relay\//, "relay"],
 ];
 
 export function areaOf(file) {
@@ -326,13 +203,13 @@ export const FULL_SCOPE = { areas: ["everything"], checks: [...EVERY_CHECK].sort
 export const MAIN_SCOPE = {
   areas: ["main"],
   checks: [
-    "behavior-evals", "browser-identity", "build", "control-plane", "electron-smokes", "host-tests", "linux-tests", "packaged-server",
+    "behavior-evals", "browser-identity", "build", "electron-smokes", "host-tests", "linux-tests", "packaged-server",
     "ui-smoke",
   ],
 };
 
-/** A push whose commit already passed the CI gate in the merge queue: only the control-plane checks the broker deploy needs. */
-export const QUEUED_SCOPE = { areas: ["tested in the merge queue"], checks: ["control-plane"] };
+/** A push whose commit already passed the CI gate in the merge queue: nothing more to run beyond the static checks. */
+export const QUEUED_SCOPE = { areas: ["tested in the merge queue"], checks: [] };
 
 /** The test files each of these jobs runs, as its vitest filters in ci.yml (ci-scope.test.ts holds them equal). A change
  * to one of them selects its job whatever its area. */
@@ -526,6 +403,31 @@ export function laneOf(event) {
   return "full";
 }
 
+/** The checks that take a macOS runner besides the macOS vitest shards. */
+export const MACOS_CHECKS = ["electron-smokes"];
+
+/** A scope and its platforms with no macOS job: what DmzBot's private repository runs while its CI_MACOS variable is
+ * not "on", since GitHub Free bills a macOS minute at about ten Linux minutes (docs/ci.md). */
+export function withoutMacos(scope, oses) {
+  return {
+    scope: { ...scope, checks: scope.checks.filter((check) => !MACOS_CHECKS.includes(check)) },
+    oses: oses.filter((os) => os !== "macos-latest"),
+  };
+}
+
+/** The checks that take a Windows runner besides the Windows vitest shards, packaged server smoke, browser identity and
+ * browser driver, which follow the platforms. */
+export const WINDOWS_CHECKS = ["windows-cua"];
+
+/** A scope and its platforms with no Windows job: what DmzBot's private repository runs while its CI_WINDOWS variable
+ * is not "on", since its maintainer verifies Windows on their own Windows machine (docs/changes/pull-requests.md). */
+export function withoutWindows(scope, oses) {
+  return {
+    scope: { ...scope, checks: scope.checks.filter((check) => !WINDOWS_CHECKS.includes(check)) },
+    oses: oses.filter((os) => os !== "windows-latest"),
+  };
+}
+
 // The slowest shard sets the run's length. Windows and macOS run only the e2e files that depend on their OS. A macOS
 // shard runs one file at a time: four took 24 minutes each on average in November 2026, and about one in eight hit
 // the 30-minute cap, so macOS runs five. The account runs five macOS jobs at a time; the full lane's other macOS jobs
@@ -564,14 +466,12 @@ export function vitestMatrix(oses, { lane = "main", skip = [] } = {}) {
  * each with the paths it exercises that its imports do not show: the server code it reaches only through the server it
  * starts, and what its fixture wires in. Main, merge groups, the nightly run and the release lane run them always. The
  * slow files that caught a real break on a pull request in December 2026 stay on every one (docs/ci.md):
- * delta-context.e2e, direct-coordination.e2e, context-compaction.e2e and cloud-team.e2e. */
+ * delta-context.e2e, direct-coordination.e2e and context-compaction.e2e. */
 export const PR_DEFERRED_E2E = {
-  "server/cloud-lending-memory.e2e.test.ts": ["server/lending-memory", "server/cloud-lending", "server/host/cloud-lending", "connector/"],
   "server/group-local-vm.e2e.test.ts": ["server/container-", "server/local-vm"],
   "server/parallel-threads.e2e.test.ts": ["server/auto-vm-claims.ts", "server/host/browser-seats.ts"],
   "server/room-coordination.e2e.test.ts": ["server/runtime/", "server/coordinator.ts", "server/team-coordination-rules.ts"],
   "server/own-home.e2e.test.ts": ["electron/own-home", "server/own-home", "scripts/testing/own-home-fixture.ts", "server/move-"],
-  "server/outside-lineage.e2e.test.ts": ["server/host/outside-"],
   "server/incidents.e2e.test.ts": ["server/routine-recovery.ts"],
   "server/surface-pins.e2e.test.ts": ["server/surface.ts", "server/local-computer"],
   "server/phone-shared-vm.e2e.test.ts": ["server/host/shared-vm-control.ts", "server/container-"],
@@ -579,10 +479,10 @@ export const PR_DEFERRED_E2E = {
 
 /** What every e2e fixture loads to start servers and drive them, and every test's setup: a change there reaches every
  * e2e file alike, and the lighter ones a pull request still runs test it. */
-const E2E_HARNESS = ["scripts/control-omb.ts", "scripts/testing/cloud-send-fixture.ts", "scripts/testing/own-home-fixture.ts", ...TEST_SETUP];
+const E2E_HARNESS = ["scripts/control-omb.ts", "scripts/testing/own-home-fixture.ts", ...TEST_SETUP];
 
 /** The deferred e2e files a pull request leaves to main: each one whose own code `files` does not change. Its own code
- * is the test file itself; any file whose name starts with the test's (server/one-home.e2e.test.ts: electron/one-home-
+ * is the test file itself; any file whose name starts with the test's (server/own-home.e2e.test.ts: electron/own-home-
  * main.mjs, server/limit-reset.e2e.test.ts: server/limit-resets.ts); the paths listed with it; and what it loads
  * (`graph`, ci-import-graph.mjs), the server it starts not followed (server/index.ts loads nearly all of the server),
  * less what the shared harness loads, with anything but code beside that. */
@@ -720,6 +620,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let scope = lane === "main" ? MAIN_SCOPE : FULL_SCOPE;
   let vitestOs = lane === "main" ? WINDOWS_OS : ALL_OS;
   let draft = false;
+  // Why this run's Windows jobs would run, for the log line that asks for a local Windows check while CI_WINDOWS is off.
+  let windowsWhy = lane === "pr" ? "" : `every ${lane} lane run`;
+  const windowsOff = process.env.DMZ_CI_WINDOWS === "off";
   // A pull request's slow e2e files that its change does not reach (prDeferredE2e), and its fewer Windows shards: not
   // for the full-ci label.
   let deferred = [];
@@ -744,23 +647,28 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
       scope = selectCiScope(files, { reach });
       vitestOs = LINUX_OS;
+      const why = scope.checks.includes("host-tests") && !state.labels.includes(FULL_CI_LABEL) && (!state.draft || windowsOff)
+        ? windowsReason({
+          files,
+          labels: state.labels,
+          hostE2e: Object.keys((await import("./testing/host-e2e.ts")).HOST_E2E),
+          lines: () => changedCodeLines(`${base}...${head}`),
+        })
+        : null;
       if (state.labels.includes(FULL_CI_LABEL)) {
         fewerShards = false;
         scope = FULL_SCOPE;
         vitestOs = WINDOWS_OS;
+        windowsWhy = `the "${FULL_CI_LABEL}" label`;
         console.log(`CI scope: every check, Linux and Windows, for the "${FULL_CI_LABEL}" label`);
       } else if (state.draft) {
         scope = DRAFT_SCOPE;
         draft = true;
         console.log(`CI scope: a draft runs only these static checks, and CI fails until it is marked ready for review, which runs the checks for ${selectCiScope(files, { reach }).checks.join(", ") || "nothing more"} (or label it "${FULL_CI_LABEL}" and re-run)`);
+        if (why) console.log(`CI scope: no Windows job will run once it is ready, because the CI_WINDOWS repository variable is not on: verify Windows locally (${why})`);
       } else if (scope.checks.includes("host-tests")) {
-        const why = windowsReason({
-          files,
-          labels: state.labels,
-          hostE2e: Object.keys((await import("./testing/host-e2e.ts")).HOST_E2E),
-          lines: () => changedCodeLines(`${base}...${head}`),
-        });
         if (why) vitestOs = WINDOWS_OS;
+        if (why) windowsWhy = why;
         console.log(why ? `CI scope: Windows runs for ${why}`
           : `CI scope: nothing here can break Windows first, so its jobs wait for main (label the PR "${WINDOWS_LABEL}" and re-run to run them)`);
       }
@@ -795,6 +703,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } catch (error) {
       console.warn(`CI scope: using main's checks because the push diff or its CI is unavailable: ${error.message}`);
     }
+  }
+  if (windowsOff && vitestOs.includes("windows-latest")) {
+    ({ scope, oses: vitestOs } = withoutWindows(scope, vitestOs));
+    console.log(`CI scope: no Windows job, because the CI_WINDOWS repository variable is not on: verify Windows locally (${windowsWhy})`);
+  }
+  if (process.env.DMZ_CI_MACOS === "off") {
+    ({ scope, oses: vitestOs } = withoutMacos(scope, vitestOs));
+    console.log("CI scope: no macOS job, because the CI_MACOS repository variable is not on");
   }
   const linuxInStatic = process.env.OMB_CI_LINUX_IN_STATIC === "true";
   const options = fewerShards ? { lane, skip: deferred } : {};

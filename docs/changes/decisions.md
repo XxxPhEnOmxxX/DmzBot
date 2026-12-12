@@ -121,3 +121,31 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-10-07.
 - **Validade:** até a entrega de 2026-12-10-07.
 - **Efeito:** retiradas puras (rotas, módulos, componentes, campos e textos de licença, edição, connector, implantação, CI e build) não ganham teste que afirme a ausência. TDD continua onde um comportamento fica ou muda: funcionalidades disponíveis sem licença (Tarefa 1), seções de Configurações pelas próprias condições (Tarefa 2) e a recusa do boot com modo hospedado (Tarefa 4). Testes existentes são atualizados ou saem com o código que cobrem, e o gate inteiro continua obrigatório.
+
+## 2026-12-10 — Retirar as conexões com os serviços do OpenMausBot na mudança 10
+
+- **Citação:** “Todas recomendações”, nas duas rodadas do [grilling](../../.superpowers/sdd/2026-12-09-10-retirar-servicos/grilling.md), confirmado com “Confirmo” e o plano com “Aprovo”.
+- **Escopo:** 2026-12-09-10, 2026-12-10-01 e 2026-12-10-04.
+- **Validade:** até a entrega de 2026-12-10-04.
+- **Efeito:** a ordem passa a ser 07, depois 01 em paralelo com 10 (worktree próprio), depois 04. A 10 retira o código que fala com os serviços do OpenMausBot e recusa o modo Cloud no boot; o código morto do Cloud home e do Team Cloud fica para a 2026-12-09-11.
+
+## 2026-12-10 — Retiradas sem teste novo na mudança 10
+
+- **Citação:** “Todas recomendações”, aceitando a Q13 do grilling: a mesma regra de “Retiradas sem teste novo na mudança 07”.
+- **Escopo:** 2026-12-09-10.
+- **Validade:** até a entrega de 2026-12-09-10.
+- **Efeito:** retiradas puras (clientes, rotas, telas, workflows e pastas dos serviços) não ganham teste de ausência. TDD onde o comportamento muda: o boot recusa o modo Cloud, apps conectados sem chave pedem a chave, login por e-mail sem SMTP fica indisponível e o descritor de pareamento com relays é recusado. O gate inteiro continua obrigatório.
+
+## 2026-12-11 — Aprovar a 02 e entregar só depois do CI e do merge
+
+- **Citação:** “Todas as recomendações”, em todas as rodadas da finalização da 02, e “Vamos ajustar a finalização da mudança desse harness para que toda Mudança seja finalizada após o CI e o Merge do PR”; nas Q13 e Q14, “O auto fix do PR deve ser algo automático desse harness” e “Todas as recomendações”.
+- **Escopo:** 2026-12-11-02 e todas as mudanças seguintes; a Q11 também 2026-12-11-03 e 2026-12-10-07.
+- **Validade:** permanente (é regra, vive no `AGENTS.md` e no guia de pull requests), exceto a Q11, até a entrega da 03 e da 07.
+- **Efeito:** a regra e a ADR 0002 estão aprovadas (`accepted`). `entregue` exige o check `CI` verde na última execução do PR e o merge na `main` a pedido do usuário; até lá a mudança fica `em andamento`, mesmo com o PR pronto, sem estado novo; `verificada` vem depois do teste do usuário. O pedido de merge autoriza um único commit na `main`, só em `docs/changes/README.md`, com o link do PR e o hash do merge, e o push dele. Ledger e relatório seguem commitados na branch antes de marcar pronto, e o relatório não declara o estado. A 03 e a 07, já marcadas `entregue` nas branches delas, voltam a `em andamento` no push do `git merge main` que receberem depois do merge do PR #1. Sequência: commit de finalização, testes de docs, pronto, classificação, merge a pedido, commit de registro. Todo PR de mudança tem o acompanhamento automático (Auto-fix) ligado logo depois de aberto; falha anterior à mudança só é classificada no PR, e a correção fica na mudança dona dela.
+
+## 2026-12-11 — Merge do PR #1 com o CI vermelho só por falhas anteriores
+
+- **Citação:** “Todas as recomendações” (Q5 da finalização da 02).
+- **Escopo:** 2026-12-11-02.
+- **Validade:** até o merge do PR #1.
+- **Efeito:** marcado o PR #1 pronto uma vez, se todas as falhas do `CI` forem comprovadamente anteriores à 02, com a causa e a mudança que corrige, o usuário pode pedir o merge com o `CI` vermelho só desta vez; falha da 02, ou sem prova, para tudo. Falhas já conhecidas: instalador do servidor → 2026-12-11-03; evals → 2026-12-10-07 (PR #3); NOTICE → 2026-12-10-05; Podman → 2026-12-11-06, workflow desligado. Execução 48901395464: renderer smoke (`team-share-ui.e2e.test.ts:58`, “Upload on GitHub”) → 2026-12-11-07; vitest `social-posts-template` (ENOENT do NOTICE) → 2026-12-11-05; behavior evals (TS2353 em `coordination-world.ts:22`) → 2026-12-10-07; Server installer → 2026-12-11-03. `typecheck + build` e `package + smoke` (heap) foram classificados como da 02 e corrigidos em `5046d9c4a6`.

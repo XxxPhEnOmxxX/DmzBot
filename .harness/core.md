@@ -67,7 +67,7 @@ A transição para a fase de mudanças é decisão do usuário e entra como ajus
 
 Os contextos do `ROADMAP.md` estão `complete`, exceto os registrados como `planned`. A unidade de trabalho é a **mudança**, ligada ao contexto que toca e registrada em `docs/changes/README.md`; não há contexto `active` nem ordem sequencial. Ao receber um pedido ou achado, registre-o como `aberta` e proponha a trilha; o usuário confirma e escolhe a ordem.
 
-Estados: `aberta`, `em andamento` (plano aprovado), `entregue` (verificada pelo agente, commitada e enviada conforme a seção Git) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
+Estados: `aberta`, `em andamento` (plano aprovado, até o merge; o PR pronto não muda o estado), `entregue` (check `CI` verde na última execução do PR e merge na `main` feito a pedido do usuário) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
 
 ## Seções do projeto
 

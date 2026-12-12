@@ -103,17 +103,17 @@ describe("optional desktop Organisation settings", () => {
     expect(bridge.begin).not.toHaveBeenCalled();
   });
 
-  it("uses the default portal from one sign-in action and keeps custom setup in a fold", async () => {
+  it("asks for the portal's own address, with no default one, and follows the browser step", async () => {
     await ready();
     let view = render();
     expect(view.html).toContain("Sign in with your organization");
-    expect(view.html).toContain("Use another sign-in address");
     expect(view.html).not.toContain("<details");
     expect(view.html).toContain("Your chats are not uploaded.");
     expect(bridge.begin).not.toHaveBeenCalled();
-    const signIn = () => view.nodes.find(node => node.type === "button" && (node.props as { "data-organization-sign-in"?: string })["data-organization-sign-in"] === "")!.props.onClick!();
-    signIn(); signIn(); await flush();
-    expect(bridge.begin).toHaveBeenCalledExactlyOnceWith({ portalOrigin: "https://admin.openmausbot.com" });
+    view.nodes.find(node => node.type === "input")!.props.onChange!({ target: { value: " https://admin.example.test " } });
+    view = render();
+    view.nodes.find(node => node.type === "form")!.props.onSubmit!({ preventDefault: vi.fn() }); await flush();
+    expect(bridge.begin).toHaveBeenCalledExactlyOnceWith({ portalOrigin: "https://admin.example.test" });
     expect(fetch).not.toHaveBeenCalled();
     const progress = render().html;
     expect(progress).toContain("Finish signing in through your browser");
@@ -122,11 +122,7 @@ describe("optional desktop Organisation settings", () => {
     expect(progress).not.toContain("admin.example.test/enroll");
     expect(progress).not.toMatch(/<details[^>]*\bopen/);
     button("Cancel sign-in").props.onClick!(); await flush();
-    expect(bridge.cancelEnrollment).toHaveBeenCalledOnce(); view = render();
-    view.nodes.find(node => node.type === "input")!.props.onChange!({ target: { value: " https://admin.example.test " } });
-    view = render();
-    view.nodes.find(node => node.type === "form")!.props.onSubmit!({ preventDefault: vi.fn() }); await flush();
-    expect(bridge.begin).toHaveBeenNthCalledWith(2, { portalOrigin: "https://admin.example.test" });
+    expect(bridge.cancelEnrollment).toHaveBeenCalledOnce();
   });
 
   it("shows company model counts, refreshes, and requires a separate disconnect confirmation", async () => {
@@ -225,7 +221,8 @@ describe("optional desktop Organisation settings", () => {
     const cleanup = await ready();
     let resolveBegin!: (state: ManagedDesktopState) => void;
     vi.mocked(bridge.begin).mockImplementation(() => new Promise(resolve => { resolveBegin = resolve; }));
-    render().nodes.find(node => (node.props as { "data-organization-sign-in"?: string })["data-organization-sign-in"] === "")!.props.onClick!();
+    render().nodes.find(node => node.type === "input")!.props.onChange!({ target: { value: "https://admin.example.test" } });
+    render().nodes.find(node => node.type === "form")!.props.onSubmit!({ preventDefault: vi.fn() });
     if (typeof cleanup === "function") cleanup();
     push(connected); resolveBegin(connecting); await flush();
     expect(unsubscribe).toHaveBeenCalledOnce();

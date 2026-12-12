@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prepares a Linux Docker host for the bots' sandbox, or takes that back. Docker's default seccomp and AppArmor profiles
 # do not let a container build a sandbox of its own, so this installs the two profiles that let the server's container
-# run bubblewrap and nothing more: the same two the MausBot connector installs for a Cloud (connector/profiles).
+# run bubblewrap and nothing more: kept in deploy/box/profiles.
 #
 #   sudo sh deploy/box/prepare-host.sh            installs both (again: it replaces them with these copies, unless they
 #                                                 differ and another container may run under them)
@@ -15,7 +15,7 @@
 set -eu
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-profiles="${MAUSBOT_PROFILES_DIR:-$here/../../connector/profiles}"
+profiles="${MAUSBOT_PROFILES_DIR:-$here/profiles}"
 etc_dir="${MAUSBOT_ETC_DIR:-/etc/mausbot}"
 apparmor_dir="${MAUSBOT_APPARMOR_DIR:-/etc/apparmor.d}"
 sysroot="${MAUSBOT_SYSROOT:-}"
@@ -50,7 +50,7 @@ remove() {
       return 0
       ;;
     *)
-      echo "The sandbox's profiles stay: a container on this server still runs under them (a MausBot connector's, or another install's)."
+      echo "The sandbox's profiles stay: a container on this server still runs under them (another install's)."
       return 0
       ;;
   esac

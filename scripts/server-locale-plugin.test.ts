@@ -9,14 +9,14 @@ const SERVER_LINES = fileURLToPath(new URL("../server/server-line-packs.ts", imp
 
 describe("the server's bundle of the language packs", () => {
   it("keeps only the lines the server writes", () => {
-    expect(serverLinesOnly({ "server.reports.sent": "Sent", "chat.turnStopped": "Stopped", "serverish.key": "x" })).toEqual({ "server.reports.sent": "Sent" });
+    expect(serverLinesOnly({ "server.runs.state.blocked": "Sent", "chat.turnStopped": "Stopped", "serverish.key": "x" })).toEqual({ "server.runs.state.blocked": "Sent" });
   });
 
   it("carries every language's server lines and none of the app's screens", async () => {
     const bundled = await build({ entryPoints: [SERVER_LINES], bundle: true, write: false, platform: "node", format: "esm", plugins: [serverLocalePlugin], logLevel: "silent" });
     const code = bundled.outputFiles[0]!.text;
-    expect(code).toContain("An das MausBot-Team gesendet");
-    expect(code).toContain("Sent to the MausBot team");
+    expect(code).toContain("Nicht gefragt (Voller Zugriff)");
+    expect(code).toContain("Not asked (Full access)");
     expect(code).not.toContain("notice.openFailed");
     // About 55 KB of server lines per language (up to 19 packs plus English); every screen of one pack alone is over 1 MB.
     expect(code.length).toBeLessThan(1_200_000);

@@ -17,9 +17,8 @@ export const MAX_APP_CHARS = 40;
 export const NONCE_LIMIT = 2 ** 32;
 export const HANDSHAKE_DEADLINE_MS = 10_000;
 
-export const TRANSPORT_RELAY = 0x01;
 export const TRANSPORT_DIRECT = 0x02;
-export type TransportByte = typeof TRANSPORT_RELAY | typeof TRANSPORT_DIRECT;
+export type TransportByte = typeof TRANSPORT_DIRECT;
 
 export const CLOSE = {
   normal: 1000,

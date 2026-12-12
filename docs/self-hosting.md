@@ -11,7 +11,7 @@ MausBot under **＋ → Connect to another computer**.
 
 > **Security first:** the server listens on `127.0.0.1:8799`, and a program on
 > that machine counts as its owner. Never forward that port yourself. Let one
-> of the ways in below reach it: `--public-url`, `--domain`, `--tunnel`,
+> of the ways in below reach it: `--public-url`, `--domain`,
 > `--tailscale` or `--lan`. Every device that comes in through one of them has
 > to pair. If several people share one server, read
 > [Loopback trust](#loopback-trust-owner-or-service).
@@ -80,8 +80,6 @@ Alpine, a machine without a systemd user session, or Docker and a domain.
 | A domain name, and ports 80 and 443 open | `npx dmzbot serve --domain maus.example.com` | `https://maus.example.com/pair#code=…` |
 | Tailscale on the server and your devices | `npx dmzbot serve --tailscale` | `https://<machine>.<tailnet>.ts.net/pair#code=…` |
 | Only this network (home or office) | `npx dmzbot serve --lan` | `http://192.168.1.20:8799/pair#code=…` |
-| Nothing at all | `npx dmzbot account login`, then `npx dmzbot serve --tunnel` | `https://c-….openmausbot.com/pair#code=…` |
-| Only the phone app, from anywhere (a machine with no tunnel address, for now) | `npx dmzbot login --relay`, then `npx dmzbot serve --relay` | a QR for the MausBot app ([MausBot Relay](phone-relay-server.md)) |
 
 `--lan` can be added to any of the others. Plain `http://` is only for a
 private network: the desktop app accepts it on LAN addresses, Tailscale
@@ -96,7 +94,7 @@ On any machine with Node 24 or newer:
 
 ```sh
 npx dmzbot setup                                        # once: AI access and a default model
-npx dmzbot serve --public-url https://maus.example.com  # or --domain, --tailscale, --lan, --tunnel
+npx dmzbot serve --public-url https://maus.example.com  # or --domain, --tailscale, --lan
 ```
 
 In a terminal, `serve` checks the address and prints one pairing block:
@@ -122,7 +120,6 @@ Each way in has its own Reach line:
 
 - `--lan`: `http://192.168.1.20:8799   this network only, not encrypted`
 - `--tailscale`: `… · your tailnet`
-- `--tunnel`: `… · MausBot web address`
 
 Paste the link into MausBot: **＋ → Connect to another computer**. The sheet names the
 server it found ("✓ hetzner-1 · MausBot 0.1.147 · HTTPS"), and **Connect to
@@ -308,7 +305,7 @@ copy of the data the last update kept is a Podman volume:
   not include bubblewrap, so bots run in the server's container, beside its
   data, as with the Docker image. Use this install on a machine only you
   sign in to. Bubblewrap itself can run in a rootless container, with the
-  repository's seccomp profile (`connector/profiles/seccomp-omb-home.json`)
+  repository's seccomp profile (`deploy/box/profiles/seccomp-omb-home.json`)
   and `/proc` left uncovered (`--security-opt unmask=/proc/*`). There the
   box's self-check passes 31 of 32 checks; the kernel keyring stays
   reachable. This install sets neither.
@@ -456,22 +453,6 @@ too.
   networks and VPN tunnels are skipped. A machine with no private address
   says so and stays on loopback. Plain http travels in clear, so use it only
   on a network you trust.
-- **`--tunnel`**: `npx dmzbot account login` reserves an address like
-  `https://c-….openmausbot.com` for this machine (an emailed code signs it
-  in). `serve --tunnel` connects it through a Cloudflare tunnel, the same one
-  the desktop app uses for its companion. The first run downloads
-  `cloudflared` (pinned version and digest) into the data dir. Only traffic
-  through the tunnel reaches the server, and it still has to pair: the tunnel
-  lands on a separate listener that the server treats as "through a proxy",
-  never as the owner. That listener gzips JSON replies of 1 KB or more when
-  the client accepts gzip; the loopback port never compresses.
-  `npx dmzbot account logout` releases the address. The account credentials
-  live in `~/.openmausbot/tunnel-account.json` (mode 0600). Started from a
-  fleet or a container, where nobody can type an emailed code? Set
-  `OMB_INSTALLATION_CREDENTIAL` to the installation credential the fleet
-  issued and skip `login`. The address and connector token are fetched at
-  every start, and nothing is written to disk. A rejected credential stops
-  the start with a clear message rather than serving locally.
 
 Later: `npx dmzbot pair --label "Kitchen iPad"` for another device
 (`--phone` for one that may chat but not change settings), and
@@ -479,6 +460,22 @@ Later: `npx dmzbot pair --label "Kitchen iPad"` for another device
 plain foreground process. For unattended use, run `service install` (above)
 or follow the [systemd example](deploy-vps.md#keep-it-running). Restarting a
 service never downloads a new release on its own.
+
+## External access without OpenMausBot services
+
+OpenMausBot runs no service that your server connects to: no relay, no reserved web address, no tunnel account and no
+connect-by-code flow. To reach a server from outside its network, use one of two ways, both set up on the server itself:
+
+- **Tailscale.** Install Tailscale on the server and on every device that should reach it, then
+  `npx dmzbot serve --tailscale`. The link is `https://<machine>.<tailnet>.ts.net/pair#code=…` and only your tailnet
+  reaches it.
+- **Your own domain.** Either let the server get its own certificate (`npx dmzbot serve --domain maus.example.com`, with
+  ports 80 and 443 open), or put HTTPS in front yourself (Caddy, nginx, or a tunnel such as your own `cloudflared`) and
+  run `npx dmzbot serve --public-url https://maus.example.com`.
+
+Either way every device still has to pair, and the loopback port stays closed to the internet. A phone reaches the
+server the same way a computer does: through the tailnet or through your domain. Nothing is sent to OpenMausBot to make
+this work.
 
 ## Connect ChatGPT from the browser
 
@@ -676,8 +673,7 @@ hold. The server image (`ghcr.io/milind-soni/openmausbot`) is built for that:
     add `X-Forwarded-For` to every request (Caddy does): a loopback request
     with no forwarding header and a loopback `Host` is taken to be the
     server's owner.
-  - A tunnel that dials out, so nothing has to reach the container:
-    `dmzbot serve --tunnel` as the start command ([`--tunnel`](#ways-in-in-detail)).
+  - A tunnel you run yourself that dials out (for example your own `cloudflared`), so nothing has to reach the container: point it at the container's port and start `dmzbot serve --public-url` with the tunnel's address ([external access](#external-access-without-openmausbot-services)).
 
 **How many processes and how much memory.** A container's process limit
 (`pids.max`; Docker's `--pids-limit`, Kubernetes' `podPidsLimit`) counts
@@ -847,7 +843,7 @@ OMB_DATA_DIR="$HOME/.openmausbot" OMB_PORT=8799 \
 For something durable, let the CLI write the service for you:
 
 ```sh
-npx dmzbot service install --domain maus.example.com   # or --public-url, --tunnel, --tailscale, --lan
+npx dmzbot service install --domain maus.example.com   # or --public-url, --tailscale, --lan
 ```
 
 It renders a systemd unit (Linux) or a launchd agent (macOS) that runs the
@@ -986,7 +982,7 @@ docker compose exec omb dmzbot pair     # Docker
 
 It prints a 12-character pairing code (it works once, for 10 minutes, or up
 to a day with `--ttl 24h`) and the link with the code in it, built from the
-address the server is reached at (`--public-url`, `--domain`, `--tunnel`,
+address the server is reached at (`--public-url`, `--domain`,
 `--tailscale`, `--lan`, or `OMB_PUBLIC_URL`). Open the link, or open `/pair`
 on that address and type the code. The browser gets a session cookie (30
 days, renewed on use up to 180 days from pairing, revocable) and the app
@@ -1206,7 +1202,7 @@ an email sign-in list, say), or `OMB_LOOPBACK_TRUST=owner` to opt a hosted
 workspace back into the old behaviour (the log then warns). Any other value
 means `service`. The desktop app ignores the setting: its local changes
 already need the app's own per-launch capability. MausBot Cloud ignores
-it too and is always `service` (docs/cloud-pro.md).
+it too and is always `service`.
 
 With `service` on a self-hosted server:
 
@@ -1271,17 +1267,13 @@ is bootstrapped; while it does, Settings refuses to change that list and says
 which variable to change instead. One that is empty, as `.env.example` and the
 Compose files leave them, leaves the list to Settings.
 
-The code itself comes from `accounts.openmausbot.com`, the OpenMausBot
-account service, so your server needs no email credentials. Your server asks
-it to send the code, checks the answer, and then issues its own session
-cookie: the browser only ever talks to your server, and who is welcome is
-decided only by your allow-list. Wrong codes count against a lockout of
-their own: ten in a minute from one address pause sign-in there for a minute. Sessions from a sign-in show the email in
+The codes are sent through your own mail server, and the sign-in is off without one: OpenMausBot runs no account
+service for it. Your server makes each code itself and then issues its own session cookie: the browser only ever talks
+to your server, and who is welcome is decided only by your allow-list. Wrong codes count against a lockout of their own:
+ten in a minute from one address pause sign-in there for a minute. Sessions from a sign-in show the email in
 `dmzbot devices` and can be revoked the same way.
 
-To send the codes through your own mail server instead, so nobody signs in
-through the account service and no MausBot account is made, give the server
-an SMTP address:
+Give the server an SMTP address:
 
 ```sh
 OMB_SIGNIN_SMTP_URL="smtps://signin%40yourcompany.com:PASSWORD@smtp.yourcompany.com:465"
@@ -1291,7 +1283,7 @@ OMB_SIGNIN_SMTP_FROM="OpenMausBot <signin@yourcompany.com>"   # else the user na
 `smtps://` uses TLS from the start (port 465); `smtp://` upgrades with
 STARTTLS (port 587) and refuses a server that cannot, unless the mail server
 is on this machine (`smtp://localhost:25`). Write the user name and password
-URL-encoded (`@` is `%40`). Your server then makes each code itself: 8 digits,
+URL-encoded (`@` is `%40`). Each code is 8 digits,
 single use, ten minutes and five tries, kept only as a hash in memory (a
 restart ends the open ones), and at most one every 30 seconds per address.
 The allow-list, the lockout and the sessions work as above. Keep the URL in
@@ -2160,7 +2152,7 @@ update an earlier run left unfinished.
 For the [fixed-prefix Linux npm service](deploy-vps.md#paths-a-and-c-npm-with-the-service-above),
 run `sudo ./deploy/update-npm.sh` from a trusted checkout on the server. The
 [manual steps](deploy-vps.md#manual-update) cover custom units. For a foreground invocation,
-`npx --yes dmzbot@X.Y.Z serve --tunnel` selects a particular published
+`npx --yes dmzbot@X.Y.Z serve` selects a particular published
 release; replace `X.Y.Z` with that version.
 
 The desktop and phone apps work with any server version that was the stable

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
-import { startControlPlaneStub, type ControlPlaneStub } from "./testing/control-plane-stub.ts";
+import { clockPreload, pastResendWait, startMailbox, type Mailbox } from "./testing/mailbox.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -19,7 +19,7 @@ const BOB = "bob@acme.test";
 
 let home: string;
 let child: ChildProcess;
-let stub: ControlPlaneStub;
+let mailbox: Mailbox;
 let stderr = "";
 
 interface Reply {
@@ -70,8 +70,10 @@ function send(path: string, init: CallInit, headers: Record<string, string>): Pr
 /** The box itself: a loopback Host and Origin, nothing forwarded, the way `dmzbot` on the server talks. */
 const owner = (path: string, init: CallInit = {}) => send(path, init, { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}` });
 
-const remote = (path: string, init: CallInit = {}) =>
-  send(path, init, { host: HOST, "x-forwarded-for": init.from ?? "203.0.113.7", "x-forwarded-proto": "https", origin: `https://${HOST}` });
+const remote = async (path: string, init: CallInit = {}) => {
+  if (path === "/api/auth/email/start") await pastResendWait(child);
+  return send(path, init, { host: HOST, "x-forwarded-for": init.from ?? "203.0.113.7", "x-forwarded-proto": "https", origin: `https://${HOST}` });
+};
 
 const cookieOf = (reply: Reply): string => {
   const raw = reply.headers["set-cookie"];
@@ -82,7 +84,7 @@ const cookieOf = (reply: Reply): string => {
 async function signIn(email: string, label: string): Promise<{ reply: Reply; cookie: string }> {
   const started = await remote("/api/auth/email/start", { body: { email } });
   if (started.status !== 200) return { reply: started, cookie: "" };
-  const reply = await remote("/api/auth/email/verify", { body: { email, code: stub.otp, label } });
+  const reply = await remote("/api/auth/email/verify", { body: { email, code: mailbox.code(email), label } });
   return { reply, cookie: cookieOf(reply) };
 }
 
@@ -90,7 +92,7 @@ const as = (cookie: string) => (path: string, init: CallInit = {}) => remote(pat
 
 beforeAll(async () => {
   port = await freePortBlock([0, 1]);
-  stub = await startControlPlaneStub();
+  mailbox = await startMailbox();
   home = mkdtempSync(join(tmpdir(), "omb-people-invite-"));
   const staticDir = join(home, "static");
   mkdirSync(join(home, ".openmausbot"), { recursive: true });
@@ -98,7 +100,7 @@ beforeAll(async () => {
   writeFileSync(join(staticDir, "index.html"), "<!doctype html><title>Served UI</title>");
   // No sign-in list on disk and none in the environment: nobody is welcome yet.
   writeFileSync(join(home, ".openmausbot", "config.json"), JSON.stringify({ instances: { fixture: { driver: "people-invite-test-shadow" } } }));
-  child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+  child = spawn(process.execPath, ["--import", clockPreload, join(SERVER_DIR, "index.ts")], {
     cwd: ROOT,
     env: {
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
@@ -112,9 +114,10 @@ beforeAll(async () => {
       OMB_PUBLIC_URL: `https://${HOST}`,
       OMB_ENVIRONMENT_LABEL: "acme",
       OMB_BROWSER_CONNECTION: join(home, "browser-test-connection.json"),
-      OMB_CONTROL_PLANE_URL: stub.url,
+      OMB_SIGNIN_SMTP_URL: mailbox.url,
+      OMB_SIGNIN_SMTP_FROM: "signin@example.test",
     },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
   child.stdout?.resume();
   let spawnError: Error | undefined;
@@ -136,7 +139,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (child) await waitForExit(child, { signal: "SIGTERM" });
-  if (stub) await stub.close();
+  if (mailbox) await mailbox.close();
   if (home) await removeTempDir(home);
 });
 
@@ -156,7 +159,7 @@ describe("adding people to a hosted workspace", () => {
     expect(saved.status).toBe(200);
     expect((await owner("/api/config")).body.signIn).toEqual({ admins: [ADA], members: [] });
     expect((await remote("/.well-known/openmausbot/environment")).body.capabilities.emailSignIn).toBe(true);
-    expect(stub.calls).not.toContain("POST /api/auth/email-otp/send-verification-otp");
+    expect(mailbox.sent).toEqual([]);
   });
 
   it("lets that admin sign in and invite a member the way the People card does", async () => {
@@ -210,7 +213,7 @@ describe("adding people to a hosted workspace", () => {
     const refused = await remote("/api/auth/email/start", { body: { email: BOB } });
     expect(refused.status).toBe(403);
     expect(refused.body.error).toMatch(/not on this server's sign-in list/);
-    expect(stub.calls.filter((c) => c === "POST /api/auth/email-otp/send-verification-otp")).toHaveLength(3);
+    expect(mailbox.sent).toHaveLength(3);
   });
 
   it("immediately revokes every removed account device and its tickets, without reviving them on reinvitation", async () => {

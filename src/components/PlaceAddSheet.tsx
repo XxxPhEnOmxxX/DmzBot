@@ -1,8 +1,7 @@
-// ＋ at the end of the rail: one sheet of choices. A new workspace on this computer (named here, then main opens it), a new
-// organization on the Team plan the person pays for (when they run one), buy a Cloud (the buying sheet: another Cloud right
-// here, or the first one on this computer's own sheet), or connect to another computer of the person's own.
+// ＋ at the end of the rail: one sheet of choices. A new workspace on this computer (named here, then main opens it), or
+// connect to another computer of the person's own.
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Building2, Check, CircleAlert, Cloud, Copy, Laptop, Loader2, Server, UserRound, X } from "lucide-react";
+import { Check, CircleAlert, Copy, Laptop, Loader2, Server, X } from "lucide-react";
 import type { CloudSwatch } from "../../electron/cloud-list.mjs";
 import type { RailAddChoices, RailPlace } from "../../electron/cloud-rail.mjs";
 import { EXAMPLE_ADDRESS, parseServerInput } from "../../electron/server-address.mjs";
@@ -16,7 +15,6 @@ import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { computerName, createLocal, placeInitials, suggestedLocalName } from "@/lib/places";
-import { lazyScreen } from "./lazy-screens";
 import { BackLink, FIELD, Heading, PRIMARY_WIDE } from "./cloud-buy/parts";
 import { Layer, useIsTopLayer } from "./Layer";
 import { SwatchRadios } from "./SwatchRadios";
@@ -25,8 +23,6 @@ import { SETTINGS_INPUT } from "./SettingsPrimitives";
 import { useTailscalePeers } from "./devices/use-tailscale-peers";
 
 /** The buy and new-organization flows load when the sheet first shows one. */
-export const AddCloudFlow = lazyScreen("AddCloudFlow", async () => (await import("./cloud-buy/AddCloudFlow")).AddCloudFlow);
-export const NewOrganization = lazyScreen("NewOrganization", async () => (await import("./cloud-buy/NewOrganization")).NewOrganization);
 
 const PAIR_COMMAND = "npx dmzbot pair";
 
@@ -316,31 +312,19 @@ export function NewLocalFromMenu() {
   </RailSheet>;
 }
 
-export function PlaceAddSheet({ choices, places = [], connect = null, onClose, onAccount }: { choices: RailAddChoices; places?: readonly RailPlace[]; connect?: { name: string } | null; onClose: () => void; onAccount?: () => void }) {
-  const server = choices.link, organization = choices.organization === true, account = choices.account === true && Boolean(onAccount), local = choices.local === true;
-  const several = [local, organization, choices.cloud, server, account].filter(Boolean).length > 1;
-  const [view, setView] = useState<"choose" | "local" | "cloud" | "server" | "organization">(connect ? "server" : several ? "choose" : local ? "local" : organization ? "organization" : choices.cloud ? "cloud" : "server");
-  const [wide, setWide] = useState(false);
-  const workspaces = window.ogb?.workspaces;
-  const firstCloud = () => {
-    track("rail_add", { step: "cloud" });
-    onClose();
-    void workspaces?.add?.("cloud").catch(() => {});
-  };
-  return <RailSheet wide={view === "cloud" && wide} focusKey={view} onClose={onClose}>
+export function PlaceAddSheet({ choices, places = [], connect = null, onClose }: { choices: RailAddChoices; places?: readonly RailPlace[]; connect?: { name: string } | null; onClose: () => void }) {
+  const server = choices.link, local = choices.local === true;
+  const several = local && server;
+  const [view, setView] = useState<"choose" | "local" | "server">(connect ? "server" : several ? "choose" : local ? "local" : "server");
+  return <RailSheet focusKey={view} onClose={onClose}>
     {view === "choose" && <div data-place-add="choose" className="flex flex-col gap-5 px-[30px] pb-[26px] pt-7">
-      <Heading title={t(local ? "rail.addAny" : "rail.add")} />
-      {local && <Choice kind="local" icon={<Laptop size={19} />} title={t("rail.local")} sub={t("rail.localSub")} onClick={() => setView("local")} />}
+      <Heading title={t("rail.addAny")} />
+      <Choice kind="local" icon={<Laptop size={19} />} title={t("rail.local")} sub={t("rail.localSub")} onClick={() => setView("local")} />
       <div className="flex flex-col gap-3 sm:flex-row">
-        {organization && <Choice kind="organization" icon={<Building2 size={19} />} title={t("rail.org")} sub={t("rail.orgSub")} onClick={() => setView("organization")} />}
-        {choices.cloud && <Choice kind="cloud" icon={<Cloud size={19} />} title={t("rail.buy")} sub={t("rail.buySub")} onClick={() => setView("cloud")} />}
-        {server && <Choice kind="server" icon={<Server size={19} />} title={t("connect.otherTitle")} sub={t("connect.otherChoiceSub", { app: productName() })} onClick={() => setView("server")} />}
-        {account && <Choice kind="account" icon={<UserRound size={19} />} title={t("accounts.add")} sub={t("rail.accountSub")} onClick={() => onAccount!()} />}
+        <Choice kind="server" icon={<Server size={19} />} title={t("connect.otherTitle")} sub={t("connect.otherChoiceSub", { app: productName() })} onClick={() => setView("server")} />
       </div>
     </div>}
     {view === "local" && <NewLocalWorkspace places={places} onBack={several ? () => setView("choose") : null} onDone={onClose} />}
     {view === "server" && <OwnServerLink onBack={several && !connect ? () => setView("choose") : null} onConnected={onClose} connect={connect} />}
-    {view === "cloud" && <AddCloudFlow onClose={onClose} onFirstCloud={firstCloud} onWide={setWide} onBack={several ? () => setView("choose") : null} />}
-    {view === "organization" && <NewOrganization onClose={onClose} onBack={several ? () => setView("choose") : null} />}
   </RailSheet>;
 }

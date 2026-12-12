@@ -146,20 +146,6 @@ await build({
   plugins: [serverLocalePlugin],
 });
 
-// `dmzbot serve --tunnel` spawns the connector guardian as its own
-// process, so it must exist as a file beside the server.
-await build({
-  entryPoints: [join(root, "electron", "managed-companion-guardian-main.mjs")],
-  bundle: true,
-  platform: "node",
-  target: "node20",
-  format: "esm",
-  outfile: join(outdir, "tunnel-guardian.js"),
-  ...MINIFY_OPTIONS,
-  allowOverwrite: true,
-  logLevel: "info",
-});
-
 // A Team Cloud serves this to the team's IT, who run it inside their own
 // network (server/network-connector-script.ts): one file, nothing to install.
 await build({
@@ -169,20 +155,6 @@ await build({
   target: "node22",
   format: "esm",
   outfile: join(outdir, "network-connector.js"),
-  allowOverwrite: true,
-  logLevel: "info",
-});
-
-// Runs itself when executed directly, so it must never be inlined into another
-// entry.
-await build({
-  entryPoints: [join(root, "scripts", "prepare-cloudflared.mjs")],
-  bundle: true,
-  platform: "node",
-  target: "node20",
-  format: "esm",
-  outfile: join(outdir, "prepare-cloudflared.js"),
-  ...MINIFY_OPTIONS,
   allowOverwrite: true,
   logLevel: "info",
 });

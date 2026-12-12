@@ -35,12 +35,16 @@ import {
 } from "./connector-advertisement.ts";
 import { connectedAppGrantSlugs, serviceSlugFor, serviceSlugForCandidates } from "./connector-verdict.ts";
 import { parseMcpResponse, withToolsListFallback } from "./connector-tools-list.ts";
-import { brokerAccess, managedComposioBrokerOff, type BrokerAccess } from "./composio-broker-access.ts";
-export { applyManagedBrokerMessage, brokerAccess, setManagedBrokerAccess, type BrokerAccess } from "./composio-broker-access.ts";
 export { holdPersonalKeyWhile, personalKeysHeld, personalKeyStatus, prepareProjectSession, trustedSessionMcpUrl } from "./composio-session.ts";
 import { catalogFor, type CatalogPagination, type ToolkitCard } from "./composio-catalog.ts";
 import { connectionStarted, forgetInventory, inventoryDiffers, sharedInventory } from "./composio-inventory-cache.ts"; export { connectionChanges, connectionStartedAt } from "./composio-inventory-cache.ts";
 export { onCatalogChange, rememberCatalogIn, toolkitCategories, type CatalogPagination, type CatalogStopReason, type ToolkitCard } from "./composio-catalog.ts";
+
+/** A Team Cloud member's own installation on a connected-apps service; this server has none of its own. */
+export type BrokerAccess = { url: string; token: string };
+
+const NEEDS_OWN_KEY = "Connected apps need your own Composio project key.";
+const needsOwnKey = () => Object.assign(new Error(NEEDS_OWN_KEY), { status: 409 });
 
 function toolkitBase() {
   return (process.env.OMB_COMPOSIO_TOOLKITS_API ?? `${DEFAULT_BACKEND_ORIGIN}/api/v3`).replace(/\/$/, "");
@@ -131,20 +135,8 @@ function canonicalServiceRecord<T>(services: Record<string, T>): Record<string, 
   );
 }
 
-function requestedServiceRecord<T>(services: Record<string, T>, requested: string[]): Record<string, T> {
-  const canonical = canonicalServiceRecord(services);
-  return Object.fromEntries(
-    requested.flatMap((slug) => {
-      const state = canonical[canonicalToolkitSlug(slug)];
-      return state === undefined ? [] : [[slug, state]];
-    }),
-  );
-}
-
-export function connectionMode(cfg: AppConfig): "managed" | "self-hosted" | "unavailable" {
-  if (projectApiKey(cfg)) return "self-hosted";
-  if (brokerAccess()) return "managed";
-  return "unavailable";
+export function connectionMode(cfg: AppConfig): "self-hosted" | "unavailable" {
+  return projectApiKey(cfg) ? "self-hosted" : "unavailable";
 }
 
 export function configured(cfg: AppConfig): boolean {
@@ -162,19 +154,14 @@ export function connectorAvailability(
   return storeState === "unavailable" ? "unreadable" : "unconfigured";
 }
 
-/** Only a host the managed service comes with (the desktop app, OMB_DESKTOP_PARENT=1, or a Cloud home) calls a missing one an outage. */
-export type ConnectorSetup = "ready" | "needs-setup" | "service-unavailable";
+export type ConnectorSetup = "ready" | "needs-setup";
 
-export function connectorSetup(
-  cfg: AppConfig,
-  managedHost: boolean = process.env.OMB_DESKTOP_PARENT === "1",
-): ConnectorSetup {
-  if (configured(cfg)) return "ready";
-  return managedHost && !managedComposioBrokerOff() ? "service-unavailable" : "needs-setup";
+export function connectorSetup(cfg: AppConfig): ConnectorSetup {
+  return configured(cfg) ? "ready" : "needs-setup";
 }
 
-async function brokerRequest(path: string, init?: RequestInit, broker = brokerAccess()): Promise<Response> {
-  if (!broker) throw new Error("The connected-apps service is unavailable");
+async function brokerRequest(path: string, init: RequestInit | undefined, broker: BrokerAccess | undefined): Promise<Response> {
+  if (!broker) throw needsOwnKey();
   const headers = new Headers(init?.headers);
   headers.set("authorization", `Bearer ${broker.token}`);
   if (init?.body) headers.set("content-type", "application/json");
@@ -289,8 +276,8 @@ export async function relayMcp(
     for (const [name, value] of projectHeaders(apiKey)) headers.set(name, value);
     identity = backendFingerprint("project-mcp", url, apiKey);
   } else {
-    const broker = as ?? brokerAccess();
-    if (!broker) throw new Error("Connected apps are unavailable");
+    if (!as) throw needsOwnKey();
+    const broker = as;
     url = `${broker.url}/v1/mcp`;
     headers.set("authorization", `Bearer ${broker.token}`);
     identity = backendFingerprint("managed-mcp", url, broker.token);
@@ -561,8 +548,7 @@ let connectorToolsCache: { at: number; identity: string; services: Record<string
 function connectorToolsIdentity(cfg: AppConfig, as?: BrokerAccess): string {
   const apiKey = as ? null : projectApiKey(cfg);
   if (apiKey) return backendFingerprint("project-tools", `${apiBase()}\0${cfg.composio?.userId ?? ""}`, apiKey);
-  const broker = as ?? brokerAccess();
-  return broker ? backendFingerprint("managed-tools", broker.url, broker.token) : "none";
+  return as ? backendFingerprint("managed-tools", as.url, as.token) : "none";
 }
 
 let connectorToolsRequest: { identity: string; services: Promise<Record<string, ConnectorToolListing[]>> } | null = null;
@@ -724,12 +710,7 @@ export async function connectionStatus(cfg: AppConfig, slugs: string[]) {
 async function readConnectionStatus(cfg: AppConfig, slugs: string[]) {
   const canonicalSlugs = [...new Set(slugs.map(canonicalToolkitSlug))];
   const apiKey = projectApiKey(cfg);
-  if (!apiKey) {
-    const response = await brokerRequest(`/v1/connectors?${new URLSearchParams({ services: canonicalSlugs.join(",") })}`);
-    if (!response.ok) await throwBrokerError(response, `Connected apps: HTTP ${response.status}`);
-    const body = connectorServicesResponseSchema.parse(await response.json());
-    return requestedServiceRecord(body.services ?? {}, slugs);
-  }
+  if (!apiKey) throw needsOwnKey();
   const session = await ensureProjectSession(cfg);
   const params = new URLSearchParams({ limit: "50" });
   if (canonicalSlugs.length) params.set("toolkits", canonicalSlugs.join(","));
@@ -825,15 +806,7 @@ export async function removeAccount(cfg: AppConfig, slug: string, accountId: str
   if (!validAccountId(accountId)) throw inputError("Invalid connected-account ID");
   const toolkit = canonicalToolkitSlug(slug);
   const apiKey = projectApiKey(cfg);
-  if (!apiKey) {
-    const response = await brokerRequest(
-      `/v1/connectors/${encodeURIComponent(toolkit)}/accounts/${encodeURIComponent(accountId)}`,
-      { method: "DELETE" },
-    );
-    connectionsChanged(cfg);
-    if (!response.ok) await throwBrokerError(response, `Connected apps: HTTP ${response.status}`);
-    return removalResponseSchema.parse(await response.json());
-  }
+  if (!apiKey) throw needsOwnKey();
   const session = await ensureProjectSession(cfg);
   const userId = session.config?.user_id ?? cfg.composio?.userId;
   if (!userId) throw new Error("Composio Session has no user ID");
@@ -962,22 +935,13 @@ const CURATED: Array<ToolkitCard & { slug: CuratedConnectorSlug }> = [
 ];
 
 export async function listToolkits(cfg: AppConfig): Promise<{ cards: ToolkitCard[]; source: "api" | "curated"; pagination?: CatalogPagination; fresh?: boolean }> {
-  const backendKey = projectApiKey(cfg);
-  const broker = backendKey ? null : brokerAccess();
+  const apiKey = projectApiKey(cfg);
+  if (!apiKey) return { cards: CURATED, source: "curated" };
   const base = toolkitBase();
-  const identity = backendKey
-    ? backendFingerprint("project-catalog", base, backendKey)
-    : broker
-      ? backendFingerprint("managed-catalog", broker.url, broker.token)
-      : null;
-  if (!identity) return { cards: CURATED, source: "curated" };
-  const catalog = await catalogFor(identity, (cursor) => {
-    if (!backendKey) {
-      return brokerRequest(cursor ? `/v1/catalog?cursor=${encodeURIComponent(cursor)}` : "/v1/catalog", { signal: AbortSignal.timeout(15_000) }, broker);
-    }
+  const catalog = await catalogFor(backendFingerprint("project-catalog", base, apiKey), (cursor) => {
     const params = new URLSearchParams({ limit: "500", sort_by: "usage" });
     if (cursor) params.set("cursor", cursor);
-    return fetch(`${base}/toolkits?${params}`, { headers: projectHeaders(backendKey), signal: AbortSignal.timeout(15_000) });
+    return fetch(`${base}/toolkits?${params}`, { headers: projectHeaders(apiKey), signal: AbortSignal.timeout(15_000) });
   });
   return catalog ? { ...catalog, source: "api" } : { cards: CURATED, source: "curated" };
 }

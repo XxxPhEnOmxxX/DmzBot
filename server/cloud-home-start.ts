@@ -9,7 +9,7 @@ import { Readable } from "node:stream";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
-  CLOUD_HOME_SECRET_KEYS, CLOUD_SECRETS_FD_ENV, cloudHomeConfiguration, cloudHomeHost, cloudHomeSecrets, prepareCloudHomeVolume,
+  CLOUD_HOME_SECRET_KEYS, CLOUD_MODE_REFUSAL, CLOUD_SECRETS_FD_ENV, cloudHomeConfiguration, cloudHomeConfigured, cloudHomeHost, cloudHomeSecrets, prepareCloudHomeVolume,
   withoutCloudSecrets, withoutIgnoredCloudKeys, type CloudHomeConfig,
 } from "./cloud-home.ts";
 import { procHidepid } from "./bot-box/hidepid.ts";
@@ -44,7 +44,6 @@ const SERVER_ENV_NAMES = new Set([
   "AGENT_BROWSER_EXECUTABLE_PATH", "OMB_STATIC_DIR", "OMB_DATA_DIR", "OMB_DUCKDB_DIR",
   "OMB_CLOUD_ROLE", "OMB_CLOUD_MACHINE_ID", "OMB_CLOUD_ADMIN_URL", "OMB_CLOUD_IMAGE", "OMB_PUBLIC_URL", "OMB_WEBHOOK_PUBLIC_URL",
   "OMB_CLOUD_TEAM_ID", "OMB_CLOUD_TEAM_NAME", "OMB_CLOUD_BOAT_URL", "OMB_CLOUD_VOICE_URL", "OMB_CLOUD_DECIDER_URL", "OMB_CLOUD_AI_URL", "OMB_CLOUD_X_URL", "OMB_CLOUD_HOSTING_URL", "OMB_TTS_DEFAULT_VOICE",
-  "OMB_COMPOSIO_BROKER_URL", "OMB_COMPOSIO_BROKER",
   // Ended engine sessions' prune (server/host/engine-session-sweep.ts), off unless the Admin sets it.
   "OMB_ENGINE_SESSION_SWEEP",
   // The addresses a home answered at before it moved to another provider, which still forward to it.
@@ -430,6 +429,7 @@ export function spawnWithSecrets(command: string, args: string[], env: NodeJS.Pr
 }
 
 export function startCloudHome(processEnv: NodeJS.ProcessEnv = process.env) {
+  if (cloudHomeConfigured(processEnv)) throw new Error(CLOUD_MODE_REFUSAL);
   process.umask(0o077);
   const root = process.getuid?.() === 0;
   if (root && process.platform === "linux") {

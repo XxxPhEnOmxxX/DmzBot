@@ -53,7 +53,7 @@ Teste primeiro: o teste falha antes da implementação. Nenhuma conclusão sem r
 
 Os contextos do `ROADMAP.md` estão `complete`, exceto os registrados como `planned`. A unidade de trabalho é a **mudança**, ligada ao contexto que toca e registrada em `docs/changes/README.md`; não há contexto `active` nem ordem sequencial. Ao receber um pedido ou achado, registre-o como `aberta` e proponha a trilha; o usuário confirma e escolhe a ordem.
 
-Estados: `aberta`, `em andamento` (plano aprovado), `entregue` (verificada pelo agente, commitada e enviada conforme a seção Git) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
+Estados: `aberta`, `em andamento` (plano aprovado, até o merge; o PR pronto não muda o estado), `entregue` (check `CI` verde na última execução do PR e merge na `main` feito a pedido do usuário) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
 
 ## Stack oficial
 
@@ -67,7 +67,7 @@ Preserve os módulos do [roadmap](ROADMAP.md) e os contratos em `shared/`. Apliq
 
 Em cada proposta, avalie viabilidade, alternativas, esforço, riscos, impactos em contratos, dados e eventos, e como verificar. Ajuste a profundidade ao escopo. Specification-Driven Development (SDD) exige critérios observáveis no plano curto ou, para feature e remoção, na spec e no plano em arquivo.
 
-Use TDD, testes próximos ao código, drivers falsos e integração isolada. Para correção e ajuste, rode `pnpm lint`, `pnpm typecheck` e testes focados. O gate completo aplicável inclui `pnpm test`, `pnpm build` e o agregador `CI`. Consulte [CONTRIBUTING.md](CONTRIBUTING.md).
+Use TDD, testes próximos ao código, drivers falsos e integração isolada. O gate local, antes de marcar o PR pronto, é `pnpm lint`, `pnpm typecheck` e os testes focados do que foi tocado. O gate completo é o check `CI` do PR pronto no GitHub Actions, que roda a suíte e o build; feature e remoção levam o label `full-ci`. O CI não roda Windows: quando o job `static` pede `verify Windows locally`, rode no Windows as checagens do [guia](docs/changes/pull-requests.md) antes de marcar pronto. `pnpm test` inteiro na máquina só a pedido. Consulte [CONTRIBUTING.md](CONTRIBUTING.md) e [docs/ci.md](docs/ci.md).
 
 Use PT-BR nas conversas, novos documentos internos e commits. Preserve o inglês no código e no catálogo-base.
 
@@ -83,7 +83,9 @@ Preserve credenciais como entradas de escrita no mecanismo existente. Exponha ap
 
 ## Git
 
-Use `main` e o prefixo `dev/` para branches de trabalho aprovadas. Commits previstos no plano seguem `tipo(contexto): resumo (id-da-mudança)`, com autoria de Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria automática. Push e publicação exigem pedido explícito. Hook opcional desativado.
+Uma mudança, uma branch `dev/<id-da-mudança>-<slug>` num worktree próprio, e um pull request; o fluxo está em [`docs/changes/pull-requests.md`](docs/changes/pull-requests.md). Commits previstos no plano seguem `tipo(contexto): resumo (id-da-mudança)`, com autoria de Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria automática.
+
+Com o plano aprovado, são liberados: push da branch da mudança, abrir o PR dela em rascunho, aplicar a ele o label `full-ci` e marcá-lo pronto para revisão uma vez, com o gate local verde e a `main` atual na branch. Exigem pedido explícito: merge, push na `main`, push forçado, apagar branch remota, voltar a marcar pronto, re-executar ou disparar workflow, criar labels, mudar variáveis ou configurações do repositório e qualquer outra publicação. Merge só com o check `CI` verde na última execução do PR; o pedido de merge autoriza também um único commit na `main`, só em `docs/changes/README.md`, marcando a linha `entregue` com o link do PR e o hash do merge, e o push dele. Hook opcional desativado.
 
 ## Frontend
 

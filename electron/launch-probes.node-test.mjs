@@ -21,9 +21,6 @@ test("a started program is kept under a fixed name: never its folder, its argume
 test("a request is kept as the kind of its host; this computer is not a request at all", () => {
   assert.equal(hostKind("http://127.0.0.1:8799/api/health"), null);
   assert.equal(hostKind("http://localhost:5173/"), null);
-  assert.equal(hostKind("https://accounts.openmausbot.com/token?code=abc"), "accounts");
-  assert.equal(hostKind("https://omb-u-1.fly.dev/api/bots"), "cloud");
-  assert.equal(hostKind(new URL("https://c-opaque.openmausbot.com/x")), "cloud");
   assert.equal(hostKind({ url: "https://github.com/milind-soni/OpenMausBot/releases" }), "updates");
   assert.equal(hostKind("https://raw.githubusercontent.com/x/y"), "updates");
   assert.equal(hostKind("https://intranet.acme.test/q?token=abc"), "other");
@@ -83,7 +80,7 @@ test("requests off this computer are counted by kind while the same promise is h
   const original = owner.fetch;
   const frozen = Object.freeze({ fetch: () => Promise.resolve() });
   const watch = watchLaunchWork({ fetchOwners: [owner, frozen, {}, null], now: () => clock });
-  const first = owner.fetch("https://accounts.openmausbot.com/token?code=abc");
+  const first = owner.fetch("https://objects.githubusercontent.com/token?code=abc");
   assert.equal(first, answers[0]);
   clock = 120;
   await first;
@@ -92,7 +89,7 @@ test("requests off this computer are counted by kind while the same promise is h
   await owner.fetch("https://omb-u-1.fly.dev/a");
   await owner.fetch("https://omb-u-1.fly.dev/b");
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(watch.finish().net, { accounts: { n: 1, ms: 120 }, other: { n: 1, ms: 0 }, cloud: { n: 2, ms: 0 } });
+  assert.deepEqual(watch.finish().net, { updates: { n: 1, ms: 120 }, other: { n: 3, ms: 0 } });
   assert.equal(owner.fetch, original);
 });
 

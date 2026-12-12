@@ -51,6 +51,10 @@ jobs:
   # platform, and every smoke reports on its own. One final `CI` check
   # aggregates the required jobs (see docs/ci.md for ruleset migration).
   static:
+    # DmzBot's private repository pays for every runner minute (docs/ci.md): the nightly run and a push to main start
+    # only while the CI_NIGHTLY or CI_MAIN_PUSH repository variable is "on". Every other job needs this one, so a
+    # switched-off run is skipped whole and takes no runner minutes.
+    if: ${{ (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on') }}
     name: >-
       ${{ vars.BOAT_CI == 'on' && contains(fromJSON('["push", "pull_request", "merge_group"]'), github.event_name)
       && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
@@ -97,6 +101,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OMB_CI_LINUX_IN_STATIC: ${{ runner.environment == 'self-hosted' }}
+          # A macOS minute costs about ten Linux minutes there, so no macOS job runs unless CI_MACOS is "on".
+          DMZ_CI_MACOS: ${{ vars.CI_MACOS == 'on' && 'on' || 'off' }}
+          # Windows is verified on the maintainer's own Windows machine: no Windows job runs unless CI_WINDOWS is "on".
+          DMZ_CI_WINDOWS: ${{ vars.CI_WINDOWS == 'on' && 'on' || 'off' }}
         run: node scripts/ci-scope.mjs
       - run: pnpm install --frozen-lockfile
       - name: Verify CI selection and documentation references
@@ -172,6 +180,9 @@ jobs:
     name: typecheck + build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Node's default heap stops near 2 GB and vite build runs out of memory; the release workflow sets the same limit.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -271,13 +282,13 @@ jobs:
         env:
           OMB_VITEST_RETRY_LOG: ${{ runner.temp }}/vitest-retries.jsonl
         run: node scripts/testing/ci-retry-summary.mjs
-      - name: Broker and Electron unit tests
+      - name: Electron unit tests
         if: matrix.node_tests
         # About two minutes on macOS and Windows, which the duration sequencer
         # counts against this shard; node --test has no overall deadline, so a
         # file that never exits would otherwise hold the job to its cap.
         timeout-minutes: 5
-        run: pnpm broker:test && pnpm test:electron
+        run: pnpm test:electron
 
   behavior-evals:
     needs: static
@@ -414,8 +425,8 @@ jobs:
     name: CI
     needs: [static, build, vitest, behavior-evals, packaged-server, windows-cua, electron-smokes]
     # Still report failed/skipped dependencies, but don't keep a superseded
-    # workflow alive just to schedule its summary jobs.
-    if: ${{ !cancelled() }}
+    # workflow alive just to schedule its summary jobs. A run static's switches skip skips the gate too.
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -464,138 +475,6 @@ jobs:
           node scripts/prepare-cloudflared.mjs --current --root "$OMB_ARM64_FIXTURE"
           node scripts/prepare-cloudflared.mjs --current --root "$OMB_ARM64_FIXTURE"
           "$OMB_ARM64_FIXTURE/dist-native/cloudflared/linux-arm64/cloudflared" version
-
-  control-plane:
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"control-plane"')
-    name: control-plane check + workerd tests + dry run
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm control-plane:check
-      - run: pnpm control-plane:test
-      - run: pnpm control-plane:dry-run
-
-  relay:
-    needs: static
-    if: contains(needs.static.outputs.jobs, '"relay"')
-    # relay/ is its own pnpm root with its own lockfile, so this installs only the relay's dependencies. The nightly run
-    # fuzzes the pre-auth path for ten minutes, a pull request for twenty seconds.
-    name: relay typecheck + tests + fuzz + audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: relay
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
-        with:
-          package_json_file: relay/package.json
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: relay/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - name: Audit the production dependencies
-        run: pnpm audit --prod --audit-level high
-      - run: pnpm check
-      - run: pnpm test
-        env:
-          RELAY_FUZZ_MS: ${{ github.event_name == 'schedule' && '600000' || '20000' }}
-      - name: Rust relay fmt + clippy
-        run: pnpm lint:rust
-      - name: Rust relay unit + blackbox tests
-        run: pnpm test:rust
-
-  deploy-composio-broker:
-    # Only deploys on push to upstream main. PRs run the control-plane tests
-    # but do not deploy: the wiring is exercised end-to-end only by a merged
-    # commit, so an unreviewed branch can never push to production. Closes
-    # the deploy gap that left #1914's broker fix (45cc2cf) sitting in
-    # source without reaching Cloudflare.
-    # The nightly run on main deploys too, so a main run cancelled before this
-    # job leaves the Worker behind main for a day at most.
-    needs: [control-plane]
-    if: (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'
-    name: deploy composio broker (Cloudflare Worker)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      # A fork without the secret skips the deploy with a warning. On this
-      # repository a missing token fails the job: from October to November 2026
-      # the job passed while skipping every deploy, and the live Worker stayed
-      # weeks behind main without anyone seeing it.
-      - id: token
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          UPSTREAM: ${{ github.repository == 'milind-soni/OpenMausBot' }}
-        run: |
-          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          elif [ "$UPSTREAM" = "true" ]; then
-            echo "::error title=Composio broker not deployed::CLOUDFLARE_API_TOKEN is not set, so the broker Worker was not deployed and the live service is behind main."
-            exit 1
-          else
-            echo "::warning title=Composio broker not deployed::CLOUDFLARE_API_TOKEN is not set, so the broker Worker was not deployed."
-          fi
-      - if: steps.token.outputs.present == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - if: steps.token.outputs.present == 'true'
-        uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
-      - if: steps.token.outputs.present == 'true'
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 24
-          cache: pnpm
-      - if: steps.token.outputs.present == 'true'
-        run: pnpm install --frozen-lockfile
-      - if: steps.token.outputs.present == 'true'
-        run: pnpm broker:check
-      - if: steps.token.outputs.present == 'true'
-        run: pnpm broker:test
-      # Migrations are applied by hand before the code that needs them (the
-      # README's deploy order). New code on a database without them fails at
-      # run time, so the deploy stops here instead.
-      - name: Every database migration is applied
-        if: steps.token.outputs.present == 'true'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          out=$(pnpm exec wrangler d1 migrations list openmausbot-composio --remote --config cloudflare/composio-broker/wrangler.jsonc 2>&1) || { echo "$out"; exit 1; }
-          echo "$out"
-          if ! printf '%s\n' "$out" | grep -q "No migrations to apply"; then
-            echo "::error title=Composio broker not deployed::A migration is not applied to the remote database. Apply it (cloudflare/composio-broker/README.md), then rerun this job."
-            exit 1
-          fi
-      - name: Deploy the composio broker Worker via Wrangler
-        if: steps.token.outputs.present == 'true'
-        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3.15.0
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          # Mirrors the local `pnpm broker:deploy` script so CI is the same
-          # command a developer runs by hand. The token is created in the
-          # Cloudflare dashboard with Workers Scripts:Edit on the broker
-          # account, plus D1 Edit: the migration check above runs SQL through
-          # D1's query API (a `CREATE TABLE IF NOT EXISTS d1_migrations` and a
-          # read), which D1 Read does not allow. Store it as the
-          # CLOUDFLARE_API_TOKEN repo secret. The message names the commit,
-          # so `wrangler deployments list` shows what is live.
-          command: deploy --config cloudflare/composio-broker/wrangler.jsonc --message "main ${{ github.sha }} (CI ${{ github.event_name }})"
 
   ui-smoke:
     needs: static
@@ -688,6 +567,9 @@ jobs:
     name: package + smoke (Ubuntu 24.04 x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      # package:linux:offline runs vite build, which runs out of memory at Node's default heap of about 2 GB.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

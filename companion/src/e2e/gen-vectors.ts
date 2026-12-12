@@ -1,22 +1,9 @@
 // Writes vectors/v1.json and vectors/v1.sha256 from fixed inputs: `node companion/src/e2e/gen-vectors.ts`.
-// The file is the contract between the desktop, the relay and the phone apps; `--check` fails if it would change.
+// The file is the contract between the desktop and the phone apps; `--check` fails if it would change.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import {
-  admission,
-  admissionHash,
-  b64u,
-  credentialHash,
-  ed25519PrivateKey,
-  ed25519RawPublicKey,
-  keyId,
-  mintRelayToken,
-  psk,
-  sha256,
-  verifyRelayToken,
-  type RelayTokenClaims,
-} from "./credentials.ts";
+import { b64u, credentialHash, keyId, psk, sha256 } from "./credentials.ts";
 import { encodeDescriptor, parseDescriptor } from "./descriptor.ts";
 import {
   computerAccept,
@@ -27,7 +14,6 @@ import {
   phoneHello,
   prologue,
   TRANSPORT_DIRECT,
-  TRANSPORT_RELAY,
   type KeyPair,
   type SessionKeys,
   type TraceStep,
@@ -103,14 +89,11 @@ export const INPUTS = {
   computerEphemeral: scalar("omb-e2e vector e computer"),
   deviceToken: `omb_${b64u(label("omb-e2e vector device token"))}`,
   pairingToken: `omb_pair_${b64u(label("omb-e2e vector pairing token"))}`,
-  hostId: label("omb-e2e vector host").subarray(0, 16),
   conn: label("omb-e2e vector conn").subarray(0, 16),
-  tokenKeySeed: label("omb-e2e vector token key"),
   /** Must-fail inputs only. */
   otherTransportPrivate: scalar("omb-e2e vector T other"),
   otherDeviceToken: `omb_${b64u(label("omb-e2e vector other device token"))}`,
   otherConn: label("omb-e2e vector other conn").subarray(0, 16),
-  otherTokenKeySeed: label("omb-e2e vector other token key"),
 };
 
 const T = keyPairFromPrivate(INPUTS.transportPrivate);
@@ -126,8 +109,7 @@ const PSK = { device: tokenPsk(INPUTS.deviceToken), pairing: tokenPsk(INPUTS.pai
 
 function credentialVector(name: string, token: string) {
   const hash = credentialHash(token);
-  const adm = admission(hash, INPUTS.hostId);
-  return { name, token, credHash: hex(hash), psk: hex(psk(hash, KEY_ID)), adm: hex(adm), admB64u: b64u(adm), admHash: admissionHash(adm) };
+  return { name, token, credHash: hex(hash), psk: hex(psk(hash, KEY_ID)) };
 }
 
 function v1() {
@@ -139,7 +121,6 @@ function v1() {
     transportPublic: hex(T.publicKey),
     transportPublicB64u: b64u(T.publicKey),
     keyId: hex(KEY_ID),
-    hostIdB64u: b64u(INPUTS.hostId),
     phoneEphemeralPublic: hex(phoneE.publicKey),
     computerEphemeralPublic: hex(computerE.publicKey),
     credentials: [credentialVector("device", INPUTS.deviceToken), credentialVector("pairing", INPUTS.pairingToken)],
@@ -208,14 +189,14 @@ const recordFrames: { pc: Frame[]; cp: Frame[] } = {
 
 /** The computer's side of the V2 session, from the start. */
 function computerSession(): SessionKeys {
-  const hello = phoneHello({ remoteStatic: T.publicKey, psk: PSK.device, transport: TRANSPORT_RELAY, ephemeral: phoneE }, PAYLOAD1, CONN);
-  const accepted = computerAccept({ staticKey: T, transport: TRANSPORT_RELAY, candidates: [{ id: "d", psk: PSK.device }], ephemeral: computerE }, hello.message1);
+  const hello = phoneHello({ remoteStatic: T.publicKey, psk: PSK.device, transport: TRANSPORT_DIRECT, ephemeral: phoneE }, PAYLOAD1, CONN);
+  const accepted = computerAccept({ staticKey: T, transport: TRANSPORT_DIRECT, candidates: [{ id: "d", psk: PSK.device }], ephemeral: computerE }, hello.message1);
   if (!accepted) throw new Error("vector handshake rejected");
   return accepted.keys;
 }
 
 function v4() {
-  const phone = handshake(TRANSPORT_RELAY, PSK.device).keys;
+  const phone = handshake(TRANSPORT_DIRECT, PSK.device).keys;
   const computer = computerSession();
   const records = [];
   for (const [direction, frames, cipher] of [["pc", recordFrames.pc, phone.send], ["cp", recordFrames.cp, computer.send]] as const) {
@@ -257,20 +238,21 @@ function v5() {
 }
 
 function v6Handshake() {
-  const relay = handshake(TRANSPORT_RELAY, PSK.device);
+  const v2 = handshake(TRANSPORT_DIRECT, PSK.device);
   const otherT = keyPairFromPrivate(INPUTS.otherTransportPrivate);
-  const swapped = handshake(TRANSPORT_RELAY, PSK.device, otherT);
+  const swapped = handshake(TRANSPORT_DIRECT, PSK.device, otherT);
   const forged = (payload2: (conn: string) => Buffer) => {
     const accepted = computerAccept(
-      { staticKey: T, transport: TRANSPORT_RELAY, candidates: [{ id: "d", psk: PSK.device }], ephemeral: computerE, payload2: (p1) => payload2(p1.conn) },
-      relay.message1,
+      { staticKey: T, transport: TRANSPORT_DIRECT, candidates: [{ id: "d", psk: PSK.device }], ephemeral: computerE, payload2: (p1) => payload2(p1.conn) },
+      v2.message1,
     );
     if (!accepted) throw new Error("vector handshake rejected");
     return accepted.message2;
   };
   const message1With = (payload1: Buffer) =>
-    phoneHello({ remoteStatic: T.publicKey, psk: PSK.device, transport: TRANSPORT_RELAY, ephemeral: phoneE }, payload1, CONN).message1;
-  const computer = (name: string, about: string, message1: Buffer, candidates: string[], transport: TransportByte = TRANSPORT_RELAY) => {
+    phoneHello({ remoteStatic: T.publicKey, psk: PSK.device, transport: TRANSPORT_DIRECT, ephemeral: phoneE }, payload1, CONN).message1;
+  const computer = (name: string, about: string, message1: Buffer, candidates: string[]) => {
+    const transport = TRANSPORT_DIRECT;
     const outcome = computerAccept(
       { staticKey: T, transport, candidates: candidates.map((id) => ({ id, psk: PSK[id as keyof typeof PSK] })), ephemeral: computerE },
       message1,
@@ -279,7 +261,7 @@ function v6Handshake() {
     return { name, about, side: "computer", transport, candidates, message1: hex(message1), expect: "close_4001" };
   };
   const phone = (name: string, about: string, message2: Buffer) => {
-    const hello = phoneHello({ remoteStatic: T.publicKey, psk: PSK.device, transport: TRANSPORT_RELAY, ephemeral: phoneE }, PAYLOAD1, CONN);
+    const hello = phoneHello({ remoteStatic: T.publicKey, psk: PSK.device, transport: TRANSPORT_DIRECT, ephemeral: phoneE }, PAYLOAD1, CONN);
     let failed = false;
     try {
       hello.finish(message2);
@@ -287,25 +269,24 @@ function v6Handshake() {
       failed = true;
     }
     if (!failed) throw new Error(`${name} was accepted`);
-    return { name, about, side: "phone", transport: TRANSPORT_RELAY, session: "V2", message2: hex(message2), expect: "hard_stop" };
+    return { name, about, side: "phone", transport: TRANSPORT_DIRECT, session: "V2", message2: hex(message2), expect: "hard_stop" };
   };
-  const tagIndex = relay.message1.length - 1;
+  const tagIndex = v2.message1.length - 1;
   const p1 = (fields: Record<string, unknown>) => Buffer.from(JSON.stringify(fields), "utf8");
   return [
-    computer("wrong_psk", "V2 message 1; the computer holds only other devices' psks", relay.message1, ["pairing", "other"]),
-    computer("prologue_mismatch", "V2 message 1 (relay) read as a direct connection", relay.message1, ["device"], TRANSPORT_DIRECT),
-    computer("message1_key_bit", "one bit flipped in e.pub", flip(relay.message1, 1), ["device"]),
-    computer("message1_ciphertext_bit", "one bit flipped in the payload ciphertext", flip(relay.message1, 65), ["device"]),
-    computer("message1_tag_bit", "one bit flipped in the tag", flip(relay.message1, tagIndex), ["device"]),
-    computer("message1_truncated", "shorter than e.pub plus a tag", relay.message1.subarray(0, 80), ["device"]),
-    computer("message1_too_long", "longer than 65 + 512 + 16", Buffer.concat([relay.message1, Buffer.alloc(600)]), ["device"]),
+    computer("wrong_psk", "V2 message 1; the computer holds only other devices' psks", v2.message1, ["pairing", "other"]),
+    computer("message1_key_bit", "one bit flipped in e.pub", flip(v2.message1, 1), ["device"]),
+    computer("message1_ciphertext_bit", "one bit flipped in the payload ciphertext", flip(v2.message1, 65), ["device"]),
+    computer("message1_tag_bit", "one bit flipped in the tag", flip(v2.message1, tagIndex), ["device"]),
+    computer("message1_truncated", "shorter than e.pub plus a tag", v2.message1.subarray(0, 80), ["device"]),
+    computer("message1_too_long", "longer than 65 + 512 + 16", Buffer.concat([v2.message1, Buffer.alloc(600)]), ["device"]),
     computer("payload1_v2", "decrypts, but payload1 has v = 2", message1With(p1({ v: 2, conn: CONN, app: "vector/1" })), ["device"]),
     computer("payload1_no_conn", "decrypts, but payload1 has no conn", message1With(p1({ v: 1, app: "vector/1" })), ["device"]),
     computer("payload1_short_conn", "decrypts, but conn is 15 bytes", message1With(p1({ v: 1, conn: b64u(INPUTS.conn.subarray(0, 15)) })), ["device"]),
     phone("message2_other_key", "message 2 from a responder holding a different T (a key swap)", swapped.message2),
-    phone("message2_key_bit", "one bit flipped in the computer's e.pub", flip(relay.message2, 1)),
-    phone("message2_ciphertext_bit", "one bit flipped in the payload ciphertext", flip(relay.message2, 65)),
-    phone("message2_tag_bit", "one bit flipped in the tag", flip(relay.message2, relay.message2.length - 1)),
+    phone("message2_key_bit", "one bit flipped in the computer's e.pub", flip(v2.message2, 1)),
+    phone("message2_ciphertext_bit", "one bit flipped in the payload ciphertext", flip(v2.message2, 65)),
+    phone("message2_tag_bit", "one bit flipped in the tag", flip(v2.message2, v2.message2.length - 1)),
     phone("payload2_wrong_conn", "decrypts, but conn is not the one sent", forged(() => encodePayload2(b64u(INPUTS.otherConn)))),
     phone("payload2_v2", "decrypts, but v = 2", forged((conn) => Buffer.from(JSON.stringify({ v: 2, conn }), "utf8"))),
   ];
@@ -326,7 +307,7 @@ function v6Records() {
     { name: "reflection_to_phone", about: "the phone's own record 0 sent back to it", receiver: "phone", records: [pc[0]], failsAt: 0 },
     { name: "empty", about: "a zero-length record", receiver: "phone", records: [Buffer.alloc(0)], failsAt: 0 },
   ];
-  const keys = handshake(TRANSPORT_RELAY, PSK.device).keys;
+  const keys = handshake(TRANSPORT_DIRECT, PSK.device).keys;
   for (const testCase of cases) {
     const receiver = testCase.receiver === "computer" ? computerSession().receive : keys.receive;
     let failedAt = -1;
@@ -510,42 +491,31 @@ function nonCanonicalTail(text: string): string {
 
 function v7() {
   const k = b64u(T.publicKey);
-  const h = b64u(INPUTS.hostId);
-  const r = ["relay1.openmausbot.com", "relay2.openmausbot.com"];
   const raw = (value: unknown) => b64u(Buffer.from(JSON.stringify(value), "utf8"));
   // 768 JSON bytes encode to exactly 1,024 characters; 769 to 1,026.
-  const padded = (jsonBytes: number) => raw({ v: 1, k, h, r, x: "a".repeat(jsonBytes - JSON.stringify({ v: 1, k, h, r, x: "" }).length) });
+  const padded = (jsonBytes: number) => raw({ v: 1, k, x: "a".repeat(jsonBytes - JSON.stringify({ v: 1, k, x: "" }).length) });
   const valid = [
-    { name: "relay", value: encodeDescriptor({ v: 1, k, h, r }) },
     { name: "direct_only", value: encodeDescriptor({ v: 1, k }) },
-    { name: "four_relays", value: raw({ v: 1, k, h, r: ["relay1.openmausbot.com", "relay2.openmausbot.com", "relay3.openmausbot.com", "relay99.openmausbot.com"] }) },
-    { name: "key_order_and_unknown_field", value: raw({ r, x: 1, h, k, v: 1 }) },
+    { name: "key_order_and_unknown_field", value: raw({ x: 1, k, v: 1 }) },
     { name: "at_1024_chars", value: padded(768) },
     { name: "routes_local", value: encodeDescriptor({ v: 1, k, routes: "local" }) },
-    { name: "routes_any_with_relay", value: encodeDescriptor({ v: 1, k, h, r, routes: "any" }) },
-    { name: "routes_any_without_relay", value: raw({ v: 1, k, routes: "any" }) },
-    { name: "routes_local_with_relay", value: encodeDescriptor({ v: 1, k, h, r, routes: "local" }) },
+    { name: "routes_any", value: raw({ v: 1, k, routes: "any" }) },
   ];
   const offCurve = b64u(flip(T.publicKey, 64));
+  const relayHost = "relay1.example.net";
   const invalid = [
     { name: "over_1024_chars", value: padded(769) },
     { name: "bad_point", value: raw({ v: 1, k: offCurve }) },
     { name: "compressed_key", value: raw({ v: 1, k: b64u(T.publicKey.subarray(0, 33)) }) },
     { name: "missing_key", value: raw({ v: 1 }) },
-    { name: "relay_host_suffix", value: raw({ v: 1, k, h, r: ["relay1.openmausbot.com.example.net"] }) },
-    { name: "relay_host_zero", value: raw({ v: 1, k, h, r: ["relay0.openmausbot.com"] }) },
-    { name: "relay_host_upper", value: raw({ v: 1, k, h, r: ["Relay1.openmausbot.com"] }) },
-    { name: "relay_host_other_domain", value: raw({ v: 1, k, h, r: ["relay1.openmausbot.org"] }) },
-    { name: "h_without_r", value: raw({ v: 1, k, h }) },
-    { name: "r_without_h", value: raw({ v: 1, k, r }) },
-    { name: "no_relays", value: raw({ v: 1, k, h, r: [] }) },
-    { name: "five_relays", value: raw({ v: 1, k, h, r: [...r, "relay3.openmausbot.com", "relay4.openmausbot.com", "relay5.openmausbot.com"] }) },
-    { name: "host_id_15_bytes", value: raw({ v: 1, k, h: b64u(INPUTS.hostId.subarray(0, 15)), r }) },
+    { name: "names_a_relay", value: raw({ v: 1, k, h: CONN, r: [relayHost] }) },
+    { name: "h_without_r", value: raw({ v: 1, k, h: CONN }) },
+    { name: "r_without_h", value: raw({ v: 1, k, r: [relayHost] }) },
     { name: "v0", value: raw({ v: 0, k }) },
     { name: "v_string", value: raw({ v: "1", k }) },
     { name: "v_missing", value: raw({ k }) },
     { name: "padded_base64", value: `${encodeDescriptor({ v: 1, k })}=` },
-    { name: "standard_base64_alphabet", value: standardAlphabet((x) => raw({ v: 1, k, h, r, x })) },
+    { name: "standard_base64_alphabet", value: standardAlphabet((x) => raw({ v: 1, k, x })) },
     { name: "non_canonical_base64", value: nonCanonicalTail(encodeDescriptor({ v: 1, k })) },
     { name: "key_standard_alphabet", value: raw({ v: 1, k: Buffer.from(T.publicKey).toString("base64") }) },
     { name: "not_json", value: b64u(Buffer.from("not json")) },
@@ -569,72 +539,6 @@ function v7() {
   };
 }
 
-function v8() {
-  const signingKey = ed25519PrivateKey(INPUTS.tokenKeySeed);
-  const publicKey = ed25519RawPublicKey(signingKey);
-  const otherPublic = ed25519RawPublicKey(ed25519PrivateKey(INPUTS.otherTokenKeySeed));
-  const iat = 1_793_836_800;
-  const claims: RelayTokenClaims = { v: 1, kid: "k1", hid: b64u(INPUTS.hostId), iid: "6f1c2a4e-8b3d-4c5f-9a7e-1d2b3c4d5e6f", iat, exp: iat + 12 * 3600 };
-  const token = mintRelayToken(claims, signingKey);
-  const [body, signature] = token.split(".");
-  const keys = (entries: Record<string, Buffer>) => new Map(Object.entries(entries));
-  const tamperedBody = b64u(Buffer.from(JSON.stringify({ ...claims, iid: "00000000-0000-4000-8000-000000000000" })));
-  const cases: Array<{ name: string; token: string; keys: Record<string, Buffer>; now: number; expectHid?: string }> = [
-    { name: "valid", token, keys: { k1: publicKey }, now: iat + 60 },
-    { name: "valid_two_keys", token, keys: { k2: otherPublic, k1: publicKey }, now: iat + 60 },
-    { name: "valid_refresh_same_hid", token, keys: { k1: publicKey }, now: claims.exp - 1, expectHid: claims.hid },
-    { name: "expired", token, keys: { k1: publicKey }, now: claims.exp },
-    { name: "wrong_kid", token, keys: { k2: publicKey }, now: iat + 60 },
-    { name: "bad_signature", token: `${body}.${b64u(flip(Buffer.from(signature, "base64url"), 0))}`, keys: { k1: publicKey }, now: iat + 60 },
-    { name: "other_key", token, keys: { k1: otherPublic }, now: iat + 60 },
-    { name: "payload_changed", token: `${tamperedBody}.${signature}`, keys: { k1: publicKey }, now: iat + 60 },
-    { name: "wrong_hid_on_refresh", token, keys: { k1: publicKey }, now: iat + 60, expectHid: b64u(label("omb-e2e vector other host").subarray(0, 16)) },
-    { name: "three_parts", token: `${token}.x`, keys: { k1: publicKey }, now: iat + 60 },
-    { name: "longer_than_12_h", token: mintRelayToken({ ...claims, exp: claims.exp + 1 }, signingKey), keys: { k1: publicKey }, now: iat + 60 },
-  ];
-  return {
-    seed: hex(INPUTS.tokenKeySeed),
-    publicKey: hex(publicKey),
-    publicKeyB64u: b64u(publicKey),
-    relayTokenKeys: { k1: b64u(publicKey) },
-    claims,
-    payloadJson: JSON.stringify(claims),
-    token,
-    verify: cases.map((testCase) => {
-      const result = verifyRelayToken(testCase.token, keys(testCase.keys), testCase.now, testCase.expectHid);
-      return {
-        name: testCase.name,
-        token: testCase.token,
-        keys: Object.fromEntries(Object.entries(testCase.keys).map(([kid, raw]) => [kid, b64u(raw)])),
-        now: testCase.now,
-        ...(testCase.expectHid ? { expectHid: testCase.expectHid } : {}),
-        ...(result.ok ? { ok: true } : { ok: false, error: result.error }),
-      };
-    }),
-  };
-}
-
-function v9() {
-  const device = credentialVector("device", INPUTS.deviceToken);
-  const pairing = credentialVector("pairing", INPUTS.pairingToken);
-  const sid = b64u(label("omb-e2e vector sid").subarray(0, 16));
-  return {
-    about: "Relay messages for the vector host. JSON key order and whitespace are not significant on the wire.",
-    host: [
-      { t: "auth", v: 1, token: "<V8 token>" },
-      { t: "admit", set: [device.admHash, pairing.admHash] },
-      { t: "data", v: 1, sid, token: "<V8 token>" },
-    ],
-    relay: [
-      { t: "hello", v: 1, node: "relay1", sessionsMax: 16 },
-      { t: "open", sid },
-      { t: "ready" },
-      { t: "restarting", reconnectInMs: 0, tryForMs: 15000 },
-    ],
-    phone: [{ t: "phone", v: 1, hid: b64u(INPUTS.hostId), adm: device.admB64u }],
-  };
-}
-
 export function buildVectors() {
   return {
     about:
@@ -647,26 +551,21 @@ export function buildVectors() {
       computerEphemeralPrivate: hex(INPUTS.computerEphemeral),
       deviceToken: INPUTS.deviceToken,
       pairingToken: INPUTS.pairingToken,
-      hostId: hex(INPUTS.hostId),
       conn: hex(INPUTS.conn),
       connB64u: CONN,
       payload1: PAYLOAD1.toString("utf8"),
       payload2: PAYLOAD2.toString("utf8"),
-      tokenKeySeed: hex(INPUTS.tokenKeySeed),
       otherTransportPrivate: hex(INPUTS.otherTransportPrivate),
       otherDeviceToken: INPUTS.otherDeviceToken,
       otherConn: hex(INPUTS.otherConn),
-      otherTokenKeySeed: hex(INPUTS.otherTokenKeySeed),
     },
     V1: v1(),
-    V2: handshakeVector(TRANSPORT_RELAY, "device"),
+    V2: handshakeVector(TRANSPORT_DIRECT, "device"),
     V3: handshakeVector(TRANSPORT_DIRECT, "pairing"),
     V4: v4(),
     V5: v5(),
     V6: { handshake: v6Handshake(), records: v6Records(), frames: v6Frames(), sessions: v6Sessions() },
     V7: v7(),
-    V8: v8(),
-    V9: v9(),
   };
 }
 

@@ -15,7 +15,6 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } f
 import { join } from "node:path";
 import { z } from "zod";
 
-import { ensureManagedComposioCredentials, managedComposioAccess, sameManagedComposioBroker } from "../electron/managed-composio.mjs";
 import { writeFileAtomic } from "./atomic.ts";
 import type { AppConfig } from "./config.ts";
 import { removeUserConnections } from "./composio-project.ts";
@@ -32,7 +31,6 @@ export const PEOPLE_CONNECTIONS_DIR = "people-connections";
 export const APP_SLUG = /^(?!__proto__$)[a-z0-9_][a-z0-9_-]{0,63}$/;
 export const MCP_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 const PERSON = /^p_[\w-]{22}$/;
-const TOKEN = /^[0-9a-f]{64}$/;
 
 const scopesSchema = z.object({
   v: z.literal(1),
@@ -132,11 +130,6 @@ export function personAppOf(tool: string, personApps: readonly string[]): string
 export const appLabel = (slug: string): string =>
   slug.split(/[-_]+/).filter(Boolean).map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ") || slug;
 
-const appsSchema = z.object({
-  v: z.literal(1),
-  brokerUrl: z.string(),
-  people: z.record(z.string(), z.object({ email: z.string(), installationId: z.string().min(1), token: z.string().regex(TOKEN) })).default({}),
-});
 const keysSchema = z.object({
   v: z.literal(1),
   people: z.record(z.string(), z.object({
@@ -153,7 +146,6 @@ const projectAppsSchema = z.object({
   removals: z.array(z.string()).default([]),
 });
 type ProjectAppsFile = z.infer<typeof projectAppsSchema>;
-type AppsFile = z.infer<typeof appsSchema>;
 type KeysFile = z.infer<typeof keysSchema>;
 export interface PersonKey { url: string; header: string; value: string }
 export interface BrokerAccess { url: string; token: string }
@@ -180,7 +172,6 @@ export function memberComposioUser(teamId: string, person: string): string {
 export interface PeopleConnectionsOptions {
   dataDir: string;
   /** The connected-apps service a member's own installation is made on (the Cloud home's own); null: none here. */
-  brokerUrl: () => string | null;
   /** The team's id and its own Composio project key, when it has one: members' apps then live in that project. */
   teamId?: string;
   projectKey?: () => string | null;
@@ -200,7 +191,6 @@ export interface PeopleConnectionsOptions {
 export class PeopleConnections {
   readonly dir: string;
   private readonly managers = new Map<string, McpOAuthManager>();
-  private readonly registering = new Map<string, Promise<BrokerAccess | null>>();
   private readonly projectUsers = new Map<string, ProjectAccess["composio"]>();
   private readonly options: PeopleConnectionsOptions;
   constructor(options: PeopleConnectionsOptions) {
@@ -218,11 +208,6 @@ export class PeopleConnections {
   private write(name: string, value: unknown): void {
     this.ensureDir();
     writeFileAtomic(join(this.dir, name), `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
-  }
-  private apps(): AppsFile {
-    const url = this.options.brokerUrl();
-    const file = this.read<AppsFile>("apps.json", appsSchema, { v: 1, brokerUrl: url ?? "", people: {} });
-    return url && sameManagedComposioBroker(file.brokerUrl, url) ? { ...file, brokerUrl: url } : { v: 1, brokerUrl: url ?? "", people: {} };
   }
   private keys(): KeysFile {
     return this.read<KeysFile>("mcp-keys.json", keysSchema, { v: 1, people: {} });
@@ -292,71 +277,30 @@ export class PeopleConnections {
       });
     }
   }
-  /** Whether the person connected apps where the team's apps no longer go (the connected-apps service before the team
-   * saved its own key, or the reverse, or another project): nothing carries over, so they connect again. */
+  /** Whether the person connected apps where the team's apps no longer go (another project, or the team's key removed):
+   * nothing carries over, so they connect again. */
   appsElsewhere(person: string): boolean {
     const apiKey = this.projectKey();
-    if (apiKey) {
-      const record = this.projectApps(apiKey).people[person];
-      return record ? record.again === true : Boolean(this.stored("apps.json", appsSchema)?.people[person]);
-    }
-    return !this.appsAccess(person) && Boolean(this.stored("project-apps.json", projectAppsSchema)?.people[person]);
-  }
-  /** How many members' installations are still on the connected-apps service while the team uses its own key. */
-  appsLeftOnService(): number {
-    return this.projectKey() ? Object.keys(this.stored("apps.json", appsSchema)?.people ?? {}).length : 0;
+    if (apiKey) return this.projectApps(apiKey).people[person]?.again === true;
+    return Boolean(this.stored("project-apps.json", projectAppsSchema)?.people[person]);
   }
 
-  /** The member's own apps, when they have connected any: their Composio user in the team's project while the team has
-   * its own key, else their installation on the connected-apps service. */
+  /** The member's own apps, when they have connected any: their Composio user in the team's project. */
   appsAccess(person: string): PersonAppsAccess | null {
     const apiKey = this.projectKey();
-    return apiKey ? this.projectAccess(person, apiKey) : this.serviceAccess(person);
-  }
-  private serviceAccess(person: string): BrokerAccess | null {
-    const file = this.apps(), record = file.people[person];
-    return record ? managedComposioAccess(file.brokerUrl, { composioBrokerToken: record.token }) : null;
+    return apiKey ? this.projectAccess(person, apiKey) : null;
   }
   /** The member's own apps, made now if they have none (the first time they connect an app). */
   ensureAppsAccess(person: string, email: string): Promise<PersonAppsAccess | null> {
-    if (!PERSON.test(person)) return Promise.resolve(null);
     const apiKey = this.projectKey();
-    if (apiKey) return this.ensureProjectAccess(person, email, apiKey);
-    const held = this.serviceAccess(person);
-    if (held) return Promise.resolve(held);
-    const brokerUrl = this.options.brokerUrl();
-    if (!brokerUrl) return Promise.resolve(null);
-    const pending = this.registering.get(person);
-    if (pending) return pending;
-    const made = (async () => {
-      const credentials: { composioBrokerToken?: string; composioInstallationId?: string } = {};
-      await ensureManagedComposioCredentials({
-        brokerUrl, credentials, fetchImpl: this.options.fetchImpl,
-        saveCredentials: (next) => {
-          if (!next.composioBrokerToken || !next.composioInstallationId) return;
-          const file = this.apps();
-          file.people[person] = { email, installationId: next.composioInstallationId, token: next.composioBrokerToken };
-          this.write("apps.json", { ...file, brokerUrl });
-          this.remember(person, email);
-        },
-      });
-      return this.serviceAccess(person);
-    })().finally(() => this.registering.delete(person));
-    this.registering.set(person, made);
-    return made;
+    return PERSON.test(person) && apiKey ? this.ensureProjectAccess(person, email, apiKey) : Promise.resolve(null);
   }
   /** Everyone with apps of their own, with their address (for "who has connected"). */
   appsPeople(): Array<{ person: string; email: string; access: PersonAppsAccess }> {
     const apiKey = this.projectKey();
-    if (apiKey) {
-      return Object.entries(this.projectApps(apiKey).people).flatMap(([person, record]) => {
-        const access = this.projectAccess(person, apiKey);
-        return access ? [{ person, email: record.email, access }] : [];
-      });
-    }
-    const file = this.apps();
-    return Object.entries(file.people).flatMap(([person, record]) => {
-      const access = managedComposioAccess(file.brokerUrl, { composioBrokerToken: record.token });
+    if (!apiKey) return [];
+    return Object.entries(this.projectApps(apiKey).people).flatMap(([person, record]) => {
+      const access = this.projectAccess(person, apiKey);
       return access ? [{ person, email: record.email, access }] : [];
     });
   }
@@ -452,8 +396,6 @@ export class PeopleConnections {
   /** Test seam and deletion: everything a person connected here. What they connected in the team's own Composio project
    * is removed there too, at once when Composio answers, else by `finishRemovals`. */
   async forgetPerson(person: string): Promise<void> {
-    const apps = this.apps();
-    if (apps.people[person]) { delete apps.people[person]; this.write("apps.json", apps); }
     const project = this.stored("project-apps.json", projectAppsSchema);
     const left = project?.people[person];
     if (project && left) {

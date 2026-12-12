@@ -6,7 +6,6 @@ import { useEffect, useSyncExternalStore } from "react";
 import { track } from "@/lib/analytics";
 import { hintSeen, type OnboardingStatus } from "@/lib/onboarding";
 import { localDay } from "@/lib/notices";
-import type { CloudPlanView } from "@/lib/cloud-plan";
 import type { ManagedPolicySummary } from "@/state/config-status";
 import { api, type AppState } from "@/state/store";
 import {
@@ -147,12 +146,9 @@ export function announcementSurface(local: boolean, cloudHome: boolean): Announc
   return local ? "desktop" : cloudHome ? "cloud" : "server";
 }
 
-/** On the desktop's page, from its Cloud sign-in (null while it is read); on a Cloud's page, that Cloud's; elsewhere unknown. */
-export function announcementPlan(surface: AnnouncementSurface, view: CloudPlanView | null, team: boolean): AnnouncementPlan | null | undefined {
-  if (surface === "cloud") return team ? "team" : "cloud";
-  if (surface === "server" || !view) return undefined;
-  if (view.kind === "unknown" || view.kind === "connecting") return null;
-  return view.kind === "free" || view.kind === "signed-out" || view.kind === "removed" ? "none" : "cloud";
+/** On a Cloud's page, that Cloud's plan; elsewhere unknown. */
+export function announcementPlan(surface: AnnouncementSurface, team: boolean): AnnouncementPlan | undefined {
+  return surface !== "cloud" ? undefined : team ? "team" : "cloud";
 }
 
 const PROVIDER_KEYS = ["anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "deepseek", "opencodeGo"] as const;

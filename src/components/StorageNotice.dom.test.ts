@@ -166,19 +166,6 @@ describe("the sidebar's storage line", () => {
     expect(line()).toBeNull();
   });
 
-  it("keeps out of the way of the Admin's own disk card, and shows once that card was put away", async () => {
-    fixture.usedGb = 92;
-    fixture.room = { id: "offer-9", cause: { kind: "disk" } };
-    await launch();
-    expect(line()).toBeNull();
-    localStorage.setItem("openmausbot.roomCard.hidden.v1", "offer-9");
-    await relaunch();
-    expect(line()?.dataset.storageNotice).toBe("full");
-    // Amber, not red, even at 90%: the avatar's red dot sits right under this line.
-    expect(line()!.querySelector("button")!.className).toContain("text-warning");
-    expect(line()!.querySelector("button")!.className).not.toContain("text-danger");
-  });
-
   it("a team member who is not an admin sends nothing and sees nothing", async () => {
     fixture.admin = false;
     fixture.usedGb = 95;

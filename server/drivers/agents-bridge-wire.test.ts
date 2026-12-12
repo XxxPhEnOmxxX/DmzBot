@@ -117,8 +117,8 @@ const BUDGET_BASELINE: Record<string, number> = {
   "default+mausbot": 18654,
   "skills+shared+voice+mausbot": 23347,
   "default+no-computer-pick": 17390,
-  "default+room": 17302,
-  "non-chief+room": 17185,
+  "default+room": 16950,
+  "non-chief+room": 16833,
   "skills+shared+voice+x+team+images": 23384,
   "default+images": 18630,
   "skills+shared+voice+x+team+images+hosting": 24647,
@@ -127,7 +127,7 @@ const BUDGET_BASELINE: Record<string, number> = {
   "default+video": 18349,
   "default+tools-off": 16419,
   "skills+shared+voice+x+team+board": 23393,
-  "default+room+board": 17339,
+  "default+room+board": 16987,
   "skills+teammates-off": 22112,
 };
 

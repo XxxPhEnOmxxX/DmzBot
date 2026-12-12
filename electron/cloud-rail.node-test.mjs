@@ -5,7 +5,6 @@ import vm from "node:vm";
 
 import { parseCloudList } from "./cloud-list.mjs";
 import { addCloudView, createAddedCloudNotice, installCloudRail, railPlaces } from "./cloud-rail.mjs";
-import { otherCloudSnapshot } from "./cloud-plan-ipc.mjs";
 import { createLocalProfiles } from "./local-profiles.mjs";
 import { createPlaceSwitch } from "./place-switch.mjs";
 
@@ -200,8 +199,8 @@ test("buying another Cloud from a page: the plan must be on sale, the name is ch
   assert.deepEqual(r.w.added, [{ tier: "pro", interval: "month", name: "Client B", color: null }], "an unknown swatch is none");
   await r.call("cloud-add:start", "pro", "Client C", "rose", "app_whats_new_team");
   await r.call("cloud-add:start", "pro", "Client D", "rose", "https://evil.example.test");
-  assert.deepEqual(r.w.added.slice(1), [{ tier: "pro", interval: "month", name: "Client C", color: "rose", source: "app_whats_new_team" },
-    { tier: "pro", interval: "month", name: "Client D", color: "rose" }], "the app's own source goes with it; anything else is left out");
+  assert.deepEqual(r.w.added.slice(1), [{ tier: "pro", interval: "month", name: "Client C", color: "rose" },
+    { tier: "pro", interval: "month", name: "Client D", color: "rose" }], "no checkout source is sent");
   assert.equal(await r.call("cloud-add:copy-link"), true);
   assert.deepEqual(r.sent, ["https://test.checkout.dodopayments.com/x"]);
   r.w.state = session({ adding: { cloudId: "c-a", name: "Client A", color: "green", tier: "pro", startedAt: 1, link: true } });
@@ -252,11 +251,6 @@ test("what the add sheet says: an older Admin is one Cloud for now, the Admin's 
   assert.deepEqual(adding("setting_up", { setup: { progress: 0.5 } }), { name: "Client B", color: "rose", tier: "pro", startedAt: 5, status: "setting_up", progress: 0.5 });
   assert.equal(adding("ready").status, "ready");
   assert.equal(adding("payment_problem").status, "problem");
-});
-
-test("another Cloud's page reads its own plan: its tier, and whether it runs", () => {
-  assert.deepEqual(otherCloudSnapshot(entry()), { status: "paid", tier: "pro" });
-  assert.deepEqual(otherCloudSnapshot(entry({ status: "payment_problem", tier: null })), { status: "attention" });
 });
 
 test("“{name}” is ready, once per Cloud this app bought, unless its sheet shows it in the focused window; a click opens it", () => {

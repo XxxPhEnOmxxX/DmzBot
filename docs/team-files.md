@@ -1,7 +1,7 @@
 # Team files
 
 One shared folder per Team Cloud, for every teammate and every bot: payroll records, client lists, templates, brand
-assets. It is the team's (audience `team`, [team-cloud.md](team-cloud.md#team-files)): everyone on the team reads it,
+assets. It is the team's (audience `team`): everyone on the team reads it,
 whichever chat they are in.
 
 ## For people

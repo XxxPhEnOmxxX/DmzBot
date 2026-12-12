@@ -80,7 +80,7 @@ describe("the Settings window", () => {
     expect(render("appearance")).toContain("MausBot on this device");
   });
 
-  const SIMPLE_NAV = ["overview", "devices", "ai", "vault", "usage", "transfer", "features", "account", "plan", "app", "appearance", "privacy"];
+  const SIMPLE_NAV = ["overview", "devices", "ai", "vault", "usage", "transfer", "features", "account", "app", "appearance", "privacy"];
   const SIMPLE_PEOPLE: Array<[string, () => void]> = [
     ["a person with only this computer", () => vi.stubGlobal("window", desktopHere({ cloudAccount: { state: () => new Promise(() => {}), onState: () => () => {} } }))],
     ["This computer's rail, with My Cloud", () => vi.stubGlobal("window", desktopHere({ cloudAccount: { state: () => new Promise(() => {}), onState: () => () => {} }, workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}) } }))],
@@ -263,25 +263,13 @@ describe("the outer menu", () => {
     phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} },
     update: null,
     header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
-    plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
     ...(simple ? { simple: { tools: [{ key: "automations", label: "Automations", onSelect: () => {} }] } } : {}),
     onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
   }).map((item) => item.key);
 
   it("puts your account first, then Phone & devices and Settings, in both modes", () => {
-    expect(items(false)).toEqual(["account", "phone-devices", "settings", "plan", "support"]);
-    expect(items(true)).toEqual(["account", "phone-devices", "settings", "automations", "plan", "support"]);
-  });
-
-  it("keeps Plan & billing in Settings' group in Advanced, with no divider between them", () => {
-    const rows = profileMenuItems({
-      phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} }, update: null,
-      header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
-      plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
-      onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
-    });
-    expect(rows.find((item) => item.key === "plan")?.separatorBefore).toBeFalsy();
-    expect(rows.find((item) => item.key === "support")?.separatorBefore).toBe(true);
+    expect(items(false)).toEqual(["account", "phone-devices", "settings", "support"]);
+    expect(items(true)).toEqual(["account", "phone-devices", "settings", "automations", "support"]);
   });
 });
 

@@ -16,7 +16,6 @@ afterEach(() => {
 });
 
 const TOKEN = "t0ken-of-the-registry";
-const CODE = "ABCD-1234-EFGH";
 const BOX_PASSED = '{"box":"bwrap","total":31,"passed":31,"failed":[],"results":[{"id":"config-hidden","ok":true},{"id":"messages-db-hidden","ok":true}]}';
 const BOX_FAILED = '{"box":"bwrap","total":31,"passed":30,"failed":["config-hidden"],"results":[{"id":"config-hidden","ok":false}]}';
 const FILES = "https://raw.githubusercontent.com/milind-soni/OpenMausBot";
@@ -165,7 +164,7 @@ function run(args: string[], server: Server = {}, kept?: { dir: string }) {
   const command = server.umask ? ["-c", `umask ${server.umask}; exec /bin/sh "$0" "$@"`, SCRIPT, ...args] : [SCRIPT, ...args];
   const result = spawnSync("/bin/sh", command, {
     encoding: "utf8",
-    env: { PATH: bin, FAKE_LOG: log, OMB_INSTALL_SYSROOT: sysroot, OMB_INSTALL_DIR: install, MAUSBOT_ADMIN_URL: "https://admin.example.test", ...HEALTHY, OMB_INSTALL_IMAGE: IMAGE, OMB_INSTALL_SOURCE: SOURCE, ...server.env },
+    env: { PATH: bin, FAKE_LOG: log, OMB_INSTALL_SYSROOT: sysroot, OMB_INSTALL_DIR: install, ...HEALTHY, OMB_INSTALL_IMAGE: IMAGE, OMB_INSTALL_SOURCE: SOURCE, ...server.env },
     timeout: 60_000,
   });
   const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : [];
@@ -278,12 +277,12 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(skipped.stdout).toContain("note  The DNS record of maus.example.com was not checked, as asked.");
   });
 
-  it("refuses a domain, an email or a code that is not one, before anything else", () => {
+  it("refuses a domain or an email that is not one, and an argument it does not know, before anything else", () => {
     for (const [args, sentence] of [
       [["--domain", "https://maus.example.com"], "is not a domain name"],
       [["--domain", "localhost"], "is not a full domain name"],
       [["--domain", "maus.example.com", "--email", "a b@example.com"], "email address doesn't look right"],
-      [["--domain", "maus.example.com", "code;rm"], "That code doesn't look right"],
+      [["--domain", "maus.example.com", "code;rm"], "Unexpected argument code;rm"],
       [["--domain", "maus.example.com", "--dir", "relative"], "--dir needs a full path"],
       [["--frobnicate"], "Unknown option --frobnicate"],
     ] as const) {
@@ -339,35 +338,6 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(result.docker.some((call) => call.includes("dmzbot pair"))).toBe(false);
     expect(result.stdout).toContain("Or open https://maus.example.com/pair and sign in with an emailed code as: owner@example.com");
     expect(result.stdout).toContain(`Your data: ${result.install}/data`);
-  });
-
-  it("keeps the one-time code out of its output and off every command line", () => {
-    const connector = mkdtempSync(join(tmpdir(), "omb-server-install-connector-"));
-    dirs.push(connector);
-    writeFileSync(join(connector, "install.sh"), `# stands in for mausbot-connector's installer\necho "$MAUSBOT_ADMIN_URL $MAUSBOT_INSTALL_DIR $# $2" > "${connector}/ran"\nprintf '%s' "$1" > "${connector}/code"\n`);
-    const result = run(["--domain", "maus.example.com", CODE], { env: { MAUSBOT_CONNECTOR_INSTALLER: join(connector, "install.sh") } });
-    expect(result.status).toBe(0);
-    expect(result.all).not.toContain(TOKEN);
-    expect(result.all).not.toContain(CODE);
-    expect(result.calls.join("\n")).not.toContain(TOKEN);
-    expect(result.calls.join("\n")).not.toContain(CODE);
-    // Customer-run, on this install's own folder: never a second server beside it.
-    expect(readFileSync(join(connector, "ran"), "utf8")).toBe(`https://admin.example.test ${result.install} 2 --customer-run\n`);
-    expect(readFileSync(join(connector, "code"), "utf8")).toBe(CODE);
-  });
-
-  it("with a code, checks that MausBot is reachable and hands the code to the connector's own installer, unchanged", () => {
-    const blocked = run(["--check", "--domain", "maus.example.com", CODE], { env: { FAKE_BLOCKED: "admin.example.test" } });
-    expect(blocked.fixes).toEqual(["This server can't reach admin.example.test over HTTPS (port 443). Allow outbound HTTPS to them in your firewall, then run this again."]);
-    const connectorScript = readFileSync(join(ROOT, "connector", "install.sh"), "utf8");
-    expect(connectorScript).toContain("CONNECTOR=mausbot-connector");
-    expect(connectorScript).toContain("--install-docker) MAUSBOT_INSTALL_DOCKER=1 ;;");
-    expect(connectorScript).toContain('ADMIN_URL="${MAUSBOT_ADMIN_URL:-@MAUSBOT_ADMIN_URL@}"');
-    expect(script).toContain('curl -fsSL --max-time 60 "$ADMIN_URL/install.sh"');
-    const missing = run(["--domain", "maus.example.com", CODE]);
-    expect(missing.status).toBe(1);
-    expect(missing.stderr).toContain("MausBot is installed and running here, but the connector's installer could not be downloaded from https://admin.example.test. Nothing needs reinstalling");
-    expect(existsSync(join(missing.install, "data"))).toBe(true);
   });
 
   it("run again, it repairs its own files and keeps the person's settings and data", () => {
@@ -457,7 +427,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   it("prepares the server for the bots' sandbox with the repository's own files, starts with its settings, and checks that it holds", () => {
     const result = run(["--domain", "maus.example.com"]);
     expect(result.status).toBe(0);
-    for (const path of ["deploy/box/prepare-host.sh", "deploy/box/compose.box.yaml", "connector/profiles/seccomp-omb-home.json", "connector/profiles/omb-home-narrow.apparmor"]) {
+    for (const path of ["deploy/box/prepare-host.sh", "deploy/box/compose.box.yaml", "deploy/box/profiles/seccomp-omb-home.json", "deploy/box/profiles/omb-home-narrow.apparmor"]) {
       expect(result.calls.some((call) => call.startsWith("curl ") && call.includes(`${SOURCE}/${path} -o `)), path).toBe(true);
     }
     expect(result.calls).toContain(`prepare-host profiles=${result.install}/box/profiles`);
@@ -690,7 +660,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const settings = (text: string) => [...text.matchAll(/^ {6}(OMB_[A-Z_]+:.*)$/gm)].map((match) => match[1]);
     expect(settings(written)).toEqual(settings(manual));
     // The sign-in lists and mail server are passed only when .env sets them: an empty one would still be set.
-    for (const name of ["OMB_SIGNIN_EMAILS", "OMB_SIGNIN_MEMBER_EMAILS", "OMB_SIGNIN_SMTP_URL", "OMB_SIGNIN_SMTP_FROM", "OMB_PHONE_RELAY"]) expect(settings(written)).toContain(`${name}:`);
+    for (const name of ["OMB_SIGNIN_EMAILS", "OMB_SIGNIN_MEMBER_EMAILS", "OMB_SIGNIN_SMTP_URL", "OMB_SIGNIN_SMTP_FROM"]) expect(settings(written)).toContain(`${name}:`);
     for (const line of ['test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q openmausbot"]', "init: true", "shm_size: 512m", '- "80:80"', '- "443:443"',
       "- edge:/run/openmausbot", "type: tmpfs"]) {
       expect(written).toContain(line);

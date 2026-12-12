@@ -10,8 +10,9 @@ import { parse } from "yaml";
 import { importGraph } from "./ci-import-graph.mjs";
 import {
   ALL_OS, AREA_CHECKS, ciOutputs, codeOfLine, DRAFT_SCOPE, FULL_CI_LABEL, FULL_LANE_EVENTS, FULL_SCOPE, IMPORT_SCOPED_JOBS, JOB_TESTS, jobReach, laneOf, LINUX_OS,
-  MAIN_SCOPE, moveLinuxIntoStatic, PR_DEFERRED_E2E, prDeferredE2e, QUEUED_SCOPE, RENDERER_TESTS_ELSEWHERE, SELECTABLE_JOBS, selectCiScope,
+  MACOS_CHECKS, MAIN_SCOPE, moveLinuxIntoStatic, PR_DEFERRED_E2E, prDeferredE2e, QUEUED_SCOPE, RENDERER_TESTS_ELSEWHERE, SELECTABLE_JOBS, selectCiScope,
   selectPushScope, SRC_OUTSIDE_RENDERER, versionOnlyPackageJson, VITEST_SUBSETS, vitestMatrix, WEB_SHARED, WINDOWS_LABEL, WINDOWS_OS, windowsReason,
+  withoutMacos, WINDOWS_CHECKS, withoutWindows,
 } from "./ci-scope.mjs";
 import { HOST_E2E } from "./testing/host-e2e.ts";
 
@@ -43,13 +44,13 @@ function fixture(source = "src/page.ts") {
   return { directory, git, base: git("rev-parse", "HEAD") };
 }
 
-function run(directory: string, event: string, payload: unknown) {
+function run(directory: string, event: string, payload: unknown, env: Record<string, string> = {}) {
   const eventPath = join(directory, "event.json");
   const outputPath = join(directory, "output.txt");
   writeFileSync(eventPath, JSON.stringify(payload));
   const result = spawnSync(process.execPath, [script], {
     cwd: directory,
-    env: { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath },
+    env: { ...process.env, GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: eventPath, GITHUB_OUTPUT: outputPath, ...env },
     encoding: "utf8",
     timeout: 5_000,
   });
@@ -70,7 +71,7 @@ const packaged = (oses: string[]) => oses.filter((os) => os !== "macos-latest");
 const everything = (oses: string[]) => ({ jobs: SELECTABLE_JOBS, vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
 const staticOnly = (oses: string[], build: boolean) => ({ jobs: build ? ["build"] : [], vitest_os: oses, packaged_server_os: packaged(oses), vitest_matrix: vitestMatrix(oses) });
 /** What a push to main and a merge group run: Linux's and Windows' shards, the macOS smokes and the short Linux checks. */
-const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "control-plane", "ui-smoke", "browser-identity"];
+const MAIN_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity"];
 const mainLane = () => ({ jobs: MAIN_JOBS, vitest_os: MAIN, packaged_server_os: MAIN, vitest_matrix: vitestMatrix(MAIN) });
 
 describe("vitest matrix", () => {
@@ -132,17 +133,16 @@ describe("slow e2e files on a pull request", () => {
     const listed = Object.keys(PR_DEFERRED_E2E);
     for (const file of listed) expect(existsSync(join(ROOT, file)), file).toBe(true);
     expect(listed.every((file) => file.endsWith(".e2e.test.ts"))).toBe(true);
-    for (const caught of ["server/cloud-team.e2e.test.ts", "server/delta-context.e2e.test.ts", "server/direct-coordination.e2e.test.ts",
+    for (const caught of ["server/delta-context.e2e.test.ts", "server/direct-coordination.e2e.test.ts",
       "server/context-compaction.e2e.test.ts"]) expect(listed, `${caught} caught a real break on a pull request`).not.toContain(caught);
     // On this repository a change to a file's own module keeps it, and a change only server/index.ts makes does not.
     const real = importGraph(ROOT);
-    expect(prDeferredE2e(["server/host/outside-fence.ts"], real)).not.toContain("server/outside-lineage.e2e.test.ts");
     expect(prDeferredE2e(["server/index.ts"], real)).toEqual(listed);
     // The code each one exercises through its fixture or the server, not its imports: the move's main-process side, the
-    // retries an incident reports, the lent Mac's memory lock, the coordination store.
+    // retries an incident reports, the coordination store.
     for (const [changed, test] of [["electron/own-home-main.mjs", "server/own-home.e2e.test.ts"], ["server/move-freeze.ts", "server/own-home.e2e.test.ts"],
       ["server/incidents.ts", "server/incidents.e2e.test.ts"], ["server/routine-recovery.ts", "server/incidents.e2e.test.ts"],
-      ["server/lending-memory.ts", "server/cloud-lending-memory.e2e.test.ts"], ["server/runtime/store.ts", "server/room-coordination.e2e.test.ts"]])
+      ["server/runtime/store.ts", "server/room-coordination.e2e.test.ts"]])
       expect(prDeferredE2e([changed], real), changed).not.toContain(test);
   });
 });
@@ -168,7 +168,7 @@ describe("CI path scope", () => {
   });
 
   it("runs the build, the renderer's tests on two shards and the renderer smoke for a renderer change", () => {
-    expect(selectCiScope(["src/App.tsx", "public/icon.svg", "cloud-buy-preview.html", "docs/guide.md"]))
+    expect(selectCiScope(["src/App.tsx", "public/icon.svg", "computer-ask-preview.html", "docs/guide.md"]))
       .toEqual({ areas: ["docs", "web"], checks: ["build", "docs-tests", "ui-smoke", "web-tests"] });
   });
 
@@ -185,7 +185,7 @@ describe("CI path scope", () => {
 
   it.each([
     ["server/index.ts"], ["shared/types.ts"], ["companion/src/index.ts"], ["evals/runners/run-evals.ts"],
-    ["skills/pdf/SKILL.md"], ["cloudflare/composio-broker/src/index.ts"], ["Dockerfile"], ["deploy/podman/run.sh"],
+    ["skills/pdf/SKILL.md"], ["Dockerfile"], ["deploy/podman/run.sh"],
     ...SRC_OUTSIDE_RENDERER.map((file) => [file]),
   ])("runs every check that runs the server for %j", (file) => {
     expect(selectCiScope([file])).toEqual({ areas: ["server"], checks: checks("server") });
@@ -207,23 +207,13 @@ describe("CI path scope", () => {
     expect(selectCiScope(["announcements/announcements.json", "docs/announcements.md"])).toEqual({ areas: ["announcements", "docs"], checks: ["docs-tests"] });
   });
 
-  it("runs only the control-plane job for the control plane", () => {
-    expect(selectCiScope(["cloudflare/control-plane/src/index.ts"])).toEqual({ areas: ["control-plane"], checks: ["control-plane"] });
-  });
-
-  it.each([["relay/src/server.ts"], ["relay/pnpm-lock.yaml"], ["relay/Dockerfile"], ["relay/deploy/Caddyfile"], ["relay/README.md"]])(
-    "runs only the relay job for the relay's %j", (file) => {
-      expect(selectCiScope([file])).toEqual({ areas: ["relay"], checks: ["relay"] });
-    });
-
-  it("runs the server's checks and the relay's for the shared E2E vectors, which the relay keeps a pinned copy of", () => {
-    expect(selectCiScope(["companion/src/e2e/vectors/v1.json"])).toEqual({ areas: ["e2e-vectors"], checks: [...checks("server"), "relay"].sort() });
-    expect(selectCiScope(["companion/src/e2e/noise.ts"])).toEqual({ areas: ["server"], checks: checks("server") });
+  it("runs the server's checks for the shared E2E vectors, like any other companion file", () => {
+    expect(selectCiScope(["companion/src/e2e/vectors/v1.json"])).toEqual({ areas: ["server"], checks: checks("server") });
   });
 
   it("selects every area's checks for a change across areas, and the Linux shards for the renderer's and the locale tests together", () => {
-    expect(selectCiScope(["src/App.tsx", "src/locales/de.json", "cloudflare/control-plane/src/index.ts"]))
-      .toEqual({ areas: ["control-plane", "locales", "web"], checks: ["build", "control-plane", "linux-tests", "ui-smoke"] });
+    expect(selectCiScope(["src/App.tsx", "src/locales/de.json", "server/index.ts"]))
+      .toEqual({ areas: ["locales", "server", "web"], checks: checks("server") });
   });
 
   it("keeps filenames containing newlines as one path that can affect anything", () => {
@@ -275,107 +265,18 @@ describe("CI outputs", () => {
       "electron/updater.test.mjs",
       "scripts/generate-locale.test.mjs",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
-      "scripts/testing/department-access-ui.e2e.test.ts",
-      "scripts/testing/department-reach-ui.e2e.test.ts",
       "scripts/testing/key-readback.e2e.test.ts",
-      "scripts/testing/one-workspace-ui.e2e.test.ts",
-      "scripts/testing/rail-profile-ui.e2e.test.ts",
       "scripts/testing/secret-card-descriptions.test.ts",
-      "scripts/testing/team-conversation-share-ui.e2e.test.ts",
-      "scripts/testing/team-own-chat.e2e.test.ts",
-      "scripts/testing/team-private-default-ui.e2e.test.ts",
-      "scripts/testing/team-reach-ui.e2e.test.ts",
-      "scripts/testing/team-side-switch-ui.e2e.test.ts",
       "scripts/testing/upstream-ref-ratchet.test.ts",
-      "scripts/testing/work-status-ui.e2e.test.ts",
-      "server/body-thread-guards.e2e.test.ts",
-      "server/bot-link-mesh.e2e.test.ts",
       "server/bot-link-servers.e2e.test.ts",
       "server/bot-move-places.e2e.test.ts",
-      "server/check-work-team.e2e.test.ts",
-      "server/client-notifications.e2e.test.ts",
-      "server/cloud-connections.e2e.test.ts",
-      "server/cloud-lending-browser.e2e.test.ts",
-      "server/cloud-lending-chrome.e2e.test.ts",
-      "server/cloud-lending-memory.e2e.test.ts",
-      "server/cloud-lending.e2e.test.ts",
-      "server/cloud-lent-mcp.e2e.test.ts",
-      "server/cloud-personal-slack.e2e.test.ts",
-      "server/cloud-send-all-bots.e2e.test.ts",
-      "server/cloud-send-kinds.e2e.test.ts",
-      "server/cloud-send-move.e2e.test.ts",
-      "server/cloud-send-rooms.e2e.test.ts",
-      "server/cloud-send-routine-merge.e2e.test.ts",
-      "server/cloud-send-store.e2e.test.ts",
-      "server/cloud-send.e2e.test.ts",
-      "server/cloud-sync.e2e.test.ts",
-      "server/cloud-team-asker-owns.e2e.test.ts",
-      "server/cloud-team-away.e2e.test.ts",
-      "server/cloud-team-bitwarden.e2e.test.ts",
-      "server/cloud-team-board.e2e.test.ts",
-      "server/cloud-team-board-dispatch.e2e.test.ts",
-      "server/cloud-team-box-audience.e2e.test.ts",
-      "server/cloud-team-browser.e2e.test.ts",
-      "server/cloud-team-check-backs.e2e.test.ts",
-      "server/cloud-team-connections.e2e.test.ts",
-      "server/cloud-team-conversation-share.e2e.test.ts",
-      "server/cloud-team-engine-homes.e2e.test.ts",
-      "server/cloud-team-files.e2e.test.ts",
-      "server/cloud-team-gateway-mcp.e2e.test.ts",
-      "server/cloud-team-inbox.e2e.test.ts",
-      "server/cloud-team-inbox-reasons.e2e.test.ts",
-      "server/cloud-team-included-hosting.e2e.test.ts",
-      "server/cloud-team-mausbot-reach.e2e.test.ts",
-      "server/cloud-team-member-secrets.e2e.test.ts",
-      "server/cloud-team-network-connector.e2e.test.ts",
-      "server/cloud-team-new-chat-private.e2e.test.ts",
-      "server/cloud-team-onepassword.e2e.test.ts",
-      "server/cloud-team-open-reach.e2e.test.ts",
-      "server/cloud-team-own-key-apps.e2e.test.ts",
-      "server/cloud-team-owners.e2e.test.ts",
-      "server/cloud-team-people.e2e.test.ts",
-      "server/cloud-team-per-person.e2e.test.ts",
-      "server/cloud-team-phone-push.e2e.test.ts",
-      "server/cloud-team-phones.e2e.test.ts",
-      "server/cloud-team-pictures.e2e.test.ts",
-      "server/cloud-team-presence.e2e.test.ts",
-      "server/cloud-team-privacy-holes.e2e.test.ts",
-      "server/cloud-team-private-default.e2e.test.ts",
-      "server/cloud-team-private.e2e.test.ts",
-      "server/cloud-team-profile.e2e.test.ts",
-      "server/cloud-team-slack.e2e.test.ts",
-      "server/cloud-team-published-apps.e2e.test.ts",
-      "server/cloud-team-requests.e2e.test.ts",
-      "server/cloud-team-routines.e2e.test.ts",
-      "server/cloud-team-setup-request.e2e.test.ts",
-      "server/cloud-team-skills-all-bots.e2e.test.ts",
-      "server/cloud-team-templates.e2e.test.ts",
-      "server/cloud-team-tiers.e2e.test.ts",
-      "server/cloud-team.e2e.test.ts",
       "server/host/brief-words.test.ts",
       "server/host/lending-lifts.test.ts",
-      "server/lent-folders.e2e.test.ts",
-      "server/move-back.e2e.test.ts",
-      "server/move-chosen-bots.e2e.test.ts",
-      "server/one-home-keep.e2e.test.ts",
-      "server/one-home-outdated.e2e.test.ts",
-      "server/one-home-retry.e2e.test.ts",
-      "server/one-home-session.e2e.test.ts",
-      "server/one-home-trial-key.e2e.test.ts",
-      "server/one-home-two-desks.e2e.test.ts",
-      "server/one-home.e2e.test.ts",
       "server/parked-cards.e2e.test.ts",
       "server/places/place-new-bot.e2e.test.ts",
-      "server/places/place-proxy.e2e.test.ts",
       "server/places/place-servers.e2e.test.ts",
-      "server/question-cards.e2e.test.ts",
-      "server/recall-memory-layers.e2e.test.ts",
       "server/shared-computers.e2e.test.ts",
       "server/shared-computers.gate.test.ts",
-      "server/team-move.e2e.test.ts",
-      "server/team-welcome.e2e.test.ts",
-      "server/use-my-mac.e2e.test.ts",
-      "server/workspace-banner.e2e.test.ts",
       "scripts/server-locale-plugin.test.ts",
       "server/server-lines.test.ts",
       "server/host/devs-reports.test.ts",
@@ -397,44 +298,19 @@ describe("CI outputs", () => {
       "server/routine-requests.test.ts",
       "server/routine-request-script.test.ts",
       "server/cloud-send-arrived.test.ts",
-      "server/cloud-team-bot-access.e2e.test.ts",
-      "server/room-thread-summaries.e2e.test.ts",
-      "server/room-thread-close.e2e.test.ts",
-      "server/cloud-team-one-answer.e2e.test.ts",
-      "server/cloud-team-preference.e2e.test.ts",
-      "server/cloud-team-rules.e2e.test.ts",
-      "server/cloud-team-rules-running-turn.e2e.test.ts",
-      "server/outside-work-threads.e2e.test.ts",
       "server/own-home.e2e.test.ts",
       "server/place-move.e2e.test.ts",
       "server/place-move-back.e2e.test.ts",
       "server/places-elsewhere.e2e.test.ts",
-      "server/question-routing.e2e.test.ts",
-      "server/team-protocol.e2e.test.ts",
-      "server/team-small-fixes.e2e.test.ts",
-      "server/team-mausbot-followup.e2e.test.ts",
-      "server/team-no-ai.e2e.test.ts",
-      "server/team-phone-data.e2e.test.ts",
-      "server/team-refused-handoff.e2e.test.ts",
-      "server/thread-pages-team.e2e.test.ts",
       "server/two-places.e2e.test.ts",
       "scripts/ci-workflow.test.ts",
       "scripts/pre-push-check.test.ts",
       "server/host/wait-words.test.ts",
-      "server/place-inbox.e2e.test.ts",
-      "server/bot-api-team.e2e.test.ts",
-      "server/cloud-team-conversation-share.e2e.test.ts",
-      "server/cloud-team-first-look.e2e.test.ts",
-      "server/cloud-team-mausbot-own-chat.e2e.test.ts",
-      "server/connector-stayed.e2e.test.ts",
       "server/email/host.test.ts",
       "server/email/inline-images.test.ts",
       "server/host/outside-lineage.test.ts",
       "server/memory-move.test.ts",
-      "server/outside-lineage.e2e.test.ts",
-      "server/same-name-mentions.e2e.test.ts",
       "server/skill-switch.test.ts",
-      "server/wait-follow-up-lineage.e2e.test.ts",
     ]);
     expect(out.vitest_matrix.include).toEqual([1, 2].map((shard) => ({
       os: "ubuntu-latest", part: `locale tests ${shard}/2`, shard, shards: 2,
@@ -487,8 +363,8 @@ describe("CI outputs", () => {
     expect(WINDOWS_OS).toEqual(PR);
   });
 
-  it("runs only the broker's control-plane checks for a commit the merge queue already tested", () => {
-    expect(ciOutputs(QUEUED_SCOPE, MAIN)).toEqual({ ...staticOnly(MAIN, false), jobs: ["control-plane"] });
+  it("runs only the static checks for a commit the merge queue already tested", () => {
+    expect(ciOutputs(QUEUED_SCOPE, MAIN)).toEqual(staticOnly(MAIN, false));
   });
 
   it("names each event's lane: a pull request its areas, main and the merge queue Linux, the rest every platform", () => {
@@ -674,7 +550,7 @@ describe("the repository's import graph", () => {
     const frameSmoke = readFileSync(join(ROOT, "scripts/smoke-app-frames.mjs"), "utf8");
     expect(frameSmoke).toContain('resolveDir: join(ROOT, "src/components/app")');
     expect(frameSmoke).toContain("from \\\"./app-frame-host.ts\\\"");
-    const runtime = ["server", "shared", "packages", "electron", "companion", "evals", "cloudflare"]
+    const runtime = ["server", "shared", "packages", "electron", "companion", "evals"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       .filter((file) => !TEST_FILE.test(relative(ROOT, file).split("\\").join("/")));
     expect(runtime.length).toBeGreaterThan(500);
@@ -685,7 +561,7 @@ describe("the repository's import graph", () => {
   });
 
   it("runs every test outside the renderer that reads a translation other than English with the locale tests", () => {
-    const files = ["server", "shared", "packages", "electron", "companion", "evals", "scripts", "cloudflare"]
+    const files = ["server", "shared", "packages", "electron", "companion", "evals", "scripts"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       // The selection names the catalogs without reading them.
       .filter((file) => !/[/\\]ci-scope\.(?:mjs|test\.ts)$/.test(file));
@@ -711,7 +587,7 @@ describe("the repository's import graph", () => {
     expect(inStatic).toContain("scripts/testing/verification-docs.test.ts");
     // A docs path a test reads from the repository root: join(ROOT, "docs", ...), new URL("docs/...", ROOT) or read("docs/...").
     const DOCS_READ = /(?:(?:join|resolve)\(\s*ROOT\s*,\s*|new URL\(\s*|\bread\w*\(\s*)["'`]((?:apps\/docs|docs)\b[^"'`]*|[A-Z][A-Z_]+\.md)["'`]/g;
-    const readers = ["server", "shared", "packages", "electron", "companion", "evals", "scripts", "src", "cloudflare"]
+    const readers = ["server", "shared", "packages", "electron", "companion", "evals", "scripts", "src"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       .filter((file) => /\.(?:test|node-test)\.[cm]?[jt]sx?$/.test(file) && !file.endsWith("ci-scope.test.ts"))
       .filter((file) => [...readFileSync(file, "utf8").replace(/(["'`])\s*,\s*(["'`])/g, "/").matchAll(DOCS_READ)]
@@ -722,7 +598,7 @@ describe("the repository's import graph", () => {
   });
 
   it("never loads a test file from other code, so a test under scripts/ affects only the jobs that run it", () => {
-    const code = ["server", "shared", "packages", "electron", "companion", "evals", "scripts", "src", "cloudflare"]
+    const code = ["server", "shared", "packages", "electron", "companion", "evals", "scripts", "src"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)));
     const loaders = code.filter((file) => imports(file).some((target) => /\.test\.[cm]?[jt]sx?$/.test(target)));
     expect(loaders.map((file) => relative(ROOT, file))).toEqual([]);
@@ -824,13 +700,13 @@ describe("the renderer's tests on a renderer change", () => {
         return renderer(target) && existsSync(join(ROOT, target));
       }) || /(?:join|resolve)\(\s*ROOT\s*,\s*["'`](?:src|public)["'`]/.test(text) || /\[[^\]\n]*["'`]server["'`][^\]\n]*["'`]src["'`]/.test(text);
     };
-    const tests = ["server", "shared", "packages", "companion", "evals", "cloudflare", "connector"]
+    const tests = ["server", "shared", "packages", "companion", "evals"]
       .flatMap((directory) => codeFiles(join(ROOT, directory)))
       .map((file) => relative(ROOT, file).split("\\").join("/"))
       .filter((file) => /\.(?:test|node-test)\.[cm]?[jt]sx?$/.test(file));
     // Every file that loads, at any depth, a renderer file or a file that reads one: one walk back from those.
     const { imports } = importGraph(ROOT);
-    const code = ["server", "shared", "packages", "companion", "evals", "cloudflare", "connector", "src", "scripts", "electron"]
+    const code = ["server", "shared", "packages", "companion", "evals", "src", "scripts", "electron"]
       .flatMap((directory) => codeFiles(join(ROOT, directory))).map((file) => relative(ROOT, file).split("\\").join("/"));
     const loadedBy = new Map<string, string[]>();
     for (const file of code) for (const target of imports(file)) loadedBy.set(target, [...loadedBy.get(target) ?? [], file]);
@@ -981,7 +857,7 @@ describe("version-only package.json", () => {
 
   it("never narrows a push the way it narrows a pull request", () => {
     const show = () => pkg("0.1.100");
-    for (const file of ["apps/docs/content/index.mdx", "src/locales/de.json", "src/App.tsx", "cloudflare/control-plane/src/index.ts", "server/index.ts"]) {
+    for (const file of ["apps/docs/content/index.mdx", "src/locales/de.json", "src/App.tsx", "server/index.ts"]) {
       expect(selectPushScope([file], show), file).toEqual({ runtime: true });
     }
     expect(selectPushScope([], show)).toEqual({ runtime: true });
@@ -1052,7 +928,7 @@ describe("CI scope CLI on a push to main", () => {
     }
   });
 
-  it.each([["a code change", code], ["the version bump", bump]])("runs only the control-plane checks for %s the merge queue already passed", async (_, change) => {
+  it.each([["a code change", code], ["the version bump", bump]])("runs only the static checks for %s the merge queue already passed", async (_, change) => {
     const { directory, before, after } = pushFixture(change);
     // The queue lands its group's commit once the gate passes, before the run's last job has finished.
     const api = await fakeRunsApi({ [after]: [{ id: 77, event: "merge_group", status: "in_progress", conclusion: null }] }, {
@@ -1279,5 +1155,117 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     } finally {
       await api.close();
     }
+  });
+  describe("while CI_WINDOWS is not on (DMZ_CI_WINDOWS=off)", () => {
+    // Windows is verified on the maintainer's own Windows machine (docs/changes/pull-requests.md), so ci.yml passes
+    // "off" unless the CI_WINDOWS repository variable is "on", and the static job's log says when to verify it.
+    const off = { DMZ_CI_WINDOWS: "off" };
+
+    it("runs a change that can break Windows on Linux only, and says to verify Windows locally and why", async () => {
+      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
+      const { output, stdout, stderr } = await runPullRequest(directory, payload, off);
+      expect(output).toEqual(serverJobs(LINUX));
+      expect(stdout).toContain("CI scope: no Windows job, because the CI_WINDOWS repository variable is not on: verify Windows locally (electron-builder.yml)");
+      expect(stderr).toBe("");
+    });
+
+    it("says nothing about Windows for a change that cannot break it", async () => {
+      const { directory, payload } = serverChange("export const greeting = \"hello\";\n");
+      const { output, stdout } = await runPullRequest(directory, payload, off);
+      expect(output).toEqual(serverJobs(LINUX));
+      expect(stdout).not.toContain("verify Windows locally");
+    });
+
+    it("runs every check of the full-ci label on Linux only", async () => {
+      const { directory, payload } = serverChange("export const greeting = \"hello\";\n");
+      const api = await fakeLabelsApi([FULL_CI_LABEL]);
+      try {
+        const { output, stdout } = await runPullRequest(directory, payload, { ...api.env, ...off });
+        const { scope, oses } = withoutWindows(FULL_SCOPE, PR);
+        expect(output).toEqual(ciOutputs(scope, oses));
+        expect(output.jobs).not.toContain("windows-cua");
+        expect(output.vitest_os).toEqual(LINUX);
+        expect(stdout).toContain(`verify Windows locally (the "${FULL_CI_LABEL}" label)`);
+      } finally {
+        await api.close();
+      }
+    });
+
+    it("tells a draft that can break Windows to verify it locally before it is marked ready", async () => {
+      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
+      const api = await fakeLabelsApi([], 200, true);
+      try {
+        const { output, stdout } = await runPullRequest(directory, payload, { ...api.env, ...off });
+        expect(output).toEqual({ ...ciOutputs(DRAFT_SCOPE, LINUX), draft: true });
+        expect(stdout).toContain("verify Windows locally (electron-builder.yml)");
+      } finally {
+        await api.close();
+      }
+    });
+
+    it("keeps the Windows jobs while the variable is on", async () => {
+      const { directory, payload } = serverChange("app\n", "electron-builder.yml");
+      expect((await runPullRequest(directory, payload, { DMZ_CI_WINDOWS: "on" })).output).toEqual(serverJobs(PR));
+    });
+  });
+});
+
+describe("CI scope without macOS (DMZ_CI_MACOS=off)", () => {
+  // A private repository on GitHub Free pays a macOS minute about ten times a Linux one (docs/ci.md), so ci.yml passes
+  // the CI_MACOS repository variable, "off" unless it is set, and ci-scope then selects no macOS job.
+  it("drops the macOS smokes and the macOS shards from a scope", () => {
+    expect(MACOS_CHECKS).toEqual(["electron-smokes"]);
+    const { scope, oses } = withoutMacos(FULL_SCOPE, ALL);
+    expect(scope).toEqual({ areas: FULL_SCOPE.areas, checks: FULL_SCOPE.checks.filter((check) => check !== "electron-smokes") });
+    expect(oses).toEqual(PR);
+    expect(withoutMacos(MAIN_SCOPE, MAIN)).toEqual({ scope: { ...MAIN_SCOPE, checks: MAIN_SCOPE.checks.filter((check) => check !== "electron-smokes") }, oses: MAIN });
+  });
+
+  it.each(["schedule", "workflow_dispatch"])("runs the full lane on Linux and Windows only for %s", (event) => {
+    const { directory } = fixture("docs/guide.md");
+    const { output } = run(directory, event, {}, { DMZ_CI_MACOS: "off" });
+    const { scope, oses } = withoutMacos(FULL_SCOPE, ALL);
+    expect(output).toEqual(ciOutputs(scope, oses));
+    expect(output.jobs).not.toContain("electron-smokes");
+    expect(output.vitest_os).toEqual(PR);
+    expect(output.vitest_matrix.include.some((entry: { os: string }) => entry.os === "macos-latest")).toBe(false);
+  });
+
+  it("leaves the macOS smokes out of a server pull request", () => {
+    const source = "server/original.ts";
+    const { directory, git, base } = fixture(source);
+    git("rm", "--quiet", "--", source);
+    git("commit", "--quiet", "-m", "delete");
+    const { output, stderr } = run(directory, "pull_request", {
+      pull_request: { base: { sha: base }, head: { sha: git("rev-parse", "HEAD") } },
+    }, { DMZ_CI_MACOS: "off" });
+    expect(output).toEqual({ jobs: SERVER_JOBS.filter((job) => job !== "electron-smokes"), vitest_os: LINUX, packaged_server_os: LINUX, vitest_matrix: vitestMatrix(LINUX) });
+    expect(stderr).toBe("");
+  });
+
+  it.each(["on", ""])("keeps macOS when the variable is %j", (value) => {
+    const { directory } = fixture("docs/guide.md");
+    expect(run(directory, "schedule", {}, { DMZ_CI_MACOS: value }).output).toEqual(everything(ALL));
+  });
+});
+
+describe("CI scope without Windows (DMZ_CI_WINDOWS=off)", () => {
+  it("drops the Windows CUA smoke and the Windows platform from a scope", () => {
+    expect(WINDOWS_CHECKS).toEqual(["windows-cua"]);
+    expect(withoutWindows(FULL_SCOPE, ALL)).toEqual({
+      scope: { areas: FULL_SCOPE.areas, checks: FULL_SCOPE.checks.filter((check) => check !== "windows-cua") },
+      oses: ["macos-latest", "ubuntu-latest"],
+    });
+  });
+
+  it.each(["schedule", "workflow_dispatch", "push"])("runs on Linux only for %s while CI_MACOS and CI_WINDOWS are off", (event) => {
+    const { directory } = fixture("docs/guide.md");
+    // A push with no readable commits falls back to main's lane, which would run Windows.
+    const { output } = run(directory, event, {}, { DMZ_CI_MACOS: "off", DMZ_CI_WINDOWS: "off" });
+    expect(output.vitest_os).toEqual(LINUX);
+    expect(output.packaged_server_os).toEqual(LINUX);
+    expect(output.jobs).not.toContain("windows-cua");
+    expect(output.jobs).not.toContain("electron-smokes");
+    expect(output.vitest_matrix.include.every((entry: { os: string }) => entry.os === "ubuntu-latest")).toBe(true);
   });
 });

@@ -3,12 +3,12 @@ import os from "node:os";
 import path from "node:path";
 
 /** `companion-settings.json` in the app's user data: each way into this computer and whether the person turned it on.
- * `wifi` is Same Wi-Fi (the device port on the LAN, and Bonjour), `relay` is Anywhere, through MausBot, `tailscale`
+ * `wifi` is Same Wi-Fi (the device port on the LAN, and Bonjour), `tailscale`
  * the tailnet address (with `computers` when the person's other computers may open this one's server over it, and
- * `forShare` when turning that share on is what turned this route on, so turning the share off turns it off again), `https`
- * the HTTPS address (the managed tunnel). `notices` lists routes kept on by the update that the person has not seen yet. */
+ * `forShare` when turning that share on is what turned this route on, so turning the share off turns it off again).
+ * `notices` lists routes kept on by the update that the person has not seen yet. */
 export const COMPANION_SETTINGS_VERSION = 2;
-export const ROUTES = Object.freeze(["wifi", "relay", "tailscale", "https"]);
+export const ROUTES = Object.freeze(["wifi", "tailscale"]);
 /** A device seen this recently counts as using its routes. */
 export const RECENT_DEVICE_MS = 30 * 24 * 60 * 60 * 1_000;
 
@@ -29,8 +29,7 @@ function readRoute(value, route) {
  * Settings before version 2 had one flag that started everything at launch. The update keeps a route on only where a
  * paired device seen in the last 30 days could be using it, and lists each kept route as a notice: nothing paired keeps
  * nothing on. The sidecar records no route per device, so this goes by what a device could use: Same Wi-Fi for any
- * device; the relay for an end-to-end device not limited to home routes; the HTTPS address for a device not limited
- * to home routes while this computer has its managed address; Tailscale only while this computer has a tailnet address.
+ * device; Tailscale only while this computer has a tailnet address.
  * Anything unreadable is "off": these flags open network listeners.
  */
 export function readCompanionSettings(raw, facts = {}) {
@@ -46,12 +45,9 @@ export function readCompanionSettings(raw, facts = {}) {
   const now = facts.now ?? Date.now();
   const recent = (Array.isArray(facts.devices) ? facts.devices : []).filter((device) => Number.isFinite(device?.lastSeenAt) && now - device.lastSeenAt <= RECENT_DEVICE_MS);
   if (recent.length === 0) return settings;
-  const away = recent.filter((device) => device.routes !== "local");
   const kept = {
     wifi: true,
-    relay: away.some((device) => Number.isSafeInteger(device.e2eAt)),
     tailscale: facts.tailnetAddress === true,
-    https: away.length > 0 && facts.managedAddress === true,
   };
   for (const route of ROUTES) if (kept[route]) settings.routes[route] = route === "tailscale" ? { on: true, since: now, name: null } : { on: true, since: now };
   settings.notices = ROUTES.filter((route) => kept[route]);
@@ -60,7 +56,7 @@ export function readCompanionSettings(raw, facts = {}) {
 
 export const anyRouteOn = (settings) => ROUTES.some((route) => settings?.routes?.[route]?.on === true);
 
-/** Same Wi-Fi and Tailscale are what the sidecar itself listens for; the relay and the HTTPS address reach it otherwise. */
+/** What the sidecar itself listens for. */
 export const directRoutesOn = (settings) => ({ wifi: settings?.routes?.wifi?.on === true, tailscale: settings?.routes?.tailscale?.on === true });
 
 export function setRoute(settings, route, on, { now = Date.now(), name, computers, forShare } = {}) {

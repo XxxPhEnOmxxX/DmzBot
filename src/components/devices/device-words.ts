@@ -15,13 +15,13 @@ const KIND: Record<DeviceKind, LocaleKey> = {
 export const kindLabel = (kind: DeviceKind): string => t(KIND[kind]);
 
 const ROUTE: Record<DeviceRoute, LocaleKey> = {
-  here: "devicesPage.route.here", local: "devicesPage.route.sameWifi", tailscale: "devicesPage.route.tailscale", relay: "devicesPage.route.anywhere",
+  here: "devicesPage.route.here", local: "devicesPage.route.sameWifi", tailscale: "devicesPage.route.tailscale",
   cloud: "devicesPage.route.cloud", internet: "devicesPage.route.overInternet", paired: "devicesPage.route.pairedCode", ssh: "devicesPage.route.secureLogin",
 };
 export const routeLabel = (route: DeviceRoute): string => t(ROUTE[route], { app: productName() });
 
 const ROUTE_INLINE: Partial<Record<DeviceRoute, LocaleKey>> = {
-  local: "devicesPage.routeInline.sameWifi", tailscale: "devicesPage.routeInline.tailscale", relay: "devicesPage.routeInline.anywhere",
+  local: "devicesPage.routeInline.sameWifi", tailscale: "devicesPage.routeInline.tailscale",
   internet: "devicesPage.routeInline.overInternet", paired: "devicesPage.routeInline.pairedCode", ssh: "devicesPage.routeInline.secureLogin",
 };
 /** "Same Wi-Fi, paired with a code": only the first way starts with a capital. */
