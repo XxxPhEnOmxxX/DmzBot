@@ -43,8 +43,8 @@ Até a entrada da primeira arte, executar geração e validação em diretório 
 
 ### 4. Preparar a página de desenvolvimento
 
-- [ ] Adaptar `mascot-preview.html`, `src/mascot-preview.tsx` e `src/mascot-preview.css`. Em `src/mascot-preview.dom.test.ts` verificar seleção, inspeção de peças e controle de tempo. Rodar `pnpm exec vitest run src/mascot-preview.dom.test.ts src/components/IpeAvatar.dom.test.ts`.
-- [ ] Mostrar a referência ao lado da composição. Permitir congelar a pose, ajustar velocidade, controlar expressão, atividade e apontador, alternar temas, larguras e carga. Disponibilizar métricas locais e cenário estático. Confirmar após `pnpm exec vite build` que `dist` exclui essa página e as matrizes de arte.
+- [x] Adaptar `mascot-preview.html`, `src/mascot-preview.tsx` e `src/mascot-preview.css`. Em `src/mascot-preview.dom.test.ts` verificar seleção, inspeção de peças e controle de tempo. Rodar `pnpm exec vitest run src/mascot-preview.dom.test.ts src/components/IpeAvatar.dom.test.ts`.
+- [x] Mostrar a referência ao lado da composição. Permitir congelar a pose, ajustar velocidade, controlar expressão, atividade e apontador, alternar temas, larguras e carga. Disponibilizar métricas locais e cenário estático. Confirmar após `pnpm exec vite build` que `dist` exclui essa página e as matrizes de arte.
 
 ### 5. Produzir a Luma original
 
