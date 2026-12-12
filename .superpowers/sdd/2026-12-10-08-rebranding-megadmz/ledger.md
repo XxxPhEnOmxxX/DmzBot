@@ -44,9 +44,13 @@ Plano: [2026-12-10-rebranding-megadmz.md](../../../docs/contexts/interface-e-des
 - **B, hashes de catálogo.** Só mudaram os das chaves cujo inglês mudou pela troca de nome; nenhuma tradução estava defasada.
 - **B, conferência na tela (2026-12-11).** App real com o fixture isolado, dados de teste: conversa, menu do perfil, Configurações, Aparência e Sobre, em Marinho e Marfim, 1280 px e 375 px; boas-vindas em Marinho. O servidor subiu com `DMZ_*` e o navegador guarda `dmz-*`.
 
-## Estado em 2026-12-12 (pausa a pedido do usuário)
+## Estado final (2026-12-12)
 
-Branch: `dev/2026-12-10-08-rebranding-megadmz` · sem branch remota e sem PR · CI: nenhuma execução.
+Branch: `dev/2026-12-10-08-rebranding-megadmz` · PR: [PR #5](https://github.com/XxxPhEnOmxxX/DmzBot/pull/5) · CI: não rodou, a pedido do usuário; o gate completo foi local, em `7f61c20003`.
+
+A `main` entrou mais duas vezes na branch: com a 03 (`7f61c20003`) e com a retirada de duas mudanças abertas do registro (2026-12-12-03). Resultados, classificação das falhas e conferência da Marfim com os tons novos no [relatório](report.md). Os cinco arquivos sem classificação passaram sozinhos, 65 de 65 testes.
+
+## Estado na pausa de 2026-12-12
 
 **Suíte completa no WSL, em `0995348d`** (antes do merge da `main`): lint, typecheck, i18n, contraste, build e servidor empacotado com código 0; `test:electron` com 2.701 de 2.715 e 1 falha (relaunch do `vendor-updater`, que passa 3 de 3 sozinho); Vitest com 58 de 4.022 arquivos falhando em 71,7 min.
 

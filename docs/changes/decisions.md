@@ -212,3 +212,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-11-05, 2026-12-11-07, 2026-12-11-08, 2026-12-11-10, 2026-12-12-01 e 2026-12-12-02, na branch `dev/2026-12-10-07-retirar-enterprise`.
 - **Validade:** até o merge do PR #3.
 - **Efeito:** exceção à regra de uma branch e um PR por mudança: cada correção tem o próprio commit no PR #3. O merge automático exige todos os workflows verdes, e em PRs separados cada correção ficaria vermelha pelas falhas das outras e pelos evals, que só a 2026-12-10-07 corrige.
+
+## 2026-12-12 — Merge da 08 com o gate local e sem CI no GitHub
+
+- **Citação:** “Quero que monitore esse gate e após passar se estiver rodando o gate completo nessa maquina pode abrir o pr e fazer o merge direto e sem CI no github Actions”.
+- **Escopo:** 2026-12-10-08.
+- **Validade:** até o merge do PR #5.
+- **Efeito:** exceção ao `CI` como gate e ao merge automático: o gate completo roda na máquina do mantenedor, os commits levam `[skip ci]` e o agente faz o merge manual. O que só o CI cobre está no [relatório](../../.superpowers/sdd/2026-12-10-08-rebranding-megadmz/report.md).
