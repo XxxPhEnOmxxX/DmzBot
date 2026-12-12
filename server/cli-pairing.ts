@@ -12,6 +12,12 @@ export function desktopOwnedRefusal(status: number, body: unknown): string | nul
   return `The DmzBot desktop app runs this server, so a command here needs you signed in first: run ${cliCommand("login")} once and press Allow in the app. To pair a phone or another computer, use Settings → Devices in the app.`;
 }
 
+/** Server mode has no pairing codes: say how people get in instead. */
+export function serverModePairingRefusal(status: number, body: unknown): string | null {
+  if (status !== 404 || (body as { code?: unknown } | null)?.code !== "server_mode") return null;
+  return "This server runs in server mode: each person signs in with their own account, so there are no pairing codes.";
+}
+
 /** A clock time a code works until: "11:22", or "tomorrow 11:22" / a date when it runs past today. */
 export function untilText(expiresAt: number, now = Date.now()): string {
   const end = new Date(expiresAt);

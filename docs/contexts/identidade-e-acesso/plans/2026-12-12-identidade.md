@@ -63,7 +63,7 @@
 - `server/cli-pairing.ts`: recusa no modo servidor;
 - testes `server/identity/server-mode.test.ts`, `server/request-auth.test.ts` e o novo `server/identity/server-mode.e2e.test.ts`.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - `DMZ_MODE=xyz` recusa e nomeia o valor aceito;
   - o modo servidor recusa `DMZ_DESKTOP_PARENT=1`, `DMZ_LOOPBACK_TRUST=owner` e `DMZ_PUBLIC_URL` ausente ou `http:`;
   - no modo servidor, o loopback não vale como `owner`, e `service` continua igual;
@@ -71,8 +71,8 @@
   - sem `DMZ_MODE`, tudo continua igual.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS. Rodar também `server/request-auth.e2e.test.ts` e `server/sign-in-code.e2e.test.ts` sem mudança.
-- [ ] Commit `feat(identidade): modo servidor com recusas de partida e sem loopback owner (2026-12-12-07)`.
+- [x] Implementar. Esperado: PASS. Rodar também `server/request-auth.e2e.test.ts` e `server/sign-in-code.e2e.test.ts` sem mudança.
+- [x] Commit `feat(identidade): modo servidor com recusas de partida e sem loopback owner (2026-12-12-07)`.
 
 ### Tarefa 3: senha
 

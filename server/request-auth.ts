@@ -11,6 +11,7 @@ import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
 import { denyReason as companionDenial, isCompanionNotice } from "../companion/src/routes.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { userError, type UserError, type UserErrorKey } from "./user-errors.ts";
+import { readServerMode } from "./identity/server-mode.ts";
 
 /** `owner`: the machine's owner. `service`: a shared server where every bot's shell is a loopback caller too,
  * so loopback without a session may reach only SERVICE_ALLOW. */
@@ -86,7 +87,8 @@ export function ownerOrAdmin(auth: RequestAuth): boolean {
 }
 
 /** Packaged desktop: `owner`. Else DMZ_LOOPBACK_TRUST=owner|service; unset, a hosted workspace (any DMZ_ADMIN_*)
- * gets `service` and a headless server `owner`. Any other value fails closed. `localBrowsers`: see localBrowserTrust. */
+ * gets `service` and a headless server `owner`. Any other value fails closed. Server mode: never `owner`.
+ * `localBrowsers`: see localBrowserTrust. */
 export function resolveLoopbackTrust(input: {
   env?: NodeJS.ProcessEnv;
   desktopManaged: boolean;
@@ -105,6 +107,7 @@ export function resolveLoopbackTrust(input: {
 function loopbackTrust(input: Parameters<typeof resolveLoopbackTrust>[0]): { trust: LoopbackTrust; reason: string; warning?: string } {
   const raw = (input.env ?? process.env).DMZ_LOOPBACK_TRUST;
   const requested = raw?.trim().toLowerCase();
+  if (readServerMode(input.env ?? process.env)) return { trust: "service", reason: "server mode" };
   if (input.cloudHome) {
     return { trust: "service", reason: "DmzBot Cloud home", ...(raw !== undefined && requested !== "service" ? { warning: "DMZ_LOOPBACK_TRUST is ignored on a DmzBot Cloud home: a local request is always a service" } : {}) };
   }

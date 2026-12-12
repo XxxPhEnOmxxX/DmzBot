@@ -8,6 +8,7 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 | --- | --- | --- |
 | 0. Registro, merge da `origin/main`, grafia MegaDmz | merge `a8a80ef24a` + o commit desta linha | — (documentação) |
 | 1. Contratos e banco | `435cbea306` + `9afbf061bc` (fix) | `db.test.ts`, `audit.test.ts` e `shared/identity/types.test.ts`: `Cannot find module` de `db.ts`, `audit.ts` e dos contratos (3 arquivos) |
+| 2. Modo servidor e partida | o commit desta linha | `request-auth.test.ts`: `expected 'owner' to be 'service'`; `server-mode.test.ts`: `Cannot find module './server-mode.ts'`; no e2e, as rotas de pareamento respondiam 200/400/401/403 e o servidor subia com `DMZ_MODE=xyz` |
 
 ## Execução
 
@@ -44,3 +45,11 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - A spec ganha `POST /api/identity/email/confirm` (pública, com o token) e a confirmação entra nos limites de tentativas. A tabela HTTP não tinha a rota que consome o link enviado ao endereço novo.
 - Aprovação do usuário, dada na sessão da orquestradora e repassada por ela: à pergunta “Posso acrescentar a rota pública `POST /api/identity/email/confirm` à spec da 07?”, respondeu “Sim, acrescente”. Vale só para essa rota.
 - Código nas Tarefas 8 (`email-change.ts`) e 9 (`identity-public.ts`, `public-routes.ts`), com teste vermelho primeiro; a tela do link na Tarefa 12. Token `email-confirm` de uso único, 30 min, por `POST` a partir do fragmento; corpo de até 8 KB; `Origin` e `Sec-Fetch-Site` conferidos; o endereço muda na mesma transação da auditoria; token inválido, expirado ou usado dá a resposta genérica de link inválido; endereço já de outra conta recusa sem revelá-la; não cria sessão.
+
+### Tarefa 2
+
+- `DMZ_MODE` vazio vale como ausente (um Compose costuma passar `DMZ_MODE=${DMZ_MODE:-}`); espaços nas pontas são ignorados; `Server` é recusado.
+- Ruling: o 404 das rotas de entrada do modo local é uma guarda só em `server/index.ts`, antes de qualquer rota, em vez de editar `routes/email-sign-in.ts` e `routes/pairing-code.ts` — cobre também o `GET` e o `DELETE` de `/api/auth/pairing`, que vivem no `index.ts`. Custo se errado: nenhum comportamento observável muda.
+- A guarda cobre todas as entradas do modo local, não só as três que a spec nomeia: `/api/pair`, `/pair/extension`, `/api/auth/member-code` e `/api/auth/cli-login` também emitiriam sessão do registro antigo. Um teste compara a lista com `remoteAccessPaths(false)`.
+- A resposta é 404 com `code: "server_mode"`, que o `dmzbot pair` traduz numa frase; o `dmzbot serve` deixa de sugerir `access add` no modo servidor.
+- `server/sign-in-code.e2e.test.ts` é pulado no Windows; roda no gate Linux.

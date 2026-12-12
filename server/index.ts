@@ -538,6 +538,7 @@ import {
   serializeSessionCookie,
   sessionCookieName, ownerOrAdmin, acceptLegacyOrigins,
 } from "./request-auth.ts";
+import { readServerMode, serverModePairingRoute, serverModeRefusal } from "./identity/server-mode.ts";
 import { cookieMaxAgeSeconds, SessionRegistry, type SessionRecord } from "./sessions.ts"; import { createPairingCode } from "./routes/pairing-code.ts"; import type { PairingErrorCode } from "../shared/pairing-code.ts";
 import { ThreadStarters } from "./thread-starters.ts"; import { createConversationShares } from "./host/conversation-shares.ts"; import { createTeamMemorySaves } from "./host/team-memory-saves.ts"; import { createConversationSharing } from "./routes/conversation-share.ts";
 import {
@@ -755,6 +756,8 @@ if (HOSTED_WORKSPACE) {
   console.error("DmzBot startup failed: hosted workspaces are not available in DmzBot. Remove DMZ_ADMIN_URL, DMZ_ADMIN_WORKSPACE and DMZ_ADMIN_MEMBERSHIP from the server's environment, then start it again.");
   process.exit(1);
 }
+const SERVER_MODE = readServerMode(process.env), SERVER_MODE_REFUSAL = serverModeRefusal(process.env);
+if (SERVER_MODE_REFUSAL) { console.error(`DmzBot startup failed: ${SERVER_MODE_REFUSAL}`); process.exit(1); }
 const DESKTOP_MANAGED = process.env.DMZ_DESKTOP_PARENT === "1";
 const HOSTED_FULL_ACCESS_REFUSAL = "On a shared company workspace Full access comes only from the operator's dedicated policy";
 if (HOSTED_WORKSPACE) setDefaultApprovalMode("ask");
@@ -12381,6 +12384,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       const refusal = managedPolicy.remoteAccessRefusal();
       if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
     }
+    if (SERVER_MODE && serverModePairingRoute(path)) { req.resume(); return json(res, 404, { error: `no route: ${method} ${path}`, code: "server_mode" }); }
     // Public like the loopback listener it stands in for: the state is the credential, checked once.
     if (await boatSignInHost.callback(req, res, url)) return;
     if (path === MCP_OAUTH_CALLBACK_PATH) {
