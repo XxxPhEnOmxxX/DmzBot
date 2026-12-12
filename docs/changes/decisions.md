@@ -149,3 +149,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-11-02.
 - **Validade:** até o merge do PR #1.
 - **Efeito:** marcado o PR #1 pronto uma vez, se todas as falhas do `CI` forem comprovadamente anteriores à 02, com a causa e a mudança que corrige, o usuário pode pedir o merge com o `CI` vermelho só desta vez; falha da 02, ou sem prova, para tudo. Falhas já conhecidas: instalador do servidor → 2026-12-11-03; evals → 2026-12-10-07 (PR #3); NOTICE → 2026-12-10-05; Podman → 2026-12-11-06, workflow desligado. Execução 48901395464: renderer smoke (`team-share-ui.e2e.test.ts:58`, “Upload on GitHub”) → 2026-12-11-07; vitest `social-posts-template` (ENOENT do NOTICE) → 2026-12-11-05; behavior evals (TS2353 em `coordination-world.ts:22`) → 2026-12-10-07; Server installer → 2026-12-11-03. `typecheck + build` e `package + smoke` (heap) foram classificados como da 02 e corrigidos em `5046d9c4a6`.
+
+## 2026-12-11 — Merge automático, Auto-fix obrigatório e grilling só no planejamento
+
+- **Citação:** “eu quero que quando uma mudança estiver pronta o Merge seja automático após o CI do git Hub actions e sem ficar durante o desenvolvimento também toda hora fazendo grilling o grilling é somente para planejamento”; “O auto fix também do Ci do PR deve ser obrigatório”; plano aprovado com “Aprovi”.
+- **Escopo:** 2026-12-11-09 e todas as mudanças seguintes, com os PRs já abertos.
+- **Validade:** permanente (é regra, vive no `AGENTS.md`, no guia de pull requests e na ADR 0003). A autorização do merge manual do PR da 09 vale só para ele, com o check `CI` verde.
+- **Efeito:** substitui, em “Aprovar a 02 e entregar só depois do CI e do merge”, o merge a pedido, o commit de registro na `main` e a volta da 03 e da 07 a `em andamento`: a linha `entregue` fica na branch e vale com o merge. Marcar um PR pronto passa a autorizar o merge dele.

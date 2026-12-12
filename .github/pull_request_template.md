@@ -1,6 +1,6 @@
 <!--
 Título: tipo(contexto): resumo (id-da-mudança), como os commits.
-Fluxo: docs/changes/pull-requests.md. Abra em rascunho; marque pronto uma vez, com o gate local verde e a main atual na branch.
+Fluxo: docs/changes/pull-requests.md. Abra em rascunho; ligue o Auto-fix ao abrir e marque pronto uma vez, com o gate local verde e a main atual na branch: pronto autoriza o merge automático.
 Nada de segredos aqui: nem valores, nem trechos de log com eles.
 -->
 
@@ -47,4 +47,5 @@ Conferência na tela (se houver interface): <!-- larguras, temas, estados -->
 - [ ] Teste que falhou antes da implementação (ou a dispensa registrada em `docs/changes/decisions.md`)
 - [ ] Charter, ADR ou docs atualizados quando muda o que descrevem
 - [ ] Ledger e relatório commitados (feature e remoção)
-- [ ] `CI` verde na última execução; merge só a pedido do usuário, por merge commit; a mudança fica `em andamento` até o merge
+- [ ] Auto-fix ligado nesta sessão
+- [ ] Linha da mudança `entregue`, com o link deste PR, commitada antes de marcar pronto

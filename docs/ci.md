@@ -106,8 +106,13 @@ small budget (ADR 0002, `docs/changes/pull-requests.md`):
   and the maintainer's Windows machine runs the checks in `docs/changes/pull-requests.md` before the PR is marked
   ready. So `full-ci` runs every check on Linux, and the `windows` label changes nothing.
 - **No required check.** Branch rules and rulesets need GitHub Pro on a private repository, so `CI` cannot be made
-  required here; `AGENTS.md` makes a green `CI` on the PR's last run the condition for a merge, which only the owner
-  asks for.
+  required here and GitHub's own auto-merge is unavailable.
+- **Auto-merge.** `auto-merge.yml` runs when a pull request's workflow passes and merges a ready `dev/<id>-<slug>` PR
+  once the newest run of every workflow on its commit passed and the branch contains main (ADR 0003). That is stricter
+  than the `CI` check, which leaves out the renderer smoke, the Linux package and the other workflows. A green PR it
+  cannot merge gets a red `Merge automático` commit status with the reason. It can write to the repository, so it runs
+  main's `scripts/auto-merge.mjs` and never the PR's code; a new workflow with a `pull_request` trigger must join its
+  list, which `scripts/auto-merge.test.ts` holds.
 - **No Boat, no secrets.** `BOAT_CI` is not set, so every job runs on GitHub's runners; the CI jobs read no secret
   (the broker deploy warns and skips without `CLOUDFLARE_API_TOKEN`).
 - **Labels.** `full-ci` must exist in the repository before a PR can carry it; `windows` matters only with `CI_WINDOWS` on.

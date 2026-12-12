@@ -20,4 +20,4 @@ Cada desvio do plano, com a decisão tomada e quem a aprovou. Sem desvios, regis
 
 ## Pendências
 
-O que fica para o usuário: o merge a pedido, o teste funcional, atualização do ambiente funcional ou mudança nova registrada.
+O que fica para o usuário: o teste funcional, atualização do ambiente funcional ou mudança nova registrada.
