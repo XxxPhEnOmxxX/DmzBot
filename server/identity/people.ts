@@ -78,8 +78,8 @@ export function createPerson(
 const activePeople = (db: DatabaseSync, role?: Role): number =>
   Number(db.prepare(`SELECT count(*) AS n FROM people WHERE state = 'active' AND role ${role ? "= ?" : "<> 'owner'"}`).get(...(role ? [role] : []))!.n);
 
-/** Changes a person's role, verification exception or state. Disabling ends their sessions and tokens, and a new role
- * ends their tokens. */
+/** Changes a person's role, verification exception or state. Disabling ends their sessions, tokens, links and codes; a
+ * new role ends their tokens, codes and reset links. */
 export function changePerson(db: DatabaseSync, actor: string, id: string, patch: PersonPatch, now: number = Date.now()): Person {
   return withTransaction(db, () => {
     const before = getPerson(db, id);
@@ -102,6 +102,12 @@ export function changePerson(db: DatabaseSync, actor: string, id: string, patch:
     }
     if (state === "disabled") db.prepare("UPDATE sessions SET ended_at = ?, end_reason = 'disabled' WHERE person_id = ? AND ended_at IS NULL").run(now, id);
     if (state === "disabled" || role !== before.role) db.prepare("UPDATE script_tokens SET revoked_at = ? WHERE person_id = ? AND revoked_at IS NULL").run(now, id);
+    // What was sent before the change must not work after it: a member's reset link would otherwise set an admin's
+    // password by e-mail. A pending invitation survives a new role.
+    if (state === "disabled" || role !== before.role) {
+      db.prepare("DELETE FROM challenges WHERE person_id = ? AND used_at IS NULL").run(id);
+      db.prepare(`DELETE FROM links WHERE person_id = ? AND used_at IS NULL${state === "disabled" ? "" : " AND kind = 'reset'"}`).run(id);
+    }
     const details = {
       ...(role !== before.role ? { role } : {}),
       ...(state !== before.state ? { state } : {}),

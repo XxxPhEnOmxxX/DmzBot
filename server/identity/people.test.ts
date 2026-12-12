@@ -8,6 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { verifyAudit } from "./audit.ts";
 import { openIdentityDb } from "./db.ts";
+import { issueLink } from "./links.ts";
 import { changePerson, createPerson, findPerson, getPerson, PeopleError, setLanguage } from "./people.ts";
 
 let dir: string;
@@ -106,6 +107,26 @@ describe("people", () => {
     insert();
     changePerson(db, "cli", member.id, { state: "disabled" });
     expect(open()).toEqual({ sessions: 0, tokens: 0 });
+  });
+
+  it("drops pending reset links and codes on a role change, and every pending link on disable", () => {
+    add("owner@example.test", "owner");
+    add("adm@example.test", "admin");
+    const member = add("member@example.test", "member");
+    const pending = () => ({
+      links: db.prepare("SELECT kind FROM links WHERE person_id = ? AND used_at IS NULL ORDER BY kind").all(member.id).map((row) => row.kind),
+      codes: Number(db.prepare("SELECT count(*) AS n FROM challenges WHERE person_id = ? AND used_at IS NULL").get(member.id)!.n),
+    });
+    const pend = () => {
+      for (const kind of ["invite", "reset", "unlock", "email-confirm"] as const) issueLink(db, { kind, personId: member.id, createdBy: "system" });
+      db.prepare("INSERT INTO challenges (id, person_id, purpose, code_hash, sent_at, created_at, expires_at) VALUES ('c' || random(), ?, 'sign-in', 'h', 1, 1, 2)").run(member.id);
+    };
+    pend();
+    changePerson(db, "cli", member.id, { role: "admin" });
+    expect(pending()).toEqual({ links: ["email-confirm", "invite", "unlock"], codes: 0 });
+    pend();
+    changePerson(db, "cli", member.id, { state: "disabled" });
+    expect(pending()).toEqual({ links: [], codes: 0 });
   });
 
   it("enables a disabled person again as invited when they never had a password", () => {
