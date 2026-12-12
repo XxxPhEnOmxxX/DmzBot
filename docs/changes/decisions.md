@@ -173,7 +173,7 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 
 ## 2026-12-11 — As correções 05, 07, 08 e 10 entram na branch da 07
 
-- **Citação:** “No PR #3 (Recommended)”, para a pergunta sobre onde publicar as três correções, depois de “Pode incluir as três correções e depois rodar os gates”; e “Incluir no PR #3 (Recommended)”, para a quarta, só de teste.
-- **Escopo:** 2026-12-11-05, 2026-12-11-07, 2026-12-11-08 e 2026-12-11-10, na branch `dev/2026-12-10-07-retirar-enterprise`.
+- **Citação:** “No PR #3 (Recommended)”, para a pergunta sobre onde publicar as três correções, depois de “Pode incluir as três correções e depois rodar os gates”; e “Incluir no PR #3 (Recommended)”, para a quarta, só de teste. As 2026-12-12-01 e 2026-12-12-02 vieram depois, do CI vermelho do PR #3, pela autorização do Auto-fix para corrigir e empurrar.
+- **Escopo:** 2026-12-11-05, 2026-12-11-07, 2026-12-11-08, 2026-12-11-10, 2026-12-12-01 e 2026-12-12-02, na branch `dev/2026-12-10-07-retirar-enterprise`.
 - **Validade:** até o merge do PR #3.
 - **Efeito:** exceção à regra de uma branch e um PR por mudança: cada correção tem o próprio commit no PR #3. O merge automático exige todos os workflows verdes, e em PRs separados cada correção ficaria vermelha pelas falhas das outras e pelos evals, que só a 2026-12-10-07 corrige.

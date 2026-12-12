@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { UPDATE_SOURCE } from "../electron/update-source.mjs";
 import { LICENSE_FILES } from "./cua-linux-release.mjs";
 import {
   CLOUDFLARED_ASSETS,
@@ -483,8 +484,8 @@ function verifySystemPackage(extracted, label, packageType) {
   const appRoot = path.join(extracted, "opt", "OpenMausBot");
   requireDirectoryMode(appRoot, 0o755);
   const packageResources = path.join(appRoot, "resources");
-  // Routes the in-app updater to the package-manager hand-off.
-  requirePackageType(packageResources, label, packageType);
+  // Routes the in-app updater to the package-manager hand-off; electron-builder writes it only beside an update feed.
+  requirePackageType(packageResources, label, UPDATE_SOURCE.kind === "none" ? null : packageType);
   requireUpdaterTarget(packageResources, label);
   const packageHashes = verifyCuaResources(packageResources, label);
   const packageCloudflaredHash = verifyCloudflaredResources(packageResources, label);
