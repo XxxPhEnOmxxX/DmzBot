@@ -9,7 +9,8 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 | 0. Registro, merge da `origin/main`, grafia MegaDmz | merge `a8a80ef24a` + o commit desta linha | — (documentação) |
 | 1. Contratos e banco | `435cbea306` + `9afbf061bc` (fix) | `db.test.ts`, `audit.test.ts` e `shared/identity/types.test.ts`: `Cannot find module` de `db.ts`, `audit.ts` e dos contratos (3 arquivos) |
 | 2. Modo servidor e partida | `84c8df2d46` | `request-auth.test.ts`: `expected 'owner' to be 'service'`; `server-mode.test.ts`: `Cannot find module './server-mode.ts'`; no e2e, as rotas de pareamento respondiam 200/400/401/403 e o servidor subia com `DMZ_MODE=xyz` |
-| 3. Senha | o commit desta linha | `password.test.ts`: `Cannot find module './password.ts'` |
+| 3. Senha | `2e94f6d23a` | `password.test.ts`: `Cannot find module './password.ts'` |
+| 4. Limites de tentativas | o commit desta linha | `throttle.test.ts`: `Cannot find module './throttle.ts'` |
 
 ## Execução
 
@@ -73,4 +74,11 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - `verifyPassword` devolve `false` para hash ilegível ou com custo fora de faixa (`ln` 1–20, `r` 1–16, `p` 1–4), para que uma linha corrompida não peça gigabytes.
 - Fila cheia lança `PasswordQueueFull` com `retryAfterSeconds`; a rota (Tarefa 9) responde 503.
 - `scripts/bundle-server.mjs` copia a lista e a licença MIT para `dist-server/identity/`, ao lado do bundle (conferido com `pnpm build:server`).
+
+### Tarefa 4
+
+- Janela fixa de 15 min a partir da primeira falha; o bloqueio dura 15 min e, ao acabar, a contagem recomeça. Tentativa recusada por espera ou bloqueio não conta.
+- A chave da conta é o SHA-256 do e-mail digitado (exista a conta ou não), porque há quem digite a senha no campo de e-mail. Contadores vencidos são apagados a cada falha, para que e-mails inventados não encham a tabela.
+- `clientAddress(req, { proxySocket })`: `proxySocket` diz se `DMZ_TUNNEL_SOCKET` está configurado; a conexão do socket é a sem endereço de par (`ipcPeer`). Endereço que não é IP vira `unknown`.
+- Para a Tarefa 7: `checkThrottle` antes do `scrypt` não impede tentativas simultâneas da mesma conta; a entrada tem de atender uma por conta de cada vez.
 

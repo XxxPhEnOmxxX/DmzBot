@@ -103,7 +103,7 @@
 - `clientAddress(req, { proxySocket })`: só lê o `X-Forwarded-For` na conexão do socket do proxy, e no IPv6 usa o prefixo /64;
 - `checkThrottle`, `recordFailure` e `recordSuccess`, por conta e por origem, sobre a tabela `throttles`.
 
-- [ ] Testes vermelhos, com relógio injetado:
+- [x] Testes vermelhos, com relógio injetado:
   - espera de 1, 2 e 4 s a partir da 3ª falha;
   - bloqueio de 15 min na 10ª falha da conta e na 30ª da origem;
   - o sucesso zera a conta;
@@ -111,8 +111,8 @@
   - /64 no IPv6.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS.
-- [ ] Commit `feat(identidade): limites de tentativas por conta e por origem (2026-12-12-07)`.
+- [x] Implementar. Esperado: PASS.
+- [x] Commit `feat(identidade): limites de tentativas por conta e por origem (2026-12-12-07)`.
 
 ### Tarefa 5: e-mail e SMTP
 
