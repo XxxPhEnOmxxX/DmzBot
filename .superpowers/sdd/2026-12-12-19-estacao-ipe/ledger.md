@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/interface-e-desktop/specs/2026-12-12-estacao-ipe.md) · [Plano](../../../docs/contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md) · [Grilling](grilling.md) · [ADR 0006](../../../docs/architecture/decisions/0006-ipe-motion.md)
 
-Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnOmxxX/DmzBot/pull/20) · CI: [execução 49040339009](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49040339009) em `855d8eee16` com preflight verde, CI bloqueado por design no rascunho
+Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnOmxxX/DmzBot/pull/20) · CI: [execução 49041623948](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49041623948) em `b089de115b` com preflight verde, CI bloqueado por design no rascunho
 
 ## Etapas
 
@@ -12,7 +12,8 @@ Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnO
 | 2. Catálogo | `4c51f0ed7c` | 16 falhas sem leitor de manifestos | `pnpm exec vitest run scripts/ipe-catalog.test.ts shared/ipe-avatar.test.ts src/locales/vocabulary.test.ts scripts/testing/file-size-ratchet.test.ts` passou em 28 testes, incluindo o teste adicional de link de diretório. TypeScript dos scripts passou. |
 | 3. Composição | `55f704be4c` | Falharam 8 testes do motor e 3 da montagem no DOM | `pnpm exec vitest run src/lib/ipe-motion src/components/mascot-clock.test.ts src/components/IpeAvatar.dom.test.ts` passou nos 23 testes. Oxlint focado e `pnpm exec tsc -b` passaram. |
 | 4. Inspeção | `855d8eee16` | 2 testes falharam sem seleção e camadas | `pnpm exec vitest run src/mascot-preview.dom.test.ts src/components/IpeAvatar.dom.test.ts` passou em 6 testes. TypeScript e Oxlint focado passaram. |
-| 5. Luma Original | lote da Luma | `composition.test.ts` falhou por ausência da coleção real | 62 testes em 13 arquivos, lint, typecheck, i18n, índice, build do Vite e build do servidor passaram. As 13 imagens WebP decodificaram. |
+| 5. Luma Original | `b089de115b` | `composition.test.ts` falhou por ausência da coleção real | 62 testes em 13 arquivos, lint, typecheck, i18n, índice, build do Vite e build do servidor passaram. As 13 imagens WebP decodificaram. |
+| 6. Avaliação da Luma | aceite do usuário | Verificação visual da etapa 5 | “Aprovo” em 12/12/2026. O teste adicional `pnpm test:packaged-server` passou no Windows em `b089de115b`. |
 
 Em 12/12/2026 a main remota estava em `bd5d2aeab7`. Os IDs 19 e 20 e a ADR 0006 estavam livres. A 0005 está na branch da mudança 07. Node 24.19.0 e pnpm 10.33.0. O comando `pnpm install --frozen-lockfile` reutilizou os pacotes locais e manteve o lockfile.
 
@@ -49,4 +50,4 @@ Uma instância de 320 px, cinco amostras por cenário no Chrome, com média do i
 
 O heap JavaScript após coleta foi de 6.089.028 bytes antes da montagem, 6.183.356 após montar e 6.525.308 ao fim da sequência de interações. O cache voltou a zero entradas. A memória estimada das 12 texturas RGBA é 12 MiB, separada do heap. Essa amostra não mede memória de GPU nem substitui o ensaio com múltiplas instâncias da etapa 11.
 
-**Próximo passo** é registrar a resposta do usuário à Luma animada. A etapa 7 depende desse aceite. A galeria de produção permanece inalterada.
+Em 12/12/2026, à pergunta “Você aprova a Luma animada para prosseguirmos com o Joca e o Lupi?”, o usuário respondeu “Aprovo”. O aceite libera a etapa 7. As 15 variações aguardam o aceite das duas novas bases.

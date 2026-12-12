@@ -55,7 +55,7 @@ Até a entrada da primeira arte, executar geração e validação em diretório 
 ### 6. Obter aceite do protótipo
 
 - [x] Apresentar ao usuário a página interativa local, imagens e vídeo da Luma em Marinho e Marfim. Demonstrar as dez expressões, piscadas, respiração, cabeça, olhar, asas, reação ao clique e toque, estados simulados, comemoração e redução de movimento. Conferir que a arte estática aprovada continua reconhecível.
-- [ ] Registrar no ledger as medições iniciais de pacote, memória e fluidez, os ajustes necessários e a resposta literal do usuário. Ajustes de composição repetem a verificação da etapa 5. **Aguardar aprovação da Luma animada antes de iniciar as demais artes.**
+- [x] Registrar no ledger as medições iniciais de pacote, memória e fluidez, os ajustes necessários e a resposta literal do usuário. Ajustes de composição repetem a verificação da etapa 5. **Aguardar aprovação da Luma animada antes de iniciar as demais artes.**
 
 ### 7. Produzir Joca e Lupi originais
 
