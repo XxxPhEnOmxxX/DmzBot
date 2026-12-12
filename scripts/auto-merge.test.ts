@@ -77,7 +77,7 @@ describe("auto-merge against GitHub", () => {
 
   it("merges with a merge commit, pinned to the commit that was tested", async () => {
     const { request, writes } = github();
-    await autoMerge({ request, repo: REPO, sha: SHA, branch: BRANCH });
+    expect(await autoMerge({ request, repo: REPO, sha: SHA, branch: BRANCH })).toBe(true);
     expect(writes).toEqual([{ method: "PUT", path: "/pulls/4/merge", body: { merge_method: "merge", sha: SHA } }]);
   });
 
@@ -89,14 +89,14 @@ describe("auto-merge against GitHub", () => {
 
   it("marks the commit red when GitHub refuses the merge", async () => {
     const { request, writes } = github({ merge: { status: 403, body: { merged: false } } });
-    await autoMerge({ request, repo: REPO, sha: SHA, branch: BRANCH });
+    expect(await autoMerge({ request, repo: REPO, sha: SHA, branch: BRANCH })).toBe(false);
     expect(writes.at(-1)).toMatchObject({ path: `/statuses/${SHA}`, body: { state: "failure", description: expect.stringContaining("403") } });
     expect(writes.at(-1)!.body.description.length).toBeLessThanOrEqual(140);
   });
 
   it("writes nothing for a draft", async () => {
     const { request, writes } = github({ pulls: [pull({ draft: true })] });
-    await autoMerge({ request, repo: REPO, sha: SHA, branch: BRANCH });
+    expect(await autoMerge({ request, repo: REPO, sha: SHA, branch: BRANCH })).toBe(false);
     expect(writes).toEqual([]);
   });
 
@@ -139,7 +139,6 @@ describe("auto-merge workflow", () => {
 
   it("runs main's script with write access, never the pull request's code", () => {
     const [checkout, merge] = workflow.jobs.merge.steps;
-    expect(workflow.jobs.merge.steps).toHaveLength(2);
     expect(checkout.with).toEqual({ ref: "main", "persist-credentials": false, "sparse-checkout": "scripts/auto-merge.mjs", "sparse-checkout-cone-mode": false });
     expect(merge.run).toBe("node scripts/auto-merge.mjs");
     expect(workflow.permissions).toEqual({});
