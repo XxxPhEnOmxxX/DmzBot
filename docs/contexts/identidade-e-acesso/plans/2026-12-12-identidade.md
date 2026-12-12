@@ -197,7 +197,7 @@
   - `server/identity/script-tokens.ts`;
 - os testes deles.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - uma ação sensível sem reautenticação recebe `reauth_required`, e com ela passa;
   - 10 min depois, a reautenticação expira;
   - depois de uma recuperação, as ações sensíveis ficam recusadas por 24 h, menos a troca da própria senha;
@@ -209,8 +209,8 @@
   - o token não é aceito por cookie nem por query.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS.
-- [ ] Commit `feat(identidade): reautenticação, recuperação, desbloqueio, troca de e-mail e tokens de script (2026-12-12-07)`.
+- [x] Implementar. Esperado: PASS.
+- [x] Commit `feat(identidade): reautenticação, recuperação, desbloqueio, troca de e-mail e tokens de script (2026-12-12-07)`.
 
 ### Tarefa 9: rotas HTTP, cabeçalhos e avisos
 

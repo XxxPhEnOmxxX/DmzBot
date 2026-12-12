@@ -1,0 +1,54 @@
+// A person's tokens for scripts: `dmzt_…`, shown once, kept as a hash, client scope only, 30 to 90 days (Q12, Q60).
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+
+import type { CreateTokenRequest, ScriptTokenInfo } from "../../shared/identity/types.ts";
+import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
+import { withTransaction } from "./db.ts";
+import { getPerson } from "./people.ts";
+import { requireSensitive } from "./reauth.ts";
+
+const DAY = 86_400_000;
+const PREFIX_LENGTH = 9;
+
+export type CreateTokenResult =
+  | { status: "done"; token: string; info: ScriptTokenInfo }
+  | { status: "reauth_required" | "forbidden" }
+  | { status: "blocked"; until: number };
+
+export function createScriptTokens(context: IdentityContext) {
+  const { db, now, send, audit } = createAttempts(context);
+  return {
+    create(sessionId: string, input: CreateTokenRequest, client: Client): CreateTokenResult {
+      const allowed = requireSensitive(db, sessionId, "token.create", now());
+      if (allowed.status !== "ok") return allowed;
+      const person = getPerson(db, allowed.personId)!;
+      const token = `dmzt_${randomBytes(32).toString("base64url")}`;
+      const at = now();
+      const info = { id: randomUUID(), name: input.name, prefix: token.slice(0, PREFIX_LENGTH), createdAt: at, expiresAt: at + input.days * DAY, lastUsedAt: null };
+      withTransaction(db, () => {
+        db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES (?, ?, ?, ?, ?, 'client', ?, ?)")
+          .run(info.id, person.id, info.name, createHash("sha256").update(token).digest("hex"), info.prefix, info.createdAt, info.expiresAt);
+        audit("token.created", person.id, client, person.id);
+      });
+      send("token-created", person, { other: input.name, days: input.days });
+      return { status: "done", token, info };
+    },
+
+    /** The person's tokens that still work. */
+    list(personId: string): ScriptTokenInfo[] {
+      return db.prepare(`SELECT id, name, prefix, created_at AS createdAt, expires_at AS expiresAt, last_used_at AS lastUsedAt
+        FROM script_tokens WHERE person_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at, rowid`)
+        .all(personId, now()).map((row) => ({ ...row }) as unknown as ScriptTokenInfo);
+    },
+
+    /** False when the token is not this person's or no longer works. */
+    revoke(personId: string, id: string, client: Client = { origin: "" }): boolean {
+      return withTransaction(db, () => {
+        const revoked = db.prepare("UPDATE script_tokens SET revoked_at = ? WHERE id = ? AND person_id = ? AND revoked_at IS NULL")
+          .run(now(), id, personId).changes > 0;
+        if (revoked) audit("token.revoked", personId, client, personId);
+        return revoked;
+      });
+    },
+  };
+}

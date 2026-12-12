@@ -1,101 +1,32 @@
 // Entering with a password, then a code where one is required. An unknown address, a wrong password, a disabled account
 // and a locked one get the same answer after the same work (Q23).
-import type { DatabaseSync } from "node:sqlite";
 
-import { appendAudit } from "./audit.ts";
+import { createAttempts, inTurn, type Busy, type Client, type IdentityContext, type Throttled } from "./attempts.ts";
 import { createChallenge, resendChallenge, verifyChallenge } from "./challenges.ts";
 import { withTransaction } from "./db.ts";
-import { deviceHash, deviceToken, ipPrefix, rememberDevice } from "./devices.ts";
-import { issueLink, linkUrl } from "./links.ts";
-import { renderMail, type MailKind, type MailValues } from "./mail-templates.ts";
-import { maskEmail, type MailQueue } from "./mail.ts";
+import { deviceHash, deviceToken, rememberDevice } from "./devices.ts";
+import { maskEmail } from "./mail.ts";
 import { mfaRequirement } from "./mfa-policy.ts";
 import { PasswordQueueFull, unmatchableHash, verifyPassword } from "./password.ts";
 import { findPerson, getPerson, normalizeEmail, setLanguage, type Person } from "./people.ts";
 import { createSession, type NewSession } from "./sessions.ts";
-import { checkThrottle, recordFailure, recordSuccess } from "./throttle.ts";
+import { checkThrottle, recordSuccess } from "./throttle.ts";
 
-export interface SignInContext {
-  db: DatabaseSync;
-  mail: MailQueue;
-  serverName: () => string;
-  /** DMZ_PUBLIC_URL, which the mailed links open. */
-  publicUrl: string;
-  now?: () => number;
-}
-
-export interface Client {
-  /** From `clientAddress`. */
-  origin: string;
-  userAgent?: string;
-  /** The __Host-dmz_device cookie, when the browser has one. */
-  deviceToken?: string;
-}
+export type { Client, IdentityContext } from "./attempts.ts";
 
 type Done = { status: "done"; session: NewSession; deviceToken: string };
-type Throttled = { status: "throttled"; retryAfterSeconds: number };
 export type SignInResult =
   | Done
   | Throttled
   | { status: "code"; challengeId: string; email: string; deviceToken: string }
-  | { status: "busy"; retryAfterSeconds: number }
+  | Busy
   | { status: "refused" };
 export type CodeResult = Done | Throttled | { status: "refused" | "expired" };
 export type ResendResult = Throttled | { status: "wait"; retryAfterSeconds: number } | { status: "sent" | "limit" | "expired" };
 
-/** One try per account at a time; with this many already in, the next is refused at once. */
-const MAX_PER_ACCOUNT = 5;
-
-function accountTurns() {
-  const queues = new Map<string, { tail: Promise<unknown>; size: number }>();
-  return async <T>(key: string, work: () => Promise<T>): Promise<T | null> => {
-    const queue = queues.get(key) ?? { tail: Promise.resolve(), size: 0 };
-    if (queue.size >= MAX_PER_ACCOUNT) return null;
-    queue.size += 1;
-    queues.set(key, queue);
-    const run = queue.tail.then(work);
-    queue.tail = run.catch(() => undefined);
-    try {
-      return await run;
-    } finally {
-      queue.size -= 1;
-      if (queue.size === 0) queues.delete(key);
-    }
-  };
-}
-
-export function createSignIn(context: SignInContext) {
-  const { db, serverName, publicUrl } = context;
-  const now = context.now ?? Date.now;
-  const inTurn = accountTurns();
+export function createSignIn(context: IdentityContext) {
+  const { db, now, publicUrl, send, originThrottle, audit, failed } = createAttempts(context);
   const dummy = unmatchableHash();
-
-  /** Not awaited: the answer must take as long whether a message goes out or not. */
-  const send = (kind: MailKind, person: Person, values: Omit<MailValues, "name" | "serverName">, expiresAt?: number) => {
-    const message = renderMail(kind, person.language, { name: person.name, serverName: serverName(), ...values });
-    void context.mail.send({ kind, to: person.email, ...message, ...(expiresAt ? { expiresAt } : {}) });
-  };
-
-  const originThrottle = (client: Client): Throttled | null => {
-    const answer = checkThrottle(db, { origin: client.origin }, now());
-    return answer.allowed ? null : { status: "throttled", retryAfterSeconds: Math.ceil(answer.retryAfterMs / 1000) };
-  };
-
-  /** One audit line about a try, with where it came from and never what was typed. */
-  const audit = (event: string, personId: string | undefined, client: Client) =>
-    appendAudit(db, { actor: "system", event, target: personId, ipPrefix: ipPrefix(client.origin) ?? undefined }, now());
-
-  /** Counts and audits a wrong password or code. The failure that locks a real account mails its way back in, by the
-   * function returned, which runs once the transaction is in. */
-  const failed = (event: string, account: string, person: Person | null, client: Client): (() => void) =>
-    withTransaction(db, () => {
-      const { accountLocked } = recordFailure(db, { account, origin: client.origin }, now());
-      audit(event, person?.id, client);
-      if (!accountLocked || person?.state !== "active") return () => undefined;
-      audit("account.locked", person.id, client);
-      const link = issueLink(db, { kind: "unlock", personId: person.id, createdBy: "system" }, now());
-      return () => send("locked", person, { link: linkUrl(publicUrl, "unlock", link.token) }, link.expiresAt);
-    });
 
   const open = (person: Person, client: Client, token: string, verified: boolean): Done => {
     const at = now();

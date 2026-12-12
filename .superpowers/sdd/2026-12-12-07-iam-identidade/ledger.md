@@ -138,3 +138,15 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - Verificação: lint, typecheck e `build:server` com saída 0; lote (116 arquivos): 1823 passaram, 46 pulados, 6 falharam: 4 em `sign-in-masks.test.ts` (`EPERM` de symlink), 1 em `env.test.ts` (a regressão acima) e 1 em `mcp-sign-in-card.test.ts`, que passa sozinho e repetido (instável sob carga). Catracas depois da correção: 227 passaram, 18 pulados.
 - Correção (orquestradora): a auditoria não registrava entrada recusada nem códigos. Vermelho primeiro em `sign-in.test.ts`; `signin.refused`, `code.sent`, `code.resent`, `code.accepted` e `code.refused` entram na mesma transação da contagem ou do desafio, com a pessoa (quando existe) e o prefixo do IP. Espera e origem bloqueada não gravam.
 - Desvio do plano, confirmado pela orquestradora: não rodar `--record-hashes` (`docs/localization.md` reserva ao release); só `pnpm i18n:check`.
+
+### Tarefa 8
+
+- Vermelho primeiro: os cinco testes novos falharam com `Cannot find module` (`reauth.ts`, `recovery.ts`, `unlock.ts`, `email-change.ts`, `script-tokens.ts`).
+- `attempts.ts` (novo) tira do `sign-in.ts` os limites, a linha de auditoria, a fila por conta e o envio; a fila agora é uma só para entrada, reautenticação e troca de senha.
+- O bloqueio de 24 h fica em `people.sensitive_blocked_until` (vale em toda sessão da pessoa); a coluna de `sessions` não é usada. Bloqueio vem antes de `reauth_required`.
+- Recuperação: no máximo 3 mensagens por conta em 1 h, contadas pela auditoria (`password.forgotten`); cada pedido conta uma vez no limite da origem; a busca da conta roda depois da resposta, numa fila de até 100.
+- Redefinição concluída também apaga os demais links da pessoa (troca de e-mail pendente incluída) e zera o contador de falhas da conta.
+- Trocar a própria senha encerra as outras sessões (spec, Q27) e mantém os tokens (a spec só revoga na redefinição).
+- Link de `redefinir` criado por admin nunca vale para o owner; o de `owner recover` vale.
+- O código de reautenticação prende-se à sessão (`device_hash` = hash do id da sessão). Sem rota de reenvio: pedir a senha de novo gera outro código.
+- Verificação: `server/identity`, `request-auth`, catracas, `vocabulary` e `docs`: 350 passaram, 1 pulado; lint, typecheck e `build:server` com saída 0.
