@@ -12699,5 +12699,20 @@
   "devicesPage.moveBot.none": "No bots on this computer can move right now.",
   "devicesPage.network.readyOff": "Tailscale is running as {name}. Turn it on so your other computers and phones can connect here.",
   "devicesPage.network.turnOn": "Turn on",
-  "devicesPage.access.createLink": "Create invite link"
+  "devicesPage.access.createLink": "Create invite link",
+  "identity.people.saved": "已保存。",
+  "identity.security.codeForMembers": "也要求成员输入验证码",
+  "identity.security.codeForMembersHelp": "管理员始终会被要求输入验证码。",
+  "identity.security.domain": "邀请域名",
+  "identity.security.domainHelp": "只能邀请此域名下的地址。留空表示不限。",
+  "identity.security.mailEnv": "邮件服务器来自服务器的环境，请在那里修改。",
+  "identity.security.mailFailed": "上次发送失败：{reason}",
+  "identity.security.mailNone": "尚未配置邮件服务器。",
+  "identity.security.mailReady": "已就绪，尚未发送任何邮件。",
+  "identity.security.mailSent": "上次发送时间：{date}。",
+  "identity.security.mailServer": "服务器电子邮件",
+  "identity.security.page": "安全",
+  "identity.security.policy": "登录规则",
+  "identity.security.sendTest": "发送测试",
+  "identity.security.testSent": "已将测试发送到你的地址。"
 }

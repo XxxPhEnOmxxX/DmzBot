@@ -13154,5 +13154,20 @@
   "devicesPage.moveBot.none": "No bots on this computer can move right now.",
   "devicesPage.network.readyOff": "Tailscale is running as {name}. Turn it on so your other computers and phones can connect here.",
   "devicesPage.network.turnOn": "Turn on",
-  "devicesPage.access.createLink": "Create invite link"
+  "devicesPage.access.createLink": "Create invite link",
+  "identity.people.saved": "保存しました。",
+  "identity.security.codeForMembers": "メンバーにもコードを求める",
+  "identity.security.codeForMembersHelp": "管理者には常にコードを求めます。",
+  "identity.security.domain": "招待ドメイン",
+  "identity.security.domainHelp": "このドメインのアドレスだけを招待できます。空欄ならすべて許可します。",
+  "identity.security.mailEnv": "メールサーバーはサーバーの環境から読み込まれます。変更はそちらで行ってください。",
+  "identity.security.mailFailed": "直近の送信に失敗しました: {reason}",
+  "identity.security.mailNone": "メールサーバーはまだありません。",
+  "identity.security.mailReady": "準備完了。まだ何も送信していません。",
+  "identity.security.mailSent": "最終送信: {date}",
+  "identity.security.mailServer": "サーバーのメール",
+  "identity.security.page": "セキュリティ",
+  "identity.security.policy": "サインインのルール",
+  "identity.security.sendTest": "テストを送信",
+  "identity.security.testSent": "テストをあなたのアドレスに送信しました。"
 }

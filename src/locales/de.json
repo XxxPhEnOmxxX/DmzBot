@@ -5181,5 +5181,20 @@
   "devicesPage.moveBot.none": "Derzeit kann kein Bot auf diesem Computer verschoben werden.",
   "devicesPage.network.readyOff": "Tailscale läuft als {name}. Schalte es ein, damit sich deine anderen Computer und Handys verbinden können.",
   "devicesPage.network.turnOn": "Einschalten",
-  "devicesPage.access.createLink": "Einladungslink erstellen"
+  "devicesPage.access.createLink": "Einladungslink erstellen",
+  "identity.people.saved": "Gespeichert.",
+  "identity.security.codeForMembers": "Auch von Mitgliedern einen Code verlangen",
+  "identity.security.codeForMembersHelp": "Admins müssen immer einen Code eingeben.",
+  "identity.security.domain": "Einladungsdomain",
+  "identity.security.domainHelp": "Nur Adressen dieser Domain können eingeladen werden. Leer lassen für jede.",
+  "identity.security.mailEnv": "Der Mailserver kommt aus der Umgebung des Servers. Ändere ihn dort.",
+  "identity.security.mailFailed": "Der letzte Versand ist fehlgeschlagen: {reason}",
+  "identity.security.mailNone": "Noch kein Mailserver.",
+  "identity.security.mailReady": "Bereit. Noch nichts gesendet.",
+  "identity.security.mailSent": "Zuletzt gesendet am {date}.",
+  "identity.security.mailServer": "Server-E-Mail",
+  "identity.security.page": "Sicherheit",
+  "identity.security.policy": "Anmelderegeln",
+  "identity.security.sendTest": "Test senden",
+  "identity.security.testSent": "Test an deine Adresse gesendet."
 }

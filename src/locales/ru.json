@@ -8032,5 +8032,20 @@
   "devicesPage.moveBot.none": "No bots on this computer can move right now.",
   "devicesPage.network.readyOff": "Tailscale is running as {name}. Turn it on so your other computers and phones can connect here.",
   "devicesPage.network.turnOn": "Turn on",
-  "devicesPage.access.createLink": "Create invite link"
+  "devicesPage.access.createLink": "Create invite link",
+  "identity.people.saved": "Сохранено.",
+  "identity.security.codeForMembers": "Запрашивать код и у участников",
+  "identity.security.codeForMembersHelp": "У администраторов код запрашивается всегда.",
+  "identity.security.domain": "Домен приглашений",
+  "identity.security.domainHelp": "Приглашать можно только адреса этого домена. Оставьте пустым, чтобы разрешить любой.",
+  "identity.security.mailEnv": "Почтовый сервер берётся из окружения сервера. Измените его там.",
+  "identity.security.mailFailed": "Последняя отправка не удалась: {reason}",
+  "identity.security.mailNone": "Почтового сервера пока нет.",
+  "identity.security.mailReady": "Готово. Пока ничего не отправлено.",
+  "identity.security.mailSent": "Последняя отправка: {date}.",
+  "identity.security.mailServer": "Почта сервера",
+  "identity.security.page": "Безопасность",
+  "identity.security.policy": "Правила входа",
+  "identity.security.sendTest": "Отправить тест",
+  "identity.security.testSent": "Тест отправлен на ваш адрес."
 }

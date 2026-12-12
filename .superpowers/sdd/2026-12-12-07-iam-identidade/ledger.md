@@ -310,3 +310,9 @@ Palavras dele: “Podemos implementar o CSP em algo futuro assim que consolidarm
 - `docs/verification/identity.md` + `server/testing/identity-acceptance.ts`: a caminhada de aceitação em servidor descartável com caixa de correio em loopback (16 passos, todos passam: `owner create`, configuração inicial com código, convite com reautenticação, aceite, membro sem lista de pessoas, 10 senhas erradas bloqueiam e o e-mail de desbloqueio sai, 401 sem sessão, `identity audit verify`). A espera crescente a partir da 3ª falha é atravessada movendo o relógio do servidor (`clockPreload`).
 - `docs/verification/README.md` ganhou o parágrafo do guia. `scripts/testing/verification-docs.test.ts`: 6 testes passam.
 - Achado ao escrever a caminhada: depois do bloqueio a resposta é a genérica 401, nunca 429, como a spec manda (a conta bloqueada responde como senha errada).
+
+### Atualização com a main e traduções
+
+- Merge da `main` (45 commits): conflitos só em `docs/changes/README.md` e `decisions.md`, resolvidos mantendo os dois lados. A linha de registro da CSP completa passou de `2026-12-12-15` para `2026-12-12-19`, porque a `main` já usava a 15.
+- O CI do PR 9 com `full-ci` (execução 49023254534) rodou sobre o commit `0587af4d7f`, anterior às Tarefas 11 a 15: não vale para o estado atual.
+- `src/locales/settings-words.test.ts` falhou em 17 idiomas: as 15 chaves novas de `SecurityPage.tsx` não existiam fora de en e pt-br, e `common.save` faltava em `fa`. Eu tinha rodado só `src/components/settings`, não `src/locales`, na Tarefa 13: lacuna minha. Traduzi as 15 chaves nos 17 idiomas (sem `--record-hashes`) e `common.save` em `fa`; `src/locales`: 18 arquivos, 69 testes passam.

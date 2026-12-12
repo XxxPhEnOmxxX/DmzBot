@@ -12693,5 +12693,20 @@
   "devicesPage.moveBot.none": "No bots on this computer can move right now.",
   "devicesPage.network.readyOff": "Tailscale is running as {name}. Turn it on so your other computers and phones can connect here.",
   "devicesPage.network.turnOn": "Turn on",
-  "devicesPage.access.createLink": "Create invite link"
+  "devicesPage.access.createLink": "Create invite link",
+  "identity.people.saved": "บันทึกแล้ว",
+  "identity.security.codeForMembers": "ขอรหัสจากสมาชิกด้วย",
+  "identity.security.codeForMembersHelp": "ผู้ดูแลระบบจะถูกขอรหัสเสมอ",
+  "identity.security.domain": "โดเมนสำหรับคำเชิญ",
+  "identity.security.domainHelp": "เชิญได้เฉพาะที่อยู่ในโดเมนนี้ เว้นว่างไว้เพื่ออนุญาตทุกโดเมน",
+  "identity.security.mailEnv": "เซิร์ฟเวอร์อีเมลมาจากสภาพแวดล้อมของเซิร์ฟเวอร์ ให้เปลี่ยนที่นั่น",
+  "identity.security.mailFailed": "การส่งครั้งล่าสุดล้มเหลว: {reason}",
+  "identity.security.mailNone": "ยังไม่มีเซิร์ฟเวอร์อีเมล",
+  "identity.security.mailReady": "พร้อมแล้ว ยังไม่ได้ส่งอะไร",
+  "identity.security.mailSent": "ส่งล่าสุดเมื่อ {date}",
+  "identity.security.mailServer": "อีเมลของเซิร์ฟเวอร์",
+  "identity.security.page": "ความปลอดภัย",
+  "identity.security.policy": "กฎการลงชื่อเข้าใช้",
+  "identity.security.sendTest": "ส่งอีเมลทดสอบ",
+  "identity.security.testSent": "ส่งอีเมลทดสอบไปยังที่อยู่ของคุณแล้ว"
 }

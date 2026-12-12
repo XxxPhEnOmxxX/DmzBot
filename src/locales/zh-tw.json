@@ -13393,5 +13393,20 @@
   "devicesPage.moveBot.none": "No bots on this computer can move right now.",
   "devicesPage.network.readyOff": "Tailscale is running as {name}. Turn it on so your other computers and phones can connect here.",
   "devicesPage.network.turnOn": "Turn on",
-  "devicesPage.access.createLink": "Create invite link"
+  "devicesPage.access.createLink": "Create invite link",
+  "identity.people.saved": "已儲存。",
+  "identity.security.codeForMembers": "也要求成員輸入驗證碼",
+  "identity.security.codeForMembersHelp": "管理員一律會被要求輸入驗證碼。",
+  "identity.security.domain": "邀請網域",
+  "identity.security.domainHelp": "只能邀請此網域的地址。留空表示不限。",
+  "identity.security.mailEnv": "郵件伺服器來自伺服器的環境，請在那裡修改。",
+  "identity.security.mailFailed": "上次寄送失敗：{reason}",
+  "identity.security.mailNone": "尚未設定郵件伺服器。",
+  "identity.security.mailReady": "已就緒，尚未寄出任何郵件。",
+  "identity.security.mailSent": "上次寄送時間：{date}。",
+  "identity.security.mailServer": "伺服器電子郵件",
+  "identity.security.page": "安全性",
+  "identity.security.policy": "登入規則",
+  "identity.security.sendTest": "寄送測試",
+  "identity.security.testSent": "已將測試寄到你的地址。"
 }

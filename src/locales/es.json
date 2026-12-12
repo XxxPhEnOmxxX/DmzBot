@@ -7300,5 +7300,20 @@
   "devicesPage.moveBot.none": "No hay bots en este equipo que puedan moverse ahora.",
   "devicesPage.network.readyOff": "Tailscale se está ejecutando como {name}. Actívalo para que tus otros equipos y teléfonos puedan conectarse aquí.",
   "devicesPage.network.turnOn": "Activar",
-  "devicesPage.access.createLink": "Crear enlace de invitación"
+  "devicesPage.access.createLink": "Crear enlace de invitación",
+  "identity.people.saved": "Guardado.",
+  "identity.security.codeForMembers": "Pedir también un código a los miembros",
+  "identity.security.codeForMembersHelp": "A los administradores siempre se les pide.",
+  "identity.security.domain": "Dominio de invitaciones",
+  "identity.security.domainHelp": "Solo se pueden invitar direcciones de este dominio. Déjalo vacío para cualquiera.",
+  "identity.security.mailEnv": "El servidor de correo viene del entorno del servidor. Cámbialo allí.",
+  "identity.security.mailFailed": "El último envío falló: {reason}",
+  "identity.security.mailNone": "Aún no hay servidor de correo.",
+  "identity.security.mailReady": "Listo. Aún no se ha enviado nada.",
+  "identity.security.mailSent": "Último envío: {date}.",
+  "identity.security.mailServer": "Correo del servidor",
+  "identity.security.page": "Seguridad",
+  "identity.security.policy": "Reglas de inicio de sesión",
+  "identity.security.sendTest": "Enviar una prueba",
+  "identity.security.testSent": "Prueba enviada a tu dirección."
 }

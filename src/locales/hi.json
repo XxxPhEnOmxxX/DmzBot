@@ -4584,5 +4584,20 @@
   "devicesPage.moveBot.none": "No bots on this computer can move right now.",
   "devicesPage.network.readyOff": "Tailscale is running as {name}. Turn it on so your other computers and phones can connect here.",
   "devicesPage.network.turnOn": "Turn on",
-  "devicesPage.access.createLink": "Create invite link"
+  "devicesPage.access.createLink": "Create invite link",
+  "identity.people.saved": "सहेजा गया।",
+  "identity.security.codeForMembers": "सदस्यों से भी कोड माँगें",
+  "identity.security.codeForMembersHelp": "एडमिन से हमेशा कोड माँगा जाता है।",
+  "identity.security.domain": "आमंत्रण डोमेन",
+  "identity.security.domainHelp": "केवल इसी डोमेन के पते आमंत्रित किए जा सकते हैं। किसी भी के लिए खाली छोड़ें।",
+  "identity.security.mailEnv": "मेल सर्वर सर्वर के परिवेश से आता है। उसे वहीं बदलें।",
+  "identity.security.mailFailed": "पिछला भेजना विफल रहा: {reason}",
+  "identity.security.mailNone": "अभी कोई मेल सर्वर नहीं है।",
+  "identity.security.mailReady": "तैयार। अभी कुछ नहीं भेजा गया।",
+  "identity.security.mailSent": "आखिरी बार {date} को भेजा गया।",
+  "identity.security.mailServer": "सर्वर ईमेल",
+  "identity.security.page": "सुरक्षा",
+  "identity.security.policy": "साइन-इन नियम",
+  "identity.security.sendTest": "परीक्षण भेजें",
+  "identity.security.testSent": "परीक्षण आपके पते पर भेजा गया।"
 }

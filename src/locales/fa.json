@@ -2500,5 +2500,21 @@
   "devicesPage.moveBot.none": "No bots on this computer can move right now.",
   "devicesPage.network.readyOff": "Tailscale is running as {name}. Turn it on so your other computers and phones can connect here.",
   "devicesPage.network.turnOn": "Turn on",
-  "devicesPage.access.createLink": "Create invite link"
+  "devicesPage.access.createLink": "Create invite link",
+  "identity.people.saved": "ذخیره شد.",
+  "identity.security.codeForMembers": "از اعضا هم کد بخواه",
+  "identity.security.codeForMembersHelp": "از مدیران همیشه کد خواسته می‌شود.",
+  "identity.security.domain": "دامنه دعوت‌ها",
+  "identity.security.domainHelp": "فقط نشانی‌های این دامنه را می‌توان دعوت کرد. برای هر دامنه‌ای خالی بگذارید.",
+  "identity.security.mailEnv": "سرور ایمیل از محیط سرور می‌آید. آن را همان‌جا تغییر دهید.",
+  "identity.security.mailFailed": "آخرین ارسال ناموفق بود: {reason}",
+  "identity.security.mailNone": "هنوز سرور ایمیلی نیست.",
+  "identity.security.mailReady": "آماده است. هنوز چیزی ارسال نشده.",
+  "identity.security.mailSent": "آخرین ارسال: {date}.",
+  "identity.security.mailServer": "ایمیل سرور",
+  "identity.security.page": "امنیت",
+  "identity.security.policy": "قوانین ورود",
+  "identity.security.sendTest": "ارسال آزمایشی",
+  "identity.security.testSent": "ایمیل آزمایشی به نشانی شما ارسال شد.",
+  "common.save": "ذخیره"
 }

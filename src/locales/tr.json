@@ -6791,5 +6791,20 @@
   "devicesPage.moveBot.none": "No bots on this computer can move right now.",
   "devicesPage.network.readyOff": "Tailscale is running as {name}. Turn it on so your other computers and phones can connect here.",
   "devicesPage.network.turnOn": "Turn on",
-  "devicesPage.access.createLink": "Create invite link"
+  "devicesPage.access.createLink": "Create invite link",
+  "identity.people.saved": "Kaydedildi.",
+  "identity.security.codeForMembers": "Üyelerden de kod iste",
+  "identity.security.codeForMembersHelp": "Yöneticilerden her zaman kod istenir.",
+  "identity.security.domain": "Davet alanı",
+  "identity.security.domainHelp": "Yalnızca bu alan adındaki adresler davet edilebilir. Hepsine izin vermek için boş bırakın.",
+  "identity.security.mailEnv": "Posta sunucusu sunucunun ortamından gelir. Orada değiştirin.",
+  "identity.security.mailFailed": "Son gönderim başarısız oldu: {reason}",
+  "identity.security.mailNone": "Henüz posta sunucusu yok.",
+  "identity.security.mailReady": "Hazır. Henüz bir şey gönderilmedi.",
+  "identity.security.mailSent": "Son gönderim: {date}.",
+  "identity.security.mailServer": "Sunucu e-postası",
+  "identity.security.page": "Güvenlik",
+  "identity.security.policy": "Oturum açma kuralları",
+  "identity.security.sendTest": "Test gönder",
+  "identity.security.testSent": "Test adresinize gönderildi."
 }

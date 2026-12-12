@@ -13315,5 +13315,20 @@
   "devicesPage.moveBot.none": "No bots on this computer can move right now.",
   "devicesPage.network.readyOff": "Tailscale is running as {name}. Turn it on so your other computers and phones can connect here.",
   "devicesPage.network.turnOn": "Turn on",
-  "devicesPage.access.createLink": "Create invite link"
+  "devicesPage.access.createLink": "Create invite link",
+  "identity.people.saved": "Tersimpan.",
+  "identity.security.codeForMembers": "Minta kode juga dari anggota",
+  "identity.security.codeForMembersHelp": "Admin selalu diminta kode.",
+  "identity.security.domain": "Domain undangan",
+  "identity.security.domainHelp": "Hanya alamat di domain ini yang dapat diundang. Kosongkan untuk semua.",
+  "identity.security.mailEnv": "Server email berasal dari lingkungan server. Ubah di sana.",
+  "identity.security.mailFailed": "Pengiriman terakhir gagal: {reason}",
+  "identity.security.mailNone": "Belum ada server email.",
+  "identity.security.mailReady": "Siap. Belum ada yang dikirim.",
+  "identity.security.mailSent": "Terakhir dikirim {date}.",
+  "identity.security.mailServer": "Email server",
+  "identity.security.page": "Keamanan",
+  "identity.security.policy": "Aturan masuk",
+  "identity.security.sendTest": "Kirim uji coba",
+  "identity.security.testSent": "Uji coba dikirim ke alamat Anda."
 }
