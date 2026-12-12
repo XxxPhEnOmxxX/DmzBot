@@ -4,7 +4,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { blockedAfterRecovery, type SensitiveAction } from "../../shared/identity/sensitive-actions.ts";
-import { createAttempts, inTurn, type Busy, type Client, type IdentityContext, type Throttled } from "./attempts.ts";
+import { createAttempts, inTurn, UNSENT, type Busy, type Client, type IdentityContext, type Throttled, type Unsent } from "./attempts.ts";
 import { createChallenge, verifyChallenge } from "./challenges.ts";
 import { withTransaction } from "./db.ts";
 import { deviceHash } from "./devices.ts";
@@ -43,11 +43,11 @@ export function blockSensitive(db: DatabaseSync, personId: string, now: number =
 }
 
 type Done = { status: "done"; reauthUntil: number };
-export type ReauthResult = Done | Throttled | Busy | { status: "code"; challengeId: string; email: string } | { status: "refused" };
+export type ReauthResult = Done | Throttled | Busy | Unsent | { status: "code"; challengeId: string; email: string } | { status: "refused" };
 export type ReauthCodeResult = Done | Throttled | { status: "refused" | "expired" };
 
 export function createReauth(context: IdentityContext) {
-  const { db, now, send, originThrottle, audit, failed } = createAttempts(context);
+  const { db, now, sendCode, originThrottle, audit, failed } = createAttempts(context);
   const dummy = unmatchableHash();
   const personOf = (sessionId: string): Person | null => {
     const session = liveSession(db, sessionId, now());
@@ -83,12 +83,16 @@ export function createReauth(context: IdentityContext) {
       return { status: "refused" };
     }
     if (!mfaRequirement(db, current).required) return open(sessionId, current, client);
-    const challenge = withTransaction(db, () => {
-      audit("code.sent", current.id, client);
-      // The code is bound to the session that asked for it, not to the browser.
-      return createChallenge(db, { personId: current.id, purpose: "reauth", deviceHash: deviceHash(sessionId), sessionId }, now());
-    });
-    send("code", current, { code: challenge.code }, challenge.expiresAt);
+    // The code is bound to the session that asked for it, not to the browser.
+    const challenge = createChallenge(db, { personId: current.id, purpose: "reauth", deviceHash: deviceHash(sessionId), sessionId }, now());
+    if (!await sendCode(current, challenge.code, challenge.expiresAt)) {
+      withTransaction(db, () => {
+        db.prepare("DELETE FROM challenges WHERE id = ?").run(challenge.id);
+        audit("code.failed", current.id, client);
+      });
+      return UNSENT;
+    }
+    withTransaction(db, () => audit("code.sent", current.id, client));
     return { status: "code", challengeId: challenge.id, email: maskEmail(current.email) };
   }
 

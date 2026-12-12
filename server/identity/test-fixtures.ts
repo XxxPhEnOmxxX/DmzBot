@@ -26,6 +26,7 @@ export function recordingMail(): MailQueue & { sent: OutgoingMail[] } {
   return {
     sent,
     send: async (mail) => { sent.push(mail); return { ok: true }; },
+    sendAwaited: async (mail) => { sent.push(mail); return true; },
     status: () => ({ lastSentAt: null, lastError: null }),
   };
 }

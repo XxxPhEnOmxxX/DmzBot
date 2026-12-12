@@ -135,7 +135,7 @@ describe("signing in with a password", () => {
     const from = client({ deviceToken: asked.deviceToken });
     const first = codeSent();
     clock.advance(60_000);
-    expect(service.resend(asked.challengeId, from)).toEqual({ status: "sent" });
+    expect(await service.resend(asked.challengeId, from)).toEqual({ status: "sent" });
     const code = codeSent();
     service.code({ challengeId: asked.challengeId, code: code === "000000" ? "111111" : "000000" }, from);
     expect(service.code({ challengeId: asked.challengeId, code }, from).status).toBe("done");

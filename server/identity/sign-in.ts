@@ -1,7 +1,7 @@
 // Entering with a password, then a code where one is required. An unknown address, a wrong password, a disabled account
 // and a locked one get the same answer after the same work (Q23).
 
-import { createAttempts, inTurn, type Busy, type Client, type IdentityContext, type Throttled } from "./attempts.ts";
+import { createAttempts, inTurn, UNSENT, type Busy, type Client, type IdentityContext, type Throttled, type Unsent } from "./attempts.ts";
 import { createChallenge, resendChallenge, verifyChallenge } from "./challenges.ts";
 import { withTransaction } from "./db.ts";
 import { deviceHash, deviceToken, rememberDevice } from "./devices.ts";
@@ -20,12 +20,13 @@ export type SignInResult =
   | Throttled
   | { status: "code"; challengeId: string; email: string; deviceToken: string }
   | Busy
+  | Unsent
   | { status: "refused" };
 export type CodeResult = Done | Throttled | { status: "refused" | "expired" };
-export type ResendResult = Throttled | { status: "wait"; retryAfterSeconds: number } | { status: "sent" | "limit" | "expired" };
+export type ResendResult = Throttled | Unsent | { status: "wait"; retryAfterSeconds: number } | { status: "sent" | "limit" | "expired" };
 
 export function createSignIn(context: IdentityContext) {
-  const { db, now, publicUrl, send, originThrottle, audit, failed } = createAttempts(context);
+  const { db, now, publicUrl, send, sendCode, originThrottle, audit, failed } = createAttempts(context);
   const dummy = unmatchableHash();
 
   const open = (person: Person, client: Client, token: string, verified: boolean): Done => {
@@ -67,11 +68,15 @@ export function createSignIn(context: IdentityContext) {
     const entering = { ...current, language: input.language ?? current.language };
     const token = deviceToken(client.deviceToken);
     if (!mfaRequirement(db, entering).required) return open(entering, client, token, false);
-    const challenge = withTransaction(db, () => {
-      audit("code.sent", entering.id, client);
-      return createChallenge(db, { personId: entering.id, purpose: "sign-in", deviceHash: deviceHash(token) }, now());
-    });
-    send("code", entering, { code: challenge.code }, challenge.expiresAt);
+    const challenge = createChallenge(db, { personId: entering.id, purpose: "sign-in", deviceHash: deviceHash(token) }, now());
+    if (!await sendCode(entering, challenge.code, challenge.expiresAt)) {
+      withTransaction(db, () => {
+        db.prepare("DELETE FROM challenges WHERE id = ?").run(challenge.id);
+        audit("code.failed", entering.id, client);
+      });
+      return UNSENT;
+    }
+    withTransaction(db, () => audit("code.sent", entering.id, client));
     return { status: "code", challengeId: challenge.id, email: maskEmail(entering.email), deviceToken: token };
   }
 
@@ -104,21 +109,22 @@ export function createSignIn(context: IdentityContext) {
       return person.state === "active" ? open(person, client, token, true) : { status: "expired" };
     },
 
-    resend(challengeId: string, client: Client): ResendResult {
+    async resend(challengeId: string, client: Client): Promise<ResendResult> {
       const blocked = originThrottle(client);
       if (blocked) return blocked;
       if (!client.deviceToken) return { status: "expired" };
       const hash = deviceHash(client.deviceToken);
-      const answer = withTransaction(db, () => {
-        const answer = resendChallenge(db, challengeId, hash, now());
-        if (answer.status === "sent") audit("code.resent", answer.personId, client);
-        return answer;
-      });
+      const answer = resendChallenge(db, challengeId, hash, now());
       if (answer.status === "wait") return { status: "wait", retryAfterSeconds: Math.ceil(answer.retryAfterMs / 1000) };
       if (answer.status === "limit") return { status: "limit" };
       const person = answer.status === "sent" ? getPerson(db, answer.personId) : null;
       if (answer.status !== "sent" || person?.state !== "active") return { status: "expired" };
-      send("code", person, { code: answer.code }, answer.expiresAt);
+      if (!await sendCode(person, answer.code, answer.expiresAt)) {
+        answer.undo();
+        withTransaction(db, () => audit("code.failed", person.id, client));
+        return UNSENT;
+      }
+      withTransaction(db, () => audit("code.resent", person.id, client));
       return { status: "sent" };
     },
   };

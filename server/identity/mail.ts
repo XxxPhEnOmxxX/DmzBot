@@ -36,6 +36,9 @@ export type MailResult = { ok: true } | { ok: false; error: string };
 export interface MailQueue {
   /** Resolves once the message is sent or given up on; it never rejects. */
   send(mail: OutgoingMail): Promise<MailResult>;
+  /** For a message someone is waiting on: false when its first try failed within `ceilingMs`, and then it is not tried
+   * again. True once sent, or when the ceiling passed and it is still on its way. */
+  sendAwaited(mail: OutgoingMail, ceilingMs: number): Promise<boolean>;
   status(): { lastSentAt: number | null; lastError: string | null };
 }
 
@@ -102,34 +105,53 @@ export function createMailQueue(options: {
     }
   }
 
-  async function deliver(mail: OutgoingMail): Promise<MailResult> {
+  /** `first` hears how the first try went, and answers true to give the message up. */
+  async function deliver(mail: OutgoingMail, first?: (sent: boolean) => boolean): Promise<MailResult> {
     for (let tried = 0; ; tried += 1) {
       const outcome = await attempt(mail);
+      const gaveUp = tried === 0 && first?.("done" in outcome && outcome.done.ok) === true;
       if ("done" in outcome) return outcome.done;
-      const pause = TRIES_WAIT_MS[tried];
+      const pause = gaveUp ? undefined : TRIES_WAIT_MS[tried];
       if (pause === undefined) return { ok: false, error: outcome.retry };
       await wait(pause);
     }
   }
 
-  return {
-    async send(mail) {
-      if (!RECIPIENT.test(mail.to) || !oneLine(mail.subject)) return { ok: false, error: "the address or subject is not valid" };
-      if (held >= MAX_HELD) return { ok: false, error: "too many messages are waiting" };
-      held += 1;
-      try {
-        const result = await deliver(mail);
-        if (result.ok) {
-          status.lastSentAt = now();
-          status.lastError = null;
-        } else {
-          status.lastError = result.error;
-          log(`identity mail: ${mail.kind} to ${maskEmail(mail.to)} was not sent: ${result.error}`);
-        }
-        return result;
-      } finally {
-        held -= 1;
+  async function send(mail: OutgoingMail, first?: (sent: boolean) => boolean): Promise<MailResult> {
+    if (!RECIPIENT.test(mail.to) || !oneLine(mail.subject)) return { ok: false, error: "the address or subject is not valid" };
+    if (held >= MAX_HELD) return { ok: false, error: "too many messages are waiting" };
+    held += 1;
+    try {
+      const result = await deliver(mail, first);
+      if (result.ok) {
+        status.lastSentAt = now();
+        status.lastError = null;
+      } else {
+        status.lastError = result.error;
+        log(`identity mail: ${mail.kind} to ${maskEmail(mail.to)} was not sent: ${result.error}`);
       }
+      return result;
+    } finally {
+      held -= 1;
+    }
+  }
+
+  return {
+    send: (mail) => send(mail),
+    sendAwaited(mail, ceilingMs) {
+      return new Promise((resolve) => {
+        let waiting = true;
+        const answer = (sent: boolean) => {
+          if (!waiting) return false;
+          waiting = false;
+          clearTimeout(timer);
+          resolve(sent);
+          return !sent;
+        };
+        const timer = setTimeout(() => answer(true), ceilingMs);
+        // A message refused before its first try never reaches `answer` but by the result.
+        void send(mail, answer).then((result) => answer(result.ok));
+      });
     },
     status: () => ({ ...status }),
   };

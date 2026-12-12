@@ -52,7 +52,7 @@ export function createPublicIdentityRoutes(services: IdentityServices, changed: 
       case "/api/identity/sign-in/code/resend": {
         const input = await body(resendRequestSchema);
         if (!input) return;
-        const result = signIn.resend(input.challengeId, client);
+        const result = await signIn.resend(input.challengeId, client);
         if (!refused(res, result)) json(res, 200, result);
         return;
       }

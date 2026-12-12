@@ -70,7 +70,7 @@ export function createAdminIdentityRoutes(
         if (!allowed("person.change") || !reachable()) return;
         const input = await parsed(req, res, personPatchSchema);
         if (!input) return;
-        const result = administration.change(actorId, id, input);
+        const result = administration.change(actorId, id, input, client);
         if (refused(res, result) || result.status !== "done") return;
         json(res, 200, { person: result.person });
         return changed("people");

@@ -33,14 +33,15 @@ export function createChallenge(
 }
 
 export type ResendAnswer =
-  | { status: "sent"; code: string; personId: string; expiresAt: number }
+  /** `undo` puts back the code this one replaces, for a message that could not be sent. */
+  | { status: "sent"; code: string; personId: string; expiresAt: number; undo: () => void }
   | { status: "wait"; retryAfterMs: number }
   | { status: "limit" | "gone" };
 
 /** A new code for the same challenge. It gives no tries back and no more time. */
 export function resendChallenge(db: DatabaseSync, id: string, deviceHash: string, now: number = Date.now()): ResendAnswer {
   return withTransaction(db, (): ResendAnswer => {
-    const row = db.prepare("SELECT person_id, sends, sent_at, expires_at FROM challenges WHERE id = ? AND device_hash = ? AND used_at IS NULL AND expires_at > ? AND attempts < ?")
+    const row = db.prepare("SELECT person_id, code_hash, sends, sent_at, expires_at FROM challenges WHERE id = ? AND device_hash = ? AND used_at IS NULL AND expires_at > ? AND attempts < ?")
       .get(id, deviceHash, now, MAX_ATTEMPTS);
     if (!row) return { status: "gone" };
     if (Number(row.sends) >= MAX_SENDS) return { status: "limit" };
@@ -48,7 +49,8 @@ export function resendChallenge(db: DatabaseSync, id: string, deviceHash: string
     if (wait > 0) return { status: "wait", retryAfterMs: wait };
     const code = newCode();
     db.prepare("UPDATE challenges SET code_hash = ?, sends = sends + 1, sent_at = ? WHERE id = ?").run(hashOf(id, code), now, id);
-    return { status: "sent", code, personId: String(row.person_id), expiresAt: Number(row.expires_at) };
+    const undo = () => void db.prepare("UPDATE challenges SET code_hash = ? WHERE id = ? AND code_hash = ?").run(String(row.code_hash), id, hashOf(id, code));
+    return { status: "sent", code, personId: String(row.person_id), expiresAt: Number(row.expires_at), undo };
   });
 }
 

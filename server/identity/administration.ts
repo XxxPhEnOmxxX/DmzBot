@@ -4,6 +4,7 @@ import type { PersonInfo, PersonPatch, PolicyPatch, PolicyResponse, SmtpResponse
 import { loadConfig } from "../config.ts";
 import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
 import { withTransaction } from "./db.ts";
+import { ipPrefix } from "./devices.ts";
 import { mfaForMembers } from "./mfa-policy.ts";
 import { renderMail } from "./mail-templates.ts";
 import { asciiDomain, inviteDomain } from "./onboarding.ts";
@@ -40,10 +41,10 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
     policy,
     smtp,
 
-    change(adminId: string, personId: string, patch: PersonPatch): { status: "done"; person: PersonInfo } | { status: PeopleRefusal } {
+    change(adminId: string, personId: string, patch: PersonPatch, client: Client): { status: "done"; person: PersonInfo } | { status: PeopleRefusal } {
       try {
         if (getPerson(db, personId)?.role === "owner") return { status: "owner" };
-        changePerson(db, adminId, personId, patch, now());
+        changePerson(db, adminId, personId, patch, now(), ipPrefix(client.origin) ?? undefined);
         return { status: "done", person: info(personId) };
       } catch (error) {
         if (error instanceof PeopleError) return { status: error.code };

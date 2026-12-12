@@ -4,10 +4,11 @@ import { domainToASCII } from "node:url";
 
 import type { AcceptInviteRequest, InviteRequest, SetupRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
 import { loadConfig } from "../config.ts";
+import { appendAudit } from "./audit.ts";
 import { createAttempts, type Client, type IdentityContext, type Throttled } from "./attempts.ts";
 import { createChallenge, verifyChallenge } from "./challenges.ts";
 import { withTransaction } from "./db.ts";
-import { deviceHash, deviceToken, rememberDevice } from "./devices.ts";
+import { deviceHash, deviceToken, ipPrefix, rememberDevice } from "./devices.ts";
 import { checkLink, consumeLink, issueLink, linkUrl, type Link } from "./links.ts";
 import { maskEmail } from "./mail.ts";
 import { renderMail } from "./mail-templates.ts";
@@ -135,7 +136,9 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
       const challenge = createChallenge(db, { personId: person.id, purpose: "setup", deviceHash: deviceHash(input.token) }, now());
       const message = renderMail("code", person.language, { name: person.name, serverName: serverName(), code: challenge.code });
       const sent = await context.mail.send({ kind: "code", to: person.email, ...message, expiresAt: challenge.expiresAt });
-      return sent.ok ? { status: "code", email: maskEmail(person.email) } : { status: "mail", detail: sent.error };
+      if (!sent.ok) return { status: "mail", detail: sent.error };
+      withTransaction(db, () => audit("code.sent", person.id, client, person.id));
+      return { status: "code", email: maskEmail(person.email) };
     },
 
     setupCode(input: { token: string; code: string }, client: Client): Throttled | Link400 | { status: "refused" | "expired" } | Entered {
@@ -148,6 +151,7 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
       if (!asked) return { status: "expired" };
       const { answer, after } = withTransaction(db, () => {
         const answer = verifyChallenge(db, { id: String(asked.id), code: input.code, deviceHash: deviceHash(input.token), purpose: "setup" }, now());
+        if (answer.status === "ok") audit("code.accepted", person.id, client, person.id);
         const after = answer.status === "wrong" ? failed("code.refused", person.email, person, client) : undefined;
         return { answer, after };
       });
@@ -174,6 +178,9 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
       const person = withTransaction(db, () => {
         if (!existing) return createPerson(db, { email, role: input.role, state: "invited", language }, adminId, now());
         db.prepare("UPDATE people SET role = ?, language = ?, mfa_exception = 'follow', updated_at = ? WHERE id = ?").run(input.role, language, now(), existing.id);
+        if (existing.role !== input.role) {
+          appendAudit(db, { actor: adminId, event: "person.changed", target: existing.id, ipPrefix: ipPrefix(client.origin) ?? undefined, details: { role: input.role } }, now());
+        }
         return getPerson(db, existing.id)!;
       });
       return mailInvite(adminId, person, client);

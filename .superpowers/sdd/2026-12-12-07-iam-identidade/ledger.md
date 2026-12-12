@@ -165,3 +165,12 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - Atenção para as Tarefas 11 a 14: a CSP é exatamente `default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'` e vale também para os estáticos; a tela tem de ser conferida sob ela (estilos e scripts inline são recusados).
 - Cobertura acrescentada depois do verde (passou de primeira): ticket de stream, aparelhos, encerrar, link de redefinição, desbloquear, exigir troca, cancelar convite e o modo local sem `DMZ_MODE`.
 - Verificação: e2e 34 passaram; lint, typecheck, `build:server` e `i18n:check` com saída 0; lote amplo: 1882 passaram, 46 pulados, 6 falharam: 4 em `sign-in-masks.test.ts` (`EPERM` de symlink, anterior) e 2 em `session-credentials.e2e.test.ts`, que passam sozinhas em duas rodadas (instável sob carga).
+
+### Correções da revisão da Tarefa 9
+
+- Cabeçalhos (`07849101d6`): os da spec são o padrão; CSP e Referrer-Policy do handler prevalecem, salvo o `PAGE_HEADERS` de `static-files.ts`; `nosniff` sempre e `no-store` em `/api/identity/*`. Vermelho primeiro: `http-guard.test.ts` (7 de 9).
+- Envio do código e auditoria. Vermelho primeiro: 7 falhas em `code-delivery.test.ts` e `routes.e2e.test.ts` (o `signIn` respondia `code` com o SMTP fora).
+- Ruling: a resposta `mail` leva `Retry-After: 60` — a spec não dá o número, e 60 s é o intervalo do reenvio — custo se errado: trocar uma constante (`UNSENT`).
+- Ruling: no reenvio que falha, o código anterior volta a valer (o entregue antes continua na caixa da pessoa), mas o envio conta para o limite de 3 — devolver a contagem permitiria reenvio sem limite contra um SMTP fora.
+- Ruling: falha de envio grava `code.failed` na auditoria; `code.sent`/`code.resent` passam a significar aceito pelo SMTP ou ainda a caminho depois do teto de 10 s.
+- Verificação: `server/identity` 254 passed, 1 skipped; `server/bot-box/env` e `ratchet` 21 passed; lint e typecheck saíram com 0.

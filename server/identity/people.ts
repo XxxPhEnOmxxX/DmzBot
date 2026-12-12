@@ -80,7 +80,7 @@ const activePeople = (db: DatabaseSync, role?: Role): number =>
 
 /** Changes a person's role, verification exception or state. Disabling ends their sessions, tokens, links and codes; a
  * new role ends their sessions, tokens, codes and reset links. */
-export function changePerson(db: DatabaseSync, actor: string, id: string, patch: PersonPatch, now: number = Date.now()): Person {
+export function changePerson(db: DatabaseSync, actor: string, id: string, patch: PersonPatch, now: number = Date.now(), ipPrefix?: string): Person {
   return withTransaction(db, () => {
     const before = getPerson(db, id);
     if (!before) throw new PeopleError("missing");
@@ -116,7 +116,7 @@ export function changePerson(db: DatabaseSync, actor: string, id: string, patch:
       ...(state !== before.state ? { state } : {}),
       ...(mfaException !== before.mfaException ? { mfaException } : {}),
     };
-    if (Object.keys(details).length) appendAudit(db, { actor, event: "person.changed", target: id, details }, now);
+    if (Object.keys(details).length) appendAudit(db, { actor, event: "person.changed", target: id, ipPrefix, details }, now);
     return getPerson(db, id)!;
   });
 }

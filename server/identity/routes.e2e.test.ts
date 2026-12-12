@@ -158,6 +158,15 @@ async function events(browser: Browser): Promise<{ ended: () => true | undefined
   return { ended: () => ended || undefined, close: () => response.destroy() };
 }
 
+/** The audit lines about a person with this event. */
+function audited(event: string, target: string): Array<{ actor: string; ipPrefix: string | null; details: Record<string, unknown> }> {
+  const db = openIdentityDb(dataDir);
+  try {
+    return db.prepare("SELECT actor, ip_prefix AS ipPrefix, details FROM audit WHERE event = ? AND target = ? ORDER BY seq").all(event, target)
+      .map((row) => ({ actor: String(row.actor), ipPrefix: row.ipPrefix === null ? null : String(row.ipPrefix), details: JSON.parse(String(row.details)) }));
+  } finally { db.close(); }
+}
+
 const people: Record<string, string> = {};
 async function idOf(email: string): Promise<string> {
   const db = openIdentityDb(dataDir);
@@ -262,6 +271,9 @@ describe("the life of an installation", () => {
     expect((await owner.get("/api/identity/me")).body).toMatchObject({ person: { email: OWNER, role: "owner" }, serverName: "Fixture office" });
     expect((await owner.get("/api/auth/session")).body).toMatchObject({ kind: "session", scopes: ["admin", "client"], person: { email: OWNER, role: "owner" } });
     expect((await owner.post("/api/identity/setup", { token, name: "Other", password: PASSWORD })).status).toBe(400);
+    const id = await idOf(OWNER);
+    expect(audited("code.sent", id)).toHaveLength(1);
+    expect(audited("code.accepted", id)).toHaveLength(1);
   });
 
   it("does not give the saved configuration's mail server to anyone who reads the settings", async () => {
@@ -303,6 +315,11 @@ describe("the life of an installation", () => {
     people.admin = resent.id;
     people.member = await idOf(MEMBER);
     people.owner = await idOf(OWNER);
+
+    await reauth(owner, OWNER);
+    await owner.post("/api/identity/invites", { email: "switch@example.test", role: "member" });
+    const again = await owner.post("/api/identity/invites", { email: "switch@example.test", role: "admin" });
+    expect(audited("person.changed", again.body.id)).toEqual([expect.objectContaining({ actor: people.owner, details: { role: "admin" } })]);
   });
 
   it("enters without a code as a member and with one as an administrator, over a stale cookie", async () => {
@@ -511,6 +528,7 @@ describe("the life of an installation", () => {
     expect(outside.status).toBe(400);
     expect(outside.body.errorKey).toBe("serverError.identity.domain");
     expect((await owner.send("PATCH", `/api/identity/people/${people.member}`, { state: "disabled" })).body.person.state).toBe("disabled");
+    expect(audited("person.changed", people.member!).at(-1)!.ipPrefix).toEqual(expect.any(String));
     expect((await new Browser().post("/api/identity/sign-in", { email: MEMBER, password: NEXT_PASSWORD })).status).toBe(401);
     const smtp = await owner.get("/api/identity/smtp");
     expect(smtp.body).toMatchObject({ source: "env", configured: true, settings: { passwordConfigured: false } });
@@ -520,6 +538,22 @@ describe("the life of an installation", () => {
     expect((await owner.post("/api/identity/smtp/test")).body).toEqual({ status: "done" });
     expect(mailbox.sent.length).toBeGreaterThan(from);
     expect(output).not.toContain(PASSWORD);
+  });
+
+  // Last: the mail server goes away for good.
+  it("answers 502 with a wait, and nothing about the mail server, when the code cannot be sent", async () => {
+    await advance(16 * 60_000);
+    const admin = await signIn("moved@example.test");
+    await mailbox.close();
+    for (const reply of [
+      await new Browser().post("/api/identity/sign-in", { email: "moved@example.test", password: PASSWORD }),
+      await admin.post("/api/identity/reauth", { password: PASSWORD }),
+    ]) {
+      expect(reply.status).toBe(502);
+      expect(reply.headers["retry-after"]).toBe("60");
+      expect(reply.body.errorKey).toBe("serverError.identity.mail");
+      expect(reply.body).not.toHaveProperty("detail");
+    }
   });
 });
 

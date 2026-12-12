@@ -18,6 +18,8 @@ export interface IdentityContext {
   /** DMZ_PUBLIC_URL, which the mailed links open. */
   publicUrl: string;
   now?: () => number;
+  /** How long the answer waits for a code's first try; 10 s. */
+  codeWaitMs?: number;
 }
 
 export interface Client {
@@ -30,6 +32,10 @@ export interface Client {
 
 export type Throttled = { status: "throttled"; retryAfterSeconds: number };
 export type Busy = { status: "busy"; retryAfterSeconds: number };
+/** A code that could not be sent. It says nothing about the mail server. */
+export type Unsent = { status: "mail"; retryAfterSeconds: number };
+export const UNSENT: Unsent = { status: "mail", retryAfterSeconds: 60 };
+const CODE_WAIT_MS = 10_000;
 
 /** One try per account at a time; with this many already in, the next is refused at once. */
 const MAX_PER_ACCOUNT = 5;
@@ -62,6 +68,12 @@ export function createAttempts(context: IdentityContext) {
     void context.mail.send({ kind, to, ...message, ...(expiresAt ? { expiresAt } : {}) });
   };
 
+  /** Waited for, as the person is looking at the screen. False when it could not be sent. */
+  const sendCode = (person: Person, code: string, expiresAt: number): Promise<boolean> => {
+    const message = renderMail("code", person.language, { name: person.name, serverName: serverName(), code });
+    return context.mail.sendAwaited({ kind: "code", to: person.email, ...message, expiresAt }, context.codeWaitMs ?? CODE_WAIT_MS);
+  };
+
   const originThrottle = (client: Client): Throttled | null => {
     const answer = checkThrottle(db, { origin: client.origin }, now());
     return answer.allowed ? null : { status: "throttled", retryAfterSeconds: Math.ceil(answer.retryAfterMs / 1000) };
@@ -83,5 +95,5 @@ export function createAttempts(context: IdentityContext) {
       return () => send("locked", person, { link: linkUrl(publicUrl, "unlock", link.token) }, link.expiresAt);
     });
 
-  return { db, now, publicUrl, serverName, send, originThrottle, audit, failed };
+  return { db, now, publicUrl, serverName, send, sendCode, originThrottle, audit, failed };
 }
