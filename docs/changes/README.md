@@ -47,3 +47,4 @@
 | 2026-12-12-03 | ajuste | plataforma | Retirar do registro duas mudanças abertas e todas as citações a elas. | entregue | direto na `main`, a pedido |
 | 2026-12-12-04 | ajuste | Interface e desktop | Retirar da página de Anúncios o que é do projeto de origem: o lançamento no Product Hunt, cujo link virou `producthunt.com/products/dmzbot` na 2026-12-10-08, e a oferta da ModelGo. | aberta | |
 | 2026-12-12-05 | ajuste | plataforma | Limpar automaticamente as branches e os worktrees das mudanças entregues, com um script que só apaga o que passa em todas as validações. | verificada | [ADR 0004](../architecture/decisions/0004-limpeza-automatica-de-branches.md) · [PR #7](https://github.com/XxxPhEnOmxxX/DmzBot/pull/7) |
+| 2026-12-12-11 | ajuste | plataforma | Escrever o nome da empresa como MegaDmz no app, nos pacotes, na licença, nos testes e na documentação viva, no lugar de MegaDMZ e Mega Dmz. | entregue | [PR #8](https://github.com/XxxPhEnOmxxX/DmzBot/pull/8) |

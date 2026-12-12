@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe("About", () => {
-  it("leads with the MegaDMZ signature, not the app icon", () => {
+  it("leads with the MegaDmz signature, not the app icon", () => {
     const html = about({ location: { host: "bots.example.test" } });
     expect(html).toContain('data-brand-signature="main"');
     expect(html).not.toContain("/app-icon.svg");
@@ -48,8 +48,8 @@ describe("About", () => {
   });
 
   it.each([
-    ["en", "by MegaDMZ.", ">Docs<", ">License<"],
-    ["pt-br", "da MegaDMZ, parceria entre Megatech e DMZ Soluções.", ">Documentação<", ">Licença<"],
+    ["en", "by MegaDmz.", ">Docs<", ">License<"],
+    ["pt-br", "da MegaDmz, parceria entre Megatech e DMZ Soluções.", ">Documentação<", ">Licença<"],
   ])("in %s, names the company without naming a license or linking to one", (locale, credit, docsLink, licenseLink) => {
     setLocale(locale);
     const html = about({ location: { host: "bots.example.test" } });

@@ -122,9 +122,9 @@ Rules:
   narrow. A custom theme restyles tokens, so a change that only uses tokens
   works there too.
 
-### The MegaDMZ palette
+### The MegaDmz palette
 
-The skins follow the MegaDMZ brand manual (edition 1.0). Its four tones keep
+The skins follow the MegaDmz brand manual (edition 1.0). Its four tones keep
 their roles:
 
 | Tone | Hex | Role in the app |
@@ -153,7 +153,7 @@ surface needs a step the ladder lacks, and run `pnpm check:contrast`.
 
 ## 4. Type
 
-Both skins set text in **Avenir Next**, the MegaDMZ face, and fall back to
+Both skins set text in **Avenir Next**, the MegaDmz face, and fall back to
 **Arial** where it is not installed, as the brand manual asks; the app bundles
 neither. **Geist Mono** sets code, keys and paths. Components never set
 `font-family` and never add fonts.
@@ -299,9 +299,9 @@ a pixel value:
 ## 7. Icons
 
 - **Use `lucide-react` only.** No emoji as icons, no icon fonts, no
-  hand-drawn SVGs for things Lucide has. Product marks (the Maus, the MegaDMZ
+  hand-drawn SVGs for things Lucide has. Product marks (the Maus, the MegaDmz
   mark, third-party logos) are the exception.
-- **The MegaDMZ mark comes from the brand kit's files.** Never redraw, retype,
+- **The MegaDmz mark comes from the brand kit's files.** Never redraw, retype,
   recolour or stretch it. The symbol (the MD) is the app icon, favicon and
   tray icon; the horizontal signature, symbol and name, is the logo on the
   welcome, About and sign-in screens: the main version on Marfim, the reverse
@@ -427,7 +427,7 @@ talks.
 - **Errors say what happened and what to do next:** "Couldn't reach Gmail.
   Check that you're online and try again." Never blame the person, never show
   a raw error code without a sentence before it.
-- **Start from what the person notices.** This is the MegaDMZ voice; its rules
+- **Start from what the person notices.** This is the MegaDmz voice; its rules
   for Portuguese, with examples, are in
   [`docs/localization-pt-br.md`](docs/localization-pt-br.md#the-megadmz-voice).
 - **Name controls exactly as they're labelled.** If copy says "open

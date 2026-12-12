@@ -14,8 +14,8 @@ export type Skin = {
 };
 
 export const SKINS: readonly Skin[] = [
-  { id: "midnight", name: "Marinho", tagline: "MegaDMZ navy. Dark, with the brand's blue for focus and selection." },
-  { id: "daylight", name: "Marfim", tagline: "MegaDMZ ivory. Light, in navy ink." },
+  { id: "midnight", name: "Marinho", tagline: "MegaDmz navy. Dark, with the brand's blue for focus and selection." },
+  { id: "daylight", name: "Marfim", tagline: "MegaDmz ivory. Light, in navy ink." },
 ];
 
 /** "system" follows the OS between the light and dark skins below; anything else pins one skin. */
