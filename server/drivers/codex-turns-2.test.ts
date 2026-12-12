@@ -773,7 +773,7 @@ describe("CodexDriver turns (fake app-server)", () => {
     expect(seen.argv).toContain("features.shell_snapshot=false");
     expect(seen.calls.find((call: { method: string }) => call.method === "thread/start").params.config["shell_environment_policy.exclude"]).toEqual([
       "USER_SECRET_*", "DMZ_REMOTE_MCP_CONFIG_*",
-      "ELECTRON_RUN_AS_NODE", "GITHUB_PERSONAL_ACCESS_TOKEN", "DMZ_COMMS_TOKEN", "DMZ_CONNECTORS_TOKEN", "DMZ_PHONE_TOKEN", "OVERRIDDEN",
+      "DMZ_COMMS_TOKEN", "DMZ_CONNECTORS_TOKEN", "DMZ_PHONE_TOKEN", "ELECTRON_RUN_AS_NODE", "GITHUB_PERSONAL_ACCESS_TOKEN", "OVERRIDDEN",
     ]);
   });
 

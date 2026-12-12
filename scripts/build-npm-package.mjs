@@ -25,10 +25,10 @@ cpSync(join(root, "dist-server"), join(out, "dist-server"), { recursive: true })
 cpSync(join(root, "dist"), join(out, "dist"), { recursive: true });
 if (existsSync(join(root, "skills"))) cpSync(join(root, "skills"), join(out, "skills"), { recursive: true });
 cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
-// Apache 2.0 §4: every distribution carries the DmzBot license and NOTICE.
+// Apache 2.0 §4: every distribution carries the license and NOTICE of the project it derives from.
 mkdirSync(join(out, "licenses"), { recursive: true });
-copyFileSync(join(root, "third_party", "dmzbot", "LICENSE"), join(out, "licenses", "DmzBot-LICENSE.txt"));
-copyFileSync(join(root, "third_party", "dmzbot", "NOTICE"), join(out, "licenses", "DmzBot-NOTICE.txt"));
+copyFileSync(join(root, "third_party", "openmausbot", "LICENSE"), join(out, "licenses", "OpenMausBot-LICENSE.txt"));
+copyFileSync(join(root, "third_party", "openmausbot", "NOTICE"), join(out, "licenses", "OpenMausBot-NOTICE.txt"));
 
 // The bin lives next to the bundle so serverEntry() finds index.js by path.
 writeFileSync(join(out, "cli.js"), `#!/usr/bin/env node\nimport "./dist-server/dmzbot.js";\n`);

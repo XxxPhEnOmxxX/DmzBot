@@ -94,7 +94,7 @@ const PROMPT_BUDGET_BASELINE: Record<string, number> = {
   "claude:volatile-note": 178,
   "codex:direct-chat": 9083,
   "codex:setup-chat": 11479,
-  "codex:resumed-instructions": 213,
+  "codex:resumed-instructions": 208,
   "codex:volatile-note": 97,
 };
 

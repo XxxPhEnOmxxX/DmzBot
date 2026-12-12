@@ -15,7 +15,7 @@ const OTHER = "la_0000000000000000";
 
 test("an app's own page is on the asking server, for a well-formed id only", () => {
   assert.equal(appWindowUrl("http://127.0.0.1:8799", ID), `http://127.0.0.1:8799/local-app?id=${ID}`);
-  assert.equal(appWindowUrl("https://ada.dmzbot.cloud", ID), `https://ada.dmzbot.cloud/local-app?id=${ID}`);
+  assert.equal(appWindowUrl("https://ada.dmzbot-cloud.example", ID), `https://ada.dmzbot-cloud.example/local-app?id=${ID}`);
   for (const [origin, id] of [["http://127.0.0.1:8799", "la_short"], ["http://127.0.0.1:8799", `${ID}/../x`], ["file:///", ID], ["javascript:alert(1)", ID],
     ["http://127.0.0.1:8799/path", ID], [null, ID]]) assert.equal(appWindowUrl(origin, id), null, `${origin} ${id}`);
   assert.equal(appIdFrom(ID), ID);

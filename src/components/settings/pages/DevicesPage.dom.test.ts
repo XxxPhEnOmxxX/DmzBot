@@ -55,7 +55,7 @@ function install(tailscaleProblem?: CompanionState["tailscaleProblem"]) {
   };
   saved = [
     { id: "local", kind: "local", name: "This computer" },
-    { id: "home", kind: "remote", name: "Ada’s Cloud", origin: "https://ada.dmzbot.cloud", home: true },
+    { id: "home", kind: "remote", name: "Ada’s Cloud", origin: "https://ada.dmzbot-cloud.example", home: true },
     { id: "vps", kind: "remote", name: "Hetzner box", origin: "https://maus.example.com" },
   ];
   environments = {

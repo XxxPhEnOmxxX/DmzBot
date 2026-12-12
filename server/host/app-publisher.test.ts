@@ -210,7 +210,7 @@ describe("what never leaves the bot's folder", () => {
     folderLink(workspace("otto"), join(workspace("mira"), "bakery", "linked-folder"));
     const answer = await publisher().publisher.publish({ botId: "mira", roots: roots("mira"), path: "bakery", title: "Bakery order page" });
     expect(answer.body).toMatchObject({ ok: true, live: true, files: 3 });
-    expect((answer.body.skipped as string[]).sort()).toEqual([".env", ".git", ".dmzbot-secrets", "Thumbs.db", "credentials.json", "id_rsa", "linked-folder", ...(FILE_LINKS ? ["linked.txt"] : []),
+    expect((answer.body.skipped as string[]).sort()).toEqual([".dmzbot-secrets", ".env", ".git", "Thumbs.db", "credentials.json", "id_rsa", "linked-folder", ...(FILE_LINKS ? ["linked.txt"] : []),
       "node_modules", "prod.env", "server.pem", ...(ODD_NAMES ? ["what?.html"] : [])]);
     expect(Object.keys([...fake.apps.values()][0]!.files).sort()).toEqual([".well-known/security.txt", "index.html", "style.css"]);
     expect(fake.uploads.sort()).toEqual([".well-known/security.txt", "index.html", "style.css"]);

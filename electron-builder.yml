@@ -45,13 +45,13 @@ asar: true
 
 extraResources:
   # Ship the app's own terms and, as Apache 2.0 §4 requires, the license and
-  # NOTICE of DmzBot, which the app derives from, in every distribution.
+  # NOTICE of the project the app derives from, in every distribution.
   - from: LICENSE
     to: licenses/DmzBot-LICENSE.txt
   - from: third_party/openmausbot/LICENSE
-    to: licenses/DmzBot-LICENSE.txt
+    to: licenses/OpenMausBot-LICENSE.txt
   - from: third_party/openmausbot/NOTICE
-    to: licenses/DmzBot-NOTICE.txt
+    to: licenses/OpenMausBot-NOTICE.txt
   # cloudflared is distributed under Apache-2.0 as a separate executable.
   - from: third_party/cloudflared/LICENSE
     to: licenses/cloudflared-LICENSE.txt

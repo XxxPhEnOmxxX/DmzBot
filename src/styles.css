@@ -367,13 +367,13 @@
   --radius-2xl: 16px;
   --radius-3xl: 16px;
   --radius-4xl: 18px;
-  --identity-green: #009957;
-  --identity-blue: #377FE6;
-  --identity-red: #D94B52;
+  --identity-green: #009e5a;
+  --identity-blue: #4789e8;
+  --identity-red: #de6167;
   --identity-orange: #E78531;
-  --identity-purple: #8d69ce;
+  --identity-purple: #9979d3;
   --identity-cyan: #0EA5C6;
-  --identity-pink: #D84F8B;
+  --identity-pink: #db5d94;
   --identity-yellow: #D8A729;
   --identity-teal: #01A492;
   --identity-coral: #E5634E;
@@ -412,8 +412,8 @@
   --color-edge: #1025331f;
 
   --color-ink: #102533;
-  --color-ink-secondary: #102533ad;
-  --color-ink-tertiary: #102533b8;
+  --color-ink-secondary: #102533b8;
+  --color-ink-tertiary: #102533ad;
 
   --color-accent: #008bd0;
   --color-accent-border: #0079b6;
@@ -446,18 +446,18 @@
   --radius-2xl: 16px;
   --radius-3xl: 16px;
   --radius-4xl: 18px;
-  --identity-green: #00864c;
-  --identity-blue: #2271e3;
-  --identity-red: #d63a42;
-  --identity-orange: #b35e15;
+  --identity-green: #00834b;
+  --identity-blue: #1c6ee2;
+  --identity-red: #d4353d;
+  --identity-orange: #af5c14;
   --identity-purple: #8057C8;
-  --identity-cyan: #0b7f99;
-  --identity-pink: #d2357a;
-  --identity-yellow: #91701b;
-  --identity-teal: #018375;
-  --identity-coral: #d83920;
-  --identity-silver: #6e7580;
-  --identity-chrome: #697688;
+  --identity-cyan: #0b7c95;
+  --identity-pink: #d12f76;
+  --identity-yellow: #8e6d1a;
+  --identity-teal: #018072;
+  --identity-coral: #d3381f;
+  --identity-silver: #6b737d;
+  --identity-chrome: #677385;
   --shadow-float: 0 4px 12px -1px rgb(16 37 51 / 0.08), 0 2px 4px -2px rgb(16 37 51 / 0.06);
 }
 

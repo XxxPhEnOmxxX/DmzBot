@@ -14,7 +14,7 @@ const skinBlocks = [...css.matchAll(/\[data-skin="[a-z-]+"\]\s*\{([^}]*)\}/g)].m
 
 describe("the composer's lift", () => {
   it("defines --shadow-composer once, on :root, and in no skin block", () => {
-    expect(flat).toContain("--shadow-composer: 0 2px 8px -1px rgb(0 0 0 / 0.05), 0 1px 2px rgb(0 0 0 / 0.03), 0 0 0 1px rgb(28 28 28 / 0.04);");
+    expect(flat).toContain("--shadow-composer: 0 2px 8px -1px rgb(16 37 51 / 0.05), 0 1px 2px rgb(16 37 51 / 0.03), 0 0 0 1px rgb(16 37 51 / 0.04);");
     expect(css.match(/--shadow-composer:/g)).toHaveLength(1);
     for (const body of skinBlocks) expect(body).not.toContain("--shadow-composer");
   });
@@ -34,7 +34,7 @@ describe("the composer's lift", () => {
 describe("the chat header's pill and controls", () => {
   it("float on --shadow-float, which only Daylight fills in", () => {
     expect(ELEVATED_FLOAT.split(" ")).toContain("shadow-(--shadow-float)");
-    expect(flat).toContain("--shadow-float: 0 4px 12px -1px rgb(28 28 28 / 0.08), 0 2px 4px -2px rgb(28 28 28 / 0.06);");
+    expect(flat).toContain("--shadow-float: 0 4px 12px -1px rgb(16 37 51 / 0.08), 0 2px 4px -2px rgb(16 37 51 / 0.06);");
   });
 });
 

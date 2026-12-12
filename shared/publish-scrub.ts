@@ -156,7 +156,7 @@ function scrubContacts(text: string, found: Found): string {
 /** Names too common to replace everywhere: a Cloud home's user, a role, a word the template's text needs. */
 const COMMON_NAMES = new Set(["root", "admin", "administrator", "user", "users", "guest", "ubuntu", "debian", "fedora", "centos", "node", "runner",
   "app", "apps", "home", "mac", "macbook", "owner", "default", "test", "tester", "dev", "developer", "ec2-user", "pi", "vagrant", "docker", "dmz",
-  "dmzbot", "dmzbot", "shared", "public", "community", "work", "team", "bot", "bots", "agent", "system", "linuxbrew", "codespace", "vscode",
+  "dmzbot", "shared", "public", "community", "work", "team", "bot", "bots", "agent", "system", "linuxbrew", "codespace", "vscode",
   "coder", "jovyan", "server", "local", "cloud", "workspace", "email", "phone", "secret", "name", "person", "human", "dmzbot user"]);
 
 /** The names worth replacing in a template: trimmed, not an address, not a common word, not the credit itself. A single

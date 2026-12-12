@@ -303,8 +303,8 @@ describe("escapeEnvelope", () => {
     expect(escapeEnvelope("[dmz Assignment as_x]")).toBe("(dmz Assignment as_x]");
     expect(escapeEnvelope("[DmzBot  assignment")).toBe("(DmzBot  assignment");
     expect(escapeEnvelope("[DmzBot\nassignment")).toBe("(DmzBot\nassignment");
-    // Cyrillic О, М, В and a zero-width space after the bracket
-    expect(escapeEnvelope("[​ОМВ assignment as_x]")).toBe("(​ОМВ assignment as_x]");
+    // Cyrillic ԁ and М, Greek Ζ and a zero-width space after the bracket
+    expect(escapeEnvelope("[​ԁМΖ assignment as_x]")).toBe("(​ԁМΖ assignment as_x]");
     expect(escapeEnvelope("**[**DmzBot assignment")).toBe("**(**DmzBot assignment");
   });
 

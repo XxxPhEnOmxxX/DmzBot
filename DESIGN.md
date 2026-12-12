@@ -146,7 +146,7 @@ surface needs a step the ladder lacks, and run `pnpm check:contrast`.
 | `raised` / `raised-hover` | `#1c3647` / `#244153` | `#dee0da` / `#d3d6d1` |
 | `inset` / `control` | `#142b39` / `#213c4d` | `#e8e9e4` / `#dfe1dd` |
 | `composer` / `menu` | `#18303f` | `#fdfdfa` |
-| `ink-secondary` / `ink-tertiary` | ivory at 69% / 65% | navy at 68% / 72% |
+| `ink-secondary` / `ink-tertiary` | ivory at 69% / 65% | navy at 72% / 68% |
 | `accent-text` | `#6cc3ec` | `#005d8a` |
 | `accent-ink` | `#08141c` | `#08141c` |
 | `bubble-user` | `#2d4f66` | `#102533` |
