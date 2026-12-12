@@ -283,6 +283,7 @@ O arquivo fica em `<data>/identity.db`, com modo 0600. Usa `node:sqlite` em WAL 
 - **Auditoria:** o hash de cada linha é `sha256(hash anterior ‖ JSON canônico da linha)`. A retenção é de 12 meses (Q32), e a poda guarda o hash da última linha removida como âncora.
   - Um comando `dmzbot identity audit verify` confere a cadeia.
   - Os eventos aparecem para os admins na atividade que já existe (`ActivitySection`). A página Auditoria com filtros é da 08.
+  - Desvio aprovado: `GET /api/identity/audit` (só admin, sem reautenticação por ser leitura; paginada por cursor, `before` e `limit` até 100; só leitura) devolve as linhas já gravadas, com o nome de quem agiu e do alvo, sem hashes da cadeia, tokens nem IP completo (só o prefixo). Contrato `AuditPage` em `shared/identity/types.ts`. Em modo servidor a página de atividade mostra os eventos (`src/identity/IdentityAudit.tsx`); o modo local não muda.
 - **Import (Q13)** na primeira partida no modo servidor, aditivo e idempotente:
   - os e-mails de `signIn.admins` e `signIn.members` (`config.json` ou as variáveis `DMZ_SIGNIN_*`) viram contas `invited` com o papel correspondente, sem convite enviado;
   - `team-people.json` entra do mesmo jeito;

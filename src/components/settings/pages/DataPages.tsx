@@ -1,3 +1,4 @@
+import { IdentityAudit } from "@/identity/IdentityAudit";
 import { IdentityPeople } from "@/identity/IdentityPeople";
 import { useIdentity } from "@/identity/use-identity";
 import { t } from "@/lib/i18n";
@@ -18,12 +19,14 @@ export function VaultPage() {
 
 export function DataPage() {
   const { ctx } = useSettingsShell();
+  const identity = useIdentity();
   return <>
     <AdvancedPagePart anchor="storage"><SettingsGroup label={t("settings.data.storage")} block="storage">
       <SettingsRows><AttachmentStorageSettings /></SettingsRows>
     </SettingsGroup></AdvancedPagePart>
     {ctx.advanced && <ThreadCleanupSettings />}
     {!ctx.desktop && ctx.admin && <AdvancedPagePart anchor="activity"><ActivitySection /></AdvancedPagePart>}
+    {!ctx.desktop && ctx.admin && identity.status === "server" && <AdvancedPagePart anchor="activity"><IdentityAudit /></AdvancedPagePart>}
   </>;
 }
 

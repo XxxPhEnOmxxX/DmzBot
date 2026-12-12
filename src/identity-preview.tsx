@@ -1,6 +1,6 @@
 // Dev-only: the identity screens (sign-in, links, set-up, Settings pages) with the real components and made-up answers, served
 // at /identity-preview.html; not in the packaged app. Every request is answered here, nothing leaves the page.
-// ?view=sign-in|code|forgot|reset|invite|invalid|unlock|confirm|setup|setup-smtp|account|account-advanced|people|security|security-env|reauth
+// ?view=sign-in|code|forgot|reset|invite|invalid|unlock|confirm|setup|setup-smtp|account|account-advanced|people|audit|security|security-env|reauth
 //  &skin=midnight|daylight&lang=pt-br&long=1 (a 60-character email and a name in Arabic)
 import { createElement, StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -8,6 +8,7 @@ import { SettingsLook } from "./components/SettingsPrimitives";
 import { SecurityPage } from "./components/settings/pages/SecurityPage";
 import { IdentityAccount } from "./identity/IdentityAccount";
 import { IdentityEntry } from "./identity/identity-root";
+import { IdentityAudit } from "./identity/IdentityAudit";
 import { IdentityPeople } from "./identity/IdentityPeople";
 import { CodePage } from "./identity/CodePage";
 import { ForgotPage } from "./identity/ForgotPage";
@@ -47,6 +48,10 @@ const ANSWERS: Array<[RegExp, string, unknown]> = [
     { id: "d2", label: "Safari on iPhone with a rather long device label to wrap", platform: "iOS", ipPrefix: null, lastSeenAt: AT - 3 * 86_400_000, current: false } ] }],
   [/\/me\/tokens$/, "GET", { tokens: [{ id: "t1", name: "Nightly export", prefix: "dmzt_ab12", createdAt: AT, expiresAt: AT + 30 * 86_400_000, lastUsedAt: null }] }],
   [/\/api\/identity\/people$/, "GET", { people: PEOPLE }],
+  [/\/api\/identity\/audit/, "GET", { nextBefore: 2, events: [
+    { seq: 4, at: AT, actor: "p1", actorName: name, event: "password.changed", target: "p1", targetName: name, ipPrefix: "203.0.113", details: {} },
+    { seq: 3, at: AT - 3_600_000, actor: "p2", actorName: "Grace Synthetic", event: "invite.sent", target: "p3", targetName: email, ipPrefix: "198.51.100", details: {} },
+    { seq: 2, at: AT - 86_400_000, actor: "system", actorName: null, event: "account.locked", target: "p2", targetName: "Grace Synthetic", ipPrefix: null, details: {} } ] }],
   [/\/api\/identity\/policy$/, "GET", { mfaForMembers: true, inviteDomain: "example.test" }],
   [/\/api\/identity\/smtp$/, "GET", SMTP],
 ];
@@ -85,6 +90,7 @@ const VIEWS: Record<string, () => ReactNode> = {
   account: () => settings(createElement(IdentityAccount, { me: ME as never, advanced: false })),
   "account-advanced": () => settings(createElement(IdentityAccount, { me: ME as never, advanced: true })),
   people: () => settings(createElement(IdentityPeople, { selfId: "p1" })),
+  audit: () => settings(createElement(IdentityAudit)),
   security: () => settings(createElement(SecurityPage)),
   "security-env": () => settings(createElement(SecurityPage)),
   reauth: () => settings(<><IdentityAccount me={ME as never} advanced={false} /><ReauthDemo /></>),

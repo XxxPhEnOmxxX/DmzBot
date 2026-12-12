@@ -96,7 +96,7 @@ Dívida conhecida:
 - Os papéis são só dois escopos (`admin`, `client`), e a autorização é por lista de caminhos.
 - O modo de várias pessoas (`team-people.json`) depende do `CLOUD_TEAM` do Cloud hospedado, que foi retirado.
 - O código novo da área vai para `server/identity/` e `shared/identity/`.
-- Sem eventos de identidade na página de atividade: a auditoria do `identity.db` só é lida pela linha de comando até a 08 (Auditoria).
+- A página de atividade mostra os eventos de identidade a admins no modo servidor (`GET /api/identity/audit`, só leitura, paginada, sem hashes nem IP completo); filtros e exportação são da 08 (Auditoria).
 
 ## Trabalho vigente e índices
 

@@ -77,6 +77,15 @@ export const policyPatchSchema = z.strictObject({
   inviteDomain: z.string().trim().max(253).nullable().optional(),
 });
 
+/** The page asked of the identity audit: from the newest line back, `before` being the last line number already seen. */
+export const AUDIT_PAGE_DEFAULT = 50;
+export const AUDIT_PAGE_MAX = 100;
+export const auditQuerySchema = z.strictObject({
+  before: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).optional(),
+});
+export type AuditQuery = z.infer<typeof auditQuerySchema>;
+
 export type SignInRequest = z.infer<typeof signInRequestSchema>;
 export type CodeRequest = z.infer<typeof codeRequestSchema>;
 export type AcceptInviteRequest = z.infer<typeof acceptInviteRequestSchema>;
@@ -134,6 +143,25 @@ export interface PersonInfo {
   mfaException: MfaException;
   mustChangePassword: boolean;
   lastSignInAt: number | null;
+}
+/** One line of the identity audit as an administrator reads it: what was written, with the names of the people it
+ * mentions, and never the chain's hashes. `ipPrefix` is the address prefix, never the whole address. */
+export interface AuditEvent {
+  seq: number;
+  at: number;
+  /** A person's id, "cli" or "system". */
+  actor: string;
+  actorName: string | null;
+  event: string;
+  target: string | null;
+  targetName: string | null;
+  ipPrefix: string | null;
+  details: Record<string, string | number | boolean | null>;
+}
+export interface AuditPage {
+  events: AuditEvent[];
+  /** The `before` of the next page, or null at the oldest line. */
+  nextBefore: number | null;
 }
 export interface PolicyResponse {
   mfaForMembers: boolean;

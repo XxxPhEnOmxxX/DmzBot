@@ -316,3 +316,10 @@ Palavras dele: “Podemos implementar o CSP em algo futuro assim que consolidarm
 - Merge da `main` (45 commits): conflitos só em `docs/changes/README.md` e `decisions.md`, resolvidos mantendo os dois lados. A linha de registro da CSP completa passou de `2026-12-12-15` para `2026-12-12-20`, porque a `main` já usava a 15 e outra mudança reservou a 19.
 - O CI do PR 9 com `full-ci` (execução 49023254534) rodou sobre o commit `0587af4d7f`, anterior às Tarefas 11 a 15: não vale para o estado atual.
 - `src/locales/settings-words.test.ts` falhou em 17 idiomas: as 15 chaves novas de `SecurityPage.tsx` não existiam fora de en e pt-br, e `common.save` faltava em `fa`. Eu tinha rodado só `src/components/settings`, não `src/locales`, na Tarefa 13: lacuna minha. Traduzi as 15 chaves nos 17 idiomas (sem `--record-hashes`) e `common.save` em `fa`; `src/locales`: 18 arquivos, 69 testes passam.
+
+### Rota de auditoria e eventos na página de atividade
+
+- Decisão do usuário (via orquestradora): “Sim, siga as duas recomendações”; registrada em `docs/changes/decisions.md`. A spec ganhou a rota como desvio aprovado.
+- Teste vermelho primeiro: `readAudit` em `audit.test.ts` (paginação por cursor, teto de 100, sem hashes, não escreve), a rota em `routes.e2e.test.ts` (também na lista `ADMIN_ONLY`: 403 para membro e para token de script) e `IdentityAudit.dom.test.ts`.
+- `server/identity/audit.ts` `readAudit`, `administration.audit` (nomes de quem agiu e do alvo), `GET /api/identity/audit` em `identity-admin.ts`, contrato em `shared/identity/types.ts`, `src/identity/IdentityAudit.tsx` montado em `DataPage` só para admin no modo servidor, galeria `?view=audit` conferida em Midnight e Daylight, larga e estreita (com `long=1`).
+- Chaves `identity.audit.*` (4) em todos os 19 catálogos; `src/locales` inteiro, `src/identity` e `src/components/settings` passam (54 arquivos, 576 testes); lint, typecheck e `i18n:check` limpos.

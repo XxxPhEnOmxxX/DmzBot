@@ -63,5 +63,6 @@ The mail is a loopback mailbox: that a real mail host accepts the message, and
 that TLS to it holds, are not exercised (`server/identity/smtp-config.test.ts`
 covers STARTTLS and TLS against a local server with a test certificate). The
 HTTPS and the `__Host-` cookies are checked behind a forwarded `https` header,
-not through a real proxy. Identity events are not on the activity page yet; the
-audit chain is read only by `dmzbot identity audit verify`.
+not through a real proxy. The audit page of identity events (`GET /api/identity/audit`, Settings → Data → Sign-in and account events) is covered by
+`server/identity/audit.test.ts`, `routes.e2e.test.ts` and `src/identity/IdentityAudit.dom.test.ts`; the chain itself is
+checked by `dmzbot identity audit verify`.

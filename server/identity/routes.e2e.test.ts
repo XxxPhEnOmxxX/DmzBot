@@ -366,6 +366,7 @@ describe("the life of an installation", () => {
     ["DELETE", "/api/identity/invites/:member", undefined],
     ["POST", "/api/identity/people/:member/unlock", {}],
     ["GET", "/api/identity/policy", undefined],
+    ["GET", "/api/identity/audit", undefined],
     ["GET", "/api/identity/smtp", undefined],
     ["POST", "/api/identity/smtp/test", {}],
   ];
@@ -387,6 +388,32 @@ describe("the life of an installation", () => {
     expect((await admin.get("/api/identity/me/tokens")).body.tokens).toHaveLength(1);
     expect((await admin.send("DELETE", `/api/identity/me/tokens/${made.body.info.id}`)).status).toBe(200);
     expect((await script.get("/api/bots", bearer)).status).toBe(401);
+  });
+
+  it("lets an administrator read the audit page by page, with names and without hashes", async () => {
+    const first = await owner.get("/api/identity/audit?limit=3");
+    expect(first.status).toBe(200);
+    expect(first.body.events).toHaveLength(3);
+    expect(first.body.nextBefore).toEqual(first.body.events.at(-1).seq);
+    for (const line of first.body.events) {
+      expect(Object.keys(line).sort()).toEqual(["actor", "actorName", "at", "details", "event", "ipPrefix", "seq", "target", "targetName"]);
+    }
+    const seqs: number[] = first.body.events.map((line: { seq: number }) => line.seq);
+    expect(seqs).toEqual([...seqs].sort((a, b) => b - a));
+    const second = await owner.get(`/api/identity/audit?limit=3&before=${first.body.nextBefore}`);
+    expect(second.body.events.every((line: { seq: number }) => line.seq < first.body.nextBefore)).toBe(true);
+    const everything = await owner.get("/api/identity/audit?limit=100");
+    const text = JSON.stringify(everything.body);
+    expect(text).not.toMatch(/hash/i);
+    expect(text).not.toMatch(new RegExp(PASSWORD));
+    expect(everything.body.events.some((line: { event: string; actorName: string | null }) => line.event === "session.created" && line.actorName)).toBe(true);
+    for (const bad of ["limit=0", "limit=101", "limit=x", "before=-1", "before=1.5", "who=me"]) {
+      expect([bad, (await owner.get(`/api/identity/audit?${bad}`)).status]).toEqual([bad, 400]);
+    }
+  });
+
+  it("lets a signed-out visitor read no audit", async () => {
+    expect((await new Browser().get("/api/identity/audit")).status).toBe(401);
   });
 
   it("refuses days, names and languages it does not take", async () => {

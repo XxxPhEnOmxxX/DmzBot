@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { appendAudit, pruneAudit, verifyAudit } from "./audit.ts";
+import { appendAudit, pruneAudit, readAudit, verifyAudit } from "./audit.ts";
 import { openIdentityDb, withTransaction } from "./db.ts";
 
 const dirs: string[] = [];
@@ -117,3 +117,40 @@ describe("identity audit chain", () => {
     expect(hashes(one)).toEqual(hashes(two));
   });
 });
+
+describe("reading the identity audit", () => {
+  it("pages from the newest line back by cursor, at most 100 a page", () => {
+    const db = fresh();
+    for (let line = 1; line <= 7; line += 1) add(db, `event.${line}`, "2026-01-01T00:00:00Z");
+    const first = readAudit(db, { limit: 3 });
+    expect(first.events.map((line) => line.event)).toEqual(["event.7", "event.6", "event.5"]);
+    expect(first.nextBefore).toBe(5);
+    const second = readAudit(db, { before: first.nextBefore!, limit: 3 });
+    expect(second.events.map((line) => line.event)).toEqual(["event.4", "event.3", "event.2"]);
+    const last = readAudit(db, { before: second.nextBefore!, limit: 3 });
+    expect(last.events.map((line) => line.event)).toEqual(["event.1"]);
+    expect(last.nextBefore).toBeNull();
+    expect(readAudit(db, { limit: 5000 }).events).toHaveLength(7);
+    for (let line = 8; line <= 130; line += 1) add(db, `event.${line}`, "2026-01-01T00:00:00Z");
+    expect(readAudit(db, { limit: 5000 }).events).toHaveLength(100);
+    expect(readAudit(db, {}).events).toHaveLength(50);
+  });
+
+  it("returns what was written and never the chain's hashes", () => {
+    const db = fresh();
+    withTransaction(db, () => appendAudit(db, { actor: "person-9", event: "sign-in.failed", target: "person-1", ipPrefix: "203.0.113", details: { why: "password" } }, at("2026-02-03T04:05:06Z")));
+    const [line] = readAudit(db, {}).events;
+    expect(line).toEqual({ seq: 1, at: at("2026-02-03T04:05:06Z"), actor: "person-9", event: "sign-in.failed", target: "person-1", ipPrefix: "203.0.113", details: { why: "password" } });
+    expect(JSON.stringify(line)).not.toMatch(/hash/i);
+  });
+
+  it("writes nothing", () => {
+    const db = fresh();
+    add(db, "a", "2026-01-01T00:00:00Z");
+    const before = hashes(db);
+    readAudit(db, { limit: 10 });
+    expect(hashes(db)).toEqual(before);
+    expect(db.isTransaction).toBe(false);
+  });
+});
+

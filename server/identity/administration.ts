@@ -1,7 +1,8 @@
 // What an administrator manages: the people, the server's rules and its mail server. The owner is out of reach of all
 // of it. The caller has already asked for the reauthentication an action needs.
-import type { PersonInfo, PersonPatch, PolicyPatch, PolicyResponse, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
+import type { AuditPage, AuditQuery, PersonInfo, PersonPatch, PolicyPatch, PolicyResponse, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
 import { loadConfig } from "../config.ts";
+import { readAudit } from "./audit.ts";
 import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
 import { withTransaction } from "./db.ts";
 import { ipPrefix } from "./devices.ts";
@@ -40,6 +41,18 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
     people: (): PersonInfo[] => db.prepare("SELECT id FROM people ORDER BY rowid").all().map((row) => info(String(row.id))),
     policy,
     smtp,
+
+    /** One page of the audit, with the names of the people its lines mention. */
+    audit(query: AuditQuery): AuditPage {
+      const { events, nextBefore } = readAudit(db, query);
+      const names = new Map<string, string | null>();
+      const nameOf = (id: string | null): string | null => {
+        if (id === null) return null;
+        if (!names.has(id)) names.set(id, (db.prepare("SELECT name FROM people WHERE id = ?").get(id)?.name as string | undefined) ?? null);
+        return names.get(id)!;
+      };
+      return { events: events.map((line) => ({ ...line, actorName: nameOf(line.actor), targetName: nameOf(line.target) })), nextBefore };
+    },
 
     change(adminId: string, personId: string, patch: PersonPatch, client: Client): { status: "done"; person: PersonInfo } | { status: PeopleRefusal } {
       try {

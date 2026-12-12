@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
+import { AUDIT_PAGE_DEFAULT, AUDIT_PAGE_MAX, type AuditQuery } from "../../shared/identity/types.ts";
 import { withTransaction } from "./db.ts";
 
 export interface AuditEntry {
@@ -97,6 +98,31 @@ export function verifyAudit(db: DatabaseSync): AuditCheck {
   const end = expected === undefined ? Number(setting(db, ANCHOR_SEQ) ?? 0) : expected - 1;
   if (end < lastWritten(db)) return { ok: false, seq: end + 1, reason: "lines at the end of the chain are missing" };
   return { ok: true, rows: count };
+}
+
+/** A line as it was written, without the chain's hashes. */
+export interface AuditLine {
+  seq: number;
+  at: number;
+  actor: string;
+  event: string;
+  target: string | null;
+  ipPrefix: string | null;
+  details: Record<string, string | number | boolean | null>;
+}
+
+/** Reads one page from the newest line back. Writes nothing. */
+export function readAudit(db: DatabaseSync, query: AuditQuery): { events: AuditLine[]; nextBefore: number | null } {
+  const limit = Math.min(Math.max(1, Math.trunc(query.limit ?? AUDIT_PAGE_DEFAULT)), AUDIT_PAGE_MAX);
+  const rows = db.prepare("SELECT seq, at, actor, event, target, ip_prefix, details FROM audit WHERE seq < ? ORDER BY seq DESC LIMIT ?")
+    .all(query.before ?? Number.MAX_SAFE_INTEGER, limit + 1) as unknown as Row[];
+  const page = rows.slice(0, limit);
+  const events = page.map((row) => {
+    let details: AuditLine["details"] = {};
+    try { details = JSON.parse(row.details) as AuditLine["details"]; } catch { /* unreadable details show as none */ }
+    return { seq: row.seq, at: row.at, actor: row.actor, event: row.event, target: row.target, ipPrefix: row.ip_prefix, details };
+  });
+  return { events, nextBefore: rows.length > limit ? events.at(-1)!.seq : null };
 }
 
 /** Removes the lines older than 12 months and records where the chain now starts. Returns how many were removed. */
