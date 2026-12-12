@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Connect, Plugin } from "vite";
@@ -44,7 +45,10 @@ const include = [
 ];
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), railPage()],
+  plugins: [react(), tailwindcss(), railPage(), {
+    name: "check-ipe-catalog", apply: "build",
+    buildStart() { execFileSync(process.execPath, ["--experimental-strip-types", "scripts/ipe-catalog.ts", "--check"], { stdio: "inherit" }); },
+  }],
   build: {
     rollupOptions: {
       input: { index: page("./index.html"), rail: page("./rail.html") },

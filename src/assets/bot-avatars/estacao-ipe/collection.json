@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "id": "estacao-ipe",
+  "name": "Estação Ipê",
+  "families": [
+    {
+      "id": "luma",
+      "variants": [
+        "original"
+      ]
+    }
+  ]
+}

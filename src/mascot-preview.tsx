@@ -20,6 +20,8 @@ import { EXPRESSION_COUNT } from "@/components/CursorAvatar";
 import { IpeAvatar } from "./components/IpeAvatar";
 import { expressions } from "./lib/ipe-motion/pose";
 import type { Activity, Expression, Artwork } from "./lib/ipe-motion/types";
+import { loadArtwork } from "./lib/ipe-motion/artwork";
+import { avatarEntries } from "../packages/phone-protocol/src/ipe-catalog.generated";
 import "./styles.css";
 import "./mascot-preview.css";
 
@@ -476,6 +478,9 @@ export function MotionPreview({ items }: { items: Sample[] }) {
 const mount = document.getElementById("root");
 if (mount) createRoot(mount).render(
   <StrictMode>
-    <Preview />
+    {location.search === "?legacy" ? <Preview /> : <MotionPreview items={avatarEntries.map((entry) => ({
+      name: entry.family + " " + entry.variant, art: loadArtwork(entry.id),
+      reference: entry.id === "estacao-ipe.luma.original" ? "/artwork/avatars/estacao-ipe/luma-approved.png" : undefined,
+    }))} />}
   </StrictMode>,
 );

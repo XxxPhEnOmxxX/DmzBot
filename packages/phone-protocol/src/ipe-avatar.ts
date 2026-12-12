@@ -1,3 +1,5 @@
+import { avatarEntries } from "./ipe-catalog.generated.ts";
+
 const luma = "estacao-ipe.luma.original";
 const joca = "estacao-ipe.joca.original";
 const lupi = "estacao-ipe.lupi.original";
@@ -45,5 +47,5 @@ export function createAvatarCatalog<const Id extends string>(entries: readonly I
   return { ids: Object.freeze([...entries]), isAvatarId, resolveAvatarId };
 }
 
-export const { ids: avatarIds, isAvatarId, resolveAvatarId } = createAvatarCatalog([luma, joca, lupi]);
+export const { ids: avatarIds, isAvatarId, resolveAvatarId } = createAvatarCatalog(avatarEntries.map(({ id }) => id));
 export type AvatarId = (typeof avatarIds)[number];

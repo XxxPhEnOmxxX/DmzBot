@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "id": "luma",
+  "name": "Luma",
+  "size": 512,
+  "actions": "actions/default.json",
+  "parts": [
+    {
+      "id": "body",
+      "parent": null,
+      "pivot": [
+        0.496013,
+        0.657895
+      ],
+      "position": [
+        0.496013,
+        0.657895
+      ],
+      "z": 2,
+      "limit": 0,
+      "texture": "layers/body.webp"
+    },
+    {
+      "id": "foot-l",
+      "parent": "body",
+      "pivot": [
+        0.39075,
+        0.819777
+      ],
+      "position": [
+        0.39075,
+        0.819777
+      ],
+      "z": 0,
+      "limit": 12,
+      "texture": "layers/foot-l.webp"
+    },
+    {
+      "id": "foot-r",
+      "parent": "body",
+      "pivot": [
+        0.603668,
+        0.819777
+      ],
+      "position": [
+        0.603668,
+        0.819777
+      ],
+      "z": 1,
+      "limit": 12,
+      "texture": "layers/foot-r.webp"
+    },
+    {
+      "id": "feathers",
+      "parent": "body",
+      "pivot": [
+        0.494418,
+        0.725678
+      ],
+      "position": [
+        0.494418,
+        0.725678
+      ],
+      "z": 3,
+      "limit": 0,
+      "texture": "layers/feathers.webp"
+    },
+    {
+      "id": "wing-l",
+      "parent": "body",
+      "pivot": [
+        0.22488,
+        0.520734
+      ],
+      "position": [
+        0.22488,
+        0.520734
+      ],
+      "z": 4,
+      "limit": 34,
+      "texture": "layers/wing-l.webp"
+    },
+    {
+      "id": "wing-r",
+      "parent": "body",
+      "pivot": [
+        0.767943,
+        0.520734
+      ],
+      "position": [
+        0.767943,
+        0.520734
+      ],
+      "z": 5,
+      "limit": 34,
+      "texture": "layers/wing-r.webp"
+    },
+    {
+      "id": "head",
+      "parent": "body",
+      "pivot": [
+        0.494418,
+        0.522329
+      ],
+      "position": [
+        0.494418,
+        0.522329
+      ],
+      "z": 6,
+      "limit": 5,
+      "texture": "layers/head.webp"
+    },
+    {
+      "id": "face",
+      "parent": "head",
+      "pivot": [
+        0.494418,
+        0.478469
+      ],
+      "position": [
+        0.494418,
+        0.478469
+      ],
+      "z": 7,
+      "limit": 0,
+      "texture": "layers/face.webp"
+    },
+    {
+      "id": "eye-l",
+      "parent": "face",
+      "pivot": [
+        0.363636,
+        0.45614
+      ],
+      "position": [
+        0.363636,
+        0.45614
+      ],
+      "z": 8,
+      "limit": 10,
+      "texture": "layers/eye-l.webp"
+    },
+    {
+      "id": "eye-r",
+      "parent": "face",
+      "pivot": [
+        0.633174,
+        0.45614
+      ],
+      "position": [
+        0.633174,
+        0.45614
+      ],
+      "z": 9,
+      "limit": 10,
+      "texture": "layers/eye-r.webp"
+    },
+    {
+      "id": "mouth",
+      "parent": "face",
+      "pivot": [
+        0.5,
+        0.556619
+      ],
+      "position": [
+        0.5,
+        0.556619
+      ],
+      "z": 10,
+      "limit": 0,
+      "texture": "layers/mouth.webp"
+    },
+    {
+      "id": "beak",
+      "parent": "face",
+      "pivot": [
+        0.494418,
+        0.476077
+      ],
+      "position": [
+        0.494418,
+        0.476077
+      ],
+      "z": 11,
+      "limit": 0,
+      "texture": "layers/beak.webp"
+    }
+  ]
+}

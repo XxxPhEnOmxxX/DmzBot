@@ -34,7 +34,7 @@ describe("avatar catalog", () => {
     const catalog = createAvatarCatalog([luma, joca, lupi, flower]);
     expect(catalog.resolveAvatarId(flower, "blob")).toBe(flower);
     expect(catalog.resolveAvatarId("future.joca.flor", "blob")).toBe(joca);
-    expect(resolveAvatarId(joca, "cursor")).toBe(joca);
+    expect(catalog.resolveAvatarId(joca, "cursor")).toBe(joca);
     for (const unknown of [undefined, null, "toString", "__proto__", {}, ["blob"], "not-a-body"]) {
       expect(resolveAvatarId("unknown", unknown)).toBe(luma);
     }

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "original",
+  "name": "Original",
+  "base": "luma",
+  "parts": [],
+  "actions": [],
+  "preview": "preview.webp"
+}

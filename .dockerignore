@@ -13,6 +13,9 @@ test-results
 tmp
 .dmz-scratch
 
+# Avatar masters stay outside the build context.
+artwork/avatars
+
 # VCS, editor, agent, and local secrets
 .git
 .github
