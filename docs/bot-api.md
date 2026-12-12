@@ -109,9 +109,8 @@ Who and where:
   second admin or a whole-domain admin is added later, the key stops acting as
   the owner at once.
   Anyone who may manage the key can take the mark off.
-- Never on a team's Cloud or a shared or hosted workspace (one with members on
-  its sign-in list), except a hosted workspace whose operator set the
-  dedicated policy `OMB_SHARED_WORKSPACE_FULL_ACCESS=1`, where an admin may.
+- Never on a team's Cloud or a shared workspace (one with members on its
+  sign-in list).
 - Never for guest links or webhooks: only a Bot API key carries it.
 - **New key** starts without the mark, and switching the API off forgets it.
   Marking and unmarking, including the mark a new key or switching the API off

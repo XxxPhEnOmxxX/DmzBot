@@ -94,9 +94,9 @@
 
 ## Verificação e entrega
 
-- [ ] Gate inteiro na cópia Linux do WSL, sobre o último commit: `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check`, `pnpm test`, `pnpm build`, `pnpm test:electron` e `pnpm test:packaged-server`. Falhas classificadas como vindas da 07 (corrigidas com teste), anteriores (comprovadas no commit base `daf030fa`) ou instáveis sob carga (comprovadas rodando sozinhas).
-- [ ] Fixture isolada (`docs/verification/README.md`): servidor sobe sem licença; `/api/edition` e `/api/license` respondem 404; teto de gasto e preços de venda funcionam.
-- [ ] Conferência na tela: Configurações (visão geral, pessoas, uso e orçamento, instalações) em Midnight e Daylight, tela larga e estreita, com dados de teste, sem cartão nem banner de licença.
-- [ ] Revisão do diff inteiro.
-- [ ] `.superpowers/sdd/2026-12-10-07-retirar-enterprise/ledger.md` e `report.md`. Depois, 07 `entregue` no registro.
+- [x] Gate inteiro na cópia Linux do WSL, sobre o último commit: `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check`, `pnpm test`, `pnpm build`, `pnpm test:electron` e `pnpm test:packaged-server`. Falhas classificadas como vindas da 07 (corrigidas com teste), anteriores (comprovadas no commit base `daf030fa`) ou instáveis sob carga (comprovadas rodando sozinhas). (feito pelo gate da 10 sobre `298722986a`, completado pela conferência das falhas, `pnpm test:packaged-server` e a correção dos evals; o agregador `CI` com `full-ci` no PR não foi rodado.)
+- [x] Fixture isolada (`docs/verification/README.md`): servidor sobe sem licença; `/api/edition` e `/api/license` respondem 404; teto de gasto e preços de venda funcionam. (não verificado: usuário não admin barrado.)
+- [x] Conferência na tela: Configurações (visão geral, pessoas, uso e orçamento, instalações) em Midnight e Daylight, tela larga e estreita, com dados de teste, sem cartão nem banner de licença. (não verificado: Instalações, que só aparece com agente de frota.)
+- [x] Revisão do diff inteiro.
+- [x] `.superpowers/sdd/2026-12-10-07-retirar-enterprise/ledger.md` e `report.md`. Depois, 07 `entregue` no registro.
 - A saída é o teste do usuário no ambiente funcional.
