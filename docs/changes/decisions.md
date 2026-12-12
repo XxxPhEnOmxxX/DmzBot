@@ -331,3 +331,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-12-13.
 - **Validade:** só esta marcação.
 - **Efeito:** a linha da 13 passa a `verificada`. Conferido na tela, na `main` com o PR #10: `mascot-preview.html` (12 cores, 6 estados, sem erro de console); o app real com servidor falso (sidebar, cabeçalho, editor de avatar com as 12 cores, troca de cor gravada no servidor, largura de 390 px). Não conferida na tela: a linha de DM empilhada (`StackedMascots`, grupo `dm: true` que a API não cria), coberta pelo teste unitário. O `ui launch` segue quebrado no Windows (`os error 10060` no agent-browser); a conferência usou um driver CDP próprio, fora do repositório.
+
+## 2026-12-12 — Mudança 18 descartada
+
+- **Citação:** “Não precisa de ferramenta de conferencia pois temos o chrome que já instalei o plugin não precisa de uma mudança só para a ferramenta de conferencia pode descartar”.
+- **Escopo:** 2026-12-12-18.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:** a mudança fica `descartada`, sem plano nem código. A conferência na tela passa a usar o Chrome do usuário com o MCP `chrome-devtools`. O `control-dmz ui launch` segue quebrado no Windows (`os error 10060` no `open` do agent-browser).
