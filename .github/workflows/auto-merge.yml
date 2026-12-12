@@ -42,8 +42,29 @@ jobs:
           sparse-checkout: scripts/auto-merge.mjs
           sparse-checkout-cone-mode: false
       - name: Merge the pull request if every run passed
+        id: merge
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: node scripts/auto-merge.mjs
+      # The cleanup compares the branch with main after the merge, so it needs the history.
+      - if: steps.merge.outputs.merged == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/auto-merge.mjs
+            scripts/clean-branches.mjs
+          sparse-checkout-cone-mode: false
+      - name: Delete the merged branch if it passes every check
+        if: steps.merge.outputs.merged == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: credential.https://github.com.helper
+          GIT_CONFIG_VALUE_0: "!gh auth git-credential"
+        run: node scripts/clean-branches.mjs --remote "$HEAD_BRANCH"

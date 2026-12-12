@@ -113,6 +113,9 @@ small budget (ADR 0002, `docs/changes/pull-requests.md`):
   cannot merge gets a red `Merge automático` commit status with the reason. It can write to the repository, so it runs
   main's `scripts/auto-merge.mjs` and never the PR's code; a new workflow with a `pull_request` trigger must join its
   list, which `scripts/auto-merge.test.ts` holds.
+- **Branch cleanup.** After it merges, the same job deletes the branch with main's `scripts/clean-branches.mjs`, only if
+  it passes every check there (ADR 0004). A merge by hand goes through `branch-cleanup.yml` instead
+  (`pull_request_target`, one Linux minute), since a merge by Actions' own token starts no workflow.
 - **No Boat, no secrets.** `BOAT_CI` is not set, so every job runs on GitHub's runners; the CI jobs read no secret
   (the broker deploy warns and skips without `CLOUDFLARE_API_TOKEN`).
 - **Labels.** `full-ci` must exist in the repository before a PR can carry it; `windows` matters only with `CI_WINDOWS` on.
