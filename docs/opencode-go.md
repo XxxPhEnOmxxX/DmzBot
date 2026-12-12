@@ -84,7 +84,7 @@ DmzBot is what makes those windows readable there.
 ## A turn that never answers
 
 A turn whose OpenCode process sends nothing at all for 20 seconds gets one
-notice in the chat ("Maus hasn't heard back from OpenCode yet.") with **Switch
+notice in the chat ("DmzBot hasn't heard back from OpenCode yet.") with **Switch
 AI** and **Connect your subscription** (`server/first-reply-rescue.ts`; every
 engine gets the same notice). Silence here usually means the CLI is signed out,
 the model is outside the account's plan, or the free allowance is spent — the

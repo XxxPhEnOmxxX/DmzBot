@@ -4,7 +4,7 @@ import { t } from "./i18n";
 
 /** What puts the sandbox on: the installer, run again on the server. */
 export function sandboxInstallCommand(domain: string): string {
-  return `sudo sh deploy/install.sh --domain ${domain || "maus.example.com"}`;
+  return `sudo sh deploy/install.sh --domain ${domain || "bots.example.com"}`;
 }
 
 /** The row's words: what the sandbox does here now, why when it is not on, and the one thing that turns it on. A check

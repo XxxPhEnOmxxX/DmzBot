@@ -91,7 +91,7 @@ const environments: Array<{ id: string; kind: "local" | "remote"; name: string; 
   { id: "local", kind: "local" as const, name: "This computer" },
   { id: "home", kind: "remote" as const, name: "Ada’s Cloud", origin: "https://ada.example.test", home: true, color: "violet" },
   { id: "mini", kind: "remote" as const, name: long ? "Studio Mac mini in the back office (rendering and nightly builds)" : "Studio Mac mini", origin: "http://studio-mini.tail4c2e.ts.net:8799" },
-  { id: "vps", kind: "remote" as const, name: "Hetzner box", origin: "https://maus.example.com" },
+  { id: "vps", kind: "remote" as const, name: "Hetzner box", origin: "https://bots.example.com" },
   ...(ten ? [{ id: "lan", kind: "remote" as const, name: "Office NUC", origin: "http://192.168.1.40:8799" }] : []),
   ...(params.has("tunnel") ? [{ id: "garage", kind: "remote" as const, name: "Garage NUC", origin: "http://127.0.0.1:47011", ssh: { target: "ada@192.168.1.40", remotePort: 8799, localPort: 47011, folder: ".dmzbot-server" } }] : []),
 ] : [{ id: "local", kind: "local" as const, name: "This computer" }];
@@ -202,7 +202,7 @@ const ogb = {
       add: async (how: string, address?: string) => {
         if (how !== "link") return;
         if (!connectOk) return { outcome: "problem", problem: "unreachable", host: hostOf(address ?? "") };
-        environments.push({ id: "new-server", kind: "remote", name: "Garage NUC", origin: address ?? "https://maus.example.org" });
+        environments.push({ id: "new-server", kind: "remote", name: "Garage NUC", origin: address ?? "https://bots.example.org" });
         return { outcome: "connected" };
       },
       probe: async (address: string, code?: string) => {

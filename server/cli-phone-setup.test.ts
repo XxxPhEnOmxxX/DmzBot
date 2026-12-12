@@ -55,7 +55,7 @@ describe("phone origin validation", () => {
     "https://0.0.0.0", "https://[::]", "https://[::1]", "https://[::ffff:127.0.0.1]",
     "https://[::ffff:0.0.0.0]", "https://user:password@bots.example", "https://bots.example/pair",
     "https://bots.example/?token=secret", "https://bots.example/#code=ABCD-EFGH-JKLM",
-    "https://bots.example/?", "https://bots.example/#", "https://maus.\nexample",
+    "https://bots.example/?", "https://bots.example/#", "https://bots.\nexample",
     "https://bots.example\\private", "dmzbot://pair?token=secret",
   ])("rejects a local, credential-bearing or non-origin input: %s", (input) => {
     expect(normalizePhoneOrigin(input)).toBeNull();
