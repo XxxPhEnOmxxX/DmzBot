@@ -119,6 +119,45 @@ describe("signing in with a password", () => {
     expect(db.prepare("SELECT count(*) AS n FROM sessions").get()!.n).toBe(0);
   });
 
+  it("audits refused entries and every code, with the person and address prefix but never what was typed", async () => {
+    const events = () => db.prepare("SELECT event, target, ip_prefix FROM audit WHERE event NOT LIKE 'person.%' ORDER BY seq").all()
+      .map((row) => ({ ...row }));
+    const refused = (target: string | null) => ({ event: "signin.refused", target, ip_prefix: "203.0.113.0/24" });
+    changePerson(db, "cli", person("member@example.test"), { state: "disabled" }, clock.now());
+    await enter("admin@example.test", "wrong password here");
+    await enter("my secret typed as address");
+    await enter("member@example.test");
+    expect(events()).toEqual([refused(person("admin@example.test")), refused(null), refused(person("member@example.test"))]);
+
+    db.prepare("DELETE FROM audit").run();
+    const asked = await enter("admin@example.test");
+    if (asked.status !== "code") throw new Error(asked.status);
+    const from = client({ deviceToken: asked.deviceToken });
+    const first = codeSent();
+    clock.advance(60_000);
+    expect(service.resend(asked.challengeId, from)).toEqual({ status: "sent" });
+    const code = codeSent();
+    service.code({ challengeId: asked.challengeId, code: code === "000000" ? "111111" : "000000" }, from);
+    expect(service.code({ challengeId: asked.challengeId, code }, from).status).toBe("done");
+    const admin = person("admin@example.test");
+    expect(events().filter((row) => row.event !== "session.created")).toEqual(["code.sent", "code.resent", "code.refused", "code.accepted"]
+      .map((event) => ({ event, target: admin, ip_prefix: "203.0.113.0/24" })));
+    const written = JSON.stringify(db.prepare("SELECT * FROM audit").all());
+    for (const secret of [first, code, "my secret typed", "@example.test", PASSWORD]) expect(written).not.toContain(`"${secret}"`);
+    expect(written).not.toContain("@example.test");
+  }, 60_000);
+
+  it("writes nothing for a try refused by the wait or by a blocked origin", async () => {
+    const count = () => Number(db.prepare("SELECT count(*) AS n FROM audit WHERE event = 'signin.refused'").get()!.n);
+    for (let i = 0; i < 3; i += 1) await enter("member@example.test", "wrong password here");
+    expect(count()).toBe(3);
+    await enter("member@example.test", "wrong password here");
+    const { recordFailure } = await import("./throttle.ts");
+    for (let i = 0; i < 30; i += 1) recordFailure(db, { origin: "198.51.100.1" }, clock.now());
+    await enter("member@example.test", PASSWORD, client({ origin: "198.51.100.1" }));
+    expect(count()).toBe(3);
+  }, 60_000);
+
   it("takes one try per account at a time, so parallel guesses meet the wait", async () => {
     for (let i = 0; i < 3; i += 1) {
       clock.advance(60_000);

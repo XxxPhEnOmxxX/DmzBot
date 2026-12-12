@@ -81,16 +81,21 @@ export function createSignIn(context: SignInContext) {
     return answer.allowed ? null : { status: "throttled", retryAfterSeconds: Math.ceil(answer.retryAfterMs / 1000) };
   };
 
-  /** Counts a wrong password or code; the failure that locks a real account mails its way back in. */
-  const failed = (account: string, person: Person | null, client: Client) => {
-    const { accountLocked } = recordFailure(db, { account, origin: client.origin }, now());
-    if (!accountLocked || person?.state !== "active") return;
-    const link = withTransaction(db, () => {
-      appendAudit(db, { actor: "system", event: "account.locked", target: person.id, ipPrefix: ipPrefix(client.origin) ?? undefined }, now());
-      return issueLink(db, { kind: "unlock", personId: person.id, createdBy: "system" }, now());
+  /** One audit line about a try, with where it came from and never what was typed. */
+  const audit = (event: string, personId: string | undefined, client: Client) =>
+    appendAudit(db, { actor: "system", event, target: personId, ipPrefix: ipPrefix(client.origin) ?? undefined }, now());
+
+  /** Counts and audits a wrong password or code. The failure that locks a real account mails its way back in, by the
+   * function returned, which runs once the transaction is in. */
+  const failed = (event: string, account: string, person: Person | null, client: Client): (() => void) =>
+    withTransaction(db, () => {
+      const { accountLocked } = recordFailure(db, { account, origin: client.origin }, now());
+      audit(event, person?.id, client);
+      if (!accountLocked || person?.state !== "active") return () => undefined;
+      audit("account.locked", person.id, client);
+      const link = issueLink(db, { kind: "unlock", personId: person.id, createdBy: "system" }, now());
+      return () => send("locked", person, { link: linkUrl(publicUrl, "unlock", link.token) }, link.expiresAt);
     });
-    send("locked", person, { link: linkUrl(publicUrl, "unlock", link.token) }, link.expiresAt);
-  };
 
   const open = (person: Person, client: Client, token: string, verified: boolean): Done => {
     const at = now();
@@ -124,14 +129,17 @@ export function createSignIn(context: SignInContext) {
     // Read again: the account may have changed while its password was being checked.
     const current = person ? getPerson(db, person.id) : null;
     if (!matches || !stored || current?.state !== "active") {
-      failed(email, current, client);
+      failed("signin.refused", email, current, client)();
       return { status: "refused" };
     }
     if (input.language) setLanguage(db, current.id, input.language);
     const entering = { ...current, language: input.language ?? current.language };
     const token = deviceToken(client.deviceToken);
     if (!mfaRequirement(db, entering).required) return open(entering, client, token, false);
-    const challenge = createChallenge(db, { personId: entering.id, purpose: "sign-in", deviceHash: deviceHash(token) }, now());
+    const challenge = withTransaction(db, () => {
+      audit("code.sent", entering.id, client);
+      return createChallenge(db, { personId: entering.id, purpose: "sign-in", deviceHash: deviceHash(token) }, now());
+    });
     send("code", entering, { code: challenge.code }, challenge.expiresAt);
     return { status: "code", challengeId: challenge.id, email: maskEmail(entering.email), deviceToken: token };
   }
@@ -154,12 +162,14 @@ export function createSignIn(context: SignInContext) {
       const person = asked ? getPerson(db, String(asked.person_id)) : null;
       if (!person) return { status: "expired" };
       if (!checkThrottle(db, { account: person.email, origin: client.origin }, now()).allowed) return { status: "refused" };
-      const answer = verifyChallenge(db, { id: input.challengeId, code: input.code, deviceHash: hash, purpose: "sign-in" }, now());
+      const { answer, after } = withTransaction(db, () => {
+        const answer = verifyChallenge(db, { id: input.challengeId, code: input.code, deviceHash: hash, purpose: "sign-in" }, now());
+        if (answer.status === "ok") audit("code.accepted", person.id, client);
+        return { answer, after: answer.status === "wrong" ? failed("code.refused", person.email, person, client) : undefined };
+      });
+      after?.();
       if (answer.status === "gone") return { status: "expired" };
-      if (answer.status === "wrong") {
-        failed(person.email, person, client);
-        return { status: "refused" };
-      }
+      if (answer.status === "wrong") return { status: "refused" };
       return person.state === "active" ? open(person, client, token, true) : { status: "expired" };
     },
 
@@ -167,7 +177,12 @@ export function createSignIn(context: SignInContext) {
       const blocked = originThrottle(client);
       if (blocked) return blocked;
       if (!client.deviceToken) return { status: "expired" };
-      const answer = resendChallenge(db, challengeId, deviceHash(client.deviceToken), now());
+      const hash = deviceHash(client.deviceToken);
+      const answer = withTransaction(db, () => {
+        const answer = resendChallenge(db, challengeId, hash, now());
+        if (answer.status === "sent") audit("code.resent", answer.personId, client);
+        return answer;
+      });
       if (answer.status === "wait") return { status: "wait", retryAfterSeconds: Math.ceil(answer.retryAfterMs / 1000) };
       if (answer.status === "limit") return { status: "limit" };
       const person = answer.status === "sent" ? getPerson(db, answer.personId) : null;
