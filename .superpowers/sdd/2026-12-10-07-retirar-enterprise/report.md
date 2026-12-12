@@ -8,6 +8,7 @@ Remoção concluída na branch `dev/2026-12-10-07-retirar-enterprise` (PR #3). S
 - Sai o login no workspace hospedado: com `OMB_ADMIN_URL`, `OMB_ADMIN_WORKSPACE` ou `OMB_ADMIN_MEMBERSHIP`, o servidor recusa a inicialização.
 - Commits da implementação: `f3ed7563`, `5d8c5c04`, `ebaeed88`, `ef3b45cb`, `f51371ce`, `758974b7`, `7691ad7c`, `8eccdf3f` e `d905b5299e`.
 - Commits da finalização: `3d82abf9ea` (evals) e `727034f71c` (guias de `docs/`), mais o commit dos documentos da entrega.
+- No mesmo PR, com decisão registrada: correções 2026-12-11-05, 07, 08 e 10, só de teste e verificação, para a `main` ficar verde.
 
 ## Testes e gate
 
@@ -15,7 +16,8 @@ Remoção concluída na branch `dev/2026-12-10-07-retirar-enterprise` (PR #3). S
 - Correção da classificação dos 5 testes "anteriores": os 4 de `evals/` são da 07. Falham em `1beda5d2d4` e passam em `daf030fa85`; a causa é `7691ad7c6d`, que tirou um parâmetro de `launchVerificationServer` e não ajustou `evals/runners/coordination-world.ts:22`. Corrigidos em `3d82abf9ea`. `src/lib/social-posts-template.test.ts` é anterior à 07: falha com ENOENT do `NOTICE` da raiz, movido pela 2026-12-10-06 em `6987897bfa`, nas duas bases. Vira a correção 2026-12-11-05.
 - `pnpm test:packaged-server` em `1beda5d2d4` (Windows): 8/8 verificações, 58,5 s, código 0.
 - Depois da correção, em árvore descartável no WSL (Node 22): os 4 arquivos de `evals/` passam (4 arquivos, 36 testes); `tsc -p evals/tsconfig.json` sai com 0; `verification-docs` e `analytics-docs` passam (2 arquivos, 8 testes); `oxlint --deny-warnings evals docs` sem avisos nem erros.
-- Agregador `CI` com `full-ci` no PR: pendente, a pedido do usuário.
+- Gate local com as correções: ver o [ledger](ledger.md).
+- Agregador `CI` com `full-ci`: roda com o PR pronto; a execução está no [PR #3](https://github.com/XxxPhEnOmxxX/DmzBot/pull/3).
 
 ## Conferência
 
@@ -34,10 +36,7 @@ Remoção concluída na branch `dev/2026-12-10-07-retirar-enterprise` (PR #3). S
 ## Pendências
 
 - 2026-12-11-04: código morto do modo hospedado, chamada a `slack-management`, comentários de entitlement em `server/brand.ts:1` e `server/config.ts:303,310`, caso de `OMB_ADMIN_WORKSPACE` sozinho em `server/hosted-workspace-refused.test.ts` e recusa depois da reserva da pasta de dados em `server/index.ts:~660`.
-- 2026-12-11-05: `src/lib/social-posts-template.test.ts` lê o `NOTICE` da raiz.
 - `apps/docs/` (`server-plan.mdx`, `connected-servers.mdx`) segue com a 2026-12-10-04.
 - `evals/` fica fora do `pnpm typecheck`: só o job `behavior-evals` do CI roda `tsc -p evals/tsconfig.json`, e não em rascunho. Sem mudança aberta; decisão do usuário.
 - Erro de hidratação do React em "Your account" (`<div>` dentro de `<p>`, `ScopeLine`/`YouAvatar`), sem relação com a 07.
 - O original não rastreado do ledger no checkout principal.
-- Os 15 commits da 10 só na main local: o PR #1 é mergeado primeiro, conforme `decisions.md`.
-- CI completo do PR, a pedido.

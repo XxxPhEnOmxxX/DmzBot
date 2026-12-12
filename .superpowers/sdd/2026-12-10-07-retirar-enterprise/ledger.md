@@ -2,6 +2,8 @@
 
 Plano: [2026-12-10-retirar-enterprise.md](../../../docs/contexts/distribuicao-e-operacao/plans/2026-12-10-retirar-enterprise.md). Spec: [2026-12-10-retirar-enterprise.md](../../../docs/contexts/distribuicao-e-operacao/specs/2026-12-10-retirar-enterprise.md). Grilling: [grilling.md](grilling.md). Retiradas puras sem teste novo, pela decisão “Retiradas sem teste novo na mudança 07”.
 
+Branch: `dev/2026-12-10-07-retirar-enterprise` · PR: [#3](https://github.com/XxxPhEnOmxxX/DmzBot/pull/3) · CI: a execução completa é a do PR pronto, com `full-ci`
+
 | Tarefa | Commit | Teste que falhou primeiro |
 | --- | --- | --- |
 | 0. Registro, spec e plano | `f3ed7563` | — (documentação) |
@@ -39,4 +41,6 @@ Plano: [2026-12-10-retirar-enterprise.md](../../../docs/contexts/distribuicao-e-
 - **Fixture isolada (`1beda5d2d4`).** Sobe sem licença; `/api/health` 200; `GET /api/edition` e `/api/license` 404; `PUT /api/config` com `budgets` e `billing` retorna 200 e lê de volta igual; `GET /api/usage` traz o teto; o boot com cada uma das três `OMB_ADMIN_*` sai com código 1 e a mensagem que as nomeia. Não verificado: usuário não admin barrado.
 - **Tela.** Configurações em Midnight e Daylight, 1440 e 390 px, sem menção a licença, edição ou Enterprise e sem chamadas a `/api/license` ou `/api/edition`. Instalações não verificada.
 - **Revisão do diff.** Dos 9 commits da 07: sem bug nem permissão mais aberta.
-- **Entrega.** Commits `3d82abf9ea` e `727034f71c`, mais o de documentos da entrega. Sem push; PR a pedido.
+- **Entrega.** Commits `3d82abf9ea` e `727034f71c`, mais o de documentos da entrega.
+- **Correções no mesmo PR** (decisão “As correções 05, 07, 08 e 10 entram na branch da 07”): 2026-12-11-05 `25425c05d0`, 2026-12-11-07 `034de68220`, 2026-12-11-08 `8374aa918d` e 2026-12-11-10 `a1580e6071`. Na 10, o anel da busca ficou visível por 1,77 s no app real, menos que as leituras e a captura que o teste fazia antes de procurá-lo.
+- **Gate local com as correções (`a1580e6071`).** WSL: `pnpm lint`, `pnpm typecheck` e `tsc -p evals/tsconfig.json` com código 0; em `8374aa918d`, testes focados com 11 arquivos aprovados e 1 pulado (`team-share-ui.e2e`, sem o navegador de teste na máquina). Windows: 8 arquivos e 58 testes aprovados, 1 pulado, e `pnpm test:packaged-server` com 8/8 verificações. Os dois e2e de interface (`team-share-ui` e `control-omb-ui`) e a verificação do pacote Linux só rodam no CI.
