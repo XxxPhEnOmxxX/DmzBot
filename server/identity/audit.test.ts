@@ -80,10 +80,31 @@ describe("identity audit chain", () => {
     expect(verifyAudit(db)).toEqual({ ok: true, rows: 2 });
   });
 
+  it.each([
+    ["the last line", "DELETE FROM audit WHERE seq = 3", 3],
+    ["the last two lines", "DELETE FROM audit WHERE seq > 1", 2],
+    ["every line", "DELETE FROM audit", 1],
+  ])("notices that %s was cut from the end of the chain", (_label, tamper, seq) => {
+    const db = fresh();
+    for (const name of ["a", "b", "c"]) add(db, name, "2026-01-01T00:00:00Z");
+    db.exec(tamper as string);
+    expect(verifyAudit(db)).toMatchObject({ ok: false, seq });
+  });
+
+  it("notices that the lines left after a prune were all removed", () => {
+    const db = fresh();
+    add(db, "old", "2024-01-01T00:00:00Z");
+    add(db, "kept", "2025-12-01T00:00:00Z");
+    expect(pruneAudit(db, at("2026-03-01T00:00:00Z"))).toBe(1);
+    db.exec("DELETE FROM audit");
+    expect(verifyAudit(db)).toMatchObject({ ok: false, seq: 2 });
+  });
+
   it("keeps verifying when every line has aged out", () => {
     const db = fresh();
     add(db, "old", "2024-01-01T00:00:00Z");
     expect(pruneAudit(db, at("2026-01-01T00:00:00Z"))).toBe(1);
+    expect(verifyAudit(db)).toEqual({ ok: true, rows: 0 });
     add(db, "new", "2026-01-02T00:00:00Z");
     expect(verifyAudit(db)).toEqual({ ok: true, rows: 1 });
   });

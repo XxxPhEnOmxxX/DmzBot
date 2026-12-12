@@ -16,6 +16,8 @@ export interface AuditEntry {
 }
 
 const ANCHOR = "audit_anchor";
+/** The number of the line the anchor came from: without it an emptied table would look like a pruned one. */
+const ANCHOR_SEQ = "audit_anchor_seq";
 
 /** JSON with the keys of every object sorted, so equal values always hash alike. */
 function canonicalJson(value: unknown): string {
@@ -46,16 +48,18 @@ const lineHash = (previous: string, row: Omit<Row, "hash" | "previous_hash" | "d
     .update(canonicalJson({ seq: row.seq, at: row.at, actor: row.actor, event: row.event, target: row.target, ipPrefix: row.ip_prefix, details: row.details }))
     .digest("hex");
 
-const anchorOf = (db: DatabaseSync): string =>
-  (db.prepare("SELECT value FROM settings WHERE key = ?").get(ANCHOR)?.value as string | undefined) ?? "";
+const setting = (db: DatabaseSync, key: string): string | undefined =>
+  db.prepare("SELECT value FROM settings WHERE key = ?").get(key)?.value as string | undefined;
+const anchorOf = (db: DatabaseSync): string => setting(db, ANCHOR) ?? "";
+/** The highest line number ever written: SQLite keeps it when rows are deleted. */
+const lastWritten = (db: DatabaseSync): number => Number(db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'audit'").get()?.seq ?? 0);
 
 /** Writes one line inside the caller's transaction, so it exists if and only if its cause does. */
 export function appendAudit(db: DatabaseSync, entry: AuditEntry, now: number = Date.now()): void {
   if (!db.isTransaction) throw new Error("appendAudit belongs inside the transaction of the change it records");
   const previous = (db.prepare("SELECT hash FROM audit ORDER BY seq DESC LIMIT 1").get()?.hash as string | undefined) ?? anchorOf(db);
-  const last = db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'audit'").get()?.seq;
   const row = {
-    seq: Number(last ?? 0) + 1,
+    seq: lastWritten(db) + 1,
     at: now,
     actor: entry.actor,
     event: entry.event,
@@ -89,6 +93,9 @@ export function verifyAudit(db: DatabaseSync): AuditCheck {
     expected = row.seq + 1;
     count += 1;
   }
+  // A chain cut at the end still links up: only the number of the last line written shows it.
+  const end = expected === undefined ? Number(setting(db, ANCHOR_SEQ) ?? 0) : expected - 1;
+  if (end < lastWritten(db)) return { ok: false, seq: end + 1, reason: "lines at the end of the chain are missing" };
   return { ok: true, rows: count };
 }
 
@@ -99,9 +106,11 @@ export function pruneAudit(db: DatabaseSync, now: number = Date.now()): number {
   return withTransaction(db, () => {
     // Only a prefix may go: a clock that jumped back must not punch a hole in the chain.
     const firstKept = db.prepare("SELECT min(seq) AS seq FROM audit WHERE at >= ?").get(cutoff.getTime())?.seq ?? Number.MAX_SAFE_INTEGER;
-    const lastRemoved = db.prepare("SELECT hash FROM audit WHERE seq < ? ORDER BY seq DESC LIMIT 1").get(firstKept)?.hash;
+    const lastRemoved = db.prepare("SELECT seq, hash FROM audit WHERE seq < ? ORDER BY seq DESC LIMIT 1").get(firstKept);
     if (lastRemoved === undefined) return 0;
-    db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(ANCHOR, lastRemoved);
+    const save = db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value");
+    save.run(ANCHOR, String(lastRemoved.hash));
+    save.run(ANCHOR_SEQ, String(lastRemoved.seq));
     return Number(db.prepare("DELETE FROM audit WHERE seq < ?").run(firstKept).changes);
   });
 }
