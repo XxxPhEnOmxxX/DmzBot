@@ -37,9 +37,9 @@ Até a entrada da primeira arte, executar geração e validação em diretório 
 
 ### 3. Implementar composição e relógio
 
-- [ ] Criar em `src/lib/ipe-motion/` os testes `pose.test.ts`, `renderer.test.ts` e `textures.test.ts`. Exercitar pivôs, ordem de pintura, herança de transformações, limites angulares, visibilidade e decodificação concorrente. Executar `pnpm exec vitest run src/lib/ipe-motion src/components/mascot-clock.test.ts`.
-- [ ] Definir `PoseInput` e `Pose` em `types.ts`. Implementar `poseAt(input: PoseInput): Pose` em `pose.ts` e `paintFrame(context, pose, textures)` em `renderer.ts`. Calcular juntas em coordenadas normalizadas, combinar rotações de pai e filho e variar a amplitude pela família. Renderizar olhos, boca e adereços como peças articuladas. Preservar a mesma pose para tempo, estado e semente iguais.
-- [ ] Em `textures.ts`, compartilhar promessas por recurso e contar usuários. Testar alternância de variante durante decodificação, erro seguido de remonte e liberação na última desmontagem. Reusar o agendamento de `src/components/mascot-clock.ts` com os limites da spec e relógio falso. Em `src/components/IpeAvatar.tsx` exibir a prévia exata da variante em carga ou falha. Cobrir parar fora da tela e retomar sem saltar ou reproduzir efeitos vencidos em `IpeAvatar.dom.test.ts`.
+- [x] Criar em `src/lib/ipe-motion/` os testes `pose.test.ts`, `renderer.test.ts` e `textures.test.ts`. Exercitar pivôs, ordem de pintura, herança de transformações, limites angulares, visibilidade e decodificação concorrente. Executar `pnpm exec vitest run src/lib/ipe-motion src/components/mascot-clock.test.ts`.
+- [x] Definir `PoseInput` e `Pose` em `types.ts`. Implementar `poseAt(input: PoseInput): Pose` em `pose.ts` e `paintFrame(context, pose, textures)` em `renderer.ts`. Calcular juntas em coordenadas normalizadas, combinar rotações de pai e filho e variar a amplitude pela família. Renderizar olhos, boca e adereços como peças articuladas. Preservar a mesma pose para tempo, estado e semente iguais.
+- [x] Em `textures.ts`, compartilhar promessas por recurso e contar usuários. Testar alternância de variante durante decodificação, erro seguido de remonte e liberação na última desmontagem. Reusar o agendamento de `src/components/mascot-clock.ts` com os limites da spec e relógio falso. Em `src/components/IpeAvatar.tsx` exibir a prévia exata da variante em carga ou falha. Cobrir parar fora da tela e retomar sem saltar ou reproduzir efeitos vencidos em `IpeAvatar.dom.test.ts`.
 
 ### 4. Preparar a página de desenvolvimento
 

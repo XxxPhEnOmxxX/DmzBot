@@ -1,0 +1,84 @@
+import type { Activity, Expression, Matrix, Pose, PoseInput, Surface } from "./types";
+
+export const expressions = ["neutral","happy","curious","focused","thoughtful","worried","sleepy","surprised","celebrating","attentive"] as const;
+const moods: Record<Activity, Expression> = {
+  idle: "neutral", working: "focused", thinking: "thoughtful", permission: "attentive", waiting: "curious",
+  error: "worried", interrupted: "worried", offline: "sleepy", success: "celebrating",
+};
+
+export function frameDelay(surface: Surface, activity: Activity, interacting: boolean) {
+  if (surface === "history") return Infinity;
+  if (surface === "map") return 1000 / 12;
+  if (surface === "full" && interacting) return 1000 / 60;
+  return 1000 / (activity === "idle" && !interacting ? 15 : 30);
+}
+
+function combine([a,b,c,d,x,y]: Matrix, [e,f,g,h,u,v]: Matrix): Matrix {
+  return [a*e+c*f, b*e+d*f, a*g+c*h, b*g+d*h, a*u+c*v+x, b*u+d*v+y];
+}
+
+const clamp = (value: number, bound = 1) => Math.max(-bound, Math.min(bound, value));
+const openings: Record<Expression, number> = {
+  neutral: 1, happy: .84, curious: 1.06, focused: .75, thoughtful: .88, worried: .94,
+  sleepy: .34, surprised: 1.16, celebrating: .74, attentive: 1.09,
+};
+
+export function poseAt(input: PoseInput): Pose {
+  const { actions, parts, time, seed, reference, reduced } = input;
+  const period = 3100 + (Math.abs(seed) * 127 % 1600);
+  const phase = time / period * 2 * Math.PI + seed * 1.37;
+  const age = time - (input.started ?? -Infinity);
+  const activity = input.activity === "success" && (age < 0 || age >= 1800) ? "idle" : input.activity ?? "idle";
+  const clickAge = time - (input.clicked ?? -Infinity);
+  const active = !reference && !reduced;
+  const tap = active && clickAge >= 0 && clickAge < 480 ? Math.sin(clickAge / 480 * Math.PI) : 0;
+  const mood = reference ? "neutral" : input.expression ?? (tap > 0 ? "happy" : moods[activity]);
+  const party = active && activity === "success" ? Math.sin(Math.PI * age / 1800) : 0;
+  const lift = actions.includes("jump") ? party ** 2 : 0;
+  const breath = active && actions.includes("breathe") ? Math.sin(phase) : 0;
+  const blinkAt = (time + Math.abs(seed) * 179) % (period + 500);
+  const blink = active && actions.includes("blink") ? Math.max(0, 1 - Math.abs(blinkAt - 900) / 110) : 0;
+  const follow = active && actions.includes("look");
+  const x = follow ? clamp(input.look?.x ?? (.24 * Math.sin(phase * .52))) : 0;
+  const y = follow ? clamp(input.look?.y ?? (.12 * Math.cos(phase * .71))) : 0;
+  const transforms = new Map<string, Matrix>();
+  const pose: (Pose[number] & { z: number })[] = [];
+  for (const part of parts) {
+    const { id, parent, pivot: [px, py], position, texture, z } = part;
+    const left = id.endsWith("-l");
+    const side = left ? -1 : 1;
+    let dx = 0, dy = 0, angle = 0, sx = 1, sy = 1;
+    if (!reference) {
+      if (!parent) {
+        dy = -.006 * breath - .055 * lift - .024 * tap;
+      } else if (id === "head") {
+        const tip = mood === "curious" ? 5 : mood === "thoughtful" ? -4 : mood === "worried" ? -2 : 0;
+        angle = actions.includes("tilt") ? tip + x * 5 + breath * 1.1 + tap * 4 : 0;
+        dx = .013 * x;
+        dy = y * .01 - breath * .004 + (mood === "sleepy" ? .012 : 0);
+        sx = 1 - .012 * Math.abs(x);
+      } else if (id.startsWith("eye-")) {
+        dx = .017 * x + (mood === "thoughtful" ? -.009 : 0);
+        dy = .012 * y + (mood === "thoughtful" ? -.012 : mood === "focused" ? .008 : 0);
+        sy = openings[mood] * (1 - .94 * blink);
+        angle = side * (mood === "worried" ? 9 : mood === "focused" ? -7 : 0);
+      } else if (id === "mouth") {
+        sx = mood === "surprised" ? .43 : mood === "happy" || mood === "celebrating" ? 1.1 : 1;
+        sy = mood === "worried" ? -.74 : mood === "focused" ? .4 : mood === "celebrating" ? 1.18 : 1;
+      } else if (id.startsWith("wing-") && actions.includes("flap")) {
+        const flap = party ? party * (37 + 8 * Math.sin(age * .013)) : 0;
+        angle = -side * (breath * 1.9 + flap + tap * 9);
+      } else if (id.startsWith("foot-")) {
+        dy = breath * .006;
+        angle = side * lift * 10;
+      }
+    }
+    const rad = clamp(angle, part.limit) * Math.PI / 180;
+    const a = Math.cos(rad) * sx, b = Math.sin(rad) * sx, c = rad ? -Math.sin(rad) * sy : 0, d = Math.cos(rad) * sy;
+    const local: Matrix = [a,b,c,d,position[0]+dx-a*px-c*py,position[1]+dy-b*px-d*py];
+    const matrix = parent ? combine(transforms.get(parent)!, local) : local;
+    transforms.set(id, matrix);
+    pose.push({ id, matrix, texture, visible: true, z });
+  }
+  return pose.sort((first, second) => first.z - second.z);
+}

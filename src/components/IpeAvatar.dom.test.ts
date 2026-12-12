@@ -1,0 +1,94 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { IpeAvatar } from "./IpeAvatar";
+import type { Artwork } from "@/lib/ipe-motion/types";
+import { textures } from "@/lib/ipe-motion/textures";
+import { mascotClock } from "./mascot-clock";
+
+let container: HTMLDivElement, root: Root;
+const add = vi.fn();
+const remove = vi.fn();
+const acquire = vi.fn();
+const drawImage = vi.fn();
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  vi.spyOn(mascotClock(), "add").mockImplementation(add.mockReturnValue({ remove, wake: vi.fn() }));
+  vi.spyOn(textures, "acquire").mockImplementation(acquire);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    canvas: { width: 128, height: 128 }, drawImage, save() {}, restore() {}, setTransform() {}, clearRect() {},
+  } as unknown as CanvasRenderingContext2D);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function show(id: string, motion: "full" | "off" = "full") {
+  const art: Artwork = {
+    preview: id + ".webp", actions: ["blink"],
+    parts: [{ id:"body", parent:null, texture:id, position:[.5,.5], pivot:[.5,.5], limit:0, z:1 }],
+  };
+  return act(async () => root.render(createElement(IpeAvatar, { art, motion, size: 128, seed: 0 })));
+}
+const preview = () => container.querySelector("img")?.getAttribute("src");
+
+it("keeps the selected preview in static mode without decoding layers or requesting frames", async () => {
+  await show("still", "off");
+  expect(preview()).toBe("still.webp");
+  expect(acquire).not.toHaveBeenCalled();
+  expect(add).not.toHaveBeenCalled();
+});
+
+it("shows the correct preview on failure and recovers on selection", async () => {
+  acquire.mockImplementationOnce(() => ({ ready: Promise.reject(new Error("missing layer")), release: vi.fn() }));
+  await show("red");
+  expect(preview()).toBe("red.webp");
+  expect(add).not.toHaveBeenCalled();
+  const image = {};
+  acquire.mockReturnValueOnce({ ready: Promise.resolve(image), release: vi.fn() });
+  await show("blue");
+  expect(add).toHaveBeenCalledWith(expect.any(Function), container.querySelector("canvas"));
+  await act(async () => { add.mock.calls[0][0](9000); });
+  expect(drawImage).toHaveBeenCalledWith(image,0,0,128,128);
+  expect(preview()).toBeUndefined();
+  await show("blue", "off");
+  expect(remove).toHaveBeenCalledTimes(1);
+});
+
+it("discards a late decode after a switch without painting or scheduling it", async () => {
+  const pending = Promise.withResolvers<ImageBitmap>();
+  const release = vi.fn();
+  acquire.mockReturnValueOnce({ ready: pending.promise, release });
+  await show("first");
+  expect(preview()).toBe("first.webp");
+  await show("next", "off");
+  await act(async () => pending.resolve({} as ImageBitmap));
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(preview()).toBe("next.webp");
+  expect(add).not.toHaveBeenCalled();
+});
+
+it("expires a celebration by wall time when the visible clock resumes", async () => {
+  acquire.mockImplementation(() => ({ ready: Promise.resolve({}), release: vi.fn() }));
+  const art: Artwork = {
+    preview: "owl.webp", actions: ["jump"],
+    parts: [{ id: "body", parent: null, texture: "owl", position: [.5,.5], pivot: [.5,.5], limit: 0, z: 1 }],
+  };
+  await act(async () => root.render(createElement(IpeAvatar, { art, activity: "success", started: 0, seed: 12, size: 128 })));
+  const [draw, element] = add.mock.calls[0];
+  expect(element).toBe(container.querySelector("canvas"));
+  await act(async () => {
+    expect(draw(200) - 200).toBeCloseTo(1000 / 30);
+    expect(draw(6000) - 6000).toBeCloseTo(1000 / 15);
+  });
+});
