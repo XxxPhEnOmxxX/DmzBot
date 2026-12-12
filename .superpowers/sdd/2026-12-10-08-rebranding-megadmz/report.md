@@ -33,6 +33,7 @@ CI do GitHub Actions: não rodou neste PR, a pedido do usuário ([decisão](../.
 
 - Marinho e Marfim no app com o fixture isolado (conversa, menu do perfil, Configurações, Aparência e Sobre), a 1280 e 375 px, mais boas-vindas e entrada pelo navegador. Detalhes no ledger.
 - Marfim com os tons finais (2026-12-12), em páginas de prévia: caixa de entrada e cartões de pergunta a 1280 e 375 px; lista de bots e dispositivos a 1280 px. Sem erro de console além das chamadas ao servidor, que a prévia não sobe.
+- Teste funcional do usuário (2026-12-12), no Windows, com o código da `main` (`9a3de74a84`) em modo de desenvolvimento: conversa com o bot e criação de uma equipe de seis bots, na janela de desktop e no navegador. Aprovado: “Aprovado, pode marcar a 08 como verificada”.
 
 ## Desvios
 
@@ -40,6 +41,5 @@ Os do [ledger](ledger.md). O principal: B1, B2 e B3 saíram num commit só, porq
 
 ## Pendências
 
-- Teste funcional do usuário, que passa a mudança a `verificada`.
 - Os dados em `~/.openmausbot` de uma instalação anterior não são lidos pelo nome novo.
 - Os restos listados no ledger, entre eles os botões azuis com texto pequeno, contra o `DESIGN.md`.
