@@ -30,7 +30,7 @@ export function useWorkspacePlace({ cloudHome = false }: { cloudHome?: boolean }
     const off = bridge?.onChanged?.(read);
     return () => { alive = false; off?.(); };
   }, [bridge]);
-  // MausBot Cloud's power state came with its sign-in: the lines it fed stay empty until they leave (2026-12-09-11).
+  // MausBot Cloud's power state came with its sign-in: the lines it fed stay empty.
   const onLine: string = "", waking: string = "";
   const openMenu = () => {
     if (!bridge || open) return;

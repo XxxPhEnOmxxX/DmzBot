@@ -2,7 +2,7 @@
 
 Pedido do usuário: “Vamos iniciar essa mudança, vamos mapear todos os pontos do codigo que mencionam e dependem de serviços externos”, depois “Como eu estou aprimorando minha aplicação privada se eu remover todo tipo de conexão externa do openmaus bot vou perder algum funcionalidade relevante ?” e “Prossiga”.
 
-Mudanças relacionadas: 2026-12-09-10 (esta), 2026-12-09-11 (arquitetura multi-tenant), 2026-12-10-01 (só pt-BR), 2026-12-10-04 (menções ao OpenMausBot), 2026-12-10-07 (retirar `enterprise/`), 2026-12-09-04 (atualizações desvinculadas).
+Mudanças relacionadas: 2026-12-09-10 (esta), 2026-12-10-01 (só pt-BR), 2026-12-10-04 (menções ao OpenMausBot), 2026-12-10-07 (retirar `enterprise/`), 2026-12-09-04 (atualizações desvinculadas).
 
 Todas as recomendações foram aceitas, nas duas rodadas (“Todas recomendações”).
 
@@ -41,8 +41,8 @@ O mapa completo, com arquivo e linha, está em [mapa.md](mapa.md). Em resumo:
 ## Fora do escopo
 
 - Apagar dados locais ligados aos serviços retirados (chaves de relay, contas Cloud, tokens do broker): mudança separada, com alvo nomeado e backup conferido.
-- Relay, push e servidor central próprios: 2026-12-09-11.
-- Retirar o código morto do Cloud home e do Team Cloud: 2026-12-09-11.
+- Relay, push e servidor central próprios.
+- Retirar o código morto do Cloud home e do Team Cloud.
 - Marca, links de documentação, links do repositório do criador e `User-Agent`: 2026-12-10-04.
 - Destino próprio para relatórios @devs.
 - Serviços de terceiros neutros usados com conta própria (Composio direto, Boat, ElevenLabs, provedores de modelo, GitHub, Netlify).

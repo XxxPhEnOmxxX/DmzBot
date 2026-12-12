@@ -24,6 +24,6 @@ Branch `dev/2026-12-09-10-retirar-servicos` (worktree `DmzBot-10`), partindo da 
 1. **Rótulo de Cloud em Dispositivos:** a seção ainda se chama "Clouds e seus próprios servidores" com o botão "Adicionar um Cloud ou servidor próprio" (o fluxo já só oferece celular, computador e servidor próprio). Mexe nos 19 catálogos de idioma.
 2. **Popup "Migrar do Grok Bot"** ainda aparece na primeira abertura, apesar de o conector Grok ter saído.
 3. **Links mantidos** para `docs.openmausbot.com` e `www.openmausbot.com` (`src/lib/app-links.ts`, `packages/phone-protocol/src/computer-ask.ts`), `workers.dev` na lista de sufixos públicos, e "mausbot.com" em um fixture de skill.
-4. **Código morto para a mudança 2026-12-09-11:** `server/cloud-*.ts`, `server/cloud-home*.ts`, `server/host/team-*.ts`, estágio `cloud-home` do `Dockerfile`, `deploy/fly/`, `server/app-triggers.ts`, `src/components/files/FilesView.tsx`, exports mortos de `src/lib/notices.ts`. Muitos comentários citam docs apagados.
+4. **Código morto, sem mudança planejada:** `server/cloud-*.ts`, `server/cloud-home*.ts`, `server/host/team-*.ts`, estágio `cloud-home` do `Dockerfile`, `deploy/fly/`, `server/app-triggers.ts`, `src/components/files/FilesView.tsx`, exports mortos de `src/lib/notices.ts`. Muitos comentários citam docs apagados.
 5. **`apps/docs`** (`connected-servers`, `server-plan`, `computers`) ainda cita connector e Cloud; `deploy/install.sh` ainda procura containers `mausbot-connector` no uninstall.
 6. Marcar a 10 como "entregue" só depois de um merge na `main` que o usuário peça.

@@ -2,7 +2,7 @@
 
 Pedido do usuário: “Eu tenho essas funcionalidades enterprise que antes eu tinha implementado licensas restritas só que agora eu removi e como eu não vou distribuir mais o software eu quero ativalas por padrão no projeto”, seguido de “Eu não vou usar a licensa enterprise então” e “Confirmo e verifique se algum processo não vai quebrar ao remover”.
 
-Mudança: 2026-12-10-07. Relacionadas: 2026-12-10-04 (menções ao OpenMausBot, escopo ampliado aqui), 2026-12-10-01 (só pt-BR), 2026-12-09-10 (domínios `*.openmausbot.com`) e 2026-12-09-11 (arquitetura multi-tenant). O usuário aceitou todas as recomendações, menos a Q10, que mandou para outra mudança.
+Mudança: 2026-12-10-07. Relacionadas: 2026-12-10-04 (menções ao OpenMausBot, escopo ampliado aqui), 2026-12-10-01 (só pt-BR), 2026-12-09-10 (domínios `*.openmausbot.com`). O usuário aceitou todas as recomendações, menos a Q10, que mandou para outra mudança.
 
 ## Fatos levantados
 

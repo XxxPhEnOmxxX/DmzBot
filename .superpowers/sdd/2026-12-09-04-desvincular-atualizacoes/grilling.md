@@ -2,7 +2,7 @@
 
 Pedido do usuário: “Registrar o feed antes”, depois da análise que mostrou o app e o servidor buscando atualizações no repositório do OpenMausBot.
 
-Mudança: 2026-12-09-04. Mudanças originadas ou relacionadas: 2026-12-09-05 a 2026-12-09-10 (registradas por outra sessão e adotadas) e 2026-12-09-11 (arquitetura multi-tenant). O usuário aceitou todas as recomendações, com resposta própria na Q5.
+Mudança: 2026-12-09-04. Mudanças originadas ou relacionadas: 2026-12-09-05 a 2026-12-09-10 (registradas por outra sessão e adotadas). O usuário aceitou todas as recomendações, com resposta própria na Q5.
 
 ## Fatos levantados
 

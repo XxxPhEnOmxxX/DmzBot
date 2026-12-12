@@ -244,7 +244,7 @@ let runningDataDir = null;
 let localSwitchInFlight = false;
 let managedDesktop = null;
 let desktopPrefs = null, ownHome = null, twoPlaces = null, botLink = null, windowFrameMade = null;
-// DmzBot signs in to no MausBot Cloud: what waits for a sign-in stays idle until it is removed (2026-12-09-11).
+// DmzBot signs in to no MausBot Cloud: what waits for a sign-in stays idle.
 const cloudAccount = null;
 let orgLibrary = null;
 let companyBackupController = null;
