@@ -338,3 +338,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** a execução da 2026-12-12-04.
 - **Validade:** até o merge do PR #13.
 - **Efeito:** a executora rodou como subagente Sonnet 5.5, em vez de uma sessão própria. O usuário também aprovou o plano da 04 com estas respostas: tirar o slide e o selo da ModelGo; tirar do README a linha de patrocínio da ModelGo e o BotMRR; tirar do CONTRIBUTING a seção de forks; e o merge pelo fluxo normal (CI completo verde depois do `gh pr ready`, merge automático). A ModelGo continua como provider de IA. Depois, o usuário aprovou apagar nesta mudança os quatro assets sem uso (`src/assets/whats-new/modelgo-dark.mp4`, `modelgo-dark.webp`, `modelgo-light.mp4` e `modelgo-light.webp`), com a citação literal “Prossiga com a opção recomendada”, em resposta à pergunta se eles saem nesta mudança.
+
+## 2026-12-12 — Mudança 18 descartada
+
+- **Citação:** “Não precisa de ferramenta de conferencia pois temos o chrome que já instalei o plugin não precisa de uma mudança só para a ferramenta de conferencia pode descartar”.
+- **Escopo:** 2026-12-12-18.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:** a mudança fica `descartada`, sem plano nem código. A conferência na tela passa a usar o Chrome do usuário com o MCP `chrome-devtools`. O `control-dmz ui launch` segue quebrado no Windows (`os error 10060` no `open` do agent-browser).
