@@ -8,7 +8,7 @@ import { DEFAULT_BRAND, describeBrand, loadBrand, productName } from "./brand.ts
 const dirs: string[] = [];
 
 function brandFile(content: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "omb-brand-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-brand-"));
   dirs.push(dir);
   const file = join(dir, "brand.json");
   writeFileSync(file, content);
@@ -21,10 +21,10 @@ afterEach(() => {
 
 describe("brand.json", () => {
   it("is the default brand when no file exists, pointing at where one would go", () => {
-    const file = join(tmpdir(), "omb-brand-missing", "brand.json");
+    const file = join(tmpdir(), "dmz-brand-missing", "brand.json");
     expect(loadBrand({ file })).toEqual({ brand: DEFAULT_BRAND, source: "default", file });
     expect(describeBrand(loadBrand({ file }))).toBe("brand: default");
-    expect(productName(loadBrand({ file }))).toBe("MausBot");
+    expect(productName(loadBrand({ file }))).toBe("DmzBot");
   });
 
   it("applies a valid file with no licence", () => {

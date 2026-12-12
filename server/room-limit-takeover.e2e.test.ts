@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
+import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { handleToolCall, request } from "../scripts/mcp-server.ts";
 import { readUsage } from "./usage-ledger.ts";
 
@@ -20,7 +20,7 @@ async function withLimitedRoom(choose: (f: { api: (method: string, path: string,
   const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, ["codex"]);
   const { url, dataDir, logPath } = fixture.info;
   const evidence: unknown[] = [{ url }];
-  const cli = (...args: string[]) => runControlOmb([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
   const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, url)) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(url + path, {

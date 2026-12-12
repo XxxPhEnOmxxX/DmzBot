@@ -8,7 +8,7 @@ import {
 } from "./companion-pairing";
 
 describe("companionPairingRoute", () => {
-  const token = `omb_pair_${"a".repeat(43)}`;
+  const token = `dmz_pair_${"a".repeat(43)}`;
 
   const decodedEndpoints = (link: string) => {
     const encoded = new URL(link).searchParams.get("endpoints");
@@ -24,7 +24,7 @@ describe("companionPairingRoute", () => {
       lan: "192.168.1.42",
       hosts: ["mac.tail1234.ts.net", "192.168.1.42", "dmzbot-aa.local"],
       endpoints: [
-        { url: "https://device.openmausbot.com", kind: "hosted", priority: 0 },
+        { url: "https://device.dmzbot.example", kind: "hosted", priority: 0 },
         { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
         { url: "http://192.168.1.42:8810", kind: "lan", priority: 200 },
         { url: "http://dmzbot-aa.local:8810", kind: "bonjour", priority: 300 },
@@ -41,7 +41,7 @@ describe("companionPairingRoute", () => {
     expect(new URL(link!).searchParams.get("address")).toBe("192.168.1.42:8810");
     expect(decodedEndpoints(link!)).toEqual([
       { url: "http://192.168.1.42:8810", kind: "lan", priority: 0 },
-      { url: "https://device.openmausbot.com", kind: "hosted", priority: 100 },
+      { url: "https://device.dmzbot.example", kind: "hosted", priority: 100 },
       { url: "http://dmzbot-aa.local:8810", kind: "bonjour", priority: 200 },
     ]);
   });
@@ -53,7 +53,7 @@ describe("companionPairingRoute", () => {
       lan: "192.168.1.42",
       hosts: ["mac.tail1234.ts.net", "192.168.1.42", "dmzbot-aa.local"],
       endpoints: [
-        { url: "https://device.openmausbot.com", kind: "hosted", priority: 0 },
+        { url: "https://device.dmzbot.example", kind: "hosted", priority: 0 },
         { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
         { url: "http://192.168.1.42:8810", kind: "lan", priority: 200 },
         { url: "http://dmzbot-aa.local:8810", kind: "bonjour", priority: 300 },
@@ -68,7 +68,7 @@ describe("companionPairingRoute", () => {
     const link = phonePairingLink({ ...route!, code: "004209", token });
     expect(decodedEndpoints(link!)).toEqual([
       { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 0 },
-      { url: "https://device.openmausbot.com", kind: "hosted", priority: 100 },
+      { url: "https://device.dmzbot.example", kind: "hosted", priority: 100 },
     ]);
     expect(new URL(link!).searchParams.get("hosts")).toBe("mac.tail1234.ts.net");
   });
@@ -233,7 +233,7 @@ describe("companionPairingRoute", () => {
       tailnetName: "mac.tail1234.ts.net",
       hosts: ["mac.tail1234.ts.net"],
       endpoints: [
-        { url: "https://device.openmausbot.com", kind: "hosted", priority: 0 },
+        { url: "https://device.dmzbot.example", kind: "hosted", priority: 0 },
         { url: "http://mac.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
       ],
     }, "local")).toBeNull();
@@ -245,7 +245,7 @@ describe("companionPairingRoute", () => {
       hosts: ["mac.tail1234.ts.net", "dmzbot-aa.local"],
       discovery: { advertising: true, name: "dmzbot-aa.local" },
       endpoints: [
-        { url: "https://device.openmausbot.com", kind: "hosted", priority: 0 },
+        { url: "https://device.dmzbot.example", kind: "hosted", priority: 0 },
         { url: "http://dmzbot-aa.local:8810", kind: "bonjour", priority: 300 },
       ],
     }, "local");
@@ -261,7 +261,7 @@ describe("companionPairingRoute", () => {
       hosts: ["mac.tail1234.ts.net", "dmzbot-aa.local"],
       discovery: { advertising: false, name: "dmzbot-aa.local" },
       endpoints: [
-        { url: "https://device.openmausbot.com", kind: "hosted", priority: 0 },
+        { url: "https://device.dmzbot.example", kind: "hosted", priority: 0 },
         { url: "http://dmzbot-aa.local:8810", kind: "bonjour", priority: 300 },
       ],
     }, "local")).toBeNull();
@@ -270,9 +270,9 @@ describe("companionPairingRoute", () => {
 
 describe("companionPairingAddressText", () => {
   it("writes a hosted route with its scheme, so a phone does not send the code as HTTP to port 443", () => {
-    const hosted = { url: "https://device.openmausbot.com", kind: "hosted" as const, priority: 0 };
-    expect(companionPairingAddressText({ address: "device.openmausbot.com", port: 443, endpoints: [hosted] }))
-      .toBe("https://device.openmausbot.com");
+    const hosted = { url: "https://device.dmzbot.example", kind: "hosted" as const, priority: 0 };
+    expect(companionPairingAddressText({ address: "device.dmzbot.example", port: 443, endpoints: [hosted] }))
+      .toBe("https://device.dmzbot.example");
   });
 
   it("keeps a hosted route's non-default port", () => {

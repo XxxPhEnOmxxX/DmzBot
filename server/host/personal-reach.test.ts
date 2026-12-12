@@ -6,13 +6,13 @@ import { createPersonalReach } from "./personal-reach.ts";
 
 const MIRA = "mira@acme.test";
 const key = (email: string) => `p_${email.replace(/\W/g, "").padEnd(22, "x").slice(0, 22)}`;
-const mausbot: RosterMember = { id: "maus", name: "MausBot", defaultBot: { person: MIRA }, visibility: { people: [MIRA] } };
-const bensMausbot: RosterMember = { id: "ben-maus", name: "MausBot", defaultBot: { person: "ben@acme.test" }, visibility: { people: ["ben@acme.test"] } };
+const dmzbot: RosterMember = { id: "maus", name: "DmzBot", defaultBot: { person: MIRA }, visibility: { people: [MIRA] } };
+const bensDmzBot: RosterMember = { id: "ben-maus", name: "DmzBot", defaultBot: { person: "ben@acme.test" }, visibility: { people: ["ben@acme.test"] } };
 const sales: RosterMember = { id: "sales", name: "Sales" };
 const archive: RosterMember = { id: "archive", name: "Archive" };
 const payroll: RosterMember = { id: "payroll", name: "Payroll", visibility: { people: ["ben@acme.test"] } };
 const gone: RosterMember = { id: "gone", name: "Gone", hidden: true };
-const bots = [mausbot, bensMausbot, sales, archive, payroll, gone];
+const bots = [dmzbot, bensDmzBot, sales, archive, payroll, gone];
 const levels: Record<string, BotAccessLevel> = { sales: "chat", archive: "view", payroll: "none", gone: "chat", "ben-maus": "edit" };
 const privateTo: Record<string, string | null> = { mine: key(MIRA), bens: key("ben@acme.test"), shared: null, anas: key("ana@acme.test") };
 
@@ -26,55 +26,55 @@ function world(acting: string | null = key(MIRA), behind = true) {
   });
 }
 
-describe("a person's own MausBot reaching the team's bots", () => {
+describe("a person's own DmzBot reaching the team's bots", () => {
   it("reaches only the bots its person may chat with, from a chat private to them", () => {
-    expect(world().peers(bots, mausbot, "mine").map((bot) => bot.id)).toEqual(["sales"]);
-    expect(world().reaches(mausbot, sales, "shared")).toBe(false);
-    expect(world().reaches(mausbot, sales, "bens")).toBe(false);
+    expect(world().peers(bots, dmzbot, "mine").map((bot) => bot.id)).toEqual(["sales"]);
+    expect(world().reaches(dmzbot, sales, "shared")).toBe(false);
+    expect(world().reaches(dmzbot, sales, "bens")).toBe(false);
     expect(world().reaches(sales, archive, "mine"), "any other bot keeps the audience rule").toBe(false);
   });
 
   it("lists nothing, and hands nothing on, when its person's own request is not behind the turn", () => {
-    expect(world(key(MIRA), false).peers(bots, mausbot, "mine")).toEqual([]);
-    expect(world(null).handOnProblem(mausbot, sales, "mine", "turn")).toMatch(/routine, an event or a line another app passed on/);
-    expect(world().handOnProblem(mausbot, sales, "mine", "turn")).toBeUndefined();
+    expect(world(key(MIRA), false).peers(bots, dmzbot, "mine")).toEqual([]);
+    expect(world(null).handOnProblem(dmzbot, sales, "mine", "turn")).toMatch(/routine, an event or a line another app passed on/);
+    expect(world().handOnProblem(dmzbot, sales, "mine", "turn")).toBeUndefined();
   });
 
-  it("never names a bot its person cannot see, nor another person's MausBot", () => {
-    for (const hidden of [payroll, bensMausbot]) {
-      expect(world().hides(mausbot, hidden)).toBe(true);
-      expect(world().refusal(mausbot, hidden, "mine")).toBe(`No bot with id "${hidden.id}" — call list_bots and copy the exact id from the result`);
-      expect(unreachableTeammate(bots, mausbot, hidden.name, (bot) => world().hides(mausbot, bot))?.id).not.toBe(hidden.id);
+  it("never names a bot its person cannot see, nor another person's DmzBot", () => {
+    for (const hidden of [payroll, bensDmzBot]) {
+      expect(world().hides(dmzbot, hidden)).toBe(true);
+      expect(world().refusal(dmzbot, hidden, "mine")).toBe(`No bot with id "${hidden.id}" — call list_bots and copy the exact id from the result`);
+      expect(unreachableTeammate(bots, dmzbot, hidden.name, (bot) => world().hides(dmzbot, bot))?.id).not.toBe(hidden.id);
     }
-    const wider = (reach = world()) => ({ reaches: (bot: RosterMember) => reach.listed(mausbot, bot, "mine"), hides: (bot: RosterMember) => reach.hides(mausbot, bot), refusal: (bot: RosterMember) => reach.refusal(mausbot, bot, "mine") });
-    const unknown = resolveTeammate(bots, mausbot, "Nobody", undefined, undefined, wider());
-    expect(resolveTeammate(bots, mausbot, "Payroll", undefined, undefined, wider())).toEqual({ error: (unknown as { error: string }).error.replaceAll("Nobody", "Payroll") });
-    expect(resolveTeammate(bots, mausbot, "payroll", undefined, undefined, wider())).not.toEqual({ id: "payroll", byName: false });
+    const wider = (reach = world()) => ({ reaches: (bot: RosterMember) => reach.listed(dmzbot, bot, "mine"), hides: (bot: RosterMember) => reach.hides(dmzbot, bot), refusal: (bot: RosterMember) => reach.refusal(dmzbot, bot, "mine") });
+    const unknown = resolveTeammate(bots, dmzbot, "Nobody", undefined, undefined, wider());
+    expect(resolveTeammate(bots, dmzbot, "Payroll", undefined, undefined, wider())).toEqual({ error: (unknown as { error: string }).error.replaceAll("Nobody", "Payroll") });
+    expect(resolveTeammate(bots, dmzbot, "payroll", undefined, undefined, wider())).not.toEqual({ id: "payroll", byName: false });
     // "Sales" is this bot's id in another case, which names it as its id would (byName false).
-    expect(resolveTeammate(bots, mausbot, "Sales", undefined, undefined, wider())).toEqual({ id: "sales", byName: false });
-    expect(resolveTeammate(bots, mausbot, "@sales", undefined, undefined, wider())).toEqual({ id: "sales", byName: true });
+    expect(resolveTeammate(bots, dmzbot, "Sales", undefined, undefined, wider())).toEqual({ id: "sales", byName: false });
+    expect(resolveTeammate(bots, dmzbot, "@sales", undefined, undefined, wider())).toEqual({ id: "sales", byName: true });
   });
 
   it("refuses a bot its person can only view, and says so", () => {
-    expect(world().reaches(mausbot, archive, "mine")).toBe(false);
-    expect(world().refusal(mausbot, archive, "mine")).toMatch(/view only/);
+    expect(world().reaches(dmzbot, archive, "mine")).toBe(false);
+    expect(world().refusal(dmzbot, archive, "mine")).toMatch(/view only/);
   });
 
   it("carries placed work only in a thread private to the same person, traced to their request", () => {
     const placed = (threadId: string, kind: "user" | "outside" = "user") => ({ id: "as_1", threadId, origin: kind === "user" ? { kind, request: "pull Q3" } as const : { kind } as const });
-    expect(world().carries(mausbot, sales, "mine", placed("mine"))).toBe(true);
-    expect(world().carries(mausbot, sales, "mine", placed("shared"))).toBe(false);
-    expect(world().carries(mausbot, sales, "mine", placed("bens"))).toBe(false);
-    expect(world().carries(mausbot, sales, "mine", placed("mine", "outside"))).toBe(false);
+    expect(world().carries(dmzbot, sales, "mine", placed("mine"))).toBe(true);
+    expect(world().carries(dmzbot, sales, "mine", placed("shared"))).toBe(false);
+    expect(world().carries(dmzbot, sales, "mine", placed("bens"))).toBe(false);
+    expect(world().carries(dmzbot, sales, "mine", placed("mine", "outside"))).toBe(false);
   });
 
   it("hands on only in its person's own name, and leaves every other hand-off to the usual rules", () => {
-    expect(() => world().checkHandOn(mausbot, sales, "mine", key(MIRA))).not.toThrow();
-    expect(() => world().checkHandOn(mausbot, sales, "mine", key(MIRA), { threadId: "mine" })).not.toThrow();
-    expect(() => world().checkHandOn(mausbot, sales, "mine", key("ben@acme.test"))).toThrow(/person's own chats/);
-    expect(() => world().checkHandOn(mausbot, sales, "mine", key(MIRA), { threadId: "bens" })).toThrow(/person's own chats/);
-    expect(() => world().checkHandOn(mausbot, sales, "mine", key(MIRA), {})).toThrow(/person's own chats/);
-    expect(() => world().checkHandOn(mausbot, archive, "mine", key("ben@acme.test"))).not.toThrow();
+    expect(() => world().checkHandOn(dmzbot, sales, "mine", key(MIRA))).not.toThrow();
+    expect(() => world().checkHandOn(dmzbot, sales, "mine", key(MIRA), { threadId: "mine" })).not.toThrow();
+    expect(() => world().checkHandOn(dmzbot, sales, "mine", key("ben@acme.test"))).toThrow(/person's own chats/);
+    expect(() => world().checkHandOn(dmzbot, sales, "mine", key(MIRA), { threadId: "bens" })).toThrow(/person's own chats/);
+    expect(() => world().checkHandOn(dmzbot, sales, "mine", key(MIRA), {})).toThrow(/person's own chats/);
+    expect(() => world().checkHandOn(dmzbot, archive, "mine", key("ben@acme.test"))).not.toThrow();
     expect(() => world().checkHandOn(sales, archive, "mine", key("ben@acme.test"))).not.toThrow();
   });
 
@@ -103,7 +103,7 @@ describe("the department bridge", () => {
   it("is only a hand-off across audiences that the bridge alone allows", () => {
     expect(bridge().bridgeOnly(ops, finance)).toBe(true);
     expect(bridge().bridgeOnly(ops, sameSide), "same audience").toBe(false);
-    expect(bridge().bridgeOnly(mausbot, sales), "a person's own MausBot").toBe(false);
+    expect(bridge().bridgeOnly(dmzbot, sales), "a person's own DmzBot").toBe(false);
   });
 
   it("opens the receiving bot's thread for nobody, never for the person whose chat sent it", () => {

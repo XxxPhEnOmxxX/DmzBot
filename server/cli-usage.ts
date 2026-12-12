@@ -10,7 +10,7 @@ export function routeCli(argv: readonly string[]): { headless: boolean; argv: st
 }
 
 export const HEADLESS_USAGE = `Drive a running workspace (scripts, CI, other agents):
-  dmzbot login [SERVER]            sign this terminal in once: MausBot shows a card to allow it (logout, whoami, use NAME, servers)
+  dmzbot login [SERVER]            sign this terminal in once: DmzBot shows a card to allow it (logout, whoami, use NAME, servers)
   dmzbot status                    every bot at a glance: working, waiting on you, paused, failed or idle, and its computer
   dmzbot bots delete|pause|resume|stop (BOT… | --team T | --all)   act on bots; delete asks first (--yes, --dry-run)
   dmzbot stop (BOT… | --team T | --all)   stop their work now, without pausing
@@ -33,8 +33,8 @@ export const HEADLESS_USAGE = `Drive a running workspace (scripts, CI, other age
   dmzbot token create NAME --out FILE [--expires 90d]    a token for CI that ends on its date (token list, token revoke ID)
   dmzbot new-bot | new-channel | set-model | edit | mcp
 
-  Server: --url URL (or OPENMAUSBOT_URL), --port N (or OMB_PORT), else the one you signed in to, else this computer's.
-  Token: your dmzbot login, or OPENMAUSBOT_TOKEN or --token-file FILE for scripts. --json prints one JSON document;
+  Server: --url URL (or DMZBOT_URL), --port N (or DMZ_PORT), else the one you signed in to, else this computer's.
+  Token: your dmzbot login, or DMZBOT_TOKEN or --token-file FILE for scripts. --json prints one JSON document;
   progress goes to stderr (--quiet drops it). Exit: 0 done, 1 failed, 2 usage, 4 needs login, 5 not allowed,
   6 busy, 7 not found. dmzbot help VERB for the details.`;
 

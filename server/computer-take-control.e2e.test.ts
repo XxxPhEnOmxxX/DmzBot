@@ -13,7 +13,7 @@ import { freePortBlock } from "./testing/ports.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLAUDE = join(ROOT, "server/testing/fake-claude-cli.ts");
-const OWN_KEY = `box_omb_${randomUUID()}`;
+const OWN_KEY = `box_dmz_${randomUUID()}`;
 const FRAME = Buffer.from("/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==", "base64");
 
 type Row = { id: string; name?: string; state: string };
@@ -110,7 +110,7 @@ describe("taking control never waits for the screen preview", () => {
     await new Promise<void>(resolve => relay.listen(0, "127.0.0.1", resolve));
     const relayBase = `http://127.0.0.1:${(relay.address() as { port: number }).port}`;
 
-    home = mkdtempSync(join(tmpdir(), "omb-take-control-"));
+    home = mkdtempSync(join(tmpdir(), "dmz-take-control-"));
     const data = join(home, "data");
     mkdirSync(data, { recursive: true });
     writeFileSync(join(data, "config.json"), JSON.stringify({ box: { token: OWN_KEY }, instances: { engine: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE } } } }));
@@ -121,9 +121,9 @@ describe("taking control never waits for the screen preview", () => {
       env: {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        HOME: home, USERPROFILE: home, OMB_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
-        OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1),
-        OMB_BOAT_API: `${relayBase}/relay/api/box/v1`,
+        HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
+        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
+        DMZ_BOAT_API: `${relayBase}/relay/api/box/v1`,
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

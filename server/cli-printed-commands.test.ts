@@ -8,7 +8,7 @@ import { HEADLESS_VERB_NAMES, routeCli, usage } from "./cli-usage.ts";
 
 const PLACEHOLDERS: Record<string, string> = {
   "https://…": "https://maus.example.com", "<id>": "a1", ID: "a1", NAME: "kitchen", FILE: "team.yaml", EMAIL: "you@example.com",
-  HOST: "maus.example.com", DIR: "/tmp/omb", N: "8800", CODE: "ABCD-EFGH-JKLM", BOT: "Chief", URL: "https://maus.example.com", "…": "",
+  HOST: "maus.example.com", DIR: "/tmp/dmz", N: "8800", CODE: "ABCD-EFGH-JKLM", BOT: "Chief", URL: "https://maus.example.com", "…": "",
 };
 
 /** Each `dmzbot …` a line prints, up to the end of the command (two spaces, a quote, a comma or the line's end). */
@@ -68,6 +68,6 @@ describe("printed commands", () => {
 
   it("writes commands the way the CLI was started", () => {
     expect(usage("npx dmzbot")).toContain("  npx dmzbot pair  [--label NAME]");
-    expect(noRouteLines(8799, "docker compose exec omb dmzbot").join("\n")).toContain("docker compose exec omb dmzbot serve --lan");
+    expect(noRouteLines(8799, "docker compose exec dmz dmzbot").join("\n")).toContain("docker compose exec dmz dmzbot serve --lan");
   });
 });

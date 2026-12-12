@@ -46,7 +46,7 @@ export function registryStopCheck(recover?: RegistryRecoveryChoiceId): DoctorChe
         };
       }
       const possible = retryReason(stop.reason) ? [] : offeredChoices(ctx.dataDir, stop.reason).filter((choice) => stop.choices.includes(choice));
-      const line = registryStopLine({ ...stop, choices: possible.filter((choice) => choice !== "put-back" || stop.asideAt === undefined) }).replace(/^OpenMausBot startup failed: /, "The last start stopped: ");
+      const line = registryStopLine({ ...stop, choices: possible.filter((choice) => choice !== "put-back" || stop.asideAt === undefined) }).replace(/^DmzBot startup failed: /, "The last start stopped: ");
       // An older set a finished choice moved aside can be put back by name here, and only here.
       if (stop.asideAt !== undefined) possible.push("put-back");
       if (recover && !possible.includes(recover)) {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, type VerificationServer } from "../../scripts/control-omb.ts";
+import { launchVerificationServer, type VerificationServer } from "../../scripts/control-dmz.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { runHeadless, type HeadlessOptions } from "./main.ts";
 import type { HeadlessIo } from "./output.ts";
@@ -28,11 +28,11 @@ function fakeKeychain(): SecurityRunner {
 describe("dmzbot login, then status, bots, stop and threads against the desktop app's own server", () => {
   let fixture: VerificationServer;
   const owner = randomBytes(32).toString("base64url");
-  const home = mkdtempSync(join(tmpdir(), "omb-cli-home-"));
+  const home = mkdtempSync(join(tmpdir(), "dmz-cli-home-"));
   const security = fakeKeychain();
   const asApp = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", "x-openmausbot-desktop-owner": owner, origin: fixture.info.url },
+      method, headers: { "content-type": "application/json", "x-dmzbot-desktop-owner": owner, origin: fixture.info.url },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     return await response.json() as Record<string, any>;
@@ -46,9 +46,9 @@ describe("dmzbot login, then status, bots, stop and threads against the desktop 
 
   beforeAll(async () => {
     const realFetch = globalThis.fetch;
-    globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-openmausbot-desktop-owner": owner } });
+    globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
     try {
-      fixture = await launchVerificationServer({ ...process.env, OMB_TEST_DESKTOP_OWNER_TOKEN: owner });
+      fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner });
     } finally {
       globalThis.fetch = realFetch;
     }
@@ -82,10 +82,10 @@ describe("dmzbot login, then status, bots, stop and threads against the desktop 
     await approving;
     expect(login.code).toBe(0);
     expect(login.err).toContain(shown);
-    expect(login.err).toContain("MausBot is asking you to allow this terminal");
+    expect(login.err).toContain("DmzBot is asking you to allow this terminal");
     const signedIn = JSON.parse(login.out);
     expect(signedIn).toMatchObject({ ok: true, storedIn: "keychain", session: { scopes: ["admin", "client"] } });
-    expect(login.out).not.toMatch(/omb_sess_/);
+    expect(login.out).not.toMatch(/dmz_sess_/);
 
     const whoami = await cli(["whoami"]);
     expect(whoami).toMatchObject({ code: 0, out: expect.stringContaining("full control") });
@@ -154,7 +154,7 @@ describe("dmzbot login, then status, bots, stop and threads against the desktop 
 
 describe("dmzbot login against a server started with dmzbot serve", () => {
   let fixture: VerificationServer;
-  const home = mkdtempSync(join(tmpdir(), "omb-cli-serve-home-"));
+  const home = mkdtempSync(join(tmpdir(), "dmz-cli-serve-home-"));
   const cli = async (argv: string[]) => {
     const out: string[] = [], err: string[] = [];
     const io: HeadlessIo = { out: (text) => out.push(text), err: (text) => err.push(text), readStdin: async () => "" };

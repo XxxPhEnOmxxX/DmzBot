@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 function dataDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "omb-model-manifest-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-model-manifest-"));
   scratchDirs.push(dir);
   return dir;
 }

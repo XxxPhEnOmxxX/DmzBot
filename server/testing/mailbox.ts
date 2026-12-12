@@ -1,4 +1,4 @@
-// A loopback mail server for a server under test that sends sign-in codes (OMB_SIGNIN_SMTP_URL): no TLS and no login,
+// A loopback mail server for a server under test that sends sign-in codes (DMZ_SIGNIN_SMTP_URL): no TLS and no login,
 // as a mail relay on the same machine. `clockPreload` lets the test move that server's clock past the wait between two
 // codes to one address; the server must be spawned with an "ipc" stdio entry.
 import type { ChildProcess } from "node:child_process";

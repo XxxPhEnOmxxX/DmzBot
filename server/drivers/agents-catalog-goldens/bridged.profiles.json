@@ -553,7 +553,7 @@
       "use_tool"
     ]
   },
-  "default+mausbot": {
+  "default+dmzbot": {
     "bytes": 18316,
     "sha256": "50949e10feef52beb739570347703b0c6673610866f2870740edac51b0443537",
     "tools": [
@@ -577,7 +577,7 @@
       "use_tool"
     ]
   },
-  "skills+shared+voice+mausbot": {
+  "skills+shared+voice+dmzbot": {
     "bytes": 23171,
     "sha256": "1ef1bc083921649f28ed7fbe8ef1a4efdd52ad0fa3c4ae6e7d29045d15c54e15",
     "tools": [

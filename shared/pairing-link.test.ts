@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { phonePairingLink } from "./pairing-link";
 
 describe("phonePairingLink", () => {
-  const token = `omb_pair_${"a".repeat(43)}`;
+  const token = `dmz_pair_${"a".repeat(43)}`;
   const secretPublicKey = "BIPBQ12_dWnF1DZLsTZO3Vg0NGjds5-jp9h3jhjr2To7bJelczS0LM82rfXV68PmSJhz2ePosj3fL974XckCpDU";
 
   const decodedEndpoints = (link: string) => {
@@ -28,7 +28,7 @@ describe("phonePairingLink", () => {
       port: 8810,
       code: "004209",
       token,
-      name: "Milind's Mac",
+      name: "Marina's Mac",
       secretPublicKey,
     });
 
@@ -38,7 +38,7 @@ describe("phonePairingLink", () => {
     expect(url.searchParams.get("address")).toBe("macbook.tail1234.ts.net:8810");
     expect(url.searchParams.get("token")).toBe(token);
     expect(url.searchParams.get("code")).toBe("004209");
-    expect(url.searchParams.get("name")).toBe("Milind's Mac");
+    expect(url.searchParams.get("name")).toBe("Marina's Mac");
     expect(url.searchParams.get("secretKey")).toBe(secretPublicKey);
   });
 
@@ -171,7 +171,7 @@ describe("phonePairingLink", () => {
     expect(rawField(phonePairingLink({ address: "https://Mini.Example:443/", token })!, "address")).toBe(
       "https://mini.example",
     );
-    expect(phonePairingLink({ address: "https://mini.example/omb", token })).toBeNull();
+    expect(phonePairingLink({ address: "https://mini.example/dmz", token })).toBeNull();
     expect(phonePairingLink({ address: "https://mini.example/?x=1", token })).toBeNull();
     expect(phonePairingLink({ address: "https://mini.example/#pair", token })).toBeNull();
   });
@@ -180,7 +180,7 @@ describe("phonePairingLink", () => {
     const { parseDescriptor } = await import("../companion/src/e2e/descriptor.ts");
     const k = Buffer.from(createECDH("prime256v1").generateKeys()).toString("base64url");
     // An older sidecar's descriptor still names relays; the code carries the direct addresses only.
-    const e2e = { v: 1 as const, k, h: "lz81isB3BuNV6rHgYgG3Wg", r: ["relay1.openmausbot.com"] };
+    const e2e = { v: 1 as const, k, h: "lz81isB3BuNV6rHgYgG3Wg", r: ["relay1.dmzbot.example"] };
     const link = phonePairingLink({ address: "192.168.1.5", port: 8810, token, e2e })!;
     const parsed = parseDescriptor(new URL(link).searchParams.get("e2e"));
     expect(parsed.outcome === "ok" && parsed.descriptor).toStrictEqual({ v: 1, k });

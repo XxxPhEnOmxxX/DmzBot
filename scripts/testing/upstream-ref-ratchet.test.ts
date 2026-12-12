@@ -1,5 +1,5 @@
-// Runtime code may not lean on the OpenMausBot repository. Each count is a file another open change detaches
-// (docs/changes/README.md); a count may only go down. scripts/tighten-ratchets.mjs lowers the numbers at each release.
+// Runtime code may not lean on the upstream repository, which only third_party/ names. A count may only go down;
+// scripts/tighten-ratchets.mjs lowers the numbers at each release.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -10,43 +10,7 @@ const ROOTS = ["server", "electron", "src", "shared", "deploy", "electron-builde
 const SKIP = /(\.test\.|\.node-test\.|\.electron\.test\.|\/e2e\/|\/testing\/)/;
 
 const ALLOWED: Record<string, number> = {
-  // upstream issues cited in comments (allowed by AGENTS.md)
-  "server/tool-schema-profile.ts": 1,
-  "server/webhooks.ts": 1,
-  // 2026-12-10-04: visible brand: the Linux package's maintainer, documentation and support links
-  "electron-builder.yml": 1,
-  "server/browser/chrome/host-setup.ts": 1,
-  "src/components/CustomDomainSettings.tsx": 1,
-  "src/components/LinuxLocalControl.tsx": 2,
-  "src/components/bot-settings/ToolSelectionCard.tsx": 1,
-  "src/components/keys/VpsServersPanel.tsx": 1,
-  "src/lib/app-links.ts": 1,
-  "src/lib/browser-stream-client.ts": 1,
-  "src/locales/de.json": 4,
-  "src/locales/en.json": 4,
-  "src/locales/es.json": 4,
-  "src/locales/fa.json": 4,
-  "src/locales/fr.json": 4,
-  "src/locales/hi.json": 4,
-  "src/locales/id.json": 4,
-  "src/locales/it.json": 4,
-  "src/locales/ja.json": 4,
-  "src/locales/ko.json": 4,
-  "src/locales/pl.json": 4,
-  "src/locales/pt-br.json": 4,
-  "src/locales/ru.json": 4,
-  "src/locales/th.json": 4,
-  "src/locales/tr.json": 4,
-  "src/locales/uk.json": 4,
-  "src/locales/vi.json": 4,
-  "src/locales/zh-tw.json": 4,
-  "src/locales/zh.json": 4,
-  // 10: Cloud and accounts
-  "src/components/CloudCancelPlan.tsx": 1,
-  // 11: deploy branches locked by 2026-12-09-04, rewritten once DmzBot has an image and channel of its own (podman's
-  // two documentation links are 2026-12-10-04's)
-  "deploy/install.sh": 6,
-  "deploy/podman/install.sh": 9,
+  // none: third_party/ holds the only mention
 };
 
 function counts(): Record<string, number> {

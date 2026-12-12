@@ -37,7 +37,7 @@ const PACKAGE_MANAGERS = Object.freeze({
  * null when this build has no GitHub release to download it from. */
 export function appImageUrl(source = UPDATE_SOURCE) {
   if (source.kind !== "github") return null;
-  return `https://github.com/${source.owner}/${source.repo}/releases/latest/download/OpenMausBot.AppImage`;
+  return `https://github.com/${source.owner}/${source.repo}/releases/latest/download/DmzBot.AppImage`;
 }
 
 const BUILDERS = {
@@ -71,7 +71,7 @@ export function foreignPackageMessage(packageType, options) {
   const url = appImageUrl();
   return (
     `This computer has no ${PACKAGE_MANAGERS[packageType].join(", ")}, so it cannot install a ${packageType} package: ` +
-    `OpenMausBot here was unpacked from one built for another distribution.` +
+    `DmzBot here was unpacked from one built for another distribution.` +
     (url ? ` Install the portable AppImage, which replaces itself on Restart: ${url}` : "")
   );
 }

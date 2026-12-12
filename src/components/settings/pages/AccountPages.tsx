@@ -29,7 +29,7 @@ export function AccountPage() {
       </SettingsRows>
     </SettingsGroup>
     {!ctx.desktop && (
-      <SettingsGroup block="mausbot-account">
+      <SettingsGroup block="dmzbot-account">
         <SettingsRows>
           <SettingRow title={t("settings.account.signedInTo", { place: place.name })} subtitle={profile?.email}>{null}</SettingRow>
           {session?.kind === "session" && (

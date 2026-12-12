@@ -23,7 +23,7 @@ describe("Cline ACP driver", () => {
 
   beforeEach(() => {
     ensureDirs();
-    scratch = mkdtempSync(join(tmpdir(), "omb-cline-contract-"));
+    scratch = mkdtempSync(join(tmpdir(), "dmz-cline-contract-"));
   });
   afterEach(async () => {
     recorder?.stop();
@@ -158,7 +158,7 @@ describe("Cline ACP driver", () => {
     ]);
     calls.length = 0;
     const switched = [{ id: "provider", currentValue: "cline-pass" }, { id: "model", currentValue: "cline-pass/glm-5.3" }];
-    await CLINE_SUPPORT.configureSession!({ ...base, configOptions: switched, env: { OMB_CLINE_PROVIDER: "openai-compatible", CLINE_MODEL: "fixture-model" }, turn: { model: "cline-default" } });
+    await CLINE_SUPPORT.configureSession!({ ...base, configOptions: switched, env: { DMZ_CLINE_PROVIDER: "openai-compatible", CLINE_MODEL: "fixture-model" }, turn: { model: "cline-default" } });
     expect(calls).toEqual([
       ["session/set_config_option", { sessionId: "s", configId: "provider", value: "openai-compatible" }],
       ["session/set_model", { sessionId: "s", modelId: "fixture-model" }],

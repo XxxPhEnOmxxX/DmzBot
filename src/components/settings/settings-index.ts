@@ -18,7 +18,7 @@ export interface SettingsContext {
   /** main says this page is the app's home (home:page): This computer's page, or My Cloud's own page once it is home.
    * The one source for whether This app's rows (Open at login, Logs and diagnostics) and the account live here. */
   home: boolean;
-  /** a MausBot Cloud's page, personal or a team's */
+  /** a DmzBot Cloud's page, personal or a team's */
   cloud: boolean;
   team: boolean;
   /** this app drives another computer (paired-client mode) */
@@ -89,7 +89,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "features", owner: "place", labelKey: "settings.page.features", icon: ToggleRight, when: adminPage,
     synonyms: ["features", "turn off", "turn on", "hide", "skill burger", "skill burgers", "tabs", "thread tabs"] },
   { id: "account", owner: "account", labelKey: "settings.page.account", when: () => true,
-    synonyms: ["account", "sign in", "log in", "log out", "sign out", "email", "organization", "mausbot cloud"] },
+    synonyms: ["account", "sign in", "log in", "log out", "sign out", "email", "organization", "dmzbot cloud"] },
   { id: "app", owner: "app", labelKey: "settings.page.app", when: () => true,
     synonyms: ["this app", "updates", "update", "version", "help", "about", "servers", "your computers", "environments", "diagnostics", "logs", "tour"] },
   { id: "general", owner: "app", labelKey: "settings.section.general", icon: SlidersHorizontal, when: advancedOnly(() => true),
@@ -233,9 +233,9 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "saved-steps", page: "desktops", anchor: "automation", labelKey: "settings.savedSteps.title", advanced: true, when: (ctx) => ctx.savedSteps === true, synonyms: ["repeat", "saved steps", "without ai"] },
   { id: "vault", page: "vault", labelKey: "settings.section.vault", topFor: ["password", "passwords", "login", "logins"], synonyms: ["secrets", "1password", "2fa", "totp"] },
   { id: "spending", page: "usage", labelKey: "settings.page.spending", topFor: ["spending", "cost", "costs", "tokens", "money"], synonyms: ["usage"] },
-  { id: "mausbot-mcp", page: "transfer", anchor: "mausbot-mcp", labelKey: "grokMove.connector.title", sectionKey: "grokMove.connector.group",
+  { id: "dmzbot-mcp", page: "transfer", anchor: "dmzbot-mcp", labelKey: "grokMove.connector.title", sectionKey: "grokMove.connector.group",
     note: "The link comes from the desktop app, on this computer's own page. On any other page the row says to open This computer's Settings there.",
-    topFor: ["mcp", "mausbot mcp", "claude code", "agent", "connector"], synonyms: ["agents", "codex", "cursor", "chatgpt", "grok bot", "mcp link", "mcp server", "hand off", "tasks from"] },
+    topFor: ["mcp", "dmzbot mcp", "claude code", "agent", "connector"], synonyms: ["agents", "codex", "cursor", "chatgpt", "grok bot", "mcp link", "mcp server", "hand off", "tasks from"] },
   { id: "grok-move", page: "transfer", anchor: "grok-move", labelKey: "settings.import.grokTitle", sectionKey: "settings.data.bringIn", topFor: ["grok", "grok bot", "move from"], synonyms: ["import", "bring", "another app"] },
   { id: "ai-apps", page: "transfer", anchor: "bring-in", labelKey: "settings.import.appsTitle", sectionKey: "settings.data.bringIn", synonyms: ["import", "bring", "skills", "mcp", "claude code", "codex", "cursor", "gemini", "hermes", "openclaw"] },
   { id: "backup-import", page: "transfer", anchor: "bring-in", labelKey: "backup.import", sectionKey: "settings.data.bringIn", topFor: ["restore"], synonyms: ["import", "bring", "backup", "backups", "bring back"] },
@@ -248,7 +248,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "activity", page: "data", anchor: "activity", labelKey: "settings.section.activity", when: browserAdmin, topFor: ["activity", "audit", "audit log"], synonyms: ["history", "who did what"] },
   { id: "members", page: "people", anchor: "members", labelKey: "settings.people.members", synonyms: ["invite", "roles", "admins"] },
   { id: "bot-access", page: "people", anchor: "bot-access", labelKey: "settings.section.botAccess", synonyms: ["who can", "share", "permissions"] },
-  { id: "account", page: "account", labelKey: "settings.page.account", topFor: ["sign in", "log in", "log out", "sign out", "email"], synonyms: ["account", "mausbot cloud"] },
+  { id: "account", page: "account", labelKey: "settings.page.account", topFor: ["sign in", "log in", "log out", "sign out", "email"], synonyms: ["account", "dmzbot cloud"] },
   { id: "organization", page: "account", anchor: "organization", labelKey: "settings.section.organization", when: (ctx) => ctx.organization, synonyms: ["company", "organisation", "managed"] },
   { id: "updates", page: "app", anchor: "updates", labelKey: "settings.updates.title", when: desk, synonyms: ["update", "version", "check for updates", "release", "automatic updates", "auto update", "turn off updates", "stop updates"] },
   { id: "your-computers", page: "app", anchor: "your-computers", labelKey: "settings.app.computers", when: desk, synonyms: ["servers", "connect to another computer", "connect to a server", "environments", "switch"] },

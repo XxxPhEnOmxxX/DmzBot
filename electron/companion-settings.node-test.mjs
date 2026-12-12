@@ -85,9 +85,9 @@ test("a saved web address from an older version is dropped", () => {
 });
 
 test("paired devices are read from the companion's own store", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "omb-companion-settings-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "dmz-companion-settings-"));
   try {
-    const file = companionDevicesFile({ OMB_COMPANION_DIR: dir });
+    const file = companionDevicesFile({ DMZ_COMPANION_DIR: dir });
     assert.equal(file, path.join(dir, "devices.json"));
     assert.equal(countPairedPhones(file), 0, "nothing paired yet");
     writeFileSync(file, JSON.stringify({ devices: [{ id: "a" }, { id: "b" }] }));
@@ -100,9 +100,9 @@ test("paired devices are read from the companion's own store", () => {
 });
 
 test("a paired device is removed from the store while the phone link is asleep", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "omb-companion-settings-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "dmz-companion-settings-"));
   try {
-    const file = companionDevicesFile({ OMB_COMPANION_DIR: dir });
+    const file = companionDevicesFile({ DMZ_COMPANION_DIR: dir });
     assert.equal(removePairedDeviceAtRest("a", file), false, "nothing paired yet");
     writeFileSync(file, JSON.stringify({ devices: [{ id: "a", tokenHash: "x" }, { id: "b", tokenHash: "y" }] }));
     assert.equal(removePairedDeviceAtRest("a", file), true);

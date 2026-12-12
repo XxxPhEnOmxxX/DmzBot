@@ -36,7 +36,7 @@ function unfinished(dataDir: string, error: unknown, log: (line: string) => void
   try { stop = noteUnfinishedChoice(dataDir, why); } catch {}
   const again = (stop?.repeats ?? 1) < UNEXPECTED_STARTS_BEFORE_STOP;
   const undo = stop?.choices.includes("put-back") ? ` To undo that choice instead, with the server stopped: "dmzbot doctor --data --recover registry-put-back" (it puts back the database the choice moved aside).` : "";
-  log(`OpenMausBot startup failed: ${why}. Nothing was deleted: what the choice moved aside is still in the data folder. ${again ? "The next start tries again." : "It failed on several starts in a row, so OpenMausBot is not started again by itself."}${undo}`);
+  log(`DmzBot startup failed: ${why}. Nothing was deleted: what the choice moved aside is still in the data folder. ${again ? "The next start tries again." : "It failed on several starts in a row, so DmzBot is not started again by itself."}${undo}`);
   return exit(stopExitCode({ reason: "unexpected", repeats: stop?.repeats ?? 1 }));
 }
 

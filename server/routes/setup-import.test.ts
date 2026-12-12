@@ -40,7 +40,7 @@ const AUTH: Record<string, RequestAuth> = {
 
 /** A fixture home with one skill and one MCP server; never the real one. */
 function fixtureHome() {
-  const home = mkdtempSync(join(tmpdir(), "omb-setup-route-home-"));
+  const home = mkdtempSync(join(tmpdir(), "dmz-setup-route-home-"));
   homes.push(home);
   const put = (path: string, text: string) => {
     mkdirSync(dirname(join(home, path)), { recursive: true });
@@ -72,7 +72,7 @@ async function serve({ local = true, home = fixtureHome(), dataDir, grokMove = f
   const bot = { id: `bot-${randomUUID().slice(0, 8)}` };
   const store = new Store(() => ({ instanceId: "fixture", model: "fixture-model" }));
   let busy = false;
-  const data = mkdtempSync(join(tmpdir(), "omb-setup-route-data-"));
+  const data = mkdtempSync(join(tmpdir(), "dmz-setup-route-data-"));
   homes.push(data);
   const apps = createChatApps({ store, dataDir: data, sweeps: false });
   shows.push(apps);
@@ -358,7 +358,7 @@ describe("a moved Bot's pages and files, sent through the link", () => {
     const { link, send, move } = linked();
     const { call, store, workspace } = await serve({ grokMove: move });
     const drew = store.createBot({ name: "Drew" }, { seedMessages: false });
-    const elsewhere = mkdtempSync(join(tmpdir(), "omb-setup-route-elsewhere-"));
+    const elsewhere = mkdtempSync(join(tmpdir(), "dmz-setup-route-elsewhere-"));
     homes.push(elsewhere);
     mkdirSync(join(workspace(drew.id), "from-grok"), { recursive: true });
     symlinkSync(elsewhere, join(workspace(drew.id), "from-grok", "out"));

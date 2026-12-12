@@ -9,13 +9,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
 import { PHONE_MCP_SERVER } from "../shared/phone-apps.ts";
 import { PHONE_INTERNAL_MCP_PATH } from "./phones/rpc.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 
 const key = "isolated-phone-member-routine";
-const PHONE_NAME = "Omkar's iPhone";
+const PHONE_NAME = "Oscar's iPhone";
 const NOT_OWNER_TEXT = "This conversation can't use a phone: only the owner's own turns can.";
 const RANGE = { from: "2026-10-23T00:00:00+05:30", to: "2026-10-24T00:00:00+05:30" };
 const SCHEDULE = () => ({ type: "interval", everyMinutes: 60, anchorAt: Date.now() + 60 * 60_000 });
@@ -40,7 +40,7 @@ const pair = async (label: string, scopes: string[]) => {
   const opened = await api("POST", "/api/auth/pairing", { label, scopes });
   expect(opened.status).toBe(200);
   const paired = (await api("POST", "/api/auth/pair", { code: opened.body.code })).body as typeof pairing;
-  expect(paired.token).toMatch(/^omb_sess_/u);
+  expect(paired.token).toMatch(/^dmz_sess_/u);
   return paired;
 };
 const rpc = async (token: string, method: string, params: unknown = {}) => {
@@ -52,7 +52,7 @@ const rpc = async (token: string, method: string, params: unknown = {}) => {
 };
 const mint = async (botId: string, threadId: string) => {
   const response = await fetch(url + "/api/testing/internal-capability", {
-    method: "POST", headers: { "content-type": "application/json", "x-openmausbot-test-capability": key },
+    method: "POST", headers: { "content-type": "application/json", "x-dmzbot-test-capability": key },
     body: JSON.stringify({ botId, threadId, kind: "device" }),
   });
   expect(response.status).toBe(201);
@@ -110,7 +110,7 @@ const start = async () => {
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_TEXT_DUMP: join(fixture.info.dataDir, "one-shot-dump.json") }, fixture.info.dataDir, Number(new URL(url).port)), OMB_TEST_INTERNAL_CAPABILITY_KEY: key },
+    env: { ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_TEXT_DUMP: join(fixture.info.dataDir, "one-shot-dump.json") }, fixture.info.dataDir, Number(new URL(url).port)), DMZ_TEST_INTERNAL_CAPABILITY_KEY: key },
     stdio: ["ignore", log, log],
   });
   closeSync(log);

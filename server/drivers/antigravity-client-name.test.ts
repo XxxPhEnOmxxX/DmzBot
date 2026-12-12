@@ -18,7 +18,7 @@ const scratch: string[] = [];
 const instances: ProviderInstance[] = [];
 
 function fakeRuntime() {
-  const directory = mkdtempSync(join(tmpdir(), "omb-antigravity-client-"));
+  const directory = mkdtempSync(join(tmpdir(), "dmz-antigravity-client-"));
   scratch.push(directory);
   const executable = join(directory, "fake-antigravity.ts");
   const harness = join(directory, process.platform === "win32" ? "localharness_external.exe" : "localharness_external");

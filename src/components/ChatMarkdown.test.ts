@@ -737,7 +737,7 @@ describe("message-scoped file targets", () => {
   });
 
   it("preserves supported local file spellings without widening unsafe protocols", () => {
-    expect(chatUrlTransform("file:///Users/milind/report.md")).toBe("file:///Users/milind/report.md");
+    expect(chatUrlTransform("file:///Users/marina/report.md")).toBe("file:///Users/marina/report.md");
     expect(chatUrlTransform("C:/Users/Maus/report.md")).toBe("C:/Users/Maus/report.md");
     expect(chatUrlTransform("\\\\server\\share\\report.md")).toBe("\\\\server\\share\\report.md");
     expect(chatUrlTransform("C:%5CUsers%5CMaus%5Crelease%20notes.md")).toBe("C:\\Users\\Maus\\release%20notes.md");
@@ -769,11 +769,11 @@ describe("ChatMarkdown attachments", () => {
 
   it("keeps host paths private while routing them through the scoped file handler", () => {
     const html = renderToStaticMarkup(createElement(ChatMarkdown, {
-      text: "[macOS](file:///Users/milind/report.md) [Windows](C:/Users/Maus/report.md)",
+      text: "[macOS](file:///Users/marina/report.md) [Windows](C:/Users/Maus/report.md)",
       message: { threadId: "thread-1", messageId: "message-1" },
     }));
     expect(html).toContain('title="Preview: report.md"');
-    expect(html).not.toContain("/Users/milind/report.md");
+    expect(html).not.toContain("/Users/marina/report.md");
     expect(html).not.toContain("C:/Users/Maus/report.md");
   });
 
@@ -811,14 +811,14 @@ describe("ChatMarkdown attachments", () => {
     const preview = vi.spyOn(AttachmentPreview, "MarkdownImagePreview");
     try {
       const html = renderToStaticMarkup(createElement(ChatMarkdown, {
-        text: "[Report](C:\\Users\\Maus\\.openmausbot\\report.md)\n\n![Chart](C:\\Users\\Maus\\.openmausbot\\chart.png)",
+        text: "[Report](C:\\Users\\Maus\\.dmzbot\\report.md)\n\n![Chart](C:\\Users\\Maus\\.dmzbot\\chart.png)",
         message: { threadId: "thread-1", messageId: "message-1" },
       }));
       expect(html).toContain('title="Preview: report.md"');
       expect(html).not.toContain('href=""');
       expect(html).not.toContain("Image unavailable");
-      expect(save.mock.calls[0]?.[0]).toBe("C:\\Users\\Maus\\.openmausbot\\report.md");
-      expect(preview.mock.calls[0]?.[0].filePath).toBe("C:\\Users\\Maus\\.openmausbot\\chart.png");
+      expect(save.mock.calls[0]?.[0]).toBe("C:\\Users\\Maus\\.dmzbot\\report.md");
+      expect(preview.mock.calls[0]?.[0].filePath).toBe("C:\\Users\\Maus\\.dmzbot\\chart.png");
     } finally {
       save.mockRestore();
       preview.mockRestore();
@@ -880,7 +880,7 @@ describe("ChatMarkdown attachments", () => {
     const cases: Array<[string, string]> = [
       ["I saved the report to /Users/maus/reports/q3.md, have a look.", "/Users/maus/reports/q3.md"],
       ["It's in `/Users/maus/My Reports/q3 final.md`.", "/Users/maus/My Reports/q3 final.md"],
-      [String.raw`Written to C:\Users\Maus\.openmausbot\report.md.`, String.raw`C:\Users\Maus\.openmausbot\report.md`],
+      [String.raw`Written to C:\Users\Maus\.dmzbot\report.md.`, String.raw`C:\Users\Maus\.dmzbot\report.md`],
       [String.raw`It's on \\fileserver\team\plans\roadmap.docx now.`, String.raw`\\fileserver\team\plans\roadmap.docx`],
       [String.raw`Saved /tmp/out/my\_notes.md`, "/tmp/out/my_notes.md"],
     ];
@@ -1388,14 +1388,14 @@ describe("bidi: message content carries its own direction", () => {
   it("goes with the script that has more words, so an Arabic answer opening on a Latin name stays right-to-left", () => {
     expect(textDirection("Chrome 158 هو الإصدار الأحدث من المتصفح")).toBe("rtl");
     expect(textDirection("Node.js بيئة تشغيل لجافاسكريبت على الخادم")).toBe("rtl");
-    expect(textDirection("OpenMausBot v0.1.169 صدر في 2026-11-18 مع إصلاحات كثيرة")).toBe("rtl");
+    expect(textDirection("DmzBot v0.1.169 صدر في 2026-11-18 مع إصلاحات كثيرة")).toBe("rtl");
     expect(textDirection("The Arabic word مرحبا means hello")).toBe("ltr");
     expect(textDirection("שלום is how you say hello in Hebrew, among other things")).toBe("ltr");
   });
 
   it("does not count a bare address, which is Latin in any language", () => {
-    expect(textDirection("راجع https://github.com/milind-soni/OpenMausBot/issues/6541 للتفاصيل")).toBe("rtl");
-    expect(textDirection("https://openmausbot.com/download هو رابط التحميل الرسمي")).toBe("rtl");
+    expect(textDirection("راجع https://github.com/XxxPhEnOmxxX/DmzBot/issues/6541 للتفاصيل")).toBe("rtl");
+    expect(textDirection("https://dmzbot.example/download هو رابط التحميل الرسمي")).toBe("rtl");
     expect(textDirection("انظر www.example.com/a/very/long/path/to/the/release/notes هنا")).toBe("rtl");
     expect(textDirection("https://example.com/page")).toBe("ltr");
   });

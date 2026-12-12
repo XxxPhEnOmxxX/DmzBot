@@ -1,5 +1,5 @@
-// Read before main.tsx's first-paint writes: applySkin stamps omb-skin on every boot.
-const PRIOR_RUN_KEYS = ["omb-skin", "omb-installed", "omb-email-gate", "omb-drafts", "omb-show-threads"];
+// Read before main.tsx's first-paint writes: applySkin stamps dmz-skin on every boot.
+const PRIOR_RUN_KEYS = ["dmz-skin", "dmz-installed", "dmz-email-gate", "dmz-drafts", "dmz-show-threads"];
 
 export function hasPriorRun(store: Pick<Storage, "getItem"> | undefined): boolean {
   try {

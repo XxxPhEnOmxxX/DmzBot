@@ -6,7 +6,7 @@ const { join } = posix;
 
 /** A workspace name: DNS label and Unix user suffix at once. */
 export const FLEET_SLUG = /^[a-z][a-z0-9-]{1,30}$/;
-export const FLEET_USER_PREFIX = "omb-";
+export const FLEET_USER_PREFIX = "dmz-";
 export const FLEET_FIRST_PORT = 8810;
 export const FLEET_PORT_STRIDE = 10;
 
@@ -28,18 +28,18 @@ export interface FleetLayout {
 export function fleetLayout(root = "/"): FleetLayout {
   const at = (...parts: string[]) => join(root, ...parts);
   return {
-    etcDir: at("etc", "openmausbot"),
-    registryFile: at("etc", "openmausbot", "fleet.json"),
-    instancesDir: at("etc", "openmausbot", "instances"),
+    etcDir: at("etc", "dmzbot"),
+    registryFile: at("etc", "dmzbot", "fleet.json"),
+    instancesDir: at("etc", "dmzbot", "instances"),
     unitFile: at("etc", "systemd", "system", "dmzbot@.service"),
-    fenceFile: at("etc", "openmausbot", "fence.nft"),
-    fenceUnitFile: at("etc", "systemd", "system", "openmausbot-fence.service"),
-    caddyDir: at("etc", "caddy", "omb.d"),
+    fenceFile: at("etc", "dmzbot", "fence.nft"),
+    fenceUnitFile: at("etc", "systemd", "system", "dmzbot-fence.service"),
+    caddyDir: at("etc", "caddy", "dmz.d"),
     caddyfile: at("etc", "caddy", "Caddyfile"),
-    homesDir: at("var", "lib", "openmausbot"),
-    agentUnitFile: at("etc", "systemd", "system", "openmausbot-fleet.service"),
-    socketPath: at("run", "openmausbot", "fleet.sock"),
-    auditFile: at("var", "log", "openmausbot", "fleet.jsonl"),
+    homesDir: at("var", "lib", "dmzbot"),
+    agentUnitFile: at("etc", "systemd", "system", "dmzbot-fleet.service"),
+    socketPath: at("run", "dmzbot", "fleet.sock"),
+    auditFile: at("var", "log", "dmzbot", "fleet.jsonl"),
   };
 }
 
@@ -50,14 +50,14 @@ export function agentUnit(spec: { node: string; script: string; operator: string
   return [
     "# Written by `dmzbot fleet init`. The operator workspace creates and manages workspaces through this.",
     "[Unit]",
-    "Description=OpenMausBot fleet agent",
+    "Description=DmzBot fleet agent",
     "After=network-online.target",
     "Wants=network-online.target",
     "",
     "[Service]",
     "Type=simple",
     `ExecStart=${spec.node}${strip} ${spec.script} fleet agent --socket ${layout.socketPath} --group ${spec.operator}`,
-    "RuntimeDirectory=openmausbot",
+    "RuntimeDirectory=dmzbot",
     "RuntimeDirectoryMode=0755",
     "Restart=always",
     "RestartSec=3",
@@ -116,7 +116,7 @@ export function workspaceHome(layout: FleetLayout, slug: string): string {
 }
 
 export function workspaceDataDir(layout: FleetLayout, slug: string): string {
-  return join(workspaceHome(layout, slug), ".openmausbot");
+  return join(workspaceHome(layout, slug), ".dmzbot");
 }
 
 export function assertSlug(slug: string): void {
@@ -148,10 +148,10 @@ export function templateUnit(spec: { node: string; script: string; layout?: Flee
   return [
     "# Written by `dmzbot fleet init`. One unit for every workspace: %i is the slug.",
     "[Unit]",
-    "Description=OpenMausBot workspace %i",
-    "After=network-online.target openmausbot-fence.service",
+    "Description=DmzBot workspace %i",
+    "After=network-online.target dmzbot-fence.service",
     "Wants=network-online.target",
-    "Requires=openmausbot-fence.service",
+    "Requires=dmzbot-fence.service",
     "",
     "[Service]",
     "Type=simple",
@@ -161,7 +161,7 @@ export function templateUnit(spec: { node: string; script: string; layout?: Flee
     `EnvironmentFile=${layout.instancesDir}/%i.env`,
     `Environment=HOME=${layout.homesDir}/%i`,
     "Environment=PATH=/usr/local/bin:/usr/bin:/bin",
-    `ExecStart=${spec.node}${strip} ${spec.script} serve --port \${OMB_PORT} --data-dir \${OMB_DATA_DIR} --public-url \${OMB_PUBLIC_URL} --label %i --no-pair`,
+    `ExecStart=${spec.node}${strip} ${spec.script} serve --port \${DMZ_PORT} --data-dir \${DMZ_DATA_DIR} --public-url \${DMZ_PUBLIC_URL} --label %i --no-pair`,
     "Restart=always",
     "RestartPreventExitStatus=78", // a start that needs a person's choice (registry-stop.ts) is not looped
     "RestartSec=3",
@@ -184,7 +184,7 @@ export function fenceUnit(layout = fleetLayout()): string {
   return [
     "# Written by `dmzbot fleet init`: keeps each workspace's loopback ports to its own user.",
     "[Unit]",
-    "Description=OpenMausBot per-workspace loopback fence",
+    "Description=DmzBot per-workspace loopback fence",
     "",
     "[Service]",
     "Type=oneshot",
@@ -199,7 +199,7 @@ export function fenceUnit(layout = fleetLayout()): string {
 
 /** nftables: only a workspace's own user, Caddy and root may open its loopback ports, so a bot's shell cannot reach a sibling's API. */
 export function fenceRules(workspaces: FleetWorkspace[]): string {
-  const lines = ["#!/usr/sbin/nft -f", "# Written by `dmzbot fleet`; regenerated on every create, suspend, resume and delete.", "add table inet openmausbot", "flush table inet openmausbot", "table inet openmausbot {", "\tchain output {", "\t\ttype filter hook output priority 0; policy accept;"];
+  const lines = ["#!/usr/sbin/nft -f", "# Written by `dmzbot fleet`; regenerated on every create, suspend, resume and delete.", "add table inet dmzbot", "flush table inet dmzbot", "table inet dmzbot {", "\tchain output {", "\t\ttype filter hook output priority 0; policy accept;"];
   for (const workspace of [...workspaces].sort((a, b) => a.slug.localeCompare(b.slug))) {
     if (workspace.status !== "running" && workspace.status !== "suspended" && workspace.status !== "retained" && !workspace.accountCreated) continue;
     lines.push(`\t\toif lo tcp dport { ${workspace.port}, ${workspace.webhookPort} } meta skuid != { ${fleetUser(workspace.slug)}, caddy, root } reject`);
@@ -235,12 +235,12 @@ export function caddyImportLine(layout = fleetLayout()): string {
 
 export function instanceEnv(input: { workspace: FleetWorkspace; dataDir: string; portalUrl?: string }): string {
   const lines = [
-    `OMB_DATA_DIR=${input.dataDir}`,
-    `OMB_PORT=${input.workspace.port}`,
-    `OMB_WEBHOOK_PORT=${input.workspace.webhookPort}`,
-    `OMB_PUBLIC_URL=https://${input.workspace.host}`,
+    `DMZ_DATA_DIR=${input.dataDir}`,
+    `DMZ_PORT=${input.workspace.port}`,
+    `DMZ_WEBHOOK_PORT=${input.workspace.webhookPort}`,
+    `DMZ_PUBLIC_URL=https://${input.workspace.host}`,
   ];
-  if (input.portalUrl) lines.push(`OMB_ADMIN_URL=${input.portalUrl}`, `OMB_ADMIN_WORKSPACE=${input.workspace.slug}`);
+  if (input.portalUrl) lines.push(`DMZ_ADMIN_URL=${input.portalUrl}`, `DMZ_ADMIN_WORKSPACE=${input.workspace.slug}`);
   return lines.join("\n") + "\n";
 }
 
@@ -259,7 +259,7 @@ export interface WorkspaceSeed {
   brandJson?: string;
 }
 
-export const MANAGED_OPENROUTER = "omb-managed-openrouter";
+export const MANAGED_OPENROUTER = "dmz-managed-openrouter";
 
 /** The gateway validates assignments too; keep filesystem seeds bounded and literal. */
 export function openRouterModelIds(value: unknown): string[] {
@@ -312,8 +312,8 @@ export function initPlan(input: { domain: string; node: string; script: string; 
     ...(input.operator ? [{ kind: "write" as const, path: layout.agentUnitFile, content: agentUnit({ node: input.node, script: input.script, operator: input.operator, layout }), mode: 0o644 }] : []),
     { kind: "append-once", path: layout.caddyfile, line: caddyImportLine(layout) },
     { kind: "run", argv: ["systemctl", "daemon-reload"], why: "load the workspace template and the fence unit" },
-    { kind: "run", argv: ["systemctl", "enable", "--now", "openmausbot-fence.service"], why: "apply the loopback fence now and at boot" },
-    ...(input.operator ? [{ kind: "run" as const, argv: ["systemctl", "enable", "--now", "openmausbot-fleet.service"], why: `start the fleet agent for ${input.operator}` }] : []),
+    { kind: "run", argv: ["systemctl", "enable", "--now", "dmzbot-fence.service"], why: "apply the loopback fence now and at boot" },
+    ...(input.operator ? [{ kind: "run" as const, argv: ["systemctl", "enable", "--now", "dmzbot-fleet.service"], why: `start the fleet agent for ${input.operator}` }] : []),
     { kind: "run", argv: ["systemctl", "reload", "caddy"], why: "start serving the workspaces folder" },
     { kind: "note", text: `point *.${registry.domain} at this server (a wildcard A/AAAA record); each workspace gets its own certificate when created` },
     ...(input.operator ? [{ kind: "note" as const, text: `the installation running as ${input.operator} can now manage installations from Settings → Installations` }] : []),
@@ -522,7 +522,7 @@ export function describeSteps(steps: FleetStep[]): string[] {
           lines.push(`# Write ${shellQuote(step.path)} mode ${step.mode.toString(8)} as ${step.owner} (use fleet --yes; tenant content omitted)`);
           break;
         }
-        lines.push(`cat > ${shellQuote(step.path)} <<'OMB_EOF'`, step.content.replace(/\n$/, ""), "OMB_EOF", `chmod ${step.mode.toString(8)} ${shellQuote(step.path)}`);
+        lines.push(`cat > ${shellQuote(step.path)} <<'DMZ_EOF'`, step.content.replace(/\n$/, ""), "DMZ_EOF", `chmod ${step.mode.toString(8)} ${shellQuote(step.path)}`);
         break;
       case "append-once":
         lines.push(`grep -qxF ${shellQuote(step.line)} ${shellQuote(step.path)} || printf '\\n%s\\n' ${shellQuote(step.line)} >> ${shellQuote(step.path)}`);

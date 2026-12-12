@@ -59,5 +59,5 @@ export function withE2EIdentity(credentials, identity) {
  * companion state or a QR. */
 export function companionE2EMessage(identity) {
   const verified = identity ? readE2EIdentity({ [E2E_TRANSPORT_KEY_FIELD]: identity }) : null;
-  return { type: "openmausbot:companion-e2e", transportKey: verified?.privateKey ?? null };
+  return { type: "dmzbot:companion-e2e", transportKey: verified?.privateKey ?? null };
 }

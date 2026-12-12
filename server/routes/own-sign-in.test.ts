@@ -35,11 +35,11 @@ function sessions() {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "omb-own-sign-in-route-"));
+  root = mkdtempSync(join(tmpdir(), "dmz-own-sign-in-route-"));
   home = join(root, "home");
   mkdirSync(home, { recursive: true });
   const homes = new EngineHomes();
-  homes.start({ dataDir: join(home, ".openmausbot"), serverHome: home, audienceOf: () => "team", threads: () => [], log: () => {} });
+  homes.start({ dataDir: join(home, ".dmzbot"), serverHome: home, audienceOf: () => "team", threads: () => [], log: () => {} });
   withOwnSignIns({
     instanceId: "claude-own-route", driverKind: "claudeAgent", displayName: "Claude", authenticationMethod: "paste-code",
     snapshot: async () => ({ state: "available" }), dispose: async () => {}, adapter: { sendTurn: async () => ({ turnId: "x" }) },

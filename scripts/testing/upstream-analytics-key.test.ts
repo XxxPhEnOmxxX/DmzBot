@@ -6,7 +6,7 @@ const ROOT = new URL("../../", import.meta.url);
 const KEY = ["phc_m2hP39w8y2gLPvHg", "DvSXAu6xcZ3agjf4ruL56rGcMZEe"].join("");
 const ALLOWED: string[] = [];
 
-describe("the OpenMausBot usage-data key", () => {
+describe("the DmzBot usage-data key", () => {
   it("is sent from nowhere but the files an open change still detaches", () => {
     const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, encoding: "utf8" })
       .split("\n")

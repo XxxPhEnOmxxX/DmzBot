@@ -26,7 +26,7 @@ describe("the bots' sandbox row", () => {
   it("under Podman names no Docker command, and says how to try the sandbox there", () => {
     const podman = botSandboxLines({ state: "off", reason: "podman", required: false, checks: null, podman: true }, "maus.example.com");
     expect(podman.command).toBeUndefined();
-    expect(podman.detail).toBe("Bots run beside the server, as its own user, able to read its settings and keys. Under Podman it is not switched on by itself: its self-check and settings are proven under Docker only. To try it, add OMB_BOT_BOX=1 to the server's server.env and restart the server; this row then shows its self-check.");
+    expect(podman.detail).toBe("Bots run beside the server, as its own user, able to read its settings and keys. Under Podman it is not switched on by itself: its self-check and settings are proven under Docker only. To try it, add DMZ_BOT_BOX=1 to the server's server.env and restart the server; this row then shows its self-check.");
     expect(botSandboxLines({ state: "off", reason: "userns-refused", required: false, checks: null, podman: true }, "maus.example.com").command).toBeUndefined();
   });
 
@@ -39,7 +39,7 @@ describe("the bots' sandbox row", () => {
     });
     const asked = botSandboxLines({ state: "off", reason: "switched-off", required: false, checks: null }, "maus.example.com");
     expect(asked.tone).toBe("quiet");
-    expect(asked.detail).toMatch(/It was switched off on this server \(the installer's --no-sandbox, or OMB_BOT_BOX=0\)\.$/);
+    expect(asked.detail).toMatch(/It was switched off on this server \(the installer's --no-sandbox, or DMZ_BOT_BOX=0\)\.$/);
     expect(asked.command).toBe(sandboxInstallCommand("maus.example.com"));
     expect(botSandboxLines({ state: "off", reason: "no-bwrap", required: false, checks: null }, "x.example.com").command).toBeUndefined();
   });

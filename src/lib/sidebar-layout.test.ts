@@ -127,7 +127,7 @@ describe("sidebar virtual sections", () => {
     expect(home.section).toBe("Home");
   });
 
-  it("finds the viewer's own hidden MausBot in a search, never someone else's", () => {
+  it("finds the viewer's own hidden DmzBot in a search, never someone else's", () => {
     const mine = { id: "nova", defaultBot: {}, sidebarHidden: true, section: "C Suite" };
     const theirs = { id: "theirs", defaultBot: { person: "sam@example.com" }, section: "C Suite" };
     expect(partitionSidebarBots([mine, theirs], { viewerEmail: null }).sectionedBots).toEqual([]);
@@ -329,26 +329,26 @@ describe("the primary tile", () => {
     expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["chief", "bea"]);
   });
 
-  it("leaves the person's MausBot in the list when they unpin their Chief of Staff", () => {
-    const parts = partitionSidebarBots([bot("chief", { chiefOfStaff: true, pinned: false }), bot("mausbot"), bot("bea")], { universalPins: true });
-    const tiled = withPrimaryTile(parts, "mausbot");
+  it("leaves the person's DmzBot in the list when they unpin their Chief of Staff", () => {
+    const parts = partitionSidebarBots([bot("chief", { chiefOfStaff: true, pinned: false }), bot("dmzbot"), bot("bea")], { universalPins: true });
+    const tiled = withPrimaryTile(parts, "dmzbot");
     expect(tiled.primary).toBeNull();
-    expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["chief", "mausbot", "bea"]);
+    expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["chief", "dmzbot", "bea"]);
   });
 
   it("counts the main tile's bot as pinned, so its menu offers Unpin, and the main Chief until it is unpinned", () => {
-    expect(tilePinned({ id: "mausbot" }, "mausbot")).toBe(true);
-    expect(tilePinned({ id: "mausbot", pinned: false })).toBe(false);
-    expect(tilePinned({ id: "bea" }, "mausbot")).toBe(false);
+    expect(tilePinned({ id: "dmzbot" }, "dmzbot")).toBe(true);
+    expect(tilePinned({ id: "dmzbot", pinned: false })).toBe(false);
+    expect(tilePinned({ id: "bea" }, "dmzbot")).toBe(false);
     expect(tilePinned({ id: "chief", chiefOfStaff: true })).toBe(true);
     expect(tilePinned({ id: "chief", chiefOfStaff: true, pinned: false })).toBe(false);
     expect(tilePinned({ id: "lead", chiefOfStaff: true, section: "Work" })).toBe(false);
   });
 
-  it("falls back to the person's MausBot, and leaves a department's Chief in its department", () => {
-    const parts = partitionSidebarBots([bot("lead", { chiefOfStaff: true, section: "Work" }), bot("mausbot"), bot("bea")]);
-    const tiled = withPrimaryTile(parts, "mausbot");
-    expect(tiled.primary?.id).toBe("mausbot");
+  it("falls back to the person's DmzBot, and leaves a department's Chief in its department", () => {
+    const parts = partitionSidebarBots([bot("lead", { chiefOfStaff: true, section: "Work" }), bot("dmzbot"), bot("bea")]);
+    const tiled = withPrimaryTile(parts, "dmzbot");
+    expect(tiled.primary?.id).toBe("dmzbot");
     expect(tiled.unsectionedBots.map((candidate) => candidate.id)).toEqual(["bea"]);
     expect(tiled.sectionChiefs.map((candidate) => candidate.id)).toEqual(["lead"]);
     expect(withPrimaryTile(parts, undefined).primary).toBeNull();

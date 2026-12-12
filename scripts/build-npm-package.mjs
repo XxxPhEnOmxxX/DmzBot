@@ -12,7 +12,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "release", "npm");
 const app = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 
-for (const required of ["dist-server/index.js", "dist-server/openmausbot.js", "dist/index.html"]) {
+for (const required of ["dist-server/index.js", "dist-server/dmzbot.js", "dist/index.html"]) {
   if (!existsSync(join(root, required))) {
     console.error(`missing ${required}: run \`pnpm build:server && pnpm exec vite build\` first`);
     process.exit(1);
@@ -25,13 +25,13 @@ cpSync(join(root, "dist-server"), join(out, "dist-server"), { recursive: true })
 cpSync(join(root, "dist"), join(out, "dist"), { recursive: true });
 if (existsSync(join(root, "skills"))) cpSync(join(root, "skills"), join(out, "skills"), { recursive: true });
 cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
-// Apache 2.0 §4: every distribution carries the OpenMausBot license and NOTICE.
+// Apache 2.0 §4: every distribution carries the DmzBot license and NOTICE.
 mkdirSync(join(out, "licenses"), { recursive: true });
-copyFileSync(join(root, "third_party", "openmausbot", "LICENSE"), join(out, "licenses", "OpenMausBot-LICENSE.txt"));
-copyFileSync(join(root, "third_party", "openmausbot", "NOTICE"), join(out, "licenses", "OpenMausBot-NOTICE.txt"));
+copyFileSync(join(root, "third_party", "dmzbot", "LICENSE"), join(out, "licenses", "DmzBot-LICENSE.txt"));
+copyFileSync(join(root, "third_party", "dmzbot", "NOTICE"), join(out, "licenses", "DmzBot-NOTICE.txt"));
 
 // The bin lives next to the bundle so serverEntry() finds index.js by path.
-writeFileSync(join(out, "cli.js"), `#!/usr/bin/env node\nimport "./dist-server/openmausbot.js";\n`);
+writeFileSync(join(out, "cli.js"), `#!/usr/bin/env node\nimport "./dist-server/dmzbot.js";\n`);
 
 writeFileSync(
   join(out, "package.json"),
@@ -39,7 +39,7 @@ writeFileSync(
     {
       name: "dmzbot",
       version: app.version,
-      description: "Run the OpenMausBot server anywhere and pair your devices to it",
+      description: "Run the DmzBot server anywhere and pair your devices to it",
       license: "UNLICENSED",
       type: "module",
       bin: { dmzbot: "cli.js" },
@@ -58,9 +58,9 @@ writeFileSync(
       },
       files: ["cli.js", "dist-server", "dist", "skills", "licenses", "LICENSE", "README.md"],
       engines: { node: ">=24" },
-      repository: { type: "git", url: "https://github.com/milind-soni/OpenMausBot.git" },
-      homepage: "https://github.com/milind-soni/OpenMausBot#readme",
-      keywords: ["openmausbot", "agents", "self-hosted", "server"],
+      repository: { type: "git", url: "https://github.com/XxxPhEnOmxxX/DmzBot.git" },
+      homepage: "https://github.com/XxxPhEnOmxxX/DmzBot#readme",
+      keywords: ["dmzbot", "agents", "self-hosted", "server"],
     },
     null,
     2,
@@ -69,13 +69,13 @@ writeFileSync(
 
 writeFileSync(
   join(out, "README.md"),
-  `# openmausbot
+  `# dmzbot
 
 Your own team of AI bots, with guided terminal setup. Requires Node 24+.
 
 \`\`\`sh
 npm install -g dmzbot
-openmausbot
+dmzbot
 \`\`\`
 
 Or run \`npx dmzbot\` without a global install. Use the same command next
@@ -90,14 +90,14 @@ conversations keep their settings.
 One optional step connects your phone, defaulting to Skip for now. Choose
 an explicitly approved managed public HTTPS endpoint protected by pairing,
 existing Tailscale, or an HTTPS reverse proxy you already configured.
-Managed access uses a separate OpenMausBot account and asks permission for
+Managed access uses a separate DmzBot account and asks permission for
 the public endpoint and possible connector download. The pairing page and
 basic server identity are public; chat and settings require pairing.
 Tailscale must already be installed and signed in on both devices.
 
 After the HTTPS connection is checked, scan the QR with your phone. When
 you pair an Android phone the QR is an app link, so scan it inside the
-OpenMausBot app; the web address is printed beside it if you would rather
+DmzBot app; the web address is printed beside it if you would rather
 use a browser. On iPhone or iPad, scan with Camera for Safari, or use the
 app's own scanner. Choose Connect on the phone; scanning alone is not a
 completed pairing. Codes
@@ -105,7 +105,7 @@ are private, single-use, and expire after five minutes. Guided phone
 access permits chat and approvals, not settings or pairing administration.
 Localhost and a bare LAN address cannot connect your phone to this server.
 
-Later launches reuse your saved choices and open OpenMausBot on this computer.
+Later launches reuse your saved choices and open DmzBot on this computer.
 Keep the terminal open: this is a foreground server, not a background
 service. Ctrl-C stops the server without deleting saved work. Automatic
 browser opening uses only the local address; it is skipped for SSH and
@@ -113,9 +113,9 @@ headless sessions, and can be disabled with \`--no-open\`.
 
 \`\`\`sh
 dmzbot setup          # reconfigure AI and optional phone access; not a reset
-openmausbot --no-open      # do not open a browser
-openmausbot --local        # ignore saved remote access for this launch
-openmausbot --no-pair      # suppress phone prompts and invitations
+dmzbot --no-open      # do not open a browser
+dmzbot --local        # ignore saved remote access for this launch
+dmzbot --no-pair      # suppress phone prompts and invitations
 dmzbot pair           # another phone while the HTTPS server is running
 dmzbot sessions       # list devices; sessions revoke ID signs one out
 dmzbot serve          # no onboarding prompts; explicit remote flags for services
@@ -136,7 +136,7 @@ ChatGPT/Claude subscriptions. New API keys in config.json are plaintext,
 not encrypted, with owner-only permissions (0600 on Unix). Keep the file
 private.
 
-Ctrl-C before saving AI setup leaves its pending OMB changes unapplied.
+Ctrl-C before saving AI setup leaves its pending DMZ changes unapplied.
 During the later phone step, it keeps the AI setup already saved and exits
 without starting a server. Completed installs and sign-ins remain; run
 \`dmzbot setup\` to continue without deleting your data.
@@ -154,9 +154,9 @@ dmzbot run "Room Lead" "Rehearse the launch of https://example.com" --export ./o
 dmzbot help run       # every verb: doctor, run, wait, send, export, events, team, engine, connect, mcp
 \`\`\`
 
-[Setup guide](https://github.com/milind-soni/OpenMausBot/blob/main/docs/cli-onboarding.md)
-· [Scripts and CI](https://github.com/milind-soni/OpenMausBot/blob/main/docs/headless-cli.md)
-· [Hosting guide](https://github.com/milind-soni/OpenMausBot/blob/main/docs/self-hosting.md)
+[Setup guide](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/docs/cli-onboarding.md)
+· [Scripts and CI](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/docs/headless-cli.md)
+· [Hosting guide](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/docs/self-hosting.md)
 `,
 );
 console.log(`npm package assembled at ${out} (dmzbot@${app.version})`);

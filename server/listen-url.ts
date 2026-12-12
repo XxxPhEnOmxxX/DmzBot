@@ -1,5 +1,5 @@
 // listen-url.json: the loopback address this server bound, in its own data folder and readable only by the person.
-// `dmzbot mcp` with OPENMAUSBOT_TOKEN and no OPENMAUSBOT_URL / OMB_PORT reads it to find a port that moved (a
+// `dmzbot mcp` with DMZBOT_TOKEN and no DMZBOT_URL / DMZ_PORT reads it to find a port that moved (a
 // desktop fallback port, an update restart), so where the token goes rests on who can write the person's data folder,
 // not on whoever answers a probed port. Security: the file holds no secret, only the address and the server's pid.
 import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";

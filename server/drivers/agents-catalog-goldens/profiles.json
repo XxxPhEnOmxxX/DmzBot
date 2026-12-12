@@ -1414,7 +1414,7 @@
       "app_settings"
     ]
   },
-  "default+mausbot": {
+  "default+dmzbot": {
     "bytes": 64528,
     "sha256": "c9261733d8b4d752a8d5142359f971fc387cc18efbd3cb9c095b942ab8aa9884",
     "tools": [
@@ -1479,7 +1479,7 @@
       "mark_notifications_read"
     ]
   },
-  "skills+shared+voice+mausbot": {
+  "skills+shared+voice+dmzbot": {
     "bytes": 72648,
     "sha256": "598b02358bbb037426be5511cf1f6469d40aadd00f2fbeba8b1aab1c6209baf4",
     "tools": [

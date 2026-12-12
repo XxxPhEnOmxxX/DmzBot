@@ -1,6 +1,6 @@
 # Plan: Remote Workspace
 
-Run the OpenMausBot server anywhere; connect from the desktop app, any
+Run the DmzBot server anywhere; connect from the desktop app, any
 browser, or the phone — with real authentication instead of the loopback
 trust model.
 
@@ -42,8 +42,8 @@ We studied a shipped design that solves this same problem for a
 desktop-first agent app and adopt these points as requirements:
 
 1. **Stable server identity.** The server generates `environmentId` once
-   (`OMB_DATA_DIR/environment-id`) and serves a descriptor at
-   `/.well-known/openmausbot/environment` — id, label, platform, version,
+   (`DMZ_DATA_DIR/environment-id`) and serves a descriptor at
+   `/.well-known/dmzbot/environment` — id, label, platform, version,
    capabilities. Clients verify the id on every connect and refuse a
    mismatch loudly (a re-used URL now pointing at a different server).
 2. **Two-stage credentials.** Pairing code: 12 characters from a 32-symbol

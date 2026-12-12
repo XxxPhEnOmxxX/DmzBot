@@ -3,7 +3,7 @@
 // the real ssh client, install, service, tunnel and pairing code, with a key made here under a throwaway HOME.
 // Needs Docker and the internet (nodejs.org, npmjs.com). Removes its container and folder when done.
 //
-//   OMB_SSH_INSTALL_E2E=1 node deploy/e2e/ssh-install.mjs [version] [an older version to update from]
+//   DMZ_SSH_INSTALL_E2E=1 node deploy/e2e/ssh-install.mjs [version] [an older version to update from]
 //
 // With no older version it starts three published versions back and updates three times, so the old versions' removal
 // is checked as well.
@@ -19,19 +19,19 @@ import { createSshClient } from "../../electron/ssh-client.mjs";
 import { createSshTunnels } from "../../electron/ssh-tunnels.mjs";
 import { startBox } from "./ssh-box.mjs";
 
-if (process.env.OMB_SSH_INSTALL_E2E !== "1") {
-  console.log("Set OMB_SSH_INSTALL_E2E=1 to run this against a throwaway Docker container.");
+if (process.env.DMZ_SSH_INSTALL_E2E !== "1") {
+  console.log("Set DMZ_SSH_INSTALL_E2E=1 to run this against a throwaway Docker container.");
   process.exit(0);
 }
 const wanted = process.argv[2] ?? JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
-const published = JSON.parse(execFileSync("npm", ["view", "openmausbot", "versions", "--json"], { encoding: "utf8" }));
+const published = JSON.parse(execFileSync("npm", ["view", "dmzbot", "versions", "--json"], { encoding: "utf8" }));
 // The versions it installs in turn: up to four published ones ending at the one asked for (or the newest before it).
 const ladder = published.filter((v) => compareVersions(v, wanted) <= 0 && (!process.argv[3] || compareVersions(v, process.argv[3]) >= 0)).slice(process.argv[3] ? 0 : -4);
 assert.ok(ladder.length >= 2, `need two published versions up to ${wanted}`);
 const version = ladder.at(-1);
 const from = ladder[0];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const home = mkdtempSync(join(tmpdir(), "omb-ssh-e2e-"));
+const home = mkdtempSync(join(tmpdir(), "dmz-ssh-e2e-"));
 let tunnels = null;
 let box = null;
 
@@ -66,10 +66,10 @@ try {
   assert.equal(view.status, "done", JSON.stringify(view.failure));
   console.log(`   done in ${Math.round((Date.now() - started) / 1000)} s: ${JSON.stringify(view.result)} notes=${view.notes}`);
   assert.equal(saved[0].ssh.target, "e2e-box");
-  assert.match(net.calls[0], /^omb_session_\d+_[0-9a-f]+=omb_sess_/, "paired with a session cookie");
+  assert.match(net.calls[0], /^dmz_session_\d+_[0-9a-f]+=dmz_sess_/, "paired with a session cookie");
   const origin = saved[0].origin;
   const health = await (await fetch(`${origin}/api/health`)).json();
-  assert.equal(health.app, "openmausbot");
+  assert.equal(health.app, "dmzbot");
   assert.equal(docker("exec", "-u", "maus", NAME, "sh", "-c", "XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-enabled dmzbot-server").trim(), "enabled");
 
   const ROOT = "/home/maus/.dmzbot-server";
@@ -113,7 +113,7 @@ try {
   console.log(`   done in ${Math.round((Date.now() - started) / 1000)} s`);
 
   console.log("2b. an update whose new version doesn't start goes back to the one before");
-  docker("exec", "-u", "maus", NAME, "sh", "-c", "d=~/.dmzbot-server/app/9.9.9/node_modules/dmzbot/dist-server && mkdir -p $d && echo 'process.exit(3)' > $d/openmausbot.js");
+  docker("exec", "-u", "maus", NAME, "sh", "-c", "d=~/.dmzbot-server/app/9.9.9/node_modules/dmzbot/dist-server && mkdir -p $d && echo 'process.exit(3)' > $d/dmzbot.js");
   const broken = createServerInstall({
     client, tunnels, version: "9.9.9", deviceLabel: "e2e laptop", freePort: () => freeLoopbackPort(), newId: () => "e2e-id",
     environments: () => saved, save: (entry) => entry.id, fetch, sessionFetch: fetch,
@@ -140,7 +140,7 @@ try {
   install = installer("0.1.999");
   view = await run({ target: "e2e-box" });
   assert.equal(view.status, "done", JSON.stringify(view.failure));
-  const newest = execFileSync("npm", ["view", "openmausbot", "version"], { encoding: "utf8" }).trim();
+  const newest = execFileSync("npm", ["view", "dmzbot", "version"], { encoding: "utf8" }).trim();
   assert.equal(docker("exec", "-u", "maus", NAME, "readlink", "/home/maus/.dmzbot-server/current").trim(), `app/${newest}`);
 
   console.log("4c. an older app keeps the newer server there: no downgrade");

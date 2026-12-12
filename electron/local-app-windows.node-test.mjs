@@ -15,7 +15,7 @@ const OTHER = "la_0000000000000000";
 
 test("an app's own page is on the asking server, for a well-formed id only", () => {
   assert.equal(appWindowUrl("http://127.0.0.1:8799", ID), `http://127.0.0.1:8799/local-app?id=${ID}`);
-  assert.equal(appWindowUrl("https://ada.mausbot.cloud", ID), `https://ada.mausbot.cloud/local-app?id=${ID}`);
+  assert.equal(appWindowUrl("https://ada.dmzbot.cloud", ID), `https://ada.dmzbot.cloud/local-app?id=${ID}`);
   for (const [origin, id] of [["http://127.0.0.1:8799", "la_short"], ["http://127.0.0.1:8799", `${ID}/../x`], ["file:///", ID], ["javascript:alert(1)", ID],
     ["http://127.0.0.1:8799/path", ID], [null, ID]]) assert.equal(appWindowUrl(origin, id), null, `${origin} ${id}`);
   assert.equal(appIdFrom(ID), ID);
@@ -38,7 +38,7 @@ test("a window opens at its remembered size, within the largest screen", () => {
 });
 
 test("sizes are kept per app, the newest hundred", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omb-app-windows-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dmz-app-windows-"));
   const sizes = createAppWindowSizes({ file: () => path.join(dir, "app-windows.json") });
   sizes.set(ID, { width: 900.6, height: 700 });
   sizes.set("not an id", { width: 1, height: 1 });
@@ -91,7 +91,7 @@ function install(overrides = {}) {
     },
     BrowserWindow: FakeWindow,
     senderOrigin: (event) => event.origin,
-    webPreferences: () => ({ contextIsolation: true, preload: "/app/preload.cjs", additionalArguments: ["--omb-app-version=1"] }),
+    webPreferences: () => ({ contextIsolation: true, preload: "/app/preload.cjs", additionalArguments: ["--dmz-app-version=1"] }),
     openChat: (link) => { chats.push(link); return true; },
     openExternal: async (url) => { external.push(url); },
     sizes: { get: (id) => saved.get(id) ?? null, set: (id, size) => saved.set(id, size) },
@@ -109,7 +109,7 @@ test("opens one window per app, with the main window's preload, and focuses it a
   assert.equal(await call("local-apps:open-window", fromMain, ID), true);
   const [win] = FakeWindow.made;
   assert.equal(win.loaded, `http://127.0.0.1:8799/local-app?id=${ID}`);
-  assert.deepEqual(win.options.webPreferences, { contextIsolation: true, preload: "/app/preload.cjs", additionalArguments: ["--omb-app-version=1"] });
+  assert.deepEqual(win.options.webPreferences, { contextIsolation: true, preload: "/app/preload.cjs", additionalArguments: ["--dmz-app-version=1"] });
   assert.equal(win.options.show, false);
   assert.ok(isLocalAppWindow(win));
   assert.equal(await call("local-apps:open-window", fromMain, ID), true);

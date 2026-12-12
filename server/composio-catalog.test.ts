@@ -31,8 +31,8 @@ beforeEach(() => {
   Object.assign(fake, { pages: [3, 3, 2], edition: 0, failPage: 0, dropPage: 0, garblePage: 0, totals: true, down: false });
   installation += 1;
   cfg = fakeProjectConfig(installation);
-  vi.stubEnv("OMB_COMPOSIO_API", fake.url);
-  vi.stubEnv("OMB_COMPOSIO_TOOLKITS_API", fake.url);
+  vi.stubEnv("DMZ_COMPOSIO_API", fake.url);
+  vi.stubEnv("DMZ_COMPOSIO_TOOLKITS_API", fake.url);
   fake.requests.catalog = 0;
 });
 afterEach(async () => {
@@ -96,7 +96,7 @@ describe("the catalog answers from the copy it holds", () => {
 describe("the catalog kept in the data folder", () => {
   let dataDir: string;
   beforeEach(() => {
-    dataDir = mkdtempSync(join(tmpdir(), "omb-catalog-"));
+    dataDir = mkdtempSync(join(tmpdir(), "dmz-catalog-"));
     rememberCatalogIn(dataDir);
   });
   afterEach(async () => {
@@ -287,7 +287,7 @@ describe("a walk that fails or comes up short", () => {
   });
 
   it("does not let a partial list on disk stand in for long after a restart", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-catalog-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-catalog-"));
     rememberCatalogIn(dataDir);
     try {
       fake.failPage = 3;

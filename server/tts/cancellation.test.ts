@@ -30,10 +30,10 @@ beforeAll(async () => {
     entered(res);
   });
   providerUrl = await listen(provider);
-  vi.stubEnv("OMB_ELEVENLABS_API", `${providerUrl}/v1`);
-  vi.stubEnv("OMB_FISH_AUDIO_API", providerUrl);
-  vi.stubEnv("OMB_XAI_TTS_API", `${providerUrl}/v1`);
-  vi.stubEnv("OMB_GEMINI_TTS_API", providerUrl);
+  vi.stubEnv("DMZ_ELEVENLABS_API", `${providerUrl}/v1`);
+  vi.stubEnv("DMZ_FISH_AUDIO_API", providerUrl);
+  vi.stubEnv("DMZ_XAI_TTS_API", `${providerUrl}/v1`);
+  vi.stubEnv("DMZ_GEMINI_TTS_API", providerUrl);
   const realFetch = globalThis.fetch;
   vi.stubGlobal("fetch", (input: string, init?: RequestInit) => {
     const url = new URL(input);

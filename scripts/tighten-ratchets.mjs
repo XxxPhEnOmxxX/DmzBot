@@ -8,8 +8,8 @@ const SIZES = "scripts/testing/file-size-ratchet.test.ts";
 const ROUTES = "scripts/testing/index-route-ratchet.test.ts";
 const STORE_READS = "scripts/testing/store-read-ratchet.test.ts";
 const UPSTREAM_REFS = "scripts/testing/upstream-ref-ratchet.test.ts";
-/** The upstream repository's owner, as its GitHub, ghcr.io and raw URLs name it. */
-export const UPSTREAM = "milind-soni";
+/** The upstream repository's owner, as its GitHub, ghcr.io and raw URLs name it: only the attribution still names it. */
+export const UPSTREAM = /github\.com\/([\w-]+)\//.exec(readFileSync(new URL("third_party/openmausbot/NOTICE", ROOT), "utf8"))[1];
 const LISTED_FROM = 1000;
 
 /** The lines between `const <name> ... = {` and its closing `};`. */

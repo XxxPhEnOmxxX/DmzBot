@@ -28,7 +28,7 @@ class Exit extends Error {
 }
 
 const dirs: string[] = [], open: FlippedRegistry[] = [], lines: string[] = [];
-const makeDir = () => { const dir = mkdtempSync(join(tmpdir(), "omb-c2-recovery-")); dirs.push(dir); return dir; };
+const makeDir = () => { const dir = mkdtempSync(join(tmpdir(), "dmz-c2-recovery-")); dirs.push(dir); return dir; };
 const closeAll = () => { for (const one of open.splice(0)) one.close(); };
 
 /** A server start on `dir`: the lists load, or the start ends with an exit code and one line. */
@@ -85,7 +85,7 @@ describe("the stop: one record, one line, and nothing piling up when a service r
     const stop = readRegistryStop(dir)!;
     expect([stop.reason, stop.gap, stop.choices]).toEqual(["newer_generation", 7, ["keep-rows"]]);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(/^OpenMausBot startup failed: the conversation database is 7 changes behind/);
+    expect(lines[0]).toMatch(/^DmzBot startup failed: the conversation database is 7 changes behind/);
     expect(lines[0]).toContain("dmzbot doctor --data --recover registry-keep-rows");
     expect(lines[0], "nothing saves copies before the flip release, so restoring one is not offered").not.toContain("restore-copy");
     expect(lines[0]).toContain("moved aside in the data folder, never deleted");
@@ -131,7 +131,7 @@ describe("the stop: one record, one line, and nothing piling up when a service r
   });
 
   it("a service unit does not start a stop that needs a choice again in a loop", () => {
-    expect(systemdUnit({ node: "/usr/bin/node", script: "/x/cli.mjs", serveArgs: [], user: "maus", home: "/home/maus", dataDir: "/home/maus/.openmausbot" } as never)).toContain("RestartPreventExitStatus=78");
+    expect(systemdUnit({ node: "/usr/bin/node", script: "/x/cli.mjs", serveArgs: [], user: "maus", home: "/home/maus", dataDir: "/home/maus/.dmzbot" } as never)).toContain("RestartPreventExitStatus=78");
   });
 });
 
@@ -424,7 +424,7 @@ describe("which stops a service starts again from", () => {
     expect(readFileSync(join(dir, REGISTRY_STOP_FILE), "utf8"), "once it has stopped for good, restarts rewrite nothing").toBe(record);
     expect(readRegistryStop(dir)).toMatchObject({ reason: "unexpected", choices: [], repeats: 3 });
     expect(lines[1]).toContain("Nothing is wrong with your data and nothing was changed");
-    expect(lines[2]).toContain("This happened on 3 starts in a row, so OpenMausBot is not started again by itself");
+    expect(lines[2]).toContain("This happened on 3 starts in a row, so DmzBot is not started again by itself");
     expect(lines[2]).not.toMatch(/--recover|restore/);
   });
 

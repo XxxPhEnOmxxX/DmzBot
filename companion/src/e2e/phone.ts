@@ -3,7 +3,7 @@
 import { E2ESession, SEND_BUFFER_HIGH, SessionClosed, type RecordTransport } from "./session.ts";
 import { HANDSHAKE_DEADLINE_MS, type KeyPair, type TransportByte } from "./noise.ts";
 
-export const DIRECT_PROTOCOL = "omb-e2e.v1";
+export const DIRECT_PROTOCOL = "dmz-e2e.v1";
 const DRAIN_POLL_MS = 5;
 
 export interface DialOptions {

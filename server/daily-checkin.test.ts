@@ -11,7 +11,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 const TARGET = { token: "phc_test", host: "https://ph.example.test" };
 
 function server(options: { enabled?: () => boolean; ok?: boolean; target?: typeof TARGET | null } = {}) {
-  const dataDir = mkdtempSync(join(tmpdir(), "omb-checkin-"));
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-checkin-"));
   dirs.push(dataDir);
   const sent: Array<{ url: string; body: Record<string, unknown> }> = [];
   let clock = new Date(2026, 11, 4, 12).getTime();

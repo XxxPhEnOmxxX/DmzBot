@@ -52,7 +52,7 @@ export interface PlacedFrom {
   health: PlaceHealth;
   preview?: string;
   chat?: string;
-  /** Its place's own MausBot: first in its place's group. */
+  /** Its place's own DmzBot: first in its place's group. */
   chief?: true;
 }
 

@@ -7,20 +7,20 @@ import { CREDENTIAL_TARGETS, credentialConfigPatch, desktopCredentialSlot, isCon
 import { KEY_CATALOG, KEY_SECTIONS, keyEntry, keyForInstance, keyHidden, keyMatches, looksLikeOtherKey, savedState, shownKeyEntry, type KeyId } from "./key-catalog";
 
 const NOT_A_PERSONS_KEY: Record<string, string> = {
-  OMB_ANTHROPIC_API_URL: "the address the Anthropic key goes to, set by a hosted install",
-  OMB_HOSTED_MODEL_TOKEN: "a hosted install's model token",
-  OMB_HOSTED_MODELS: "a hosted install's model list",
-  OMB_COMPOSIO_BROKER_TOKEN: "MausBot Cloud's connected-apps broker",
-  OMB_CLOUD_BOAT_TOKEN: "MausBot Cloud's included computers",
-  OMB_CLOUD_VOICE_TOKEN: "MausBot Cloud's included voice",
-  OMB_CLOUD_DECIDER_TOKEN: "MausBot Cloud's included decisions",
-  OMB_CLOUD_AI_TOKEN: "MausBot Cloud's included AI",
-  OMB_CLOUD_X_TOKEN: "MausBot Cloud's included X research",
-  OMB_CLOUD_HOSTING_TOKEN: "MausBot Cloud's included app hosting",
-  OMB_CLOUD_CONNECTED_APPS_GRANT: "MausBot Cloud's connected apps",
-  OMB_BROWSER_CONNECTION: "the app's own browser, not a credential",
-  OMB_USER_DATA: "the app's own data folder, not a credential",
-  OMB_BOAT_API: "the Boat address, not a credential",
+  DMZ_ANTHROPIC_API_URL: "the address the Anthropic key goes to, set by a hosted install",
+  DMZ_HOSTED_MODEL_TOKEN: "a hosted install's model token",
+  DMZ_HOSTED_MODELS: "a hosted install's model list",
+  DMZ_COMPOSIO_BROKER_TOKEN: "DmzBot Cloud's connected-apps broker",
+  DMZ_CLOUD_BOAT_TOKEN: "DmzBot Cloud's included computers",
+  DMZ_CLOUD_VOICE_TOKEN: "DmzBot Cloud's included voice",
+  DMZ_CLOUD_DECIDER_TOKEN: "DmzBot Cloud's included decisions",
+  DMZ_CLOUD_AI_TOKEN: "DmzBot Cloud's included AI",
+  DMZ_CLOUD_X_TOKEN: "DmzBot Cloud's included X research",
+  DMZ_CLOUD_HOSTING_TOKEN: "DmzBot Cloud's included app hosting",
+  DMZ_CLOUD_CONNECTED_APPS_GRANT: "DmzBot Cloud's connected apps",
+  DMZ_BROWSER_CONNECTION: "the app's own browser, not a credential",
+  DMZ_USER_DATA: "the app's own data folder, not a credential",
+  DMZ_BOAT_API: "the Boat address, not a credential",
 };
 
 const electron = (file: string) => readFileSync(new URL(`../../../electron/${file}`, import.meta.url), "utf8");

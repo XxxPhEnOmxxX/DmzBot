@@ -14,7 +14,7 @@ import { parseModelManifest, type ManifestEngine, type ManifestPrice, type Model
 
 /** Where this build downloads a newer model list. null: nowhere, so only the bundled copy is used. */
 export const MODEL_MANIFEST_URL: string | null = null;
-export const MANIFEST_DISABLE_ENV = "OMB_DISABLE_MODEL_MANIFEST_FETCH";
+export const MANIFEST_DISABLE_ENV = "DMZ_DISABLE_MODEL_MANIFEST_FETCH";
 export const MANIFEST_TTL_MS = 60 * 60 * 1000;
 /** A CDN in front of the list usually caches about this long, so a shorter window buys nothing. */
 export const MANIFEST_ON_DEMAND_TTL_MS = 5 * 60 * 1000;
@@ -178,7 +178,7 @@ export class ModelManifestStore {
     const timer = setTimeout(() => controller.abort(), this.options.timeoutMs ?? MANIFEST_FETCH_TIMEOUT_MS);
     try {
       const response = await (this.options.fetch ?? fetch)(url, {
-        headers: { accept: "application/json", "user-agent": "OpenMausBot" },
+        headers: { accept: "application/json", "user-agent": "DmzBot" },
         // The list is served directly; a redirect leads to a file we did not mean to read.
         redirect: "error",
         signal: controller.signal,

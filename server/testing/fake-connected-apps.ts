@@ -8,7 +8,7 @@ import { CALENDAR_LIST_TOOL, CALENDARS_TOOL, GMAIL_FETCH_TOOL, GMAIL_MESSAGE_TOO
 export interface FakeConnectedApps {
   url: string;
   token: string;
-  env: { OMB_COMPOSIO_API: string; COMPOSIO_API_KEY: string };
+  env: { DMZ_COMPOSIO_API: string; COMPOSIO_API_KEY: string };
   connected: Record<string, boolean>;
   /** The connected accounts the list names per app. */
   accounts: Record<string, Array<{ id: string; status: string }>>;
@@ -173,7 +173,7 @@ export async function startFakeConnectedApps(): Promise<FakeConnectedApps> {
   return Object.assign(fake, {
     url: `http://127.0.0.1:${port}`,
     token: "c".repeat(64),
-    env: { OMB_COMPOSIO_API: `http://127.0.0.1:${port}`, COMPOSIO_API_KEY: "ak_fake" },
+    env: { DMZ_COMPOSIO_API: `http://127.0.0.1:${port}`, COMPOSIO_API_KEY: "ak_fake" },
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   });
 }

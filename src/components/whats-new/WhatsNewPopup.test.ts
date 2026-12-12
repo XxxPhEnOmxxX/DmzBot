@@ -9,7 +9,7 @@ const { WhatsNewPopup } = await import("./WhatsNewPopup");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const NEW: WhatsNewView = { slides: ["server", "modelgo", "together"], addKey: true };
-const SERVER = "Your own server, no terminal needed", MODELGO = "ModelGo is now in MausBot";
+const SERVER = "Your own server, no terminal needed", MODELGO = "ModelGo is now in DmzBot";
 
 let host: HTMLDivElement, root: Root, opener: HTMLButtonElement;
 let steps: Array<[WhatsNewAction, WhatsNewSlide]>;
@@ -131,7 +131,7 @@ describe("the What's new popup", () => {
     await show(NEW);
     const slide = live();
     expect(title()).toBe(SERVER); expect(live().getAttribute("aria-label")).toBe("Slide 1 of 3");
-    expect(slide.textContent).toContain("Pick a Mac or Linux machine you can sign in to with SSH, like a Mac mini at home or one you rent. MausBot installs itself there and stays connected. It's in Settings → Devices → Add a device → Your own server.");
+    expect(slide.textContent).toContain("Pick a Mac or Linux machine you can sign in to with SSH, like a Mac mini at home or one you rent. DmzBot installs itself there and stays connected. It's in Settings → Devices → Add a device → Your own server.");
     const clip = slide.querySelector("video")!;
     expect(clip.getAttribute("src")).toMatch(/server-dark\.mp4/); expect(clip.getAttribute("poster")).toMatch(/server-dark\.webp/);
     expect(clip.getAttribute("aria-label")).toBe("Settings, Devices, Add your own server: a machine is picked, each step checks off, and it's ready.");

@@ -22,7 +22,7 @@ const { AnnouncementsPage } = await import("./AnnouncementsPage");
 const NOW = Date.parse("2026-11-18T10:00:00Z");
 const browser: HistoryFacts = { branded: false, organization: false, desktop: false, remote: false, team: false, canSave: true, sponsors: true, modelgo: true };
 const desktop: HistoryFacts = { ...browser, desktop: true };
-const card: AnnouncementCard = { id: "phone-app-2026-11", kind: "product", title: { en: "MausBot on your phone", "pt-br": "MausBot no seu celular" }, body: "Chat with your bots anywhere.",
+const card: AnnouncementCard = { id: "phone-app-2026-11", kind: "product", title: { en: "DmzBot on your phone", "pt-br": "DmzBot no seu celular" }, body: "Chat with your bots anywhere.",
   primary: { label: "Open", action: { open: "my_cloud" } }, starts: "2026-11-20T00:00:00Z", ends: "2027-01-01T00:00:00Z" } as AnnouncementCard;
 const markRead = vi.fn();
 const found = (facts: HistoryFacts, extra: Partial<Announcements> = {}): Announcements => ({
@@ -98,7 +98,7 @@ describe("Announcements", () => {
     setLocale("pt-br");
     f.found = found(browser);
     await open();
-    expect(rows()[0]!.textContent).toContain("MausBot no seu celular");
+    expect(rows()[0]!.textContent).toContain("DmzBot no seu celular");
     expect(document.querySelector("h1")?.textContent).toBe("Anúncios");
   });
 

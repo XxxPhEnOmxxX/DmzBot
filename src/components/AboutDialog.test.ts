@@ -48,8 +48,8 @@ describe("About", () => {
   });
 
   it.each([
-    ["en", "built on OpenMausBot.", ">Docs<", ">License<"],
-    ["pt-br", "baseado no OpenMausBot.", ">Documentação<", ">Licença<"],
+    ["en", "built on DmzBot.", ">Docs<", ">License<"],
+    ["pt-br", "baseado no DmzBot.", ">Documentação<", ">Licença<"],
   ])("in %s, credits the base app without naming a license or linking to one", (locale, credit, docsLink, licenseLink) => {
     setLocale(locale);
     const html = about({ location: { host: "bots.example.test" } });

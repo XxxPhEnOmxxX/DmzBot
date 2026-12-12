@@ -12,7 +12,7 @@ const browserPolicy = path.join(root, "build", "linux-dmzbot-browser.apparmor");
 const temporaryDirectories = [];
 
 function fixture() {
-  const appRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "omb-deb-upgrade-"));
+  const appRoot = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "dmz-deb-upgrade-"));
   temporaryDirectories.push(appRoot);
   const resources = path.join(appRoot, "resources");
   const cuaRoot = path.join(resources, "cua-linux-x64");
@@ -52,14 +52,14 @@ function fixture() {
 function runHook(appRoot) {
   return spawnSync("/bin/sh", [hook], {
     encoding: "utf8",
-    env: { ...process.env, OPENMAUSBOT_POSTINSTALL_TEST_ROOT: appRoot },
+    env: { ...process.env, DMZBOT_POSTINSTALL_TEST_ROOT: appRoot },
   });
 }
 
 function runRemoveHook(appRoot, operation = "remove") {
   return spawnSync("/bin/sh", [removeHook, operation], {
     encoding: "utf8",
-    env: { ...process.env, OPENMAUSBOT_POSTINSTALL_TEST_ROOT: appRoot },
+    env: { ...process.env, DMZBOT_POSTINSTALL_TEST_ROOT: appRoot },
   });
 }
 
@@ -72,7 +72,7 @@ afterEach(() => {
 describe("Linux DEB sandbox policy", () => {
   it("allows user namespaces only for the exact installed browser executable", () => {
     const policy = fs.readFileSync(browserPolicy, "utf8").replace(/^\s*#.*$/gm, "");
-    expect(policy).toContain("profile dmzbot-browser /opt/OpenMausBot/resources/browser-engine/chrome/chrome-headless-shell-linux64/chrome-headless-shell flags=(unconfined)");
+    expect(policy).toContain("profile dmzbot-browser /opt/DmzBot/resources/browser-engine/chrome/chrome-headless-shell-linux64/chrome-headless-shell flags=(unconfined)");
     expect(policy).toContain("userns,");
     expect(policy).not.toMatch(/\*|@\{HOME\}|\/home\/|\/tmp\//);
   });
@@ -131,7 +131,7 @@ describe.skipIf(process.platform !== "linux")("Linux DEB upgrade hook", () => {
 
   it("refuses to follow a replaced package directory symlink", () => {
     const { appRoot, resources } = fixture();
-    const external = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "omb-deb-external-"));
+    const external = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "dmz-deb-external-"));
     temporaryDirectories.push(external);
     fs.chmodSync(external, 0o777);
     fs.rmSync(resources, { recursive: true });

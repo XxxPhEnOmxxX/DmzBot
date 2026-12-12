@@ -25,8 +25,8 @@ beforeEach(() => {
   Object.assign(fake, { down: false, connected: { gmail: { connected: true, status: "ACTIVE" } }, inventoryComplete: undefined });
   installation += 1;
   cfg = fakeProjectConfig(installation);
-  vi.stubEnv("OMB_COMPOSIO_API", fake.url);
-  vi.stubEnv("OMB_COMPOSIO_TOOLKITS_API", fake.url);
+  vi.stubEnv("DMZ_COMPOSIO_API", fake.url);
+  vi.stubEnv("DMZ_COMPOSIO_TOOLKITS_API", fake.url);
   fake.requests.connected = 0;
 });
 afterEach(() => {

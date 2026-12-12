@@ -102,8 +102,8 @@ export function withDownloadedUpdate(items: readonly HistoryItem[], update: { ve
 // ---- When the person last opened Announcements: this browser, this desktop's record for every page of its window, and
 // the place's record (on a Team Cloud, the person's own). The newest of them counts.
 
-const READ_KEY = "omb.announcements.read-at";
-const FIRST_VERSION_KEY = "omb.announcements.first-version";
+const READ_KEY = "dmz.announcements.read-at";
+const FIRST_VERSION_KEY = "dmz.announcements.first-version";
 const stored = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
 const store = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch {} };
 

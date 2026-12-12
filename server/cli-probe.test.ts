@@ -4,18 +4,18 @@ import { testCliBinary } from "./cli-probe.ts";
 import { MistralVibeAgentDriver } from "./drivers/acp/mistral-vibe.ts";
 import { OpenCodeDriver } from "./drivers/acp/opencode-go.ts";
 
-const FULL_PROCESS_TABLE_CLI = "omb-eagain-cli-for-this-test";
+const FULL_PROCESS_TABLE_CLI = "dmz-eagain-cli-for-this-test";
 
 const PROBED_VERSIONS: Record<string, string> = {
-  "omb-vibe-acp-exe": "vibe-acp.EXE 3.1.2\n",
-  "omb-vibe-acp-upper": "VIBE-ACP.EXE 3.1.2\n",
-  "omb-vibe-acp-other": "other-cli 1.0\n",
+  "dmz-vibe-acp-exe": "vibe-acp.EXE 3.1.2\n",
+  "dmz-vibe-acp-upper": "VIBE-ACP.EXE 3.1.2\n",
+  "dmz-vibe-acp-other": "other-cli 1.0\n",
 };
 
 const PROBED_FAILURES: Record<string, Error> = {
-  "omb-cli-test-timeout": Object.assign(new Error("fixture timeout"), { killed: true }),
-  "omb-cli-test-output-limit": Object.assign(new Error("fixture maxBuffer"), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" }),
-  "omb-cli-test-exit-error": Object.assign(new Error("fixture exit"), { code: 7, stderr: "bad version detail" }),
+  "dmz-cli-test-timeout": Object.assign(new Error("fixture timeout"), { killed: true }),
+  "dmz-cli-test-output-limit": Object.assign(new Error("fixture maxBuffer"), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" }),
+  "dmz-cli-test-exit-error": Object.assign(new Error("fixture exit"), { code: 7, stderr: "bad version detail" }),
 };
 
 vi.mock("./procs.ts", async (importOriginal) => {
@@ -32,18 +32,18 @@ vi.mock("./procs.ts", async (importOriginal) => {
 });
 
 it("offers the install steps for a CLI that is missing, without the server-only download pins", async () => {
-  const result = await testCliBinary("omb-missing-cli-for-this-test", OpenCodeDriver);
+  const result = await testCliBinary("dmz-missing-cli-for-this-test", OpenCodeDriver);
   expect(result.ok).toBe(false);
   expect(result.install?.command).toEqual(OpenCodeDriver.install?.command);
-  expect(result.messageCode).toEqual({ code: "cli-not-installed-recheck", params: { cli: "omb-missing-cli-for-this-test" } });
+  expect(result.messageCode).toEqual({ code: "cli-not-installed-recheck", params: { cli: "dmz-missing-cli-for-this-test" } });
   expect(OpenCodeDriver.install?.standalone).toBeDefined();
   expect(result.install).not.toHaveProperty("standalone");
 });
 
 it.each([
-  ["omb-cli-test-timeout", { code: "cli-version-timeout", params: { cli: "omb-cli-test-timeout", seconds: 10 } }],
-  ["omb-cli-test-output-limit", { code: "cli-test-output-limit", params: { cli: "omb-cli-test-output-limit", kilobytes: 64 } }],
-  ["omb-cli-test-exit-error", { code: "cli-test-exit-error", params: { cli: "omb-cli-test-exit-error", exitCode: "7", detail: "bad version detail" } }],
+  ["dmz-cli-test-timeout", { code: "cli-version-timeout", params: { cli: "dmz-cli-test-timeout", seconds: 10 } }],
+  ["dmz-cli-test-output-limit", { code: "cli-test-output-limit", params: { cli: "dmz-cli-test-output-limit", kilobytes: 64 } }],
+  ["dmz-cli-test-exit-error", { code: "cli-test-exit-error", params: { cli: "dmz-cli-test-exit-error", exitCode: "7", detail: "bad version detail" } }],
 ])("returns a structured reason when %s cannot report a version", async (cli, messageCode) => {
   const result = await testCliBinary(cli, OpenCodeDriver);
   expect(result.ok).toBe(false);
@@ -58,15 +58,15 @@ it("offers no install for a CLI that could not start because the machine is out 
 });
 
 it.each([
-  ["omb-vibe-acp-exe", "vibe-acp.EXE 3.1.2"],
-  ["omb-vibe-acp-upper", "VIBE-ACP.EXE 3.1.2"],
+  ["dmz-vibe-acp-exe", "vibe-acp.EXE 3.1.2"],
+  ["dmz-vibe-acp-upper", "VIBE-ACP.EXE 3.1.2"],
 ])("accepts %s answering --version as %s (Windows keeps the file name's extension and case)", async (cli, version) => {
   expect(await testCliBinary(cli, MistralVibeAgentDriver)).toEqual({ ok: true, version });
 });
 
 it("still rejects another program answering --version through vibe-acp's path", async () => {
-  const result = await testCliBinary("omb-vibe-acp-other", MistralVibeAgentDriver);
+  const result = await testCliBinary("dmz-vibe-acp-other", MistralVibeAgentDriver);
   expect(result.ok).toBe(false);
-  expect(result.message).toBe("`omb-vibe-acp-other` is not Mistral (Vibe)'s CLI: it answered --version as another program.");
-  expect(result.messageCode).toEqual({ code: "cli-not-engine", params: { cli: "omb-vibe-acp-other", engineName: "Mistral (Vibe)" } });
+  expect(result.message).toBe("`dmz-vibe-acp-other` is not Mistral (Vibe)'s CLI: it answered --version as another program.");
+  expect(result.messageCode).toEqual({ code: "cli-not-engine", params: { cli: "dmz-vibe-acp-other", engineName: "Mistral (Vibe)" } });
 });

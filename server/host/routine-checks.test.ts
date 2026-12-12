@@ -14,7 +14,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 function setup(options: { fenced?: boolean; may?: (app: ReadApp) => boolean; connected?: Partial<Record<ReadApp, boolean | "pending">>; helpersAnswer?: boolean;
   /** The accounts each app has here; set, the checks pick the account themselves. */
   here?: { apps: Partial<Record<ReadApp, AccountsHere>>; fails?: boolean } } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "omb-routine-checks-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-routine-checks-"));
   dirs.push(dir);
   let now = Date.parse("2026-10-22T08:00:00Z");
   const inbox: EmailHeader[] = [];

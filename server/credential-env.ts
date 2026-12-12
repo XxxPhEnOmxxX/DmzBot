@@ -5,48 +5,48 @@
 export const WORKSPACE_CREDENTIAL_ENV = [
   "XAI_API_KEY",
   "MISTRAL_API_KEY",
-  "OMB_MINIMAX_API_KEY",
+  "DMZ_MINIMAX_API_KEY",
   "CEREBRAS_API_KEY",
-  "OMB_GROQ_API_KEY",
-  "OMB_GREENFERENCE_API_KEY",
-  "OMB_MODELGO_API_KEY",
-  "OMB_META_API_KEY",
-  "OMB_DEEPSEEK_API_KEY",
-  "OMB_ANTHROPIC_API_KEY",
-  "OMB_ANTHROPIC_API_URL",
-  "OMB_HOSTED_MODEL_TOKEN",
-  "OMB_HOSTED_MODELS",
+  "DMZ_GROQ_API_KEY",
+  "DMZ_GREENFERENCE_API_KEY",
+  "DMZ_MODELGO_API_KEY",
+  "DMZ_META_API_KEY",
+  "DMZ_DEEPSEEK_API_KEY",
+  "DMZ_ANTHROPIC_API_KEY",
+  "DMZ_ANTHROPIC_API_URL",
+  "DMZ_HOSTED_MODEL_TOKEN",
+  "DMZ_HOSTED_MODELS",
   "OPENAI_COMPAT_API_KEY",
   "OPENAI_COMPAT_URL",
-  "OMB_OPENAI_API_KEY",
-  "OMB_OPENROUTER_API_KEY",
-  "BOX_TOKEN", "OMB_BOAT_SIGN_IN",
+  "DMZ_OPENAI_API_KEY",
+  "DMZ_OPENROUTER_API_KEY",
+  "BOX_TOKEN", "DMZ_BOAT_SIGN_IN",
   "OPENCODE_API_KEY",
-  "OMB_TTS_KEY",
-  "OMB_FISH_AUDIO_API_KEY",
-  "OMB_GEMINI_API_KEY",
-  "OMB_CARTESIA_API_KEY",
-  "OMB_JEV_API_KEY",
-  "OMB_OPENROUTER_DECIDER_KEY",
-  "OMB_WORKERS_AI_TOKEN",
-  "OMB_CUSTOM_DECIDER_KEY",
-  "OMB_OPENAI_IMAGE_KEY",
-  "OMB_CUSTOM_IMAGE_KEY",
-  "OMB_GEMINI_IMAGE_KEY",
-  "OMB_OPENAI_LIVE_KEY", "OMB_TREG_KEY", "OMB_POSTIZ_API_KEY",
+  "DMZ_TTS_KEY",
+  "DMZ_FISH_AUDIO_API_KEY",
+  "DMZ_GEMINI_API_KEY",
+  "DMZ_CARTESIA_API_KEY",
+  "DMZ_JEV_API_KEY",
+  "DMZ_OPENROUTER_DECIDER_KEY",
+  "DMZ_WORKERS_AI_TOKEN",
+  "DMZ_CUSTOM_DECIDER_KEY",
+  "DMZ_OPENAI_IMAGE_KEY",
+  "DMZ_CUSTOM_IMAGE_KEY",
+  "DMZ_GEMINI_IMAGE_KEY",
+  "DMZ_OPENAI_LIVE_KEY", "DMZ_TREG_KEY", "DMZ_POSTIZ_API_KEY",
   "COMPOSIO_API_KEY",
-  "OMB_COMPOSIO_BROKER_TOKEN",
-  "OMB_CLOUD_BOAT_TOKEN",
-  "OMB_CLOUD_VOICE_TOKEN",
-  "OMB_CLOUD_DECIDER_TOKEN",
-  "OMB_CLOUD_AI_TOKEN", "OMB_CLOUD_X_TOKEN", "OMB_CLOUD_HOSTING_TOKEN", "OMB_CLOUD_CONNECTED_APPS_GRANT",
+  "DMZ_COMPOSIO_BROKER_TOKEN",
+  "DMZ_CLOUD_BOAT_TOKEN",
+  "DMZ_CLOUD_VOICE_TOKEN",
+  "DMZ_CLOUD_DECIDER_TOKEN",
+  "DMZ_CLOUD_AI_TOKEN", "DMZ_CLOUD_X_TOKEN", "DMZ_CLOUD_HOSTING_TOKEN", "DMZ_CLOUD_CONNECTED_APPS_GRANT",
   // Not credentials, but they point a shell-capable agent at app-owned state.
-  "OMB_BROWSER_CONNECTION", "OMB_USER_DATA", "OMB_BOAT_API",
+  "DMZ_BROWSER_CONNECTION", "DMZ_USER_DATA", "DMZ_BOAT_API",
 ] as const;
 
-/** Operator secrets only this process reads, plus every `OMB_CLOUD_` var (the underscore leaves out OMB_CLOUDFLARED_PATH). */
-export const CONTROL_PLANE_ENV = ["OMB_INSTALLATION_CREDENTIAL"] as const;
-export const CONTROL_PLANE_ENV_PREFIX = "OMB_CLOUD_";
+/** Operator secrets only this process reads, plus every `DMZ_CLOUD_` var (the underscore leaves out DMZ_CLOUDFLARED_PATH). */
+export const CONTROL_PLANE_ENV = ["DMZ_INSTALLATION_CREDENTIAL"] as const;
+export const CONTROL_PLANE_ENV_PREFIX = "DMZ_CLOUD_";
 
 /** Names compare case-insensitively because Windows environments do. */
 export function stripControlPlaneEnv(env: Record<string, string | undefined>): void {
@@ -74,12 +74,12 @@ export function stripCredentialEnv(env: Record<string, string | undefined>, name
   for (const key of Object.keys(env)) if (secret.has(key.toUpperCase()) && !keep.has(key)) delete env[key];
 }
 
-const DESKTOP_STORE_KEY_ENV: ReadonlySet<string> = new Set(["MISTRAL_API_KEY", "CEREBRAS_API_KEY", "OPENAI_COMPAT_API_KEY", "OMB_OPENAI_API_KEY", "OMB_OPENROUTER_API_KEY"]);
+const DESKTOP_STORE_KEY_ENV: ReadonlySet<string> = new Set(["MISTRAL_API_KEY", "CEREBRAS_API_KEY", "OPENAI_COMPAT_API_KEY", "DMZ_OPENAI_API_KEY", "DMZ_OPENROUTER_API_KEY"]);
 
 /** A key an operator set on the server. Security: under the desktop app these variables hold workspace keys from its
  * encrypted store, which reach only the instances the workspace routes, never one with a URL of its own. */
 export function operatorEnvKey(name: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  return env.OMB_DESKTOP_PARENT === "1" && DESKTOP_STORE_KEY_ENV.has(name) ? undefined : env[name];
+  return env.DMZ_DESKTOP_PARENT === "1" && DESKTOP_STORE_KEY_ENV.has(name) ? undefined : env[name];
 }
 
 /** A connection inherits the workspace OPENAI_COMPAT_MODEL and _PROVIDER only at the workspace server's address (or none): another server can't serve them. */

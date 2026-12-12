@@ -27,7 +27,7 @@ pnpm exec vitest run server/fleet.test.ts server/fleet-cli.test.ts server/fleet-
 ```
 
 These pin the rendered template unit (per-slug user, private `/tmp`, no new
-privileges, read-only system, the `${OMB_PORT}`-style expansion), the
+privileges, read-only system, the `${DMZ_PORT}`-style expansion), the
 nftables fence rules, the running and suspended Caddy site blocks, the
 environment file, the seeded config, the argument lists and their order for
 every operation, the registry kept in step, the health wait placement, the
@@ -105,13 +105,13 @@ record):
 1. Fresh Ubuntu 24.04 or newer, Caddy from apt, `npm install -g dmzbot`,
    Claude Code installed once as root, a wildcard DNS record at the server.
 2. `dmzbot fleet init --domain <domain>`; check `systemctl status
-   openmausbot-fence` and `nft list table inet openmausbot`.
+   dmzbot-fence` and `nft list table inet dmzbot`.
 3. `dmzbot fleet create alpha --admin you@example.test --cap 1` and the
    same for `beta`; both `https://alpha.<domain>` and `https://beta.<domain>`
    must show the pair page with a certificate.
-4. Isolation: as `omb-alpha` (`runuser -u omb-alpha -- curl -s
+4. Isolation: as `dmz-alpha` (`runuser -u dmz-alpha -- curl -s
    http://127.0.0.1:<beta port>/api/health`) the connection must be refused;
-   as root it must answer. `ls /var/lib/openmausbot/beta` as `omb-alpha` must
+   as root it must answer. `ls /var/lib/dmzbot/beta` as `dmz-alpha` must
    be denied.
 5. `fleet users alpha add other@example.test --chat-only`, sign in as that
    address, confirm chat-only scope.

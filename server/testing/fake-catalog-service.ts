@@ -34,7 +34,7 @@ export interface FakeCatalogService {
 const accountId = (slug: string) => (slug === "gmail" ? "ca_fixture" : `ca_${slug}`);
 
 /** A config whose project key is `installation`'s own, so nothing held for one is read for another. Name the fake in
- * OMB_COMPOSIO_API and OMB_COMPOSIO_TOOLKITS_API. */
+ * DMZ_COMPOSIO_API and DMZ_COMPOSIO_TOOLKITS_API. */
 export const fakeProjectConfig = (installation: number | string): AppConfig => ({ composio: { apiKey: `ak_fake_${installation}`, userId: "user" } });
 
 export async function startFakeCatalogService(): Promise<FakeCatalogService> {

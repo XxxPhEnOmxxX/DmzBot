@@ -43,7 +43,7 @@ const tool = (name: string) => ({ name, description: name, inputSchema: { type: 
 let dir: string;
 let proc: ChildProcessWithoutNullStreams | undefined;
 let http: Server | undefined;
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "omb-list-proxy-")); });
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "dmz-list-proxy-")); });
 afterEach(async () => {
   if (proc && proc.exitCode === null) proc.kill("SIGKILL");
   proc = undefined;
@@ -90,7 +90,7 @@ describe("the gate in front of a person's own server", () => {
   const gate = (file: string, env: Record<string, string> = {}) => {
     const upstream = { command: process.execPath, args: ["-e", HELD_SERVER], env: { FRAMES: join(dir, "frames"), RELEASE: join(dir, "release"), ...env } };
     return client(process.execPath, ["--experimental-strip-types", SPAWNED_PROXIES.mcpGate], {
-      OMB_GATE_NAME: "mine", OMB_GATE_UPSTREAM: JSON.stringify(upstream), OMB_GATE_BUDGET: "0", OMB_GATE_SEARCH: "auto", [LIST_CACHE_ENV]: file,
+      DMZ_GATE_NAME: "mine", DMZ_GATE_UPSTREAM: JSON.stringify(upstream), DMZ_GATE_BUDGET: "0", DMZ_GATE_SEARCH: "auto", [LIST_CACHE_ENV]: file,
     });
   };
   const upstreamFrames = () => (existsSync(join(dir, "frames")) ? readFileSync(join(dir, "frames"), "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
@@ -173,8 +173,8 @@ describe("connected apps' proxy", () => {
     return { url: `http://127.0.0.1:${(http.address() as AddressInfo).port}/mcp`, seen };
   };
   const proxy = (url: string, file: string) => client(process.execPath, ["--experimental-strip-types", SPAWNED_PROXIES.connectors], {
-    OMB_CONNECTOR_UPSTREAM_URL: url, OMB_CONNECTOR_UPSTREAM_HEADERS: JSON.stringify({ authorization: "Bearer connector-bearer-0123456789" }),
-    OMB_CONNECTOR_TOKEN: "connector-bearer-0123456789", [LIST_CACHE_ENV]: file,
+    DMZ_CONNECTOR_UPSTREAM_URL: url, DMZ_CONNECTOR_UPSTREAM_HEADERS: JSON.stringify({ authorization: "Bearer connector-bearer-0123456789" }),
+    DMZ_CONNECTOR_TOKEN: "connector-bearer-0123456789", [LIST_CACHE_ENV]: file,
   });
 
   it("lists from the saved answers while the service is slow, and saves the service's list once it answers", async () => {

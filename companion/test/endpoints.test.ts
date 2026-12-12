@@ -25,7 +25,7 @@ describe("hostedCompanionUrl", () => {
       "https://maus.example#pair",
       "not a URL",
     ]) {
-      expect(() => hostedCompanionUrl(value)).toThrow(/OMB_COMPANION_HOSTED_URL/);
+      expect(() => hostedCompanionUrl(value)).toThrow(/DMZ_COMPANION_HOSTED_URL/);
     }
   });
 });
@@ -55,7 +55,7 @@ describe("extraCompanionUrls", () => {
       "https://relay.example#pair",
       "not a URL",
     ]) {
-      expect(() => extraCompanionUrls(value)).toThrow(/OMB_COMPANION_EXTRA_URL/);
+      expect(() => extraCompanionUrls(value)).toThrow(/DMZ_COMPANION_EXTRA_URL/);
     }
   });
 });

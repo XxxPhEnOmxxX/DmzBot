@@ -59,7 +59,7 @@ async function startHangingBrowser() {
   if (!address || typeof address === "string") throw new Error("stub browser did not bind");
   cleanups.push(() => { server.closeAllConnections(); return new Promise<void>((resolve) => server.close(() => resolve())); });
   return {
-    env: { OMB_HARNESS_URL: `http://127.0.0.1:${address.port}`, OMB_MCP_TOKEN_BROWSER: "browser-token" },
+    env: { DMZ_HARNESS_URL: `http://127.0.0.1:${address.port}`, DMZ_MCP_TOKEN_BROWSER: "browser-token" },
     /** The next call's arrival and hang-up, in order. */
     call: () => { const pair = { arrived: arrivals.at(-1)!, hungUp: hangups.at(-1)! }; return pair; },
     next,
@@ -68,7 +68,7 @@ async function startHangingBrowser() {
 
 describe("pi-direct-mcp in-process built-in transport", () => {
   it("matches built-in agents and harnessMcp proxies and skips custom/local-computer/unknown servers", () => {
-    const env = { OMB_HARNESS_URL: "http://127.0.0.1:8799", OMB_MCP_TOKEN_DATA: "tok" };
+    const env = { DMZ_HARNESS_URL: "http://127.0.0.1:8799", DMZ_MCP_TOKEN_DATA: "tok" };
     expect(tryCreateDirectPiMcp({ command: process.execPath, args: [SPAWNED_PROXIES.agents], env }, (s) => s)).toBeInstanceOf(DirectPiMcp);
     expect(tryCreateDirectPiMcp({ command: process.execPath, args: ["/dist-server/drivers/agents-proxy.js"], env }, (s) => s)).toBeInstanceOf(DirectPiMcp);
     for (const kind of ["browser", "computer", "data", "email", "device"]) {
@@ -85,7 +85,7 @@ describe("pi-direct-mcp in-process built-in transport", () => {
     const agents = tryCreateDirectPiMcp({
       command: process.execPath,
       args: [SPAWNED_PROXIES.agents],
-      env: { OMB_HARNESS_URL: url, OMB_BOT_ID: "b1", OMB_COMMS_TOKEN: "comms", OMB_AGENTS_TOOL_BRIDGE: "1" },
+      env: { DMZ_HARNESS_URL: url, DMZ_BOT_ID: "b1", DMZ_COMMS_TOKEN: "comms", DMZ_AGENTS_TOOL_BRIDGE: "1" },
     }, (s) => s)!;
     await agents.init(true);
     const agentTools = await agents.listTools();
@@ -96,7 +96,7 @@ describe("pi-direct-mcp in-process built-in transport", () => {
     const data = tryCreateDirectPiMcp({
       command: process.execPath,
       args: [SPAWNED_PROXIES.harnessMcp, "data"],
-      env: { OMB_HARNESS_URL: url, OMB_MCP_TOKEN_DATA: "data-tok" },
+      env: { DMZ_HARNESS_URL: url, DMZ_MCP_TOKEN_DATA: "data-tok" },
     }, (s) => s)!;
     await data.init(true);
     expect((await data.listTools()).map((t) => t.name)).toEqual(["data_sql"]);

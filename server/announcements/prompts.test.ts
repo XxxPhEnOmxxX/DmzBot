@@ -10,7 +10,7 @@ import { BUNDLED_PROMPTS_FLAG, parsePromptsFlag, PROMPT_NAMES, PROMPTS_FILE, Pro
 const NOW = Date.parse("2026-12-09T10:00:00Z");
 const scratch: string[] = [];
 afterEach(() => { for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true }); });
-const dataDir = () => { const dir = mkdtempSync(join(tmpdir(), "omb-prompts-")); scratch.push(dir); return dir; };
+const dataDir = () => { const dir = mkdtempSync(join(tmpdir(), "dmz-prompts-")); scratch.push(dir); return dir; };
 const answer = (body: unknown, init: ResponseInit = { status: 200 }) => new Response(JSON.stringify(body), init);
 const ON = { upgradeCards: true, cloudPopup: true };
 const PROMPTS_URL = "https://raw.githubusercontent.com/acme/app/main/announcements/prompts.json";
@@ -120,7 +120,7 @@ it("GET /api/announcements says nothing of the switches with announcements off, 
     return body;
   };
   expect((await ask()).prompts, "the suite switches announcements off for every server").toBeUndefined();
-  vi.stubEnv(ANNOUNCEMENTS_DISABLE_ENV, "0"); vi.stubEnv("OMB_THREAD_ROWS", "off"); vi.stubEnv(UPGRADE_PROMPTS_ENV, "off");
+  vi.stubEnv(ANNOUNCEMENTS_DISABLE_ENV, "0"); vi.stubEnv("DMZ_THREAD_ROWS", "off"); vi.stubEnv(UPGRADE_PROMPTS_ENV, "off");
   vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("no network in tests"); }));
   try {
     vi.stubEnv(UPGRADE_PROMPTS_ENV, "");

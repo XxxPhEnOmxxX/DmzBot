@@ -18,7 +18,7 @@ export interface ComposioIdentity {
 }
 
 const APPS_TTL_MS = 10 * 60_000;
-const ownDigest = (userId: string) => createHash("sha256").update(`omb-composio-own:${userId}`).digest("hex").slice(0, 24);
+const ownDigest = (userId: string) => createHash("sha256").update(`dmz-composio-own:${userId}`).digest("hex").slice(0, 24);
 
 let apps: { key: string; at: number; slugs: string[] } | null = null;
 let appsReading: Promise<void> | null = null;

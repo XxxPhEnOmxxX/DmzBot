@@ -46,9 +46,9 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 });
 `;
 
-/** OpenMausBot's own agents server runs as a local process. */
+/** DmzBot's own agents server runs as a local process. */
 function agentsServer() {
-  const directory = mkdtempSync(join(tmpdir(), "omb-prefix-"));
+  const directory = mkdtempSync(join(tmpdir(), "dmz-prefix-"));
   cleanups.push(() => removeTempDir(directory));
   const script = join(directory, "agents.mjs");
   writeFileSync(script, STDIO_MCP);

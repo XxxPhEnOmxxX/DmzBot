@@ -18,18 +18,18 @@ afterEach(() => {
 const TOKEN = "t0ken-of-the-registry";
 const BOX_PASSED = '{"box":"bwrap","total":31,"passed":31,"failed":[],"results":[{"id":"config-hidden","ok":true},{"id":"messages-db-hidden","ok":true}]}';
 const BOX_FAILED = '{"box":"bwrap","total":31,"passed":30,"failed":["config-hidden"],"results":[{"id":"config-hidden","ok":false}]}';
-const FILES = "https://raw.githubusercontent.com/milind-soni/OpenMausBot";
+const FILES = "https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot";
 const SOURCE = `${FILES}/v0.1.151`;
 /** Named on every run: DmzBot publishes no image or files of its own yet, so the installer takes none by default. */
-const IMAGE = "ghcr.io/milind-soni/openmausbot:v0.1.151";
+const IMAGE = "ghcr.io/xxxphenomxxx/dmzbot:v0.1.151";
 const REAL_TOOLS = ["sed", "awk", "grep", "cat", "head", "tail", "tr", "sort", "cut", "mkdir", "mktemp", "chmod", "chown", "mv", "rm", "dirname", "sh", "stat", "install", "find"];
 
 /** A server that passes every check: Ubuntu 24.04, x86-64, 4 cores, 8 GB, 80 GB free, Docker 27, free ports, a domain that points here. */
 const HEALTHY = {
   FAKE_UID: "0", FAKE_ARCH: "x86_64", FAKE_CPUS: "4", FAKE_FREE_GB: "80", FAKE_DOCKER: "27.3.1", FAKE_SECURITY: '["name=apparmor","name=seccomp,profile=builtin"]',
   FAKE_COMPOSE: "0", FAKE_PUBLIC_IP: "203.0.113.7", FAKE_LOCAL_IP: "10.0.0.5", FAKE_DNS: "203.0.113.7", FAKE_NOW: "1794268800", FAKE_THEIRS: "1794268790",
-  FAKE_STABLE: "404", FAKE_RELEASE: "v0.1.151", FAKE_RELEASE_STATUS: "200", FAKE_HEALTH: "healthy", FAKE_HTTPS: "openmausbot",
-  FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data","OMB_SERVER_IMAGE=1"]', FAKE_BOX_CHECK: BOX_PASSED, FAKE_SOURCE: "published",
+  FAKE_STABLE: "404", FAKE_RELEASE: "v0.1.151", FAKE_RELEASE_STATUS: "200", FAKE_HEALTH: "healthy", FAKE_HTTPS: "dmzbot",
+  FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data","DMZ_SERVER_IMAGE=1"]', FAKE_BOX_CHECK: BOX_PASSED, FAKE_SOURCE: "published",
 };
 
 interface Server {
@@ -43,7 +43,7 @@ interface Server {
   without?: string[];
   /** The umask the installer is started with, as a root shell may have it. */
   umask?: string;
-  /** More files on the made-up server, by their path under its root (etc/mausbot/...). */
+  /** More files on the made-up server, by their path under its root (etc/dmzbot/...). */
   files?: Record<string, string>;
 }
 
@@ -89,7 +89,7 @@ case "$*" in
     esac
     for last; do :; done
     case "$*" in
-      *deploy/box/prepare-host.sh*) printf '#!/bin/sh\\necho "prepare-host\${1:+ $1} profiles=$MAUSBOT_PROFILES_DIR" >> "$FAKE_LOG"\\nexit "\${FAKE_PREPARE:-0}"\\n' > "$last" ;;
+      *deploy/box/prepare-host.sh*) printf '#!/bin/sh\\necho "prepare-host\${1:+ $1} profiles=$DMZBOT_PROFILES_DIR" >> "$FAKE_LOG"\\nexit "\${FAKE_PREPARE:-0}"\\n' > "$last" ;;
       *deploy/update-runner.sh*) printf '#!/bin/sh\\necho "update-runner $*" >> "$FAKE_LOG"\\nexit "\${FAKE_RUNNER:-0}"\\n' > "$last" ;;
       *) printf 'the repository file\\n' > "$last" ;;
     esac ;;
@@ -104,15 +104,15 @@ case "$*" in
   "info --format {{json .SecurityOptions}}") echo "$FAKE_SECURITY" ;;
   "info --format {{.DockerRootDir}}") echo /nonexistent/docker ;;
   "compose version") exit "$FAKE_COMPOSE" ;;
-  "ps -q --filter label=com.docker.compose.project=openmausbot --filter publish="*) printf '%s' "\${FAKE_OURS:-}" ;;
-  "ps -aq --filter name=mausbot-connector") printf '%s' "\${FAKE_CONNECTOR:-}" ;;
+  "ps -q --filter label=com.docker.compose.project=dmzbot --filter publish="*) printf '%s' "\${FAKE_OURS:-}" ;;
+  "ps -aq --filter name=dmzbot-connector") printf '%s' "\${FAKE_CONNECTOR:-}" ;;
   "run --rm --network none --entrypoint id "*" -u") /usr/bin/id -u ;;
   "run --rm --network none --entrypoint id "*" -g") /usr/bin/id -g ;;
-  compose*" ps -q omb") echo c1 ;;
-  compose*" ps -a -q omb") printf '%s' "\${FAKE_CONTAINER-c1}" ;;
+  compose*" ps -q dmz") echo c1 ;;
+  compose*" ps -a -q dmz") printf '%s' "\${FAKE_CONTAINER-c1}" ;;
   "image inspect -f {{json .Config.Env}} "*) echo "$FAKE_IMAGE_ENV" ;;
   "image inspect -f {{index .Config.Labels "*) echo "\${FAKE_IMAGE_VERSION-v0.1.151}" ;;
-  "compose exec -T omb node dist-server/bot-box/box-check.js --public=none") echo "$FAKE_BOX_CHECK"; case "$FAKE_BOX_CHECK" in *'"failed":[]'*) ;; *) exit 1 ;; esac ;;
+  "compose exec -T dmz node dist-server/bot-box/box-check.js --public=none") echo "$FAKE_BOX_CHECK"; case "$FAKE_BOX_CHECK" in *'"failed":[]'*) ;; *) exit 1 ;; esac ;;
   "inspect --format {{.State.Health.Status}} c1") echo "$FAKE_HEALTH" ;;
   "inspect -f {{.Config.Image}} c1") printf '%s' "\${FAKE_RUNNING_IMAGE:-}" ;;
 esac`,
@@ -120,7 +120,7 @@ esac`,
 
 let stubs = "";
 beforeAll(() => {
-  stubs = mkdtempSync(join(tmpdir(), "omb-server-install-stubs-"));
+  stubs = mkdtempSync(join(tmpdir(), "dmz-server-install-stubs-"));
   for (const [name, body] of Object.entries(STUBS)) {
     writeFileSync(join(stubs, name), `#!/bin/sh\n${body}\n`);
     chmodSync(join(stubs, name), 0o755);
@@ -130,11 +130,11 @@ afterAll(() => rmSync(stubs, { recursive: true, force: true }));
 
 /** Runs install.sh on a made-up server: only the stand-ins and a few plain tools on its PATH, and its files under a folder of the test's. */
 function run(args: string[], server: Server = {}, kept?: { dir: string }) {
-  const dir = kept?.dir ?? mkdtempSync(join(tmpdir(), "omb-server-install-"));
+  const dir = kept?.dir ?? mkdtempSync(join(tmpdir(), "dmz-server-install-"));
   if (!kept) dirs.push(dir);
   const bin = join(dir, "bin");
   const sysroot = join(dir, "sysroot");
-  const install = join(dir, "opt", "openmausbot");
+  const install = join(dir, "opt", "dmzbot");
   const log = join(dir, "calls.log");
   rmSync(bin, { recursive: true, force: true });
   rmSync(log, { force: true });
@@ -164,7 +164,7 @@ function run(args: string[], server: Server = {}, kept?: { dir: string }) {
   const command = server.umask ? ["-c", `umask ${server.umask}; exec /bin/sh "$0" "$@"`, SCRIPT, ...args] : [SCRIPT, ...args];
   const result = spawnSync("/bin/sh", command, {
     encoding: "utf8",
-    env: { PATH: bin, FAKE_LOG: log, OMB_INSTALL_SYSROOT: sysroot, OMB_INSTALL_DIR: install, ...HEALTHY, OMB_INSTALL_IMAGE: IMAGE, OMB_INSTALL_SOURCE: SOURCE, ...server.env },
+    env: { PATH: bin, FAKE_LOG: log, DMZ_INSTALL_SYSROOT: sysroot, DMZ_INSTALL_DIR: install, ...HEALTHY, DMZ_INSTALL_IMAGE: IMAGE, DMZ_INSTALL_SOURCE: SOURCE, ...server.env },
     timeout: 60_000,
   });
   const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : [];
@@ -186,7 +186,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   it("runs nothing when the download is cut off, wherever the cut falls", () => {
     expect(script.trimEnd().split("\n").at(-1)).toBe('main "$@"');
     const lines = script.split("\n");
-    const dir = mkdtempSync(join(tmpdir(), "omb-server-install-cut-"));
+    const dir = mkdtempSync(join(tmpdir(), "dmz-server-install-cut-"));
     dirs.push(dir);
     const marker = join(dir, "ran");
     const bin = join(dir, "bin");
@@ -198,7 +198,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (let cut = 1; cut < lines.length - 1; cut += 7) {
       const partial = join(dir, "partial.sh");
       writeFileSync(partial, lines.slice(0, cut).join("\n"));
-      spawnSync("/bin/sh", [partial, "--domain", "maus.example.com"], { env: { PATH: bin, OMB_INSTALL_DIR: join(dir, "opt") }, timeout: 20_000 });
+      spawnSync("/bin/sh", [partial, "--domain", "maus.example.com"], { env: { PATH: bin, DMZ_INSTALL_DIR: join(dir, "opt") }, timeout: 20_000 });
       expect(existsSync(marker), `cut after line ${cut}`).toBe(false);
       expect(existsSync(join(dir, "opt")), `cut after line ${cut}`).toBe(false);
     }
@@ -206,7 +206,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
 
   it("--check passes a ready server, names every check, and changes nothing", () => {
     const result = run(["--check", "--domain", "Maus.Example.com"], { env: { FAKE_UID: "1000" } });
-    expect(result.all).toContain("This server is ready for MausBot. Nothing was changed.");
+    expect(result.all).toContain("This server is ready for DmzBot. Nothing was changed.");
     expect(result.status).toBe(0);
     expect(result.fixes).toEqual([]);
     for (const line of [
@@ -220,17 +220,17 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it.each<[string, Server, RegExp]>([
-    ["Debian", { osRelease: 'PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"\nVERSION_ID="12"\nID=debian\n' }, /^This server runs Debian GNU\/Linux 12 \(bookworm\)\. MausBot's installer runs on Ubuntu 22\.04 or 24\.04/],
+    ["Debian", { osRelease: 'PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"\nVERSION_ID="12"\nID=debian\n' }, /^This server runs Debian GNU\/Linux 12 \(bookworm\)\. DmzBot's installer runs on Ubuntu 22\.04 or 24\.04/],
     ["an old Ubuntu", { osRelease: 'PRETTY_NAME="Ubuntu 20.04.6 LTS"\nVERSION_ID="20.04"\nID=ubuntu\n' }, /^This server runs Ubuntu 20\.04\.6 LTS\./],
     ["no os-release", { osRelease: null }, /operating system can't be identified/],
     ["an ARM processor", { env: { FAKE_ARCH: "aarch64" } }, /^This server's processor is aarch64\..*pick an x86-64 server\.$/],
-    ["one core", { env: { FAKE_CPUS: "1" } }, /^This server has 1 processor core\. MausBot needs at least 2/],
-    ["2 GB of memory", { memoryKb: 2_000_000 }, /^This server has 1\.9 GB of memory\. MausBot needs at least 4 GB/],
-    ["a full disk", { env: { FAKE_FREE_GB: "5" } }, /^This server has only 5 GB free at .*MausBot needs at least 20 GB/],
+    ["one core", { env: { FAKE_CPUS: "1" } }, /^This server has 1 processor core\. DmzBot needs at least 2/],
+    ["2 GB of memory", { memoryKb: 2_000_000 }, /^This server has 1\.9 GB of memory\. DmzBot needs at least 4 GB/],
+    ["a full disk", { env: { FAKE_FREE_GB: "5" } }, /^This server has only 5 GB free at .*DmzBot needs at least 20 GB/],
     ["no curl", { without: ["curl"] }, /^curl isn't installed\. Run: sudo apt-get install -y curl/],
     ["no Docker", { without: ["docker"] }, /^Docker isn't installed\. Run this again with --install-docker/],
     ["Docker stopped", { env: { FAKE_DOCKER: "" } }, /^Docker is installed but not running\. Start it with: sudo systemctl enable --now docker/],
-    ["an old Docker", { env: { FAKE_DOCKER: "20.10.24" } }, /^Docker 20\.10\.24 is too old; MausBot needs Docker 24 or newer/],
+    ["an old Docker", { env: { FAKE_DOCKER: "20.10.24" } }, /^Docker 20\.10\.24 is too old; DmzBot needs Docker 24 or newer/],
     ["rootless Docker", { env: { FAKE_SECURITY: '["name=seccomp","name=rootless"]' } }, /^Docker runs in rootless mode here/],
     ["Docker without Compose", { env: { FAKE_COMPOSE: "1" } }, /^Docker is here without its Compose plugin\. Run: sudo apt-get install -y docker-compose-plugin/],
     ["port 80 taken", { env: { FAKE_SS_80: 'LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=812,fd=6))' } }, /^Port 80 is already in use by nginx\. Stop what uses it \(for example: sudo systemctl disable --now nginx\)/],
@@ -245,9 +245,9 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     ["AppArmor without its tools", { without: ["apparmor_parser"] }, /^This server is missing AppArmor or its tools/],
     ["this repository's files blocked", { env: { FAKE_BLOCKED: "raw.githubusercontent.com" } }, /^This server can't reach raw\.githubusercontent\.com over HTTPS/],
     ["a clock an hour off", { env: { FAKE_THEIRS: "1794265200" } }, /^This server's clock is 60 minutes off, so HTTPS certificates will be refused\. Run: sudo timedatectl set-ntp true/],
-    ["no image named", { env: { OMB_INSTALL_IMAGE: "" } }, /^Name the server image with OMB_INSTALL_IMAGE=registry\/image:vX\.Y\.Z: DmzBot publishes no image of its own yet\.$/],
-    ["no source named", { env: { OMB_INSTALL_SOURCE: "" } }, /^Name where the installer's files come from with OMB_INSTALL_SOURCE \(file:\/\/\/path\/to\/DmzBot or https:\/\/…\)\.$/],
-    ["the latest tag asked for", { env: { OMB_INSTALL_IMAGE: "ghcr.io/milind-soni/openmausbot:latest" } }, /^OMB_INSTALL_IMAGE names the latest tag/],
+    ["no image named", { env: { DMZ_INSTALL_IMAGE: "" } }, /^Name the server image with DMZ_INSTALL_IMAGE=registry\/image:vX\.Y\.Z: DmzBot publishes no image of its own yet\.$/],
+    ["no source named", { env: { DMZ_INSTALL_SOURCE: "" } }, /^Name where the installer's files come from with DMZ_INSTALL_SOURCE \(file:\/\/\/path\/to\/DmzBot or https:\/\/…\)\.$/],
+    ["the latest tag asked for", { env: { DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:latest" } }, /^DMZ_INSTALL_IMAGE names the latest tag/],
   ])("--check on %s prints the one thing to fix", (_name, server, sentence) => {
     const result = run(["--check", "--domain", "maus.example.com"], server);
     expect(result.fixes).toHaveLength(1);
@@ -272,7 +272,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(own.stdout).toContain("  ok    ports 80 and 443: held by this install");
     const local = run(["--check", "--domain", "maus.example.com"], { env: { FAKE_DNS: "10.0.0.5" } });
     expect(local.stdout).toContain("DNS: maus.example.com points at this server (10.0.0.5)");
-    const skipped = run(["--check", "--domain", "maus.example.com"], { env: { FAKE_DNS: "198.51.100.9", OMB_INSTALL_SKIP_DNS: "1" } });
+    const skipped = run(["--check", "--domain", "maus.example.com"], { env: { FAKE_DNS: "198.51.100.9", DMZ_INSTALL_SKIP_DNS: "1" } });
     expect(skipped.fixes).toEqual([]);
     expect(skipped.stdout).toContain("note  The DNS record of maus.example.com was not checked, as asked.");
   });
@@ -295,7 +295,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
 
   it("installs only as root, and only once every check passes", () => {
     const user = run(["--domain", "maus.example.com"], { env: { FAKE_UID: "1000" } });
-    expect(user.stderr).toContain("Please run this as root: put sudo before sh, like this: curl -fsSL https://raw.githubusercontent.com/milind-soni/OpenMausBot/main/deploy/install.sh | sudo sh -s -- --domain maus.example.com");
+    expect(user.stderr).toContain("Please run this as root: put sudo before sh, like this: curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --domain maus.example.com");
     expect(user.calls).toEqual([]);
     const small = run(["--domain", "maus.example.com"], { env: { FAKE_CPUS: "1" } });
     expect(small.status).toBe(1);
@@ -317,22 +317,22 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
 
   it("installs under one folder, pinned to the version named, and says how the first admin signs in", () => {
     const result = run(["--domain", "maus.example.com", "--email", "owner@example.com"]);
-    expect(result.all).toContain("MausBot is running at https://maus.example.com");
+    expect(result.all).toContain("DmzBot is running at https://maus.example.com");
     expect(result.status).toBe(0);
-    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain("DOMAIN=maus.example.com\nOMB_IMAGE=ghcr.io/milind-soni/openmausbot:v0.1.151\nOMB_SIGNIN_EMAILS=owner@example.com\n");
+    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain("DOMAIN=maus.example.com\nDMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.151\nDMZ_SIGNIN_EMAILS=owner@example.com\n");
     expect(statSync(join(result.install, ".env")).mode & 0o777).toBe(0o600);
     expect(statSync(join(result.install, "data")).mode & 0o777).toBe(0o700);
     for (const file of ["compose.yaml", "Caddyfile", "caddy/data", "caddy/config"]) expect(existsSync(join(result.install, file)), file).toBe(true);
-    const changes = result.docker.filter((call) => !READS.test(call) && !call.includes(" ps -q omb") && !call.startsWith("docker inspect"));
+    const changes = result.docker.filter((call) => !READS.test(call) && !call.includes(" ps -q dmz") && !call.startsWith("docker inspect"));
     expect(changes).toEqual([
       "docker compose pull -q",
-      "docker image inspect -f {{json .Config.Env}} ghcr.io/milind-soni/openmausbot:v0.1.151",
-      "docker run --rm --network none --entrypoint id ghcr.io/milind-soni/openmausbot:v0.1.151 -u",
-      "docker run --rm --network none --entrypoint id ghcr.io/milind-soni/openmausbot:v0.1.151 -g",
+      "docker image inspect -f {{json .Config.Env}} ghcr.io/xxxphenomxxx/dmzbot:v0.1.151",
+      "docker run --rm --network none --entrypoint id ghcr.io/xxxphenomxxx/dmzbot:v0.1.151 -u",
+      "docker run --rm --network none --entrypoint id ghcr.io/xxxphenomxxx/dmzbot:v0.1.151 -g",
       "docker compose up -d --remove-orphans",
-      "docker compose exec -T omb node dist-server/bot-box/box-check.js --public=none",
+      "docker compose exec -T dmz node dist-server/bot-box/box-check.js --public=none",
     ]);
-    expect(result.stdout).toContain(`  cd ${result.install} && sudo docker compose exec omb dmzbot pair --label "First admin"`);
+    expect(result.stdout).toContain(`  cd ${result.install} && sudo docker compose exec dmz dmzbot pair --label "First admin"`);
     // Not a terminal, as here: the admin's sign-in link is not made, so no log holds it, and the output says why.
     expect(result.stdout).toContain("(The link is not made here because this output is not a terminal");
     expect(result.docker.some((call) => call.includes("dmzbot pair"))).toBe(false);
@@ -344,18 +344,18 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const first = run(["--domain", "maus.example.com"]);
     expect(first.status).toBe(0);
     const env = join(first.install, ".env");
-    writeFileSync(env, `${readFileSync(env, "utf8")}OMB_SIGNIN_SMTP_URL=smtps://mail.example.com\n`);
+    writeFileSync(env, `${readFileSync(env, "utf8")}DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com\n`);
     writeFileSync(join(first.install, "data", "messages.db"), "chats");
     writeFileSync(join(first.install, "compose.yaml"), "broken");
     const before = statSync(join(first.install, "data"));
     const listening = 'LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=9,fd=4))';
-    const second = run([], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1", OMB_INSTALL_IMAGE: "ghcr.io/milind-soni/openmausbot:v0.1.152" } }, { dir: first.dir });
-    expect(second.all).toContain("MausBot is running at https://maus.example.com");
+    const second = run([], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1", DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.152" } }, { dir: first.dir });
+    expect(second.all).toContain("DmzBot is running at https://maus.example.com");
     expect(second.status).toBe(0);
     expect(readFileSync(env, "utf8").split("\n").filter((line) => /^[A-Z_]+=/.test(line))).toEqual([
-      "OMB_SIGNIN_SMTP_URL=smtps://mail.example.com", "DOMAIN=maus.example.com", "OMB_IMAGE=ghcr.io/milind-soni/openmausbot:v0.1.152", "COMPOSE_FILE=compose.yaml:compose.box.yaml",
+      "DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com", "DOMAIN=maus.example.com", "DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152", "COMPOSE_FILE=compose.yaml:compose.box.yaml",
     ]);
-    expect(readFileSync(join(first.install, "compose.yaml"), "utf8")).toContain("name: openmausbot");
+    expect(readFileSync(join(first.install, "compose.yaml"), "utf8")).toContain("name: dmzbot");
     expect(readFileSync(join(first.install, "data", "messages.db"), "utf8")).toBe("chats");
     const after = statSync(join(first.install, "data"));
     expect([after.mode, after.uid, after.gid]).toEqual([before.mode, before.uid, before.gid]);
@@ -363,13 +363,13 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("says so when the server does not come up, or HTTPS does not answer", () => {
-    const sick = run(["--domain", "maus.example.com"], { env: { FAKE_HEALTH: "starting", OMB_INSTALL_HEALTH_WAIT_S: "10" } });
+    const sick = run(["--domain", "maus.example.com"], { env: { FAKE_HEALTH: "starting", DMZ_INSTALL_HEALTH_WAIT_S: "10" } });
     expect(sick.status).toBe(1);
-    expect(sick.stderr).toContain("MausBot started but did not report healthy within 10 seconds.");
-    const noCertificate = run(["--domain", "maus.example.com"], { env: { FAKE_HTTPS: "", OMB_INSTALL_HTTPS_WAIT_S: "10" } });
+    expect(sick.stderr).toContain("DmzBot started but did not report healthy within 10 seconds.");
+    const noCertificate = run(["--domain", "maus.example.com"], { env: { FAKE_HTTPS: "", DMZ_INSTALL_HTTPS_WAIT_S: "10" } });
     expect(noCertificate.status).toBe(1);
-    expect(noCertificate.stderr).toContain("MausBot is running, but https://maus.example.com did not answer within 10 seconds, usually because the certificate could not be issued.");
-    expect(noCertificate.all).not.toContain("MausBot is running at");
+    expect(noCertificate.stderr).toContain("DmzBot is running, but https://maus.example.com did not answer within 10 seconds, usually because the certificate could not be issued.");
+    expect(noCertificate.all).not.toContain("DmzBot is running at");
   });
 
   it("gives what it makes fixed modes whatever the umask it is started with, and closes a folder others could change", () => {
@@ -406,18 +406,18 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
 
   it("--uninstall stops the server and keeps the data, saying where it is", () => {
     const nothing = run(["--uninstall"]);
-    expect(nothing.stderr).toContain("MausBot isn't installed in");
+    expect(nothing.stderr).toContain("DmzBot isn't installed in");
     const installed = run(["--domain", "maus.example.com"]);
     writeFileSync(join(installed.install, "data", "messages.db"), "chats");
     const result = run(["--uninstall"], { env: { FAKE_CONNECTOR: "c9" } }, { dir: installed.dir });
     expect(result.status).toBe(0);
     expect(result.docker).toEqual([
       "docker compose down --remove-orphans",
-      "docker ps -aq --filter name=mausbot-connector",
+      "docker ps -aq --filter name=dmzbot-connector",
     ]);
     expect(result.stdout).toContain(`Your data is kept in ${result.install}/data, your settings in ${result.install}/.env and the HTTPS certificates in ${result.install}/caddy.`);
     expect(result.stdout).toContain("This command never deletes your data.");
-    expect(result.stdout).toContain("This server is still connected to MausBot.");
+    expect(result.stdout).toContain("This server is still connected to DmzBot.");
     expect(readFileSync(join(result.install, "data", "messages.db"), "utf8")).toBe("chats");
     for (const file of [".env", "compose.yaml", "Caddyfile"]) expect(existsSync(join(result.install, file)), file).toBe(true);
     expect(script).not.toMatch(/down[^\n]*(-v\b|--volumes)/);
@@ -427,7 +427,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   it("prepares the server for the bots' sandbox with the repository's own files, starts with its settings, and checks that it holds", () => {
     const result = run(["--domain", "maus.example.com"]);
     expect(result.status).toBe(0);
-    for (const path of ["deploy/box/prepare-host.sh", "deploy/box/compose.box.yaml", "deploy/box/profiles/seccomp-omb-home.json", "deploy/box/profiles/omb-home-narrow.apparmor"]) {
+    for (const path of ["deploy/box/prepare-host.sh", "deploy/box/compose.box.yaml", "deploy/box/profiles/seccomp-dmz-home.json", "deploy/box/profiles/dmz-home-narrow.apparmor"]) {
       expect(result.calls.some((call) => call.startsWith("curl ") && call.includes(`${SOURCE}/${path} -o `)), path).toBe(true);
     }
     expect(result.calls).toContain(`prepare-host profiles=${result.install}/box/profiles`);
@@ -437,21 +437,21 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(result.stdout).toContain("The bots' sandbox is on: a bot cannot read the server's settings, keys or database, or other bots' work folders.");
     // What it does not separate is said as plainly (docs/bot-box.md, Limits).
     expect(result.stdout).toContain("note  Bots on this server share one home folder for their AI engines, so a bot can read what other bots' engines keep there (their conversation history and settings), and the bots' web browser runs outside the sandbox.");
-    expect(result.calls).not.toContain("docker compose stop omb");
+    expect(result.calls).not.toContain("docker compose stop dmz");
     for (const word of ["security_opt", "seccomp=", "apparmor="]) expect(script, word).not.toContain(word);
   });
 
   it("says so, stops the server it started, and does not finish, when the sandbox does not hold or the server cannot be prepared", () => {
     const failed = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: BOX_FAILED } });
     expect(failed.status).toBe(1);
-    expect(failed.stderr).toContain("MausBot's sandbox self-check did not show that a bot cannot read the server's settings (config-hidden)");
-    expect(failed.stderr).toContain("MausBot was stopped, so no bot runs until this is fixed. To see why: cd ");
-    expect(failed.calls.indexOf("docker compose stop omb")).toBeGreaterThan(failed.calls.indexOf("docker compose up -d --remove-orphans"));
-    expect(failed.all).not.toContain("MausBot is running at");
+    expect(failed.stderr).toContain("DmzBot's sandbox self-check did not show that a bot cannot read the server's settings (config-hidden)");
+    expect(failed.stderr).toContain("DmzBot was stopped, so no bot runs until this is fixed. To see why: cd ");
+    expect(failed.calls.indexOf("docker compose stop dmz")).toBeGreaterThan(failed.calls.indexOf("docker compose up -d --remove-orphans"));
+    expect(failed.all).not.toContain("DmzBot is running at");
     const silent = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: '{"box":"bwrap","failed":[],"results":[]}' } });
     expect(silent.status).toBe(1);
-    expect(silent.stderr).toContain("MausBot's bots' sandbox gave no answer to its self-check");
-    expect(silent.calls).toContain("docker compose stop omb");
+    expect(silent.stderr).toContain("DmzBot's bots' sandbox gave no answer to its self-check");
+    expect(silent.calls).toContain("docker compose stop dmz");
     const off = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: '{"box":"off","reason":"userns-refused"}' } });
     expect(off.stderr).toContain("gave no answer to its self-check");
     const refused = run(["--domain", "maus.example.com"], { env: { FAKE_PREPARE: "1" } });
@@ -480,7 +480,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(`  note  The sandbox's self-check did not pass ${id} (exit null), a check that only warns: bots are still kept from the server's settings and keys.`);
     expect(result.stdout).toContain("The bots' sandbox is on:");
-    expect(result.all).toContain("MausBot is running at https://maus.example.com");
+    expect(result.all).toContain("DmzBot is running at https://maus.example.com");
   });
 
   it.each([
@@ -492,10 +492,10 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   ])("stops when %s fails", (id) => {
     const result = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: box([{ id, ok: false, detail: "sees 4 entries" }, hidden, { id: "keyring-denied", ok: false, detail: "exit null" }]) } });
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain(`MausBot's bots' sandbox failed its self-check: ${id} (sees 4 entries). Bots are not safely separated from the server. MausBot was stopped`);
-    expect(result.calls).toContain("docker compose stop omb");
+    expect(result.stderr).toContain(`DmzBot's bots' sandbox failed its self-check: ${id} (sees 4 entries). Bots are not safely separated from the server. DmzBot was stopped`);
+    expect(result.calls).toContain("docker compose stop dmz");
     expect(result.stdout).toContain("  note  The sandbox's self-check did not pass keyring-denied (exit null), a check that only warns");
-    expect(result.all).not.toContain("MausBot is running at");
+    expect(result.all).not.toContain("DmzBot is running at");
   });
 
   it("stops when config.json is readable, and takes a check's own severity over its list", () => {
@@ -514,9 +514,9 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(named.stdout).toContain(`  note  The sandbox's files are ${SOURCE}.`);
     expect(named.stdout).toContain(`  note  update.sh is ${SOURCE}.`);
     expect(named.calls.some((call) => call.includes(`${FILES}/main/`))).toBe(false);
-    const copy = run(["--domain", "maus.example.com"], { env: { OMB_INSTALL_SOURCE: "https://mirror.example.test/omb" } });
+    const copy = run(["--domain", "maus.example.com"], { env: { DMZ_INSTALL_SOURCE: "https://mirror.example.test/dmz" } });
     expect(copy.status).toBe(1);
-    expect(copy.calls.some((call) => call.includes("https://mirror.example.test/omb/deploy/box/prepare-host.sh -o "))).toBe(true);
+    expect(copy.calls.some((call) => call.includes("https://mirror.example.test/dmz/deploy/box/prepare-host.sh -o "))).toBe(true);
     expect(copy.calls.some((call) => call.includes(FILES) && call.includes(" -o "))).toBe(false);
   });
 
@@ -531,7 +531,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(asked.stdout).toContain("note  Bots will run without the sandbox, as asked; Settings shows it as switched off.");
     expect(asked.stdout).not.toContain("user namespaces");
     expect(readFileSync(join(first.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.nobox.yaml\n");
-    expect(readFileSync(join(first.install, "compose.nobox.yaml"), "utf8")).toMatch(/services:\n {2}omb:\n {4}environment:\n {6}OMB_BOT_BOX: "0"\n$/);
+    expect(readFileSync(join(first.install, "compose.nobox.yaml"), "utf8")).toMatch(/services:\n {2}dmz:\n {4}environment:\n {6}DMZ_BOT_BOX: "0"\n$/);
     expect(statSync(join(first.install, "compose.nobox.yaml")).mode & 0o777).toBe(0o644);
     expect(asked.calls.some((call) => call.startsWith("prepare-host"))).toBe(false);
     expect(asked.docker.some((call) => call.includes("box-check"))).toBe(false);
@@ -550,38 +550,38 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(existsSync(join(first.install, "compose.nobox.yaml"))).toBe(false);
     const old = run(["--domain", "maus.example.com"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]' } });
     expect(old.status).toBe(0);
-    expect(old.stdout).toContain("note  This MausBot version has no bots' sandbox yet. Run this command again after updating to a version that has it.");
+    expect(old.stdout).toContain("note  This DmzBot version has no bots' sandbox yet. Run this command again after updating to a version that has it.");
     expect(readFileSync(join(old.install, ".env"), "utf8")).not.toContain("COMPOSE_FILE=");
     expect(old.calls.some((call) => call.includes("deploy/box/"))).toBe(false);
   });
 
   it("never moves an install whose bots run in the sandbox to a version without it, and never restarts it to do so", () => {
     const boxed = run(["--domain", "maus.example.com"]);
-    const older = run([], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', OMB_INSTALL_IMAGE: "ghcr.io/milind-soni/openmausbot:v0.1.150", FAKE_RUNNING_IMAGE: "ghcr.io/milind-soni/openmausbot:v0.1.151" } }, { dir: boxed.dir });
+    const older = run([], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.150", FAKE_RUNNING_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.151" } }, { dir: boxed.dir });
     expect(older.status).toBe(1);
     // .env names the image that runs, not the one without the sandbox.
-    expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("OMB_IMAGE=ghcr.io/milind-soni/openmausbot:v0.1.151\n");
+    expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.151\n");
     expect(readFileSync(join(boxed.install, ".env"), "utf8")).not.toContain("v0.1.150");
-    expect(older.stderr).toContain("This install runs its bots in the sandbox, and ghcr.io/milind-soni/openmausbot:v0.1.150 has none, so it would run them without it. The server was not restarted.");
+    expect(older.stderr).toContain("This install runs its bots in the sandbox, and ghcr.io/xxxphenomxxx/dmzbot:v0.1.150 has none, so it would run them without it. The server was not restarted.");
     expect(older.docker).not.toContain("docker compose up -d --remove-orphans");
     expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
     // A stopped server's container still names its image (compose ps -a); with no container at all, .env goes back to
     // what it named before this run.
-    const stopped = run([], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', OMB_INSTALL_IMAGE: "ghcr.io/milind-soni/openmausbot:v0.1.150", FAKE_RUNNING_IMAGE: "ghcr.io/milind-soni/openmausbot:v0.1.152" } }, { dir: boxed.dir });
+    const stopped = run([], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.150", FAKE_RUNNING_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.152" } }, { dir: boxed.dir });
     expect(stopped.status).toBe(1);
-    expect(stopped.docker).toContain("docker compose ps -a -q omb");
-    expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("OMB_IMAGE=ghcr.io/milind-soni/openmausbot:v0.1.152\n");
-    const gone = run([], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', OMB_INSTALL_IMAGE: "ghcr.io/milind-soni/openmausbot:v0.1.150", FAKE_CONTAINER: "" } }, { dir: boxed.dir });
+    expect(stopped.docker).toContain("docker compose ps -a -q dmz");
+    expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152\n");
+    const gone = run([], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.150", FAKE_CONTAINER: "" } }, { dir: boxed.dir });
     expect(gone.status).toBe(1);
-    expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("OMB_IMAGE=ghcr.io/milind-soni/openmausbot:v0.1.152\n");
+    expect(readFileSync(join(boxed.install, ".env"), "utf8")).toContain("DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152\n");
     expect(readFileSync(join(boxed.install, ".env"), "utf8")).not.toContain("v0.1.150");
   });
 
   it("reads the image's sandbox marker as update.sh does, and still takes the old one", () => {
     const marker = (text: string) => /image_has_sandbox\(\) \{\n(?:.*\n){2}/.exec(text)?.[0];
-    expect(marker(script)).toContain(`*'"OMB_SERVER_IMAGE=1"'* | *'"OMB_IMAGE=server"'*) return 0 ;;`);
+    expect(marker(script)).toContain(`*'"DMZ_SERVER_IMAGE=1"'* | *'"DMZ_IMAGE=server"'*) return 0 ;;`);
     expect(marker(readFileSync(join(ROOT, "deploy", "update.sh"), "utf8"))).toBe(marker(script));
-    const legacy = run(["--domain", "maus.example.com"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","OMB_IMAGE=server"]' } });
+    const legacy = run(["--domain", "maus.example.com"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","DMZ_IMAGE=server"]' } });
     expect(legacy.status).toBe(0);
     expect(readFileSync(join(legacy.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
   });
@@ -595,7 +595,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
 
   it("--uninstall takes the host's preparation back with the installed prepare-host.sh", () => {
     const installed = run(["--domain", "maus.example.com"]);
-    const prepared = run(["--uninstall"], { files: { "etc/mausbot/seccomp-omb-home.json": "{}" } }, { dir: installed.dir });
+    const prepared = run(["--uninstall"], { files: { "etc/dmzbot/seccomp-dmz-home.json": "{}" } }, { dir: installed.dir });
     expect(prepared.status).toBe(0);
     expect(prepared.calls).toContain(`prepare-host --remove profiles=`);
     expect(prepared.calls.indexOf("docker compose down --remove-orphans")).toBeLessThan(prepared.calls.indexOf("prepare-host --remove profiles="));
@@ -612,12 +612,12 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(statSync(join(first.install, "update.sh")).mode & 0o777).toBe(0o755);
     expect(first.stdout).toContain(`To update later, with a backup first and a way back:  sudo ${first.install}/update.sh`);
     const env = join(first.install, ".env");
-    const pin = `ghcr.io/milind-soni/openmausbot@sha256:${"a".repeat(64)}`;
-    writeFileSync(env, readFileSync(env, "utf8").replace(`OMB_IMAGE=${IMAGE}`, `OMB_IMAGE=${pin}`));
-    const again = run([], { env: { OMB_INSTALL_IMAGE: "" } }, { dir: first.dir });
+    const pin = `ghcr.io/xxxphenomxxx/dmzbot@sha256:${"a".repeat(64)}`;
+    writeFileSync(env, readFileSync(env, "utf8").replace(`DMZ_IMAGE=${IMAGE}`, `DMZ_IMAGE=${pin}`));
+    const again = run([], { env: { DMZ_INSTALL_IMAGE: "" } }, { dir: first.dir });
     expect(again.status).toBe(0);
     expect(again.stdout).toContain("  ok    version: the one update.sh pinned here; it stays until update.sh changes it");
-    expect(readFileSync(env, "utf8")).toContain(`OMB_IMAGE=${pin}\n`);
+    expect(readFileSync(env, "utf8")).toContain(`DMZ_IMAGE=${pin}\n`);
     expect(readFileSync(env, "utf8")).not.toContain(IMAGE);
     expect(again.calls.some((call) => call.includes("ghcr.io/token"))).toBe(false);
     const unpublished = run(["--domain", "maus.example.com", "--no-sandbox"], { env: { FAKE_SOURCE: "missing" } });
@@ -635,7 +635,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(button).toBeLessThan(first.calls.indexOf("docker compose up -d --remove-orphans"));
     expect(first.stdout).toContain("  note  The app can update this server: Settings, Updates, Update server.");
     const compose = readFileSync(join(first.install, "compose.yaml"), "utf8");
-    expect(compose).toContain("      - /var/lib/openmausbot-update/request:/run/omb-update/request\n      - /var/lib/openmausbot-update/status:/run/omb-update/status:ro\n");
+    expect(compose).toContain("      - /var/lib/dmzbot-update/request:/run/dmz-update/request\n      - /var/lib/dmzbot-update/status:/run/dmz-update/status:ro\n");
     const refused = run(["--domain", "maus.example.com"], { env: { FAKE_RUNNER: "1" } });
     expect(refused.status).toBe(0);
     expect(refused.stdout).toContain(`Update it with: sudo ${refused.install}/update.sh`);
@@ -657,12 +657,12 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(readFileSync(join(result.install, "Caddyfile"), "utf8")).toBe(caddyfile.slice(caddyfile.indexOf("{$DOMAIN} {")));
     const manual = readFileSync(join(ROOT, "deploy", "docker-compose.yml"), "utf8");
     const written = readFileSync(join(result.install, "compose.yaml"), "utf8");
-    const settings = (text: string) => [...text.matchAll(/^ {6}(OMB_[A-Z_]+:.*)$/gm)].map((match) => match[1]);
+    const settings = (text: string) => [...text.matchAll(/^ {6}(DMZ_[A-Z_]+:.*)$/gm)].map((match) => match[1]);
     expect(settings(written)).toEqual(settings(manual));
     // The sign-in lists and mail server are passed only when .env sets them: an empty one would still be set.
-    for (const name of ["OMB_SIGNIN_EMAILS", "OMB_SIGNIN_MEMBER_EMAILS", "OMB_SIGNIN_SMTP_URL", "OMB_SIGNIN_SMTP_FROM"]) expect(settings(written)).toContain(`${name}:`);
-    for (const line of ['test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q openmausbot"]', "init: true", "shm_size: 512m", '- "80:80"', '- "443:443"',
-      "- edge:/run/openmausbot", "type: tmpfs"]) {
+    for (const name of ["DMZ_SIGNIN_EMAILS", "DMZ_SIGNIN_MEMBER_EMAILS", "DMZ_SIGNIN_SMTP_URL", "DMZ_SIGNIN_SMTP_FROM"]) expect(settings(written)).toContain(`${name}:`);
+    for (const line of ['test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot"]', "init: true", "shm_size: 512m", '- "80:80"', '- "443:443"',
+      "- edge:/run/dmzbot", "type: tmpfs"]) {
       expect(written).toContain(line);
       expect(manual).toContain(line);
     }

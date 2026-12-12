@@ -32,10 +32,10 @@ root-to-tenant transitions; qualification still requires a disposable Linux
 server with the real service identities and protections.
 
 On a real server, after `dmzbot fleet init --domain <domain> --operator
-<user>` as root: `systemctl status openmausbot-fleet`, then `ls -l
-/run/openmausbot/fleet.sock` must show `root:<user>` and mode 660. Sign in to
+<user>` as root: `systemctl status dmzbot-fleet`, then `ls -l
+/run/dmzbot/fleet.sock` must show `root:<user>` and mode 660. Sign in to
 the operator workspace and open Settings → Installations. Create one, add a
-member, suspend and resume it, and confirm `/var/log/openmausbot/fleet.jsonl`
+member, suspend and resume it, and confirm `/var/log/dmzbot/fleet.jsonl`
 grew a line per action. A workspace other than the operator's must get 502
 from `/api/fleet`, because it cannot open the socket.
 

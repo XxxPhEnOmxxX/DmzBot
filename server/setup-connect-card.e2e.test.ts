@@ -52,7 +52,7 @@ describe("/setup connects an app through a Connect card, against the real server
   };
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), "omb-setup-connect-"));
+    home = mkdtempSync(join(tmpdir(), "dmz-setup-connect-"));
     data = join(home, "data");
     dump = join(home, "fake-claude-dump.json");
     mkdirSync(data);
@@ -72,10 +72,10 @@ describe("/setup connects an app through a Connect card, against the real server
       cwd: ROOT, env: {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         PATH: dirname(process.execPath), ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        HOME: home, USERPROFILE: home, OMB_DATA_DIR: data,
+        HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data,
         APPDATA: join(home, "appdata"), LOCALAPPDATA: join(home, "localappdata"),
-        TEMP: home, TMP: home, TMPDIR: home, OMB_TEST_SEALED_PATH: "1",
-        OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1), OMB_USER_DATA: join(home, "user-data"),
+        TEMP: home, TMP: home, TMPDIR: home, DMZ_TEST_SEALED_PATH: "1",
+        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), DMZ_USER_DATA: join(home, "user-data"),
         ...apps.env,
       }, stdio: ["ignore", "pipe", "pipe"],
     });

@@ -68,14 +68,14 @@ describe("optional phone setup", () => {
     const result = await runPhoneSetup(options, ui.io);
     expect(result).toEqual({ options });
     expect(result.options).toBe(options);
-    expect(ui.io.choose).toHaveBeenCalledWith("Use OpenMausBot on your phone?", expect.any(Array), 0);
+    expect(ui.io.choose).toHaveBeenCalledWith("Use DmzBot on your phone?", expect.any(Array), 0);
     ui.consumed();
   });
 
   it("offers no managed public address, and declining a route returns to the choices", async () => {
     const ui = prompts({ choices: [2, 0, 3], confirms: [false] });
     expect(await runPhoneSetup(options, ui.io)).toEqual({ options });
-    expect(ui.lines.join("\n")).not.toMatch(/Managed HTTPS|OpenMausBot account|Cloudflare/);
+    expect(ui.lines.join("\n")).not.toMatch(/Managed HTTPS|DmzBot account|Cloudflare/);
     ui.consumed();
   });
 
@@ -161,7 +161,7 @@ describe("phone pairing instructions", () => {
 
   it("sends an Android phone to the app first, and still offers the browser", () => {
     const text = phonePairingInstructions("android", { origin: "https://maus.example", ready: true }).join("\n");
-    expect(text).toContain("open the OpenMausBot app and scan the QR with its pairing scanner");
+    expect(text).toContain("open the DmzBot app and scan the QR with its pairing scanner");
     expect(text).toContain("Camera will not open it in a browser");
     expect(text).toContain("https://maus.example/pair");
     expect(text).not.toContain("not the Android native pairing scanner");

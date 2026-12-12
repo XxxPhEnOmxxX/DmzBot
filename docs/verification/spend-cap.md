@@ -32,7 +32,7 @@ send is refused with the limit message once the cap is reached.
 pnpm exec vitest run --no-file-parallelism server/spend-cap-api.test.ts
 ```
 
-The test launches the `control-omb` fixture with
+The test launches the `control-dmz` fixture with
 `launchVerificationServer`, with no licence. It sets a
 $0.015 cap and a default price list, sends two turns that the fake engine
 books at $0.01 each, and checks the third is refused with 409 `spend_cap`,

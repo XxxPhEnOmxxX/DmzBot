@@ -9,10 +9,10 @@ const LIGHT = "color-scheme:light;--panel:#f7f7f7f5;--border:#0000001a;--ink:#0d
 
 export const TALK_LABELS = Object.freeze({
   listening: "Listening…",
-  sending: "Sending to MausBot…",
-  thinking: "MausBot is thinking…",
-  reply: "MausBot",
-  "needs-you": "MausBot needs you · Open chat",
+  sending: "Sending to DmzBot…",
+  thinking: "DmzBot is thinking…",
+  reply: "DmzBot",
+  "needs-you": "DmzBot needs you · Open chat",
   "still-working": "Still working · Open chat",
   error: "",
 });
@@ -53,7 +53,7 @@ export function replyPreview(text, limit = 400) {
 
 export function talkPanelHtml(iconBase64) {
   const labels = JSON.stringify(TALK_LABELS);
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>MausBot</title><style>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>DmzBot</title><style>
 :root{color-scheme:dark light}
 body{color-scheme:dark;--panel:#111111f5;--border:#ffffff16;--ink:#f8f8f3;--ink2:#fcfcfcbf;--accent:#008bd0;--warning:#ff9800;--danger:#ff6b7a;--hover:#ffffff14}
 body.light{${LIGHT}}

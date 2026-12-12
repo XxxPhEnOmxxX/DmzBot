@@ -17,12 +17,12 @@ What only a real model shows is whether a bot reads its line and uses the tools 
 
 ```sh
 # One provider key is enough; only these names cross into the server (scripts/launch-team-board.ts).
-export OMB_OPENROUTER_API_KEY=…        # or OMB_ANTHROPIC_API_KEY (Claude bots on the API; the claude CLI on PATH), or OMB_OPENAI_API_KEY
-# Optional, to wait less: OMB_BOARD_TIME_SCALE=0.1 makes the quiet minutes 12 s, the lease 2 s and a `later` minute 6 s.
+export DMZ_OPENROUTER_API_KEY=…        # or DMZ_ANTHROPIC_API_KEY (Claude bots on the API; the claude CLI on PATH), or DMZ_OPENAI_API_KEY
+# Optional, to wait less: DMZ_BOARD_TIME_SCALE=0.1 makes the quiet minutes 12 s, the lease 2 s and a `later` minute 6 s.
 node --experimental-strip-types scripts/launch-team-board.ts
 ```
 
-It makes a temp folder for the server's HOME and data folder (never `~/.openmausbot`), starts a Team Cloud, pairs an Owner (olive@board.test) and a Member (mira@board.test) with the Admin's signed claims, and prints the URL,
+It makes a temp folder for the server's HOME and data folder (never `~/.dmzbot`), starts a Team Cloud, pairs an Owner (olive@board.test) and a Member (mira@board.test) with the Admin's signed claims, and prints the URL,
 both tokens and a header line `H`. Ctrl-C stops it and removes the folder. `--offline` starts it with no network at
 all, to check that it starts and pairs.
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { launchVerificationServer, runControlOmb, type VerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 
 const sonnet = { instanceId: "claude", model: "claude-sonnet-5" };
 const opus = { instanceId: "claude", model: "claude-opus-5" };
@@ -26,7 +26,7 @@ async function ok(method: string, path: string, body?: unknown) {
 }
 
 async function newBot(name: string) {
-  const { bot } = await runControlOmb(["new-bot", "--name", name, "--url", session.info.url]) as { bot: { id: string } };
+  const { bot } = await runControlDmz(["new-bot", "--name", name, "--url", session.info.url]) as { bot: { id: string } };
   await ok("PATCH", `/api/bots/${bot.id}/tasks/${(await profile(bot.id)).threadId}`, { modelSelection: sonnet, updateBotDefault: true });
   return bot.id;
 }

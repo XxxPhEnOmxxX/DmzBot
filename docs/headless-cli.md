@@ -1,4 +1,4 @@
-# Run OpenMausBot from scripts and CI
+# Run DmzBot from scripts and CI
 
 The `dmzbot` command can drive a running workspace without a screen: set
 up a team from a file, give a bot a job, wait until it and every teammate it
@@ -21,12 +21,12 @@ files it links, and writes everything to `./rehearsal`.
 ## Sign in once
 
 ```sh
-dmzbot login                     # the MausBot app on this computer
+dmzbot login                     # the DmzBot app on this computer
 dmzbot login https://maus.example.com   # a Cloud or a server elsewhere
 ```
 
 `login` asks the server, and the person allows it with one click. On this
-computer the MausBot app shows a card, "A terminal wants to control MausBot",
+computer the DmzBot app shows a card, "A terminal wants to control DmzBot",
 with a short code; the same code is printed in the terminal, so you allow the
 terminal you are looking at. For a Cloud or a server elsewhere your browser
 opens the server's page, where the same card waits (sign in there first if it
@@ -35,7 +35,7 @@ the same computer is its owner, so `login` signs in without a card.
 
 The sign-in lasts 30 days and renews while you use it. It is kept in the macOS
 Keychain, or on Linux and Windows in a file only you can read
-(`~/.config/openmausbot/`), and it is never printed or taken on the command
+(`~/.config/dmzbot/`), and it is never printed or taken on the command
 line. `--scope chat` signs in for chat only. Every command then goes to that
 server, with that sign-in, and the sign-in is sent only to the exact address
 it was made at.
@@ -59,10 +59,10 @@ Full access, which runs as you.
 
 ## Which workspace, and as whom
 
-- `--url URL` or `OPENMAUSBOT_URL`: a workspace somewhere else. `https://`
+- `--url URL` or `DMZBOT_URL`: a workspace somewhere else. `https://`
   works anywhere; plain `http://` works only on this computer or a private
   network (a LAN address, Tailscale's 100.x or `*.ts.net`, `*.local`).
-- `--port N` or `OMB_PORT`: this computer, on that port.
+- `--port N` or `DMZ_PORT`: this computer, on that port.
 - Otherwise the server you signed in to with `login`, or else the command
   looks on this computer's usual ports (8799, 18799, 28799), as the desktop
   app uses them.
@@ -74,8 +74,8 @@ serve` treats a command on its own computer as its owner, and needs no
 sign-in. For scripts and CI, a token in a file works anywhere:
 
 ```sh
-dmzbot connect https://maus.example.com --code 7KQ2-M9XD-H4TP --out ~/.openmausbot-token
-dmzbot doctor --url https://maus.example.com --token-file ~/.openmausbot-token
+dmzbot connect https://maus.example.com --code 7KQ2-M9XD-H4TP --out ~/.dmzbot-token
+dmzbot doctor --url https://maus.example.com --token-file ~/.dmzbot-token
 ```
 
 `connect` also takes the whole link the server printed
@@ -86,7 +86,7 @@ stays open up to a day; a code works once). On a server you started with
 `dmzbot serve`, `connect` makes the code itself (`--client` gives a token
 that can chat but not change settings). The token goes to a file only
 you can read, and is never printed. Pass it with `--token-file FILE` or
-`OPENMAUSBOT_TOKEN`; there is no `--token` flag, because a command line can be
+`DMZBOT_TOKEN`; there is no `--token` flag, because a command line can be
 read by other programs. A token is never sent while the command is still
 looking for a server: with a token, name the server.
 
@@ -100,7 +100,7 @@ dmzbot token revoke ID                # it stops working at once
 
 A `login` or `connect` session renews itself while it is used, up to 180 days; an access
 token never renews and ends on its date. `--expires` is at most the server's
-session limit (180 days unless `OMB_SESSION_MAX_DAYS` says otherwise), and
+session limit (180 days unless `DMZ_SESSION_MAX_DAYS` says otherwise), and
 `--scope client`, the default, can chat and answer approvals but not change
 settings. Tokens are listed and revoked like any session (`dmzbot
 sessions`, and Settings), and the token itself is written only to `--out`.
@@ -134,13 +134,13 @@ one of its conversations.
 
 | Command | What it does |
 |---|---|
-| `doctor [--wait 2m]` | Checks the server answers, is new enough, who you are to it (and when your session expires), that an engine is ready, and whether bots have a browser. On a shared server without a session (`docker compose exec omb dmzbot doctor`), it learns only how many engines are ready, not which (`GET /api/health/engines`). |
+| `doctor [--wait 2m]` | Checks the server answers, is new enough, who you are to it (and when your session expires), that an engine is ready, and whether bots have a browser. On a shared server without a session (`docker compose exec dmz dmzbot doctor`), it learns only how many engines are ready, not which (`GET /api/health/engines`). |
 | `doctor --host` | Checks this Linux machine can run the server and the bots' sandbox (below). |
 | `doctor --data [--fix] [--recover CHOICE] [--data-dir DIR]` | Checks this computer's data folder without the server; `--fix` applies the repairs that cannot lose data, while no server uses it; `--recover` applies the one recovery choice you name for a start that stopped ([self-hosting](self-hosting.md#the-doctor-checking-and-repairing-the-data)). |
 | `status` | Every bot at a glance: working, waiting on you, waiting on teammates, paused, failed or idle, with its computer and team. |
 | `bots`, `channels`, `models` | Your bots and what each is doing, your rooms, the engines and the models each offers. |
 | `bots get BOT` | One bot: its team, state, computer, model, approvals and conversations. |
-| `bots delete BOTS` | Deletes bots with their conversations (below). The MausBot bot and a busy bot are refused. |
+| `bots delete BOTS` | Deletes bots with their conversations (below). The DmzBot bot and a busy bot are refused. |
 | `bots pause BOTS`, `bots resume BOTS` | Pauses bots: their work stops and nothing new starts, across restarts, until resumed. `--team` pauses the team itself, so bots added to it later are paused too; `--all` pauses every bot. |
 | `stop BOTS` (or `bots stop`) | Stops the work these bots are doing now, and pauses nothing: a new message or routine starts them again. |
 | `threads list BOT`, `threads clear BOT`, `threads delete BOT THREAD…` | A bot's conversations; `clear` deletes all of them and the bot starts one new, empty one. A conversation that is working is kept. |
@@ -158,7 +158,7 @@ one of its conversations.
 | `connect [URL]` | Gets a token for a workspace elsewhere. |
 | `token create NAME`, `token list`, `token revoke ID` | Access tokens for CI that end on their date (above). |
 | `new-bot`, `new-channel`, `set-model`, `edit` | Make a bot or a room, change a bot's model, rewrite an earlier message. |
-| `mcp` | The OpenMausBot MCP server on stdin and stdout ([docs/mcp-server.md](mcp-server.md)). |
+| `mcp` | The DmzBot MCP server on stdin and stdout ([docs/mcp-server.md](mcp-server.md)). |
 
 The message for `send` and `run` can be the next word, `--text TEXT`,
 `--message-file FILE`, or `-` to read it from stdin.
@@ -190,7 +190,7 @@ Nothing was changed (--dry-run).
 Before you install a server, check the machine it will run on:
 
 ```text
-$ sudo dmzbot doctor --host --data-dir /srv/mausbot
+$ sudo dmzbot doctor --host --data-dir /srv/dmzbot
 ok    Ubuntu 24.04.1 LTS, kernel 6.8.0-45-generic
 ok    x86_64
 ok    Docker 27.3.1
@@ -198,8 +198,8 @@ FAIL  Bot sandbox: AppArmor blocks unprivileged user namespaces
       fix: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0   (and put it in /etc/sysctl.d/ to keep it after a reboot)
 ok    seccomp is available
 ok    cgroup v2
-ok    412 GB free for /srv/mausbot
-warn  /srv/mausbot is not on an encrypted disk
+ok    412 GB free for /srv/dmzbot
+warn  /srv/dmzbot is not on an encrypted disk
       fix: use LUKS full-disk encryption, unless your provider encrypts the disk at rest
 ok    8 CPUs, 31 GB memory (a team of 20 needs 8 CPUs and 16 GB)
 ok    Port 8799 is free for the server
@@ -212,14 +212,14 @@ It checks the system (Ubuntu 24.04 or 22.04, or Debian 12, are the ones we
 test), the processor (x86_64; arm64 runs a server but not a self-hosted Team
 server), Docker or Podman, that unprivileged user namespaces are allowed (the
 AppArmor and Debian switches), seccomp, cgroup v2, free disk for the data
-folder (`--data-dir`, else `OMB_DATA_DIR` or `~/.openmausbot`: at least 10 GB,
+folder (`--data-dir`, else `DMZ_DATA_DIR` or `~/.dmzbot`: at least 10 GB,
 and 100 GB for a Team server), disk encryption, CPUs and memory (a Team needs
 4 CPUs and 8 GB), the server's port (`--port`, else 8799), ports 80 and 443
 (required with `--domain HOST`, else only a warning), and the clock against
 network time (signed requests allow 300 seconds). It changes nothing.
 
-On a server that runs MausBot's own connector (a team on its own server), it
-also asks the connector for its checks (`mausbot-connector probe --json`,
+On a server that runs DmzBot's own connector (a team on its own server), it
+also asks the connector for its checks (`dmzbot-connector probe --json`,
 which starts the bots' box once under the home's own security settings) and
 lists any that fail. There the home runs under its own AppArmor profile, so
 AppArmor's server-wide switch can stay on: the user-namespace check passes
@@ -551,8 +551,8 @@ an engine that can limit built-in tools.
 ```yaml
 # .github/workflows/rehearse.yml (a sketch)
 - run: npm install -g dmzbot @anthropic-ai/claude-code
-- run: dmzbot serve --no-pair --data-dir "$RUNNER_TEMP/omb" &
-  env: { OMB_ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }   # the workspace's Claude key from the start
+- run: dmzbot serve --no-pair --data-dir "$RUNNER_TEMP/dmz" &
+  env: { DMZ_ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }   # the workspace's Claude key from the start
 - run: dmzbot doctor --wait 2m          # the server answers and an engine is ready
 - run: dmzbot team apply team.yaml
 - run: dmzbot run "Release checker" "Check the deploy at ${{ env.URL }}" --timeout 20m --strict --export ./out
@@ -561,12 +561,12 @@ an engine that can limit built-in tools.
 ```
 
 `doctor --wait` waits for an engine too, so the server gets its key in its
-own environment, as here (`OMB_ANTHROPIC_API_KEY`; the team file's `engines:`
+own environment, as here (`DMZ_ANTHROPIC_API_KEY`; the team file's `engines:`
 section, or `dmzbot engine set`, can set it later instead).
 
 The step fails when the job fails (exit 1), needs someone (exit 3) or runs out
 of time (exit 4). To drive a workspace that is already running elsewhere, set
-`OPENMAUSBOT_URL` and pass a token made with `dmzbot connect` as a secret
+`DMZBOT_URL` and pass a token made with `dmzbot connect` as a secret
 file (`--token-file`).
 
 ## For other agents

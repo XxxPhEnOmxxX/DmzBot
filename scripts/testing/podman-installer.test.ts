@@ -8,10 +8,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const SCRIPT = join(import.meta.dirname, "..", "..", "deploy", "podman", "install.sh");
-const REPO = "ghcr.io/milind-soni/openmausbot";
+const REPO = "ghcr.io/xxxphenomxxx/dmzbot";
 const DIGEST = `${REPO}@sha256:${"2".repeat(64)}`;
 /** Named on every run: DmzBot publishes no image or files of its own yet, so the installer takes none by default. */
-const NAMED = { OMB_INSTALL_IMAGE: `${REPO}:v0.1.151`, OMB_INSTALL_SOURCE: "https://files.example.test/dmzbot" };
+const NAMED = { DMZ_INSTALL_IMAGE: `${REPO}:v0.1.151`, DMZ_INSTALL_SOURCE: "https://files.example.test/dmzbot" };
 const posix = process.platform !== "win32";
 // The shell the one-line install runs in on Debian and Ubuntu.
 const SHELL = existsSync("/bin/dash") ? "/bin/dash" : "/bin/sh";
@@ -41,9 +41,9 @@ const STUBS: Record<string, string> = {
   *) echo "podman stand-in: $*" >&2; exit 64 ;;
 esac`,
   // Podman's generator: what it was given, and the service it makes of it.
-  quadlet: `cp "$QUADLET_UNIT_DIRS/openmausbot.container" "$FAKE/dryrun.container"; echo "$QUADLET_UNIT_DIRS" >"$FAKE/dryrun.dir"
-[ -z "\${FAKE_QUADLET_FAILS:-}" ] || { echo "quadlet-generator[1]: converting \\"openmausbot.container\\": unsupported key 'HealthOnFailure'"; exit 0; }
-echo "---openmausbot.service---"`,
+  quadlet: `cp "$QUADLET_UNIT_DIRS/dmzbot.container" "$FAKE/dryrun.container"; echo "$QUADLET_UNIT_DIRS" >"$FAKE/dryrun.dir"
+[ -z "\${FAKE_QUADLET_FAILS:-}" ] || { echo "quadlet-generator[1]: converting \\"dmzbot.container\\": unsupported key 'HealthOnFailure'"; exit 0; }
+echo "---dmzbot.service---"`,
   systemctl: `[ "$1" = --user ] || exit 64
 case "$2" in
   show-environment) ;;
@@ -61,13 +61,13 @@ case "$*" in
   *channels/stable.json*) [ "\${FAKE_STABLE_CODE:-404}" = 000 ] && { printf 000; exit 7; }; printf '%s' "\${FAKE_STABLE_BODY:-}" >"$out"; printf '%s' "\${FAKE_STABLE_CODE:-404}" ;;
   *releases/latest*) printf '{"tag_name": "v0.1.151"}' ;;
   */deploy/update.sh*) echo "# the updater; it reads podman.unit" >"$out" ;;
-  */api/health*) [ -f "$FAKE/active" ] && echo '{"app":"openmausbot"}' ;;
+  */api/health*) [ -f "$FAKE/active" ] && echo '{"app":"dmzbot"}' ;;
   *) exit 22 ;;
 esac`,
 };
 
 function machine(options: { home?: string } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "omb-podman-install-"));
+  const root = mkdtempSync(join(tmpdir(), "dmz-podman-install-"));
   dirs.push(root);
   const bin = join(root, "bin");
   const fake = join(root, "fake");
@@ -82,12 +82,12 @@ function machine(options: { home?: string } = {}) {
     writeFileSync(join(bin, name), `#!/bin/sh\necho "$*" >>"$FAKE/${name}.log"\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   }
-  const dir = join(home, ".local", "share", "openmausbot");
-  const unitPath = join(home, ".config", "containers", "systemd", "openmausbot.container");
+  const dir = join(home, ".local", "share", "dmzbot");
+  const unitPath = join(home, ".config", "containers", "systemd", "dmzbot.container");
   const run = (args: string[] = [], env: Record<string, string> = {}) => {
     const result = spawnSync(SHELL, [SCRIPT, ...args], {
       encoding: "utf8", timeout: 30_000,
-      env: { PATH: bin, HOME: home, XDG_RUNTIME_DIR: root, FAKE: fake, OMB_INSTALL_QUADLET: join(bin, "quadlet"), OMB_INSTALL_HEALTH_WAIT_S: "6", ...NAMED, ...env },
+      env: { PATH: bin, HOME: home, XDG_RUNTIME_DIR: root, FAKE: fake, DMZ_INSTALL_QUADLET: join(bin, "quadlet"), DMZ_INSTALL_HEALTH_WAIT_S: "6", ...NAMED, ...env },
     });
     return { ...result, out: result.stdout + result.stderr };
   };
@@ -116,18 +116,18 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     expect(box.pulled()).toEqual([`${REPO}:v0.1.151`]);
     const unit = box.unit()!;
     expect(unit).toContain(`Image=${DIGEST}\n`);
-    // systemd turns $$ into $, so the container's shell reads OMB_PORT from server.env at each check.
-    expect(unit).toContain("HealthCmd=curl -sf --max-time 4 http://127.0.0.1:$${OMB_PORT:-8799}/api/health | grep -q openmausbot\n");
+    // systemd turns $$ into $, so the container's shell reads DMZ_PORT from server.env at each check.
+    expect(unit).toContain("HealthCmd=curl -sf --max-time 4 http://127.0.0.1:$${DMZ_PORT:-8799}/api/health | grep -q dmzbot\n");
     expect(unit).not.toContain("8811");
-    expect(box.read(join(box.dir, "server.env"))).toContain("OMB_PORT=8811\n");
+    expect(box.read(join(box.dir, "server.env"))).toContain("DMZ_PORT=8811\n");
     expect(unit).toContain(`EnvironmentFile=${box.dir}/server.env\n`);
-    expect(unit).toContain("Environment=OMB_PODMAN_SERVICE=~/.local/share/openmausbot\n");
+    expect(unit).toContain("Environment=DMZ_PODMAN_SERVICE=~/.local/share/dmzbot\n");
     expect(unit).toContain("WARNING: this isolates less than the Docker install.");
     // The generator read a copy in a folder of its own, never the live unit's folder.
     expect(box.read(join(box.fake, "dryrun.container"))).toBe(unit);
     expect(box.read(join(box.fake, "dryrun.dir"))!.trim()).not.toBe(join(box.home, ".config", "containers", "systemd"));
-    expect(box.read(join(box.dir, ".env"))).toBe(`OMB_IMAGE=${DIGEST}\n`);
-    expect(done.stdout).toContain("MausBot is running as your user's service (openmausbot), on http://127.0.0.1:8811.");
+    expect(box.read(join(box.dir, ".env"))).toBe(`DMZ_IMAGE=${DIGEST}\n`);
+    expect(done.stdout).toContain("DmzBot is running as your user's service (dmzbot), on http://127.0.0.1:8811.");
     expect(done.stdout).toContain("Warning: it shares this machine's network, which isolates less than the Docker install.");
     expect(done.stdout).toContain("Bots run unboxed, beside the data folder that holds the engines' logins.");
     expect(done.stdout).toContain("Bots reach every service on this machine's loopback: databases, other programs' admin ports.");
@@ -146,15 +146,15 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     expect(plain).not.toContain("podman.sock");
     expect(box.log("systemctl").join("\n")).not.toContain("podman.socket");
 
-    const on = box.run(["--local-vm"], { OMB_INSTALL_PODMAN_REMOTE: client });
+    const on = box.run(["--local-vm"], { DMZ_INSTALL_PODMAN_REMOTE: client });
     expect(on.status, on.out).toBe(0);
     expect(box.log("systemctl")).toContain("--user enable --now podman.socket");
     const unit = box.unit()!;
     expect(unit).toContain("Wants=podman.socket\nAfter=podman.socket\n\n[Container]\n");
-    expect(unit).toContain(`Volume=${box.root}/podman:/run/omb-podman\n`);
+    expect(unit).toContain(`Volume=${box.root}/podman:/run/dmz-podman\n`);
     expect(unit).toContain(`Volume=${box.dir}/bin/podman-remote:/usr/local/bin/podman:ro\n`);
-    expect(unit).toContain("Environment=CONTAINER_HOST=unix:///run/omb-podman/podman.sock\n");
-    expect(unit).toContain(`Environment=OMB_LOCAL_VM_PATH_MAP=/data:${box.dir}/data\n`);
+    expect(unit).toContain("Environment=CONTAINER_HOST=unix:///run/dmz-podman/podman.sock\n");
+    expect(unit).toContain(`Environment=DMZ_LOCAL_VM_PATH_MAP=/data:${box.dir}/data\n`);
     expect(unit).toContain(`Volume=${box.dir}/data:/data\n`);
     expect(box.read(join(box.dir, "bin", "podman-remote"))).toContain("podman-remote");
     expect(box.read(join(box.fake, "dryrun.container"))).toBe(unit);
@@ -163,36 +163,36 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     const again = box.run([]);
     expect(again.status, again.out).toBe(0);
     expect(box.unit()).toBe(unit);
-    expect(box.log("systemctl")).not.toContain("--user restart openmausbot");
+    expect(box.log("systemctl")).not.toContain("--user restart dmzbot");
 
     box.reset();
-    const same = box.run([], { OMB_INSTALL_PODMAN_REMOTE: client });
+    const same = box.run([], { DMZ_INSTALL_PODMAN_REMOTE: client });
     expect(same.status, same.out).toBe(0);
-    expect(box.log("systemctl")).not.toContain("--user restart openmausbot");
+    expect(box.log("systemctl")).not.toContain("--user restart dmzbot");
 
     // The unit mounts the client file itself, so a new client only reaches the server through a restart.
     writeFileSync(client, "#!/bin/sh\necho podman-remote 2\n");
     box.reset();
-    const swapped = box.run([], { OMB_INSTALL_PODMAN_REMOTE: client });
+    const swapped = box.run([], { DMZ_INSTALL_PODMAN_REMOTE: client });
     expect(swapped.status, swapped.out).toBe(0);
     expect(box.read(join(box.dir, "bin", "podman-remote"))).toContain("podman-remote 2");
-    expect(box.log("systemctl")).toContain("--user restart openmausbot");
+    expect(box.log("systemctl")).toContain("--user restart dmzbot");
 
     // A run that places a new client and stops before the restart still restarts on the next run, and only that one.
     writeFileSync(client, "#!/bin/sh\necho podman-remote 3\n");
     box.reset();
-    const stopped = box.run([], { OMB_INSTALL_PODMAN_REMOTE: client, FAKE_RELOAD_FAILS: "1" });
+    const stopped = box.run([], { DMZ_INSTALL_PODMAN_REMOTE: client, FAKE_RELOAD_FAILS: "1" });
     expect(stopped.status).not.toBe(0);
     expect(box.read(join(box.dir, "bin", "podman-remote"))).toContain("podman-remote 3");
-    expect(box.log("systemctl")).not.toContain("--user restart openmausbot");
+    expect(box.log("systemctl")).not.toContain("--user restart dmzbot");
     box.reset();
-    const rerun = box.run([], { OMB_INSTALL_PODMAN_REMOTE: client });
+    const rerun = box.run([], { DMZ_INSTALL_PODMAN_REMOTE: client });
     expect(rerun.status, rerun.out).toBe(0);
-    expect(box.log("systemctl")).toContain("--user restart openmausbot");
+    expect(box.log("systemctl")).toContain("--user restart dmzbot");
     box.reset();
-    const settled = box.run([], { OMB_INSTALL_PODMAN_REMOTE: client });
+    const settled = box.run([], { DMZ_INSTALL_PODMAN_REMOTE: client });
     expect(settled.status, settled.out).toBe(0);
-    expect(box.log("systemctl")).not.toContain("--user restart openmausbot");
+    expect(box.log("systemctl")).not.toContain("--user restart dmzbot");
 
     const off = box.run(["--no-local-vm"]);
     expect(off.status, off.out).toBe(0);
@@ -230,7 +230,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     const box = machine();
     const unpinned = box.run([], { FAKE_DIGESTS: "" });
     expect(unpinned.status).toBe(1);
-    expect(unpinned.stderr).toContain(`MausBot ${REPO}:v0.1.151 was downloaded, but Podman did not say its digest, so it cannot be pinned`);
+    expect(unpinned.stderr).toContain(`DmzBot ${REPO}:v0.1.151 was downloaded, but Podman did not say its digest, so it cannot be pinned`);
     expect(box.unit()).toBeNull();
     expect(existsSync(join(box.dir, ".env"))).toBe(false);
 
@@ -240,20 +240,20 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     expect(other.stderr).toContain("cannot be pinned");
 
     for (const [image, words] of [
-      [`${REPO}:latest`, "OMB_INSTALL_IMAGE names the latest tag, which follows every commit."],
-      [REPO, "OMB_INSTALL_IMAGE needs a release tag"],
-      [`${REPO}:v1;rm`, "OMB_INSTALL_IMAGE is not an image name."],
+      [`${REPO}:latest`, "DMZ_INSTALL_IMAGE names the latest tag, which follows every commit."],
+      [REPO, "DMZ_INSTALL_IMAGE needs a release tag"],
+      [`${REPO}:v1;rm`, "DMZ_INSTALL_IMAGE is not an image name."],
     ] as const) {
       const refused = machine();
-      const result = refused.run([], { OMB_INSTALL_IMAGE: image });
+      const result = refused.run([], { DMZ_INSTALL_IMAGE: image });
       expect(result.status, image).toBe(1);
       expect(result.stderr).toContain(words);
       expect(refused.pulled()).toEqual([]);
     }
 
     for (const [env, words] of [
-      [{ OMB_INSTALL_IMAGE: "" }, "Name the server image with OMB_INSTALL_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no image of its own yet."],
-      [{ OMB_INSTALL_SOURCE: "" }, "Name where the installer's files come from with OMB_INSTALL_SOURCE (file:///path/to/DmzBot or https://…)."],
+      [{ DMZ_INSTALL_IMAGE: "" }, "Name the server image with DMZ_INSTALL_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no image of its own yet."],
+      [{ DMZ_INSTALL_SOURCE: "" }, "Name where the installer's files come from with DMZ_INSTALL_SOURCE (file:///path/to/DmzBot or https://…)."],
     ] as const) {
       const unnamed = machine();
       const result = unnamed.run([], env);
@@ -264,7 +264,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     }
 
     const asked = machine();
-    const pinned = asked.run([], { OMB_INSTALL_IMAGE: `${REPO}:v0.1.150` });
+    const pinned = asked.run([], { DMZ_INSTALL_IMAGE: `${REPO}:v0.1.150` });
     expect(pinned.status, pinned.out).toBe(0);
     expect(asked.unit()).toContain(`Image=${DIGEST}\n`);
   });
@@ -287,7 +287,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     expect(box.log("systemctl")).toEqual([]);
     expect(box.unit()).toBe(unit);
     expect(box.read(join(box.dir, ".env"))).toBe(env);
-    expect(box.read(join(box.dir, "server.env"))).not.toContain("OMB_LAN=1");
+    expect(box.read(join(box.dir, "server.env"))).not.toContain("DMZ_LAN=1");
 
     // A lock its process left behind is no update.
     const gone = spawnSync("sh", ["-c", "echo $$"], { encoding: "utf8" }).stdout.trim();
@@ -305,18 +305,18 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
 
   it("keeps the folder the service already uses when run again without --dir, and refuses a --dir that names another", () => {
     const box = machine();
-    const elsewhere = join(box.root, "srv", "omb");
+    const elsewhere = join(box.root, "srv", "dmz");
     expect(box.run(["--dir", elsewhere]).status).toBe(0);
     const unit = box.unit()!;
     expect(unit).toContain(`Volume=${elsewhere}/data:/data\n`);
-    expect(unit).toContain(`Environment=OMB_PODMAN_SERVICE=${elsewhere}\n`);
+    expect(unit).toContain(`Environment=DMZ_PODMAN_SERVICE=${elsewhere}\n`);
     writeFileSync(join(elsewhere, "data", "bots.json"), "[]");
 
     const again = box.run(["--lan"]);
     expect(again.status, again.out).toBe(0);
     expect(again.stdout).toContain(`note  The service already uses ${elsewhere}, so this run does too (--dir names it).`);
     expect(box.unit()).toBe(unit);
-    expect(box.read(join(elsewhere, "server.env"))).toContain("OMB_LAN=1\n");
+    expect(box.read(join(elsewhere, "server.env"))).toContain("DMZ_LAN=1\n");
     expect(existsSync(box.dir)).toBe(false);
 
     // The same folder, spelled with a trailing slash, is the same folder.
@@ -324,7 +324,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
 
     const other = box.run(["--dir", join(box.root, "srv", "other")]);
     expect(other.status).toBe(1);
-    expect(other.stderr).toContain(`This user's MausBot service already uses ${elsewhere}, and --dir names ${join(box.root, "srv", "other")}. Nothing was changed.`);
+    expect(other.stderr).toContain(`This user's DmzBot service already uses ${elsewhere}, and --dir names ${join(box.root, "srv", "other")}. Nothing was changed.`);
     expect(existsSync(join(box.root, "srv", "other"))).toBe(false);
     expect(box.unit()).toBe(unit);
 
@@ -343,7 +343,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
   it("refuses a Docker install's folder", () => {
     for (const file of ["compose.yaml", "docker-compose.yml"]) {
       const box = machine();
-      const docker = join(box.root, "opt", "openmausbot");
+      const docker = join(box.root, "opt", "dmzbot");
       mkdirSync(docker, { recursive: true });
       writeFileSync(join(docker, file), "services: {}\n");
       writeFileSync(join(docker, ".env"), "DOMAIN=maus.example.com\n");
@@ -384,20 +384,20 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
   it("keeps the image a rollback named by this machine's own name, pinned by the digest it came with, and never pulls that name", () => {
     const box = machine();
     expect(box.run().status).toBe(0);
-    const keep = "openmausbot-before-update:local";
-    writeFileSync(join(box.dir, ".env"), `OMB_IMAGE=${keep}\n`);
+    const keep = "dmzbot-before-update:local";
+    writeFileSync(join(box.dir, ".env"), `DMZ_IMAGE=${keep}\n`);
     writeFileSync(join(box.fake, "local"), `${keep}\n`);
     box.reset();
-    const again = box.run([], { OMB_INSTALL_IMAGE: "" });
+    const again = box.run([], { DMZ_INSTALL_IMAGE: "" });
     expect(again.status, again.out).toBe(0);
     expect(again.stdout).toContain(`ok    version: the one already installed (${DIGEST}); update.sh changes it`);
     expect(box.pulled()).toEqual([DIGEST]);
     expect(box.unit()).toContain(`Image=${DIGEST}\n`);
 
     // An image of this machine's own that no registry knows: kept as it is, and said so.
-    writeFileSync(join(box.dir, ".env"), `OMB_IMAGE=${keep}\n`);
+    writeFileSync(join(box.dir, ".env"), `DMZ_IMAGE=${keep}\n`);
     box.reset();
-    const local = box.run([], { FAKE_DIGESTS: "", OMB_INSTALL_IMAGE: "" });
+    const local = box.run([], { FAKE_DIGESTS: "", DMZ_INSTALL_IMAGE: "" });
     expect(local.status, local.out).toBe(0);
     expect(local.stdout).toContain(`ok    version: the one already installed (${keep}, an image of this machine's own, not pinned by a digest); update.sh changes it`);
     expect(box.pulled()).toEqual([]);

@@ -14,7 +14,7 @@ import { launchOwnHomeFixture, type OwnHomeFixture, type OwnServer } from "../sc
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
-const IDENTITY = "/.well-known/openmausbot/environment";
+const IDENTITY = "/.well-known/dmzbot/environment";
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(what: () => Promise<boolean> | boolean, label: string, ms = 30_000) {
   const end = Date.now() + ms;
@@ -72,7 +72,7 @@ it("links a server of the person's own through its tunnel, holds the link while 
   const key = `s${placeKey(boxId)}`;
   const main = createBotLinkMain({
     wanted: () => false, switchedOff: () => !the.switch, chosen: () => the.switch,
-    localRequest: (route, init = {}) => fetch(`${fx.desktopBase}${route}`, { ...init, headers: { ...(init.headers as Record<string, string>), "x-openmausbot-desktop-owner": fx.ownerCapability } }),
+    localRequest: (route, init = {}) => fetch(`${fx.desktopBase}${route}`, { ...init, headers: { ...(init.headers as Record<string, string>), "x-dmzbot-desktop-owner": fx.ownerCapability } }),
     fetch: windowFetch,
     cloud: () => ({ origin: null, account: null, asleep: false, signedOut: true }),
     cloudName: () => "My Cloud",

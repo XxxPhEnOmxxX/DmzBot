@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { bundleCompanion } from "./bundle-companion.mjs";
 
 it("loads the packaged companion without node_modules beneath a CommonJS parent", async () => {
-  const stage = mkdtempSync(join(tmpdir(), "omb-companion-bundle-"));
+  const stage = mkdtempSync(join(tmpdir(), "dmz-companion-bundle-"));
   try {
     writeFileSync(join(stage, "package.json"), '{"type":"commonjs"}\n');
     const outdir = join(stage, "companion");
@@ -16,11 +16,11 @@ it("loads the packaged companion without node_modules beneath a CommonJS parent"
       env: {
         ...process.env,
         NODE_PATH: "",
-        OMB_DATA_DIR: join(stage, "data"),
+        DMZ_DATA_DIR: join(stage, "data"),
         // Reach the application's own startup validation without opening
         // listeners, advertising the fixture or contacting a harness.
-        OMB_PORT: "8799",
-        OMB_COMPANION_PORT: "8799",
+        DMZ_PORT: "8799",
+        DMZ_COMPANION_PORT: "8799",
       },
       encoding: "utf8",
       timeout: 10_000,
@@ -32,7 +32,7 @@ it("loads the packaged companion without node_modules beneath a CommonJS parent"
     const run = spawnSync(process.execPath, [join(outdir, "index.js")], options);
     expect(run.error).toBeUndefined();
     expect(run.status).toBe(1);
-    expect(run.stderr.trim()).toBe("OMB_COMPANION_PORT is set to port 8799, which is the harness itself. Pick another port.");
+    expect(run.stderr.trim()).toBe("DMZ_COMPANION_PORT is set to port 8799, which is the harness itself. Pick another port.");
     expect(readFileSync(join(outdir, "ws-LICENSE.txt"), "utf8")).toContain("Permission is hereby granted");
   } finally {
     rmSync(stage, { recursive: true, force: true });

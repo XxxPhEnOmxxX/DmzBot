@@ -1,4 +1,4 @@
-// Packaged: an embedded cua-driver daemon, so macOS TCC grants attribute to OpenMausBot; dev attaches to CuaDriver.app.
+// Packaged: an embedded cua-driver daemon, so macOS TCC grants attribute to DmzBot; dev attaches to CuaDriver.app.
 // Agents use the stdio MCP proxy, which executes nothing; the host-owned daemon does.
 
 import { app, ipcMain } from "electron";
@@ -189,7 +189,7 @@ export function resolveEmbeddedDriverBinary(binary) {
   if (process.platform !== "win32" || !app.isPackaged || process.env.CUA_DRIVER_PATH ||
       binary !== path.join(process.resourcesPath, "cua-driver.exe")) return binary;
   const background = path.join(process.resourcesPath, "cua-driver-background.exe");
-  if (!fs.existsSync(background)) throw new Error("Packaged background CUA driver is missing; reinstall OpenMausBot");
+  if (!fs.existsSync(background)) throw new Error("Packaged background CUA driver is missing; reinstall DmzBot");
   return background;
 }
 
@@ -220,7 +220,7 @@ async function loadEmbeddedSdk() {
     return { ...embedded, ...permissions };
   }
   const isWindows = process.platform === "win32";
-  process.env.OPENMAUSBOT_CUA_SDK_LIBRARY = path.join(
+  process.env.DMZBOT_CUA_SDK_LIBRARY = path.join(
     process.resourcesPath,
     "cua-sdk",
     "native",
@@ -263,9 +263,9 @@ async function attachStandalone(signal) {
 }
 
 function embeddedSocketPath() {
-  if (process.platform === "win32") return `\\\\.\\pipe\\cua-omb-${process.pid}`;
-  const preferred = path.join(os.tmpdir(), `cua-omb-${process.pid}.sock`);
-  return preferred.length < 100 ? preferred : `/tmp/cua-omb-${process.pid}.sock`;
+  if (process.platform === "win32") return `\\\\.\\pipe\\cua-dmz-${process.pid}`;
+  const preferred = path.join(os.tmpdir(), `cua-dmz-${process.pid}.sock`);
+  return preferred.length < 100 ? preferred : `/tmp/cua-dmz-${process.pid}.sock`;
 }
 
 async function startEmbedded(binary, signal) {
@@ -280,7 +280,7 @@ async function startEmbedded(binary, signal) {
         !permissionStatus.accessibility && "Accessibility",
         !permissionStatus.screenRecording && "Screen Recording",
       ].filter(Boolean).join(" and ");
-      throw new Error(`${missing || "macOS permissions"} required; grant access in System Settings and restart OpenMausBot`);
+      throw new Error(`${missing || "macOS permissions"} required; grant access in System Settings and restart DmzBot`);
     }
   }
   // The native SDK owns the child lifecycle but exposes no windowsHide option.
@@ -338,7 +338,7 @@ export async function startCua({ attempt = 0 } = {}) {
   }
 
   const wantEmbedded =
-    process.platform === "win32" || app.isPackaged || process.env.OPENMAUSBOT_CUA_EMBEDDED === "1";
+    process.platform === "win32" || app.isPackaged || process.env.DMZBOT_CUA_EMBEDDED === "1";
   let nextConnection;
 
   if (wantEmbedded) {

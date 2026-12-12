@@ -1,6 +1,6 @@
 # Sharing a bot or a department
 
-A bot or a whole department can be shared as a **template**: a small folder anyone can add to their own MausBot.
+A bot or a whole department can be shared as a **template**: a small folder anyone can add to their own DmzBot.
 
 - **A bot.** Ask it in chat ("publish yourself to GitHub", "export yourself"), or use **Share → Share as template**.
   The app sends the bot "Create a public template of yourself that I can share with somebody else"; the bot makes the
@@ -43,7 +43,7 @@ their interpreter (`python3 scripts/report.py`). Older apps ignore the extra fil
 ## Publishing
 
 DmzBot has no community repository, so **Publish** and **Publish to community** are not offered: the card says
-**Publishing isn't available here** and leads with **Save folder…**, and the server never contacts the MausBot Admin
+**Publishing isn't available here** and leads with **Save folder…**, and the server never contacts the DmzBot Admin
 (`server/share-publish.ts`). Saving the folder, adding it to the team's templates and **Your GitHub repo…** work as
 before.
 
@@ -51,7 +51,7 @@ before.
 
 **Your GitHub repo…** (in the card's **…**, and beside **Save folder…** in a department's Share) publishes to a
 repository the GitHub connection in Apps can write to: `owner/repo`, an optional folder, and the template goes in
-`<folder>/<slug>/` as one commit on a new branch `mausbot-<slug>-<6 hex>` with a pull request, or straight on the default
+`<folder>/<slug>/` as one commit on a new branch `dmzbot-<slug>-<6 hex>` with a pull request, or straight on the default
 branch with **Commit directly to the default branch**. Files already in that folder under other names stay. Without a
 GitHub connection it says **Connect GitHub in Apps first** with **Open Apps**. On a Team Cloud it uses the team's GitHub,
 or the person's own when the team has each person connect GitHub; the team's Rules apply as to any app call.

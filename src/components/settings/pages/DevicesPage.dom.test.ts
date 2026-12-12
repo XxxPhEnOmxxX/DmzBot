@@ -55,7 +55,7 @@ function install(tailscaleProblem?: CompanionState["tailscaleProblem"]) {
   };
   saved = [
     { id: "local", kind: "local", name: "This computer" },
-    { id: "home", kind: "remote", name: "Ada’s Cloud", origin: "https://ada.mausbot.cloud", home: true },
+    { id: "home", kind: "remote", name: "Ada’s Cloud", origin: "https://ada.dmzbot.cloud", home: true },
     { id: "vps", kind: "remote", name: "Hetzner box", origin: "https://maus.example.com" },
   ];
   environments = {
@@ -281,7 +281,7 @@ describe("the Devices page", () => {
     await click("[data-device-node='place:garage']");
     await click("[data-device-details='place:garage'] [data-device-action=uninstall]");
     const dialog = $("[role=alertdialog]");
-    expect(dialog?.querySelector("h2")?.textContent).toBe("Uninstall MausBot from Garage NUC?");
+    expect(dialog?.querySelector("h2")?.textContent).toBe("Uninstall DmzBot from Garage NUC?");
     expect(dialog?.textContent).toContain("This stops it and removes the program. Your bots and data on that machine are kept.");
     const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")];
     expect(buttons().map((button) => button.textContent)).toEqual(["Cancel", "Uninstall"]);
@@ -401,7 +401,7 @@ describe("the Devices page", () => {
     botRows = [
       { botId: "b1", kind: "local", computerId: "local", name: null, state: "ready", stateAt: NOW },
       { botId: "b2", kind: "cloud", computerId: "cloud:b2", name: null, state: "asleep", stateAt: NOW },
-      { botId: "b3", kind: "vps", computerId: "vps:gpu/omb-b3", name: "GPU box", state: "ready", stateAt: NOW, vps: { serverId: "vps:gpu", alias: "gpu", container: "omb-b3" } },
+      { botId: "b3", kind: "vps", computerId: "vps:gpu/dmz-b3", name: "GPU box", state: "ready", stateAt: NOW, vps: { serverId: "vps:gpu", alias: "gpu", container: "dmz-b3" } },
     ];
     await render();
     expect(requests).toContain("GET /api/computers/bots");
@@ -636,7 +636,7 @@ describe("Add a device, in the page", () => {
   it("goes straight to the phone's code when a way in is already on, asking the phone link for it once", async () => {
     companion = { ...companion, lan: "192.168.1.5", hosts: ["192.168.1.5"] };
     bridge.pairing.mockImplementation(async (open: boolean) => {
-      companion = { ...companion, pairing: open ? { code: "482913", token: `omb_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } : null };
+      companion = { ...companion, pairing: open ? { code: "482913", token: `dmz_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } : null };
       return companion;
     });
     await render();
@@ -653,7 +653,7 @@ describe("Add a device, in the page", () => {
   it("offers Copy link and until when the encrypted QR works, which has no code to type", async () => {
     companion = { ...companion, lan: "192.168.1.5", hosts: ["192.168.1.5"], e2e: { enabled: true, descriptor: null } };
     bridge.pairing.mockImplementation(async (open: boolean) => {
-      companion = { ...companion, pairing: open ? { code: "482913", token: `omb_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } : null };
+      companion = { ...companion, pairing: open ? { code: "482913", token: `dmz_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } : null };
       return companion;
     });
     await render();
@@ -680,7 +680,7 @@ describe("Add a device, in the page", () => {
       // Windows' Public-network note stays out of this card, as before.
       companion = { ...base, port: 8810, lan: "192.168.1.5", hosts: ["192.168.1.5"], hostFirewall: "ufw", publicNetwork: "Wi-Fi", ...over };
       bridge.pairing.mockImplementation(async (open: boolean) => {
-        companion = { ...companion, pairing: open ? { code: "482913", token: `omb_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } : null };
+        companion = { ...companion, pairing: open ? { code: "482913", token: `dmz_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } : null };
         return companion;
       });
       // oxlint-disable-next-line eslint/no-await-in-loop -- one page per case.
@@ -767,7 +767,7 @@ describe("Add a device, in the page", () => {
       "npx dmzbot serve --tailscale",
     ]);
     const why = $("[data-add-server-why]")!;
-    expect(why.textContent).toBe("These start MausBot on that machine. They need Node.js 24 or later; a terminal is the window where you type commands.");
+    expect(why.textContent).toBe("These start DmzBot on that machine. They need Node.js 24 or later; a terminal is the window where you type commands.");
     expect(why.compareDocumentPosition($("[data-server-command]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect($("[data-add-panel] [data-place-add=own-server]")).not.toBeNull();
     expect(layers()).toBe(0);
@@ -846,11 +846,11 @@ describe("phones and how they reach this computer, on Devices", () => {
   });
 
   it("lists a code still open above the phones, with Revoke", async () => {
-    companion = { ...companion, pairing: { code: "482913", token: `omb_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } };
+    companion = { ...companion, pairing: { code: "482913", token: `dmz_pair_${"a".repeat(43)}`, expiresAt: NOW + 600_000 } };
     await render();
     expect($("[data-settings-block=phones] [data-open-code]")).not.toBeNull();
     await click("[data-open-code] button");
-    expect(bridge.pairing).toHaveBeenCalledWith(false, `omb_pair_${"a".repeat(43)}`);
+    expect(bridge.pairing).toHaveBeenCalledWith(false, `dmz_pair_${"a".repeat(43)}`);
   });
 
   it("says once, under Phones and tablets, that an organization turned remote access off, and offers no Add a phone", async () => {
@@ -1181,7 +1181,7 @@ describe("Add a computer's words", () => {
     await click("[data-add-group=computers]");
     await openShareComputerStep();
     expect([...document.querySelectorAll("[data-step]")].map((step) => step.getAttribute("data-step-state"))).toEqual(["done", "now", "now"]);
-    expect($("[data-step='2']")?.textContent).toContain("On the other computer, install MausBot and Tailscale");
+    expect($("[data-step='2']")?.textContent).toContain("On the other computer, install DmzBot and Tailscale");
     expect($("[data-add-install-why]")?.textContent).toContain("another computer reaches this one only through Tailscale");
     expect($("[data-add-network-why]")).toBeNull();
     expect($("[data-step='3'] [data-copy-link]")?.className).toContain("ui-button-primary");
@@ -1570,7 +1570,7 @@ describe("sharing this computer", () => {
 
   it("lists each computer, browser and open link with Remove, and leaves out phones", async () => {
     sessions = [
-      { id: "s-mac", label: "MausBot on Mac", scopes: ["admin", "client"], createdAt: NOW - 9e8, lastSeenAt: NOW - 60_000, expiresAt: NOW + 9e8, audience: "own", pairedAgainAt: NOW - 60_000 },
+      { id: "s-mac", label: "DmzBot on Mac", scopes: ["admin", "client"], createdAt: NOW - 9e8, lastSeenAt: NOW - 60_000, expiresAt: NOW + 9e8, audience: "own", pairedAgainAt: NOW - 60_000 },
       { id: "s-phone", label: "Ada’s iPhone", scopes: ["admin", "client"], createdAt: NOW - 9e8, lastSeenAt: NOW, expiresAt: NOW + 9e8, deviceKind: "phone" },
     ];
     const seen: Array<{ method: string; path: string; body: string }> = [];

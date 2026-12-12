@@ -6,50 +6,50 @@ import path from "node:path";
 export const CREDENTIAL_ENV_NAMES = [
   "XAI_API_KEY",
   "MISTRAL_API_KEY",
-  "OMB_MINIMAX_API_KEY",
+  "DMZ_MINIMAX_API_KEY",
   "CEREBRAS_API_KEY",
-  "OMB_GROQ_API_KEY",
-  "OMB_GREENFERENCE_API_KEY",
-  "OMB_MODELGO_API_KEY",
-  "OMB_META_API_KEY",
-  "OMB_DEEPSEEK_API_KEY",
-  "OMB_ANTHROPIC_API_KEY",
-  "OMB_ANTHROPIC_API_URL",
-  "OMB_HOSTED_MODEL_TOKEN",
-  "OMB_HOSTED_MODELS",
+  "DMZ_GROQ_API_KEY",
+  "DMZ_GREENFERENCE_API_KEY",
+  "DMZ_MODELGO_API_KEY",
+  "DMZ_META_API_KEY",
+  "DMZ_DEEPSEEK_API_KEY",
+  "DMZ_ANTHROPIC_API_KEY",
+  "DMZ_ANTHROPIC_API_URL",
+  "DMZ_HOSTED_MODEL_TOKEN",
+  "DMZ_HOSTED_MODELS",
   "OPENAI_COMPAT_API_KEY",
   "OPENAI_COMPAT_URL",
-  "OMB_OPENAI_API_KEY",
-  "OMB_OPENROUTER_API_KEY",
-  "BOX_TOKEN", "OMB_BOAT_SIGN_IN",
+  "DMZ_OPENAI_API_KEY",
+  "DMZ_OPENROUTER_API_KEY",
+  "BOX_TOKEN", "DMZ_BOAT_SIGN_IN",
   "OPENCODE_API_KEY",
-  "OMB_TTS_KEY",
-  "OMB_FISH_AUDIO_API_KEY",
-  "OMB_GEMINI_API_KEY",
-  "OMB_CARTESIA_API_KEY",
-  "OMB_JEV_API_KEY",
-  "OMB_OPENROUTER_DECIDER_KEY",
-  "OMB_WORKERS_AI_TOKEN",
-  "OMB_CUSTOM_DECIDER_KEY",
-  "OMB_OPENAI_IMAGE_KEY",
-  "OMB_CUSTOM_IMAGE_KEY",
-  "OMB_GEMINI_IMAGE_KEY",
-  "OMB_OPENAI_LIVE_KEY",
-  "OMB_TREG_KEY",
-  "OMB_POSTIZ_API_KEY",
+  "DMZ_TTS_KEY",
+  "DMZ_FISH_AUDIO_API_KEY",
+  "DMZ_GEMINI_API_KEY",
+  "DMZ_CARTESIA_API_KEY",
+  "DMZ_JEV_API_KEY",
+  "DMZ_OPENROUTER_DECIDER_KEY",
+  "DMZ_WORKERS_AI_TOKEN",
+  "DMZ_CUSTOM_DECIDER_KEY",
+  "DMZ_OPENAI_IMAGE_KEY",
+  "DMZ_CUSTOM_IMAGE_KEY",
+  "DMZ_GEMINI_IMAGE_KEY",
+  "DMZ_OPENAI_LIVE_KEY",
+  "DMZ_TREG_KEY",
+  "DMZ_POSTIZ_API_KEY",
   "COMPOSIO_API_KEY",
-  "OMB_COMPOSIO_BROKER_TOKEN",
-  "OMB_CLOUD_BOAT_TOKEN",
-  "OMB_CLOUD_VOICE_TOKEN",
-  "OMB_CLOUD_DECIDER_TOKEN",
-  "OMB_CLOUD_AI_TOKEN",
-  "OMB_CLOUD_X_TOKEN",
-  "OMB_CLOUD_HOSTING_TOKEN",
-  "OMB_CLOUD_CONNECTED_APPS_GRANT",
+  "DMZ_COMPOSIO_BROKER_TOKEN",
+  "DMZ_CLOUD_BOAT_TOKEN",
+  "DMZ_CLOUD_VOICE_TOKEN",
+  "DMZ_CLOUD_DECIDER_TOKEN",
+  "DMZ_CLOUD_AI_TOKEN",
+  "DMZ_CLOUD_X_TOKEN",
+  "DMZ_CLOUD_HOSTING_TOKEN",
+  "DMZ_CLOUD_CONNECTED_APPS_GRANT",
   // Private even though they are not traditional API credentials.
-  "OMB_BROWSER_CONNECTION",
-  "OMB_USER_DATA",
-  "OMB_BOAT_API",
+  "DMZ_BROWSER_CONNECTION",
+  "DMZ_USER_DATA",
+  "DMZ_BOAT_API",
 ];
 
 // Kept in parity with server/redact.ts: unmistakable token formats are masked wherever they appear, keyed or not.
@@ -283,7 +283,7 @@ export function buildDiagnosticsReport({
   now = new Date().toISOString(),
 } = {}) {
   const lines = [];
-  lines.push("OpenMausBot diagnostics");
+  lines.push("DmzBot diagnostics");
   lines.push(`Generated: ${now}`);
   lines.push("");
   lines.push("## App");
@@ -338,7 +338,7 @@ export function buildDiagnosticsReport({
 export function diagnosticsFileName(date = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
   return (
-    `openmausbot-diagnostics-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
+    `dmzbot-diagnostics-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
     `-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.txt`
   );
 }

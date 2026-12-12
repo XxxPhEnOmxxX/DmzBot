@@ -28,17 +28,17 @@ RUN curl -fsSL https://github.com/podman-container-tools/podman/releases/downloa
 WORKDIR /app
 # Install optional engine CLIs beneath the per-commit app files and drop the npm cache in the same layer.
 ARG ENGINES=""
-RUN if [ -n "$ENGINES" ]; then HOME=/tmp/omb-build-home npm install -g --no-audit --no-fund $ENGINES && rm -rf /tmp/omb-build-home /tmp/node-compile-cache; fi
+RUN if [ -n "$ENGINES" ]; then HOME=/tmp/dmz-build-home npm install -g --no-audit --no-fund $ENGINES && rm -rf /tmp/dmz-build-home /tmp/node-compile-cache; fi
 COPY --from=build --chown=maus:maus /src/dist-native/duckdb/linux-x64 ./duckdb
 COPY --from=build --chown=maus:maus /src/dist-server ./dist-server
 COPY --from=build --chown=maus:maus /src/dist ./dist
 COPY --from=build --chown=maus:maus /src/skills ./skills
 ENV HOME=/data \
-    OMB_DUCKDB_DIR=/app/duckdb \
-    OMB_DATA_DIR=/data/.openmausbot \
-    OMB_STATIC_DIR=/app/dist \
-    OMB_PORT=8799 \
-    OMB_WEBHOOK_PORT=8800 \
+    DMZ_DUCKDB_DIR=/app/duckdb \
+    DMZ_DATA_DIR=/data/.dmzbot \
+    DMZ_STATIC_DIR=/app/dist \
+    DMZ_PORT=8799 \
+    DMZ_WEBHOOK_PORT=8800 \
     NODE_ENV=production
 USER maus
 # Starts dist-server/index.js again when it asks to (server/restart.ts).

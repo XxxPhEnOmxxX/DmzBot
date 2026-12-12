@@ -15,11 +15,11 @@ test("one parser for a saved app's link: the store's id shape, an optional slash
   for (const link of ["dmzbot://app/notes", "dmzbot://app/la_short", `dmzbot://app/${ID}x`, `dmzbot://app/${ID}?window=0`,
     `dmzbot://app/${ID}?window=1&x=2`, `dmzbot://app/${ID}#window=1`, `dmzbot://app/../${ID}`, `dmzbot://thread/${ID}`,
     `https://example.com/app/${ID}`, `dmzbot://app/${ID}`.padEnd(300, "/"), 7, null]) assert.equal(parseAppLink(link), null, String(link));
-  assert.equal(parseAppLink(`openmausbot://app/${ID}`), null, "the inherited scheme is not ours");
-  assert.equal(chatLinkFrom("openmausbot://thread/t1?bot=b1"), null);
+  assert.equal(parseAppLink(`dmzbot://app/${ID}`), null, "the inherited scheme is not ours");
+  assert.equal(chatLinkFrom("dmzbot://thread/t1?bot=b1"), null);
   assert.throws(() => appLink("../x"));
   assert.equal(validAppId(ID), true);
-  assert.deepEqual(appLinkFromCommandLine(["/Applications/OpenMausBot.app", "--flag", launcherLink(ID)]), { id: ID, window: true });
+  assert.deepEqual(appLinkFromCommandLine(["/Applications/DmzBot.app", "--flag", launcherLink(ID)]), { id: ID, window: true });
   assert.equal(appLinkFromCommandLine(["exe"]), null);
 });
 

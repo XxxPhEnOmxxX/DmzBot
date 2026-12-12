@@ -24,7 +24,7 @@ export function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 
 export const KEY_ID_BYTES = 16;
 
-const PSK_LABEL = Buffer.from("omb-e2e psk v1", "utf8");
+const PSK_LABEL = Buffer.from("dmz-e2e psk v1", "utf8");
 
 /** `SHA256(cred)`: the raw digest of the token's UTF-8 bytes. The desktop stores its hex as `tokenHash`. */
 export const credentialHash = (token: string): Buffer => sha256(Buffer.from(token, "utf8"));

@@ -19,7 +19,7 @@ import {
   withoutDesktopCompanionAccess,
 } from "./desktop-companion-client.mjs";
 
-const token = `omb_${"a".repeat(43)}`;
+const token = `dmz_${"a".repeat(43)}`;
 // A label an older version's web address would have carried.
 const LABEL = "c-0123456789abcdef0123456789abcdef";
 const deviceId = "123e4567-e89b-12d3-a456-426614174000";
@@ -43,11 +43,11 @@ afterEach(async () => {
 describe("desktop companion endpoint", () => {
   it("preserves the local-origin boundary while marking companion client mode", () => {
     expect(desktopCompanionRendererArguments("http://127.0.0.1:8799", null)).toEqual([
-      "--omb-local-origin=http://127.0.0.1:8799",
+      "--dmz-local-origin=http://127.0.0.1:8799",
     ]);
     expect(desktopCompanionRendererArguments("http://127.0.0.1:8798", access)).toEqual([
-      "--omb-local-origin=http://127.0.0.1:8798",
-      "--openmausbot-remote-client",
+      "--dmz-local-origin=http://127.0.0.1:8798",
+      "--dmzbot-remote-client",
     ]);
   });
 
@@ -63,9 +63,9 @@ describe("desktop companion endpoint", () => {
     );
     for (const endpoint of [
       "https://unrelated.example.com",
-      `https://${LABEL}.openmausbot.com`,
-      `${LABEL}.openmausbot.com`,
-      `https://${LABEL}.mausbot.si`,
+      `https://${LABEL}.dmzbot.example`,
+      `${LABEL}.dmzbot.example`,
+      `https://${LABEL}.dmzbot.si`,
       "http://10.0.0.4:8810",
       "http://host.local:8810",
       "https://10.0.0.4",
@@ -79,7 +79,7 @@ describe("desktop companion endpoint", () => {
 
   it("validates, adds, and removes the encrypted credential document field", () => {
     expect(
-      desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: { ...access, endpoint: `https://${LABEL}.openmausbot.com` } }),
+      desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: { ...access, endpoint: `https://${LABEL}.dmzbot.example` } }),
     ).toBeNull();
 
     expect(desktopCompanionAccess({ [DESKTOP_COMPANION_FIELD]: access })).toEqual(access);
@@ -127,7 +127,7 @@ describe("desktop companion pairing", () => {
     const fetchImpl = vi.fn();
     await expect(
       pairDesktopCompanion({
-        endpoint: `https://${LABEL}.openmausbot.com`,
+        endpoint: `https://${LABEL}.dmzbot.example`,
         code: "654321",
         deviceName: "Desktop client",
         requestId: "request-https-01",
@@ -163,7 +163,7 @@ describe("desktop companion loopback relay", () => {
   });
 
   it("serves the UI only on loopback and never includes the bearer in the page", async () => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "omb-desktop-client-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "dmz-desktop-client-"));
     tempDirs.push(directory);
     fs.writeFileSync(path.join(directory, "index.html"), "<h1>Remote client</h1>");
     const relay = await startDesktopCompanionRelay({ access, staticDir: directory, ports: [0] });
@@ -284,7 +284,7 @@ describe("desktop companion loopback relay", () => {
   });
 
   it("answers a request target that is not a URL with 400 and keeps serving", async () => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "omb-desktop-client-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "dmz-desktop-client-"));
     tempDirs.push(directory);
     fs.writeFileSync(path.join(directory, "index.html"), "<h1>Remote client</h1>");
     const relay = await startDesktopCompanionRelay({ access, staticDir: directory, ports: [0] });

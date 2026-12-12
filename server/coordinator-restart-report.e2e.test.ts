@@ -4,7 +4,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-import { runControlOmb } from "../scripts/control-omb.ts";
+import { runControlDmz } from "../scripts/control-dmz.ts";
 import { openRuntimeStore } from "./runtime/store.ts";
 import type { Assignment } from "./runtime/types.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
@@ -27,7 +27,7 @@ it("reports a twice-cut own thread when a restart opens the coordinator, without
     return value;
   };
   try {
-    const { bot } = await runControlOmb(["new-bot", "--name", "Scout", "--url", server.url]) as { bot: { id: string } };
+    const { bot } = await runControlDmz(["new-bot", "--name", "Scout", "--url", server.url]) as { bot: { id: string } };
     const parent = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Parent brief" })).task;
     const child = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: CHILD_TITLE })).task;
     expect(parent.threadId).not.toBe(child.threadId);
