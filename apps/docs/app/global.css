@@ -2,41 +2,54 @@
 @import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
 
+@theme {
+  --font-sans: "Avenir Next", Arial, sans-serif;
+  --font-mono: "Geist Mono Variable", "SF Mono", SFMono-Regular, ui-monospace, Menlo,
+    Consolas, "Liberation Mono", monospace;
+}
+
 :root {
-  --dmz-bg: #ffffff;
-  --dmz-raised: #f7f8f8;
-  --dmz-ink: #0a0a0b;
-  --dmz-muted: #5f6570;
-  --dmz-line: #e5e7ea;
-  --dmz-accent: #009957;
-  --dmz-accent-soft: #eaf8f1;
+  --dmz-bg: #f8f8f3;
+  --dmz-raised: #f0f0e9;
+  --dmz-ink: #102533;
+  --dmz-muted: #102533b8;
+  --dmz-line: #1025333d;
+  --dmz-accent: #008bd0;
+  --dmz-accent-text: #005d8a;
+  --dmz-accent-soft: #e4f1f5;
 
   --color-fd-background: var(--dmz-bg);
   --color-fd-foreground: var(--dmz-ink);
   --color-fd-muted: var(--dmz-raised);
   --color-fd-muted-foreground: var(--dmz-muted);
   --color-fd-border: var(--dmz-line);
-  --color-fd-primary: var(--dmz-accent);
-  --color-fd-primary-foreground: #ffffff;
-  --color-fd-card: var(--dmz-bg);
+  --color-fd-primary: var(--dmz-accent-text);
+  --color-fd-primary-foreground: var(--dmz-bg);
+  --color-fd-ring: var(--dmz-accent);
+  --color-fd-popover: var(--dmz-raised);
+  --color-fd-popover-foreground: var(--dmz-ink);
+  --color-fd-card: var(--dmz-accent-soft);
   --color-fd-card-foreground: var(--dmz-ink);
   --color-fd-secondary: var(--dmz-raised);
   --color-fd-secondary-foreground: var(--dmz-ink);
   --color-fd-accent: var(--dmz-accent-soft);
-  --color-fd-accent-foreground: #006b3d;
+  --color-fd-accent-foreground: var(--dmz-accent-text);
 }
 
 .dark {
-  --dmz-bg: #070708;
-  --dmz-raised: #131315;
-  --dmz-ink: #f4f4f5;
-  --dmz-muted: #9a9aa4;
-  --dmz-line: #232327;
-  --dmz-accent: #3fae6e;
-  --dmz-accent-soft: #10271a;
+  --dmz-bg: #102533;
+  --dmz-raised: #0c1d29;
+  --dmz-ink: #f8f8f3;
+  --dmz-muted: #f8f8f3b0;
+  --dmz-line: #2f4a5c;
+  --dmz-accent-text: #6cc3ec;
+  --dmz-accent-soft: #18303f;
+}
 
-  --color-fd-primary-foreground: #07130c;
-  --color-fd-accent-foreground: #7bd69e;
+.dark #nd-sidebar {
+  --color-fd-muted: var(--dmz-raised);
+  --color-fd-secondary: var(--dmz-raised);
+  --color-fd-muted-foreground: var(--dmz-muted);
 }
 
 html {
@@ -50,15 +63,13 @@ html > body[data-scroll-locked] {
 }
 
 body {
-  background:
-    radial-gradient(circle at 75% -20%, color-mix(in srgb, var(--dmz-accent) 8%, transparent), transparent 32rem),
-    var(--dmz-bg);
+  background: var(--dmz-bg);
   color: var(--dmz-ink);
-  letter-spacing: -0.012em;
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--dmz-accent) 24%, transparent);
+  background: var(--dmz-accent);
+  color: #08141c;
 }
 
 .dmz-brand {
@@ -67,7 +78,6 @@ body {
   gap: 0.65rem;
   font-size: 0.9rem;
   font-weight: 660;
-  letter-spacing: -0.02em;
 }
 
 .dmz-brand img {
@@ -94,7 +104,7 @@ body {
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--dmz-line) 88%, transparent);
   border-radius: 1.25rem;
-  background: #0a0a0b;
+  background: var(--dmz-raised);
   box-shadow:
     0 1px 1px color-mix(in srgb, var(--dmz-ink) 5%, transparent),
     0 22px 60px color-mix(in srgb, var(--dmz-ink) 10%, transparent);
@@ -116,7 +126,7 @@ body {
 }
 
 .dmz-kicker {
-  color: var(--dmz-accent);
+  color: var(--dmz-accent-text);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -151,7 +161,6 @@ body {
 
 .dmz-stat strong {
   font-size: 1rem;
-  letter-spacing: -0.02em;
 }
 
 .dmz-stat span {
@@ -175,11 +184,11 @@ body {
 }
 
 .prose :where(h2, h3, h4) {
-  letter-spacing: -0.035em;
+  letter-spacing: -0.01em;
 }
 
 .prose :where(a:not([data-card])) {
-  text-decoration-color: color-mix(in srgb, var(--dmz-accent) 45%, transparent);
+  color: var(--dmz-accent-text);
   text-underline-offset: 0.2em;
 }
 
