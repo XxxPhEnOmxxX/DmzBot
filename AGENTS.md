@@ -91,7 +91,7 @@ Auto-fix é obrigatório: ligue-o ao abrir o PR, antes de marcá-lo pronto. Em C
 
 Limpeza automática: `scripts/clean-branches.mjs` apaga, sem pedido, só as branches e os worktrees aprovados em todas as suas validações (ADR 0004). Rode-o ao publicar uma mudança `verificada` e nunca o contorne: o que ele mantém, fica, com o motivo informado.
 
-Exigem pedido explícito: merge manual, push na `main`, push forçado, qualquer outra exclusão de branch ou worktree, voltar a marcar pronto, re-executar ou disparar workflow, criar labels, mudar configurações do repositório e qualquer outra publicação. Hook opcional desativado.
+Exigem pedido explícito: merge fora dos requisitos da ADR 0006, push na `main`, push forçado, qualquer outra exclusão de branch ou worktree, voltar a marcar pronto, re-executar ou disparar workflow, criar labels, mudar configurações do repositório e qualquer outra publicação. Hook opcional desativado.
 
 ## Frontend
 
