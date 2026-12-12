@@ -13514,5 +13514,7 @@
   "serverError.identity.mail": "Não foi possível enviar a mensagem agora. Tente de novo em alguns minutos.",
   "serverError.identity.invalid": "Algo no pedido não é válido.",
   "serverError.identity.origin": "Este pedido não veio das páginas deste servidor.",
-  "serverError.identity.signIn": "Entre neste servidor para continuar."
+  "serverError.identity.signIn": "Entre neste servidor para continuar.",
+  "identity.field.showPassword": "Mostrar senha",
+  "identity.field.hidePassword": "Ocultar senha"
 }

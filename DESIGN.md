@@ -381,6 +381,8 @@ and use it everywhere, rather than styling a one-off.
 | Bot panel rows | `src/components/bot-panel/rows.tsx` (`NavRow`, `SwitchRow`, `Segmented`, `ItemRow` and more) |
 | A keyboard shortcut hint | `ShortcutHint` |
 | Copy to clipboard | `copyText` from `src/lib/copy-text.ts` |
+| A text field with a label | `TextField` from `src/components/TextField.tsx`: a visible label, help and an error tied to the input, and the `password` (show or hide) and `code` (six digits, one-time) variants. Never a bare `<input>` with a placeholder as its label |
+| Rows of a title, meta and actions | `DataList` from `src/components/DataList.tsx`: a one-line empty state, space kept while it loads, and each row stacks on a narrow screen |
 
 ## 10. Motion
 
@@ -533,3 +535,27 @@ on. Simple is the default for new installs.
 - [ ] Before/after screenshots in the PR for both skins; a short video for
       anything that moves.
 - [ ] Screenshots use test data, never real accounts, names or messages.
+
+## 17. Identity and access
+
+The server mode of a company's installation (change 2026-12-12-07) has accounts, and with them screens the rest of this
+file would not allow. These are the exceptions, and the rules that go with them.
+
+- **Two pages Settings did not have.** **Security** (admin only, in Simple too) holds the server's sign-in policy and its
+  email server; **People** (admin only) holds the roster, invitations and what an admin does to an account. Both are
+  where [section 2](#2-where-things-go) says settings go: App-wide settings live in Settings. They are the only new
+  settings; every row says a plain fact ("Code by email · On") and a person's role decides what it shows.
+- **One new confirmation: the password dialog.** A sensitive action (an account's role, an invitation, a token, the email
+  server) asks for the password again, and the code when the account has one, in a `.ui-modal` made with
+  `useModalDialog`. It then repeats the action by itself. It is the only new ask, because nothing else proves the person
+  at the keyboard is the account's owner.
+- **Public screens** (sign in, code, forgotten password, reset, invitation, first set-up, invalid link) show before
+  anyone has a session. They take one column of 420px at most, centred on the `app` surface, and 16px of margin under
+  480px. They carry the MegaDmz signature ([section 7](#7-icons)). They say nothing an unknown visitor must not learn:
+  a wrong address and a wrong password read the same, and a blocked account reads as a wrong password.
+- **Fields** are `TextField`s, with `autocomplete` `email`, `current-password`, `new-password` or `one-time-code`. Enter
+  sends, an error moves focus to the first field with one, and a sent form keeps what was typed except the password.
+- **A link's secret never stays in the address bar.** The token comes in the fragment, goes by `POST` and leaves the
+  address at once.
+- **Errors** follow [section 11](#11-words): what happened and what to do. A countdown never announces each second.
+
