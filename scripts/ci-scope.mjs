@@ -403,6 +403,31 @@ export function laneOf(event) {
   return "full";
 }
 
+/** The checks that take a macOS runner besides the macOS vitest shards. */
+export const MACOS_CHECKS = ["electron-smokes"];
+
+/** A scope and its platforms with no macOS job: what DmzBot's private repository runs while its CI_MACOS variable is
+ * not "on", since GitHub Free bills a macOS minute at about ten Linux minutes (docs/ci.md). */
+export function withoutMacos(scope, oses) {
+  return {
+    scope: { ...scope, checks: scope.checks.filter((check) => !MACOS_CHECKS.includes(check)) },
+    oses: oses.filter((os) => os !== "macos-latest"),
+  };
+}
+
+/** The checks that take a Windows runner besides the Windows vitest shards, packaged server smoke, browser identity and
+ * browser driver, which follow the platforms. */
+export const WINDOWS_CHECKS = ["windows-cua"];
+
+/** A scope and its platforms with no Windows job: what DmzBot's private repository runs while its CI_WINDOWS variable
+ * is not "on", since its maintainer verifies Windows on their own Windows machine (docs/changes/pull-requests.md). */
+export function withoutWindows(scope, oses) {
+  return {
+    scope: { ...scope, checks: scope.checks.filter((check) => !WINDOWS_CHECKS.includes(check)) },
+    oses: oses.filter((os) => os !== "windows-latest"),
+  };
+}
+
 // The slowest shard sets the run's length. Windows and macOS run only the e2e files that depend on their OS. A macOS
 // shard runs one file at a time: four took 24 minutes each on average in November 2026, and about one in eight hit
 // the 30-minute cap, so macOS runs five. The account runs five macOS jobs at a time; the full lane's other macOS jobs
@@ -595,6 +620,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   let scope = lane === "main" ? MAIN_SCOPE : FULL_SCOPE;
   let vitestOs = lane === "main" ? WINDOWS_OS : ALL_OS;
   let draft = false;
+  // Why this run's Windows jobs would run, for the log line that asks for a local Windows check while CI_WINDOWS is off.
+  let windowsWhy = lane === "pr" ? "" : `every ${lane} lane run`;
+  const windowsOff = process.env.DMZ_CI_WINDOWS === "off";
   // A pull request's slow e2e files that its change does not reach (prDeferredE2e), and its fewer Windows shards: not
   // for the full-ci label.
   let deferred = [];
@@ -619,23 +647,28 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
       scope = selectCiScope(files, { reach });
       vitestOs = LINUX_OS;
+      const why = scope.checks.includes("host-tests") && !state.labels.includes(FULL_CI_LABEL) && (!state.draft || windowsOff)
+        ? windowsReason({
+          files,
+          labels: state.labels,
+          hostE2e: Object.keys((await import("./testing/host-e2e.ts")).HOST_E2E),
+          lines: () => changedCodeLines(`${base}...${head}`),
+        })
+        : null;
       if (state.labels.includes(FULL_CI_LABEL)) {
         fewerShards = false;
         scope = FULL_SCOPE;
         vitestOs = WINDOWS_OS;
+        windowsWhy = `the "${FULL_CI_LABEL}" label`;
         console.log(`CI scope: every check, Linux and Windows, for the "${FULL_CI_LABEL}" label`);
       } else if (state.draft) {
         scope = DRAFT_SCOPE;
         draft = true;
         console.log(`CI scope: a draft runs only these static checks, and CI fails until it is marked ready for review, which runs the checks for ${selectCiScope(files, { reach }).checks.join(", ") || "nothing more"} (or label it "${FULL_CI_LABEL}" and re-run)`);
+        if (why) console.log(`CI scope: no Windows job will run once it is ready, because the CI_WINDOWS repository variable is not on: verify Windows locally (${why})`);
       } else if (scope.checks.includes("host-tests")) {
-        const why = windowsReason({
-          files,
-          labels: state.labels,
-          hostE2e: Object.keys((await import("./testing/host-e2e.ts")).HOST_E2E),
-          lines: () => changedCodeLines(`${base}...${head}`),
-        });
         if (why) vitestOs = WINDOWS_OS;
+        if (why) windowsWhy = why;
         console.log(why ? `CI scope: Windows runs for ${why}`
           : `CI scope: nothing here can break Windows first, so its jobs wait for main (label the PR "${WINDOWS_LABEL}" and re-run to run them)`);
       }
@@ -670,6 +703,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } catch (error) {
       console.warn(`CI scope: using main's checks because the push diff or its CI is unavailable: ${error.message}`);
     }
+  }
+  if (windowsOff && vitestOs.includes("windows-latest")) {
+    ({ scope, oses: vitestOs } = withoutWindows(scope, vitestOs));
+    console.log(`CI scope: no Windows job, because the CI_WINDOWS repository variable is not on: verify Windows locally (${windowsWhy})`);
+  }
+  if (process.env.DMZ_CI_MACOS === "off") {
+    ({ scope, oses: vitestOs } = withoutMacos(scope, vitestOs));
+    console.log("CI scope: no macOS job, because the CI_MACOS repository variable is not on");
   }
   const linuxInStatic = process.env.OMB_CI_LINUX_IN_STATIC === "true";
   const options = fewerShards ? { lane, skip: deferred } : {};
