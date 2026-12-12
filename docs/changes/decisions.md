@@ -171,6 +171,13 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até o merge do PR #1.
 - **Efeito:** marcado o PR #1 pronto uma vez, se todas as falhas do `CI` forem comprovadamente anteriores à 02, com a causa e a mudança que corrige, o usuário pode pedir o merge com o `CI` vermelho só desta vez; falha da 02, ou sem prova, para tudo. Falhas já conhecidas: instalador do servidor → 2026-12-11-03; evals → 2026-12-10-07 (PR #3); NOTICE → 2026-12-10-05; Podman → 2026-12-11-06, workflow desligado. Execução 48901395464: renderer smoke (`team-share-ui.e2e.test.ts:58`, “Upload on GitHub”) → 2026-12-11-07; vitest `social-posts-template` (ENOENT do NOTICE) → 2026-12-11-05; behavior evals (TS2353 em `coordination-world.ts:22`) → 2026-12-10-07; Server installer → 2026-12-11-03. `typecheck + build` e `package + smoke` (heap) foram classificados como da 02 e corrigidos em `5046d9c4a6`.
 
+## 2026-12-11 — Correção do e2e do instalador na mudança 03
+
+- **Citação:** “Todas as recomendações”, nas rodadas Q1 a Q7, Q8 a Q10 e Q11 do grilling da 03, e “Pode fazer o push e abrir o PR em rascunho”.
+- **Escopo:** 2026-12-11-03.
+- **Validade:** até a entrega de 2026-12-11-03.
+- **Efeito:** a branch sai da `main`; o `CHECK` de `deploy/e2e/run.sh` nomeia a fonte dos arquivos numa variável única com `SETTINGS`, sem `OMB_INSTALL_SKIP_DNS`; o vermelho é a execução 48889228959 e o verde, o PR em rascunho; sem teste unitário novo e sem e2e na máquina; o SC2317 do shellcheck do ubuntu-24.04 entra na 03 como diretiva acima de `check_version`, sem remover o código morto; `scripts/server-installer.test.ts` roda no WSL numa árvore descartável em LF, com o `node_modules` da cópia Linux por link. Pela regra da 2026-12-11-02 (entregue só depois do CI e do merge), a 03 voltou a `em andamento` no merge da main; o commit de registro pós-merge a marca `entregue`.
+
 ## 2026-12-11 — Finalizar a 07 pelo fluxo de branch e PR
 
 - **Citação:** “Todas as recomendações”, nas três rodadas do [grilling](../../.superpowers/sdd/2026-12-10-07-retirar-enterprise/grilling.md) da finalização (Q1 a Q9).
