@@ -47,7 +47,7 @@ describe("routine list", () => {
     expect(list()).not.toContain("May use your lent computer");
     setLocale("pt-br");
     try {
-      expect(list({ routines: [{ ...routine, useLentComputer: true }] })).toContain("Pode usar seu computador emprestado");
+      expect(list({ routines: [{ ...routine, useLentComputer: true }] })).toContain("Pode usar o computador que você compartilha");
     } finally { setLocale("en"); }
   });
   it("says saved routines could not be read instead of showing an empty list", () => {

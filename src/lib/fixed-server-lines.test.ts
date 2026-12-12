@@ -62,10 +62,10 @@ describe("fixed server words", () => {
     const line = noticeLine("chat.notice.goalRetry", { name: "Scout", why: "chat.notice.part.dispatchFailed" });
     expect(line.text).toBe("Scout's turn did not settle (dispatch failed) — retrying once.");
     setLocale("pt-br");
-    expect(noticeText(line.textCode, line.text, line.textParams)).toBe("A sessão de Scout não terminou como esperado (não foi possível iniciar) — tentando mais uma vez.");
+    expect(noticeText(line.textCode, line.text, line.textParams)).toBe("A sessão de Scout não terminou como esperado (não foi possível iniciar). Tentando mais uma vez.");
     const providerFailure = noticeLine("chat.notice.goalRetry", { name: "Scout", why: "chat.notice.part.providerFailed" });
     expect(noticeText(providerFailure.textCode, providerFailure.text, providerFailure.textParams))
-      .toBe("A sessão de Scout não terminou como esperado (o provedor falhou) — tentando mais uma vez.");
+      .toBe("A sessão de Scout não terminou como esperado (o provedor falhou). Tentando mais uma vez.");
     expect(chatNotice("chat.notice.goalWaiting", { name: "chat.notice.part.dispatchFailed" })).toContain("chat.notice.part.dispatchFailed");
     for (const line of [noticeLine("chat.notice.goalWorking", { name: secret, turn: "1", max: "13" }), noticeFailure("chat.notice.acpRestarted", { provider: secret })]) {
       expect(JSON.stringify(line)).not.toContain(secret);
@@ -76,7 +76,7 @@ describe("fixed server words", () => {
     setLocale("pt-br");
     for (const [key, minutes, expected] of [["chat.notice.goalBusyOneAgain", "1", "minuto"], ["chat.notice.goalBusyManyAgain", "30", "minutos"]] as const) {
       const line = noticeLine(key, { name: "Scout", minutes });
-      expect(routineLineText(line.textCode, line.text, line.textParams)).toBe(`Scout continuou trabalhando por ${minutes} ${expected} — envie o objetivo novamente quando o bot estiver livre.`);
+      expect(routineLineText(line.textCode, line.text, line.textParams)).toBe(`Scout continuou trabalhando por ${minutes} ${expected}. Envie o objetivo novamente quando o bot estiver livre.`);
     }
   });
 
@@ -90,7 +90,7 @@ describe("fixed server words", () => {
   it("does not leave an English generic teammate inside a translated line", () => {
     setLocale("pt-br");
     expect(activityText({ nameCode: "chat.notice.unknownTeammateWorking" }, CHAT_NOTICE["chat.notice.unknownTeammateWorking"]))
-      .toBe("Parou aqui — um colega continua trabalhando; abra para parar esse trabalho também");
+      .toBe("Parou aqui, mas um colega continua trabalhando. Abra para parar esse trabalho também");
   });
 
   it("words approval prefixes without translating the title", () => {

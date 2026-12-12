@@ -43,7 +43,7 @@ describe("what a conversation shows about a teammate's work", () => {
   });
 
   it.each([
-    ["pt-br", "en", "Biber — trabalho cancelado: O cartão aguardado foi substituído ou fechado"],
+    ["pt-br", "en", "Biber: trabalho cancelado. O cartão aguardado foi substituído ou fechado"],
     ["en", "pt-br", "Biber — cancelled: The card it waited on was replaced or closed"],
   ])("shows a %s requester's cancelled card wait from a %s child", (parentLanguage, childLanguage, expected) => {
     const child = { status: "cancelled", result: serverLine(childLanguage, "server.teammates.waitCardClosed") };
@@ -52,7 +52,7 @@ describe("what a conversation shows about a teammate's work", () => {
 
   it("keeps other cancellation diagnostics unchanged", () => {
     expect(teammateResultRow("pt-br", { status: "cancelled", result: "A different stop reason\nmore" }, "Biber", undefined, undefined))
-      .toBe("Biber — trabalho cancelado: A different stop reason");
+      .toBe("Biber: trabalho cancelado. A different stop reason");
   });
 
   it("says what came of a teammate's question or approval, and what waits behind the person", () => {

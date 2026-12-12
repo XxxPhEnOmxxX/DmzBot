@@ -24,7 +24,7 @@ test("the page speaks the app's language, with the log's link where the sentence
   const html = page(buildErrorPage({ allPortsOccupied: true, logDir }, text));
   assert.ok(html.includes(">Não foi possível iniciar o servidor dos bots</h2>"));
   assert.equal(html.slice(html.indexOf("<p "), html.indexOf("</p>") + 4),
-    '<p style="color:#fcfcfc99;line-height:1.5">Outro processo respondeu às verificações de integridade em todas as portas do DmzBot — provavelmente uma segunda cópia do app ou outro programa nas portas 8799–28799. Feche esse programa. Depois, saia do DmzBot e abra novamente. '
+    '<p style="color:#fcfcfc99;line-height:1.5">As portas que o DmzBot usa (8799–28799) estão ocupadas, provavelmente por uma segunda cópia do app ou por outro programa. Feche esse programa. Depois, saia do DmzBot e abra novamente. '
     + `Se isso continuar acontecendo, confira ${logLink}.</p>`);
 });
 

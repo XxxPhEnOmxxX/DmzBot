@@ -427,6 +427,9 @@ talks.
 - **Errors say what happened and what to do next:** "Couldn't reach Gmail.
   Check that you're online and try again." Never blame the person, never show
   a raw error code without a sentence before it.
+- **Start from what the person notices.** This is the MegaDMZ voice; its rules
+  for Portuguese, with examples, are in
+  [`docs/localization-pt-br.md`](docs/localization-pt-br.md#the-megadmz-voice).
 - **Name controls exactly as they're labelled.** If copy says "open
   Automations", the button reads "Automations" (a test checks this).
 - **Use the product's words.** "DmzBot Cloud" or "the Cloud", "cloud
@@ -514,6 +517,7 @@ on. Simple is the default for new installs.
 | `src/components/chat-dir-auto.test.ts` | Chat inputs use `dir="auto"` |
 | `src/lib/copy-text.guard.test.ts` | Clipboard writes go through `copyText` |
 | `src/locales/vocabulary.test.ts`, `everyday-words.test.ts`, `words.test.ts`, `welcome-words.test.ts` | Product words, no internal words, no retired names, no em dashes in the welcome |
+| `src/locales/pt-br-voice.test.ts` | Portuguese: a next step in every error sentence, no joining em dashes, no retired words |
 | `pnpm i18n:check` | Locale structure, placeholders, stale translations |
 | `scripts/testing/file-size-ratchet.test.ts` | No file grows past its line limit |
 

@@ -33,7 +33,7 @@ describe("a server notice in ToolActivity", () => {
 
   it("fills its params", () => {
     setLocale("pt-br");
-    expect(render(held("Scout", "pt-br"))).toContain("O bot Scout está pausado (você o interrompeu) — mencione-o com @ ou diga retomar");
+    expect(render(held("Scout", "pt-br"))).toContain("O bot Scout está pausado porque você o interrompeu. Mencione-o com @ ou diga retomar");
   });
 
   it("keeps the English for a code this build does not know or a param that is missing", () => {
