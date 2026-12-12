@@ -472,7 +472,7 @@ const fields = execFileSync(
 for (const expected of [
   "Package: dmzbot",
   "Architecture: amd64",
-  "Maintainer: MegaDMZ",
+  "Maintainer: MegaDmz",
   "Section: utils",
   "Priority: optional",
 ]) {

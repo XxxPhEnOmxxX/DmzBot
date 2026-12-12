@@ -375,7 +375,7 @@ out of its commits and screenshots.
 
 ## Contribution licensing
 
-- This repository is proprietary to MegaDMZ (see [LICENSE](LICENSE)). Submit
+- This repository is proprietary to MegaDmz (see [LICENSE](LICENSE)). Submit
   only code you wrote or have the right to contribute.
 - Code adapted from third parties keeps its own license; record it in
   `third_party/` and in the NOTICE of [`third_party/openmausbot/`](third_party/openmausbot/NOTICE).
@@ -417,7 +417,7 @@ Provider fakes under `server/testing/fake-*.ts` must stay dependency-free: they 
 - [ ] macOS-only code is platform-gated; nothing breaks the packaged app
 - [ ] UI changes follow [`DESIGN.md`](DESIGN.md) and include before/after screenshots
 
-By contributing you agree your contributions belong to MegaDMZ under the
+By contributing you agree your contributions belong to MegaDmz under the
 terms of [LICENSE](LICENSE).
 
 ## Moving code out of server/index.ts

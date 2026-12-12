@@ -312,7 +312,7 @@
 }
 
 /* ── Marinho (id `midnight`) ───────────────────────────────────────────────
-   The MegaDMZ dark skin: the brand's navy #102533 as the thread, a deeper
+   The MegaDmz dark skin: the brand's navy #102533 as the thread, a deeper
    navy sidebar and lighter navy steps for cards, rows and controls, with
    ivory #f8f8f3 ink. The brand blue #008bd0 fills focus, selection and
    indicators; on it, text and icons use a deeper navy so they clear 4.5:1.
@@ -383,7 +383,7 @@
 }
 
 /* ── Marfim (id `daylight`) ───────────────────────────────────────────────
-   The MegaDMZ light skin: the brand's ivory #f8f8f3 as the thread, a
+   The MegaDmz light skin: the brand's ivory #f8f8f3 as the thread, a
    deeper ivory sidebar, and translucent navy #102533 ink for text and
    hairlines, so every step is the same navy at a different strength. A
    bot's message sits on a light tint of the brand's ice #c5e5f3.
@@ -2077,7 +2077,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   transition: none !important;
 }
 
-/* MegaDMZ vector motion. The fast horizontal compression is the edge-on
+/* MegaDmz vector motion. The fast horizontal compression is the edge-on
    moment of a turn; face parallax, surface lighting, and orbiting vector marks
    sell the 3D rotation without duplicate silhouettes, raster frames, or WebGL. */
 .maus-character,
@@ -2623,7 +2623,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   }
 }
 
-/* The MegaDMZ signature: the main version on Marfim, the reverse one on Marinho (src/components/BrandSignature.tsx). */
+/* The MegaDmz signature: the main version on Marfim, the reverse one on Marinho (src/components/BrandSignature.tsx). */
 [data-brand-signature="reverse"] { display: none; }
 [data-skin="midnight"] [data-brand-signature="main"] { display: none; }
 [data-skin="midnight"] [data-brand-signature="reverse"] { display: block; }

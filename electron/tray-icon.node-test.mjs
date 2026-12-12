@@ -7,7 +7,7 @@ import { trayIconPath } from "./tray-icon.mjs";
 
 const resources = join(dirname(fileURLToPath(import.meta.url)), "resources");
 
-test("macOS draws the MegaDMZ symbol in one ink as a template the menu bar tints", () => {
+test("macOS draws the MegaDmz symbol in one ink as a template the menu bar tints", () => {
   assert.equal(basename(trayIconPath(resources, "darwin", true)), "trayTemplate.png");
   assert.equal(trayIconPath(resources, "darwin", false), trayIconPath(resources, "darwin", true));
 });

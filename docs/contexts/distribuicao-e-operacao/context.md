@@ -75,8 +75,8 @@ Dívida e riscos conhecidos do fork:
 - **Referências ao upstream travadas:** `scripts/testing/upstream-ref-ratchet.test.ts` conta o dono do repositório de origem, lido do `NOTICE`, por arquivo em código de runtime; nenhuma ocorrência é permitida (`scripts/tighten-ratchets.mjs`).
 - **Workflows dependem de infraestrutura do upstream:** o espelho de releases legado e a Boat exigem segredos que o fork não tem. Não há mais workflows nem deploy de relay, connector, workers da Cloudflare ou imagem do Cloud home (mudança 2026-12-09-10); o estágio `cloud-home` do `Dockerfile` e `deploy/fly/` ficam como código morto, sem mudança planejada. O registro do canal stable não tem mais o campo `cloudHomeImage`. Os perfis seccomp e AppArmor do sandbox moraram em `connector/profiles` e agora ficam em `deploy/box/profiles/`.
 - **O hook pre-push não está ativo nesta máquina:** as dependências foram instaladas com `--ignore-scripts`, então `core.hooksPath` não foi configurado.
-- **Marca:** o produto é DmzBot, da MegaDMZ. O projeto de origem só é citado na [atribuição](../../../third_party/openmausbot/NOTICE), no `LICENSE` e nos registros do processo (mudança 2026-12-10-08).
-- **Licença:** o DmzBot é proprietário da MegaDMZ ([`LICENSE`](../../../LICENSE)). O código herdado do projeto de origem segue sob Apache 2.0, e o texto da licença e o `NOTICE` dele ficam em `third_party/openmausbot/` e vão em `licenses/` do instalador desktop e do pacote npm.
+- **Marca:** o produto é DmzBot, da MegaDmz. O projeto de origem só é citado na [atribuição](../../../third_party/openmausbot/NOTICE), no `LICENSE` e nos registros do processo (mudança 2026-12-10-08).
+- **Licença:** o DmzBot é proprietário da MegaDmz ([`LICENSE`](../../../LICENSE)). O código herdado do projeto de origem segue sob Apache 2.0, e o texto da licença e o `NOTICE` dele ficam em `third_party/openmausbot/` e vão em `licenses/` do instalador desktop e do pacote npm.
 
 ## Trabalho vigente e índices
 
