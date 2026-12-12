@@ -3,9 +3,9 @@ import { EMPTY_ONBOARDING, type OnboardingStatus } from "@/lib/onboarding";
 import { withTourReset } from "@/lib/guided-tour";
 import { DESKTOP_NOTICES } from "../../electron/desktop-prefs.mjs";
 import { TEAM_PERSONAL_HINTS } from "../../shared/cloud-hints";
-import { ANNOUNCEMENT_NOTICE, CLOUD_OFFER_NOTICE, dismissNotice, EARLIER_WHATS_NEW_NOTICE, FOLLOWERS, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice, MODELGO_CARD_CAMPAIGN,
-  MODELGO_CARD_NOTICE, MODELGO_OFFER_NOTICE, MUST_ACT, nextNotice, noticeSeen, NOTICES, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, PRODUCT_HUNT_NOTICE, SIMPLE_MODE_NOTICE,
-  STAR_NOTICE, TEAM_NEWS_NOTICE, TEAMS_NOTICE, TOGETHER_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_NOTICE, type NoticeFacts, type NoticeId } from "./notices";
+import { ANNOUNCEMENT_NOTICE, CLOUD_OFFER_NOTICE, dismissNotice, EARLIER_WHATS_NEW_NOTICE, FOLLOWERS, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice,
+  MUST_ACT, nextNotice, noticeSeen, NOTICES, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, SIMPLE_MODE_NOTICE, skipWhatsNew,
+  STAR_NOTICE, TEAM_NEWS_NOTICE, TEAMS_NOTICE, TOGETHER_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE, type NoticeFacts, type NoticeId } from "./notices";
 
 let storage: Map<string, string>, session: Map<string, string>;
 beforeEach(() => {
@@ -17,11 +17,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 const record = (hintsSeen: string[] = []): OnboardingStatus => ({ ...EMPTY_ONBOARDING, completedAt: "2026-09-01", version: 1, hintsSeen });
 const facts = (over: Partial<NoticeFacts> = {}): NoticeFacts => ({ [GROK_MOVE_NOTICE]: false, [WHATS_NEW_NOTICE]: false, [TEAM_NEWS_NOTICE]: false, [SIMPLE_MODE_NOTICE]: false,
-  [TWO_PLACES_NOTICE]: false, [PRODUCT_HUNT_NOTICE]: false, [TOGETHER_NOTICE]: false, [MODELGO_CARD_NOTICE]: false, [ANNOUNCEMENT_NOTICE]: false, [STAR_NOTICE]: false, ...over });
+  [TWO_PLACES_NOTICE]: false, [TOGETHER_NOTICE]: false, [ANNOUNCEMENT_NOTICE]: false, [STAR_NOTICE]: false, ...over });
 const none = () => false;
 
 it("is one queue, in this order, and a notice whose answer is unknown holds everything lower", () => {
-  expect(NOTICES).toEqual([GROK_MOVE_NOTICE, WHATS_NEW_NOTICE, TEAM_NEWS_NOTICE, SIMPLE_MODE_NOTICE, TWO_PLACES_NOTICE, PRODUCT_HUNT_NOTICE, TOGETHER_NOTICE, MODELGO_CARD_NOTICE, ANNOUNCEMENT_NOTICE, STAR_NOTICE]);
+  expect(NOTICES).toEqual([GROK_MOVE_NOTICE, WHATS_NEW_NOTICE, TEAM_NEWS_NOTICE, SIMPLE_MODE_NOTICE, TWO_PLACES_NOTICE, TOGETHER_NOTICE, ANNOUNCEMENT_NOTICE, STAR_NOTICE]);
   const all = Object.fromEntries(NOTICES.map((id) => [id, true])) as NoticeFacts;
   for (const [index, id] of NOTICES.entries()) {
     const before = new Set<NoticeId>(NOTICES.slice(0, index));
@@ -36,16 +36,16 @@ it("is one queue, in this order, and a notice whose answer is unknown holds ever
 });
 
 it("the Grok Bot move is one the desktop keeps for its every page, as What's new is; a retired card's id stays for Clouds on an older version", () => {
-  expect(DESKTOP_NOTICES).toEqual([EARLIER_WHATS_NEW_NOTICE, "boat-credit-2026-11", GROK_MOVE_NOTICE, MODELGO_OFFER_NOTICE, TEAMS_NOTICE, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, MODELGO_CARD_NOTICE,
+  expect(DESKTOP_NOTICES).toEqual([EARLIER_WHATS_NEW_NOTICE, "boat-credit-2026-11", GROK_MOVE_NOTICE, "modelgo-offer-2026-11", TEAMS_NOTICE, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, "modelgo-offer-2026-12",
     CLOUD_OFFER_NOTICE, WHATS_NEW_NOTICE]);
 });
 
 it("one notice a launch: only an announcement card follows it", () => {
-  const both = facts({ [WHATS_NEW_NOTICE]: true, [PRODUCT_HUNT_NOTICE]: true });
+  const both = facts({ [WHATS_NEW_NOTICE]: true, [TOGETHER_NOTICE]: true });
   expect(nextNotice(both, none)).toBe(WHATS_NEW_NOTICE);
   expect(nextNotice(both, (id) => id === WHATS_NEW_NOTICE, WHATS_NEW_NOTICE), "What's new closed: nothing else this launch").toBeNull();
   expect(nextNotice(both, none, WHATS_NEW_NOTICE), "a reload while it is up shows it again").toBe(WHATS_NEW_NOTICE);
-  expect(nextNotice(both, (id) => id === WHATS_NEW_NOTICE), "the next launch").toBe(PRODUCT_HUNT_NOTICE);
+  expect(nextNotice(both, (id) => id === WHATS_NEW_NOTICE), "the next launch").toBe(TOGETHER_NOTICE);
   expect([...FOLLOWERS]).toEqual([ANNOUNCEMENT_NOTICE]);
   expect([...MUST_ACT]).toEqual([GROK_MOVE_NOTICE]);
   const card = facts({ [WHATS_NEW_NOTICE]: true, [ANNOUNCEMENT_NOTICE]: true, [STAR_NOTICE]: true });
@@ -55,7 +55,7 @@ it("one notice a launch: only an announcement card follows it", () => {
 
 it("a launch keeps the notice it showed first for the window's session; storage that throws keeps it for the page", () => {
   expect(launchNotice()).toBeNull();
-  markLaunchNotice(WHATS_NEW_NOTICE); markLaunchNotice(PRODUCT_HUNT_NOTICE);
+  markLaunchNotice(WHATS_NEW_NOTICE); markLaunchNotice(TOGETHER_NOTICE);
   expect(launchNotice()).toBe(WHATS_NEW_NOTICE);
   expect(session.get("dmz.launch.notice")).toBe(WHATS_NEW_NOTICE);
   session.set("dmz.launch.notice", "something-else");
@@ -94,17 +94,11 @@ it("someone has used the app before when a conversation from before this launch 
   expect(usedBefore([{}, { tasks: [task(launch + 5, 2), task(launch - 9, 2)] }], launch)).toBe(true);
 });
 
-it("the sponsor's card once more has an id of its own and never follows another notice's launch", () => {
-  expect(MODELGO_CARD_NOTICE).toBe("modelgo-offer-2026-12");
-  expect(MODELGO_CARD_NOTICE, "everyone sees it once more, whoever closed the first one").not.toBe(MODELGO_OFFER_NOTICE);
-  expect(MODELGO_CARD_CAMPAIGN).toBe("2026-12");
-  expect(FOLLOWERS.includes(MODELGO_CARD_NOTICE)).toBe(false);
-  expect(MUST_ACT.includes(MODELGO_CARD_NOTICE)).toBe(false);
-  expect(NOTICES as readonly string[]).not.toContain(MODELGO_OFFER_NOTICE);
-});
-
-it("its record is each person's on a Team Cloud, and the desktop keeps it for its every page", () => {
-  expect(TEAM_PERSONAL_HINTS.has(MODELGO_CARD_NOTICE)).toBe(true);
-  expect(TEAM_PERSONAL_HINTS.has(MODELGO_OFFER_NOTICE), "the first card was never a Team Cloud's own").toBe(false);
-  expect(DESKTOP_NOTICES).toContain(MODELGO_CARD_NOTICE);
+it("the sponsor's cards and the Product Hunt card are gone from the queue; their ids stay only where Clouds on an older version and the desktop's record read them", () => {
+  for (const id of ["modelgo-offer-2026-11", "modelgo-offer-2026-12", "product-hunt-launch-2026-10"]) expect(NOTICES as readonly string[], id).not.toContain(id);
+  expect(WHATS_NEW_COVERS as readonly string[]).not.toContain("modelgo-offer-2026-11");
+  expect(skipWhatsNew()).not.toContain("modelgo-offer-2026-11");
+  expect(TEAM_PERSONAL_HINTS.has("modelgo-offer-2026-12")).toBe(true);
+  expect(TEAM_PERSONAL_HINTS.has("modelgo-offer-2026-11"), "the first card was never a Team Cloud's own").toBe(false);
+  expect(DESKTOP_NOTICES).toContain("modelgo-offer-2026-12");
 });
