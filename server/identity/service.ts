@@ -1,0 +1,179 @@
+// Server mode's identity, as server/index.ts wires it: the database, the services, what runs before the request gate and
+// behind it, and the sessions the rest of the server asks about. Built only with DMZ_MODE=server.
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { hostname } from "node:os";
+
+import type { SensitiveAction } from "../../shared/identity/sensitive-actions.ts";
+import type { SessionEndReason } from "../../shared/session-end.ts";
+import { loadConfig } from "../config.ts";
+import { json } from "../harness/http.ts";
+import { isProxied, parseCookies, useIdentityGate } from "../request-auth.ts";
+import { createAdminIdentityRoutes } from "../routes/identity-admin.ts";
+import { createMyIdentityRoutes } from "../routes/identity-me.ts";
+import { createPublicIdentityRoutes } from "../routes/identity-public.ts";
+import type { RouteHandler } from "../routes/pass.ts";
+import type { SessionRegistry } from "../sessions.ts";
+import { createAccount } from "./account.ts";
+import { createAdministration } from "./administration.ts";
+import type { Client, IdentityContext } from "./attempts.ts";
+import { openIdentityDb } from "./db.ts";
+import { createEmailChange } from "./email-change.ts";
+import { applyIdentityHeaders, foreignChange } from "./http-guard.ts";
+import { importExistingPeople } from "./import.ts";
+import { createMailQueue } from "./mail.ts";
+import { createOnboarding } from "./onboarding.ts";
+import { getPerson } from "./people.ts";
+import { publicIdentityPost } from "./public-routes.ts";
+import { createReauth, requireSensitive } from "./reauth.ts";
+import { createRecovery } from "./recovery.ts";
+import { createScriptTokens } from "./script-tokens.ts";
+import { refused } from "./replies.ts";
+import { IDENTITY_DEVICE_COOKIE } from "./server-mode.ts";
+import { createIdentityGate, isSessionLive } from "./sessions.ts";
+import { createSignIn } from "./sign-in.ts";
+import { createMailer } from "./smtp-config.ts";
+import { clientAddress } from "./throttle.ts";
+import { adminUnlock, createUnlock } from "./unlock.ts";
+
+/** How often the streams of sessions ended elsewhere (another process, an expiry) are looked for. */
+const SWEEP_MS = 1_000;
+
+function createServices(context: IdentityContext, env: NodeJS.ProcessEnv) {
+  const { db } = context;
+  return {
+    signIn: createSignIn(context),
+    onboarding: createOnboarding(context, env),
+    recovery: createRecovery(context),
+    unlock: { ...createUnlock(context), byAdmin: (adminId: string, personId: string, client: Client) => adminUnlock(db, adminId, personId, client) },
+    emailChange: createEmailChange(context),
+    account: createAccount(context),
+    reauth: createReauth(context),
+    scriptTokens: createScriptTokens(context),
+    administration: createAdministration(context, env),
+    sensitive: (sessionId: string, action: SensitiveAction) => requireSensitive(db, sessionId, action),
+    person: (id: string) => getPerson(db, id),
+  };
+}
+export type IdentityServices = ReturnType<typeof createServices>;
+
+export interface ServerIdentityOptions {
+  dataDir: string;
+  env: NodeJS.ProcessEnv;
+  environmentId: string;
+  /** Tells connected apps to read identity state again; no personal data goes with it. */
+  notify: (reason: string) => void;
+}
+
+export function createServerIdentity(options: ServerIdentityOptions) {
+  const { dataDir, env, environmentId, notify } = options;
+  const publicUrl = env.DMZ_PUBLIC_URL!.trim();
+  const db = openIdentityDb(dataDir);
+  importExistingPeople(db, { dataDir, signIn: loadConfig().signIn, env });
+  const serverName = () => loadConfig().computerName?.trim() || env.DMZ_SERVER_NAME?.trim() || hostname();
+  const context: IdentityContext = { db, publicUrl, serverName, mail: createMailQueue({ mailer: createMailer(env) }) };
+  const services = createServices(context, env);
+
+  // Sessions whose streams or checks are worth watching, and who wants to hear that one ended.
+  const watched = new Set<string>();
+  const ended = new Set<(sessionId: string, reason: SessionEndReason) => void>();
+  const gate = createIdentityGate(db);
+  const live = (id: string) => isSessionLive(db, id) || Boolean(db.prepare(
+    `SELECT 1 FROM script_tokens t JOIN people p ON p.id = t.person_id
+    WHERE t.id = ? AND t.revoked_at IS NULL AND t.expires_at > ? AND p.state = 'active'`).get(id, Date.now()));
+  const watch = <T>(id: string | undefined, value: T): T => {
+    if (id) watched.add(id);
+    return value;
+  };
+  const sweep = () => {
+    for (const id of watched) {
+      if (live(id)) continue;
+      watched.delete(id);
+      const reason = (db.prepare("SELECT end_reason AS reason FROM sessions WHERE id = ?").get(id)?.reason ?? "session_revoked") as SessionEndReason;
+      for (const listener of ended) listener(id, reason);
+    }
+  };
+  const timer = setInterval(sweep, SWEEP_MS);
+  timer.unref();
+  useIdentityGate({
+    ...gate,
+    session(token) {
+      const found = gate.session(token);
+      return watch(found?.record.id, found);
+    },
+    scriptToken(token) {
+      const found = gate.scriptToken(token);
+      return watch(found?.id, found);
+    },
+    ticket(ticket) {
+      const found = gate.ticket!(ticket);
+      return watch(found?.id, found);
+    },
+  });
+
+  const changed = (reason: string) => {
+    sweep();
+    notify(reason);
+  };
+  const clientOf = (req: IncomingMessage): Client => ({
+    origin: clientAddress(req, { proxySocket: Boolean(env.DMZ_TUNNEL_SOCKET) }),
+    userAgent: req.headers["user-agent"],
+    deviceToken: parseCookies(req.headers.cookie).get(IDENTITY_DEVICE_COOKIE),
+  });
+  const publicRoutes = createPublicIdentityRoutes(services, changed);
+  const routes: RouteHandler[] = [
+    createMyIdentityRoutes(services, (ctx) => clientOf(ctx.req), changed, environmentId),
+    createAdminIdentityRoutes(services, (ctx) => clientOf(ctx.req), changed),
+  ];
+
+  return {
+    routes,
+
+    /** The registry of local mode answers the server's questions about sessions; here they are identity.db's. */
+    takeOverSessions(registry: SessionRegistry): void {
+      registry.isLive = (id) => {
+        const found = live(id);
+        return watch(found ? id : undefined, found);
+      };
+      registry.issueStreamTicket = (id) => gate.issueTicket(id);
+      registry.onSessionRevoked = (listener) => {
+        ended.add(listener);
+        return () => ended.delete(listener);
+      };
+    },
+
+    /** The headers, the check on where a change comes from, and the routes that need no session. True when answered. */
+    async beforeGate(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+      const path = url.pathname;
+      const method = req.method ?? "GET";
+      applyIdentityHeaders(res, path);
+      if (foreignChange(req, path, publicUrl)) {
+        req.resume();
+        return refused(res, { status: "origin" });
+      }
+      const post = method === "POST" ? publicIdentityPost(path) : null;
+      if (post) {
+        await publicRoutes(req, res, post, clientOf(req));
+        return true;
+      }
+      // Through the proxy, a stranger learns that the server is up and what it speaks, not what it runs. This
+      // machine's own tools keep the answers they read the app and its pid from.
+      if (method === "GET" && isProxied(req)) {
+        if (path === "/api/health") {
+          json(res, 200, { ok: true });
+          return true;
+        }
+        if (path === "/.well-known/dmzbot/environment") {
+          json(res, 200, { environmentId, label: serverName(), capabilities: { remoteSessions: true, identity: true } });
+          return true;
+        }
+      }
+      return false;
+    },
+
+    close(): void {
+      clearInterval(timer);
+      useIdentityGate(undefined);
+      db.close();
+    },
+  };
+}

@@ -352,6 +352,8 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   memberOnly?: boolean;
 }> = [
   { methods: ["GET"], path: /^\/api\/auth\/session$/ },
+  // server mode: a person's own account
+  { methods: ["GET", "POST", "DELETE"], path: /^\/api\/identity\/(?:me|reauth)(?:\/|$)/ },
   { methods: ["GET"], path: /^\/api\/notifications$/ },
   { methods: ["POST"], path: /^\/api\/notifications\/read-all$/ },
   { methods: ["POST"], path: /^\/api\/notifications\/clear$/ },
@@ -735,6 +737,14 @@ export interface IdentityGate {
   scriptToken(token: string): SessionRecord | null;
   sessionEnd(token: string): SessionEndCode;
   renew(sessionId: string): void;
+  /** Redeems a stream ticket. */
+  ticket?(ticket: string): SessionRecord | null;
+}
+
+/** Server mode's gate, set once at start, so every caller of `resolveRequestAuth` asks it. */
+let installedIdentity: IdentityGate | undefined;
+export function useIdentityGate(gate: IdentityGate | undefined): void {
+  installedIdentity = gate;
 }
 
 /** All that a session with a password change due may reach: making the change, and leaving. */
@@ -817,7 +827,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
 
   // A presented session credential wins over the loopback rule.
   const bearer = bearerToken(req.headers.authorization);
-  const identity = options.identity;
+  const identity = options.identity ?? installedIdentity;
   // Without the gate, server mode refuses every session credential rather than fall back to local mode's.
   const serverMode = Boolean(identity) || readServerMode(process.env);
   const cookies = parseCookies(headerValue(req.headers.cookie));
@@ -831,6 +841,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       session = identity?.scriptToken(bearer) ?? null;
       via = "bearer";
     } else if (ticket) {
+      session = identity?.ticket?.(ticket) ?? null;
       via = "ticket";
     } else if (cookie) {
       const found = identity?.session(cookie);

@@ -228,7 +228,7 @@
 - o healthcheck do `Dockerfile`, que hoje procura "dmzbot" na resposta de `/api/health` (M5);
 - e2e `server/identity/routes.e2e.test.ts` na fixture isolada.
 
-- [ ] Testes vermelhos (e2e com transporte de e-mail em memória):
+- [x] Testes vermelhos (e2e com transporte de e-mail em memória):
   - a configuração inicial completa;
   - convite e aceite;
   - entrada com e sem código;
@@ -244,8 +244,8 @@
   - `/api/health` respondendo só "ok" no modo servidor.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS.
-- [ ] Commit `feat(identidade): rotas, cabeçalhos e avisos do modo servidor (2026-12-12-07)`.
+- [x] Implementar. Esperado: PASS.
+- [x] Commit `feat(identidade): rotas, cabeçalhos e avisos do modo servidor (2026-12-12-07)`.
 
 ### Tarefa 10: catracas
 

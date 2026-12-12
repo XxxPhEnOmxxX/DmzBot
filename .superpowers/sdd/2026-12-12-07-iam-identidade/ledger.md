@@ -151,3 +151,17 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - O código de reautenticação prende-se à sessão (`device_hash` = hash do id da sessão). Sem rota de reenvio: pedir a senha de novo gera outro código.
 - Verificação: `server/identity`, `request-auth`, catracas, `vocabulary` e `docs`: 350 passaram, 1 pulado; lint, typecheck e `build:server` com saída 0.
 - Correção (orquestradora): o admin não redefine a própria senha por link; o link de admin só vale enquanto quem o criou é admin ativo; troca de e-mail com teto de 3 pedidos por hora, contado e auditado antes de olhar o endereço (`limit`, 429 na rota); `adminReset`, `requirePasswordChange` e `adminUnlock` recebem o `client`; teste do link de `owner recover` acrescentado. 353 passaram, 1 pulado; lint e typecheck 0.
+
+### Tarefa 9
+
+- Vermelho primeiro: `routes.e2e.test.ts`, 31 de 32; o primeiro foi `/api/health` respondendo `{app:"dmzbot"}` em vez de `{ok:true}`.
+- Ligação: `server/identity/service.ts` (`createServerIdentity`) monta tudo; o `index.ts` ganha 6 linhas. `useIdentityGate` em `request-auth.ts` cobre as três chamadas de `resolveRequestAuth` sem editá-las. `takeOverSessions` troca `isLive`, `onSessionRevoked` e `issueStreamTicket` do registro só no modo servidor; o ticket de stream é de um uso, em memória, por 60 s.
+- Encerramento vindo de outro processo: varredura de 1 s sobre as sessões já vistas, mais uma a cada mudança feita pelas rotas.
+- A importação das pessoas existentes (`import.ts`) passa a rodar na partida em modo servidor.
+- Ruling: `/api/health` responde `{ok:true}` a quem chega pelo proxy ou por fora; no loopback continua `{app:"dmzbot"}`, porque CLI, MCP, Electron e o healthcheck do `Dockerfile` leem esse campo. Por isso o `Dockerfile` não muda. Custo se errado: um processo local vê o mesmo que via antes.
+- Ruling: o descritor visto de fora é `{environmentId, label, capabilities:{remoteSessions:true, identity:true}}`, sem versão; `identity` é o sinal que a tela da Tarefa 11 pode ler. No loopback não muda.
+- Ruling: ações de admin sobre o owner respondem 403; a ordem é papel, reautenticação, alvo.
+- Ruling: os cookies `__Host-` saem com `Max-Age` do prazo máximo da sessão; o prazo de inatividade vale no servidor, sem reemissão.
+- Atenção para as Tarefas 11 a 14: a CSP é exatamente `default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'` e vale também para os estáticos; a tela tem de ser conferida sob ela (estilos e scripts inline são recusados).
+- Cobertura acrescentada depois do verde (passou de primeira): ticket de stream, aparelhos, encerrar, link de redefinição, desbloquear, exigir troca, cancelar convite e o modo local sem `DMZ_MODE`.
+- Verificação: e2e 34 passaram; lint, typecheck, `build:server` e `i18n:check` com saída 0; lote amplo: 1882 passaram, 46 pulados, 6 falharam: 4 em `sign-in-masks.test.ts` (`EPERM` de symlink, anterior) e 2 em `session-credentials.e2e.test.ts`, que passam sozinhas em duas rodadas (instável sob carga).

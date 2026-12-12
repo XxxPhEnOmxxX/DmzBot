@@ -16,6 +16,9 @@ const TERMS = { verified: { idle: 14 * DAY, max: 30 * DAY }, unverified: { idle:
 /** A busy session writes its last use once a minute. */
 const RENEW_EVERY_MS = 60_000;
 
+const TICKET_TTL_MS = 60_000;
+const TICKETS_PER_SESSION = 5;
+
 const hashOf = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export interface NewSession {
@@ -76,8 +79,30 @@ function record(row: Record<string, unknown>, token: string, scopes: SessionReco
 }
 
 /** What the request gate asks in server mode. */
-export function createIdentityGate(db: DatabaseSync, now: () => number = Date.now): IdentityGate {
+export function createIdentityGate(db: DatabaseSync, now: () => number = Date.now) {
+  // One-use and in memory: a stream ticket opens one stream and does not outlive the process.
+  const tickets = new Map<string, { sessionId: string; expiresAt: number }>();
   return {
+    issueTicket(sessionId: string): { ticket: string; expiresAt: number } {
+      for (const [key, entry] of tickets) if (entry.expiresAt <= now()) tickets.delete(key);
+      const mine = [...tickets].filter(([, entry]) => entry.sessionId === sessionId);
+      for (const [key] of mine.slice(0, Math.max(0, mine.length - TICKETS_PER_SESSION + 1))) tickets.delete(key);
+      const ticket = `dmz_tick_${randomBytes(24).toString("base64url")}`;
+      const expiresAt = now() + TICKET_TTL_MS;
+      tickets.set(hashOf(ticket), { sessionId, expiresAt });
+      return { ticket, expiresAt };
+    },
+
+    ticket(ticket) {
+      const entry = tickets.get(hashOf(ticket));
+      tickets.delete(hashOf(ticket));
+      if (!entry || entry.expiresAt <= now()) return null;
+      const row = db.prepare(`SELECT s.id, s.created_at AS createdAt, s.last_used_at AS lastSeenAt, s.expires_at AS expiresAt, ${PERSON}
+        FROM sessions s JOIN people p ON p.id = s.person_id
+        WHERE s.id = ? AND s.ended_at IS NULL AND s.expires_at > ? AND p.state = 'active'`).get(entry.sessionId, now());
+      return row ? { ...record(row, ticket, scopesForRole(row.role as Role)), cookieOnly: true } : null;
+    },
+
     session(token) {
       const row = db.prepare(`SELECT s.id, s.created_at AS createdAt, s.last_used_at AS lastSeenAt, s.expires_at AS expiresAt, ${PERSON}
         FROM sessions s JOIN people p ON p.id = s.person_id
@@ -116,5 +141,5 @@ export function createIdentityGate(db: DatabaseSync, now: () => number = Date.no
         WHERE id = ? AND ended_at IS NULL AND expires_at > ? AND last_used_at <= ?`)
         .run(at, at, TERMS.verified.idle, TERMS.unverified.idle, sessionId, at, at - RENEW_EVERY_MS);
     },
-  };
+  } satisfies IdentityGate & { issueTicket(sessionId: string): { ticket: string; expiresAt: number } };
 }
