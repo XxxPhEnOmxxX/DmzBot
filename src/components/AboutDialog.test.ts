@@ -49,7 +49,7 @@ describe("About", () => {
 
   it.each([
     ["en", "by MegaDMZ.", ">Docs<", ">License<"],
-    ["pt-br", "da MegaDMZ.", ">Documentação<", ">Licença<"],
+    ["pt-br", "da MegaDMZ, parceria entre Megatech e DMZ Soluções.", ">Documentação<", ">Licença<"],
   ])("in %s, names the company without naming a license or linking to one", (locale, credit, docsLink, licenseLink) => {
     setLocale(locale);
     const html = about({ location: { host: "bots.example.test" } });

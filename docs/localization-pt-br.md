@@ -49,6 +49,29 @@ logs, developer or CLI errors, emails sent by the control plane, the docs site
   “Não foi possível {verbo}…”, followed by the next step. Don't
   write “Falha ao…” or “Erro ao…” in everyday copy.
 
+### The MegaDMZ voice
+
+DmzBot speaks with the voice of the MegaDMZ brand manual (edition 1.0, page
+11): talk to the person who depends on the service, say what they notice, and
+point to something they can do. `src/locales/pt-br-voice.test.ts` checks the
+rules marked with ✓.
+
+- **Start from what the person sees,** not from what happened inside the app:
+  “A IA parou no meio desta resposta”, not “O processo foi encerrado”.
+- **An error sentence ends with a step (✓):** “Não foi possível salvar esta
+  foto. Tente novamente ou escolha outra imagem.” Only suggest a step the
+  screen really offers. When a button or a second line already gives it, list
+  the key in the test with the reason. A short label without a full stop, such
+  as “Não foi possível copiar”, needs no step.
+- **Explain an abbreviation the first time a screen shows it:** “por SSH
+  (acesso remoto seguro)”.
+- **No metaphors for the bot.** It has a `modelo` and a `tela`, not a brain or
+  hands.
+- **No deadlines or guarantees** the app cannot confirm.
+- **The company is introduced once,** in Sobre (✓): “MegaDMZ, parceria entre
+  Megatech e DMZ Soluções”. “Nossa equipe” is for customer service; in the app,
+  the one who acts is the bot or the app.
+
 ## Mechanics
 
 ### Actions and labels
@@ -80,10 +103,9 @@ logs, developer or CLI errors, emails sent by the control plane, the docs site
   before it. Use it where English does: progress labels
   (“Carregando…”), menu items that open a dialog (“Adicionar um Cloud…”) and
   truncated examples.
-- **Em dash:** use it only where English does, with spaces on both sides.
-  Prefer a comma, colon or full stop when the dash only joins two clauses. The
-  welcome flow (`onboarding.*`) never uses em dashes, which mirrors
-  `words.test.ts`.
+- **Em dash:** don't join clauses with it, even where English does (✓). Use a
+  comma, a colon or a full stop. It stays only where it separates two parts, as
+  in a window title.
 - **After a colon,** continue in lower case unless a proper name or a full
   quoted label follows.
 - **Keep the Unicode arrow →** in navigation paths, the middle dot `·` in
@@ -143,8 +165,9 @@ Pronouns for a bot follow `o bot`: “ele”, “dele”, “as conversas dele�
 ## Plain words, mirrored from English
 
 English copy follows plain-words rules enforced by `everyday-words.test.ts`,
-`welcome-words.test.ts`, `words.test.ts` and `vocabulary.test.ts`. No test
-checks pt-BR words yet, so reviewers must check them by hand. Wherever the
+`welcome-words.test.ts`, `words.test.ts` and `vocabulary.test.ts`. For
+pt-BR, `pt-br-voice.test.ts` only checks `motor` and `mecanismo`; reviewers
+check the rest by hand. Wherever the
 English avoids an internal word, the Portuguese avoids it too:
 
 | The English avoids | So pt-BR never writes | Write instead |
@@ -183,7 +206,7 @@ These stay unchanged in every pt-BR string.
 
 | Name | Why |
 |---|---|
-| DmzBot, DmzBot | Product names. Never write `DMZ` or `T3` (`vocabulary.test.ts`). |
+| DmzBot, DmzBot | Product names. Never write `DMZ` (except in the company name “DMZ Soluções”) or `T3` (`vocabulary.test.ts`). |
 | DmzBot Cloud | Product name. `vocabulary.test.ts` requires it verbatim in every translation whose English contains it. Never write `DmzBot Cloud` or `DmzBot Pro`. Treat it as masculine: “o DmzBot Cloud”. |
 | Cloud (short for DmzBot Cloud) | Product name, masculine: “o Cloud”, “no Cloud”. The generic sky-and-servers cloud is `nuvem`: “desktop na nuvem”. |
 | Boat | Name of a third-party provider. Write it only where the English says Boat; the test fails otherwise. |

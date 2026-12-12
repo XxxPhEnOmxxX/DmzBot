@@ -120,7 +120,7 @@ it.each(["en", "pt-br"])("at start, work left parked on a card nothing can answe
   await expect.poll(() => parked()?.status, { timeout: 20_000 }).toBe("cancelled");
   expect(parked()).toMatchObject({ result: "The card it waited on was replaced or closed", outcomeDetail: "The card it waited on was replaced or closed" });
   const expected = language === "pt-br"
-    ? "Postie — trabalho cancelado: O cartão aguardado foi substituído ou fechado"
+    ? "Postie: trabalho cancelado. O cartão aguardado foi substituído ou fechado"
     : "Postie — cancelled: The card it waited on was replaced or closed";
   await expect.poll(async () => (await f.messages(f.chief.threadId)).some((message) => message.tool?.name === expected), { timeout: 20_000 }).toBe(true);
   expect(f.nodes().filter((node) => node.status === "needs_input")).toEqual([]);

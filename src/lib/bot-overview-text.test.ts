@@ -52,7 +52,7 @@ describe("the server's other overview lines", () => {
       "Pode usar 1 app conectado: gmail.",
       "Coordena a equipe como Chefe de gabinete.",
       "Também pode coordenar estas equipes: General, Research.",
-      "Não foi possível verificar os apps conectados.",
+      "Não foi possível verificar os apps conectados. Abra Apps para conferir as conexões.",
       "Trabalha em /Users/me/project.",
       "As aprovações de comandos seguem a configuração personalizada do provedor.",
       "Pergunta antes de entrar em contato com outros bots.",
