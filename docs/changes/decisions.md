@@ -282,3 +282,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** a execução da 2026-12-12-12.
 - **Validade:** até o merge do PR #11.
 - **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, aprovado pelo usuário na decisão “Primeira onda em três equipes”. A executora rodou como subagente Sonnet, porque a sessão do orquestrador não tinha a ferramenta de abrir sessões. Vale a verificação local: lint, typecheck, catálogos, os testes do que foi tocado e `pnpm test:packaged-server` no Windows.
+
+## 2026-12-12 — PR da 2026-12-10-11 sem o CI completo
+
+- **Citação:** “Sim, pode mergear”, para a pergunta “Posso fazer o merge manual do PR #12 na `main`, sem o CI completo?”.
+- **Escopo:** 2026-12-10-11.
+- **Validade:** até o merge do PR #12.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local feita pelo Codex: tipos, lint e build do site, lint da raiz, catálogos, contraste e conferência na tela, mais a revisão do diff.
