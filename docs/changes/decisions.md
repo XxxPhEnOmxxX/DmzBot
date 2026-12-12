@@ -289,3 +289,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-10-11.
 - **Validade:** até o merge do PR #12.
 - **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local feita pelo Codex: tipos, lint e build do site, lint da raiz, catálogos, contraste e conferência na tela, mais a revisão do diff.
+
+## 2026-12-12 — Executora da 04 como subagente e plano da 04
+
+- **Citação:** “Pode”, em resposta à pergunta do orquestrador se podia abrir a executora da 04 como subagente Sonnet, porque a sessão não tinha a ferramenta de abrir sessões.
+- **Escopo:** a execução da 2026-12-12-04.
+- **Validade:** até o merge do PR #13.
+- **Efeito:** a executora rodou como subagente Sonnet 5.5, em vez de uma sessão própria. O usuário também aprovou o plano da 04 com estas respostas: tirar o slide e o selo da ModelGo; tirar do README a linha de patrocínio da ModelGo e o BotMRR; tirar do CONTRIBUTING a seção de forks; e o merge pelo fluxo normal (CI completo verde depois do `gh pr ready`, merge automático). A ModelGo continua como provider de IA.
