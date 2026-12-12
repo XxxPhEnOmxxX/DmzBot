@@ -303,3 +303,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-12-13.
 - **Validade:** até o merge do PR da 13.
 - **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale o gate local: lint, typecheck, catálogos, contraste, os testes do que foi tocado e a conferência na tela. Também aprovadas pelo usuário na mesma resposta (“Vale tudo”): prefixo `dmz_` no Copilot, renomear o CSS morto (apagá-lo fica para outra mudança) e deixar os geradores Swift/Kotlin como estão.
+
+## 2026-12-12 — Mudança 09 cancelada
+
+- **Citação:** “Essa mudança de ELO pode cancelar”, depois de “Eu não quero implementar agora o ELo é uma opção desnecessária agora”.
+- **Escopo:** 2026-12-10-09.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:** a mudança fica `descartada`. O grilling parou na Q1 e não gerou spec, plano nem código. A arte do Elo continua só no PDF do manual da marca, sem o GLB; uma retomada começa de novo pelo grilling.
