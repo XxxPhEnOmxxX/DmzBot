@@ -311,6 +311,27 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** a mudança fica `descartada`. O grilling parou na Q1 e não gerou spec, plano nem código. A arte do Elo continua só no PDF do manual da marca, sem o GLB; uma retomada começa de novo pelo grilling.
 
+## 2026-12-12 — PR da 2026-12-10-12 sem o CI completo
+
+- **Citação:** “Sim, os dois”, para a pergunta “posso fazer o merge manual dos PRs #15 e #16 na `main`, sem o CI completo?”.
+- **Escopo:** 2026-12-10-12.
+- **Validade:** até o merge do PR #15.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local feita pelo Codex: lint, typecheck, catálogos, 74 testes do Companion, contraste e conferência na tela nos dois temas, mais a revisão do diff.
+
+## 2026-12-12 — PR da 2026-12-12-15 sem o CI completo
+
+- **Citação:** “Sim, os dois”, para a pergunta “posso fazer o merge manual dos PRs #15 e #16 na `main`, sem o CI completo?”.
+- **Escopo:** 2026-12-12-15.
+- **Validade:** até o merge do PR #16.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local: alertas do Next.js, types, lint e build do site, lint e typecheck da raiz e 19 testes, feitos pelo Codex, mais a conferência na tela e a revisão do diff pela sessão coordenadora.
+
+## 2026-12-12 — Mudança 13 verificada pelo orquestrador
+
+- **Citação:** “Teste você mesmo”, e depois “Prossiga com o caminho recomendada”, para a pergunta sobre marcar a 13 como `verificada`.
+- **Escopo:** 2026-12-12-13.
+- **Validade:** só esta marcação.
+- **Efeito:** a linha da 13 passa a `verificada`. Conferido na tela, na `main` com o PR #10: `mascot-preview.html` (12 cores, 6 estados, sem erro de console); o app real com servidor falso (sidebar, cabeçalho, editor de avatar com as 12 cores, troca de cor gravada no servidor, largura de 390 px). Não conferida na tela: a linha de DM empilhada (`StackedMascots`, grupo `dm: true` que a API não cria), coberta pelo teste unitário. O `ui launch` segue quebrado no Windows (`os error 10060` no agent-browser); a conferência usou um driver CDP próprio, fora do repositório.
+
 ## 2026-12-12 — Executora da 04 como subagente e plano da 04
 
 - **Citação:** “Pode”, em resposta à pergunta do orquestrador se podia abrir a executora da 04 como subagente Sonnet, porque a sessão não tinha a ferramenta de abrir sessões.
