@@ -367,3 +367,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até o merge do PR #9; a correção fica na mudança 2026-12-12-21.
 - **Efeito:** o workflow "Server installer" falha na fase de atualização do `deploy/e2e`, que puxa `ghcr.io/xxxphenomxxx/dmzbot:v0.1.182` e recebe `denied`. A falha é anterior à 07 (vem da 2026-12-10-08) e não toca código da 07; fica classificada e aceita só para este merge. Aberta a 2026-12-12-21 (correção, Distribuição e operação) para corrigi-la.
 
+## 2026-12-12 — O merge é do agente, não de um script
+
+- **Citação:** “O Merge eu não quero que seja automático via Script, mas que você o agente tenha autorização minha pra mergear se o pr tiver cumprindo todos os requisitos da mudança”, e “Não precisa virar mudança pode realizar a alteração e commitar”.
+- **Escopo:** todas as mudanças, com os PRs já abertos. Feita sem registro de mudança, a pedido.
+- **Validade:** permanente (vive no `AGENTS.md`, no guia de pull requests, em `docs/ci.md` e na ADR 0006).
+- **Efeito:** o `auto-merge.yml`, o `scripts/auto-merge.mjs` e o teste deles saem; o agente faz `gh pr merge <n> --merge` quando todos os requisitos da mudança estão cumpridos, e marcar pronto só pede o CI completo. Altera o item 1 da ADR 0003.
+

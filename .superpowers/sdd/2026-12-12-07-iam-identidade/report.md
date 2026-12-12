@@ -1,6 +1,6 @@
-# Relatório da 2026-12-12-07 (parcial: gate completo fica para o CI)
+# Relatório da 2026-12-12-07
 
-Branch `dev/2026-12-12-07-iam-identidade`, PR 9 em rascunho, empurrada em `7c67463b20`. Não marquei `gh pr ready`, não apliquei label e não disparei workflow.
+Branch `dev/2026-12-12-07-iam-identidade`, PR #9, entregue pelo agente conforme a ADR 0006 (merge com `gh pr merge 9 --merge`).
 
 ## Commits por tarefa
 
@@ -16,13 +16,13 @@ Branch `dev/2026-12-12-07-iam-identidade`, PR 9 em rascunho, empurrada em `7c674
 ## Gate local (Windows)
 lint 0, typecheck 0, i18n:check válido, check:contrast passa, focados por tarefa passam (ver ledger). A caminhada `server/testing/identity-acceptance.ts` passa nos 16 passos.
 
-## Gate completo: não rodado localmente, por decisão do usuário
-A máquina não aguenta a suíte inteira com eficiência, então o gate completo vai para o CI (`full-ci` depois do `ready`; o Windows continua só local).
-Rodado no WSL antes de interromper: install, lint, typecheck, i18n:check, check:contrast, build e packaged-server passaram. `test:electron` teve 1 falha em `electron/vendor-updater.node-test.mjs:242` (relaunch do AppImage, `parentAlive` true em vez de false), código que não toquei; não confirmada na base `49ee117b3d`. O vitest foi interrompido em 249 de 4062 arquivos, com 3 falhas vistas (`server/index-16.test.ts`, "fetch failed", e outras duas) e nenhuma classificada. Esses números não são resultado de gate.
+## Rota de auditoria, tarefas 11 a 15 e correções
+Depois da Tarefa 15: merge da `main`, traduções das chaves da Segurança em 17 idiomas (`709e628c65`), a linha da CSP completa na `2026-12-12-20` (`8d1def56d2`), `GET /api/identity/audit` com os eventos na página de atividade (`3751a96b93`, `06b9d4294d`) e a verificação do Windows com a mudança `2026-12-12-21` aberta.
 
-## Não feito ainda
-- Resultado do vitest completo (vai para o CI com `full-ci`) e classificação das falhas que ele mostrar; checagens do Windows (`pnpm test:packaged-server`, `pnpm test:electron`); marcar a 07 como `entregue` no registro.
-- A etapa do ledger com os números finais do gate.
+## Gate final
+- Local: lint, typecheck e `i18n:check` sem erro; focados (`server/identity`, `src/identity`, `src/locales`, `src/components/settings`, `verification-docs`, catracas) passam.
+- CI completo com `full-ci` (Linux) no head `06b9d4294d`: verde, 8 shards de vitest incluídos. "Server installer" vermelho aceito como falha anterior só para este PR (decisão registrada; corrige a `2026-12-12-21`).
+- Windows: `pnpm test:packaged-server` passou; `pnpm test:electron` 2626 de 2693, 4 falhas `EPERM` de link simbólico, do ambiente, em arquivos que a 07 não mudou.
 
 ## Desvios e decisões para a orquestradora
 1. Tarefa 13: o código veio antes de `identity-settings.dom.test.ts` (os testes passaram de primeira); registrado no ledger.

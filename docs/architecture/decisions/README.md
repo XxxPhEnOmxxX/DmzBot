@@ -10,3 +10,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A `0003`, aceita em 2026-12-11, altera a `0002`: merge automático com o CI verde, Auto-fix obrigatório e `grilling` só no planejamento.
 - A `0004`, aceita em 2026-12-12, altera a `0002` e complementa a `0003`: limpeza automática de branches e worktrees, autorizada por validações.
 - A `0005`, aceita em 2026-12-12, cria o contexto Identidade e acesso e define a arquitetura cliente-servidor com uma instalação por empresa.
+- A `0006`, aceita em 2026-12-12, altera a `0003`: o merge é do agente, autorizado pelo usuário, e não de um script.
