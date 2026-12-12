@@ -331,3 +331,35 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-12-13.
 - **Validade:** só esta marcação.
 - **Efeito:** a linha da 13 passa a `verificada`. Conferido na tela, na `main` com o PR #10: `mascot-preview.html` (12 cores, 6 estados, sem erro de console); o app real com servidor falso (sidebar, cabeçalho, editor de avatar com as 12 cores, troca de cor gravada no servidor, largura de 390 px). Não conferida na tela: a linha de DM empilhada (`StackedMascots`, grupo `dm: true` que a API não cria), coberta pelo teste unitário. O `ui launch` segue quebrado no Windows (`os error 10060` no agent-browser); a conferência usou um driver CDP próprio, fora do repositório.
+
+<a id="estacao-ipe-ordem"></a>
+
+## 2026-12-12 — Estação Ipê nos bots e depois na identidade institucional
+
+- **Citações do usuário.** “Q55 Deixa isso registrado como uma mudança futura, gostei da ideia” e “Todas recomendações” na rodada 5 do [grilling](../../.superpowers/sdd/2026-12-12-19-estacao-ipe/grilling.md).
+- **Escopo e ordem.** A 2026-12-12-19 entrega a coleção dos bots e o Ipê Motion. A 2026-12-12-20 depende dela e terá planejamento e entrega próprios. Os IDs 16, 17 e 18 já estavam em uso quando o registro foi gravado.
+- **Validade.** A ordem vale até a conclusão dessas mudanças ou nova decisão do usuário. A aprovação da rodada 5 cobre o registro local. O plano de implementação aguarda aprovação própria.
+- **Aprovação visual.** A arte estática da Luma original foi aprovada. O usuário avaliará o protótipo animado, os demais personagens-base e as variações por família. O PR da 19 ficará em rascunho até a autorização final do usuário para marcá-lo pronto.
+
+## 2026-12-12 — Encerramento do grilling e revisão técnica da 19
+
+- **Confirmação.** “Confirmo” encerrou as cinco rodadas e autorizou a elaboração da spec, da ADR e do plano. “Não temos app ainda” situa a validação de celular na web móvel.
+- **Revisão.** “Sim, revisão nesta sessão e modelos do projeto” e, em seguida, “Use subagents com o gpt sol 6.2 medium”. Revisão final nesta sessão com apoio de três subagentes GPT-6.2 Sol, esforço médio, para leitura de contratos, plataformas e interface.
+- **Validade.** A autorização de revisão se aplica ao planejamento da 2026-12-12-19. A execução depende do plano aprovado.
+- **Especificação.** “Aprovo a especificação. Pode gravar o plano.” Aprovação em 2026-12-12 da [spec da 19](../contexts/interface-e-desktop/specs/2026-12-12-estacao-ipe.md) e autorização para redigir o [plano](../contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+
+## 2026-12-12 — Aceite da ADR 0006 e adiamento da execução da 19
+
+> Aprovo a ADR más não execute o plano ainda
+
+O usuário aceitou a [ADR 0006](../architecture/decisions/0006-ipe-motion.md). A mudança 2026-12-12-19 segue aberta. A execução aguarda aprovação do plano e autorização do usuário para começar.
+
+<a id="execucao-ipe"></a>
+
+## 2026-12-12 — Início da execução da Estação Ipê
+
+> Prossiga
+
+> Sim, siga o plano e as verificações do projeto
+
+O usuário aprovou a execução do [plano da 19](../contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md) e resolveu a divergência com a skill de TDD. Valem os testes focados por etapa, lint e typecheck locais e a suíte completa no CI. A decisão vale para a 19 até o merge. Permanecem os aceites visuais, a aprovação nominal das exclusões e a autorização final para marcar o PR pronto. A 20 continua aberta.

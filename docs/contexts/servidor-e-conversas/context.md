@@ -96,6 +96,8 @@ Dívida conhecida:
 
 ## Trabalho vigente e índices
 
+Em andamento na mudança 2026-12-12-19, identidade do bot e compatibilidade dos perfis da Estação Ipê. Ver [ADR 0006](../../architecture/decisions/0006-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+
 Nenhuma ADR, spec ou plano próprio deste contexto. Planos e specs herdados do upstream ficam em `docs/plans/` e `docs/specs/`.
 
 <!-- unidades: server/ shared/ server/host/ server/routes/ server/runtime/ server/board/ server/burst/ server/app-settings/ server/thread-rows/ server/themes/ server/local-apps/ server/git/ server/thread-* server/turn-* server/message-* server/room-* server/group-* server/chat-* server/process-* server/wait-* server/bot-* server/registry-* server/team-* server/department-* server/person-* server/peer-* server/own-* server/profile-* server/memory-* server/recall-* server/routine-* server/automation-* server/app-* server/attachment-* server/setup-* server/config-* server/data-* server/default-* -->

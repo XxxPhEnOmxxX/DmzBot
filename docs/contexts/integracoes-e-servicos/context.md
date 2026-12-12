@@ -84,6 +84,8 @@ Dívida conhecida:
 
 ## Trabalho vigente e índices
 
+Em andamento na mudança 2026-12-12-19, contrato de IDs compartilhado da Estação Ipê. Ver [ADR 0006](../../architecture/decisions/0006-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+
 Nenhuma ADR, spec ou plano próprio deste contexto. Documentos de referência: [docs/team-sharing.md](../../team-sharing.md), [docs/composio.md](../../composio.md).
 
 <!-- unidades: companion/ packages/ server/bot-link/ server/cloud-browser/ server/email/ server/github/ server/phones/ server/phone-screen/ server/postiz/ server/pages/ server/places/ server/cloud-* server/boat-* server/vps-* server/container-* server/composio-* server/connector-* server/phone-* server/webhook-* server/share-* server/lent-* server/lending-* server/hosted-* server/network-* server/meetings/ server/connection-* server/move-* server/package-* server/sign-* -->

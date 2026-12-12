@@ -80,6 +80,8 @@ Dívida e riscos conhecidos do fork:
 
 ## Trabalho vigente e índices
 
+Em andamento na mudança 2026-12-12-19, validação e distribuição dos recursos da Estação Ipê. Ver [ADR 0006](../../architecture/decisions/0006-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+
 ADR vigente: [ADR 0001](../../architecture/decisions/0001-adocao-do-framework.md), adoção do framework de desenvolvimento. Mudança entregue: 2026-12-09-04, desvincular as atualizações do projeto de origem (commit `f4ce0fe`, [spec](specs/2026-12-09-desvincular-atualizacoes.md), [plano](plans/2026-12-09-desvincular-atualizacoes.md), [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). Mudança 2026-12-10-07, retirar a camada Enterprise do projeto de origem (commits `3d82abf9ea` e `727034f71c`, [spec](specs/2026-12-10-retirar-enterprise.md), [plano](plans/2026-12-10-retirar-enterprise.md), [relatório](../../../.superpowers/sdd/2026-12-10-07-retirar-enterprise/report.md)).
 
 <!-- unidades: .github/ build/ deploy/ scripts/ evals/ third_party/ .oss-scanner/ .harness/ .superpowers/ .claude/ announcements/ .well-known/ docs/ apps/ server/doctor/ server/perf/ server/usage-trace/ server/cache-sweep/ server/announcements/ server/limit-* server/usage-* server/sentinel/ server/headless/ server/fleet-* server/server-* server/self-* server/workspace-* server/cli-* -->
