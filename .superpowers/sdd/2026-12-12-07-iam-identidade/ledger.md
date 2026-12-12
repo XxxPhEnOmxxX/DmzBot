@@ -109,3 +109,15 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - Verificação: os três arquivos com 42 testes passando; `pnpm lint`, `pnpm typecheck` e `pnpm build:server` com saída 0; lote com catracas e configuração (64 arquivos): 1123 passaram, 29 pulados, 5 falharam em `server/workspace-backup.test.ts` por `EPERM` ao criar link simbólico no Windows (arquivo não tocado pela 07; rodar no gate Linux).
 - Na primeira rodada desse lote também falharam `server/identity/server-mode.e2e.test.ts` (na suíte, motivo não capturado) e um teste de `server/registry-c2-env.e2e.test.ts` (tempo esgotado); os dois passaram sozinhos e na segunda rodada. Observar no gate.
 - A conferir com a orquestradora: o backup do workspace não exclui o `identity.db` (`excludedWorkspaceAuthPath`), então ele leva os hashes de senha e de sessão.
+
+### Tarefa 6
+
+- Primeiro teste vermelho: os quatro arquivos novos, com `Cannot find module` de `cli.ts`, `import.ts`, `links.ts` e `people.ts`.
+- **Regra do último admin (interpretação, a confirmar):** recusa a mudança que tira o último admin ativo quando ainda há outra pessoa ativa além do owner, ou quando não há owner ativo. Se o owner for a única pessoa ativa que resta, a mudança passa. Lida como “o owner sempre conta”, a exceção anularia a regra.
+- Só `member` tem exceção de verificação; promover a admin volta para “seguir o servidor”.
+- Desativar encerra sessões e revoga tokens, e mudar de papel revoga tokens, na mesma transação (`people.ts`). A Tarefa 7 calcula os escopos pelo papel atual da pessoa.
+- `owner create` de novo com outro e-mail: o pendente volta ao papel anterior, ou some se o próprio comando o criou. A senha e o código gravados pelo link anterior são apagados.
+- Import: marca `imported_at` em `settings` e não roda de novo; `owner` de `team-people.json` entra como admin; quem tem `leftAt` fica de fora. A auditoria guarda só contagens. A ligação na partida do servidor é da Tarefa 9.
+- Para a Tarefa 8: `owner recover` só gera o link; encerrar as sessões e ligar o bloqueio de 24 h acontece ao usá-lo.
+- Para a Tarefa 9 (orquestradora): teste de que `GET /api/config` não devolve a seção `smtp`.
+- Verificação: 36 testes novos passando; `pnpm lint`, `pnpm typecheck` e `pnpm build:server` com saída 0; lote (107 arquivos, com catracas e CLI): 1630 passaram, 46 pulados, 4 falharam em `server/bot-box/sign-in-masks.test.ts`, que cria links simbólicos (`EPERM` no Windows; código não tocado pela 07). Rodar no gate Linux.

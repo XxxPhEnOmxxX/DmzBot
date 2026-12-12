@@ -145,7 +145,7 @@
 - `server/cli.ts`: os três comandos;
 - testes `people.test.ts`, `links.test.ts`, `import.test.ts` e `cli.test.ts`.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - papel do owner imutável;
   - recusa de deixar a instalação sem admin;
   - o token consumido duas vezes em paralelo só vence uma vez;
@@ -156,8 +156,8 @@
   - `identity audit verify` sai com código diferente de zero numa cadeia adulterada.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS.
-- [ ] Commit `feat(identidade): pessoas, links de uso único, import e comandos owner (2026-12-12-07)`.
+- [x] Implementar. Esperado: PASS.
+- [x] Commit `feat(identidade): pessoas, links de uso único, import e comandos owner (2026-12-12-07)`.
 
 ### Tarefa 7: entrar, código, dispositivos e sessões
 
