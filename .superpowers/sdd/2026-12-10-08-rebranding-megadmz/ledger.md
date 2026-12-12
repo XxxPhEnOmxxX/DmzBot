@@ -13,6 +13,8 @@ Plano: [2026-12-10-rebranding-megadmz.md](../../../docs/contexts/interface-e-des
 | B1 a B3. Nome visível, identificadores e arquivos | `c40244b3` | testes renomeados antes do código: `server/brand`, `server/config` (`~/.dmzbot`, `DMZ_*`), `src/lib/skins.default` (`dmz-skin`), `server/cli-invocation`: 40 falhas |
 | B4. Documentação, charters e README | `1a5816a0` | — (documentação) |
 | Conferência: Sobre e nomes dos temas | `78afdac2` | `src/components/AboutDialog.test.ts` (2 falhas) |
+| Suíte completa: valores fixos do nome novo, licença de origem no pacote, tons da Marfim | `0995348d` · `f2f19d12` · `51975b26` | os arquivos que falharam na suíte de 2026-12-12 (lista na seção Estado) |
+| `main` com a 07 e as correções (`a41cae43`) | `3a587502` | — (48 arquivos de teste refeitos) |
 
 ## Desvios do plano
 
@@ -42,10 +44,32 @@ Plano: [2026-12-10-rebranding-megadmz.md](../../../docs/contexts/interface-e-des
 - **B, hashes de catálogo.** Só mudaram os das chaves cujo inglês mudou pela troca de nome; nenhuma tradução estava defasada.
 - **B, conferência na tela (2026-12-11).** App real com o fixture isolado, dados de teste: conversa, menu do perfil, Configurações, Aparência e Sobre, em Marinho e Marfim, 1280 px e 375 px; boas-vindas em Marinho. O servidor subiu com `DMZ_*` e o navegador guarda `dmz-*`.
 
+## Estado em 2026-12-12 (pausa a pedido do usuário)
+
+Branch: `dev/2026-12-10-08-rebranding-megadmz` · sem branch remota e sem PR · CI: nenhuma execução.
+
+**Suíte completa no WSL, em `0995348d`** (antes do merge da `main`): lint, typecheck, i18n, contraste, build e servidor empacotado com código 0; `test:electron` com 2.701 de 2.715 e 1 falha (relaunch do `vendor-updater`, que passa 3 de 3 sozinho); Vitest com 58 de 4.022 arquivos falhando em 71,7 min.
+
+- **Da 08, corrigidas:** ordem alfabética, assinaturas, checksums, tamanhos de texto e catálogos com o nome antigo; domínios `dmzbot.com` e `dmzbot.cloud` que a troca deixou em testes e num guia viraram `.example`; teste do corte da Aurora, retirado com a skin.
+- **Da 08, defeitos do produto corrigidos:** a licença do projeto de origem e a do DmzBot tinham o mesmo nome de arquivo no instalador (uma sobrescreveria a outra), e o pacote npm procurava `third_party/dmzbot/`; em Marfim, o texto terciário estava mais forte que o secundário (agora 72% e 68%); as cores de nome dos bots foram recalculadas para os fundos novos.
+- **Da `main`, resolvidas com o merge da 07:** os 5 arquivos de `evals/` e `social-posts-template`.
+- **Instáveis, passam fora da suíte:** `comms`, `runtime-coordinator`, `direct-coordination`, `helper-model`, `live-azure-access`, `usage-attribution`, `card-answerers`, `chat-followups-restart`, `cloud-computer-slow-start`, `claude-login-auth`, `bot-memory`, `broker-headers`, `engine-status-reads`, `warm-summary`, `wait-probes`, `ChatView.automation`, `HandoffCard` e `HtmlFilePreview`.
+- **Ainda sem classificação:** `server/index.test.ts`, `server/cloud-computer-auto-sleep.e2e.test.ts`, `server/cloud-computer-lazy.e2e.test.ts` (repetido com a máquina carregada, falhou em 2 testes diferentes do primeiro), `server/registry-rows-review.test.ts` e `server/voice-notes-chat.e2e.test.ts`.
+
+**Depois do merge da `main`:** em `3a587502`, 48 arquivos refeitos, com 1.163 testes aprovados e 1 falha (`turn-prompt-budget`), corrigida em `51975b26`. Em `51975b26`, no WSL: lint, typecheck, `tsc` dos evals, i18n e contraste com código 0, e 6 arquivos de guardas (96 testes) aprovados. Build, servidor empacotado, `test:electron` e a suíte completa não foram refeitos depois do merge.
+
+**Conferência na tela (2026-12-12, antes da troca dos tons):** boas-vindas em Marfim e Marinho a 1280 px, e em Marfim numa janela de 375 px, onde a página de prévia mantém largura própria; entrada pelo navegador em Marfim (1280 e 375 px) e Marinho (375 px), com a resposta do servidor simulada. Falta rever Marfim com os tons novos.
+
+Desvios desta etapa:
+
+- **Envelope do CryptoKit.** Saiu de `server/phone-secret.test.ts` o vetor gerado pela Apple: o texto que ele autentica tem o nome antigo e um novo exige macOS. Os testes que cifram e abrem o envelope em JavaScript continuam.
+- **Nome da licença no pacote.** `OpenMausBot-LICENSE.txt` e `OpenMausBot-NOTICE.txt` voltam a existir em `electron-builder.yml` e `scripts/build-npm-package.mjs`, como parte da atribuição.
+
 ## Restos para mudanças futuras
 
 - A palavra “maus” sozinha (personagem, classes CSS `maus-*`, cabeçalhos `X-Maus-*`, `maus.ps1`, exemplos `maus.example.com`) não estava na busca da spec e continua.
 - `apps/docs/content/docs/self-hosting/server-plan.mdx` ainda descreve o plano pago e a licença do projeto de origem, retirados na 07 e na 10: cabe na 2026-12-11-04.
+- Dezenas de botões, como o “Continuar” da entrada, ainda usam fundo azul com texto pequeno, o que o `DESIGN.md` proíbe. O contraste passa de 4,5:1.
 - `pro.disclaimer` ainda diz que o app é gratuito e de código aberto; nenhum código usa a chave.
 
 ## Falhas anteriores vistas nesta cópia Windows
