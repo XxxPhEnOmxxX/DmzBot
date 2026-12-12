@@ -27,7 +27,6 @@ const key = async (name: string, shiftKey = false) => {
   return event;
 };
 const focused = () => (document.activeElement as HTMLElement).textContent || document.activeElement!.getAttribute("aria-label");
-const flush = async () => { for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); }); };
 
 beforeEach(() => {
   setLocale("en"); vi.clearAllMocks(); steps = [];

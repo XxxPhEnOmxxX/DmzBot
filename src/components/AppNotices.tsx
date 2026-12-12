@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Rocket, Star } from "lucide-react";
+import { Star } from "lucide-react";
 import type { ConfigStatus } from "@/state/config-status";
 import { api } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -8,11 +8,10 @@ import { track } from "@/lib/analytics";
 import { announcementConditions, announcementPlan, announcementPlatform, announcementSurface, markLaunchAnnouncement, pickAnnouncement, providersRestricted, rememberCardSeen, rememberSponsorDay,
   reportAnnouncement, SPONSOR_CARDS_FOR_TEAM_MEMBERS, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
-import { modelgoOfferable, reportModelgoOffer } from "@/lib/modelgo-offer";
 import { jobRoutine, useCloudIntent } from "@/lib/cloud-intent";
 import { CLOUD_INTENT_GIVEN, cloudSetupStage } from "@/lib/cloud-setup";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
-import { ANNOUNCEMENT_NOTICE, dismissNotice, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice, MODELGO_CARD_CAMPAIGN, MODELGO_CARD_NOTICE, nextNotice, noticeSeen, PRODUCT_HUNT_NOTICE, TOGETHER_NOTICE, PRODUCT_HUNT_UNTIL, PRODUCT_HUNT_URL, SIMPLE_MODE_NOTICE, STAR_NOTICE, TWO_PLACES_NOTICE, usedBefore, TEAM_NEWS_NOTICE, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
+import { ANNOUNCEMENT_NOTICE, dismissNotice, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice, nextNotice, noticeSeen, TOGETHER_NOTICE, SIMPLE_MODE_NOTICE, STAR_NOTICE, TWO_PLACES_NOTICE, usedBefore, TEAM_NEWS_NOTICE, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { rememberNoticeSeen } from "@/lib/announcement-history";
 import { useTwoPlaces } from "@/lib/two-places";
 import { togetherSlideShown, useTogetherNoticeDrawn, useTogetherNoticeDue } from "@/lib/places-together";
@@ -32,8 +31,6 @@ import { engineReady } from "./EngineLibrary";
 import { useMoveQuiet } from "./CloudSendStrip";
 import { GrokMovePopup, reportGrokMovePopup, type GrokMovePopupAction } from "./GrokMovePopup";
 import { GrokMoveDialog } from "./lazy-screens";
-import { openKeySettings } from "./keys/key-focus";
-import { ModelgoOfferCard, type ModelgoCardAction } from "./ModelgoOffer";
 import { LinkButton, NoticeCard, NoticeToast, NotNowButton } from "./NoticeCard";
 import { useDesktopNotices, useOtherDialogOpen } from "./notice-dialogs";
 import { localDesktopPage } from "./onboarding/welcome-viewer";
@@ -56,23 +53,13 @@ function StarCard({ onDismiss }: { onDismiss: () => void }) {
   </NoticeCard>;
 }
 
-function ProductHuntCard({ onDone }: { onDone: (action: "upvote" | "not_now" | "close") => void }) {
-  return <NoticeCard titleId="product-hunt-title" notice="product-hunt" icon={Rocket} title={t("productHunt.title")} onDismiss={() => onDone("close")}>
-    <p className="mb-3 mt-1 text-[13px] text-ink-secondary">{t("productHunt.body")}</p>
-    <div className="flex flex-wrap items-center gap-3">
-      <LinkButton url={PRODUCT_HUNT_URL} label={t("productHunt.button")} onOpened={() => onDone("upvote")} />
-      <NotNowButton onClick={() => onDone("not_now")} />
-    </div>
-  </NoticeCard>;
-}
-
 /** A first run lands in its Chief's chat, whose first messages arrive one at a time; the Grok Bot popup follows them. */
 const FIRST_MESSAGES_MS = 6_000;
 
 export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { quiet?: boolean; viewer?: WelcomeViewer | null; now?: () => number }) {
   const {
     config, connected, routines, liveCall, enginesKnown, hasReadyEngine,
-    modelgoEngineReady, existing, firstChat, firstChatQuietNow,
+    existing, firstChat, firstChatQuietNow,
     no_api_key, one_bot_only, no_routine,
   } = useStoreSelector((s) => ({
     config: s.config,
@@ -81,7 +68,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     liveCall: Boolean(s.liveCall && s.liveCall.status !== "ended"),
     enginesKnown: s.instances.length > 0,
     hasReadyEngine: s.instances.some(engineReady),
-    modelgoEngineReady: s.instances.some((instance) => instance.driverKind === "modelgo" && engineReady(instance)),
     existing: usedBefore(s.bots),
     firstChat: firstReplyPending(s),
     firstChatQuietNow: firstChatQuiet(s),
@@ -102,8 +88,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const [grokShown, setGrokShown] = useState(false);
   const [grokOpen, setGrokOpen] = useState(false);
   const [grokLanded, setGrokLanded] = useState(false);
-  const [modelgoShown, setModelgoShown] = useState(false);
-  const [modelgoSlideSeen, setModelgoSlideSeen] = useState(false);
   const updater = useUpdaterState();
   const intent = useCloudIntent();
   const moving = useMoveQuiet(now);
@@ -152,13 +136,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const simpleBlocked = useOtherDialogOpen(simpleDue) || liveCall;
   // A sponsor's card is for whoever chooses a team's providers: its Owner and Admins, never its members.
   const sponsorsHere = SPONSOR_CARDS_FOR_TEAM_MEMBERS || !config?.team || viewer?.canSave === true;
-  // The sponsor's card, once more on its own: once per person (on a Team Cloud, its Owner and Admins), where ModelGo may be
-  // offered and is not set up yet, while promotional messages are on. What's new carries it as a slide by the same rules.
-  const modelgoSeen = noticeSeen(record, MODELGO_CARD_NOTICE) || Boolean(desktopState?.seen.includes(MODELGO_CARD_NOTICE));
-  const modelgoSetUp = Boolean(config?.modelgo?.configured) || modelgoEngineReady;
-  const modelgoHere = promotions && sponsorsHere && !modelgoSeen && !modelgoSetUp && modelgoOfferable(config?.managedPolicy);
-  const whatsNewState = !whatsNewHere ? "none" : togetherSlide === null || (modelgoHere && !config) ? "loading" : whatsNewCarousel({
-    server: serverSetupHere(local && !remote), modelgo: modelgoHere, addKey: viewer?.canSave !== false, together: togetherSlide });
+  const whatsNewState = !whatsNewHere ? "none" : togetherSlide === null ? "loading" : whatsNewCarousel({ server: serverSetupHere(local && !remote), together: togetherSlide });
   const whatsNew = typeof whatsNewState === "object" ? whatsNewState : null;
   const whatsNewOwed = whatsNewState !== "none";
   const whatsNewBlocked = useOtherDialogOpen(whatsNewOwed, true) || liveCall;
@@ -193,8 +171,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // DmzBot's card took, over a first run's own screens or another dialog, during a live call or a move.
   const whatsNewNow = !whatsNewOwed || moving || firstChat === true || launchDialogShown() === "dmzbot" ? false
     : whatsNewState === "loading" || !viewer || organization === null || (desktop && !desktopState) || firstChat === null || dmzBotFirst || moving === null || whatsNewBlocked ? null : true;
-  // A card from the project's announcements file: never in the launch a welcome or DmzBot's card took, else the built-in
-  // sponsor card's exclusions, and src/lib/announcements.ts's rules for which card and for whom (once per person, one
+  // A card from the project's announcements file: never in the launch a welcome or DmzBot's card took, and src/lib/announcements.ts's rules for which card and for whom (once per person, one
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
   const surface = announcementSurface(local, Boolean(config?.cloudHome || viewer?.cloudHome));
@@ -217,28 +194,21 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     : picked === "wait" || !viewer || organization === null || moving === null || firstChat === null || dmzBotFirst || liveCall || (desktop && !desktopState) ? null : true;
   const remembering = { desktop, liveIds: new Set(remoteCards.map(card => card.id)), save: (hintsSeen: string[]) => void api("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) })
     .then(config => dispatch({ type: "configStatus", config })).catch(() => {}) };
-  // The sponsor's card: never in the launch a welcome or DmzBot's card took, before a first reply, during a live call or a
-  // move; it waits until this place's settings are read.
-  const modelgoNow = !modelgoHere || moving || afterWelcome === true ? false
-    : !config || !viewer || organization === null || (desktop && !desktopState) || afterWelcome === null || dmzBotFirst || moving === null || liveCall ? null : true;
   const launch = launchNotice();
   // After a closed popup only an announcement card may follow in this launch (nextNotice's FOLLOWERS); nothing else does.
   const notice = waits ? null
     : firstChatQuietNow ? (grokNow === true && (launch === null || launch === GROK_MOVE_NOTICE) ? GROK_MOVE_NOTICE : null)
-    : teamNewsNow !== false || localDesktop || whatsNewOwed || simpleDue || announcementNow !== false || twoFact !== false || togetherFact !== false || grokNow !== false || modelgoNow !== false ? nextNotice({
+    : teamNewsNow !== false || localDesktop || whatsNewOwed || simpleDue || announcementNow !== false || twoFact !== false || togetherFact !== false || grokNow !== false ? nextNotice({
     [TEAM_NEWS_NOTICE]: teamNewsNow,
     [GROK_MOVE_NOTICE]: grokNow,
     [WHATS_NEW_NOTICE]: whatsNewNow,
     // Never in the launch whose welcome just finished, nor over DmzBot's first-launch card.
     [SIMPLE_MODE_NOTICE]: !simpleDue || afterWelcome === true ? false : afterWelcome === null || dmzBotFirst || simpleBlocked ? null : true,
     [TWO_PLACES_NOTICE]: twoFact,
-    [PRODUCT_HUNT_NOTICE]: !promotions || !localDesktop || moving || firstChat === true || brandStatus().source === "file" || now() >= PRODUCT_HUNT_UNTIL ? false
-      : organization === null || moving === null || firstChat === null ? null : !organization,
     [TOGETHER_NOTICE]: togetherFact,
-    [MODELGO_CARD_NOTICE]: modelgoNow,
     [ANNOUNCEMENT_NOTICE]: announcementNow,
     [STAR_NOTICE]: !promotions || !localDesktop || moving || brandStatus().source === "file" || !existing ? false : moving === null ? null : true,
-  }, id => id === MODELGO_CARD_NOTICE ? modelgoSeen : id === STAR_NOTICE || id === PRODUCT_HUNT_NOTICE ? noticeSeen(record, id) : false, launch, closed) : null;
+  }, id => id === STAR_NOTICE ? noticeSeen(record, id) : false, launch, closed) : null;
 
   const shownKey = notice === ANNOUNCEMENT_NOTICE ? `${notice}:${announcement?.id}` : notice;
   useEffect(() => {
@@ -260,9 +230,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     } else if (shownKey === GROK_MOVE_NOTICE && !grokShown) {
       setGrokShown(true);
       reportGrokMovePopup("shown");
-    } else if (shownKey === MODELGO_CARD_NOTICE && !modelgoShown) {
-      setModelgoShown(true);
-      reportModelgoOffer("shown", "popup", MODELGO_CARD_CAMPAIGN);
     }
   }, [shownKey]);
 
@@ -290,14 +257,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     const done = () => { close(); rememberNoticeSeen(TEAM_NEWS_NOTICE, record, writer); };
     return <TeamNewsPopup slides={teamNewsSlides(teamAdmin)} onDone={done} />;
   }
-  if (notice === MODELGO_CARD_NOTICE) {
-    const done = (action: ModelgoCardAction) => {
-      reportModelgoOffer(action, "popup", MODELGO_CARD_CAMPAIGN); close(); rememberNoticeSeen(MODELGO_CARD_NOTICE, record, writer);
-      if (action === "add_key") dispatch(openKeySettings("modelgo"));
-    };
-    return <ModelgoOfferCard addKey={viewer?.canSave !== false} onDone={done} />;
-  }
-
 
   if (notice === TOGETHER_NOTICE) return <TogetherNotice onClose={() => { setTogetherOpen(false); close(); }} />;
 
@@ -309,14 +268,11 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     const report = (action: WhatsNewAction, slide: WhatsNewSlide) => {
       // Shown here, the notice of the bots together is done: kept in this carousel, and never in the corner after.
       if (action === "seen" && slide === "together" && !togetherSlideKept) { setTogetherSlideKept(true); void togetherSlideShown(); }
-      if (action === "seen" && slide === "modelgo" && !modelgoSlideSeen) setModelgoSlideSeen(true);
       reportWhatsNew(action, slide);
     };
-    // The sponsor's slide on screen stands for its corner card; closed before it, the card still comes on a later launch.
-    const done = () => { close(); rememberNoticeSeen(WHATS_NEW_NOTICE, record, writer, [...WHATS_NEW_COVERS, ...(modelgoSlideSeen ? [MODELGO_CARD_NOTICE] : [])]); };
+    const done = () => { close(); rememberNoticeSeen(WHATS_NEW_NOTICE, record, writer, WHATS_NEW_COVERS); };
     return <WhatsNewPopup view={whatsNew} report={report} onDone={done}
-      onSetUpServer={() => { askServerSetup(); dispatch({ type: "toggleAppSettings", open: true, section: "devices" }); }}
-      onAddKey={() => dispatch(openKeySettings("modelgo"))} />;
+      onSetUpServer={() => { askServerSetup(); dispatch({ type: "toggleAppSettings", open: true, section: "devices" }); }} />;
   }
 
   if (notice === TWO_PLACES_NOTICE && two.suggest) {
@@ -324,9 +280,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     return <TwoPlacesCard key={key} suggest={two.suggest}
       onBring={() => { track("two_places_card", { action: "bring", kind }); return two.accept(key).then(close); }}
       onDismiss={() => { track("two_places_card", { action: "not_now", kind }); two.dismiss(key); close(); }} />;
-  }
-  if (notice === PRODUCT_HUNT_NOTICE) {
-    return <ProductHuntCard onDone={action => { track("product_hunt_card", { action }); close(); save(PRODUCT_HUNT_NOTICE); }} />;
   }
   if (notice === ANNOUNCEMENT_NOTICE && announcement) {
     const done = (action: "primary" | "secondary" | "close") => {

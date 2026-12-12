@@ -3,12 +3,11 @@
 // cards from the project's announcements file come from src/lib/announcements.ts.
 import { useSyncExternalStore } from "react";
 import type { OnboardingStatus } from "@/lib/onboarding";
-import { dismissNotices, GROK_MOVE_NOTICE, MODELGO_OFFER_NOTICE, noticeSeen, PRODUCT_HUNT_NOTICE, PRODUCT_HUNT_UNTIL, PRODUCT_HUNT_URL } from "@/lib/notices";
+import { dismissNotices, GROK_MOVE_NOTICE, noticeSeen } from "@/lib/notices";
 import type { LocaleKey } from "@/locales";
 import type { ConfigStatus } from "@/state/config-status";
 import { api } from "@/state/store";
 import { ANNOUNCEMENTS_READ_HINT, announcementsReadAt as readMarkOf } from "../../shared/cloud-hints";
-import { MODELGO_URL } from "../../shared/modelgo";
 import { compareVersions, type AnnouncementCard } from "../../shared/announcements";
 import type { ReleaseEntry } from "../../shared/release-notes";
 
@@ -18,21 +17,15 @@ export interface HistoryFacts {
   branded: boolean;
   /** An organization runs this desktop; null while that is read. */
   organization: boolean | null;
-  /** This desktop's own page. */
-  desktop: boolean;
   /** The desktop app connected to another computer as its client. */
   remote: boolean;
   /** A Team Cloud's page. */
   team: boolean;
   /** This person may change this place's settings. */
   canSave: boolean;
-  /** A sponsor's card may reach this person (src/lib/announcements.ts SPONSOR_CARDS_FOR_TEAM_MEMBERS). */
-  sponsors: boolean;
-  /** ModelGo may be offered here (src/lib/modelgo-offer.ts modelgoOfferable). */
-  modelgo: boolean;
 }
 
-export type HistoryMark = "modelgo" | "grok" | "product-hunt";
+export type HistoryMark = "grok";
 /** A popup the Announcements page opens again. */
 export type HistoryModal = "grok-move";
 export type HistoryAction = { open_url: string };
@@ -56,12 +49,8 @@ export interface BuiltInAnnouncement {
 const everywhere = (facts: HistoryFacts) => !facts.branded && facts.organization === false;
 
 export const BUILT_IN_ANNOUNCEMENTS: readonly BuiltInAnnouncement[] = [
-  { id: MODELGO_OFFER_NOTICE, date: "2026-11-11", title: "modelgoOffer.title", body: "modelgoOffer.line", mark: "modelgo", for: facts => facts.sponsors && facts.modelgo && !facts.branded,
-    open: { buttons: [{ label: "modelgoOffer.getKey", action: { open_url: MODELGO_URL } }] } },
   { id: GROK_MOVE_NOTICE, date: "2026-11-04", title: "settings.import.grokTitle", body: "grokMove.popup.body", mark: "grok",
     for: facts => everywhere(facts) && !facts.remote && facts.canSave && !facts.team, open: { modal: "grok-move" } },
-  { id: PRODUCT_HUNT_NOTICE, date: "2026-10-13", title: "productHunt.title", body: "productHunt.body", mark: "product-hunt",
-    for: facts => everywhere(facts) && facts.desktop, open: { buttons: [{ label: "productHunt.button", action: { open_url: PRODUCT_HUNT_URL } }] }, until: PRODUCT_HUNT_UNTIL },
 ];
 
 /** Where the person stands before they ever open Announcements: everything up to the newest announcement before Teams
