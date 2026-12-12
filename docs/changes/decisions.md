@@ -317,3 +317,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-10-12.
 - **Validade:** até o merge do PR #15.
 - **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local feita pelo Codex: lint, typecheck, catálogos, 74 testes do Companion, contraste e conferência na tela nos dois temas, mais a revisão do diff.
+
+## 2026-12-12 — PR da 2026-12-12-15 sem o CI completo
+
+- **Citação:** “Sim, os dois”, para a pergunta “posso fazer o merge manual dos PRs #15 e #16 na `main`, sem o CI completo?”.
+- **Escopo:** 2026-12-12-15.
+- **Validade:** até o merge do PR #16.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local: alertas do Next.js, types, lint e build do site, lint e typecheck da raiz e 19 testes, feitos pelo Codex, mais a conferência na tela e a revisão do diff pela sessão coordenadora.
