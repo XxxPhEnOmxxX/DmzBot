@@ -42,7 +42,7 @@
 
 **Produz:** `openIdentityDb(dataDir)`, `withTransaction(db, fn)` (`BEGIN IMMEDIATE`), `appendAudit`, `verifyAudit` e `pruneAudit`.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - o banco nasce 0600 com `user_version = 1` e as tabelas da spec;
   - versão 2 no arquivo faz a abertura falhar com a mensagem da spec;
   - a cadeia confere, e uma linha adulterada quebra a verificação;
@@ -50,8 +50,8 @@
   - o JSON canônico não depende da ordem das chaves.
 
   Esperado: FAIL.
-- [ ] Implementar no padrão de `server/burst/store.ts`. Esperado: PASS.
-- [ ] Commit `feat(identidade): identity.db e auditoria em cadeia de hash (2026-12-12-07)`.
+- [x] Implementar no padrão de `server/burst/store.ts`. Esperado: PASS.
+- [x] Commit `feat(identidade): identity.db e auditoria em cadeia de hash (2026-12-12-07)`.
 
 ### Tarefa 2: modo servidor e partida
 

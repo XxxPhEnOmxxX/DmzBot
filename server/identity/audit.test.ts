@@ -1,0 +1,98 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { appendAudit, pruneAudit, verifyAudit } from "./audit.ts";
+import { openIdentityDb, withTransaction } from "./db.ts";
+
+const dirs: string[] = [];
+const open: DatabaseSync[] = [];
+
+function fresh(): DatabaseSync {
+  const dir = mkdtempSync(join(tmpdir(), "dmz-identity-audit-"));
+  dirs.push(dir);
+  const db = openIdentityDb(dir);
+  open.push(db);
+  return db;
+}
+
+afterEach(() => {
+  for (const db of open.splice(0)) db.close();
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+const at = (iso: string) => Date.parse(iso);
+const add = (db: DatabaseSync, event: string, when: string, details?: Record<string, string>) =>
+  withTransaction(db, () => appendAudit(db, { actor: "system", event, target: "person-1", details }, at(when)));
+const hashes = (db: DatabaseSync) => db.prepare("SELECT hash FROM audit ORDER BY seq").all().map((row) => row.hash);
+
+describe("identity audit chain", () => {
+  it("chains each line to the one before and verifies", () => {
+    const db = fresh();
+    add(db, "sign-in.ok", "2026-01-01T00:00:00Z");
+    add(db, "sign-in.failed", "2026-01-02T00:00:00Z");
+    const rows = db.prepare("SELECT previous_hash, hash FROM audit ORDER BY seq").all();
+    expect(rows[0]!.previous_hash).toBe("");
+    expect(rows[1]!.previous_hash).toBe(rows[0]!.hash);
+    expect(verifyAudit(db)).toEqual({ ok: true, rows: 2 });
+  });
+
+  it("belongs to the caller's transaction", () => {
+    const db = fresh();
+    expect(() => appendAudit(db, { actor: "system", event: "x" }, 0)).toThrow(/transaction/);
+    expect(() =>
+      withTransaction(db, () => {
+        appendAudit(db, { actor: "system", event: "x" }, 0);
+        throw new Error("cause failed");
+      }),
+    ).toThrow("cause failed");
+    expect(verifyAudit(db)).toEqual({ ok: true, rows: 0 });
+  });
+
+  it.each([
+    ["an edited line", "UPDATE audit SET event = 'sign-in.ok' WHERE seq = 2", 2],
+    ["edited details", "UPDATE audit SET details = '{\"reason\":\"other\"}' WHERE seq = 2", 2],
+    ["a removed line", "DELETE FROM audit WHERE seq = 2", 3],
+  ])("notices %s", (_label, tamper, seq) => {
+    const db = fresh();
+    add(db, "a", "2026-01-01T00:00:00Z");
+    add(db, "sign-in.failed", "2026-01-02T00:00:00Z", { reason: "password" });
+    add(db, "c", "2026-01-03T00:00:00Z");
+    db.exec(tamper as string);
+    expect(verifyAudit(db)).toMatchObject({ ok: false, seq });
+  });
+
+  it("prunes what is older than 12 months and still verifies from the anchor", () => {
+    const db = fresh();
+    add(db, "old", "2025-01-01T00:00:00Z");
+    add(db, "old-too", "2025-02-01T00:00:00Z");
+    add(db, "kept", "2025-12-01T00:00:00Z");
+    const [, lastRemoved, kept] = hashes(db);
+    expect(pruneAudit(db, at("2026-03-01T00:00:00Z"))).toBe(2);
+    expect(hashes(db)).toEqual([kept]);
+    expect(db.prepare("SELECT value FROM settings WHERE key = 'audit_anchor'").get()).toEqual({ value: lastRemoved });
+    add(db, "after", "2026-03-02T00:00:00Z");
+    expect(verifyAudit(db)).toEqual({ ok: true, rows: 2 });
+    // Pruning again with nothing old changes nothing.
+    expect(pruneAudit(db, at("2026-03-03T00:00:00Z"))).toBe(0);
+    expect(verifyAudit(db)).toEqual({ ok: true, rows: 2 });
+  });
+
+  it("keeps verifying when every line has aged out", () => {
+    const db = fresh();
+    add(db, "old", "2024-01-01T00:00:00Z");
+    expect(pruneAudit(db, at("2026-01-01T00:00:00Z"))).toBe(1);
+    add(db, "new", "2026-01-02T00:00:00Z");
+    expect(verifyAudit(db)).toEqual({ ok: true, rows: 1 });
+  });
+
+  it("hashes canonical JSON, whatever order the keys came in", () => {
+    const one = fresh();
+    const two = fresh();
+    add(one, "e", "2026-01-01T00:00:00Z", { b: "2", a: "1" });
+    add(two, "e", "2026-01-01T00:00:00Z", { a: "1", b: "2" });
+    expect(hashes(one)).toEqual(hashes(two));
+  });
+});
