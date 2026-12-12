@@ -2,7 +2,7 @@
 
 # DmzBot
 
-**A team of AI bots in a chat app, by MegaDMZ.**
+**A team of AI bots in a chat app, by MegaDmz.**
 
 Every bot in the sidebar is a real agent — Claude or Codex running locally under the hood — with its own
 personality, its own model, its own cloud computer, and its own connected apps.
@@ -458,7 +458,7 @@ scratch is [docs/deploy-vps.md](docs/deploy-vps.md).
 
 ## License
 
-Proprietary. © 2026 MegaDMZ. All rights reserved; see [LICENSE](LICENSE).
+Proprietary. © 2026 MegaDmz. All rights reserved; see [LICENSE](LICENSE).
 
 Portions are derived from third-party work used under the Apache License 2.0; its license and NOTICE are in
 [`third_party/openmausbot/`](third_party/openmausbot/) and ship with every distribution.

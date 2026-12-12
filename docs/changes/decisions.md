@@ -254,3 +254,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-10-10.
 - **Validade:** encerrada com a marcação.
 - **Efeito:** a mudança passa de `entregue` a `verificada`, num commit direto na `main`.
+
+## 2026-12-12 — Empresa escrita MegaDmz
+
+- **Citação:** “MegaDmz”, para a pergunta “Qual é a grafia oficial da empresa: MegaDMZ ou MegaDmz?”, e “Aprovo”, para o plano da mudança, com o `LICENSE` incluído.
+- **Escopo:** 2026-12-12-11 e todo texto novo.
+- **Validade:** permanente.
+- **Efeito:** substitui a grafia MegaDMZ da decisão “Rebranding MegaDMZ na mudança 08, com a 04 absorvida”, e o titular no `LICENSE` e no `NOTICE` passa a MegaDmz. O sistema continua DmzBot. Não mudam o desenho do logo, que vem do manual da marca, a parceira DMZ Soluções e os registros anteriores do processo.
