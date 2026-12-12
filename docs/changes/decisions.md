@@ -226,3 +226,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-12-05, todas as mudanças seguintes e as branches e worktrees que já existiam.
 - **Validade:** permanente (é regra, vive no `AGENTS.md`, no guia de pull requests e na ADR 0004). A autorização do merge manual do PR da 05 vale só para ele, se o GitHub recusar o merge automático, com o CI verde.
 - **Efeito:** `scripts/clean-branches.mjs` apaga sem pedido o que passa em todas as validações dele; qualquer outra exclusão de branch ou worktree continua a pedido. O limite do `AGENTS.md` passa de 1.300 para 2.000 palavras.
+
+## 2026-12-12 — Merge da 05 sem o CI completo
+
+- **Citação:** “Não quero que rode o CI completo pois foi uma mudança simples” e, para a pergunta sobre o merge manual do PR #7 sem o CI completo, “Sim, pode fazer o merge”.
+- **Escopo:** 2026-12-12-05.
+- **Validade:** até o merge do PR #7.
+- **Efeito:** exceção ao `CI` verde e ao merge automático: a execução completa foi cancelada e o agente faz o merge manual. Valem o gate local (lint, typecheck e 65 testes focados no Windows) e os jobs que terminaram antes do cancelamento, entre eles `preflight` e `typecheck + build`. Os testes do Linux não terminaram.
