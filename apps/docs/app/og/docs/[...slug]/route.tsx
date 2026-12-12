@@ -12,7 +12,13 @@ export async function GET(_req: Request, { params }: RouteContext<'/og/docs/[...
   if (!page) notFound();
 
   return new ImageResponse(
-    <DefaultImage title={page.data.title} description={page.data.description} site={appName} />,
+    <DefaultImage
+      title={page.data.title}
+      description={page.data.description}
+      site={appName}
+      primaryColor="#008BD0"
+      primaryTextColor="#6cc3ec"
+    />,
     { width: 1200, height: 630 },
   );
 }
