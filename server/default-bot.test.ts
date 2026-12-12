@@ -312,10 +312,10 @@ describe("DmzBot, every person's helper", () => {
       cloud.seedIfEmpty();
       boot(cloud);
       const starter = placeDmzBots(cloud)[0]!;
-      const arrivingMaus = cloud.createBot({ name: "DmzBot" }, { id: "desk-maus-000001", seedMessages: false });
-      expect(await arrive(cloud, arrivingMaus.id, fields({ defaultBot: {}, sidebarHidden: true, welcomed: true }))).toBe(200);
-      expect(placeDmzBots(cloud).map((bot) => bot.id)).toEqual([arrivingMaus.id]);
-      expect(cloud.bot(arrivingMaus.id)).toMatchObject({ sidebarHidden: true, welcomed: true });
+      const arrivingMascot = cloud.createBot({ name: "DmzBot" }, { id: "desk-maus-000001", seedMessages: false });
+      expect(await arrive(cloud, arrivingMascot.id, fields({ defaultBot: {}, sidebarHidden: true, welcomed: true }))).toBe(200);
+      expect(placeDmzBots(cloud).map((bot) => bot.id)).toEqual([arrivingMascot.id]);
+      expect(cloud.bot(arrivingMascot.id)).toMatchObject({ sidebarHidden: true, welcomed: true });
       expect(cloud.bot(starter.id)).toMatchObject({ chiefOfStaff: true });
       expect(cloud.bot(starter.id)?.hidden).toBeFalsy();
       const pixel = cloud.createBot({ name: "Pixel" }, { id: "desk-chief-00001", seedMessages: false });
@@ -323,7 +323,7 @@ describe("DmzBot, every person's helper", () => {
       expect(cloud.bot(starter.id)).toMatchObject({ hidden: true });
       expect(cloud.bot(starter.id)?.defaultBot).toBeUndefined();
       expect(cloud.bots.filter((bot) => bot.chiefOfStaff).map((bot) => bot.id)).toEqual([pixel.id]);
-      expect(placeDmzBots(cloud).map((bot) => bot.id)).toEqual([arrivingMaus.id]);
+      expect(placeDmzBots(cloud).map((bot) => bot.id)).toEqual([arrivingMascot.id]);
     });
 
     it("still makes one DmzBot on My Cloud when this computer's arrives renamed and with its own picture", async () => {

@@ -25,7 +25,7 @@ export function colorDotPng(hex, size, diameter = size * 0.72) {
   return `data:image/png;base64,${png.toString("base64")}`;
 }
 
-/** Each mascot colour in the default skin (src/lib/mascot.ts MAUS_COLORS), for a bot's dot in a native menu. */
+/** Each mascot colour in the default skin (src/lib/mascot.ts MASCOT_COLORS), for a bot's dot in a native menu. */
 export const BOT_COLOR_HEX = Object.freeze({ green: "#009957", blue: "#377FE6", red: "#D94B52", orange: "#E78531", purple: "#8057C8", cyan: "#0EA5C6",
   pink: "#D84F8B", yellow: "#D8A729", teal: "#01A492", coral: "#E5634E", silver: "#A8ADB4", chrome: "#B3BAC4" });
 
@@ -45,7 +45,7 @@ export function dotIcons(nativeImage, hexes = BOT_COLOR_HEX) {
   };
 }
 
-/** Each saved colour of a place in the default skin (src/lib/mascot.ts MAUS_COLORS), for the native switcher's dot. */
+/** Each saved colour of a place in the default skin (src/lib/mascot.ts MASCOT_COLORS), for the native switcher's dot. */
 export const colorDotIcons = nativeImage => dotIcons(nativeImage, { blue: "#377FE6", teal: "#01A492", purple: "#8057C8", orange: "#E78531", red: "#D94B52", yellow: "#D8A729" });
 
 /** The Windows taskbar's unread overlay: a red dot (16 px, sharp at 2x); null where it cannot be drawn. */
