@@ -379,28 +379,63 @@ function page(): string {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DmzBot Companion</title>
 <style>
-  :root { color-scheme: light dark; --fg: #111; --dim: #666; --line: #0002; --bg: #fff; --card: #fafafa; }
-  @media (prefers-color-scheme: dark) {
-    :root { --fg: #eee; --dim: #999; --line: #fff2; --bg: #151515; --card: #1e1e1e; }
+  :root {
+    color-scheme: light dark;
+    --bg: #f8f8f3;
+    --panel: #f0f0e9;
+    --ink: #102533;
+    --muted: #102533b8;
+    --line: #1025333d;
+    --accent-text: #005d8a;
+    --accent-soft: #e4f1f5;
+    --focus: #0079b6;
+    --danger: #cd2834;
   }
-  body { font: 15px/1.55 ui-sans-serif, system-ui, sans-serif; color: var(--fg); background: var(--bg);
-         margin: 0; padding: 2.5rem 1.25rem; }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #102533;
+      --panel: #0c1d29;
+      --ink: #f8f8f3;
+      --muted: #f8f8f3b0;
+      --line: #2f4a5c;
+      --accent-text: #6cc3ec;
+      --accent-soft: #18303f;
+      --focus: #33a2d9;
+      --danger: #ff6b7a;
+    }
+  }
+  body { font: 15px/1.55 "Avenir Next", Arial, sans-serif; color: var(--ink); background: var(--bg);
+         margin: 0; padding: clamp(1.25rem, 5vw, 2.5rem) 1.25rem; overflow-wrap: anywhere; }
   main { max-width: 34rem; margin: 0 auto; }
-  h1 { font-size: 1.25rem; margin: 0 0 .35rem; }
-  p.sub { color: var(--dim); margin: 0 0 1.75rem; }
-  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; }
+  p { margin: .5rem 0 0; }
+  .sub, .dim { color: var(--muted); }
+  .sub { margin: 0 0 1.5rem; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
             padding: 1rem 1.15rem; margin-bottom: 1rem; }
-  h2 { font-size: .95rem; margin: 0 0 .5rem; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .code { font: 600 2rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .3em; }
-  .dim { color: var(--dim); }
-  button { font: inherit; padding: .4rem .8rem; border-radius: 8px; border: 1px solid var(--line);
-           background: transparent; color: inherit; cursor: pointer; }
-  button:hover { background: var(--line); }
+  h2 { font-size: 1.0625rem; margin: 0 0 .5rem; }
+  code, .code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--accent-text); }
+  .code { font-size: 2rem; font-weight: 600; line-height: 1.2; letter-spacing: .25em; }
+  button { font: inherit; font-weight: 600; min-height: 44px; padding: .4rem 1rem;
+           border-radius: 999px; border: 1px solid var(--focus); background: var(--bg);
+           color: var(--accent-text); cursor: pointer; }
+  button:hover, [data-allowed="1"], [data-browser-allowed="1"] { background: var(--accent-soft); }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+  #pair button { margin-top: 1rem; }
+  #start { background: #008bd0; color: #08141c; }
+  #start:hover, .grow button:hover { background: var(--accent-text); color: var(--bg); }
+  [data-revoke] { color: var(--danger); border-color: currentColor; }
+  [data-revoke]:hover { background: var(--danger); color: var(--bg); border-color: var(--danger); }
   ul { list-style: none; padding: 0; margin: .5rem 0 0; }
-  li { display: flex; align-items: center; gap: .75rem; padding: .5rem 0; border-top: 1px solid var(--line); }
-  li .grow { flex: 1; min-width: 0; }
-  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  li { display: flex; align-items: center; gap: .75rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  li + li { margin-top: 1rem; }
+  .grow { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: .5rem; }
+  .grow div { width: 100%; }
+  .name { font-weight: 600; }
+  @media (max-width: 36rem) {
+    li { flex-direction: column; align-items: stretch; }
+    .grow button { width: 100%; }
+  }
 </style>
 <main>
   <h1>DmzBot Companion</h1>

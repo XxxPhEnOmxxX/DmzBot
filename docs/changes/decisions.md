@@ -310,3 +310,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-10-09.
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** a mudança fica `descartada`. O grilling parou na Q1 e não gerou spec, plano nem código. A arte do Elo continua só no PDF do manual da marca, sem o GLB; uma retomada começa de novo pelo grilling.
+
+## 2026-12-12 — PR da 2026-12-10-12 sem o CI completo
+
+- **Citação:** “Sim, os dois”, para a pergunta “posso fazer o merge manual dos PRs #15 e #16 na `main`, sem o CI completo?”.
+- **Escopo:** 2026-12-10-12.
+- **Validade:** até o merge do PR #15.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local feita pelo Codex: lint, typecheck, catálogos, 74 testes do Companion, contraste e conferência na tela nos dois temas, mais a revisão do diff.
