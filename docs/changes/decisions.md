@@ -275,3 +275,17 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** equipe A, 2026-12-12-07; equipe B, 2026-12-12-13 e 2026-12-10-09; equipe C, 2026-12-12-12 e depois 2026-12-12-04. A 2026-12-12-14 vem antes da 08 e da 09.
 - **Validade:** até a entrega das mudanças da onda.
 - **Efeito:** cada plano aprovado roda numa sessão executora própria (Sonnet 5.5), aberta pelo orquestrador da equipe (Opus 5.5), sem subagentes; isto substitui o “nesta sessão” do plano da 07. A publicação da `main` com o registro das mudanças 06 a 14 e o merge manual do PR da 12 sem o CI completo também foram aprovados. Os planos da 13, da 09 e da 04 ainda pedem aprovação do usuário.
+
+## 2026-12-12 — Executora da 13 em subagente
+
+- **Citação:** “Pode colocar um sub agente sonnet 5.5 com autocompact 300k se possível”.
+- **Escopo:** 2026-12-12-13.
+- **Validade:** até o merge do PR da 13.
+- **Efeito:** a execução roda num subagente Sonnet 5.5 aberto pelo orquestrador (a ferramenta `start_session` não existe na sessão do orquestrador); o subagente não usa subagentes. Isto substitui, só para a 13, o “nenhum subagente” da decisão “Primeira onda em três equipes”.
+
+## 2026-12-12 — PR da 13 sem o CI completo
+
+- **Citação:** “Manual, sem o CI completo (Recomendado)”, resposta à pergunta sobre o caminho do merge da 13.
+- **Escopo:** 2026-12-12-13.
+- **Validade:** até o merge do PR da 13.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale o gate local: lint, typecheck, catálogos, contraste, os testes do que foi tocado e a conferência na tela. Também aprovadas pelo usuário na mesma resposta (“Vale tudo”): prefixo `dmz_` no Copilot, renomear o CSS morto (apagá-lo fica para outra mudança) e deixar os geradores Swift/Kotlin como estão.
