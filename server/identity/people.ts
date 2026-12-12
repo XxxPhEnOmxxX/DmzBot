@@ -79,7 +79,7 @@ const activePeople = (db: DatabaseSync, role?: Role): number =>
   Number(db.prepare(`SELECT count(*) AS n FROM people WHERE state = 'active' AND role ${role ? "= ?" : "<> 'owner'"}`).get(...(role ? [role] : []))!.n);
 
 /** Changes a person's role, verification exception or state. Disabling ends their sessions, tokens, links and codes; a
- * new role ends their tokens, codes and reset links. */
+ * new role ends their sessions, tokens, codes and reset links. */
 export function changePerson(db: DatabaseSync, actor: string, id: string, patch: PersonPatch, now: number = Date.now()): Person {
   return withTransaction(db, () => {
     const before = getPerson(db, id);
@@ -100,7 +100,10 @@ export function changePerson(db: DatabaseSync, actor: string, id: string, patch:
     if (tookAnAdmin && activePeople(db, "admin") === 0 && (activePeople(db) > 0 || activePeople(db, "owner") === 0)) {
       throw new PeopleError("last-admin");
     }
-    if (state === "disabled") db.prepare("UPDATE sessions SET ended_at = ?, end_reason = 'disabled' WHERE person_id = ? AND ended_at IS NULL").run(now, id);
+    if (state === "disabled" || role !== before.role) {
+      db.prepare("UPDATE sessions SET ended_at = ?, end_reason = ? WHERE person_id = ? AND ended_at IS NULL")
+        .run(now, state === "disabled" ? "session_revoked" : "session_role_changed", id);
+    }
     if (state === "disabled" || role !== before.role) db.prepare("UPDATE script_tokens SET revoked_at = ? WHERE person_id = ? AND revoked_at IS NULL").run(now, id);
     // What was sent before the change must not work after it: a member's reset link would otherwise set an admin's
     // password by e-mail. A pending invitation survives a new role.

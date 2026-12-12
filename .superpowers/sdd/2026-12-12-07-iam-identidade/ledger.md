@@ -122,3 +122,17 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - Para a Tarefa 9 (orquestradora): teste de que `GET /api/config` não devolve a seção `smtp`.
 - Verificação: 36 testes novos passando; `pnpm lint`, `pnpm typecheck` e `pnpm build:server` com saída 0; lote (107 arquivos, com catracas e CLI): 1630 passaram, 46 pulados, 4 falharam em `server/bot-box/sign-in-masks.test.ts`, que cria links simbólicos (`EPERM` no Windows; código não tocado pela 07). Rodar no gate Linux.
 - Correção (orquestradora): mudar de papel apaga os links `reset` não usados e os desafios abertos; desativar apaga todos os links não usados e os desafios. Nas Tarefas 7 e 8, quem consome link ou código confere de novo o estado e o papel no momento do uso.
+
+### Tarefa 7
+
+- Vermelho primeiro: os cinco arquivos novos falharam com `Cannot find module` (`sessions.ts`, `challenges.ts`, `mfa-policy.ts`).
+- Portão: com `identity` ou `DMZ_MODE=server`, só o `identity.db` abre sessão; cookie, bearer e ticket do registro antigo dão 401, mesmo antes da ligação no `index.ts`.
+- Escopos pelo papel atual a cada requisição; token `dmzt_` só com `client`; troca de papel encerra com `session_role_changed`, desativação com `session_revoked` (coluna `end_reason`, e não o `session-ends.ts` do registro antigo).
+- Espera ou bloqueio da conta: a mesma recusa genérica, depois do mesmo `scrypt`, sem contar falha. Origem bloqueada: resposta `throttled` (429 na Tarefa 9), sem `scrypt`.
+- Uma tentativa por conta de cada vez, com no máximo 5 na fila; a sexta é recusada na hora.
+- Os contadores da conta só zeram quando a sessão nasce, não na senha certa, para o código não ganhar tentativas sem fim.
+- Sessão com troca de senha exigida alcança também a reautenticação, `GET /api/identity/me` e `GET /api/auth/session`, além da troca e da saída: sem elas a tela não consegue trocar a senha.
+- Para a Tarefa 9: passar `identity` às três chamadas de `resolveRequestAuth` (`index.ts` duas, `routes/threads.ts`); `sessions.isLive`, `onSessionRevoked`, `issueStreamTicket` e a reemissão do cookie consultam o registro antigo e precisam do ramo do modo servidor; rotas públicas antes do portão (um cookie velho dá 401); `CLIENT_ALLOW` para `/api/identity/me…`; `busy` é 503 com `Retry-After`; gravar o cookie `__Host-dmz_device`.
+- Catálogo: a chave nova entrou em `en.json` e `pt-br.json` sem `--record-hashes`, que gravaria também 414 hashes alheios e que o próprio script reserva ao release; `pnpm i18n:check` passa assim. Antes das telas, confirmar com a orquestradora.
+- Regressão da Tarefa 6 achada aqui: o comentário `DMZ_SIGNIN_*` em `import.ts` falhava em `server/bot-box/env.test.ts`, que só lê arquivos rastreados pelo git, então o lote anterior ao commit não a via. Corrigida em `736d75f8d1`. Desde então, as catracas rodam com os arquivos já no índice.
+- Verificação: lint, typecheck e `build:server` com saída 0; lote (116 arquivos): 1823 passaram, 46 pulados, 6 falharam: 4 em `sign-in-masks.test.ts` (`EPERM` de symlink), 1 em `env.test.ts` (a regressão acima) e 1 em `mcp-sign-in-card.test.ts`, que passa sozinho e repetido (instável sob carga). Catracas depois da correção: 227 passaram, 18 pulados.

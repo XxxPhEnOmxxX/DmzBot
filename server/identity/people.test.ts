@@ -89,7 +89,7 @@ describe("people", () => {
     expect(refusal(() => changePerson(db, "cli", member.id, { mfaException: "never" }))).toBe("exception");
   });
 
-  it("ends sessions and tokens on disable, and tokens on a role change", () => {
+  it("ends sessions and tokens on a role change and on disable", () => {
     add("owner@example.test", "owner");
     add("adm@example.test", "admin");
     const member = add("member@example.test", "member");
@@ -103,7 +103,7 @@ describe("people", () => {
     });
     insert();
     changePerson(db, "cli", member.id, { role: "admin" });
-    expect(open()).toEqual({ sessions: 1, tokens: 0 });
+    expect(open()).toEqual({ sessions: 0, tokens: 0 });
     insert();
     changePerson(db, "cli", member.id, { state: "disabled" });
     expect(open()).toEqual({ sessions: 0, tokens: 0 });

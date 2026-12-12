@@ -1,6 +1,10 @@
 // DMZ_MODE=server: a company's install, where people sign in with their own account (ADR 0005). Unset, the server runs in
 // local mode and nothing here changes it. No imports: request-auth.ts, which the CLI loads too, reads this file.
 
+/** The cookie that holds a signed-in browser's session. */
+export const IDENTITY_SESSION_COOKIE = "__Host-dmz_session";
+export const IDENTITY_DEVICE_COOKIE = "__Host-dmz_device";
+
 export function readServerMode(env: NodeJS.ProcessEnv): boolean {
   return env.DMZ_MODE?.trim() === "server";
 }

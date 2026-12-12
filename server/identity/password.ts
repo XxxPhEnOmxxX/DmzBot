@@ -99,6 +99,10 @@ export async function hashPassword(password: string): Promise<string> {
   return `scrypt$ln=${COST.ln},r=${COST.r},p=${COST.p}$${salt.toString("base64url")}$${key.toString("base64url")}`;
 }
 
+/** A hash no password matches, at the cost of a real one: checked when there is no account to check. */
+export const unmatchableHash = (): string =>
+  `scrypt$ln=${COST.ln},r=${COST.r},p=${COST.p}$${randomBytes(SALT_BYTES).toString("base64url")}$${randomBytes(KEY_BYTES).toString("base64url")}`;
+
 /** False for a wrong password and for a hash this code cannot read. */
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const match = STORED.exec(stored);

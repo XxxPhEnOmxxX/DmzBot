@@ -171,7 +171,7 @@
 - `server/request-auth.ts`: no modo servidor, autentica pelo cookie `__Host-dmz_session` e pelo bearer `dmzt_`, consultando `server/identity/sessions.ts`;
 - testes ao lado de cada módulo.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - e-mail desconhecido, senha errada, conta desativada e conta bloqueada dão a mesma resposta, com tempos dentro da tolerância;
   - com verificação, nasce um desafio e não uma sessão;
   - o código certo cria a sessão, e o sexto código errado esgota o desafio;
@@ -183,8 +183,8 @@
   - uma sessão com troca de senha exigida só alcança as rotas de senha e de saída.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS. Rodar também todos os `server/request-auth*.test.ts`.
-- [ ] Commit `feat(identidade): entrada com senha e código, dispositivos e sessões (2026-12-12-07)`.
+- [x] Implementar. Esperado: PASS. Rodar também todos os `server/request-auth*.test.ts`.
+- [x] Commit `feat(identidade): entrada com senha e código, dispositivos e sessões (2026-12-12-07)`.
 
 ### Tarefa 8: reautenticação, recuperação, desbloqueio, troca de e-mail e tokens
 

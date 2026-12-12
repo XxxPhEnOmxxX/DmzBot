@@ -9,6 +9,7 @@ export const USER_ERROR = {
   "serverError.auth.sessionExpired": "unauthorized: this session has expired or was revoked; pair this device again",
   "serverError.auth.sessionRevoked": "unauthorized: this session has expired or was revoked",
   "serverError.auth.roleChanged": "unauthorized: your role in this team changed; pair this device again",
+  "serverError.identity.passwordChangeRequired": "forbidden: change your password to go on",
   "serverError.auth.installationRemoved": "unauthorized: this copy of DmzBot was removed from this place; connect it again from the app",
   "serverError.auth.crossOrigin": "forbidden: cross-origin request",
   "serverError.auth.browserSessionBearer":

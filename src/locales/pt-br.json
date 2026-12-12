@@ -13492,5 +13492,6 @@
   "extensionLogin.deny": "Recusar",
   "extensionLogin.failed": "Não foi possível conectar o DmzBot. Tente de novo pelo DmzBot.",
   "serverError.auth.roleChanged": "não autorizado: sua função nesta equipe mudou; pareie este dispositivo de novo",
-  "serverError.auth.installationRemoved": "não autorizado: esta cópia do DmzBot foi removida deste lugar; conecte-a de novo pelo app"
+  "serverError.auth.installationRemoved": "não autorizado: esta cópia do DmzBot foi removida deste lugar; conecte-a de novo pelo app",
+  "serverError.identity.passwordChangeRequired": "proibido: troque sua senha para continuar"
 }
