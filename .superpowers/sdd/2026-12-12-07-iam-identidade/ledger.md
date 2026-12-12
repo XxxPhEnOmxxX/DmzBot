@@ -8,7 +8,8 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 | --- | --- | --- |
 | 0. Registro, merge da `origin/main`, grafia MegaDmz | merge `a8a80ef24a` + o commit desta linha | — (documentação) |
 | 1. Contratos e banco | `435cbea306` + `9afbf061bc` (fix) | `db.test.ts`, `audit.test.ts` e `shared/identity/types.test.ts`: `Cannot find module` de `db.ts`, `audit.ts` e dos contratos (3 arquivos) |
-| 2. Modo servidor e partida | o commit desta linha | `request-auth.test.ts`: `expected 'owner' to be 'service'`; `server-mode.test.ts`: `Cannot find module './server-mode.ts'`; no e2e, as rotas de pareamento respondiam 200/400/401/403 e o servidor subia com `DMZ_MODE=xyz` |
+| 2. Modo servidor e partida | `84c8df2d46` | `request-auth.test.ts`: `expected 'owner' to be 'service'`; `server-mode.test.ts`: `Cannot find module './server-mode.ts'`; no e2e, as rotas de pareamento respondiam 200/400/401/403 e o servidor subia com `DMZ_MODE=xyz` |
+| 3. Senha | o commit desta linha | `password.test.ts`: `Cannot find module './password.ts'` |
 
 ## Execução
 
@@ -53,3 +54,23 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - A guarda cobre todas as entradas do modo local, não só as três que a spec nomeia: `/api/pair`, `/pair/extension`, `/api/auth/member-code` e `/api/auth/cli-login` também emitiriam sessão do registro antigo. Um teste compara a lista com `remoteAccessPaths(false)`.
 - A resposta é 404 com `code: "server_mode"`, que o `dmzbot pair` traduz numa frase; o `dmzbot serve` deixa de sugerir `access add` no modo servidor.
 - `server/sign-in-code.e2e.test.ts` é pulado no Windows; roda no gate Linux.
+
+### Correção da Tarefa 2, achada na Tarefa 3
+
+- `server/bot-box/env.test.ts` exige uma decisão para cada nome `DMZ_`, e `DMZ_MODE` não tinha: `DMZ_MODE` entrou em `SERVER_ONLY_DMZ` (catraca que ganha entrada nova). Os testes focados da Tarefa 2 não incluíam esse arquivo.
+
+### Lembretes da orquestradora
+
+- Tarefa 7: no modo servidor, nenhuma sessão do registro antigo (`server/sessions.ts`) autentica, seja por cookie, bearer ou stream ticket; um arquivo de sessões que já exista na pasta de dados não dá acesso. Com teste vermelho.
+- Entrega: o `static` pede `verify Windows locally`, então as checagens focadas do Windows de `docs/changes/pull-requests.md` entram no gate final e na tabela do PR. Os testes pulados no Windows (`sign-in-code.e2e`, `cli-service-trust.e2e`, modo 0600) têm de aparecer como rodados no gate Linux.
+
+### Tarefa 3
+
+- A lista é o arquivo do SecLists sem alteração, com uma linha de cabeçalho; são 10.001 entradas. Commit de origem e SHA-256 em `third_party/seclists/README.md`.
+- Com o mínimo de 12 caracteres, só 10 entradas da lista têm tamanho para chegar à comparação: a regra de senha comum barra pouco além do tamanho. Informado à orquestradora.
+- A comparação com a lista, o e-mail, o nome e o nome do servidor ignora maiúsculas. Nome ou nome do servidor com menos de 3 caracteres não recusa senha. Do e-mail conta só o endereço inteiro, como a spec diz.
+- O tamanho conta caracteres (pontos de código) depois do NFC, não unidades UTF-16.
+- `verifyPassword` devolve `false` para hash ilegível ou com custo fora de faixa (`ln` 1–20, `r` 1–16, `p` 1–4), para que uma linha corrompida não peça gigabytes.
+- Fila cheia lança `PasswordQueueFull` com `retryAfterSeconds`; a rota (Tarefa 9) responde 503.
+- `scripts/bundle-server.mjs` copia a lista e a licença MIT para `dist-server/identity/`, ao lado do bundle (conferido com `pnpm build:server`).
+

@@ -83,7 +83,7 @@
 
 **Produz:** `normalizePassword`, `passwordRefusal(password, { email, name, serverName })`, `hashPassword` e `verifyPassword`, que lê os parâmetros do hash. Também produz um limitador de 2 cálculos simultâneos com fila de 32.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - NFC;
   - 11 e 129 caracteres recusados, 12 aceito;
   - senha comum, senha com o e-mail, com o nome e com o nome do servidor recusadas;
@@ -92,8 +92,8 @@
   - a 35ª chamada simultânea recebe a recusa de fila cheia.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS.
-- [ ] Commit `feat(identidade): regras e hash de senha com limite de concorrência (2026-12-12-07)`.
+- [x] Implementar. Esperado: PASS.
+- [x] Commit `feat(identidade): regras e hash de senha com limite de concorrência (2026-12-12-07)`.
 
 ### Tarefa 4: limites de tentativas
 
