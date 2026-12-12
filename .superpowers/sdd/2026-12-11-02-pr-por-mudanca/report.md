@@ -61,6 +61,8 @@ A classificação do `CI` do PR pronto fica no corpo do PR.
 
 Execução 48901395464 (head `4904cc921a`): `typecheck + build` e `package + smoke (Ubuntu 24.04 x64)` falharam com `FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory` (cerca de 2004 MB) no `vite build` (no pacote, via `pnpm package:linux:offline`). Classificação: **da 02**, que fez do CI do repositório privado o gate; o `ci.yml` não define `NODE_OPTIONS` e o `release.yml` define `--max-old-space-size=4096`. Teste novo em `scripts/ci-workflow.test.ts` (“gives the build and the Linux package the 4 GB Node heap…”), vermelho antes (`build: expected undefined to be '--max-old-space-size=4096'`) e verde depois; correção: `env.NODE_OPTIONS` nos jobs `build` e `package-linux`, em `docs/ci.md` uma frase sobre o heap.
 
+Classificação das demais falhas da execução 48901395464: renderer smoke (`team-share-ui.e2e.test.ts:58`, “Upload on GitHub”, tirado pela 2026-12-10-03) é anterior, correção 2026-12-11-07 (aberta); vitest `social-posts-template` (ENOENT do NOTICE) é anterior, 2026-12-11-05; behavior evals (TS2353 em `coordination-world.ts:22`) é anterior, 2026-12-10-07; Server installer é anterior, 2026-12-11-03. `typecheck + build` e `package + smoke` (heap) são da 02 e a correção é o commit `5046d9c4a6`.
+
 ## Desvios
 
 - Não existe no repositório um “guia do handoff”; o handoff e a linha de estado do ledger foram escritos no guia novo `docs/changes/pull-requests.md`.
