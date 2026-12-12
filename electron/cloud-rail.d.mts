@@ -3,7 +3,7 @@
 export interface RailPlace {
   id: string;
   name: string;
-  color: import("./cloud-buy.mjs").CloudColor | null;
+  color: import("./cloud-list.mjs").CloudColor | null;
   /** This computer, a Cloud of the person's own (My Cloud included), a team's Cloud, a server they connected by hand, or an
    * account signed in here with no place of its own to show. */
   kind: "computer" | "cloud" | "team" | "server" | "account";
@@ -84,14 +84,14 @@ export type AddCloudView =
     /** The Admin lists every Cloud of theirs (else it sells one Cloud per account). */
     supported: boolean;
     canAdd: boolean;
-    blocked?: import("./cloud-account.mjs").CloudAddBlock;
+    blocked?: "cap" | "checkout_open" | "rate" | "signups_closed";
     offer: import("./cloud-home.mjs").CloudOffer | null;
     /** How many Clouds of their own they have: the next one is suggested as "Cloud {count + 1}". */
     count: number;
     /** For the account a Team plan with organizations is billed to: whether a new one may be added now (else why), how many
      * it has of how many. */
     organizations?: { canAdd: boolean; blocked?: import("./cloud-list.mjs").OrganizationBlock; count: number; max: number };
-    home?: { name: string; color: import("./cloud-buy.mjs").CloudColor | null };
+    home?: { name: string; color: import("./cloud-list.mjs").CloudColor | null };
     adding?: {
       name: string; color: import("./cloud-list.mjs").CloudSwatch | null; tier: string | null; startedAt: number;
       status: "checkout" | "setting_up" | "ready" | "problem"; progress?: number; link?: true; done?: true;

@@ -4,9 +4,8 @@
 //
 // Prints one JSON line when ready. Routes:
 //   /v1/e2e                  direct transport (0x02), the normal case
-//   /test/relay-transport    the relay prologue (0x01) without a relay
 //   /test/wrong-key          a key swap: any message 1 gets a well-formed message 2 that can't verify (a hard stop)
-//   /test/removed            the relay prologue; right after message 2 the device is removed: GoAway(3), then 4001
+//   /test/removed            right after message 2 the device is removed: GoAway(3), then 4001
 // Origin paths, over any stream:
 //   GET  /api/health                     {"ok":true}
 //   POST /upload                         {"bytes":N,"sha256":"<hex>"} of the body
@@ -23,7 +22,7 @@ import { connect, type AddressInfo } from "node:net";
 import type { Duplex } from "node:stream";
 
 import { b64u, credentialHash, keyId, psk } from "./credentials.ts";
-import { generateKeyPair, keyPairFromPrivate, MAX_RECORD_BYTES, TAG_BYTES, TRANSPORT_DIRECT, TRANSPORT_RELAY, type TransportByte } from "./noise.ts";
+import { generateKeyPair, keyPairFromPrivate, MAX_RECORD_BYTES, TAG_BYTES, TRANSPORT_DIRECT, type TransportByte } from "./noise.ts";
 import { E2ESession } from "./session.ts";
 import { acceptWebSocket } from "./ws-server.ts";
 
@@ -139,12 +138,11 @@ originServer.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) 
 
 const routes: Record<string, TransportByte | "impostor"> = {
   "/v1/e2e": TRANSPORT_DIRECT,
-  "/test/relay-transport": TRANSPORT_RELAY,
   "/test/wrong-key": "impostor",
-  "/test/removed": TRANSPORT_RELAY,
+  "/test/removed": TRANSPORT_DIRECT,
 };
 
-/** What a relay holding no key can do: answer with a fresh point and bytes of the right length. */
+/** What a party on the path holding no key can do: answer with a fresh point and bytes of the right length. */
 const impostorMessage2 = () => Buffer.concat([generateKeyPair().publicKey, randomBytes(JSON.stringify({ v: 1, conn: "x".repeat(22) }).length + TAG_BYTES)]);
 
 const pingIntervalMs = arg("ping-interval-ms") ? Number(arg("ping-interval-ms")) : undefined;
@@ -198,7 +196,6 @@ console.log(
     ready: true,
     port,
     direct: `${base}/v1/e2e`,
-    relayTransport: `${base}/test/relay-transport`,
     wrongKey: `${base}/test/wrong-key`,
     removed: `${base}/test/removed`,
     k: b64u(T.publicKey),

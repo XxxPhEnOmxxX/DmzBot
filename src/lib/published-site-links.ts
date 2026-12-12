@@ -1,6 +1,5 @@
 import { isNetlifySiteUrl, type PublishedApp } from "../../shared/published-apps";
 import type { AppPreview } from "./app-preview";
-import { isPublishedPageUrl } from "./page-open";
 import { showable } from "./published-apps";
 
 /** A message shows at most this many sites, so a list of links stays a list. */
@@ -37,7 +36,7 @@ export function publishedSiteLinks(text: string, appOrigin: string, apps: readon
     if (!showable(href, appOrigin)) continue;
     const app = appAt(url, apps);
     if (!app) {
-      if ((isNetlifySiteUrl(href) || isPublishedPageUrl(href)) && !unknown.includes(href)) unknown.push(href);
+      if (isNetlifySiteUrl(href) && !unknown.includes(href)) unknown.push(href);
       continue;
     }
     if (cards.length === SITE_CARDS_MAX || cards.some((card) => card.appId === app.id)) continue;

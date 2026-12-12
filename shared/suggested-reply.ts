@@ -30,7 +30,7 @@ const QUIET_KINDS: ReadonlySet<string> = new Set(["activity", "digest", "screen"
 const INTERACTIVE_FIELDS = [
   "card", "widget", "app", "connector", "secret", "signIn", "routineRun", "goalRun", "burst", "call", "setupOffer", "setupChoices",
   "setupChoicesPending", "setupRequest", "settingsCard", "setupSuggestion", "helperIntro", "helperFollowup", "savedSteps",
-  "waitId", "waitRequest", "checkBack", "handoff", "bugReport", "serverCard", "webhookPost",
+  "waitId", "waitRequest", "checkBack", "handoff", "serverCard", "webhookPost",
 ] as const;
 
 const ASK_MAX = 1_500;

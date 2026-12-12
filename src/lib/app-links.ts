@@ -8,10 +8,6 @@ export const PASSKEY_HELP_URL = "https://docs.openmausbot.com/docs/troubleshooti
 export const PRIVACY_DOCS_URL = "https://docs.openmausbot.com/docs/security/analytics";
 export const FEEDBACK_URL = "https://discord.gg/9Wb8MEpXRs";
 export const RELEASES_URL = `${APP_REPOSITORY}/releases`;
-export const PRICING_URL = "https://www.openmausbot.com/pricing";
-/** The website's Team plans: `#teams` opens the pricing page on its Team tab. */
-export const TEAM_PLANS_URL = `${PRICING_URL}#teams`;
-export const CLOUD_PLAN_URL = "https://cloud.openmausbot.com/cloud";
 /** The Admin's team People page (openmaus-cloud docs/team-seats.md): people, seats and roles are managed there, never in
  * the app. `invite` opens its invite box (Owner and Admins); `seats` its seat stepper (the Owner, whose card pays). */
 export const TEAM_PEOPLE_PAGES = { invite: "people?do=invite", seats: "people?do=seats" } as const;
@@ -101,8 +97,6 @@ export async function ownerPageFrameUrl(url: string): Promise<string | null> {
   const pageId = ownerPageId(url);
   if (!pageId) return null;
   try {
-    // Over MausBot Relay the app's own address is not the server, so a frame there could not reach the page.
-    if ((await import("./relay-server")).relayLink()) return null;
     const { api } = await import("@/state/api");
     const once = new URL((await api<{ url: string }>(`/api/published-pages/${pageId}/open`, { method: "POST", body: "{}" })).url, window.location.origin);
     return once.pathname === new URL(url).pathname ? new URL(`${once.pathname}${once.search}`, window.location.origin).href : null;

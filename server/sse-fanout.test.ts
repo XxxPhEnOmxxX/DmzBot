@@ -97,11 +97,11 @@ describe("deliverSseFrame", () => {
 });
 
 it("delivers ephemeral Codex progress to local admin windows", () => {
-  const window = (overrides: Partial<{ admin: boolean; appWindow: boolean; sessionId: string; pushKey: string }> = {}) => ({
+  const window = (overrides: Partial<{ admin: boolean; appWindow: boolean; sessionId: string; phone: string }> = {}) => ({
     send: vi.fn(() => true), admin: true, appWindow: true, ...overrides,
   });
   const local = window();
-  const other = [window({ admin: false }), window({ appWindow: false }), window({ sessionId: "remote" }), window({ pushKey: "companion:phone" })];
+  const other = [window({ admin: false }), window({ appWindow: false }), window({ sessionId: "remote" }), window({ phone: "companion:phone" })];
   const frame = { kind: "live.codex.progress", callId: "call", text: "Checking the result" } as const;
   deliverLiveCodexProgress([local, ...other], frame);
   expect(local.send).toHaveBeenCalledWith("live.codex.progress", JSON.stringify(frame));

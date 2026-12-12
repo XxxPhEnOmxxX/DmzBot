@@ -1,8 +1,7 @@
-import type { CompanionAccountState } from "../types/ogb";
 import { t } from "./i18n";
-import { companionPairingRoute, type CompanionEndpoint, type CompanionPairingRouteMode, type CompanionPairingRouteSource } from "./companion-pairing";
+import type { CompanionPairingRouteMode } from "./companion-pairing";
 
-export type PhoneSetupPhase = "intro" | "sign-in" | "verifying" | "qr" | "success";
+export type PhoneSetupPhase = "intro" | "attention" | "verifying" | "qr" | "success";
 
 export interface PhoneSetupFlowState {
   active: boolean;
@@ -31,7 +30,7 @@ export const initialPhoneSetupFlowState: PhoneSetupFlowState = {
   pairedDeviceName: null,
 };
 
-/** User intent lives here so a refresh cannot turn a secure setup into local-only pairing. */
+/** User intent lives here so a refresh cannot switch the way in the person chose. */
 export function phoneSetupReducer(
   state: PhoneSetupFlowState,
   event: PhoneSetupEvent,
@@ -76,12 +75,7 @@ export function phoneSetupReducer(
   }
 }
 
-export type PhoneSetupAccountStatus = CompanionAccountState["status"] | "unavailable";
-
 export interface PhoneSetupSnapshot {
-  accountStatus: PhoneSetupAccountStatus;
-  accountBusy: boolean;
-  provisioning: boolean;
   provisioningTimedOut?: boolean;
   pairingOpen: boolean;
 }
@@ -95,25 +89,8 @@ export function derivePhoneSetupPhase(
   if (flow.pairedDeviceName) return "success";
   if (!flow.active) return "intro";
   if (snapshot.pairingOpen || flow.pairingAttempted) return "qr";
-  if (snapshot.provisioningTimedOut) return "sign-in";
-  if (flow.localFallback || flow.tailscaleFallback) return "verifying";
-  if (snapshot.accountStatus === "signed-out" || snapshot.accountStatus === "unavailable") {
-    return "sign-in";
-  }
-  if (snapshot.accountStatus === "error") return "sign-in";
-  if (snapshot.accountBusy || snapshot.provisioning) return "verifying";
+  if (snapshot.provisioningTimedOut) return "attention";
   return "verifying";
-}
-
-export type CompanionPairingMode =
-  | "local-only"
-  | "hosted-startable"
-  | "hosted-connecting"
-  | "hosted-ready";
-
-export interface PhoneSetupCompanionSnapshot {
-  enabled: boolean;
-  endpoints?: CompanionEndpoint[];
 }
 
 export async function preparePhonePairingRoute<State extends { enabled: boolean; error?: string }>(
@@ -145,111 +122,6 @@ export async function preparePhonePairingRoute<State extends { enabled: boolean;
   return state;
 }
 
-/** Automatic setup is hosted-HTTPS only, so a tailnet route cannot silently replace hosted access. */
-export const companionPairingMode = (
-  account: CompanionAccountState | null,
-  companion: PhoneSetupCompanionSnapshot | null,
-): CompanionPairingMode => {
-  if (companion?.endpoints?.some((endpoint) => endpoint.kind === "hosted")) {
-    return "hosted-ready";
-  }
-  if (!account?.available || account.status === "signed-out" || account.status === "error") {
-    return "local-only";
-  }
-  if (account.status === "ready" && !companion?.enabled) return "hosted-startable";
-  return "hosted-connecting";
-};
-
-export type PhonePairingGate = "open" | "start" | "wait" | "account-required";
-
-export function phonePairingGate(
-  account: CompanionAccountState | null,
-  companion: PhoneSetupCompanionSnapshot | null,
-  explicitRoute: boolean,
-): PhonePairingGate {
-  if (explicitRoute) return "open";
-  switch (companionPairingMode(account, companion)) {
-    case "hosted-ready":
-      return "open";
-    case "hosted-startable":
-      return "start";
-    case "hosted-connecting":
-      return "wait";
-    case "local-only":
-      return "account-required";
-  }
-}
-
-export function shouldPrepareSecureAddress(
-  routeMode: CompanionPairingRouteMode,
-  gate: PhonePairingGate,
-  account: CompanionAccountState | null,
-): boolean {
-  if (routeMode !== "automatic") return false;
-  if (gate === "open") return true;
-  return gate === "wait"
-    && account?.available === true
-    && (account.status === "ready" || account.status === "connecting");
-}
-
-export type RelayPairingSnapshot = PhoneSetupCompanionSnapshot & CompanionPairingRouteSource & {
-  routes?: CompanionPairingRouteSource["routes"] & { relay?: { on: boolean } };
-  e2e?: { enabled: boolean };
-};
-
-/** Automatic pairing goes through MausBot Relay instead of waiting on an HTTPS address only when the relay can carry
- * the phone and the code has a direct route to open on: the account is signed in, the phone link runs with Anywhere
- * on and the encrypted connection on (so the QR pins this computer's key and carries the relay), and Same Wi-Fi has
- * an address. Otherwise the pairing waits for the HTTPS address, as before: a plain Wi-Fi code is never opened
- * without the person choosing Wi-Fi. */
-export function relayServesPairing(account: CompanionAccountState | null, companion: RelayPairingSnapshot | null): boolean {
-  return account?.available === true
-    && account.status === "ready"
-    && companion?.enabled === true
-    && companion.routes?.relay?.on === true
-    && companion.e2e?.enabled === true
-    && companionPairingRoute(companion, "local") !== null;
-}
-
-/** An automatic pairing whose gate is not open. When the relay can carry the phone, the snapshot to open the code on
- * comes back at once and any address repair (`prepare`) runs behind it. Otherwise the pairing waits on `prepare`, then
- * reads the phone link again (`latest`: the request can switch the encrypted connection on), and opens through the
- * relay if that now serves. Null: the pairing keeps waiting. A failing `prepare` rejects, as before. */
-export async function pairThroughRelayWithoutAddress<State extends RelayPairingSnapshot>(
-  gate: PhonePairingGate,
-  account: CompanionAccountState | null,
-  companion: State,
-  actions: {
-    prepare: (() => Promise<CompanionAccountState>) | null;
-    latest: () => Promise<State>;
-    isCurrent: () => boolean;
-    setAccount: (next: CompanionAccountState) => void;
-    setProvisioning: (on: boolean) => void;
-  },
-): Promise<State | null> {
-  if (relayServesPairing(account, companion)) {
-    if (actions.prepare) void actions.prepare().then((next) => { if (actions.isCurrent()) actions.setAccount(next); }, () => {});
-    return companion;
-  }
-  actions.setProvisioning(gate === "wait" || gate === "start");
-  if (!actions.prepare) return null;
-  const next = await actions.prepare();
-  if (!actions.isCurrent()) return null;
-  actions.setAccount(next);
-  const fresh = await actions.latest().catch(() => companion);
-  return actions.isCurrent() && relayServesPairing(next, fresh) ? fresh : null;
-}
-
-export function secureAddressRequestLapsed(
-  account: CompanionAccountState | null,
-  companion: PhoneSetupCompanionSnapshot | null,
-): boolean {
-  return account?.available === true
-    && account.status === "ready"
-    && !account.endpoint
-    && phonePairingGate(account, companion, false) === "wait";
-}
-
 export function newlyPairedDevice<T extends { id: string; name: string }>(
   baselineDeviceIds: string[],
   devices: T[],
@@ -272,7 +144,7 @@ export function phoneSetupBaseline<T extends { id: string }>(devices: T[] | null
 
 export function shouldArmPhoneSetupProvisioningTimeout(
   flow: Pick<PhoneSetupFlowState, "active">,
-  snapshot: Pick<PhoneSetupSnapshot, "provisioning" | "provisioningTimedOut">,
+  snapshot: { provisioning: boolean; provisioningTimedOut?: boolean },
 ): boolean {
   return flow.active && snapshot.provisioning && !snapshot.provisioningTimedOut;
 }
@@ -441,45 +313,8 @@ const startFailureMessage = () =>
   t("phone.setup.startFailed", { advanced: t("remote.advanced"), remote: t("remote.title") });
 
 export function companionStartFailure(
-  companion: Pick<PhoneSetupCompanionSnapshot, "enabled"> & { error?: string },
+  companion: { enabled: boolean; error?: string },
 ): string | null {
   if (companion.enabled && !companion.error) return null;
   return companion.error?.trim() || startFailureMessage();
-}
-
-const REQUEST_REFERENCE =
-  /\bReference:\s*([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.?/i;
-const IPC_REJECTION =
-  /^Error invoking remote method ['"][^'"\r\n]+['"]:\s*(?:Error:\s*)?/i;
-const PUBLIC_ACCOUNT_MESSAGES = [
-  /^Enter a valid email address\.$/,
-  /^The secure connection request (?:was not accepted|was not allowed)\./,
-  /^That code (?:is not valid|expired)\./,
-  /^Your sign-in expired\./,
-  /^OpenMausBot could not reach its secure connection service\./,
-  /^Too many attempts were made\./,
-  /^This computer was reconnected too often\./,
-  /^This account has reached its computer limit\./,
-  /^This computer is already connected\./,
-  /^The secure connection (?:is still being prepared|service could not finish setup|is still being removed)\./,
-  /^Secure HTTPS links are temporarily full\./,
-  /^Secure access is not available right now\./,
-  /^The secure connection service (?:had a problem|returned an unexpected response|is busy right now)\./,
-  /^The secure connection request could not be completed\./,
-];
-
-/** Electron prefixes rejected IPC errors with its channel machinery; keep that out of product copy. */
-export function normalizePhoneSetupActionError(cause: unknown, fallback: string): string {
-  const raw = cause instanceof Error ? cause.message : "";
-  const unwrapped = raw.replace(IPC_REJECTION, "").replace(/^Error:\s*/i, "").trim();
-  const reference = unwrapped.match(REQUEST_REFERENCE)?.[1] ?? "";
-  const message = unwrapped.replace(REQUEST_REFERENCE, "").trim();
-  const forbiddenCodeRequest =
-    /remote method ['"]companion-account:request-code['"]/i.test(raw)
-    && message.startsWith("The secure connection request was not allowed.");
-  const publicMessage = !forbiddenCodeRequest
-    && PUBLIC_ACCOUNT_MESSAGES.some((pattern) => pattern.test(message))
-    ? message
-    : fallback;
-  return reference ? t("phone.error.reference", { message: publicMessage, reference }) : publicMessage;
 }

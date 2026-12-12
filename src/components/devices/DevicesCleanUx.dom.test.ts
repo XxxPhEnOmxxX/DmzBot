@@ -59,7 +59,7 @@ function setupDevicesWorld(opts: {
   const companion: CompanionState = {
     enabled: true, keepAwake: false, port: 8810, pairing: null,
     devices: [], connectedDeviceIds: [],
-    routes: { wifi: { on: true, since: NOW }, relay: off, tailscale: off, https: off },
+    routes: { wifi: { on: true, since: NOW }, tailscale: off },
   };
   const bridge = {
     state: vi.fn(async () => companion),
@@ -100,7 +100,6 @@ function setupDevicesWorld(opts: {
     companion: bridge,
     environments,
     workspaces,
-    companionAccount: { state: async () => ({ available: true, status: "ready", email: "ada@example.com" }) },
     ...(opts.placeMove ? { placeMove: opts.placeMove } : {}),
   };
   vi.stubGlobal("fetch", vi.fn(async (input: string) => {

@@ -1,6 +1,6 @@
 // Dev-only gallery of Remote access with the end-to-end phone connection, served at /phone-relay-preview.html; not in
 // the packaged app. It mounts the real Devices page and pairing screen over a fake companion bridge.
-// ?view=phones|qr&e2e=on|off&relay=connected|off&skin=midnight|daylight&lang=de
+// ?view=phones|qr&e2e=on|off&skin=midnight|daylight&lang=de
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { DevicesPage } from "@/components/settings/pages/DevicesPage";
@@ -16,7 +16,6 @@ import "./styles.css";
 const params = new URLSearchParams(location.search);
 const view = params.get("view") ?? "phones";
 const e2eOn = params.get("e2e") !== "off";
-const relayOn = params.get("relay") !== "off";
 const skin = params.get("skin") ?? "midnight";
 applySkinChoice(SKIN_IDS.includes(skin as SkinId) ? (skin as SkinId) : "midnight");
 await loadLocale(params.get("lang") ?? "en");
@@ -43,7 +42,7 @@ let state: CompanionState = {
   tailnetName: "ada-mac.tail1234.ts.net",
   discovery: { advertising: true, name: "Ada's MacBook" },
   ...(e2eOn
-    ? { e2e: { enabled: true, relay: relayOn ? "connected" : "off", node: relayOn ? "relay1.openmausbot.com" : null, descriptor: relayOn ? { v: 1, k: K, h: "lz81isB3BuNV6rHgYgG3Wg", r: ["relay1.openmausbot.com", "relay2.openmausbot.com"] } : { v: 1, k: K } } }
+    ? { e2e: { enabled: true, descriptor: { v: 1, k: K } } }
     : {}),
 };
 const answer = async (next?: Partial<CompanionState>) => {
@@ -63,16 +62,14 @@ const bridge = {
   revoke: (id: string) => answer({ devices: state.devices.filter((each) => each.id !== id) }),
   routes: (id: string, routes: "any" | "local") => answer({ devices: state.devices.map((each) => (each.id === id ? { ...each, routes } : each)) }),
 };
-const account = { state: async () => ({ available: true, status: "ready", email: "ada@example.com" }) };
-(globalThis as unknown as { ogb: unknown }).ogb = { companion: bridge, companionAccount: account };
+(globalThis as unknown as { ogb: unknown }).ogb = { companion: bridge };
 
 const link = phonePairingLink({ address: "192.168.1.20", port: 8810, token: TOKEN, code: e2eOn ? undefined : "482913", name: "Ada's MacBook",
   e2e: state.e2e?.descriptor });
 const controller = {
-  state, account: { available: true, status: "ready", email: "ada@example.com" }, phase: "qr", email: "", code: "", codeSent: false,
-  busy: false, accountBusy: false, error: null, accountError: null, pairingLink: link, address: "192.168.1.20",
-  pairingPort: 8810, addressText: "192.168.1.20:8810", hostedReady: false, localFallback: true, tailscaleFallback: false,
-  tailscaleAvailable: true, pairingExpired: false, setupTimedOut: false, act: async () => {}, accountAct: async () => {},
+  state, phase: "qr", busy: false, error: null, pairingLink: link, address: "192.168.1.20",
+  pairingPort: 8810, addressText: "192.168.1.20:8810", localFallback: true, tailscaleFallback: false,
+  tailscaleAvailable: true, pairingExpired: false, setupTimedOut: false, act: async () => {},
 } as unknown as PhoneSetupController;
 
 const shell: SettingsShell = { ctx: fullContext({ advanced: false }), place: { name: "This computer", kind: "computer", color: null, named: false }, page: "devices", anchor: null, go: () => {} };

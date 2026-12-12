@@ -5,21 +5,20 @@ import { deviceGroup, privateNetwork, groupByKind, type Device, type DeviceActio
 import { productName } from "@/lib/brand";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { olderAppPhones, showTunnelRetiredNotice } from "@/lib/phone-link";
 import { revealPhonePairing, takePairOnOpen } from "@/lib/phone-pairing";
 import { phoneRemovePath } from "@/lib/phones";
 import { onServerSetupAsked, takeServerSetup } from "@/lib/server-setup-request";
 import { useDevices } from "@/lib/use-devices";
 import type { CompanionState, TailscaleProbe } from "@/lib/companion-types";
 import { api } from "@/state/api";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreSelector } from "@/state/store-select";
 import { Segmented } from "../../bot-panel/rows";
 import { AddDevicePanel, lastInputWasKeys, withinPage, type AddKind } from "../../devices/AddDevicePanel";
 import { DevicesAttention, DevicesNotice, GroupSection, HereSection, networkNeedsPerson, type NetworkAction, type NetworkShare, type Opened } from "../../devices/DeviceRows";
 import { PhoneCodeInline } from "../../devices/CodeCard";
 import { DeviceMap, deviceMapShown } from "../../devices/DeviceMap";
 import { usePairAccess } from "../../devices/PairCodePanel";
-import { ComputerNameMore, OtherPlacesSection, PairWithCloudRow, PhoneAppFacts, ServerPhoneNotes } from "../../devices/PhoneSections";
+import { ComputerNameMore, OtherPlacesSection, PhoneAppFacts, ServerPhoneNotes } from "../../devices/PhoneSections";
 import { needsFirst, needsPerson } from "../../devices/device-parts";
 import { useUpdateAllOnPage } from "../../devices/UpdateAll";
 import { ShareComputerPanel } from "../../devices/ShareComputer";
@@ -28,8 +27,8 @@ import { networkLine, shortName, sshAliasOfAnchor } from "../../devices/device-w
 import { AlwaysOnHomeSection } from "../../AlwaysOnHomeSection";
 import { ConfirmDialog } from "../../ConfirmDialog";
 import { PhoneControls } from "../../PairedPhones";
-import { OpenCodeRow, PairPhoneSteps, ReachSection, RouteNotices, setCompanionTailscale, shouldResumePausedAddress, type PairAsk } from "../../PhoneDevicesSection";
-import { companionAccountBridge, companionBridge, usePhoneSetupController } from "../../PhoneSetupFlow";
+import { OpenCodeRow, PairPhoneSteps, ReachSection, RouteNotices, setCompanionTailscale } from "../../PhoneDevicesSection";
+import { companionBridge, usePhoneSetupController } from "../../PhoneSetupFlow";
 import { canPairDevices, pairingBlockedReason } from "../../ServerPairingCard";
 import { SettingsGroup, SettingsMark } from "../../SettingsPrimitives";
 import { PlaceBadge } from "../SettingsNav";
@@ -63,21 +62,19 @@ const RECHECK_MS = 5_000;
 const ADD_LABEL: Record<DeviceGroup, Parameters<typeof t>[0]> = { phones: "devicesPage.addGroup.phone", computers: "devicesPage.addGroup.computer", servers: "devicesPage.addGroup.cloudOrServer" };
 const ADD_KIND: Record<DeviceGroup, AddKind | null> = { phones: "phone", computers: "computer", servers: null };
 const PHONES_ADD = "[data-add-group=phones]";
-const NO_PHONES: readonly string[] = [];
 
 type DevicesTab = "devices" | "this-computer";
 type DevicesView = "list" | "map";
-const THIS_COMPUTER_ANCHORS = new Set(["here", "network", "computers", "reach", "more-ways", "always-on", "access", "computer-name"]);
+const THIS_COMPUTER_ANCHORS = new Set(["here", "network", "computers", "reach", "always-on", "access", "computer-name"]);
 
-type Adding = { start: AddKind | null; from: string; keys: boolean; ask?: PairAsk };
+type Adding = { start: AddKind | null; from: string; keys: boolean };
 
 export function DevicesPage() {
   const { ctx, place, go, setSub, setHeaderAction, anchor } = useSettingsShell();
-  const dispatch = useStoreDispatch();
   const config = useStoreSelector((state) => state.config);
   const focus = useStoreSelector((state) => state.appSettingsPhonePairing);
   const { devices, companion: polled, phoneApps, loaded, refresh } = useDevices({ here: ctx.here, client: ctx.client, name: place.name, kind: place.kind });
-  const c = usePhoneSetupController(config?.profile?.email);
+  const c = usePhoneSetupController();
   const access = usePairAccess();
   const [tab, setTab] = useState<DevicesTab>(() => (ctx.here && anchor && THIS_COMPUTER_ANCHORS.has(anchor) ? "this-computer" : "devices"));
   const [view, setView] = useState<DevicesView>(() => (anchor === "map" ? "map" : "list"));
@@ -134,16 +131,6 @@ export function DevicesPage() {
     return () => window.removeEventListener("focus", onFocus);
   }, [problem, check]);
 
-  // Opening the page is what brings a paused address back: no button.
-  const resumeAsked = useRef(false);
-  const resumePaused = ctx.here && shouldResumePausedAddress(c.account, c.state);
-  const { accountAct } = c;
-  useEffect(() => {
-    if (!resumePaused || resumeAsked.current || !companionAccountBridge()?.prepare) return;
-    resumeAsked.current = true;
-    void accountAct((remote) => remote.prepare?.() ?? remote.state());
-  }, [resumePaused, accountAct]);
-
   const showReach = () => {
     if (ctx.here) setTab("this-computer");
     window.requestAnimationFrame(() => {
@@ -153,7 +140,7 @@ export function DevicesPage() {
     });
   };
   const focusNode = (id: string) => window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-device-node="${CSS.escape(id)}"]`)?.focus());
-  const startAdding = useCallback((start: AddKind | null, from: string, ask: PairAsk = null) => { setNotice(null); setFailure(null); setAdding({ start, from, keys: lastInputWasKeys(), ask }); }, []);
+  const startAdding = useCallback((start: AddKind | null, from: string) => { setNotice(null); setFailure(null); setAdding({ start, from, keys: lastInputWasKeys() }); }, []);
 
   // A link or the menu asked for pairing: Add a phone opens once (`pair=open`), else the section and its Add come into view.
   const pairAsked = useRef(false);
@@ -232,8 +219,7 @@ export function DevicesPage() {
   const phoneConnected = devices.some((device) => device.kind === "phone" && device.status === "online");
   useEffect(() => { if (loaded) setDevicesSignal({ place: signalPlace, needsYou, phoneConnected }); }, [loaded, signalPlace, needsYou, phoneConnected]);
 
-  const olderPhones = ctx.here && c.state && showTunnelRetiredNotice(c.account, c.state) ? olderAppPhones(c.state).map((phone) => phone.id) : NO_PHONES;
-  const updateAll = useUpdateAllOnPage({ enabled: ctx.here, devices, olderPhones });
+  const updateAll = useUpdateAllOnPage({ enabled: ctx.here, devices });
   const updateButton = updateAll.button;
   const isAdding = adding !== null || sharing;
   const addButton = useMemo(() => <span data-settings-block="add" className="flex scroll-mt-4 items-center gap-2">
@@ -330,8 +316,7 @@ export function DevicesPage() {
     const app = appKey ? phoneApps.find((phone) => phone.key === appKey) : undefined;
     return {
       facts: app && <PhoneAppFacts phone={app} />,
-      controls: paired && <PhoneControls device={paired} c={c} onChanged={refresh}
-        onPairAgain={policy ? undefined : () => startAdding("phone", `[data-device-node="${CSS.escape(device.id)}"]`)} />,
+      controls: paired && <PhoneControls device={paired} c={c} onChanged={refresh} />,
     };
   };
   const opened: Opened = {
@@ -357,13 +342,12 @@ export function DevicesPage() {
       } else window.requestAnimationFrame(() => document.querySelector<HTMLElement>(from)?.focus());
     };
     const phoneSteps = !ctx.here ? null
-      : c.state ? <PairPhoneSteps c={c} state={c.state} ask={adding.ask} codeView={<PhoneCodeInline c={c} started={adding.ask === "https"} />} />
+      : c.state ? <PairPhoneSteps c={c} state={c.state} codeView={<PhoneCodeInline c={c} />} />
       : <p aria-busy="true" className="text-ink-secondary"><Loader2 size={14} aria-hidden="true" className="motion-safe:animate-spin" /></p>;
     return <AddDevicePanel here={ctx.here} cloud={ctx.cloud} devices={devices} loaded={loaded} network={network} networkAction={networkAction}
       tailnetAddress={companion?.tailnetShare?.origin ?? null} start={adding.start} viaKeys={adding.keys} onBack={leave} onConnected={refresh}
       phoneSteps={phoneSteps} advanced={ctx.advanced} setSub={setSub}
-      canConnectServer={Boolean(workspaces?.add)} onCheck={() => void check()} checking={c.busy}
-      onGetCloud={workspaces?.add ? () => { setAdding(null); dispatch({ type: "toggleAppSettings", open: false }); void workspaces.add?.("cloud"); } : null} />;
+      canConnectServer={Boolean(workspaces?.add)} onCheck={() => void check()} checking={c.busy} />;
   }
 
   if (sharing) {
@@ -402,11 +386,9 @@ export function DevicesPage() {
   const canAddPhone = ctx.here ? !policy : !teamMember && access.pairingCodes !== false && pairingBlockedReason(access.session) !== "chat-only";
   const state = ctx.here ? c.state : null;
   const phoneNotes: ReactNode = ctx.here ? <>
-    {state && showTunnelRetiredNotice(c.account, state) && <p role="status" data-devices-notice="tunnel-retired" className="px-4 text-[12px] leading-4 text-warning">{t("remote.devices.retiredShort")}</p>}
     {phoneBlocked && <p role="status" data-phone-policy="" className="px-4 text-[12px] leading-4 text-ink-secondary">{phoneBlocked}</p>}
   </> : <ServerPhoneNotes session={access.session} pairingCodes={access.pairingCodes} team={config?.team?.name ?? null}
     teamBlocked={policy ? t("policy.teamRemoteBlocked", { organization: policy }) : null} />;
-  const startPhone = (ask: PairAsk) => startAdding("phone", PHONES_ADD, ask);
   const error = failure ?? (ctx.here ? c.error ?? state?.error ?? null : null);
   const noticeLine = notice && <DevicesNotice text={notice.text} onDismiss={() => setNotice(null)} />;
   const mapShown = deviceMapShown();
@@ -470,7 +452,7 @@ export function DevicesPage() {
               return (
                 <GroupSection key={entry.group} group={entry.group} devices={entry.devices} opened={opened} onAction={onAction} now={now}
                   block={phones ? "phones" : undefined} notes={phones ? phoneNotes : undefined} notice={notice?.group === entry.group ? noticeLine : undefined}
-                  lead={phones && ctx.here ? <><PairWithCloudRow />{state && <OpenCodeRow c={c} state={state} />}</> : undefined}
+                  lead={phones && ctx.here && state ? <OpenCodeRow c={c} state={state} /> : undefined}
                   addLabel={phones && !canAddPhone ? null : t(ADD_LABEL[entry.group])}
                   onAdd={() => startAdding(ADD_KIND[entry.group], `[data-add-group="${entry.group}"]`)} />
               );
@@ -486,10 +468,10 @@ export function DevicesPage() {
           network={network && { network, line: networkSubtitle, action: network.state === "ready" ? null : networkAction, secondary, share }} pending={ctx.here}
           more={ctx.advanced && !ctx.cloud && canPairDevices(access.session) ? <ComputerNameMore /> : null} />
         {state
-          ? <ReachSection c={c} state={state} simple={!ctx.advanced} moreWaysAsked={anchor === "more-ways"} managedBy={blocked} onPair={startPhone} />
-          : <SettingsGroup label={t("phone.reach.title")} block="reach"><SettingsSkeletonCard place={place.name} /><span data-settings-block="more-ways" className="contents" /></SettingsGroup>}
+          ? <ReachSection c={c} state={state} managedBy={blocked} />
+          : <SettingsGroup label={t("phone.reach.title")} block="reach"><SettingsSkeletonCard place={place.name} /></SettingsGroup>}
         {state
-          ? <AlwaysOnHomeSection c={c} state={state} blocked={blocked} onAddPhone={() => startPhone(null)}
+          ? <AlwaysOnHomeSection c={c} state={state} blocked={blocked} onAddPhone={() => startAdding("phone", PHONES_ADD)}
             onAddComputer={() => startAdding("computer", "[data-always-on-add-computer]")} onConnect={() => startAdding("server", "[data-always-on-connect]")} />
           : <span data-settings-block="always-on" className="contents" />}
         {canShare && <AccessList version={accessVersion} onChanged={() => { accessChanged(); refresh(); }}

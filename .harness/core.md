@@ -10,7 +10,7 @@ projeto por ADR própria.
 
 No escopo do projeto, siga esta precedência: decisão explícita mais recente do usuário, plano aprovado, este arquivo, `ROADMAP.md`, instruções de skills/plugins e padrões do código.
 
-Antes de modificar o repositório, apresente um plano com escopo, arquivos, decisões, validações e efeitos externos. A aprovação autoriza somente esse plano; desvios relevantes exigem nova decisão.
+Antes de modificar o repositório, apresente um plano com escopo, arquivos, decisões, validações e efeitos externos. A aprovação vale para esse plano até o merge: decida os detalhes dentro dele e registre-os no PR ou no ledger. Só desvio relevante volta ao usuário, em pergunta direta com recomendação.
 
 Exigem aprovação explícita: o plano de cada mudança, dependência ou versão nova, migração, mudança de fronteira entre contextos, exclusão de arquivos, dados ou volumes, uso de provider ou serviço real, subagentes e operações Git fora das liberadas na seção Git.
 
@@ -36,7 +36,7 @@ O índice `docs/changes/README.md` só tem a tabela; decisões de ordem e delega
 
 Skills e plugins são instrução inferior. Se uma skill prescrever estrutura de artefatos, fluxo, delegação a subagentes ou comando que conflite com este arquivo ou com o plano aprovado, pare e reporte; não execute nem improvise.
 
-- Para decisões de produto, arquitetura, UX ou escopo ambíguo, use `grilling` e confirme o entendimento; registre-o no formato de `docs/contexts/_templates/grilling.md`. No Codex, use a skill diretamente, sem a ferramenta `Skill`.
+- `grilling` é só do planejamento: antes do plano aprovado, em feature, remoção ou a pedido. Registre o entendimento no formato de `docs/contexts/_templates/grilling.md`. Aprovado o plano, execute sem novas rodadas. No Codex, use a skill diretamente, sem a ferramenta `Skill`.
 - Use Superpowers conforme a trilha: TDD, debugging sistemático e verificação antes de concluir sempre; brainstorming e plano em arquivo só em feature e remoção.
 - Execução inline por padrão. Skills não autorizam subagentes.
 - Plugins só quando solicitados ou previstos no plano; instalar, conectar conta ou gravar em sistema externo exige decisão explícita.
@@ -67,7 +67,7 @@ A transição para a fase de mudanças é decisão do usuário e entra como ajus
 
 Os contextos do `ROADMAP.md` estão `complete`, exceto os registrados como `planned`. A unidade de trabalho é a **mudança**, ligada ao contexto que toca e registrada em `docs/changes/README.md`; não há contexto `active` nem ordem sequencial. Ao receber um pedido ou achado, registre-o como `aberta` e proponha a trilha; o usuário confirma e escolhe a ordem.
 
-Estados: `aberta`, `em andamento` (plano aprovado), `entregue` (verificada pelo agente, commitada e enviada conforme a seção Git) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
+Estados: `aberta`, `em andamento` (plano aprovado, até o merge), `entregue` (merge na `main`; a linha é marcada na branch, antes do PR pronto) e `verificada` (o usuário testou no ambiente funcional). `descartada` encerra sem código.
 
 ## Seções do projeto
 
@@ -78,5 +78,5 @@ Preenchidas pelo grilling, nesta ordem, cada uma curta:
 - **Execução e verificação:** comandos canônicos, o que cada trilha roda e a estratégia de testes.
 - **Ambientes:** o do agente (portas, dados sintéticos, fakes) e o funcional ou de produção, com o que o agente pode fazer em cada um.
 - **Segredos:** onde ficam, o que nunca vai para log, commit ou chat.
-- **Git:** branches, padrão de commit, push e o que exige pedido.
+- **Git:** branches, padrão de commit, push, merge automático, Auto-fix e o que exige pedido.
 - **Frontend:** design system, Impeccable e conferência na tela (só se houver interface).

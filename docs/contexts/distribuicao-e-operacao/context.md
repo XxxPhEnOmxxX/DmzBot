@@ -13,7 +13,7 @@
 
 Leva o código do commit até a instalação e o mantém operável: gate de verificação e CI, empacotamento (instalador Windows, dmg, deb e AppImage, imagem Docker e Podman, pacote npm, servidor empacotado), canal de release e atualização, deploy em VPS, diagnóstico e desempenho, medição e limites de uso e a infraestrutura de processo dos agentes.
 
-Fica fora: a lógica de runtime que consome limites ([Servidor e conversas](../servidor-e-conversas/context.md), [Provedores e ferramentas](../provedores-e-ferramentas/context.md)); o mecanismo de atualização dentro do shell e a UI de configurações ([Interface e desktop](../interface-e-desktop/context.md)); o código de conector, relay e workers ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)), cujos workflows de release ficam aqui.
+Fica fora: a lógica de runtime que consome limites ([Servidor e conversas](../servidor-e-conversas/context.md), [Provedores e ferramentas](../provedores-e-ferramentas/context.md)); o mecanismo de atualização dentro do shell e a UI de configurações ([Interface e desktop](../interface-e-desktop/context.md)); a integração com telefones, apps conectados e computadores remotos ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)).
 
 `docs/` pertence a esta área como infraestrutura de documentação; um documento temático (`docs/composio.md`, `docs/byo-vps.md`) segue a área do tema que descreve.
 
@@ -52,7 +52,7 @@ Lê: o diretório de dados `~/.openmausbot` e `config.json`, possuídos por [Ser
 ## Contratos e relações
 
 - **Scripts do gate** (`package.json`): `lint`, `typecheck`, `test`, `build`, `i18n:check`, além de `check:layers`, `check:contrast` e `check:electron`.
-- **Jobs de CI** (`.github/workflows/ci.yml`): `static`, `build`, `vitest` em shards, `behavior-evals`, `packaged-server`, `electron-smokes`, `ui-smoke`, `package-linux`, `relay`, `control-plane` e `gate`, entre outros.
+- **Jobs de CI** (`.github/workflows/ci.yml`): `static`, `build`, `vitest` em shards, `behavior-evals`, `packaged-server`, `electron-smokes`, `ui-smoke`, `package-linux` e `gate`, entre outros. Não há mais jobs de relay, control plane nem deploy de worker.
 - **Workflows de release:** `prepare-release.yml`, `release.yml`, `promote-stable.yml`, `package-win.yml`, `package-linux.yml`, `docker.yml`, `npm-package.yml`, `server-installer.yml`, em `.github/workflows/`.
 - **Atualização:** a origem é `UPDATE_SOURCE`, hoje `{ kind: "none" }`: o desktop lê `electron/update-source.mjs` e o servidor lê `shared/update-source.ts`, e `shared/update-source.test.ts` exige que sejam iguais. Com ela, o desktop fica no estado `manual` sem carregar o electron-updater, `electron-builder.yml` tem `publish: null` e não grava `app-update.yml`, e `server/update-check.ts` (exposto por `server/routes/update-check.ts`) responde `manual: true` sem rede. Instalações de VPS usam `deploy/update.sh`, que só toma o repositório da própria imagem instalada e só consulta um canal nomeado em `OMB_STABLE_URL` ou `OMB_NEWEST_URL`.
 - **Rotas HTTP desta área** (`server/routes/`): `usage.ts`, `usage-caps.ts`, `limit-resets.ts`, `update-check.ts`, `perf-diagnostics.ts`.
@@ -73,7 +73,7 @@ Dívida e riscos conhecidos do fork:
 
 - **Sem canal de atualização próprio.** O desktop e o servidor estão no modo manual (origem `none`). Os instaladores de VPS (`deploy/install.sh`, `deploy/podman/install.sh`) param sem `OMB_INSTALL_IMAGE` e `OMB_INSTALL_SOURCE` explícitos; os fluxos de canal, release e registro do ghcr.io do upstream continuam no código, sem caminho até eles, até a mudança 2026-12-09-11 definir imagem e canal próprios.
 - **Referências ao upstream travadas:** `scripts/testing/upstream-ref-ratchet.test.ts` conta `milind-soni` por arquivo em código de runtime; só as mudanças 05 a 11 têm ocorrências permitidas, e a contagem só desce (`scripts/tighten-ratchets.mjs`).
-- **Workflows dependem de infraestrutura do upstream:** o espelho de releases legado, a Boat e o deploy do broker da Composio exigem segredos que o fork não tem.
+- **Workflows dependem de infraestrutura do upstream:** o espelho de releases legado e a Boat exigem segredos que o fork não tem. Não há mais workflows nem deploy de relay, connector, workers da Cloudflare ou imagem do Cloud home (mudança 2026-12-09-10); o estágio `cloud-home` do `Dockerfile` e `deploy/fly/` ficam como código morto até a mudança 2026-12-09-11. O registro do canal stable não tem mais o campo `cloudHomeImage`. Os perfis seccomp e AppArmor do sandbox moraram em `connector/profiles` e agora ficam em `deploy/box/profiles/`.
 - **O hook pre-push não está ativo nesta máquina:** as dependências foram instaladas com `--ignore-scripts`, então `core.hooksPath` não foi configurado.
 - **Marca:** OpenMausBot e MausBot são marcas de terceiros ([atribuição](../../../third_party/openmausbot/NOTICE)); nomes, diretório de dados e URLs ainda usam a marca do upstream.
 - **Licença:** o DmzBot é proprietário da Mega Dmz ([`LICENSE`](../../../LICENSE)). O código herdado do OpenMausBot segue sob Apache 2.0, e o texto da licença e o `NOTICE` dele ficam em `third_party/openmausbot/` e vão em `licenses/` do instalador desktop e do pacote npm.

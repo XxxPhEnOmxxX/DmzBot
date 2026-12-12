@@ -505,7 +505,6 @@ test("main wires it to the one rule for this app's own pages, and the preload of
   const main = readFileSync(join(HERE, "main.mjs"), "utf8");
   assert.match(main, /installPlacesTogether\(\{ ipcMain, asking: cloudPageAsking, /);
   assert.match(main, /desktopNotifications\.arrived\(\); placesTogether\.arrived\(\);/);
-  assert.match(main, /try \{ placesTogether\.scopeChanged\(\); \} catch \{\}/, "an account change or sign-out drops the lists at once");
   assert.match(main, /placesTogether\.navigated\(homeOfUrl\(url\)\)/);
   assert.match(main, /const cloudAwakeNow = async \(\) => \{ const account = cloudAccount; if \(!account\) return false; if \(Date\.now\(\) - \(account\.state\(\)\.verifiedAt \?\? 0\) >= 5_000\) await account\.refresh\(\); return Date\.now\(\) - \(account\.state\(\)\.verifiedAt \?\? 0\) < 5_000; \};/);
   assert.match(main, /awakeNow: async \(\) => \(await cloudAwakeNow\(\)\) && !cloudPower\.asleep\(\)/, "the Bots in two places card reads My Cloud only on a fresh awake");

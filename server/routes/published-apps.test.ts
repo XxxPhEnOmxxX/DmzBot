@@ -77,10 +77,10 @@ describe("the Published apps routes", () => {
     }
     expect((await call("GET", "/api/published-apps/framing?url=https%3A%2F%2Fbakery.netlify.app%2F")).status).toBe(400);
     expect(framing).toHaveBeenCalledTimes(1);
-    for (const hosted of ["https://linked-in-a-message.netlify.app/", "https://abcdefghijklmnopqrstuvwxyz.mausbot.page/report"]) {
+    for (const hosted of ["https://linked-in-a-message.netlify.app/"]) {
       expect((await call("GET", `/api/published-apps/framing?url=${encodeURIComponent(hosted)}&origin=${origin}`)).status, hosted).toBe(200);
     }
-    expect(framing).toHaveBeenCalledTimes(3);
+    expect(framing).toHaveBeenCalledTimes(2);
   });
 
   it("deletes by id, passes the host's refusal through, and refuses a malformed request", async () => {

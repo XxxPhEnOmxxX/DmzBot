@@ -94,7 +94,7 @@ describe("publishing a page", () => {
     const outcome = await f.publish({ path: "site" });
     expect(outcome.status).toBe(200);
     const [page] = [...f.service.pages.keys()];
-    const url = `https://${page}.mausbot.page/`;
+    const url = `https://${page}.pages.example.test/`;
     expect(outcome.text).toContain(`Published “Bake sale” at ${url}`);
     expect(outcome.text).toContain("This account now has 1 of 5 pages.");
     expect(outcome.text.split("\n").at(-1)).toBe("Free pages carry a small “Made with MausBot” badge.");
@@ -113,7 +113,7 @@ describe("publishing a page", () => {
     writeFileSync(join(site, "index.html"), "<h1>Tomorrow's menu</h1>");
     const again = await f.publish({ path: join(site), threadId: "routine-run-2" });
     const [page] = [...f.service.pages.keys()];
-    expect(again.text).toContain(`Updated “Bake sale” at the same link: https://${page}.mausbot.page/`);
+    expect(again.text).toContain(`Updated “Bake sale” at the same link: https://${page}.pages.example.test/`);
     expect(f.service.minted.map((call) => call.action)).toEqual(["create", "update"]);
     expect(f.service.pages.size).toBe(1);
     expect(f.service.pages.get(page!)!.files.get("index.html")).toBe("<h1>Tomorrow's menu</h1>");
@@ -123,7 +123,7 @@ describe("publishing a page", () => {
     await f.publish({ path: "other", pageId: page });
     expect(f.service.minted.at(-1)).toEqual({ action: "update", pageId: page, caller: "desktop" });
     expect(f.service.pages.get(page!)!.files.get("index.html")).toBe("<p>Other</p>");
-    expect(f.cards.map((card) => card.card.url)).toEqual(Array(3).fill(`https://${page}.mausbot.page/`));
+    expect(f.cards.map((card) => card.card.url)).toEqual(Array(3).fill(`https://${page}.pages.example.test/`));
   });
 
   it("moves existing cards to the replacement link when a page was unpublished elsewhere", async () => {
@@ -371,7 +371,7 @@ describe("an owner-only published page", () => {
     expect(f.pages.files.has(local!.pageId)).toBe(false);
     expect(new PublishedPagesStore(join(f.data, "owner-pages.json")).list()).toEqual([]);
     expect(f.cards.map(({ card }) => [card.pageId, card.visibility])).toEqual([[remote, undefined], [remote, undefined]]);
-    expect(f.cards[0]!.card).toMatchObject({ state: "live", url: `https://${remote}.mausbot.page/` });
+    expect(f.cards[0]!.card).toMatchObject({ state: "live", url: `https://${remote}.pages.example.test/` });
     // Unpublishing marks both cards, including the owner-only one from before the switch.
     expect(await f.pages.publisher.unpublish({ pageId: remote! })).toMatchObject({ status: 200 });
     expect(f.cards.map(({ card }) => card.state)).toEqual(["unpublished", "unpublished"]);
@@ -438,7 +438,7 @@ describe("pages stored before the visibility setting", () => {
     const data = join(dir, "legacy-data");
     mkdirSync(data, { recursive: true });
     const source = await bundle.pageSource(writeSite(join(dir, "legacy-work", "site")), [join(dir, "legacy-work")]);
-    const pageId = "a".repeat(32), url = `https://${pageId}.mausbot.page/`;
+    const pageId = "a".repeat(32), url = `https://${pageId}.pages.example.test/`;
     writeFileSync(join(data, "published-pages.json"), JSON.stringify({ version: 1, pages: [{ pageId, url, title: "Old report", botId: "bot-1", source,
       cards: [], createdAt: 1, updatedAt: 2, live: true }] }));
     const store = new PagesStore(data);

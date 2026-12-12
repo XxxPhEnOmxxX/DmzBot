@@ -1,16 +1,11 @@
-import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import {
   b64u,
   credentialHash,
   credentialHashFromHex,
-  ed25519RawPublicKey,
   fromB64u,
-  mintRelayToken,
-  RELAY_TOKEN_MAX_CHARS,
   sameBytes,
-  verifyRelayToken,
 } from "../../src/e2e/credentials.ts";
 import { descriptorFor, encodeDescriptor, parseDescriptor } from "../../src/e2e/descriptor.ts";
 import { generateKeyPair } from "../../src/e2e/noise.ts";
@@ -39,42 +34,22 @@ describe("the stored token hash", () => {
   });
 });
 
-describe("relay tokens", () => {
-  const { privateKey } = generateKeyPairSync("ed25519");
-  const keys = new Map([["k1", ed25519RawPublicKey(privateKey)]]);
-  const hid = b64u(Buffer.alloc(16, 9));
-  const claims = { v: 1 as const, kid: "k1", hid, iid: "install", iat: 1_000, exp: 1_000 + 12 * 3600 };
-
-  it("verify until exp, and not at exp", () => {
-    const token = mintRelayToken(claims, privateKey);
-    expect(verifyRelayToken(token, keys, claims.exp - 1)).toEqual({ ok: true, claims });
-    expect(verifyRelayToken(token, keys, claims.exp)).toEqual({ ok: false, error: "expired" });
-  });
-
-  it("cap the size before parsing", () => {
-    expect(verifyRelayToken("a".repeat(RELAY_TOKEN_MAX_CHARS + 1), keys, 2_000)).toEqual({ ok: false, error: "malformed" });
-  });
-
-  it("refuse a payload that is not an object, or lacks a field", () => {
-    const signed = (payload: unknown) => {
-      const body = b64u(Buffer.from(JSON.stringify(payload)));
-      return mintRelayToken(claims, privateKey).replace(/^[^.]+/, body);
-    };
-    expect(verifyRelayToken(signed([1]), keys, 2_000)).toEqual({ ok: false, error: "malformed" });
-    expect(verifyRelayToken(signed({ ...claims, v: 2 }), keys, 2_000)).toEqual({ ok: false, error: "malformed" });
-  });
-});
-
 describe("descriptors", () => {
-  it("round-trip, with and without the relay", () => {
+  it("round-trip with the transport key alone", () => {
     const T = generateKeyPair();
-    const withRelay = descriptorFor(T.publicKey, { hostId: Buffer.alloc(16, 1), nodes: ["relay1.openmausbot.com"] });
-    const parsed = parseDescriptor(encodeDescriptor(withRelay));
-    expect(parsed.outcome === "ok" && parsed.descriptor).toEqual(withRelay);
-    const direct = descriptorFor(T.publicKey);
-    expect(direct).toEqual({ v: 1, k: b64u(T.publicKey) });
-    const parsedDirect = parseDescriptor(encodeDescriptor(direct));
-    expect(parsedDirect.outcome === "ok" && parsedDirect.hostId).toBeNull();
+    const descriptor = descriptorFor(T.publicKey);
+    expect(descriptor).toEqual({ v: 1, k: b64u(T.publicKey) });
+    const parsed = parseDescriptor(encodeDescriptor(descriptor));
+    expect(parsed.outcome === "ok" && parsed.descriptor).toEqual(descriptor);
+  });
+
+  it("refuse one that names a relay", () => {
+    const k = b64u(generateKeyPair().publicKey);
+    const h = b64u(Buffer.alloc(16, 1));
+    const r = ["relay1.example.net"];
+    for (const value of [{ v: 1, k, h, r }, { v: 1, k, r }, { v: 1, k, h }]) {
+      expect(parseDescriptor(value), JSON.stringify(value)).toEqual({ outcome: "reject", reason: "relay" });
+    }
   });
 
   it("parse a response field given as an object too", () => {

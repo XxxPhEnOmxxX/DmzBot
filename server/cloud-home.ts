@@ -54,6 +54,7 @@ export interface CloudHomeConfig {
   warnings: string[];
 }
 
+export const CLOUD_MODE_REFUSAL = `Cloud mode is not available in DmzBot. Remove ${CLOUD_HOME_KEYS.join(", ")} from the server's environment, then start it again.`;
 export function cloudHomeConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
   return CLOUD_HOME_KEYS.some((key) => env[key] !== undefined);
 }

@@ -24,7 +24,6 @@ import { sendsCredentials } from "../mcp-probe.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type McpOAuthClientConfig, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
 import { knownMcpServerApp, type McpServerApp } from "../mcp-server-app.ts";
 import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
-import { managedComposioBrokerOff } from "../composio-broker-access.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
 import { projectApiKey } from "../composio-session.ts";
 import { APP_SLUG, appLabel, asPerson, ConnectionScopes, isProjectAccess, PeopleConnections, personAppOf, SCOPES_FILE, type PersonAppsAccess } from "../team-connections.ts";
@@ -67,7 +66,6 @@ export interface TeamConnectionsHostDeps {
   /** A member signed in again, saved a key or started connecting an app of their own. */
   onPersonChanged?(person: string, kind: "app" | "mcp", id: string): void;
   /** The connected-apps service a member's own installation is made on; null: none here. */
-  brokerUrl(): string | null;
   /** Whether this bot's turn in this conversation runs at Full access: its tools/list then offers the apps' sandbox, unless its
    * scopes limit its apps. */
   fullAccess?(botId: string, threadId: string): boolean;
@@ -93,7 +91,6 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   };
   const people = new PeopleConnections({
     dataDir: deps.dataDir,
-    brokerUrl: deps.brokerUrl,
     ...(team ? { teamId: team.id, projectKey: () => projectApiKey(deps.cfg()) } : {}),
     clients: (name, url) => { const server = teamServer(name); return server && isRemoteMcpServer(server) && server.url === url ? (server.oauth && deps.oauthClient ? deps.oauthClient(name, server.oauth) : server.oauth) : undefined; },
     isOwnerLive: deps.isOwnerLive,
@@ -103,9 +100,9 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
   });
   const personApps = () => (team ? scopes.person("app") : []);
   const via = (access?: PersonAppsAccess | null) => asPerson(deps.cfg(), access);
-  /** With the connected-apps service switched off and no key of the team's, nobody can connect an app of their own. */
-  const ownAppsNeedKey = () => Boolean(team) && managedComposioBrokerOff() && !projectApiKey(deps.cfg());
-  const ownAppsPossible = () => !ownAppsNeedKey() && Boolean(projectApiKey(deps.cfg()) || deps.brokerUrl());
+  /** With no key of the team's, nobody can connect an app of their own. */
+  const ownAppsNeedKey = () => Boolean(team) && !projectApiKey(deps.cfg());
+  const ownAppsPossible = () => Boolean(projectApiKey(deps.cfg()));
   /** A server whose only credential is each person's: a sign-in, or a key header saved with no value. One that carries
    * a value in the team's configuration can't be `person`. */
   const personalServer = (server: StoredMcpServer): server is StoredRemoteMcpServer =>
@@ -311,8 +308,6 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     /** At start: the team's installation's apps are read now, so the first turn need not wait for them. */
     primeApps(): void {
       if (deps.composio.configured(deps.cfg())) void appsConnected();
-      const left = people.appsLeftOnService();
-      if (left) console.log(`[team connections] ${left} member installation(s) made before the team saved its own Composio key are still on the connected-apps service; nothing is sent there while the key is saved`);
       void people.finishRemovals();
     },
 
@@ -538,9 +533,8 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     ownAppsServices,
     /** A person who left the team (host/team-member-left.ts): every connection, key and sign-in of theirs goes. */
     forgetPerson: (person: string) => people.forgetPerson(person),
-    /** For the Admin's signed read: what is `person`, and who has connected each (addresses, never a secret).
-     * `appsLeftOnService`: members' installations made before the team saved its own key, still on the service. */
-    async adminExtras(): Promise<{ scopes: { apps: string[]; mcp: string[] }; people: { apps: Record<string, string[]>; mcp: Record<string, string[]> }; appsLeftOnService?: number } | Record<string, never>> {
+    /** For the Admin's signed read: what is `person`, and who has connected each (addresses, never a secret). */
+    async adminExtras(): Promise<{ scopes: { apps: string[]; mcp: string[] }; people: { apps: Record<string, string[]>; mcp: Record<string, string[]> } } | Record<string, never>> {
       if (!team) return {};
       const apps = personApps(), servers = personMcp();
       const byApp: Record<string, string[]> = Object.fromEntries(apps.map((slug) => [slug, [] as string[]]));
@@ -557,8 +551,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
         byServer[name] = [...new Set(who.map((entry) => entry.email).filter(Boolean))].sort();
       }
       for (const slug of apps) byApp[slug]!.sort();
-      const left = people.appsLeftOnService();
-      return { scopes: { apps, mcp: servers }, people: { apps: byApp, mcp: byServer }, ...(left ? { appsLeftOnService: left } : {}) };
+      return { scopes: { apps, mcp: servers }, people: { apps: byApp, mcp: byServer } };
     },
   };
 }

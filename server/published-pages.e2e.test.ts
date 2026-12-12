@@ -90,15 +90,13 @@ it("publishes a bot's page to a link shown inline, keeps the link and the card o
 
   const first = await turn([{ tool: "publish_page", arguments: { path: "site", title: "Bake sale" } }]);
   expect(first.tools).toEqual(expect.arrayContaining(["publish_page", "unpublish_page"]));
-  const [pageId] = [...stub.service.pages.keys()];
-  const url = `https://${pageId}.mausbot.page/`;
-  expect(first.results[0]).toContain(`Published “Bake sale” at ${url}`);
-  expect(stub.service.minted).toEqual([{ action: "create", caller: "desktop" }]);
+  const url = /Published “Bake sale” for you only: (\S+)/.exec(first.results[0]!)?.[1] ?? "";
+  const pageId = /\/api\/published-pages\/([a-z0-9]+)\/$/.exec(url)?.[1] ?? "";
+  expect(pageId, first.results[0]).toBeTruthy();
 
   writeFileSync(join(site, "index.html"), "<!doctype html><h1>Bake sale, Saturday</h1>");
   const second = await turn([{ tool: "publish_page", arguments: { path: "site", title: "Bake sale" } }]);
   expect(second.results[0]).toContain(`Updated “Bake sale” at the same link: ${url}`);
-  expect(stub.service.pages.get(pageId!)!.files.get("index.html")).toBe("<!doctype html><h1>Bake sale, Saturday</h1>");
 
   // The page shows in the chat as one inline card with its link; publishing the same folder again updates that card.
   const thread = await api(`/api/threads/${bot.activeTaskId}/messages?limit=50`);
@@ -109,7 +107,6 @@ it("publishes a bot's page to a link shown inline, keeps the link and the card o
   expect(doc.srcdoc).toContain("<h1>Bake sale, Saturday</h1>");
 
   expect(await api(`/api/published-pages/${pageId}/unpublish`, { method: "POST", body: "{}" })).toMatchObject({ ok: true, card: { state: "unpublished" } });
-  expect(stub.service.pages.size).toBe(0);
   const after = await api(`/api/threads/${bot.activeTaskId}/messages?limit=50`);
   expect(after.messages.filter((message: any) => message.publishedPage).map((message: any) => [message.kind, message.text, message.publishedPage.state]))
     .toEqual([["app", "[App] Bake sale\nBake sale, Saturday", "unpublished"]]);
@@ -168,44 +165,3 @@ it("keeps an owner-only page on this server, serves its stable link to the owner
   expect((await realFetch(new URL(`${folder}data.csv`, fixture.info.url))).status).toBe(404);
   expect((await realFetch(new URL(link.pathname, fixture.info.url), { headers: { cookie } })).status).not.toBe(200);
 }, 120_000);
-
-it.each([false, true])("keeps an Unpublish card when Stop aborts an upload whose Worker committed: %s", async (committed) => {
-  const cli = (...args: string[]) => runControlOmb(args, { env: { OPENMAUSBOT_URL: fixture.info.url } }) as Promise<any>;
-  const api = async (path: string, init: RequestInit & { headers?: Record<string, string> } = {}) =>
-    fetch(`${fixture.info.url}${path}`, { ...init, headers: { "content-type": "application/json", ...init.headers } });
-  const bot = (await cli("new-bot", "--name", "Stopped publisher")).bot;
-  const site = join(fixture.info.dataDir, "workspaces", bot.id, "site");
-  mkdirSync(site, { recursive: true });
-  writeFileSync(join(site, "index.html"), "<!doctype html><h1>Draft</h1>");
-  const minted = await api("/api/testing/internal-capability", { method: "POST", headers: { "x-openmausbot-test-capability": CAPABILITY_KEY },
-    body: JSON.stringify({ botId: bot.id, threadId: bot.activeTaskId }) });
-  const { token } = await minted.json() as { token: string };
-  const pagesBefore = stub.service.pages.size;
-  const upload = stub.holdUpload(committed);
-
-  const published = api("/api/internal/pages/publish", { method: "POST", headers: { authorization: `Bearer ${token}` },
-    body: JSON.stringify({ path: "site", title: "Draft" }) });
-  await upload.arrived;
-  const storePath = join(fixture.info.dataDir, "published-pages.json");
-  const records = existsSync(storePath) ? JSON.parse(readFileSync(storePath, "utf8")).pages : [];
-  const record = records.find((page: any) => page.botId === bot.id);
-  expect(stub.service.pages.size).toBe(pagesBefore + Number(committed));
-  expect((await api(`/api/bots/${bot.id}/interrupt`, { method: "POST", body: JSON.stringify({ threadId: bot.activeTaskId }) })).status).toBe(200);
-  const outcome = await Promise.race([upload.aborted.then(() => "aborted"), new Promise((resolve) => setTimeout(resolve, 2_000, "still uploading"))]);
-  upload.release();
-
-  expect(outcome).toBe("aborted");
-  expect((await published).status).not.toBe(200);
-  expect(record).toMatchObject({ uncertain: true, title: "Draft" });
-  expect(stub.service.pages.size).toBe(pagesBefore + Number(committed));
-  const thread = await (await api(`/api/threads/${bot.activeTaskId}/messages?limit=50`)).json() as any;
-  const cards = thread.messages.filter((message: any) => message.publishedPage);
-  expect(cards).toHaveLength(1);
-  expect(cards[0].publishedPage).toMatchObject({ state: "live", pageId: record.pageId, uncertain: true });
-  expect(await (await api(`/api/published-pages/${record.pageId}/unpublish`, { method: "POST", body: "{}" })).json())
-    .toMatchObject({ ok: true, card: { state: "unpublished" } });
-  expect(stub.service.pages.size).toBe(pagesBefore);
-  const after = await (await api(`/api/threads/${bot.activeTaskId}/messages?limit=50`)).json() as any;
-  expect(after.messages.find((message: any) => message.id === cards[0].id).publishedPage.state).toBe("unpublished");
-  expect(JSON.parse(readFileSync(join(fixture.info.dataDir, "published-pages.json"), "utf8")).pages.some((page: any) => page.pageId === record.pageId)).toBe(false);
-}, 60_000);

@@ -2,7 +2,7 @@
   "id": "data-dashboards",
   "name": "Data Dashboards",
   "version": "1.1.0",
-  "description": "Build fast, good-looking pages and data dashboards, in the chat or at a public link.",
+  "description": "Build fast, good-looking pages and data dashboards, in the chat or at a link of your own.",
   "defaultEnabled": true,
   "triggerTerms": [
     "dashboard",

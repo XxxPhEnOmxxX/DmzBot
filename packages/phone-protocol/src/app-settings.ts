@@ -58,9 +58,7 @@ export const WINDOW_PREFS = {
   "general.analytics": z.boolean(),
   "general.openAtLogin": z.boolean(),
   "general.talkShortcut": z.object({ enabled: z.boolean(), key: z.enum(TALK_KEYS) }).strict(),
-  "account.productEmails": z.boolean(),
   "remote.wifi": z.boolean(),
-  "remote.relay": z.boolean(),
   "remote.tailscale": z.boolean(),
   "remote.keepAwake": z.boolean(),
 } as const;

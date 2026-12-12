@@ -1,10 +1,8 @@
 // Dev-only gallery of moving a bot from this computer to My Cloud, served at /move-preview.html; not in the packaged app.
 // It mounts the real confirm, chooser and line over fake bridges, with no server behind them.
-// ?state=confirm|confirm-more|chooser|chooser-end|done|intro&skin=midnight|daylight&lang=de
+// ?state=confirm|confirm-more|chooser|chooser-end|done&skin=midnight|daylight&lang=de
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import type { CloudOffer } from "../electron/cloud-home.mjs";
-import { CloudTrialIntroCard } from "@/components/CloudTrialIntro";
 import { BotMoveLine, MoveChooser, useMoveToMyCloud } from "@/components/MoveToMyCloud";
 import { loadLocale } from "@/lib/i18n";
 import { applySkinChoice, SKIN_IDS, type SkinId } from "@/lib/skins";
@@ -31,11 +29,6 @@ Object.assign(window, { ogb: {
   },
   placesTogether: { state: async () => ({ v: 1, available: true, on: false, here: "computer", other: null }), set: async () => ({ v: 1, available: true, on: true, here: "computer", other: null }), onChanged: () => () => {} },
 } });
-
-const allowances = { cpus: 2, cpuKind: "shared" as const, memoryMb: 2048, diskGb: 10, maxDiskGb: 20, computers: 15, computerHours: 100, voiceCharacters: 30_000, snapshotDays: 14 };
-const OFFER: CloudOffer = { recommended: "pro", creditUsd: 5, reminderDays: 1, refundDays: 14, plans: [
-  { tier: "starter", label: "Starter", amount: 1500, trialDays: 3, allowances }, { tier: "pro", label: "Pro", amount: 4900, trialDays: 3, allowances },
-] };
 
 /** Clicks what each selector finds, in turn, once it shows; then marks the page ready for pictures. */
 function useClicks(selectors: string[]) {
@@ -75,7 +68,6 @@ function Gallery() {
     {stateName === "done" && <BotMoveLine move={{ bot: { id: "bots-1", name: "Dev Helper" }, team: { id: "my-cloud", name: "My Cloud" }, phase: "done", bots: 1 } as never} onChange={() => {}} />}
     {stateName.startsWith("confirm") && <Confirm more={stateName === "confirm-more"} />}
     {stateName.startsWith("chooser") && <Chooser />}
-    {stateName === "intro" && <div className="fixed bottom-4 end-4 w-[min(360px,calc(100vw-32px))]"><CloudTrialIntroCard offer={OFFER} {...{ botsHere: true }} onStart={() => {}} onHowTo={() => {}} onNotNow={() => {}} onDismiss={() => {}} /></div>}
   </div>;
 }
 

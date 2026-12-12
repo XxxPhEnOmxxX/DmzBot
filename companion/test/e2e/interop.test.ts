@@ -6,7 +6,7 @@ import type { Duplex } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { credentialHash, fromB64u, keyId, psk } from "../../src/e2e/credentials.ts";
-import { NoiseError, TRANSPORT_DIRECT, TRANSPORT_RELAY, type TransportByte } from "../../src/e2e/noise.ts";
+import { NoiseError, TRANSPORT_DIRECT, type TransportByte } from "../../src/e2e/noise.ts";
 import { dial } from "../../src/e2e/phone.ts";
 import { SessionClosed, type E2ESession } from "../../src/e2e/session.ts";
 
@@ -14,7 +14,6 @@ const SERVER = fileURLToPath(new URL("../../src/e2e/interop-server.ts", import.m
 
 interface Ready {
   direct: string;
-  relayTransport: string;
   wrongKey: string;
   k: string;
   deviceToken: string;
@@ -151,14 +150,12 @@ describe("a session with the interop server", () => {
     session.shutdown();
   });
 
-  it("pairs with the pairing token's psk, and uses the relay prologue when told to", async () => {
+  it("pairs with the pairing token's psk", async () => {
     (await connect(ready.direct, ready.pairingToken)).shutdown();
-    (await connect(ready.relayTransport, ready.deviceToken, TRANSPORT_RELAY)).shutdown();
   });
 
-  it("is refused with 4001 for an unknown token or the wrong transport", async () => {
+  it("is refused with 4001 for an unknown token", async () => {
     await expect(connect(ready.direct, "omb_not_paired")).rejects.toEqual(new SessionClosed(4001));
-    await expect(connect(ready.relayTransport, ready.deviceToken, TRANSPORT_DIRECT)).rejects.toEqual(new SessionClosed(4001));
   });
 
   it("hard-stops when the computer holds a different key", async () => {

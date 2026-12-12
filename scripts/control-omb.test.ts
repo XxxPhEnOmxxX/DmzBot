@@ -42,12 +42,13 @@ describe("the fixture's fake engine knobs", () => {
   });
 });
 
-describe("the fixture's connected-apps service", () => {
-  it("is a loopback one only, with or without a token", () => {
-    expect(childEnv({ OMB_COMPOSIO_BROKER_URL: "http://127.0.0.1:4010" })).toMatchObject({ OMB_COMPOSIO_BROKER_URL: "http://127.0.0.1:4010" });
-    expect(childEnv({ OMB_COMPOSIO_BROKER_URL: "http://127.0.0.1:4010" })).not.toHaveProperty("OMB_COMPOSIO_BROKER_TOKEN");
-    expect(childEnv({ OMB_COMPOSIO_BROKER_URL: "http://127.0.0.1:4010", OMB_COMPOSIO_BROKER_TOKEN: "t" }).OMB_COMPOSIO_BROKER_TOKEN).toBe("t");
-    expect(childEnv({ OMB_COMPOSIO_BROKER_URL: "https://broker.example", OMB_COMPOSIO_BROKER_TOKEN: "t" })).not.toHaveProperty("OMB_COMPOSIO_BROKER_URL");
+describe("the fixture's Composio stand-in", () => {
+  it("lets the key cross only with a loopback stand-in", () => {
+    expect(childEnv({ OMB_COMPOSIO_API: "http://127.0.0.1:4010", COMPOSIO_API_KEY: "ak_fake" })).toMatchObject({
+      OMB_COMPOSIO_API: "http://127.0.0.1:4010", OMB_COMPOSIO_TOOLKITS_API: "http://127.0.0.1:4010", COMPOSIO_API_KEY: "ak_fake",
+    });
+    expect(childEnv({ OMB_COMPOSIO_API: "https://composio.example", COMPOSIO_API_KEY: "ak_live" })).not.toHaveProperty("COMPOSIO_API_KEY");
+    expect(childEnv({ COMPOSIO_API_KEY: "ak_live" })).not.toHaveProperty("COMPOSIO_API_KEY");
   });
 });
 
@@ -103,16 +104,5 @@ describe("the fixture's X research relay", () => {
     }
     expect(childEnv({ OMB_TREG_URL: " http://127.0.0.1:4300 " })).toMatchObject({ OMB_TREG_URL: "http://127.0.0.1:4300" });
     for (const url of ["https://treg.to", "http://localhost:4300", "http://127.0.0.1:4300/x", ""]) expect(childEnv({ OMB_TREG_URL: url }), url).not.toHaveProperty("OMB_TREG_URL");
-  });
-});
-
-describe("the fixture's @devs reports", () => {
-  it("go to a loopback fake endpoint, else to a closed port: never to the MausBot team", () => {
-    const closed = "http://127.0.0.1:9/api/bug-reports";
-    expect(childEnv({ OMB_BUG_REPORT_URL: " http://127.0.0.1:4400/api/bug-reports " }).OMB_BUG_REPORT_URL).toBe("http://127.0.0.1:4400/api/bug-reports");
-    for (const url of ["https://cloud.openmausbot.com/api/bug-reports", "http://localhost:4400/api/bug-reports", "http://192.0.2.1:4400/x", "http://127.0.0.1:4400/../x?y", ""]) {
-      expect(childEnv({ OMB_BUG_REPORT_URL: url }).OMB_BUG_REPORT_URL, url).toBe(closed);
-    }
-    expect(childEnv({}).OMB_BUG_REPORT_URL).toBe(closed);
   });
 });

@@ -9,8 +9,7 @@ import { createConnectionPrompt, type ConnectionPromptAppFor, type ConnectionPro
 import { createStayedNotices, type StayedNoticesDeps } from "./cloud-connections-stayed.ts";
 import { movedFrom } from "./cloud-send-arrived.ts";
 import * as composio from "./composio.ts";
-import { brokerAccess } from "./composio-broker-access.ts";
-import { adoptComposioShare, adoptOwnComposio, composioIdentity, composioShareCode } from "./composio-share.ts";
+import { adoptOwnComposio, composioIdentity } from "./composio-share.ts";
 import type { AppConfig } from "./config.ts";
 import type { EmailAccount } from "./email/store.ts";
 import type { ConnectionHandoffAnswer, ConnectionHandoffWhat } from "./login-handoff.ts";
@@ -43,8 +42,6 @@ export interface CloudConnectionsHostDeps {
   mcpKeys?(name: string): string[];
 }
 
-const managedService = (): boolean => { try { return brokerAccess() !== null; } catch { return false; } };
-
 export function createCloudConnectionsHost(deps: CloudConnectionsHostDeps) {
   const label = (process.env.OMB_ENVIRONMENT_LABEL?.trim() || hostname()).slice(0, 120).trim() || "the person's computer";
   const computer: McpRunsOn = { environmentId: deps.environmentId, label };
@@ -71,9 +68,8 @@ export function createCloudConnectionsHost(deps: CloudConnectionsHostDeps) {
       ...(deps.cloudHome?.team ? { personalRefusal: (what: string) => personalConnectionRefusal(deps.cloudHome!.team!, what) } : {}),
       async list() {
         return { computer, connections: await connections(), engines: await deps.engines().catch((): string[] => []), commands: programs(), ...(deps.cloudHome?.team ? {} : { vaultKeys: true as const }),
-          ...(deps.cloudHome === null && !managedService() ? { managedApps: false as const } : {}) };
+          ...(deps.cloudHome === null ? { managedApps: false as const } : {}) };
       },
-      adoptShare: adoptComposioShare,
       adoptOwn: (apiKey, userId) => adoptOwnComposio(deps.config(), apiKey, userId),
       composioConnected,
       adoptSignIn(name, record, replaces) {
@@ -91,8 +87,7 @@ export function createCloudConnectionsHost(deps: CloudConnectionsHostDeps) {
      * connected-apps account, or letting go of a sign-in that moved. */
     async handoff(what: ConnectionHandoffWhat): Promise<ConnectionHandoffAnswer> {
       if (what.kind === "composio-share") {
-        try { return { ok: true, share: { code: await composioShareCode(what.for) } }; }
-        catch (error) { return { ok: false, error: error instanceof Error && error.message ? error.message.slice(0, 300) : "Connected apps could not be shared." }; }
+        return { ok: false, error: "Connected apps are not shared between installations." };
       }
       if (what.kind === "connection-fingerprints") return { ok: true, secrets: connectionFingerprints(what.nonce, sources()) };
       if (what.kind === "connection-release") {

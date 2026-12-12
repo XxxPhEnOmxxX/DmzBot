@@ -133,7 +133,7 @@ describe("reads", () => {
     const owner = await host.handle({ action: "get", id: "phone.pairing" }, turn);
     expect(JSON.parse(String(owner.body.text))).toMatchObject({ where: "Settings → Devices → Phones and tablets → Add a phone", change: "only the person, in Settings → Devices → Phones and tablets → Add a phone" });
     const none = await host.handle({ action: "find", query: "invoice" }, turn);
-    expect(none.body.text).toMatch(/^No setting you can change matches "invoice"\. Where the person finds it in the app: Settings → Plan & billing/);
+    expect(none.body.text).toMatch(/^No setting you can change matches "invoice"\. Try other words, or use action places\./);
     expect((await host.handle({ action: "places", query: "spending" }, turn)).body.text).toMatch(/^Settings → Spending$/m);
     expect((await host.handle({ action: "places", query: "storage" }, turn)).body.text).toMatch(/^Settings → Data.*\(shown in Advanced mode; the switch is at the bottom of Settings\)$/m);
     const every = String((await host.handle({ action: "places" }, turn)).body.text).split("\n");
@@ -391,7 +391,7 @@ describe("owner-only tier", () => {
     const { host, set, turn, cards, saved, routeCalls } = fixture();
     const got = await host.handle({ action: "get", id: "vault.logins" }, turn);
     expect(JSON.parse(String(got.body.text))).toMatchObject({ tier: "owner-only", change: "only the person, in Settings → Vault" });
-    for (const id of ["cloud.account", "vault.logins", "phone.pairing", "data.backups", "people.signIn", "remote.domain", "remote.httpsAddress"]) {
+    for (const id of ["cloud.account", "vault.logins", "phone.pairing", "data.backups", "people.signIn", "remote.domain"]) {
       const refused = await set(id, "on");
       expect(refused.status, id).toBe(403);
       expect(refused.body.error, id).toMatch(/ is changed only by the person, in Settings → .+\. Tell them where in one line; do not try another way\.$/);
@@ -401,15 +401,15 @@ describe("owner-only tier", () => {
 
   it("turns a way in to this computer on with Undo, but leaves turning one off to the person", async () => {
     const fx = fixture();
-    fx.windowValues.set("remote.relay", false);
-    const on = await fx.set("remote.relay", "true");
-    expect(on.body.text).toMatch(/^Done: Let your paired phones reach this computer from anywhere, through MausBot's relay\./);
-    expect(fx.windowValues.get("remote.relay")).toBe(true);
-    const off = await fx.set("remote.relay", false);
-    expect(off).toMatchObject({ status: 409, body: { error: "Turning off Reach from anywhere is changed only by the person, in Settings → Devices → How your phone reaches this computer → Anywhere, through MausBot (only in the desktop app, on this computer's own page). Tell them where in one line; do not try another way." } });
-    expect(fx.windowValues.get("remote.relay")).toBe(true);
+    fx.windowValues.set("remote.wifi", false);
+    const on = await fx.set("remote.wifi", "true");
+    expect(on.body.text).toMatch(/^Done: Let your paired phones reach this computer on the same Wi-Fi\./);
+    expect(fx.windowValues.get("remote.wifi")).toBe(true);
+    const off = await fx.set("remote.wifi", false);
+    expect(off).toMatchObject({ status: 409, body: { error: "Turning off Same Wi-Fi is changed only by the person, in Settings → Devices → How your phone reaches this computer → Same Wi-Fi (only in the desktop app, on this computer's own page). Tell them where in one line; do not try another way." } });
+    expect(fx.windowValues.get("remote.wifi")).toBe(true);
     expect(await fx.undo()).toEqual({ claimed: true, state: "undone" });
-    expect(fx.windowValues.get("remote.relay")).toBe(false);
+    expect(fx.windowValues.get("remote.wifi")).toBe(false);
   });
 });
 
@@ -482,8 +482,8 @@ describe("Simple mode: a bot changes settings in the background and never switch
     expect(got.where).not.toContain("appearance.advanced");
     const found = JSON.parse(String((await fx.host.handle({ action: "find", query: "parallel threads" }, fx.turn)).body.text)) as Array<{ id: string; inSimple?: string }>;
     expect(found.find((hit) => hit.id === "threads.maxConcurrentPerBot")?.inSimple).toBe("set it as usual; never switch modes for it");
-    const personOnly = JSON.parse(String((await fx.host.handle({ action: "get", id: "remote.httpsAddress" }, fx.turn)).body.text)) as Record<string, unknown>;
-    expect(personOnly).toMatchObject({ change: "only the person, in Settings → Devices → How your phone reaches this computer → HTTPS address (shown in Advanced mode; the switch is at the bottom of Settings; only in the desktop app, on this computer's own page)" });
+    const personOnly = JSON.parse(String((await fx.host.handle({ action: "get", id: "remote.domain" }, fx.turn)).body.text)) as Record<string, unknown>;
+    expect(personOnly.change).toMatch(/^only the person, in Settings → .* \(shown in Advanced mode; /);
     expect(personOnly).not.toHaveProperty("inSimple");
     expect((await fx.set("threads.maxConcurrentPerBot", "5")).status).toBe(200);
     expect(fx.cfg.threads?.maxConcurrentPerBot).toBe(5);

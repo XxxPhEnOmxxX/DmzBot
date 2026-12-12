@@ -53,30 +53,35 @@ const kept = (settings) => Object.entries(settings.routes).filter(([, route]) =>
 test("the update turns everything off when nothing was paired, and keeps nothing on silently", () => {
   assert.deepEqual(kept(migrate({ devices: [] })), []);
   assert.deepEqual(kept(migrate({ devices: [device()] }, { enabled: false })), []);
-  const stale = migrate({ devices: [device({ lastSeenAt: NOW - RECENT_DEVICE_MS - 1 })], tailnetAddress: true, managedAddress: true });
+  const stale = migrate({ devices: [device({ lastSeenAt: NOW - RECENT_DEVICE_MS - 1 })], tailnetAddress: true });
   assert.deepEqual(kept(stale), [], "a device not seen in 30 days keeps nothing on");
 });
 
 test("the update keeps on what a recently seen device could use, each with a notice", () => {
-  const phone = migrate({ devices: [device()], managedAddress: true });
-  assert.deepEqual(kept(phone), ["wifi", "relay", "https"]);
-  assert.deepEqual(phone.notices, ["wifi", "relay", "https"]);
+  const phone = migrate({ devices: [device()] });
+  assert.deepEqual(kept(phone), ["wifi"]);
+  assert.deepEqual(phone.notices, ["wifi"]);
   assert.equal(phone.keepAwake, true);
   assert.equal(phone.version, COMPANION_SETTINGS_VERSION);
 
-  assert.deepEqual(kept(migrate({ devices: [device({ routes: "local" })], managedAddress: true })), ["wifi"], "a home-only device keeps Same Wi-Fi only");
-  assert.deepEqual(kept(migrate({ devices: [device({ e2eAt: undefined })] })), ["wifi"], "an old app has no relay");
+  assert.deepEqual(kept(migrate({ devices: [device({ routes: "local" })] })), ["wifi"], "a home-only device keeps Same Wi-Fi only");
   const tailnet = migrate({ devices: [device({ routes: "local" })], tailnetAddress: true });
   assert.deepEqual(kept(tailnet), ["wifi", "tailscale"]);
   assert.equal(tailnet.routes.tailscale.name, null, "the name is asked for only on Check again");
 });
 
 test("settings already in the new shape are read as written", () => {
-  const written = { ...on(["relay"]), notices: ["relay", "wifi"] };
+  const written = { ...on(["tailscale"]), notices: ["tailscale", "wifi"] };
   const read = readCompanionSettings(JSON.parse(JSON.stringify(written)), { devices: [device()], tailnetAddress: true });
-  assert.deepEqual(kept(read), ["relay"]);
-  assert.deepEqual(read.notices, ["relay"], "a notice for a route that is off is dropped");
+  assert.deepEqual(kept(read), ["tailscale"]);
+  assert.deepEqual(read.notices, ["tailscale"], "a notice for a route that is off is dropped");
   assert.equal(readCompanionSettings({ version: COMPANION_SETTINGS_VERSION, routes: { wifi: { on: "yes" } } }).routes.wifi.on, false);
+});
+
+test("a saved web address from an older version is dropped", () => {
+  const read = readCompanionSettings({ version: COMPANION_SETTINGS_VERSION, routes: { https: { on: true, since: NOW } }, notices: ["https"] });
+  assert.deepEqual(Object.keys(read.routes), ["wifi", "tailscale"]);
+  assert.deepEqual(read.notices, []);
 });
 
 test("paired devices are read from the companion's own store", () => {

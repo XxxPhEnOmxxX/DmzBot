@@ -16,4 +16,4 @@ Declare migrações, dados, serviços, dependências, plugins, subagentes e oper
 
 ## Verificação e entrega
 
-Inclua testes focados, o gate canônico do projeto, conferência na tela quando houver interface, revisão do diff, commit e push conforme o `AGENTS.md`. A saída é o teste funcional do usuário no ambiente funcional. Qualquer desvio retorna à spec ou ADR antes de continuar.
+Inclua testes focados, o gate canônico do projeto, conferência na tela quando houver interface, revisão do diff, commits, push da branch e o pull request conforme o `AGENTS.md` e [`docs/changes/pull-requests.md`](../../changes/pull-requests.md). A saída é o teste funcional do usuário no ambiente funcional; o PR pronto tem merge automático com o CI verde; ledger, relatório e a linha `entregue` são commitados na branch antes de marcar pronto. Qualquer desvio retorna à spec ou ADR antes de continuar.

@@ -1,5 +1,5 @@
 // Three threads of one bot, each with a turn held open by a gate only the test releases, as a desktop, personal Cloud and Team Cloud server.
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { cloudPairingSignature, cloudRequestSignature } from "./cloud-home.ts";
+import { cloudPairingSignature } from "./cloud-home.ts";
 import { BROWSER_HANDED_OVER, browserBusyText } from "./host/browser-seats.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -32,6 +32,7 @@ class Fixture {
   chatInFlight: { thread: string; release: () => void }[] = [];
   chatReleased = false;
   extraEnv: Record<string, string> = {};
+  extraConfig: Record<string, unknown> = {};
   readonly role: Role;
   constructor(role: Role) {
     this.role = role;
@@ -94,6 +95,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
     await new Promise<void>((resolve) => this.chat!.listen(0, "127.0.0.1", resolve));
     const chatUrl = `http://127.0.0.1:${(this.chat.address() as AddressInfo).port}/v1`;
     writeFileSync(join(this.dataDir, "config.json"), JSON.stringify({
+      ...this.extraConfig,
       features: { smartSetupChoices: false },
       instances: {
         ...Object.fromEntries(["codex", "cursor", "githubCopilot", "qwen", "hermes", "pi"].map((id) => [id, { driver: "not-a-real-driver" }])),
@@ -170,7 +172,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
   }
 }
 
-const roles: Role[] = ["desktop", "home", "team"];
+const roles: Role[] = ["desktop"];
 const CLAUDE = { instanceId: "claude", model: "claude-sonnet-5" };
 // A model server on this machine takes one request at a time; its threads still all run, waiting their turn for it.
 const engines = [
@@ -259,7 +261,7 @@ const browse = (f: Fixture, threadId: string) => internal(f, "/api/internal/brow
 });
 
 // The stand-in is a script with a shebang, which Windows cannot run as a program.
-describe.skipIf(process.platform === "win32").each(["desktop", "home"] as const)("two threads wanting one bot's browser on a %s server", (role) => {
+describe.skipIf(process.platform === "win32").each(["desktop"] as const)("two threads wanting one bot's browser on a %s server", (role) => {
   let f: Fixture;
   afterEach(async () => { await f?.stop(); });
   const running = async (env: Record<string, string>) => {
@@ -302,7 +304,7 @@ describe.skipIf(process.platform === "win32").each(["desktop", "home"] as const)
 
 // One relay stands in for the Admin's Boat proxy; a picture stands in for the desktop.
 const FRAME = Buffer.from("/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==", "base64");
-describe.each(["desktop", "team"] as const)("two threads of a bot on the team's shared computer on a %s server", (role) => {
+describe.each(["desktop"] as const)("two threads of a bot on the team's shared computer on a %s server", (role) => {
   let f: Fixture;
   const servers: Server[] = [];
   afterEach(async () => {
@@ -318,13 +320,13 @@ describe.each(["desktop", "team"] as const)("two threads of a bot on the team's 
       req.on("data", (chunk) => { raw += chunk; });
       req.on("end", () => {
         const answer = (status: number, payload: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(payload)); };
-        if (path === "/boxes" && req.method === "GET") return answer(200, { ok: true, boxes, pageInfo: { nextCursor: null } });
-        if (path === "/boxes" && req.method === "POST") { const box = { id: "bx_23456789", state: "ready" }; boxes.push(box); return answer(201, { ok: true, box }); }
-        const [, id = "", verb = ""] = /^\/boxes\/([^/]+)(?:\/(.+))?$/.exec(path) ?? [];
+        if (path === "/sandboxes" && req.method === "GET") return answer(200, { ok: true, sandboxes: boxes, pageInfo: { nextCursor: null } });
+        if (path === "/sandboxes" && req.method === "POST") { const box = { id: "bx_23456789", state: "ready" }; boxes.push(box); return answer(201, { ok: true, sandbox: box }); }
+        const [, id = "", verb = ""] = /^\/sandboxes\/([^/]+)(?:\/(.+))?$/.exec(path) ?? [];
         const box = boxes.find((candidate) => candidate.id === id);
         if (!box) return answer(404, { ok: false, code: "not_found", message: "Not found" });
-        if (!verb && req.method === "PATCH") { box.name = JSON.parse(raw).name; return answer(200, { ok: true, box }); }
-        if (!verb && req.method === "GET") return answer(200, { ok: true, box });
+        if (!verb && req.method === "PATCH") { box.name = JSON.parse(raw).name; return answer(200, { ok: true, sandbox: box }); }
+        if (!verb && req.method === "GET") return answer(200, { ok: true, sandbox: box });
         if (verb === "desktop") return answer(200, { desktopUrl: `https://desktop.invalid/${box.id}` });
         if (verb === "commands") return answer(200, { exitCode: 0, stdout: "captured", stderr: "" });
         if (verb === "artifacts") { res.writeHead(200, { "content-type": "image/jpeg", "content-length": String(FRAME.length) }); return res.end(FRAME); }
@@ -335,7 +337,8 @@ describe.each(["desktop", "team"] as const)("two threads of a bot on the team's 
     await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
     const relayBase = `http://127.0.0.1:${(relay.address() as AddressInfo).port}`;
     f = new Fixture(role);
-    f.extraEnv = { OMB_BOAT_API: `${relayBase}/own-key-must-not-be-used`, OMB_CLOUD_BOAT_URL: `${relayBase}/relay/api/box/v1`, OMB_CLOUD_BOAT_TOKEN: "box_omb_fixture", OMB_COMPUTER_CALL_WAIT_MS: "500" };
+    f.extraConfig = { box: { token: "box_own_fixture" } };
+    f.extraEnv = { OMB_BOAT_API: `${relayBase}/relay/api/box/v1`, OMB_COMPUTER_CALL_WAIT_MS: "500" };
     await f.start();
     const requestId = randomUUID();
     const made = await f.api("POST", "/api/team-computers", { requestId, name: "Ops desktop", acknowledgeCost: true });
@@ -368,243 +371,4 @@ describe.each(["desktop", "team"] as const)("two threads of a bot on the team's 
     f.release();
     await expect.poll(async () => (await botRow(f, botId)).busy, { timeout: 20_000, interval: 100 }).toBe(false);
   }, 120_000);
-});
-
-describe("a Starter Cloud", () => {
-  let f: Fixture;
-  const started = (threadId: string) => f.claudeDumps().some((file) => basename(f.dump(file).cwd) === threadId);
-  const whenStarted = (threadId: string) => expect.poll(() => started(threadId), { timeout: 20_000, interval: 50 }).toBe(true);
-  /** What the bot's own turn calls as start_thread, on the turn's own capability. */
-  const startThread = async (fromThread: string, title: string, toBotId?: string) => {
-    const agents = f.servers(fromThread).agents;
-    const env = agents.env.OMB_GATE_UPSTREAM ? JSON.parse(agents.env.OMB_GATE_UPSTREAM).env : agents.env;
-    return internal(f, "/api/internal/threads", env.OMB_COMMS_TOKEN, { title, message: `Work on ${title}`, ...(toBotId ? { toBotId } : {}) });
-  };
-  const ownThread = async (botId: string, title: string) => {
-    await expect.poll(async () => (await botRow(f, botId)).tasks.find((task: any) => task.title === title)?.threadId, { timeout: 20_000, interval: 50 }).toBeTruthy();
-    return (await botRow(f, botId)).tasks.find((task: any) => task.title === title).threadId as string;
-  };
-  /** What the Admin says, signed as it signs: which plan this Cloud is on. */
-  const tellPlan = async (tier: string) => {
-    const body = JSON.stringify({ v: 1, tier }), timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
-    const response = await fetch(`${f.base}/api/cloud/plan`, { method: "POST", body, headers: { host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", "content-type": "application/json",
-      "x-omb-cloud-timestamp": timestamp, "x-omb-cloud-nonce": nonce, "x-omb-cloud-signature": `v1=${cloudRequestSignature(f.secret, timestamp, nonce, "POST", "/api/cloud/plan", body)}` } });
-    expect(response.status).toBe(200);
-  };
-  const starter = async () => {
-    f = new Fixture("home");
-    await f.start();
-    await tellPlan("starter");
-  };
-  afterEach(async () => { f?.release(); await f?.stop(); });
-
-  it("runs one thread per bot whatever is saved, queues the next in plain words, and starts it by itself when the slot frees", async () => {
-    await starter();
-    const saved = await f.api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 8 } });
-    expect(saved.status).toBe(200);
-    expect(saved.body.threads).toEqual({ maxConcurrentPerBot: 1 });
-    expect(saved.body.cloudStarter).toBe(true);
-    const { botId, threads } = await botWithThreads(f, CLAUDE, 3);
-    await send(f, botId, threads[1]!, "First separate job");
-    await whenStarted(threads[1]!);
-    const queued = await f.api("POST", `/api/bots/${botId}/messages`, { threadId: threads[2], text: "Second separate job" });
-    expect(queued.body).toMatchObject({ queued: true, reason: "capacity" });
-    expect(started(threads[2]!)).toBe(false);
-    // Per bot, not per machine: another bot's own thread runs beside it.
-    const other = await botWithThreads(f, CLAUDE, 1, "Other");
-    await send(f, other.botId, other.threads[0]!, "Another bot's job");
-    await whenStarted(other.threads[0]!);
-    f.finish(threads[1]!);
-    await whenStarted(threads[2]!);
-  }, 90_000);
-
-  it("always starts the main chat the person last asked in, beside a routine, and the thread behind them starts once both are done", async () => {
-    await starter();
-    const { botId, threads: [main, other] } = await botWithThreads(f, CLAUDE, 2);
-    await send(f, botId, main!, "The chat the person is in");
-    await whenStarted(main!);
-    f.finish(main!);
-    await expect.poll(() => busyThreads(f, botId), { timeout: 20_000, interval: 100 }).toEqual([]);
-    const created = await f.api("POST", "/api/routines", { name: "Slot holder", prompt: "Write the digest.", target: "bot", botId, runOn: "maus", enabled: true, schedule: { type: "daily", time: "23:00" } });
-    expect(created.status, JSON.stringify(created.body)).toBe(201);
-    const run = (await f.api("POST", `/api/routines/${created.body.routine.id}/run`)).body.run;
-    await expect.poll(async () => (await f.api("GET", "/api/routines")).body.runs.find((candidate: any) => candidate.id === run.id)?.status, { timeout: 20_000, interval: 100 }).toBe("running");
-    const routineThread = (await f.api("GET", "/api/routines")).body.runs.find((candidate: any) => candidate.id === run.id).threadId as string;
-    await whenStarted(routineThread);
-    expect((await f.api("POST", `/api/bots/${botId}/messages`, { threadId: other, text: "Waits for the slot" })).body).toMatchObject({ queued: true, reason: "capacity" });
-    await send(f, botId, main!, "Never queued");
-    f.release();
-    await whenStarted(other!);
-  }, 90_000);
-
-  it("lets a running turn's own thread through, so a turn waiting on its child never hangs behind itself", async () => {
-    await starter();
-    const { botId, threads: [main] } = await botWithThreads(f, CLAUDE, 1);
-    await send(f, botId, main!, "Parent job");
-    await whenStarted(main!);
-    const opened = await startThread(main!, "Own child");
-    expect(opened.status, JSON.stringify(opened.body)).toBe(201);
-    expect(opened.body.state).toBe("running");
-    await whenStarted(opened.body.threadId);
-    expect((await busyThreads(f, botId)).sort(), "parent and child run at once").toEqual([main, opened.body.threadId].sort());
-    // The row that opened it is a spawn of the parent's running turn, and the child knows the thread it came from.
-    const chip = ((await f.api("GET", `/api/threads/${main}/messages?limit=30`)).body.messages as any[]).find((line) => line.threadRef?.threadId === opened.body.threadId);
-    expect(chip).toMatchObject({ spawn: { turnId: expect.any(String) } });
-    expect(chip).not.toHaveProperty("turnId");
-    // It names its parent without the opener's steering right (thread-aware-bots.e2e: a thread that doesn't report back can't be steered).
-    const openedBy = (await botRow(f, botId)).tasks.find((task: any) => task.threadId === opened.body.threadId).openedBy;
-    expect(openedBy).toMatchObject({ botId, parentThreadId: main });
-    expect(openedBy).not.toHaveProperty("threadId");
-    // A job the bot opened on itself opens no more (self-threads.e2e): only the person's own request does.
-    const grandchild = await startThread(opened.body.threadId, "Own grandchild");
-    expect(grandchild.status, JSON.stringify(grandchild.body)).toBe(409);
-  }, 90_000);
-
-  it("lets a hand-off through to a busy bot, and one to a bot whose own turn is still running", async () => {
-    await starter();
-    const a = await botWithThreads(f, CLAUDE, 1, "Ada");
-    const b = await botWithThreads(f, CLAUDE, 1, "Ben");
-    const c = await botWithThreads(f, CLAUDE, 1, "Cyd");
-    await send(f, a.botId, a.threads[0]!, "Ada's job");
-    await whenStarted(a.threads[0]!);
-    await send(f, b.botId, b.threads[0]!, "Ben's own job");
-    await whenStarted(b.threads[0]!);
-    const toBen = await startThread(a.threads[0]!, "For Ben", b.botId);
-    expect(toBen.status, JSON.stringify(toBen.body)).toBeLessThan(300);
-    await whenStarted(await ownThread(b.botId, "For Ben"));
-    // Starter runs two turns at once, so Cyd's own job takes the place Ben's leaves.
-    f.finish(b.threads[0]!);
-    await send(f, c.botId, c.threads[0]!, "Cyd's own job");
-    await whenStarted(c.threads[0]!);
-    // From a third bot: Ben asking Ada back while Ada waits on Ben would be refused as a loop (crossed-handoffs.e2e).
-    const toAda = await startThread(c.threads[0]!, "For Ada", a.botId);
-    expect(toAda.status, JSON.stringify(toAda.body)).toBeLessThan(300);
-    await whenStarted(await ownThread(a.botId, "For Ada"));
-    expect(await busyThreads(f, a.botId), "Ada's first turn never had to end for it").toContain(a.threads[0]);
-  }, 90_000);
-
-  it("keeps a teammate's hand-off out of the person's slot, and the person's own threads still run one at a time", async () => {
-    await starter();
-    const a = await botWithThreads(f, CLAUDE, 1, "Ada");
-    const b = await botWithThreads(f, CLAUDE, 3, "Ben");
-    await send(f, a.botId, a.threads[0]!, "Ada's job");
-    await whenStarted(a.threads[0]!);
-    const toBen = await startThread(a.threads[0]!, "For Ben", b.botId);
-    expect(toBen.status, JSON.stringify(toBen.body)).toBeLessThan(300);
-    await whenStarted(await ownThread(b.botId, "For Ben"));
-    const own = await f.api("POST", `/api/bots/${b.botId}/messages`, { threadId: b.threads[1], text: "The person's own job" });
-    expect(own.body.queued, JSON.stringify(own.body)).toBeUndefined();
-    await whenStarted(b.threads[1]!);
-    expect((await f.api("POST", `/api/bots/${b.botId}/messages`, { threadId: b.threads[2], text: "Their next job" })).body).toMatchObject({ queued: true, reason: "capacity" });
-  }, 90_000);
-
-  it("brings a teammate's result back into the thread that asked, while another thread of that bot holds the slot", async () => {
-    await starter();
-    const a = await botWithThreads(f, CLAUDE, 2, "Ada");
-    const b = await botWithThreads(f, CLAUDE, 1, "Ben");
-    const [job, busy] = a.threads;
-    await send(f, a.botId, job!, "Ask Ben");
-    await whenStarted(job!);
-    const toBen = await startThread(job!, "For Ben", b.botId);
-    expect(toBen.status, JSON.stringify(toBen.body)).toBeLessThan(300);
-    const benThread = await ownThread(b.botId, "For Ben");
-    await whenStarted(benThread);
-    f.finish(job!);
-    await expect.poll(() => busyThreads(f, a.botId), { timeout: 20_000, interval: 100 }).toEqual([]);
-    await send(f, a.botId, busy!, "Holds the slot");
-    await whenStarted(busy!);
-    f.finish(benThread);
-    const replies = async () => ((await f.api("GET", `/api/threads/${job}/messages?limit=30`)).body.messages as any[]).filter((line) => line.role === "bot" && line.kind === "text").length;
-    await expect.poll(replies, { timeout: 30_000, interval: 200 }).toBeGreaterThanOrEqual(2);
-    expect(await busyThreads(f, a.botId), "the other thread never had to end for it").toContain(busy);
-  }, 90_000);
-
-  it("holds a routine behind the running thread, starts it by itself when the slot frees, and refuses a guarded send at the cap", async () => {
-    await starter();
-    const { botId, threads } = await botWithThreads(f, CLAUDE, 2);
-    await send(f, botId, threads[1]!, "Busy thread");
-    await whenStarted(threads[1]!);
-    const refused = await f.api("POST", `/api/bots/${botId}/messages/guarded`, { threadId: threads[0], sendId: randomUUID(), text: "From a script", expectedActiveLeafId: null, expectedApprovalMode: "ask" });
-    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
-    const created = await f.api("POST", "/api/routines", { name: "Digest", prompt: "Write the digest.", target: "bot", botId, runOn: "maus", enabled: true, schedule: { type: "daily", time: "23:00" } });
-    expect(created.status, JSON.stringify(created.body)).toBe(201);
-    const run = (await f.api("POST", `/api/routines/${created.body.routine.id}/run`)).body.run;
-    const state = async () => (await f.api("GET", "/api/routines")).body.runs.find((candidate: any) => candidate.id === run.id);
-    expect((await state())?.status).toBe("queued");
-    f.finish(threads[1]!);
-    await expect.poll(async () => (await state())?.status, { timeout: 30_000, interval: 200 }).toBe("running");
-  }, 90_000);
-
-  it.each([[undefined, "an older Admin says nothing"], ["personal", "Personal is not Starter"], ["pro", "a bigger plan"]])("has no such limit on %s: %s", async (tier, _why) => {
-    f = new Fixture("home");
-    await f.start();
-    if (tier) await tellPlan(tier);
-    const { botId, threads } = await botWithThreads(f, CLAUDE, 2);
-    await send(f, botId, threads[0]!, "One");
-    await send(f, botId, threads[1]!, "Two");
-    await expect.poll(() => f.claudeTurnsStarted(), { timeout: 20_000, interval: 50 }).toBe(2);
-    expect((await f.api("GET", "/api/config")).body.cloudStarter).toBe(false);
-  }, 90_000);
-
-  it("runs more as soon as the Admin says the plan is bigger", async () => {
-    await starter();
-    const { botId, threads } = await botWithThreads(f, CLAUDE, 3);
-    await send(f, botId, threads[0]!, "One");
-    await whenStarted(threads[0]!);
-    expect((await f.api("POST", `/api/bots/${botId}/messages`, { threadId: threads[1], text: "Two" })).body).toMatchObject({ queued: true, reason: "capacity" });
-    await tellPlan("pro");
-    await send(f, botId, threads[2]!, "Three");
-    await whenStarted(threads[2]!);
-    f.finish(threads[0]!);
-    await whenStarted(threads[1]!);
-  }, 90_000);
-});
-
-// The Cloud's browser sandbox, behind a stand-in of the Admin's relay that counts its starts: a call that waits for
-// another thread's browser and is refused must never have spent one.
-describe.skipIf(process.platform === "win32")("a refused browser call on a personal Cloud with the browser sandbox", () => {
-  let f: Fixture;
-  const servers: Server[] = [];
-  afterEach(async () => {
-    await f?.stop();
-    for (const server of servers.splice(0)) { server.closeAllConnections(); server.close(); }
-  });
-
-  it("is refused by its seat before the sandbox is asked anything, so it spends no start", async () => {
-    const legacyName = `ogb-browser-${createHash("sha256").update("browser").digest("hex").slice(0, 6)}`;
-    const box = { id: "bx_23456789", name: legacyName, state: "archived" };
-    let resumes = 0, probes = 0;
-    const relay = createServer((req, res) => {
-      const path = new URL(req.url ?? "/", "http://relay.test").pathname.replace(/^\/relay\/api\/box\/v1/, "");
-      req.resume();
-      req.on("end", () => {
-        const answer = (status: number, payload: unknown) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(payload)); };
-        if (path === "/browser-sandbox") { probes += 1; return answer(200, { ok: true, type: "browser.sandbox", available: true, boxId: box.id, chromes: 2 }); }
-        if (path === "/boxes" && req.method === "GET") return answer(200, { ok: true, boxes: [box], pageInfo: { nextCursor: null } });
-        if (path === `/boxes/${box.id}` && req.method === "GET") return answer(200, { ok: true, box });
-        if (path === `/boxes/${box.id}/resume`) { resumes += 1; box.state = "ready"; return answer(200, { ok: true }); }
-        // Chrome does not come up: the call opens the home's browser, and the sandbox is stopped again.
-        if (path === `/boxes/${box.id}/browser`) { box.state = "archived"; return answer(200, { ok: true, chrome: false, policy: true, home: "/home/user" }); }
-        return answer(404, { ok: false, code: "not_found", message: "Not found" });
-      });
-    });
-    servers.push(relay);
-    await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
-    const relayBase = `http://127.0.0.1:${(relay.address() as AddressInfo).port}`;
-    f = new Fixture("home");
-    f.extraEnv = { OMB_AGENT_BROWSER_PATH: inertBrowser(f.home), OMB_COMPUTER_CALL_WAIT_MS: "500", OMB_CLOUD_BOAT_URL: `${relayBase}/relay/api/box/v1`, OMB_CLOUD_BOAT_TOKEN: "box_omb_fixture" };
-    await f.start();
-    const { botId, threads } = await botWithThreads(f, CLAUDE, 2);
-    await send(f, botId, threads[0]!, "First job");
-    await send(f, botId, threads[1]!, "Second job");
-    await expect.poll(() => f.claudeTurnsStarted(), { timeout: 20_000, interval: 50 }).toBe(2);
-    expect((await browse(f, threads[0]!)).body.result.isError, "the first thread browses, in the home after the sandbox failed it").toBeFalsy();
-    expect(resumes).toBe(1);
-    const waiting = await browse(f, threads[1]!);
-    expect(waiting.body.result).toEqual({ isError: true, content: [{ type: "text", text: browserBusyText(500) }] });
-    expect(resumes, "the refused call woke nothing").toBe(1);
-    expect(probes).toBe(1);
-    f.release();
-    await expect.poll(async () => (await botRow(f, botId)).busy, { timeout: 20_000, interval: 100 }).toBe(false);
-  }, 90_000);
 });

@@ -2,7 +2,7 @@
 import { isDirectWebBrowser, websocketEvents } from "./websocket-events";
 import type { ServerFrame } from "../../shared/wire";
 import { cloudAsleep, markCloudAsleep, onCloudPower, sleepingFrame } from "./cloud-power";
-import { relayEventSource, relayLink, type LiveEventSourceLike } from "./relay-server";
+import type { LiveEventSourceLike } from "./relay-server";
 import { recordBotTextMessage, recordRuntimeEvent } from "./voice-latency-probe";
 import { noteTurnEvent } from "@/state/turn-status";
 import { forgetLiveReplies, noteLiveReplyEvent, noteLiveReplyMessage } from "@/state/live-reply";
@@ -175,8 +175,6 @@ function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlat
   const createEventSource =
     overrides.createEventSource ??
     ((url: string) => {
-      const relay = relayLink();
-      if (relay) return relayEventSource(relay, url);
       if (!NativeEventSource) throw new Error("no EventSource");
       const native = new NativeEventSource(url);
       const adapter: LiveEventSourceLike = {
@@ -191,7 +189,7 @@ function browserPlatform(overrides: Partial<LiveEventsPlatform>): LiveEventsPlat
       return adapter;
     });
   const socket = overrides.createWebSocket ?? (!overrides.createEventSource && isDirectWebBrowser() ? websocketEvents : undefined);
-  if (!socket && !overrides.createEventSource && !NativeEventSource && !relayLink()) return null;
+  if (!socket && !overrides.createEventSource && !NativeEventSource) return null;
 
   const browserWindow = globalThis.window;
   const browserDocument = globalThis.document;

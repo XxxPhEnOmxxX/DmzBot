@@ -627,17 +627,6 @@ describe("where it is off", () => {
     expect(cfg.composio?.userId).toBe("openmausbot_this");
   });
 
-  it("says nothing with the managed connection service", async () => {
-    composio.setManagedBrokerAccess({ url: "https://broker.test/users", token: "b".repeat(64) });
-    try {
-      const { call } = routes({});
-      expect(await call("GET")).toEqual({ status: 200, body: { available: false } });
-      expect(accountQueries).toEqual([]);
-    } finally {
-      composio.setManagedBrokerAccess(null);
-    }
-  });
-
   it("refuses a key with a line break without echoing it, in a save, a refresh and a switch", async () => {
     const broken = "ak_secret_part\nX-Injected: 1";
     const replies = await saveKeyThroughConfigRoute(broken, undefined);

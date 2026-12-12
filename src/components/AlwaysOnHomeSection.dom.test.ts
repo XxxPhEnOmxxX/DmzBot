@@ -42,7 +42,7 @@ afterEach(() => {
 
 type Act = (call: (companion: unknown) => Promise<CompanionState>) => Promise<CompanionState>;
 function render(state: CompanionState, { act = vi.fn<Act>(async () => state), onAddPhone = vi.fn(), onAddComputer = vi.fn(), onConnect = vi.fn() } = {}) {
-  const c = { busy: false, accountBusy: false, act } as unknown as PhoneSetupController;
+  const c = { busy: false, act } as unknown as PhoneSetupController;
   flushSync(() => root.render(createElement(AlwaysOnHomeSection, { c, state, onAddPhone, onAddComputer, onConnect })));
   return { act, onAddPhone, onAddComputer, onConnect };
 }
@@ -137,7 +137,7 @@ describe("on the spare computer", () => {
 
   it("an organization that keeps remote access off: neither next step turns a way in on, and it says why", async () => {
     (globalThis as { ogb?: unknown }).ogb = { platform: "darwin", alwaysOnHome: { state: async () => home({ on: true, openAtLogin: true, awake: "holding" }), set: vi.fn() } };
-    const c = { busy: false, accountBusy: false, act: vi.fn() } as unknown as PhoneSetupController;
+    const c = { busy: false, act: vi.fn() } as unknown as PhoneSetupController;
     flushSync(() => root.render(createElement(AlwaysOnHomeSection, { c, state: companionState(0), onAddPhone: vi.fn(), onAddComputer: vi.fn(), onConnect: vi.fn(), blocked: "Managed by Acme" })));
     await vi.waitFor(() => expect($("[data-always-on-add-phone]")).not.toBeNull());
     expect($<HTMLButtonElement>("[data-always-on-add-phone]")!.disabled).toBe(true);

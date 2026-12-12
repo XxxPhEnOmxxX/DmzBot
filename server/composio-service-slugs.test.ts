@@ -1,3 +1,4 @@
+import type { AppConfig } from "./config.ts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CONNECTOR_SERVICE_SLUGS_ENV } from "./connector-advertisement.ts";
@@ -9,20 +10,20 @@ import {
   mcpIntegration,
   removeService,
   serviceSlugsReadSettled,
-  setManagedBrokerAccess,
   sharedConnectedInventory,
 } from "./composio.ts";
 import { forgetInventories } from "./composio-inventory-cache.ts";
-import { startFakeCatalogService, waitedOnService, type FakeCatalogService } from "./testing/fake-catalog-service.ts";
+import { startFakeCatalogService, waitedOnService, type FakeCatalogService, fakeProjectConfig } from "./testing/fake-catalog-service.ts";
 
 let fake: FakeCatalogService;
 let installation = 0;
+let cfg: AppConfig;
 let clock = 0;
 const later = (ms: number) => { clock += ms; };
 const reads = () => fake.requests.connected;
 const ACTIVE = { connected: true, status: "ACTIVE" };
 const turn = { harnessUrl: "http://127.0.0.1:1", commsToken: "fixture", botId: "bot", threadId: "thread", connectorTools: { bland: { tools: "*" as const } } };
-const advertised = async () => (await mcpIntegration({}, turn))!.env[CONNECTOR_SERVICE_SLUGS_ENV];
+const advertised = async () => (await mcpIntegration(cfg, turn))!.env[CONNECTOR_SERVICE_SLUGS_ENV];
 
 beforeAll(async () => {
   fake = await startFakeCatalogService();
@@ -36,12 +37,14 @@ beforeEach(() => {
   vi.spyOn(Date, "now").mockImplementation(() => start + clock);
   Object.assign(fake, { down: false, connected: { bland: ACTIVE }, inventoryComplete: undefined });
   installation += 1;
-  setManagedBrokerAccess({ url: fake.url, token: installation.toString(16).padStart(64, "c") });
+  cfg = fakeProjectConfig(installation);
+  vi.stubEnv("OMB_COMPOSIO_API", fake.url);
+  vi.stubEnv("OMB_COMPOSIO_TOOLKITS_API", fake.url);
   fake.requests.connected = 0;
 });
 afterEach(async () => {
   await serviceSlugsReadSettled();
-  setManagedBrokerAccess(null);
+  vi.unstubAllEnvs();
   forgetInventories();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -49,47 +52,47 @@ afterEach(async () => {
 
 describe("the connected services a tool's name is read against", () => {
   it("waits for the first read, then uses it for a minute", async () => {
-    const first = await waitedOnService(fake, () => connectedServiceSlugs({}));
+    const first = await waitedOnService(fake, () => connectedServiceSlugs(cfg));
     expect(first).toEqual({ waited: true, value: ["bland"] });
     later(59_000);
-    expect(await connectedServiceSlugs({})).toEqual(["bland"]);
+    expect(await connectedServiceSlugs(cfg)).toEqual(["bland"]);
     expect(reads()).toBe(1);
   });
 
   it("uses the list it has while one read brings the new one, from a minute old to five", async () => {
-    await connectedServiceSlugs({});
+    await connectedServiceSlugs(cfg);
     later(61_000);
     fake.connected = { bland: ACTIVE, bland_ai: ACTIVE };
-    const old = await waitedOnService(fake, () => Promise.all([connectedServiceSlugs({}), connectedServiceSlugs({}), connectedServiceSlugs({})]));
+    const old = await waitedOnService(fake, () => Promise.all([connectedServiceSlugs(cfg), connectedServiceSlugs(cfg), connectedServiceSlugs(cfg)]));
     expect(old).toEqual({ waited: false, value: [["bland"], ["bland"], ["bland"]] });
     await serviceSlugsReadSettled();
     expect(reads()).toBe(2);
-    expect(await connectedServiceSlugs({})).toEqual(["bland", "bland_ai"]);
+    expect(await connectedServiceSlugs(cfg)).toEqual(["bland", "bland_ai"]);
     expect(reads()).toBe(2);
   });
 
   it("never judges by a list older than five minutes: it waits for the read", async () => {
-    await connectedServiceSlugs({});
+    await connectedServiceSlugs(cfg);
     later(CONNECTOR_SERVICE_SLUGS_STALE_MS);
     fake.connected = { bland: ACTIVE, bland_ai: ACTIVE };
-    const read = await waitedOnService(fake, () => connectedServiceSlugs({}));
+    const read = await waitedOnService(fake, () => connectedServiceSlugs(cfg));
     expect(read).toEqual({ waited: true, value: ["bland", "bland_ai"] });
   });
 
   it.each([
-    ["a connection is started here", () => authorizeService({}, "bland_ai")],
-    ["an app is removed here", () => removeService({}, "bland")],
+    ["a connection is started here", () => authorizeService(cfg, "bland_ai")],
+    ["an app is removed here", () => removeService(cfg, "bland")],
     ["a status check says other than the Apps page holds", async () => {
-      await sharedConnectedInventory({});
+      await sharedConnectedInventory(cfg);
       fake.connected = { bland: ACTIVE, bland_ai: ACTIVE };
-      await connectionStatus({}, ["bland_ai"]);
+      await connectionStatus(cfg, ["bland_ai"]);
     }],
   ])("waits for a new read once %s, however new its list", async (_name, change) => {
-    await connectedServiceSlugs({});
+    await connectedServiceSlugs(cfg);
     await change();
     fake.connected = { bland_ai: ACTIVE };
     fake.requests.connected = 0;
-    const read = await waitedOnService(fake, () => connectedServiceSlugs({}));
+    const read = await waitedOnService(fake, () => connectedServiceSlugs(cfg));
     expect(read).toEqual({ waited: true, value: ["bland_ai"] });
     expect(reads()).toBe(1);
   });
@@ -97,24 +100,24 @@ describe("the connected services a tool's name is read against", () => {
   it("does not keep a read that was running when a connection changed", async () => {
     const open = fake.hold();
     const arrival = fake.arrival();
-    const overtaken = connectedServiceSlugs({});
+    const overtaken = connectedServiceSlugs(cfg);
     await arrival;
     open();
-    await removeService({}, "bland");
+    await removeService(cfg, "bland");
     expect(await overtaken).toEqual(["bland"]);
     fake.connected = { bland_ai: ACTIVE };
     fake.requests.connected = 0;
-    expect(await waitedOnService(fake, () => connectedServiceSlugs({}))).toEqual({ waited: true, value: ["bland_ai"] });
+    expect(await waitedOnService(fake, () => connectedServiceSlugs(cfg))).toEqual({ waited: true, value: ["bland_ai"] });
     expect(reads()).toBe(1);
   });
 
   it("answers the last good list when the read it waited for fails", async () => {
-    await connectedServiceSlugs({});
-    await removeService({}, "bland");
+    await connectedServiceSlugs(cfg);
+    await removeService(cfg, "bland");
     fake.down = true;
-    expect(await connectedServiceSlugs({})).toEqual(["bland"]);
+    expect(await connectedServiceSlugs(cfg)).toEqual(["bland"]);
     later(CONNECTOR_SERVICE_SLUGS_STALE_MS);
-    expect(await connectedServiceSlugs({})).toEqual(["bland"]);
+    expect(await connectedServiceSlugs(cfg)).toEqual(["bland"]);
   });
 });
 
@@ -151,7 +154,7 @@ describe("a turn's start, for a bot with tool grants", () => {
 
   it("reads nothing for a bot with no tool grants", async () => {
     const { connectorTools: _none, ...plain } = turn;
-    expect((await mcpIntegration({}, plain))!.env).not.toHaveProperty(CONNECTOR_SERVICE_SLUGS_ENV);
+    expect((await mcpIntegration(cfg, plain))!.env).not.toHaveProperty(CONNECTOR_SERVICE_SLUGS_ENV);
     expect(reads()).toBe(0);
   });
 });

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTeamJoin, createTeamLanding, takeTeamLink, TEAM_JOIN_WAIT_MS, teamIdFromLink } from "./team-join.mjs";
-import { isCloudDeepLink } from "./cloud-entry.mjs";
 import { chatLinkFrom } from "./chat-link.mjs";
 
 const ACME = "0f8b6a3e-1c2d-4e5f-8a9b-0c1d2e3f4a5b", OTHER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
@@ -14,7 +13,6 @@ test("a team link names a team by its id and nothing else; anything more is no l
     assert.equal(teamIdFromLink(value), null, String(value));
   }
   // Older handlers leave it alone, and it is no Cloud or chat link.
-  assert.equal(isCloudDeepLink(LINK), false);
   assert.equal(chatLinkFrom(LINK), null);
 });
 

@@ -3,7 +3,7 @@ import { productName } from "../lib/brand";
 import type { TailnetShareState } from "../lib/companion-types";
 import { usePhoneSetupController, type CompanionState, type PhoneSetupController } from "./PhoneSetupFlow";
 import { deriveTailscalePairingStatus, type TailscalePairingStatus } from "./PhoneDevicesSection";
-import { sameFields, useStoreSelector } from "@/state/store-select";
+import { useStoreSelector } from "@/state/store-select";
 import { ServerPairingCard } from "./ServerPairingCard";
 import { SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
 
@@ -35,7 +35,7 @@ export function TailnetComputers({ c, state, blocked, simple, status }: { c: Pho
             message={line || trouble || blocked ? <span data-tailnet-share={line ? "" : undefined} data-tailnet-trouble={!line && trouble ? status.kind : undefined} className="break-words" aria-live="polite">{line ?? trouble ?? blocked}</span> : undefined}>
             <span data-route-row="tailscale-computers" className="contents">
               {!on && status.kind === "not-installed" && <a href="https://tailscale.com/download" target="_blank" rel="noreferrer" className="ui-button">{t("remote.tailscale.getIt")}</a>}
-              <Switch checked={on} aria-label={t("devices.computers.title")} disabled={c.busy || c.accountBusy || (Boolean(blocked) && !on)} title={blocked ?? undefined}
+              <Switch checked={on} aria-label={t("devices.computers.title")} disabled={c.busy || (Boolean(blocked) && !on)} title={blocked ?? undefined}
                 onClick={() => void c.act((companion) => companion.setTailscaleComputers?.(!on) ?? companion.state())} />
             </span>
           </SettingRow>
@@ -48,11 +48,8 @@ export function TailnetComputers({ c, state, blocked, simple, status }: { c: Pho
 
 /** The same row wherever it is shown outside its Settings page: its own link to the app, the organization's policy and Tailscale's state. */
 export function OtherComputersSetting({ simple = true }: { simple?: boolean }) {
-  const { email, policy } = useStoreSelector((s) => ({
-    email: s.config?.profile?.email,
-    policy: s.config?.managedPolicy,
-  }), sameFields);
-  const c = usePhoneSetupController(email);
+  const policy = useStoreSelector((s) => s.config?.managedPolicy);
+  const c = usePhoneSetupController();
   if (!c.state) return null;
   const blocked = policy?.remoteAccess === false ? t("policy.managedBy", { organization: policy.organizationName }) : null;
   return <TailnetComputers c={c} state={c.state} blocked={blocked} simple={simple} status={deriveTailscalePairingStatus(c.state)} />;

@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
-import { createCloudAccountClient } from "./cloud-account.mjs";
 import { CLOUD_HOME_NAME, cloudHomeConnectUrl, cloudPlanDisk, cloudUnreachableText, isCloudHomeEntry, parseCloudCredit, parseCloudOffer, parseCloudPower, parseCloudPurchase, parseCloudSummary, parseCloudTeams, teamRoleLabel, CLOUD_TEAM_ROLES, parseCloudTrial, parsePairingGrant, parsePublicOffer, rememberedCloudHome, savedCloudHomeOrigin, withCloudHome, withoutTrial } from "./cloud-home.mjs";
 import environments from "./environments.cjs";
 import { handSaved } from "./own-home-main.mjs";
-import { homeLook, withoutOldCloudHome } from "./cloud-list.mjs";
 import nativeText from "./native-text.cjs";
 import { pairingPageUrl, parseServerInput } from "./server-address.mjs";
 
@@ -102,146 +99,6 @@ test("connecting uses the pairing page with the code in the hash, or the machine
   assert.equal(cloudHomeConnectUrl({ origin, grant: null }, NOW, "evil"), origin);
   const parsed = parseServerInput(`${origin}/pair#code=${code}`);
   assert.deepEqual([parsed.candidates, parsed.code, pairingPageUrl(origin, parsed.code)], [[origin], code, `${origin}/pair#code=${code}`]);
-});
-
-const accessToken = `omc_${"T".repeat(43)}`;
-async function admin(t) {
-  const f = { now: NOW, cloud: undefined, pairing: null, pairingStatus: 200, requests: [], states: [], saved: null, timer: null,
-    entitlement: { plan: "pro", status: "active", expiresAt: NOW + 30 * 86_400_000, version: 3 } };
-  const identity = () => ({ cloudContractVersion: 1, expiresAt: f.now + 86_400_000, device: { id: "fixture-device" }, account: { id: "fixture-account", email: "person@example.test" } });
-  const server = createServer(async (req, res) => {
-    for await (const _chunk of req) {}
-    f.requests.push(`${req.method} ${req.url} ${req.headers.authorization === `Bearer ${accessToken}` ? "token" : "anonymous"}`);
-    const send = (status, data) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
-    if (req.url === "/api/cloud/desktop/authorize") return send(201, { cloudContractVersion: 1, deviceCode: "A".repeat(43), userCode: "ABCDE-FGHJK",
-      verificationUriComplete: `${f.origin}/cloud/desktop?code=ABCDE-FGHJK`, expiresIn: 600, interval: 5 });
-    if (req.url === "/api/cloud/desktop/token") return send(200, { ...identity(), accessToken });
-    if (req.headers.authorization !== `Bearer ${accessToken}`) return send(401, { error: "invalid_token" });
-    if (req.url === "/api/cloud/desktop/session") return send(200, { ...identity(), entitlement: f.entitlement, cloud: f.cloud ?? null });
-    if (req.url === "/api/cloud/desktop/pairing" && req.method === "POST") {
-      return f.pairingStatus === 200 ? send(200, { cloudContractVersion: 1, ...f.pairing }) : send(f.pairingStatus, { error: "Your Cloud is not ready yet." });
-    }
-    send(404, { error: "not_found" });
-  });
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  f.origin = `http://127.0.0.1:${server.address().port}`;
-  f.client = createCloudAccountClient({ origin: f.origin, fixture: true, deviceName: "Fixture computer", platform: "darwin", appVersion: "0.1.fixture", now: () => f.now,
-    store: { read: async () => f.saved, write: async value => { f.saved = structuredClone(value); } },
-    openBrowser: async () => {}, onState: state => f.states.push(state),
-    setTimer: callback => { f.timer = callback; return 1; }, clearTimer: () => { f.timer = null; } });
-  f.connect = async () => { await f.client.begin(); f.timer(); for (let i = 0; i < 200 && f.client.state().status !== "connected"; i++) await new Promise(r => setTimeout(r, 5)); };
-  t.after(async () => { f.client.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
-  return f;
-}
-
-test("signed out, the app asks nothing about a Cloud machine and offers nothing to join", async t => {
-  const f = await admin(t);
-  assert.equal((await f.client.start()).status, "signed-out");
-  assert.deepEqual(f.requests, []);
-  assert.equal(f.client.homeTarget(), null);
-  await assert.rejects(f.client.pairHome(), /not ready/);
-  assert.deepEqual(f.requests, []);
-});
-
-test("the session's machine reaches the page as state and address; a code is minted only on request", async t => {
-  const f = await admin(t);
-  f.cloud = { state: "setting_up", origin, pairingAvailable: false };
-  await f.connect();
-  assert.deepEqual(f.client.state().machine, { status: "provisioning", origin });
-  assert.equal(f.client.homeTarget(), null);
-
-  f.cloud = { state: "ready", origin, pairingAvailable: true };
-  assert.deepEqual((await f.client.refresh()).machine, { status: "ready", origin });
-  assert.deepEqual(f.client.homeTarget(), { origin });
-  assert.ok(!f.requests.some(line => line.includes("/pairing")), "reading the session never mints a code");
-
-  f.pairing = { origin, code, pairingUrl: `${origin}/pair#code=${code}`, expiresAt: NOW + 300_000, credential: `omb_pair_${"c".repeat(43)}` };
-  assert.deepEqual(await f.client.pairHome(), { origin, code, expiresAt: NOW + 300_000 });
-  assert.equal(f.requests.filter(line => line === "POST /api/cloud/desktop/pairing token").length, 1);
-  assert.ok(!JSON.stringify(f.states).includes(code), "the code never reaches a renderer snapshot");
-  assert.ok(!JSON.stringify(f.saved).includes(code), "the code is never persisted");
-});
-
-test("a grant for another machine or an Admin refusal never connects", async t => {
-  const f = await admin(t);
-  f.cloud = { state: "ready", origin, pairingAvailable: true };
-  await f.connect();
-  f.pairing = { origin: "https://omb-u-ffffffffffff.fly.dev", code, expiresAt: NOW + 300_000 };
-  await assert.rejects(f.client.pairHome(), /Invalid Cloud pairing response/);
-  f.pairingStatus = 409;
-  await assert.rejects(f.client.pairHome(), error => error.status === 409);
-});
-
-test("stopped, unpaid and failed machines show plainly and cannot be joined", async t => {
-  const f = await admin(t);
-  f.cloud = { state: "payment_problem", origin, pairingAvailable: false };
-  f.entitlement = { plan: "free", status: "inactive", expiresAt: null, version: 4 };
-  await f.connect();
-  assert.deepEqual(f.client.state().machine, { status: "payment-problem", origin });
-  assert.equal(f.client.homeTarget(), null);
-  for (const [state, status] of [["stopped", "stopped"], ["failed", "failed"]]) {
-    f.cloud = { state, origin, pairingAvailable: false };
-    assert.deepEqual((await f.client.refresh()).machine, { status, origin });
-    assert.equal(f.client.homeTarget(), null);
-  }
-  f.entitlement = { plan: "pro", status: "active", expiresAt: NOW + 30 * 86_400_000, version: 5 };
-  f.cloud = { state: "ready", origin, pairingAvailable: true };
-  assert.deepEqual((await f.client.refresh()).machine, { status: "ready", origin });
-  assert.deepEqual(f.client.homeTarget(), { origin });
-});
-
-test("signing out forgets the machine", async t => {
-  const f = await admin(t);
-  f.cloud = { state: "ready", origin, pairingAvailable: true };
-  await f.connect();
-  await f.client.signOut();
-  assert.equal(f.client.state().machine, undefined);
-  assert.equal(f.client.homeTarget(), null);
-});
-
-test("main lists the machine from verified states only, and connects without a dialog", async () => {
-  const source = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
-  const start = source.indexOf("function rememberCloudHome("), end = source.indexOf("async function forgetEnvironment(", start);
-  assert.ok(start > 0 && end > start);
-  const persisted = [], navigated = [], dialogs = [], probes = [];
-  let client, look = null;
-  const context = vm.createContext({
-    environmentsState: { environments: [], activeId: environments.LOCAL_ID },
-    persistEnvironments: next => { persisted.push(next); context.environmentsState = next; },
-    navigateMainWindow: url => navigated.push(url), withCloudHome, withoutOldCloudHome, homeLook, withActive: environments.withActive, cloudLook: { pending: () => look },
-    randomUUID: () => "cloud-home-id", slog: () => {}, Date: { now: () => NOW }, AbortSignal: { timeout: ms => ({ timeoutMs: ms }) },
-    session: { defaultSession: { fetch: async (url, init) => { probes.push([url, init.credentials, init.signal.timeoutMs]); return { ok: false, json: async () => ({}) }; } } },
-    dialog: { showMessageBox: async () => { dialogs.push(1); return { response: 1 }; } },
-    ensureCloudAccount: () => client,
-  });
-  vm.runInContext(`${source.slice(start, end)}; this.rememberCloudHome = rememberCloudHome; this.connectCloudHome = connectCloudHome; this.activateCloud = activateCloud;`, context);
-  context.rememberCloudHome({ status: "unavailable", machine: { status: "ready", origin } });
-  context.rememberCloudHome({ status: "signed-out" });
-  assert.deepEqual(persisted, []);
-  look = { name: "Studio", color: "purple" };
-  context.rememberCloudHome({ status: "connected", machine: { status: "ready", origin } });
-  context.rememberCloudHome({ status: "connected", machine: { status: "ready", origin } });
-  assert.equal(persisted.length, 1);
-  assert.equal(context.environmentsState.activeId, environments.LOCAL_ID);
-  assert.deepEqual([context.environmentsState.environments[0].name, context.environmentsState.environments[0].color], ["Studio", "purple"], "listed as named while it was set up");
-  context.environmentsState = { environments: [], activeId: environments.LOCAL_ID }; look = null;
-
-  // Every open goes through the home window (home-window.mjs), which looks nothing up before the Admin says ready.
-  const opened = [], state = { status: "connected" };
-  let done = 0, refuse = false;
-  client = { state: () => state, checkoutDone: () => done++ };
-  context.cloudAccount = client;
-  context.homeWindow = { openCloud: async (open) => { opened.push(open); if (refuse) throw new Error("My Cloud is not ready to connect yet."); } };
-  assert.equal(await context.connectCloudHome(), state, "the renderer gets the sign-in's state back, as before");
-  await context.connectCloudHome("phone");
-  assert.deepEqual(opened, [null, "phone"]);
-  assert.deepEqual([navigated, probes, done], [[], [], 0], "main itself neither loads nor asks My Cloud");
-  context.activateCloud(origin);
-  assert.equal(done, 1, "opened: the purchase is over");
-  assert.equal(context.environmentsState.activeId, "cloud-home-id");
-  refuse = true;
-  await assert.rejects(context.connectCloudHome(), /not ready/);
-  assert.deepEqual(dialogs, []);
 });
 
 test("why a ready Cloud can't be reached is read when the Admin sends it, and says so plainly; a malformed reason is dropped, never the machine", () => {

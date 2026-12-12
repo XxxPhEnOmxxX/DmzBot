@@ -133,27 +133,19 @@ describe("holdIncludedServices", () => {
     vi.resetModules();
   });
 
-  it("keeps the tokens in memory and removes them from the environment, so nothing started later inherits them", async () => {
+  it("holds no relay of a Cloud plan, and removes a leftover token so nothing started later inherits it", async () => {
     for (const [name, value] of Object.entries(cloud)) vi.stubEnv(name, value);
     // A fresh module: the hold is process-wide state.
     vi.resetModules();
     const services = await import("./included-services.ts");
-    vi.stubEnv("OMB_CLOUD_AI_URL", "https://cloud.example.test/api/cloud/services/ai");
-    vi.stubEnv("OMB_CLOUD_AI_TOKEN", `omb_ai_${"a".repeat(43)}`);
     services.holdIncludedServices();
-    expect(process.env.OMB_CLOUD_AI_TOKEN).toBeUndefined();
-    expect(services.trialCreditCredential()).toEqual({ token: `omb_ai_${"a".repeat(43)}`, api: "https://cloud.example.test/api/cloud/services/ai", included: true });
     expect(process.env.OMB_CLOUD_BOAT_TOKEN).toBeUndefined();
     expect(process.env.OMB_CLOUD_VOICE_TOKEN).toBeUndefined();
     expect(process.env.OMB_CLOUD_DECIDER_TOKEN).toBeUndefined();
-    expect(process.env.OMB_CLOUD_BOAT_URL).toBe(RELAY_BOAT);
-    expect(process.env.OMB_CLOUD_DECIDER_URL).toBe(RELAY_DECIDER);
-    expect(services.boatCredential(undefined)).toEqual({ token: "box_omb_included", api: RELAY_BOAT, included: true });
-    expect(services.voiceCredential(undefined)).toEqual({ token: "omb_voice_included", api: RELAY_VOICE, included: true });
-    expect(services.deciderCredential(undefined, undefined)).toEqual({ token: "omb_decide_included", api: RELAY_DECIDER, included: true });
+    expect(services.boatCredential(undefined)).toBeNull();
+    expect(services.voiceCredential(undefined)).toBeNull();
+    expect(services.deciderCredential(undefined, undefined)).toBeNull();
     expect(services.boatCredential("box_own")).toMatchObject({ token: "box_own", included: false });
-    expect(services.voiceCredential("sk-own")).toMatchObject({ token: "sk-own", included: false });
-    expect(services.deciderCredential("tsk_own", undefined)).toEqual({ token: "tsk_own", api: "https://api.typesafe.ai", included: false });
   });
 });
 

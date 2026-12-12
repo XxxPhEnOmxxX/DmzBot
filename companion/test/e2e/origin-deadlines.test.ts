@@ -24,7 +24,7 @@ async function fixture(count: number) {
     if (requests.length === count) resolveArrived();
   }, () => {}, { headersMs: 100, requestMs: 1_000 });
   origins.push(origin);
-  const stream = await origin.connect({ peer: { kind: "device", id: "fixture" }, route: "relay" });
+  const stream = await origin.connect({ peer: { kind: "device", id: "fixture" }, route: "wifi" });
   stream.on("error", () => {});
   stream.resume();
   streams.push(stream);
@@ -90,7 +90,7 @@ describe("encrypted origin request deadlines", () => {
       resolveUpgrade(socket);
     }, { headersMs: 100, requestMs: 1_000 });
     origins.push(origin);
-    const stream = await origin.connect({ peer: { kind: "device", id: "fixture" }, route: "relay" });
+    const stream = await origin.connect({ peer: { kind: "device", id: "fixture" }, route: "wifi" });
     streams.push(stream);
     stream.resume();
     stream.write("GET /first HTTP/1.1\r\nHost: phone\r\n\r\nGET /socket HTTP/1.1\r\nHost: phone\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n");
