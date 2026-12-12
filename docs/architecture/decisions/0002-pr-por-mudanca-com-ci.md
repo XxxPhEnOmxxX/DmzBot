@@ -5,6 +5,7 @@
 | Estado | accepted |
 | Data | 2026-12-11 |
 | Escopo | plataforma |
+| Alterada por | [ADR 0003](0003-merge-automatico-e-grilling-no-planejamento.md), nos itens 1 e 3: merge automático e sem commit de registro na `main` |
 
 ## Contexto e problema
 

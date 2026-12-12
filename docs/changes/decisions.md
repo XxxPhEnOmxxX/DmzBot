@@ -163,3 +163,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-09-10, 2026-12-11-02, 2026-12-11-03 e 2026-12-10-07.
 - **Validade:** até o merge do PR #1.
 - **Efeito:** os 15 commits da 2026-12-09-10 que só existem na main local chegam ao GitHub com o merge do PR #1 (que já os contém), porque o push direto da main dispararia os workflows de push com o `ci.yml` antigo (CI completo com macOS e Windows, `docker`, `docs`, `npm-package` e `release`); até lá os PRs #2 e da 07 mostram a 10 junto, e encolhem com `git merge main` depois.
+
+## 2026-12-11 — Merge automático, Auto-fix obrigatório e grilling só no planejamento
+
+- **Citação:** “eu quero que quando uma mudança estiver pronta o Merge seja automático após o CI do git Hub actions e sem ficar durante o desenvolvimento também toda hora fazendo grilling o grilling é somente para planejamento”; “O auto fix também do Ci do PR deve ser obrigatório”; plano aprovado com “Aprovi”.
+- **Escopo:** 2026-12-11-09 e todas as mudanças seguintes, com os PRs já abertos.
+- **Validade:** permanente (é regra, vive no `AGENTS.md`, no guia de pull requests e na ADR 0003). A autorização do merge manual do PR da 09 vale só para ele, com o check `CI` verde.
+- **Efeito:** substitui, em “Aprovar a 02 e entregar só depois do CI e do merge”, o merge a pedido, o commit de registro na `main` e a volta da 03 e da 07 a `em andamento`: a linha `entregue` fica na branch e vale com o merge. Marcar um PR pronto passa a autorizar o merge dele.
