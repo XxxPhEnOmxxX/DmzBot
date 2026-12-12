@@ -1166,7 +1166,7 @@ server at all.
 For development, `pnpm dev:server` sets `DMZ_DEV_TRUST_LOCAL_BROWSER=1`, so a
 browser on Vite's dev page (`pnpm dev`) is the owner as before. The server
 honours it only when it runs from source with owner trust, logs a warning, and
-ignores it in a build, the desktop app, a hosted workspace and DmzBot Cloud.
+ignores it in a build, the desktop app and DmzBot Cloud.
 Run `DMZ_DEV_TRUST_LOCAL_BROWSER=0 pnpm dev:server` to try the sign-in.
 
 ### Loopback trust: owner or service
@@ -1180,27 +1180,25 @@ loopback request **without a session** is trusted, and logs it:
 
 ```
 local requests: owner trust (self-hosted default)
-local requests: service trust (hosted workspace); without a session, loopback may use only health, the Slack worker's guarded routes and bot capability routes
+local requests: service trust (DMZ_LOOPBACK_TRUST); without a session, loopback may use only health, the Slack worker's guarded routes and bot capability routes
 ```
 
 | Trust | Default for | A session-less loopback request may |
 |---|---|---|
 | `owner` | a self-hosted server, the desktop app | do everything, as today |
-| `service` | a hosted workspace: any of `DMZ_ADMIN_URL`, `DMZ_ADMIN_WORKSPACE` or `DMZ_ADMIN_MEMBERSHIP` set (shared-workspace Full access only works there, so it is covered too) | read health, who-am-I, the bot list, a thread's messages and a bot's picture; open a thread; send through the guarded route; watch and stop its exact request; withdraw a queued line; **decline** a card; use the bots' own capability routes (`/api/internal/*`, which check their own per-turn token) |
+| `service` | only when you set `DMZ_LOOPBACK_TRUST=service` (the server refuses to start with `DMZ_ADMIN_URL`, `DMZ_ADMIN_WORKSPACE` or `DMZ_ADMIN_MEMBERSHIP` set) | read health, who-am-I, the bot list, a thread's messages and a bot's picture; open a thread; send through the guarded route; watch and stop its exact request; withdraw a queued line; **decline** a card; use the bots' own capability routes (`/api/internal/*`, which check their own per-turn token) |
 
 Under `service`, everything else from loopback needs a real session and
 answers 403: settings and keys (`/api/config`), instances, MCP servers,
 webhooks, sessions and pairing, people and sign-in lists, usage, budgets,
 the decision log, fleet, workspace backups, creating or loosening bots, and
 approving or answering any card. The Slack worker (the only session-less
-local caller a hosted workspace has) needs nothing more and keeps working
-unchanged. Sessions — a portal sign-in, an email sign-in or a pairing — work
-exactly as before, with their own scopes.
+local caller a Cloud-connected server has) needs nothing more and keeps working
+unchanged. Sessions — an email sign-in or a pairing — work exactly as before,
+with their own scopes.
 
 Set `DMZ_LOOPBACK_TRUST=service` on a self-hosted server people share (with
-an email sign-in list, say), or `DMZ_LOOPBACK_TRUST=owner` to opt a hosted
-workspace back into the old behaviour (the log then warns). Any other value
-means `service`. The desktop app ignores the setting: its local changes
+an email sign-in list, say). Any other value means `service`. The desktop app ignores the setting: its local changes
 already need the app's own per-launch capability. DmzBot Cloud ignores
 it too and is always `service`.
 
@@ -1297,13 +1295,6 @@ seen, and what each person spent this month. **Invite** adds an address (or
 `https://your.host/pair?email=name%40company.com`: it opens the sign-in page
 with the address filled in, and the one-time code still goes to that address.
 Roles change with one click; removing someone stops new sign-ins.
-
-On a hosted workspace whose members your organization's Admin manages
-(`DMZ_ADMIN_MEMBERSHIP=portal`), this list decides nothing, so Settings →
-People shows, read-only, who has signed in and what they spent, with a
-**Manage people in Admin** link to that workspace in Admin → People. Remote
-access there lists signed-in devices and offers no pairing codes, since a
-hosted workspace refuses them.
 
 ### Who may answer a card
 
@@ -1742,7 +1733,7 @@ not as a sandbox.
 
 ### Admin activity
 
-On a workspace several people share — a hosted workspace, an email sign-in
+On a workspace several people share — an email sign-in
 list that names more than one person or a whole `@domain`, or a device paired
 (or a pairing code open) with chat-only access, whether before or after the
 change — every admin change is recorded beside the decision

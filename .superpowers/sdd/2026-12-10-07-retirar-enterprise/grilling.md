@@ -45,3 +45,42 @@ Mudança: 2026-12-10-07. Relacionadas: 2026-12-10-04 (menções ao OpenMausBot, 
 ## Confirmação
 
 2026-12-10: “Prossiga”, depois do resumo do entendimento e da Q14.
+
+## Finalização (2026-12-11)
+
+Terceira etapa do grilling, sobre como finalizar a 07 depois da implementação. O usuário respondeu “Todas as recomendações” às três rodadas: aceitou a recomendação de cada pergunta (Q1 a Q9). Decisões de ordem registradas em [`decisions.md`](../../docs/changes/decisions.md).
+
+### Fatos levantados
+
+- A 07 está contida em `298722986a` (gate da 10) e a `main` local tem 15 commits da 2026-12-09-10 que só existem nela; o PR #1 já os contém.
+- Um push direto da `main` dispararia os workflows de push com o `ci.yml` antigo.
+- A revisão achou quatro guias de `docs/` que ainda descrevem o modo hospedado e `OMB_SHARED_WORKSPACE_FULL_ACCESS`, que o servidor recusa ou que ninguém mais lê.
+- Restam código morto do modo hospedado, a chamada a `/api/bots/:id/slack-management`, comentários de entitlement e lacunas no teste de recusa do boot.
+
+### Decisões
+
+| Q | Decisão |
+| --- | --- |
+| Q1 | Finalizar na branch `dev/2026-12-10-07-retirar-enterprise` com PR; o CI com `full-ci` pode ser o gate se faltar. |
+| Q2 | Os 15 commits da 10 só na main local: não publicar a main; mergear o PR #1 primeiro. |
+| Q3 | Gate inteiro: gate da 10 completado por A (5 falhas anteriores na main e em `daf030fa`), B (`pnpm test:packaged-server`), C (fixture isolada), D (tela) e E (revisão do diff); `CI` com `full-ci` no PR, a pedido; falha da 07 para e é relatada. |
+| Q4 | Restos de código: nova mudança 2026-12-11-04 (remoção), aberta. |
+| Q5 | `apps/docs/` fica para a 2026-12-10-04, citado nas pendências. |
+| Q6 | Documentos da entrega: um escritor, ledger com `d905b5299e` e a verificação, `report.md` no modelo, charter apontando o relatório, caixas do plano, 07 `entregue` e 04 `aberta` no registro, commits locais; push e PR a pedido. |
+| Q7 | Os quatro guias de `docs/`: corrigidos na finalização. |
+| Q8 | CODEOWNERS: só registrado como desvio. |
+| Q9 | Nits (comentários de entitlement, caso faltante no teste de recusa, recusa depois da reserva da pasta de dados): para a 2026-12-11-04. |
+| Q10 | Regressão dos evals: `evals/runners/coordination-world.ts:22` passa `{ scripted: true }` na posição de `extraProviders` desde que `7691ad7c6d` tirou um parâmetro de `launchVerificationServer`; os 4 testes de `evals/` (evals, golden, run-skill-bench, run-learned-skill-bench) falham na main e passam em `daf030fa`. Corrigir na finalização da 07, com TDD, commit `fix(distribuicao)`, linha no ledger, desvio e correção da classificação do gate da 10 no relatório da 07 (sem editar o relatório da 10). |
+| Q11 | Falha de `social-posts-template` (NOTICE da raiz, movido pela 2026-12-10-06): correção separada 2026-12-11-05, aberta. |
+| Q12 | Por que escapou: citar nas pendências do relatório que `evals/` parece fora do `pnpm typecheck`, depois de confirmado; sem mudança agora. |
+| Q13 | Os demais guias de `docs/` que descreviam o modo hospedado como disponível também são corrigidos na finalização (`self-hosting.md`, título de `people.md`, `verification/README.md`, `guarded-messages.md`, `onboarding.md`), preservando resultados históricos de verificação. Resposta: “Todas as recomendações”. |
+
+### Fora do escopo
+
+- O código morto do modo hospedado e os demais restos (2026-12-11-04).
+- As menções em `apps/docs/` (2026-12-10-04).
+- As linhas de `server/enterprise.ts` no CODEOWNERS (só registradas).
+
+### Confirmação
+
+2026-12-11: “Todas as recomendações”.

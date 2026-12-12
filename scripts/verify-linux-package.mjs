@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
+import { UPDATE_SOURCE } from "../electron/update-source.mjs";
 import { LICENSE_FILES } from "./cua-linux-release.mjs";
 import {
   CLOUDFLARED_ASSETS,
@@ -428,7 +429,7 @@ function verifyCloudflaredResources(resources, label, { directoryMode = 0o755 } 
     requireRegularMode(path.join(licenses, name), 0o644);
     requireContained(licenses, path.join(licenses, name));
   }
-  if (sha256(path.join(licenses, "cloudflared-LICENSE.txt")) !== sha256(path.join(root, "LICENSE"))) {
+  if (sha256(path.join(licenses, "cloudflared-LICENSE.txt")) !== sha256(path.join(root, "third_party", "cloudflared", "LICENSE"))) {
     fail(`${label} cloudflared license text differs from the reviewed Apache 2.0 text`);
   }
   if (
@@ -483,8 +484,8 @@ function verifySystemPackage(extracted, label, packageType) {
   const appRoot = path.join(extracted, "opt", "DmzBot");
   requireDirectoryMode(appRoot, 0o755);
   const packageResources = path.join(appRoot, "resources");
-  // Routes the in-app updater to the package-manager hand-off.
-  requirePackageType(packageResources, label, packageType);
+  // Routes the in-app updater to the package-manager hand-off; electron-builder writes it only beside an update feed.
+  requirePackageType(packageResources, label, UPDATE_SOURCE.kind === "none" ? null : packageType);
   requireUpdaterTarget(packageResources, label);
   const packageHashes = verifyCuaResources(packageResources, label);
   const packageCloudflaredHash = verifyCloudflaredResources(packageResources, label);

@@ -64,7 +64,7 @@ fixture log in a `.log.guarded-coordination.json` receipt.
 
 `capabilities.guardedRequests: 1` advertises two additional loopback/admin
 routes. They do not grant a new paired-client permission or weaken Ask mode.
-On a hosted workspace, where session-less loopback is only a service, these
+Under service trust (`DMZ_LOOPBACK_TRUST=service`), where session-less loopback is only a service, these
 and the guarded send are among the few routes it keeps
 ([shared-workspace trust](shared-workspace-trust.md)).
 

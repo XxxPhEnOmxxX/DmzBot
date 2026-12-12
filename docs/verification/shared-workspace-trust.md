@@ -8,9 +8,8 @@ description is in [self-hosting](../self-hosting.md#loopback-trust-owner-or-serv
 ## Sub-features
 
 - **Loopback trust.** At start-up the server logs `local requests: owner
-  trust (…)` or `local requests: service trust (…)`. A hosted workspace (any
-  `DMZ_ADMIN_*` setting; shared-workspace Full access only works there)
-  defaults to `service`; a self-hosted server keeps `owner`;
+  trust (…)` or `local requests: service trust (…)`. A server keeps `owner`
+  (it refuses to start with any `DMZ_ADMIN_*` setting);
   `DMZ_LOOPBACK_TRUST=owner|service` overrides (anything else means
   `service`); the desktop app always keeps `owner` behind its per-launch
   capability. Under `service` a session-less loopback request may use only
@@ -52,11 +51,9 @@ description is in [self-hosting](../self-hosting.md#loopback-trust-owner-or-serv
   their last write. `GET /api/decisions?limit=` is unchanged; `GET
   /api/decisions.csv?from=&to=` (admin) exports a date range with formula
   cells neutralised and secrets redacted.
-- **Settings on a portal-membership workspace.** `GET /api/config` reports
-  `membership {authority, pairingCodes, peopleUrl}`. Settings → People turns
-  read-only (who signed in, their spend, "Manage people in Admin" linking to
-  `<DMZ_ADMIN_URL>/people?workspace=<slug>`); Remote access offers no pairing
-  code and says people sign in through the organization's portal.
+- **No portal-membership workspace.** The server refuses to start with
+  `DMZ_ADMIN_URL`, `DMZ_ADMIN_WORKSPACE` or `DMZ_ADMIN_MEMBERSHIP` set, so
+  Settings → People and Remote access are never read-only for that reason.
 
 ## Driving it
 
