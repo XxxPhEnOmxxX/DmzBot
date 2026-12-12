@@ -1,7 +1,7 @@
 {
   "$schema": "./releases.schema.json",
   "version": 1,
-  "updatedAt": "2026-12-09T07:35:43Z",
+  "updatedAt": "2026-12-12T19:30:00Z",
   "releases": [
     {
       "version": "0.1.200",
