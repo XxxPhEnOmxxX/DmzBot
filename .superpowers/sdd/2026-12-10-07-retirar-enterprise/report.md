@@ -35,7 +35,7 @@ Remoção concluída na branch `dev/2026-12-10-07-retirar-enterprise` (PR #3). S
 
 ## Pendências
 
-- 2026-12-11-04: código morto do modo hospedado, chamada a `slack-management`, comentários de entitlement em `server/brand.ts:1` e `server/config.ts:303,310`, caso de `OMB_ADMIN_WORKSPACE` sozinho em `server/hosted-workspace-refused.test.ts` e recusa depois da reserva da pasta de dados em `server/index.ts:~660`.
+- Sem mudança planejada: código morto do modo hospedado, chamada a `slack-management`, comentários de entitlement em `server/brand.ts:1` e `server/config.ts:303,310`, caso de `OMB_ADMIN_WORKSPACE` sozinho em `server/hosted-workspace-refused.test.ts` e recusa depois da reserva da pasta de dados em `server/index.ts:~660`.
 - `apps/docs/` (`server-plan.mdx`, `connected-servers.mdx`) segue com a 2026-12-10-04.
 - `evals/` fica fora do `pnpm typecheck`: só o job `behavior-evals` do CI roda `tsc -p evals/tsconfig.json`, e não em rascunho. Sem mudança aberta; decisão do usuário.
 - Erro de hidratação do React em "Your account" (`<div>` dentro de `<p>`, `ScopeLine`/`YouAvatar`), sem relação com a 07.

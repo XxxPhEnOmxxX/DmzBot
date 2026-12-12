@@ -72,7 +72,7 @@ Desvios desta etapa:
 ## Restos para mudanças futuras
 
 - A palavra “maus” sozinha (personagem, classes CSS `maus-*`, cabeçalhos `X-Maus-*`, `maus.ps1`, exemplos `maus.example.com`) não estava na busca da spec e continua.
-- `apps/docs/content/docs/self-hosting/server-plan.mdx` ainda descreve o plano pago e a licença do projeto de origem, retirados na 07 e na 10: cabe na 2026-12-11-04.
+- `apps/docs/content/docs/self-hosting/server-plan.mdx` ainda descreve o plano pago e a licença do projeto de origem, retirados na 07 e na 10; sem mudança planejada.
 - Dezenas de botões, como o “Continuar” da entrada, ainda usam fundo azul com texto pequeno, o que o `DESIGN.md` proíbe. O contraste passa de 4,5:1.
 - `pro.disclaimer` ainda diz que o app é gratuito e de código aberto; nenhum código usa a chave.
 
