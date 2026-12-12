@@ -198,20 +198,20 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (let cut = 1; cut < lines.length - 1; cut += 7) {
       const partial = join(dir, "partial.sh");
       writeFileSync(partial, lines.slice(0, cut).join("\n"));
-      spawnSync("/bin/sh", [partial, "--domain", "maus.example.com"], { env: { PATH: bin, DMZ_INSTALL_DIR: join(dir, "opt") }, timeout: 20_000 });
+      spawnSync("/bin/sh", [partial, "--domain", "bots.example.com"], { env: { PATH: bin, DMZ_INSTALL_DIR: join(dir, "opt") }, timeout: 20_000 });
       expect(existsSync(marker), `cut after line ${cut}`).toBe(false);
       expect(existsSync(join(dir, "opt")), `cut after line ${cut}`).toBe(false);
     }
   });
 
   it("--check passes a ready server, names every check, and changes nothing", () => {
-    const result = run(["--check", "--domain", "Maus.Example.com"], { env: { FAKE_UID: "1000" } });
+    const result = run(["--check", "--domain", "Bots.Example.com"], { env: { FAKE_UID: "1000" } });
     expect(result.all).toContain("This server is ready for DmzBot. Nothing was changed.");
     expect(result.status).toBe(0);
     expect(result.fixes).toEqual([]);
     for (const line of [
       "operating system: Ubuntu 24.04.1 LTS", "processor: x86-64", "processor cores: 4", "memory: 7.7 GB", "Docker: 27.3.1, with Compose", "free disk: 80 GB",
-      "ports 80 and 443: free", "user namespaces: on", "bots' sandbox: AppArmor is on, so this server can be prepared for it", "DNS: maus.example.com points at this server (203.0.113.7)",
+      "ports 80 and 443: free", "user namespaces: on", "bots' sandbox: AppArmor is on, so this server can be prepared for it", "DNS: bots.example.com points at this server (203.0.113.7)",
       "outbound: the image registries and Let's Encrypt are reachable", "clock: right", `version: ${IMAGE}, as asked`,
     ]) expect(result.stdout).toContain(`  ok    ${line}`);
     expect(result.docker.filter((call) => !READS.test(call))).toEqual([]);
@@ -249,7 +249,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     ["no source named", { env: { DMZ_INSTALL_SOURCE: "" } }, /^Name where the installer's files come from with DMZ_INSTALL_SOURCE \(file:\/\/\/path\/to\/DmzBot or https:\/\/…\)\.$/],
     ["the latest tag asked for", { env: { DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:latest" } }, /^DMZ_INSTALL_IMAGE names the latest tag/],
   ])("--check on %s prints the one thing to fix", (_name, server, sentence) => {
-    const result = run(["--check", "--domain", "maus.example.com"], server);
+    const result = run(["--check", "--domain", "bots.example.com"], server);
     expect(result.fixes).toHaveLength(1);
     expect(result.fixes[0]).toMatch(sentence);
     expect(result.status).toBe(1);
@@ -259,7 +259,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("names every blocked address in one line", () => {
-    const result = run(["--check", "--domain", "maus.example.com"], { env: { FAKE_BLOCKED: "ghcr.io registry-1.docker.io" } });
+    const result = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_BLOCKED: "ghcr.io registry-1.docker.io" } });
     expect(result.fixes).toEqual([
       "This server can't reach ghcr.io registry-1.docker.io over HTTPS (port 443). Allow outbound HTTPS to them in your firewall, then run this again.",
     ]);
@@ -267,23 +267,23 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
 
   it("accepts ports its own install holds, a domain that names a local address, and a skipped DNS check", () => {
     const listening = 'LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=9,fd=4))';
-    const own = run(["--check", "--domain", "maus.example.com"], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1" } });
+    const own = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1" } });
     expect(own.fixes).toEqual([]);
     expect(own.stdout).toContain("  ok    ports 80 and 443: held by this install");
-    const local = run(["--check", "--domain", "maus.example.com"], { env: { FAKE_DNS: "10.0.0.5" } });
-    expect(local.stdout).toContain("DNS: maus.example.com points at this server (10.0.0.5)");
-    const skipped = run(["--check", "--domain", "maus.example.com"], { env: { FAKE_DNS: "198.51.100.9", DMZ_INSTALL_SKIP_DNS: "1" } });
+    const local = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_DNS: "10.0.0.5" } });
+    expect(local.stdout).toContain("DNS: bots.example.com points at this server (10.0.0.5)");
+    const skipped = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_DNS: "198.51.100.9", DMZ_INSTALL_SKIP_DNS: "1" } });
     expect(skipped.fixes).toEqual([]);
-    expect(skipped.stdout).toContain("note  The DNS record of maus.example.com was not checked, as asked.");
+    expect(skipped.stdout).toContain("note  The DNS record of bots.example.com was not checked, as asked.");
   });
 
   it("refuses a domain or an email that is not one, and an argument it does not know, before anything else", () => {
     for (const [args, sentence] of [
-      [["--domain", "https://maus.example.com"], "is not a domain name"],
+      [["--domain", "https://bots.example.com"], "is not a domain name"],
       [["--domain", "localhost"], "is not a full domain name"],
-      [["--domain", "maus.example.com", "--email", "a b@example.com"], "email address doesn't look right"],
-      [["--domain", "maus.example.com", "code;rm"], "Unexpected argument code;rm"],
-      [["--domain", "maus.example.com", "--dir", "relative"], "--dir needs a full path"],
+      [["--domain", "bots.example.com", "--email", "a b@example.com"], "email address doesn't look right"],
+      [["--domain", "bots.example.com", "code;rm"], "Unexpected argument code;rm"],
+      [["--domain", "bots.example.com", "--dir", "relative"], "--dir needs a full path"],
       [["--frobnicate"], "Unknown option --frobnicate"],
     ] as const) {
       const result = run([...args]);
@@ -294,10 +294,10 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("installs only as root, and only once every check passes", () => {
-    const user = run(["--domain", "maus.example.com"], { env: { FAKE_UID: "1000" } });
-    expect(user.stderr).toContain("Please run this as root: put sudo before sh, like this: curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --domain maus.example.com");
+    const user = run(["--domain", "bots.example.com"], { env: { FAKE_UID: "1000" } });
+    expect(user.stderr).toContain("Please run this as root: put sudo before sh, like this: curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --domain bots.example.com");
     expect(user.calls).toEqual([]);
-    const small = run(["--domain", "maus.example.com"], { env: { FAKE_CPUS: "1" } });
+    const small = run(["--domain", "bots.example.com"], { env: { FAKE_CPUS: "1" } });
     expect(small.status).toBe(1);
     expect(small.stderr).toContain("This server is not ready: fix the 1 line(s) marked FIX above, then run this again. Nothing was changed.");
     expect(small.docker.filter((call) => !READS.test(call))).toEqual([]);
@@ -305,21 +305,21 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("never installs Docker unasked", () => {
-    const result = run(["--domain", "maus.example.com"], { without: ["docker"] });
+    const result = run(["--domain", "bots.example.com"], { without: ["docker"] });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("Docker isn't installed. Install it with: curl -fsSL https://get.docker.com | sudo sh  and then run this again, or run this again with --install-docker.");
     expect(result.calls.some((call) => call.includes("get.docker.com -o"))).toBe(false);
     expect(existsSync(result.install)).toBe(false);
-    const asked = run(["--domain", "maus.example.com", "--install-docker"], { without: ["docker"] });
+    const asked = run(["--domain", "bots.example.com", "--install-docker"], { without: ["docker"] });
     expect(asked.calls.some((call) => call.includes("https://get.docker.com -o"))).toBe(true);
     expect(asked.stderr).toContain("Docker's install script could not be downloaded.");
   });
 
   it("installs under one folder, pinned to the version named, and says how the first admin signs in", () => {
-    const result = run(["--domain", "maus.example.com", "--email", "owner@example.com"]);
-    expect(result.all).toContain("DmzBot is running at https://maus.example.com");
+    const result = run(["--domain", "bots.example.com", "--email", "owner@example.com"]);
+    expect(result.all).toContain("DmzBot is running at https://bots.example.com");
     expect(result.status).toBe(0);
-    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain("DOMAIN=maus.example.com\nDMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.151\nDMZ_SIGNIN_EMAILS=owner@example.com\n");
+    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain("DOMAIN=bots.example.com\nDMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.151\nDMZ_SIGNIN_EMAILS=owner@example.com\n");
     expect(statSync(join(result.install, ".env")).mode & 0o777).toBe(0o600);
     expect(statSync(join(result.install, "data")).mode & 0o777).toBe(0o700);
     for (const file of ["compose.yaml", "Caddyfile", "caddy/data", "caddy/config"]) expect(existsSync(join(result.install, file)), file).toBe(true);
@@ -336,12 +336,12 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     // Not a terminal, as here: the admin's sign-in link is not made, so no log holds it, and the output says why.
     expect(result.stdout).toContain("(The link is not made here because this output is not a terminal");
     expect(result.docker.some((call) => call.includes("dmzbot pair"))).toBe(false);
-    expect(result.stdout).toContain("Or open https://maus.example.com/pair and sign in with an emailed code as: owner@example.com");
+    expect(result.stdout).toContain("Or open https://bots.example.com/pair and sign in with an emailed code as: owner@example.com");
     expect(result.stdout).toContain(`Your data: ${result.install}/data`);
   });
 
   it("run again, it repairs its own files and keeps the person's settings and data", () => {
-    const first = run(["--domain", "maus.example.com"]);
+    const first = run(["--domain", "bots.example.com"]);
     expect(first.status).toBe(0);
     const env = join(first.install, ".env");
     writeFileSync(env, `${readFileSync(env, "utf8")}DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com\n`);
@@ -350,10 +350,10 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const before = statSync(join(first.install, "data"));
     const listening = 'LISTEN 0 4096 0.0.0.0:80 0.0.0.0:* users:(("docker-proxy",pid=9,fd=4))';
     const second = run([], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1", DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.152" } }, { dir: first.dir });
-    expect(second.all).toContain("DmzBot is running at https://maus.example.com");
+    expect(second.all).toContain("DmzBot is running at https://bots.example.com");
     expect(second.status).toBe(0);
     expect(readFileSync(env, "utf8").split("\n").filter((line) => /^[A-Z_]+=/.test(line))).toEqual([
-      "DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com", "DOMAIN=maus.example.com", "DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152", "COMPOSE_FILE=compose.yaml:compose.box.yaml",
+      "DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com", "DOMAIN=bots.example.com", "DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152", "COMPOSE_FILE=compose.yaml:compose.box.yaml",
     ]);
     expect(readFileSync(join(first.install, "compose.yaml"), "utf8")).toContain("name: dmzbot");
     expect(readFileSync(join(first.install, "data", "messages.db"), "utf8")).toBe("chats");
@@ -363,18 +363,18 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("says so when the server does not come up, or HTTPS does not answer", () => {
-    const sick = run(["--domain", "maus.example.com"], { env: { FAKE_HEALTH: "starting", DMZ_INSTALL_HEALTH_WAIT_S: "10" } });
+    const sick = run(["--domain", "bots.example.com"], { env: { FAKE_HEALTH: "starting", DMZ_INSTALL_HEALTH_WAIT_S: "10" } });
     expect(sick.status).toBe(1);
     expect(sick.stderr).toContain("DmzBot started but did not report healthy within 10 seconds.");
-    const noCertificate = run(["--domain", "maus.example.com"], { env: { FAKE_HTTPS: "", DMZ_INSTALL_HTTPS_WAIT_S: "10" } });
+    const noCertificate = run(["--domain", "bots.example.com"], { env: { FAKE_HTTPS: "", DMZ_INSTALL_HTTPS_WAIT_S: "10" } });
     expect(noCertificate.status).toBe(1);
-    expect(noCertificate.stderr).toContain("DmzBot is running, but https://maus.example.com did not answer within 10 seconds, usually because the certificate could not be issued.");
+    expect(noCertificate.stderr).toContain("DmzBot is running, but https://bots.example.com did not answer within 10 seconds, usually because the certificate could not be issued.");
     expect(noCertificate.all).not.toContain("DmzBot is running at");
   });
 
   it("gives what it makes fixed modes whatever the umask it is started with, and closes a folder others could change", () => {
     const mode = (path: string) => statSync(path).mode & 0o777;
-    const first = run(["--domain", "maus.example.com"], { umask: "000" });
+    const first = run(["--domain", "bots.example.com"], { umask: "000" });
     expect(first.status, first.all).toBe(0);
     const expected: Record<string, number> = {
       "": 0o755, "compose.yaml": 0o644, Caddyfile: 0o644, ".env": 0o600, data: 0o700, "update.sh": 0o755,
@@ -407,7 +407,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   it("--uninstall stops the server and keeps the data, saying where it is", () => {
     const nothing = run(["--uninstall"]);
     expect(nothing.stderr).toContain("DmzBot isn't installed in");
-    const installed = run(["--domain", "maus.example.com"]);
+    const installed = run(["--domain", "bots.example.com"]);
     writeFileSync(join(installed.install, "data", "messages.db"), "chats");
     const result = run(["--uninstall"], { env: { FAKE_CONNECTOR: "c9" } }, { dir: installed.dir });
     expect(result.status).toBe(0);
@@ -425,7 +425,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("prepares the server for the bots' sandbox with the repository's own files, starts with its settings, and checks that it holds", () => {
-    const result = run(["--domain", "maus.example.com"]);
+    const result = run(["--domain", "bots.example.com"]);
     expect(result.status).toBe(0);
     for (const path of ["deploy/box/prepare-host.sh", "deploy/box/compose.box.yaml", "deploy/box/profiles/seccomp-dmz-home.json", "deploy/box/profiles/dmz-home-narrow.apparmor"]) {
       expect(result.calls.some((call) => call.startsWith("curl ") && call.includes(`${SOURCE}/${path} -o `)), path).toBe(true);
@@ -442,23 +442,23 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("says so, stops the server it started, and does not finish, when the sandbox does not hold or the server cannot be prepared", () => {
-    const failed = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: BOX_FAILED } });
+    const failed = run(["--domain", "bots.example.com"], { env: { FAKE_BOX_CHECK: BOX_FAILED } });
     expect(failed.status).toBe(1);
     expect(failed.stderr).toContain("DmzBot's sandbox self-check did not show that a bot cannot read the server's settings (config-hidden)");
     expect(failed.stderr).toContain("DmzBot was stopped, so no bot runs until this is fixed. To see why: cd ");
     expect(failed.calls.indexOf("docker compose stop dmz")).toBeGreaterThan(failed.calls.indexOf("docker compose up -d --remove-orphans"));
     expect(failed.all).not.toContain("DmzBot is running at");
-    const silent = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: '{"box":"bwrap","failed":[],"results":[]}' } });
+    const silent = run(["--domain", "bots.example.com"], { env: { FAKE_BOX_CHECK: '{"box":"bwrap","failed":[],"results":[]}' } });
     expect(silent.status).toBe(1);
     expect(silent.stderr).toContain("DmzBot's bots' sandbox gave no answer to its self-check");
     expect(silent.calls).toContain("docker compose stop dmz");
-    const off = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: '{"box":"off","reason":"userns-refused"}' } });
+    const off = run(["--domain", "bots.example.com"], { env: { FAKE_BOX_CHECK: '{"box":"off","reason":"userns-refused"}' } });
     expect(off.stderr).toContain("gave no answer to its self-check");
-    const refused = run(["--domain", "maus.example.com"], { env: { FAKE_PREPARE: "1" } });
+    const refused = run(["--domain", "bots.example.com"], { env: { FAKE_PREPARE: "1" } });
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain("This server could not be prepared for the bots' sandbox (the reason is above).");
     expect(refused.docker).not.toContain("docker compose up -d --remove-orphans");
-    const unpublished = run(["--domain", "maus.example.com"], { env: { FAKE_SOURCE: "missing" } });
+    const unpublished = run(["--domain", "bots.example.com"], { env: { FAKE_SOURCE: "missing" } });
     expect(unpublished.status).toBe(1);
     expect(unpublished.stderr).toContain(`The files that prepare this server for the bots' sandbox could not be downloaded from ${SOURCE}.`);
     expect(unpublished.docker).not.toContain("docker compose up -d --remove-orphans");
@@ -476,11 +476,11 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it.each(["keyring-denied", "hostname-private", "cpu-list-readable", "fly-api-hidden", "egress-public-allowed", "nested-userns-blocked"])("goes on with a warning when only %s fails, showing what the check said", (id) => {
-    const result = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: box([hidden, { id, ok: false, detail: "exit null" }]) } });
+    const result = run(["--domain", "bots.example.com"], { env: { FAKE_BOX_CHECK: box([hidden, { id, ok: false, detail: "exit null" }]) } });
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(`  note  The sandbox's self-check did not pass ${id} (exit null), a check that only warns: bots are still kept from the server's settings and keys.`);
     expect(result.stdout).toContain("The bots' sandbox is on:");
-    expect(result.all).toContain("DmzBot is running at https://maus.example.com");
+    expect(result.all).toContain("DmzBot is running at https://bots.example.com");
   });
 
   it.each([
@@ -490,7 +490,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     "broker-other-grant-refused", "own-cwd-rw", "bot-folder-rw", "engine-runs", "harness-internal-allowed", "broker-call-works", "base-url-is-broker",
     "a-check-added-next-year",
   ])("stops when %s fails", (id) => {
-    const result = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: box([{ id, ok: false, detail: "sees 4 entries" }, hidden, { id: "keyring-denied", ok: false, detail: "exit null" }]) } });
+    const result = run(["--domain", "bots.example.com"], { env: { FAKE_BOX_CHECK: box([{ id, ok: false, detail: "sees 4 entries" }, hidden, { id: "keyring-denied", ok: false, detail: "exit null" }]) } });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`DmzBot's bots' sandbox failed its self-check: ${id} (sees 4 entries). Bots are not safely separated from the server. DmzBot was stopped`);
     expect(result.calls).toContain("docker compose stop dmz");
@@ -499,10 +499,10 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("stops when config.json is readable, and takes a check's own severity over its list", () => {
-    const readable = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: box([{ id: "config-hidden", ok: false, detail: "read 212 bytes" }]) } });
+    const readable = run(["--domain", "bots.example.com"], { env: { FAKE_BOX_CHECK: box([{ id: "config-hidden", ok: false, detail: "read 212 bytes" }]) } });
     expect(readable.status).toBe(1);
     expect(readable.stderr).toContain("did not show that a bot cannot read the server's settings (config-hidden)");
-    const marked = run(["--domain", "maus.example.com"], { env: { FAKE_BOX_CHECK: box([hidden, { id: "keyring-denied", ok: false, detail: "EACCES", severity: "must" }, { id: "new-soft-check", ok: false, detail: "slow", severity: "warn" }]) } });
+    const marked = run(["--domain", "bots.example.com"], { env: { FAKE_BOX_CHECK: box([hidden, { id: "keyring-denied", ok: false, detail: "EACCES", severity: "must" }, { id: "new-soft-check", ok: false, detail: "slow", severity: "warn" }]) } });
     expect(marked.status).toBe(1);
     expect(marked.stderr).toContain("failed its self-check: keyring-denied (EACCES). Bots are not safely separated");
     expect(marked.stdout).toContain("  note  The sandbox's self-check did not pass new-soft-check (slow), a check that only warns");
@@ -510,18 +510,18 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("takes the sandbox's files and update.sh from the source named, and from nowhere else", () => {
-    const named = run(["--domain", "maus.example.com"]);
+    const named = run(["--domain", "bots.example.com"]);
     expect(named.stdout).toContain(`  note  The sandbox's files are ${SOURCE}.`);
     expect(named.stdout).toContain(`  note  update.sh is ${SOURCE}.`);
     expect(named.calls.some((call) => call.includes(`${FILES}/main/`))).toBe(false);
-    const copy = run(["--domain", "maus.example.com"], { env: { DMZ_INSTALL_SOURCE: "https://mirror.example.test/dmz" } });
+    const copy = run(["--domain", "bots.example.com"], { env: { DMZ_INSTALL_SOURCE: "https://mirror.example.test/dmz" } });
     expect(copy.status).toBe(1);
     expect(copy.calls.some((call) => call.includes("https://mirror.example.test/dmz/deploy/box/prepare-host.sh -o "))).toBe(true);
     expect(copy.calls.some((call) => call.includes(FILES) && call.includes(" -o "))).toBe(false);
   });
 
   it("leaves the sandbox out for a version that has none, and when asked records that it was, so the app says so", () => {
-    const first = run(["--domain", "maus.example.com"]);
+    const first = run(["--domain", "bots.example.com"]);
     expect(readFileSync(join(first.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
     // A host with no AppArmor and no user namespaces: --no-sandbox is the one way on, and it is not blocked by either check.
     const asked = run(["--no-sandbox"], { apparmor: null, userns: { max: "0" } }, { dir: first.dir });
@@ -548,7 +548,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(again.status).toBe(0);
     expect(readFileSync(join(first.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
     expect(existsSync(join(first.install, "compose.nobox.yaml"))).toBe(false);
-    const old = run(["--domain", "maus.example.com"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]' } });
+    const old = run(["--domain", "bots.example.com"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]' } });
     expect(old.status).toBe(0);
     expect(old.stdout).toContain("note  This DmzBot version has no bots' sandbox yet. Run this command again after updating to a version that has it.");
     expect(readFileSync(join(old.install, ".env"), "utf8")).not.toContain("COMPOSE_FILE=");
@@ -556,7 +556,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("never moves an install whose bots run in the sandbox to a version without it, and never restarts it to do so", () => {
-    const boxed = run(["--domain", "maus.example.com"]);
+    const boxed = run(["--domain", "bots.example.com"]);
     const older = run([], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]', DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.150", FAKE_RUNNING_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.151" } }, { dir: boxed.dir });
     expect(older.status).toBe(1);
     // .env names the image that runs, not the one without the sandbox.
@@ -581,20 +581,20 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const marker = (text: string) => /image_has_sandbox\(\) \{\n(?:.*\n){2}/.exec(text)?.[0];
     expect(marker(script)).toContain(`*'"DMZ_SERVER_IMAGE=1"'* | *'"DMZ_IMAGE=server"'*) return 0 ;;`);
     expect(marker(readFileSync(join(ROOT, "deploy", "update.sh"), "utf8"))).toBe(marker(script));
-    const legacy = run(["--domain", "maus.example.com"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","DMZ_IMAGE=server"]' } });
+    const legacy = run(["--domain", "bots.example.com"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","DMZ_IMAGE=server"]' } });
     expect(legacy.status).toBe(0);
     expect(readFileSync(join(legacy.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
   });
 
   it("refuses to prepare the sandbox under a Docker that applies neither AppArmor nor seccomp, and names --no-sandbox", () => {
-    const bare = run(["--check", "--domain", "maus.example.com"], { env: { FAKE_SECURITY: '["name=cgroupns"]' } });
+    const bare = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_SECURITY: '["name=cgroupns"]' } });
     expect(bare.status).toBe(1);
     expect(bare.fixes).toEqual(['Docker on this server does not confine containers with AppArmor and seccomp (["name=cgroupns"]), which the bots\' sandbox needs. Install the current Docker with: curl -fsSL https://get.docker.com | sudo sh  and run this again; or add --no-sandbox to install without the sandbox, on a server you alone sign in to.']);
-    expect(run(["--check", "--domain", "maus.example.com", "--no-sandbox"], { env: { FAKE_SECURITY: '["name=cgroupns"]' } }).fixes).toEqual([]);
+    expect(run(["--check", "--domain", "bots.example.com", "--no-sandbox"], { env: { FAKE_SECURITY: '["name=cgroupns"]' } }).fixes).toEqual([]);
   });
 
   it("--uninstall takes the host's preparation back with the installed prepare-host.sh", () => {
-    const installed = run(["--domain", "maus.example.com"]);
+    const installed = run(["--domain", "bots.example.com"]);
     const prepared = run(["--uninstall"], { files: { "etc/dmzbot/seccomp-dmz-home.json": "{}" } }, { dir: installed.dir });
     expect(prepared.status).toBe(0);
     expect(prepared.calls).toContain(`prepare-host --remove profiles=`);
@@ -606,7 +606,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("places update.sh as the repository has it, names it as the way to update, and keeps the version it pinned", () => {
-    const first = run(["--domain", "maus.example.com"]);
+    const first = run(["--domain", "bots.example.com"]);
     expect(first.calls.some((call) => call.includes(`${SOURCE}/deploy/update.sh -o `))).toBe(true);
     expect(readFileSync(join(first.install, "update.sh"), "utf8")).toBe("the repository file\n");
     expect(statSync(join(first.install, "update.sh")).mode & 0o777).toBe(0o755);
@@ -620,14 +620,14 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(readFileSync(env, "utf8")).toContain(`DMZ_IMAGE=${pin}\n`);
     expect(readFileSync(env, "utf8")).not.toContain(IMAGE);
     expect(again.calls.some((call) => call.includes("ghcr.io/token"))).toBe(false);
-    const unpublished = run(["--domain", "maus.example.com", "--no-sandbox"], { env: { FAKE_SOURCE: "missing" } });
+    const unpublished = run(["--domain", "bots.example.com", "--no-sandbox"], { env: { FAKE_SOURCE: "missing" } });
     expect(unpublished.status).toBe(0);
     expect(existsSync(join(unpublished.install, "update.sh"))).toBe(false);
     expect(unpublished.stdout).toContain("To update later, run this command again.");
   });
 
   it("adds the Update server button with update-runner.sh, before the server starts, and says when it could not", () => {
-    const first = run(["--domain", "maus.example.com"]);
+    const first = run(["--domain", "bots.example.com"]);
     expect(first.calls.some((call) => call.includes(`${SOURCE}/deploy/update-runner.sh -o `))).toBe(true);
     const ids = `${process.getuid?.()}:${process.getgid?.()}`;
     const button = first.calls.findIndex((call) => call === `update-runner --install --dir ${first.install} --user ${ids} --no-restart`);
@@ -636,7 +636,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(first.stdout).toContain("  note  The app can update this server: Settings, Updates, Update server.");
     const compose = readFileSync(join(first.install, "compose.yaml"), "utf8");
     expect(compose).toContain("      - /var/lib/dmzbot-update/request:/run/dmz-update/request\n      - /var/lib/dmzbot-update/status:/run/dmz-update/status:ro\n");
-    const refused = run(["--domain", "maus.example.com"], { env: { FAKE_RUNNER: "1" } });
+    const refused = run(["--domain", "bots.example.com"], { env: { FAKE_RUNNER: "1" } });
     expect(refused.status).toBe(0);
     expect(refused.stdout).toContain(`Update it with: sudo ${refused.install}/update.sh`);
     const removed = run(["--uninstall"], {}, { dir: first.dir });
@@ -653,7 +653,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
 
   it("writes the Caddyfile and the server's settings the manual Compose setup uses", () => {
     const caddyfile = readFileSync(join(ROOT, "deploy", "Caddyfile"), "utf8");
-    const result = run(["--domain", "maus.example.com"]);
+    const result = run(["--domain", "bots.example.com"]);
     expect(readFileSync(join(result.install, "Caddyfile"), "utf8")).toBe(caddyfile.slice(caddyfile.indexOf("{$DOMAIN} {")));
     const manual = readFileSync(join(ROOT, "deploy", "docker-compose.yml"), "utf8");
     const written = readFileSync(join(result.install, "compose.yaml"), "utf8");

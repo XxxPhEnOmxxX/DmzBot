@@ -1454,12 +1454,12 @@ describe("Instance CLI override", () => {
     const parsed = parseStoredConfig({
       openaiCompat: {
         url: "https://gw.example/v1",
-        customHeaders: { enabled: true, headers: [{ name: "X-Maus-Thread-ID", value: "{threadId}" }] },
+        customHeaders: { enabled: true, headers: [{ name: "X-DmzBot-Thread-ID", value: "{threadId}" }] },
       },
     });
     expect(parsed.openaiCompat?.customHeaders).toEqual({
       enabled: true,
-      headers: [{ name: "X-Maus-Thread-ID", value: "{threadId}", required: true, secret: false }],
+      headers: [{ name: "X-DmzBot-Thread-ID", value: "{threadId}", required: true, secret: false }],
     });
     expect(() => parseConfigPatch({
       openaiCompat: { customHeaders: { enabled: true, headers: [{ name: "Authorization", value: "Bearer evil" }] } },

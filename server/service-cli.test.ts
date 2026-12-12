@@ -21,20 +21,20 @@ describe("dmzbot service", () => {
   it("repeats the serve options the person gave, --public-url and --lan included", () => {
     expect(serviceServeArgs({ port: 8799, dataDir: "/d", domain: "a.example.com", tailscale: true, label: "x" })).toEqual(["--port", "8799", "--data-dir", "/d", "--domain", "a.example.com", "--label", "x"]);
     expect(serviceServeArgs({ port: 1, dataDir: "/d", tailscale: true })).toEqual(["--port", "1", "--data-dir", "/d", "--tailscale"]);
-    expect(serviceServeArgs({ port: 1, dataDir: "/d", publicUrl: "https://maus.example.com", lan: true })).toEqual(["--port", "1", "--data-dir", "/d", "--public-url", "https://maus.example.com", "--lan"]);
+    expect(serviceServeArgs({ port: 1, dataDir: "/d", publicUrl: "https://bots.example.com", lan: true })).toEqual(["--port", "1", "--data-dir", "/d", "--public-url", "https://bots.example.com", "--lan"]);
   });
 
   it("writes the unit next to the data and prints how to install it; under npx, runs a copy kept beside the data", () => {
-    const code = runServiceCommand({ action: "install", dataDir: dir, port: 8799, domain: "maus.example.com", script: "/usr/lib/node_modules/dmzbot/cli.js", node: "/usr/bin/node", platform: "linux", home: "/home/maus", user: "maus" }, io);
+    const code = runServiceCommand({ action: "install", dataDir: dir, port: 8799, domain: "bots.example.com", script: "/usr/lib/node_modules/dmzbot/cli.js", node: "/usr/bin/node", platform: "linux", home: "/home/maus", user: "maus" }, io);
     expect(code).toBe(0);
     const unit = readFileSync(join(dir, "dmzbot.service"), "utf8");
-    expect(unit).toContain("--domain maus.example.com");
+    expect(unit).toContain("--domain bots.example.com");
     expect(unit).toContain("AmbientCapabilities=CAP_NET_BIND_SERVICE");
     expect(out.join("\n")).toContain("sudo systemctl enable --now dmzbot");
     expect(out.join("\n")).toContain("no setcap is needed");
 
     out.length = 0;
-    const npx = { action: "install" as const, dataDir: join(dir, "x"), port: 8799, publicUrl: "https://maus.example.com", script: "/home/maus/.npm/_npx/deadbeef/node_modules/dmzbot/dist-server/dmzbot.js", node: "/usr/bin/node", platform: "linux" as const, home: "/home/maus", user: "maus" };
+    const npx = { action: "install" as const, dataDir: join(dir, "x"), port: 8799, publicUrl: "https://bots.example.com", script: "/home/maus/.npm/_npx/deadbeef/node_modules/dmzbot/dist-server/dmzbot.js", node: "/usr/bin/node", platform: "linux" as const, home: "/home/maus", user: "maus" };
     const installs: string[] = [];
     expect(runServiceCommand({ ...npx, installCopy: (prefix) => { installs.push(prefix); return false; } }, io)).toBe(1);
     expect(err.join("\n")).toContain(`npm install --prefix ${join(dir, "x", "app", "latest")} dmzbot@latest`);
@@ -43,7 +43,7 @@ describe("dmzbot service", () => {
     const pinned = readFileSync(join(dir, "x", "dmzbot.service"), "utf8");
     const script = join(dir, "x", "app", "latest", "node_modules", "dmzbot", "dist-server", "dmzbot.js");
     expect(pinned).toContain(`ExecStart=/usr/bin/node ${/[\s"\\]/.test(script) ? `"${script.replace(/[\\"]/g, "\\$&")}"` : script} serve`);
-    expect(pinned).toContain("--public-url https://maus.example.com");
+    expect(pinned).toContain("--public-url https://bots.example.com");
     expect(pinned).not.toContain("--no-pair");
     expect(pinned).toContain('Environment="DMZ_CLI_PREFIX=npx dmzbot"');
     expect(installs).toEqual([join(dir, "x", "app", "latest"), join(dir, "x", "app", "latest")]);

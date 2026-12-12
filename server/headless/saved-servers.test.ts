@@ -64,12 +64,12 @@ describe("saved servers", () => {
 
   it.skipIf(process.platform === "win32")("falls back to a file only this user can read when there is no Keychain", () => {
     const saved = new SavedServers({ env: { HOME: join(home, "linux") }, platform: "linux", security: () => { throw new Error("no security on Linux"); } });
-    expect(saved.save("box", { ...server, url: "https://maus.example.com" }, "dmz_sess_file_value")).toBe("file");
+    expect(saved.save("box", { ...server, url: "https://bots.example.com" }, "dmz_sess_file_value")).toBe("file");
     const file = join(home, "linux", ".config", "dmzbot", "sessions", "box");
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(saved.token("box")).toBe("dmz_sess_file_value");
-    expect(saved.at("https://maus.example.com")?.name).toBe("box");
-    expect(saved.at("https://maus.example.com.evil.test")).toBeNull();
+    expect(saved.at("https://bots.example.com")?.name).toBe("box");
+    expect(saved.at("https://bots.example.com.evil.test")).toBeNull();
   });
 
   it("sends a saved session only to the exact address it was made at, and never from a bot's shell", async () => {
