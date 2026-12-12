@@ -240,3 +240,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-11-03, 2026-12-10-07, 2026-12-11-09 e 2026-12-12-05.
 - **Validade:** encerrada com a marcação.
 - **Efeito:** as quatro passam de `entregue` a `verificada`, num commit direto na `main`, e a limpeza automática remove os worktrees e as branches locais delas.
+
+## 2026-12-12 — Merge da 10 sem repetir o CI completo
+
+- **Citação:** “Não quero rodar denovo poder mergear”, sobre o PR #6.
+- **Escopo:** 2026-12-10-10.
+- **Validade:** até o merge do PR #6.
+- **Efeito:** exceção ao `CI` verde e ao merge automático: a execução que recomeçou com a `main` nova foi cancelada e o agente faz o merge manual. Valem o gate local e a execução anterior (48978556867, commit 4392277874), cancelada pelo push com o conflito resolvido: terminaram verdes `preflight`, `typecheck + build`, os smokes do servidor e da interface, os evals, os dois do navegador e 7 dos 8 shards do vitest. Não terminaram o shard 3 e o pacote Linux, e nenhum job falhou.
