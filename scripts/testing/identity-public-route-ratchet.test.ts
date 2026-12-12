@@ -8,9 +8,6 @@ import { clientApiPaths, startIdentityServer, type IdentityServer } from "../../
 
 const INVENTED = ["/api/made-up", "/api/identity/made-up", "/api/identity/sign-in/made-up", "/api/internal/made-up", "/api/health/made-up"];
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
-/** Answered to strangers in every mode by `server/index.ts`, and not on the spec's list: the deployment's name and icon,
- * which the sign-in page shows. Nothing in it is secret. Whether the spec's list takes it is still to be decided. */
-const BEFORE_THIS_CHANGE = ["GET /api/brand"];
 
 let server: IdentityServer;
 beforeAll(async () => { server = await startIdentityServer(); }, 60_000);
@@ -24,7 +21,7 @@ describe("routes without a session in server mode", () => {
     const answered: string[] = [];
     for (const path of [...paths, ...INVENTED]) {
       for (const method of METHODS) {
-        if (listed.has(`${method} ${path}`) || BEFORE_THIS_CHANGE.includes(`${method} ${path}`)) continue;
+        if (listed.has(`${method} ${path}`)) continue;
         const status = await server.call(method, path);
         // Server mode has no pairing: those routes are gone, for anyone.
         if (status === 401 || (status === 404 && serverModePairingRoute(path))) continue;

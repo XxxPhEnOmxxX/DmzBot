@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { dataEngineSpillPath, ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, portableWorkspaceConfig, redownloadedOrgLibraryPath, restoredWorkspaceConfig } from "./workspace-backup-policy.ts";
 
 describe("workspace backup data boundary", () => {
+  it("never carries the identity database of server mode, with its log and shared memory", () => {
+    // password and session hashes live there; the server's own backup is change 2026-12-12-09
+    for (const path of ["identity.db", "identity.db-wal", "identity.db-shm", "identity.db-journal"]) expect(excludedWorkspaceAuthPath(path)).toBe(true);
+    for (const path of ["identity.db.md", "notes/identity.db", "identity.json"]) expect(excludedWorkspaceAuthPath(path)).toBe(false);
+  });
+
   it("exports ordinary settings only and retains destination connection sections unchanged", () => {
     const connections = {
       xai: { key: "xai-secret", url: "https://source.example" },

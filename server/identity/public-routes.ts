@@ -16,7 +16,8 @@ export const PUBLIC_IDENTITY_POSTS = [
 ] as const;
 export type PublicIdentityPost = (typeof PUBLIC_IDENTITY_POSTS)[number];
 
-export const PUBLIC_GETS = ["/api/health", "/.well-known/dmzbot/environment"] as const;
+// /api/brand is the deployment's name and icon, which the sign-in page shows; nothing in it is secret (decision of 2026-12-12).
+export const PUBLIC_GETS = ["/api/health", "/api/brand", "/.well-known/dmzbot/environment"] as const;
 
 export const publicIdentityPost = (path: string): PublicIdentityPost | null =>
   (PUBLIC_IDENTITY_POSTS as readonly string[]).includes(path) ? (path as PublicIdentityPost) : null;

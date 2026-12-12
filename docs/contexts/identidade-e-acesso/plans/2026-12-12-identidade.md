@@ -220,11 +220,12 @@
   - `server/routes/identity-me.ts`;
   - `server/routes/identity-admin.ts`;
   - `server/identity/public-routes.ts`;
-  - `server/identity/http-guard.ts`: CSP e cabeçalhos da spec, `Origin` igual a `DMZ_PUBLIC_URL`, `Sec-Fetch-Site`, corpo de até 8 KB nas rotas públicas e `Cache-Control: no-store`;
+  - `server/identity/http-guard.ts`: CSP mínima (`frame-ancestors`, `object-src` e `base-uri`, sem `default-src`; desvio aprovado em 2026-12-12) e cabeçalhos da spec, `Origin` igual a `DMZ_PUBLIC_URL`, `Sec-Fetch-Site`, corpo de até 8 KB nas rotas públicas e `Cache-Control: no-store`;
 - `server/index.ts`: montagem das rotas e dos cabeçalhos no modo servidor; `/api/health` com só `{ok:true}` para quem vem de fora ou pelo proxy (no loopback continua `{app:"dmzbot"}`); descritor sem versão no modo servidor;
 - `/api/auth/session` e `/api/auth/logout`, como diz a spec;
 - `server/user-errors.ts`: chaves `serverError.identity.*`;
 - o `broadcast` `{ type: "identity", reason }`, e o encerramento de sessão cortando o stream de eventos dela;
+- `GET /api/brand` entra na lista pública, sem exceção na catraca, e o `identity.db` sai do backup do workspace (decisões de 2026-12-12);
 - o healthcheck do `Dockerfile` não muda: ele chama `/api/health` no loopback, que continua respondendo "dmzbot" (decisão do usuário de 2026-12-12);
 - e2e `server/identity/routes.e2e.test.ts` na fixture isolada.
 
@@ -281,7 +282,7 @@
   - `DataList` com estado vazio de uma linha e linhas empilhadas no estreito.
 
   Esperado: FAIL.
-- [ ] Implementar com os tokens e as classes do app. Esperado: PASS, mais `pnpm check:contrast`.
+- [ ] Implementar com os tokens e as classes do app. Esperado: PASS, mais `pnpm check:contrast`. As Tarefas 11 a 14 conferem as telas sob a CSP mínima.
 - [ ] Commit `feat(interface): TextField e DataList, e a seção Identidade e acesso do DESIGN.md (2026-12-12-07)`.
 
 ### Tarefa 12: telas públicas

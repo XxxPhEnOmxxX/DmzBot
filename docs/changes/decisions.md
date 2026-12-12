@@ -275,3 +275,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** equipe A, 2026-12-12-07; equipe B, 2026-12-12-13 e 2026-12-10-09; equipe C, 2026-12-12-12 e depois 2026-12-12-04. A 2026-12-12-14 vem antes da 08 e da 09.
 - **Validade:** até a entrega das mudanças da onda.
 - **Efeito:** cada plano aprovado roda numa sessão executora própria (Sonnet 5.5), aberta pelo orquestrador da equipe (Opus 5.5), sem subagentes; isto substitui o “nesta sessão” do plano da 07. A publicação da `main` com o registro das mudanças 06 a 14 e o merge manual do PR da 12 sem o CI completo também foram aprovados. Os planos da 13, da 09 e da 04 ainda pedem aprovação do usuário.
+
+## 2026-12-12 — Três pendências da passagem da 07
+
+- **Citação:** “Podemos implementar o CSP em algo futuro assim que consolidarmos a primeira versão funcional do projeto e definirmos as superficies vulnarávéis” e “Sim, siga todas as recomendações”.
+- **Escopo:** as três pendências da passagem da 2026-12-12-07: (1) CSP do modo servidor reduzida a `frame-ancestors 'none'; object-src 'none'; base-uri 'none'`, com a completa numa mudança futura; (2) `GET /api/brand` entra na lista de rotas públicas da spec; (3) `identity.db` (com `-wal` e `-shm`) sai do backup do workspace, como os outros arquivos de credencial. O backup do servidor é da 2026-12-12-09.
+- **Validade:** até o merge do PR #9.
+- **Efeito:** desvios aprovados da spec e do plano da 07, no mesmo molde do `/api/health`; as Tarefas 11 a 14 conferem as telas sob a CSP mínima.

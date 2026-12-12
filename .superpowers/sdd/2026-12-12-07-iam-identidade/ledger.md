@@ -162,7 +162,7 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - Ruling: o descritor visto de fora é `{environmentId, label, capabilities:{remoteSessions:true, identity:true}}`, sem versão; `identity` é o sinal que a tela da Tarefa 11 pode ler. No loopback não muda.
 - Ruling: ações de admin sobre o owner respondem 403; a ordem é papel, reautenticação, alvo.
 - Ruling: os cookies `__Host-` saem com `Max-Age` do prazo máximo da sessão; o prazo de inatividade vale no servidor, sem reemissão.
-- Atenção para as Tarefas 11 a 14: a CSP é exatamente `default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'` e vale também para os estáticos; a tela tem de ser conferida sob ela (estilos e scripts inline são recusados).
+- ~~Atenção para as Tarefas 11 a 14: CSP com `default-src 'self'`.~~ Substituída pela decisão de 2026-12-12 (seção ao fim): a CSP é só `frame-ancestors 'none'; object-src 'none'; base-uri 'none'`.
 - Cobertura acrescentada depois do verde (passou de primeira): ticket de stream, aparelhos, encerrar, link de redefinição, desbloquear, exigir troca, cancelar convite e o modo local sem `DMZ_MODE`.
 - Verificação: e2e 34 passaram; lint, typecheck, `build:server` e `i18n:check` com saída 0; lote amplo: 1882 passaram, 46 pulados, 6 falharam: 4 em `sign-in-masks.test.ts` (`EPERM` de symlink, anterior) e 2 em `session-credentials.e2e.test.ts`, que passam sozinhas em duas rodadas (instável sob carga).
 
@@ -256,9 +256,18 @@ Conta sintética, modo servidor, Chromium; só medição, nada mudou. Política:
 - `server/session-credentials.e2e.test.ts`: “keeps a thread's Claude process…” e “honours a thread's credential only while its turns run…” falham sob carga e passam sozinhas.
 - Lote amplo depois da Tarefa 10 (127 arquivos): 1905 passed, 4 failed (só `sign-in-masks.test.ts`), 46 skipped; `session-credentials.e2e` sozinho: 3 passed.
 
-#### Pendências
+#### Pendências (resolvidas em 2026-12-12, ver “Decisões do usuário de 2026-12-12 sobre as pendências”)
 
 - CSP: decisão do usuário. Como está, o app no modo servidor perde avatares, ícones, realce de código, estilo de diagramas, fontes de fórmula e prévias em `srcdoc`.
 - `GET /api/brand` responde sem sessão e não está na lista pública da spec; a catraca o registra como exceção. Recomendação: entrar na lista da spec.
 - Backup do `identity.db`: sem resposta do usuário; não mudar.
 - Gate inteiro no WSL e revisão final do diff: não feitos.
+
+### Decisões do usuário de 2026-12-12 sobre as pendências (delegação em `docs/changes/decisions.md`)
+
+Palavras dele: “Podemos implementar o CSP em algo futuro assim que consolidarmos a primeira versão funcional do projeto e definirmos as superficies vulnarávéis” e “Sim, siga todas as recomendações”. Desvios aprovados da spec e do plano, no molde do `/api/health`; spec e plano ajustados.
+
+- **CSP adiada.** Vermelho primeiro: `http-guard.test.ts` (1 de 9, estáticos com a política antiga). Agora: `frame-ancestors 'none'; object-src 'none'; base-uri 'none'`, sem `default-src`, na API e nos estáticos; `nosniff`, `Referrer-Policy`, `no-store` em `/api/identity/*` e a precedência do `PAGE_HEADERS` ficam. A política completa tem linha própria no registro (2026-12-12-15), apontando para a tabela de violações acima, que continua valendo como medição da política antiga. As Tarefas 11 a 14 conferem as telas sob a mínima.
+- **`GET /api/brand` pública.** Entrou em `PUBLIC_GETS` e na spec; a exceção `BEFORE_THIS_CHANGE` da catraca saiu. O teste não ficou vermelho antes: a catraca lê a lista, então a mudança é a própria lista.
+- **`identity.db` fora do backup do workspace.** Vermelho primeiro: `workspace-backup-policy.test.ts` (`identity.db`, `-wal`, `-shm` e `-journal` não eram excluídos). `excludedWorkspaceAuthPath` agora os exclui. O backup do servidor é da 2026-12-12-09.
+- **`enterWith` e temporizadores (observação da revisão da Tarefa 10): não é real nos caminhos da identidade.** O único temporizador (varredura de 1 s) nasce na partida, fora de requisição. As filas de e-mail e de recuperação só são alimentadas por `POST`; nenhum `GET` envia e-mail nem inicia temporizador. Nada mudou. Resta o risco genérico de um temporizador iniciado dentro de um `GET` de outra parte do servidor herdar `reads: true`; nenhum apareceu nas varreduras da catraca. Ignorar o contexto depois do fim da resposta enfraqueceria a catraca (escrita depois do `res.end` deixaria de ser vista), por isso não foi feito.

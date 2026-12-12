@@ -330,6 +330,7 @@ Todas as rotas a seguir existem só no modo servidor e ficam em `server/routes/i
 **Rotas públicas.** A lista vive em `server/identity/public-routes.ts`:
 - as públicas da tabela acima;
 - `/api/health`, que responde só `{ok:true}` a quem vem de fora ou pelo proxy e continua `{app:"dmzbot"}` no loopback (M5, Q28; desvio aprovado pelo usuário em 2026-12-12);
+- `GET /api/brand`, nome e ícone da instalação que a tela de entrada mostra (desvio aprovado pelo usuário em 2026-12-12: “Sim, siga todas as recomendações”);
 - o descritor `/.well-known/dmzbot/environment`, mínimo e sem a versão do servidor (B3);
 - os estáticos do app.
 
@@ -338,12 +339,14 @@ Todas as rotas a seguir existem só no modo servidor e ficam em `server/routes/i
 - outra falha quando um `GET` muda estado (M4).
 
 **Cabeçalhos no modo servidor (Q26):**
-- `Content-Security-Policy` com `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'` e `base-uri 'none'`;
+- `Content-Security-Policy` com só `frame-ancestors 'none'`, `object-src 'none'` e `base-uri 'none'`, sem `default-src`, nas respostas da API e nos estáticos. Desvio aprovado pelo usuário em 2026-12-12: a CSP completa fica para depois da primeira versão funcional e do mapeamento das superfícies vulneráveis (mudança 2026-12-12-15, com a tabela de violações do ledger da 07);
 - `Referrer-Policy: same-origin`;
 - `X-Content-Type-Options: nosniff`;
 - `Cache-Control: no-store` nas respostas de `/api/identity/*`.
 
 O HSTS fica no Caddy (09).
+
+**Backup do workspace:** o `identity.db`, com os arquivos `-wal`, `-shm` e `-journal`, fica fora do backup do workspace (`excludedWorkspaceAuthPath`), como os outros arquivos de credencial, porque leva hashes de senha e de sessão (desvio aprovado em 2026-12-12). O backup do servidor é da mudança 2026-12-12-09.
 
 **Checagens em requisições que alteram estado:** `Origin` igual a `DMZ_PUBLIC_URL` e `Sec-Fetch-Site` igual a `same-origin` quando o navegador o envia. O bearer de token de script dispensa as duas.
 

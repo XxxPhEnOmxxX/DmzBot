@@ -20,7 +20,7 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { createThemeRoutes } from "../themes/routes.ts";
 import { applyIdentityHeaders } from "./http-guard.ts";
 
-const SPEC_CSP = "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'";
+const SPEC_CSP = "frame-ancestors 'none'; object-src 'none'; base-uri 'none'";
 
 let dir = "";
 let server: Server;

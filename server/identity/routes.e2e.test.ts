@@ -222,7 +222,7 @@ describe("what a stranger sees", () => {
     const reply = await new Browser().post("/api/identity/sign-in", { email: "nobody@example.test", password: PASSWORD });
     expect(reply.status).toBe(401);
     expect(reply.body.errorKey).toBe("serverError.identity.refused");
-    expect(reply.headers["content-security-policy"]).toBe("default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
+    expect(reply.headers["content-security-policy"]).toBe("frame-ancestors 'none'; object-src 'none'; base-uri 'none'");
     expect(reply.headers["referrer-policy"]).toBe("same-origin");
     expect(reply.headers["x-content-type-options"]).toBe("nosniff");
     expect(reply.headers["cache-control"]).toBe("no-store");

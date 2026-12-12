@@ -9,7 +9,8 @@ import { IDENTITY_DEVICE_COOKIE, IDENTITY_SESSION_COOKIE } from "./server-mode.t
 export const PUBLIC_BODY_LIMIT = 8 * 1024;
 
 const DEFAULTS = {
-  "content-security-policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+  // Minimal on purpose (decision of 2026-12-12): no default-src until the first working version maps the vulnerable surfaces.
+  "content-security-policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
   "referrer-policy": "same-origin",
 } as const;
 
