@@ -271,3 +271,16 @@ Palavras dele: “Podemos implementar o CSP em algo futuro assim que consolidarm
 - **`GET /api/brand` pública.** Entrou em `PUBLIC_GETS` e na spec; a exceção `BEFORE_THIS_CHANGE` da catraca saiu. O teste não ficou vermelho antes: a catraca lê a lista, então a mudança é a própria lista.
 - **`identity.db` fora do backup do workspace.** Vermelho primeiro: `workspace-backup-policy.test.ts` (`identity.db`, `-wal`, `-shm` e `-journal` não eram excluídos). `excludedWorkspaceAuthPath` agora os exclui. O backup do servidor é da 2026-12-12-09.
 - **`enterWith` e temporizadores (observação da revisão da Tarefa 10): não é real nos caminhos da identidade.** O único temporizador (varredura de 1 s) nasce na partida, fora de requisição. As filas de e-mail e de recuperação só são alimentadas por `POST`; nenhum `GET` envia e-mail nem inicia temporizador. Nada mudou. Resta o risco genérico de um temporizador iniciado dentro de um `GET` de outra parte do servidor herdar `reads: true`; nenhum apareceu nas varreduras da catraca. Ignorar o contexto depois do fim da resposta enfraqueceria a catraca (escrita depois do `res.end` deixaria de ser vista), por isso não foi feito.
+
+### Tarefa 11 (commit `5f0911ac0a`)
+
+- `TextField` (text, email, password com mostrar/ocultar, code de 6 dígitos com colagem) e `DataList` (linhas, vazio de uma linha, carregando com `aria-busy`), mais a seção “Identity and access” do `DESIGN.md`. Vermelho primeiro: os dois testes DOM (12 testes) falharam por módulo ausente.
+- Verificação: lint e typecheck 0; `check:contrast` passa; `i18n:check` válido; testes de `src/locales`, touch-actions e `Select.guard` 71 passaram.
+
+### Tarefa 12
+
+- Telas públicas em `src/identity/`: entrar, código (reenvio após 60 s), esqueci, redefinir, convite, link inválido, desbloquear/confirmar e-mail (agem ao apertar o botão, nunca ao abrir), configuração do servidor em 3 passos, `SmtpForm` compartilhado. Vermelho primeiro: 5 arquivos de teste DOM escritos antes das telas; agora 35 testes passam.
+- O token do link só vive na memória: lido do fragmento, apagado do endereço com `replaceState`, nunca lido da query. Os presets de SMTP ficam duplicados no cliente (não importa módulo do servidor).
+- `src/main.tsx`: o descritor (`capabilities.identity`) decide. Links `/convite`, `/redefinir`, `/desbloquear`, `/confirmar`, `/configurar` e `/pair` abrem antes da leitura de sessão; no modo servidor `/pair` e a sessão ausente nunca mostram a `PairPage`. No modo local o descritor não diz `identity` e nada muda. `EnvironmentDescriptor` ganhou `identity?: boolean`.
+- Chave `identity.forgot.title` do inglês agora tem `{server}`, igual ao pt-br.
+- Verificação: lint 0, typecheck 0, `i18n:check` válido, `src/identity`, `src/locales`, `src/pair`, `src/lib/session` 157 passaram (3 todo).
