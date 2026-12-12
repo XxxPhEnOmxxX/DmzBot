@@ -45,7 +45,7 @@ describe("how many browsers run at once", () => {
     expect(browserRoomSize({ override: "9", pids: 1000, memoryBytes: GiB })).toBe(9);
   });
 
-  it("refuses an DMZ_BROWSER_MAX_RUNNING that is not 1 or more with a log line, 0 included, and sizes by the limits", () => {
+  it("refuses a DMZ_BROWSER_MAX_RUNNING that is not 1 or more with a log line, 0 included, and sizes by the limits", () => {
     for (const override of ["0", "zero", "-2", "1.5"]) {
       const warn = vi.fn();
       expect(browserRoomSize({ override, pids: 1000, memoryBytes: 8 * GiB }, warn)).toBe(2);

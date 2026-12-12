@@ -41,7 +41,7 @@ describe("host setup", () => {
     expect(sandboxRefused("Running as root without --no-sandbox is not supported")).toBe(false);
   });
 
-  it.skipIf(process.platform === "win32")("gives a libraries command that finds an dmzbot installed only on the user's own PATH, under sudo's reset PATH", () => {
+  it.skipIf(process.platform === "win32")("gives a libraries command that finds a dmzbot installed only on the user's own PATH, under sudo's reset PATH", () => {
     const folder = mkdtempSync(join(tmpdir(), "dmz-libraries-command-"));
     folders.push(folder);
     const own = join(folder, "own-bin");

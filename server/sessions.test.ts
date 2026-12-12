@@ -109,7 +109,7 @@ describe("a sign-in issued for a few minutes", () => {
   });
 });
 
-describe("a browser sign-in window (an DMZ Cloud page's \"Use in your browser\")", () => {
+describe("a browser sign-in window (a DMZ Cloud page's \"Use in your browser\")", () => {
   it("is redeemed only by a browser sign-in, only by its credential, and only once", () => {
     const { code, credential } = registry.openPairing({ scopes: ["admin", "client"], label: "Web browser", browser: true });
     expect(registry.exchange({ code: credential, label: "", source: "10.0.0.5" }).ok).toBe(false);
@@ -762,7 +762,7 @@ describe("stream tickets", () => {
   });
 });
 
-describe("admin scope only (an DMZ Cloud home is personal: server/cloud-owner.ts)", () => {
+describe("admin scope only (a DMZ Cloud home is personal: server/cloud-owner.ts)", () => {
   const PERSONAL = "My Cloud is personal: only your own devices can connect.";
   it("opens, redeems, issues and accepts nothing without admin scope; the owner's devices are unaffected", () => {
     // Made before the rule applies (as a stored session is at boot).

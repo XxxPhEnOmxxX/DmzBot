@@ -505,7 +505,7 @@ function eventNotes(name: string, routines: readonly GrokRoutine[]): string {
     ...sections].join("\n");
 }
 
-/** One Grok Bot as one bot in an dmzbot.package v2 file, and how much of it comes over. `takenServers` holds server names
+/** One Grok Bot as one bot in a dmzbot.package v2 file, and how much of it comes over. `takenServers` holds server names
  * already here: one of those is skipped, never overwritten or shared. */
 export function grokMovePlan(bot: GrokBot, options: { timeZone?: string; takenServers?: ReadonlySet<string> } = {}): GrokMovePlan {
   const timeZone = options.timeZone?.trim() || "UTC";

@@ -17,7 +17,7 @@ model ID and protocol, one master switch, each key with **Save** and
 provider keeps its own key. Picking **Custom endpoint** makes it the only one
 that decides; picking Jev or OpenRouter does not choose whose key decides: the
 fixed order below does. To use Workers AI or OpenRouter while a
-Jev key is saved, clear the Jev key (an `DMZ_JEV_API_KEY` in the environment
+Jev key is saved, clear the Jev key (a `DMZ_JEV_API_KEY` in the environment
 replaces the saved one, so remove it too). OpenRouter needs no key here when
 you already saved one under **Settings → API keys**: the decision model uses
 that one.

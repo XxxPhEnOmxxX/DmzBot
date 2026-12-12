@@ -53,7 +53,7 @@ Chrome for Testing `agent-browser install` put in place. A Linux server where
 agent-browser already finds a browser (Chrome, Chromium or Brave on `PATH`, or a
 complete Puppeteer or Playwright Chromium in their caches) keeps it; with none,
 it downloads its own as in step 2. `DMZ_CHROME_PATH`
-names one explicitly. An `DMZ_AGENT_BROWSER_PATH` engine keeps its own choice
+names one explicitly. A `DMZ_AGENT_BROWSER_PATH` engine keeps its own choice
 unless a Chrome is named too.
 
 **Identity.** The chosen Chrome reports exactly what it reports headed, read

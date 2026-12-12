@@ -1027,7 +1027,7 @@ Expected: spec + plan + 5 feature commits. Only these files changed:
 
 - [ ] **Step 4: Stop for Oscar's manual check**
 
-Do not push. Report the branch state, and hand over this checklist for an DMZ2 side-by-side build (the `test-locally` skill):
+Do not push. Report the branch state, and hand over this checklist for a DMZ2 side-by-side build (the `test-locally` skill):
 
 1. Bot A delegates to Bot B while B is mid-task → one "waiting — they're busy" chip in A's chat. It's delivered when B finishes.
 2. Open an approval card on B, then have A delegate → A's chip says B is waiting on you, and A's `list_bots` shows "waiting on the user".

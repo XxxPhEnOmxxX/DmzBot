@@ -157,7 +157,7 @@ export function isReservedMcpEnvEntry(name: string, value: string): boolean {
 
 /** Custom command servers as Codex mounts them, with new MCP children every turn: the host's restart count (MCP_RESTART_ENV)
  * only tells an engine that keeps servers across turns to start a new one, so it is dropped here instead of failing every
- * turn as an DMZ_ name; any other reserved variable is refused. */
+ * turn as a DMZ_ name; any other reserved variable is refused. */
 export function perTurnCustomMcp<T extends { integrations?: { custom?: Record<string, McpServerSpec> } }>(turn: T): T {
   if (!turn.integrations?.custom) return turn;
   const custom = { ...turn.integrations.custom };

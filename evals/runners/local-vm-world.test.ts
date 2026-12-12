@@ -9,7 +9,7 @@ describe("localVm world installSkill", () => {
     const scenario = scenarioSchema.parse({
       id: "local-vm-skill-install",
       title: "installSkill reaches the localVm server prompt",
-      behavior: "A skill installed before the send rides the system prompt as an dmzbot-skill block.",
+      behavior: "A skill installed before the send rides the system prompt as a dmzbot-skill block.",
       world: "localVm",
       gates: [],
       bots: [{ key: "worker", name: "Skill holder", turns: [{ reply: "Skill instructions followed." }] }],

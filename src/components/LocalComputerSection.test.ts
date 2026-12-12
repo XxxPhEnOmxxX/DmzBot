@@ -577,7 +577,7 @@ describe("VPS computer inventory UI", () => {
   });
 });
 
-describe("Settings → Computers on an DMZ Cloud home", () => {
+describe("Settings → Computers on a DMZ Cloud home", () => {
   afterEach(() => { storeFixture.config = null; });
   const cards = () => [...renderToStaticMarkup(createElement(LocalComputerSection)).matchAll(/<div class="text-\[16px\] font-semibold text-ink[^"]*">([^<]+)<\/div>/g)].map((match) => match[1]);
 

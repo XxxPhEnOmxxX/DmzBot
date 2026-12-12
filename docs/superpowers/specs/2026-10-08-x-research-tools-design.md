@@ -317,7 +317,7 @@ the Composio connector is only needed for posting.
   save.
 - Request-auth test: a phone token's `PATCH /api/bots/:id` with `xResearch` is
   refused.
-- Manual: an DMZ2 build. Oscar pastes a real treg token, Test shows the
+- Manual: a DMZ2 build. Oscar pastes a real treg token, Test shows the
   balance, he turns X on for one bot, asks for this week's DmzBot mentions,
   then sets an hourly routine and checks that the second run reports only new
   posts.

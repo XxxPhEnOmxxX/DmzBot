@@ -30,7 +30,7 @@
 ### Task C1: Tier allowance `xCallsPerMonth`
 - Files: `server/cloud-plans.ts`, `tests/cloud-plans.test.ts` (or the existing tier tests).
 - Add `xCallsPerMonth: count(10_000_000)` to the tier numbers, the override shape, and the defaults (1,500 / 5,000 / 15,000). Pro takes 5,000 directly.
-- Tests: the defaults per tier; an `DMZ_CLOUD_TIERS` override of one tier's `xCallsPerMonth`; an out-of-range value refused with a sentence naming the variable.
+- Tests: the defaults per tier; a `DMZ_CLOUD_TIERS` override of one tier's `xCallsPerMonth`; an out-of-range value refused with a sentence naming the variable.
 
 ### Task C2: X relay, allowance and tokens
 - Files: `server/cloud-services.ts`, `tests/cloud-services.test.ts`, new `tests/treg-fake.ts`.

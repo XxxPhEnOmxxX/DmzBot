@@ -84,7 +84,7 @@ function fromLink(raw: string): string | null {
   return url.searchParams.get("token") ?? url.searchParams.get("code") ?? hash.get("code");
 }
 
-/** Reads a typed code, an `dmz_pair_` credential, or a link that carries either (`dmzbot://pair?…`,
+/** Reads a typed code, a `dmz_pair_` credential, or a link that carries either (`dmzbot://pair?…`,
  * `…/pair#code=…`, `?code=…`). */
 export function readPairingInput(raw: string): PairingInput {
   let value = raw.trim();
