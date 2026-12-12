@@ -2,9 +2,9 @@
 // encrypted credential document, written only by this process. The embedded server reads it at start (its environment,
 // like the key) and asks for every later read and write over the private utility-process port.
 export const BOAT_SIGN_IN_CREDENTIAL = "boatSignIn";
-export const BOAT_SIGN_IN_ENV = "OMB_BOAT_SIGN_IN";
-const REQUEST = "openmausbot:boat-sign-in-store";
-const RESULT = "openmausbot:boat-sign-in-store-result";
+export const BOAT_SIGN_IN_ENV = "DMZ_BOAT_SIGN_IN";
+const REQUEST = "dmzbot:boat-sign-in-store";
+const RESULT = "dmzbot:boat-sign-in-store-result";
 const MAX_BYTES = 16_384;
 
 const stored = (credentials) => {

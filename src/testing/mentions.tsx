@@ -15,12 +15,12 @@ function Fixture() {
   const group = state.groups[0];
   return <div className="flex h-dvh flex-col bg-app text-ink">
     <nav className="flex shrink-0 flex-wrap gap-4 border-b border-hairline px-6 py-3 text-sm">
-      <span className="font-semibold">OpenMausBot · Isolated mention verification</span>
+      <span className="font-semibold">DmzBot · Isolated mention verification</span>
       <button onClick={() => { setRoom(true); setDmPreview(false); }}>Channel</button>
       <button onClick={() => setRoom(false)}>Direct chat</button>
       <button onClick={() => { setRoom(true); setDmPreview(true); }}>DM renderer preview</button>
       <button onClick={() => applySkin("midnight")}>Dark</button>
-      <button onClick={() => applySkin("atelier")}>Light</button>
+      <button onClick={() => applySkin("daylight")}>Light</button>
     </nav>
     <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {room && group ? <GroupView group={dmPreview ? { ...group, dm: true } : group} /> : bot ? <ChatView bot={bot} /> : <p>Loading fixture…</p>}

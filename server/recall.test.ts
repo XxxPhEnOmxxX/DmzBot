@@ -45,7 +45,7 @@ describe("recall terms and query", () => {
   });
 
   it("drops greetings, so a hello never recalls a bot's own greeting", () => {
-    expect(recallTerms("Hi! Quick intro: I'm Omkar")).toEqual(["intro", "omkar"]);
+    expect(recallTerms("Hi! Quick intro: I'm Oscar")).toEqual(["intro", "oscar"]);
     expect(recallQuery("hello there, thanks!")).toBeNull();
   });
 
@@ -80,9 +80,9 @@ describe("the recalled block", () => {
 
   it("drops a quoted message's hidden citation payload but keeps its readable quote", () => {
     const payload = "QUJDREVGR0g";
-    const cited = `<!--omb-citation-v1:${payload}-->\n> Quoted message:\n> the answer`;
+    const cited = `<!--dmz-citation-v1:${payload}-->\n> Quoted message:\n> the answer`;
     const block = renderRecall([{ source: "conversation", label: "chat", snippet: cited }])!;
-    expect(block.text).not.toContain("omb-citation-v1");
+    expect(block.text).not.toContain("dmz-citation-v1");
     expect(block.text).not.toContain(payload);
     expect(block.text).toContain("Quoted message");
     expect(block.text).toContain("the answer");

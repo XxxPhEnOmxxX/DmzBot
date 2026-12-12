@@ -1,4 +1,4 @@
-// Bitwarden Secrets Manager through its public HTTP API, written for OpenMausBot: no code or package from Bitwarden's
+// Bitwarden Secrets Manager through its public HTTP API, written for DmzBot: no code or package from Bitwarden's
 // SDK or its `bws` tool (both under the Bitwarden SDK License), so DmzBot stays proprietary.
 import { createDecipheriv, createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
 

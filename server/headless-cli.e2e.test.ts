@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
-const ENTRY = join(import.meta.dirname, "openmausbot.ts");
+const ENTRY = join(import.meta.dirname, "dmzbot.ts");
 
 interface Ran { code: number | null; stdout: string; stderr: string }
 
@@ -17,7 +17,7 @@ let dir: string;
 function cli(args: string[], env: NodeJS.ProcessEnv = {}): Promise<Ran> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--experimental-strip-types", ENTRY, ...args], {
-      env: { ...process.env, OPENMAUSBOT_TOKEN: "", OMB_PORT: "", OPENMAUSBOT_URL: session.info.url, ...env },
+      env: { ...process.env, DMZBOT_TOKEN: "", DMZ_PORT: "", DMZBOT_URL: session.info.url, ...env },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -34,8 +34,8 @@ const botsNow = async () => json(await cli(["bots", "--json"])).bots as any[];
 
 beforeAll(async () => {
   // A port range of its own (19975-19999), and a scripted fake engine.
-  session = await launchVerificationServer({ ...process.env, OMB_TEST_PORTS: "19975-19999" }, undefined, undefined, undefined, { scripted: true });
-  dir = mkdtempSync(join(tmpdir(), "omb-headless-cli-"));
+  session = await launchVerificationServer({ ...process.env, DMZ_TEST_PORTS: "19975-19999" }, undefined, undefined, undefined, { scripted: true });
+  dir = mkdtempSync(join(tmpdir(), "dmz-headless-cli-"));
 }, 60_000);
 
 afterAll(async () => {

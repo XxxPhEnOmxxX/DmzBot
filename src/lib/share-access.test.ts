@@ -50,7 +50,7 @@ describe("the address picker", () => {
   });
 });
 
-const session = (over: Partial<AccessSession> & Pick<AccessSession, "id">): AccessSession => ({ label: "MausBot on Mac", scopes: ["admin", "client"], createdAt: NOW - 9e8, lastSeenAt: NOW - MIN, ...over });
+const session = (over: Partial<AccessSession> & Pick<AccessSession, "id">): AccessSession => ({ label: "DmzBot on Mac", scopes: ["admin", "client"], createdAt: NOW - 9e8, lastSeenAt: NOW - MIN, ...over });
 const link = (over: Partial<AccessPairing> & Pick<AccessPairing, "id">): AccessPairing => ({ createdAt: NOW, expiresAt: NOW + 10 * MIN, scopes: ["admin", "client"], audience: "own", ...over });
 
 describe("who can use this computer", () => {

@@ -37,7 +37,7 @@ import { ModelgoOfferCard, type ModelgoCardAction } from "./ModelgoOffer";
 import { LinkButton, NoticeCard, NoticeToast, NotNowButton } from "./NoticeCard";
 import { useDesktopNotices, useOtherDialogOpen } from "./notice-dialogs";
 import { localDesktopPage } from "./onboarding/welcome-viewer";
-import { useMausBotWelcomeDue } from "./MausBotWelcome";
+import { useDmzBotWelcomeDue } from "./DmzBotWelcome";
 import { NewLookNotice, reportNewLook } from "./NewLookNotice";
 import { reportSimpleModePrompt, SimpleModePrompt } from "./SimpleModePrompt";
 import { TwoPlacesCard } from "./TwoPlacesCard";
@@ -107,7 +107,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const updater = useUpdaterState();
   const intent = useCloudIntent();
   const moving = useMoveQuiet(now);
-  const mausBot = useMausBotWelcomeDue(viewer);
+  const dmzBot = useDmzBotWelcomeDue(viewer);
   // Bots in two places: this computer's page only, where main knows what lives here.
   const two = useTwoPlaces();
   // Together by default: this computer's page only, where the one list is; never during a live call.
@@ -173,13 +173,13 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // Promotions never land on a new install's first chat: they wait for its first reply, and the full-screen What's new popup
   // also for a launch after the one whose welcome just finished. Account and billing notices keep their own rules.
   // Unknown (null) until the bots have loaded, so nothing lower in the queue flashes up before them.
-  // MausBot's first-launch card goes first: the popup waits while it is due, and skips a launch the card used.
-  const afterWelcome = welcomeFinishedThisLaunch() || launchDialogShown() === "mausbot" || firstChat;
-  const mausBotFirst = mausBot.due;
+  // DmzBot's first-launch card goes first: the popup waits while it is due, and skips a launch the card used.
+  const afterWelcome = welcomeFinishedThisLaunch() || launchDialogShown() === "dmzbot" || firstChat;
+  const dmzBotFirst = dmzBot.due;
   // The Grok Bot popup: once for everyone who can add a bot, the one thing a first chat may be interrupted by. Nothing reads
   // this computer for it: GrokMoveDialog does that, once opened.
   const grokDue = !remote && viewer?.canSave !== false && !config?.team && brandStatus().source !== "file" && organization !== true && moving !== true
-    && launchDialogShown() !== "mausbot" && !noticeSeen(record, GROK_MOVE_NOTICE) && !desktopState?.seen.includes(GROK_MOVE_NOTICE);
+    && launchDialogShown() !== "dmzbot" && !noticeSeen(record, GROK_MOVE_NOTICE) && !desktopState?.seen.includes(GROK_MOVE_NOTICE);
   const grokBlocked = useOtherDialogOpen(grokDue) || liveCall;
   const grokLanding = welcomeFinishedThisLaunch() && !grokLanded;
   useEffect(() => {
@@ -188,12 +188,12 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     return () => clearTimeout(timer);
   }, [grokDue, grokLanding, waits]);
   const grokNow = !grokDue ? false
-    : !viewer || (desktop && !desktopState) || organization === null || firstChat === null || mausBotFirst || moving === null || grokLanding || grokBlocked ? null : true;
+    : !viewer || (desktop && !desktopState) || organization === null || firstChat === null || dmzBotFirst || moving === null || grokLanding || grokBlocked ? null : true;
   // What's new: once some bot has answered, the launch a new install's welcome finished in included. Never in the launch
-  // MausBot's card took, over a first run's own screens or another dialog, during a live call or a move.
-  const whatsNewNow = !whatsNewOwed || moving || firstChat === true || launchDialogShown() === "mausbot" ? false
-    : whatsNewState === "loading" || !viewer || organization === null || (desktop && !desktopState) || firstChat === null || mausBotFirst || moving === null || whatsNewBlocked ? null : true;
-  // A card from the project's announcements file: never in the launch a welcome or MausBot's card took, else the built-in
+  // DmzBot's card took, over a first run's own screens or another dialog, during a live call or a move.
+  const whatsNewNow = !whatsNewOwed || moving || firstChat === true || launchDialogShown() === "dmzbot" ? false
+    : whatsNewState === "loading" || !viewer || organization === null || (desktop && !desktopState) || firstChat === null || dmzBotFirst || moving === null || whatsNewBlocked ? null : true;
+  // A card from the project's announcements file: never in the launch a welcome or DmzBot's card took, else the built-in
   // sponsor card's exclusions, and src/lib/announcements.ts's rules for which card and for whom (once per person, one
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
@@ -207,20 +207,20 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   });
   const announcement = picked && picked !== "wait" ? picked : null;
   // New in Team mode: once per person on a Team Cloud, in a later launch than What's new; never in the launch a welcome or
-  // MausBot's card took, over another dialog, during a live call or a move.
+  // DmzBot's card took, over another dialog, during a live call or a move.
   const teamNewsHere = team && !branded && !noticeSeen(record, TEAM_NEWS_NOTICE) && !whatsNewOwed;
   const teamNewsBlocked = useOtherDialogOpen(teamNewsHere, true) || liveCall;
   const teamNewsNow = !teamNewsHere || moving || afterWelcome === true ? false
-    : !viewer || afterWelcome === null || mausBotFirst || moving === null || teamNewsBlocked ? null : true;
+    : !viewer || afterWelcome === null || dmzBotFirst || moving === null || teamNewsBlocked ? null : true;
   const teamAdmin = viewer?.teamRole === "owner" || viewer?.teamRole === "admin" || (viewer?.teamRole === undefined && viewer?.canSave === true);
-  const announcementNow = !picked || moving || welcomeFinishedThisLaunch() || launchDialogShown() === "mausbot" ? false
-    : picked === "wait" || !viewer || organization === null || moving === null || firstChat === null || mausBotFirst || liveCall || (desktop && !desktopState) ? null : true;
+  const announcementNow = !picked || moving || welcomeFinishedThisLaunch() || launchDialogShown() === "dmzbot" ? false
+    : picked === "wait" || !viewer || organization === null || moving === null || firstChat === null || dmzBotFirst || liveCall || (desktop && !desktopState) ? null : true;
   const remembering = { desktop, liveIds: new Set(remoteCards.map(card => card.id)), save: (hintsSeen: string[]) => void api("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) })
     .then(config => dispatch({ type: "configStatus", config })).catch(() => {}) };
-  // The sponsor's card: never in the launch a welcome or MausBot's card took, before a first reply, during a live call or a
+  // The sponsor's card: never in the launch a welcome or DmzBot's card took, before a first reply, during a live call or a
   // move; it waits until this place's settings are read.
   const modelgoNow = !modelgoHere || moving || afterWelcome === true ? false
-    : !config || !viewer || organization === null || (desktop && !desktopState) || afterWelcome === null || mausBotFirst || moving === null || liveCall ? null : true;
+    : !config || !viewer || organization === null || (desktop && !desktopState) || afterWelcome === null || dmzBotFirst || moving === null || liveCall ? null : true;
   const launch = launchNotice();
   // After a closed popup only an announcement card may follow in this launch (nextNotice's FOLLOWERS); nothing else does.
   const notice = waits ? null
@@ -229,8 +229,8 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     [TEAM_NEWS_NOTICE]: teamNewsNow,
     [GROK_MOVE_NOTICE]: grokNow,
     [WHATS_NEW_NOTICE]: whatsNewNow,
-    // Never in the launch whose welcome just finished, nor over MausBot's first-launch card.
-    [SIMPLE_MODE_NOTICE]: !simpleDue || afterWelcome === true ? false : afterWelcome === null || mausBotFirst || simpleBlocked ? null : true,
+    // Never in the launch whose welcome just finished, nor over DmzBot's first-launch card.
+    [SIMPLE_MODE_NOTICE]: !simpleDue || afterWelcome === true ? false : afterWelcome === null || dmzBotFirst || simpleBlocked ? null : true,
     [TWO_PLACES_NOTICE]: twoFact,
     [PRODUCT_HUNT_NOTICE]: !promotions || !localDesktop || moving || firstChat === true || brandStatus().source === "file" || now() >= PRODUCT_HUNT_UNTIL ? false
       : organization === null || moving === null || firstChat === null ? null : !organization,
@@ -244,7 +244,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   useEffect(() => {
     if (!shownKey || !notice) return;
     markLaunchNotice(notice);
-    // The popups own this launch: MausBot's first-launch card waits for a later one.
+    // The popups own this launch: DmzBot's first-launch card waits for a later one.
     if (shownKey === TEAM_NEWS_NOTICE || shownKey === GROK_MOVE_NOTICE || shownKey === SIMPLE_MODE_NOTICE || shownKey === WHATS_NEW_NOTICE) markLaunchDialog("notices");
     if (shownKey === SIMPLE_MODE_NOTICE && !simpleShown) {
       setSimpleShown(true);

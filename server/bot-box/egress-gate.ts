@@ -150,7 +150,7 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
       if (client.destroyed) { if ("join" in opened) opened.cancel(); return; }
       if (!("join" in opened)) {
         const [status, line] = unreached(through.name, opened);
-        client.end(`HTTP/1.1 ${status} ${status === 403 ? "Forbidden" : status === 503 ? "Service Unavailable" : "Bad Gateway"}\r\nX-Omb-Network: ${encodeURIComponent(line)}\r\nConnection: close\r\n\r\n`);
+        client.end(`HTTP/1.1 ${status} ${status === 403 ? "Forbidden" : status === 503 ? "Service Unavailable" : "Bad Gateway"}\r\nX-Dmz-Network: ${encodeURIComponent(line)}\r\nConnection: close\r\n\r\n`);
         return;
       }
       client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
@@ -159,7 +159,7 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
     }
     const verdict = await check(target);
     if (client.destroyed) return;
-    if ("refused" in verdict) { client.end(`HTTP/1.1 403 Forbidden\r\nX-Omb-Blocked: ${verdict.refused}\r\nConnection: close\r\n\r\n`); return; }
+    if ("refused" in verdict) { client.end(`HTTP/1.1 403 Forbidden\r\nX-Dmz-Blocked: ${verdict.refused}\r\nConnection: close\r\n\r\n`); return; }
     if ("unresolved" in verdict) { client.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"); return; }
     // Every checked address gets its own attempt, and one that never answers ends with a 502 the caller can retry.
     let upstream: Socket;

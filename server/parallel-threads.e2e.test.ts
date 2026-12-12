@@ -15,13 +15,13 @@ import { freePortBlock } from "./testing/ports.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
-const HOST = "omb-t-0123456789ab.fly.dev";
+const HOST = "dmz-t-0123456789ab.fly.dev";
 type Role = "desktop" | "home" | "team";
 const TEAM = { id: "team-7f3a", name: "Acme" };
 
 class Fixture {
-  home = mkdtempSync(join(tmpdir(), "omb-parallel-"));
-  dataDir = join(this.home, ".openmausbot");
+  home = mkdtempSync(join(tmpdir(), "dmz-parallel-"));
+  dataDir = join(this.home, ".dmzbot");
   gates = join(this.home, "gates");
   base = "";
   log = "";
@@ -109,13 +109,13 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
     this.base = `http://127.0.0.1:${port}`;
     const prelude = `data:text/javascript,${encodeURIComponent('const real = globalThis.fetch; globalThis.fetch = async (url, init) => String(url).startsWith("http://127.0.0.1:") ? real(url, init) : new Response("offline fixture", { status: 503 });')}`;
     const roleEnv = this.role === "desktop" ? {} : {
-      OMB_CLOUD_ROLE: this.role, OMB_CLOUD_MACHINE_ID: "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93", OMB_CLOUD_ADMIN_URL: "https://cloud.example.test",
-      OMB_CLOUD_BOOTSTRAP_SECRET: this.secret, OMB_PUBLIC_URL: `https://${HOST}`,
-      ...(this.role === "team" ? { OMB_CLOUD_TEAM_ID: TEAM.id, OMB_CLOUD_TEAM_NAME: TEAM.name } : {}),
+      DMZ_CLOUD_ROLE: this.role, DMZ_CLOUD_MACHINE_ID: "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93", DMZ_CLOUD_ADMIN_URL: "https://cloud.example.test",
+      DMZ_CLOUD_BOOTSTRAP_SECRET: this.secret, DMZ_PUBLIC_URL: `https://${HOST}`,
+      ...(this.role === "team" ? { DMZ_CLOUD_TEAM_ID: TEAM.id, DMZ_CLOUD_TEAM_NAME: TEAM.name } : {}),
     };
     this.child = spawn(process.execPath, ["--import", prelude, join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
-      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH, HOME: this.home, USERPROFILE: this.home, OMB_DATA_DIR: this.dataDir, OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1), ...roleEnv, ...this.extraEnv },
+      env: { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH, HOME: this.home, USERPROFILE: this.home, DMZ_DATA_DIR: this.dataDir, DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), ...roleEnv, ...this.extraEnv },
       stdio: ["ignore", "pipe", "pipe"],
     });
     this.child.stdout?.on("data", (chunk) => { this.log += chunk; });
@@ -127,11 +127,11 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
     if (this.cloud()) this.token = await this.pair();
   }
   async pair() {
-    const body = JSON.stringify({ label: "OpenMausBot app (Cloud)", ttlSeconds: 300, ...(this.role === "team" ? { team: TEAM, member: { email: "owner@acme.test", role: "admin" } } : {}) });
+    const body = JSON.stringify({ label: "DmzBot app (Cloud)", ttlSeconds: 300, ...(this.role === "team" ? { team: TEAM, member: { email: "owner@acme.test", role: "admin" } } : {}) });
     const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
     const response = await fetch(`${this.base}/api/cloud/pairing`, { method: "POST", headers: {
       host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", "content-type": "application/json",
-      "x-omb-cloud-timestamp": timestamp, "x-omb-cloud-nonce": nonce, "x-omb-cloud-signature": `v1=${cloudPairingSignature(this.secret, timestamp, nonce, body)}`,
+      "x-dmz-cloud-timestamp": timestamp, "x-dmz-cloud-nonce": nonce, "x-dmz-cloud-signature": `v1=${cloudPairingSignature(this.secret, timestamp, nonce, body)}`,
     }, body });
     const granted = await response.json() as { code: string };
     return (await this.api("POST", "/api/auth/pair", { code: granted.code })).body.token as string;
@@ -256,7 +256,7 @@ function inertBrowser(dir: string) {
   ].join("\n"), { mode: 0o755 });
   return browser;
 }
-const browse = (f: Fixture, threadId: string) => internal(f, "/api/internal/browser/mcp", f.servers(threadId).browser.env.OMB_MCP_TOKEN_BROWSER, {
+const browse = (f: Fixture, threadId: string) => internal(f, "/api/internal/browser/mcp", f.servers(threadId).browser.env.DMZ_MCP_TOKEN_BROWSER, {
   method: "tools/call", params: { name: "agent_browser_snapshot", arguments: {} },
 });
 
@@ -266,7 +266,7 @@ describe.skipIf(process.platform === "win32").each(["desktop"] as const)("two th
   afterEach(async () => { await f?.stop(); });
   const running = async (env: Record<string, string>) => {
     f = new Fixture(role);
-    f.extraEnv = { OMB_AGENT_BROWSER_PATH: inertBrowser(f.home), OMB_COMPUTER_CALL_WAIT_MS: "500", ...env };
+    f.extraEnv = { DMZ_AGENT_BROWSER_PATH: inertBrowser(f.home), DMZ_COMPUTER_CALL_WAIT_MS: "500", ...env };
     await f.start();
     const { botId, threads } = await botWithThreads(f, CLAUDE, 2);
     await send(f, botId, threads[0]!, "First job");
@@ -291,7 +291,7 @@ describe.skipIf(process.platform === "win32").each(["desktop"] as const)("two th
   }, 90_000);
 
   it("hand the browser over once its holder has stopped using it, and the holder does not act on a page it did not open", async () => {
-    const { botId, threads } = await running({ OMB_BROWSER_IDLE_HANDOVER_MS: "200", OMB_COMPUTER_CALL_WAIT_MS: "5000" });
+    const { botId, threads } = await running({ DMZ_BROWSER_IDLE_HANDOVER_MS: "200", DMZ_COMPUTER_CALL_WAIT_MS: "5000" });
     expect((await browse(f, threads[0]!)).body.result.isError).toBeFalsy();
     expect((await browse(f, threads[1]!)).body.result.isError, "taken from a holder that went quiet, with both turns still running").toBeFalsy();
     expect((await busyThreads(f, botId)).sort()).toEqual([...threads].sort());
@@ -338,7 +338,7 @@ describe.each(["desktop"] as const)("two threads of a bot on the team's shared c
     const relayBase = `http://127.0.0.1:${(relay.address() as AddressInfo).port}`;
     f = new Fixture(role);
     f.extraConfig = { box: { token: "box_own_fixture" } };
-    f.extraEnv = { OMB_BOAT_API: `${relayBase}/relay/api/box/v1`, OMB_COMPUTER_CALL_WAIT_MS: "500" };
+    f.extraEnv = { DMZ_BOAT_API: `${relayBase}/relay/api/box/v1`, DMZ_COMPUTER_CALL_WAIT_MS: "500" };
     await f.start();
     const requestId = randomUUID();
     const made = await f.api("POST", "/api/team-computers", { requestId, name: "Ops desktop", acknowledgeCost: true });
@@ -356,7 +356,7 @@ describe.each(["desktop"] as const)("two threads of a bot on the team's shared c
 
     const screenshot = (threadId: string) => {
       const env = f.servers(threadId).computer.env;
-      return internal(f, "/api/internal/computer/mcp", env.OMB_MCP_TOKEN_COMPUTER, { method: "tools/call", params: { name: "screenshot", arguments: {} } });
+      return internal(f, "/api/internal/computer/mcp", env.DMZ_MCP_TOKEN_COMPUTER, { method: "tools/call", params: { name: "screenshot", arguments: {} } });
     };
     let first = await screenshot(threads[0]!);
     for (let attempt = 0; attempt < 40 && first.body.result?.isError; attempt++) first = await screenshot(threads[0]!);

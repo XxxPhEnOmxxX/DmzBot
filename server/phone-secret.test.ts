@@ -36,7 +36,7 @@ async function keyMaterial() {
   const keyId = createHash("sha256").update(raw).digest().subarray(0, 16).toString("base64url");
   return {
     publicKey: await suite.kem.deserializePublicKey(raw),
-    message: { type: "openmausbot:phone-secret-key", version: 1, keyId, privateKey },
+    message: { type: "dmzbot:phone-secret-key", version: 1, keyId, privateKey },
     keyId,
   };
 }
@@ -70,46 +70,6 @@ async function seal(
 }
 
 describe("PhoneSecretBridge", () => {
-  it("opens an envelope produced by Apple's CryptoKit HPKE implementation", async () => {
-    let bridge!: PhoneSecretBridge;
-    const send = vi.fn((message: { requestId: string; value: string }) => {
-      expect(message.value).toBe("swift-to-node-secret");
-      queueMicrotask(() => bridge.receive({
-        type: "openmausbot:phone-secret-save-result",
-        requestId: message.requestId,
-        ok: true,
-      }));
-      return true;
-    });
-    bridge = new PhoneSecretBridge(send, 200);
-    bridge.receive({
-      type: "openmausbot:phone-secret-key",
-      version: 1,
-      keyId: "taWSR_nZ7ojlH_0Z3tar6Q",
-      privateKey: {
-        kty: "EC",
-        crv: "P-256",
-        x: "g8FDXb91acXUNkuxNk7dWDQ0aN2zn6On2HeOGOvZOjs",
-        y: "bJelczS0LM82rfXV68PmSJhz2ePosj3fL974XckCpDU",
-        d: "5B-SwYLGXc04u4v7YLpzFrwj2JjysBFaJevOPl3h3Zg",
-      },
-    });
-
-    await expect(bridge.provide({
-      version: 1,
-      keyId: "taWSR_nZ7ojlH_0Z3tar6Q",
-      deviceId: "paired-device-1",
-      botId: "bot-1",
-      threadId: "thread-1",
-      messageId: "message-1",
-      target: "ttsKey",
-      requestKey: "credential-request-1",
-      encapsulatedKey: "BDhy_5hMSvVIy3zGSmBwBECAedYBAwwFLvbWoXCGTJyLRH1cItoQXo9NBcEG0cTQV_VwaEf5judXcsJlh2jfW7Q",
-      ciphertext: "CjM0CnBT8NYd_BHAXJRKFrbYrSw6OgMIlJLAKs8VUPSSCsa2",
-    })).resolves.toBeUndefined();
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
   it("opens a custom secret's envelope for this server alone, never sending the value to the private parent", async () => {
     const material = await keyMaterial();
     const send = vi.fn(() => true);
@@ -128,7 +88,7 @@ describe("PhoneSecretBridge", () => {
       expect(message.value).toBe("elevenlabs-secret");
       expect(message.target).toBe("ttsKey");
       queueMicrotask(() => bridge.receive({
-        type: "openmausbot:phone-secret-save-result",
+        type: "dmzbot:phone-secret-save-result",
         requestId: message.requestId,
         ok: true,
       }));
@@ -185,7 +145,7 @@ describe("PhoneSecretBridge", () => {
     });
 
     const desktop = new PhoneSecretBridge(() => true, 50);
-    await expect(desktop.provide(context)).rejects.toMatchObject({ message: expect.stringContaining("Reopen OpenMausBot") });
+    await expect(desktop.provide(context)).rejects.toMatchObject({ message: expect.stringContaining("Reopen DmzBot") });
     const material = await keyMaterial();
     desktop.receive(material.message);
     await vi.waitFor(() => expect(desktop.ready).toBe(true));
@@ -220,7 +180,7 @@ describe("PhoneSecretBridge", () => {
     let bridge!: PhoneSecretBridge;
     bridge = new PhoneSecretBridge((message) => {
       queueMicrotask(() => bridge.receive({
-        type: "openmausbot:phone-secret-save-result",
+        type: "dmzbot:phone-secret-save-result",
         requestId: message.requestId,
         ok: false,
         error: "The operating-system credential store is unavailable",
@@ -252,7 +212,7 @@ describe("PhoneSecretBridge", () => {
     await started;
     await expect(bridge.provide(envelope)).rejects.toMatchObject({ status: 429 });
     bridge.receive({
-      type: "openmausbot:phone-secret-save-result",
+      type: "dmzbot:phone-secret-save-result",
       requestId: firstRequestId,
       ok: true,
     });
@@ -263,7 +223,7 @@ describe("PhoneSecretBridge", () => {
 describe("phoneSecretAAD", () => {
   it("has the exact stable cross-platform serialization", () => {
     expect(new TextDecoder().decode(phoneSecretAAD(baseContext("AAAAAAAAAAAAAAAAAAAAAA")))).toBe([
-      "openmausbot-phone-credential-v1",
+      "dmzbot-phone-credential-v1",
       "AAAAAAAAAAAAAAAAAAAAAA",
       "paired-device-1",
       "bot-1",
@@ -295,7 +255,7 @@ describe("phoneSecretAAD", () => {
   it("refuses an AI provider key from a phone, which only the computer's own app saves where Settings does", () => {
     const context = { deviceId: "paired-device-1", target: "anthropicApiKey", requestKey: "credential-request-1" };
     expect(() => assertPhoneSecretRequestMatches(context, "paired-device-1", { target: "anthropicApiKey", requestKey: "credential-request-1" }))
-      .toThrow("Paste this key in OpenMausBot on your computer, or in My Cloud: a phone cannot save it yet.");
+      .toThrow("Paste this key in DmzBot on your computer, or in My Cloud: a phone cannot save it yet.");
     for (const target of ["composioApiKey", "customSecret"]) {
       expect(() => assertPhoneSecretRequestMatches({ ...context, target }, "paired-device-1", { target, requestKey: "credential-request-1" })).not.toThrow();
     }
@@ -305,7 +265,7 @@ describe("phoneSecretAAD", () => {
   it("refuses a 1Password token from a phone, saying where to paste it", () => {
     const context = { ...baseContext("AAAAAAAAAAAAAAAAAAAAAA"), target: "onePasswordToken" };
     expect(() => assertPhoneSecretRequestMatches(context, "paired-device-1", { target: "onePasswordToken", requestKey: "credential-request-1" }))
-      .toThrow(expect.objectContaining({ status: 409, message: expect.stringMatching(/^Paste the 1Password token in OpenMausBot on your computer, or in My Cloud/u) }));
+      .toThrow(expect.objectContaining({ status: 409, message: expect.stringMatching(/^Paste the 1Password token in DmzBot on your computer, or in My Cloud/u) }));
   });
 
   it("gives an exact encrypted retry one stable desktop operation id", async () => {

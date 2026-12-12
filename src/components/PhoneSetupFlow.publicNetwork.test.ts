@@ -11,7 +11,7 @@ const state: CompanionState = {
   keepAwake: false,
   port: 8810,
   devices: [],
-  pairing: { code: "123456", token: `omb_pair_${"a".repeat(43)}`, expiresAt: Date.now() + 120_000 },
+  pairing: { code: "123456", token: `dmz_pair_${"a".repeat(43)}`, expiresAt: Date.now() + 120_000 },
   lan: "192.168.1.34",
   publicNetwork: "Wi-Fi",
 };
@@ -75,8 +75,8 @@ describe("the pairing code", () => {
     for (const over of [{}, { state: e2e }]) {
       const html = render(over);
       expect(qrCodes(html)).toBe(1);
-      expect(html).toContain("Install MausBot on your phone from the App Store or Google Play, then scan this code in the app.");
-      expect(html).toContain("Scan it from inside the MausBot app, not the camera.");
+      expect(html).toContain("Install DmzBot on your phone from the App Store or Google Play, then scan this code in the app.");
+      expect(html).toContain("Scan it from inside the DmzBot app, not the camera.");
     }
   });
 

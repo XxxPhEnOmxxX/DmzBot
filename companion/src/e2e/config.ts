@@ -12,7 +12,7 @@ export interface E2EConfig {
   transportKey: KeyPair | null;
 }
 
-/** The desktop app's `openmausbot:companion-e2e` message: `{transportKey}`, b64u of the 32-byte private
+/** The desktop app's `dmzbot:companion-e2e` message: `{transportKey}`, b64u of the 32-byte private
  * scalar. */
 export function parseE2EMessage(message: Record<string, unknown>): E2EConfig | null {
   let transportKey: KeyPair | null = null;

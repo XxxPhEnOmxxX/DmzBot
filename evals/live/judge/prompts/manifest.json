@@ -3,12 +3,12 @@
     {
       "file": "open-ended-v1.md",
       "version": "open-ended-v1",
-      "sha256": "31bfc837c8c7ffcc15c9d24d8d2041674340e3284384ca95e5475dc66d5f1120"
+      "sha256": "26ab8fdea807e1084ee7d094f5fc401dfa748add924ceed54d901416d615bd3e"
     },
     {
       "file": "reply-habits-v1.md",
       "version": "reply-habits-v1",
-      "sha256": "b4bf93d8d5f0b8244d28423a6214a818314c872e62c30907fd6c74b4fec2e65f"
+      "sha256": "2364233ecaa187c3bf8a431f29531b86da698807865058935d4faecac294d9c7"
     }
   ]
 }

@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 function tempFile(): string {
-  const dir = mkdtempSync(join(tmpdir(), "omb-remote-teammates-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-remote-teammates-"));
   dirs.push(dir);
   return join(dir, "remote-teammates.json");
 }
@@ -71,7 +71,7 @@ describe("remoteAddress", () => {
 
   it("reads the bot from a pasted Bot API address and keeps a path the server is served under", () => {
     expect(remoteAddress("https://maus.example.com/hooks/api/bots/scout-1/messages")).toEqual({ base: "https://maus.example.com", botId: "scout-1" });
-    expect(remoteAddress("https://example.com/omb/hooks/api/bots/b2/messages", "b2")).toEqual({ base: "https://example.com/omb", botId: "b2" });
+    expect(remoteAddress("https://example.com/dmz/hooks/api/bots/b2/messages", "b2")).toEqual({ base: "https://example.com/dmz", botId: "b2" });
     expect(() => remoteAddress("https://maus.example.com/hooks/api/bots/b2/messages", "b3")).toThrow(/different bot/);
     expect(() => remoteAddress("https://maus.example.com")).toThrow(/bot's id/);
   });
@@ -104,7 +104,7 @@ describe("RemoteTeammates", () => {
     writeFileSync(file, "{not json");
     const store = new RemoteTeammates({ file });
     expect(store.list()).toEqual([]);
-    expect(() => store.add({ name: "Far", address: "https://maus.example.com", botId: "b1", key: KEY })).toThrow(/could not be read.*restart OpenMausBot/);
+    expect(() => store.add({ name: "Far", address: "https://maus.example.com", botId: "b1", key: KEY })).toThrow(/could not be read.*restart DmzBot/);
     expect(readFileSync(file, "utf8")).toBe("{not json");
   });
 

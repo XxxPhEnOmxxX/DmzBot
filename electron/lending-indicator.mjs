@@ -79,7 +79,7 @@ export function createLendingIndicator({ Tray, Menu, nativeImage, iconPath, onPa
     const fix = screen ? screenFixLabel(view.screen, t) : null;
     const said = [...acting.map(bot => bot.label), ...line ? [line] : []].join(". ");
     const typing = view.typing && !view.pauseError ? t("native.lendTray.typing", { device: namedDevice(device, t) }) : null;
-    tray.setToolTip(`OpenMausBot: ${said}${pending ? `. ${pending}` : ""}${screen ? `. ${screen}` : ""}${problems.length ? `. ${problems.join(". ")}` : ""}`);
+    tray.setToolTip(`DmzBot: ${said}${pending ? `. ${pending}` : ""}${screen ? `. ${screen}` : ""}${problems.length ? `. ${problems.join(". ")}` : ""}`);
     // Electron shows a tray title beside the icon on macOS only.
     tray.setTitle?.(title);
     tray.setContextMenu(Menu.buildFromTemplate([
@@ -111,7 +111,7 @@ export function createLendingIndicator({ Tray, Menu, nativeImage, iconPath, onPa
       followProblems(next.problems);
       if (!next.clouds.length && !next.problems.length) { if (tray && !tray.isDestroyed()) tray.destroy(); tray = null; return; }
       if (!tray || tray.isDestroyed()) {
-        tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 18, height: 18 }));
+        tray = new Tray(nativeImage.createFromPath(iconPath));
         tray.on("click", () => tray?.popUpContextMenu?.());
       }
       draw(next);

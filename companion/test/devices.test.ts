@@ -29,7 +29,7 @@ describe("DeviceRegistry", () => {
     const registry = new DeviceRegistry();
     const { token, device } = pair(registry);
 
-    expect(token.startsWith("omb_")).toBe(true);
+    expect(token.startsWith("dmz_")).toBe(true);
     expect(registry.authenticate(token)?.id).toBe(device.id);
 
     const raw = readFileSync(join(DATA_DIR, "devices.json"), "utf8");
@@ -117,7 +117,7 @@ describe("DeviceRegistry", () => {
 
     expect(registry.authenticate(undefined)).toBeNull();
     expect(registry.authenticate("")).toBeNull();
-    expect(registry.authenticate("omb_nope")).toBeNull();
+    expect(registry.authenticate("dmz_nope")).toBeNull();
     expect(registry.authenticate(token.slice(0, -1))).toBeNull();
     expect(registry.authenticate(`${token}x`)).toBeNull();
   });
@@ -167,7 +167,7 @@ describe("DeviceRegistry", () => {
     expect(registry.redeem(credential, "iPhone", "different-request-id")).toMatchObject({
       error: expect.stringContaining("no pairing"),
     });
-    expect(registry.redeem("omb_pair_wrong", "iPhone", requestId)).toMatchObject({
+    expect(registry.redeem("dmz_pair_wrong", "iPhone", requestId)).toMatchObject({
       error: expect.stringContaining("no pairing"),
     });
   });
@@ -268,7 +268,7 @@ describe("DeviceRegistry", () => {
     const registry = new DeviceRegistry();
     const { code, token } = registry.openPairing();
 
-    expect(token).toMatch(/^omb_pair_[A-Za-z0-9_-]{43}$/);
+    expect(token).toMatch(/^dmz_pair_[A-Za-z0-9_-]{43}$/);
     expect(registry.redeem(token, "iPhone")).toHaveProperty("token");
     expect(registry.redeem(code, "iPad")).toMatchObject({
       error: expect.stringContaining("no pairing"),
@@ -410,7 +410,7 @@ describe("a pairing that cannot be saved", () => {
 
 describe("cleanDeviceName", () => {
   it("clamps, trims, and strips control characters", () => {
-    expect(cleanDeviceName("  Milind's iPhone  ")).toBe("Milind's iPhone");
+    expect(cleanDeviceName("  Marina's iPhone  ")).toBe("Marina's iPhone");
     expect(cleanDeviceName("bad\u0000name\u001b[31m")).toBe("bad name [31m");
     expect(cleanDeviceName("x".repeat(200))).toHaveLength(60);
   });
@@ -424,21 +424,21 @@ describe("cleanDeviceName", () => {
 
 describe("bearerToken", () => {
   it("reads only a well-formed Bearer header", () => {
-    expect(bearerToken("Bearer omb_abc")).toBe("omb_abc");
-    expect(bearerToken("  Bearer omb_abc  ")).toBe("omb_abc");
-    expect(bearerToken("omb_abc")).toBeUndefined();
-    expect(bearerToken("Basic omb_abc")).toBeUndefined();
+    expect(bearerToken("Bearer dmz_abc")).toBe("dmz_abc");
+    expect(bearerToken("  Bearer dmz_abc  ")).toBe("dmz_abc");
+    expect(bearerToken("dmz_abc")).toBeUndefined();
+    expect(bearerToken("Basic dmz_abc")).toBeUndefined();
     expect(bearerToken(undefined)).toBeUndefined();
   });
 
   it("matches the scheme however it is cased", () => {
-    expect(bearerToken("bearer omb_abc")).toBe("omb_abc");
-    expect(bearerToken("BEARER omb_abc")).toBe("omb_abc");
-    expect(bearerToken("BeArEr omb_abc")).toBe("omb_abc");
-    expect(bearerToken("BeArEr\tomb_abc")).toBe("omb_abc");
+    expect(bearerToken("bearer dmz_abc")).toBe("dmz_abc");
+    expect(bearerToken("BEARER dmz_abc")).toBe("dmz_abc");
+    expect(bearerToken("BeArEr dmz_abc")).toBe("dmz_abc");
+    expect(bearerToken("BeArEr\tdmz_abc")).toBe("dmz_abc");
     expect(bearerToken("Bearer ")).toBeUndefined();
     expect(bearerToken("Bearer   ")).toBeUndefined();
-    expect(bearerToken("Beareromb_abc")).toBeUndefined();
+    expect(bearerToken("Bearerdmz_abc")).toBeUndefined();
   });
 });
 
@@ -550,7 +550,7 @@ describe("re-pairing with the token a phone already holds", () => {
     const replaced: string[] = [];
     registry.onReplaced((id) => replaced.push(id));
     const plain = repair(registry);
-    for (const unknown of [`omb_${"A".repeat(43)}`, "", 42, { token: kept.token }, null]) {
+    for (const unknown of [`dmz_${"A".repeat(43)}`, "", 42, { token: kept.token }, null]) {
       const result = repair(registry, unknown);
       expect(Object.keys(result).sort()).toEqual(Object.keys(plain).sort());
       expect(Object.keys(result.device).sort()).toEqual(Object.keys(plain.device).sort());
@@ -564,7 +564,7 @@ describe("re-pairing with the token a phone already holds", () => {
     const registry = new DeviceRegistry();
     const first = pair(registry);
     registry.openPairing();
-    expect(registry.redeem("omb_pair_wrong", "Thief", undefined, first.token)).toMatchObject({ code: "pairing_code_wrong" });
+    expect(registry.redeem("dmz_pair_wrong", "Thief", undefined, first.token)).toMatchObject({ code: "pairing_code_wrong" });
     expect(registry.pairing()?.attemptsLeft).toBe(MAX_PAIRING_ATTEMPTS - 1);
     expect(registry.authenticate(first.token)?.id).toBe(first.device.id);
     registry.closePairing();
@@ -589,7 +589,7 @@ describe("re-pairing with the token a phone already holds", () => {
       error: "too many paired devices — remove an old phone on your computer first",
       code: "pairing_device_limit",
     });
-    expect(registry.redeem(credential, "One too many", undefined, `omb_${"B".repeat(43)}`)).toMatchObject({ code: "pairing_device_limit" });
+    expect(registry.redeem(credential, "One too many", undefined, `dmz_${"B".repeat(43)}`)).toMatchObject({ code: "pairing_device_limit" });
     expect(registry.count()).toBe(MAX_DEVICES);
   });
 

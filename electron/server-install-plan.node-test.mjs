@@ -77,7 +77,7 @@ test("preflight facts and the verdict", () => {
 });
 
 test("the preflight runs in a plain shell and reads this machine", posix, () => {
-  const home = mkdtempSync(join(tmpdir(), "omb-preflight-"));
+  const home = mkdtempSync(join(tmpdir(), "dmz-preflight-"));
   try {
     const out = execFileSync("sh", ["-s"], { input: preflightScript({ port: 64_999 }), env: { HOME: home, PATH: process.env.PATH }, encoding: "utf8" });
     const facts = parseFacts(out);
@@ -107,9 +107,9 @@ test("service files quote paths with spaces, quotes, % and $, and refuse line br
   const layout = serviceLayout({ home: "/home/it's 100% $me", port: 8801 });
   const unit = userSystemdUnit(layout);
   assert.match(unit, /^ExecStart="\/home\/it's 100%% \$\$me\/\.dmzbot-server\/node\/24\.22\.0\/bin\/node" .* "serve" "--port" "8801" "--data-dir" /m);
-  assert.match(unit, /^Environment="OMB_DATA_DIR=\/home\/it's 100%% \$\$me\/\.dmzbot-server\/data"$/m);
+  assert.match(unit, /^Environment="DMZ_DATA_DIR=\/home\/it's 100%% \$\$me\/\.dmzbot-server\/data"$/m);
   assert.match(unit, /^WantedBy=default\.target$/m);
-  assert.match(unit, /^Environment="OMB_INSTALLED_BY=desktop-ssh"$/m, "the server knows this app updates it");
+  assert.match(unit, /^Environment="DMZ_INSTALLED_BY=desktop-ssh"$/m, "the server knows this app updates it");
   assert.doesNotMatch(unit, /^User=/m);
   const plist = userLaunchdPlist(serviceLayout({ home: "/Users/a&b <c>", port: 8799 }));
   assert.match(plist, /<string>\/Users\/a&amp;b &lt;c&gt;\/\.dmzbot-server\/data<\/string>/);
@@ -131,9 +131,9 @@ test("script output lines, with codes and tokens taken out", () => {
   assert.deepEqual(parseLine("@@step package"), { kind: "step", step: "package" });
   assert.deepEqual(parseLine("@@fact port=8799"), { kind: "fact", key: "port", value: "8799" });
   assert.deepEqual(parseLine("@@done"), { kind: "done" });
-  assert.deepEqual(parseLine("@@fail start pairing code ABCD-EFGH-JKLM token omb_sess_abcdefghijk"), { kind: "fail", code: "start", detail: "pairing code ····-····-···· token omb_…" });
+  assert.deepEqual(parseLine("@@fail start pairing code ABCD-EFGH-JKLM token dmz_sess_abcdefghijk"), { kind: "fail", code: "start", detail: "pairing code ····-····-···· token dmz_…" });
   assert.equal(parseLine("npm WARN something"), null);
-  assert.equal(redact("omb_pair_0123456789abcdef"), "omb_…");
+  assert.equal(redact("dmz_pair_0123456789abcdef"), "dmz_…");
 });
 
 test("ssh's words for a failed connection", () => {
@@ -155,7 +155,7 @@ test("the renderer's Advanced defaults are the install's", () => {
  * npm has (any, when absent; the newest last), `npmfail` makes installs fail, `npmslow` makes them take a few seconds,
  * `npmviewslow` does the same for lookups. */
 function fakeInstallHome() {
-  const home = mkdtempSync(join(tmpdir(), "omb-install-"));
+  const home = mkdtempSync(join(tmpdir(), "dmz-install-"));
   const root = join(home, DEFAULT_INSTALL_FOLDER);
   const bin = join(root, "node", NODE_PIN.version, "bin");
   mkdirSync(join(root, "app"), { recursive: true });
@@ -173,7 +173,7 @@ function fakeInstallHome() {
     "  install)",
     "    [ -f \"$HOME/npmfail\" ] && { echo 'npm ERR! network' >&2; exit 1; }",
     "    [ -f \"$HOME/npmslow\" ] && sleep 3",
-    "    D=\"$3/node_modules/dmzbot\"; mkdir -p \"$D/dist-server\" \"$npm_config_cache\"; echo x >\"$D/dist-server/openmausbot.js\"",
+    "    D=\"$3/node_modules/dmzbot\"; mkdir -p \"$D/dist-server\" \"$npm_config_cache\"; echo x >\"$D/dist-server/dmzbot.js\"",
     "    printf '{\\n  \"version\": \"%s\"\\n}\\n' \"${4#dmzbot@}\" >\"$D/package.json\"; head -c 200000 /dev/zero >\"$npm_config_cache/blob\";;",
     "esac",
   ].join("\n") + "\n");
@@ -188,7 +188,7 @@ function fakeInstallHome() {
   /** An app folder as an install leaves it. */
   const version = (name) => {
     mkdirSync(join(root, "app", name, "node_modules", "dmzbot", "dist-server"), { recursive: true });
-    writeFileSync(join(root, "app", name, "node_modules", "dmzbot", "dist-server", "openmausbot.js"), "x");
+    writeFileSync(join(root, "app", name, "node_modules", "dmzbot", "dist-server", "dmzbot.js"), "x");
   };
   const apps = () => readdirSync(join(root, "app")).sort();
   const link = (name) => { try { return readlinkSync(join(root, name)); } catch { return null; } };
@@ -391,7 +391,7 @@ test("a cancel or a dropped connection mid-install leaves the new version ready 
         await until(() => run.out.includes("@@step package"));
         hangUp(run);
         assert.equal(await run.done, 3);
-        assert.ok(existsSync(join(box.root, "app", "0.1.191", "node_modules", "dmzbot", "dist-server", "openmausbot.js")), "the download finished");
+        assert.ok(existsSync(join(box.root, "app", "0.1.191", "node_modules", "dmzbot", "dist-server", "dmzbot.js")), "the download finished");
         assert.equal(box.link("current"), "app/0.1.190", "still the version that was checked to answer");
         assert.equal(existsSync(join(box.root, ".lock")), false, "the lock is let go");
         // The next run finds it ready: no download, and it switches (then start checks it and can go back).

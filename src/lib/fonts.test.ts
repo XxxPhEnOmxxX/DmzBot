@@ -36,16 +36,14 @@ describe("fonts", () => {
     for (const id of blocks) expect(FONT_IDS).toContain(id as (typeof FONT_IDS)[number]);
   });
 
-  it("leads every skin with the bundled Geist face, except the paper skins and Pop", () => {
+  it("sets both skins in the MegaDMZ face, Avenir Next, with Arial where it is missing, and bundles no Geist text face", () => {
     const skins = [...css.matchAll(/\[data-skin="([a-z-]+)"\]\s*\{[^}]*?--font-sans:\s*([^;]+);/g)];
-    expect(skins.length).toBeGreaterThan(8);
-    for (const [, skin, stack] of skins) {
-      const first = stack.split(",")[0].trim();
-      if (["atelier", "lagoon", "linen"].includes(skin)) expect(first, skin).toBe("system-ui");
-      else if (skin === "pop") expect(first, skin).toBe('"Plus Jakarta Sans"');
-      else expect(first, skin).toBe('"Geist Variable"');
-    }
-    expect(css).toMatch(/@import "@fontsource-variable\/geist";/);
+    expect(skins.map(([, skin]) => skin).sort()).toEqual(["daylight", "midnight"]);
+    for (const [, skin, stack] of skins) expect(stack.split(",").slice(0, 2).map((face) => face.trim()), skin).toEqual(['"Avenir Next"', "Arial"]);
+    expect(css).not.toMatch(/@import "@fontsource-variable\/geist";/);
+    expect(css).not.toMatch(/"Geist Variable"/);
+    expect(css).toMatch(/--font-weight-normal:\s*400;/);
+    expect([...css.matchAll(/--tracking-ui:\s*([^;]+);/g)].map(([, value]) => value.trim())).not.toContain("0.012em");
     expect(css).toMatch(/--font-mono:\s*"Geist Mono Variable"/);
   });
 
@@ -67,7 +65,7 @@ describe("fonts", () => {
   });
 
   it("falls back to the default for an unknown stored value", () => {
-    localStorage.setItem("omb-font", "comic-sans");
+    localStorage.setItem("dmz-font", "comic-sans");
     expect(readFont()).toBe(DEFAULT_FONT);
   });
 });

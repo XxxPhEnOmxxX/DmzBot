@@ -8,7 +8,7 @@ const startTheme = vi.fn();
 
 // The window's own rail wears the look of the page beside it (ChromeRail), which may be a Cloud's.
 vi.mock("./lib/theme/runtime", () => ({ loadTheme, startTheme }));
-vi.mock("./lib/skins", () => ({ wearSkin, applySkinChoice, readSkin: () => "atelier" }));
+vi.mock("./lib/skins", () => ({ wearSkin, applySkinChoice, readSkin: () => "daylight" }));
 vi.mock("./lib/fonts", () => ({ applyFont: vi.fn(), readFont: () => null }));
 vi.mock("./lib/new-look", () => ({ settleInterfaceMode: vi.fn() }));
 vi.mock("./lib/language-preference", () => ({ loadPageLanguage: vi.fn(async () => {}) }));
@@ -26,7 +26,7 @@ it("starts in this app's skin until the page beside says its look, and never wea
   (window as { ogb?: unknown }).ogb = { rail: { expand: true } };
   document.body.innerHTML = '<div id="root"></div>';
   await import("./rail");
-  expect(wearSkin).toHaveBeenCalledWith("atelier");
+  expect(wearSkin).toHaveBeenCalledWith("daylight");
   expect(applySkinChoice, "the skin is worn, not chosen: no following the system against the page beside").not.toHaveBeenCalled();
   expect(startTheme, "this computer's remembered theme would show beside a Cloud that wears another").not.toHaveBeenCalled();
   expect(loadTheme).not.toHaveBeenCalled();

@@ -17,7 +17,7 @@ const TEAM_LIBRARY_RAW_ROOT = SOURCE.rawRoot;
 const TEAM_LIBRARY_CATALOG_URL = `${SOURCE.rawRoot}/catalog.json`;
 
 const manifest = {
-  format: "openmaus.team",
+  format: "dmzbot.team",
   version: 2,
   team: {
     name: "Engineering",
@@ -34,7 +34,7 @@ const manifest = {
 };
 
 const catalog = {
-  format: "openmaus.catalog",
+  format: "dmzbot.catalog",
   version: 1,
   teams: [
     {
@@ -116,7 +116,7 @@ describe("team library", () => {
     }) as unknown as typeof fetch;
 
     const loaded = await fetchLibraryTeam("engineering", fetcher, SOURCE);
-    if (loaded.format !== "openmaus.team") throw new Error("expected a legacy team");
+    if (loaded.format !== "dmzbot.team") throw new Error("expected a legacy team");
     expect(loaded.team.name).toBe("Engineering");
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
@@ -148,7 +148,7 @@ describe("team library", () => {
     ) as unknown as typeof fetch;
 
     const loaded = await fetchGithubTeam("https://github.com/acme/team", fetcher);
-    if (loaded.format !== "openmaus.team") throw new Error("expected a legacy team");
+    if (loaded.format !== "dmzbot.team") throw new Error("expected a legacy team");
     expect(loaded.team.members[0]?.name).toBe("Ada");
     expect(fetcher).toHaveBeenCalledTimes(6);
   });
@@ -156,8 +156,8 @@ describe("team library", () => {
   it("loads a shared team file (package v2) from GitHub as a file, without its claimed publisher", async () => {
     const shared = JSON.parse(readFileSync(join(import.meta.dirname, "..", "shared", "package-fixtures", "full-team.v2.json"), "utf8"));
     const fetcher = vi.fn(async () => response(shared)) as unknown as typeof fetch;
-    const loaded = await fetchGithubTeam("https://github.com/acme/team/blob/main/sales-desk-1.3.0.openmaus.json", fetcher);
-    if (loaded.format !== "openmaus.package" || loaded.version !== 2) throw new Error("expected a shared team");
+    const loaded = await fetchGithubTeam("https://github.com/acme/team/blob/main/sales-desk-1.3.0.dmzbot.json", fetcher);
+    if (loaded.format !== "dmzbot.package" || loaded.version !== 2) throw new Error("expected a shared team");
     expect(loaded.package.team?.name).toBe("Sales desk");
     expect(loaded.package.publisher).toBeUndefined();
   });
@@ -171,7 +171,7 @@ describe("a build with no team library", () => {
   });
 
   it("has an empty catalog with no repository, a team that is not found and no roles, and asks the network for nothing", async () => {
-    expect(await fetchTeamCatalog(fetcher, null)).toEqual({ format: "openmaus.catalog", version: 1, repositoryUrl: null, teams: [] });
+    expect(await fetchTeamCatalog(fetcher, null)).toEqual({ format: "dmzbot.catalog", version: 1, repositoryUrl: null, teams: [] });
     await expect(fetchLibraryTeam("engineering", fetcher, null)).rejects.toMatchObject({ status: 404 });
     expect(await libraryTeamRoles(fetcher, null)).toEqual([]);
     expect(fetcher).not.toHaveBeenCalled();

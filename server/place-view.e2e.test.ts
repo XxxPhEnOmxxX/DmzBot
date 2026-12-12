@@ -12,7 +12,7 @@ import { readRegistry, writeRegistry } from "./testing/registry.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-/** The Admin relay's refusal envelope (boatError in openmaus-cloud). */
+/** The Admin relay's refusal envelope (boatError in dmzbot-cloud). */
 const refusal = (status: number, code: string, message: string) =>
   ({ status, body: { ok: false, type: "sandbox.error", status, code, message, error: { code, message, status } } });
 const HOURS = refusal(429, "limit_reached", "Your Pro plan's 50 cloud computer hours for October are used up. They reset on 1 November.");
@@ -80,11 +80,11 @@ describe("a cloud computer that can't start, against the real server", () => {
       cwd: ROOT, env: {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         PATH: dirname(process.execPath), ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        HOME: home, USERPROFILE: home, OMB_DATA_DIR: data,
+        HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data,
         APPDATA: join(home, "appdata"), LOCALAPPDATA: join(home, "localappdata"),
-        TEMP: home, TMP: home, TMPDIR: home, OMB_TEST_SEALED_PATH: "1",
-        OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1), OMB_STATIC_DIR: ui,
-        OMB_BOAT_API: boatApi, OMB_USER_DATA: join(home, "user-data"),
+        TEMP: home, TMP: home, TMPDIR: home, DMZ_TEST_SEALED_PATH: "1",
+        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), DMZ_STATIC_DIR: ui,
+        DMZ_BOAT_API: boatApi, DMZ_USER_DATA: join(home, "user-data"),
       }, stdio: ["ignore", "pipe", "pipe"],
     });
     child = proc;
@@ -103,7 +103,7 @@ describe("a cloud computer that can't start, against the real server", () => {
   }
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), "omb-place-view-"));
+    home = mkdtempSync(join(tmpdir(), "dmz-place-view-"));
     data = join(home, "data");
     ui = join(home, "static");
     mkdirSync(data);

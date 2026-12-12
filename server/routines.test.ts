@@ -29,7 +29,7 @@ const routineTurn = (id: string, name: string, text: string, trigger: "schedule"
   `[${trigger === "schedule" ? "Scheduled routine" : "Routine"} ${JSON.stringify(name)} — do this now:]\nTrigger id: ${id}\n${text}`;
 
 function tempFile() {
-  const dir = mkdtempSync(join(tmpdir(), "omb-routines-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-routines-"));
   dirs.push(dir);
   return join(dir, "routines.json");
 }
@@ -1647,7 +1647,7 @@ describe("RoutineManager", () => {
     // A second restart while that second start runs fails it.
     const again = new RoutineManager(h.options);
     expect(again.listRuns()).toMatchObject([
-      { routineId: routine.id, status: "failed", retried: "restarted", threadId: "thread-1", error: "OpenMausBot restarted while this routine was running" },
+      { routineId: routine.id, status: "failed", retried: "restarted", threadId: "thread-1", error: "DmzBot restarted while this routine was running" },
     ]);
     expect(failureWasPersistedBeforeCallback).toBe(true);
     expect(cut).toHaveLength(2);
@@ -1657,7 +1657,7 @@ describe("RoutineManager", () => {
         routineName: "Morning brief",
         status: "failed",
         threadId: "thread-1",
-        error: "OpenMausBot restarted while this routine was running",
+        error: "DmzBot restarted while this routine was running",
       },
     ]);
     expect(new RoutineManager(h.options).listRuns()).toHaveLength(1);
@@ -4138,7 +4138,7 @@ describe("routine paths that cannot exist where the routine runs", () => {
     h.manager.update(routine.id, { prompt: routine.prompt });
     h.manager.runNow(routine.id);
     await h.manager.tick();
-    expect(h.started[0]!.prompt).toContain("[OpenMausBot: this run is on a Linux computer, where C:\\Users\\Ada\\Reports\\weekly.xlsx cannot exist.");
+    expect(h.started[0]!.prompt).toContain("[DmzBot: this run is on a Linux computer, where C:\\Users\\Ada\\Reports\\weekly.xlsx cannot exist.");
     expect(JSON.parse(readFileSync(h.options.file!, "utf8")).routines[0]).not.toHaveProperty("warning");
   });
 });
@@ -4312,7 +4312,7 @@ describe("a reached usage cap", () => {
   /** The harness wired to the real cap gate over a ledger whose day of 2026-09-13 already used the server's 1-token cap. */
   async function cappedHarness() {
     const h = harness(start);
-    const dataDir = mkdtempSync(join(tmpdir(), "omb-routine-caps-"));
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-routine-caps-"));
     dirs.push(dataDir);
     resetUsageTotalsForTests();
     appendUsage(dataDir, { at: "2026-09-13T07:00:00.000Z", botId: "maus-1", botName: "Ada", threadId: "t", instanceId: "claude", driverKind: "claudeAgent", model: "m", input: 5, output: 0, costUsd: 0, trigger: { kind: "owner" } });

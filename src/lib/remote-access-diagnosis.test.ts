@@ -46,7 +46,7 @@ describe("the remote access diagnosis", () => {
   it("copies the steps, what to try and the facts as one block", () => {
     const diagnosis = diagnoseRemoteAccess({ companion: companion({ enabled: false }), setupTimedOut: true, appVersion: "0.1.158" });
     const text = remoteAccessDiagnosisText(diagnosis);
-    expect(text.split("\n")[0]).toBe("MausBot remote access: The phone link is off.");
+    expect(text.split("\n")[0]).toBe("DmzBot remote access: The phone link is off.");
     expect(text).toContain("This computer: failed · The phone link is off.");
     expect(text).toContain("- Turn on Same Wi-Fi.");
     expect(text).toContain("app: 0.1.158");
@@ -56,9 +56,9 @@ describe("the remote access diagnosis", () => {
 
   it("never copies an email, address, hostname, IP, pairing code, token, key or device name", () => {
     const secrets = [
-      "person@example.com", "c-0123abcd", "mausbot.si", "192.168.1.23", "100.64.0.9", "mac.tailnet.ts.net", "mac.local",
-      "482913", "pairtoken_secret", "PUBKEY_secret", "hhash_secret", "eyJ2IjoxfQ", "omb_install_secret", "req_8f3a",
-      "device-secret-id", "Ana's iPhone", "Bearer", "relay9.example.com", "openmausbot.com",
+      "person@example.com", "c-0123abcd", "dmzbot.si", "192.168.1.23", "100.64.0.9", "mac.tailnet.ts.net", "mac.local",
+      "482913", "pairtoken_secret", "PUBKEY_secret", "hhash_secret", "eyJ2IjoxfQ", "dmz_install_secret", "req_8f3a",
+      "device-secret-id", "Ana's iPhone", "Bearer", "relay9.example.com", "dmzbot.example",
     ];
     const leaky = {
       ...companion(),
@@ -66,13 +66,13 @@ describe("the remote access diagnosis", () => {
       hosts: ["mac.local", "mac.tailnet.ts.net"], discovery: { advertising: true, name: "mac.local" },
       endpoints: [
         { url: "http://192.168.1.23:8810", kind: "lan", priority: 0 },
-        { url: "https://c-0123abcd.mausbot.si", kind: "hosted", priority: 1 },
+        { url: "https://c-0123abcd.dmzbot.si", kind: "hosted", priority: 1 },
         { url: "http://mac.tailnet.ts.net:8810", kind: "tailnet", priority: 2 },
       ],
       routes: { wifi: route(true), tailscale: route(true, "mac.tailnet.ts.net") },
       pairing: { code: "482913", token: "pairtoken_secret", expiresAt: 1 },
       devices: [{ id: "device-secret-id", name: "Ana's iPhone", createdAt: 1, lastSeenAt: 1, cloudDesktopAccess: false }],
-      e2e: { enabled: true, descriptor: { v: 1, k: "PUBKEY_secret", h: "hhash_secret", r: ["relay1.openmausbot.com"] } },
+      e2e: { enabled: true, descriptor: { v: 1, k: "PUBKEY_secret", h: "hhash_secret", r: ["relay1.dmzbot.example"] } },
       error: undefined,
     } as unknown as Companion;
     const variants: RemoteAccessFacts[] = [

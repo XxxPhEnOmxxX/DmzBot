@@ -22,7 +22,7 @@ async function start(entry: string, extra: NodeJS.ProcessEnv): Promise<{ code: n
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
       ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-      HOME: dir, USERPROFILE: dir, OMB_DATA_DIR: join(dir, "data"), OMB_PORT: String(await freePortBlock([0, 1])),
+      HOME: dir, USERPROFILE: dir, DMZ_DATA_DIR: join(dir, "data"), DMZ_PORT: String(await freePortBlock([0, 1])),
       ...extra,
     },
     stdio: ["ignore", "ignore", "pipe"],
@@ -39,8 +39,8 @@ async function start(entry: string, extra: NodeJS.ProcessEnv): Promise<{ code: n
 
 describe.each(["index.ts", "cloud-home-start.ts"])("%s configured for Cloud mode", (entry) => {
   it.each([
-    ["OMB_CLOUD_ROLE", { OMB_CLOUD_ROLE: "home" }],
-    ["OMB_CLOUD_ADMIN_URL", { OMB_CLOUD_ADMIN_URL: "https://admin.example.test" }],
+    ["DMZ_CLOUD_ROLE", { DMZ_CLOUD_ROLE: "home" }],
+    ["DMZ_CLOUD_ADMIN_URL", { DMZ_CLOUD_ADMIN_URL: "https://admin.example.test" }],
   ])("refuses to start with %s set, naming the variables to remove", async (_name, extra) => {
     const { code, stderr } = await start(entry, extra);
     expect(code).toBe(1);

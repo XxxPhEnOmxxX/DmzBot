@@ -7,10 +7,10 @@ const SOURCE = { kind: "github", owner: "acme", repo: "bot" } as const;
 const { latest: LATEST_RELEASE_URL, stable: STABLE_CHANNEL_URL } = updateUrls(SOURCE);
 
 const release = (tag: string) =>
-  ({ ok: true, status: 200, json: async () => ({ tag_name: tag, html_url: `https://github.com/milind-soni/OpenMausBot/releases/tag/${tag}` }) }) as Response;
+  ({ ok: true, status: 200, json: async () => ({ tag_name: tag, html_url: `https://github.com/XxxPhEnOmxxX/DmzBot/releases/tag/${tag}` }) }) as Response;
 
 const promoted = (version: string) =>
-  ({ ok: true, status: 200, json: async () => ({ channel: "stable", version, image: `ghcr.io/milind-soni/openmausbot@sha256:${"a".repeat(64)}`, releaseUrl: `https://github.com/milind-soni/OpenMausBot/releases/tag/v${version}` }) }) as Response;
+  ({ ok: true, status: 200, json: async () => ({ channel: "stable", version, image: `ghcr.io/xxxphenomxxx/dmzbot@sha256:${"a".repeat(64)}`, releaseUrl: `https://github.com/XxxPhEnOmxxX/DmzBot/releases/tag/v${version}` }) }) as Response;
 const missing = { ok: false, status: 404, json: async () => ({}) } as Response;
 /** GitHub's newest release is `newest`; the stable channel names `stable`, or does not exist yet. */
 const github = (newest: string, stable: string | null) => vi.fn(async (url: string | URL | Request) =>
@@ -32,38 +32,38 @@ describe("server update check", () => {
 
   it("tells how this server was installed", () => {
     const none = () => false;
-    const root = ["", "srv", "OpenMausBot", "server"].join(sep);
+    const root = ["", "srv", "DmzBot", "server"].join(sep);
     expect(installKind({ desktopManaged: true, managed: false, serverRoot: root, exists: () => true })).toBe("desktop");
     expect(installKind({ desktopManaged: false, managed: true, serverRoot: root, exists: () => true })).toBe("managed");
     expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === "/.dockerenv" })).toBe("docker");
     expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv" })).toBe("podman");
     expect(installKind({
       desktopManaged: false, managed: false, exists: none,
-      serverRoot: ["", "usr", "lib", "node_modules", "openmausbot", "dist-server"].join(sep),
+      serverRoot: ["", "usr", "lib", "node_modules", "dmzbot", "dist-server"].join(sep),
     })).toBe("npm");
     expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === join(root, "..", ".git") })).toBe("git");
     expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: none })).toBe("unknown");
   });
 
   it("knows a server the desktop app set up over ssh by its unit's mark, and names no command: that app updates it", () => {
-    const npm = ["", "home", "maus", ".dmzbot-server", "current", "node_modules", "openmausbot", "dist-server"].join(sep);
-    expect(installKind({ desktopManaged: false, managed: false, serverRoot: npm, exists: () => false, env: { OMB_INSTALLED_BY: "desktop-ssh" } })).toBe("desktop-ssh");
+    const npm = ["", "home", "maus", ".dmzbot-server", "current", "node_modules", "dmzbot", "dist-server"].join(sep);
+    expect(installKind({ desktopManaged: false, managed: false, serverRoot: npm, exists: () => false, env: { DMZ_INSTALLED_BY: "desktop-ssh" } })).toBe("desktop-ssh");
     expect(installKind({ desktopManaged: false, managed: false, serverRoot: npm, exists: () => false, env: {} })).toBe("npm");
     expect(updateCommand("desktop-ssh", { version: "0.1.194", stable: true })).toBeUndefined();
   });
 
   it("knows the rootless Podman service by its unit's mark, and gives its own update.sh, not the Compose recipe", () => {
     const root = ["", "app", "dist-server"].join(sep);
-    const env = { OMB_PODMAN_SERVICE: "~/.local/share/openmausbot" };
+    const env = { DMZ_PODMAN_SERVICE: "~/.local/share/dmzbot" };
     expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv", env })).toBe("podman-service");
     expect(installKind({ desktopManaged: false, managed: false, serverRoot: root, exists: (path) => path === "/run/.containerenv", env: {} })).toBe("podman");
     expect(installKind({ desktopManaged: false, managed: true, serverRoot: root, exists: () => false, env })).toBe("managed");
-    expect(updateCommand("podman-service", undefined, env)).toEqual({ command: "~/.local/share/openmausbot/update.sh", restart: false });
-    expect(updateCommand("podman-service", { version: "0.1.170", stable: false }, env)?.command).toBe("~/.local/share/openmausbot/update.sh --version 0.1.170");
-    expect(updateCommand("podman-service", { version: "0.1.170", stable: true }, { OMB_PODMAN_SERVICE: "/srv/omb@corp/" })?.command).toBe("/srv/omb@corp/update.sh");
+    expect(updateCommand("podman-service", undefined, env)).toEqual({ command: "~/.local/share/dmzbot/update.sh", restart: false });
+    expect(updateCommand("podman-service", { version: "0.1.170", stable: false }, env)?.command).toBe("~/.local/share/dmzbot/update.sh --version 0.1.170");
+    expect(updateCommand("podman-service", { version: "0.1.170", stable: true }, { DMZ_PODMAN_SERVICE: "/srv/dmz@corp/" })?.command).toBe("/srv/dmz@corp/update.sh");
     // Anything but a plain path stands for nothing: the installer's own folder.
     for (const bad of ["1", "~/x; rm -rf /", "/srv/../etc", "relative/dir", "$(id)"]) {
-      expect(updateCommand("podman-service", undefined, { OMB_PODMAN_SERVICE: bad })?.command, bad).toBe("~/.local/share/openmausbot/update.sh");
+      expect(updateCommand("podman-service", undefined, { DMZ_PODMAN_SERVICE: bad })?.command, bad).toBe("~/.local/share/dmzbot/update.sh");
     }
     expect(updateCommand("docker", { version: "0.1.170", stable: false })?.command).toBe("git pull && ./update.sh --version 0.1.170");
     expect(updateCommand("docker", { version: "0.1.170", stable: true })?.command).toBe("git pull && ./update.sh");
@@ -94,7 +94,7 @@ describe("server update check", () => {
       channel: "stable",
       latest: "0.1.93",
       available: true,
-      releaseUrl: "https://github.com/milind-soni/OpenMausBot/releases/tag/v0.1.93",
+      releaseUrl: "https://github.com/XxxPhEnOmxxX/DmzBot/releases/tag/v0.1.93",
       command: "git pull && ./update.sh",
       restart: false,
     });
@@ -118,8 +118,8 @@ describe("server update check", () => {
     expect(await createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "docker", channel: "newest", fetch })()).toMatchObject({ channel: "newest", latest: "0.1.95" });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(updateChannel({})).toBe("stable");
-    expect(updateChannel({ OMB_UPDATE_CHANNEL: " Newest " })).toBe("newest");
-    expect(updateChannel({ OMB_UPDATE_CHANNEL: "latest" })).toBe("stable");
+    expect(updateChannel({ DMZ_UPDATE_CHANNEL: " Newest " })).toBe("newest");
+    expect(updateChannel({ DMZ_UPDATE_CHANNEL: "latest" })).toBe("stable");
   });
 
   it("does not take a broken channel record for a version, or fall back past it", async () => {

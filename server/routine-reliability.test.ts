@@ -16,7 +16,7 @@ const dirs: string[] = [];
 
 function harness(start = START, file?: string) {
   let now = start, bot: "ready" | "busy" | "missing" = "ready", task = 0;
-  if (!file) { const dir = mkdtempSync(join(tmpdir(), "omb-routine-reliability-")); dirs.push(dir); file = join(dir, "routines.json"); }
+  if (!file) { const dir = mkdtempSync(join(tmpdir(), "dmz-routine-reliability-")); dirs.push(dir); file = join(dir, "routines.json"); }
   const started: string[] = [], interrupted: string[] = [], emitted: Array<Record<string, unknown>> = [], changed: RoutineRun[] = [];
   const failed: Array<{ run: RoutineRun; alert: unknown }> = [], deferred: RoutineRun[] = [];
   const options: RoutineManagerOptions = {
@@ -166,7 +166,7 @@ describe("routines an earlier version turned off after three cloud-computer star
     scheduledFor: START + hour * HOUR, status: "failed", manual: false, error: NO_START, createdAt: START + hour * HOUR, startedAt: START + hour * HOUR, finishedAt: START + hour * HOUR + 50 }));
 
   it("come back on at the next start, and only those: one a person paused, one changed since and one held stay as they are", () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-routine-reliability-")); dirs.push(dir);
+    const dir = mkdtempSync(join(tmpdir(), "dmz-routine-reliability-")); dirs.push(dir);
     const file = join(dir, "routines.json");
     const routines = [saved("switched-off"), saved("paused-by-person", { updatedAt: START + 5 * HOUR }), saved("renamed-since", { name: "Renamed", updatedAt: START + 4 * HOUR }),
       saved("held", { heldFor: "no_connections" }), saved("on", { enabled: true, nextRunAt: START + 9 * HOUR })];
@@ -184,7 +184,7 @@ describe("routines an earlier version turned off after three cloud-computer star
   });
 
   it("are looked for once per install: a later start turns nothing back on, even one that matches", () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-routine-reliability-")); dirs.push(dir);
+    const dir = mkdtempSync(join(tmpdir(), "dmz-routine-reliability-")); dirs.push(dir);
     const file = join(dir, "routines.json");
     writeFileSync(file, JSON.stringify({ version: 1, routines: [saved("switched-off")], runs: failures("switched-off") }));
     const h = harness(START + 7 * HOUR, file);
@@ -202,7 +202,7 @@ describe("routines an earlier version turned off after three cloud-computer star
   });
 
   it("are left alone while this copy is frozen by a move, and looked for at the first start after the freeze lifts", () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-routine-reliability-")); dirs.push(dir);
+    const dir = mkdtempSync(join(tmpdir(), "dmz-routine-reliability-")); dirs.push(dir);
     const file = join(dir, "routines.json");
     writeFileSync(file, JSON.stringify({ version: 1, routines: [saved("switched-off")], runs: failures("switched-off") }));
     const h = harness(START + 7 * HOUR, file);
@@ -222,7 +222,7 @@ describe("routines an earlier version turned off after three cloud-computer star
   });
 
   it("stay off when the switch-off is more than thirty days old, or when a workspace restore has stamped them since", () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-routine-reliability-")); dirs.push(dir);
+    const dir = mkdtempSync(join(tmpdir(), "dmz-routine-reliability-")); dirs.push(dir);
     const file = join(dir, "routines.json");
     writeFileSync(file, JSON.stringify({ version: 1, routines: [saved("old")], runs: failures("old") }));
     expect(harness(START + 3 * HOUR + 31 * 24 * HOUR, file).routine()).toMatchObject({ enabled: false });
@@ -234,7 +234,7 @@ describe("routines an earlier version turned off after three cloud-computer star
   });
 
   it("run their next occurrence, stay on across another start, and stay off once the person turns them off", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-routine-reliability-")); dirs.push(dir);
+    const dir = mkdtempSync(join(tmpdir(), "dmz-routine-reliability-")); dirs.push(dir);
     const file = join(dir, "routines.json");
     writeFileSync(file, JSON.stringify({ version: 1, routines: [saved("switched-off")], runs: failures("switched-off") }));
     const h = harness(START + 7 * HOUR + 10 * MINUTE, file);
@@ -247,7 +247,7 @@ describe("routines an earlier version turned off after three cloud-computer star
   });
 
   it("wait under the cause that holds every routine, and come back when it ends", () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-routine-reliability-")); dirs.push(dir);
+    const dir = mkdtempSync(join(tmpdir(), "dmz-routine-reliability-")); dirs.push(dir);
     const file = join(dir, "routines.json");
     writeFileSync(file, JSON.stringify({ version: 1, routines: [saved("switched-off")], runs: failures("switched-off"), holds: ["no_connections"] }));
     const h = harness(START + 7 * HOUR + 10 * MINUTE, file);

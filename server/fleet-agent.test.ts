@@ -48,7 +48,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
   let stop: (() => Promise<void>) | null = null;
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), "omb-fleet-agent-"));
+    root = mkdtempSync(join(tmpdir(), "dmz-fleet-agent-"));
     socketPath = join(root, "fleet.sock");
   });
 
@@ -71,10 +71,10 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     await boot(m);
     const created = await fleetRequest(socketPath, "POST", "/workspaces", { slug: "acme", admins: ["owner@example.test"], portalUrl: "https://admin.example.test", openrouterKey: "scoped-secret", openrouterUrl: "https://admin.example.test/api/gateway/acme/openrouter/v1", openrouterModels: ["provider/first"], openrouterDefault: true });
     expect(created.status).toBe(200);
-    const configPath = join(root, "var/lib/openmausbot/acme/.openmausbot/config.json");
+    const configPath = join(root, "var/lib/dmzbot/acme/.dmzbot/config.json");
     const original = m.files.get(configPath);
     expect(JSON.parse(original!).defaultModelSelection).toEqual({ instanceId: "opencodeGo", model: `${MANAGED_OPENROUTER}/provider/first` });
-    const path = join(root, "var/lib/openmausbot/acme/.config/opencode/opencode.json");
+    const path = join(root, "var/lib/dmzbot/acme/.config/opencode/opencode.json");
     const count = m.calls.length;
     expect((await fleetRequest(socketPath, "POST", "/workspaces/acme/providers", { models: ["provider/second"] })).status).toBe(200);
     expect(JSON.parse(m.files.get(path)!).provider[MANAGED_OPENROUTER]).toMatchObject({ options: { apiKey: "scoped-secret" }, models: { "provider/second": { name: "provider/second" } } });
@@ -102,21 +102,21 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
 
     const created = await fleetRequest(socketPath, "POST", "/workspaces", { slug: "acme", admins: ["ada@example.test"], members: ["@acme.test"], cap: 40, anthropicKey: "sk-ant-fixture", brandJson: '{"name":"Acme"}', portalUrl: "https://admin.example.test", anthropicUrl: "https://admin.example.test/api/gateway/acme/anthropic" });
     expect(created).toMatchObject({ status: 200, body: { ok: true, log: [expect.stringContaining("https://acme.agentada.cc is ready")] } });
-    expect(m.calls).toContain("useradd --system --create-home --home-dir " + join(root, "var/lib/openmausbot/acme") + " --shell /usr/sbin/nologin --user-group omb-acme");
-    expect(JSON.parse(m.files.get(join(root, "var/lib/openmausbot/acme/.openmausbot/config.json"))!)).toMatchObject({ anthropic: { key: "sk-ant-fixture", url: "https://admin.example.test/api/gateway/acme/anthropic" }, budgets: { monthlyUsd: 40 } });
-    expect(m.files.get(join(root, "etc/openmausbot/instances/acme.env"))).toContain("OMB_ADMIN_URL=https://admin.example.test");
-    expect(m.files.get(join(root, "etc/openmausbot/instances/acme.env"))).toContain("OMB_ADMIN_WORKSPACE=acme");
+    expect(m.calls).toContain("useradd --system --create-home --home-dir " + join(root, "var/lib/dmzbot/acme") + " --shell /usr/sbin/nologin --user-group dmz-acme");
+    expect(JSON.parse(m.files.get(join(root, "var/lib/dmzbot/acme/.dmzbot/config.json"))!)).toMatchObject({ anthropic: { key: "sk-ant-fixture", url: "https://admin.example.test/api/gateway/acme/anthropic" }, budgets: { monthlyUsd: 40 } });
+    expect(m.files.get(join(root, "etc/dmzbot/instances/acme.env"))).toContain("DMZ_ADMIN_URL=https://admin.example.test");
+    expect(m.files.get(join(root, "etc/dmzbot/instances/acme.env"))).toContain("DMZ_ADMIN_WORKSPACE=acme");
 
     // The fixture's ledger is summarized by the mocked unprivileged-usage seam.
     // The filesystem suite exercises the real privilege-dropped child.
-    const dataDir = join(root, "var/lib/openmausbot/acme/.openmausbot");
+    const dataDir = join(root, "var/lib/dmzbot/acme/.dmzbot");
     mkdirSync(dataDir, { recursive: true });
     appendUsage(dataDir, { at: "2026-09-03T10:00:00.000Z", botId: "b", botName: "B", threadId: "t", instanceId: "claude", driverKind: "claudeAgent", model: "m", input: 10, output: 5, costUsd: 0.25, trigger: { kind: "owner" } });
     appendUsage(dataDir, { at: "2026-08-03T10:00:00.000Z", botId: "b", botName: "B", threadId: "t", instanceId: "claude", driverKind: "claudeAgent", model: "m", input: 10, output: 5, costUsd: 9, trigger: { kind: "owner" } });
     await flushUsageLedger(dataDir);
     const listed = await fleetRequest(socketPath, "GET", "/workspaces");
     expect(listed).toMatchObject({ status: 200, body: { domain: "agentada.cc", operator: "maus", workspaces: [{ slug: "acme", host: "acme.agentada.cc", port: 8810, live: "active", usage: { month: "2026-09", turns: 1, costUsd: 0.25 } }] } });
-    expect(m.calls).toContain(`usage ${dataDir} as omb-acme`);
+    expect(m.calls).toContain(`usage ${dataDir} as dmz-acme`);
 
     const added = await fleetRequest(socketPath, "POST", "/workspaces/acme/users", { action: "add", email: "bob@acme.test", chatOnly: true });
     expect(added.status).toBe(200);
@@ -127,7 +127,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     expect(m.calls).toContain("systemctl disable --now dmzbot@acme.service");
     expect((await fleetRequest(socketPath, "DELETE", "/workspaces/acme", { keepData: true })).status).toBe(200);
     expect(m.calls.some((call) => call.startsWith("userdel"))).toBe(false);
-    expect(m.files.get(layout.fenceFile)).toContain("omb-acme");
+    expect(m.files.get(layout.fenceFile)).toContain("dmz-acme");
     expect(await fleetRequest(socketPath, "GET", "/workspaces")).toMatchObject({ status: 200, body: { workspaces: [{ slug: "acme", status: "retained", live: "retained" }] } });
 
     const audit = readFileSync(join(root, "audit.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
@@ -186,25 +186,25 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     let release!: () => void;
     const blocked = new Promise<void>((resolve) => { release = resolve; });
     const m = machine(root, { beforeRun: async (argv) => {
-      if (argv[0] === "useradd" && argv.at(-1) === "omb-alpha") await blocked;
+      if (argv[0] === "useradd" && argv.at(-1) === "dmz-alpha") await blocked;
     } });
     const layout = fleetLayout(root);
     m.files.set(layout.registryFile, JSON.stringify(emptyRegistry("agentada.cc")));
     await boot(m);
     const alpha = fleetRequest(socketPath, "POST", "/workspaces", { slug: "alpha", admins: ["a@example.test"] });
     try {
-      await vi.waitFor(() => expect(m.calls.some((call) => call.endsWith("omb-alpha"))).toBe(true));
+      await vi.waitFor(() => expect(m.calls.some((call) => call.endsWith("dmz-alpha"))).toBe(true));
       expect(await fleetRequest(socketPath, "GET", "/workspaces")).toMatchObject({ status: 200, body: { workspaces: [{ slug: "alpha", status: "provisioning", accountCreated: false, live: "provisioning" }] } });
       const beta = fleetRequest(socketPath, "POST", "/workspaces", { slug: "beta", admins: ["b@example.test"] });
       expect((await fleetRequest(socketPath, "GET", "/health")).status).toBe(200);
-      expect(m.calls.some((call) => call.endsWith("omb-beta"))).toBe(false);
+      expect(m.calls.some((call) => call.endsWith("dmz-beta"))).toBe(false);
       release();
       expect((await alpha).status).toBe(200);
       expect((await beta).status).toBe(200);
       const registry = JSON.parse(m.files.get(layout.registryFile)!);
       expect(registry).toMatchObject({ nextPort: 8830, workspaces: { alpha: { port: 8810, status: "running" }, beta: { port: 8820, status: "running" } } });
-      expect(m.files.get(layout.fenceFile)).toContain("omb-alpha");
-      expect(m.files.get(layout.fenceFile)).toContain("omb-beta");
+      expect(m.files.get(layout.fenceFile)).toContain("dmz-alpha");
+      expect(m.files.get(layout.fenceFile)).toContain("dmz-beta");
     } finally {
       release();
       await alpha;
@@ -217,7 +217,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     m.files.set(layout.registryFile, JSON.stringify(emptyRegistry("agentada.cc")));
     const writeText = m.deps.writeText;
     m.deps.writeText = (path, content, mode, owner) => {
-      if (path.endsWith("/alpha/.openmausbot/config.json")) throw new Error("fixture write refused");
+      if (path.endsWith("/alpha/.dmzbot/config.json")) throw new Error("fixture write refused");
       writeText(path, content, mode, owner);
     };
     await boot(m);
@@ -228,7 +228,7 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     expect(alpha).toMatchObject({ status: 500, body: { error: "fixture write refused" } });
     expect(beta.status).toBe(200);
     expect(JSON.parse(m.files.get(layout.registryFile)!)).toMatchObject({ nextPort: 8830, workspaces: { alpha: { status: "error", accountCreated: true, port: 8810 }, beta: { status: "running", port: 8820 } } });
-    expect(m.files.get(layout.fenceFile)).toContain("omb-alpha");
+    expect(m.files.get(layout.fenceFile)).toContain("dmz-alpha");
     expect(await fleetRequest(socketPath, "POST", "/workspaces/alpha/users", { action: "add", email: "x@example.test" })).toMatchObject({ status: 400, body: { error: expect.stringContaining("operator recovery") } });
   });
 
@@ -244,9 +244,9 @@ describe.skipIf(process.platform === "win32")("fleet agent over its socket", () 
     const entry = (slug: string, port: number) => ({ slug, host: `${slug}.agentada.cc`, port, webhookPort: port + 1, status: "running", createdAt: "" });
     m.files.set(fleetLayout(root).registryFile, JSON.stringify({ ...emptyRegistry("agentada.cc"), workspaces: { alpha: entry("alpha", 8810), beta: entry("beta", 8820) } }));
     m.deps.usage = (dataDir, owner, now) => {
-      expect(owner).toBe(dataDir.includes("/alpha/") ? "omb-alpha" : "omb-beta");
+      expect(owner).toBe(dataDir.includes("/alpha/") ? "dmz-alpha" : "dmz-beta");
       expect(now.toISOString()).toBe("2026-09-10T12:00:00.000Z");
-      if (owner === "omb-alpha") throw new Error("unsafe fixture-secret ledger");
+      if (owner === "dmz-alpha") throw new Error("unsafe fixture-secret ledger");
       return { turns: 2, costUsd: 0.5, billableUsd: null };
     };
     await boot(m);

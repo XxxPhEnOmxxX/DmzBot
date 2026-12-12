@@ -13,7 +13,7 @@ import { WorkspaceBackupRestartNotice, type BackupStatus } from "./WorkspaceBack
 export { WorkspaceBackupRecovery, WorkspaceBackupRestartNotice } from "./WorkspaceBackupRecovery";
 
 const validPassword = (value: string) => value.length >= 12 && value.length <= 1024;
-const EXPORT_REQUEST = "omb-backup-export-request";
+const EXPORT_REQUEST = "dmz-backup-export-request";
 const exportJobPath = (id: string) => `/api/workspace-backup/export-jobs/${encodeURIComponent(id)}`;
 const downloadPath = (id: string) => `/api/workspace-backup/download/${encodeURIComponent(id)}`;
 
@@ -272,7 +272,7 @@ export function WorkspaceBackupSettings({ layout = BOTH_ROWS }: { layout?: (rows
           <p className="text-[13px] leading-[18px] text-ink-secondary">{t("backup.importHint")}</p>
           <SettingsField label={t("backup.file")}>
             <span className="flex items-center gap-3">
-              <input ref={fileInput} type="file" accept=".ombbackup" className="sr-only" tabIndex={-1} disabled={disabled}
+              <input ref={fileInput} type="file" accept=".dmzbackup" className="sr-only" tabIndex={-1} disabled={disabled}
                 onChange={(event) => { setFile(event.target.files?.[0] ?? null); setUploadedId(null); setPreview(null); setConfirmation(""); setImportPassword(""); setError(null); }} />
               <button type="button" className="ui-button shrink-0" disabled={disabled} onClick={() => fileInput.current?.click()}>{t("backup.chooseFile")}</button>
               <span className="min-w-0 truncate text-[13px] leading-5 text-ink-secondary">{file?.name ?? t("backup.noFile")}</span>

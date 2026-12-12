@@ -81,7 +81,7 @@ test("a start at login out of sight sends nothing and makes no id until a window
 });
 
 test("with the check-in off, in a development build or in CI nothing is sent and no id or day is stored", async () => {
-  for (const options of [{ config: { privacy: { dailyCheckin: false } } }, { env: { OMB_DAILY_CHECKIN: "0" } }, { packaged: false }, { env: { CI: "true" } }, { env: { OMB_SMOKE_TEST: "1" } }]) {
+  for (const options of [{ config: { privacy: { dailyCheckin: false } } }, { env: { DMZ_DAILY_CHECKIN: "0" } }, { packaged: false }, { env: { CI: "true" } }, { env: { DMZ_SMOKE_TEST: "1" } }]) {
     const pc = computer(options);
     pc.show();
     await pc.start().check();
@@ -99,8 +99,8 @@ test("with the check-in off, in a development build or in CI nothing is sent and
   assert.deepEqual(pc.saved(), { seen: [] }, "its id and its day are deleted");
 });
 
-test("Off the grid, from the workspace or OMB_OFF_THE_GRID=1, sends no check-in and deletes its id; turned off, the check-in comes back", async () => {
-  for (const options of [{ config: { privacy: { offTheGrid: true } } }, { env: { OMB_OFF_THE_GRID: "1" } }]) {
+test("Off the grid, from the workspace or DMZ_OFF_THE_GRID=1, sends no check-in and deletes its id; turned off, the check-in comes back", async () => {
+  for (const options of [{ config: { privacy: { offTheGrid: true } } }, { env: { DMZ_OFF_THE_GRID: "1" } }]) {
     const pc = computer(options);
     pc.show();
     await pc.start().check();
@@ -115,8 +115,8 @@ test("Off the grid, from the workspace or OMB_OFF_THE_GRID=1, sends no check-in 
   assert.equal(pc.sent.length, 1, "the detailed choice is back as it was");
 });
 
-test("the check-in survives usage data turned off, DO_NOT_TRACK and OMB_TELEMETRY=0", async () => {
-  for (const options of [{ record: { analytics: false } }, { config: { privacy: { usageData: false } } }, { env: { DO_NOT_TRACK: "1" } }, { env: { OMB_TELEMETRY: "0" } }]) {
+test("the check-in survives usage data turned off, DO_NOT_TRACK and DMZ_TELEMETRY=0", async () => {
+  for (const options of [{ record: { analytics: false } }, { config: { privacy: { usageData: false } } }, { env: { DO_NOT_TRACK: "1" } }, { env: { DMZ_TELEMETRY: "0" } }]) {
     const pc = computer(options);
     pc.show();
     await pc.start().check();

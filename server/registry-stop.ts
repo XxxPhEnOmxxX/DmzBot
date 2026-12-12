@@ -179,14 +179,14 @@ const RETRY_ADVICE: Record<(typeof RETRY_REASONS)[number], string> = {
 export function registryStopLine(stop: Pick<RegistryStop, "reason" | "detail" | "choices" | "repeats" | "asideAt">): string {
   // Not a choice the stop offers, since the set may be old: named with its date, for a person at a terminal.
   const older = stop.asideAt === undefined ? "" : ` An earlier choice moved a database aside on ${new Date(stop.asideAt).toISOString().slice(0, 10)}: "dmzbot doctor --data --recover ${recoveryFixName("put-back")}" puts back the conversations as they were on that date; newer ones are not shown.`;
-  const head = `OpenMausBot startup failed: ${stop.detail}.`;
+  const head = `DmzBot startup failed: ${stop.detail}.`;
   if (retryReason(stop.reason) && !startAgain(stop)) {
-    return `${head} This happened on ${stop.repeats} starts in a row, so OpenMausBot is not started again by itself. Nothing was changed and no data was touched. Send the server log to support; start OpenMausBot again once the cause is fixed.`;
+    return `${head} This happened on ${stop.repeats} starts in a row, so DmzBot is not started again by itself. Nothing was changed and no data was touched. Send the server log to support; start DmzBot again once the cause is fixed.`;
   }
   if (retryReason(stop.reason)) {
-    return `${head} Nothing is wrong with your data and nothing was changed. ${RETRY_ADVICE[stop.reason as (typeof RETRY_REASONS)[number]]}, then start OpenMausBot again.`;
+    return `${head} Nothing is wrong with your data and nothing was changed. ${RETRY_ADVICE[stop.reason as (typeof RETRY_REASONS)[number]]}, then start DmzBot again.`;
   }
-  if (stop.reason === "db_newer_version") return `${head} Nothing was changed. Install the newer OpenMausBot version this folder was last used with.`;
+  if (stop.reason === "db_newer_version") return `${head} Nothing was changed. Install the newer DmzBot version this folder was last used with.`;
   if (stop.reason === "records_unreadable") {
     return `${head} Nothing was changed. With the server stopped, run "dmzbot doctor --data --fix" (it puts back a whole copy when an interrupted save left one), or put the file back from a backup.`;
   }

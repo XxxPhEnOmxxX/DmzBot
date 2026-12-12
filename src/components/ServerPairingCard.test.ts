@@ -82,12 +82,12 @@ describe("pairing devices from a hosted server's settings", () => {
     expect(member).not.toContain("dmzbot pair");
   });
 
-  it("on an OMB Cloud home, which is personal, offers no chat-only choice, lists only the owner's devices, and says why in one line", () => {
+  it("on a DMZ Cloud home, which is personal, offers no chat-only choice, lists only the owner's devices, and says why in one line", () => {
     const admin = { kind: "session" as const, id: "s", label: "Mac", scopes: ["admin", "client"], expiresAt: 1 };
     const cloud = renderToStaticMarkup(createElement(ServerPairingCard, { initialSession: admin, cloudHome: true, placeName: "My Cloud" }));
     expect(cloud).toContain(">Pair a phone<");
     expect(cloud).not.toContain("Chat and approvals only");
-    expect(cloud, "one untitled row says what to do; the code and \"scan this code\" are only in the dialog").toContain("Install MausBot on your phone from the App Store or Google Play, then pair it here.");
+    expect(cloud, "one untitled row says what to do; the code and \"scan this code\" are only in the dialog").toContain("Install DmzBot on your phone from the App Store or Google Play, then pair it here.");
     expect(cloud).not.toContain("is always on");
     const elsewhere = renderToStaticMarkup(createElement(ServerPairingCard, { initialSession: admin }));
     expect(elsewhere).toContain("Chat and approvals only");

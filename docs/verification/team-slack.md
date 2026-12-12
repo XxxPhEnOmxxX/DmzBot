@@ -4,7 +4,7 @@ Read [the verification entry point](README.md) first. What this is and what each
 [Slack for Team Clouds: the Team Cloud's side](../team-slack.md).
 
 Nothing here reaches Slack or the real Admin. The Admin's part is played by the test: it pairs each member with the
-Admin's signed claim (label "Slack (MausBot Cloud)"), calls the three routes with that session, and runs a stand-in
+Admin's signed claim (label "Slack (DmzBot Cloud)"), calls the three routes with that session, and runs a stand-in
 Admin that takes the Cloud's signed reports and judges each as the real one does (machine, clock, nonce, the signature in
 Slack's own context with the bootstrap secret, and whether the message is this team's).
 
@@ -29,5 +29,5 @@ Team Cloud's test drives.
 
 That Slack delivers the events, that the Admin matches a Slack user to a member and opens their session, that its
 retries carry the same id, that its words for each answer and report read well in a thread, and that a Cloud asleep is
-woken for a message. The Admin's own tests in openmaus-cloud run it against a fake Cloud that follows the same
+woken for a message. The Admin's own tests in dmzbot-cloud run it against a fake Cloud that follows the same
 contract; no run has joined the real two.

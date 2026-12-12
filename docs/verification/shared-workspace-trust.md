@@ -9,8 +9,8 @@ description is in [self-hosting](../self-hosting.md#loopback-trust-owner-or-serv
 
 - **Loopback trust.** At start-up the server logs `local requests: owner
   trust (…)` or `local requests: service trust (…)`. A server keeps `owner`
-  (it refuses to start with any `OMB_ADMIN_*` setting);
-  `OMB_LOOPBACK_TRUST=owner|service` overrides (anything else means
+  (it refuses to start with any `DMZ_ADMIN_*` setting);
+  `DMZ_LOOPBACK_TRUST=owner|service` overrides (anything else means
   `service`); the desktop app always keeps `owner` behind its per-launch
   capability. Under `service` a session-less loopback request may use only
   `SERVICE_ALLOW` (`server/request-auth.ts`): health, who-am-I,
@@ -46,13 +46,13 @@ description is in [self-hosting](../self-hosting.md#loopback-trust-owner-or-serv
   not a portal grant).
 - **Decision log retention.** Rows go to `<data>/decisions/YYYY-MM.ndjson`. A
   month file is deleted once all of it is older than the window (180 days by
-  default; `decisions.retentionDays` or `OMB_DECISION_RETENTION_DAYS`). An
+  default; `decisions.retentionDays` or `DMZ_DECISION_RETENTION_DAYS`). An
   older server's `decisions.ndjson` and `.1` are still read and age out by
   their last write. `GET /api/decisions?limit=` is unchanged; `GET
   /api/decisions.csv?from=&to=` (admin) exports a date range with formula
   cells neutralised and secrets redacted.
 - **No portal-membership workspace.** The server refuses to start with
-  `OMB_ADMIN_URL`, `OMB_ADMIN_WORKSPACE` or `OMB_ADMIN_MEMBERSHIP` set, so
+  `DMZ_ADMIN_URL`, `DMZ_ADMIN_WORKSPACE` or `DMZ_ADMIN_MEMBERSHIP` set, so
   Settings → People and Remote access are never read-only for that reason.
 
 ## Driving it
@@ -75,12 +75,12 @@ pnpm exec vitest run server/request-auth.test.ts server/decision-log.test.ts \
   bot opened mid-way through a member's request (through the real
   `/api/internal/threads` handoff) leads back to that member, a card that
   names nobody is answered by any member, an admin and the owner answer
-  anyone's card, and under `OMB_LOOPBACK_TRUST=service` a session-less caller
+  anyone's card, and under `DMZ_LOOPBACK_TRUST=service` a session-less caller
   cannot approve (or use the bot-scoped route or always-allow) but can
   decline, while a Slack-shaped guarded request stays answerable by any
   member. Each answer's decision row and card name who answered.
 - `server/cli-service-trust.e2e.test.ts` runs the real `dmzbot serve`
-  with `OMB_LOOPBACK_TRUST=service`: it prints a pairing code and keeps
+  with `DMZ_LOOPBACK_TRUST=service`: it prints a pairing code and keeps
   running, the pairing route refuses every other local caller, and later
   `pair` and `sessions` commands exit with the explanation.
 
@@ -100,7 +100,7 @@ pnpm exec vitest run server/request-auth.test.ts server/decision-log.test.ts \
 
 ## Observed local result — 2026-09-23
 
-On a disposable worktree rebased onto OpenMausBot main `0bb37982`:
+On a disposable worktree rebased onto DmzBot main `0bb37982`:
 `pnpm typecheck`, `pnpm lint`, `pnpm i18n:check`, `pnpm test:packaged-server`,
 and the files above plus `server/index.test.ts`,
 `server/chat-followups-restart.test.ts`, `server/steer-e2e.test.ts`,

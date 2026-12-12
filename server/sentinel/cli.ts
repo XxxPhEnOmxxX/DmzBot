@@ -21,11 +21,11 @@ export const SENTINEL_USAGE = `dmzbot sentinel [--data-dir DIR] [--out DIR] [--o
                      [--queue-wait SECONDS] [--cost USD]
 dmzbot sentinel --check-install [--json]
 
-Scans an OpenMausBot data dir, read-only, for failed tool calls, stopped or
+Scans a DmzBot data dir, read-only, for failed tool calls, stopped or
 timed-out turns, long queue waits, expensive turns and retry loops, and keeps
 them as issues in issues.jsonl, outside the data dir: on macOS in
-~/Library/Application Support/openmausbot-sentinel, on Linux in
-$XDG_STATE_HOME/openmausbot-sentinel (~/.local/state/…), or in --out. Issues
+~/Library/Application Support/dmzbot-sentinel, on Linux in
+$XDG_STATE_HOME/dmzbot-sentinel (~/.local/state/…), or in --out. Issues
 point at the evidence by id and carry a normalized one-line title; they never
 copy tool output or message text.
 
@@ -115,7 +115,7 @@ export function runSentinelCli(argv: string[], io: { log(line: string): void; er
   try {
     isDir = statSync(args.dataDir).isDirectory();
   } catch {}
-  if (!isDir) return fail(`no OpenMausBot data dir at ${args.dataDir}; pass --data-dir with the folder that holds messages.db`, args.json);
+  if (!isDir) return fail(`no DmzBot data dir at ${args.dataDir}; pass --data-dir with the folder that holds messages.db`, args.json);
   const refusal = outRefusal(args.out, args.dataDir);
   if (refusal) return fail(refusal, args.json);
   let summary: ScanSummary;

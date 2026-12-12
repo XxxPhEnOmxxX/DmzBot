@@ -24,7 +24,7 @@ import {
 } from "./message-file.ts";
 
 const referencesAttachment = (text: string, requested: string) => messageAttachmentName(text, requested) !== null;
-const suite = mkdtempSync(join(tmpdir(), "omb-message-file-"));
+const suite = mkdtempSync(join(tmpdir(), "dmz-message-file-"));
 const workspace = join(suite, "workspace");
 const outside = join(suite, "outside");
 
@@ -93,12 +93,12 @@ describe("message-linked files", () => {
 
   it("matches Unix, Windows, and UNC links independently of the server OS", () => {
     expect(messageReferencesFile(
-      "[Open the notes](file:///Users/milind/Project/release%20notes.md)",
-      "/Users/milind/Project/release notes.md",
+      "[Open the notes](file:///Users/marina/Project/release%20notes.md)",
+      "/Users/marina/Project/release notes.md",
     )).toBe(true);
     expect(messageReferencesFile(
-      "I created /Users/milind/Project/release notes.md for you.",
-      "/Users/milind/Project/release notes.md",
+      "I created /Users/marina/Project/release notes.md for you.",
+      "/Users/marina/Project/release notes.md",
     ))
       .toBe(false);
     expect(messageReferencesFile(
@@ -121,7 +121,7 @@ describe("message-linked files", () => {
       "[Open A&amp;B](docs/A&amp;B.md \"download\")",
       "docs/A&B.md",
     )).toBe(true);
-    expect(messageReferencesFile("<file:///Users/milind/report.md>", "/Users/milind/report.md"))
+    expect(messageReferencesFile("<file:///Users/marina/report.md>", "/Users/marina/report.md"))
       .toBe(true);
 
     expect(messageReferencesFile(
@@ -154,22 +154,22 @@ describe("message-linked files", () => {
     )).toBe(false);
   });
 
-  it("keeps a Windows path's backslash before punctuation, as in \\.openmausbot", () => {
-    const report = "C:\\Users\\Maus\\.openmausbot\\workspaces\\bot\\_drafts\\report.md";
-    const chart = "C:\\Users\\Maus\\.openmausbot\\workspaces\\bot\\chart.png";
-    const notes = "C:\\Users\\Maus\\.openmausbot\\release notes.md";
+  it("keeps a Windows path's backslash before punctuation, as in \\.dmzbot", () => {
+    const report = "C:\\Users\\Maus\\.dmzbot\\workspaces\\bot\\_drafts\\report.md";
+    const chart = "C:\\Users\\Maus\\.dmzbot\\workspaces\\bot\\chart.png";
+    const notes = "C:\\Users\\Maus\\.dmzbot\\release notes.md";
     const markdown = `[Report](${report})\n\n![Chart](${chart})\n\n[Notes][notes]\n\n[notes]: <${notes}>`;
 
     expect(messageReferencesFile(markdown, report)).toBe(true);
     expect(messageReferencesFile(markdown, notes)).toBe(true);
     expect(messageImageTargetAt(markdown, markdown.indexOf("![Chart]"))).toBe(chart);
-    expect(messageReferencesFile(markdown, "C:\\Users\\Maus.openmausbot\\workspaces\\bot_drafts\\report.md")).toBe(false);
+    expect(messageReferencesFile(markdown, "C:\\Users\\Maus.dmzbot\\workspaces\\bot_drafts\\report.md")).toBe(false);
   });
 
   it("resolves only definitions used by rendered reference links", () => {
     expect(messageReferencesFile(
-      "[Open the report][Download]\n\n[download]: /Users/milind/report.md",
-      "/Users/milind/report.md",
+      "[Open the report][Download]\n\n[download]: /Users/marina/report.md",
+      "/Users/marina/report.md",
     )).toBe(true);
     expect(messageReferencesFile(
       "[unused]: /project/.env",
@@ -513,8 +513,8 @@ describe("message-linked files", () => {
   });
 
   it("opens one explicit outside-workspace regular file for an owner while refusing folders, app data, secrets, and relative links", async () => {
-    const outside = mkdtempSync(join(tmpdir(), "omb-outside-single-"));
-    const appData = mkdtempSync(join(tmpdir(), "omb-appdata-refuse-"));
+    const outside = mkdtempSync(join(tmpdir(), "dmz-outside-single-"));
+    const appData = mkdtempSync(join(tmpdir(), "dmz-appdata-refuse-"));
     try {
       const note = join(outside, "shared-notes.md");
       writeFileSync(note, "# shared outside note\n");
@@ -522,7 +522,7 @@ describe("message-linked files", () => {
       mkdirSync(folder, { recursive: true });
       const appFile = join(appData, "store.json");
       writeFileSync(appFile, "{}");
-      const secretDir = join(outside, ".openmausbot-secrets");
+      const secretDir = join(outside, ".dmzbot-secrets");
       mkdirSync(secretDir, { recursive: true });
       const secretFile = join(secretDir, "token.txt");
       writeFileSync(secretFile, "secret");
@@ -554,7 +554,7 @@ describe("message-linked files", () => {
   });
 
   it("refuses hidden paths, key-like names and a link that resolves into a hidden folder, with the quiet outside answer", async () => {
-    const root = mkdtempSync(join(tmpdir(), "omb-outside-guard-"));
+    const root = mkdtempSync(join(tmpdir(), "dmz-outside-guard-"));
     try {
       const ssh = join(root, "home", ".ssh");
       mkdirSync(ssh, { recursive: true });

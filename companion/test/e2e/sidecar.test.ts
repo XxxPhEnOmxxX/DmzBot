@@ -6,7 +6,7 @@ import { SessionClosed } from "../../src/e2e/session.ts";
 import { attachmentByte } from "./fake-harness.ts";
 import { events, http, json, pairDirect, startRig, waitFor, type Rig } from "./rig.ts";
 
-const LONG = process.env.OMB_E2E_LONG === "1";
+const LONG = process.env.DMZ_E2E_LONG === "1";
 let rig: Rig;
 let deviceToken = "";
 let deviceId = "";
@@ -29,8 +29,8 @@ describe("the sidecar's end-to-end connection", () => {
     const paired = await pairDirect(rig);
     deviceToken = paired.token;
     deviceId = paired.id;
-    expect((await http(paired.session, "GET", "/api/threads/t1/messages", { token: "omb_other" })).status).toBe(401);
-    expect(json(await http(paired.session, "GET", "/api/health", { token: deviceToken }))).toEqual({ app: "openmausbot" });
+    expect((await http(paired.session, "GET", "/api/threads/t1/messages", { token: "dmz_other" })).status).toBe(401);
+    expect(json(await http(paired.session, "GET", "/api/health", { token: deviceToken }))).toEqual({ app: "dmzbot" });
     expect((await state()).devices).toEqual([expect.objectContaining({ id: deviceId, route: "wifi", routes: "any", e2eAt: expect.any(Number) })]);
     paired.session.shutdown();
   });
@@ -96,7 +96,7 @@ describe("the sidecar's end-to-end connection", () => {
     expect(devices).not.toContain(before.id);
     expect((await fetch(`http://127.0.0.1:${rig.companionPort}/api/bots`, { headers: { authorization: `Bearer ${before.token}` } })).status).toBe(401);
     const fresh = await rig.direct(await state(), after.token);
-    expect(json(await http(fresh, "GET", "/api/health", { token: after.token }))).toEqual({ app: "openmausbot" });
+    expect(json(await http(fresh, "GET", "/api/health", { token: after.token }))).toEqual({ app: "dmzbot" });
     fresh.shutdown();
   });
 

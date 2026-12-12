@@ -685,8 +685,8 @@ describe("Store", () => {
     const greeting = (name: string) => store.messagesFor(store.createBot({ name }).threadId)[0]?.text;
 
     expect(greeting("Ivy")).toBe("Hi, I'm Ivy. What would you like me to do?");
-    person = "Milind Soni";
-    expect(greeting("Scout")).toBe("Hi Milind, I'm Scout. What would you like me to do?");
+    person = "Marina Reis";
+    expect(greeting("Scout")).toBe("Hi Marina, I'm Scout. What would you like me to do?");
   });
 
   it("clears provider-owned voice ids as one durable mutation", () => {
@@ -1471,7 +1471,7 @@ describe("Store", () => {
     const store = new Store(selection);
     const chief = store.createBot({ name: "Chief", section: "Ops" });
     store.patchBot(chief.id, { chiefOfStaff: true });
-    const folder = mkdtempSync(join(tmpdir(), "omb-store-cwd-"));
+    const folder = mkdtempSync(join(tmpdir(), "dmz-store-cwd-"));
     store.applyTeamSetup({ version: 1, requestId: "setup-cwd", botId: chief.id, threadId: chief.threadId,
       reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [], operations: [
         { action: "create", botId: "cwd-bot", threadId: "cwd-thread", fields: { name: "Foldered", section: "Ops", modelSelection: selection(), cwd: folder } },
@@ -1789,19 +1789,19 @@ describe("Store", () => {
     expect(reloaded.bots[0]?.chiefOfStaff).toBe(true);
   });
 
-  it("seedIfEmpty makes the new install's Chief its MausBot in chrome, introduced, and no bot after it takes chrome or silver in turn", () => {
+  it("seedIfEmpty makes the new install's Chief its DmzBot in chrome, introduced, and no bot after it takes chrome or silver in turn", () => {
     const store = new Store(selection);
     store.seedIfEmpty();
     const chief = store.bots[0]!;
-    expect(chief).toMatchObject({ name: "MausBot", color: "chrome", chiefOfStaff: true, defaultBot: {} });
+    expect(chief).toMatchObject({ name: "DmzBot", color: "chrome", chiefOfStaff: true, defaultBot: {} });
     expect(store.messagesFor(chief.threadId).map((message) => [message.kind, message.helperIntro, message.card?.options.length])).toEqual([["options", true, 4]]);
-    expect(store.messagesFor(chief.threadId)[0]!.text).toContain("Hey! I'm MausBot. I'm new here. I'm here to be your Chief of Staff.");
+    expect(store.messagesFor(chief.threadId)[0]!.text).toContain("Hey! I'm DmzBot. I'm new here. I'm here to be your Chief of Staff.");
     const later = Array.from({ length: 25 }, () => store.createBot());
     expect(later.map((bot) => bot.color)).not.toContain("silver");
     expect(later.map((bot) => bot.color)).not.toContain("chrome");
     expect(later[0]?.color).toBe("blue");
-    expect(later.map((bot) => bot.name)).not.toContain("MausBot");
-    expect(new Store(selection).bot(chief.id)).toMatchObject({ name: "MausBot", color: "chrome", defaultBot: {} });
+    expect(later.map((bot) => bot.name)).not.toContain("DmzBot");
+    expect(new Store(selection).bot(chief.id)).toMatchObject({ name: "DmzBot", color: "chrome", defaultBot: {} });
   });
 
   it("seedIfEmpty leaves an existing workspace without a Chief as it is", () => {
@@ -2156,10 +2156,10 @@ describe("Store change stream", () => {
     expect(store.retitleTask(recipient.id, row.threadId, `@Scout ${brief}`, "Late title")).toBeNull();
   });
 
-  it("a first line that is only OpenMausBot's note leaves the thread untitled for the next line", () => {
+  it("a first line that is only DmzBot's note leaves the thread untitled for the next line", () => {
     const store = new Store(selection);
     const bot = store.createBot({ name: "Scout" });
-    const retry = "[From OpenMausBot · retry · information only — requested by OpenMausBot, automatically. Continue the request above.]";
+    const retry = "[From DmzBot · retry · information only — requested by DmzBot, automatically. Continue the request above.]";
     const row = store.createTask(bot.id)!;
     expect(store.titleTaskFromFirstMessage(bot.id, retry, row.threadId)).toBeNull();
     expect(store.titleTaskFromFirstMessage(bot.id, "Check the invoices", row.threadId)?.title).toBe("Check the invoices");
@@ -2862,7 +2862,7 @@ describe("soul", () => {
   it("on a Team Cloud, gives a member's Chief's apps only to the bot it makes for that member", () => {
     const store = new Store(selection);
     const ada = "ada@acme.test";
-    const chief = store.createBot({ name: "Ada's MausBot", section: "Sales", createdBy: ada, visibility: { people: [ada] } });
+    const chief = store.createBot({ name: "Ada's DmzBot", section: "Sales", createdBy: ada, visibility: { people: [ada] } });
     store.patchBot(chief.id, { chiefOfStaff: true, connectorTools: { gmail: { tools: "*" }, slack: { tools: ["SLACK_SEND_MESSAGE"] } },
       connectorScopes: { apps: { gmail: "write", slack: "read" } } });
     const helper = createdBy(store, chief, "ada-helper");

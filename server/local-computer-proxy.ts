@@ -9,13 +9,13 @@ import { bridgeJournal } from "./saved-steps/journal-tap.ts";
 import { COMPUTER_HELPER_STOPPED } from "../shared/your-computer.ts";
 
 const {
-  OMB_CUA_COMMAND: command,
-  OMB_CUA_ARGS: encodedArgs,
-  OMB_CUA_PLATFORM: platform,
-  OMB_CONTROL_URL: url,
-  OMB_CONTROL_TOKEN: token,
-  OMB_COMPUTER_JOURNAL: journal,
-  OMB_HOST_FILES: hostFiles,
+  DMZ_CUA_COMMAND: command,
+  DMZ_CUA_ARGS: encodedArgs,
+  DMZ_CUA_PLATFORM: platform,
+  DMZ_CONTROL_URL: url,
+  DMZ_CONTROL_TOKEN: token,
+  DMZ_COMPUTER_JOURNAL: journal,
+  DMZ_HOST_FILES: hostFiles,
   [LIST_CACHE_ENV]: listCache,
   ...childEnv
 } = process.env;

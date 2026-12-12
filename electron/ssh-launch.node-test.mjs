@@ -219,7 +219,7 @@ test("a window closed meanwhile is left alone", async () => {
 });
 
 test("the fallback is kept in a file, and a broken file reads as none", () => {
-  const dir = mkdtempSync(join(tmpdir(), "omb-ssh-launch-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-ssh-launch-"));
   try {
     const store = launchFallbackFile(join(dir, "ssh-servers", "launch-fallback.json"));
     assert.equal(store.read(), null);

@@ -26,15 +26,15 @@ import {
 } from "../src/mdns.ts";
 
 const service: ServiceInfo = {
-  name: "Milind's computer",
+  name: "Marina's computer",
   type: "_dmzbot._tcp",
   port: 8800,
   host: "dmzbot-1a2b3c4d.local",
   addresses: ["192.168.1.42"],
-  txt: ["v=1", "name=Milind's computer"],
+  txt: ["v=1", "name=Marina's computer"],
 };
 
-const INSTANCE = "Milind's computer._dmzbot._tcp.local";
+const INSTANCE = "Marina's computer._dmzbot._tcp.local";
 const SERVICE_NAME = "_dmzbot._tcp.local";
 
 function query(name: string, type: number, opts: { id?: number; unicast?: boolean } = {}): Buffer {
@@ -240,16 +240,16 @@ describe("naming", () => {
     expect(dnsLabel("x".repeat(200)).length).toBeLessThanOrEqual(63);
     expect(Buffer.byteLength(dnsLabel("é".repeat(60)), "utf8")).toBeLessThanOrEqual(63);
     expect(dnsLabel("a".repeat(60) + "\u{1F600}")).toBe("a".repeat(60));
-    expect(dnsLabel("")).toBe("OpenMausBot");
-    expect(dnsLabel("   ")).toBe("OpenMausBot");
+    expect(dnsLabel("")).toBe("DmzBot");
+    expect(dnsLabel("   ")).toBe("DmzBot");
   });
 
   it("claims a host name the system responder will not fight us for", () => {
-    const name = defaultHostName("Milinds-MacBook-Pro");
+    const name = defaultHostName("Marinas-MacBook-Pro");
     expect(name).toMatch(/^dmzbot-[0-9a-f]{8}\.local$/);
-    expect(defaultHostName("Milinds-MacBook-Pro")).toBe(name);
+    expect(defaultHostName("Marinas-MacBook-Pro")).toBe(name);
     expect(defaultHostName("another-machine")).not.toBe(name);
-    expect(name).not.toContain("Milinds-MacBook-Pro");
+    expect(name).not.toContain("Marinas-MacBook-Pro");
   });
 
   it("publishes only routable IPv4 addresses", () => {

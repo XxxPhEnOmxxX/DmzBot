@@ -39,13 +39,13 @@ function fakeTunnels({ up = true } = {}) {
 
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
 
-function fakeFetch({ mint = json(200, { code: "ABCD-EFGH-JKLM", credential: "omb_pair_x" }), signedIn = false } = {}) {
+function fakeFetch({ mint = json(200, { code: "ABCD-EFGH-JKLM", credential: "dmz_pair_x" }), signedIn = false } = {}) {
   const calls = [];
   return {
     calls,
     fetch: async (url, init = {}) => {
       calls.push({ url, init });
-      if (url.endsWith("/.well-known/openmausbot/environment")) return json(200, { environmentId: "env-remote", label: "box", version: "0.1.193" });
+      if (url.endsWith("/.well-known/dmzbot/environment")) return json(200, { environmentId: "env-remote", label: "box", version: "0.1.193" });
       if (url.endsWith("/api/auth/pairing")) return mint;
       throw new Error(`unexpected ${url}`);
     },
@@ -81,9 +81,9 @@ test("the view moves through the steps in order and keeps what failed", () => {
   assert.deepEqual(Object.values(view.steps), ["done", "done", "running", "waiting", "waiting"]);
   view = nextView(view, { type: "detail", detail: "package" });
   assert.equal(view.detail, "package");
-  view = nextView(view, { type: "fail", code: "package", detail: "npm ERR! code ETIMEDOUT omb_pair_abcdefghijkl" });
+  view = nextView(view, { type: "fail", code: "package", detail: "npm ERR! code ETIMEDOUT dmz_pair_abcdefghijkl" });
   assert.equal(view.status, "failed");
-  assert.deepEqual(view.failure, { step: "install", code: "package", detail: "npm ERR! code ETIMEDOUT omb_…" });
+  assert.deepEqual(view.failure, { step: "install", code: "package", detail: "npm ERR! code ETIMEDOUT dmz_…" });
   assert.equal(view.steps.install, "failed");
   assert.equal(nextView(view, { type: "cancel" }).status, "idle");
   assert.deepEqual(STEPS, ["connect", "check", "install", "start", "pair"]);
@@ -133,7 +133,7 @@ test("running it again on a server already up to date skips the restart and keep
   assert.equal(net.calls.some((call) => call.url.endsWith("/api/auth/pairing")), false, "still signed in: no new sign-in there");
 });
 
-test("a MausBot already answering there that this app didn't set up is left alone: installed beside it", async () => {
+test("a DmzBot already answering there that this app didn't set up is left alone: installed beside it", async () => {
   const facts = LINUX.map((fact) => (fact === "running=no" ? "running=yes" : fact));
   const { install, client, saved, settled } = setup({ client: fakeClient({ facts, install: ["@@fact port=8801", "@@fact version=0.1.193", "@@done"] }) });
   install.start({ target: "box" });
@@ -218,7 +218,7 @@ test("tunnels: up once the server answers, down with a reason and opened again, 
   const timers = { setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 5)), clearTimeout };
   const tunnels = createSshTunnels({
     client: { forward: () => { const child = fakeChild(); children.push(child); return child; } },
-    fetch: async () => (answering ? json(200, { app: "openmausbot" }) : json(502, {})),
+    fetch: async () => (answering ? json(200, { app: "dmzbot" }) : json(502, {})),
     timers,
   });
   const ssh = { target: "box", remotePort: 8799, localPort: 47_100, folder: ".dmzbot-server" };

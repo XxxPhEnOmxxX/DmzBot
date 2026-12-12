@@ -27,8 +27,8 @@ describe("the connection key", () => {
 
   it("goes to the sidecar as the key alone", () => {
     const identity = createE2EIdentity();
-    expect(companionE2EMessage(identity)).toEqual({ type: "openmausbot:companion-e2e", transportKey: identity.privateKey });
-    expect(companionE2EMessage(null)).toEqual({ type: "openmausbot:companion-e2e", transportKey: null });
+    expect(companionE2EMessage(identity)).toEqual({ type: "dmzbot:companion-e2e", transportKey: identity.privateKey });
+    expect(companionE2EMessage(null)).toEqual({ type: "dmzbot:companion-e2e", transportKey: null });
   });
 });
 
@@ -55,7 +55,7 @@ describe("the desktop's end-to-end connection", () => {
     await kept.e2e.start();
     const identity = readE2EIdentity(kept.document);
     expect(identity?.publicKey).toBe(kept.e2e.publicKey);
-    expect(kept.posted).toEqual([{ type: "openmausbot:companion-e2e", transportKey: identity.privateKey }]);
+    expect(kept.posted).toEqual([{ type: "dmzbot:companion-e2e", transportKey: identity.privateKey }]);
     kept.e2e.spawned();
     expect(kept.posted.at(-1)).toEqual(kept.posted[0]);
     await kept.e2e.reconcile();

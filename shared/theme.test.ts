@@ -94,7 +94,6 @@ it("parseThemeFile matches themeFileSchema across valid and invalid inputs", () 
     {},
     { name: "   " },
     { name: "X", extra: true },
-    { name: "X", skin: "unknown-skin" },
     { name: "X", canvas: "red" },
     { name: "X", colors: { app: "url(https://example.com/a.png)" } },
     { name: "X", colors: { app: "image-set(a 1x)" } },
@@ -107,4 +106,11 @@ it("parseThemeFile matches themeFileSchema across valid and invalid inputs", () 
     expect(themeFileSchema.safeParse(input).success).toBe(false);
     expect(parseThemeFile(input)).toBeNull();
   }
+});
+
+describe("a saved theme over a skin that left the app", () => {
+  it("still reads, without the skin underneath", () => {
+    expect(themeFileSchema.parse({ name: "Old", skin: "halloween", accent: "#ff7a00" })).toEqual({ name: "Old", accent: "#ff7a00" });
+    expect(themeFileSchema.parse({ name: "Kept", skin: "daylight" })).toEqual({ name: "Kept", skin: "daylight" });
+  });
 });

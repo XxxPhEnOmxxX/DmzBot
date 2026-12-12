@@ -1,5 +1,5 @@
 export function hostedWorkspaceConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.OMB_ADMIN_URL !== undefined || env.OMB_ADMIN_WORKSPACE !== undefined || env.OMB_ADMIN_MEMBERSHIP !== undefined;
+  return env.DMZ_ADMIN_URL !== undefined || env.DMZ_ADMIN_WORKSPACE !== undefined || env.DMZ_ADMIN_MEMBERSHIP !== undefined;
 }
 
 /** A partial setting is never standalone. */
@@ -11,9 +11,9 @@ export function hostedWorkspaceConfiguration(env: NodeJS.ProcessEnv = process.en
       if (url.protocol !== "https:" || (raw !== url.origin && raw !== `${url.origin}/`)) throw new Error("invalid origin");
       return url;
     };
-    if (!/^[a-z][a-z0-9-]{1,30}$/.test(env.OMB_ADMIN_WORKSPACE ?? "")) return null;
-    if (env.OMB_ADMIN_MEMBERSHIP !== undefined && !["local", "portal"].includes(env.OMB_ADMIN_MEMBERSHIP)) return null;
-    return { admin: origin(env.OMB_ADMIN_URL), tenant: origin(env.OMB_PUBLIC_URL), workspace: env.OMB_ADMIN_WORKSPACE!, portalMembership: env.OMB_ADMIN_MEMBERSHIP === "portal" };
+    if (!/^[a-z][a-z0-9-]{1,30}$/.test(env.DMZ_ADMIN_WORKSPACE ?? "")) return null;
+    if (env.DMZ_ADMIN_MEMBERSHIP !== undefined && !["local", "portal"].includes(env.DMZ_ADMIN_MEMBERSHIP)) return null;
+    return { admin: origin(env.DMZ_ADMIN_URL), tenant: origin(env.DMZ_PUBLIC_URL), workspace: env.DMZ_ADMIN_WORKSPACE!, portalMembership: env.DMZ_ADMIN_MEMBERSHIP === "portal" };
   } catch { return null; }
 }
 

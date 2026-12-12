@@ -20,7 +20,7 @@ const base: RoutineInput = { name: "Inbox sweep", prompt: "Sweep the inbox", bot
 type Pin = { surface?: "local" | "vm" | "cloud" | "browser"; surfaceSource?: "user" | "auto" };
 
 function manager(teamBots: string[] = []) {
-  const dir = mkdtempSync(join(tmpdir(), "omb-routine-computer-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-routine-computer-"));
   dirs.push(dir);
   const options: RoutineManagerOptions = {
     file: join(dir, "routines.json"),

@@ -73,7 +73,7 @@ describe("the run limit", () => {
   });
 
   it("stops a bot's run at the limit the environment names", () => {
-    vi.stubEnv("OMB_ROUTINE_RUN_LIMIT_HOURS", "6");
+    vi.stubEnv("DMZ_ROUTINE_RUN_LIMIT_HOURS", "6");
     const row = run(), clock = new RunClock();
     clock.from(row, "workedMs", 0);
     expect(passes(row, clock, MINUTE, 6 * HOUR - MINUTE)).toBeNull();
@@ -81,7 +81,7 @@ describe("the run limit", () => {
   });
 
   it("keeps a routine's own limit when the environment names another default", () => {
-    vi.stubEnv("OMB_ROUTINE_RUN_LIMIT_HOURS", "6");
+    vi.stubEnv("DMZ_ROUTINE_RUN_LIMIT_HOURS", "6");
     const own = run({ timeoutMinutes: 10 }), clock = new RunClock();
     expect(runOverLimit(own, clock, 10 * MINUTE)).toEqual({ text: "Stopped after reaching the 10-minute run limit", codes: { errorCode: "routines.server.overOwnLimit", errorParams: { minutes: 10 } } });
     expect(runLimitAt(own, 5 * MINUTE)).toBe(10 * MINUTE);

@@ -13,7 +13,7 @@
   Independently paired devices remain under Remote access management.
 
 - There is no organization-managed (portal) membership: the server refuses to
-  start with `OMB_ADMIN_MEMBERSHIP` set, so the card is always editable.
+  start with `DMZ_ADMIN_MEMBERSHIP` set, so the card is always editable.
 
 ## Driving it
 

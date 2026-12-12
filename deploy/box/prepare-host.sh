@@ -9,18 +9,18 @@
 #
 # "May": when Docker cannot be asked about every container, the profiles count as in use, and are kept as they are.
 #
-# The installer (deploy/install.sh) runs it with MAUSBOT_PROFILES_DIR naming the profiles it downloaded, and its
+# The installer (deploy/install.sh) runs it with DMZBOT_PROFILES_DIR naming the profiles it downloaded, and its
 # --uninstall runs it with --remove. By hand, start the server with deploy/box/compose.box.yaml added afterwards.
 # It changes nothing else: no kernel setting, no Docker setting, no package.
 set -eu
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-profiles="${MAUSBOT_PROFILES_DIR:-$here/profiles}"
-etc_dir="${MAUSBOT_ETC_DIR:-/etc/mausbot}"
-apparmor_dir="${MAUSBOT_APPARMOR_DIR:-/etc/apparmor.d}"
-sysroot="${MAUSBOT_SYSROOT:-}"
-seccomp="seccomp-omb-home.json"
-profile="omb-home-narrow"
+profiles="${DMZBOT_PROFILES_DIR:-$here/profiles}"
+etc_dir="${DMZBOT_ETC_DIR:-/etc/dmzbot}"
+apparmor_dir="${DMZBOT_APPARMOR_DIR:-/etc/apparmor.d}"
+sysroot="${DMZBOT_SYSROOT:-}"
+seccomp="seccomp-dmz-home.json"
+profile="dmz-home-narrow"
 
 fail() {
   echo "$1" >&2
@@ -28,7 +28,7 @@ fail() {
 }
 
 # Who runs under the sandbox's AppArmor profile, among every container on this host, running or stopped: none, own (only
-# containers of the Compose project MAUSBOT_OWN_PROJECT, the installer's own server), others, or unknown when Docker could
+# containers of the Compose project DMZBOT_OWN_PROJECT, the installer's own server), others, or unknown when Docker could
 # not list them all or tell about one of them.
 profile_users() {
   command -v docker >/dev/null 2>&1 || { echo none; return; }
@@ -37,7 +37,7 @@ profile_users() {
   for id in $ids; do
     seen=$(docker inspect -f '{{.AppArmorProfile}}|{{index .Config.Labels "com.docker.compose.project"}}' "$id" 2>/dev/null) || { echo unknown; return; }
     [ "${seen%%|*}" = "$profile" ] || continue
-    if [ -n "${MAUSBOT_OWN_PROJECT:-}" ] && [ "${seen#*|}" = "$MAUSBOT_OWN_PROJECT" ]; then users=own; else echo others; return; fi
+    if [ -n "${DMZBOT_OWN_PROJECT:-}" ] && [ "${seen#*|}" = "$DMZBOT_OWN_PROJECT" ]; then users=own; else echo others; return; fi
   done
   echo "$users"
 }
@@ -79,7 +79,7 @@ fi
 max=$(cat "$sysroot/proc/sys/user/max_user_namespaces" 2>/dev/null || echo 1)
 clone=$(cat "$sysroot/proc/sys/kernel/unprivileged_userns_clone" 2>/dev/null || echo 1)
 if [ "$max" = 0 ] || [ "$clone" != 1 ]; then
-  fail "This server switches off user namespaces, which the bots' sandbox needs. Run: printf 'user.max_user_namespaces=63000\\nkernel.unprivileged_userns_clone=1\\n' | sudo tee /etc/sysctl.d/90-mausbot.conf && sudo sysctl --system  and then run this again."
+  fail "This server switches off user namespaces, which the bots' sandbox needs. Run: printf 'user.max_user_namespaces=63000\\nkernel.unprivileged_userns_clone=1\\n' | sudo tee /etc/sysctl.d/90-dmzbot.conf && sudo sysctl --system  and then run this again."
 fi
 enabled=$(cat "$sysroot/sys/module/apparmor/parameters/enabled" 2>/dev/null || true)
 if [ "$enabled" != Y ] || ! command -v apparmor_parser >/dev/null 2>&1; then

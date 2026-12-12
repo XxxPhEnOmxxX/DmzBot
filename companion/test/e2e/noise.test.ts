@@ -27,7 +27,7 @@ function hello(token: string, transport: TransportByte = TRANSPORT_DIRECT, conn 
 
 describe("the handshake with random keys", () => {
   it("finds the one device among 21 candidates and agrees on keys both ways", () => {
-    const tokens = Array.from({ length: 21 }, (_, index) => `omb_${index}_${randomBytes(8).toString("hex")}`);
+    const tokens = Array.from({ length: 21 }, (_, index) => `dmz_${index}_${randomBytes(8).toString("hex")}`);
     const { hello: phone } = hello(tokens[17]);
     const accepted = computerAccept(
       { staticKey: T, transport: TRANSPORT_DIRECT, candidates: tokens.map((token, id) => ({ id, psk: tokenPsk(token) })) },
@@ -42,19 +42,19 @@ describe("the handshake with random keys", () => {
   });
 
   it("uses fresh ephemerals, so two dials never share keys", () => {
-    const first = hello("omb_same", TRANSPORT_DIRECT, Buffer.alloc(16));
-    const second = hello("omb_same", TRANSPORT_DIRECT, Buffer.alloc(16));
+    const first = hello("dmz_same", TRANSPORT_DIRECT, Buffer.alloc(16));
+    const second = hello("dmz_same", TRANSPORT_DIRECT, Buffer.alloc(16));
     expect(first.hello.message1.equals(second.hello.message1)).toBe(false);
   });
 
   it("refuses a device on a transport its psk was not offered for", () => {
-    const { hello: phone } = hello("omb_local_only", TRANSPORT_DIRECT);
+    const { hello: phone } = hello("dmz_local_only", TRANSPORT_DIRECT);
     expect(computerAccept({ staticKey: T, transport: TRANSPORT_DIRECT, candidates: [] }, phone.message1)).toBeNull();
   });
 
   it("refuses a replayed message 1 cleanly, and the replayer learns nothing usable", () => {
-    const { hello: phone } = hello("omb_replay");
-    const options = { staticKey: T, transport: TRANSPORT_DIRECT as TransportByte, candidates: [{ id: "a", psk: tokenPsk("omb_replay") }] };
+    const { hello: phone } = hello("dmz_replay");
+    const options = { staticKey: T, transport: TRANSPORT_DIRECT as TransportByte, candidates: [{ id: "a", psk: tokenPsk("dmz_replay") }] };
     const first = computerAccept(options, phone.message1)!;
     const replay = computerAccept(options, phone.message1)!;
     // The computer answers again, but with a fresh e: keys differ and only the phone's live state can finish one.
@@ -63,23 +63,23 @@ describe("the handshake with random keys", () => {
   });
 
   it("is a hard stop when message 2 is finished twice", () => {
-    const { hello: phone } = hello("omb_twice");
-    const accepted = computerAccept({ staticKey: T, transport: TRANSPORT_DIRECT, candidates: [{ id: 1, psk: tokenPsk("omb_twice") }] }, phone.message1)!;
+    const { hello: phone } = hello("dmz_twice");
+    const accepted = computerAccept({ staticKey: T, transport: TRANSPORT_DIRECT, candidates: [{ id: 1, psk: tokenPsk("dmz_twice") }] }, phone.message1)!;
     phone.finish(accepted.message2);
     expect(() => phone.finish(accepted.message2)).toThrow(NoiseError);
   });
 
   it("caps payload1 before anything else", () => {
     expect(() =>
-      phoneHello({ remoteStatic: T.publicKey, psk: tokenPsk("omb_x"), transport: TRANSPORT_DIRECT }, Buffer.alloc(MAX_HANDSHAKE_PAYLOAD + 1), "x"),
+      phoneHello({ remoteStatic: T.publicKey, psk: tokenPsk("dmz_x"), transport: TRANSPORT_DIRECT }, Buffer.alloc(MAX_HANDSHAKE_PAYLOAD + 1), "x"),
     ).toThrow(NoiseError);
   });
 
   it("refuses an app string over 40 characters", () => {
     const conn = randomBytes(16);
     const payload = Buffer.from(JSON.stringify({ v: 1, conn: conn.toString("base64url"), app: "x".repeat(41) }));
-    const phone = phoneHello({ remoteStatic: T.publicKey, psk: tokenPsk("omb_app"), transport: TRANSPORT_DIRECT }, payload, conn.toString("base64url"));
-    expect(computerAccept({ staticKey: T, transport: TRANSPORT_DIRECT, candidates: [{ id: 1, psk: tokenPsk("omb_app") }] }, phone.message1)).toBeNull();
+    const phone = phoneHello({ remoteStatic: T.publicKey, psk: tokenPsk("dmz_app"), transport: TRANSPORT_DIRECT }, payload, conn.toString("base64url"));
+    expect(computerAccept({ staticKey: T, transport: TRANSPORT_DIRECT, candidates: [{ id: 1, psk: tokenPsk("dmz_app") }] }, phone.message1)).toBeNull();
   });
 });
 

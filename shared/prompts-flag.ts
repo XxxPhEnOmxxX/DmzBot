@@ -5,7 +5,7 @@ import { ANNOUNCEMENTS_SOURCE } from "./announcements-source.ts";
 export const PROMPTS_FILE = "announcements/prompts.json";
 export const PROMPTS_URL: string | null = ANNOUNCEMENTS_SOURCE && `${ANNOUNCEMENTS_SOURCE}prompts.json`;
 
-/** `upgrade-cards`: the card in a chat at a limit moment. `cloud-popup`: the MausBot Cloud popup that comes back, and its
+/** `upgrade-cards`: the card in a chat at a limit moment. `cloud-popup`: the DmzBot Cloud popup that comes back, and its
  * upgrade form for someone with a plan. */
 export const PROMPT_NAMES = ["upgrade-cards", "cloud-popup"] as const;
 export type PromptName = (typeof PROMPT_NAMES)[number];

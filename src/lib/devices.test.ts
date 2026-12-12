@@ -31,7 +31,7 @@ describe("the device list", () => {
     const devices = build({
       places: places([
         { id: "local", kind: "local", name: "This computer" },
-        { id: "home", kind: "remote", name: "My Cloud", origin: "https://ada.mausbot.cloud", home: true },
+        { id: "home", kind: "remote", name: "My Cloud", origin: "https://ada.dmzbot-cloud.example", home: true },
         { id: "mini", kind: "remote", name: "Studio", origin: "http://studio-mini.tail1234.ts.net:8799" },
         { id: "vps", kind: "remote", name: "Hetzner box", origin: "https://maus.example.com" },
         { id: "lan", kind: "remote", name: "Old PC", origin: "http://192.168.1.40:8799" },
@@ -70,7 +70,7 @@ describe("the device list", () => {
   });
 
   it("leaves out the place on screen and this computer's own environments", () => {
-    const devices = build({ places: { ...places([{ id: "home", kind: "remote", name: "My Cloud", origin: "https://a.mausbot.cloud", home: true }, { id: "env2", kind: "local", name: "Work", dataDir: "/x" }]), activeId: "home" } });
+    const devices = build({ places: { ...places([{ id: "home", kind: "remote", name: "My Cloud", origin: "https://a.dmzbot-cloud.example", home: true }, { id: "env2", kind: "local", name: "Work", dataDir: "/x" }]), activeId: "home" } });
     expect(devices.map((device) => device.id)).toEqual(["here"]);
   });
 
@@ -128,16 +128,16 @@ describe("the device list", () => {
     expect(devices[4]).toMatchObject({ kind: "phone" });
   });
 
-  it("shows a copy of MausBot's sessions as one device with one Remove", () => {
+  it("shows a copy of DmzBot's sessions as one device with one Remove", () => {
     const installation = "mbx_" + "A".repeat(22);
     const sessions = [
-      { id: "m1", label: "MausBot (Chrome)", scopes: ["admin", "client"], lastSeenAt: NOW - 86_400_000, installation },
+      { id: "m1", label: "DmzBot (Chrome)", scopes: ["admin", "client"], lastSeenAt: NOW - 86_400_000, installation },
       { id: "laptop", label: "Chrome on Mac", scopes: ["admin"], lastSeenAt: NOW },
-      { id: "m2", label: "MausBot (Chrome)", scopes: ["admin", "client"], lastSeenAt: NOW - 1_000, installation },
+      { id: "m2", label: "DmzBot (Chrome)", scopes: ["admin", "client"], lastSeenAt: NOW - 1_000, installation },
     ];
     const devices = build({ sessions: { current: null, sessions } });
-    expect(devices.map((device) => device.id)).toEqual(["here", `mausbot:${installation}`, "session:laptop"]);
-    expect(devices[1]).toMatchObject({ name: "MausBot (Chrome)", status: "online", sources: [{ type: "session", id: "m1" }, { type: "session", id: "m2" }] });
+    expect(devices.map((device) => device.id)).toEqual(["here", `dmzbot:${installation}`, "session:laptop"]);
+    expect(devices[1]).toMatchObject({ name: "DmzBot (Chrome)", status: "online", sources: [{ type: "session", id: "m1" }, { type: "session", id: "m2" }] });
     expect(devices[1]!.actions).toEqual([{ type: "remove", source: { type: "session", id: "m1" } }]);
   });
 
@@ -206,7 +206,7 @@ describe("the device list", () => {
 
   it("groups the map by what each device is, in one fixed order, this place apart", () => {
     const devices = build({
-      places: places([{ id: "home", kind: "remote", name: "My Cloud", origin: "https://a.mausbot.cloud", home: true }, { id: "mini", kind: "remote", name: "Mac mini", origin: "http://mini.tail1.ts.net:8799" }]),
+      places: places([{ id: "home", kind: "remote", name: "My Cloud", origin: "https://a.dmzbot-cloud.example", home: true }, { id: "mini", kind: "remote", name: "Mac mini", origin: "http://mini.tail1.ts.net:8799" }]),
       companion: { devices: [phone("a", "Phone", { route: "wifi" })], connectedDeviceIds: ["a"] },
       vps: [{ alias: "gpu" }],
     });
@@ -228,7 +228,7 @@ describe("the bots on each device", () => {
   it("puts each bot on the device it works on, once, and makes a device of each cloud desktop", () => {
     const out = withBots(devices(), [
       row("b1", "local", "local", "ready"), row("b1", "local", "local", "ready", { threadId: "t1" }), row("b2", "vm", "vm:b2", "asleep"),
-      row("b3", "vps", "vps:gpu/omb-b3", "ready", { vps: { serverId: vpsServerId("gpu"), alias: "gpu", container: "omb-b3" } }),
+      row("b3", "vps", "vps:gpu/dmz-b3", "ready", { vps: { serverId: vpsServerId("gpu"), alias: "gpu", container: "dmz-b3" } }),
       row("b2", "cloud", "cloud:b2", "asleep"), row("b3", "browser", null, "unknown"), row("b1", "auto", null, "unknown"),
     ], "computer", named);
     expect(Object.fromEntries(out.map((device) => [device.id, device.bots ?? []]))).toEqual({ here: ["b1", "b2"], "vps:gpu": ["b3"], "cloud:b2": ["b2"] });

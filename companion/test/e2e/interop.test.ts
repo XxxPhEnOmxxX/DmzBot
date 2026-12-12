@@ -155,7 +155,7 @@ describe("a session with the interop server", () => {
   });
 
   it("is refused with 4001 for an unknown token", async () => {
-    await expect(connect(ready.direct, "omb_not_paired")).rejects.toEqual(new SessionClosed(4001));
+    await expect(connect(ready.direct, "dmz_not_paired")).rejects.toEqual(new SessionClosed(4001));
   });
 
   it("hard-stops when the computer holds a different key", async () => {

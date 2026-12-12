@@ -88,11 +88,11 @@ describe("the boxed VPS computer's host-side proxy", () => {
 
   /** Mounts the stand-in for the bot: `args` are the child's after its tag. */
   const serve = (tag: string, args: string[] = [], command = process.execPath) =>
-    vpsComputerTools(BOT, { token: TOKEN }, HARNESS, { sshAlias: "prod-vps", container: `omb-cua-${tag}`, command,
+    vpsComputerTools(BOT, { token: TOKEN }, HARNESS, { sshAlias: "prod-vps", container: `dmz-cua-${tag}`, command,
       args: command === process.execPath ? [join(home, "fake-cua.mjs"), tag, ...args] : args });
 
   beforeAll(async () => {
-    home = mkdtempSync(join(tmpdir(), "omb-vps-rpc-"));
+    home = mkdtempSync(join(tmpdir(), "dmz-vps-rpc-"));
     writeFileSync(join(home, "fake-cua.mjs"), FAKE_CHILD);
     harness = createServer((req, res) => {
       let body = "";
@@ -123,7 +123,7 @@ describe("the boxed VPS computer's host-side proxy", () => {
     await new Promise<void>((resolve) => harness.listen(0, "127.0.0.1", resolve));
     harnessUrl = `http://127.0.0.1:${(harness.address() as { port: number }).port}`;
     shim = spawn(process.execPath, ["--experimental-strip-types", SPAWNED_PROXIES.harnessMcp, "computer"], {
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", OMB_HARNESS_URL: harnessUrl, [harnessMcpTokenEnv("computer")]: TOKEN },
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", DMZ_HARNESS_URL: harnessUrl, [harnessMcpTokenEnv("computer")]: TOKEN },
       stdio: ["pipe", "pipe", "ignore"],
     });
     let buffer = "";
@@ -163,7 +163,7 @@ describe("the boxed VPS computer's host-side proxy", () => {
     const mount = serve("a", ["a"]);
     expect(mount.command).toBe(process.execPath);
     expect(mount.args).toEqual([expect.stringMatching(/harness-mcp-proxy\.(?:ts|js)$/), "computer"]);
-    expect(mount.env.OMB_HARNESS_URL).toBe(HARNESS);
+    expect(mount.env.DMZ_HARNESS_URL).toBe(HARNESS);
     expect(mount.env[harnessMcpTokenEnv("computer")]).toBe(TOKEN);
     expect(mount.platform).toBe("linux");
   });

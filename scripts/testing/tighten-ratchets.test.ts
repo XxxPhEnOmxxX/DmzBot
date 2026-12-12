@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { storeReadsIn, tightenRoutes, tightenSizes, tightenStoreReads, tightenUpstreamRefs, upstreamRefsIn } from "../tighten-ratchets.mjs";
+import { storeReadsIn, tightenRoutes, tightenSizes, tightenStoreReads, tightenUpstreamRefs, UPSTREAM, upstreamRefsIn } from "../tighten-ratchets.mjs";
 
 const SIZES = `const LINES: Record<string, number> = {
   "server/index.ts": 16200,
@@ -57,7 +57,7 @@ describe("tighten-ratchets", () => {
   });
 
   it("counts the upstream repository's name, and lowers or drops a file's number, never raising one, its comments kept", () => {
-    expect(upstreamRefsIn("github.com/milind-soni/OpenMausBot and ghcr.io/milind-soni/openmausbot")).toBe(2);
+    expect(upstreamRefsIn(`github.com/${UPSTREAM}/app and ghcr.io/${UPSTREAM}/app`)).toBe(2);
     expect(upstreamRefsIn("github.com/acme/dmzbot")).toBe(0);
     const allowed = `const ALLOWED: Record<string, number> = {
   // 09: identity

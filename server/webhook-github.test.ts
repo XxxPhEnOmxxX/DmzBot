@@ -32,7 +32,7 @@ function loadManager() {
 }
 
 beforeEach(async () => {
-  dir = mkdtempSync(join(tmpdir(), "omb-github-webhook-"));
+  dir = mkdtempSync(join(tmpdir(), "dmz-github-webhook-"));
   queued.length = 0;
   pending = 0;
   manager = loadManager();

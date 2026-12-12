@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 
 const PC = { id: randomUUID(), secret: randomBytes(32).toString("hex") };
 let fixture: VerificationServer;
@@ -34,8 +34,8 @@ beforeAll(async () => {
   asOwner.authorization = `Bearer ${owner}`;
   // The desktop app's own-server check: this pairing is the one owner's.
   expect((await api("GET", "/api/auth/session", undefined, asOwner)).body).toMatchObject({ own: true });
-  const environmentId = (await api("GET", "/.well-known/openmausbot/environment")).body.environmentId as string;
-  const headers = { ...asOwner, "x-omb-computer-secret": PC.secret };
+  const environmentId = (await api("GET", "/.well-known/dmzbot/environment")).body.environmentId as string;
+  const headers = { ...asOwner, "x-dmz-computer-secret": PC.secret };
   const connected = await api("POST", "/api/shared-computers/connect", {
     id: PC.id, name: "OFFICE-PC", environmentId, folders: [], terminal: false, computer: true, platform: "win32",
     commandTimeouts: true, longCommands: true, fileEdits: true,

@@ -92,12 +92,12 @@ async function openEvents(cookie: string) {
 
 beforeAll(async () => {
   mailbox = await startMailbox();
-  home = mkdtempSync(join(tmpdir(), "omb-email-signin-"));
+  home = mkdtempSync(join(tmpdir(), "dmz-email-signin-"));
   const staticDir = join(home, "static");
-  mkdirSync(join(home, ".openmausbot"), { recursive: true });
+  mkdirSync(join(home, ".dmzbot"), { recursive: true });
   mkdirSync(join(staticDir, "assets"), { recursive: true });
   writeFileSync(join(staticDir, "index.html"), "<!doctype html><title>Served UI</title>");
-  writeFileSync(join(home, ".openmausbot", "config.json"), JSON.stringify({
+  writeFileSync(join(home, ".dmzbot", "config.json"), JSON.stringify({
     instances: { fixture: { driver: "email-signin-test-shadow" } },
     signIn: { admins: ["her@example.test", "@agentada.test"], members: ["staff@example.test"] },
   }));
@@ -109,16 +109,16 @@ beforeAll(async () => {
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home,
       USERPROFILE: home,
-      OMB_PORT: String(PORT),
-      OMB_WEBHOOK_PORT: String(PORT + 1),
-      OMB_STATIC_DIR: staticDir,
-      OMB_PUBLIC_URL: `https://${HOST}`,
-      OMB_ENVIRONMENT_LABEL: "agentada",
-      OMB_BROWSER_CONNECTION: join(home, "browser-test-connection.json"),
-      OMB_SIGNIN_SMTP_URL: mailbox.url,
-      OMB_SIGNIN_SMTP_FROM: "signin@example.test",
-      OMB_SSE_HEARTBEAT_MS: "50",
-      OMB_EXTENSION_IDS: EXTENSION_ID,
+      DMZ_PORT: String(PORT),
+      DMZ_WEBHOOK_PORT: String(PORT + 1),
+      DMZ_STATIC_DIR: staticDir,
+      DMZ_PUBLIC_URL: `https://${HOST}`,
+      DMZ_ENVIRONMENT_LABEL: "agentada",
+      DMZ_BROWSER_CONNECTION: join(home, "browser-test-connection.json"),
+      DMZ_SIGNIN_SMTP_URL: mailbox.url,
+      DMZ_SIGNIN_SMTP_FROM: "signin@example.test",
+      DMZ_SSE_HEARTBEAT_MS: "50",
+      DMZ_EXTENSION_IDS: EXTENSION_ID,
     },
     stdio: ["ignore", "pipe", "pipe", "ipc"],
   });
@@ -143,7 +143,7 @@ afterAll(async () => {
 
 describe("sign in with your email on a hosted server", () => {
   it("advertises the option in the public descriptor", async () => {
-    const descriptor = await call("/.well-known/openmausbot/environment");
+    const descriptor = await call("/.well-known/dmzbot/environment");
     expect(descriptor.status).toBe(200);
     expect(descriptor.body.capabilities.emailSignIn).toBe(true);
   });
@@ -179,7 +179,7 @@ describe("sign in with your email on a hosted server", () => {
     expect(right.body.session).toMatchObject({ label: "Her iPad", scopes: ["admin", "client"], email: "her@example.test" });
     expect(right.body.environment.environmentId).toBeTruthy();
     const cookie = cookieOf(right);
-    expect(cookie).toMatch(/^omb_session_/);
+    expect(cookie).toMatch(/^dmz_session_/);
     expect(String(right.headers["set-cookie"])).toMatch(/HttpOnly/);
 
     const me = await call("/api/auth/session", { headers: { cookie, origin: `https://${HOST}` } });
@@ -266,7 +266,7 @@ describe("sign in with your email on a hosted server", () => {
   it("ends an idle email stream after an external allow-list removal and never revives the old cookie", async () => {
     const cookie = await signIn("staff@example.test");
     const stream = await openEvents(cookie);
-    const configPath = join(home, ".openmausbot", "config.json");
+    const configPath = join(home, ".dmzbot", "config.json");
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     try {
       // The fleet agent and CLI update this file outside the running server.
@@ -280,22 +280,22 @@ describe("sign in with your email on a hosted server", () => {
   });
 });
 
-describe("MausBot's app sign-in for a self-hosted member", () => {
+describe("DmzBot's app sign-in for a self-hosted member", () => {
   const app = { origin: EXTENSION };
   const from = "198.51.100.77";
   const appVerify = async (email: string, headers: Record<string, string> = app, extra: Record<string, unknown> = {}) => {
     expect((await call("/api/auth/email/start", { body: { email }, from })).status).toBe(200);
-    return call("/api/auth/email/app-verify", { body: { email, code: mailbox.code(email), label: "MausBot (Chrome)", installation: MBX, platform: "chrome", ...extra }, headers, from });
+    return call("/api/auth/email/app-verify", { body: { email, code: mailbox.code(email), label: "DmzBot (Chrome)", installation: MBX, platform: "chrome", ...extra }, headers, from });
   };
   const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
-  it("advertises the app sign-in, and gives MausBot a bearer token in the body and never a cookie", async () => {
-    const probe = await call("/.well-known/openmausbot/environment");
+  it("advertises the app sign-in, and gives DmzBot a bearer token in the body and never a cookie", async () => {
+    const probe = await call("/.well-known/dmzbot/environment");
     expect(probe.body.capabilities.extension).toMatchObject({ login: false, emailApp: true, hostedApp: false });
     const signedIn = await appVerify("staff@example.test");
     expect(signedIn.status).toBe(200);
     expect(signedIn.headers["set-cookie"]).toBeUndefined();
-    expect(signedIn.body).toMatchObject({ token: expect.stringMatching(/^omb_sess_/), role: "member", session: { scopes: ["client"], email: "staff@example.test", installation: MBX } });
+    expect(signedIn.body).toMatchObject({ token: expect.stringMatching(/^dmz_sess_/), role: "member", session: { scopes: ["client"], email: "staff@example.test", installation: MBX } });
     expect(signedIn.body.environment.environmentId).toBeTruthy();
     expect((await call("/api/bots", { headers: bearer(signedIn.body.token) })).status).toBe(200);
   });
@@ -313,7 +313,7 @@ describe("MausBot's app sign-in for a self-hosted member", () => {
     const member = (await appVerify("staff@example.test")).body.token as string;
     const made = await call("/api/auth/member-code", { body: { scopes: ["admin", "client"], installation: MBX, renewal: true }, headers: bearer(member) });
     expect(made).toMatchObject({ status: 200, body: { member: true } });
-    const paired = await call("/api/auth/pair", { body: { code: made.body.credential, label: "MausBot (Chrome)", installation: MBX } });
+    const paired = await call("/api/auth/pair", { body: { code: made.body.credential, label: "DmzBot (Chrome)", installation: MBX } });
     expect(paired.status).toBe(200);
     expect(paired.body.session).toMatchObject({ scopes: ["client"], email: "staff@example.test", installation: MBX });
     expect((await call("/api/auth/member-code", { body: { installation: "mbx_" + "Q".repeat(22) }, headers: bearer(member) })).status, "a copy makes a code for itself only").toBe(403);
@@ -322,7 +322,7 @@ describe("MausBot's app sign-in for a self-hosted member", () => {
 
   it("ends an app session with session_revoked when the member leaves the sign-in list", async () => {
     const token = (await appVerify("staff@example.test")).body.token as string;
-    const configPath = join(home, ".openmausbot", "config.json");
+    const configPath = join(home, ".dmzbot", "config.json");
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     try {
       writeFileSync(configPath, JSON.stringify({ ...config, signIn: { ...config.signIn, members: [] } }));
@@ -331,7 +331,7 @@ describe("MausBot's app sign-in for a self-hosted member", () => {
   });
 });
 
-describe("the one-click page for MausBot", () => {
+describe("the one-click page for DmzBot", () => {
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const query = new URLSearchParams({ challenge, id: EXTENSION_ID, installation: MBX }).toString();
@@ -342,13 +342,13 @@ describe("the one-click page for MausBot", () => {
     req.on("error", reject); req.end(body);
   });
 
-  it("asks a signed-in person, then sends a code bound to the challenge to MausBot's own address", async () => {
+  it("asks a signed-in person, then sends a code bound to the challenge to DmzBot's own address", async () => {
     expect((await call(`/pair/extension?${query}`)).status).toBe(401);
     expect((await call(`/pair/extension?${new URLSearchParams({ challenge, id: "a".repeat(32), installation: MBX })}`)).status, "an extension ID not let in").toBe(400);
     const cookie = await signIn("her@example.test");
     const shown = await call(`/pair/extension?${query}`, { headers: { cookie } });
     expect(shown.status).toBe(200);
-    expect(shown.body).toContain("Connect MausBot?");
+    expect(shown.body).toContain("Connect DmzBot?");
     expect(String(shown.headers["content-security-policy"])).toContain("frame-ancestors 'none'");
     expect((await form(cookie, `${query}&answer=connect`, "https://evil.test")).status, "a cross-site form").toBe(403);
     const target = (reply: Reply) => String(reply.body).match(/http-equiv="refresh" content="0;url=([^"]+)"/)?.[1]?.replace(/&#35;/g, "#") ?? "";
@@ -359,10 +359,10 @@ describe("the one-click page for MausBot", () => {
     const location = new URL(target(sent));
     expect(location.origin).toBe(`https://${EXTENSION_ID}.chromiumapp.org`);
     const code = new URLSearchParams(location.hash.slice(1)).get("code")!;
-    const without = await call("/api/auth/pair", { body: { code, label: "MausBot (Chrome)", installation: MBX }, from: "198.51.100.90" });
+    const without = await call("/api/auth/pair", { body: { code, label: "DmzBot (Chrome)", installation: MBX }, from: "198.51.100.90" });
     expect(without.status, "no verifier, no session").toBe(401);
-    const traded = await call("/api/auth/pair", { body: { code, label: "MausBot (Chrome)", installation: MBX, verifier }, from: "198.51.100.90" });
+    const traded = await call("/api/auth/pair", { body: { code, label: "DmzBot (Chrome)", installation: MBX, verifier }, from: "198.51.100.90" });
     expect(traded.status).toBe(200);
-    expect(traded.body.session).toMatchObject({ label: "MausBot (Chrome)", installation: MBX, scopes: ["admin", "client"] });
+    expect(traded.body.session).toMatchObject({ label: "DmzBot (Chrome)", installation: MBX, scopes: ["admin", "client"] });
   });
 });

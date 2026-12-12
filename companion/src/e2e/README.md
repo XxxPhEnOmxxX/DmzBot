@@ -30,10 +30,10 @@ Everything a Node, Swift or Kotlin implementer needs. MUST and NEVER are binding
 
 | Name | What | Where it lives |
 |---|---|---|
-| `T` | The computer's **transport key**, a long-lived P-256 key pair separate from the HPKE credential key | Private half: Electron secure credential document field `e2eTransportKey` (same pattern as `phoneSecretHpke`, `electron/phone-secret-identity.mjs`), handed to the sidecar in memory. Standalone sidecar: `$OMB_COMPANION_DIR/e2e-key.json`, mode 0600 |
+| `T` | The computer's **transport key**, a long-lived P-256 key pair separate from the HPKE credential key | Private half: Electron secure credential document field `e2eTransportKey` (same pattern as `phoneSecretHpke`, `electron/phone-secret-identity.mjs`), handed to the sidecar in memory. Standalone sidecar: `$DMZ_COMPANION_DIR/e2e-key.json`, mode 0600 |
 | `keyId` | `SHA256(T.pub)[0:16]` (16 bytes) | Derived |
-| `cred` | A device token `omb_…` (`electron/desktop-companion-client.mjs:11`), or the pairing token `omb_pair_…` while a window is open | Phone keychain; desktop stores only `SHA256(cred)` hex (`companion/src/devices.ts:54`) |
-| `psk` | `HMAC-SHA256(key = SHA256(cred), msg = "omb-e2e psk v1" ‖ keyId)` (32 bytes) | Derived on both sides; the desktop computes it from the stored hash |
+| `cred` | A device token `dmz_…` (`electron/desktop-companion-client.mjs:11`), or the pairing token `dmz_pair_…` while a window is open | Phone keychain; desktop stores only `SHA256(cred)` hex (`companion/src/devices.ts:54`) |
+| `psk` | `HMAC-SHA256(key = SHA256(cred), msg = "dmz-e2e psk v1" ‖ keyId)` (32 bytes) | Derived on both sides; the desktop computes it from the stored hash |
 
 `SHA256(cred)` is the raw 32-byte digest of the token string's UTF-8 bytes. The desktop gets it by hex-decoding `tokenHash`.
 
@@ -57,7 +57,7 @@ Everything a Node, Swift or Kotlin implementer needs. MUST and NEVER are binding
   - The encoded value is at most 1,024 bytes.
 - **Phone parsing rules:**
   - A malformed `e2e` rejects the whole invite. That includes bad base64, bad JSON, a bad point, and `h` or `r`.
-  - `v > 1` shows "Update the MausBot app to pair with this computer". It NEVER falls back to plain pairing.
+  - `v > 1` shows "Update the DmzBot app to pair with this computer". It NEVER falls back to plain pairing.
   - Old app builds ignore the unknown parameter, as they do today.
 - **Direct routes** come from the existing `endpoints` and `hosts` parameters. The phone turns each `lan`, `bonjour` or `tailnet` URL
   `http://H:P` into `ws://H:P/v1/e2e`. A `hosted` URL is never used for E2E.
@@ -77,8 +77,8 @@ Everything a Node, Swift or Kotlin implementer needs. MUST and NEVER are binding
 
 | Route | URL the phone dials | WebSocket subprotocol | Prologue `transport` byte |
 |---|---|---|---|
-| Wi-Fi | `ws://<lan or bonjour host>:<port>/v1/e2e` | `omb-e2e.v1` | `0x02` (direct) |
-| Tailscale | `ws://<name>.ts.net:<port>/v1/e2e` | `omb-e2e.v1` | `0x02` (direct) |
+| Wi-Fi | `ws://<lan or bonjour host>:<port>/v1/e2e` | `dmz-e2e.v1` | `0x02` (direct) |
+| Tailscale | `ws://<name>.ts.net:<port>/v1/e2e` | `dmz-e2e.v1` | `0x02` (direct) |
 
 The sidecar serves `/v1/e2e` on its existing `:8810` upgrade handler (`companion/src/index.ts:145`). It refuses any upgrade that carries an
 `Origin` header, the same rule as `companion/src/proxy.ts:637-639`.
@@ -106,7 +106,7 @@ NKpsk0:
 - `MixHash`, `MixKey`, `MixKeyAndHash`, `EncryptAndHash` and `DecryptAndHash` are exactly as Noise defines them.
 - `ENCRYPT(k, n, ad, p)` is AES-256-GCM with nonce `0x00000000 ‖ uint64_be(n)` and AAD `ad`.
 
-**Prologue** (11 bytes): `"omb-e2e/1" ‖ 0x00 ‖ transport`, with `transport` from section 4.
+**Prologue** (11 bytes): `"dmz-e2e/1" ‖ 0x00 ‖ transport`, with `transport` from section 4.
 
 **Initialization, both sides:** `MixHash(prologue)`, then `MixHash(T.pub)` for the responder's pre-message `s`.
 
@@ -188,7 +188,7 @@ This uses the yamux wire format (`hashicorp/yamux` spec): a 12-byte header of `v
 - **Phone side:**
   - **iOS:** a loopback listener per session, `NWListener` on `127.0.0.1:<random>`. Each accepted TCP connection becomes one stream.
     - Before opening the stream the listener reads the first request head (up to 16 KiB, 2 s deadline). The head MUST carry
-      `X-OMB-Loopback: <b64u 32-byte per-launch secret>`.
+      `X-DMZ-Loopback: <b64u 32-byte per-launch secret>`.
     - Anything else is closed without opening a stream.
     - `CompanionClient` adds that header on every request for an E2E connection, including `viewerSocketRequest` and `BrowserLiveClient`.
   - **Android:** an in-process `javax.net.SocketFactory` that returns a `java.net.Socket` subclass backed by one stream. There is no port.
@@ -232,7 +232,7 @@ This uses the yamux wire format (`hashicorp/yamux` spec): a 12-byte header of `v
 | The phone has no network (path monitor) | "You're offline." |
 | Message 2 failed / pin mismatch | "Couldn't verify your computer. Pair again from your computer's Settings." |
 | GoAway(3) inside the session, or close 4001 | "This phone was removed from your computer. Pair again." |
-| `e2e.v > 1` or 426 | "Update the MausBot app to connect to this computer." |
+| `e2e.v > 1` or 426 | "Update the DmzBot app to connect to this computer." |
 
 ## 13. Rules the vectors pin
 

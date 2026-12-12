@@ -57,24 +57,24 @@ export async function startRig(): Promise<Rig> {
   const harness = await startFakeHarness();
   const controlToken = randomBytes(32).toString("base64url");
   const [companionPort, controlPort, webhookPort] = await freePorts(3);
-  const dir = mkdtempSync(join(tmpdir(), "omb-e2e-sidecar-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-e2e-sidecar-"));
   const sidecar: ChildProcess = spawn(process.execPath, [ENTRY], {
     env: {
       PATH: process.env.PATH,
       HOME: dir,
-      OMB_PORT: String(harness.port),
-      OMB_WEBHOOK_PORT: String(webhookPort),
-      OMB_COMPANION_PORT: String(companionPort),
-      OMB_CONTROL_PORT: String(controlPort),
-      OMB_CONTROL_TOKEN: controlToken,
-      OMB_COMPANION_DIR: dir,
-      OMB_COMPANION_NAME: "Test Mac",
-      OMB_COMPANION_E2E: "1",
-      OMB_COMPANION_BONJOUR: "0",
+      DMZ_PORT: String(harness.port),
+      DMZ_WEBHOOK_PORT: String(webhookPort),
+      DMZ_COMPANION_PORT: String(companionPort),
+      DMZ_CONTROL_PORT: String(controlPort),
+      DMZ_CONTROL_TOKEN: controlToken,
+      DMZ_COMPANION_DIR: dir,
+      DMZ_COMPANION_NAME: "Test Mac",
+      DMZ_COMPANION_E2E: "1",
+      DMZ_COMPANION_BONJOUR: "0",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  if (process.env.OMB_E2E_DEBUG) for (const stream of [sidecar.stdout!, sidecar.stderr!]) stream.on("data", (chunk: Buffer) => process.stderr.write(`[sidecar] ${chunk}`));
+  if (process.env.DMZ_E2E_DEBUG) for (const stream of [sidecar.stdout!, sidecar.stderr!]) stream.on("data", (chunk: Buffer) => process.stderr.write(`[sidecar] ${chunk}`));
   await new Promise<void>((resolve, reject) => {
     let out = "";
     sidecar.stdout!.on("data", (chunk: Buffer) => {
@@ -87,7 +87,7 @@ export async function startRig(): Promise<Rig> {
   const control = async (method: string, path: string, body?: unknown): Promise<State> => {
     const res = await fetch(`http://127.0.0.1:${controlPort}${path}`, {
       method,
-      headers: { "x-openmausbot-control-token": controlToken, ...(body ? { "content-type": "application/json" } : {}) },
+      headers: { "x-dmzbot-control-token": controlToken, ...(body ? { "content-type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);

@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 function harness() {
-  const dir = mkdtempSync(join(tmpdir(), "omb-webhook-filter-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-webhook-filter-"));
   dirs.push(dir);
   const queued: Array<Record<string, unknown>> = [];
   let run = 0;

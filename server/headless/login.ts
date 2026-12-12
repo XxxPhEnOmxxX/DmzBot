@@ -55,8 +55,8 @@ async function serverToSignInTo(ctx: VerbContext): Promise<string> {
   try {
     return await mcp.probeBaseUrls(DISCOVERY_PORTS.map((port) => `http://127.0.0.1:${port}`));
   } catch {
-    throw new HeadlessError("MausBot is not running on this computer", EXIT.unreachable,
-      "open the MausBot app, or name a server: dmzbot login https://maus.example.com");
+    throw new HeadlessError("DmzBot is not running on this computer", EXIT.unreachable,
+      "open the DmzBot app, or name a server: dmzbot login https://maus.example.com");
   }
 }
 
@@ -80,14 +80,14 @@ async function signInWithCard(ctx: VerbContext, origin: string, label: string, s
   const verifierHash = createHash("sha256").update(verifier).digest("base64url");
   const started = await call(origin, "/api/auth/cli-login", { method: "POST", body: JSON.stringify({ label, scope, verifierHash }) }, ctx.signal);
   if (started.status === 404) {
-    throw new HeadlessError("this server does not take dmzbot login yet", EXIT.failed, "update MausBot there, or use dmzbot connect URL --code CODE --out FILE");
+    throw new HeadlessError("this server does not take dmzbot login yet", EXIT.failed, "update DmzBot there, or use dmzbot connect URL --code CODE --out FILE");
   }
   if (started.status !== 201 || typeof started.body.id !== "string") {
     throw new HeadlessError(`the server would not start a sign-in: ${started.body.error ?? started.status}`, started.status === 403 ? EXIT.notAllowed : EXIT.failed);
   }
   const code = String(started.body.code);
   if (desktopApp(environment) && LOOPBACK.test(origin)) {
-    ctx.io.err(`MausBot is asking you to allow this terminal. Check the code in the app matches, then press Allow:\n\n    ${code}\n`);
+    ctx.io.err(`DmzBot is asking you to allow this terminal. Check the code in the app matches, then press Allow:\n\n    ${code}\n`);
   } else {
     const opened = await ctx.openBrowser(`${origin}/`);
     ctx.io.err(`${opened ? "Opened" : "Open"} ${origin}/ in your browser. Sign in there if it asks, check the code matches, then press Allow:\n\n    ${code}\n`);
@@ -103,24 +103,24 @@ async function signInWithCard(ctx: VerbContext, origin: string, label: string, s
     const polled = await call(origin, `/api/auth/cli-login/${encodeURIComponent(started.body.id)}`, { method: "POST", body: JSON.stringify({ verifier }) }, ctx.signal);
     if (polled.status === 202) continue;
     if (polled.status === 200 && typeof polled.body.token === "string") return polled.body;
-    if (polled.body.state === "denied") throw new HeadlessError("the sign-in was denied in MausBot", EXIT.notAllowed);
+    if (polled.body.state === "denied") throw new HeadlessError("the sign-in was denied in DmzBot", EXIT.notAllowed);
     throw new HeadlessError(`the sign-in did not finish: ${polled.body.error ?? polled.status}`, polled.status === 403 ? EXIT.notAllowed : EXIT.failed,
       "run dmzbot login again");
   }
-  throw new HeadlessError("nobody allowed the sign-in within ten minutes", EXIT.failed, "run dmzbot login again, then press Allow in MausBot");
+  throw new HeadlessError("nobody allowed the sign-in within ten minutes", EXIT.failed, "run dmzbot login again, then press Allow in DmzBot");
 }
 
 export async function loginVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const saved = savedOnly(ctx);
   const scope = oneOf(flag(ctx.flags, "scope"), "--scope", ["all", "chat"] as const, "all") === "chat" ? "client" : "admin";
   const origin = await serverToSignInTo(ctx);
-  const described = await call(origin, "/.well-known/openmausbot/environment", {}, ctx.signal).catch(() => null);
+  const described = await call(origin, "/.well-known/dmzbot/environment", {}, ctx.signal).catch(() => null);
   if (described?.status !== 200 || typeof described.body.environmentId !== "string") {
-    throw new HeadlessError(`no MausBot server answers at ${origin}`, EXIT.unreachable, "check the address, and that MausBot is running there");
+    throw new HeadlessError(`no DmzBot server answers at ${origin}`, EXIT.unreachable, "check the address, and that DmzBot is running there");
   }
   const environment = described.body;
   const name = flag(ctx.flags, "name")?.trim() || defaultServerName(origin);
-  const label = `openmausbot CLI on ${hostname().slice(0, 50)}`;
+  const label = `dmzbot CLI on ${hostname().slice(0, 50)}`;
   const scopes = scope === "admin" ? ["admin", "client"] : ["client"];
   const direct = LOOPBACK.test(origin) && !desktopApp(environment) ? await signInDirectly(origin, label, scopes, ctx.signal) : null;
   const answer = direct ?? await signInWithCard(ctx, origin, label, scope, environment);
@@ -166,7 +166,7 @@ export async function whoamiVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const client = await ctx.client();
   const [session, environment] = await Promise.all([
     client.json<Rec>("/api/auth/session"),
-    client.json<Rec>("/.well-known/openmausbot/environment").catch(() => ({} as Rec)),
+    client.json<Rec>("/.well-known/dmzbot/environment").catch(() => ({} as Rec)),
   ]);
   const where = `${environment.label ? `"${environment.label}" ` : ""}(${client.baseUrl})`;
   const who = session.kind === "session"

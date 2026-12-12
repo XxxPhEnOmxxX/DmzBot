@@ -65,7 +65,7 @@ describe("a template's chat card", () => {
 
   it("shows Publishing… while it publishes, and Copy link and View on GitHub once published", () => {
     expect(shown({ ...draft, status: "publishing" })).toContain("Publishing…");
-    const published = shown({ ...draft, status: "published", link: "https://github.com/milind-soni/openmausbot-teams/tree/abc/teams/quill" });
+    const published = shown({ ...draft, status: "published", link: "https://github.com/xxxphenomxxx/dmzbot-teams/tree/abc/teams/quill" });
     expect(published).toContain("Published");
     expect(published).toContain("Copy link");
     expect(published).toContain("View on GitHub");
@@ -82,7 +82,7 @@ describe("a template's chat card", () => {
   it("offers Save folder… instead of Publish, and no community upload page, when publishing can't happen here", () => {
     const signIn = shown({ ...draft, fallback: "sign_in" });
     expect(signIn).toContain("Save folder…");
-    expect(signIn).toContain("Sign in to MausBot to publish");
+    expect(signIn).toContain("Sign in to DmzBot to publish");
     expect(signIn).not.toMatch(/\bPublish\b/);
     const unavailable = shown({ ...draft, fallback: "unavailable" });
     expect(unavailable).toContain("Publishing isn't available here");
@@ -162,7 +162,7 @@ describe("a template's chat card", () => {
 
   it("names nobody on a published card credited to the community", () => {
     expect(shown({ ...draft, status: "published", link: "https://github.com/x/y/tree/a/teams/q", publishedBy: "Community" })).not.toContain("Published by");
-    expect(shown({ ...draft, status: "published", link: "https://github.com/x/y/tree/a/teams/q", publishedBy: "MausBot user" })).not.toContain("Published by");
+    expect(shown({ ...draft, status: "published", link: "https://github.com/x/y/tree/a/teams/q", publishedBy: "DmzBot user" })).not.toContain("Published by");
     expect(shown({ ...draft, publishedBy: "Sam" })).not.toContain("Published by Sam");
   });
 

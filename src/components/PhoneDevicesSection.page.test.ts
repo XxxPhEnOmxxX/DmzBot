@@ -108,7 +108,7 @@ describe("route words", () => {
 describe("open pairing codes", () => {
   it("lists a code still open, until when it works, with Revoke", () => {
     const expiresAt = new Date(2026, 10, 7, 11, 14).getTime();
-    const html = renderToStaticMarkup(createElement(OpenCodeRow, { c: c(), state: state({ pairing: { code: "123456", token: "omb_pair_x", expiresAt } }) }));
+    const html = renderToStaticMarkup(createElement(OpenCodeRow, { c: c(), state: state({ pairing: { code: "123456", token: "dmz_pair_x", expiresAt } }) }));
     expect(html).toMatch(/Pairing code open · works until 11:14/);
     expect(html).toContain(">Revoke<");
     expect(html).not.toContain("123456");

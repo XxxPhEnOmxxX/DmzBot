@@ -34,7 +34,7 @@ export const CLOCK_MAX_STEP_MS = 14 * 86_400_000;
 /** A measurement is trusted this long on the monotonic clock, and never across a wake (the monotonic clock stops too). */
 export const CLOCK_TRUST_MS = 10 * 60_000;
 /** The supervisor's inherited pipe for "check" lines; only a Cloud home's supervisor sets it. */
-export const CLOCK_FD_ENV = "OMB_CLOUD_CLOCK_FD";
+export const CLOCK_FD_ENV = "DMZ_CLOUD_CLOCK_FD";
 
 export interface ClockClocks { wall(): number; mono(): number }
 export const systemClocks: ClockClocks = { wall: () => Date.now(), mono: () => performance.now() };

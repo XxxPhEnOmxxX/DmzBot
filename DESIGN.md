@@ -1,6 +1,6 @@
-# OpenMausBot design rules
+# DmzBot design rules
 
-These are the rules for how OpenMausBot looks, reads and behaves. They cover
+These are the rules for how DmzBot looks, reads and behaves. They cover
 the desktop and web app in `src/`. Every UI change follows them, whoever
 writes it: a maintainer, a first-time contributor or a coding agent.
 
@@ -102,9 +102,14 @@ Rules:
   `active:bg-ink/[0.08]`. They work on every skin.
 - **Hierarchy comes from ink, not colour.** Use the three ink levels and
   size. Don't use grey hex values or extra opacity to make a fourth level.
-- **Accent is rare.** Use it for links, focus and the selected state. In
-  Midnight and Daylight the primary button is a neutral ink pill, not an
-  accent one. Give a view one primary action at most.
+- **Accent is rare.** Use it for links, focus and the selected state. The
+  primary button is a neutral ink pill, not an accent one: navy with ivory
+  text in Marfim, ivory with navy text in Marinho. Give a view one primary
+  action at most.
+- **The blue never carries small text.** `accent` is the brand blue
+  `#008BD0`. As a fill it marks focus, selection, indicators and switches;
+  what sits on it is an icon or large text in `accent-ink`. Blue text uses
+  `accent-text`, a deeper or lighter blue that clears 4.5:1.
 - **Status colours mean status.** Use `danger` for destructive actions and
   errors only, never as decoration.
 - **Bot colours belong to bots.** Use `identity-*` only for things owned by
@@ -112,39 +117,69 @@ Rules:
 - **A new token goes in every skin.** `src/lib/skins.test.ts` fails
   otherwise. Run `pnpm check:contrast`: text clears 4.5:1 on every surface it
   sits on.
-- **Check both reference skins.** Midnight (dark) and Daylight (light) are the
-  reference skins; every change is checked in both. The other skins restyle
-  tokens, so a change that only uses tokens works there too.
+- **Check both skins.** Marinho (`midnight`, dark) and Marfim (`daylight`,
+  light) are the only skins; every change is checked in both, wide and
+  narrow. A custom theme restyles tokens, so a change that only uses tokens
+  works there too.
+
+### The MegaDMZ palette
+
+The skins follow the MegaDMZ brand manual (edition 1.0). Its four tones keep
+their roles:
+
+| Tone | Hex | Role in the app |
+|---|---|---|
+| Marinho (navy) | `#102533` | Marinho's thread (`app`); Marfim's `ink`, primary button and your own bubble |
+| Azul (blue) | `#008BD0` | `accent`: focus, selection, indicators, switches, the curve of the D |
+| Gelo (ice) | `#C5E5F3` | Support: a tint of it is Marfim's `card`, where a bot speaks |
+| Marfim (ivory) | `#F8F8F3` | Marfim's thread (`app`); Marinho's `ink` |
+
+Every other token is a derived tone: the same hue as an official one at
+another lightness, or its ink at an opacity. The derived tones live in
+[`src/styles.css`](src/styles.css) and nowhere else; add one only when a
+surface needs a step the ladder lacks, and run `pnpm check:contrast`.
+
+| Token | Marinho | Marfim |
+|---|---|---|
+| `panel` | `#0c1d29` | `#f0f0e9` |
+| `card` | `#18303f` | `#e4f1f5` |
+| `raised` / `raised-hover` | `#1c3647` / `#244153` | `#dee0da` / `#d3d6d1` |
+| `inset` / `control` | `#142b39` / `#213c4d` | `#e8e9e4` / `#dfe1dd` |
+| `composer` / `menu` | `#18303f` | `#fdfdfa` |
+| `ink-secondary` / `ink-tertiary` | ivory at 69% / 65% | navy at 72% / 68% |
+| `accent-text` | `#6cc3ec` | `#005d8a` |
+| `accent-ink` | `#08141c` | `#08141c` |
+| `bubble-user` | `#2d4f66` | `#102533` |
 
 ## 4. Type
 
-Midnight and Daylight use **Geist** for text and **Geist Mono** for code, keys
-and paths. A skin may choose its own face; components never set `font-family`
-and never add fonts.
+Both skins set text in **Avenir Next**, the MegaDMZ face, and fall back to
+**Arial** where it is not installed, as the brand manual asks; the app bundles
+neither. **Geist Mono** sets code, keys and paths. Components never set
+`font-family` and never add fonts.
 
-Regular text is weight 415 (`--font-weight-normal`, which `font-normal` uses):
-Geist is a variable font, so this sits a touch above 400 and a static face
-rounds it to 400. Text tracks at +0.012em (`--tracking-ui`, set once on
-`body`); a skin or a theme with its own face resets it to 0, and code and keys
-are never tracked. Titles of 17px and up keep `tracking-[-0.01em]`.
+Regular text is weight 400 (`--font-weight-normal`, which `font-normal`
+uses). Text is not tracked (`--tracking-ui` is 0). Titles of 17px and up keep
+`tracking-[-0.01em]`. Arial has no 500 or 600: there 500 reads as 400 and
+600 as bold, so a label's weight never carries meaning alone.
 
 | Use | Size / line height | Weight | Ink |
 |---|---|---|---|
 | Page or dialog title | 20px, `tracking-[-0.01em]` | 600 | `ink` |
 | Sheet, section or Settings page title | 17px | 600 | `ink` |
-| Chat text, both modes | 15 / 22px (Small 13 / 20, Large 17 / 24 by choice) | 415 | `ink` |
-| Inline code | 0.93em of its text, on ink at 4% | 415 | `ink-secondary` |
-| Menu item (`MENU_ITEM`) | 14 / 18px; the composer's menu 14 / 20px in 32px rows | 415 | `ink` |
-| Body, rows, menu rows (`MENU_ROW`) | 13 / 18px | 415 | `ink` or `ink-secondary` |
+| Chat text, both modes | 15 / 22px (Small 13 / 20, Large 17 / 24 by choice) | 400 | `ink` |
+| Inline code | 0.93em of its text, on ink at 4% | 400 | `ink-secondary` |
+| Menu item (`MENU_ITEM`) | 14 / 18px; the composer's menu 14 / 20px in 32px rows | 400 | `ink` |
+| Body, rows, menu rows (`MENU_ROW`) | 13 / 18px | 400 | `ink` or `ink-secondary` |
 | Names in lists (bots in the sidebar 14 / 20px) | 13 / 18px | 500 | `ink` |
-| Sidebar group labels ("Bots", "Tools") | 13 / 18px | 415 | `ink-secondary` |
+| Sidebar group labels ("Bots", "Tools") | 13 / 18px | 400 | `ink-secondary` |
 | Department headings in the sidebar | 15 / 20px | 600 | `ink` |
-| Sidebar places (the rows under "Tools") | 14 / 20px | 415 | `ink` |
-| Pinned bot captions | 12 / 16px | 415 | `ink` |
+| Sidebar places (the rows under "Tools") | 14 / 20px | 400 | `ink` |
+| Pinned bot captions | 12 / 16px | 400 | `ink` |
 | Speaker names in transcripts (people and bots) | 13px | 600 | bot colour, else `ink-secondary` |
-| Meta, hints, menu group labels | 12 / 16px | 415 (menu group labels 500) | `ink-tertiary` |
+| Meta, hints, menu group labels | 12 / 16px | 400 (menu group labels 500) | `ink-tertiary` |
 | Timestamps | 12 / 16px | 500 | `ink-tertiary` or `ink-secondary` |
-| Keycaps (`ShortcutHint`), tiny badges | 11px | 415 | `ink-secondary` or `ink-tertiary` |
+| Keycaps (`ShortcutHint`), tiny badges | 11px | 400 | `ink-secondary` or `ink-tertiary` |
 
 Rules:
 
@@ -153,7 +188,7 @@ Rules:
 - **Stick to the table.** No 16px or 18px body text. Nothing under 12px
   except keycaps and tiny badges, in both modes: Advanced uses the same scale
   as Simple.
-- **Three weights:** 415 for text (`font-normal`), 500 for names, labels and
+- **Three weights:** 400 for text (`font-normal`), 500 for names, labels and
   timestamps, 600 for titles and for speaker names in transcripts. No 700.
 - **Sentence case everywhere.** Titles, buttons, menu items and labels.
   No ALL CAPS labels and no Title Case.
@@ -164,9 +199,9 @@ Rules:
 
 ## 5. Shape
 
-Midnight and Daylight share one radius scale. Other skins, and phone-width
-windows, retune the radius tokens, which is why you use the class for the
-element's job and never a pixel value:
+Marinho and Marfim share one radius scale. Phone-width windows retune the
+radius tokens, which is why you use the class for the element's job and never
+a pixel value:
 
 | Element | Radius | Class |
 |---|---|---|
@@ -264,8 +299,16 @@ element's job and never a pixel value:
 ## 7. Icons
 
 - **Use `lucide-react` only.** No emoji as icons, no icon fonts, no
-  hand-drawn SVGs for things Lucide has. Product marks (the Maus, third-party
-  logos) are the exception.
+  hand-drawn SVGs for things Lucide has. Product marks (the Maus, the MegaDMZ
+  mark, third-party logos) are the exception.
+- **The MegaDMZ mark comes from the brand kit's files.** Never redraw, retype,
+  recolour or stretch it. The symbol (the MD) is the app icon, favicon and
+  tray icon; the horizontal signature, symbol and name, is the logo on the
+  welcome, About and sign-in screens: the main version on Marfim, the reverse
+  one on Marinho. Keep 1X clear around it (X is the width of the M's left
+  stem). Minimum widths: the signature 132px, the symbol 24px; the favicon
+  and the tray, which the system draws at 16px, are the one exception, checked
+  at real size.
 - **Sizes:** 16px in menus, rows and toolbars, and in every 36px or 28px
   button; 14px next to 12–13px text; 12px for disclosure chevrons; 18px for
   the folder beside a department's 15px heading.
@@ -287,7 +330,7 @@ element's job and never a pixel value:
   chat also float, over the scrolling transcript: the chat header's pill and
   controls (`shadow-(--shadow-float)`, through `ELEVATED_FLOAT`) and the
   composer (`shadow-(--shadow-composer)`, through `ELEVATED_COMPOSER`). The
-  lift shows on light grounds only; in Daylight the composer drops its 0.5px
+  lift shows on light grounds only; in Marfim the composer drops its 0.5px
   ring at rest and gets it back on hover and focus.
 - **Simple's chat header has no band.** The transcript runs up to the
   window's top edge under the floating pill and buttons and fades in, in even
@@ -386,10 +429,10 @@ talks.
   a raw error code without a sentence before it.
 - **Name controls exactly as they're labelled.** If copy says "open
   Automations", the button reads "Automations" (a test checks this).
-- **Use the product's words.** "MausBot Cloud" or "the Cloud", "cloud
+- **Use the product's words.** "DmzBot Cloud" or "the Cloud", "cloud
   desktop", "This computer", "AI", "Organization". The vocabulary tests list
   the retired ones and the internal words to avoid.
-- **Show values, not explanations.** "Theme · Midnight" beats a sentence about
+- **Show values, not explanations.** "Theme · Marinho" beats a sentence about
   themes. "Your name · Not set yet" beats an empty field with grey text.
 - **Empty states are one line and one action.** Say what goes here and how
   to add the first one. No paragraphs, no illustrations made for the occasion.
@@ -478,7 +521,7 @@ on. Simple is the default for new installs.
 
 - [ ] It follows sections 1–14, or the PR changes this file and says why.
 - [ ] Only tokens, the radius scale, the type table and existing components.
-- [ ] Checked in **Midnight and Daylight**, in **Simple mode** (and Advanced
+- [ ] Checked in **Marinho and Marfim**, in **Simple mode** (and Advanced
       if you touched it), at 1440×900 and at a narrow width.
 - [ ] Every state in [section 12](#12-states) handled.
 - [ ] Works with the keyboard alone; focus is visible throughout.

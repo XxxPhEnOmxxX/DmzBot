@@ -21,7 +21,7 @@ async function start(extra: NodeJS.ProcessEnv): Promise<{ code: number | null; s
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
       ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-      HOME: dir, USERPROFILE: dir, OMB_DATA_DIR: join(dir, "data"), OMB_PORT: String(await freePortBlock([0, 1])),
+      HOME: dir, USERPROFILE: dir, DMZ_DATA_DIR: join(dir, "data"), DMZ_PORT: String(await freePortBlock([0, 1])),
       ...extra,
     },
     stdio: ["ignore", "ignore", "pipe"],
@@ -38,12 +38,12 @@ async function start(extra: NodeJS.ProcessEnv): Promise<{ code: number | null; s
 
 describe("a server configured as a hosted workspace", () => {
   it.each([
-    ["OMB_ADMIN_URL", { OMB_ADMIN_URL: "https://admin.example.test", OMB_ADMIN_WORKSPACE: "acme" }],
-    ["OMB_ADMIN_MEMBERSHIP", { OMB_ADMIN_MEMBERSHIP: "portal" }],
+    ["DMZ_ADMIN_URL", { DMZ_ADMIN_URL: "https://admin.example.test", DMZ_ADMIN_WORKSPACE: "acme" }],
+    ["DMZ_ADMIN_MEMBERSHIP", { DMZ_ADMIN_MEMBERSHIP: "portal" }],
   ])("refuses to start with %s set, naming the variables to remove", async (_name, extra) => {
     const { code, stderr } = await start(extra);
     expect(code).toBe(1);
     expect(stderr).toContain("DmzBot startup failed: hosted workspaces are not available in DmzBot.");
-    expect(stderr).toContain("OMB_ADMIN_URL, OMB_ADMIN_WORKSPACE and OMB_ADMIN_MEMBERSHIP");
+    expect(stderr).toContain("DMZ_ADMIN_URL, DMZ_ADMIN_WORKSPACE and DMZ_ADMIN_MEMBERSHIP");
   }, 60_000);
 });

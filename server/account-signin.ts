@@ -1,4 +1,4 @@
-// Email sign-in with codes sent through the server's own mail server (OMB_SIGNIN_SMTP_URL), and off without one. The code
+// Email sign-in with codes sent through the server's own mail server (DMZ_SIGNIN_SMTP_URL), and off without one. The code
 // exchange is server-side, so a browser only talks to this server, and a server with an empty allow-list does not expose
 // the routes. The result is an ordinary local session.
 import type { Scope } from "./sessions.ts";
@@ -52,7 +52,7 @@ const NOT_WELCOME: SignInFailure = { ok: false, status: 403, ...userError("serve
 const NO_MAIL_SERVER: SignInFailure = {
   ok: false,
   status: 502,
-  ...userError("serverError.email.unavailable", { detail: "this server has no mail server of its own (OMB_SIGNIN_SMTP_URL)" }),
+  ...userError("serverError.email.unavailable", { detail: "this server has no mail server of its own (DMZ_SIGNIN_SMTP_URL)" }),
 };
 
 export function createEmailSignIn(options: {
@@ -62,9 +62,9 @@ export function createEmailSignIn(options: {
 }): EmailSignIn {
   const env = options.env ?? process.env;
   const allow = () => (typeof options.allow === "function" ? options.allow() : options.allow);
-  const smtpUrl = env.OMB_SIGNIN_SMTP_URL?.trim();
+  const smtpUrl = env.DMZ_SIGNIN_SMTP_URL?.trim();
   if (!smtpUrl) return { enabled: () => false, start: async () => NO_MAIL_SERVER, verify: async () => NO_MAIL_SERVER };
-  return mailedSignIn(allow, createSignInMail({ url: smtpUrl, from: env.OMB_SIGNIN_SMTP_FROM,
+  return mailedSignIn(allow, createSignInMail({ url: smtpUrl, from: env.DMZ_SIGNIN_SMTP_FROM,
     ...(options.mailTransport ? { transport: options.mailTransport } : {}) }));
 }
 

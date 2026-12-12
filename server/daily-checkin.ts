@@ -1,5 +1,5 @@
 // The daily check-in of a server no desktop app runs (Docker, a self-hosted install, a Cloud): one anonymous `app_active`
-// event per local day, the first time a page opens the server that day, so MausBot can count active installs. A desktop
+// event per local day, the first time a page opens the server that day, so DmzBot can count active installs. A desktop
 // app's own server sends none: the app sends it (electron/desktop-active.mjs). Security: it carries a random id of its
 // own (never the environment id @devs reports carry), the app's version, the operating system and the kind of server,
 // nothing else; with the check-in off its id is deleted and nothing is sent.
@@ -25,12 +25,12 @@ export function localDay(date: Date): string {
 
 /** A run that never checks in: a desktop app's own server, a source checkout, the tests, CI and the smoke runs. */
 export function checkinSilenced(env: NodeJS.ProcessEnv, input: { desktopManaged: boolean; source: boolean }): boolean {
-  return input.desktopManaged || input.source || Boolean(env.CI) || Boolean(env.VITEST) || env.NODE_ENV === "test" || env.OMB_SMOKE_TEST === "1";
+  return input.desktopManaged || input.source || Boolean(env.CI) || Boolean(env.VITEST) || env.NODE_ENV === "test" || env.DMZ_SMOKE_TEST === "1";
 }
 
 export interface DailyCheckinDeps {
   dataDir: string;
-  /** The "Daily check-in" switch in force (config.json `privacy.dailyCheckin`, OMB_DAILY_CHECKIN). */
+  /** The "Daily check-in" switch in force (config.json `privacy.dailyCheckin`, DMZ_DAILY_CHECKIN). */
   enabled(): boolean;
   kind: CheckinServerKind;
   version: string;

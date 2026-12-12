@@ -72,7 +72,7 @@ function parse(raw) {
     ...(typeof record.activeDay === "string" && LOCAL_DAY.test(record.activeDay) ? { activeDay: record.activeDay } : {}),
     ...(isLanguage(record.language) ? { language: record.language } : {}),
     ...(typeof record.installId === "string" && INSTALL_ID.test(record.installId) ? { installId: record.installId } : {}),
-    // The retired MausBot updates answer is kept as it was saved: nothing reads or sends it.
+    // The retired DmzBot updates answer is kept as it was saved: nothing reads or sends it.
     ...(record.updatesConsent ? { updatesConsent: record.updatesConsent } : {}),
     ...(typeof record.talkShortcut === "boolean" ? { talkShortcut: record.talkShortcut } : {}),
     ...(isTalkKey(record.talkKey) ? { talkKey: record.talkKey } : {}),

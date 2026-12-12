@@ -17,7 +17,7 @@ export interface ServiceSpec {
   cliPrefix?: string;
 }
 
-export const SYSTEMD_UNIT_NAME = "openmausbot.service";
+export const SYSTEMD_UNIT_NAME = "dmzbot.service";
 export const LAUNCHD_LABEL = "com.dmzbot.serve";
 
 function quoteSystemd(value: string): string {
@@ -37,7 +37,7 @@ export function systemdUnit(spec: ServiceSpec): string {
   const lines = [
     "# Written by `dmzbot service install`. Re-run it to change the options.",
     "[Unit]",
-    `Description=OpenMausBot${spec.label ? ` (${spec.label})` : ""}`,
+    `Description=DmzBot${spec.label ? ` (${spec.label})` : ""}`,
     "After=network-online.target",
     "Wants=network-online.target",
     "",
@@ -46,8 +46,8 @@ export function systemdUnit(spec: ServiceSpec): string {
     `User=${spec.user}`,
     `WorkingDirectory=${spec.home}`,
     `Environment=HOME=${spec.home}`,
-    `Environment=OMB_DATA_DIR=${spec.dataDir}`,
-    ...(spec.cliPrefix ? [`Environment=${quoteSystemd(`OMB_CLI_PREFIX=${spec.cliPrefix}`)}`] : []),
+    `Environment=DMZ_DATA_DIR=${spec.dataDir}`,
+    ...(spec.cliPrefix ? [`Environment=${quoteSystemd(`DMZ_CLI_PREFIX=${spec.cliPrefix}`)}`] : []),
     `ExecStart=${serviceCommand(spec).map(quoteSystemd).join(" ")}`,
     "ExecReload=/bin/kill -HUP $MAINPID",
     "Restart=always",
@@ -87,9 +87,9 @@ export function launchdPlist(spec: ServiceSpec): string {
     "\t<dict>",
     "\t\t<key>HOME</key>",
     `\t\t<string>${xml(spec.home)}</string>`,
-    "\t\t<key>OMB_DATA_DIR</key>",
+    "\t\t<key>DMZ_DATA_DIR</key>",
     `\t\t<string>${xml(spec.dataDir)}</string>`,
-    ...(spec.cliPrefix ? ["\t\t<key>OMB_CLI_PREFIX</key>", `\t\t<string>${xml(spec.cliPrefix)}</string>`] : []),
+    ...(spec.cliPrefix ? ["\t\t<key>DMZ_CLI_PREFIX</key>", `\t\t<string>${xml(spec.cliPrefix)}</string>`] : []),
     "\t\t<key>PATH</key>",
     `\t\t<string>${xml(join(spec.home, ".local", "bin"))}:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>`,
     "\t</dict>",
@@ -141,7 +141,7 @@ export function servicePlan(platform: NodeJS.Platform, dataDir: string, home = h
 }
 
 export const SENTINEL_LAUNCHD_LABEL = "com.dmzbot.sentinel";
-export const SENTINEL_SYSTEMD_NAME = "openmausbot-sentinel";
+export const SENTINEL_SYSTEMD_NAME = "dmzbot-sentinel";
 export const SENTINEL_INTERVAL_SECONDS = 120;
 
 export type SentinelServiceSpec = Pick<ServiceSpec, "node" | "script" | "dataDir" | "home"> & {
@@ -155,10 +155,10 @@ export function shippedSentinelCli(
   platform: NodeJS.Platform, home: string, exists: (path: string) => boolean, hasSentinel: (script: string) => boolean = () => true,
 ): { node: string; script: string } | null {
   const candidates = platform === "darwin"
-    ? ["/Applications/OpenMausBot.app", join(home, "Applications", "OpenMausBot.app")].map((app) => ({
-      node: join(app, "Contents", "MacOS", "OpenMausBot"), script: join(app, "Contents", "Resources", "server", "openmausbot.js"),
+    ? ["/Applications/DmzBot.app", join(home, "Applications", "DmzBot.app")].map((app) => ({
+      node: join(app, "Contents", "MacOS", "DmzBot"), script: join(app, "Contents", "Resources", "server", "dmzbot.js"),
     }))
-    : platform === "linux" ? [{ node: "/opt/OpenMausBot/dmzbot", script: "/opt/OpenMausBot/resources/server/openmausbot.js" }] : [];
+    : platform === "linux" ? [{ node: "/opt/DmzBot/dmzbot", script: "/opt/DmzBot/resources/server/dmzbot.js" }] : [];
   return candidates.find((cli) => exists(cli.node) && exists(cli.script) && hasSentinel(cli.script)) ?? null;
 }
 
@@ -225,7 +225,7 @@ export function sentinelSystemdService(spec: SentinelServiceSpec): string {
   return [
     "# Written by `dmzbot service install --sentinel`. Started by its timer.",
     "[Unit]",
-    "Description=OpenMausBot Sentinel health scan",
+    "Description=DmzBot Sentinel health scan",
     "",
     "[Service]",
     "Type=oneshot",
@@ -242,7 +242,7 @@ export function sentinelSystemdTimer(): string {
   return [
     "# Written by `dmzbot service install --sentinel`.",
     "[Unit]",
-    "Description=Run the OpenMausBot Sentinel health scan every two minutes",
+    "Description=Run the DmzBot Sentinel health scan every two minutes",
     "",
     "[Timer]",
     `OnBootSec=${SENTINEL_INTERVAL_SECONDS}s`,
@@ -320,6 +320,6 @@ export function currentUser(): string {
   try {
     return userInfo().username;
   } catch {
-    return process.env.USER || process.env.USERNAME || "openmausbot";
+    return process.env.USER || process.env.USERNAME || "dmzbot";
   }
 }

@@ -14,7 +14,7 @@ import { usePhonePlaceState } from "../phone-status";
 import { versionLine } from "../settings-context";
 import { useSettingsShell } from "../settings-shell";
 
-const GROUPED_NOTE = "omb-settings-grouped-note";
+const GROUPED_NOTE = "dmz-settings-grouped-note";
 const GROUPED_DAYS = 30;
 
 /** Shown for 30 days to a device that used Settings before it was grouped; never on a new install. */
@@ -26,7 +26,7 @@ function useGroupedNote(): [boolean, () => void] {
       if (raw === "dismissed") return;
       const first = raw ? Number(raw) : null;
       if (first === null) {
-        const before = ["omb-skin", "omb-advanced-mode", "omb-send-key"].some((key) => localStorage.getItem(key) !== null);
+        const before = ["dmz-skin", "dmz-advanced-mode", "dmz-send-key"].some((key) => localStorage.getItem(key) !== null);
         if (!before) { localStorage.setItem(GROUPED_NOTE, "dismissed"); return; }
         localStorage.setItem(GROUPED_NOTE, String(Date.now()));
         setShown(true);
@@ -74,7 +74,7 @@ export function OverviewPage() {
     <SettingsGroup label={t("settings.overview.sidebar")} block="sidebar">
       <SettingsRows><PlaceLookRows /><DefaultBotSidebarRow simple /></SettingsRows>
     </SettingsGroup>
-    {/* Address: a self-hosted server's own web address, Advanced only. A Cloud's address is MausBot's to manage, so it
+    {/* Address: a self-hosted server's own web address, Advanced only. A Cloud's address is DmzBot's to manage, so it
         has none here (no administrator or proxy steps for a person who has no server to set up). */}
     {place.kind === "server" && !ctx.client && <AdvancedSection anchor="address"><CustomDomainSettings /></AdvancedSection>}
   </>;

@@ -258,10 +258,10 @@ for (const id of frameMisses) {
 if (frameMisses.length) failed = true;
 else console.log(`✓ frame — the sidebar's colour in all ${skins.size} skins, phone widths included`);
 
-// The inverted bubbles (Daylight's ink-black, Pop's ink) have
-// their own inherited context: the editor, labels, quotes and file chips
+// The inverted bubble (Daylight's ink-black) has
+// its own inherited context: the editor, labels, quotes and file chips
 // explicitly use these tokens, not parent color.
-for (const skinId of ["daylight", "pop"]) {
+for (const skinId of ["daylight"]) {
   const scope = css.match(new RegExp(`@scope \\(\\[data-skin="${skinId}"\\]\\) to \\(\\[data-skin\\]\\)\\s*\\{\\s*\\.bg-bubble-user\\s*\\{([^}]*)\\}`))?.[1];
   if (!scope) {
     failed = true;
@@ -296,7 +296,7 @@ for (const skinId of ["daylight", "pop"]) {
   if (!bubbleFailed) console.log(`✓ ${skinId} bubble — editor, controls and paired fills above 4.5:1`);
 }
 
-// MausBot Cloud's night card paints its own sky in every skin: an indigo dusk in the light scheme, a deep night in the
+// DmzBot Cloud's night card paints its own sky in every skin: an indigo dusk in the light scheme, a deep night in the
 // dark one. Its text sits between the sky's first two stops; the close button's glyph also lands on the far stop.
 const night = [...css.matchAll(/:root\s*\{([^}]*)\}/g)].map(([, body]) => declarations(body)).find(tokens => tokens["--cloud-night-from"]);
 if (!night) {

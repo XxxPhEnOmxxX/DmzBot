@@ -58,7 +58,7 @@ const variant = z.object({ canvas: hex.optional(), accent: hex.optional(), color
 export const themeFileSchema = z.object({
   name: z.string().trim().min(1).max(60),
   /** The built-in skin underneath: what any colour the theme leaves out comes from. Absent: the one matching the canvas. */
-  skin: z.enum([...SKIN_IDS, "system"]).optional(),
+  skin: z.enum([...SKIN_IDS, "system"]).optional().catch(undefined),
   /** The base background; the app derives its surfaces, lines and text from it. */
   canvas: hex.optional(),
   accent: hex.optional(),
@@ -74,7 +74,7 @@ export const themeFileSchema = z.object({
 
 /** One file: the theme with its files inlined as data: addresses. */
 export const themeExportSchema = z.object({
-  mausbotTheme: z.literal(THEME_EXPORT_VERSION),
+  dmzbotTheme: z.literal(THEME_EXPORT_VERSION),
   id: z.string().regex(THEME_ID).optional(),
   theme: themeFileSchema,
   assets: z.record(z.string().regex(THEME_ASSET_NAME), z.string().max(Math.ceil(THEME_LIMITS.assetBytes * 1.4)).regex(/^data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+$/)).optional(),
@@ -166,12 +166,12 @@ const SHORTCUT = "Cmd+Option+Shift+R on a Mac, Ctrl+Alt+Shift+R elsewhere";
 /** What a bot needs to restyle the app; app_settings `theme` returns it. */
 export function themeGuide(): string {
   return [
-    "A theme restyles MausBot's desktop app and web app for the person who asked, in every window they have open. Phones keep their own look.",
+    "A theme restyles DmzBot's desktop app and web app for the person who asked, in every window they have open. Phones keep their own look.",
     "",
     "Colours first. `canvas` (hex) is the base background and `accent` (hex) the highlight; the app derives its surfaces, lines and text from them.",
     "`skin` picks the built-in skin underneath, so anything the theme leaves out comes from it. `colors` sets single roles; `light` and `dark` hold canvas, accent and colors used only in that mode. With both `light` and `dark`, and `skin` left out or set to \"system\", \"daylight\" or \"midnight\", the person's Light or dark choice in Settings picks the mode; otherwise `skin` or a top-level `canvas` fixes it.",
     `Roles: ${THEME_COLOR_ROLES.map((role) => `${role} (${THEME_ROLE_HELP[role]})`).join("; ")}.`,
-    "`font` is a font-family list. Bundled: \"Geist Variable\", \"Inter Variable\", \"Geist Mono Variable\". A font installed on the computer works by name, and a font file can be a theme file loaded with @font-face.",
+    "`font` is a font-family list. Bundled: \"Inter Variable\", \"Geist Mono Variable\". A font installed on the computer works by name, and a font file can be a theme file loaded with @font-face.",
     "",
     `CSS: \`css\` (up to ${THEME_LIMITS.cssChars.toLocaleString("en")} characters) applies after the app's own styles. Anything goes: borders, roundness, spacing, bubble shapes, backgrounds, @keyframes animations, hover effects.`,
     "The app's own rules can be more specific; add !important when a rule has no effect. Respect @media (prefers-reduced-motion: reduce) for big animations.",

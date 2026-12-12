@@ -15,7 +15,7 @@ pnpm exec vitest run server/bot-access.test.ts server/host/access-requests.test.
 - `server/host/access-requests.test.ts`: the admins decide when the owner is gone, one admin's Allow settles every
   copy, the owner alone decides while on the team, Not now gives nothing.
 - `src/components/bot-access/AccessOverview.dom.test.ts`: Settings → Bot access lists each team bot (no one's own
-  MausBot) with its owner, a plain summary and a stack of faces (+N past four); a row opens the Share dialog; the search
+  DmzBot) with its owner, a plain summary and a stack of faces (+N past four); a row opens the Share dialog; the search
   takes a bot's name or owner; By person lists each User, and opening one gives their bots at the same level menus, with
   Remove only for their own access; the empty states; "Ask Cara to chat" asks and says so, "Ask an admin to chat" when
   nobody on the team owns the bot. `src/components/settings/settings-index.test.ts` and

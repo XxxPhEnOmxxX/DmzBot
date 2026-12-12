@@ -37,7 +37,7 @@ function desktop(routes?: { wifi: boolean; tailscale: boolean }) {
         companion = {
           ...companion,
           pairing: open
-            ? { code: "123456", token: `omb_pair_${"a".repeat(43)}`, expiresAt: Date.now() + 120_000 }
+            ? { code: "123456", token: `dmz_pair_${"a".repeat(43)}`, expiresAt: Date.now() + 120_000 }
             : null,
         };
         return companion;

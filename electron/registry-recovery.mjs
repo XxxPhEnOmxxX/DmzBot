@@ -16,8 +16,8 @@ import { escapeHtml as escapeText } from "./error-pages.mjs";
 export const REGISTRY_STOP_FILE = "registry-stop.json";
 export const REGISTRY_STOP_EXIT_CODE = 78;
 export const REGISTRY_RETRY_EXIT_CODE = 74;
-export const REGISTRY_RECOVERY_ENV = "OMB_REGISTRY_RECOVERY";
-export const RECOVERY_SCHEME = "omb-recovery://";
+export const REGISTRY_RECOVERY_ENV = "DMZ_REGISTRY_RECOVERY";
+export const RECOVERY_SCHEME = "dmz-recovery://";
 export const RECOVERY_CHOICES = ["put-back", "restore-copy", "before-rows", "take-inline", "keep-rows"];
 const RETRY_REASONS = ["busy", "read_only", "no_space", "unexpected"];
 const CHOICE_REASONS = ["records_unreadable", "db_missing", "db_damaged", "db_newer_version", "db_not_flipped", "missing_active_thread", "newer_record", "newer_generation"];
@@ -55,7 +55,7 @@ export function readRegistryStop(dataDir) {
   }
 }
 
-/** `omb-recovery://<token>/<action>[/<choice>]` as its parts, or null. */
+/** `dmz-recovery://<token>/<action>[/<choice>]` as its parts, or null. */
 export function parseRecoveryUrl(rawUrl) {
   if (typeof rawUrl !== "string" || !rawUrl.startsWith(RECOVERY_SCHEME)) return null;
   const [token, action, choice, ...rest] = rawUrl.slice(RECOVERY_SCHEME.length).split(/[?#]/, 1)[0].split("/");
@@ -71,7 +71,7 @@ const recommended = (stop) => (stop.reason === "newer_generation" && stop.choice
 
 const STYLE = `
 :root{color-scheme:light dark;--bg:#fbfbfa;--fg:#161616;--soft:#5d5d5d;--faint:#8a8a8a;--card:#fff;--line:#dedede;--accent:#161616;--onaccent:#fff;--warn:#9a5b00;--warnbg:#fff6e5}
-@media (prefers-color-scheme:dark){:root{--bg:#121212;--fg:#fcfcfc;--soft:#b9b9b9;--faint:#8c8c8c;--card:#1c1c1c;--line:#343434;--accent:#fcfcfc;--onaccent:#121212;--warn:#f0c674;--warnbg:#2a2415}}
+@media (prefers-color-scheme:dark){:root{--bg:#102533;--fg:#f8f8f3;--soft:#b9b9b9;--faint:#8c8c8c;--card:#1c1c1c;--line:#343434;--accent:#f8f8f3;--onaccent:#102533;--warn:#f0c674;--warnbg:#2a2415}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg);color:var(--fg);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
 main{width:100%;max-width:520px;padding:32px 28px}

@@ -14,7 +14,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 const ACME = { id: "team-acme", name: "Acme" };
 
 function waitsFor(settled: string[][]) {
-  const dir = mkdtempSync(join(tmpdir(), "omb-bot-moves-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-bot-moves-"));
   dirs.push(dir);
   return new WaitManager({
     file: join(dir, "waits.json"), probes: { stamp: async () => null }, sourceAlive: () => true, botBusy: () => false,
@@ -165,7 +165,7 @@ describe("a bot coming back from My Cloud to this computer, and going there agai
 
   /** One place's server: a stub of Scout (or Scout live), its routines, webhook and app event, the MCP servers it has. */
   function place({ computer = true, scout = "stub" as "stub" | "live" | "arriving" | "none", createdAt = 0, busy = false } = {}) {
-    const dir = mkdtempSync(join(tmpdir(), "omb-move-back-"));
+    const dir = mkdtempSync(join(tmpdir(), "dmz-move-back-"));
     dirs.push(dir);
     let clock = 10 * MINUTE;
     const bots = new Map<string, Record<string, unknown>>();

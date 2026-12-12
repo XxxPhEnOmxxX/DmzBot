@@ -189,7 +189,7 @@ afterAll(() => {
 type Held = { routines: Routine[]; runs: RoutineRun[] };
 /** A manager holding these routines and runs, with a clock that counts its readings. Never started, so nothing runs. */
 function managerOf(held: Held) {
-  const dir = mkdtempSync(join(tmpdir(), "omb-routine-list-"));
+  const dir = mkdtempSync(join(tmpdir(), "dmz-routine-list-"));
   dirs.push(dir);
   const clock = { read: 0 };
   const manager = new RoutineManager({
@@ -374,7 +374,7 @@ describe("places that want one routine or one run no longer ask for the whole li
 
   it("what a move would carry: the runs are listed once for all the routines, with the same items", () => {
     const deps = (routines: ReturnType<typeof countingManager>) => ({
-      dataDir: join(tmpdir(), "omb-routine-list-no-such-data"), routines: () => routines.manager, calls: () => null, webhooks: () => null, appEvents: () => null, claudeCodeSkills: () => [],
+      dataDir: join(tmpdir(), "dmz-routine-list-no-such-data"), routines: () => routines.manager, calls: () => null, webhooks: () => null, appEvents: () => null, claudeCodeSkills: () => [],
     }) as unknown as MoveKindsDeps;
     // Some finished runs came from a webhook: those never count among a routine's own.
     const mixed: Held = { routines: held.routines, runs: held.runs.map((run, at) => (at % 9 === 0 ? { ...run, triggerSource: "webhook" } as RoutineRun : run)) };

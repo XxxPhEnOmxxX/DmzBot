@@ -1,7 +1,7 @@
-# OpenMausBot MCP server
+# DmzBot MCP server
 
-The OpenMausBot desktop app includes a local stdio MCP server. It lets another MCP client coordinate your
-OpenMausBot team while the desktop app and its harness are running.
+The DmzBot desktop app includes a local stdio MCP server. It lets another MCP client coordinate your
+DmzBot team while the desktop app and its harness are running.
 
 ## What it can do
 
@@ -22,7 +22,7 @@ directly; it serves the same tools:
 ```json
 {
   "mcpServers": {
-    "dmzbot": { "command": "dmzbot", "args": ["mcp"], "env": { "OMB_PORT": "8799" } }
+    "dmzbot": { "command": "dmzbot", "args": ["mcp"], "env": { "DMZ_PORT": "8799" } }
   }
 }
 ```
@@ -32,14 +32,14 @@ The same operations are also commands of their own, for scripts and CI:
 
 ## From a source checkout
 
-Start OpenMausBot, then configure the MCP client to run:
+Start DmzBot, then configure the MCP client to run:
 
 ```json
 {
   "mcpServers": {
     "dmzbot": {
       "command": "pnpm",
-      "args": ["--dir", "/absolute/path/to/OpenMausBot", "mcp"]
+      "args": ["--dir", "/absolute/path/to/DmzBot", "mcp"]
     }
   }
 }
@@ -52,7 +52,7 @@ loopback without one. A hosted or shared server with service loopback trust
 session for almost every tool, reads included. To authorize an external MCP
 client:
 
-1. In OpenMausBot, open **Settings → Devices**, choose **Add a phone** and
+1. In DmzBot, open **Settings → Devices**, choose **Add a phone** and
    reveal the one-time pairing code (keep the access at everything for tools
    that change settings).
 2. Exchange it locally (remove spaces from the displayed code):
@@ -68,13 +68,13 @@ client:
 3. Put the token in the MCP configuration. While the app runs it records the
    port it bound in `listen-url.json` in its data folder, so `dmzbot mcp`
    follows a port that moves without probing. For a named local environment,
-   also set `OMB_DATA_DIR` to that environment's folder, or pin the port with
-   `OMB_PORT` / `OPENMAUSBOT_URL`:
+   also set `DMZ_DATA_DIR` to that environment's folder, or pin the port with
+   `DMZ_PORT` / `DMZBOT_URL`:
 
    ```json
    "env": {
      "ELECTRON_RUN_AS_NODE": "1",
-     "OPENMAUSBOT_TOKEN": "omb_sess_..."
+     "DMZBOT_TOKEN": "dmz_sess_..."
    }
    ```
 
@@ -93,33 +93,33 @@ macOS example:
 {
   "mcpServers": {
     "dmzbot": {
-      "command": "/Applications/OpenMausBot.app/Contents/MacOS/OpenMausBot",
-      "args": ["/Applications/OpenMausBot.app/Contents/Resources/server/mcp-server.js"],
+      "command": "/Applications/DmzBot.app/Contents/MacOS/DmzBot",
+      "args": ["/Applications/DmzBot.app/Contents/Resources/server/mcp-server.js"],
       "env": { "ELECTRON_RUN_AS_NODE": "1" }
     }
   }
 }
 ```
 
-On Windows, use the installed `OpenMausBot.exe` as `command`, the adjacent
+On Windows, use the installed `DmzBot.exe` as `command`, the adjacent
 `resources\\server\\mcp-server.js` as the argument, and the same `ELECTRON_RUN_AS_NODE=1` environment value.
-The usual per-user install is under `%LOCALAPPDATA%\\Programs\\OpenMausBot`.
+The usual per-user install is under `%LOCALAPPDATA%\\Programs\\DmzBot`.
 
-On Ubuntu `.deb` installs, the executable is normally `/opt/OpenMausBot/openmausbot` and the script is
-`/opt/OpenMausBot/resources/server/mcp-server.js`. Use the same environment value.
+On Ubuntu `.deb` installs, the executable is normally `/opt/DmzBot/dmzbot` and the script is
+`/opt/DmzBot/resources/server/mcp-server.js`. Use the same environment value.
 
 ## Connection discovery
 
-With no configuration, the MCP process probes OpenMausBot's three desktop ports (`8799`, `18799`, and `28799`)
-and accepts only a health response that identifies itself as OpenMausBot. This handles the desktop's normal
+With no configuration, the MCP process probes DmzBot's three desktop ports (`8799`, `18799`, and `28799`)
+and accepts only a health response that identifies itself as DmzBot. This handles the desktop's normal
 fallback when another local process already owns port 8799.
 
-Set `OMB_PORT` to force one local port, or `OPENMAUSBOT_URL` to use an explicit HTTP(S) origin. Plain HTTP is
+Set `DMZ_PORT` to force one local port, or `DMZBOT_URL` to use an explicit HTTP(S) origin. Plain HTTP is
 accepted only for loopback and private networks (LAN addresses, Tailscale, `*.local`); anything else needs HTTPS. An optional
-`OPENMAUSBOT_TOKEN` is sent as a bearer token for authenticated reverse proxies. With a token, the client never probes
-ports: it uses `OPENMAUSBOT_URL` or `OMB_PORT`, or else the loopback port the running app recorded in `listen-url.json`
+`DMZBOT_TOKEN` is sent as a bearer token for authenticated reverse proxies. With a token, the client never probes
+ports: it uses `DMZBOT_URL` or `DMZ_PORT`, or else the loopback port the running app recorded in `listen-url.json`
 in its data folder (a file only the person can write), after a health check that carries no token.
-`OPENMAUSBOT_MCP_TIMEOUT_MS` can set an HTTP timeout between 1,000 and 120,000 milliseconds. In packaged builds, `OPENMAUSBOT_TOKEN` is required for
+`DMZBOT_MCP_TIMEOUT_MS` can set an HTTP timeout between 1,000 and 120,000 milliseconds. In packaged builds, `DMZBOT_TOKEN` is required for
 mutating tools as described above; it is not a generic reverse-proxy secret.
 
 ## Tools

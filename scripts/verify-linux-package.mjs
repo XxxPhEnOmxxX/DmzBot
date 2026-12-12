@@ -210,7 +210,7 @@ function verifyCompliance(licenses, label) {
   const registryIds = new Set();
   for (const component of registry) {
     const packageId = component.properties?.find(
-      (property) => property.name === "openmausbot:cargo:package-id",
+      (property) => property.name === "dmzbot:cargo:package-id",
     )?.value;
     if (typeof packageId !== "string" || !packageId.startsWith("registry+")) {
       fail(`${label} SBOM registry component has no exact Cargo package ID`);
@@ -472,7 +472,7 @@ const fields = execFileSync(
 for (const expected of [
   "Package: dmzbot",
   "Architecture: amd64",
-  "Maintainer: Milind Soni",
+  "Maintainer: MegaDMZ",
   "Section: utils",
   "Priority: optional",
 ]) {
@@ -481,7 +481,7 @@ for (const expected of [
 
 // The DEB and RPM install the same tree under /opt; check what each extracted.
 function verifySystemPackage(extracted, label, packageType) {
-  const appRoot = path.join(extracted, "opt", "OpenMausBot");
+  const appRoot = path.join(extracted, "opt", "DmzBot");
   requireDirectoryMode(appRoot, 0o755);
   const packageResources = path.join(appRoot, "resources");
   // Routes the in-app updater to the package-manager hand-off; electron-builder writes it only beside an update feed.
@@ -517,8 +517,8 @@ function verifySystemPackage(extracted, label, packageType) {
   requireFile(scalableIcon);
   const desktop = readFileSync(desktopFile, "utf8");
   for (const expected of [
-    "Name=OpenMausBot",
-    "Exec=/opt/OpenMausBot/dmzbot %U",
+    "Name=DmzBot",
+    "Exec=/opt/DmzBot/dmzbot %U",
     "Icon=dmzbot",
     "StartupWMClass=com.dmzbot.app",
     "Categories=Utility;",
@@ -528,7 +528,7 @@ function verifySystemPackage(extracted, label, packageType) {
   execFileSync("desktop-file-validate", [desktopFile], { stdio: "inherit" });
 }
 
-const extracted = mkdtempSync(path.join(tmpdir(), "omb-deb-verify-"));
+const extracted = mkdtempSync(path.join(tmpdir(), "dmz-deb-verify-"));
 try {
   execFileSync("dpkg-deb", ["--extract", deb, extracted]);
   verifySystemPackage(extracted, "DEB", "deb");
@@ -564,7 +564,7 @@ for (const [scriptlet, line] of [
   }
 }
 
-const rpmExtracted = mkdtempSync(path.join(tmpdir(), "omb-rpm-verify-"));
+const rpmExtracted = mkdtempSync(path.join(tmpdir(), "dmz-rpm-verify-"));
 try {
   const archive = path.join(rpmExtracted, "payload.cpio");
   const archiveFd = openSync(archive, "w");
@@ -584,7 +584,7 @@ try {
   rmSync(rpmExtracted, { recursive: true, force: true });
 }
 
-const appImageExtracted = mkdtempSync(path.join(tmpdir(), "omb-appimage-verify-"));
+const appImageExtracted = mkdtempSync(path.join(tmpdir(), "dmz-appimage-verify-"));
 try {
   const offset = execFileSync(appImage, ["--appimage-offset"], {
     encoding: "utf8",

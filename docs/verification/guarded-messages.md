@@ -38,9 +38,9 @@ Run the permanent isolated HTTP checks:
 pnpm exec vitest run server/guarded-messages-api.test.ts
 ```
 
-Each case launches the prescribed `control-omb` verification server in a fresh
+Each case launches the prescribed `control-dmz` verification server in a fresh
 home and uses only its gated fake provider. The test records the exact HTTP
-requests, `control:omb` commands, bounded transcripts and wait results next to
+requests, `control:dmz` commands, bounded transcripts and wait results next to
 the server log in a `.log.guarded-messages.json` receipt. Temporary homes and
 their child processes are closed by each fixture.
 
@@ -64,7 +64,7 @@ fixture log in a `.log.guarded-coordination.json` receipt.
 
 `capabilities.guardedRequests: 1` advertises two additional loopback/admin
 routes. They do not grant a new paired-client permission or weaken Ask mode.
-Under service trust (`OMB_LOOPBACK_TRUST=service`), where session-less loopback is only a service, these
+Under service trust (`DMZ_LOOPBACK_TRUST=service`), where session-less loopback is only a service, these
 and the guarded send are among the few routes it keeps
 ([shared-workspace trust](shared-workspace-trust.md)).
 

@@ -40,7 +40,7 @@ test("nothing answering is just that: asleep needs the private network's own wor
 test("the rest by what the check saw, and the plain word when it saw nothing more", () => {
   assert.equal(placeReach({ origin: "https://maus.example.com", status: cantReach("dns") }), "address-unknown");
   assert.equal(placeReach({ origin: "https://maus.example.com", status: cantReach("certificate") }), "certificate");
-  assert.equal(placeReach({ origin: LAN, status: cantReach("notMausBot") }), "something-else");
+  assert.equal(placeReach({ origin: LAN, status: cantReach("notDmzBot") }), "something-else");
   assert.equal(placeReach({ origin: LAN, status: cantReach(undefined) }), "unreachable");
   assert.equal(placeReach({ origin: "http://203.0.113.9:8799", status: { state: "insecure" } }), "insecure");
 });

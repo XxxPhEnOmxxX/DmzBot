@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import {
-  APP_NAME,
+  COMPANY_NAME,
   APP_REPOSITORY,
   DOCS_URL,
   RELEASES_URL,
@@ -10,6 +10,7 @@ import {
   platformLabel,
 } from "@/lib/app-links";
 import { productName } from "@/lib/brand";
+import { BrandSignature } from "./BrandSignature";
 import { t } from "@/lib/i18n";
 import { useOtherServerName } from "@/lib/other-server";
 
@@ -58,14 +59,14 @@ export function AboutDialog({ open, onClose }: { open: boolean; onClose: () => v
         aria-labelledby="about-dialog-title"
         className="w-full max-w-[360px] rounded-2xl border border-hairline/50 bg-panel p-6 text-center shadow-2xl"
       >
-        <img src="/app-icon.svg" alt="" width={56} height={56} className="mx-auto size-14" />
-        <h2 id="about-dialog-title" className="mt-3 text-[17px] font-semibold text-ink">
+        <BrandSignature width={160} className="mx-auto" />
+        <h2 id="about-dialog-title" className="mt-5 text-[17px] font-semibold text-ink">
           {productName()}
         </h2>
         <p className="mt-1 text-[13px] text-ink-secondary">{version}</p>
         {connected && <p className="mt-0.5 text-[13px] text-ink-secondary">{connected}</p>}
         <p className="mt-3 text-[13px] leading-relaxed text-ink-secondary">
-          {t("about.tagline", { app: APP_NAME })}
+          {t("about.tagline", { company: COMPANY_NAME })}
         </p>
         <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[13px]">
           <AboutLink href={APP_REPOSITORY} label="GitHub" />

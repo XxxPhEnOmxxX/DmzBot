@@ -39,7 +39,7 @@ dmzbot doctor --data [--fix] [--recover CHOICE] [--data-dir DIR]
   the ones that can work. What it replaces is moved aside in the folder, never deleted.
   Exit 0 fine (after --fix: fine now), 8 a problem is left.`,
   login: `dmzbot login [SERVER] [--scope chat] [--name NAME]
-  Sign this terminal in, once. On this computer MausBot shows a card with a short code: check it matches the one printed
+  Sign this terminal in, once. On this computer DmzBot shows a card with a short code: check it matches the one printed
   here and press Allow. For a Cloud or a server elsewhere (dmzbot login https://maus.example.com) your browser opens
   the same card. The sign-in lasts 30 days and renews while you use it; it is kept in the macOS Keychain (elsewhere in a
   file only you can read) and never printed. --scope chat signs in for chat only. Every command then uses this server.
@@ -60,7 +60,7 @@ dmzbot bots stop (BOT… | --team NAME | --all) [--dry-run] [--yes]
   the team itself, so bots added to it later are paused too. stop stops their work now and pauses nothing.`,
   "bots list": "dmzbot bots list\n  Your bots and what each is doing (the same as dmzbot bots).",
   "bots get": "dmzbot bots get BOT\n  One bot: its team, state, computer, model, approvals and conversations.",
-  "bots delete": "dmzbot bots delete (BOT… | --team NAME | --all) [--dry-run] [--yes]\n  Delete bots with their conversations. It prints the list and asks first; MausBot itself and a busy bot are refused.",
+  "bots delete": "dmzbot bots delete (BOT… | --team NAME | --all) [--dry-run] [--yes]\n  Delete bots with their conversations. It prints the list and asks first; DmzBot itself and a busy bot are refused.",
   "bots pause": "dmzbot bots pause (BOT… | --team NAME | --all) [--dry-run]\n  Pause bots: their work stops and nothing new starts, across restarts, until bots resume.",
   "bots resume": "dmzbot bots resume (BOT… | --team NAME | --all) [--dry-run]\n  Resume paused bots.",
   "bots stop": "dmzbot bots stop (BOT… | --team NAME | --all) [--dry-run] [--yes]\n  The same as dmzbot stop.",
@@ -142,12 +142,12 @@ dmzbot computers sleep BOT            put it to sleep; it wakes when the bot nee
   Get a token for a workspace you reach over the network, saved to FILE (only you can read it). For yourself at a
   terminal, dmzbot login is simpler. On a server you started with dmzbot serve the code is made for you;
   for the desktop app or a server elsewhere, get one from Settings → Devices.
-  Then use it: --url URL --token-file FILE (or OPENMAUSBOT_URL and OPENMAUSBOT_TOKEN).`,
-  mcp: "dmzbot mcp\n  Serve the OpenMausBot MCP tools on stdin and stdout, for an agent (docs/mcp-server.md).",
+  Then use it: --url URL --token-file FILE (or DMZBOT_URL and DMZBOT_TOKEN).`,
+  mcp: "dmzbot mcp\n  Serve the DmzBot MCP tools on stdin and stdout, for an agent (docs/mcp-server.md).",
   token: "dmzbot token create NAME --out FILE … | token list | token revoke ID   (see help token create)",
   "token create": `dmzbot token create NAME --out FILE [--scope client|admin] [--expires 90d] [--force]
   An access token for CI and scripts, saved to FILE (only you can read it) and never printed.
-  It ends on its date (--expires, at most the server's session limit: 180 days unless OMB_SESSION_MAX_DAYS)
+  It ends on its date (--expires, at most the server's session limit: 180 days unless DMZ_SESSION_MAX_DAYS)
   and never renews. --scope client (the default) can chat and answer approvals; admin can change settings.
   Then: --url URL --token-file FILE. It is listed with dmzbot sessions too.`,
   "token list": "dmzbot token list\n  The access tokens, their scope, when each ends and when it was last used (never the token).",
@@ -159,7 +159,7 @@ export interface HeadlessOptions {
   io?: HeadlessIo;
   callTool?: ClientDeps["callTool"];
   request?: ClientDeps["request"];
-  /** control-omb: never change something on a server it merely found. */
+  /** control-dmz: never change something on a server it merely found. */
   requireExplicitForMutations?: boolean;
   defaultWaitMs?: number;
   signal?: AbortSignal;
@@ -196,7 +196,7 @@ async function execute(argv: readonly string[], options: HeadlessOptions, io: He
   }
   const env = options.env ?? process.env;
   const botShell = inBotShell(env);
-  // control-omb drives fixtures only: a saved sign-in would point it at the person's own workspace.
+  // control-dmz drives fixtures only: a saved sign-in would point it at the person's own workspace.
   const saved = botShell || options.requireExplicitForMutations ? null : new SavedServers({ env, ...(options.platform ? { platform: options.platform } : {}), ...(options.security ? { security: options.security } : {}) });
   let client: HeadlessClient | undefined;
   let opening: Promise<HeadlessClient> | undefined;

@@ -4,10 +4,10 @@ set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
 
-unit=openmausbot.service
-state_dir=/var/lib/openmausbot-npm-update
+unit=dmzbot.service
+state_dir=/var/lib/dmzbot-npm-update
 journal=$state_dir/pending.json
-stable_url=${OMB_STABLE_URL:-}
+stable_url=${DMZ_STABLE_URL:-}
 local_url=http://127.0.0.1:8799
 version_pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 restore_inode=
@@ -46,7 +46,7 @@ read_service() {
   prefix=$home/.local
   modules=$prefix/lib/node_modules
   package_dir=$modules/dmzbot
-  data_dir=$home/.openmausbot
+  data_dir=$home/.dmzbot
   cli=$prefix/bin/dmzbot
   exec_start=$(property ExecStart)
   case "$exec_start" in
@@ -68,27 +68,27 @@ healthy() {
   systemctl is-active --quiet "$unit" || return 1
   health=$(fetch_json "$local_url/api/health") || return 1
   pid=$(jq -er --arg version "$1" \
-    'select(.app == "openmausbot" and .version == $version) | .pid | numbers' <<<"$health") || return 1
+    'select(.app == "dmzbot" and .version == $version) | .pid | numbers' <<<"$health") || return 1
   [[ $pid =~ ^[1-9][0-9]*$ ]] || return 1
   group=$(property ControlGroup) || return 1
   [[ $group == "/system.slice/$unit" ]] || return 1
   # serve launches the HTTP process as a child within the unit's cgroup.
   grep -Fxq "0::$group" "/proc/$pid/cgroup" &&
-    grep -zFxq "OMB_DATA_DIR=$data_dir" "/proc/$pid/environ" &&
-    grep -zFxq 'OMB_PORT=8799' "/proc/$pid/environ" || return 1
+    grep -zFxq "DMZ_DATA_DIR=$data_dir" "/proc/$pid/environ" &&
+    grep -zFxq 'DMZ_PORT=8799' "/proc/$pid/environ" || return 1
   process_data=$(stat -Lc '%d:%i' "/proc/$pid/root$data_dir") || return 1
   [[ $process_data == "$(stat -Lc '%d:%i' "$data_dir")" ]]
 }
 engine_count() {
   local count report
   if count=$(fetch_json "$local_url/api/health/engines" 2>/dev/null |
-    jq -er 'select(.app == "openmausbot") | .engines | select(type == "number" and . >= 0 and floor == .)'); then
+    jq -er 'select(.app == "dmzbot") | .engines | select(type == "number" and . >= 0 and floor == .)'); then
     printf '%s\n' "$count"
     return
   fi
   # Older releases expose engine readiness through doctor. A zero count can have a nonzero exit status.
   report=$(as_service /usr/bin/timeout 15 "$cli" doctor --json 2>/dev/null) || :
-  jq -er 'select(.health.app == "openmausbot") | .availableEngineCount | select(type == "number" and . >= 0 and floor == .)' <<<"$report"
+  jq -er 'select(.health.app == "dmzbot") | .availableEngineCount | select(type == "number" and . >= 0 and floor == .)' <<<"$report"
 }
 wait_healthy() {
   local attempt count consecutive=0 deadline=$((SECONDS + 120))
@@ -116,8 +116,8 @@ stop_service() {
 }
 
 set_work_paths() {
-  data_work=$service_home/.openmausbot-update.$run_id
-  package_work=$modules/.openmausbot-update.$run_id
+  data_work=$service_home/.dmzbot-update.$run_id
+  package_work=$modules/.dmzbot-update.$run_id
   staged_package=$package_work/install/lib/node_modules/dmzbot
 }
 write_phase() {
@@ -177,7 +177,7 @@ restore_previous() {
 failed_update() {
   printf '%s\n' "$*" >&2
   if restore_previous; then
-    die "OpenMausBot $old_version is running again. Update files are in $data_work and $package_work."
+    die "DmzBot $old_version is running again. Update files are in $data_work and $package_work."
   fi
   die "Recovery is incomplete. See $journal and $data_work, then run this script with --rollback."
 }
@@ -228,9 +228,9 @@ if [[ -f $journal ]]; then
   read_pending
   [[ $mode == rollback ]] ||
     die "An update to $target_version stopped at $phase. See $journal and $data_work. Use --rollback to restore $old_version."
-  printf 'Recovering OpenMausBot %s from %s.\n' "$old_version" "$data_work"
+  printf 'Recovering DmzBot %s from %s.\n' "$old_version" "$data_work"
   restore_previous || die "Recovery is incomplete. Check $journal and journalctl -u $unit, then retry --rollback."
-  printf 'OpenMausBot %s is running again.\n' "$old_version"
+  printf 'DmzBot %s is running again.\n' "$old_version"
   exit 0
 fi
 [[ $mode == update ]] || die "There is no interrupted update to recover."
@@ -243,28 +243,28 @@ for dir in "$package_dir" "$data_dir"; do
 done
 [[ $(as_service /usr/bin/readlink -f -- "$cli") == "$package_dir/cli.js" ]] ||
   die "The service CLI does not point into the fixed npm prefix."
-old_version=$(package_version "$package_dir") || die "Can't read the installed OpenMausBot package."
+old_version=$(package_version "$package_dir") || die "Can't read the installed DmzBot package."
 [[ $old_version =~ $version_pattern ]] || die "Unsupported installed version: $old_version"
 [[ -n $stable_url ]] ||
-  die "Set OMB_STABLE_URL to the stable channel this server follows: DmzBot publishes none of its own yet. The service was not stopped."
+  die "Set DMZ_STABLE_URL to the stable channel this server follows: DmzBot publishes none of its own yet. The service was not stopped."
 target_version=$(curl --disable -fsS --proto '=https' --max-time 15 --max-filesize 65536 "$stable_url" |
   jq -er '.version | strings') || die "Can't read the stable release. The service was not stopped."
 [[ $target_version =~ $version_pattern ]] || die "The stable channel returned an invalid version."
 if [[ $target_version == "$old_version" ||
   $(printf '%s\n' "$old_version" "$target_version" | LC_ALL=C sort -V | tail -n 1) != "$target_version" ]]; then
-  printf 'OpenMausBot %s is already at or ahead of stable (%s).\n' "$old_version" "$target_version"
+  printf 'DmzBot %s is already at or ahead of stable (%s).\n' "$old_version" "$target_version"
   exit 0
 fi
-healthy "$old_version" || die "Can't verify that $unit is serving OpenMausBot $old_version on port 8799."
+healthy "$old_version" || die "Can't verify that $unit is serving DmzBot $old_version on port 8799."
 
 run_slot=$(mktemp -d "$state_dir/run.XXXXXXXX")
 run_id=${run_slot##*.}
 rmdir -- "$run_slot"
 set_work_paths
 as_service /usr/bin/mkdir -m 0700 -- "$data_work" "$package_work"
-printf 'Staging OpenMausBot %s for %s.\n' "$target_version" "$unit"
+printf 'Staging DmzBot %s for %s.\n' "$target_version" "$unit"
 as_service npm install --global --prefix "$package_work/install" --no-audit --no-fund "dmzbot@$target_version" ||
-  die "npm could not stage OpenMausBot $target_version. The service was not stopped."
+  die "npm could not stage DmzBot $target_version. The service was not stopped."
 [[ $(package_version "$staged_package") == "$target_version" ]] ||
   die "The staged package did not report version $target_version. The service was not stopped."
 physical_dir "$staged_package" || die "npm staged the package at an unexpected path."
@@ -287,8 +287,8 @@ if ! as_service /usr/bin/mv -T -- "$package_dir" "$package_work/previous" ||
   ! as_service /usr/bin/mv -T -- "$staged_package" "$package_dir" ||
   ! as_service /usr/bin/sync -f "$package_dir" ||
   ! systemctl start "$unit" || ! wait_healthy "$target_version"; then
-  failed_update "OpenMausBot $target_version could not be started successfully."
+  failed_update "DmzBot $target_version could not be started successfully."
 fi
 clear_journal
-printf 'OpenMausBot %s is running. Backup: %s/snapshot. Previous package: %s/previous.\n' \
+printf 'DmzBot %s is running. Backup: %s/snapshot. Previous package: %s/previous.\n' \
   "$target_version" "$data_work" "$package_work"

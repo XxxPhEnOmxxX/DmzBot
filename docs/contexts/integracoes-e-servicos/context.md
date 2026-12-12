@@ -13,7 +13,7 @@
 
 Liga o servidor ao mundo externo e aos processos satélites: telefones (companion na rede local, Tailscale ou domínio próprio), apps conectados (Composio com chave própria, e-mail, GitHub, Postiz), computadores remotos (Boat, VPS do usuário, VM local, computadores emprestados), webhooks de entrada e publicação ou compartilhamento. Cada integração possui as próprias credenciais, pareamentos e estado remoto.
 
-Fica fora: o formato de conversas, threads e eventos ([Servidor e conversas](../servidor-e-conversas/context.md)); o motor de ferramentas, o cliente MCP e o sandbox de turnos ([Provedores e ferramentas](../provedores-e-ferramentas/context.md)); a UI e o shell ([Interface e desktop](../interface-e-desktop/context.md)); deploy, cobrança e diagnóstico geral ([Distribuição e operação](../distribuicao-e-operacao/context.md)). Os serviços do OpenMausBot (relay, control plane, broker da Composio, Cloud home, Team Cloud, conector gerido e páginas públicas) foram retirados na mudança 2026-12-09-10: o servidor não os contata e um servidor com modo Cloud configurado (`OMB_CLOUD_ROLE`) recusa a inicialização. O código de Cloud home e Team Cloud que sobra é morto, sem mudança planejada para retirá-lo.
+Fica fora: o formato de conversas, threads e eventos ([Servidor e conversas](../servidor-e-conversas/context.md)); o motor de ferramentas, o cliente MCP e o sandbox de turnos ([Provedores e ferramentas](../provedores-e-ferramentas/context.md)); a UI e o shell ([Interface e desktop](../interface-e-desktop/context.md)); deploy, cobrança e diagnóstico geral ([Distribuição e operação](../distribuicao-e-operacao/context.md)). Os serviços do projeto de origem (relay, control plane, broker da Composio, Cloud home, Team Cloud, conector gerido e páginas públicas) foram retirados na mudança 2026-12-09-10: o servidor não os contata e um servidor com modo Cloud configurado (`DMZ_CLOUD_ROLE`) recusa a inicialização. O código de Cloud home e Team Cloud que sobra é morto, sem mudança planejada para retirá-lo.
 
 Regra de divisão: o transporte, o pareamento e as credenciais de um computador remoto são daqui; a ferramenta que o agente usa sobre ele (computer-use, MCP do container) é de Provedores e ferramentas.
 
@@ -36,7 +36,7 @@ Invariantes:
 - Sessões que não são do dono são revogadas a cada boot (`server/cloud-owner.ts`); só o dono usa um computador emprestado (`server/cloud-lending.ts`).
 - O refresh do Boat é serializado e o token rotacionado é salvo antes do uso (`server/boat-sign-in.ts`).
 - Importar um template do GitHub aceita só https em `raw.githubusercontent.com`, sem redirecionamento e sem token (`server/share-github.ts`).
-- Não há repositório da comunidade: publicar um template na comunidade não é oferecido e o servidor não chama o MausBot Admin (`COMMUNITY_REPOSITORY` em `server/share-publish.ts`). Salvar a pasta, adicionar aos templates do time e publicar no repositório da própria conexão GitHub continuam.
+- Não há repositório da comunidade: publicar um template na comunidade não é oferecido e o servidor não chama o DmzBot Admin (`COMMUNITY_REPOSITORY` em `server/share-publish.ts`). Salvar a pasta, adicionar aos templates do time e publicar no repositório da própria conexão GitHub continuam.
 
 ## Dados e segurança
 
@@ -81,7 +81,6 @@ Dívida conhecida:
 - `server/lending-memory.ts` declara riscos abertos de corrida de escrita.
 - `packages/phone-protocol` mistura contratos que não são do telefone.
 - O prefixo `server/cloud-*` reúne o Cloud home com crédito, diagnóstico e backup do Cloud.
-- O produto aparece com três nomes: OpenMausBot, MausBot e OMB Cloud.
 
 ## Trabalho vigente e índices
 

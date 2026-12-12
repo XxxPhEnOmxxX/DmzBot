@@ -42,7 +42,7 @@ function probe(overrides: { files?: Record<string, string | null>; lists?: Recor
   };
 }
 
-const OPTIONS = { dataDir: "/srv/mausbot", port: 8799 };
+const OPTIONS = { dataDir: "/srv/dmzbot", port: 8799 };
 const byId = (checks: HostCheck[], id: string) => checks.find((check) => check.id === id);
 
 describe("doctor --host", () => {
@@ -56,8 +56,8 @@ describe("doctor --host", () => {
       "ok    Unprivileged user namespaces are allowed",
       "ok    seccomp is available",
       "ok    cgroup v2",
-      "ok    412 GB free for /srv/mausbot",
-      "ok    /srv/mausbot is on an encrypted disk",
+      "ok    412 GB free for /srv/dmzbot",
+      "ok    /srv/dmzbot is on an encrypted disk",
       "ok    8 CPUs, 32 GB memory (a team of 20 needs 8 CPUs and 16 GB)",
       "ok    Port 8799 is free for the server",
       "ok    Ports 80 and 443 are free",
@@ -91,7 +91,7 @@ describe("doctor --host", () => {
     expect(report.human.at(-1)).toBe("1 problem.");
   });
 
-  it("asks the MausBot connector on a server that runs one: its home's own AppArmor profile stands in for the server-wide switch", async () => {
+  it("asks the DmzBot connector on a server that runs one: its home's own AppArmor profile stands in for the server-wide switch", async () => {
     const connector = (box: boolean) => async (command: string, args: string[]): Promise<CommandResult> => {
       if (command === "docker" && args[0] === "exec") {
         const checks = [{ id: "profiles", ok: true }, box ? { id: "box", ok: true } : { id: "box", ok: false, fix: "Our bots' safety box can't start on this server yet. Run the install command again to repair it." }];
@@ -102,7 +102,7 @@ describe("doctor --host", () => {
     const stock = { files: { "/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1\n" } };
     const passing = await checkHost(probe({ ...stock, run: connector(true) }), OPTIONS);
     expect(byId(passing, "userns")).toMatchObject({ status: "ok", message: expect.stringContaining("its own AppArmor profile") });
-    expect(byId(passing, "connector")).toEqual({ id: "connector", status: "ok", message: "MausBot connector: its 2 checks pass, the bots' box among them" });
+    expect(byId(passing, "connector")).toEqual({ id: "connector", status: "ok", message: "DmzBot connector: its 2 checks pass, the bots' box among them" });
     expect(hostReport(passing).exitCode).toBe(0);
     const failing = await checkHost(probe({ ...stock, run: connector(false) }), OPTIONS);
     expect(byId(failing, "userns")).toMatchObject({ status: "FAIL", fix: expect.stringContaining("install command again") });
@@ -132,7 +132,7 @@ describe("doctor --host", () => {
     expect(byId(await checkHost(probe(taken), { ...OPTIONS, domain: "maus.example.com" }), "web-ports"))
       .toMatchObject({ status: "FAIL", message: "Ports 80 and 443 are taken, and --domain maus.example.com needs 80 and 443" });
     const ours = await checkHost(probe({ ...taken, serverAnswers: async () => true }), { ...OPTIONS, domain: "maus.example.com" });
-    expect(byId(ours, "port")).toMatchObject({ status: "ok", message: "OpenMausBot already answers on port 8799" });
+    expect(byId(ours, "port")).toMatchObject({ status: "ok", message: "DmzBot already answers on port 8799" });
     expect(byId(ours, "web-ports")!.status).toBe("warn");
   });
 
@@ -161,13 +161,13 @@ describe("doctor --host", () => {
     const seen: string[] = [];
     const watching = probe({ freeBytes: (path) => { seen.push(path); return 412 * GB; } });
     const ctx = (flags: Record<string, string | boolean>, env: NodeJS.ProcessEnv = {}) => ({ flags, env }) as unknown as VerbContext;
-    await hostDoctor(ctx({ host: true }, { OMB_DATA_DIR: "/srv/from-env" }), watching);
-    const flagged = await hostDoctor(ctx({ host: true, "data-dir": "/srv/mausbot", port: "9000", domain: "Maus.Example.com" }), probe({
+    await hostDoctor(ctx({ host: true }, { DMZ_DATA_DIR: "/srv/from-env" }), watching);
+    const flagged = await hostDoctor(ctx({ host: true, "data-dir": "/srv/dmzbot", port: "9000", domain: "Maus.Example.com" }), probe({
       freeBytes: (path) => { seen.push(path); return 412 * GB; }, files: { "/proc/net/tcp": tcp(443, 9000) } }));
-    expect(seen).toEqual(["/srv/from-env", "/srv/mausbot"]);
+    expect(seen).toEqual(["/srv/from-env", "/srv/dmzbot"]);
     const homes = { under: () => "/fake-account/person", realHome: () => "/fake-account/person" };
     await hostDoctor(ctx({ host: true }), watching, homes);
-    expect(seen.at(-1)).toBe(posix.resolve(join("/fake-account/person", ".openmausbot")));
+    expect(seen.at(-1)).toBe(posix.resolve(join("/fake-account/person", ".dmzbot")));
     await expect(hostDoctor(ctx({ host: true }, { NODE_ENV: "test" }), watching, homes)).rejects.toThrow(/refusing to use the real data folder/);
     await hostDoctor(ctx({ host: true, "data-dir": "/srv/given" }, { NODE_ENV: "test" }), watching, homes);
     expect(seen.at(-1)).toBe("/srv/given");

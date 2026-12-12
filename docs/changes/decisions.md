@@ -122,6 +122,27 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até a entrega de 2026-12-10-07.
 - **Efeito:** retiradas puras (rotas, módulos, componentes, campos e textos de licença, edição, connector, implantação, CI e build) não ganham teste que afirme a ausência. TDD continua onde um comportamento fica ou muda: funcionalidades disponíveis sem licença (Tarefa 1), seções de Configurações pelas próprias condições (Tarefa 2) e a recusa do boot com modo hospedado (Tarefa 4). Testes existentes são atualizados ou saem com o código que cobrem, e o gate inteiro continua obrigatório.
 
+## 2026-12-10 — Mudança 01 descartada
+
+- **Citação:** “Descartar a mudança 01”, escolhida para a pergunta sobre o que excluir da 2026-12-10-01, e o plano com “Aprovo”.
+- **Escopo:** 2026-12-10-01 e a ordem das mudanças.
+- **Validade:** até uma mudança nova decidir os idiomas da interface.
+- **Efeito:** os 17 idiomas continuam e os 19 catálogos de `src/locales/` seguem mantidos. A 01 sai da ordem das entradas “Sem licença Enterprise e só a licença com menção ao OpenMausBot” e “Retirar as conexões com os serviços do OpenMausBot na mudança 10”.
+
+## 2026-12-10 — Rebranding MegaDMZ na mudança 08, com a 04 absorvida
+
+- **Citação:** “Preciso planejar o rebrainding nesse projeto para se basear nesse system design, se necessário vamos seguir um fluxo grilling” e “nessa mudança durante as alterações já pode planejar remover menções a openmausbot e colocar o nosso nome oficial”, com “Todas as recomendações” nas rodadas do [grilling](../../.superpowers/sdd/2026-12-10-08-rebranding-megadmz/grilling.md), confirmado com “Sim, confirmo”.
+- **Escopo:** 2026-12-10-08, 2026-12-10-04 e o registro de 2026-12-10-09 a 2026-12-10-12.
+- **Validade:** até a entrega de 2026-12-10-08.
+- **Efeito:** a 08 segue o manual da marca MegaDMZ (Edição 1.0) e absorve a 04, que fica `descartada`. O produto se chama DmzBot e a empresa, MegaDMZ. A ordem passa a ser: 07; o bloco A da 08 (visual) em worktree própria, em paralelo com a 10; o bloco B da 08 (nome, o escopo da 04) depois que a 10 entrar em `main`. Os gates não rodam ao mesmo tempo. Continuam citando o OpenMausBot só `third_party/openmausbot/LICENSE`, `third_party/openmausbot/NOTICE`, a linha do `LICENSE` raiz e os registros do processo (`docs/history/`, `docs/changes/`, `.superpowers/sdd/`); isso substitui as exceções da entrada “Sem licença Enterprise e só a licença com menção ao OpenMausBot” para a 04. Mascote Elo, voz da marca, visual do site de docs e visual do app do celular ficam nas 09 a 12, com a trilha registrada como proposta, a confirmar quando cada uma for a próxima.
+
+## 2026-12-10 — Planejamento da 08 antes da entrega da 07
+
+- **Citação:** “Sim, criar agora”.
+- **Escopo:** o registro e o planejamento de 2026-12-10-08.
+- **Validade:** até a entrega de 2026-12-10-07.
+- **Efeito:** o registro (01 e 04 descartadas, 08 a 12 abertas) e o planejamento da 08 são feitos na branch `dev/2026-12-10-08-rebranding-megadmz`, cortada de `d905b52`, sem tocar `main` nem a pasta em que a 07 roda o gate. Depois da entrega da 07, o commit do registro vai para `main`.
+
 ## 2026-12-10 — Retirar as conexões com os serviços do OpenMausBot na mudança 10
 
 - **Citação:** “Todas recomendações”, nas duas rodadas do [grilling](../../.superpowers/sdd/2026-12-09-10-retirar-servicos/grilling.md), confirmado com “Confirmo” e o plano com “Aprovo”.
@@ -178,9 +199,23 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** permanente (é regra, vive no `AGENTS.md`, no guia de pull requests e na ADR 0003). A autorização do merge manual do PR da 09 vale só para ele, com o check `CI` verde.
 - **Efeito:** substitui, em “Aprovar a 02 e entregar só depois do CI e do merge”, o merge a pedido, o commit de registro na `main` e a volta da 03 e da 07 a `em andamento`: a linha `entregue` fica na branch e vale com o merge. Marcar um PR pronto passa a autorizar o merge dele.
 
+## 2026-12-11 — Finalizar as mudanças interrompidas e rodar os gates no fim
+
+- **Citação:** “Vamos finalizar todas as mudanças que estão abertas. Finalizar todas as mudanças que estão em andamento, exceto as mudanças abertas que não foram tocadas ainda. E após isso vamos rodar os gates.”
+- **Escopo:** 2026-12-11-03, 2026-12-10-07 e 2026-12-10-08.
+- **Validade:** até a entrega das três.
+- **Efeito:** as três são retomadas pelos planos já aprovados, e os gates completos rodam depois de todas prontas. As mudanças `aberta` sem trabalho iniciado ficam de fora.
+
 ## 2026-12-11 — As correções 05, 07, 08 e 10 entram na branch da 07
 
 - **Citação:** “No PR #3 (Recommended)”, para a pergunta sobre onde publicar as três correções, depois de “Pode incluir as três correções e depois rodar os gates”; e “Incluir no PR #3 (Recommended)”, para a quarta, só de teste. As 2026-12-12-01 e 2026-12-12-02 vieram depois, do CI vermelho do PR #3, pela autorização do Auto-fix para corrigir e empurrar.
 - **Escopo:** 2026-12-11-05, 2026-12-11-07, 2026-12-11-08, 2026-12-11-10, 2026-12-12-01 e 2026-12-12-02, na branch `dev/2026-12-10-07-retirar-enterprise`.
 - **Validade:** até o merge do PR #3.
 - **Efeito:** exceção à regra de uma branch e um PR por mudança: cada correção tem o próprio commit no PR #3. O merge automático exige todos os workflows verdes, e em PRs separados cada correção ficaria vermelha pelas falhas das outras e pelos evals, que só a 2026-12-10-07 corrige.
+
+## 2026-12-12 — Merge da 08 com o gate local e sem CI no GitHub
+
+- **Citação:** “Quero que monitore esse gate e após passar se estiver rodando o gate completo nessa maquina pode abrir o pr e fazer o merge direto e sem CI no github Actions”.
+- **Escopo:** 2026-12-10-08.
+- **Validade:** até o merge do PR #5.
+- **Efeito:** exceção ao `CI` como gate e ao merge automático: o gate completo roda na máquina do mantenedor, os commits levam `[skip ci]` e o agente faz o merge manual. O que só o CI cobre está no [relatório](../../.superpowers/sdd/2026-12-10-08-rebranding-megadmz/report.md).

@@ -5,9 +5,9 @@ import { join } from "node:path";
 const url = new URL(process.argv[2]);
 assert.equal(url.hostname, "127.0.0.1");
 assert.equal(url.pathname, "/__rich-tables.html");
-const { chromium } = await import(process.env.OMB_VERIFY_PLAYWRIGHT || "playwright");
-const browser = await chromium.launch({ executablePath: process.env.OMB_VERIFY_BROWSER_CHROME || undefined, headless: true });
-const output = process.env.OMB_TABLE_EVIDENCE || "/tmp/omb-rich-tables-evidence";
+const { chromium } = await import(process.env.DMZ_VERIFY_PLAYWRIGHT || "playwright");
+const browser = await chromium.launch({ executablePath: process.env.DMZ_VERIFY_BROWSER_CHROME || undefined, headless: true });
+const output = process.env.DMZ_TABLE_EVIDENCE || "/tmp/dmz-rich-tables-evidence";
 await mkdir(output, { recursive: true });
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
@@ -93,7 +93,7 @@ try {
   assert.equal(await page.getByRole("dialog").count(), 0);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  url.searchParams.set("skin", "atelier");
+  url.searchParams.set("skin", "daylight");
   await page.goto(url.href);
   await page.getByRole("button", { name: "Preview table: sales.csv", exact: true }).click();
   await dialog.getByText("50,000 of 50,000 rows · 4 columns", { exact: true }).waitFor();

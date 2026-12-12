@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 async function harness(timeoutMs = 15 * MINUTE) {
-  const directory = mkdtempSync(join(tmpdir(), "omb-routine-asks-"));
+  const directory = mkdtempSync(join(tmpdir(), "dmz-routine-asks-"));
   cleanup.push(() => rmSync(directory, { recursive: true, force: true }));
   let now = START;
   const interrupted = vi.fn(async () => {});

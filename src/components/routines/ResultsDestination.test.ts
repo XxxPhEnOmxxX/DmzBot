@@ -5,7 +5,7 @@ import type { Bot } from "@/state/store";
 import { ResultsDestination, resultsOfPlace, RoutineAudience, type RoutinePlace } from "./ResultsDestination";
 
 const bot = {
-  id: "pepper", projects: [{ id: "management", name: "OMB management" }],
+  id: "pepper", projects: [{ id: "management", name: "DMZ management" }],
   tasks: [
     { threadId: "main", title: "Everyday chat" },
     { threadId: "health", title: "Fleet health", projectId: "management" },
@@ -19,7 +19,7 @@ describe("routine result destination", () => {
     expect(html).toContain("Post results to");
     expect(html).toContain("Same thread as last time");
     expect(html).toContain('value="new" selected=""');
-    expect(html).toContain('label="OMB management"');
+    expect(html).toContain('label="DMZ management"');
     expect(html).toContain("Fleet health");
     expect(html).toContain("Everyday chat");
     expect(html).not.toContain("Internal run");
@@ -69,7 +69,7 @@ describe("routine result destination", () => {
       expect(resultsOfPlace(place({ activeView: "routines" }, { ...quotes, threadId: "main" }), "quotes"), "the Automations page is no chat").toBe("just-me");
       expect(resultsOfPlace(place({ selectedId: "maus" }, { ...quotes, threadId: "main" }), "quotes"), "another bot's chat on screen").toBe("just-me");
       expect(resultsOfPlace(place({}), undefined), "no bot chosen yet").toBe("just-me");
-      expect(resultsOfPlace(place({}), "maus"), "their own MausBot is theirs already").toBeNull();
+      expect(resultsOfPlace(place({}), "maus"), "their own DmzBot is theirs already").toBeNull();
       expect(resultsOfPlace(place({ config: {} }), "quotes"), "off a team").toBeUndefined();
     });
 

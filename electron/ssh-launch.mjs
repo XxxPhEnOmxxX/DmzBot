@@ -17,8 +17,8 @@ function page(title, lines, busy) {
   return "data:text/html;charset=utf-8," + encodeURIComponent(`<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="dark light">
 <title>${escapeText(title)}</title>
 <style>
-:root{--bg:#fcfcfc;--ink:#1a1a1a;--soft:#1a1a1a22}
-@media (prefers-color-scheme:dark){:root{--bg:#121212;--ink:#fcfcfc;--soft:#fcfcfc22}}
+:root{--bg:#f8f8f3;--ink:#102533;--soft:#1a1a1a22}
+@media (prefers-color-scheme:dark){:root{--bg:#102533;--ink:#f8f8f3;--soft:#fcfcfc22}}
 html,body{margin:0;height:100vh;background:var(--bg);color:var(--ink);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
 main{height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:0 16px;text-align:center}
 .spin{width:20px;height:20px;border-radius:50%;border:2px solid var(--soft);border-top-color:var(--ink);animation:spin .9s linear infinite}

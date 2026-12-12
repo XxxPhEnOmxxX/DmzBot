@@ -3,12 +3,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
+import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 
 it("gives each member three turns in order and tells it the last one is final", async () => {
   const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const env = { OPENMAUSBOT_URL: session.info.url };
-  const cli = (...args: string[]) => runControlOmb(args, { env }) as Promise<any>;
+  const env = { DMZBOT_URL: session.info.url };
+  const cli = (...args: string[]) => runControlDmz(args, { env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${session.info.url}${path}`, {
       method, headers: { "content-type": "application/json" },

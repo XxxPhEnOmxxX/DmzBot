@@ -22,9 +22,9 @@ const bot: Bot = {
   modelSelection: { instanceId: "claude", model: "fake" },
 };
 
-// The real skins set --code-color-scheme per skin; this stands in for the two the command moves between and one more.
+// The real skins set --code-color-scheme per skin; this stands in for the two the command moves between.
 const skinModes = document.createElement("style");
-skinModes.textContent = ':root[data-skin="daylight"], :root[data-skin="linen"] { --code-color-scheme: light; } :root[data-skin="midnight"] { --code-color-scheme: dark; }';
+skinModes.textContent = ':root[data-skin="daylight"] { --code-color-scheme: light; } :root[data-skin="midnight"] { --code-color-scheme: dark; }';
 document.head.append(skinModes);
 
 const values = new Map<string, string>();
@@ -73,25 +73,25 @@ it("lists the command under Commands and wears Daylight from Midnight, saving th
   flushSync(() => command()!.click());
   await settle();
   expect(document.documentElement.dataset.skin).toBe("daylight");
-  expect(values.get("omb-skin")).toBe("daylight");
+  expect(values.get("dmz-skin")).toBe("daylight");
   expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-it("finds it by typing and takes another light skin to Midnight with Enter", async () => {
-  const input = open("linen");
+it("finds it by typing and takes Daylight to Midnight with Enter", async () => {
+  const input = open("daylight");
   type(input, "dark");
   expect(command()).toBeDefined();
   flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
   await settle();
-  expect(values.get("omb-skin")).toBe("midnight");
+  expect(values.get("dmz-skin")).toBe("midnight");
 });
 
 it("pins Midnight or Daylight when the theme followed the system, as Appearance does", async () => {
-  values.set("omb-skin", "system");
+  values.set("dmz-skin", "system");
   open("midnight");
   flushSync(() => command()!.click());
   await settle();
-  expect(values.get("omb-skin")).toBe("daylight");
+  expect(values.get("dmz-skin")).toBe("daylight");
 });
 
 it("leaves the command out when the search does not name it", () => {

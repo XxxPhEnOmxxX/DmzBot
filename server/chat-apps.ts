@@ -461,7 +461,7 @@ export function rowRate(limit: number, windowMs: number): { take(key: string, no
 
 export interface ChatApps {
   readonly docs: AppDocs;
-  /** Each bot page's own small store (mausbot.state), by conversation and row: every version of a page shares it. */
+  /** Each bot page's own small store (dmzbot.state), by conversation and row: every version of a page shares it. */
   readonly states: AppStates;
   /** What the current version of a bot's page declared it uses; none for an MCP app or a missing row. */
   declaredUses(threadId: string, messageId: string): AppUse[];

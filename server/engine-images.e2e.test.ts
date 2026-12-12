@@ -31,9 +31,9 @@ const messages = async (threadId: string) => (await api("GET", `/api/threads/${t
 
 beforeAll(async () => {
   chmodSync(fake, 0o755);
-  home = mkdtempSync(join(tmpdir(), "omb-engine-images-"));
-  mkdirSync(join(home, ".openmausbot"));
-  writeFileSync(join(home, ".openmausbot", "config.json"), JSON.stringify({
+  home = mkdtempSync(join(tmpdir(), "dmz-engine-images-"));
+  mkdirSync(join(home, ".dmzbot"));
+  writeFileSync(join(home, ".dmzbot", "config.json"), JSON.stringify({
     imageGen: { maxPerTurn: 1 },
     instances: {
       codex: { driver: "codex", environment: {
@@ -43,7 +43,7 @@ beforeAll(async () => {
     },
   }));
   child = spawn(process.execPath, [join(root, "server", "index.ts")], {
-    cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, OMB_DATA_DIR: join(home, ".openmausbot"), OMB_PORT: String(port), OMB_WEBHOOK_PORT: String(port + 1) },
+    cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_DATA_DIR: join(home, ".dmzbot"), DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1) },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stderr!.on("data", (data) => { stderr += data; });

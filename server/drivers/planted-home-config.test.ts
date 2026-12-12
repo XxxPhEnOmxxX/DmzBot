@@ -1,7 +1,7 @@
 // A bot in the box can write the server's HOME (server/bot-box/plan.ts binds it read-write), so config planted there,
 // ~/.claude/settings.json (apiKeyHelper, hooks) and ~/.codex/config.toml (a provider's auth command), must never run in
 // the server's own engine reads, which run outside the box. The first part holds always; the second runs the real
-// Claude Code and Codex CLIs against a planted, throwaway HOME (never the real one) when OMB_REAL_ENGINE_CHECKS=1 and
+// Claude Code and Codex CLIs against a planted, throwaway HOME (never the real one) when DMZ_REAL_ENGINE_CHECKS=1 and
 // both are on PATH, and its control shows the plain read would have run the planted command.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -32,8 +32,8 @@ describe("the server's own engine reads leave config planted in HOME out", () =>
 });
 
 const claude = whichOnPath("claude"), codex = whichOnPath("codex");
-const real = process.env.OMB_REAL_ENGINE_CHECKS === "1" && claude !== null && codex !== null && process.platform !== "win32";
-const root = mkdtempSync(join(tmpdir(), "omb-planted-home-"));
+const real = process.env.DMZ_REAL_ENGINE_CHECKS === "1" && claude !== null && codex !== null && process.platform !== "win32";
+const root = mkdtempSync(join(tmpdir(), "dmz-planted-home-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 describe.skipIf(!real)("the real CLIs, with config planted in a throwaway HOME", () => {

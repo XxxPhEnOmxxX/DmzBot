@@ -37,7 +37,7 @@ const bot = (id: string, extra: Partial<Bot> = {}): Bot => ({
 const row = (id: string, over: Partial<PlaceBotRow> = {}): PlaceBotRow => ({ home: "cloud", id, threadId: `t-${id}`, name: id[0]!.toUpperCase() + id.slice(1), color: "blue", ...over });
 const said = (over: Partial<PlacesTogetherState> = {}): PlacesTogetherState => ({ v: 1, available: true, on: true, here: "computer",
   other: { home: "cloud", state: "ready", bots: [row("scout", { title: "Open issues" }), row("tech", { unread: true, title: "Deploy check", lastAt: 9_000, preview: "Deploy **passed** on staging." })] }, ...over });
-const OWN = [bot("mausbot", { chiefOfStaff: true }), bot("git"), bot("ledger")];
+const OWN = [bot("dmzbot", { chiefOfStaff: true }), bot("git"), bot("ledger")];
 
 const dispatch = vi.fn();
 let host: HTMLDivElement, root: Root, answer: () => Promise<PlacesTogetherState>, changed: () => void;
@@ -409,7 +409,7 @@ describe("switch on: one list", () => {
     // "Design" was just made on My Cloud's page and the computer's bots dragged into it; main has not read My Cloud since.
     const stored: ArrangedBot[] = [{ key: "computer:git", section: "Design", after: null }, { key: "computer:ledger", section: "Design", after: "computer:git" }];
     answer = async () => said({ here: "computer", home: "cloud", arranged: stored, other: { home: "cloud", state: "ready", sections: ["Research"], bots: [row("scout")] } });
-    await render([bot("mausbot", { chiefOfStaff: true }), bot("git"), bot("ledger"), bot("finn")]);
+    await render([bot("dmzbot", { chiefOfStaff: true }), bot("git"), bot("ledger"), bot("finn")]);
     expect(ids('[data-sidebar-section-id="section:This computer"]')).toEqual(["git", "ledger", "finn"]);
     dragBelow("finn", "git");
     const sent = page.arrange.mock.calls.flatMap(([entries]) => entries);
@@ -549,7 +549,7 @@ describe("switch on: one list", () => {
     let release!: (value: PlacesTogetherState) => void;
     answer = () => new Promise((resolve) => { release = resolve; });
     await render();
-    expect(ids()).toEqual(["mausbot", "git", "ledger"].filter((id) => q(`[data-sidebar-bot-row="${id}"]`)));
+    expect(ids()).toEqual(["dmzbot", "git", "ledger"].filter((id) => q(`[data-sidebar-bot-row="${id}"]`)));
     expect(ids('[data-sidebar-section-id="builtin:bots"]')).toEqual(["git", "ledger"]);
     await act(async () => release(said()));
     expect(ids(OWN_BOTS)).toEqual(["git", "ledger"]);
