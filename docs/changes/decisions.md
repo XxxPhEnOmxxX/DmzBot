@@ -276,6 +276,20 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até a entrega das mudanças da onda.
 - **Efeito:** cada plano aprovado roda numa sessão executora própria (Sonnet 5.5), aberta pelo orquestrador da equipe (Opus 5.5), sem subagentes; isto substitui o “nesta sessão” do plano da 07. A publicação da `main` com o registro das mudanças 06 a 14 e o merge manual do PR da 12 sem o CI completo também foram aprovados. Os planos da 13, da 09 e da 04 ainda pedem aprovação do usuário.
 
+## 2026-12-12 — PR da 12 sem o CI completo
+
+- **Citação:** “Pode usar um sub agent então”, quando a sessão do orquestrador não tinha a ferramenta de abrir sessões.
+- **Escopo:** a execução da 2026-12-12-12.
+- **Validade:** até o merge do PR #11.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, aprovado pelo usuário na decisão “Primeira onda em três equipes”. A executora rodou como subagente Sonnet, porque a sessão do orquestrador não tinha a ferramenta de abrir sessões. Vale a verificação local: lint, typecheck, catálogos, os testes do que foi tocado e `pnpm test:packaged-server` no Windows.
+
+## 2026-12-12 — PR da 2026-12-10-11 sem o CI completo
+
+- **Citação:** “Sim, pode mergear”, para a pergunta “Posso fazer o merge manual do PR #12 na `main`, sem o CI completo?”.
+- **Escopo:** 2026-12-10-11.
+- **Validade:** até o merge do PR #12.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local feita pelo Codex: tipos, lint e build do site, lint da raiz, catálogos, contraste e conferência na tela, mais a revisão do diff.
+
 ## 2026-12-12 — Executora da 13 em subagente
 
 - **Citação:** “Pode colocar um sub agente sonnet 5.5 com autocompact 300k se possível”.

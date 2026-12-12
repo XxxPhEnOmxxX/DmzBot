@@ -40,7 +40,7 @@ dmzbot doctor --data [--fix] [--recover CHOICE] [--data-dir DIR]
   Exit 0 fine (after --fix: fine now), 8 a problem is left.`,
   login: `dmzbot login [SERVER] [--scope chat] [--name NAME]
   Sign this terminal in, once. On this computer DmzBot shows a card with a short code: check it matches the one printed
-  here and press Allow. For a Cloud or a server elsewhere (dmzbot login https://maus.example.com) your browser opens
+  here and press Allow. For a Cloud or a server elsewhere (dmzbot login https://bots.example.com) your browser opens
   the same card. The sign-in lasts 30 days and renews while you use it; it is kept in the macOS Keychain (elsewhere in a
   file only you can read) and never printed. --scope chat signs in for chat only. Every command then uses this server.
   Inside a bot's own shell it refuses: there the command acts as that bot.`,

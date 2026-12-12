@@ -412,7 +412,7 @@ describe("a server's reply wait", () => {
       customHeaders: {
         enabled: true,
         headers: [
-          { name: "X-Maus-Thread-ID", value: "{threadId}", required: true },
+          { name: "X-DmzBot-Thread-ID", value: "{threadId}", required: true },
           { name: "X-Gateway-Token", value: "gw-secret-value-123", secret: true },
         ],
       },
@@ -421,7 +421,7 @@ describe("a server's reply wait", () => {
       customHeaders: {
         enabled: true,
         headers: [
-          { name: "X-Maus-Thread-ID", value: "{threadId}", required: true, secret: false },
+          { name: "X-DmzBot-Thread-ID", value: "{threadId}", required: true, secret: false },
           { name: "X-Gateway-Token", value: "gw-secret-value-123", required: true, secret: true },
         ],
       },
@@ -432,7 +432,7 @@ describe("a server's reply wait", () => {
       customHeaders: {
         enabled: true,
         headers: [
-          { name: "X-Maus-Thread-ID", value: "{threadId}", required: true },
+          { name: "X-DmzBot-Thread-ID", value: "{threadId}", required: true },
           { name: "X-Gateway-Token", keepExisting: true, secret: true },
         ],
       },
@@ -441,7 +441,7 @@ describe("a server's reply wait", () => {
       customHeaders: {
         enabled: true,
         headers: [
-          { name: "X-Maus-Thread-ID", value: "{threadId}", required: true, secret: false },
+          { name: "X-DmzBot-Thread-ID", value: "{threadId}", required: true, secret: false },
           { name: "X-Gateway-Token", value: "gw-secret-value-123", required: true, secret: true },
         ],
       },
@@ -518,7 +518,7 @@ describe("a server's reply wait", () => {
         enabled: true,
         headers: [
           { name: "X-Workspace-Secret", keepExisting: true, secret: true },
-          { name: "X-Maus-Thread-ID", value: "{threadId}" },
+          { name: "X-DmzBot-Thread-ID", value: "{threadId}" },
         ],
       },
     });
@@ -528,7 +528,7 @@ describe("a server's reply wait", () => {
         enabled: true,
         headers: [
           { name: "X-Workspace-Secret", value: "ws-secret-value-123", required: true, secret: true },
-          { name: "X-Maus-Thread-ID", value: "{threadId}", required: true, secret: false },
+          { name: "X-DmzBot-Thread-ID", value: "{threadId}", required: true, secret: false },
         ],
       },
     });

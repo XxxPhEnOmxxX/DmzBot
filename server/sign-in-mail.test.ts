@@ -39,9 +39,9 @@ describe("sign-in codes through the server's own mail server", () => {
 
   it("names the server the code signs in to in the subject", async () => {
     const box = mailbox();
-    await createSignInMail({ url: URL_, transport: box.transport }).send("her@example.test", "maus.example.com");
-    expect(box.sent[0]).toMatchObject({ subject: "Your DmzBot sign-in code for maus.example.com" });
-    expect(box.sent[0]?.text).toContain("to sign in to maus.example.com is");
+    await createSignInMail({ url: URL_, transport: box.transport }).send("her@example.test", "bots.example.com");
+    expect(box.sent[0]).toMatchObject({ subject: "Your DmzBot sign-in code for bots.example.com" });
+    expect(box.sent[0]?.text).toContain("to sign in to bots.example.com is");
   });
 
   it("ends a code after ten minutes or five wrong tries, and sends at most one every 30 seconds", async () => {

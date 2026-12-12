@@ -13,7 +13,7 @@ const posix = process.platform !== "win32";
 const id = (letter: string) => `sha256:${letter.repeat(64)}`;
 const OLD = { id: id("a"), refs: [`${REPO}:latest`, `${REPO}@${id("1")}`], version: "0.1.150", local: true, engine: true };
 const NEW = { id: id("b"), refs: [`${REPO}@${id("2")}`, `${REPO}:v0.1.151`], version: "0.1.151", local: false, engine: true };
-const ENV = "DOMAIN=maus.example.test\nDMZ_SIGNIN_EMAILS=owner@example.test\n";
+const ENV = "DOMAIN=bots.example.test\nDMZ_SIGNIN_EMAILS=owner@example.test\n";
 /** .env after a rollback: as it was, with the version that ran before pinned by its digest, so a tag that moved since
  * (the installer's `stable`) cannot bring the undone version back on a later run of the installer. */
 const ROLLED_BACK = `${ENV}DMZ_IMAGE=${OLD.refs[1]}\n`;
@@ -157,7 +157,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
   });
 
   it("never moves an install whose bots run in the sandbox to an image without it, --allow-older or not", () => {
-    const boxed = "DOMAIN=maus.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n";
+    const boxed = "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n";
     const refused = install();
     writeFileSync(join(refused.deploy, ".env"), boxed);
     for (const args of [[], ["--image", NEW.refs[1]!, "--allow-older"]]) {
@@ -182,7 +182,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
 
   it("takes the sandbox's settings out of .env when a rollback puts back a version without the sandbox", () => {
     const box = install({ env: ["PATH=/usr/bin", "DMZ_SERVER_IMAGE=1"] });
-    writeFileSync(join(box.deploy, ".env"), "DOMAIN=maus.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n");
+    writeFileSync(join(box.deploy, ".env"), "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n");
     expect(box.run().status).toBe(0);
     const back = box.run(["--rollback", "--yes"]);
     expect(back.status, back.stdout + back.stderr).toBe(0);
@@ -195,7 +195,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     const state = kept.state();
     state.images[0].env = ["PATH=/usr/bin", "DMZ_SERVER_IMAGE=1"];
     writeFileSync(join(kept.fake, "state.json"), JSON.stringify(state));
-    writeFileSync(join(kept.deploy, ".env"), "DOMAIN=maus.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n");
+    writeFileSync(join(kept.deploy, ".env"), "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n");
     expect(kept.run().status).toBe(0);
     expect(kept.run(["--rollback", "--yes"]).status).toBe(0);
     expect(kept.env()).toContain("COMPOSE_FILE=docker-compose.yml:compose.box.yaml\n");
