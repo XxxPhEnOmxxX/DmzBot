@@ -29,7 +29,7 @@ Incluído:
 Excluído:
 
 - Vão para a 2026-12-10-04, que remove as menções restantes ao OpenMausBot: `productName`, nome exibido, marca nos textos e catálogos, links de documentação e suporte para o upstream, diretório `~/.openmausbot`, prefixo `OMB_*`, nomes internos de arquivo (`dist-server/openmausbot.js`, `/opt/openmausbot-browser`) e os outros pacotes do workspace.
-- Workers da Cloudflare, relay, broker e connector ficam com a 2026-12-09-10. O pacote Kotlin `com.openmausbot.companion.ui` e os apps de celular ficam com a 2026-12-09-11.
+- Workers da Cloudflare, relay, broker e connector ficam com a 2026-12-09-10. O pacote Kotlin `com.openmausbot.companion.ui` e os apps de celular ficam fora.
 - `apps/docs`, `docs/history/` e specs e planos antigos em `docs/superpowers/`.
 
 Restrição: corte limpo, sem alias para o protocolo, o serviço Bonjour ou o comando antigos.

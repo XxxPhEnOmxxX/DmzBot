@@ -2,7 +2,7 @@
 
 Pedido do usuário: “Prossiga com a próxima mudança”, depois da entrega da 2026-12-09-08.
 
-Mudança: 2026-12-09-09. Relacionadas: 2026-12-09-10 (nuvem, contas, relay e workers) e 2026-12-09-11 (arquitetura multi-tenant e apps de celular próprios). O usuário aceitou todas as recomendações nas três rodadas. Na terceira, informou que o projeto não tem usuários nem instalações em produção, e as perguntas de compatibilidade foram refeitas (Q3′, Q10′, Q12).
+Mudança: 2026-12-09-09. Relacionada: 2026-12-09-10 (nuvem, contas, relay e workers). O usuário aceitou todas as recomendações nas três rodadas. Na terceira, informou que o projeto não tem usuários nem instalações em produção, e as perguntas de compatibilidade foram refeitas (Q3′, Q10′, Q12).
 
 ## Fatos levantados
 
@@ -46,9 +46,9 @@ Mudança: 2026-12-09-09. Relacionadas: 2026-12-09-10 (nuvem, contas, relay e wor
 ## Fora do escopo
 
 - `productName`, nome exibido, marca nos textos e catálogos, links de documentação e suporte para o upstream, diretório `~/.openmausbot`, prefixo `OMB_*`, nomes internos de arquivo e pacotes do workspace fora o companion: todos na 2026-12-10-04.
-- Pacote Kotlin `com.openmausbot.companion.ui` (2026-12-09-11).
+- Pacote Kotlin `com.openmausbot.companion.ui`.
 - Workers da Cloudflare, relay, broker Composio e connector (2026-12-09-10).
-- Apps de celular próprios e o pareamento com eles (2026-12-09-11).
+- Apps de celular próprios e o pareamento com eles.
 - Site `apps/docs`, `docs/history/` e specs e planos antigos em `docs/superpowers/`.
 
 ## Confirmação

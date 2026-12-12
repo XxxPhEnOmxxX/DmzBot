@@ -41,7 +41,7 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 ## 2026-12-09 — Reconciliação com o registro de outra sessão
 
 - **Citação:** “Sim, adote a numeração”.
-- **Escopo:** mudanças 2026-12-09-05 a 2026-12-09-11.
+- **Escopo:** mudanças 2026-12-09-05 a 2026-12-09-10.
 - **Validade:** permanente.
 - **Efeito:** valem as mudanças 05 a 10 registradas pela sessão “Estrutura do repositório APK e desktop”. A telemetria fica em 05 e 06; o conteúdo remoto em 06, 07 e 08, e não dentro da 04; a marca em 09; nuvem, contas e connector em 10. A arquitetura multi-tenant é a 11. A 04 trata só dos canais de atualização do desktop, do servidor e do deploy em VPS.
 
@@ -148,7 +148,7 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Citação:** “Todas recomendações”, nas duas rodadas do [grilling](../../.superpowers/sdd/2026-12-09-10-retirar-servicos/grilling.md), confirmado com “Confirmo” e o plano com “Aprovo”.
 - **Escopo:** 2026-12-09-10, 2026-12-10-01 e 2026-12-10-04.
 - **Validade:** até a entrega de 2026-12-10-04.
-- **Efeito:** a ordem passa a ser 07, depois 01 em paralelo com 10 (worktree próprio), depois 04. A 10 retira o código que fala com os serviços do OpenMausBot e recusa o modo Cloud no boot; o código morto do Cloud home e do Team Cloud fica para a 2026-12-09-11.
+- **Efeito:** a ordem passa a ser 07, depois 01 em paralelo com 10 (worktree próprio), depois 04. A 10 retira o código que fala com os serviços do OpenMausBot e recusa o modo Cloud no boot; o código morto do Cloud home e do Team Cloud continua, sem mudança planejada.
 
 ## 2026-12-10 — Retiradas sem teste novo na mudança 10
 

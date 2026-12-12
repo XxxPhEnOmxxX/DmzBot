@@ -17,7 +17,7 @@ Commits: `dcfc27fa`, `069c87ad`, `0e08a5c3`, `b4f7484c`, `c5c85475`, `a95ffcdd`,
 
 Sobre os arquivos versionados fora de `docs/`, `apps/docs/`, `cloudflare/`, `connector/`, `relay/` e `.superpowers/`, a busca por `com.openmausbot`, `openmausbot://`, `_openmausbot._tcp`, `openmausbot-<hash>.local`, `"name": "openmausbot"`, `bin: { openmausbot` e `executableName: openmausbot` encontra:
 
-- o pacote Kotlin em `scripts/gen-carved-bodies.ts` e `scripts/gen-mascot-bodies.ts` (exceção prevista, 2026-12-09-11);
+- o pacote Kotlin em `scripts/gen-carved-bodies.ts` e `scripts/gen-mascot-bodies.ts` (exceção prevista);
 - dois casos de `electron/app-link.node-test.mjs` que afirmam que um link `openmausbot://` é ignorado, pedidos pela Tarefa 3 do plano.
 
 **Lição:** a busca literal não cobre formas escapadas nem o pacote e o executável fora de `package.json`. A suíte achou um regex `com\.openmausbot`, três fakes de teste e um script de produção (`deploy/update-npm.sh`) com o nome antigo; os verificadores do pacote Linux foram achados na varredura que se seguiu.
@@ -59,7 +59,7 @@ Entre `9f87bfae` e o fim da mudança, as contagens do que fica para a 2026-12-10
 ## Ficam para outras mudanças
 
 - **2026-12-10-04:** unidades systemd do Linux (`openmausbot.service`, `openmausbot-sentinel`, `openmausbot-update.path`, `openmausbot-fence`, `openmausbot-fleet`) e a tabela nft `openmausbot`, que a tabela de escopo da spec não lista; o contêiner `openmausbot-computer`, o projeto Compose `openmausbot`, o contêiner Podman `openmausbot`; `clientInfo` dos MCPs; cabeçalhos `x-openmausbot-*`, pipes e diretórios (`.openmausbot-companion`, `.openmausbot-profiles`, `openmausbot-sentinel/`); a chave `openmausbot-agents` do config do Antigravity; a linha de log `openmausbot server on`; e os nomes de `userData` no smoke Linux.
-- **2026-12-09-11:** o pacote Kotlin e o bundle id do app iOS em `docs/phone-push.md` (`com.openmausbot.app`, `com.openmausbot.companion`).
+- **Apps de celular:** o pacote Kotlin e o bundle id do app iOS em `docs/phone-push.md` (`com.openmausbot.app`, `com.openmausbot.companion`).
 
 ## Pendências
 

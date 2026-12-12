@@ -21,7 +21,7 @@ Incluído:
 
 | Área | O que sai ou muda |
 | --- | --- |
-| Modo Cloud | O boot de `server/index.ts` e o supervisor `server/cloud-home-start.ts` recusam `CLOUD_HOME_KEYS`. O código do Cloud home e do Team Cloud que fica morto continua até a 2026-12-09-11 (grilling Q3 e Q7). |
+| Modo Cloud | O boot de `server/index.ts` e o supervisor `server/cloud-home-start.ts` recusam `CLOUD_HOME_KEYS`. O código do Cloud home e do Team Cloud que fica morto continua (grilling Q3 e Q7). |
 | Cloud no desktop | O ponto de entrada da conta Cloud (`electron/cloud-account.mjs`, `cloud-accounts.mjs`, `cloud-signin.mjs`, `cloud-entry.mjs`), compra e planos (`cloud-buy.mjs`, `cloud-plan-ipc.mjs`, `cloud-team-plan.mjs`, `cloud-trial-notice.mjs`, `cloud-cancel-survey.mjs`) e as telas e entradas de interface correspondentes (`src/components/Cloud*`, `src/lib/cloud-*` de compra, oferta e plano, `src/lib/whats-new.ts` na parte do Cloud, `src/lib/app-links.ts` `CLOUD_PLAN_URL`/`PRICING_URL`). Sem conta, os módulos que só servem a um Cloud conectado (sync, envio, trilho, energia, lugares) ficam inalcançáveis e saem com a 11. |
 | Serviços incluídos | `server/included-services.ts` deixa de ler `OMB_CLOUD_{BOAT,VOICE,DECIDER,AI,X,HOSTING}_*`; a chave própria de cada serviço continua. |
 | Broker Composio | Saem `electron/managed-composio.mjs`, `server/composio-broker-access.ts`, a parte de broker de `server/cloud-connected-apps.ts`, `OMB_COMPOSIO_BROKER*` e o registro da instalação. |
@@ -33,7 +33,7 @@ Incluído:
 | Catálogos | Chaves usadas só pelo que sai deixam os catálogos de `src/locales/`. |
 | Documentação | Charters de Integrações e de Distribuição; saem `docs/cloud-pro.md`, `docs/team-cloud.md`, `docs/phone-relay-server.md` e a parte de broker de `docs/composio.md`; `docs/self-hosting.md` ganha a seção “Acesso externo e apps conectados sem serviços do OpenMausBot”. |
 
-Excluído (grilling, “Fora do escopo”): apagar dados locais (`phone-relay-key.json`, contas Cloud salvas, tokens do broker, `.omb-cloud-home.json`); relay, push ou servidor central próprios e o código morto do Cloud home e do Team Cloud (2026-12-09-11); marca, links de documentação e do repositório do criador, `User-Agent` e `OMB_*` (2026-12-10-04); destino próprio para o @devs; serviços de terceiros usados com conta própria; `docs/history/` e `apps/docs/`.
+Excluído (grilling, “Fora do escopo”): apagar dados locais (`phone-relay-key.json`, contas Cloud salvas, tokens do broker, `.omb-cloud-home.json`); relay, push ou servidor central próprios e o código morto do Cloud home e do Team Cloud; marca, links de documentação e do repositório do criador, `User-Agent` e `OMB_*` (2026-12-10-04); destino próprio para o @devs; serviços de terceiros usados com conta própria; `docs/history/` e `apps/docs/`.
 
 Restrições: sem migração (decisão “Sem usuários em produção”). Nenhuma dependência nova; o lockfile só perde o pacote do workspace.
 
