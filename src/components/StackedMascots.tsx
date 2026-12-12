@@ -14,13 +14,13 @@ export function RoomMark({ density, large = false }: { density: SidebarDensity; 
   );
 }
 
-export function StackedMauses({ members, density, large = false }: { members: Bot[]; density: SidebarDensity; large?: boolean }) {
+export function StackedMascots({ members, density, large = false }: { members: Bot[]; density: SidebarDensity; large?: boolean }) {
   const iconOnly = density === "icons";
   const singleSize = iconOnly ? 44 : large ? 36 : 32;
   if (members.length <= 1) {
     const b = members[0];
     return (
-      <div data-stacked-mauses="" className={cn("flex shrink-0 items-center justify-center", slotFor(density, large))}>
+      <div data-stacked-mascots="" className={cn("flex shrink-0 items-center justify-center", slotFor(density, large))}>
         {b ? <BotAvatar bot={b} state="happy" size={singleSize} animated={false} /> : <Users size={24} className="text-ink-secondary" />}
       </div>
     );
@@ -28,7 +28,7 @@ export function StackedMauses({ members, density, large = false }: { members: Bo
   const shown = members.slice(0, 2);
   const extra = members.length - shown.length;
   return (
-    <div data-stacked-mauses="" data-stacked-count={members.length} className={cn("flex shrink-0 items-center justify-center", slotFor(density, large))}>
+    <div data-stacked-mascots="" data-stacked-count={members.length} className={cn("flex shrink-0 items-center justify-center", slotFor(density, large))}>
       <div className="flex items-center -space-x-2.5">
         {shown.map((b) => (
           <BotAvatar key={b.id} bot={b} state="happy" size={iconOnly ? 30 : large ? 26 : 20} animated={false} />
