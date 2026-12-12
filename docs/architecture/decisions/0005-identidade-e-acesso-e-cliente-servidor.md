@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
 | Data | 2026-12-12 |
 | Escopo | plataforma |
 | Mudanças | 2026-12-12-07, 2026-12-12-08 e 2026-12-12-09; relacionadas: 2026-12-12-06 e 2026-12-12-10 |
@@ -59,7 +59,7 @@ O `AGENTS.md` exige ADR e contexto novo antes de código de feature fora dos con
 | Unidade | Área de origem |
 | --- | --- |
 | `server/identity/` e `shared/identity/` | novas |
-| `server/sessions.ts`, `server/session-ends.ts`, `server/request-auth.ts`, `server/device-links.ts`, `server/account-signin.ts`, `server/person-key.ts`, `server/admin-activity.ts`, `server/admin-audit-plan.ts`, `server/pairing-base.ts`, `server/pairing-request.ts` e os testes deles | Servidor e conversas |
+| `server/sessions.ts`, `server/session-ends.ts`, `server/request-auth.ts`, `server/account-signin.ts`, `server/person-key.ts`, `server/admin-activity.ts`, `server/admin-audit-plan.ts`, `server/pairing-base.ts`, `server/pairing-request.ts` e os testes deles | Servidor e conversas |
 | `shared/pairing-code.ts`, `shared/pairing-link.ts`, `shared/passkey-wall.ts`, `shared/session-device.ts` e `shared/session-end.ts` | Servidor e conversas |
 | prefixo `server/sign-*` | Integrações e serviços auxiliares |
 
