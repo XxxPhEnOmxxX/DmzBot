@@ -271,18 +271,15 @@ Tests never download the live file: `server/testing/setup.ts` and the verificati
 (`scripts/control-dmz.ts`, which the renderer previews and UI tests run on) set `DMZ_DISABLE_ANNOUNCEMENTS=1`, so their
 pages get no cards whatever `main` holds. The server's tests hand the store a fake fetch.
 
-## The built-in sponsor card
+## No built-in sponsor card
 
-The sponsor's offer (`MODELGO_OFFER_NOTICE`, `modelgo-offer-2026-11`) was What's new's last slide in `whats-new-2026-11b`,
-and closing What's new counts it seen; `whats-new-2026-11c` has no sponsor slide, and the offer stays listed in
-Announcements under that id. The card is back on its own as `MODELGO_CARD_NOTICE` (`modelgo-offer-2026-12`), a built-in
-corner card in the notice queue rather than a feed card: a new id, so everyone sees it once more. Its own buttons, its X
-or Escape count it seen, and so does closing What's new `whats-new-2026-12` once its sponsor's slide (after Your own
-server's, for whom the card is) has been on screen; closed before that slide, the card still comes on a later launch. It shows where `modelgoOfferable` allows it, to
-whoever may choose a place's providers (on a Team Cloud, its Owner and Admins, each in their own record), with promotional
-messages on, and never once ModelGo is set up (a saved key or a ready ModelGo provider). Moving it into the feed later
-means a `sponsor` card with the same words, its mark and `MODELGO_URL` as its `open_url`, in a release whose app treats
-`modelgo-offer-2026-12` as that card's seen id.
+The app has no built-in sponsor offer and no launch announcement of its own. The ModelGo offer (a corner card, a What's new
+slide and a row on the Announcements page) and the Product Hunt launch card were removed with the 2026-12-12-04 change;
+what the page lists today from the app itself is the Grok Bot move. ModelGo stays a provider: its row in Settings → AI, its
+key, and its option among the ways to connect an AI on a first run (`ModelgoOption`, with no Sponsor label). Their notice
+ids (`modelgo-offer-2026-11`, `modelgo-offer-2026-12`) are not in the queue any more; they stay in
+`electron/desktop-prefs.mjs` and `packages/phone-protocol/src/cloud-hints.ts` so a desktop or a Team Cloud on an older
+version keeps reading them. A sponsor's offer comes back as a `sponsor` card in the feed above, never as built-in code.
 
 ## Design notes
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { Megaphone, Rocket } from "lucide-react";
+import { Megaphone } from "lucide-react";
 import { itemSeen, rememberNoticeSeen, withDownloadedUpdate, type HistoryAction, type HistoryItem, type HistoryMark, type HistoryModal } from "@/lib/announcement-history";
 import { appVersion, desktopAppVersion } from "@/lib/app-links";
 import { openExternalLink } from "@/lib/app-links";
@@ -13,14 +13,12 @@ import { GrokBotMark } from "../GrokBotMark";
 import { GrokMovePopup } from "../GrokMovePopup";
 import { GrokMoveDialog } from "../lazy-screens";
 import { PRIMARY_BUTTON } from "../NoticeCard";
-import { ModelgoMark, type IconProps } from "../ProviderIcons";
+import type { IconProps } from "../ProviderIcons";
 import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
 import { BODY_TEXT, CHIP, DATE_TEXT, downloadedUpdate, MARK_TILE, QUIET_BUTTON, ReleaseRow, TITLE_TEXT, type ReleaseContext } from "./ReleaseRow";
 import { useAnnouncements, type Announcements } from "./use-announcements";
 
-const BUILT_IN_MARK: Record<HistoryMark, ComponentType<IconProps>> = {
-  modelgo: ModelgoMark, grok: GrokBotMark, "product-hunt": Rocket,
-};
+const BUILT_IN_MARK: Record<HistoryMark, ComponentType<IconProps>> = { grok: GrokBotMark };
 type NoticeItem = Exclude<HistoryItem, { source: "release" }>;
 
 /** A button that opens what an announcement's own notice opens, never anything else. */
