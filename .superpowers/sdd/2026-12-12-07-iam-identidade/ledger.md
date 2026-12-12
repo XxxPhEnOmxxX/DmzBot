@@ -67,7 +67,7 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 
 ### Tarefa 3
 
-- A lista é o arquivo do SecLists sem alteração, com uma linha de cabeçalho; são 10.001 entradas. Commit de origem e SHA-256 em `third_party/seclists/README.md`.
+- A primeira lista (`2e94f6d23a`) era o `10k-most-common.txt` sem alteração; foi trocada, abaixo.
 - Com o mínimo de 12 caracteres, só 10 entradas da lista têm tamanho para chegar à comparação: a regra de senha comum barra pouco além do tamanho. Informado à orquestradora.
 - A comparação com a lista, o e-mail, o nome e o nome do servidor ignora maiúsculas. Nome ou nome do servidor com menos de 3 caracteres não recusa senha. Do e-mail conta só o endereço inteiro, como a spec diz.
 - O tamanho conta caracteres (pontos de código) depois do NFC, não unidades UTF-16.
@@ -82,3 +82,8 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - `clientAddress(req, { proxySocket })`: `proxySocket` diz se `DMZ_TUNNEL_SOCKET` está configurado; a conexão do socket é a sem endereço de par (`ipcPeer`). Endereço que não é IP vira `unknown`.
 - Para a Tarefa 7: `checkThrottle` antes do `scrypt` não impede tentativas simultâneas da mesma conta; a entrada tem de atender uma por conta de cada vez.
 
+### Troca da lista de senhas comuns
+
+- Só 10 das 10.001 entradas da primeira lista tinham 12 caracteres ou mais, então a regra quase não barrava nada.
+- Aprovação do usuário, dada na sessão da orquestradora e repassada por ela: à pergunta “Posso trocar a lista atual por essas 10.000 senhas, incluindo o download do arquivo de 8,6 MB do SecLists?”, respondeu “Sim, troque a lista”. Vale só para essa lista; nenhum pacote novo.
+- Lista nova: as primeiras 10.000 entradas distintas com 12 a 128 caracteres de `xato-net-10-million-passwords-1000000.txt`, no mesmo commit do SecLists. O arquivo baixado foi apagado e não entrou no repositório. Origem, filtro e SHA-256 em `third_party/seclists/README.md`.

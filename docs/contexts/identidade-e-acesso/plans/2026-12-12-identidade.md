@@ -77,7 +77,7 @@
 ### Tarefa 3: senha
 
 **Arquivos:**
-- novos `server/identity/password.ts` e `server/identity/common-passwords.txt` (as 10.000 mais comuns do SecLists, MIT, com a origem e a licença numa linha de cabeçalho);
+- novos `server/identity/password.ts` e `server/identity/common-passwords.txt` (as 10.000 senhas mais comuns com 12 a 128 caracteres, do SecLists, MIT, com a origem e a licença numa linha de cabeçalho);
 - `third_party/seclists/`, com a licença MIT e um README de origem e versão, no padrão das outras pastas de `third_party/`;
 - teste `password.test.ts`.
 

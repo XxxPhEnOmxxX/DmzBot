@@ -31,11 +31,16 @@ describe("password rules", () => {
   });
 
   it("refuses a password from the common list, in any letter case", () => {
-    const [, ...list] = readFileSync(new URL("./common-passwords.txt", import.meta.url), "utf8").split(/\r?\n/);
-    expect(list.filter(Boolean)).toHaveLength(10_001);
-    const long = list.find((entry) => entry.length >= 12)!;
-    expect(passwordRefusal(long, who)).toBe("common");
-    expect(passwordRefusal(long.toUpperCase(), who)).toBe("common");
+    const [, ...lines] = readFileSync(new URL("./common-passwords.txt", import.meta.url), "utf8").split(/\r?\n/);
+    const list = lines.filter(Boolean);
+    // Only passwords the length rule would let through are worth a place in the list.
+    expect(list).toHaveLength(10_000);
+    expect(list.filter((entry) => { const n = [...entry.normalize("NFC")].length; return n < 12 || n > 128; })).toEqual([]);
+    expect(new Set(list.map((entry) => entry.normalize("NFC").toLowerCase())).size).toBe(10_000);
+    for (const entry of [list[5_000]!, list.at(-1)!]) {
+      expect(passwordRefusal(entry, who)).toBe("common");
+      expect(passwordRefusal(entry.toUpperCase(), who)).toBe("common");
+    }
   });
 
   it.each([

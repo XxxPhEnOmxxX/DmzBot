@@ -58,7 +58,7 @@ Mudança 2026-12-12-07 (feature). Grilling: [grilling.md](../../../../.superpowe
 - Nada é exposto à internet antes da 09.
 - Nenhum pacote npm novo: `scrypt` e `node:sqlite` são do Node, e `nodemailer` já é dependência.
 
-**Dependência nova, submetida com esta spec:** a lista das 10.000 senhas mais comuns do SecLists (licença MIT), versionada em `server/identity/common-passwords.txt` (ASVS 2.1.7).
+**Dependência nova, submetida com esta spec:** a lista das 10.000 senhas mais comuns com 12 a 128 caracteres, tirada do SecLists (licença MIT), versionada em `server/identity/common-passwords.txt` (ASVS 2.1.7).
 
 **Contratos já aprovados:** ADR 0005 (contexto, unidades, `identity.db`, eventos e auditoria, modelo de confiança).
 
