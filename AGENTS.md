@@ -89,10 +89,12 @@ Com o plano aprovado, são liberados: push da branch, abrir o PR em rascunho, ap
 
 Auto-fix é obrigatório: ligue-o ao abrir o PR, antes de marcá-lo pronto. Em CI vermelho, conflito ou revisão, corrija com teste e empurre até ficar verde; falha anterior à mudança só se classifica.
 
-Exigem pedido explícito: merge manual, push na `main`, push forçado, apagar branch remota, voltar a marcar pronto, re-executar ou disparar workflow, criar labels, mudar configurações do repositório e qualquer outra publicação. Hook opcional desativado.
+Limpeza automática: `scripts/clean-branches.mjs` apaga, sem pedido, só as branches e os worktrees aprovados em todas as suas validações (ADR 0004). Rode-o ao publicar uma mudança `verificada` e nunca o contorne: o que ele mantém, fica, com o motivo informado.
+
+Exigem pedido explícito: merge manual, push na `main`, push forçado, qualquer outra exclusão de branch ou worktree, voltar a marcar pronto, re-executar ou disparar workflow, criar labels, mudar configurações do repositório e qualquer outra publicação. Hook opcional desativado.
 
 ## Frontend
 
 Siga [DESIGN.md](DESIGN.md) e use Impeccable. Confira Midnight e Daylight em tela larga e estreita com dados de teste. Valide catálogos com `pnpm i18n:check`. Consulte bibliotecas com `find-docs`.
 
-Mantenha este arquivo com no máximo 1.300 palavras.
+Mantenha este arquivo com no máximo 2.000 palavras.

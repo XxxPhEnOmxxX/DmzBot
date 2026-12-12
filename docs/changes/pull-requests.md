@@ -1,6 +1,6 @@
 # Branch, pull request e handoff das mudanças
 
-Guia do fluxo de uma mudança no GitHub. As regras estão no [`AGENTS.md`](../../AGENTS.md), seção Git; as decisões estão nas ADRs [0002](../architecture/decisions/0002-pr-por-mudanca-com-ci.md) (PR por mudança, custos) e [0003](../architecture/decisions/0003-merge-automatico-e-grilling-no-planejamento.md) (merge automático, Auto-fix); o que o CI roda está em [`docs/ci.md`](../ci.md).
+Guia do fluxo de uma mudança no GitHub. As regras estão no [`AGENTS.md`](../../AGENTS.md), seção Git; as decisões estão nas ADRs [0002](../architecture/decisions/0002-pr-por-mudanca-com-ci.md) (PR por mudança, custos), [0003](../architecture/decisions/0003-merge-automatico-e-grilling-no-planejamento.md) (merge automático, Auto-fix) e [0004](../architecture/decisions/0004-limpeza-automatica-de-branches.md) (limpeza); o que o CI roda está em [`docs/ci.md`](../ci.md).
 
 ## Ciclo
 
@@ -11,9 +11,29 @@ Guia do fluxo de uma mudança no GitHub. As regras estão no [`AGENTS.md`](../..
 5. **Branch atualizada.** Antes de marcar pronto, traga a `main` atual com `git merge main` (sem rebase, porque reescrever a branch publicada exige push forçado) e rode de novo o gate local se a `main` trouxe algo que toca a mudança.
 6. **Pronto, uma vez: autoriza o merge.** Antes, com o Auto-fix ligado, commite o ledger e o relatório (feature e remoção) e a linha da mudança como `entregue`, com o link do PR. Depois, `gh pr ready`. Para segurar a mudança, deixe-a em rascunho. Em feature e remoção, aplique antes o label `full-ci`. Essa execução roda no Linux os jobs que o `ci-scope` escolhe para a mudança; Windows e macOS ficam de fora enquanto as variáveis estiverem desligadas. Acompanhe com `gh pr checks` e `gh run view`, que só leem.
 7. **CI vermelho, conflito ou revisão.** O agente resolve sem novo pedido, até ficar verde. Classifique cada falha (da mudança, anterior a ela, instável) com evidência, corrija com teste e junte as correções num push só: cada push num PR pronto roda a execução inteira de novo e cancela a anterior. Uma falha anterior à mudança só é classificada no PR, com evidência, e corrigida na mudança dona dela; não se trazem outras branches para o PR.
-8. **Merge automático.** O [`auto-merge.yml`](../../.github/workflows/auto-merge.yml) faz o merge commit quando a última execução de cada workflow do PR passou e a branch contém a `main` atual. Se a `main` avançou ou o GitHub recusou o merge, o commit ganha o status vermelho `Merge automático`, com o motivo: no primeiro caso, volte ao passo 5 e empurre; no segundo, peça o merge ao usuário. Um PR que altera `.github/workflows/` pode cair no segundo.
-9. **Merge manual, a pedido.** Com o CI vermelho ou o merge automático recusado, só o usuário pede o merge. Use merge commit (`gh pr merge <n> --merge`): o squash troca os commits que o ledger cita por um só, que o ledger não conhece. No plano Free não há regra de branch, então nada no GitHub impede um merge com o CI vermelho.
-10. **Verificada.** Depois de `entregue`, o usuário testa no ambiente funcional e a mudança passa a `verificada`.
+8. **Merge automático.** O [`auto-merge.yml`](../../.github/workflows/auto-merge.yml) faz o merge commit quando a última execução de cada workflow do PR passou e a branch contém a `main` atual. Se a `main` avançou ou o GitHub recusou o merge, o commit ganha o status vermelho `Merge automático`, com o motivo: no primeiro caso, volte ao passo 5 e empurre; no segundo, peça o merge ao usuário. Um PR que altera `.github/workflows/` pode cair no segundo. Depois do merge, o mesmo job apaga a branch remota, se ela passar nas validações da [limpeza](#limpeza).
+9. **Merge manual, a pedido.** Com o CI vermelho ou o merge automático recusado, só o usuário pede o merge. Use merge commit (`gh pr merge <n> --merge`): o squash troca os commits que o ledger cita por um só, que o ledger não conhece. No plano Free não há regra de branch, então nada no GitHub impede um merge com o CI vermelho. O [`branch-cleanup.yml`](../../.github/workflows/branch-cleanup.yml) faz depois a mesma limpeza da branch remota.
+10. **Verificada.** Depois de `entregue`, o usuário testa no ambiente funcional e a mudança passa a `verificada`. Publicada essa linha na `main`, o agente roda `node scripts/clean-branches.mjs`, que remove o worktree e a branch local.
+
+## Limpeza
+
+`scripts/clean-branches.mjs` apaga sem pedido, e só ele: a branch remota depois do merge, e o worktree com a branch local quando a mudança está `verificada` no registro da `origin/main`. Roda nos passos 8, 9 e 10 e a cada sessão nova do Claude Code, em segundo plano (`.claude/settings.json`). Precisa do `gh` autenticado.
+
+```powershell
+node scripts/clean-branches.mjs --dry-run
+```
+
+Essa é a simulação, que só lista; sem `--dry-run`, o script apaga. A saída é uma tabela com cada branch, o commit, o resultado e o motivo. Validações, refeitas para cada item antes de apagar:
+
+| Item | Validação |
+| --- | --- |
+| toda branch | o nome é `dev/<id>-<slug>`; há um PR dela com merge na `main`; nenhum PR aberto a usa como origem ou base; depois de `git fetch`, o commit dela está na `origin/main`; a mudança tem uma linha só no registro e não está `descartada` |
+| worktree e branch local | a mudança está `verificada`; não há alteração sem commit ou escondida do Git, stash da branch, nem merge, rebase, cherry-pick, revert ou bisect em curso |
+| worktree | não é o principal, o atual nem um bloqueado; nenhum processo o usa; fora do commit, só há itens recriáveis: `node_modules`, `dist`, `dist-server`, `dist-native`, `dist-electron`, `dist-companion` e `*.tsbuildinfo` |
+
+O que falha, dá erro ou não conclui fica, com o motivo. Não apague à mão o que o script manteve: resolva o motivo ou leve-o ao usuário. Um arquivo só local, por exemplo, vai para a `main` por uma mudança ou sai a pedido.
+
+Para restaurar, pegue o commit em `.git/clean-branches.log`, no resumo da execução do Actions ou no PR, e rode `git branch <nome> <commit>`.
 
 ## Verificação do Windows
 
