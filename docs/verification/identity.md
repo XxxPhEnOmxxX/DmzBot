@@ -64,5 +64,5 @@ that TLS to it holds, are not exercised (`server/identity/smtp-config.test.ts`
 covers STARTTLS and TLS against a local server with a test certificate). The
 HTTPS and the `__Host-` cookies are checked behind a forwarded `https` header,
 not through a real proxy. The audit page of identity events (`GET /api/identity/audit`, Settings → Data → Sign-in and account events) is covered by
-`server/identity/audit.test.ts`, `routes.e2e.test.ts` and `src/identity/IdentityAudit.dom.test.ts`; the chain itself is
+`server/identity/audit.test.ts`, `server/identity/routes.e2e.test.ts` and `src/identity/IdentityAudit.dom.test.ts`; the chain itself is
 checked by `dmzbot identity audit verify`.
