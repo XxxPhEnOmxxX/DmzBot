@@ -170,3 +170,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-11-09 e todas as mudanças seguintes, com os PRs já abertos.
 - **Validade:** permanente (é regra, vive no `AGENTS.md`, no guia de pull requests e na ADR 0003). A autorização do merge manual do PR da 09 vale só para ele, com o check `CI` verde.
 - **Efeito:** substitui, em “Aprovar a 02 e entregar só depois do CI e do merge”, o merge a pedido, o commit de registro na `main` e a volta da 03 e da 07 a `em andamento`: a linha `entregue` fica na branch e vale com o merge. Marcar um PR pronto passa a autorizar o merge dele.
+
+## 2026-12-11 — As correções 05, 07 e 08 entram na branch da 07
+
+- **Citação:** “No PR #3 (Recommended)”, para a pergunta sobre onde publicar as três correções, depois de “Pode incluir as três correções e depois rodar os gates”.
+- **Escopo:** 2026-12-11-05, 2026-12-11-07 e 2026-12-11-08, na branch `dev/2026-12-10-07-retirar-enterprise`.
+- **Validade:** até o merge do PR #3.
+- **Efeito:** exceção à regra de uma branch e um PR por mudança: cada correção tem o próprio commit no PR #3. O merge automático exige todos os workflows verdes, e em PRs separados cada correção ficaria vermelha pelas falhas das outras e pelos evals, que só a 2026-12-10-07 corrige.
