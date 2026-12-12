@@ -89,6 +89,6 @@ Dívida conhecida:
 
 - ADR transversal: [0005](../../architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md).
 - Registro do grilling: [2026-12-12-07](../../../.superpowers/sdd/2026-12-12-07-iam-identidade/grilling.md).
-- Nenhuma spec ou plano aceito ainda.
+- Spec da 2026-12-12-07, aguardando aprovação: [Identidade](specs/2026-12-12-identidade.md).
 
 <!-- unidades: server/identity/ shared/identity/ server/sign-* server/sessions.ts server/session-ends.ts server/request-auth.ts server/account-signin.ts server/person-key.ts server/admin-activity.ts server/admin-audit-plan.ts server/pairing-base.ts server/pairing-request.ts shared/pairing-code.ts shared/pairing-link.ts shared/passkey-wall.ts shared/session-device.ts shared/session-end.ts -->
