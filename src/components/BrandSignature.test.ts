@@ -7,7 +7,7 @@ import { BrandSignature } from "./BrandSignature";
 
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 
-describe("the MegaDMZ signature", () => {
+describe("the MegaDmz signature", () => {
   it("carries the main version for Marfim and the reverse one for Marinho, both the brand's own files, named once", () => {
     const html = renderToStaticMarkup(createElement(BrandSignature, { width: 160 }));
     const main = html.match(/data-brand-signature="main" src="([^"]+)"/)?.[1] ?? "";
@@ -16,7 +16,7 @@ describe("the MegaDMZ signature", () => {
     expect(decodeURIComponent(main)).not.toContain("#F8F8F3");
     expect(decodeURIComponent(reverse)).toContain("#F8F8F3");
     for (const version of [main, reverse]) expect(decodeURIComponent(version)).toContain("#008BD0");
-    expect(html.match(/alt="MegaDMZ"/g)).toHaveLength(1);
+    expect(html.match(/alt="MegaDmz"/g)).toHaveLength(1);
     expect(html).toContain('width="160"');
   });
 

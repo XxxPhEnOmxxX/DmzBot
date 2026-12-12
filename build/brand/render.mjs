@@ -1,4 +1,4 @@
-// Draws every app icon from the MegaDMZ marks in this folder. The marks are the brand manual's own vectors (edition 1.0,
+// Draws every app icon from the MegaDmz marks in this folder. The marks are the brand manual's own vectors (edition 1.0,
 // page 4), cut out unchanged; nothing here redraws them. Run `node build/brand/render.mjs` after changing a mark.
 import { readFileSync, writeFileSync } from "node:fs";
 import { Resvg } from "@resvg/resvg-js";

@@ -49,9 +49,9 @@ logs, developer or CLI errors, emails sent by the control plane, the docs site
   “Não foi possível {verbo}…”, followed by the next step. Don't
   write “Falha ao…” or “Erro ao…” in everyday copy.
 
-### The MegaDMZ voice
+### The MegaDmz voice
 
-DmzBot speaks with the voice of the MegaDMZ brand manual (edition 1.0, page
+DmzBot speaks with the voice of the MegaDmz brand manual (edition 1.0, page
 11): talk to the person who depends on the service, say what they notice, and
 point to something they can do. `src/locales/pt-br-voice.test.ts` checks the
 rules marked with ✓.
@@ -68,7 +68,7 @@ rules marked with ✓.
 - **No metaphors for the bot.** It has a `modelo` and a `tela`, not a brain or
   hands.
 - **No deadlines or guarantees** the app cannot confirm.
-- **The company is introduced once,** in Sobre (✓): “MegaDMZ, parceria entre
+- **The company is introduced once,** in Sobre (✓): “MegaDmz, parceria entre
   Megatech e DMZ Soluções”. “Nossa equipe” is for customer service; in the app,
   the one who acts is the bot or the app.
 

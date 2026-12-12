@@ -33,7 +33,7 @@ Invariantes:
 
 - O renderer consome o contrato de capabilities e não infere suporte pela plataforma, pelo user agent ou pela presença da ponte ([CONTRIBUTING.md](../../../CONTRIBUTING.md), seção Platform rules).
 - Páginas remotas recebem só um subconjunto de `window.ogb` (`remoteKeys` em `electron/preload.cjs`); `electron/bridge-contract.json` fixa os caminhos da ponte e `electron/preload-contract.node-test.mjs` o verifica.
-- A marca é a da MegaDMZ: skins `midnight` (Marinho) e `daylight` (Marfim) em `src/lib/skins.ts`, texto em Avenir Next ou Arial sem fonte embutida, e ícones e assinatura gerados de `build/brand/*.svg` por `build/brand/render.mjs`. As regras visuais estão no [DESIGN.md](../../../DESIGN.md).
+- A marca é a da MegaDmz: skins `midnight` (Marinho) e `daylight` (Marfim) em `src/lib/skins.ts`, texto em Avenir Next ou Arial sem fonte embutida, e ícones e assinatura gerados de `build/brand/*.svg` por `build/brand/render.mjs`. As regras visuais estão no [DESIGN.md](../../../DESIGN.md).
 - O catálogo de textos tem fonte em `src/locales/en.json`; cada tradução fica presa ao hash do inglês em `src/locales/source-hashes.json`, e `pnpm i18n:check` falha se o hash ficar defasado ([docs/localization.md](../../localization.md)).
 - Mudanças de interface seguem o [DESIGN.md](../../../DESIGN.md) e são conferidas em Marinho e Marfim, em largura ampla e estreita.
 
@@ -82,6 +82,6 @@ Dívida conhecida, travada por `scripts/testing/file-size-ratchet.test.ts`:
 
 ## Trabalho vigente e índices
 
-Nenhuma ADR própria deste contexto. Entregue: 2026-12-10-08, rebranding MegaDMZ ([spec](specs/2026-12-10-rebranding-megadmz.md), [plano](plans/2026-12-10-rebranding-megadmz.md), [relatório](../../../.superpowers/sdd/2026-12-10-08-rebranding-megadmz/report.md)). Mudança entregue: 2026-12-09-01, remoção da menção à licença na tela Sobre (commit `76be2af`). Entregue: 2026-12-09-04, estado `manual` do atualizador (commit `f4ce0fe`, [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). Entregue: 2026-12-09-05, telemetria das telas e do desktop sem destino (commit `b7dbd3a`). Estado de todas no [registro de mudanças](../../changes/README.md).
+Nenhuma ADR própria deste contexto. Entregue: 2026-12-10-08, rebranding MegaDmz ([spec](specs/2026-12-10-rebranding-megadmz.md), [plano](plans/2026-12-10-rebranding-megadmz.md), [relatório](../../../.superpowers/sdd/2026-12-10-08-rebranding-megadmz/report.md)). Mudança entregue: 2026-12-09-01, remoção da menção à licença na tela Sobre (commit `76be2af`). Entregue: 2026-12-09-04, estado `manual` do atualizador (commit `f4ce0fe`, [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). Entregue: 2026-12-09-05, telemetria das telas e do desktop sem destino (commit `b7dbd3a`). Estado de todas no [registro de mudanças](../../changes/README.md).
 
 <!-- unidades: src/ electron/ public/ -->

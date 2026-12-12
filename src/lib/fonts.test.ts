@@ -36,7 +36,7 @@ describe("fonts", () => {
     for (const id of blocks) expect(FONT_IDS).toContain(id as (typeof FONT_IDS)[number]);
   });
 
-  it("sets both skins in the MegaDMZ face, Avenir Next, with Arial where it is missing, and bundles no Geist text face", () => {
+  it("sets both skins in the MegaDmz face, Avenir Next, with Arial where it is missing, and bundles no Geist text face", () => {
     const skins = [...css.matchAll(/\[data-skin="([a-z-]+)"\]\s*\{[^}]*?--font-sans:\s*([^;]+);/g)];
     expect(skins.map(([, skin]) => skin).sort()).toEqual(["daylight", "midnight"]);
     for (const [, skin, stack] of skins) expect(stack.split(",").slice(0, 2).map((face) => face.trim()), skin).toEqual(['"Avenir Next"', "Arial"]);
