@@ -28,8 +28,8 @@
 
 ### Tarefa 0: registro
 
-- [ ] `docs/changes/README.md`: 07 `em andamento`, com o link do plano.
-- [ ] Commit `docs(identidade): 07 em andamento, com o plano (2026-12-12-07)`.
+- [x] `docs/changes/README.md`: 07 `em andamento`, com o link do plano.
+- [x] Commit `docs(identidade): 07 em andamento, com o plano (2026-12-12-07)`.
 
 ### Tarefa 1: contratos e banco
 

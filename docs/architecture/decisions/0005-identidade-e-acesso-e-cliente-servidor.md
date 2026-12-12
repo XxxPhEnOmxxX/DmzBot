@@ -90,7 +90,7 @@ A 08 decide, na spec dela, se essas unidades são absorvidas ou retiradas.
    - quem tem esse perfil não recupera a senha só pelo e-mail;
    - TOTP é o próximo fator a acrescentar.
 5. **Sandbox obrigatório no modo servidor:** o servidor não sobe sem ele. O `identity.db`, as sessões, as credenciais e os backups ficam fora de qualquer caminho visível para os bots.
-6. **Operador:** a infraestrutura da Mega Dmz tem acesso técnico aos dados de cada instalação. Isso é declarado ao cliente, os acessos por SSH e `docker exec` ficam registrados no host, e a Mega Dmz só entra na aplicação por convite do cliente.
+6. **Operador:** a infraestrutura da MegaDmz tem acesso técnico aos dados de cada instalação. Isso é declarado ao cliente, os acessos por SSH e `docker exec` ficam registrados no host, e a MegaDmz só entra na aplicação por convite do cliente.
 
 ### 5. Ordem
 

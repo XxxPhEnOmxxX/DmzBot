@@ -244,7 +244,7 @@ Os dois comandos rodam dentro do contêiner (`docker exec … dmzbot owner …`)
 
 ### E-mails
 
-- **Envio:** pelo SMTP configurado, com texto puro e uma versão HTML simples, com a marca Mega Dmz (Q47). Nenhum e-mail traz senha ou código em link.
+- **Envio:** pelo SMTP configurado, com texto puro e uma versão HTML simples, com a marca MegaDmz (Q47). Nenhum e-mail traz senha ou código em link.
 - **Idioma:** o da pessoa, gravado na última entrada a partir do idioma do app. Um convite usa o idioma do admin que convidou. Os modelos ficam em pt-BR e inglês, e os outros idiomas usam o inglês (Q30).
 - **Tipos:**
   - código de verificação;
@@ -353,7 +353,7 @@ O HSTS fica no Caddy (09).
 Ficam em `src/identity/`. `chooseRoot` (`src/main.tsx`) leva quem não entrou, no modo servidor, às telas públicas (Q40). Os textos passam por `t()`, nos catálogos pt-BR e en (Q30).
 
 **Telas públicas:**
-- Elas mostram a assinatura Mega Dmz (a versão principal em Marfim e a reversa em Marinho, DESIGN.md §7).
+- Elas mostram a assinatura MegaDmz (a versão principal em Marfim e a reversa em Marinho, DESIGN.md §7).
 - Usam uma coluna única de 420 px de largura máxima, como a `PairPage`, centrada, e o fundo `app`.
 - Abaixo de 480 px, a coluna ocupa a largura com 16 px de margem.
 
