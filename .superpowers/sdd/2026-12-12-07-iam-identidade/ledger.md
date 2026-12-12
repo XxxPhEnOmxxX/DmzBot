@@ -302,3 +302,11 @@ Palavras dele: “Podemos implementar o CSP em algo futuro assim que consolidarm
 - A CSP mínima não restringe estilo nem script; as telas não usam estilo embutido novo, então a conferência sob a mínima coincide com a do servidor de desenvolvimento. Não medi violação no app compilado (a medição de 2026-12-12 acima vale).
 - `.claude/launch.json` criado só para a conferência (está no `.gitignore`, não vai no commit).
 - Verificação: lint 0, typecheck 0, `check:contrast` passa, `src/identity` + TextField: 7 arquivos, 53 testes.
+
+### Tarefa 15: charter, ASVS e guia de verificação
+
+- `docs/contexts/identidade-e-acesso/context.md`: `identity.db` entra nos dados possuídos, `/api/identity/*`, os comandos `owner` e `identity audit verify` entram nos contratos, os invariantes ganham o modo servidor (verificação obrigatória para admins, hash, cadeia de auditoria), a dívida do estado em JSON sai do modo servidor, registrado que uma instalação em modo servidor não volta ao estado anterior à 07, "Trabalho vigente" atualizado. Também registrada a dívida: sem eventos de identidade na página de atividade (ver Tarefa 13).
+- `docs/contexts/identidade-e-acesso/asvs-l2.md`: V2, V3 e a parte da V4 que a 07 entrega, cada item com teste ou evidência; itens parciais e fora do escopo ditos (senha vazada só por lista local; TLS do relay conforme a configuração; sem pepper; TOTP fora; perfis finos na 08).
+- `docs/verification/identity.md` + `server/testing/identity-acceptance.ts`: a caminhada de aceitação em servidor descartável com caixa de correio em loopback (16 passos, todos passam: `owner create`, configuração inicial com código, convite com reautenticação, aceite, membro sem lista de pessoas, 10 senhas erradas bloqueiam e o e-mail de desbloqueio sai, 401 sem sessão, `identity audit verify`). A espera crescente a partir da 3ª falha é atravessada movendo o relógio do servidor (`clockPreload`).
+- `docs/verification/README.md` ganhou o parágrafo do guia. `scripts/testing/verification-docs.test.ts`: 6 testes passam.
+- Achado ao escrever a caminhada: depois do bloqueio a resposta é a genérica 401, nunca 429, como a spec manda (a conta bloqueada responde como senha errada).
