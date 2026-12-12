@@ -221,11 +221,11 @@
   - `server/routes/identity-admin.ts`;
   - `server/identity/public-routes.ts`;
   - `server/identity/http-guard.ts`: CSP e cabeçalhos da spec, `Origin` igual a `DMZ_PUBLIC_URL`, `Sec-Fetch-Site`, corpo de até 8 KB nas rotas públicas e `Cache-Control: no-store`;
-- `server/index.ts`: montagem das rotas e dos cabeçalhos no modo servidor; `/api/health` com só "ok"; descritor sem versão no modo servidor;
+- `server/index.ts`: montagem das rotas e dos cabeçalhos no modo servidor; `/api/health` com só `{ok:true}` para quem vem de fora ou pelo proxy (no loopback continua `{app:"dmzbot"}`); descritor sem versão no modo servidor;
 - `/api/auth/session` e `/api/auth/logout`, como diz a spec;
 - `server/user-errors.ts`: chaves `serverError.identity.*`;
 - o `broadcast` `{ type: "identity", reason }`, e o encerramento de sessão cortando o stream de eventos dela;
-- o healthcheck do `Dockerfile`, que hoje procura "dmzbot" na resposta de `/api/health` (M5);
+- o healthcheck do `Dockerfile` não muda: ele chama `/api/health` no loopback, que continua respondendo "dmzbot" (decisão do usuário de 2026-12-12);
 - e2e `server/identity/routes.e2e.test.ts` na fixture isolada.
 
 - [x] Testes vermelhos (e2e com transporte de e-mail em memória):
@@ -241,7 +241,7 @@
   - os cabeçalhos presentes;
   - `Origin` errado recusado;
   - corpo de 9 KB recusado;
-  - `/api/health` respondendo só "ok" no modo servidor.
+  - `/api/health` respondendo só `{ok:true}` a quem vem de fora, no modo servidor.
 
   Esperado: FAIL.
 - [x] Implementar. Esperado: PASS.

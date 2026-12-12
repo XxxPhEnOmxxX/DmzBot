@@ -185,3 +185,80 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - Ruling: exceções de escrita em `GET`: `sessions.last_used_at` (prazo deslizante) e `script_tokens.last_used_at`. A do dispositivo, citada no plano, não entrou: nenhum `GET` a grava.
 - Ruling: a varredura sem sessão usa GET, POST, PUT, PATCH e DELETE; `404` só é aceito nas rotas de pareamento, que não existem no modo servidor.
 - Verificação: `server/identity`, as duas catracas novas, `env`, `ratchet`, `request-auth` e `atomic`: 39 arquivos, 389 passed, 5 skipped; lint, typecheck, build:server e i18n:check saíram com 0.
+
+### Decisão do usuário sobre `/api/health` (2026-12-12)
+
+- Aprovado o desvio do M5: `/api/health` continua `{app:"dmzbot"}` no loopback e responde `{ok:true}` a quem vem de fora ou pelo proxy. Palavras dele: “Sim, pode manter”. Spec e plano ajustados; o `Dockerfile` não muda.
+
+### Passagem (Tarefas 11 a 15)
+
+#### Estado
+
+- Tarefas 0 a 10 feitas, revisadas até a 9; a 10 (`6698a5150d`) aguarda a revisão da orquestradora. A 11 não começou.
+- Últimos commits: `880b78ea9c` (Tarefa 9), `07849101d6` e `e4a4070435` (correções da revisão), `6698a5150d` (Tarefa 10) e o desta passagem.
+- PR em rascunho: #9. No rascunho só roda `static`, e o check `CI` fica vermelho (esperado). Dois jobs de instalador falham com `ghcr` negado, falha anterior à 07.
+- Falta, pelo plano: Tarefas 11 a 15 e “Verificação e entrega” (gate inteiro na cópia Linux do WSL, ainda não rodado; parar antes do `gh pr ready`).
+
+#### Como rodar
+
+- Testes de identidade (PowerShell ou Bash): `pnpm exec vitest run server/identity shared/identity`; catracas: `pnpm exec vitest run scripts/testing server/bot-box/env ratchet`. Nunca `pnpm test` inteiro no Windows.
+- `git add` de arquivo novo antes das catracas: `server/bot-box/env.test.ts` só lê arquivos versionados.
+- Servidor em modo servidor para testar tela: `server/testing/identity-server.ts` (`startIdentityServer`) sobe a fixture isolada com pasta temporária e dá o cookie de um owner sintético. Exige `DMZ_MODE=server`, `DMZ_PUBLIC_URL` https e SMTP; para o app compilado, `pnpm exec vite build` e `DMZ_STATIC_DIR=dist` (o `pnpm build` estourou a memória aqui; `NODE_OPTIONS=--max-old-space-size=8192`).
+- Os cookies são `__Host-` e `Secure`: no navegador sobre `http://localhost` é preciso um proxy de teste que reescreva `Host`, `Origin` (para o valor de `DMZ_PUBLIC_URL`) e `X-Forwarded-For` e injete o cookie.
+- Dono pela linha de comando: `dmzbot owner create --email …`, `owner recover`, `identity audit verify` (`--data-dir`).
+
+#### Contratos que as telas usam
+
+- Tipos e validação: `shared/identity/types.ts` (pedidos em zod; `SignInResponse`, `LinkCheckResponse`, `MeResponse`, `DeviceInfo`, `ScriptTokenInfo`, `CreateTokenResponse`, `PersonInfo`, `PolicyResponse`, `SmtpResponse`). Ações sensíveis: `shared/identity/sensitive-actions.ts`.
+- Sinal do modo servidor: o descritor `/.well-known/dmzbot/environment`, visto de fora, traz `capabilities.identity: true` e não traz versão.
+- Páginas dos links (token no fragmento `#`): `/convite` (72 h), `/redefinir` (30 min), `/desbloquear` (15 min), `/confirmar` (30 min), `/configurar` (1 h).
+- Rotas sem sessão (todas `POST`, corpo até 8 KB; lista em `server/identity/public-routes.ts`):
+  - `sign-in` `{email,password,language?}` → `{status:"done"}` com cookies, ou `{status:"code",challengeId,email}` (e-mail mascarado);
+  - `sign-in/code` `{challengeId,code}` → `{status:"done"}`; `sign-in/code/resend` `{challengeId}`;
+  - `links/check` `{token}` → `{kind,email,serverName}`;
+  - `invites/accept` `{token,name,password,language?}` → `{status:"done"}`;
+  - `recovery` `{email}`; `recovery/complete` `{token,password}`; `unlock` `{token}`; `email/confirm` `{token}`;
+  - `setup` `{token,name,password}` → `{status:"smtp",email,smtp}`; `setup/smtp` `{token,smtp?}` → `{status:"code",email}`; `setup/code` `{token,code}` → `{status:"done"}`.
+- Com sessão: `GET /api/auth/session` (inclui `person`), `POST /api/auth/logout`, `GET /api/identity/me`, `POST /api/identity/reauth` `{password}` e `reauth/code` `{challengeId,code}`, `me/password`, `me/email` (responde `{status:"sent"}`), `me/devices` (GET, `DELETE /:id`, `POST sign-out-others`), `me/tokens` (GET, POST, `DELETE /:id`).
+- Admin: `GET people`, `POST invites` → `{id,link}`, `POST invites/:id/resend`, `DELETE invites/:id`, `PATCH people/:id`, `POST people/:id/{require-password-change,reset-link,sign-out,unlock}`, `GET|PATCH policy`, `GET|PUT smtp`, `POST smtp/test`.
+- Recusas (corpo com `error` e a chave `serverError.identity.*`): 401 credencial ou código errado na entrada (400 nas outras rotas); 401 `signIn` sem credencial; 401 `reauthRequired` com `code:"reauth_required"` (a sessão continua valendo: pedir a senha e repetir a ação); 403 `forbidden`, `blocked` (com `until`, 24 h após recuperação), `owner`, `origin`, `passwordChangeRequired`; 404 `missing`; 409 `exists`, `lastAdmin`, `smtpEnv`; 410 `expired`; 400 `link`, `password` (com `reason`), `email`, `exception`, `domain`, `invalid` (com `detail` no SMTP); 429 `throttled` com `Retry-After`; 502 `mail` com `Retry-After: 60` (e `detail` no SMTP); 503 `busy` com `Retry-After`.
+- Avisos: evento `{kind:"identity",type:"identity",reason}` no stream, com `reason` `people`, `sessions`, `tokens`, `policy` ou `smtp`. Sessão encerrada fecha o stream dela. O ticket de stream vale uma vez, por 60 s.
+
+#### Decisões que não se reabrem
+
+- Grilling, ADR 0005, spec e plano estão aprovados pelo usuário; o desvio do `/api/health` também.
+- Sem `DMZ_MODE`, nada muda no modo local, e nenhum teste existente é editado, salvo catracas que ganham entradas.
+- SMTP obrigatório no modo servidor; papéis owner, admin e member são provisórios até a 08; a confiança `service` do loopback fica até a 08; o owner só nasce pela linha de comando e nenhuma rota de admin o alcança.
+- A CSP é a da spec. Afrouxá-la é decisão do usuário.
+- Nenhum pacote npm ou versão nova. Catálogo em português: `src/locales/pt-br.json`. Nome da empresa em tudo o que for criado: MegaDmz.
+
+#### Violações de CSP medidas no app compilado (2026-12-12)
+
+Conta sintética, modo servidor, Chromium; só medição, nada mudou. Política: `default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'`.
+
+| Diretiva | Recurso | Tela | Efeito |
+|---|---|---|---|
+| `script-src` (por `default-src`) | `eval` em `template-add-*.js` | carga do chat | nenhum observado |
+| `img-src` | `data:image/webp` e `data:image/png` | chat, barra lateral, Apps | avatares, mascotes e logos quebrados |
+| `img-src` | `https://www.google.com/s2/favicons?domain=…` (slack, zapier, salesforce) | chat e Apps (“Conectar apps”) | ícones quebrados |
+| `img-src` | `blob:` | imagem criada no teste, dentro da página | prévia de anexo e mídia em `blob:` não carrega (pelo código) |
+| `font-src` | `data:font/woff2` embutida no CSS do KaTeX | resposta com fórmula | fórmula com fonte substituta |
+| `style-src-elem` | `<style>` criado em tempo de execução | resposta com diagrama Mermaid | diagrama sem estilo |
+| `style-src-attr` | atributo `style` em HTML inserido como texto (Shiki, Mermaid) | resposta com bloco de código | código sem realce de cor; KaTeX e estilos do React não são afetados |
+
+- Quadros `srcdoc` herdam a política: num quadro de teste, `<style>`, `style=` e imagem `data:` foram bloqueados, e um script inline num quadro `sandbox="allow-scripts"` com a própria CSP permissiva não rodou. Atinge a prévia de “Apps publicados” e a de blocos HTML; o conteúdo real desses quadros não foi capturado.
+- Não medido, só pelo código: o worklet de áudio da chamada ao vivo carrega de `blob:` (`src/lib/live-call-gemini-audio.ts`) e seria bloqueado.
+- Sem violação nova nas páginas de Configurações, Mapa da equipe, Automações, Caixa de entrada e “Criar ou compartilhar”. Não percorridas: perfil do bot, “Tela do bot”, popover de contexto, chamada ao vivo e visualizadores de arquivo.
+
+#### Testes instáveis e falhas no Windows
+
+- `server/bot-box/sign-in-masks.test.ts`: 4 falham no Windows (`EPERM` de symlink), anterior à 07.
+- `server/session-credentials.e2e.test.ts`: “keeps a thread's Claude process…” e “honours a thread's credential only while its turns run…” falham sob carga e passam sozinhas.
+- Lote amplo depois da Tarefa 10 (127 arquivos): 1905 passed, 4 failed (só `sign-in-masks.test.ts`), 46 skipped; `session-credentials.e2e` sozinho: 3 passed.
+
+#### Pendências
+
+- CSP: decisão do usuário. Como está, o app no modo servidor perde avatares, ícones, realce de código, estilo de diagramas, fontes de fórmula e prévias em `srcdoc`.
+- `GET /api/brand` responde sem sessão e não está na lista pública da spec; a catraca o registra como exceção. Recomendação: entrar na lista da spec.
+- Backup do `identity.db`: sem resposta do usuário; não mudar.
+- Gate inteiro no WSL e revisão final do diff: não feitos.

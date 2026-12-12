@@ -329,7 +329,7 @@ Todas as rotas a seguir existem só no modo servidor e ficam em `server/routes/i
 
 **Rotas públicas.** A lista vive em `server/identity/public-routes.ts`:
 - as públicas da tabela acima;
-- `/api/health`, que responde só "ok" (M5, Q28);
+- `/api/health`, que responde só `{ok:true}` a quem vem de fora ou pelo proxy e continua `{app:"dmzbot"}` no loopback (M5, Q28; desvio aprovado pelo usuário em 2026-12-12);
 - o descritor `/.well-known/dmzbot/environment`, mínimo e sem a versão do servidor (B3);
 - os estáticos do app.
 
