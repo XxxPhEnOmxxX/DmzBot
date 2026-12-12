@@ -332,6 +332,13 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** só esta marcação.
 - **Efeito:** a linha da 13 passa a `verificada`. Conferido na tela, na `main` com o PR #10: `mascot-preview.html` (12 cores, 6 estados, sem erro de console); o app real com servidor falso (sidebar, cabeçalho, editor de avatar com as 12 cores, troca de cor gravada no servidor, largura de 390 px). Não conferida na tela: a linha de DM empilhada (`StackedMascots`, grupo `dm: true` que a API não cria), coberta pelo teste unitário. O `ui launch` segue quebrado no Windows (`os error 10060` no agent-browser); a conferência usou um driver CDP próprio, fora do repositório.
 
+## 2026-12-12 — Executora da 04 como subagente e plano da 04
+
+- **Citação:** “Pode”, em resposta à pergunta do orquestrador se podia abrir a executora da 04 como subagente Sonnet, porque a sessão não tinha a ferramenta de abrir sessões.
+- **Escopo:** a execução da 2026-12-12-04.
+- **Validade:** até o merge do PR #13.
+- **Efeito:** a executora rodou como subagente Sonnet 5.5, em vez de uma sessão própria. O usuário também aprovou o plano da 04 com estas respostas: tirar o slide e o selo da ModelGo; tirar do README a linha de patrocínio da ModelGo e o BotMRR; tirar do CONTRIBUTING a seção de forks; e o merge pelo fluxo normal (CI completo verde depois do `gh pr ready`, merge automático). A ModelGo continua como provider de IA. Depois, o usuário aprovou apagar nesta mudança os quatro assets sem uso (`src/assets/whats-new/modelgo-dark.mp4`, `modelgo-dark.webp`, `modelgo-light.mp4` e `modelgo-light.webp`), com a citação literal “Prossiga com a opção recomendada”, em resposta à pergunta se eles saem nesta mudança.
+
 ## 2026-12-12 — Mudança 18 descartada
 
 - **Citação:** “Não precisa de ferramenta de conferencia pois temos o chrome que já instalei o plugin não precisa de uma mudança só para a ferramenta de conferencia pode descartar”.

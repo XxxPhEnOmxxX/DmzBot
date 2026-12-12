@@ -6,7 +6,6 @@ import { announcementConditions, announcementFeedUpdatedAt, announcementPlan, an
 import { appVersion, desktopAppVersion } from "@/lib/app-links";
 import { brandStatus } from "@/lib/brand";
 import { activeLocale } from "@/lib/i18n";
-import { modelgoOfferable } from "@/lib/modelgo-offer";
 import { usedBefore } from "@/lib/notices";
 import type { WelcomeViewer } from "@/lib/onboarding";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -63,9 +62,7 @@ export function useAnnouncements(now: () => number = Date.now): Announcements {
   const cloudHome = Boolean(config?.cloudHome || viewer?.cloudHome);
   const sponsors = SPONSOR_CARDS_FOR_TEAM_MEMBERS || !team || viewer?.canSave === true;
   const facts: HistoryFacts = {
-    branded, organization, remote, team, canSave, sponsors,
-    desktop: Boolean(desktop && local),
-    modelgo: modelgoOfferable(config?.managedPolicy),
+    branded, organization, remote, team, canSave,
   };
   const surface = announcementSurface(local, cloudHome);
   const cards = cardsForPerson(useAnnouncementCards(!branded), {

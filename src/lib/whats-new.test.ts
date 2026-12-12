@@ -6,18 +6,18 @@ import { reportWhatsNew, serverSetupHere, togetherSlideDue, whatsNewCarousel } f
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 beforeEach(() => { vi.clearAllMocks(); });
 
-describe("the slides: your own server, the sponsor's, then the notice of the bots together", () => {
+describe("the slides: your own server, then the notice of the bots together", () => {
   it("keeps that order, and nothing for this page leaves What's new for a page that has a slide", () => {
-    expect(whatsNewCarousel({ server: true, modelgo: true, addKey: true, together: true })).toEqual({ slides: ["server", "modelgo", "together"], addKey: true });
-    expect(whatsNewCarousel({ server: false, modelgo: false, addKey: false, together: true })).toEqual({ slides: ["together"], addKey: false });
-    expect(whatsNewCarousel({ server: false, modelgo: false, addKey: true })).toBe("none");
+    expect(whatsNewCarousel({ server: true, together: true })).toEqual({ slides: ["server", "together"] });
+    expect(whatsNewCarousel({ server: false, together: true })).toEqual({ slides: ["together"] });
+    expect(whatsNewCarousel({ server: false })).toBe("none");
   });
 
-  it("counts each step with its slide and the campaign; the sponsor's slide also on modelgo_offer, as its corner card is", () => {
-    for (const action of ["seen", "next", "get_key", "add_key", "not_now", "close"] as const) reportWhatsNew(action, "modelgo");
-    expect(vi.mocked(track).mock.calls[0]).toEqual(["whats_new", { action: "seen", slide: "modelgo", campaign: WHATS_NEW_NOTICE }]);
-    expect(vi.mocked(track).mock.calls.filter(([event]) => event === "modelgo_offer")).toEqual(
-      ["shown", "get_key", "add_key", "not_now", "close"].map(action => ["modelgo_offer", { action, place: "popup", campaign: WHATS_NEW_NOTICE }]));
+  it("counts each step with its slide and the campaign, on whats_new only: no sponsor event", () => {
+    for (const action of ["seen", "next", "back", "got_it", "set_up_server", "close"] as const) reportWhatsNew(action, "server");
+    expect(vi.mocked(track).mock.calls[0]).toEqual(["whats_new", { action: "seen", slide: "server", campaign: WHATS_NEW_NOTICE }]);
+    expect(vi.mocked(track).mock.calls.every(([event]) => event === "whats_new")).toBe(true);
+    expect(vi.mocked(track)).toHaveBeenCalledTimes(6);
   });
 });
 

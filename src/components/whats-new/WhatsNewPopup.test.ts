@@ -8,12 +8,12 @@ import type { WhatsNewAction, WhatsNewSlide, WhatsNewView } from "@/lib/whats-ne
 const { WhatsNewPopup } = await import("./WhatsNewPopup");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const NEW: WhatsNewView = { slides: ["server", "modelgo", "together"], addKey: true };
-const SERVER = "Your own server, no terminal needed", MODELGO = "ModelGo is now in DmzBot";
+const NEW: WhatsNewView = { slides: ["server", "together"] };
+const SERVER = "Your own server, no terminal needed", TOGETHER = "Your bots are in one list now";
 
 let host: HTMLDivElement, root: Root, opener: HTMLButtonElement;
 let steps: Array<[WhatsNewAction, WhatsNewSlide]>;
-const props = { report: vi.fn((action: WhatsNewAction, slide: WhatsNewSlide) => void steps.push([action, slide])), onSetUpServer: vi.fn(), onAddKey: vi.fn(), onDone: vi.fn() };
+const props = { report: vi.fn((action: WhatsNewAction, slide: WhatsNewSlide) => void steps.push([action, slide])), onSetUpServer: vi.fn(), onDone: vi.fn() };
 const show = async (view: WhatsNewView = NEW) => { await act(async () => { root.render(createElement(WhatsNewPopup, { view, ...props })); }); };
 const dialog = () => host.querySelector<HTMLElement>('[role="dialog"]')!;
 const title = () => document.getElementById(dialog().getAttribute("aria-labelledby")!)!.textContent;
@@ -27,7 +27,6 @@ const key = async (name: string, shiftKey = false) => {
   return event;
 };
 const focused = () => (document.activeElement as HTMLElement).textContent || document.activeElement!.getAttribute("aria-label");
-const flush = async () => { for (let i = 0; i < 5; i++) await act(async () => { await Promise.resolve(); }); };
 
 beforeEach(() => {
   setLocale("en"); vi.clearAllMocks(); steps = [];
@@ -48,10 +47,10 @@ describe("the What's new popup", () => {
     expect(dialog().getAttribute("aria-modal")).toBe("true");
     expect(title()).toBe(SERVER);
     expect(document.activeElement!.textContent).toBe(SERVER);
-    expect(live().getAttribute("aria-label")).toBe("Slide 1 of 3");
+    expect(live().getAttribute("aria-label")).toBe("Slide 1 of 2");
     const order: Array<string | null> = [];
-    for (let i = 0; i < 8; i++) { expect((await key("Tab")).defaultPrevented).toBe(true); order.push(focused()); }
-    expect(order, "the hidden slides' buttons are never reached").toEqual(["Add your own server", "Not now", "Slide 1 of 3", "Slide 2 of 3", "Slide 3 of 3", "Next", "Close", "Add your own server"]);
+    for (let i = 0; i < 7; i++) { expect((await key("Tab")).defaultPrevented).toBe(true); order.push(focused()); }
+    expect(order, "the hidden slides' buttons are never reached").toEqual(["Add your own server", "Not now", "Slide 1 of 2", "Slide 2 of 2", "Next", "Close", "Add your own server"]);
     await key("Tab", true); expect(focused()).toBe("Close");
     await act(async () => root.render(null));
     expect(document.activeElement).toBe(opener);
@@ -60,21 +59,19 @@ describe("the What's new popup", () => {
 
   it("the slide on screen plays its loop: muted, looping, inline, the dark one on a dark skin", async () => {
     await show();
-    await click("Next");
     const clip = live().querySelector("video")!;
-    expect(clip.getAttribute("src")).toMatch(/modelgo-dark\.mp4/);
-    expect(clip.getAttribute("poster")).toMatch(/modelgo-dark\.webp/);
+    expect(clip.getAttribute("src")).toMatch(/server-dark\.mp4/);
+    expect(clip.getAttribute("poster")).toMatch(/server-dark\.webp/);
     for (const flag of ["autoplay", "loop", "playsinline"]) expect(clip.hasAttribute(flag), flag).toBe(true);
     expect(clip.muted).toBe(true);
     expect(host.querySelectorAll("video"), "only the slide on screen plays").toHaveLength(1);
   });
 
-
   it("Next, Back, the dots and the arrow keys move between the slides; each slide is counted seen once, and each move from where it was", async () => {
-    await show({ slides: ["server", "modelgo"] });
+    await show(NEW);
     expect(steps).toEqual([["seen", "server"]]);
     await click("Next");
-    expect(title()).toBe(MODELGO); expect(document.activeElement!.textContent).toBe(MODELGO);
+    expect(title()).toBe(TOGETHER); expect(document.activeElement!.textContent).toBe(TOGETHER);
     expect(live().getAttribute("aria-label")).toBe("Slide 2 of 2");
     expect(button("Next"), "no Next on the last slide").toBeUndefined();
     expect(button("Slide 2 of 2")!.getAttribute("aria-current")).toBe("true");
@@ -82,31 +79,20 @@ describe("the What's new popup", () => {
     expect(title()).toBe(SERVER);
     expect(button("Back"), "no Back on the first slide").toBeUndefined();
     await click("Slide 2 of 2");
-    expect(title()).toBe(MODELGO);
+    expect(title()).toBe(TOGETHER);
     await key("ArrowLeft"); expect(title()).toBe(SERVER);
     await key("ArrowLeft"); expect(title(), "nothing before the first").toBe(SERVER);
-    await key("ArrowRight"); expect(title()).toBe(MODELGO);
-    await key("ArrowRight"); expect(title(), "nothing after the last").toBe(MODELGO);
-    expect(steps).toEqual([["seen", "server"], ["next", "server"], ["seen", "modelgo"], ["back", "modelgo"], ["next", "server"], ["back", "modelgo"], ["next", "server"]]);
+    await key("ArrowRight"); expect(title()).toBe(TOGETHER);
+    await key("ArrowRight"); expect(title(), "nothing after the last").toBe(TOGETHER);
+    expect(steps).toEqual([["seen", "server"], ["next", "server"], ["seen", "together"], ["back", "together"], ["next", "server"], ["back", "together"], ["next", "server"]]);
     expect(props.onDone).not.toHaveBeenCalled();
-  });
-
-
-  it("a browser that won't open keeps it up and says so", async () => {
-    vi.mocked(window.ogb!.openExternal!).mockRejectedValueOnce(new Error("no browser"));
-    await show();
-    await click("Next");
-    await click("Get a ModelGo key"); await flush();
-    expect(props.onDone).not.toHaveBeenCalled();
-    expect(live().textContent).toContain("Could not open your browser. Please try again.");
   });
 
 
   it("Not now, the X, Escape and a click outside end it, each counted on the slide it was on; a click inside does not", async () => {
     await show();
-    await click("Next");
     await click("Not now");
-    expect(steps.at(-1)).toEqual(["not_now", "modelgo"]);
+    expect(steps.at(-1)).toEqual(["not_now", "server"]);
     for (const how of ["Close", "Escape", "outside", "inside"] as const) {
       vi.clearAllMocks(); steps = []; await act(async () => root.render(null)); await show();
       if (how === "Escape") expect((await key("Escape")).defaultPrevented).toBe(true);
@@ -130,7 +116,7 @@ describe("the What's new popup", () => {
   it("Your own server: what it is and where, by Settings' own names, its loop in either skin, and a button that opens it", async () => {
     await show(NEW);
     const slide = live();
-    expect(title()).toBe(SERVER); expect(live().getAttribute("aria-label")).toBe("Slide 1 of 3");
+    expect(title()).toBe(SERVER); expect(live().getAttribute("aria-label")).toBe("Slide 1 of 2");
     expect(slide.textContent).toContain("Pick a Mac or Linux machine you can sign in to with SSH, like a Mac mini at home or one you rent. DmzBot installs itself there and stays connected. It's in Settings → Devices → Add a device → Your own server.");
     const clip = slide.querySelector("video")!;
     expect(clip.getAttribute("src")).toMatch(/server-dark\.mp4/); expect(clip.getAttribute("poster")).toMatch(/server-dark\.webp/);
@@ -150,28 +136,18 @@ describe("the What's new popup", () => {
     expect(live().querySelector("img")!.getAttribute("src"), "the still shows it set up").toMatch(/server-light\.webp/);
   });
 
-  it("the sponsor's slide: its words and Sponsor, its loop, Get a ModelGo key and Add key where this person may save one", async () => {
+  it("carries no sponsor: no ModelGo slide, no Sponsor label, no key buttons, and only the server's loop", async () => {
     await show(NEW);
-    await click("Next");
-    const slide = live();
-    expect(title()).toBe(MODELGO);
-    expect(slide.textContent).toContain("One API key, every model.");
-    expect(slide.querySelector("[data-modelgo-sponsor]")!.textContent).toBe("Sponsor");
-    expect(slide.querySelector("video")!.getAttribute("src")).toMatch(/modelgo-dark\.mp4/);
-    expect([...slide.querySelectorAll("button")].map(item => item.textContent)).toEqual(["Get a ModelGo key", "Add key"]);
-    await click("Add key");
-    expect(props.onAddKey).toHaveBeenCalledOnce(); expect(props.onDone).toHaveBeenCalledOnce(); expect(steps.at(-1)).toEqual(["add_key", "modelgo"]);
-
-    vi.clearAllMocks(); await act(async () => root.render(null)); await show({ ...NEW, addKey: false }); await click("Next");
-    expect([...live().querySelectorAll("button")].map(item => item.textContent), "someone who can't save a key here").toEqual(["Get a ModelGo key"]);
-    await click("Get a ModelGo key"); await flush();
-    expect(window.ogb!.openExternal).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\//));
-    expect(steps.at(-1)).toEqual(["get_key", "modelgo"]);
+    expect(host.querySelector('[data-whats-new-slide="modelgo"]')).toBeNull();
+    expect(host.querySelector("[data-modelgo-sponsor]")).toBeNull();
+    expect(host.textContent).not.toMatch(/ModelGo|Sponsor|Add key/);
+    expect([...host.querySelectorAll("button")].map(item => item.textContent)).not.toContain("Get a ModelGo key");
+    expect([...host.querySelectorAll("video")].map(clip => clip.getAttribute("src")).join()).not.toMatch(/modelgo/);
   });
 
   it("the last slide, the notice of the bots together, only tells: no Not now, and Got it ends it", async () => {
     await show(NEW);
-    for (let i = 0; i < 2; i++) await click("Next");
+    await click("Next");
     expect(live().getAttribute("data-whats-new-slide")).toBe("together");
     expect(button("Not now")).toBeUndefined();
     await click("Got it");
