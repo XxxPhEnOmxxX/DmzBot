@@ -324,3 +324,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-12-15.
 - **Validade:** até o merge do PR #16.
 - **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local: alertas do Next.js, types, lint e build do site, lint e typecheck da raiz e 19 testes, feitos pelo Codex, mais a conferência na tela e a revisão do diff pela sessão coordenadora.
+
+## 2026-12-12 — Mudança 13 verificada pelo orquestrador
+
+- **Citação:** “Teste você mesmo”, e depois “Prossiga com o caminho recomendada”, para a pergunta sobre marcar a 13 como `verificada`.
+- **Escopo:** 2026-12-12-13.
+- **Validade:** só esta marcação.
+- **Efeito:** a linha da 13 passa a `verificada`. Conferido na tela, na `main` com o PR #10: `mascot-preview.html` (12 cores, 6 estados, sem erro de console); o app real com servidor falso (sidebar, cabeçalho, editor de avatar com as 12 cores, troca de cor gravada no servidor, largura de 390 px). Não conferida na tela: a linha de DM empilhada (`StackedMascots`, grupo `dm: true` que a API não cria), coberta pelo teste unitário. O `ui launch` segue quebrado no Windows (`os error 10060` no agent-browser); a conferência usou um driver CDP próprio, fora do repositório.
