@@ -6,6 +6,7 @@ import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
 import type { PolicyResponse, SmtpResponse, SmtpSettingsInput } from "../../../../shared/identity/types";
 import { identityGet, identityPatch, identityPost, identityPut } from "@/identity/identity-api";
+import { Panel } from "@/identity/Panel";
 import { useReauth } from "@/identity/ReauthDialog";
 import { SmtpForm } from "@/identity/SmtpForm";
 
@@ -31,6 +32,7 @@ function Policy({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
           <Switch checked={policy?.mfaForMembers === true} disabled={!policy} aria-label={t("identity.security.codeForMembers")} onClick={() => void patch({ mfaForMembers: !policy!.mfaForMembers })} />
         </SettingRow>
       </SettingsRows>
+      <Panel>
       <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
         <TextField label={t("identity.security.domain")} value={domain} onChange={setDomain} help={t("identity.security.domainHelp")} error={error} disabled={!policy} />
         <div className="flex items-center gap-3">
@@ -38,6 +40,7 @@ function Policy({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
           {saved && <span role="status" className="text-[12px] text-ink-secondary">{t("identity.people.saved")}</span>}
         </div>
       </form>
+      </Panel>
     </SettingsGroup>
   );
 }
@@ -72,13 +75,13 @@ function MailServer({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   return (
     <SettingsGroup label={t("identity.security.mailServer")} block="mail-server" description={env ? t("identity.security.mailEnv") : undefined}>
       {smtp && (
-        <>
+        <Panel>
           <p data-mail-status="" className="text-[13px] text-ink-secondary">{statusText(smtp)}</p>
           <SmtpForm saved={smtp.settings} readOnly={env} busy={busy} error={message?.error ? message.text : null} submitLabel={t("common.save")}
             onSubmit={(settings) => void save(settings)}
             extra={<button type="button" disabled={busy || !smtp.configured} className={smallButton} onClick={() => void test()}>{t("identity.security.sendTest")}</button>} />
           {message && !message.error && <p role="status" className="text-[12px] text-ink-secondary">{message.text}</p>}
-        </>
+        </Panel>
       )}
     </SettingsGroup>
   );

@@ -292,3 +292,13 @@ Palavras dele: “Podemos implementar o CSP em algo futuro assim que consolidarm
 - **Não feito, por falta de contrato no servidor:** “`ActivitySection`: os eventos de identidade”. A spec diz que os eventos aparecem para os admins na atividade, mas nenhuma rota entrega a auditoria do `identity.db` à interface (só o comando `identity audit verify`). Alternativas para a orquestradora: (a) uma rota `GET /api/identity/audit` só de admin, paginada, e a seção a lê; (b) deixar a atividade para a 08, que já tem a página Auditoria. Nada foi escolhido.
 - Verificação: lint 0, typecheck 0, `i18n:check` válido, `src/identity` e `src/components/settings` (ver abaixo o resultado final).
 - Resultado final: lint 0, typecheck 0, i18n:check válido, `src/identity` + `src/components/settings` + PeopleSection: 37 arquivos, 517 testes passaram. Falhas no Windows fora da 07, classificadas no gate do WSL: `server/drivers/codex-shared-home` (12), `phone-shared-vm.e2e`, `shared-computers.e2e/gate`.
+
+### Tarefa 14: galeria e conferência visual
+
+- `identity-preview.html` + `src/identity-preview.tsx`: componentes reais, dados falsos, `?view=` entrar, código, esqueci, redefinir, convite, link inválido, desbloquear, confirmar, configurar, conta, conta-avançado, pessoas, segurança, segurança-env, reautenticação; `skin=midnight|daylight`, `lang=`, `long=1` (e-mail de 60+ caracteres e nome em árabe). Todo pedido é respondido na própria página.
+- Conferido no navegador do app em Marinho e Marfim, larga (1024) e estreita (375), com conteúdo longo. Capturas em `.superpowers/sdd/2026-12-12-07-iam-identidade/capturas/` (11 imagens).
+- Achados e correções, num lote só: (1) a borda dos campos de `TextField` era `border-hairline/40`, cerca de 1,2:1 contra o fundo, abaixo dos 3:1 de contorno de controle; passou a `border-ink/50` (cerca de 3:1 nos dois temas); (2) as listas e formulários das páginas de Configurações (aparelhos, tokens, convite, pessoas, política, e-mail do servidor) ficavam soltos fora de cartão, desalinhados do rótulo do grupo; agora vão num `Panel` (`SettingsRows` com o mesmo respiro das linhas). Reconferido uma vez depois do lote.
+- E-mail longo quebra em qualquer ponto (`break-all`) em vez de estourar a coluna; nome em árabe respeita `dir="auto"`.
+- A CSP mínima não restringe estilo nem script; as telas não usam estilo embutido novo, então a conferência sob a mínima coincide com a do servidor de desenvolvimento. Não medi violação no app compilado (a medição de 2026-12-12 acima vale).
+- `.claude/launch.json` criado só para a conferência (está no `.gitignore`, não vai no commit).
+- Verificação: lint 0, typecheck 0, `check:contrast` passa, `src/identity` + TextField: 7 arquivos, 53 testes.

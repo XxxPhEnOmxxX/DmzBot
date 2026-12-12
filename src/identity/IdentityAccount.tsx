@@ -11,6 +11,7 @@ import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 import type { CreateTokenResponse, DeviceInfo, MeResponse, ScriptTokenInfo } from "../../shared/identity/types";
 import { identityDelete, identityGet, identityPost, type Result } from "./identity-api";
+import { Panel } from "./Panel";
 import { passwordLongEnough } from "./PasswordMeter";
 import { refusalText } from "./use-form";
 import { reloadIdentity } from "./use-identity";
@@ -121,8 +122,10 @@ function Devices({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   return (
     <SettingsGroup label={t("identity.account.devices")} block="devices"
       actions={devices && devices.length > 1 ? <button type="button" className={smallButton} onClick={() => void endOthers()}>{t("identity.account.endOthers")}</button> : undefined}>
-      <DataList label={t("identity.account.devices")} rows={rows} loading={!devices && !failed} empty={t("identity.account.noDevices")} />
-      <Notice text={failed} error />
+      <Panel>
+        <DataList label={t("identity.account.devices")} rows={rows} loading={!devices && !failed} empty={t("identity.account.noDevices")} />
+        <Notice text={failed} error />
+      </Panel>
     </SettingsGroup>
   );
 }
@@ -168,6 +171,7 @@ function Tokens({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   }));
   return (
     <SettingsGroup label={t("identity.tokens.title")} block="script-tokens" description={t("identity.tokens.help")}>
+      <Panel>
       <form onSubmit={(event) => void create(event)} className="flex flex-col gap-3" noValidate>
         <TextField label={t("identity.tokens.name")} value={name} onChange={setName} maxLength={60} />
         <div className="flex flex-col gap-1">
@@ -181,6 +185,7 @@ function Tokens({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
       </form>
       {fresh && <TokenReveal token={fresh} />}
       <DataList label={t("identity.tokens.title")} rows={rows} loading={!tokens} empty={t("identity.tokens.none")} />
+      </Panel>
     </SettingsGroup>
   );
 }

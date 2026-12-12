@@ -10,6 +10,7 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import type { AssignableRole, MfaException, PersonInfo } from "../../shared/identity/types";
 import { identityDelete, identityGet, identityPatch, identityPost, type Result } from "./identity-api";
+import { Panel } from "./Panel";
 import { useReauth } from "./ReauthDialog";
 
 const smallButton = "ui-button ui-button-md rounded-full";
@@ -129,6 +130,7 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   const opened = people?.find((person) => person.id === openId) ?? null;
   return <>
     <SettingsGroup label={t("identity.people.invite")} block="invite">
+      <Panel>
       <form onSubmit={(event) => void invite(event)} className="flex flex-col gap-3" noValidate>
         <TextField label={t("identity.field.email")} variant="email" value={email} onChange={setEmail} autoComplete="off" error={inviteError} />
         <div className="flex flex-col gap-1">
@@ -141,10 +143,13 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
         <div><button type="submit" disabled={!email.trim()} className={`${smallButton} ui-button-primary`}>{t("identity.people.sendInvite")}</button></div>
       </form>
       {link && <LinkLine link={link} label={t("identity.people.inviteHelp")} />}
+      </Panel>
     </SettingsGroup>
     <SettingsGroup label={t("settings.people.members")} block="members">
-      <DataList label={t("settings.people.members")} rows={rows} loading={!people && !failed} empty={t("identity.people.none")} />
-      {failed && <p role="alert" className="text-[12px] text-danger">{failed}</p>}
+      <Panel>
+        <DataList label={t("settings.people.members")} rows={rows} loading={!people && !failed} empty={t("identity.people.none")} />
+        {failed && <p role="alert" className="text-[12px] text-danger">{failed}</p>}
+      </Panel>
     </SettingsGroup>
     {opened && <PersonPanel person={opened} self={opened.id === selfId} ask={ask} onClose={() => setOpenId(null)} onChanged={() => void load()} />}
     {dialog}

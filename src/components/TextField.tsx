@@ -68,7 +68,7 @@ export function TextField({
           onChange={(event) => onChange(code ? digitsOf(event.target.value) : event.target.value)}
           className={cn(
             "min-h-[44px] w-full rounded-md border bg-inset px-3 py-2 text-[14px] text-ink outline-none focus:border-accent-border disabled:opacity-50 sm:min-h-[36px]",
-            error ? "border-danger" : "border-hairline/40",
+            error ? "border-danger" : "border-ink/50",
             code && "font-mono text-[18px] tracking-[0.3em]",
             password && "pe-11",
           )}
