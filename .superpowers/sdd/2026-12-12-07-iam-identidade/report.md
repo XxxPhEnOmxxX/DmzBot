@@ -1,4 +1,4 @@
-# Relatório da 2026-12-12-07 (parcial: gate completo em andamento)
+# Relatório da 2026-12-12-07 (parcial: gate completo fica para o CI)
 
 Branch `dev/2026-12-12-07-iam-identidade`, PR 9 em rascunho, empurrada em `7c67463b20`. Não marquei `gh pr ready`, não apliquei label e não disparei workflow.
 
@@ -16,13 +16,12 @@ Branch `dev/2026-12-12-07-iam-identidade`, PR 9 em rascunho, empurrada em `7c674
 ## Gate local (Windows)
 lint 0, typecheck 0, i18n:check válido, check:contrast passa, focados por tarefa passam (ver ledger). A caminhada `server/testing/identity-acceptance.ts` passa nos 16 passos.
 
-## Gate completo no WSL (Linux, Node 24), em andamento
-Passaram: install, lint, typecheck, i18n:check, check:contrast, build, packaged-server.
-Falhou: `test:electron`, 1 teste em `electron/vendor-updater.node-test.mjs:242` ("Electron relaunch waits for deferred cleanup ...", `parentAlive` true em vez de false). Não toquei esse código; falta confirmar na base `49ee117b3d`.
-Vitest completo: em curso na cópia `~/dmzbot-iam`, com o progresso em `~/gate-iam/progress.txt`. Não há classificação final ainda (nova, anterior à 07, instável). Falhas vistas até agora: `server/index-16.test.ts` (fetch failed) e outras duas, por classificar.
+## Gate completo: não rodado localmente, por decisão do usuário
+A máquina não aguenta a suíte inteira com eficiência, então o gate completo vai para o CI (`full-ci` depois do `ready`; o Windows continua só local).
+Rodado no WSL antes de interromper: install, lint, typecheck, i18n:check, check:contrast, build e packaged-server passaram. `test:electron` teve 1 falha em `electron/vendor-updater.node-test.mjs:242` (relaunch do AppImage, `parentAlive` true em vez de false), código que não toquei; não confirmada na base `49ee117b3d`. O vitest foi interrompido em 249 de 4062 arquivos, com 3 falhas vistas (`server/index-16.test.ts`, "fetch failed", e outras duas) e nenhuma classificada. Esses números não são resultado de gate.
 
 ## Não feito ainda
-- Resultado e classificação do vitest completo; checagens do Windows (`pnpm test:packaged-server`, `pnpm test:electron`); marcar a 07 como `entregue` no registro.
+- Resultado do vitest completo (vai para o CI com `full-ci`) e classificação das falhas que ele mostrar; checagens do Windows (`pnpm test:packaged-server`, `pnpm test:electron`); marcar a 07 como `entregue` no registro.
 - A etapa do ledger com os números finais do gate.
 
 ## Desvios e decisões para a orquestradora
