@@ -9,7 +9,10 @@ Plano: [2026-12-10-rebranding-megadmz.md](../../../docs/contexts/interface-e-des
 | A2. Paleta e fonte | `560e577d` | `src/lib/fonts.test.ts`: as duas skins começam por `"Avenir Next", Arial`, sem Geist, peso 400 e sem `0.012em` (1 falha) |
 | A3. `DESIGN.md` | `76a79b04` | — (documentação) |
 | A4. Ícones e logo | `8d5d20ca` | `electron/tray-icon.node-test.mjs` (novo: template no macOS, branco ou marinho conforme o tema), `electron/startup-tray.node-test.mjs` (a bandeja troca de ícone), `src/components/BrandSignature.test.ts` (novo), `src/components/AboutDialog.test.ts` e `src/pair/BrowserSignInPage.test.ts` (assinatura no lugar do ícone): 5 falhas |
-| B1 a B4. Nome | — | esperam a 2026-12-09-10 entrar em `main` |
+| B. `main` (10, 02 e 09) na branch | `merge(interface): main com a 10, a 02 e a 09…` | — (typecheck, lint, catálogos e testes do bloco A) |
+| B1 a B3. Nome visível, identificadores e arquivos | `c40244b3` | testes renomeados antes do código: `server/brand`, `server/config` (`~/.dmzbot`, `DMZ_*`), `src/lib/skins.default` (`dmz-skin`), `server/cli-invocation`: 40 falhas |
+| B4. Documentação, charters e README | `1a5816a0` | — (documentação) |
+| Conferência: Sobre e nomes dos temas | `78afdac2` | `src/components/AboutDialog.test.ts` (2 falhas) |
 
 ## Desvios do plano
 
@@ -29,6 +32,21 @@ Plano: [2026-12-10-rebranding-megadmz.md](../../../docs/contexts/interface-e-des
   - **Boas-vindas:** em `onboarding-preview.html` (`WelcomeFlow` real; `?w=327` para a estreita), porque o motor falso conta como IA pronta e o app vai direto ao chat.
   - **Entrada pelo navegador:** numa página isolada e descartada em `.omb-scratch/`, com o `BrowserSignInPage` real, dono falso e credencial fictícia não enviada, por decisão do usuário (“Página isolada”). O caminho real não foi visto: a credencial vem de `sessions.openPairing({ browser: true })`, que nenhuma rota do servidor chama, então o fixture não emite o link.
   - Os textos ainda dizem MausBot, OpenMausBot e Cloud: o nome muda no bloco B.
+
+- **B, renomeação por script e commit único.** B1, B2 e B3 saíram no mesmo commit: os nomes aparecem juntos em cerca de 4 mil arquivos, e separar deixaria commits que não compilam. Contagem antes: 4.050 arquivos com os nomes, 55 arquivos a renomear. Depois: zero fora das exceções.
+- **B, exceções a mais.** Ficaram sem troca os registros do processo que a spec não listava: `docs/bootstrap/`, ADRs e as specs e planos de `docs/contexts/`. Trocar o nome ali faria o registro dizer que o DmzBot se desvinculou do próprio DmzBot. O caminho `third_party/openmausbot/` também continua citado em `electron-builder.yml`, `README.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `scripts/tighten-ratchets.mjs` e no teste de empacotamento.
+- **B, endereços.** O repositório de origem virou `XxxPhEnOmxxX/DmzBot`, e a imagem, `ghcr.io/xxxphenomxxx/dmzbot`. Os domínios do criador viraram `*.example` (reservados, não resolvem) em testes e documentação, e links para `docs/` deste repositório no app. “Enviar feedback” abre as issues do repositório, não mais o Discord do projeto de origem. Os e-mails do criador saíram de `SECURITY.md` e `CODE_OF_CONDUCT.md`, trocados pelo aviso privado do GitHub.
+- **B, README.** Saíram os patrocínios, os downloads, as comparações com outros produtos e as frases de projeto gratuito e de código aberto, que não valem para o DmzBot.
+- **B, arquivos apagados.** `.github/FUNDING.yml` (Q12 do grilling da 07) e `.well-known/funding-manifest-urls`, com o mesmo fim: apontava para o financiamento do criador.
+- **B, catraca do upstream.** `scripts/testing/upstream-ref-ratchet.test.ts` lê o dono do repositório de origem do `NOTICE` e não permite nenhuma ocorrência.
+- **B, hashes de catálogo.** Só mudaram os das chaves cujo inglês mudou pela troca de nome; nenhuma tradução estava defasada.
+- **B, conferência na tela (2026-12-11).** App real com o fixture isolado, dados de teste: conversa, menu do perfil, Configurações, Aparência e Sobre, em Marinho e Marfim, 1280 px e 375 px; boas-vindas em Marinho. O servidor subiu com `DMZ_*` e o navegador guarda `dmz-*`.
+
+## Restos para mudanças futuras
+
+- A palavra “maus” sozinha (personagem, classes CSS `maus-*`, cabeçalhos `X-Maus-*`, `maus.ps1`, exemplos `maus.example.com`) não estava na busca da spec e continua.
+- `apps/docs/content/docs/self-hosting/server-plan.mdx` ainda descreve o plano pago e a licença do projeto de origem, retirados na 07 e na 10: cabe na 2026-12-11-04.
+- `pro.disclaimer` ainda diz que o app é gratuito e de código aberto; nenhum código usa a chave.
 
 ## Falhas anteriores vistas nesta cópia Windows
 
