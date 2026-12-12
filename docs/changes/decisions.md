@@ -261,3 +261,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-12-11 e todo texto novo.
 - **Validade:** permanente.
 - **Efeito:** substitui a grafia MegaDMZ da decisão “Rebranding MegaDMZ na mudança 08, com a 04 absorvida”, e o titular no `LICENSE` e no `NOTICE` passa a MegaDmz. O sistema continua DmzBot. Não mudam o desenho do logo, que vem do manual da marca, a parceira DMZ Soluções e os registros anteriores do processo.
+
+## 2026-12-12 — PR da 11 sem o CI completo
+
+- **Citação:** “Eu não vou querer gate nesse pr”, sobre o PR #8.
+- **Escopo:** 2026-12-12-11.
+- **Validade:** até o merge do PR #8.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local já feita: lint, typecheck, catálogos e os testes do que foi tocado.
