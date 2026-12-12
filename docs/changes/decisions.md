@@ -156,3 +156,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-11-03.
 - **Validade:** até a entrega de 2026-12-11-03.
 - **Efeito:** a branch sai da `main`; o `CHECK` de `deploy/e2e/run.sh` nomeia a fonte dos arquivos numa variável única com `SETTINGS`, sem `OMB_INSTALL_SKIP_DNS`; o vermelho é a execução 48889228959 e o verde, o PR em rascunho; sem teste unitário novo e sem e2e na máquina; o SC2317 do shellcheck do ubuntu-24.04 entra na 03 como diretiva acima de `check_version`, sem remover o código morto; `scripts/server-installer.test.ts` roda no WSL numa árvore descartável em LF, com o `node_modules` da cópia Linux por link. Pela regra da 2026-12-11-02 (entregue só depois do CI e do merge), a 03 voltou a `em andamento` no merge da main; o commit de registro pós-merge a marca `entregue`.
+
+## 2026-12-11 — Merge automático, Auto-fix obrigatório e grilling só no planejamento
+
+- **Citação:** “eu quero que quando uma mudança estiver pronta o Merge seja automático após o CI do git Hub actions e sem ficar durante o desenvolvimento também toda hora fazendo grilling o grilling é somente para planejamento”; “O auto fix também do Ci do PR deve ser obrigatório”; plano aprovado com “Aprovi”.
+- **Escopo:** 2026-12-11-09 e todas as mudanças seguintes, com os PRs já abertos.
+- **Validade:** permanente (é regra, vive no `AGENTS.md`, no guia de pull requests e na ADR 0003). A autorização do merge manual do PR da 09 vale só para ele, com o check `CI` verde.
+- **Efeito:** substitui, em “Aprovar a 02 e entregar só depois do CI e do merge”, o merge a pedido, o commit de registro na `main` e a volta da 03 e da 07 a `em andamento`: a linha `entregue` fica na branch e vale com o merge. Marcar um PR pronto passa a autorizar o merge dele.
