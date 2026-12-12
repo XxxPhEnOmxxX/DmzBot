@@ -4,7 +4,7 @@ import { Check, ChevronLeft, ChevronRight, Trash2, type LucideIcon } from "lucid
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { MAUS_COLORS, type MausColor } from "@/lib/mascot";
+import { MASCOT_COLORS, type MascotColor } from "@/lib/mascot";
 import { ELEVATED_CONTROL, ELEVATED_HOVER } from "../elevated";
 import { Switch } from "../SettingsPrimitives";
 
@@ -97,9 +97,9 @@ export function RowIcon({ icon: Icon }: { icon: LucideIcon }) {
   );
 }
 
-export function BotSwitch({ color, checked, ...props }: Parameters<typeof Switch>[0] & { color: MausColor }) {
+export function BotSwitch({ color, checked, ...props }: Parameters<typeof Switch>[0] & { color: MascotColor }) {
   const greyBot = color === "silver" || color === "chrome";
-  return <Switch {...props} checked={checked} style={checked && !greyBot ? { backgroundColor: MAUS_COLORS[color] } : undefined} />;
+  return <Switch {...props} checked={checked} style={checked && !greyBot ? { backgroundColor: MASCOT_COLORS[color] } : undefined} />;
 }
 
 export function SwitchRow({ title, hint, icon, checked, onChange, disabled, color, label, tooltip, extra, ...rest }: {
@@ -109,7 +109,7 @@ export function SwitchRow({ title, hint, icon, checked, onChange, disabled, colo
   checked: boolean;
   onChange: () => void;
   disabled?: boolean;
-  color: MausColor;
+  color: MascotColor;
   label?: string;
   tooltip?: string;
   extra?: ReactNode;

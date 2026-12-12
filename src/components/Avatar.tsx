@@ -9,7 +9,7 @@ import {
 } from "react";
 import { cn } from "@/lib/cn";
 import { avatarMarks, type AvatarKind } from "@/lib/avatar-marks";
-import { CHROME_EYES, CHROME_GRADIENT, MAUS_COLORS, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
+import { CHROME_EYES, CHROME_GRADIENT, MASCOT_COLORS, type MascotColor, type MascotMotion, type MascotState } from "@/lib/mascot";
 import { CursorAvatar, type CursorAvatarHandle } from "./CursorAvatar";
 import { ACTIVE_STATES } from "./mascot-motion";
 import { MOTION_FACE, useBeatState } from "./mascot-beat";
@@ -40,19 +40,19 @@ function mix(hex: string, toward: string, t: number): string {
     .join("")}`;
 }
 
-const gradientFor = (color: MausColor, custom?: string): [string, string, string] => {
+const gradientFor = (color: MascotColor, custom?: string): [string, string, string] => {
   if (!custom && color === "chrome") return CHROME_GRADIENT;
-  const fill = custom ?? MAUS_COLORS[color] ?? MAUS_COLORS.green;
+  const fill = custom ?? MASCOT_COLORS[color] ?? MASCOT_COLORS.green;
   return [mix(fill, "#ffffff", 0.55), fill, mix(fill, "#000000", 0.42)];
 };
 
 /** A bot's own body colour when it picked one, else undefined. */
 const customFill = (value: unknown): string | undefined => mascotBodyColorSchema.safeParse(value).data;
 
-const roomGradients = new Map<MausColor, [string, string, string]>();
+const roomGradients = new Map<MascotColor, [string, string, string]>();
 
 /** One array per colour, so a memoised mascot drawn with it does not draw again. */
-export function roomAvatarGradient(color: MausColor): [string, string, string] {
+export function roomAvatarGradient(color: MascotColor): [string, string, string] {
   let gradient = roomGradients.get(color);
   if (!gradient) {
     const fill = `var(--identity-${color})`;
@@ -61,15 +61,15 @@ export function roomAvatarGradient(color: MausColor): [string, string, string] {
   return gradient;
 }
 
-export type MausAvatarHandle = CursorAvatarHandle;
+export type MascotAvatarHandle = CursorAvatarHandle;
 
-export type MausAvatarProps = {
-  color: MausColor;
-  state?: MausState;
+export type MascotAvatarProps = {
+  color: MascotColor;
+  state?: MascotState;
   expression?: number;
   size?: number;
   label?: string;
-  motion?: MausMotion;
+  motion?: MascotMotion;
   motionKey?: number;
   turn?: number;
   gaze?: { x?: number; y?: number };
@@ -94,7 +94,7 @@ export type MausAvatarProps = {
   kind?: AvatarKind;
 };
 
-function MausAvatarComponent(props: MausAvatarProps, ref: React.Ref<MausAvatarHandle>) {
+function MascotAvatarComponent(props: MascotAvatarProps, ref: React.Ref<MascotAvatarHandle>) {
   const { bodyId, color, size, state, motion, motionKey, gaze, trackPointer, animated, label, kind } = props;
   if (isCarvedBody(bodyId)) {
     return (
@@ -122,7 +122,7 @@ function MausAvatarComponent(props: MausAvatarProps, ref: React.Ref<MausAvatarHa
     return (
       <ObjectAvatar
         definition={definition}
-        fill={customFill(props.bodyColor) ?? vivid(MAUS_COLORS[color] ?? MAUS_COLORS.green)}
+        fill={customFill(props.bodyColor) ?? vivid(MASCOT_COLORS[color] ?? MASCOT_COLORS.green)}
         material={material}
         faceColor={props.faceColor}
         size={size}
@@ -162,8 +162,8 @@ function GradientAvatarComponent(
     faceColor,
     bodyColor,
     kind,
-  }: MausAvatarProps,
-  ref: React.Ref<MausAvatarHandle>,
+  }: MascotAvatarProps,
+  ref: React.Ref<MascotAvatarHandle>,
 ) {
   const silhouette = MASCOT_BODIES[botMascotBody(bodyId)];
   const custom = customFill(bodyColor);
@@ -218,13 +218,13 @@ function GradientAvatarComponent(
 
 const GradientAvatar = forwardRef(GradientAvatarComponent);
 
-export const MausAvatar = memo(forwardRef(MausAvatarComponent));
+export const MascotAvatar = memo(forwardRef(MascotAvatarComponent));
 
-export type BotAvatarProps = Omit<MausAvatarProps, "color" | "gradient"> & {
+export type BotAvatarProps = Omit<MascotAvatarProps, "color" | "gradient"> & {
   readable?: boolean;
   bot: {
     name?: string;
-    color: MausColor;
+    color: MascotColor;
     avatarUrl?: string | null;
     avatarCrop?: BotAvatarCrop;
     avatarZoom?: number;
@@ -266,7 +266,7 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
 
   if (outcome !== "flatImage") {
     return (
-      <MausAvatar
+      <MascotAvatar
         bodyId={bot.mascotBody ?? "cursor"}
         {...mascotProps}
         color={bot.color}

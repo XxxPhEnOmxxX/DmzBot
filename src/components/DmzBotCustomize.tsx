@@ -3,12 +3,12 @@ import { ImagePlus, Loader2, Sparkles, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { colorSwatch, MAUS_COLOR_LABEL, MAUS_COLOR_NAMES } from "@/lib/mascot";
+import { colorSwatch, MASCOT_COLOR_LABEL, MASCOT_COLOR_NAMES } from "@/lib/mascot";
 import { bodyName } from "@/lib/mascot-names";
 import type { Bot } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { MASCOT_BODY_IDS } from "../../shared/mascot-bodies";
-import { MausAvatar } from "./Avatar";
+import { MascotAvatar } from "./Avatar";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
 import type { AvatarPatch, useAvatarImage } from "./avatar-editing";
 
@@ -44,14 +44,14 @@ export function DmzBotCustomize({ preview, name, nameRef, image, onName, onPatch
       <div>
         <span className={LABEL}>{t("onboarding.bot.color")}</span>
         <div role="radiogroup" aria-label={t("onboarding.bot.color")} className="mt-1.5 flex flex-wrap gap-1.5">
-          {MAUS_COLOR_NAMES.map((color) => (
+          {MASCOT_COLOR_NAMES.map((color) => (
             <button
               key={color}
               type="button"
               role="radio"
               aria-checked={!picture && preview.color === color}
-              aria-label={t(MAUS_COLOR_LABEL[color])}
-              title={t(MAUS_COLOR_LABEL[color])}
+              aria-label={t(MASCOT_COLOR_LABEL[color])}
+              title={t(MASCOT_COLOR_LABEL[color])}
               data-dmzbot-welcome-color={color}
               onClick={() => shape({ color })}
               className={cn("size-6 rounded-full border-2 transition-transform hover:scale-110", !picture && preview.color === color ? "border-ink" : "border-transparent")}
@@ -74,7 +74,7 @@ export function DmzBotCustomize({ preview, name, nameRef, image, onName, onPatch
               onClick={() => shape({ mascotBody: id })}
               className={cn("flex h-11 items-center justify-center rounded-xl", !picture && (preview.mascotBody ?? "cursor") === id ? "bg-ink/[0.08] ring-[1.5px] ring-inset ring-ink/25" : "hover:bg-ink/[0.05]")}
             >
-              <MausAvatar color={preview.color} bodyId={id} size={30} animated={false} trackPointer={false} />
+              <MascotAvatar color={preview.color} bodyId={id} size={30} animated={false} trackPointer={false} />
             </button>
           ))}
         </div>

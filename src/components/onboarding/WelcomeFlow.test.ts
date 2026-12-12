@@ -15,7 +15,7 @@ const f = vi.hoisted(() => ({ state: {} as Record<string, unknown>, dispatch: vi
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: f.state, dispatch: f.dispatch }), api: f.api }));
 vi.mock("@/state/api", () => ({ api: f.api }));
 vi.mock("@/lib/analytics", () => ({ track: f.track, setEmailGateDone: vi.fn(), emailGateDone: () => false, setAnalyticsEnabled: f.usageData }));
-vi.mock("@/components/Avatar", () => ({ BotAvatar: () => null, MausAvatar: () => null }));
+vi.mock("@/components/Avatar", () => ({ BotAvatar: () => null, MascotAvatar: () => null }));
 vi.mock("@/components/EngineSetup", async (original) => {
   const { createElement: h } = await import("react");
   return { ...(await original<typeof import("@/components/EngineSetup")>()),
