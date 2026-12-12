@@ -345,3 +345,11 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-12-18.
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** a mudança fica `descartada`, sem plano nem código. A conferência na tela passa a usar o Chrome do usuário com o MCP `chrome-devtools`. O `control-dmz ui launch` segue quebrado no Windows (`os error 10060` no `open` do agent-browser).
+
+## 2026-12-12 — O merge é do agente, não de um script
+
+- **Citação:** “O Merge eu não quero que seja automático via Script, mas que você o agente tenha autorização minha pra mergear se o pr tiver cumprindo todos os requisitos da mudança”, e “Não precisa virar mudança pode realizar a alteração e commitar”.
+- **Escopo:** todas as mudanças, com os PRs já abertos. Feita sem registro de mudança, a pedido.
+- **Validade:** permanente (vive no `AGENTS.md`, no guia de pull requests, em `docs/ci.md` e na ADR 0006).
+- **Efeito:** o `auto-merge.yml`, o `scripts/auto-merge.mjs` e o teste deles saem; o agente faz `gh pr merge <n> --merge` quando todos os requisitos da mudança estão cumpridos, e marcar pronto só pede o CI completo. Altera o item 1 da ADR 0003.
+

@@ -378,17 +378,6 @@ describe("the script and what runs it", () => {
     expect(run.env).toMatchObject({ HEAD_BRANCH: "${{ github.event.pull_request.head.ref }}", ...credentials });
   });
 
-  it("cleans after the automatic merge, only when it happened", () => {
-    const steps = workflow("auto-merge.yml").jobs.merge.steps;
-    expect(steps).toHaveLength(4);
-    const [, merge, history, run] = steps;
-    expect(merge.id).toBe("merge");
-    for (const step of [history, run]) expect(step.if).toBe("steps.merge.outputs.merged == 'true'");
-    expect(history.with).toMatchObject({ ref: "main", "fetch-depth": 0, "persist-credentials": false });
-    expect(run.run).toBe('node scripts/clean-branches.mjs --remote "$HEAD_BRANCH"');
-    expect(run.env).toMatchObject(credentials);
-  });
-
   it("cleans in the background when a Claude Code session starts", () => {
     const { hooks } = JSON.parse(readFileSync(new URL("../.claude/settings.json", import.meta.url), "utf8"));
     expect(hooks.SessionStart).toEqual([

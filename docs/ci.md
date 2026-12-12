@@ -107,15 +107,12 @@ small budget (ADR 0002, `docs/changes/pull-requests.md`):
   ready. So `full-ci` runs every check on Linux, and the `windows` label changes nothing.
 - **No required check.** Branch rules and rulesets need GitHub Pro on a private repository, so `CI` cannot be made
   required here and GitHub's own auto-merge is unavailable.
-- **Auto-merge.** `auto-merge.yml` runs when a pull request's workflow passes and merges a ready `dev/<id>-<slug>` PR
-  once the newest run of every workflow on its commit passed and the branch contains main (ADR 0003). That is stricter
-  than the `CI` check, which leaves out the renderer smoke, the Linux package and the other workflows. A green PR it
-  cannot merge gets a red `Merge automático` commit status with the reason. It can write to the repository, so it runs
-  main's `scripts/auto-merge.mjs` and never the PR's code; a new workflow with a `pull_request` trigger must join its
-  list, which `scripts/auto-merge.test.ts` holds.
-- **Branch cleanup.** After it merges, the same job deletes the branch with main's `scripts/clean-branches.mjs`, only if
-  it passes every check there (ADR 0004). A merge by hand goes through `branch-cleanup.yml` instead
-  (`pull_request_target`, one Linux minute), since a merge by Actions' own token starts no workflow.
+- **Merge by the agent.** No workflow merges a pull request (ADR 0006). The agent merges a ready PR with `gh pr merge --merge`
+  once the newest run of every workflow on its commit passed, the branch contains main and the change's ledger and
+  report are in (`docs/changes/pull-requests.md`). That is stricter than the `CI` check, which leaves out the renderer
+  smoke, the Linux package and the other workflows.
+- **Branch cleanup.** After a merge, `branch-cleanup.yml` (`pull_request_target`, one Linux minute) deletes the branch
+  with main's `scripts/clean-branches.mjs`, only if it passes every check there (ADR 0004).
 - **No Boat, no secrets.** `BOAT_CI` is not set, so every job runs on GitHub's runners; the CI jobs read no secret
   (the broker deploy warns and skips without `CLOUDFLARE_API_TOKEN`).
 - **Labels.** `full-ci` must exist in the repository before a PR can carry it; `windows` matters only with `CI_WINDOWS` on.
