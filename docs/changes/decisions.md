@@ -150,9 +150,30 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até o merge do PR #1.
 - **Efeito:** marcado o PR #1 pronto uma vez, se todas as falhas do `CI` forem comprovadamente anteriores à 02, com a causa e a mudança que corrige, o usuário pode pedir o merge com o `CI` vermelho só desta vez; falha da 02, ou sem prova, para tudo. Falhas já conhecidas: instalador do servidor → 2026-12-11-03; evals → 2026-12-10-07 (PR #3); NOTICE → 2026-12-10-05; Podman → 2026-12-11-06, workflow desligado. Execução 48901395464: renderer smoke (`team-share-ui.e2e.test.ts:58`, “Upload on GitHub”) → 2026-12-11-07; vitest `social-posts-template` (ENOENT do NOTICE) → 2026-12-11-05; behavior evals (TS2353 em `coordination-world.ts:22`) → 2026-12-10-07; Server installer → 2026-12-11-03. `typecheck + build` e `package + smoke` (heap) foram classificados como da 02 e corrigidos em `5046d9c4a6`.
 
+## 2026-12-11 — Finalizar a 07 pelo fluxo de branch e PR
+
+- **Citação:** “Todas as recomendações”, nas três rodadas do [grilling](../../.superpowers/sdd/2026-12-10-07-retirar-enterprise/grilling.md) da finalização (Q1 a Q9).
+- **Escopo:** 2026-12-10-07, 2026-12-11-04 e 2026-12-11-05.
+- **Validade:** até a entrega de 2026-12-10-07.
+- **Efeito:** a 07 é finalizada na branch `dev/2026-12-10-07-retirar-enterprise` com PR; o gate inteiro é o gate da 10 (sobre `298722986a`, que contém a 07) completado pela conferência das 5 falhas anteriores contra `daf030fa`, `pnpm test:packaged-server`, a fixture isolada, a conferência na tela e a revisão do diff, com o agregador `CI` no PR com `full-ci` a pedido; os quatro guias de `docs/` entram na finalização; a falta das linhas de `server/enterprise.ts` no CODEOWNERS fica só registrada como desvio; o código morto do modo hospedado, a chamada a `slack-management`, os comentários de entitlement, o caso de `OMB_ADMIN_WORKSPACE` sozinho no teste de recusa e a recusa depois da reserva da pasta de dados vão para a 2026-12-11-04; as menções em `apps/docs/` seguem com a 2026-12-10-04; a regressão dos evals (`coordination-world.ts`) é corrigida na finalização, com TDD; a falha de `social-posts-template` vira a correção 2026-12-11-05; os demais guias de `docs/` que descreviam o modo hospedado como disponível também foram corrigidos, preservando resultados históricos. Pela regra da 2026-12-11-02 (entregue só depois do CI e do merge), a 07 voltou a `em andamento` no merge da main; o commit de registro pós-merge a marca `entregue`.
+
+## 2026-12-11 — A main local não é publicada; o PR #1 é mergeado primeiro
+
+- **Citação:** “Todas as recomendações” (Q2 da finalização da 07).
+- **Escopo:** 2026-12-09-10, 2026-12-11-02, 2026-12-11-03 e 2026-12-10-07.
+- **Validade:** até o merge do PR #1.
+- **Efeito:** os 15 commits da 2026-12-09-10 que só existem na main local chegam ao GitHub com o merge do PR #1 (que já os contém), porque o push direto da main dispararia os workflows de push com o `ci.yml` antigo (CI completo com macOS e Windows, `docker`, `docs`, `npm-package` e `release`); até lá os PRs #2 e da 07 mostram a 10 junto, e encolhem com `git merge main` depois.
+
 ## 2026-12-11 — Merge automático, Auto-fix obrigatório e grilling só no planejamento
 
 - **Citação:** “eu quero que quando uma mudança estiver pronta o Merge seja automático após o CI do git Hub actions e sem ficar durante o desenvolvimento também toda hora fazendo grilling o grilling é somente para planejamento”; “O auto fix também do Ci do PR deve ser obrigatório”; plano aprovado com “Aprovi”.
 - **Escopo:** 2026-12-11-09 e todas as mudanças seguintes, com os PRs já abertos.
 - **Validade:** permanente (é regra, vive no `AGENTS.md`, no guia de pull requests e na ADR 0003). A autorização do merge manual do PR da 09 vale só para ele, com o check `CI` verde.
 - **Efeito:** substitui, em “Aprovar a 02 e entregar só depois do CI e do merge”, o merge a pedido, o commit de registro na `main` e a volta da 03 e da 07 a `em andamento`: a linha `entregue` fica na branch e vale com o merge. Marcar um PR pronto passa a autorizar o merge dele.
+
+## 2026-12-11 — As correções 05, 07, 08 e 10 entram na branch da 07
+
+- **Citação:** “No PR #3 (Recommended)”, para a pergunta sobre onde publicar as três correções, depois de “Pode incluir as três correções e depois rodar os gates”; e “Incluir no PR #3 (Recommended)”, para a quarta, só de teste. As 2026-12-12-01 e 2026-12-12-02 vieram depois, do CI vermelho do PR #3, pela autorização do Auto-fix para corrigir e empurrar.
+- **Escopo:** 2026-12-11-05, 2026-12-11-07, 2026-12-11-08, 2026-12-11-10, 2026-12-12-01 e 2026-12-12-02, na branch `dev/2026-12-10-07-retirar-enterprise`.
+- **Validade:** até o merge do PR #3.
+- **Efeito:** exceção à regra de uma branch e um PR por mudança: cada correção tem o próprio commit no PR #3. O merge automático exige todos os workflows verdes, e em PRs separados cada correção ficaria vermelha pelas falhas das outras e pelos evals, que só a 2026-12-10-07 corrige.
