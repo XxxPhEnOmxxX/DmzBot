@@ -7,7 +7,7 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 | Tarefa | Commit | Teste que falhou primeiro |
 | --- | --- | --- |
 | 0. Registro, merge da `origin/main`, grafia MegaDmz | merge `a8a80ef24a` + o commit desta linha | — (documentação) |
-| 1. Contratos e banco | o commit desta linha | `db.test.ts`, `audit.test.ts` e `shared/identity/types.test.ts`: `Cannot find module` de `db.ts`, `audit.ts` e dos contratos (3 arquivos) |
+| 1. Contratos e banco | `435cbea306` + `9afbf061bc` (fix) | `db.test.ts`, `audit.test.ts` e `shared/identity/types.test.ts`: `Cannot find module` de `db.ts`, `audit.ts` e dos contratos (3 arquivos) |
 
 ## Execução
 
@@ -33,3 +33,8 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - O bloqueio de 24 h fica em `people.sensitive_blocked_until` e é copiado para a sessão que nasce (`sessions.sensitive_blocked_until`), porque a redefinição encerra todas as sessões antes de o bloqueio valer.
 - Colunas além da tabela da spec: `people.last_sign_in_at` (“último acesso” em Pessoas), `devices.ip_prefix` (“local aproximado”), `links.new_email` (troca de e-mail), `challenges.sent_at` (60 s entre envios), `device_hash` e `session_id`.
 - O teste do modo 0600 é pulado no Windows (o sistema não tem o bit); roda no gate Linux.
+
+### Revisão da orquestradora sobre a Tarefa 1
+
+- `verifyAudit` passa a comparar o fim da cadeia com `sqlite_sequence` (`9afbf061bc`; 4 testes vermelhos antes, com `{ ok: true }`). Detalhe além do pedido: a poda guarda também `audit_anchor_seq`, para que uma tabela esvaziada à mão depois de uma poda parcial não passe por tabela podada.
+- Os cinco arquivos `2026-12-12-identidade$page-*.png` (nome quebrado) saíram de `docs/contexts/identidade-e-acesso/specs/mockups/`, com autorização do usuário repassada pela orquestradora. A pasta `2026-12-12-identidade/` fica intacta.
