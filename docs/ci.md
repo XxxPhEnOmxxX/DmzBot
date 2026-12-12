@@ -32,7 +32,9 @@ too) into areas, and runs only the jobs some area can affect:
 download that file from main within hours of a change, so it is checked on every event and fails on any invalid edit.
 
 The build is the `build` job: typecheck, Electron syntax check and UI build,
-about three minutes, beside the shards rather than ahead of them. Several areas
+about three minutes, beside the shards rather than ahead of them. The `build` and
+`package-linux` jobs set `NODE_OPTIONS=--max-old-space-size=4096`, as the release does,
+because `vite build` runs out of memory at Node's default heap of about 2 GB. Several areas
 run the union of their jobs. Why the mapping is what it is:
 
 - The server imports a few renderer files (`SRC_OUTSIDE_RENDERER`), and the

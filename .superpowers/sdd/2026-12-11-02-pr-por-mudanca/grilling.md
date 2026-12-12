@@ -27,6 +27,7 @@ Pedido do usuário: “Vamos ajustar a finalização da mudança desse harness p
 | Q12 | Sequência: commit de finalização, testes de docs, pronto (por outro passo), classificação, merge a pedido, commit de registro na `main`. |
 | Q13 | Onde fica o acompanhamento automático do PR (Auto-fix): só no guia `docs/changes/pull-requests.md`, nos passos 3 e 7; o `AGENTS.md` não muda. Resposta: “Todas as recomendações”. |
 | Q14 | Quando: agora, com o PR #1 já pronto, aceitando que o push cancele o `CI` em curso e rode de novo. Resposta: “Todas as recomendações”. |
+| Q15 | O `vite build` sem memória no CI (execução 48901395464, jobs `typecheck + build` e `package + smoke (Ubuntu 24.04 x64)`, heap de cerca de 2004 MB) é da 02, que fez do CI do repositório privado o gate: corrigir na branch dela, num único push depois que a execução atual terminar. Resposta: “Todas as recomendações”. |
 
 A primeira Q7 (entregue antes do merge) foi substituída pela decisão do usuário citada no cabeçalho; não há resposta a ela.
 

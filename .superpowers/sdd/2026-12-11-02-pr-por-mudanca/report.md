@@ -59,6 +59,8 @@ Falhas conhecidas do PR #1 em rascunho:
 
 A classificação do `CI` do PR pronto fica no corpo do PR.
 
+Execução 48901395464 (head `4904cc921a`): `typecheck + build` e `package + smoke (Ubuntu 24.04 x64)` falharam com `FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory` (cerca de 2004 MB) no `vite build` (no pacote, via `pnpm package:linux:offline`). Classificação: **da 02**, que fez do CI do repositório privado o gate; o `ci.yml` não define `NODE_OPTIONS` e o `release.yml` define `--max-old-space-size=4096`. Teste novo em `scripts/ci-workflow.test.ts` (“gives the build and the Linux package the 4 GB Node heap…”), vermelho antes (`build: expected undefined to be '--max-old-space-size=4096'`) e verde depois; correção: `env.NODE_OPTIONS` nos jobs `build` e `package-linux`, em `docs/ci.md` uma frase sobre o heap.
+
 ## Desvios
 
 - Não existe no repositório um “guia do handoff”; o handoff e a linha de estado do ledger foram escritos no guia novo `docs/changes/pull-requests.md`.
@@ -66,6 +68,7 @@ A classificação do `CI` do PR pronto fica no corpo do PR.
 - A branch desta mudança é a do worktree do app, `claude/elegant-meitner-48cc65`, não `dev/2026-12-11-02-…`.
 - Plano e ADR aprovados pelo usuário em 2026-12-11 (ver [`docs/changes/decisions.md`](../../../docs/changes/decisions.md)). A mudança fica `em andamento` até o `CI` verde e o merge a pedido; só então `entregue`.
 - As dependências foram instaladas no worktree com `pnpm install --frozen-lockfile --ignore-scripts`, sem versão nova.
+- A correção do heap do CI (Q15) entra na branch da 02 num único push, depois que a execução atual terminar, e não no commit do gate local.
 
 ## Pendências para o usuário
 

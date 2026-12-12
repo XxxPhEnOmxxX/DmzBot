@@ -326,6 +326,12 @@ describe("CI concurrency", () => {
     expect(pinned).toBeGreaterThan(100);
   });
 
+  it("gives the build and the Linux package the 4 GB Node heap the release uses, because vite build runs out of memory at the default", () => {
+    for (const id of ["build", "package-linux"]) {
+      expect(workflow.jobs[id].env?.NODE_OPTIONS, id).toBe("--max-old-space-size=4096");
+    }
+  });
+
   it("keeps the redundant Windows workflow available only for manual debugging", () => {
     const smoke = parse(readFileSync(new URL("../.github/workflows/shared-terminal-smoke.yml", import.meta.url), "utf8"));
     expect(smoke.on).toEqual({ workflow_dispatch: null });
