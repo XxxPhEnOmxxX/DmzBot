@@ -123,7 +123,7 @@
   - `server/identity/smtp-config.ts`: predefinições, prioridade de `DMZ_SIGNIN_SMTP_URL`, leitura que só mostra "configurada" e gravação da senha no `config.json`, pelo mesmo caminho só de escrita das chaves de `/api/config`;
 - testes `mail.test.ts`, `mail-templates.test.ts` e `smtp-config.test.ts`, com transporte em memória.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - cada modelo existe nas duas línguas, sem código ou senha em link;
   - a fila tenta de novo e desiste depois de 3;
   - a variável de ambiente vence, e a tela recebe a fonte;
@@ -131,8 +131,8 @@
   - nenhum log contém o destinatário completo.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS.
-- [ ] Commit `feat(identidade): fila de e-mail, modelos e configuração de SMTP (2026-12-12-07)`.
+- [x] Implementar. Esperado: PASS.
+- [x] Commit `feat(identidade): fila de e-mail, modelos e configuração de SMTP (2026-12-12-07)`.
 
 ### Tarefa 6: pessoas, links de uso único, import e linha de comando
 

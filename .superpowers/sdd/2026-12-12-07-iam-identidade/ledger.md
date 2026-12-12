@@ -92,3 +92,20 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 
 - O check `Server installer` falhou em `2e94f6d23a`: o `.dockerignore` exclui `third_party/`, e o `pnpm build:server` da imagem não achava a licença que passou a copiar. `.dockerignore` libera `third_party/seclists/LICENSE`, com teste em `password.test.ts`. Conferido no Docker do WSL que a licença entra no contexto de build; a imagem inteira fica para o check do PR.
 
+
+### Server installer vermelho: falha anterior à 07
+
+- Execução 49005054321 (head `2e64eb05be`): a imagem do checkout constrói e instala; falha só a fase que atualiza a partir de `ghcr.io/xxxphenomxxx/dmzbot:v0.1.182` (`denied`). O nome veio do `c40244b39c` (2026-12-10-08). As branches 12-13 e 12-12 falham igual.
+- Classificada como anterior à 07 (confirmada pela orquestradora, que leva a correção ao usuário como mudança à parte). Não mexer em `deploy/e2e/run.sh`.
+
+### Tarefa 5
+
+- Primeiro teste vermelho: os três arquivos novos, com `Cannot find module './mail.ts'`, `'./mail-templates.ts'` e `'./smtp-config.ts'`.
+- A configuração fica na seção `smtp` do `config.json`, gravada por `saveConfig` e fora do `PATCH /api/config`: só a rota de identidade a altera (Tarefa 9).
+- A senha gravada só é mantida, sem redigitar, para o mesmo servidor e usuário, para não ir a outro endereço.
+- `DMZ_SIGNIN_SMTP_URL` ilegível conta como não configurado, sem repetir a URL.
+- Fila em memória: 3 tentativas (esperas de 2 s e 10 s), 4 conexões ao mesmo tempo, 200 mensagens retidas; reiniciar o servidor descarta a fila.
+- `server/sign-in-mail.ts` não mudou; a identidade tem a própria mensagem, com HTML, e reaproveita `smtpOptions`.
+- Verificação: os três arquivos com 42 testes passando; `pnpm lint`, `pnpm typecheck` e `pnpm build:server` com saída 0; lote com catracas e configuração (64 arquivos): 1123 passaram, 29 pulados, 5 falharam em `server/workspace-backup.test.ts` por `EPERM` ao criar link simbólico no Windows (arquivo não tocado pela 07; rodar no gate Linux).
+- Na primeira rodada desse lote também falharam `server/identity/server-mode.e2e.test.ts` (na suíte, motivo não capturado) e um teste de `server/registry-c2-env.e2e.test.ts` (tempo esgotado); os dois passaram sozinhos e na segunda rodada. Observar no gate.
+- A conferir com a orquestradora: o backup do workspace não exclui o `identity.db` (`excludedWorkspaceAuthPath`), então ele leva os hashes de senha e de sessão.
