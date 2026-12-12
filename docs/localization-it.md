@@ -214,9 +214,9 @@ These stay unchanged in every Italian string:
 | DmzBot Cloud | Product name. `vocabulary.test.ts` requires it verbatim in every translation whose English contains it. Never write `DmzBot Cloud` or `DmzBot Pro`. |
 | Cloud (short for DmzBot Cloud) | Product name, masculine: “il Cloud”, “nel Cloud”. Generic cloud infrastructure is lowercase `cloud`: “desktop cloud”. |
 | Boat | Name of a third-party provider. Write it only where English says Boat; `vocabulary.test.ts` fails otherwise. |
-| Jev, Maus | Product feature or character names. |
+| Jev, DmzBot | Product feature or character names. |
 | Claude, Claude Code, ChatGPT, Codex, Grok, Gemini, Cursor, OpenCode, Antigravity, OpenAI, Anthropic, xAI, OpenRouter, Ollama, Groq, Cerebras | Third-party product and company names. |
-| Slack, Discord, Telegram, WhatsApp, Gmail, Notion, GitHub, Chrome, Tailscale, Cloudflare Tunnel, Docker, Podman, Whop, Product Hunt | Third-party product names. |
+| Slack, Discord, Telegram, WhatsApp, Gmail, Notion, GitHub, Chrome, Tailscale, Cloudflare Tunnel, Docker, Podman, Whop | Third-party product names. |
 | Admin, and labels inside the Admin console | The Admin console is not localized, so pointers keep its English labels. |
 | `SKILL.md`, `MEMORY.md`, `config.toml`, `.dmzbackup`, commands, paths, URLs, environment variables, keyboard shortcuts | Code and file names. |
 | AI, MCP, API, CLI, URL, HTTPS, DNS, SSH, USB, ID, CSV, PNG, JPEG | Standard technical abbreviations. Always keep `AI`, never `IA`. |

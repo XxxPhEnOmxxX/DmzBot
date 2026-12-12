@@ -28,7 +28,7 @@ Rodado no WSL antes de interromper: install, lint, typecheck, i18n:check, check:
 1. Tarefa 13: o código veio antes de `identity-settings.dom.test.ts` (os testes passaram de primeira); registrado no ledger.
 2. Eventos de identidade na `ActivitySection`: não feitos, porque nenhuma rota expõe a auditoria. Opções: (a) `GET /api/identity/audit` só para admin, paginada; (b) deixar para a 08 (Auditoria). Nada escolhido.
 3. `shared/settings-places.ts` é gerado; o script direto falha por import sem extensão (anterior à 07), então regenerei por um teste temporário.
-4. CSP completa adiada: linha `2026-12-12-15` aberta no registro.
+4. CSP completa adiada: linha `2026-12-12-19` aberta no registro.
 5. Borda do TextField passou de `border-hairline/40` para `border-ink/50` (contraste de controle).
 6. Depois do bloqueio, a resposta é 401 genérico, nunca 429, como a spec manda.
 7. `.claude/launch.json` ficou só local (gitignorado).

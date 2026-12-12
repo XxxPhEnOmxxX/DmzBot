@@ -8,7 +8,7 @@ import {
 const spec: ServiceSpec = {
   node: "/usr/bin/node",
   script: "/usr/lib/node_modules/dmzbot/cli.js",
-  serveArgs: ["--port", "8799", "--data-dir", "/home/maus/.dmzbot", "--domain", "maus.example.com", "--no-pair"],
+  serveArgs: ["--port", "8799", "--data-dir", "/home/maus/.dmzbot", "--domain", "bots.example.com", "--no-pair"],
   dataDir: "/home/maus/.dmzbot",
   user: "maus",
   home: "/home/maus",
@@ -27,7 +27,7 @@ describe("service units", () => {
     expect(unit).toContain("Description=DmzBot (agentada)");
     expect(unit).toContain("User=maus");
     expect(unit).toContain("Environment=DMZ_DATA_DIR=/home/maus/.dmzbot");
-    expect(unit).toContain("ExecStart=/usr/bin/node /usr/lib/node_modules/dmzbot/cli.js serve --port 8799 --data-dir /home/maus/.dmzbot --domain maus.example.com --no-pair");
+    expect(unit).toContain("ExecStart=/usr/bin/node /usr/lib/node_modules/dmzbot/cli.js serve --port 8799 --data-dir /home/maus/.dmzbot --domain bots.example.com --no-pair");
     expect(unit).toContain("ExecReload=/bin/kill -HUP $MAINPID");
     expect(unit).toContain("Restart=always");
     expect(unit).toContain("AmbientCapabilities=CAP_NET_BIND_SERVICE");
@@ -42,7 +42,7 @@ describe("service units", () => {
     expect(plist).toContain("<string>com.dmzbot.serve</string>");
     expect(plist).toContain("<string>/usr/bin/node</string>");
     expect(plist).toContain("<string>serve</string>");
-    expect(plist).toContain("<string>maus.example.com</string>");
+    expect(plist).toContain("<string>bots.example.com</string>");
     expect(plist).toContain("<key>KeepAlive</key>");
     expect(plist).toContain("/Users/maus/.dmzbot/logs/service.log");
     // ~/.local/bin is where the Claude Code native installer puts `claude` (and where `codex` and `tailscale` wrappers live)

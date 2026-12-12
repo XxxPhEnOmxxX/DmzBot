@@ -276,6 +276,76 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até a entrega das mudanças da onda.
 - **Efeito:** cada plano aprovado roda numa sessão executora própria (Sonnet 5.5), aberta pelo orquestrador da equipe (Opus 5.5), sem subagentes; isto substitui o “nesta sessão” do plano da 07. A publicação da `main` com o registro das mudanças 06 a 14 e o merge manual do PR da 12 sem o CI completo também foram aprovados. Os planos da 13, da 09 e da 04 ainda pedem aprovação do usuário.
 
+## 2026-12-12 — PR da 12 sem o CI completo
+
+- **Citação:** “Pode usar um sub agent então”, quando a sessão do orquestrador não tinha a ferramenta de abrir sessões.
+- **Escopo:** a execução da 2026-12-12-12.
+- **Validade:** até o merge do PR #11.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, aprovado pelo usuário na decisão “Primeira onda em três equipes”. A executora rodou como subagente Sonnet, porque a sessão do orquestrador não tinha a ferramenta de abrir sessões. Vale a verificação local: lint, typecheck, catálogos, os testes do que foi tocado e `pnpm test:packaged-server` no Windows.
+
+## 2026-12-12 — PR da 2026-12-10-11 sem o CI completo
+
+- **Citação:** “Sim, pode mergear”, para a pergunta “Posso fazer o merge manual do PR #12 na `main`, sem o CI completo?”.
+- **Escopo:** 2026-12-10-11.
+- **Validade:** até o merge do PR #12.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local feita pelo Codex: tipos, lint e build do site, lint da raiz, catálogos, contraste e conferência na tela, mais a revisão do diff.
+
+## 2026-12-12 — Executora da 13 em subagente
+
+- **Citação:** “Pode colocar um sub agente sonnet 5.5 com autocompact 300k se possível”.
+- **Escopo:** 2026-12-12-13.
+- **Validade:** até o merge do PR da 13.
+- **Efeito:** a execução roda num subagente Sonnet 5.5 aberto pelo orquestrador (a ferramenta `start_session` não existe na sessão do orquestrador); o subagente não usa subagentes. Isto substitui, só para a 13, o “nenhum subagente” da decisão “Primeira onda em três equipes”.
+
+## 2026-12-12 — PR da 13 sem o CI completo
+
+- **Citação:** “Manual, sem o CI completo (Recomendado)”, resposta à pergunta sobre o caminho do merge da 13.
+- **Escopo:** 2026-12-12-13.
+- **Validade:** até o merge do PR da 13.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale o gate local: lint, typecheck, catálogos, contraste, os testes do que foi tocado e a conferência na tela. Também aprovadas pelo usuário na mesma resposta (“Vale tudo”): prefixo `dmz_` no Copilot, renomear o CSS morto (apagá-lo fica para outra mudança) e deixar os geradores Swift/Kotlin como estão.
+
+## 2026-12-12 — Mudança 09 cancelada
+
+- **Citação:** “Essa mudança de ELO pode cancelar”, depois de “Eu não quero implementar agora o ELo é uma opção desnecessária agora”.
+- **Escopo:** 2026-12-10-09.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:** a mudança fica `descartada`. O grilling parou na Q1 e não gerou spec, plano nem código. A arte do Elo continua só no PDF do manual da marca, sem o GLB; uma retomada começa de novo pelo grilling.
+
+## 2026-12-12 — PR da 2026-12-10-12 sem o CI completo
+
+- **Citação:** “Sim, os dois”, para a pergunta “posso fazer o merge manual dos PRs #15 e #16 na `main`, sem o CI completo?”.
+- **Escopo:** 2026-12-10-12.
+- **Validade:** até o merge do PR #15.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local feita pelo Codex: lint, typecheck, catálogos, 74 testes do Companion, contraste e conferência na tela nos dois temas, mais a revisão do diff.
+
+## 2026-12-12 — PR da 2026-12-12-15 sem o CI completo
+
+- **Citação:** “Sim, os dois”, para a pergunta “posso fazer o merge manual dos PRs #15 e #16 na `main`, sem o CI completo?”.
+- **Escopo:** 2026-12-12-15.
+- **Validade:** até o merge do PR #16.
+- **Efeito:** o PR não passa pela execução completa do CI nem pelo merge automático; o merge é manual, a pedido do usuário. Vale a verificação local: alertas do Next.js, types, lint e build do site, lint e typecheck da raiz e 19 testes, feitos pelo Codex, mais a conferência na tela e a revisão do diff pela sessão coordenadora.
+
+## 2026-12-12 — Mudança 13 verificada pelo orquestrador
+
+- **Citação:** “Teste você mesmo”, e depois “Prossiga com o caminho recomendada”, para a pergunta sobre marcar a 13 como `verificada`.
+- **Escopo:** 2026-12-12-13.
+- **Validade:** só esta marcação.
+- **Efeito:** a linha da 13 passa a `verificada`. Conferido na tela, na `main` com o PR #10: `mascot-preview.html` (12 cores, 6 estados, sem erro de console); o app real com servidor falso (sidebar, cabeçalho, editor de avatar com as 12 cores, troca de cor gravada no servidor, largura de 390 px). Não conferida na tela: a linha de DM empilhada (`StackedMascots`, grupo `dm: true` que a API não cria), coberta pelo teste unitário. O `ui launch` segue quebrado no Windows (`os error 10060` no agent-browser); a conferência usou um driver CDP próprio, fora do repositório.
+
+## 2026-12-12 — Executora da 04 como subagente e plano da 04
+
+- **Citação:** “Pode”, em resposta à pergunta do orquestrador se podia abrir a executora da 04 como subagente Sonnet, porque a sessão não tinha a ferramenta de abrir sessões.
+- **Escopo:** a execução da 2026-12-12-04.
+- **Validade:** até o merge do PR #13.
+- **Efeito:** a executora rodou como subagente Sonnet 5.5, em vez de uma sessão própria. O usuário também aprovou o plano da 04 com estas respostas: tirar o slide e o selo da ModelGo; tirar do README a linha de patrocínio da ModelGo e o BotMRR; tirar do CONTRIBUTING a seção de forks; e o merge pelo fluxo normal (CI completo verde depois do `gh pr ready`, merge automático). A ModelGo continua como provider de IA. Depois, o usuário aprovou apagar nesta mudança os quatro assets sem uso (`src/assets/whats-new/modelgo-dark.mp4`, `modelgo-dark.webp`, `modelgo-light.mp4` e `modelgo-light.webp`), com a citação literal “Prossiga com a opção recomendada”, em resposta à pergunta se eles saem nesta mudança.
+
+## 2026-12-12 — Mudança 18 descartada
+
+- **Citação:** “Não precisa de ferramenta de conferencia pois temos o chrome que já instalei o plugin não precisa de uma mudança só para a ferramenta de conferencia pode descartar”.
+- **Escopo:** 2026-12-12-18.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:** a mudança fica `descartada`, sem plano nem código. A conferência na tela passa a usar o Chrome do usuário com o MCP `chrome-devtools`. O `control-dmz ui launch` segue quebrado no Windows (`os error 10060` no `open` do agent-browser).
+
 ## 2026-12-12 — Três pendências da passagem da 07
 
 - **Citação:** “Podemos implementar o CSP em algo futuro assim que consolidarmos a primeira versão funcional do projeto e definirmos as superficies vulnarávéis” e “Sim, siga todas as recomendações”.

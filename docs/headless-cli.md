@@ -22,7 +22,7 @@ files it links, and writes everything to `./rehearsal`.
 
 ```sh
 dmzbot login                     # the DmzBot app on this computer
-dmzbot login https://maus.example.com   # a Cloud or a server elsewhere
+dmzbot login https://bots.example.com   # a Cloud or a server elsewhere
 ```
 
 `login` asks the server, and the person allows it with one click. On this
@@ -74,12 +74,12 @@ serve` treats a command on its own computer as its owner, and needs no
 sign-in. For scripts and CI, a token in a file works anywhere:
 
 ```sh
-dmzbot connect https://maus.example.com --code 7KQ2-M9XD-H4TP --out ~/.dmzbot-token
-dmzbot doctor --url https://maus.example.com --token-file ~/.dmzbot-token
+dmzbot connect https://bots.example.com --code 7KQ2-M9XD-H4TP --out ~/.dmzbot-token
+dmzbot doctor --url https://bots.example.com --token-file ~/.dmzbot-token
 ```
 
 `connect` also takes the whole link the server printed
-(`https://maus.example.com/pair#code=…`), so `--code` can be left out then.
+(`https://bots.example.com/pair#code=…`), so `--code` can be left out then.
 Make the pairing code in the app's Settings → Devices, or on a server
 with `dmzbot pair` (add `--client --ttl 24h` for a chat-only code that
 stays open up to a day; a code works once). On a server you started with

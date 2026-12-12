@@ -7,7 +7,7 @@ import { MASCOT_FACE_COLORS, MASCOT_MATERIALS, mascotBodyColorSchema, mascotFace
 import { BOT_BODY_IDS, botBodyId, botBodySchema } from "../../shared/bot-body.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
 import { TOOL_GROUP_LABELS, TOOL_GROUPS, type ToolGroup } from "../../shared/tool-groups.ts";
-import { EFFORT_LEVELS, MAUS_COLOR_NAMES } from "../../shared/wire.ts";
+import { EFFORT_LEVELS, MASCOT_COLOR_NAMES } from "../../shared/wire.ts";
 import type { BotRecord } from "../store.ts";
 import { withoutKeys, type BatchWriteResult, type RegistryDeps, type SettingEntry, type WritableSpec } from "./registry.ts";
 
@@ -224,7 +224,7 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
     }),
     perBot({
       id: "bots.color", label: "Bot colour", help: "A bot's colour in the sidebar and its chat, for one or more bots.", where: "bot-settings", synonyms: ["color", "colour", "tint", "bot color"],
-      value: forBot({ color: z.enum(MAUS_COLOR_NAMES) }), allowed: `{${BOT_TARGET},"color"} with color one of ${MAUS_COLOR_NAMES.join(", ")}`, read: everyBot((one) => one.color),
+      value: forBot({ color: z.enum(MASCOT_COLOR_NAMES) }), allowed: `{${BOT_TARGET},"color"} with color one of ${MASCOT_COLOR_NAMES.join(", ")}`, read: everyBot((one) => one.color),
       effect: (one, { color }) => ({ change: `Make ${one.name} ${color}` }), bulkEffect: (bots, { color }) => `Make ${formatBots(bots)} ${color}`, was: (one, { botId }) => ({ botId, color: one.color }), patch: (_one, { color }) => ({ color }),
     }),
     perBot({

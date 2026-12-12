@@ -13,15 +13,15 @@ const f = vi.hoisted(() => ({ found: null as unknown as Announcements, dispatch:
 vi.mock("./use-announcements", () => ({ useAnnouncements: () => f.found }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: f.state, dispatch: f.dispatch }), api: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("@/components/Avatar", () => ({ MausAvatar: () => null }));
+vi.mock("@/components/Avatar", () => ({ MascotAvatar: () => null }));
 vi.mock("../lazy-screens", () => ({ GrokMoveDialog: () => createElement("div", { "data-grok-move-dialog": "" }) }));
 vi.mock("@/lib/announcement-history", async original => ({ ...await original<typeof import("@/lib/announcement-history")>(), rememberNoticeSeen: f.remembered }));
 const { AnnouncementsPage } = await import("./AnnouncementsPage");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const NOW = Date.parse("2026-11-18T10:00:00Z");
-const browser: HistoryFacts = { branded: false, organization: false, desktop: false, remote: false, team: false, canSave: true, sponsors: true, modelgo: true };
-const desktop: HistoryFacts = { ...browser, desktop: true };
+const browser: HistoryFacts = { branded: false, organization: false, remote: false, team: false, canSave: true };
+const desktop: HistoryFacts = browser;
 const card: AnnouncementCard = { id: "phone-app-2026-11", kind: "product", title: { en: "DmzBot on your phone", "pt-br": "DmzBot no seu celular" }, body: "Chat with your bots anywhere.",
   primary: { label: "Open", action: { open: "my_cloud" } }, starts: "2026-11-20T00:00:00Z", ends: "2027-01-01T00:00:00Z" } as AnnouncementCard;
 const markRead = vi.fn();
@@ -47,26 +47,22 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); vi.unstubAllGlobals(); delete (window as { ogb?: unknown }).ogb; });
 
 describe("Announcements", () => {
-  it("lists everything announced here, newest first, each with its date, words and buttons; an offer that ended says so", async () => {
+  it("lists everything announced here, newest first, each with its date and words; the ModelGo offer and the Product Hunt launch are not in it", async () => {
     f.found = found(desktop);
     await open();
     expect(document.querySelector("h1")?.textContent).toBe("Announcements");
-    expect(rows().map(row => row.dataset.announcementItem)).toEqual([card.id, "modelgo-offer-2026-11", "grok-move-2026-11", "product-hunt-launch-2026-10"]);
-    const modelgo = rows()[1]!;
-    expect(modelgo.querySelector("time")?.getAttribute("datetime")).toBe("2026-11-11T00:00:00.000Z");
-    expect(modelgo.textContent).toContain("Nov 11, 2026");
-    const hunt = rows().find(row => row.dataset.announcementItem === "product-hunt-launch-2026-10")!;
-    expect(hunt.querySelector("[data-announcement-ended]")?.textContent).toBe("Ended");
-    expect(hunt.querySelector("button"), "no button to an offer that is over").toBeNull();
+    expect(rows().map(row => row.dataset.announcementItem)).toEqual([card.id, "grok-move-2026-11"]);
+    const grok = rows()[1]!;
+    expect(grok.querySelector("time")?.getAttribute("datetime")).toBe("2026-11-04T00:00:00.000Z");
+    expect(grok.textContent).toContain("Nov 4, 2026");
+    expect(document.querySelector("[data-announcement-ended]")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/ModelGo|Product Hunt/i);
   });
 
-  it("each button does what its own notice did", async () => {
+  it("a card's button does what its own notice did", async () => {
     f.found = found(desktop);
     await open();
-    const row = (id: string) => rows().find(each => each.dataset.announcementItem === id)!;
-    await click([...row("modelgo-offer-2026-11").querySelectorAll("button")].find(button => button.textContent === "Get a ModelGo key"));
-    expect(window.open).toHaveBeenCalledWith(expect.stringContaining("modelgo"), "_blank", "noopener,noreferrer");
-    await click(row(card.id).querySelector("button"));
+    await click(rows().find(each => each.dataset.announcementItem === card.id)!.querySelector("button"));
     expect(f.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
   });
 
@@ -89,7 +85,7 @@ describe("Announcements", () => {
   });
 
   it("on a Team Cloud, a member's list has no built-in announcement, only the cards", async () => {
-    f.found = found({ ...browser, team: true, canSave: false, sponsors: false }, { viewer: { hosted: true, canSave: false, teamRole: "member" } });
+    f.found = found({ ...browser, team: true, canSave: false }, { viewer: { hosted: true, canSave: false, teamRole: "member" } });
     await open();
     expect(rows().map(row => row.dataset.announcementItem)).toEqual([card.id]);
   });
@@ -117,7 +113,7 @@ describe("Announcements", () => {
       desktopApp({ status: "idle" });
       f.found = withReleases();
       await open();
-      expect(rows().map(each => each.dataset.announcementItem).slice(0, 4)).toEqual(["release-0.1.175", card.id, "release-0.1.173", "modelgo-offer-2026-11"]);
+      expect(rows().map(each => each.dataset.announcementItem).slice(0, 4)).toEqual(["release-0.1.175", card.id, "release-0.1.173", "grok-move-2026-11"]);
       const latest = row("0.1.175");
       expect(latest.querySelector("time")?.textContent).toBe("Nov 21, 2026");
       expect(latest.textContent).toContain("What's new in 0.1.175");

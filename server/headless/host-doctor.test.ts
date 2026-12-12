@@ -129,9 +129,9 @@ describe("doctor --host", () => {
 
   it("needs ports 80 and 443 for --domain, unless this server already answers", async () => {
     const taken = { files: { "/proc/net/tcp": tcp(22, 80, 8799), "/proc/net/tcp6": tcp(443) } };
-    expect(byId(await checkHost(probe(taken), { ...OPTIONS, domain: "maus.example.com" }), "web-ports"))
-      .toMatchObject({ status: "FAIL", message: "Ports 80 and 443 are taken, and --domain maus.example.com needs 80 and 443" });
-    const ours = await checkHost(probe({ ...taken, serverAnswers: async () => true }), { ...OPTIONS, domain: "maus.example.com" });
+    expect(byId(await checkHost(probe(taken), { ...OPTIONS, domain: "bots.example.com" }), "web-ports"))
+      .toMatchObject({ status: "FAIL", message: "Ports 80 and 443 are taken, and --domain bots.example.com needs 80 and 443" });
+    const ours = await checkHost(probe({ ...taken, serverAnswers: async () => true }), { ...OPTIONS, domain: "bots.example.com" });
     expect(byId(ours, "port")).toMatchObject({ status: "ok", message: "DmzBot already answers on port 8799" });
     expect(byId(ours, "web-ports")!.status).toBe("warn");
   });
@@ -162,7 +162,7 @@ describe("doctor --host", () => {
     const watching = probe({ freeBytes: (path) => { seen.push(path); return 412 * GB; } });
     const ctx = (flags: Record<string, string | boolean>, env: NodeJS.ProcessEnv = {}) => ({ flags, env }) as unknown as VerbContext;
     await hostDoctor(ctx({ host: true }, { DMZ_DATA_DIR: "/srv/from-env" }), watching);
-    const flagged = await hostDoctor(ctx({ host: true, "data-dir": "/srv/dmzbot", port: "9000", domain: "Maus.Example.com" }), probe({
+    const flagged = await hostDoctor(ctx({ host: true, "data-dir": "/srv/dmzbot", port: "9000", domain: "Bots.Example.com" }), probe({
       freeBytes: (path) => { seen.push(path); return 412 * GB; }, files: { "/proc/net/tcp": tcp(443, 9000) } }));
     expect(seen).toEqual(["/srv/from-env", "/srv/dmzbot"]);
     const homes = { under: () => "/fake-account/person", realHome: () => "/fake-account/person" };
@@ -172,13 +172,13 @@ describe("doctor --host", () => {
     await hostDoctor(ctx({ host: true, "data-dir": "/srv/given" }, { NODE_ENV: "test" }), watching, homes);
     expect(seen.at(-1)).toBe("/srv/given");
     expect((flagged.result as { checks: HostCheck[] }).checks.filter((check) => check.status === "FAIL").map((check) => check.message))
-      .toEqual(["Port 9000 is taken by another program", "Port 443 is taken, and --domain maus.example.com needs 80 and 443"]);
+      .toEqual(["Port 9000 is taken by another program", "Port 443 is taken, and --domain bots.example.com needs 80 and 443"]);
     await expect(hostDoctor(ctx({ host: true, port: "99999" }), probe())).rejects.toMatchObject({ exitCode: 2 });
   });
 
   it("is doctor --host on the command line, and its flags belong to it", async () => {
     const io: HeadlessIo = { out: () => undefined, err: () => undefined, readStdin: async () => "" };
-    expect(await runHeadless(["doctor", "--domain", "maus.example.com"], { io, env: {} })).toBe(2);
+    expect(await runHeadless(["doctor", "--domain", "bots.example.com"], { io, env: {} })).toBe(2);
     expect(await runHeadless(["doctor", "--host", "--wait", "1m"], { io, env: {} })).toBe(2);
   });
 

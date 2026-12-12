@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { Bot } from "@/state/store";
-import { StackedMauses } from "./StackedMauses";
+import { StackedMascots } from "./StackedMascots";
 
 const bot = (id: string) =>
   ({
@@ -14,17 +14,17 @@ const bot = (id: string) =>
     modelSelection: { instanceId: "claude", model: "opus" },
   }) as never as Bot;
 
-describe("StackedMauses", () => {
+describe("StackedMascots", () => {
   it("keeps a single face in the standard avatar slot", () => {
-    const html = renderToStaticMarkup(createElement(StackedMauses, { members: [bot("a")], density: "comfortable" }));
-    expect(html).toContain("data-stacked-mauses");
+    const html = renderToStaticMarkup(createElement(StackedMascots, { members: [bot("a")], density: "comfortable" }));
+    expect(html).toContain("data-stacked-mascots");
     expect(html).toContain("size-8");
     expect(html).not.toContain("data-stacked-count");
   });
 
   it("shows a +N chip when more than two faces share the stack", () => {
     const members = [bot("a"), bot("b"), bot("c"), bot("d")];
-    const html = renderToStaticMarkup(createElement(StackedMauses, { members, density: "comfortable", large: true }));
+    const html = renderToStaticMarkup(createElement(StackedMascots, { members, density: "comfortable", large: true }));
     expect(html).toContain('data-stacked-count="4"');
     expect(html).toContain("+2");
     expect(html).toContain("min-w-4");

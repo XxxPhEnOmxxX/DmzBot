@@ -33,7 +33,7 @@ const idle: UpdateAllView = { running: false, rows: {} };
 const saved = [
   { id: "local", kind: "local", name: "This computer" },
   { id: "home", kind: "remote", name: "Ada’s Cloud", origin: "https://ada.dmzbot-cloud.example", home: true },
-  { id: "vps", kind: "remote", name: "Hetzner box", origin: "https://maus.example.com" },
+  { id: "vps", kind: "remote", name: "Hetzner box", origin: "https://bots.example.com" },
   { id: "nuc", kind: "remote", name: "Garage NUC", origin: "https://nuc.example.com" },
   { id: "npm", kind: "remote", name: "Office box", origin: "https://office.example.com" },
 ];

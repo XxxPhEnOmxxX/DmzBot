@@ -118,14 +118,14 @@ it("names a wrong kind of code instead of letting it be sent as a wrong one", ()
 });
 
 it("opens the phone app at this server with the code filled in", () => {
-  expect(openInAppLink("https://maus.example.com", "7kq2m9xdh4tp")).toBe("dmzbot://pair?address=https%3A%2F%2Fmaus.example.com&code=7KQ2-M9XD-H4TP");
+  expect(openInAppLink("https://bots.example.com", "7kq2m9xdh4tp")).toBe("dmzbot://pair?address=https%3A%2F%2Fbots.example.com&code=7KQ2-M9XD-H4TP");
   expect(openInAppLink("http://192.168.1.20:8799", "")).toBe("dmzbot://pair?address=http%3A%2F%2F192.168.1.20%3A8799");
 });
 
 it("warns only on plain http across the open internet", () => {
   expect(unencryptedPublic({ protocol: "http:", hostname: "203.0.113.9" })).toBe(true);
   expect(unencryptedPublic({ protocol: "http:", hostname: "192.168.1.20" })).toBe(false);
-  expect(unencryptedPublic({ protocol: "https:", hostname: "maus.example.com" })).toBe(false);
+  expect(unencryptedPublic({ protocol: "https:", hostname: "bots.example.com" })).toBe(false);
 });
 
 it("asks for the code first, with email sign-in as a link below, and says how to get a code", async () => {
