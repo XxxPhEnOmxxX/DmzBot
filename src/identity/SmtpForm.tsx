@@ -77,12 +77,10 @@ export function SmtpForm({ saved, readOnly = false, busy = false, error, submitL
         help={saved?.passwordConfigured ? t("identity.smtp.passwordSaved") : undefined} />
       <TextField variant="email" label={t("identity.smtp.from")} name="from" value={from} onChange={setFrom} disabled={locked} />
       {error ? <p role="alert" className="text-[13px] text-danger">{error}</p> : null}
-      {readOnly ? null : (
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={locked} className="ui-button ui-button-md ui-button-primary">{submitLabel}</button>
-          {extra}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {readOnly ? null : <button type="submit" disabled={locked} className="ui-button ui-button-md ui-button-primary">{submitLabel}</button>}
+        {extra}
+      </div>
     </form>
   );
 }
