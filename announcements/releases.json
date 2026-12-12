@@ -352,7 +352,7 @@
           "title": "Looks and chat",
           "items": [
             "**Suggested replies.** After a bot replies, the empty message box shows one faded line you might send next; Tab fills it. On by default in Settings → Features.",
-            "**What's new, in one place.** A short centred tour with three slides shows the new DmzBot Cloud, Team plans and ModelGo, each with a short clip of the app. Everyone sees it once.",
+            "**What's new, in one place.** A short centred tour shows the new DmzBot Cloud and Team plans, each with a short clip of the app. Everyone sees it once.",
             "**Antigravity accounts sit on one card** in Settings → AI, like Claude's and ChatGPT's.",
             "**The thread switcher** shows for every bot with two open threads, including threads another bot opened and the main thread.",
             "**Thread tabs** (Settings → Features) show for every bot, even with one thread, so the tab strip's + is always there.",
@@ -451,7 +451,7 @@
             "**Codex: several ChatGPT accounts on a Cloud.** Each account signs in with a device code and keeps its own login, with its own email and sign-out in Settings.",
             "**Codex: group chats no longer fill your Codex history.** Room messages used to leave a saved Codex chat each, titled \"Context from DmzBot…\". They no longer do.",
             "**Claude on a custom endpoint stays under the 20-image limit.** On an Anthropic-compatible endpoint set in Settings, older images in a long conversation are folded away so new requests are not refused. Anthropic's own service is unchanged.",
-            "**ModelGo** is in the main Providers list in Settings → AI, right after Google Gemini, instead of under More providers. New installs see ModelGo's sponsor card again on their first launch, after the first reply.",
+            "**ModelGo** is in the main Providers list in Settings → AI, right after Google Gemini, instead of under More providers.",
             "**Antigravity CLI:** bots keep their team, browser and connected-apps tools from the first message.",
             "**Bots know how to connect an engine.** When a bot lists the models it can use, it now sees why an engine can't run yet and how to connect it, for example that Antigravity signs in with a Google account and needs no API key. A local model is listed once, not under several engines."
           ]
