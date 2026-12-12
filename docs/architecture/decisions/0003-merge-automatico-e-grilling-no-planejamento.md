@@ -5,6 +5,7 @@
 | Estado | accepted |
 | Data | 2026-12-11 |
 | Escopo | plataforma |
+| Alterada por | [ADR 0006](0006-merge-pelo-agente.md), no item 1: o merge passa a ser do agente, sem workflow |
 | Altera | [ADR 0002](0002-pr-por-mudanca-com-ci.md), itens 1 e 3: o merge a pedido e o commit de registro na `main` |
 
 ## Contexto e problema

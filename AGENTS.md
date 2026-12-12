@@ -85,7 +85,7 @@ Preserve credenciais como entradas de escrita no mecanismo existente. Exponha ap
 
 Uma mudança, uma branch `dev/<id-da-mudança>-<slug>` num worktree próprio, e um pull request; o fluxo está em [`docs/changes/pull-requests.md`](docs/changes/pull-requests.md). Commits previstos no plano seguem `tipo(contexto): resumo (id-da-mudança)`, com autoria de Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria automática.
 
-Com o plano aprovado, são liberados: push da branch, abrir o PR em rascunho, aplicar o label `full-ci` e marcá-lo pronto uma vez, com o gate local verde e a `main` atual na branch. Marcar pronto autoriza o merge: `auto-merge.yml` o faz quando todos os workflows do PR passam.
+Com o plano aprovado, são liberados: push da branch, abrir o PR em rascunho, aplicar o label `full-ci` e marcá-lo pronto uma vez, com o gate local verde e a `main` atual na branch. Marcar pronto pede a execução completa do CI. O merge é do agente, que o faz sem novo pedido (`gh pr merge <n> --merge`) quando o PR cumpre todos os requisitos da mudança: CI verde em todos os workflows, `main` atual na branch, linha `entregue`, ledger e relatório commitados e nenhuma revisão aberta (ADR 0006). Nenhum workflow faz o merge. Se algum requisito falta, não faça o merge e diga o que falta.
 
 Auto-fix é obrigatório: ligue-o ao abrir o PR, antes de marcá-lo pronto. Em CI vermelho, conflito ou revisão, corrija com teste e empurre até ficar verde; falha anterior à mudança só se classifica.
 

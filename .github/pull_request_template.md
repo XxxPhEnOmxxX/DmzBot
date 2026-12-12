@@ -1,6 +1,6 @@
 <!--
 Título: tipo(contexto): resumo (id-da-mudança), como os commits.
-Fluxo: docs/changes/pull-requests.md. Abra em rascunho; ligue o Auto-fix ao abrir e marque pronto uma vez, com o gate local verde e a main atual na branch: pronto autoriza o merge automático.
+Fluxo: docs/changes/pull-requests.md. Abra em rascunho; ligue o Auto-fix ao abrir e marque pronto uma vez, com o gate local verde e a main atual na branch: pronto pede a execução completa do CI, e o agente faz o merge quando todos os requisitos da mudança estão cumpridos (ADR 0006).
 Nada de segredos aqui: nem valores, nem trechos de log com eles.
 -->
 

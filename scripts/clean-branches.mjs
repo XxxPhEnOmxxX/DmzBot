@@ -1,6 +1,6 @@
 // Deletes the branches and worktrees of delivered changes, and only what passes every check here (ADR 0004). A check
 // that fails, errors or cannot tell keeps the item, and no option skips one. docs/changes/pull-requests.md says who
-// runs it: auto-merge.yml and branch-cleanup.yml after a merge, the agent and Claude Code's session start for the rest.
+// runs it: branch-cleanup.yml after a merge, the agent and Claude Code's session start for the rest.
 //
 //   node scripts/clean-branches.mjs                     every remote branch, local branch and worktree
 //   node scripts/clean-branches.mjs --remote <branch>   one remote branch
@@ -9,7 +9,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CHANGE_BRANCH } from "./auto-merge.mjs";
+/** The name of a change's branch: dev/<id>-<slug>. */
+export const CHANGE_BRANCH = /^dev\/\d{4}-\d{2}-\d{2}-\d{2}-[a-z0-9-]+$/;
 
 const REGISTRY = "docs/changes/README.md";
 const MAIN = "refs/remotes/origin/main";
