@@ -16,7 +16,7 @@ export interface BrandStatus {
 }
 
 export const DEFAULT_BRAND: Brand = { name: "DmzBot" };
-/** The product's name wherever a person reads it. DmzBot names only the open-source project and its repository. */
+/** The product's name wherever a person reads it; a brand.json renames the workspace, not this. */
 export const PRODUCT_NAME = "DmzBot";
 
 let current: BrandStatus = { brand: DEFAULT_BRAND, source: "default", file: "" };

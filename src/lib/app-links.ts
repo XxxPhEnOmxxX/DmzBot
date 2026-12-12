@@ -1,4 +1,5 @@
 export const APP_NAME = "DmzBot";
+export const COMPANY_NAME = "MegaDMZ";
 export const APP_REPOSITORY = "https://github.com/XxxPhEnOmxxX/DmzBot";
 export const DOCS_URL = `${APP_REPOSITORY}/tree/main/docs`;
 export const HELP_CENTER_URL = DOCS_URL;
