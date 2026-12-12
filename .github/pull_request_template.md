@@ -1,24 +1,50 @@
 <!--
-Please read CONTRIBUTING.md first — it's short. One concern per PR;
-big changes should have an issue agreeing on the approach before code.
+Título: tipo(contexto): resumo (id-da-mudança), como os commits.
+Fluxo: docs/changes/pull-requests.md. Abra em rascunho; marque pronto uma vez, com o gate local verde e a main atual na branch.
+Nada de segredos aqui: nem valores, nem trechos de log com eles.
 -->
 
-## What changed
+## Mudança
 
-## Why
+- **Id:** <!-- AAAA-MM-DD-NN -->
+- **Trilha e contexto:** <!-- correção | ajuste | feature | remoção · contexto -->
+- **Registro:** [docs/changes/README.md](../blob/main/docs/changes/README.md)
+- **Ledger:** <!-- feature e remoção: link para .superpowers/sdd/<id>-<slug>/ledger.md nesta branch; correção e ajuste: "sem ledger" -->
+- **Spec, plano e ADR:** <!-- links, ou "não se aplica" -->
 
-## How it was verified
+## O que muda
 
-<!-- commands run, platforms tested on, what you clicked through -->
+<!-- Uma ou duas frases, no presente, e as tarefas do plano. Marque as concluídas: é o handoff de quem retomar. -->
 
-## Screenshots (UI changes)
+- [ ] Tarefa 1
 
-<!-- before/after images; video for anything animated -->
+## Gate local
+
+<!-- Comandos rodados neste commit, com o resultado literal (testes, falhas). -->
+
+| Comando | Commit | Resultado |
+| --- | --- | --- |
+| `pnpm lint` | | |
+| `pnpm typecheck` | | |
+| testes focados: `pnpm exec vitest run …` | | |
+| Windows, se o `static` pediu `verify Windows locally (…)`: os comandos do guia | | |
+
+Conferência na tela (se houver interface): <!-- larguras, temas, estados -->
+
+## O que o CI cobre
+
+<!-- O que a linha "CI scope:" do job static escolheu, ou o label usado. -->
+
+- **Seleção:** <!-- ex.: server -> build, vitest (8 shards Linux), behavior evals, packaged server, ui-smoke… -->
+- **Label:** <!-- full-ci (obrigatório em feature e remoção) | nenhum -->
+- **Fica de fora:** <!-- Windows (verificado localmente) e macOS enquanto CI_WINDOWS e CI_MACOS não forem on; e2e lentos adiados (sem full-ci) -->
+- **Execução:** <!-- link do run, commit testado, verde ou os jobs vermelhos e a classificação de cada falha -->
 
 ## Checklist
 
-- [ ] `pnpm typecheck` and `pnpm test` pass locally
-- [ ] Server behavior changes come with tests (see CONTRIBUTING.md → Tests)
-- [ ] No `dist-server/` edits (it's build output)
-- [ ] macOS-only code is platform-gated; no `shell: true` / cmd.exe string-building
-- [ ] No secrets in logs, responses, events, or argv
+- [ ] Branch `dev/<id>-<slug>` com a `main` atual (`git merge main`, sem push forçado)
+- [ ] Commits no formato `tipo(contexto): resumo (id)`, autoria do mantenedor, sem coautoria
+- [ ] Teste que falhou antes da implementação (ou a dispensa registrada em `docs/changes/decisions.md`)
+- [ ] Charter, ADR ou docs atualizados quando muda o que descrevem
+- [ ] Ledger e relatório commitados (feature e remoção)
+- [ ] `CI` verde na última execução; merge só a pedido do usuário, por merge commit; a mudança fica `em andamento` até o merge

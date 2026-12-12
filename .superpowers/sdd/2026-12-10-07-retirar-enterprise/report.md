@@ -2,7 +2,7 @@
 
 ## Resultado
 
-Remoção entregue em `dev/2026-12-10-07-retirar-enterprise`, sem push. Spec: [2026-12-10-retirar-enterprise](../../../docs/contexts/distribuicao-e-operacao/specs/2026-12-10-retirar-enterprise.md). Plano: [2026-12-10-retirar-enterprise](../../../docs/contexts/distribuicao-e-operacao/plans/2026-12-10-retirar-enterprise.md). Ledger: [ledger.md](ledger.md).
+Remoção concluída na branch `dev/2026-12-10-07-retirar-enterprise` (PR #3). Spec: [2026-12-10-retirar-enterprise](../../../docs/contexts/distribuicao-e-operacao/specs/2026-12-10-retirar-enterprise.md). Plano: [2026-12-10-retirar-enterprise](../../../docs/contexts/distribuicao-e-operacao/plans/2026-12-10-retirar-enterprise.md). Ledger: [ledger.md](ledger.md).
 
 - A pasta `enterprise/` saiu, com a licença, a edição e o limite de assentos. `admin`, `billing`, `budgets` e `whitelabel` ficam ativos pela própria configuração.
 - Sai o login no workspace hospedado: com `OMB_ADMIN_URL`, `OMB_ADMIN_WORKSPACE` ou `OMB_ADMIN_MEMBERSHIP`, o servidor recusa a inicialização.

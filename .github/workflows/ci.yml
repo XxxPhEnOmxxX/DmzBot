@@ -51,6 +51,10 @@ jobs:
   # platform, and every smoke reports on its own. One final `CI` check
   # aggregates the required jobs (see docs/ci.md for ruleset migration).
   static:
+    # DmzBot's private repository pays for every runner minute (docs/ci.md): the nightly run and a push to main start
+    # only while the CI_NIGHTLY or CI_MAIN_PUSH repository variable is "on". Every other job needs this one, so a
+    # switched-off run is skipped whole and takes no runner minutes.
+    if: ${{ (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on') }}
     name: >-
       ${{ vars.BOAT_CI == 'on' && contains(fromJSON('["push", "pull_request", "merge_group"]'), github.event_name)
       && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
@@ -97,6 +101,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OMB_CI_LINUX_IN_STATIC: ${{ runner.environment == 'self-hosted' }}
+          # A macOS minute costs about ten Linux minutes there, so no macOS job runs unless CI_MACOS is "on".
+          DMZ_CI_MACOS: ${{ vars.CI_MACOS == 'on' && 'on' || 'off' }}
+          # Windows is verified on the maintainer's own Windows machine: no Windows job runs unless CI_WINDOWS is "on".
+          DMZ_CI_WINDOWS: ${{ vars.CI_WINDOWS == 'on' && 'on' || 'off' }}
         run: node scripts/ci-scope.mjs
       - run: pnpm install --frozen-lockfile
       - name: Verify CI selection and documentation references
@@ -172,6 +180,9 @@ jobs:
     name: typecheck + build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Node's default heap stops near 2 GB and vite build runs out of memory; the release workflow sets the same limit.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -414,8 +425,8 @@ jobs:
     name: CI
     needs: [static, build, vitest, behavior-evals, packaged-server, windows-cua, electron-smokes]
     # Still report failed/skipped dependencies, but don't keep a superseded
-    # workflow alive just to schedule its summary jobs.
-    if: ${{ !cancelled() }}
+    # workflow alive just to schedule its summary jobs. A run static's switches skip skips the gate too.
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -556,6 +567,9 @@ jobs:
     name: package + smoke (Ubuntu 24.04 x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      # package:linux:offline runs vite build, which runs out of memory at Node's default heap of about 2 GB.
+      NODE_OPTIONS: --max-old-space-size=4096
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
