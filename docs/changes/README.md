@@ -7,8 +7,8 @@
 - **Uma linha por mudança**, com o id `AAAA-MM-DD-NN` do dia em que foi registrada.
 - **Trilha:** `correção`, `ajuste`, `feature` ou `remoção`. O agente propõe; o usuário confirma.
 - **Contexto:** o contexto ou módulo principal; os demais tocados entram no resumo. Use `plataforma` para o que não é de nenhum contexto (harness, infraestrutura, testes transversais).
-- **Estado:** `aberta` → `em andamento` → `entregue` → `verificada`; `entregue` só com o `CI` verde na última execução do PR e o merge feito a pedido do usuário. `descartada` encerra uma mudança que não será feita.
-- **Registro:** o link do pull request e o hash do merge (gravados no commit pós-merge); em feature e remoção, também os links da spec e do plano. Branch, PR e handoff seguem [`pull-requests.md`](pull-requests.md).
+- **Estado:** `aberta` → `em andamento` → `entregue` → `verificada`; a linha é marcada `entregue` na branch, antes de o PR ficar pronto, e só vale quando o merge a leva à `main`. `descartada` encerra uma mudança que não será feita.
+- **Registro:** o link do pull request; em feature e remoção, também os links da spec e do plano. Branch, PR e handoff seguem [`pull-requests.md`](pull-requests.md).
 - O resumo cabe numa frase. Este arquivo não tem texto narrativo.
 
 | Id | Trilha | Contexto | Resumo | Estado | Registro |
@@ -34,3 +34,4 @@
 | 2026-12-11-02 | ajuste | plataforma | Trabalhar com uma branch e um pull request por mudança, com o GitHub Actions como gate e os disparos caros desligados por variável no repositório privado. | entregue | `caebc3d6` · `43fdb0dc` · `f023579e` · [ADR 0002](../architecture/decisions/0002-pr-por-mudanca-com-ci.md) · [relatório](../../.superpowers/sdd/2026-12-11-02-pr-por-mudanca/report.md) · [PR #1](https://github.com/XxxPhEnOmxxX/DmzBot/pull/1) · merge `d3bc4c8` |
 | 2026-12-11-06 | correção | Distribuição e operação | Fazer o e2e do Podman (`deploy/e2e/podman.sh`) rodar sobre uma imagem que tenha o comando `dmzbot`, em vez da imagem publicada do OpenMausBot. | aberta | |
 | 2026-12-11-07 | correção | Integrações e serviços auxiliares | Fazer `scripts/testing/team-share-ui.e2e.test.ts` deixar de esperar “Upload on GitHub” no diálogo de compartilhar, que a 2026-12-10-03 (`14e2b43a00`) tirou, como o teste de componente já faz. | aberta | |
+| 2026-12-11-09 | ajuste | plataforma | Fazer o merge automático do PR pronto com o CI verde, com Auto-fix obrigatório, e limitar o grilling ao planejamento. | entregue | [ADR 0003](../architecture/decisions/0003-merge-automatico-e-grilling-no-planejamento.md) · [PR #4](https://github.com/XxxPhEnOmxxX/DmzBot/pull/4) |
