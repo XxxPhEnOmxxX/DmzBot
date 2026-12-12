@@ -150,3 +150,4 @@ Branch: `dev/2026-12-12-07-iam-identidade` · PR: [#9](https://github.com/XxxPhE
 - Link de `redefinir` criado por admin nunca vale para o owner; o de `owner recover` vale.
 - O código de reautenticação prende-se à sessão (`device_hash` = hash do id da sessão). Sem rota de reenvio: pedir a senha de novo gera outro código.
 - Verificação: `server/identity`, `request-auth`, catracas, `vocabulary` e `docs`: 350 passaram, 1 pulado; lint, typecheck e `build:server` com saída 0.
+- Correção (orquestradora): o admin não redefine a própria senha por link; o link de admin só vale enquanto quem o criou é admin ativo; troca de e-mail com teto de 3 pedidos por hora, contado e auditado antes de olhar o endereço (`limit`, 429 na rota); `adminReset`, `requirePasswordChange` e `adminUnlock` recebem o `client`; teste do link de `owner recover` acrescentado. 353 passaram, 1 pulado; lint e typecheck 0.

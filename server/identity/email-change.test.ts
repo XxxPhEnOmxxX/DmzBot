@@ -8,6 +8,7 @@ import { createReauth } from "./reauth.ts";
 
 const PASSWORD = "synthetic horse battery staple";
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 let hash: string;
 let db: ReturnType<typeof temporaryIdentity>["db"];
 let close: () => void;
@@ -65,6 +66,19 @@ describe("changing an e-mail address", () => {
     activePerson(db, "new@example.test", "member");
     expect(service.confirm({ token: mailedToken(mail, "confirmar") }, client)).toEqual({ status: "refused" });
     expect(emailOf()).toBe("member@example.test");
+  });
+
+  it("takes three requests an hour per account, counted before the address is looked at", async () => {
+    const service = createEmailChange(context());
+    const id = await reauthenticated();
+    const ask = (email: string) => service.request(id, { email }, client).status;
+    expect([ask("admin@example.test"), ask("new@example.test"), ask("owner@example.test")]).toEqual(["done", "done", "done"]);
+    expect([ask("other@example.test"), ask("admin@example.test")]).toEqual(["limit", "limit"]);
+    expect(to("email-confirm")).toEqual(["new@example.test"]);
+    expect(db.prepare("SELECT count(*) AS n FROM audit WHERE event = 'email.change-requested'").get()!.n).toBe(3);
+    clock.advance(HOUR);
+    await createReauth(context()).password(id, PASSWORD, client);
+    expect(ask("other@example.test")).toBe("done");
   });
 
   it("expires in 30 minutes", async () => {

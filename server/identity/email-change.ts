@@ -6,8 +6,12 @@ import { findPerson, getPerson, normalizeEmail } from "./people.ts";
 import { requireSensitive } from "./reauth.ts";
 import { recordFailure } from "./throttle.ts";
 
+/** Requests of one account in an hour, so nobody uses them to fill someone else's mailbox. */
+const MAX_REQUESTS = 3;
+const REQUEST_WINDOW_MS = 3_600_000;
+
 export type EmailRequestResult =
-  | { status: "done" | "email" | "reauth_required" | "forbidden" }
+  | { status: "done" | "limit" | "email" | "reauth_required" | "forbidden" }
   | { status: "blocked"; until: number };
 
 export function createEmailChange(context: IdentityContext) {
@@ -20,11 +24,17 @@ export function createEmailChange(context: IdentityContext) {
       const email = normalizeEmail(input.email);
       if (!email) return { status: "email" };
       const person = getPerson(db, allowed.personId)!;
-      if (findPerson(db, email)) return { status: "done" };
-      const link = withTransaction(db, () => {
+      // Counted before the address is looked at, taken or not, so the limit says nothing about who has an account.
+      const counted = withTransaction(db, () => {
+        const asked = Number(db.prepare("SELECT count(*) AS n FROM audit WHERE event = 'email.change-requested' AND target = ? AND at > ?")
+          .get(person.id, now() - REQUEST_WINDOW_MS)!.n);
+        if (asked >= MAX_REQUESTS) return false;
         audit("email.change-requested", person.id, client, person.id);
-        return issueLink(db, { kind: "email-confirm", personId: person.id, createdBy: person.id, newEmail: email }, now());
+        return true;
       });
+      if (!counted) return { status: "limit" };
+      if (findPerson(db, email)) return { status: "done" };
+      const link = issueLink(db, { kind: "email-confirm", personId: person.id, createdBy: person.id, newEmail: email }, now());
       send("email-confirm", person, { link: linkUrl(publicUrl, "email-confirm", link.token) }, link.expiresAt, email);
       return { status: "done" };
     },

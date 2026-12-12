@@ -32,7 +32,11 @@ export function createRecovery(context: IdentityContext) {
     if (!link || person?.state !== "active") return null;
     // The link a person asks for by e-mail is a member's only; the others come from the command line or an admin.
     if (link.createdBy === "system" && person.role !== "member") return null;
-    if (link.createdBy !== "system" && link.createdBy !== "cli" && person.role === "owner") return null;
+    if (link.createdBy !== "system" && link.createdBy !== "cli") {
+      // An admin's link: never for the owner, and only while its maker is still an active admin.
+      const maker = getPerson(db, link.createdBy);
+      if (person.role === "owner" || maker?.state !== "active" || maker.role === "member") return null;
+    }
     return person;
   };
 
@@ -163,12 +167,13 @@ export function createRecovery(context: IdentityContext) {
       }) ?? { status: "refused" };
     },
 
-    /** An admin's link for someone's new password, mailed to the person and returned for copying. */
-    async adminReset(adminId: string, personId: string): Promise<{ status: "done"; link: string } | { status: "refused" }> {
+    /** An admin's link for someone else's new password, mailed to the person and returned for copying. */
+    async adminReset(adminId: string, personId: string, client: Client): Promise<{ status: "done"; link: string } | { status: "refused" }> {
       const person = getPerson(db, personId);
-      if (person?.state !== "active" || person.role === "owner") return { status: "refused" };
+      // Never one's own: an open session would set a password without knowing the current one.
+      if (person?.state !== "active" || person.role === "owner" || personId === adminId) return { status: "refused" };
       const link = withTransaction(db, () => {
-        audit("password.reset-link", person.id, { origin: "" }, adminId);
+        audit("password.reset-link", person.id, client, adminId);
         return issueLink(db, { kind: "reset", personId: person.id, createdBy: adminId }, now());
       });
       const url = linkUrl(publicUrl, "reset", link.token);
@@ -177,14 +182,14 @@ export function createRecovery(context: IdentityContext) {
     },
 
     /** The person must set a new password at their next entry, and their sessions end now (Q11). */
-    requirePasswordChange(adminId: string, personId: string): { status: "done" | "refused" } {
+    requirePasswordChange(adminId: string, personId: string, client: Client): { status: "done" | "refused" } {
       const person = getPerson(db, personId);
       if (person?.state !== "active" || person.role === "owner" || personId === adminId) return { status: "refused" };
       withTransaction(db, () => {
         db.prepare("UPDATE people SET must_change_password = 1, updated_at = ? WHERE id = ?").run(now(), personId);
         endPersonSessions(db, personId, "session_revoked", now());
         db.prepare("DELETE FROM challenges WHERE person_id = ? AND used_at IS NULL").run(personId);
-        audit("password.change-required", personId, { origin: "" }, adminId);
+        audit("password.change-required", personId, client, adminId);
       });
       return { status: "done" };
     },

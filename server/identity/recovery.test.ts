@@ -1,8 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { hashPassword } from "./password.ts";
-import { type Person } from "./people.ts";
 import { activePerson, identityContext, mailedToken, manualClock, recordingMail, sessionOf, temporaryIdentity } from "./test-fixtures.ts";
+import { issueLink } from "./links.ts";
+import { findOwner, type Person } from "./people.ts";
 import { createReauth, requireSensitive } from "./reauth.ts";
 import { createRecovery } from "./recovery.ts";
 import { createSignIn } from "./sign-in.ts";
@@ -117,19 +118,47 @@ describe("forgotten password", () => {
   it("lets an admin mail and copy a link for another admin, never for the owner", async () => {
     const service = createRecovery(context());
     const second = activePerson(db, "second@example.test", "admin", hash);
-    const made = await service.adminReset(admin.id, second.id);
+    const made = await service.adminReset(admin.id, second.id, client);
     if (made.status !== "done") throw new Error(made.status);
     expect(made.link).toContain("https://dmz.example.test/redefinir#");
     expect(to("password-reset")).toEqual(["second@example.test"]);
     expect(await service.complete({ token: made.link.split("#")[1]!, password: NEW_PASSWORD }, client)).toEqual({ status: "done" });
     const owner = String(db.prepare("SELECT id FROM people WHERE role = 'owner'").get()!.id);
-    expect(await service.adminReset(admin.id, owner)).toEqual({ status: "refused" });
+    expect(await service.adminReset(admin.id, owner, client)).toEqual({ status: "refused" });
+    // Another admin only: an open session must not set its own password without knowing the current one.
+    expect(await service.adminReset(admin.id, admin.id, client)).toEqual({ status: "refused" });
+  });
+
+  it("refuses an admin's link once its maker is disabled or no longer an admin", async () => {
+    const service = createRecovery(context());
+    const second = activePerson(db, "second@example.test", "admin", hash);
+    const made = await service.adminReset(second.id, member.id, client);
+    if (made.status !== "done") throw new Error(made.status);
+    expect(db.prepare("SELECT ip_prefix FROM audit WHERE event = 'password.reset-link'").get()!.ip_prefix).toBe("203.0.113.0/24");
+    const use = () => service.complete({ token: made.link.split("#")[1]!, password: NEW_PASSWORD }, client);
+    db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(second.id);
+    expect(await use()).toEqual({ status: "refused" });
+    db.prepare("UPDATE people SET state = 'active', role = 'member' WHERE id = ?").run(second.id);
+    expect(await use()).toEqual({ status: "refused" });
+    db.prepare("UPDATE people SET role = 'admin' WHERE id = ?").run(second.id);
+    expect(await use()).toEqual({ status: "done" });
+  });
+
+  it("lets the owner use the command line's link, which ends their sessions and holds sensitive actions", async () => {
+    const service = createRecovery(context());
+    const owner = findOwner(db)!;
+    const open = session(owner);
+    const link = issueLink(db, { kind: "reset", personId: owner.id, createdBy: "cli", ttlMs: HOUR }, clock.now());
+    expect(await service.complete({ token: link.token, password: NEW_PASSWORD }, client)).toEqual({ status: "done" });
+    expect(db.prepare("SELECT ended_at FROM sessions WHERE id = ?").get(open)!.ended_at).not.toBeNull();
+    expect(requireSensitive(db, session(owner), "token.create", clock.now())).toEqual({ status: "blocked", until: clock.now() + 24 * HOUR });
   });
 
   it("can require a new password at the next entry, which ends the person's sessions", () => {
     const service = createRecovery(context());
     session(member);
-    expect(service.requirePasswordChange(admin.id, member.id)).toEqual({ status: "done" });
+    expect(service.requirePasswordChange(admin.id, member.id, client)).toEqual({ status: "done" });
+    expect(db.prepare("SELECT ip_prefix FROM audit WHERE event = 'password.change-required'").get()!.ip_prefix).toBe("203.0.113.0/24");
     expect(live()).toBe(0);
     expect(db.prepare("SELECT must_change_password FROM people WHERE id = ?").get(member.id)!.must_change_password).toBe(1);
   });

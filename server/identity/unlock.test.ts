@@ -50,7 +50,8 @@ describe("unlocking an account", () => {
 
   it("is also an admin's to do", async () => {
     const signIn = await lock();
-    expect(adminUnlock(db, admin.id, member.id, clock.now())).toBe(true);
+    expect(adminUnlock(db, admin.id, member.id, client, clock.now())).toBe(true);
+    expect(db.prepare("SELECT ip_prefix FROM audit WHERE event = 'account.unlocked'").get()!.ip_prefix).toBe("203.0.113.0/24");
     expect((await signIn.signIn({ email: member.email, password: PASSWORD }, client)).status).toBe("done");
   }, 60_000);
 
