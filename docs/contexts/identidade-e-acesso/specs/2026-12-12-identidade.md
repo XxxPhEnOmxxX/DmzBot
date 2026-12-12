@@ -339,7 +339,7 @@ Todas as rotas a seguir existem só no modo servidor e ficam em `server/routes/i
 - outra falha quando um `GET` muda estado (M4).
 
 **Cabeçalhos no modo servidor (Q26):**
-- `Content-Security-Policy` com só `frame-ancestors 'none'`, `object-src 'none'` e `base-uri 'none'`, sem `default-src`, nas respostas da API e nos estáticos. Desvio aprovado pelo usuário em 2026-12-12: a CSP completa fica para depois da primeira versão funcional e do mapeamento das superfícies vulneráveis (mudança 2026-12-12-19, com a tabela de violações do ledger da 07);
+- `Content-Security-Policy` com só `frame-ancestors 'none'`, `object-src 'none'` e `base-uri 'none'`, sem `default-src`, nas respostas da API e nos estáticos. Desvio aprovado pelo usuário em 2026-12-12: a CSP completa fica para depois da primeira versão funcional e do mapeamento das superfícies vulneráveis (mudança 2026-12-12-20, com a tabela de violações do ledger da 07);
 - `Referrer-Policy: same-origin`;
 - `X-Content-Type-Options: nosniff`;
 - `Cache-Control: no-store` nas respostas de `/api/identity/*`.
