@@ -17,7 +17,7 @@ const sessionsSchema = z.object({ sessions: z.array(z.unknown()) });
 
 export interface ImportSources {
   dataDir: string;
-  /** `signIn` from config.json; the DMZ_SIGNIN_* variables win over it, list by list, as they do while the server runs. */
+  /** `signIn` from config.json; DMZ_SIGNIN_EMAILS and DMZ_SIGNIN_MEMBER_EMAILS win over it, list by list, as they do while the server runs. */
   signIn: { admins?: string[]; members?: string[] } | undefined;
   env: NodeJS.ProcessEnv;
 }
