@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
 | Data | 2026-12-13 |
 | Escopo | plataforma |
 | Mudanças | 2026-12-13-04; base para 2026-12-13-05, 2026-12-13-10, 2026-12-13-11, 2026-12-13-12 e 2026-12-13-14 |
