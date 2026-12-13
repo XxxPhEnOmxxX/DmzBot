@@ -1,5 +1,5 @@
-import { t } from "@/lib/i18n";
+import { ProfilesPage } from "@/identity/ProfilesPage";
 
 export function ProfilesSettingsPage() {
-  return <p className="text-[13px] text-ink-secondary">{t("settings.profiles.about")}</p>;
+  return <ProfilesPage />;
 }

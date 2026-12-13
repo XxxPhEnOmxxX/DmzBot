@@ -1,0 +1,121 @@
+// @vitest-environment happy-dom
+// Settings → People with profiles: what can be given, what a change does before it is saved, and who cannot be changed.
+import { createElement } from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { SettingsLook } from "@/components/SettingsPrimitives";
+import { setLocale } from "@/lib/i18n";
+import { buttonText, byLabel, scriptFetch, settle, typeInto } from "@/testing/identity-dom";
+import { openSelect, pickOption } from "@/testing/select";
+import type { PersonInfo, ProfileInfo } from "../../shared/identity/types";
+import { IdentityPeople } from "./IdentityPeople";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const profile = (over: Partial<ProfileInfo>): ProfileInfo => ({
+  id: "x", kind: "custom", name: "X", requiresCode: false, permissions: [], people: 0, updatedAt: 1, editable: true, assignable: true, ...over,
+});
+const PROFILES = [
+  profile({ id: "member", kind: "member", name: "" }),
+  profile({ id: "fin", name: "Financeiro", permissions: ["usage.manage"], requiresCode: true }),
+  profile({ id: "ti", name: "TI", permissions: ["server.manage"], requiresCode: true, assignable: false }),
+];
+const person = (over: Partial<PersonInfo>): PersonInfo => ({
+  id: "p2", email: "diego@example.test", name: "Diego", profile: { id: "member", kind: "member", name: "" }, manageable: true,
+  state: "active", locked: false, mfaException: "follow", mustChangePassword: false, lastSignInAt: null, ...over,
+});
+
+let host: HTMLDivElement;
+let root: Root;
+let sent: ReturnType<typeof scriptFetch>["sent"];
+
+const serve = (people: PersonInfo[]) => {
+  ({ sent } = scriptFetch([
+    { match: "/api/identity/people", body: { people } },
+    { match: "/api/identity/profiles", body: { profiles: PROFILES } },
+    { match: /people\/p2$/, method: "PATCH", body: { ok: true } },
+  ]));
+};
+const wait = async () => { await act(async () => { await settle(); }); };
+const mount = async () => {
+  await act(async () => { root.render(createElement(SettingsLook.Provider, { value: true }, createElement(IdentityPeople, { selfId: "p1" }))); });
+  await wait();
+};
+const click = async (target: HTMLElement | null) => { await act(async () => { target!.click(); }); await wait(); };
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+const trigger = (label: string) => {
+  const found = [...document.querySelectorAll("label")].find((element) => element.textContent === label)!;
+  return document.getElementById(found.htmlFor)!;
+};
+const offered = async (label: string) => {
+  const menu = await openSelect(trigger(label));
+  return [...menu.querySelectorAll('[role="option"]')].map((option) => option.textContent);
+};
+const writes = () => sent.filter((call) => call.method !== "GET");
+
+beforeEach(() => {
+  setLocale("en");
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => { await act(async () => { root.unmount(); }); host.remove(); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
+
+describe("People and profiles", () => {
+  it("offers only profiles that can be given", async () => {
+    serve([person({})]);
+    await mount();
+    expect(await offered("Profile")).toEqual(["Member", "Financeiro"]);
+  });
+
+  it("says what saving will do, and changes nothing until Save profile", async () => {
+    serve([person({})]);
+    await mount();
+    await click(buttonText(host, "Open"));
+    expect(buttonText(dialog(), "Save profile")!.disabled).toBe(true);
+    await pickOption(dialog().querySelector("[data-person-profile]")!, "fin");
+    await wait();
+    expect(dialog().textContent).toContain("Diego signs out of all devices and signs in again with a code by email.");
+    expect(writes()).toEqual([]);
+    await click(buttonText(dialog(), "Save profile"));
+    expect(writes()).toEqual([{ method: "PATCH", path: "/api/identity/people/p2", body: { profileId: "fin" } }]);
+  });
+
+  it("names the profile that requires the code instead of an exception to choose", async () => {
+    serve([person({ profile: { id: "fin", kind: "custom", name: "Financeiro" } })]);
+    await mount();
+    await click(buttonText(host, "Open"));
+    expect(dialog().textContent).toContain("Required by the Financeiro profile");
+    expect([...dialog().querySelectorAll("label")].map((label) => label.textContent)).toEqual(["Profile"]);
+  });
+
+  it("opens who cannot be changed read only, with the reason", async () => {
+    serve([person({ manageable: false, profile: { id: "ti", kind: "custom", name: "TI" } })]);
+    await mount();
+    await click(buttonText(host, "Open"));
+    expect(dialog().textContent).toContain("This person has permissions you don't have.");
+    expect(buttonText(dialog(), "Save profile")).toBeNull();
+    expect(buttonText(dialog(), "Turn off")).toBeNull();
+    expect(dialog().querySelector("[data-person-profile]")).toBeNull();
+  });
+
+  it("searches by name or e-mail from ten people on", async () => {
+    const many = Array.from({ length: 10 }, (_, index) => person({ id: `p${index + 2}`, name: `Person ${index}`, email: `u${index}@example.test` }));
+    serve(many.slice(0, 9));
+    await mount();
+    expect([...host.querySelectorAll("label")].map((label) => label.textContent)).not.toContain("Search by name or email");
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    serve(many);
+    await mount();
+    typeInto(byLabel(host, "Search by name or email"), "u7@");
+    await wait();
+    const names = [...host.querySelectorAll("[data-data-list-title]")].map((element) => element.textContent);
+    expect(names).toEqual(["Person 7"]);
+    typeInto(byLabel(host, "Search by name or email"), "nobody");
+    await wait();
+    expect(host.textContent).toContain("No one matches.");
+  });
+});

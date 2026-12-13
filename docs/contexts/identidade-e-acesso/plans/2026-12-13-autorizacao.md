@@ -411,7 +411,7 @@ Os outros arquivos que hoje perguntam por admin ficam como estão e só aparecem
 
 Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A referência são os [mockups](../specs/mockups/2026-12-13-autorizacao/README.md) aprovados.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - lista de perfis: "Todas as permissões" ou a quantidade, pessoas e código; Owner sem ação;
   - editor: marcar a primeira permissão administrativa liga e trava "Pedir código ao entrar", com o motivo; desmarcar a última destrava;
   - o rodapé aparece só com mudança e diz quantas pessoas têm o perfil; Cancelar volta ao salvo;
@@ -422,8 +422,8 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
   - Pessoas: o seletor traz só perfis atribuíveis; "Salvar perfil" mostra o efeito antes; pessoa não alterável abre só para leitura, com o motivo; a busca aparece a partir de 10 pessoas.
 
   Esperado: FAIL.
-- [ ] Implementar com `DataList`, `SettingsGroup`, `SettingRow`, `Switch`, `Select` e `TextField`. Esperado: PASS, mais `pnpm i18n:check`.
-- [ ] Commit `feat(interface): páginas Perfis e Pessoas (2026-12-12-08)`.
+- [x] Implementar com `DataList`, `SettingsGroup`, `SettingRow`, `Switch`, `Select` e `TextField`. Esperado: PASS, mais `pnpm i18n:check`.
+- [x] Commit `feat(interface): páginas Perfis e Pessoas (2026-12-12-08)`.
 
 ### Tarefa 13: Auditoria, Segurança e Minha conta
 

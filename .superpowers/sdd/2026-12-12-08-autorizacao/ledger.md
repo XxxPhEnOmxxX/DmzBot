@@ -39,3 +39,22 @@ Pendências:
 
 - Dispositivos: `ServerPairingCard`, `PairCodePanel` e `ShareComputer` ficaram como estavam. As rotas de pareamento estão `off` no modo servidor para todos, então filtrar por permissão não resolve; recomendação: esconder pareamento e compartilhamento nesse modo (decidir o que resta na página).
 - Servidor: `browserEngine` (sites locais e proxy) pede só `server.manage`, sem `bots.trust`, que a tabela da interface associa a esses controles. Conferir se é intencional.
+
+### Tarefa 12: Perfis e Pessoas
+
+Commit `feat(interface): páginas Perfis e Pessoas (2026-12-12-08)`.
+
+Decididos pela sessão de orquestração:
+
+- Navegador (sites e proxy): a tela mantém `bots.trust` + `server.manage`; o servidor não muda, porque rota sem área clara fica em `server.manage`, pela spec. Encerra a pendência "Servidor: `browserEngine`" acima.
+- Dispositivos no modo servidor: nada muda; a escolha vai para o usuário.
+
+Rulings:
+
+- Ruling: perfil e pessoa abrem por um botão "Abrir" na linha do `DataList`, sem a linha inteira clicável nem as iniciais do mockup — o plano nomeia o `DataList`, que não tem essas peças — custo se errado: diferença visual do mockup.
+- Ruling: o editor decide o que quem edita pode conceder pelas permissões do próprio perfil na lista (`GET /profiles`), não por `/me` — `/me` desconta permissões sem efeito (`effectivePermissions`) e o servidor delega pelo que o perfil guarda — custo se errado: um interruptor habilitado que o servidor recusa.
+- Ruling: o rascunho vive em um armazém de módulo, limpo quando a janela de Configurações fecha; "Cancelar" e "Recarregar" descartam — spec: sair sem salvar mantém o rascunho, sem confirmação.
+- Ruling: a exceção de código continua salvando na hora; só a troca de perfil espera "Salvar perfil" — a spec pede o botão para o perfil.
+- `SettingRow` ganhou `titleId` para o interruptor apontar o nome e a ajuda.
+
+Não verificado: aparência no navegador (fica para a Tarefa 14, com a galeria).

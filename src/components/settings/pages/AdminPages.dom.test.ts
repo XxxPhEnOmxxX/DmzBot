@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsShellContext, type SettingsShell } from "../settings-shell";
 
+vi.mock("@/identity/ProfilesPage", () => ({ ProfilesPage: () => createElement("div", { "data-probe-profiles": "" }, "profiles") }));
 vi.mock("@/identity/IdentityAudit", () => ({ IdentityAudit: () => createElement("div", { "data-probe-audit": "" }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
