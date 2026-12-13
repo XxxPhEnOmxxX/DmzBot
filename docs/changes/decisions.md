@@ -525,3 +525,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-04.
 - **Validade:** até o merge do PR da 2026-12-13-04.
 - **Efeito:** nenhuma mudança própria é registrada para essa função. A 04 reativa `server/host/team-owners.ts`, `server/host/team-private.ts`, `server/routes/team-owners.ts` e a audiência de `server/audience.ts` com a pessoa pelo id do `identity.db`; o grilling da 04 decide a checagem por `bots.manage` no lugar do escopo `admin`, o evento de auditoria da troca de dono e o que acontece com o dono de uma pessoa desativada (Q71).
+
+<a id="estacao-ipe-23-descartada"></a>
+
+## 2026-12-13 — Mudança 2026-12-12-23 descartada
+
+- **Pergunta:** o registro não tem estado para “não fazer agora”; entre criar o estado `adiada` e marcar a 23 como `descartada`, o usuário escolheu a segunda.
+- **Citação:** “Essa mudança da ideia dos avatar, não deixe ela como aberta, deixe ela em outro status aí, pois eu não quero que ela seja feita agora.” e, à pergunta, “Marcar descartada”.
+- **Escopo:** 2026-12-12-23 (Estação Ipê nas boas-vindas, no onboarding, nos estados vazios, no carregamento, nas mensagens informativas e na página Sobre).
+- **Validade:** até nova decisão do usuário.
+- **Efeito:** a mudança fica `descartada`, sem spec, plano nem código, e deixa de valer a ordem de [Estação Ipê nos bots e depois na identidade institucional](#estacao-ipe-ordem) para ela. Fazer essa identidade no futuro pede uma mudança nova no registro. A coleção dos bots da 2026-12-12-19 não muda.
