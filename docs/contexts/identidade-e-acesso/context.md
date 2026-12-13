@@ -75,7 +75,7 @@ Risco aberto conhecido: o shell de um bot é chamador de loopback `service` e al
   - `/api/auth/pair`, `/api/auth/session`, `/api/auth/stream-ticket` e `/api/auth/logout` em `server/index.ts`;
   - `/api/auth/pairing` em `server/routes/pairing-code.ts`;
   - login por e-mail em `server/routes/email-sign-in.ts`;
-  - `/api/identity/*` (modo servidor) em `server/routes/identity-*.ts`: entrar, código, recuperação, links, convites, pessoas, política, SMTP, dispositivos, tokens e reautenticação; as páginas públicas `/convite`, `/redefinir`, `/desbloquear`, `/confirmar` e `/configurar` e a lista de rotas públicas ficam em `server/identity/public-routes.ts`, e os cabeçalhos (CSP mínima, sem cache, `no-referrer`) em `server/identity/http-guard.ts`.
+  - `/api/identity/*` (modo servidor) em `server/routes/identity-*.ts`: entrar, código, recuperação, links, convites, pessoas, política, SMTP, dispositivos, tokens e reautenticação; as páginas públicas `/convite`, `/redefinir`, `/desbloquear`, `/confirmar` e `/configurar` e a lista de rotas públicas ficam em `server/identity/route-permissions.ts`, e os cabeçalhos (CSP mínima, sem cache, `no-referrer`) em `server/identity/http-guard.ts`.
 - **Linha de comando:** `dmzbot owner create | recover` e `dmzbot identity audit verify`, rodados no próprio servidor (`server/identity/cli.ts`).
 - **Contratos em `shared/`:** `shared/identity/` (tipos e catálogo de ações sensíveis), `pairing-code.ts`, `pairing-link.ts` (também usado no pareamento por QR do telefone, em Integrações e serviços auxiliares), `passkey-wall.ts`, `session-device.ts` e `session-end.ts`.
 - **Descritor:** `/.well-known/dmzbot/environment` informa `emailSignIn` e, no modo servidor, `capabilities.identity` aos clientes (`server/environment.ts`).

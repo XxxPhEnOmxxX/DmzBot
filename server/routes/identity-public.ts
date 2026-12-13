@@ -1,4 +1,4 @@
-// The identity routes that answer without a session (server/identity/public-routes.ts). They run before the gate, so a
+// The identity routes that answer without a session (server/identity/route-permissions.ts). They run before the gate, so a
 // stale cookie does not keep anyone from entering, recovering or accepting an invitation.
 import type { IncomingMessage, ServerResponse } from "node:http";
 
@@ -10,7 +10,7 @@ import { json } from "../harness/http.ts";
 import type { Client } from "../identity/attempts.ts";
 import { DEVICE_COOKIE_MAX_AGE_SECONDS } from "../identity/devices.ts";
 import { deviceCookie, PUBLIC_BODY_LIMIT, sessionCookie } from "../identity/http-guard.ts";
-import type { PublicIdentityPost } from "../identity/public-routes.ts";
+import type { PublicIdentityPost } from "../identity/route-permissions.ts";
 import { parsed, refused } from "../identity/replies.ts";
 import type { IdentityServices } from "../identity/service.ts";
 import type { NewSession } from "../identity/sessions.ts";

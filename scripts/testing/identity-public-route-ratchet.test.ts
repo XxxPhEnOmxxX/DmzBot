@@ -1,8 +1,8 @@
-// In server mode nothing under /api answers a stranger but what `server/identity/public-routes.ts` lists (spec
+// In server mode nothing under /api answers a stranger but what `server/identity/route-permissions.ts` lists (spec
 // 2026-12-12, "Duas catracas"). A new route that answers without a session fails here until it is listed with its reason.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PUBLIC_GETS, PUBLIC_IDENTITY_POSTS } from "../../server/identity/public-routes.ts";
+import { PUBLIC_GETS, PUBLIC_IDENTITY_POSTS } from "../../server/identity/route-permissions.ts";
 import { serverModePairingRoute } from "../../server/identity/server-mode.ts";
 import { clientApiPaths, startIdentityServer, type IdentityServer } from "../../server/testing/identity-server.ts";
 

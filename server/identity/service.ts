@@ -26,7 +26,7 @@ import { createMailQueue } from "./mail.ts";
 import { createOnboarding } from "./onboarding.ts";
 import { authorityOf, holds } from "./delegation.ts";
 import { getPerson } from "./people.ts";
-import { publicIdentityPost } from "./public-routes.ts";
+import { publicIdentityPost } from "./route-permissions.ts";
 import { createReauth, requireSensitive } from "./reauth.ts";
 import { createRecovery } from "./recovery.ts";
 import { createScriptTokens } from "./script-tokens.ts";

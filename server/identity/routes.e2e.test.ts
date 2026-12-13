@@ -15,7 +15,7 @@ import { freePortBlock } from "../testing/ports.ts";
 import { runIdentityCli } from "./cli.ts";
 import { openIdentityDb } from "./db.ts";
 import { findPerson } from "./people.ts";
-import { PUBLIC_IDENTITY_POSTS } from "./public-routes.ts";
+import { PUBLIC_IDENTITY_POSTS } from "./route-permissions.ts";
 import { endPersonSessions } from "./sessions.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");

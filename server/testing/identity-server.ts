@@ -23,9 +23,13 @@ export function clientApiPaths(): string[] {
   const src = join(ROOT, "src");
   const found = new Set<string>();
   for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
-    if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
+    if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file) || /preview/.test(file)) continue; // a gallery fixture is no caller
     for (const [, path] of readFileSync(join(src, file), "utf8").matchAll(/["'`](\/api\/(?:\$\{[^}]*\}|[^"'`\s?#$])*)/g)) {
-      found.add(path!.replace(/\$\{[^}]*\}/g, "x"));
+      // A whole segment from a template is an id ("x"); a tail glued to a segment is a query or a suffix the caller adds,
+      // and a path that opens with a template is not one route at all.
+      const one = path!.replace(/\$\{[^}]*\}/g, (_hit, at: number) => (path![at - 1] === "/" ? "x" : "")).replace(/\/+$/, "");
+      if (/^\/api\/(?:x(?:\/|$)|$)|\/x\/x(?:\/|$)/.test(one) || one === "/api") continue; // a path made of templates alone is no route
+      found.add(one);
     }
   }
   return [...found].sort();

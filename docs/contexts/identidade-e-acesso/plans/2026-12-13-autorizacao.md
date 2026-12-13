@@ -254,7 +254,7 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>>;    // caminhos
 - **Desempenho:** a tabela é compilada uma vez, na carga do módulo.
 - **Caminho:** comparação exata, sem decodificar e sem ignorar barra no fim. `:nome` casa um segmento não vazio; `*` só existe no fim, para `internal/*` e os prefixos `off`.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - `judgeRoute` com cada regra contra owner, Administrador, Membro, só `audit.view`, sem perfil, token com e sem a permissão, `service` e visitante, com o status e o código da spec;
   - rota ausente nega até o owner com `route_undeclared`; `off` responde 404 a todos; `HEAD` vale como `GET`; método não listado nega;
   - `/api/bots/`, `/api//bots`, `/api/bots%2Fx`, `/API/bots` e `/api/identity/people/../audit` depois de normalizado nunca recebem a regra de outra rota;
@@ -262,8 +262,8 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>>;    // caminhos
   - catraca: nenhum par que `requiredScope` dá como `admin` tem regra `base`; as linhas marcadas `service` são as de `SERVICE_ALLOW`, e só elas.
 
   Rodar `pnpm vitest run server/identity/route-gate.test.ts scripts/testing/route-permission-ratchet.test.ts`. Esperado: FAIL, com a lista do que falta.
-- [ ] Preencher a tabela até a catraca passar. Nada a usa ainda. Esperado: PASS.
-- [ ] Commit `feat(identidade): tabela de permissões por rota, com catraca (2026-12-12-08)`.
+- [x] Preencher a tabela até a catraca passar. Nada a usa ainda. Esperado: PASS.
+- [x] Commit `feat(identidade): tabela de permissões por rota, com catraca (2026-12-12-08)`.
 
 ---
 
