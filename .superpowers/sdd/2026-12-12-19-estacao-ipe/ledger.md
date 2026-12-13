@@ -65,6 +65,10 @@ O [vídeo das duas bases](../../../artwork/avatars/estacao-ipe/review/Joca-Lupi.
 
 Em 12/12/2026, à pergunta “Você aprova o Joca e o Lupi animados para eu iniciar as 15 variações?”, o usuário respondeu “Aprovo”, depois de receber o vídeo, as imagens de repouso e comemoração e a prévia local. O aceite libera a etapa 8.
 
+## Passagem da etapa 8
+
+A sessão do Claude Code que integrou a main não tem geração de imagem. Na prancha, cada variação mede cerca de 130 px, e só o recorte não reconstrói as partes ocultas dos acessórios em 1024 px. Por decisão do usuário (“Siga a recomendação, devolva a etapa 8 ao Codex”), a etapa 8 volta ao Codex, com o mesmo processo das bases. Próximo passo: os testes da etapa 8 para a lista oficial e os acessórios da Q18, seguidos das camadas da Luma, com aceite por família.
+
 ### Integração da main em 12/12/2026
 
 O PR #21 ocupou o número 0006 na main `03f605e41a`. Com [autorização do usuário](../../../docs/changes/decisions.md), o Ipê Motion passou a usar 0007. Somente o número no título mudou no texto da ADR. O plano segue o fluxo de merge pelo agente e mantém o aceite visual final antes de marcar o PR #20 pronto.
