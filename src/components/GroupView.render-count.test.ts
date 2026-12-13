@@ -205,7 +205,7 @@ describe("a room on screen", () => {
 
   it("draws every bubble, tool chip and speaker line again in a new language", async () => {
     const before = renders.bubbles, chips = renders.chips, mark = renderMark();
-    setLocale("de");
+    setLocale("pt-br");
     try {
       flushSync(() => dispatch({ type: "connected", value: false }));
       await settle();

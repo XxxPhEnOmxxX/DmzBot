@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
-import itPack from "@/locales/it.json";
+import ptBrPack from "@/locales/pt-br.json";
 import { BROWSER_SIGN_IN } from "../../server/request-auth.ts";
 import {
   BROWSER_SIGN_IN_FAILED, cloudOwnerOf, defaultDeviceLabel, isConnected, isOwnerOrAdmin, previewBrowserSignIn, profileForSession, readSessionState, reasonWorthShowing, SERVICE_TRUST_REASON, signInWithBrowserGrant,
@@ -193,9 +193,9 @@ describe("the profile shown for a signed-in session", () => {
 
 describe("the default device label on the pair form", () => {
   it("uses the active language pack for browser and OS", () => {
-    setLocale("it");
+    setLocale("pt-br");
     const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-    expect(defaultDeviceLabel(ua)).toBe(itPack["pair.deviceOnOs"].replace("{browser}", itPack["pair.deviceBrowser.chrome"]).replace("{os}", itPack["pair.deviceOs.windows"]));
+    expect(defaultDeviceLabel(ua)).toBe(ptBrPack["pair.deviceOnOs"].replace("{browser}", ptBrPack["pair.deviceBrowser.chrome"]).replace("{os}", ptBrPack["pair.deviceOs.windows"]));
   });
 
   it("recognizes Edge's mobile user-agent tokens", () => {
@@ -208,14 +208,14 @@ describe("the default device label on the pair form", () => {
 
 describe("a session read that the server refuses with a language key", () => {
   it("shows the active pack while the English error stays on the wire", async () => {
-    setLocale("it");
+    setLocale("pt-br");
     const server = (async () => new Response(JSON.stringify({
       error: BROWSER_SIGN_IN,
       errorKey: "serverError.auth.browserNotSignedIn",
     }), { status: 401 })) as unknown as typeof fetch;
     expect(await readSessionState(server)).toEqual({
       kind: "unauthenticated",
-      error: itPack["serverError.auth.browserNotSignedIn"],
+      error: ptBrPack["serverError.auth.browserNotSignedIn"],
       errorKey: "serverError.auth.browserNotSignedIn",
     });
   });

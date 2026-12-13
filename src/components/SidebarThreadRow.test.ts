@@ -203,7 +203,7 @@ describe("titleSaysMain", () => {
     expect(titleSaysMain("Main")).toBe(true);
     expect(titleSaysMain("  MAIN ")).toBe(true);
     expect(titleSaysMain("Plans")).toBe(false);
-    setLocale("zh");
+    setLocale("pt-br");
     expect(titleSaysMain(t("task.mainThread"))).toBe(true);
     expect(titleSaysMain(t("sidebar.threads.main"))).toBe(true);
   });

@@ -12,3 +12,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A `0005`, aceita em 2026-12-12, cria o contexto Identidade e acesso e define a arquitetura cliente-servidor com uma instalação por empresa.
 - A `0006`, aceita em 2026-12-12, altera a `0003`: o merge é do agente, autorizado pelo usuário, e não de um script.
 - A [0007](0007-ipe-motion.md), aceita em 2026-12-12, define a identidade dos avatares e o motor de animação por camadas Ipê Motion.
+- A `0008`, aceita em 2026-12-12, deixa a interface só com `en` e `pt-br` e substitui a decisão “Mudança 01 descartada”.

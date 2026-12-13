@@ -38,7 +38,7 @@ afterEach(() => {
 
 describe("sidebar rows", () => {
   it("translates a legacy thread's fallback title", () => {
-    setLocale("ja");
+    setLocale("pt-br");
     const markup = renderToStaticMarkup(createElement(BotThreadList, { ...rowProps(bot()), selected: true }));
     expect(markup).toContain(`title="${t("task.newShort")}"`);
     expect(markup).not.toContain('title="New thread"');
@@ -52,7 +52,7 @@ describe("sidebar rows", () => {
     expect(markup).toContain(`>${t("chat.activity.thinking")}</span>`);
     expect(markup).not.toContain("Chief of Staff");
 
-    setLocale("ja");
+    setLocale("pt-br");
     expect(renderRow(bot())).toContain(`aria-label="${t("sidebar.bot.actions", { name: "Atlas" })}"`);
   });
 });
@@ -67,8 +67,7 @@ describe("archive / delete confirmation copy", () => {
     const remove = botConfirmCopy("delete", "Willow");
     expect(remove.body).toContain("Willow");
     expect(remove.confirmLabel).toBe("Excluir");
-    setLocale("zh");
-    expect(botConfirmCopy("delete", "Willow").title).toBe("删除 Willow？");
+    expect(botConfirmCopy("delete", "Willow").title).toBe("Excluir Willow?");
   });
 });
 

@@ -64,10 +64,9 @@ describe("a provider refusing a message as too large", () => {
   it("is said in the reader's language with the model's name", () => {
     const cause = requestTooLargeMessage("GLM 5.3 Flash");
     expect(plainErrorLine(cause)).toBe(cause);
-    setLocale("de");
-    expect(plainErrorLine(cause)).toBe("Diese Nachricht ist zu groß für GLM 5.3 Flash. Starte einen neuen Chat oder wähle ein Modell, das mehr annimmt.");
-    setLocale("ja");
-    expect(plainErrorLine(`  ${requestTooLargeMessage("vendor/model-1.5")}\n`)).toBe("このメッセージは vendor/model-1.5 には大きすぎます。新しいチャットを始めるか、より多くを受け付けるモデルを選んでください。");
+    setLocale("pt-br");
+    expect(plainErrorLine(cause)).toBe("Esta mensagem é grande demais para GLM 5.3 Flash. Inicie uma nova conversa ou escolha um modelo que aceite mais conteúdo.");
+    expect(plainErrorLine(`  ${requestTooLargeMessage("vendor/model-1.5")}\n`)).toBe("Esta mensagem é grande demais para vendor/model-1.5. Inicie uma nova conversa ou escolha um modelo que aceite mais conteúdo.");
     expect(plainErrorLine("This message is too large for the box.")).toBeUndefined();
   });
 });

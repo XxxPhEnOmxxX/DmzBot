@@ -18,7 +18,7 @@ Quem cria ou edita um bot identifica o personagem pela silhueta, rosto, cores e 
 
 A entrega cobre o aplicativo Electron e a interface web em computadores e celulares, inclusive a web instalada na tela inicial. Em 12/12/2026 o usuário esclareceu a Q10 com “Não temos app ainda”. O protocolo compartilhado e o Companion continuam compatíveis. A validação móvel usa a [interface web](../../../phone-web-app.md).
 
-Substituir todo o catálogo nativo dos bots. Preservar envio, geração de imagens, GIFs, anexos, recorte, zoom, foco e cor de identificação. A mudança 22 tratará das ilustrações institucionais. Edição livre de acessórios, sons, pacotes externos, apps nativos móveis e exclusão de dados ficam fora da 19.
+Substituir todo o catálogo nativo dos bots. Preservar envio, geração de imagens, GIFs, anexos, recorte, zoom, foco e cor de identificação. A mudança 23 tratará das ilustrações institucionais. Edição livre de acessórios, sons, pacotes externos, apps nativos móveis e exclusão de dados ficam fora da 19.
 
 ## Design
 

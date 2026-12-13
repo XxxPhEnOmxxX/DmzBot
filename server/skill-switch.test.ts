@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import de from "../src/locales/de.json" with { type: "json" };
+import ptBr from "../src/locales/pt-br.json" with { type: "json" };
 import { addServerLinePacks } from "./server-lines.ts";
 import { skillSwitchCardCopy, skillSwitchStillMatches, skillSwitchTarget, type SwitchableSkill } from "./skill-switch.ts";
 
@@ -65,7 +65,7 @@ describe("skillSwitchCardCopy", () => {
   });
 
   it("writes the card in the person's language but keeps the answer it sends back", () => {
-    addServerLinePacks({ de });
-    expect(skillSwitchCardCopy("disable", "notes", "", "de")).toMatchObject({ title: "Skill „notes“ ausschalten?", option: "Turn off", done: "Skill „notes“ ausgeschaltet" });
+    addServerLinePacks({ "pt-br": ptBr });
+    expect(skillSwitchCardCopy("disable", "notes", "", "pt-br")).toMatchObject({ title: "Desligar a habilidade “notes”?", option: "Turn off", done: "Habilidade “notes” desligada" });
   });
 });

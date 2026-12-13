@@ -9,23 +9,21 @@ afterEach(() => {
 });
 
 describe("resolveLocale", () => {
-  const available = new Set(["en", "de", "pt-br", "zh", "zh-hant", "zh-tw"]);
+  const available = new Set(["en", "pt-br", "pt"]);
 
   it("keeps a registered exact tag, case-insensitively", () => {
     expect(resolveLocale("pt-BR", available)).toBe("pt-br");
-    expect(resolveLocale("de", available)).toBe("de");
+    expect(resolveLocale("pt", available)).toBe("pt");
   });
 
   it("falls back from a regional tag to its base language", () => {
-    expect(resolveLocale("de-AT", available)).toBe("de");
-  });
-
-  it("falls back through script tags before the base language", () => {
-    expect(resolveLocale("zh-Hant-TW", available)).toBe("zh-hant");
+    expect(resolveLocale("pt-PT", available)).toBe("pt");
+    expect(resolveLocale("pt-BR-x-custom", available)).toBe("pt-br");
   });
 
   it("falls back to English for unknown or missing tags", () => {
     expect(resolveLocale("fr-FR", available)).toBe("en");
+    expect(resolveLocale("zh-TW", available)).toBe("en");
     expect(resolveLocale(undefined, available)).toBe("en");
     expect(resolveLocale("", available)).toBe("en");
   });
@@ -55,18 +53,20 @@ describe("t", () => {
   });
 
   it("keeps new department lifecycle labels available in partial packs, with interpolated names and counts", () => {
-    // Hindi does not translate the department dialogs yet, so they fall back to English with their names and counts.
-    setLocale("hi");
+    // A pack that does not translate the department dialogs yet falls back to English with their names and counts.
+    locales["zz"] = { "engines.cloud": "Wolke" };
+    setLocale("zz");
     expect(t("team.create")).toBe("Create department");
     expect(t("team.moveTo", { name: "Research" })).toBe("Move bots to Research");
     expect(t("team.moveMany", { count: 2 })).toBe("Move 2 bots");
     expect(t("team.deleteTitle", { name: "Research" })).toBe("Delete Research department?");
     expect(t("team.instructionsTitle", { name: "Research" })).toBe("Research shared instructions");
+    delete locales["zz"];
   });
 
   it("setLocale reports the locale that actually took effect", () => {
-    expect(setLocale("de-AT")).toBe("de");
-    expect(t("engines.local")).toBe("Lokal");
+    expect(setLocale("pt-PT")).toBe("pt");
+    expect(t("engines.cloud")).toBe("Nuvem");
     expect(setLocale("xx-YY")).toBe("en");
     expect(t("engines.local")).toBe("Local");
   });
@@ -80,17 +80,12 @@ describe("t", () => {
 
   it("routes common system tags onto the shipped packs", () => {
     const available = new Set(Object.keys(locales));
-    expect(resolveLocale("zh-CN", available)).toBe("zh");
-    expect(resolveLocale("zh-TW", available)).toBe("zh-tw");
-    expect(resolveLocale("zh-Hant-TW", available)).toBe("zh-hant");
-    expect(resolveLocale("zh-HK", available)).toBe("zh-hk");
-    expect(resolveLocale("ja-JP", available)).toBe("ja");
     expect(resolveLocale("pt-BR", available)).toBe("pt-br");
     expect(resolveLocale("pt-PT", available)).toBe("pt");
-    expect(resolveLocale("hi-IN", available)).toBe("hi");
-    expect(resolveLocale("tr-TR", available)).toBe("tr");
-    expect(resolveLocale("ru-RU", available)).toBe("ru");
-    expect(resolveLocale("ru-RU-x-custom", available)).toBe("ru");
+    expect(resolveLocale("en-GB", available)).toBe("en");
+    for (const removed of ["zh-CN", "zh-TW", "zh-Hant-TW", "ja-JP", "de-AT", "hi-IN", "ru-RU"]) {
+      expect(resolveLocale(removed, available), removed).toBe("en");
+    }
   });
 
   it("every registered pack carries only known keys with non-empty values", () => {
@@ -110,6 +105,13 @@ describe("t", () => {
         expect(pack[key], `${code}: ${key}`).not.toBe(en[key]);
       }
     }
+  });
+
+  it("offers only English and Portuguese (Brazil)", () => {
+    expect(localeChoices).toEqual([
+      { code: "en", label: "English" },
+      { code: "pt-br", label: "Português (Brasil)" },
+    ]);
   });
 
   it("ships exactly one JSON catalog for every picker language", () => {
@@ -216,21 +218,20 @@ describe("loading a language", () => {
     const page = await import("./i18n");
     const packs = await import("@/locales");
     expect(Object.keys(packs.locales)).toEqual(["en"]);
-    expect(page.setLocale("de")).toBe("en");
-    expect(await page.loadLocale("de-AT")).toBe("de");
-    expect(page.t("engines.local")).toBe("Lokal");
-    expect(Object.keys(packs.locales)).toEqual(["en", "de"]);
-    expect(await page.loadLocale("pt")).toBe("pt");
+    expect(page.setLocale("pt-br")).toBe("en");
+    expect(await page.loadLocale("pt-PT")).toBe("pt");
+    expect(page.t("engines.cloud")).toBe("Nuvem");
+    expect(Object.keys(packs.locales).sort()).toEqual(["en", "pt", "pt-br"]);
     expect(packs.locales["pt-br"]).toBe(packs.locales.pt);
-    expect(page.setLocale("de")).toBe("de");
+    expect(page.setLocale("pt-br")).toBe("pt-br");
   });
 
   it("shows the language asked for last, whichever pack arrives first", async () => {
     vi.resetModules();
     const page = await import("./i18n");
-    await Promise.all([page.loadLocale("ja"), page.loadLocale("fr"), page.loadLocale("de")]);
-    expect(page.activeLocale()).toBe("de");
-    const later = page.loadLocale("ko");
+    await Promise.all([page.loadLocale("en"), page.loadLocale("pt-br")]);
+    expect(page.activeLocale()).toBe("pt-br");
+    const later = page.loadLocale("pt");
     page.setLocale("en");
     await later;
     expect(page.activeLocale()).toBe("en");
@@ -244,11 +245,11 @@ describe("loading a language", () => {
       return { ...real, loadLocalePack: (tag: string) => offline ? Promise.reject(new Error("offline")) : real.loadLocalePack(tag) };
     });
     const page = await import("./i18n");
-    expect(await page.loadLocale("fr")).toBe("en");
+    expect(await page.loadLocale("pt-br")).toBe("en");
     expect(page.t("rail.thisComputer")).toBe("This computer");
     offline = false;
-    expect(await page.loadLocale("fr")).toBe("fr");
-    expect(page.t("rail.thisComputer")).toBe("Cet ordinateur");
+    expect(await page.loadLocale("pt-br")).toBe("pt-br");
+    expect(page.t("rail.thisComputer")).toBe("Este computador");
   });
 });
 
@@ -260,7 +261,7 @@ describe("page language", () => {
 
   it("names every picker language with a valid BCP-47 tag", () => {
     expect(localeChoices.map(({ code }) => documentLanguage(code))).toEqual([
-      "en", "de", "es", "fr", "hi", "id", "ja", "pt-BR", "zh", "zh-TW", "uk", "vi", "tr", "pl", "ru", "it", "ko", "th", "fa",
+      "en", "pt-BR",
     ]);
     for (const { code } of localeChoices) {
       expect(Intl.getCanonicalLocales(documentLanguage(code))).toEqual([documentLanguage(code)]);
@@ -269,21 +270,17 @@ describe("page language", () => {
 
   it("tags an alias with the pack it shows", () => {
     expect(documentLanguage("pt")).toBe("pt-BR");
-    expect(documentLanguage("zh-hant")).toBe("zh-TW");
-    expect(documentLanguage("zh-hk")).toBe("zh-TW");
   });
 
   it("sets the page language and direction whenever the locale changes", () => {
     const root = { lang: "en", dir: "" };
     vi.stubGlobal("document", { documentElement: root });
-    setLocale("de-AT");
-    expect(root).toEqual({ lang: "de", dir: "ltr" });
+    setLocale("pt-PT");
+    expect(root).toEqual({ lang: "pt-BR", dir: "ltr" });
     setLocale("pt-BR");
     expect(root.lang).toBe("pt-BR");
-    setLocale("zh-Hant-TW");
-    expect(root.lang).toBe("zh-TW");
     setLocale("ja");
-    expect(root.lang).toBe("ja");
+    expect(root.lang).toBe("en");
     setLocale("xx-YY");
     expect(root.lang).toBe("en");
   });
@@ -293,19 +290,17 @@ describe("page language", () => {
     vi.stubGlobal("document", { documentElement: root });
     vi.resetModules();
     const page = await import("./i18n");
-    await page.loadLocale("de");
-    const loading = page.loadLocale("ja-JP");
-    expect(root.lang).toBe("de");
-    expect(page.t("engines.local")).toBe("Lokal");
-    expect(await loading).toBe("ja");
-    expect(root).toEqual({ lang: "ja", dir: "ltr" });
-    expect(page.t("engines.local")).toBe(locales.ja!["engines.local"]);
+    const loading = page.loadLocale("pt-BR");
+    expect(root.lang).toBe("en");
+    expect(await loading).toBe("pt-br");
+    expect(root).toEqual({ lang: "pt-BR", dir: "ltr" });
+    expect(page.t("engines.cloud")).toBe("Nuvem");
   });
 
   it("still switches language where there is no page (tests, workers)", () => {
     vi.stubGlobal("document", undefined);
-    expect(setLocale("fr")).toBe("fr");
-    expect(t("engines.local")).not.toBe("");
+    expect(setLocale("pt-br")).toBe("pt-br");
+    expect(t("engines.cloud")).toBe("Nuvem");
   });
 });
 
@@ -319,11 +314,8 @@ describe("intlLocale", () => {
     expect(intlLocale("en-US")).toBe("pt-BR");
     setLocale("pt");
     expect(intlLocale("pt-PT")).toBe("pt-BR");
-    setLocale("zh-hant");
-    expect(intlLocale("en-US")).toBe("zh-TW");
-    setLocale("de");
-    expect(intlLocale("ja-JP")).toBe("de");
     setLocale("en");
+    expect(intlLocale("ja-JP")).toBe("en");
     expect(intlLocale("pt-BR")).toBe("en");
     expect(intlLocale(undefined)).toBe("en");
   });
@@ -331,8 +323,8 @@ describe("intlLocale", () => {
   it("keeps the system region when it speaks the app language", () => {
     expect(intlLocale("en-GB")).toBe("en-GB");
     expect(intlLocale("en-gb")).toBe("en-GB");
-    setLocale("de");
-    expect(intlLocale("de-AT")).toBe("de-AT");
+    setLocale("pt-br");
+    expect(intlLocale("pt-BR")).toBe("pt-BR");
   });
 
   it("falls back to the app language for a missing, empty or malformed system tag", () => {

@@ -17,6 +17,12 @@ describe.each([
   });
 });
 
+describe("a language the app dropped", () => {
+  it("reads the English brief", () => {
+    for (const language of ["de", "es", "ja", "zh-tw", "uk"]) expect(briefWords(language), language).toBe(briefWords("en"));
+  });
+});
+
 describe("pt-BR brief rows", () => {
   const words = briefWords("pt-br");
 

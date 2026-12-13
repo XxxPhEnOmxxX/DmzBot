@@ -30,7 +30,7 @@ describe("memoInLocale", () => {
     expect(drawn, "same props, same language").toBe(1);
     flushSync(() => redraw("b"));
     expect([drawn, host.textContent]).toEqual([2, "View trace b"]);
-    setLocale("de");
+    setLocale("pt-br");
     flushSync(() => redraw("b"));
     expect(drawn).toBe(3);
     expect(host.textContent).toBe(`${t("trace.view")} b`);

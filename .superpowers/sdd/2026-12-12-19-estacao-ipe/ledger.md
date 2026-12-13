@@ -78,3 +78,7 @@ Os dois conflitos foram resolvidos preservando o conteúdo da main. Sem conflito
 Depois do push de `16c63b05ba`, o PR #9 da 07 entrou na main `2e8452be99` e ocupou os IDs 20 (CSP completa) e 21 (`deploy/e2e`). O único conflito, no registro de mudanças, foi resolvido mantendo as linhas da main. Com [autorização do usuário](../../../docs/changes/decisions.md#estacao-ipe-22), a identidade institucional da Estação Ipê passou de 20 para 22 no registro, nas decisões, na ADR 0007, na spec, no plano e no grilling. Sobre esse índice, as mesmas checagens passaram: catálogo, lint, typecheck, i18n em 19 idiomas e 166 testes em 15 arquivos.
 
 No rascunho em `8b04f212f1`, a [execução 49045671821](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49045671821) aprovou o `static`. O agregado CI falhou por design, com “Only the static checks ran”. O preflight pediu `verify Windows locally (scripts/bundle-server.mjs)`, arquivo vindo da main. No Windows, `pnpm test:packaged-server` saiu com código 0 em `8b04f212f1`. O servidor empacotado iniciou sem `node_modules`, resolveu os 13 proxies, serviu os 4 apps iniciais e exportou o backup cifrado. O Auto-fix está ligado nesta sessão.
+
+### Retomada em 13/12/2026
+
+A main `37b7575cd2` incorporou a redução dos idiomas para inglês e português do Brasil. Preservei as decisões de idiomas e as ADRs 0007 e 0008. Com [autorização do usuário](../../../docs/changes/decisions.md#estacao-ipe-23), a identidade institucional passa a 2026-12-12-23. A mudança dos bots mantém o ID 19 e o aceite das três bases.

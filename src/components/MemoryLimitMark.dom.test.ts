@@ -82,8 +82,8 @@ it("derives the warning in the active language instead of keeping the fetched on
   await act(async () => { root.render(createElement(Probe, { botId: "coolify" })); });
   await settle();
   expect(host.querySelector("[data-memory-limit]")?.getAttribute("aria-label")).toContain("not being loaded");
-  await act(async () => { await loadLocale("it"); });
-  expect(host.querySelector("[data-memory-limit]")?.getAttribute("aria-label")).toContain("Il resto non viene caricato");
+  await act(async () => { await loadLocale("pt-br"); });
+  expect(host.querySelector("[data-memory-limit]")?.getAttribute("aria-label")).toContain("O resto não está sendo carregado");
 });
 
 it("refreshes when a memory mutation publishes the capacity the server returned", async () => {

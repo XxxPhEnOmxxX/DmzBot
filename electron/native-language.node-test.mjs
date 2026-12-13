@@ -14,7 +14,7 @@ const environments = require("./environments.cjs");
 const { createNativeText } = require("./native-text.cjs");
 const MAIN = readFileSync(new URL("./main.mjs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-test("main's activity window follows the shown Chinese language without a saved preference on an English OS", () => {
+test("main's activity window follows the shown Portuguese language without a saved preference on an English OS", () => {
   const app = { isReady: () => true, getLocale: () => "en-US", getPath: () => "/unused" };
   const prefs = createDesktopPrefs({ read: () => ({}), write: () => assert.fail("unexpected preference write") });
   const nativeText = createDesktopText(app, prefs);
@@ -39,11 +39,11 @@ test("main's activity window follows the shown Chinese language without a saved 
   });
   activity.show();
   assert.match(windows[0].html, /<html lang="en-US">/);
-  assert.equal(nativeText.follow("zh-Hant"), true);
+  assert.equal(nativeText.follow("pt-BR"), true);
   activity.show();
-  assert.match(windows[0].html, /<html lang="zh-TW">/);
-  assert.match(windows[0].html, /<h1>這台電腦上的活動<\/h1>/);
-  assert.match(windows[0].html, /讀取檔案 · 已拒絕/);
+  assert.match(windows[0].html, /<html lang="pt-BR">/);
+  assert.match(windows[0].html, /<h1>Atividade neste computador<\/h1>/);
+  assert.match(windows[0].html, /Leu um arquivo · recusado/);
   assert.equal(prefs.language(), null);
   assert.equal(windows.length, 1);
 });

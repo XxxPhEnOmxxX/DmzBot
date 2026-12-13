@@ -666,8 +666,8 @@ describe("Store", () => {
       "Bookings, shopping and errands", "Data, spreadsheets and reports",
     ]);
     expect(greeting(store.createBot({ description: "Files bugs." }))?.setupChoices).toBeUndefined();
-    language = "es-MX";
-    expect(greeting(store.createBot())?.setupChoices?.[0]).toBe("Investigar y profundizar en temas");
+    language = "pt-BR";
+    expect(greeting(store.createBot())?.setupChoices?.[0]).toBe("Pesquisar e aprofundar temas");
   });
 
   it("reads the current language when creating a bot", () => {

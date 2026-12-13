@@ -118,8 +118,15 @@ describe("workspace", () => {
     expect(loadMemory(BOT)).toBeNull();
   });
 
+  it("seeds a language the app dropped with the English memory", () => {
+    for (const language of ["es", "ko", "zh-TW", "zh-Hant"]) {
+      const dir = ensureWorkspace(`${BOT}-${language}`, language);
+      expect(readFileSync(join(dir, "MEMORY.md"), "utf8")).toContain("# Memory\n");
+    }
+  });
+
   it("treats localized factory memory seeds as empty", () => {
-    for (const [language, heading] of [["pt-BR", "# Memória"], ["es", "# Memoria"], ["en", "# Memory"], ["zh-TW", "# 記憶"], ["zh-Hant", "# 記憶"], ["zh_HK", "# 記憶"], ["zh-MO", "# 記憶"]] as const) {
+    for (const [language, heading] of [["pt-BR", "# Memória"], ["en", "# Memory"]] as const) {
       const bot = `${BOT}-${language}`;
       const dir = ensureWorkspace(bot, language);
       expect(readFileSync(join(dir, "MEMORY.md"), "utf8")).toContain(heading);

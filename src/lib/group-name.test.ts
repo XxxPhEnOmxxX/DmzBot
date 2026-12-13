@@ -32,17 +32,17 @@ describe("groupDisplayBulletin", () => {
   const teamEnglish = "Default all-team coordination group. Use threads here to coordinate across departments and keep everyone aligned.";
 
   it("localizes the default department and all-team bulletins, keeping any lines added under them", () => {
-    setLocale("it");
+    setLocale("pt-br");
     expect(groupDisplayBulletin({ bulletin: departmentEnglish })).toBe(
-      "Chat di gruppo predefinita del reparto Server. Avvia una nuova conversazione per ogni progetto, richiesta o discussione.",
+      "Grupo padrão da equipe Server. Comece uma nova conversa para cada projeto, pedido ou discussão.",
     );
     expect(groupDisplayBulletin({ bulletin: `${teamEnglish}\nShip on Fridays.` })).toBe(
-      "Chat di gruppo predefinita per tutti i reparti. Usa le conversazioni qui per coordinarti tra i reparti e tenere tutti allineati.\nShip on Fridays.",
+      "Grupo padrão de todas as equipes. Use as conversas daqui para coordenar entre departamentos e manter todos alinhados.\nShip on Fridays.",
     );
   });
 
   it("shows an edited or cleared bulletin of a default group as written", () => {
-    setLocale("it");
+    setLocale("pt-br");
     expect(groupDisplayBulletin({ bulletin: "Our own launch instructions." })).toBe("Our own launch instructions.");
     expect(groupDisplayBulletin({ bulletin: `Read this first.\n${departmentEnglish}` })).toBe(`Read this first.\n${departmentEnglish}`);
     expect(groupDisplayBulletin({ bulletin: "" })).toBe("");

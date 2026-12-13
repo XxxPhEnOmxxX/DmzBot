@@ -43,9 +43,9 @@ afterEach(() => {
   setLocale("en");
 });
 
-describe("German approval cards", () => {
-  it("renders a pending command approval in German", () => {
-    setLocale("de");
+describe("Portuguese approval cards", () => {
+  it("renders a pending command approval in Portuguese", () => {
+    setLocale("pt-br");
     const { message } = commandApproval();
 
     const markup = renderToStaticMarkup(createElement(ApprovalCard, {
@@ -53,22 +53,22 @@ describe("German approval cards", () => {
       message,
     }));
 
-    expect(markup).toContain("Mochi möchte einen Befehl ausführen");
+    expect(markup).toContain("Mochi quer executar um comando");
     expect(markup).toContain('class="sr-only"');
-    expect(markup).toContain("Wartet unten auf deine Antwort");
+    expect(markup).toContain("Aguardando sua resposta abaixo");
   });
 
-  it("renders a denied command approval in German", () => {
-    setLocale("de");
+  it("renders a denied command approval in Portuguese", () => {
+    setLocale("pt-br");
     const { message } = commandApproval("deny");
 
     const markup = renderToStaticMarkup(createElement(ApprovalCard, { message }));
 
-    expect(markup).toContain("Abgelehnt");
+    expect(markup).toContain("Negado");
   });
 
-  it("renders the pending approval strip in German", () => {
-    setLocale("de");
+  it("renders the pending approval strip in Portuguese", () => {
+    setLocale("pt-br");
     const { pending } = commandApproval();
 
     const markup = renderToStaticMarkup(createElement(PendingApprovalPanel, {
@@ -77,24 +77,24 @@ describe("German approval cards", () => {
       index: 1,
     }));
 
-    expect(markup).toContain('aria-label="Ausstehende Freigabe"');
-    expect(markup).toContain("Ausstehende Freigabe");
-    expect(markup).toContain("2 von 3");
-    expect(markup).toContain("Befehlsfreigabe angefordert");
-    expect(markup).toContain('aria-label="Details zur Freigabe prüfen"');
+    expect(markup).toContain('aria-label="Aprovação pendente"');
+    expect(markup).toContain("Aprovação pendente");
+    expect(markup).toContain("2 de 3");
+    expect(markup).toContain("Pedido de aprovação: comando");
+    expect(markup).toContain('aria-label="Detalhes da aprovação para revisar"');
   });
 
-  it("speaks a command approval in German", () => {
-    setLocale("de");
+  it("speaks a command approval in Portuguese", () => {
+    setLocale("pt-br");
     const { pending } = commandApproval();
 
     expect(spokenApprovalPrompt(pending, "Mochi")).toBe(
-      "Mochi möchte einen Befehl ausführen. pnpm test. Soll ich das erlauben?",
+      "Mochi quer executar um comando. pnpm test. Devo permitir?",
     );
   });
 
-  it("renders command approval actions in German", () => {
-    setLocale("de");
+  it("renders command approval actions in Portuguese", () => {
+    setLocale("pt-br");
     const { pending } = commandApproval();
 
     const markup = renderToStaticMarkup(createElement(
@@ -108,11 +108,11 @@ describe("German approval cards", () => {
       }),
     ));
 
-    expect(markup).toContain("Ausführung abbrechen");
-    expect(markup).toContain("Ablehnen");
-    expect(markup).toContain("Immer erlauben");
-    expect(markup).toContain("Einmal erlauben");
-    expect(markup).toContain("Bei Mochi nicht mehr nach Bash:pnpm test fragen");
+    expect(markup).toContain("Cancelar sessão");
+    expect(markup).toContain("Negar");
+    expect(markup).toContain("Sempre permitir");
+    expect(markup).toContain("Permitir uma vez");
+    expect(markup).toContain("Não perguntar mais a Mochi sobre Bash:pnpm test");
   });
 });
 

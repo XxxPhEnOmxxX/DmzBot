@@ -41,7 +41,7 @@ describe("composer slash commands", () => {
     beforeEach(() => { previousLocale = activeLocale(); });
     afterEach(() => { setLocale(previousLocale); });
 
-    it.each([["zh", "让这"], ["zh-tw", "讓這"]])("finds the translated goal description for %s without translating the command", async (locale, query) => {
+    it.each([["pt-br", "Manter"]])("finds the translated goal description for %s without translating the command", async (locale, query) => {
       expect(await loadLocale(locale)).toBe(locale);
       const text = `/${query}`;
       const trigger = composerSlashTrigger(text, text.length);

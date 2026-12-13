@@ -97,12 +97,12 @@ describe("the update row for another server the app shows", () => {
     expect(serverUpdateRow("available", npm, "0.1.116", null).label).toBe("Version 0.1.127 available (release notes)");
   });
 
-  it("says it in German too", () => {
-    setLocale("de");
+  it("says it in Portuguese too", () => {
+    setLocale("pt-br");
     try {
       expect(serverUpdateRow("available", npm, "0.1.116", "Office Mac")).toEqual({
-        label: "Office Mac kann auf 0.1.127 aktualisiert werden",
-        subtitle: "Wer diesen Server betreibt, aktualisiert ihn mit: npm install -g dmzbot@latest und startet ihn danach neu",
+        label: "Office Mac pode ser atualizado para a versão 0.1.127",
+        subtitle: "Quem cuida desse servidor pode atualizá-lo com: npm install -g dmzbot@latest. Depois, precisa reiniciá-lo",
       });
     } finally {
       setLocale("en");

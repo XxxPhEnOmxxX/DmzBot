@@ -374,12 +374,27 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** permanente (vive no `AGENTS.md`, no guia de pull requests, em `docs/ci.md` e na ADR 0006).
 - **Efeito:** o `auto-merge.yml`, o `scripts/auto-merge.mjs` e o teste deles saem; o agente faz `gh pr merge <n> --merge` quando todos os requisitos da mudança estão cumpridos, e marcar pronto só pede o CI completo. Altera o item 1 da ADR 0003.
 
+## 2026-12-12 — Idiomas da interface: en e pt-br
+
+- **Citação:** “Sim, abrir”, na pergunta Q1 do [grilling](../../.superpowers/sdd/2026-12-12-22/grilling.md) sobre abrir a remoção dos 17 idiomas, e o plano com “Aprovo”.
+- **Escopo:** 2026-12-12-22. Substitui a decisão “Mudança 01 descartada”, cuja validade era “até uma mudança nova decidir os idiomas da interface”.
+- **Validade:** permanente, até uma mudança nova decidir um idioma a mais.
+- **Efeito:** a interface fica só com `en` (catálogo-base e fallback universal) e `pt-br`; `pt-*` continua indo para `pt-br`. Saem os 17 catálogos de `src/locales/`, sem código de compatibilidade para idioma salvo, porque não há instalações. Ficam fora do escopo: as palavras de `server/saved-steps/screen-words.ts` (dependem do idioma do app alvo), os idiomas de reconhecimento de voz e o código por idioma do servidor e do Electron, que cai em inglês e vira mudança à parte. A tradução `pt-br` continua obrigatória em toda chave nova.
+
+## 2026-12-12 — Delegação “Todas as recomendações” na mudança 22
+
+- **Citação:** “Todas as recomendações”.
+- **Escopo:** 2026-12-12-22.
+- **Validade:** até a entrega de 2026-12-12-22.
+- **Efeito:** o agente decide, dentro do plano aprovado, os detalhes de execução da remoção dos idiomas e os registra no ledger. Desvio relevante do plano volta ao usuário.
+- **Subagentes:** o usuário autorizou, só para esta mudança, até 3 subagentes Sonnet 5.5 medium em paralelo (“E se necessário como disparar até 3 sonnet 5.5 medium para realizar a remoção mais rapidamente”), com arquivos sem sobreposição e sem commit nem push por eles. A remoção já estava feita quando a autorização chegou, então nenhum subagente foi usado.
+
 <a id="estacao-ipe-ordem"></a>
 
 ## 2026-12-12 — Estação Ipê nos bots e depois na identidade institucional
 
 - **Citações do usuário.** “Q55 Deixa isso registrado como uma mudança futura, gostei da ideia” e “Todas recomendações” na rodada 5 do [grilling](../../.superpowers/sdd/2026-12-12-19-estacao-ipe/grilling.md).
-- **Escopo e ordem.** A 2026-12-12-19 entrega a coleção dos bots e o Ipê Motion. A 2026-12-12-22, registrada como 20 e [renumerada](#estacao-ipe-22), depende dela e terá planejamento e entrega próprios. Os IDs 16, 17 e 18 já estavam em uso quando o registro foi gravado.
+- **Escopo e ordem.** A 2026-12-12-19 entrega a coleção dos bots e o Ipê Motion. A 2026-12-12-23, registrada como 20 e renumerada para [22](#estacao-ipe-22) e [23](#estacao-ipe-23), depende dela e terá planejamento e entrega próprios. Os IDs 16, 17 e 18 já estavam em uso quando o registro foi gravado.
 - **Validade.** A ordem vale até a conclusão dessas mudanças ou nova decisão do usuário. A aprovação da rodada 5 cobre o registro local. O plano de implementação aguarda aprovação própria.
 - **Aprovação visual.** A arte estática da Luma original foi aprovada. O usuário avaliará o protótipo animado, os demais personagens-base e as variações por família. O PR da 19 ficará em rascunho até a autorização final do usuário para marcá-lo pronto.
 
@@ -419,3 +434,11 @@ A [ADR 0007](../architecture/decisions/0007-ipe-motion.md) preserva o conteúdo 
 > Sim, renumere para 22
 
 O PR #9 da 07 registrou na `main` `2e8452be99` a CSP completa como 2026-12-12-20 e a correção do `deploy/e2e` como 2026-12-12-21. A mudança da identidade institucional da Estação Ipê, registrada como 20 no grilling da 19 (Q55 e Q57), passa a 2026-12-12-22, sem mudança de escopo ou ordem. As linhas da `main` permanecem como estão.
+
+<a id="estacao-ipe-23"></a>
+
+## 2026-12-13 — Identidade institucional da Estação Ipê na mudança 23
+
+> Sim, renumere a futura identidade institucional para 23
+
+O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade institucional passa a 2026-12-12-23, com o mesmo escopo e ordem da Q55. O catálogo dos bots permanece na 2026-12-12-19 e no PR #20.

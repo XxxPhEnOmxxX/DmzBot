@@ -18,13 +18,13 @@ describe("connectorCardText", () => {
   });
 
   it("says it in the language of the person the card is for", () => {
-    expect(connectorCardText("Microsoft Clarity", undefined, "de")).toBe("Verbinde Microsoft Clarity, um fortzufahren.");
-    expect(connectorCardText("Gmail", "Arbeit", "de")).toBe("Verbinde Gmail als „Arbeit“, um fortzufahren.");
-    expect(connectorCardText("   ", undefined, "de")).toBe("Verbinde diese App, um fortzufahren.");
-    expect(connectorCardDescription("Notion", undefined, "de")).toBe("Verbinde Notion, damit der Bot weitermachen kann");
+    expect(connectorCardText("Microsoft Clarity", undefined, "pt-br")).toBe("Conecte Microsoft Clarity para continuar.");
+    expect(connectorCardText("Gmail", "Arbeit", "pt-br")).toBe("Conecte Gmail com a conta “Arbeit” para continuar.");
+    expect(connectorCardText("   ", undefined, "pt-br")).toBe("Conecte este app para continuar.");
+    expect(connectorCardDescription("Notion", undefined, "pt-br")).toBe("Conecte Notion para que o bot possa continuar");
     expect(connectorCardDescription("Notion", undefined, undefined)).toBe("Connect Notion so the bot can continue");
-    expect(signInCardText("Biber", "github.com", "de"))
-      .toBe("Biber braucht deine Anmeldung bei github.com. Öffne diese Unterhaltung in DmzBot, melde dich an und bestätige es dann auf der Karte.");
+    expect(signInCardText("Biber", "github.com", "pt-br"))
+      .toBe("Biber precisa que você faça login em github.com. Abra esta conversa no DmzBot para fazer login e depois aperte Concluir.");
     expect(signInCardText("Biber", "github.com")).toBe("Biber needs you to sign in to github.com. Open this conversation in DmzBot to sign in, then press Done.");
   });
 });

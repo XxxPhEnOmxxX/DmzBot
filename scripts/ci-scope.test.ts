@@ -178,7 +178,7 @@ describe("CI path scope", () => {
   });
 
   it("runs the locale tests alone for translations, their tests and their hashes", () => {
-    expect(selectCiScope(["src/locales/de.json", "src/locales/source-hashes.json", "src/locales/words.test.ts"]))
+    expect(selectCiScope(["src/locales/pt-br.json", "src/locales/source-hashes.json", "src/locales/words.test.ts"]))
       .toEqual({ areas: ["locales"], checks: ["build", "locale-tests"] });
     expect(selectCiScope(["src/locales/index.ts"]).areas).toEqual(["web-shared"]);
   });
@@ -212,7 +212,7 @@ describe("CI path scope", () => {
   });
 
   it("selects every area's checks for a change across areas, and the Linux shards for the renderer's and the locale tests together", () => {
-    expect(selectCiScope(["src/App.tsx", "src/locales/de.json", "server/index.ts"]))
+    expect(selectCiScope(["src/App.tsx", "src/locales/pt-br.json", "server/index.ts"]))
       .toEqual({ areas: ["locales", "server", "web"], checks: checks("server") });
   });
 
@@ -253,7 +253,7 @@ describe("CI outputs", () => {
   });
 
   it("runs the locale tests in their own shards, with the Electron node tests, when no full Linux run covers them", () => {
-    const out = ciOutputs(selectCiScope(["src/locales/de.json"]), PR);
+    const out = ciOutputs(selectCiScope(["src/locales/pt-br.json"]), PR);
     expect(out.jobs).toEqual(["build", "vitest"]);
     expect(VITEST_SUBSETS["locale-tests"].files).toEqual([
       "src/",
@@ -316,7 +316,7 @@ describe("CI outputs", () => {
       os: "ubuntu-latest", part: `locale tests ${shard}/2`, shard, shards: 2,
       files: VITEST_SUBSETS["locale-tests"].files.join(" "), skip: "", e2e: "all", node_tests: shard === 1, workers: 4,
     })));
-    expect(ciOutputs(selectCiScope(["src/locales/de.json", "src/App.tsx"]), PR).vitest_matrix).toEqual(vitestMatrix(["ubuntu-latest"]));
+    expect(ciOutputs(selectCiScope(["src/locales/pt-br.json", "src/App.tsx"]), PR).vitest_matrix).toEqual(vitestMatrix(["ubuntu-latest"]));
   });
 
   it("runs the docs tests in one job for docs, and skips the build", () => {
@@ -325,7 +325,7 @@ describe("CI outputs", () => {
     expect(out.vitest_matrix.include).toEqual([{
       os: "ubuntu-latest", part: "docs tests", shard: 1, shards: 1, files: VITEST_SUBSETS["docs-tests"].files.join(" "), skip: "", e2e: "all", node_tests: false, workers: 4,
     }]);
-    expect(ciOutputs(selectCiScope(["docs/analytics.md", "src/locales/de.json"]), PR).vitest_matrix.include.map((entry: { part: string }) => entry.part))
+    expect(ciOutputs(selectCiScope(["docs/analytics.md", "src/locales/pt-br.json"]), PR).vitest_matrix.include.map((entry: { part: string }) => entry.part))
       .toEqual(["locale tests 1/2", "locale tests 2/2", "docs tests"]);
   });
 
@@ -773,7 +773,7 @@ describe("CI scope CLI", () => {
   });
 
   it("runs a renderer pull request's tests on Linux, and a translation pull request's locale tests", () => {
-    for (const [source, jobs, oses] of [["src/App.tsx", ["build", "vitest", "ui-smoke"], []], ["src/locales/de.json", ["build", "vitest"], []],
+    for (const [source, jobs, oses] of [["src/App.tsx", ["build", "vitest", "ui-smoke"], []], ["src/locales/pt-br.json", ["build", "vitest"], []],
       ["src/locales/en.json", ["build", "vitest", "ui-smoke"], ["ubuntu-latest"]]] as const) {
       const { directory, git, base } = fixture(source);
       writeFileSync(join(directory, source), "changed\n");
@@ -857,7 +857,7 @@ describe("version-only package.json", () => {
 
   it("never narrows a push the way it narrows a pull request", () => {
     const show = () => pkg("0.1.100");
-    for (const file of ["apps/docs/content/index.mdx", "src/locales/de.json", "src/App.tsx", "server/index.ts"]) {
+    for (const file of ["apps/docs/content/index.mdx", "src/locales/pt-br.json", "src/App.tsx", "server/index.ts"]) {
       expect(selectPushScope([file], show), file).toEqual({ runtime: true });
     }
     expect(selectPushScope([], show)).toEqual({ runtime: true });

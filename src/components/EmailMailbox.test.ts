@@ -90,7 +90,7 @@ describe("the email card", () => {
   });
 
   it("speaks the person's language", () => {
-    setLocale("de");
-    expect(mailbox(FAILS)).toContain("Postausgangsserver");
+    setLocale("pt-br");
+    expect(mailbox(FAILS)).toContain("Servidor de saída (SMTP)");
   });
 });

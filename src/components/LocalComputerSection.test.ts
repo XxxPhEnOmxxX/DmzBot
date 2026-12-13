@@ -384,7 +384,6 @@ describe("cloud computer inventory UI", () => {
     const englishPlan = cloudComputerActionPlan("delete", ownedCloudComputer);
     for (const [locale, running, sleeping] of [
       ["pt-br", "Em execução", "Dormindo"],
-      ["ja", "実行中", "スリープ中"],
     ]) {
       setLocale(locale);
       expect(renderCard({ instances: [ownedCloudComputer] }))

@@ -163,11 +163,11 @@ describe("sidebar rows", () => {
 
   it("re-renders every row when the app language changes", async () => {
     try {
-      setLocale("de");
+      setLocale("pt-br");
       const changed = await rowRendersAfter(draw);
       expect(changed.bots).toEqual({ Atlas: 1, Scout: 1, Pepper: 1 });
       expect(Object.keys(changed.threads)).toHaveLength(3);
-      expect(document.querySelector('[data-sidebar-thread-row="atlas-earlier"]')?.parentElement?.textContent).toContain("vor 2 Std.");
+      expect(document.querySelector('[data-sidebar-thread-row="atlas-earlier"]')?.parentElement?.textContent).toContain("há 2 h");
     } finally {
       setLocale("en");
       await draw();

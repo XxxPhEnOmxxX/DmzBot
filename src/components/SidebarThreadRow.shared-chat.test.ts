@@ -21,8 +21,8 @@ const openMenu = async () => {
 };
 
 it("shows a team's shared chat by its name, in the person's language", async () => {
-  setLocale("de");
-  expect(localizedTaskTitle("Shared chat")).toBe("Gemeinsamer Chat");
+  setLocale("pt-br");
+  expect(localizedTaskTitle("Shared chat")).toBe("Conversa compartilhada");
   setLocale("en");
   expect(localizedTaskTitle("Shared chat")).toBe("Shared chat");
   await draw({ threadId: "main", title: "Shared chat", sharedChat: true });
@@ -45,8 +45,8 @@ it("still renames any other conversation", async () => {
 });
 
 it("shows the bot's main thread as Main, in the person's language", async () => {
-  setLocale("de");
-  expect(localizedTaskTitle("Main")).toBe("Haupt-Thread");
+  setLocale("pt-br");
+  expect(localizedTaskTitle("Main")).toBe("Principal");
   setLocale("en");
   await draw({ threadId: "main", title: "Main" });
   expect(host.textContent).toContain("Main");
