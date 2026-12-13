@@ -13,6 +13,7 @@ import { shortcutLabel } from "../ShortcutHint";
 import { SettingsLook } from "../SettingsPrimitives";
 import { SettingsPageBody } from "./pages/SettingsPageBody";
 import { useSwitchToComputer } from "./inert";
+import { clearProfileDrafts } from "@/identity/profile-draft";
 import { KEY_CATALOG, keyHidden, keyMatches, type KeyEntry } from "../keys/key-catalog";
 import { openKeySettings } from "../keys/key-focus";
 import { useSettingsContext, useSettingsPlace } from "./settings-context";
@@ -78,6 +79,8 @@ export function SettingsWindow() {
   }, [anchor, target.page, arrived]);
   useEffect(() => window.ogb?.onOpenAppSettings?.(() => setQuery("")), []);
   useEffect(markOpened, []);
+  // An edit of a profile is kept while this window is open, and no longer.
+  useEffect(() => clearProfileDrafts, []);
 
   const hits = useMemo(() => searchSettings(query, ctx, (entry) => hitLabel({ entry, elsewhere: false, score: 0 }, place, ctx.desktop),
     (candidate) => pageLabel(candidate, place, ctx.desktop)), [query, ctx, place]);

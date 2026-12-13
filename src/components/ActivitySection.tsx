@@ -51,7 +51,8 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
   );
 }
 
-export function ActivitySection() {
+/** `label` names the section where the page already has another list of events. */
+export function ActivitySection({ label }: { label?: string } = {}) {
   const [filters, setFilters] = useState<ActivityFilters>({ who: "", what: "all", from: "", to: "" });
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
   const [total, setTotal] = useState(0);
@@ -86,7 +87,7 @@ export function ActivitySection() {
     // In Settings: one section (its description is the foot line), Export CSV as its one action, the filters as rows
     // with their controls on one edge, and the entries in a card of their own.
     return (
-      <SettingsGroup label={t("settings.section.activity")} block="activity" footnote={t("activity.subtitle", { days: String(days ?? 180) })}
+      <SettingsGroup label={label ?? t("settings.section.activity")} block="activity" footnote={t("activity.subtitle", { days: String(days ?? 180) })}
         actions={<a href={`/api/admin-activity.csv${query}`} download className="ui-button ui-button-md rounded-full">{t("activity.export")}</a>}>
         <SettingsRows>
           <SettingRow title={t("activity.who")}>

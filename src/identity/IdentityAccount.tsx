@@ -4,12 +4,14 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { DataList, type DataListRow } from "@/components/DataList";
 import { Select } from "@/components/Select";
-import { SettingRow, SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
+import { SettingRow, SettingsGroup, SettingsRows, Switch } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
 import { profileLabel } from "./profile-label";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { api } from "@/state/store";
+import { effectivePermissions, TOKEN_PERMISSIONS, type Permission } from "../../shared/identity/permissions";
 import type { CreateTokenResponse, DeviceInfo, MeResponse, ScriptTokenInfo } from "../../shared/identity/types";
 import { identityDelete, identityGet, identityPost, type Result } from "./identity-api";
 import { Panel } from "./Panel";
@@ -142,7 +144,36 @@ function TokenReveal({ token }: { token: string }) {
   );
 }
 
-function Tokens({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
+const permissionName = (permission: Permission) => t(`permission.${permission}.name` as LocaleKey);
+
+/** What the new token may do, out of what this person can do. Nothing starts turned on. */
+function TokenPermissions({ offered, chosen, onToggle }: { offered: Permission[]; chosen: ReadonlySet<Permission>; onToggle: (permission: Permission) => void }) {
+  return (
+    <fieldset data-token-permissions="" className="flex flex-col">
+      <legend className="text-[12px] font-medium text-ink-secondary">{t("identity.tokens.permissions")}</legend>
+      <p className="text-[12px] leading-4 text-ink-secondary">{t("identity.tokens.permissionsHelp")}</p>
+      {offered.map((permission) => (
+        <div key={permission} className="flex min-h-11 items-center gap-4 py-1.5">
+          <div className="min-w-0 flex-1">
+            <p id={`token-${permission}`} data-token-permission-name="" className="break-words text-[13px] text-ink">{permissionName(permission)}</p>
+            <p id={`token-${permission}-help`} className="break-words text-[12px] leading-4 text-ink-secondary">{t(`permission.${permission}.help` as LocaleKey)}</p>
+          </div>
+          <Switch checked={chosen.has(permission)} aria-labelledby={`token-${permission}`} aria-describedby={`token-${permission}-help`} onClick={() => onToggle(permission)} />
+        </div>
+      ))}
+    </fieldset>
+  );
+}
+
+function Tokens({ me, ask }: { me: MeResponse; ask: ReturnType<typeof useReauth>["ask"] }) {
+  const held = effectivePermissions(new Set(me.permissions));
+  const offered = TOKEN_PERMISSIONS.filter((permission) => held.has(permission));
+  const [chosen, setChosen] = useState<ReadonlySet<Permission>>(new Set());
+  const toggle = (permission: Permission) => setChosen((current) => {
+    const next = new Set(current);
+    if (!next.delete(permission)) next.add(permission);
+    return next;
+  });
   const [tokens, setTokens] = useState<ScriptTokenInfo[] | null>(null);
   const [name, setName] = useState("");
   const [days, setDays] = useState("30");
@@ -157,23 +188,25 @@ function Tokens({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
     event.preventDefault();
     if (!name.trim()) return;
     setError(null);
-    const result: Result<CreateTokenResponse> = await ask(() => identityPost<CreateTokenResponse>("/api/identity/me/tokens", { name: name.trim(), days: Number(days) }));
+    const result: Result<CreateTokenResponse> = await ask(() => identityPost<CreateTokenResponse>("/api/identity/me/tokens", { name: name.trim(), days: Number(days), permissions: offered.filter((permission) => chosen.has(permission)) }));
     if (!result.ok) { setError(result.refusal.message); return; }
     setFresh(result.data.token);
     setName("");
+    setChosen(new Set());
     await load();
   }
   const revoke = async (id: string) => { await identityDelete(`/api/identity/me/tokens/${encodeURIComponent(id)}`); await load(); };
   const rows = tokens?.map((token): DataListRow => ({
     id: token.id,
     title: token.name,
-    meta: [`${token.prefix}…`, t("identity.tokens.expires", { date: day(token.expiresAt) }), token.lastUsedAt ? t("identity.account.lastSeen", { date: day(token.lastUsedAt) }) : t("identity.tokens.neverUsed")].join(" · "),
+    meta: [`${token.prefix}…`, t("identity.tokens.expires", { date: day(token.expiresAt) }), token.lastUsedAt ? t("identity.account.lastSeen", { date: day(token.lastUsedAt) }) : t("identity.tokens.neverUsed"),
+      token.permissions?.length ? token.permissions.map(permissionName).join(", ") : t("identity.tokens.chatOnly")].join(" · "),
     actions: <button type="button" className={smallButton} onClick={() => void revoke(token.id)}>{t("identity.tokens.revoke")}</button>,
   }));
   return (
     <SettingsGroup label={t("identity.tokens.title")} block="script-tokens" description={t("identity.tokens.help")}>
       <Panel>
-      <form onSubmit={(event) => void create(event)} className="flex flex-col gap-3" noValidate>
+      {held.has("tokens.create") && <form onSubmit={(event) => void create(event)} className="flex flex-col gap-3" noValidate>
         <TextField label={t("identity.tokens.name")} value={name} onChange={setName} maxLength={60} />
         <div className="flex flex-col gap-1">
           <label htmlFor="identity-token-days" className="text-[12px] font-medium text-ink-secondary">{t("identity.tokens.lasts")}</label>
@@ -181,9 +214,10 @@ function Tokens({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
             {["30", "60", "90"].map((value) => <option key={value} value={value}>{t("identity.tokens.days", { count: value })}</option>)}
           </Select>
         </div>
+        {offered.length > 0 && <TokenPermissions offered={offered} chosen={chosen} onToggle={toggle} />}
         <Notice text={error} error />
         <div><button type="submit" disabled={!name.trim()} className={`${smallButton} ui-button-primary`}>{t("identity.tokens.create")}</button></div>
-      </form>
+      </form>}
       {fresh && <TokenReveal token={fresh} />}
       <DataList label={t("identity.tokens.title")} rows={rows} loading={!tokens} empty={t("identity.tokens.none")} />
       </Panel>
@@ -198,13 +232,13 @@ export function IdentityAccount({ me, advanced }: { me: MeResponse; advanced: bo
       <SettingsRows>
         <SettingRow title={t("identity.field.name")} subtitle={<span dir="auto">{me.person.name}</span>}>{null}</SettingRow>
         <EmailForm me={me} ask={ask} />
-        <SettingRow title={t("identity.account.role")} subtitle={profileLabel(me.person.profile)}>{null}</SettingRow>
+        <SettingRow title={t("identity.account.profile")} subtitle={profileLabel(me.person.profile)}>{null}</SettingRow>
         <PasswordForm ask={ask} />
         <SettingRow title={t("identity.account.code")} subtitle={codeStateText(me)}>{null}</SettingRow>
       </SettingsRows>
     </SettingsGroup>
     <Devices ask={ask} />
-    {advanced && <Tokens ask={ask} />}
+    {advanced && <Tokens me={me} ask={ask} />}
     <SettingsGroup block="sign-out">
       <SettingsRows>
         <SettingRow title={t("settings.account.signOutBrowser")}>

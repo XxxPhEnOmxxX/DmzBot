@@ -105,8 +105,11 @@ export function SettingRow({
   leading,
   inert,
   inertText,
+  titleId: given,
 }: {
   title: string;
+  /** names the title element, for a control that is labelled by it */
+  titleId?: string;
   subtitle?: React.ReactNode;
   children: React.ReactNode;
   message?: React.ReactNode;
@@ -120,7 +123,8 @@ export function SettingRow({
   /** the reason as plain words, for the row's tooltip */
   inertText?: string;
 }) {
-  const titleId = useId();
+  const generated = useId();
+  const titleId = given ?? generated;
   if (useContext(SettingsLook)) {
     const quiet = inert != null && inert !== false;
     return (

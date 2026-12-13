@@ -7,7 +7,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsShellContext, type SettingsShell } from "../settings-shell";
 
+vi.mock("@/identity/ProfilesPage", () => ({ ProfilesPage: () => createElement("div", { "data-probe-profiles": "" }, "profiles") }));
 vi.mock("@/identity/IdentityAudit", () => ({ IdentityAudit: () => createElement("div", { "data-probe-audit": "" }) }));
+vi.mock("../../ActivitySection", () => ({ ActivitySection: () => createElement("div", { "data-probe-activity": "" }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;
@@ -27,7 +29,10 @@ describe("the pages of server mode", () => {
   it("draws Profiles with something on it", async () => {
     expect((await draw("profiles")).textContent).not.toBe("");
   });
-  it("draws the audit log on Audit", async () => {
-    expect((await draw("audit")).querySelector("[data-probe-audit]")).not.toBeNull();
+  it("draws the audit log on Audit, and then the server's activity", async () => {
+    const host = await draw("audit");
+    const [events, activity] = host.querySelectorAll("[data-probe-audit], [data-probe-activity]");
+    expect(events?.hasAttribute("data-probe-audit")).toBe(true);
+    expect(activity?.hasAttribute("data-probe-activity")).toBe(true);
   });
 });

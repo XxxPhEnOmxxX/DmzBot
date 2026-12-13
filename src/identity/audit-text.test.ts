@@ -1,0 +1,83 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import en from "@/locales/en.json";
+import ptBr from "@/locales/pt-br.json";
+import { setLocale } from "@/lib/i18n";
+import { AUDIT_EVENTS } from "../../shared/identity/audit-events";
+import type { AuditEvent } from "../../shared/identity/types";
+import { auditSentence } from "./audit-text";
+
+const line = (event: string, over: Partial<AuditEvent> = {}): AuditEvent => ({
+  seq: 1, at: 0, actor: "p1", actorName: "Ada Synthetic", event, target: "p2", targetName: "Bo Synthetic", ipPrefix: null, details: {}, ...over,
+});
+
+afterEach(() => setLocale("en"));
+
+describe("audit sentences", () => {
+  const events = Object.values(AUDIT_EVENTS).flat();
+
+  it("has a sentence for every event in both languages", () => {
+    for (const event of events) {
+      for (const catalog of [en, ptBr] as Record<string, unknown>[]) expect(catalog[`audit.event.${event}`], event).toBeTruthy();
+    }
+  });
+
+  it("reads as a sentence with no placeholder left over", () => {
+    for (const locale of ["en", "pt-br"] as const) {
+      setLocale(locale);
+      for (const event of events) {
+        const text = auditSentence(line(event));
+        expect(text, event).not.toBe(event);
+        expect(text, event).not.toMatch(/[{}]/);
+      }
+    }
+  });
+
+  it("names who did it and on whom", () => {
+    setLocale("en");
+    expect(auditSentence(line("invite.sent"))).toBe("Ada Synthetic invited Bo Synthetic");
+    expect(auditSentence(line("profile.changed", { targetName: "Finance" }))).toBe("Ada Synthetic changed the profile Finance");
+    setLocale("pt-br");
+    expect(auditSentence(line("invite.sent"))).toBe("Ada Synthetic convidou Bo Synthetic");
+  });
+
+  it("does without the name of a profile or a person that is not there", () => {
+    setLocale("en");
+    expect(auditSentence(line("profile.changed", { targetName: null }))).toBe("Ada Synthetic changed a profile");
+    expect(auditSentence(line("profile.deleted", { targetName: null, details: { name: "Finance" } }))).toBe("Ada Synthetic deleted the profile Finance");
+    expect(auditSentence(line("invite.sent", { targetName: "" }))).toBe("Ada Synthetic invited someone");
+  });
+
+  it("names a profile by what the line recorded, and only falls back to a generic phrase without it", () => {
+    setLocale("pt-br");
+    for (const [event, verb] of [["profile.created", "criou"], ["profile.changed", "mudou"], ["profile.deleted", "excluiu"]]) {
+      const recorded = line(event, { actorName: "Ana Souza", targetName: null, details: { name: "Financeiro" } });
+      expect(auditSentence(recorded)).toBe(`Ana Souza ${verb} o perfil Financeiro`);
+      expect(auditSentence({ ...recorded, targetName: "Nome de hoje" })).toBe(`Ana Souza ${verb} o perfil Financeiro`);
+      expect(auditSentence({ ...recorded, details: {} })).toBe(`Ana Souza ${verb} um perfil`);
+    }
+  });
+
+  it("translates a factory profile by its id, since the line records no name for it", () => {
+    setLocale("pt-br");
+    const changed = (target: string) => auditSentence(line("profile.changed", { actorName: "Ana Souza", target, targetName: null, details: { name: "" } }));
+    expect(changed("member")).toBe("Ana Souza mudou o perfil Membro");
+    expect(changed("admin")).toBe("Ana Souza mudou o perfil Administrador");
+  });
+
+  it("names the command line and the server where no person did it", () => {
+    setLocale("en");
+    expect(auditSentence(line("owner.setup-link", { actor: "cli", actorName: null }))).toBe("Command line created the owner's setup link");
+    expect(auditSentence(line("audit.exported", { actor: "system", actorName: null }))).toBe("Server exported the audit");
+  });
+
+  it("tells a person's own sessions apart from someone else's", () => {
+    setLocale("en");
+    expect(auditSentence(line("sessions.ended"))).toBe("Ada Synthetic ended Bo Synthetic's sessions");
+    expect(auditSentence(line("sessions.ended", { target: "p1", targetName: "Ada Synthetic" }))).toBe("Ada Synthetic ended their other sessions");
+  });
+
+  it("shows the code of an event this version does not know", () => {
+    expect(auditSentence(line("thing.from.the.future"))).toBe("thing.from.the.future");
+  });
+});

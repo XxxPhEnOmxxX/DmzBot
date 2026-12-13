@@ -71,3 +71,67 @@ Pendências:
 
 - Sem `server.manage` nem `connectors.manage`, a página mostra só a linha do próprio servidor. Recomendação: esconder Dispositivos para esse perfil no modo servidor.
 - O menu "Conectar seu celular" deve continuar aparecendo para admins no modo servidor (`pairingCodes` vem verdadeiro e a entrada não olha o modo); hoje ele leva a Dispositivos sem abrir nada. Não conferido no app. Recomendação: escondê-lo no modo servidor.
+
+## Tarefa 13
+
+Concluída (commit `feat(interface): página Auditoria e permissões no token (2026-12-12-08)`). Testes vermelhos escritos e rodados antes do código (15 falhas em 6 arquivos).
+
+Decisões:
+
+- Atividade do servidor: `ActivitySection` ganhou a propriedade opcional `label`, para se chamar "Atividade do servidor" na Auditoria. No modo servidor, sai de Dados, e o link antigo `activity` e a linha do índice levam à Auditoria; no modo local, nada muda.
+- Período: o padrão é "Últimos 12 meses" e não envia filtro; "Intervalo" usa dias locais inteiros.
+- Token: sem `tokens.create`, some só o formulário de criar; a lista e "Revogar" ficam. Cada token mostra suas permissões ou "só conversa".
+- Minha conta usa a chave nova `identity.account.profile`; `identity.account.role` ficou como estava porque Pessoas ainda a usa.
+- Detalhes dos eventos têm rótulo traduzido; chave desconhecida aparece como veio.
+
+Pendências:
+
+- Servidor: a auditoria só resolve `targetName` a partir das pessoas, então `profile.created` e `profile.changed` saem como "um perfil" (só `profile.deleted` traz o nome). Recomendação: `administration.audit()` e a exportação resolverem o nome também pelos perfis.
+- Galeria (Tarefa 14): `identity-preview.tsx` dá `permissions: []` e não simula `audit/people` nem `admin-activity`; sem isso, o formulário de token some e a vista `audit` não mostra a Atividade.
+
+### Tarefa 12: Perfis e Pessoas
+
+Commit `feat(interface): páginas Perfis e Pessoas (2026-12-12-08)`.
+
+Decididos pela sessão de orquestração:
+
+- Navegador (sites e proxy): a tela mantém `bots.trust` + `server.manage`; o servidor não muda, porque rota sem área clara fica em `server.manage`, pela spec. Encerra a pendência "Servidor: `browserEngine`" acima.
+- Dispositivos no modo servidor: nada muda; a escolha vai para o usuário.
+
+Rulings:
+
+- Ruling: perfil e pessoa abrem por um botão "Abrir" na linha do `DataList`, sem a linha inteira clicável nem as iniciais do mockup — o plano nomeia o `DataList`, que não tem essas peças — custo se errado: diferença visual do mockup.
+- Ruling: o editor decide o que quem edita pode conceder pelas permissões do próprio perfil na lista (`GET /profiles`), não por `/me` — `/me` desconta permissões sem efeito (`effectivePermissions`) e o servidor delega pelo que o perfil guarda — custo se errado: um interruptor habilitado que o servidor recusa.
+- Ruling: o rascunho vive em um armazém de módulo, limpo quando a janela de Configurações fecha; "Cancelar" e "Recarregar" descartam — spec: sair sem salvar mantém o rascunho, sem confirmação.
+- Ruling: a exceção de código continua salvando na hora; só a troca de perfil espera "Salvar perfil" — a spec pede o botão para o perfil.
+- `SettingRow` ganhou `titleId` para o interruptor apontar o nome e a ajuda.
+
+Não verificado: aparência no navegador (fica para a Tarefa 14, com a galeria).
+
+## Tarefa 14: galeria e conferência visual
+
+- Galeria em `src/identity-preview.tsx` (só desenvolvimento, tudo simulado): `?view=people|person|profiles|profile|profile-new|audit` e `state=`, `many=1`, `long=1`.
+- `DataList` ganhou peças opcionais (`leading`, `columns`, `onOpen`, `flush`); os outros usos não mudam.
+- A auditoria prefere `details.name` ao nome atual do alvo.
+- Corrigido na conferência: recusa, conflito e "Salvo." saíam no fim do editor, fora da tela (agora na barra fixa); erro de leitura em Pessoas sem "Tentar de novo"; "bloqueada" no diálogo da pessoa; "Desligar" em tom de perigo; busca estreita cortada.
+- Diferenças que ficam: convite pendente mantém os botões na linha e não abre; rótulos de seção seguem as chaves existentes; seletores não ocupam a largura toda.
+- Fora do escopo: em Marinho, tela estreita, a trilha do interruptor desligado (`bg-control`) tem a mesma cor do painel e some; vale para todo Ajustes (`SettingsPrimitives.tsx`).
+- Capturas em `capturas/` (locais: o `.gitignore` de `sdd/` não versiona).
+
+## Ajustes depois da integração (trilha do servidor)
+
+- `4f5c992491`: no modo servidor, Dispositivos só existe para quem tem `server.manage`. `connectors.manage` sozinho não mostra nada ali (a rede do escritório depende de `ctx.team`, que o DmzBot nunca liga). Encerra a primeira pendência do item Dispositivos.
+- `6b0e0efb19`: `profile.created` e `profile.changed` gravam `name` (e `previousName` na renomeação). Encerra a pendência de servidor da Tarefa 13.
+- `6e0022226a`: `sent-keys.test.ts` exclui os ids de `PERMISSIONS`.
+- `f8dad1686e`: `PluginsPanel.navigation.test.ts` falhava desde a 08 (localiza estados pela posição e passou a contar o da identidade); o teste finge a identidade local.
+- `4092df9f09`: nenhum atalho de pareamento no modo servidor (menu do perfil, barra lateral, widget, sugestões, Visão geral, outros lugares). O menu nativo do Electron não tem pareamento de celular; os itens de conectar a outro servidor ficam. Encerra a segunda pendência do item Dispositivos.
+- Um `vitest related` sobre esses arquivos ficou mais de 30 minutos sem terminar e foi encerrado; os testes diretos passaram (20 arquivos, 362 testes).
+
+`SettingsModal.keys.dom.test.ts`, sozinho, 5 vezes por lugar (5 testes por execução):
+
+| Lugar | branch (`4092df9f09`) | `origin/main` (`702f2fac80`) |
+|---|---|---|
+| Windows | 5 de 5 verdes | 5 de 5 verdes |
+| WSL | 5 de 5 verdes | 5 de 5 verdes |
+
+Classificação: instável, só sob carga (falhou antes em execução com outros arquivos e máquina ocupada; o primeiro caso usa o `vi.waitFor` padrão de 1 s). Não é da 08 e nada foi corrigido aqui.

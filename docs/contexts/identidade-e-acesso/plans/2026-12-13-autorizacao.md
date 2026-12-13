@@ -411,7 +411,7 @@ Os outros arquivos que hoje perguntam por admin ficam como estão e só aparecem
 
 Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A referência são os [mockups](../specs/mockups/2026-12-13-autorizacao/README.md) aprovados.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - lista de perfis: "Todas as permissões" ou a quantidade, pessoas e código; Owner sem ação;
   - editor: marcar a primeira permissão administrativa liga e trava "Pedir código ao entrar", com o motivo; desmarcar a última destrava;
   - o rodapé aparece só com mudança e diz quantas pessoas têm o perfil; Cancelar volta ao salvo;
@@ -422,8 +422,8 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
   - Pessoas: o seletor traz só perfis atribuíveis; "Salvar perfil" mostra o efeito antes; pessoa não alterável abre só para leitura, com o motivo; a busca aparece a partir de 10 pessoas.
 
   Esperado: FAIL.
-- [ ] Implementar com `DataList`, `SettingsGroup`, `SettingRow`, `Switch`, `Select` e `TextField`. Esperado: PASS, mais `pnpm i18n:check`.
-- [ ] Commit `feat(interface): páginas Perfis e Pessoas (2026-12-12-08)`.
+- [x] Implementar com `DataList`, `SettingsGroup`, `SettingRow`, `Switch`, `Select` e `TextField`. Esperado: PASS, mais `pnpm i18n:check`.
+- [x] Commit `feat(interface): páginas Perfis e Pessoas (2026-12-12-08)`.
 
 ### Tarefa 13: Auditoria, Segurança e Minha conta
 
@@ -431,7 +431,7 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
 
 **Produz:** `auditSentence(event: AuditEvent): string`, com uma chave `audit.event.<evento>` para cada evento de `AUDIT_EVENTS`.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - todo evento de `AUDIT_EVENTS` tem frase nos dois idiomas, e um evento desconhecido mostra o código;
   - os filtros de Pessoa, Tipo e Período mudam o pedido e reiniciam a lista; "Exportar CSV" envia os mesmos filtros;
   - Atividade do servidor fica na página Auditoria e sai de Dados no modo servidor; no modo local, continua em Dados;
@@ -439,18 +439,18 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
   - Minha conta mostra o perfil; criar token lista só as permissões de uso da pessoa, todas desmarcadas.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS, mais `pnpm i18n:check`.
-- [ ] Commit `feat(interface): página Auditoria e permissões no token (2026-12-12-08)`.
+- [x] Implementar. Esperado: PASS, mais `pnpm i18n:check`.
+- [x] Commit `feat(interface): página Auditoria e permissões no token (2026-12-12-08)`.
 
 ### Tarefa 14: galeria e conferência visual
 
 **Arquivos:** `src/identity-preview.tsx`, `DESIGN.md` §17.
 
-- [ ] Acrescentar à galeria as telas novas, com os componentes reais e dados falsos: cada estado da spec (carregando, vazio, erro, salvando, salvo, conflito, só leitura, bloqueado e sem acesso), nome de 40 caracteres, e-mail de 60 e 50 perfis.
-- [ ] Conferir contra os mockups, em Marinho e Marfim, larga e estreita, por teclado. Corrigir num lote e conferir mais uma vez.
-- [ ] `DESIGN.md` §17: páginas Perfis e Auditoria, editor dentro da página, controle bloqueado com o motivo visível e a regra de esconder o que a pessoa não pode usar.
-- [ ] Capturas para o PR em `.superpowers/sdd/2026-12-12-08-autorizacao/capturas/`.
-- [ ] Commit `feat(interface): galeria de perfis, pessoas e auditoria (2026-12-12-08)`.
+- [x] Acrescentar à galeria as telas novas, com os componentes reais e dados falsos: cada estado da spec (carregando, vazio, erro, salvando, salvo, conflito, só leitura, bloqueado e sem acesso), nome de 40 caracteres, e-mail de 60 e 50 perfis.
+- [x] Conferir contra os mockups, em Marinho e Marfim, larga e estreita, por teclado. Corrigir num lote e conferir mais uma vez.
+- [x] `DESIGN.md` §17: páginas Perfis e Auditoria, editor dentro da página, controle bloqueado com o motivo visível e a regra de esconder o que a pessoa não pode usar.
+- [x] Capturas para o PR em `.superpowers/sdd/2026-12-12-08-autorizacao/capturas/`.
+- [x] Commit `feat(interface): galeria de perfis, pessoas e auditoria (2026-12-12-08)`.
 
 ### Tarefa 15: percurso completo e documentos
 
