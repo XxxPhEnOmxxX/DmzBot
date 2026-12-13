@@ -21,7 +21,7 @@ Everything is under the server's home: its own folder (`.dmzbot`) and the engine
 | Install | Folder to copy | The server's own folder inside it |
 |---|---|---|
 | [Installer](/docs/self-hosting/deploy-vps#quick-start-one-command-on-your-own-domain) | `/opt/dmzbot/data` | `.dmzbot` |
-| npm service, user `maus` | `/home/maus` | `.dmzbot` |
+| npm service, user `dmzbot` | `/home/dmzbot` | `.dmzbot` |
 
 Most of it is ordinary files. Three are SQLite databases the server keeps open and writes all the time, in WAL mode: `messages.db`, `runtime.db` and `bursts.db`. Their newest changes sit in the `-wal` file beside each until SQLite folds them in. **Do not copy these files with `rsync` or `cp` while the server runs.** In our test, a plain copy of `messages.db` taken while the server ran was missing every message still in the WAL file. SQLite's own `VACUUM INTO` makes a complete, consistent copy while the server keeps writing.
 
@@ -41,7 +41,7 @@ Build B fresh, never from a disk snapshot or image of A. Both need `sqlite3` (3.
      cd /opt/dmzbot && sudo docker compose stop
      ```
 
-   - npm service: install the same `dmzbot@X.Y.Z` and the same systemd unit as on A, with the user `maus` having the **same user id** as on A (`id -u maus`), then `sudo systemctl disable --now dmzbot` and `sudo install -d -m 700 -o maus -g maus /home/maus/.dmzbot`.
+   - npm service: install the same `dmzbot@X.Y.Z` and the same systemd unit as on A, with the user `dmzbot` having the **same user id** as on A (`id -u dmzbot`), then `sudo systemctl disable --now dmzbot` and `sudo install -d -m 700 -o dmzbot -g dmzbot /home/dmzbot/.dmzbot`.
 2. **On A, save the two scripts below** as `/usr/local/bin/dmzbot-db-copies` and `/usr/local/bin/dmzbot-standby-serve`, and `chmod 755` both. For the npm service, change the paths the comments name.
 
    ```sh
@@ -50,8 +50,8 @@ Build B fresh, never from a disk snapshot or image of A. Both need `sqlite3` (3.
    # Run as root, only through dmzbot-standby-serve. Its last line names the data's owner.
    set -eu
    umask 077
-   STATE=${STATE:-/opt/dmzbot/data/.dmzbot}   # npm service: /home/maus/.dmzbot
-   COPIES=${COPIES:-/opt/dmzbot/db-copies}         # npm service: /home/maus-db-copies
+   STATE=${STATE:-/opt/dmzbot/data/.dmzbot}   # npm service: /home/dmzbot/.dmzbot
+   COPIES=${COPIES:-/opt/dmzbot/db-copies}         # npm service: /home/dmzbot-db-copies
    for path in "$STATE" "$COPIES"; do
      case "$path" in /?*) ;; *) echo "refused: '$path' is not an absolute path below /" >&2; exit 1 ;; esac
    done
@@ -99,11 +99,11 @@ Build B fresh, never from a disk snapshot or image of A. Both need `sqlite3` (3.
    set -eu
    A=${A:?set A, such as root@server-a.example.com}
    SSH_KEY=${SSH_KEY:-/root/.ssh/dmzbot-standby}
-   DATA=${DATA:-/opt/dmzbot/data}            # npm service: /home/maus
+   DATA=${DATA:-/opt/dmzbot/data}            # npm service: /home/dmzbot
    STATE=${STATE:-.dmzbot}
-   COPIES=${COPIES:-/opt/dmzbot/db-copies}   # npm service: /home/maus-db-copies
-   A_DATA=${A_DATA:-data}                         # on A, below dmzbot-standby-serve's folder; npm: maus
-   A_COPIES=${A_COPIES:-db-copies}                # npm service: maus-db-copies
+   COPIES=${COPIES:-/opt/dmzbot/db-copies}   # npm service: /home/dmzbot-db-copies
+   A_DATA=${A_DATA:-data}                         # on A, below dmzbot-standby-serve's folder; npm: dmzbot
+   A_COPIES=${A_COPIES:-db-copies}                # npm service: dmzbot-db-copies
    A_ENV=${A_ENV-.env}                            # A's .env, for the takeover; npm service: A_ENV=
    MAX_DELETE=${MAX_DELETE:-2000}
    fail() { echo "dmzbot-standby-pull: $*" >&2; exit 1; }
@@ -143,9 +143,9 @@ Build B fresh, never from a disk snapshot or image of A. Both need `sqlite3` (3.
    #!/bin/sh
    # On B, once A is cut off for good: stop the copies for good and make the last copy B's data.
    set -eu
-   DATA=${DATA:-/opt/dmzbot/data}            # npm service: /home/maus
+   DATA=${DATA:-/opt/dmzbot/data}            # npm service: /home/dmzbot
    STATE=${STATE:-.dmzbot}
-   COPIES=${COPIES:-/opt/dmzbot/db-copies}   # npm service: /home/maus-db-copies
+   COPIES=${COPIES:-/opt/dmzbot/db-copies}   # npm service: /home/dmzbot-db-copies
    ENV_FILE=${ENV_FILE-/opt/dmzbot/.env}     # npm service: ENV_FILE=
    MAX_AGE=${MAX_AGE:-600}                        # seconds; an older copy needs FORCE=1
    fail() { echo "dmzbot-takeover: $*" >&2; exit 1; }
@@ -177,7 +177,7 @@ Build B fresh, never from a disk snapshot or image of A. Both need `sqlite3` (3.
    echo "ready: start the server"
    ```
 
-5. **Run the pull every minute.** Save `/etc/cron.d/dmzbot-standby` on B. For the npm service, add the lines `DATA=/home/maus`, `COPIES=/home/maus-db-copies`, `A_DATA=maus`, `A_COPIES=maus-db-copies` and `A_ENV=` under the first one.
+5. **Run the pull every minute.** Save `/etc/cron.d/dmzbot-standby` on B. For the npm service, add the lines `DATA=/home/dmzbot`, `COPIES=/home/dmzbot-db-copies`, `A_DATA=dmzbot`, `A_COPIES=dmzbot-db-copies` and `A_ENV=` under the first one.
 
    ```sh
    A=root@server-a.example.com
@@ -196,7 +196,7 @@ Build B fresh, never from a disk snapshot or image of A. Both need `sqlite3` (3.
 ## Take over
 
 1. **Cut A off for good.** Block all of A's traffic in your provider's firewall, then power A off. A power-off alone does not keep A off: providers restart machines after a host failure, and anyone can press start. A server cut off only from B may still be running, answering people and running its routines, and A starts DmzBot by itself whenever it boots.
-2. **Put the last copy in place:** `sudo dmzbot-takeover`. It removes the cron file, waits for a copy still running, marks the folder so no copy ever runs into it again, and refuses a copy older than 10 minutes unless you add `FORCE=1`. For the npm service: `sudo DATA=/home/maus COPIES=/home/maus-db-copies ENV_FILE= dmzbot-takeover`.
+2. **Put the last copy in place:** `sudo dmzbot-takeover`. It removes the cron file, waits for a copy still running, marks the folder so no copy ever runs into it again, and refuses a copy older than 10 minutes unless you add `FORCE=1`. For the npm service: `sudo DATA=/home/dmzbot COPIES=/home/dmzbot-db-copies ENV_FILE= dmzbot-takeover`.
 3. **Move the address** to B: change the DNS record to B's public address. Do this before starting B. Caddy on B asks for its certificate when it starts, and gets one only once the domain points at B.
 4. **Start B:** `cd /opt/dmzbot && sudo docker compose pull && sudo docker compose up -d`, or `sudo systemctl enable --now dmzbot`.
 5. **Check:** `https://bots.example.com/api/health` answers and the app connects. B has the same server id and the same paired sessions as A, so paired devices should stay signed in.
@@ -207,7 +207,7 @@ Build B fresh, never from a disk snapshot or image of A. Both need `sqlite3` (3.
 Treat A as the new standby, never as the server it was. A starts DmzBot by itself when it boots, so prepare its disk first, from your provider's rescue system, with A's disk mounted at `/mnt` and A still blocked in the firewall:
 
 ```sh
-d=/mnt/opt/dmzbot     # npm service: move /mnt/home/maus/.dmzbot instead
+d=/mnt/opt/dmzbot     # npm service: move /mnt/home/dmzbot/.dmzbot instead
 mv "$d/data" "$d/data.old"
 install -d -m 700 -o "$(stat -c %u "$d/data.old")" -g "$(stat -c %g "$d/data.old")" "$d/data" "$d/data/.dmzbot"
 printf '%s\n' '{"version":1,"pid":1,"host":"dmzbot-standby","token":"00000000-0000-4000-8000-000000000000","createdAt":1,"machine":"00000000000000000000000000000000"}' > "$d/data/.dmzbot/dmzbot-server.lease"

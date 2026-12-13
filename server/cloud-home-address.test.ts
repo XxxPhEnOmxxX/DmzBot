@@ -102,7 +102,7 @@ it("reaches a home with no open port through its own tunnel, whose token only cl
   expect(command.args).toEqual(["tunnel", "--no-autoupdate", "--loglevel", "info", "run"]);
   expect(command.args.join(" ")).not.toContain(token);
   expect(command.env).toEqual({ PATH: "/usr/local/bin:/usr/bin:/bin", HOME: "/nonexistent", TUNNEL_TOKEN: token });
-  expect(TUNNEL_USER).not.toBe("maus");
+  expect(TUNNEL_USER).not.toBe("dmzbot");
 
   expect(tunnelRestartDelay(0, 1_000)).toBe(5_000);
   expect(tunnelRestartDelay(5_000, 1_000)).toBe(10_000);

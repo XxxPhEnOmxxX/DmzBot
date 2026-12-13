@@ -6,7 +6,7 @@ import { TeamCatalogCard } from "./TeamCatalogCard";
 
 const entry: TeamCatalogEntry = {
   slug: "launch-crew", name: "Launch Crew", summary: "Ships launches.", category: "Marketing",
-  manifest: "teams/launch-crew/team.mausteam.json", readme: "teams/launch-crew/README.md", members: 2, skills: [], requires: { apps: [] },
+  manifest: "teams/launch-crew/team.dmzbot.json", readme: "teams/launch-crew/README.md", members: 2, skills: [], requires: { apps: [] },
 };
 const shown = (author?: string) => renderToStaticMarkup(createElement(TeamCatalogCard, { entry: { ...entry, ...(author === undefined ? {} : { author }) }, busy: false, disabled: false, onAdd: () => {} }));
 

@@ -823,7 +823,7 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
           goalStatus: "completed",
           groupId: "test-goal-restart-room",
           botId: "test-bot-a",
-          runOn: "maus",
+          runOn: "computer",
           scheduledFor: 5,
           status: "completed",
           manual: false,

@@ -145,7 +145,7 @@ export function parseTeamCatalog(value: unknown, source: TeamLibrarySource | nul
       ...(raw.package !== undefined
         ? { package: relativeFile(raw.package, `${field}.package`, ".md", "packages/") }
         : {}),
-      manifest: relativeFile(raw.manifest, `${field}.manifest`, ".mausteam.json", prefix),
+      manifest: relativeFile(raw.manifest, `${field}.manifest`, ".dmzbot.json", prefix),
       ...(raw.folder === `teams/${slug}` ? { folder: `teams/${slug}` } : {}),
       ...(raw.kind === "bot" || raw.kind === "department" ? { kind: raw.kind } : {}),
       ...(avatars ? { avatars } : {}),
@@ -296,10 +296,10 @@ export function githubManifestUrls(input: string): string[] {
       return [
         `https://raw.githubusercontent.com/${owner}/${repo}/main/botmrr.md`,
         `https://raw.githubusercontent.com/${owner}/${repo}/main/team.md`,
-        `https://raw.githubusercontent.com/${owner}/${repo}/main/team.mausteam.json`,
+        `https://raw.githubusercontent.com/${owner}/${repo}/main/team.dmzbot.json`,
         `https://raw.githubusercontent.com/${owner}/${repo}/master/botmrr.md`,
         `https://raw.githubusercontent.com/${owner}/${repo}/master/team.md`,
-        `https://raw.githubusercontent.com/${owner}/${repo}/master/team.mausteam.json`,
+        `https://raw.githubusercontent.com/${owner}/${repo}/master/team.dmzbot.json`,
       ];
     }
     if (parts.length >= 5 && (parts[2] === "blob" || parts[2] === "raw")) {

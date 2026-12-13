@@ -11,7 +11,7 @@
 // Two processes use this module. The server (createCloudClock) measures when something looks off, reports the error in its
 // health answer, judges the Admin's signed requests by the measured time while its clock is measured off, and asks the root
 // supervisor to check (a payload-free "check" line on an inherited pipe, CLOCK_FD_ENV). The supervisor
-// (server/cloud-clock-keeper.ts) measures again by itself and only then sets the system clock: nothing `maus` sends it is
+// (server/cloud-clock-keeper.ts) measures again by itself and only then sets the system clock: nothing `dmzbot` sends it is
 // ever a time.
 import { write } from "node:fs";
 import { performance } from "node:perf_hooks";

@@ -48,7 +48,7 @@ try {
   // The server, on the container's own loopback, as if it ran there.
   reverse = spawn("ssh", ["-F", join(home, ".ssh", "config"), "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new", "-o", "ExitOnForwardFailure=yes", "-N", "-T",
     "-R", `127.0.0.1:${REMOTE}:127.0.0.1:${serverPort}`, "--", "e2e-box"], { stdio: ["ignore", "ignore", "inherit"] });
-  await until(() => { try { return /dmzbot/.test(box.asMaus(`curl -s http://127.0.0.1:${REMOTE}/api/health || true`)); } catch { return false; } }, "the server answers inside the container");
+  await until(() => { try { return /dmzbot/.test(box.asUser(`curl -s http://127.0.0.1:${REMOTE}/api/health || true`)); } catch { return false; } }, "the server answers inside the container");
 
   const local = await freeLoopbackPort();
   const entry = { id: "box", kind: "remote", name: "Box", origin: `http://127.0.0.1:${local}`, ssh: { target: "e2e-box", localPort: local, remotePort: REMOTE } };

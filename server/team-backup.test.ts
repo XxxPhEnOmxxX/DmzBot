@@ -531,6 +531,16 @@ describe("additive portable team backups", () => {
     expect(JSON.stringify(parseTeamBackup(backup))).not.toMatch(/live-approval|secret-session|\/etc\/passwd|approvalMode/);
   });
 
+  it("refuses a backup whose routine names the retired runner, and creates nothing", () => {
+    const { store, routines } = fixture();
+    const backup = portableBackup(store, routines, "Retired runner");
+    expect(backup.routines.length).toBeGreaterThan(0);
+    Object.assign(backup.routines[0]!, { runOn: "maus" });
+    const before = store.bots.length;
+    expect(() => importTeamBackup(store, routines, backup, selection())).toThrow();
+    expect(store.bots).toHaveLength(before);
+  });
+
   it("rolls back fresh bots, rooms and transcripts after a late failure", () => {
     const { store, routines } = fixture();
     const beforeSections = [...store.sections];

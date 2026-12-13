@@ -58,7 +58,7 @@ jobs:
       - name: Prove the non-root user can browse with the baked-in Chrome
         run: |
           set -euo pipefail
-          test "$(docker exec dmz id -un)" = maus
+          test "$(docker exec dmz id -un)" = dmzbot
           timeout 45 docker exec dmz agent-browser --session ci-browser open 'data:text/html,<title>DMZ browser smoke</title><h1>Browser ready</h1>'
           timeout 15 docker exec dmz agent-browser --session ci-browser get title | grep -Fx 'DMZ browser smoke'
           # Chrome for Testing's page is 1280x577 until sized; the harness sizes
@@ -314,7 +314,7 @@ jobs:
           done
           docker exec dmz curl -sf http://127.0.0.1:8799/ | grep -qi "<html" || { docker logs dmz; echo "UI not served"; exit 1; }
           docker exec -w /app/duckdb dmz node --input-type=module -e "const { DuckDBInstance } = await import('@duckdb/node-api'); const c = await (await DuckDBInstance.create()).connect(); const r = await c.runAndReadAll('select 42 as x'); if (Number(r.getRows()[0][0]) !== 42) process.exit(1)"
-          test "$(docker exec dmz id -un)" = maus
+          test "$(docker exec dmz id -un)" = dmzbot
           timeout 90 docker exec dmz agent-browser --session ci-browser open 'data:text/html,<title>DMZ browser smoke</title><h1>Browser ready</h1>'
           timeout 15 docker exec dmz agent-browser --session ci-browser get title | grep -Fx 'DMZ browser smoke'
           timeout 15 docker exec dmz agent-browser --session ci-browser close

@@ -1544,7 +1544,7 @@ describe("routine receipt retention", () => {
     routineName: "Check inbox",
     target: "bot",
     botId: "echo",
-    runOn: "maus",
+    runOn: "computer",
     scheduledFor,
     status,
     manual: false,
@@ -3509,7 +3509,7 @@ describe("notifications feed", () => {
 
 describe("a routine's answer and its broadcast", () => {
   it("applies whichever arrives first and never steps back to an older edit", () => {
-    const routine = { id: "r1", name: "Daily", prompt: "Summarize", target: "bot", botId: "b1", runOn: "maus", enabled: true,
+    const routine = { id: "r1", name: "Daily", prompt: "Summarize", target: "bot", botId: "b1", runOn: "computer", enabled: true,
       schedule: { type: "daily", time: "09:00", weekdays: [1] }, durationMinutes: 30, nextRunAt: 5, createdAt: 1, updatedAt: 10 } as AppState["routines"][number];
     const paused = { ...routine, enabled: false, nextRunAt: null, updatedAt: 11 };
     const resumed = { ...routine, updatedAt: 12 };

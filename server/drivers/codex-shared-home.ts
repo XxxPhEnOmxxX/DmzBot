@@ -81,10 +81,10 @@ export type CodexHomeLogin = "own" | "person";
 /** Makes DmzBot's Codex home and links the person's own Codex home into it. Linking never fails the turn: an entry
  * that cannot be linked (a file link Windows refuses without Developer Mode) stays as the home had it. True when the
  * home has the login it should: its own, or the person's (none when they have none). */
-export function linkSharedCodexHome(sharedHome: string | null, mausHome: string, login: CodexHomeLogin = "own"): boolean {
-  mkdirSync(mausHome, { recursive: true, mode: 0o700 });
-  if (!isAbsolute(mausHome)) return false;
-  const own = resolve(mausHome);
+export function linkSharedCodexHome(sharedHome: string | null, dmzHome: string, login: CodexHomeLogin = "own"): boolean {
+  mkdirSync(dmzHome, { recursive: true, mode: 0o700 });
+  if (!isAbsolute(dmzHome)) return false;
+  const own = resolve(dmzHome);
   const apart = (name: string) => CHATS.has(name) || DATABASE.test(name) || (login === "own" && PRIVATE.has(name))
     || USER_INSTRUCTIONS.has(name);
   // A link from before chats were kept apart goes, even when sharing fails below, so no new chat is written through it;

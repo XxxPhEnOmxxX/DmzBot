@@ -178,7 +178,7 @@ kill "$page_server" 2>/dev/null || true
 step "the bots' sandbox (bubblewrap) in a rootless container: the first setting that lets it run"
 image=$(sed -n 's/^Image=//p' "$UNIT")
 userns=$(sed -n 's/^UserNS=//p' "$UNIT")
-printf 'FROM %s\nUSER root\nRUN apt-get update && apt-get install -y --no-install-recommends bubblewrap socat && rm -rf /var/lib/apt/lists/*\nUSER maus\n' "$image" >"$OUT/Containerfile.box"
+printf 'FROM %s\nUSER root\nRUN apt-get update && apt-get install -y --no-install-recommends bubblewrap socat && rm -rf /var/lib/apt/lists/*\nUSER dmzbot\n' "$image" >"$OUT/Containerfile.box"
 podman build -q -t localhost/dmz-box-probe:e2e -f "$OUT/Containerfile.box" "$OUT" >/dev/null
 # The criterion is the server's own self-check of the box (as deploy/install.sh judges it): bubblewrap runs, and a bot
 # cannot read the server's settings. Each rung adds one setting to the one before.
