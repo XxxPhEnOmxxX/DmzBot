@@ -208,6 +208,13 @@ const exampleSchema = z.object({
   output: requiredText(8_000),
 });
 
+const drawnAppearance = z.object({
+  color: z.enum(MASCOT_COLOR_NAMES, { error: "is not supported" }),
+  mascotExpression: optionalText(80),
+  avatarId: optionalText(40),
+  mascotBody: optionalText(40),
+});
+
 const packageDocumentV1Schema = z.object({
   format: z.literal(PACKAGE_FORMAT, { error: "This is not a DmzBot package" }),
   version: z.literal(PACKAGE_V1_VERSION, { error: "Package version is not supported" }),
@@ -231,12 +238,7 @@ const packageDocumentV1Schema = z.object({
       title: optionalText(200),
       description: optionalText(4_000),
       soul: soulSchema.optional(),
-      appearance: z.object({
-        color: z.enum(MASCOT_COLOR_NAMES, { error: "is not supported" }),
-        mascotExpression: optionalText(80),
-        avatarId: optionalText(40),
-        mascotBody: optionalText(40),
-      }),
+      appearance: drawnAppearance,
       playbooks: z.array(key).max(40).optional(),
       skills: z.array(skillName).max(PACKAGE_V1_MAX_SKILLS).optional(),
     })).min(1).max(200),
@@ -247,7 +249,7 @@ const packageDocumentV1Schema = z.object({
       name: requiredText(80),
       agent: key,
       prompt: requiredText(20_000),
-      runOn: z.enum(["maus", "cloud"]),
+      runOn: z.enum(["computer", "cloud"]),
       schedule: packageRoutineScheduleSchema,
       durationMinutes: z.number().int().min(5).max(240),
       timeoutMinutes: z.number().int().min(5).max(1_440).optional(),
@@ -319,13 +321,7 @@ const avatarSchema = z.object({
   }
 });
 
-const appearanceSchema = z.object({
-  color: z.enum(MASCOT_COLOR_NAMES, { error: "is not supported" }),
-  mascotExpression: optionalText(80),
-  avatarId: optionalText(40),
-  mascotBody: optionalText(40),
-  avatar: avatarSchema.optional(),
-});
+const appearanceSchema = drawnAppearance.extend({ avatar: avatarSchema.optional() });
 
 /** Starter notes travel as MEMORY.md plus topic files. Daily logs never do. */
 export function isSeedPath(path: string): boolean {
@@ -377,7 +373,7 @@ const routineSchema = z.object({
   /** Present = a room goal (runs on this computer, no continuity). */
   room: key.optional(),
   prompt: requiredText(20_000),
-  runOn: z.enum(["maus", "cloud"]),
+  runOn: z.enum(["computer", "cloud"]),
   schedule: packageRoutineScheduleSchema,
   durationMinutes: z.number().int().min(5).max(240),
   timeoutMinutes: z.number().int().min(1).max(1_440).optional(),
@@ -688,7 +684,7 @@ function checkV2References(pkg: PackageDefinition): void {
     if (!agents.has(routine.agent)) throw invalid(`Routine ${routine.key} references unknown agent: ${routine.agent}`);
     if (routine.room === undefined) continue;
     if (!rooms.has(routine.room)) throw invalid(`Routine ${routine.key} references unknown group chat: ${routine.room}`);
-    if (routine.runOn !== "maus") throw invalid(`Routine ${routine.key} is a group chat goal, which only runs on this computer`);
+    if (routine.runOn !== "computer") throw invalid(`Routine ${routine.key} is a group chat goal, which only runs on this computer`);
     if (routine.continuity) throw invalid(`Routine ${routine.key} is a group chat goal, which cannot carry continuity`);
     // The goal scheduler refuses a lead who is not in the room.
     if (!roomMembers.get(routine.room)!.has(routine.agent)) {

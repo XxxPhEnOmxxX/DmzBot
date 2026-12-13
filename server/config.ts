@@ -1,5 +1,5 @@
 // ~/.dmzbot/config.json, with env vars overriding its credentials.
-import { isAvatarId } from "../shared/ipe-avatar.ts";
+import { readDefaultAvatar, writeNewBotDefaults } from "./new-bot-default-avatar.ts";
 import { readFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
 import { dataHome, defaultDataDir } from "./data-dir.ts";
 import { signInFromEnv } from "./sign-in-env.ts";
@@ -386,12 +386,7 @@ const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
       .transform((keys) => Object.fromEntries(Object.entries(keys).filter((entry): entry is [string, string] => typeof entry[1] === "string")))
       .optional(),
   }).optional(),
-}).transform(({ newBotDefaultAvatarId, ...config }) => {
-  if (config.newBotDefaults && isAvatarId(newBotDefaultAvatarId)) {
-    config.newBotDefaults.profile.avatarId = newBotDefaultAvatarId;
-  }
-  return config;
-});
+}).transform(readDefaultAvatar);
 const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true, smtp: true })
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
@@ -890,17 +885,7 @@ export function saveConfig(
       });
     }
   }
-  if (checkedPatch.newBotDefaults !== undefined) {
-    const { avatarId, ...profile } = checkedPatch.newBotDefaults.profile;
-    if (avatarId) disk.newBotDefaultAvatarId = avatarId;
-    else if (Object.hasOwn(checkedPatch.newBotDefaults.profile, "avatarId")) delete disk.newBotDefaultAvatarId;
-    disk.newBotDefaults = { ...checkedPatch.newBotDefaults, profile };
-    if (checkedPatch.newBotDefaults.profile.modelSelection) {
-      disk.defaultModelSelection = checkedPatch.newBotDefaults.profile.modelSelection;
-    } else {
-      delete disk.defaultModelSelection;
-    }
-  }
+  if (checkedPatch.newBotDefaults !== undefined) writeNewBotDefaults(disk, checkedPatch.newBotDefaults);
   if (checkedPatch.cliStartup !== undefined) disk.cliStartup = checkedPatch.cliStartup;
   if (checkedPatch.mcpServers !== undefined) {
     disk.mcpServers = jsonObjectSchema.parse(checkedPatch.mcpServers);

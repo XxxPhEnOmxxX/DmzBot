@@ -135,18 +135,18 @@ ssh root@YOUR_SERVER_IP
 ```
 
 For paths A and C, use the same unprivileged Linux account for setup and the
-running service. The examples below use `maus` with home `/home/maus`. From an
+running service. The examples below use `dmzbot` with home `/home/dmzbot`. From an
 administrator shell, create it if it does not already exist, then switch to it:
 
 ```sh
-sudo useradd --create-home --shell /bin/bash maus
-sudo -iu maus
+sudo useradd --create-home --shell /bin/bash dmzbot
+sudo -iu dmzbot
 ```
 
-The login shell also changes into `/home/maus`; run setup there, not from `/root`.
+The login shell also changes into `/home/dmzbot`; run setup there, not from `/root`.
 Run the `npx` commands and engine sign-ins below in this account. Keep a separate
 administrator shell for system packages and systemd. If you already signed in as
-root, sign in again as `maus`; those accounts have different homes and credentials.
+root, sign in again as `dmzbot`; those accounts have different homes and credentials.
 
 ## Path A: a public address with one command
 
@@ -224,7 +224,7 @@ browser and pair it as below.
 
 ## Path C: only your Tailscale network
 
-From the administrator shell, install Tailscale on the server and sign in (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`). Enable HTTPS certificates for your tailnet once at https://login.tailscale.com/admin/dns (HTTPS Certificates), then run this from the `maus` shell:
+From the administrator shell, install Tailscale on the server and sign in (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`). Enable HTTPS certificates for your tailnet once at https://login.tailscale.com/admin/dns (HTTPS Certificates), then run this from the `dmzbot` shell:
 
 ```sh
 npx dmzbot serve --tailscale
@@ -242,7 +242,7 @@ administrator shell:
 sudo -H npx --yes dmzbot browser install --with-deps
 ```
 
-Then install the browser in the service account's home, from the `maus` shell:
+Then install the browser in the service account's home, from the `dmzbot` shell:
 
 ```sh
 npx --yes dmzbot browser install
@@ -265,7 +265,7 @@ gets its own isolated session whose logins persist across restarts.
 
 The npm DmzBot package does not install model engine CLIs. For paths A and C,
 install the engine you use in the service account, then sign it in. For example,
-from the `maus` shell, for Claude:
+from the `dmzbot` shell, for Claude:
 
 ```sh
 npm install --global --prefix "$HOME/.local" @anthropic-ai/claude-code
@@ -318,7 +318,7 @@ npx dmzbot account status                # what the server says about itself
 ## Keep it running
 
 `npx dmzbot serve` is a plain foreground process. For systemd (paths A and C),
-install a chosen release first, from the `maus` shell. Replace `X.Y.Z` with the
+install a chosen release first, from the `dmzbot` shell. Replace `X.Y.Z` with the
 published version you want to run:
 
 ```sh
@@ -335,11 +335,11 @@ Description=DmzBot server
 After=network-online.target
 
 [Service]
-User=maus
-WorkingDirectory=/home/maus
-Environment=HOME=/home/maus
-Environment=PATH=/home/maus/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/home/maus/.local/bin/dmzbot serve --tunnel
+User=dmzbot
+WorkingDirectory=/home/dmzbot
+Environment=HOME=/home/dmzbot
+Environment=PATH=/home/dmzbot/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/home/dmzbot/.local/bin/dmzbot serve --tunnel
 Restart=always
 RestartSec=5
 
@@ -642,10 +642,10 @@ the administrator shell, replacing `X.Y.Z`:
 
 ```sh
 sudo systemctl stop dmzbot
-sudo -iu maus sh -c 'umask 077; tar czf ~/dmzbot-before-update.tgz -C ~ .dmzbot && chmod 600 ~/dmzbot-before-update.tgz'
-sudo -iu maus npm install --global --prefix /home/maus/.local dmzbot@X.Y.Z
+sudo -iu dmzbot sh -c 'umask 077; tar czf ~/dmzbot-before-update.tgz -C ~ .dmzbot && chmod 600 ~/dmzbot-before-update.tgz'
+sudo -iu dmzbot npm install --global --prefix /home/dmzbot/.local dmzbot@X.Y.Z
 sudo systemctl start dmzbot
-curl -sf http://127.0.0.1:8799/api/health && sudo -iu maus dmzbot doctor
+curl -sf http://127.0.0.1:8799/api/health && sudo -iu dmzbot dmzbot doctor
 ```
 
 If the install fails, or the last line does not end with the server answering
@@ -653,8 +653,8 @@ and an engine ready, go back (replace `OLD` with the version you noted):
 
 ```sh
 sudo systemctl stop dmzbot
-sudo -iu maus npm install --global --prefix /home/maus/.local dmzbot@OLD
-sudo -iu maus sh -c 'mv ~/.dmzbot ~/.dmzbot-failed-update && tar xzf ~/dmzbot-before-update.tgz -C ~'
+sudo -iu dmzbot npm install --global --prefix /home/dmzbot/.local dmzbot@OLD
+sudo -iu dmzbot sh -c 'mv ~/.dmzbot ~/.dmzbot-failed-update && tar xzf ~/dmzbot-before-update.tgz -C ~'
 sudo systemctl start dmzbot
 ```
 
@@ -790,7 +790,7 @@ For paths A and C, an administrator can allow only a trusted, root-owned Chrome
 copy. Find the service user's downloaded executable:
 
 ```sh
-find /home/maus/.agent-browser/browsers -type f -name chrome -executable
+find /home/dmzbot/.agent-browser/browsers -type f -name chrome -executable
 ```
 
 Use its actual `chrome-VERSION` directory in every path below; `VERSION` is a
@@ -799,7 +799,7 @@ libraries, to a new location that the service user cannot modify:
 
 ```sh
 sudo install -d -o root -g root -m 0755 /opt/dmzbot-browser
-sudo cp -R /home/maus/.agent-browser/browsers/chrome-VERSION /opt/dmzbot-browser/
+sudo cp -R /home/dmzbot/.agent-browser/browsers/chrome-VERSION /opt/dmzbot-browser/
 sudo chown -R root:root /opt/dmzbot-browser/chrome-VERSION
 sudo chmod -R go-w /opt/dmzbot-browser/chrome-VERSION
 ```
@@ -832,7 +832,7 @@ Environment=AGENT_BROWSER_EXECUTABLE_PATH=/opt/dmzbot-browser/chrome-VERSION/chr
 ```
 
 For a foreground server, export `AGENT_BROWSER_EXECUTABLE_PATH` to that same
-path in the `maus` shell before starting `serve`. After a Chrome update, copy the
+path in the `dmzbot` shell before starting `serve`. After a Chrome update, copy the
 new version and update both the AppArmor profile and service environment; the
 root-owned copy is not updated by the browser installer. Keep
 `kernel.apparmor_restrict_unprivileged_userns=1`.

@@ -98,6 +98,14 @@ describe("GitHub template links", () => {
     await expect(fetchGithubTemplate("https://github.com/acme/empty", stubGithub(`${RAW}/x`, {}).fetcher)).rejects.toThrow(/No bot.md or team.md/);
   });
 
+  it("reads an older team file at a repository's root only under its current name", async () => {
+    const manifest = JSON.stringify(team);
+    const base = `${RAW}/acme/older/main`;
+    expect((await fetchGithubTemplate("https://github.com/acme/older", stubGithub(base, { "team.dmzbot.json": manifest }).fetcher)).kind).toBe("package");
+    await expect(fetchGithubTemplate("https://github.com/acme/older", stubGithub(base, { "team.mausteam.json": manifest }).fetcher))
+      .rejects.toMatchObject({ status: 404 });
+  });
+
   it("refuses a file larger than the cap even when GitHub doesn't say its size", async () => {
     const { fetcher } = stubGithub(`${RAW}/acme/big/main`, { "team.md": "x".repeat(1_100_000) });
     await expect(fetchGithubTemplate("https://github.com/acme/big/blob/main/team.md", fetcher)).rejects.toThrow(/larger than 4 MB/);
@@ -106,7 +114,7 @@ describe("GitHub template links", () => {
   it("reads a gallery team from its template folder when the catalog names one", async () => {
     const folder = writeShareFolder(team, "department");
     const catalog = { format: "dmzbot.catalog", version: 1, teams: [{ slug: "sales-desk", name: "Sales desk", summary: "Sales.", category: "Sales",
-      manifest: "teams/sales-desk/team.mausteam.json", readme: "teams/sales-desk/README.md", members: 3, skills: [], requires: { apps: [] },
+      manifest: "teams/sales-desk/team.dmzbot.json", readme: "teams/sales-desk/README.md", members: 3, skills: [], requires: { apps: [] },
       folder: "teams/sales-desk", kind: "department", main: "teams/sales-desk/team.md" }] };
     const fetcher = (async (url: string) => {
       if (url === `${TEAM_LIBRARY_RAW_ROOT}/catalog.json`) return Response.json(catalog);

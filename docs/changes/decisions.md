@@ -449,3 +449,17 @@ O PR #9 da 07 registrou na `main` `2e8452be99` a CSP completa como 2026-12-12-20
 > Sim, renumere a futura identidade institucional para 23
 
 O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade institucional passa a 2026-12-12-23, com o mesmo escopo e ordem da Q55. O catálogo dos bots permanece na 2026-12-12-19 e no PR #20.
+
+## 2026-12-13 — Mudança 14 sem conversão de dados e com exceção à regra de versões
+
+- **Citação:** “Q3 não existe pois não tem instalação em funcionamento” e “Restante todas recomendações”, na rodada 1 do [grilling](../../.superpowers/sdd/2026-12-12-14-valor-maus/grilling.md), confirmado com “Sim, confirmo”.
+- **Escopo:** 2026-12-12-14.
+- **Validade:** até o merge do PR da 2026-12-12-14.
+- **Efeito:** o valor gravado `runOn: "maus"` vira `"computer"` sem conversão, e o código recusa o antigo. A regra “o que a versão N grava, a versão N-1 lê” não vale para esse valor: a versão anterior não lê webhooks nem gatilhos gravados pela nova. O número do formato de dados não muda. A regra continua valendo para as outras mudanças.
+
+## 2026-12-13 — "Server installer" vermelho aceito no PR da 14
+
+- **Citação:** “Todas as recomendações”, na rodada 2 do [grilling](../../.superpowers/sdd/2026-12-12-14-valor-maus/grilling.md) (Q9).
+- **Escopo:** só o PR da 2026-12-12-14.
+- **Validade:** até o merge desse PR.
+- **Efeito:** o merge pode sair com o "Server installer" vermelho se a única falha for o `denied` ao baixar `ghcr.io/xxxphenomxxx/dmzbot:v0.1.182`, anterior à mudança e dona da 2026-12-12-21. Qualquer outra falha é corrigida antes do merge.

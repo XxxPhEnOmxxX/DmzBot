@@ -8,7 +8,7 @@ const IMAGE = "dmz-ssh-install-e2e:1";
 const DOCKERFILE = `FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus dbus-user-session openssh-server curl ca-certificates \\
- && rm -rf /var/lib/apt/lists/* && useradd --create-home --shell /bin/bash maus && install -d -m 700 -o maus -g maus /home/maus/.ssh \\
+ && rm -rf /var/lib/apt/lists/* && useradd --create-home --shell /bin/bash dmzbot && install -d -m 700 -o dmzbot -g dmzbot /home/dmzbot/.ssh \\
  && systemctl enable ssh && sed -i 's/^#\\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
 STOPSIGNAL SIGRTMIN+3
 CMD ["/sbin/init"]
@@ -26,13 +26,13 @@ export async function startBox(home, name = `dmz-ssh-install-e2e-${process.pid}`
     mkdirSync(join(home, ".ssh"), { recursive: true, mode: 0o700 });
     const key = join(home, ".ssh", "e2e_key");
     execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "dmz-e2e", "-f", key]);
-    docker("cp", `${key}.pub`, `${name}:/home/maus/.ssh/authorized_keys`);
-    docker("exec", name, "sh", "-c", "chown maus:maus /home/maus/.ssh/authorized_keys && chmod 600 /home/maus/.ssh/authorized_keys");
+    docker("cp", `${key}.pub`, `${name}:/home/dmzbot/.ssh/authorized_keys`);
+    docker("exec", name, "sh", "-c", "chown dmzbot:dmzbot /home/dmzbot/.ssh/authorized_keys && chmod 600 /home/dmzbot/.ssh/authorized_keys");
     writeFileSync(join(home, ".ssh", "config"), [
       "Host e2e-box",
       "  HostName 127.0.0.1",
       `  Port ${sshPort}`,
-      "  User maus",
+      "  User dmzbot",
       `  IdentityFile ${key}`,
       "  IdentitiesOnly yes",
       "  IdentityAgent none",
@@ -42,6 +42,6 @@ export async function startBox(home, name = `dmz-ssh-install-e2e-${process.pid}`
       "",
     ].join("\n"));
     for (let i = 0; i < 30 && !/running|degraded/.test(docker("exec", name, "sh", "-c", "systemctl is-system-running || true")); i++) await sleep(1000);
-    return { name, docker, stop, asMaus: (command) => docker("exec", "-u", "maus", name, "sh", "-c", `XDG_RUNTIME_DIR=/run/user/$(id -u) ${command}`) };
+    return { name, docker, stop, asUser: (command) => docker("exec", "-u", "dmzbot", name, "sh", "-c", `XDG_RUNTIME_DIR=/run/user/$(id -u) ${command}`) };
   } catch (error) { stop(); throw error; }
 }

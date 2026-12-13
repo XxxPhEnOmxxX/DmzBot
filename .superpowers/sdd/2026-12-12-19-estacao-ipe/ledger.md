@@ -218,3 +218,7 @@ Relação apresentada ao usuário. Nenhum arquivo foi apagado.
 - `src/components/ObjectAvatar.tsx`
 
 Ficam `CursorAvatar.tsx`, `mascot-clock.ts`, `mascot-motion.ts`, `mascot-glyphs.ts`, `mascot-beat.ts`, `cursor-face-data.ts`, `steel-body.ts` e as imagens de aço, usados pelas telas institucionais até a mudança 23. `mascot-bodies.ts` fica reduzido ao contorno `cursor` e à lista de IDs antigos, que `bot-body.ts` usa para ler bots gravados antes da coleção. O crédito histórico do Open Bot Avatar permanece no NOTICE.
+
+## Integração da main e correção do preflight em 13/12/2026
+
+O `preflight` do commit `a6f6c5428b` falhou porque `server/config.ts` e `shared/package-format.ts` passaram do limite de linhas e o seletor de movimento usava `<select>` nativo. A leitura e a gravação do avatar padrão foram para `server/new-bot-default-avatar.ts`, os campos de aparência do pacote passaram a ter uma definição só e o seletor usa o componente `Select`. A main `cf9dcd1eb5` (mudança 14) foi integrada. O conflito estava só em `docs/changes/decisions.md`, onde as entradas das duas mudanças ficaram.

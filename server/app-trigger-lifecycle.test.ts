@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -30,13 +30,15 @@ async function harness(overrides: Partial<AppTriggerBroker>) {
     create: async () => ({ triggerId: "remote" }), setEnabled: async () => {}, remove: async () => {},
     inventory: async () => inventory, poll: async () => ({ events: [], cursor: 0 }), testEvent: async () => {}, ...overrides,
   };
-  const manager = new AppTriggerManager({
-    file: join(dir, "triggers.json"), broker, service: () => ({ available: true }),
+  const file = join(dir, "triggers.json");
+  const options: ConstructorParameters<typeof AppTriggerManager>[0] = {
+    file, broker, service: () => ({ available: true }),
     connectedApps: async () => ({ slack: { connected: true, accounts: [{ id: "account", status: "ACTIVE" }] } }), botState: () => "ready",
     runs: { enqueue, merge: () => null, receipt: () => null, pending: () => 0, cancelQueued: () => {} },
-  });
+  };
+  const manager = new AppTriggerManager(options);
   await manager.create({ botId: "bot", name: "Watch", prompt: "Summarize", app: "slack", event: "SLACK_CHANNEL_MESSAGE_RECEIVED" });
-  return { manager, enqueue };
+  return { manager, enqueue, file, options };
 }
 
 it("retires an old loop when restarted during reconciliation and keeps the replacement joinable", async () => {
@@ -110,4 +112,17 @@ it("keeps start idempotent and lets wake replace only the current wait", async (
     expect(signals[1]!.aborted).toBe(false);
   } finally { await manager.stop(); }
   expect(signals[1]!.aborted).toBe(true);
+});
+
+it("runs on the bot's own computer by default, and never overwrites a file holding the retired name of that choice", async () => {
+  const { manager, file, options } = await harness({});
+  expect(manager.list()[0]?.runOn).toBe("computer");
+  const disk = JSON.parse(readFileSync(file, "utf8")) as { triggers: Array<Record<string, unknown>> };
+  disk.triggers[0]!.runOn = "maus";
+  const retired = JSON.stringify(disk);
+  writeFileSync(file, retired);
+  const reloaded = new AppTriggerManager(options);
+  expect(reloaded.list()).toEqual([]);
+  await expect(reloaded.create({ botId: "bot", name: "Watch", prompt: "Summarize", app: "slack", event: "SLACK_CHANNEL_MESSAGE_RECEIVED" })).rejects.toThrow();
+  expect(readFileSync(file, "utf8")).toBe(retired);
 });

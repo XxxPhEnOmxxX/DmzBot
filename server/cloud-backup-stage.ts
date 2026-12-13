@@ -2,7 +2,7 @@
 // control side, off by default). That backup is a tar of the whole volume while the home runs, and a tar reads
 // messages.db and its -wal at different moments: a checkpoint between the two reads leaves an archive that restores a
 // database missing pages, or a corrupt one. So, just before the tar, the server's backup runs
-// `docker exec -u maus dmz-home timeout 1800 node /app/dist-server/cloud-backup-db-snapshot.js`, which writes one moment of
+// `docker exec -u dmzbot dmz-home timeout 1800 node /app/dist-server/cloud-backup-db-snapshot.js`, which writes one moment of
 // each database (snapshotDatabase: SQLite's backup API in one step; writers go on meanwhile) into <data>/backup-stage/<name>.
 // The tar packs each copy under its live name and leaves out the live file, its -wal and -shm; it removes the stage after.
 //

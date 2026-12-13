@@ -47,23 +47,23 @@ export function myDefaultBot<T extends DefaultBotFields>(bots: readonly T[], vie
 type ChiefCandidate = DefaultBotFields & OwnedBot & { id: string; hidden?: boolean };
 
 /** The Chief of Staff in DmzBot's scope (its department, or its person on a Team Cloud), if one is there to see. */
-export function chiefFor<T extends ChiefCandidate>(bots: readonly T[], maus: T | undefined): T | undefined {
-  const scope = chiefScope(maus ?? {});
+export function chiefFor<T extends ChiefCandidate>(bots: readonly T[], dmzbot: T | undefined): T | undefined {
+  const scope = chiefScope(dmzbot ?? {});
   return bots.find((bot) => bot.chiefOfStaff && !bot.hidden && chiefScope(bot) === scope);
 }
 
 /** The first run introduces DmzBot as the Chief only for a DmzBot not yet introduced, where no other bot is the Chief
  * in its scope; otherwise it opens the chat that is there. */
-export function meetsDmzBot<T extends ChiefCandidate>(bots: readonly T[], maus: (T & { welcomed?: boolean }) | undefined): boolean {
-  if (!maus || maus.welcomed || maus.hidden) return false;
-  const chief = chiefFor(bots, maus);
-  return !chief || chief.id === maus.id;
+export function meetsDmzBot<T extends ChiefCandidate>(bots: readonly T[], dmzbot: (T & { welcomed?: boolean }) | undefined): boolean {
+  if (!dmzbot || dmzbot.welcomed || dmzbot.hidden) return false;
+  const chief = chiefFor(bots, dmzbot);
+  return !chief || chief.id === dmzbot.id;
 }
 
 /** What the first run saves on DmzBot: seen, in the sidebar, and the Chief only where there is none, so a Chief
  * someone already has is never replaced. */
-export function createChiefPatch(maus: DefaultBotFields, chief: { id: string } | undefined): { welcomed: true; sidebarHidden?: false; chiefOfStaff?: true } {
-  return { welcomed: true, ...(maus.sidebarHidden ? { sidebarHidden: false as const } : {}), ...(chief ? {} : { chiefOfStaff: true as const }) };
+export function createChiefPatch(dmzbot: DefaultBotFields, chief: { id: string } | undefined): { welcomed: true; sidebarHidden?: false; chiefOfStaff?: true } {
+  return { welcomed: true, ...(dmzbot.sidebarHidden ? { sidebarHidden: false as const } : {}), ...(chief ? {} : { chiefOfStaff: true as const }) };
 }
 
 export type SetupStep = "ai" | "bots" | "apps" | "phone";
