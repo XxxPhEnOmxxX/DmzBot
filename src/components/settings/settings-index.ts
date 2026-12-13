@@ -68,7 +68,7 @@ export const ADVANCED_PAGES: readonly SettingsPageId[] = ["bots", "desktops", "d
 
 export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "overview", owner: "place", labelKey: "settings.page.overview", synonyms: ["overview", "place", "status", "version", "domain", "address", "sidebar"], when: () => true },
-  { id: "devices", owner: "place", labelKey: "settings.page.devices", icon: Network, when: notClient,
+  { id: "devices", owner: "place", labelKey: "settings.page.devices", icon: Network, when: byPermission("server.manage", notClient),
     synonyms: ["devices", "device", "my devices", "all devices", "device map", "map", "computers", "laptops", "servers", "mac mini", "vps", "cloud", "private network", "tailnet", "add a device", "add device",
       "phone", "phones", "phone & devices", "pair", "pairing", "qr", "code", "iphone", "android", "mobile", "tablet", "wifi", "wi-fi", "remote", "companion", "tailscale",
       "connect your phone", "get the phone app", "pair a device", "this server", "remote access",
@@ -123,7 +123,7 @@ export const pageById = (id: SettingsPageId): SettingsPage => SETTINGS_PAGES.fin
 
 const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission>> = {
   people: "people.manage", profiles: "profiles.manage", security: "security.manage", audit: "audit.view",
-  ai: "providers.manage", usage: "usage.manage", transfer: "server.manage", storage: "server.manage",
+  ai: "providers.manage", usage: "usage.manage", devices: "server.manage", transfer: "server.manage", storage: "server.manage",
   data: "server.manage", features: "server.manage", desktops: "bots.trust", vault: "connectors.manage",
 };
 
