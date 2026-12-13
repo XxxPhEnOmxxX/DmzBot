@@ -51,6 +51,8 @@ export function poseAt(input: PoseInput): Pose {
     const { id, parent, pivot: [px, py], position, texture, z } = part;
     const left = id.endsWith("-l");
     const side = left ? -1 : 1;
+    const confetti = id.startsWith("confetti-");
+    const visible = confetti ? party > 0 && actions.includes("confetti") : id !== "tail" || wag > 0;
     let opacity = 1;
     let dx = 0, dy = 0, angle = 0, sx = 1, sy = 1;
     if (!reference) {
@@ -73,6 +75,16 @@ export function poseAt(input: PoseInput): Pose {
       } else if (id.startsWith("wing-") && actions.includes("flap")) {
         const flap = hopping ? lift * 16 : party ? party * (37 + 8 * Math.sin(age * .013)) : 0;
         angle = -side * (breath * 1.9 + flap + tap * 9);
+      } else if (active && hopping && actions.includes("sway") && id === "satchel") {
+        angle = 2 * breath - 8 * tap + (party ? 11 * Math.sin(age * .014) * party : 0);
+      } else if (active && hopping && actions.includes("sway") && id === "leaves") {
+        angle = 5 * Math.sin(phase * 1.7) + 4 * tap + 8 * leap * lift;
+      } else if (confetti && visible) {
+        const progress = age / 1800;
+        dx = side * .085 * party;
+        dy = .26 * progress ** 2 - .13 * party;
+        angle = side * (progress - .5) * 54;
+        opacity = Math.min(1, 3 * party);
       } else if (id === "crest" && hopping) {
         angle = 3 * breath + 8 * tap + (party ? lift * 10 * leap : 0);
       } else if (id === "scarf" && hopping) {
@@ -99,7 +111,7 @@ export function poseAt(input: PoseInput): Pose {
     const local: Matrix = [a,b,c,d,position[0]+dx-a*px-c*py,position[1]+dy-b*px-d*py];
     const matrix = parent ? combine(transforms.get(parent)!, local) : local;
     transforms.set(id, matrix);
-    pose.push({ id, matrix, texture, opacity, visible: id !== "tail" || wag > 0, z });
+    pose.push({ id, matrix, texture, opacity, visible, z });
   }
   return pose.sort((first, second) => first.z - second.z);
 }

@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "obra",
+  "name": "Obra",
+  "base": "joca",
+  "parts": [
+    {
+      "id": "crest",
+      "parent": "head",
+      "pivot": [
+        0.494140625,
+        0.326171875
+      ],
+      "position": [
+        0.494140625,
+        0.326171875
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "helmet.webp"
+    }
+  ],
+  "actions": [],
+  "preview": "preview.webp"
+}

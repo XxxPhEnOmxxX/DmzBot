@@ -84,3 +84,55 @@ it.each([
     }
   }
 });
+
+it("lists the official Joca styles in order", () => {
+  const names = ["Original", "Obra", "Correio", "Chef", "Broto", "Festa"];
+  const entries = buildIndex("src/assets/bot-avatars").filter(({ family }) => family === "Joca");
+  expect(entries.map(({ id, variant }) => [id, variant])).toEqual(
+    names.map((name) => ["estacao-ipe.joca." + name.toLowerCase(), name]),
+  );
+});
+
+it.each([
+  ["obra", "helmet", "crest", "head"],
+  ["correio", "mail-cap", "satchel", "body"],
+  ["chef", "toque", "crest", "head"],
+  ["broto", "straw-hat", "leaves", "crest"],
+  ["festa", "party-hat", "crest", "head"],
+] as const)("fits the %s hat and keeps its accessories anchored", (key, hat, detail, parent) => {
+  const art = loadArtwork("estacao-ipe.joca." + key);
+  expect(art.preview).toContain(key + "/preview.webp");
+  const crest = art.parts.find((part) => part.id === "crest")!;
+  expect(crest.parent).toBe("head");
+  expect(crest.texture).toContain(key + "/" + hat + ".webp");
+  const part = art.parts.find((item) => item.id === detail)!;
+  expect(part.parent).toBe(parent);
+  for (const activity of ["waiting", "working", "success"] as const) {
+    for (const time of [440, 1340]) {
+      const input = { ...art, activity, time, started: 0, seed: 2, look: { x: 1, y: -1 } };
+      const pose = poseAt(input);
+      const matrix = (id: string) => pose.find((item) => item.id === id)!.matrix;
+      const [x,y] = part.pivot;
+      const anchor = ([a,b,c,d,u,v]: readonly number[]) => [a*x+c*y+u,b*x+d*y+v];
+      expect(anchor(matrix(detail))).toEqual(anchor(matrix(parent)).map((v) => expect.closeTo(v, 6)));
+      if (key === "obra" || key === "festa") expect(matrix(detail)).toEqual(matrix(parent));
+      else expect(matrix(detail)).not.toEqual(matrix(parent));
+      const reduced = poseAt({ ...input, reduced: true });
+      expect(reduced.find((item) => item.id === detail)?.matrix).toEqual(
+        reduced.find((item) => item.id === parent)?.matrix,
+      );
+    }
+  }
+});
+
+it("shows moving confetti only during a full-motion Festa celebration", () => {
+  const art = loadArtwork("estacao-ipe.joca.festa");
+  const input = { ...art, seed: 2, started: 0, activity: "success" as const };
+  const confetti = (time: number, reduced = false) =>
+    poseAt({ ...input, time, reduced }).filter((p) => p.id.startsWith("confetti-") && p.visible);
+  expect(confetti(450).length).toBeGreaterThan(1);
+  expect(confetti(450)[0].matrix).not.toEqual(confetti(1150)[0].matrix);
+  expect(confetti(-1)).toEqual([]);
+  expect(confetti(750, true)).toEqual([]);
+  expect(confetti(1800)).toEqual([]);
+});

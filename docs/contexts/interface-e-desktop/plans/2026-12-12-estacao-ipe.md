@@ -66,7 +66,9 @@ Até a entrada da primeira arte, executar geração e validação em diretório 
 ### 8. Fechar as 15 variações
 
 - [x] Produzir e verificar Escuta, Mestra, Flor, Lua e Lente. [Evidências da Luma](../../../../.superpowers/sdd/2026-12-12-19-estacao-ipe/ledger.md).
-- [ ] Registrar o aceite da família Luma.
+- [x] Registrar o aceite da família Luma.
+- [x] Produzir e verificar Obra, Correio, Chef, Broto e Festa. [Evidências do Joca](../../../../.superpowers/sdd/2026-12-12-19-estacao-ipe/ledger.md).
+- [ ] Registrar o aceite da família Joca.
 
 - [ ] Por família, exigir no teste de composição a lista da Q54 na ordem oficial. Testar a conexão dos acessórios da Q18 à junta correta ao olhar, saltar e trabalhar. Rodar `pnpm exec vitest run scripts/ipe-catalog.test.ts src/lib/ipe-motion`.
 - [ ] Incluir em `variants/` as pastas `escuta`, `mestra`, `flor`, `lua`, `lente` de Luma, `obra`, `correio`, `chef`, `broto`, `festa` de Joca e `farol`, `trilha`, `piloto`, `mare`, `neve` de Lupi. Preservar a grafia “Maré” no nome visível. Reusar peças comuns e substituir detalhes da variante conforme a prancha.
