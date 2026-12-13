@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { EVALS_LANE, PACKAGED_SERVER_LANE, vitestLane } from "./ci-linux-lanes.mjs";
@@ -173,6 +175,86 @@ describe("CI concurrency", () => {
     expect(imports).toContain("scripts/ci-scope.mjs");
     expect(imports).toContain("scripts/ci-import-graph.mjs");
     expect(sparse.sort()).toEqual(imports.sort());
+  });
+
+  describe("a release (ADR 0009)", () => {
+    type Step = { name?: string; id?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>; with?: Record<string, unknown> };
+    const read = (name: string) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+    const release = parse(read("release.yml"));
+    const steps = (job: string) => release.jobs[job].steps as Step[];
+    const script = (job: string) => steps(job).map((step) => step.run ?? "").join("\n");
+
+    it("starts by hand only, and has no way to publish", () => {
+      expect(Object.keys(release.on)).toEqual(["workflow_dispatch"]);
+      expect(Object.keys(release.on.workflow_dispatch.inputs).sort()).toEqual(["ref", "ship_without_ci"]);
+      expect(read("release.yml")).not.toMatch(/--draft=false|--latest|gh workflow run/);
+    });
+
+    it("drafts only after the CI gate, the Windows installer and the server image passed", () => {
+      expect(Object.keys(release.jobs).sort()).toEqual(["assemble", "ci", "image", "prepare", "windows"]);
+      expect([...release.jobs.assemble.needs].sort()).toEqual(["ci", "image", "prepare", "windows"]);
+      // A condition here could let a draft through a failed need.
+      expect(release.jobs.assemble.if).toBeUndefined();
+      for (const job of ["ci", "image", "windows"]) expect(release.jobs[job].needs, job).toBe("prepare");
+    });
+
+    it("builds and proves the pinned commit's image through docker.yml", () => {
+      expect(release.jobs.image.uses).toBe("./.github/workflows/docker.yml");
+      expect(release.jobs.image.with).toEqual({ ref: "${{ needs.prepare.outputs.sha }}" });
+      // GitHub refuses a call whose job asks for more than the caller grants, even a job that will be skipped.
+      const docker = parse(read("docker.yml"));
+      expect(release.jobs.image.permissions).toEqual(docker.jobs.publish.permissions);
+      expect(docker.jobs.publish.if).toBe("github.event_name == 'release'");
+    });
+
+    it("makes a draft prerelease from the version's own notes, on the pinned commit", () => {
+      const create = steps("assemble").find((step) => step.run?.includes("gh release create"))!;
+      for (const flag of ["--draft", "--prerelease", '--target "$SHA"', '--notes-file "docs/releases/$VERSION.md"']) expect(create.run, flag).toContain(flag);
+      expect(create.env!.SHA).toBe("${{ needs.prepare.outputs.sha }}");
+      expect(script("prepare")).toContain("docs/releases/$VERSION.md");
+      expect(release.jobs.assemble.permissions).toEqual({ contents: "write" });
+    });
+
+    it("needs no secret and knows no mirror, in any workflow", () => {
+      for (const name of readdirSync(new URL("../.github/workflows/", import.meta.url))) {
+        expect(read(name), name).not.toMatch(/dmzbot-releases|RELEASES_PAT|MAC_CERT|APPLE_API/);
+      }
+      expect(read("release.yml")).not.toContain("secrets.");
+    });
+
+    it("ships an installer with no update source, and keeps its artifact one day", () => {
+      const upload = (all: Step[]) => all.find((step) => step.uses?.startsWith("actions/upload-artifact@"))!.with!;
+      for (const all of [steps("windows"), parse(read("package-win.yml")).jobs.package.steps as Step[]]) {
+        expect(all.map((step) => step.run ?? "").join("\n")).toContain('[ ! -e "$res/app-update.yml" ]');
+        expect(upload(all)).toMatchObject({ path: "release/*.exe", "if-no-files-found": "error", "retention-days": 1 });
+      }
+    });
+
+    it.skipIf(process.platform === "win32")("refuses a version that is already published, or that has no notes", () => {
+      const refuse = steps("prepare").filter((step) => step.name?.startsWith("Refuse"));
+      expect(refuse).toHaveLength(2);
+      const root = mkdtempSync(join(tmpdir(), "dmz-release-prepare-"));
+      try {
+        mkdirSync(join(root, "docs/releases"), { recursive: true });
+        writeFileSync(join(root, "docs/releases/0.2.0.md"), "# DmzBot 0.2.0\n");
+        writeFileSync(join(root, "docs/releases/0.2.1.md"), "");
+        const all = (VERSION: string, gh: string) => {
+          writeFileSync(join(root, "gh"), `#!/bin/sh\n${gh}\n`, { mode: 0o755 });
+          return refuse.map((step) => spawnSync("bash", ["-e", "-c", step.run!], {
+            cwd: root, env: { PATH: `${root}:/usr/bin:/bin`, GITHUB_REPOSITORY: "o/r", VERSION }, encoding: "utf8",
+          }).status);
+        };
+        const missing = 'echo "release not found" >&2; exit 1';
+        expect(all("0.2.0", missing)).toEqual([0, 0]);
+        expect(all("0.2.0", "echo false")).toEqual([1, 0]);
+        // GitHub did not answer: not knowing is no permission.
+        expect(all("0.2.0", 'echo "HTTP 502" >&2; exit 1')).toEqual([1, 0]);
+        expect(all("0.3.0", missing)).toEqual([0, 1]);
+        expect(all("0.2.1", missing)).toEqual([0, 1]);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
   });
 
   it("builds the Windows Defender check's installer exactly as the release's Windows job does", () => {

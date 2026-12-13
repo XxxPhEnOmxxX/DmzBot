@@ -98,17 +98,8 @@ jobs:
             "$res/cloudflared/cloudflared.exe" version | grep -Fq "cloudflared version 2026.10.3 " || {
               echo "::error::packaged cloudflared has the wrong version"; fail=1; }
           fi
-          [ -f "$res/app-update.yml" ] || { echo "::error::missing $res/app-update.yml"; fail=1; }
-          if [ -f "$res/app-update.yml" ]; then
-            grep -Eq '^repo: DmzBot$' "$res/app-update.yml" || {
-              echo "::error::app-update.yml does not point at XxxPhEnOmxxX/DmzBot"; fail=1; }
-            # while the build is unsigned, a publisherName makes
-            # electron-updater reject every update as untrusted
-            if grep -q "publisherName" "$res/app-update.yml"; then
-              echo "::error::app-update.yml carries publisherName on an unsigned build"; fail=1
-            fi
-          fi
-          echo "--- app-update.yml ---"; cat "$res/app-update.yml" 2>/dev/null || true
+          [ ! -e "$res/app-update.yml" ] || {
+            echo "::error::app-update.yml is in the package, but this build has no update source"; fail=1; }
           exit $fail
 
       # index.js EXISTING is not the same as index.js RUNNING. 0.1.24 shipped a
@@ -140,9 +131,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-installer
-          path: |
-            release/*.exe
-            release/*.exe.blockmap
-            release/latest.yml
+          path: release/*.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
