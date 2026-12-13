@@ -514,3 +514,14 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-12-20 (CSP completa no modo servidor).
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** a mudança fica `descartada`, sem spec, plano nem código. O modo servidor continua com a CSP da 07: só `frame-ancestors 'none'`, `object-src 'none'` e `base-uri 'none'`, sem `default-src`. A spec da 07 e o ledger com as violações medidas ficam como registro da época.
+
+
+<a id="dono-do-bot-na-04"></a>
+
+## 2026-12-13 — Dono do bot e conversa privada fundidos na 04
+
+- **Pergunta:** reativar o dono do bot e a conversa privada do antigo Team como mudança própria ou dentro da 2026-12-13-04, que já tem “dono de bot” e a chave estável da pessoa no escopo (spec da 08).
+- **Citação:** “Fundir na 13-04”.
+- **Escopo:** 2026-12-13-04.
+- **Validade:** até o merge do PR da 2026-12-13-04.
+- **Efeito:** nenhuma mudança própria é registrada para essa função. A 04 reativa `server/host/team-owners.ts`, `server/host/team-private.ts`, `server/routes/team-owners.ts` e a audiência de `server/audience.ts` com a pessoa pelo id do `identity.db`; o grilling da 04 decide a checagem por `bots.manage` no lugar do escopo `admin`, o evento de auditoria da troca de dono e o que acontece com o dono de uma pessoa desativada (Q71).
