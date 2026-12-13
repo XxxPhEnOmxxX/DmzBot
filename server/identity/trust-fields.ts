@@ -14,12 +14,21 @@ export function botFieldsNeedTrust(fields: Record<string, unknown>): string | nu
   return TRUST_FIELDS.find((field) => fields[field] !== undefined) ?? null;
 }
 
-/** The first field of a bot's patch or creation body (flat or under `settings`) the caller may not set, else null. In local
- * mode nobody is held to it: the admin scope already stands for every permission. */
-export function trustRefusal(auth: RequestAuth, body: Record<string, unknown>): string | null {
+/** Whether `requested` always allows a tool `current` did not: a tool that stops asking is a freer bot, like Custom. The
+ * route of an approval card only adds the tool the card asked about; a patch or a new bot can name any. */
+function allowsNewTools(requested: unknown, current: readonly string[] = []): boolean {
+  return Array.isArray(requested) && requested.some((tool) => !current.includes(tool as string));
+}
+
+/** The first field of a bot's patch or creation body (flat or under `settings`) the caller may not set, else null. `current`
+ * is the bot as it stands, for a patch. In local mode nobody is held to it: the admin scope already stands for every
+ * permission. */
+export function trustRefusal(auth: RequestAuth, body: Record<string, unknown>, current?: { alwaysAllow?: readonly string[] }): string | null {
   if (auth.kind !== "session" || !auth.principal || may(auth, "bots.trust")) return null;
   const nested = body.settings && typeof body.settings === "object" && !Array.isArray(body.settings) ? body.settings as Record<string, unknown> : {};
-  return botFieldsNeedTrust(body) ?? botFieldsNeedTrust(nested);
+  const field = botFieldsNeedTrust(body) ?? botFieldsNeedTrust(nested);
+  if (field) return field;
+  return allowsNewTools(body.alwaysAllow, current?.alwaysAllow) || allowsNewTools(nested.alwaysAllow, current?.alwaysAllow) ? "alwaysAllow" : null;
 }
 
 /** Whether the caller may start a program on this server (a provider's executable, an MCP server by command). */

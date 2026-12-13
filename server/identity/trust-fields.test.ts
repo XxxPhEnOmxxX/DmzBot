@@ -30,6 +30,16 @@ describe("who may say them", () => {
     expect(trustRefusal(person(["bots.manage", "bots.trust"]), { cwd: "/x" })).toBeNull();
   });
 
+  it("a tool always allowed that was not before takes bots.trust; dropping one does not", () => {
+    const manager = person(["bots.manage"]);
+    expect(trustRefusal(manager, { alwaysAllow: ["Bash"] }, { alwaysAllow: [] })).toBe("alwaysAllow");
+    expect(trustRefusal(manager, { alwaysAllow: ["Read", "Bash"] }, { alwaysAllow: ["Read"] })).toBe("alwaysAllow");
+    expect(trustRefusal(manager, { settings: { alwaysAllow: ["Bash"] } })).toBe("alwaysAllow");
+    expect(trustRefusal(manager, { alwaysAllow: ["Read"] }, { alwaysAllow: ["Read", "Bash"] })).toBeNull();
+    expect(trustRefusal(manager, { alwaysAllow: [] })).toBeNull();
+    expect(trustRefusal(person(["bots.manage", "bots.trust"]), { alwaysAllow: ["Bash"] })).toBeNull();
+  });
+
   it("local mode asks nothing more", () => {
     const local = { kind: "loopback", scopes: ["admin", "client"] } as unknown as RequestAuth;
     expect(trustRefusal(local, { cwd: "/x" })).toBeNull();

@@ -146,7 +146,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         }
       }
       {
-        const trusted = trustRefusal(auth, body);
+        const trusted = trustRefusal(auth, body, store.bot(m[1]) ?? undefined);
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
       if (body.color !== undefined && !isMascotColor(body.color)) {
