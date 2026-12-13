@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import type { Role } from "../../shared/identity/types.ts";
 import { openIdentityDb, SCHEMA_V1 } from "./db.ts";
 import type { MailQueue, OutgoingMail } from "./mail.ts";
+import { mfaRequirement } from "./mfa-policy.ts";
 import { createPerson, type Person } from "./people.ts";
 import { createSession } from "./sessions.ts";
 
@@ -32,8 +32,8 @@ export function recordingMail(): MailQueue & { sent: OutgoingMail[] } {
 }
 
 /** An active person, with the password hash given so a test pays for scrypt once. */
-export function activePerson(db: DatabaseSync, email: string, role: Role, passwordHash = "unused"): Person {
-  const person = createPerson(db, { email, role, state: "active" }, "cli");
+export function activePerson(db: DatabaseSync, email: string, profileId: string, passwordHash = "unused"): Person {
+  const person = createPerson(db, { email, profileId, state: "active" }, "cli");
   db.prepare("INSERT INTO passwords (person_id, hash, changed_at) VALUES (?, ?, 0)").run(person.id, passwordHash);
   return person;
 }
@@ -42,7 +42,7 @@ export function activePerson(db: DatabaseSync, email: string, role: Role, passwo
 export const identityContext = (db: DatabaseSync, mail: MailQueue, now: () => number) =>
   ({ db, mail, now, serverName: () => "Test server", publicUrl: "https://dmz.example.test" });
 
-export const sessionOf = (db: DatabaseSync, person: Person, now: number, verified = person.role !== "member") =>
+export const sessionOf = (db: DatabaseSync, person: Person, now: number, verified = mfaRequirement(db, person).required) =>
   createSession(db, { person, deviceId: null, verified }, now).id;
 
 /** The token of the last link mailed to a page. */

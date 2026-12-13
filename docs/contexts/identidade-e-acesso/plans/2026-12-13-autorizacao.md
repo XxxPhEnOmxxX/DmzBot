@@ -165,7 +165,7 @@ export function peopleWith(db, permission: Permission, except?: string): Person[
 - Os avisos de conta vão para `peopleWith(db, "people.manage")`, e os de SMTP, para `peopleWith(db, "security.manage")`.
 - `owner_previous_role` já guarda `admin` ou `member`, que são ids de perfil. A chave passa a guardar qualquer id. Se o perfil não existe mais, a pessoa volta como Membro.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - cada caminho de concessão recusa o que passa do próprio perfil: convite, reenvio, novo convite para o mesmo e-mail e troca de perfil;
   - cada ação sobre alguém com mais permissões recusa com `above`: desativar, desbloquear, encerrar sessões, exigir troca de senha, link de redefinição e cancelar convite;
   - ninguém muda o próprio perfil, exceção ou estado;
@@ -176,8 +176,8 @@ export function peopleWith(db, permission: Permission, except?: string): Person[
   - o import e `dmzbot owner create` gravam o perfil, e trocar o owner pendente devolve o perfil da empresa que a pessoa tinha.
 
   Rodar `pnpm vitest run server/identity`. Esperado: FAIL nos novos.
-- [ ] Implementar. Esperado: PASS em toda a pasta, com os e2e.
-- [ ] Commit `feat(identidade): convites, recuperação e código seguem o perfil (2026-12-12-08)`.
+- [x] Implementar. Esperado: PASS em toda a pasta, com os e2e.
+- [x] Commit `feat(identidade): convites, recuperação e código seguem o perfil (2026-12-12-08)`.
 
 ### Tarefa 4: tokens de script com permissões
 

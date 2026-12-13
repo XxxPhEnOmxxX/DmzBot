@@ -2,7 +2,7 @@
 // an administrator sends.
 import { domainToASCII } from "node:url";
 
-import type { AcceptInviteRequest, InviteRequest, SetupRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
+import type { AcceptInviteRequest, SetupRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
 import { loadConfig } from "../config.ts";
 import { appendAudit } from "./audit.ts";
 import { createAttempts, type Client, type IdentityContext, type Throttled } from "./attempts.ts";
@@ -14,7 +14,9 @@ import { maskEmail } from "./mail.ts";
 import { renderMail } from "./mail-templates.ts";
 import { mfaRequirement } from "./mfa-policy.ts";
 import { hashPassword, PasswordQueueFull, passwordRefusal, type PasswordRefusal } from "./password.ts";
-import { createPerson, findPerson, getPerson, normalizeEmail, setLanguage, type Person } from "./people.ts";
+import { authorityOf, mayActOn, mayAssign } from "./delegation.ts";
+import { createPerson, findPerson, getPerson, isOwner, normalizeEmail, refusalOn, setLanguage, type Person } from "./people.ts";
+import { getProfile } from "./profiles.ts";
 import { createSession, type NewSession } from "./sessions.ts";
 import { describeSmtp, saveSmtp } from "./smtp-config.ts";
 import { checkThrottle, recordFailure } from "./throttle.ts";
@@ -62,18 +64,22 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
   const settingUp = (token: string, client: Client): Person | null => {
     const link = checkLink(db, token, "setup", now());
     const person = link ? getPerson(db, link.personId) : null;
-    if (person?.role === "owner" && person.state === "invited") return person;
+    if (person && isOwner(person) && person.state === "invited") return person;
     recordFailure(db, { origin: client.origin }, now());
     return null;
   };
 
-  /** A link an invitation still stands on: its maker, when a person, must still be an active administrator. */
+  /** A link an invitation still stands on: its maker, when a person, must still be active, still manage people and
+   * still be able to give the profile. Read at the moment of use. */
   const invited = (link: Link | null): Person | null => {
     const person = link ? getPerson(db, link.personId) : null;
-    if (!link || person?.state !== "invited" || person.role === "owner") return null;
+    if (!link || person?.state !== "invited" || isOwner(person)) return null;
     if (link.createdBy !== "cli") {
-      const maker = getPerson(db, link.createdBy);
-      if (maker?.state !== "active" || maker.role === "member") return null;
+      const maker = authorityOf(db, link.createdBy);
+      const profile = person.profileId ? getProfile(db, person.profileId) : null;
+      if (getPerson(db, link.createdBy)?.state !== "active" || !profile) return null;
+      if (!maker.unlimited && !maker.permissions.has("people.manage")) return null;
+      if (!mayAssign(maker, profile)) return null;
     }
     return person;
   };
@@ -166,37 +172,46 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
       });
     },
 
-    /** Inviting a pending address again renews its invitation, with the role asked now. */
-    invite(adminId: string, input: InviteRequest, client: Client): { status: "done"; id: string; link: string } | { status: "email" | "domain" | "exists" } {
+    /** Inviting a pending address again renews its invitation, with the profile asked now. */
+    invite(adminId: string, input: { email: string; profileId: string }, client: Client): { status: "done"; id: string; link: string } | { status: "email" | "domain" | "exists" | "grant" | "above" | "missing" } {
       const email = normalizeEmail(input.email);
       if (!email) return { status: "email" };
       const domain = inviteDomain(db);
       if (domain && asciiDomain(email.slice(email.lastIndexOf("@") + 1)) !== domain) return { status: "domain" };
       const existing = findPerson(db, email);
-      if (existing && (existing.state !== "invited" || existing.role === "owner")) return { status: "exists" };
+      if (existing && (existing.state !== "invited" || isOwner(existing))) return { status: "exists" };
+      const profile = getProfile(db, input.profileId);
+      if (!profile) return { status: "missing" };
+      if (!mayAssign(authorityOf(db, adminId), profile)) return { status: "grant" };
+      // A pending person already holding more than the inviter cannot be handed to them again.
+      if (existing && refusalOn(db, adminId, existing.id)) return { status: "above" };
       const language = getPerson(db, adminId)!.language;
       const person = withTransaction(db, () => {
-        if (!existing) return createPerson(db, { email, role: input.role, state: "invited", language }, adminId, now());
-        db.prepare("UPDATE people SET role = ?, language = ?, mfa_exception = 'follow', updated_at = ? WHERE id = ?").run(input.role, language, now(), existing.id);
-        if (existing.role !== input.role) {
-          appendAudit(db, { actor: adminId, event: "person.changed", target: existing.id, ipPrefix: ipPrefix(client.origin) ?? undefined, details: { role: input.role } }, now());
+        if (!existing) return createPerson(db, { email, profileId: input.profileId, state: "invited", language }, adminId, now());
+        db.prepare("UPDATE people SET profile_id = ?, language = ?, mfa_exception = 'follow', updated_at = ? WHERE id = ?").run(input.profileId, language, now(), existing.id);
+        if (existing.profileId !== input.profileId) {
+          appendAudit(db, { actor: adminId, event: "person.changed", target: existing.id, ipPrefix: ipPrefix(client.origin) ?? undefined, details: { profile: input.profileId } }, now());
         }
         return getPerson(db, existing.id)!;
       });
       return mailInvite(adminId, person, client);
     },
 
-    resendInvite(adminId: string, personId: string, client: Client): { status: "done"; id: string; link: string } | { status: "missing" | "owner" } {
+    resendInvite(adminId: string, personId: string, client: Client): { status: "done"; id: string; link: string } | { status: "missing" | "owner" | "grant" } {
       const person = getPerson(db, personId);
-      if (person?.role === "owner") return { status: "owner" };
-      return person?.state === "invited" ? mailInvite(adminId, person, client) : { status: "missing" };
+      if (person && isOwner(person)) return { status: "owner" };
+      if (person?.state !== "invited") return { status: "missing" };
+      const profile = person.profileId ? getProfile(db, person.profileId) : null;
+      if (!profile || !mayAssign(authorityOf(db, adminId), profile)) return { status: "grant" };
+      return mailInvite(adminId, person, client);
     },
 
-    cancelInvite(adminId: string, personId: string, client: Client): { status: "done" | "missing" | "owner" } {
+    cancelInvite(adminId: string, personId: string, client: Client): { status: "done" | "missing" | "owner" | "above" } {
       return withTransaction(db, () => {
         const person = getPerson(db, personId);
-        if (person?.role === "owner") return { status: "owner" as const };
+        if (person && isOwner(person)) return { status: "owner" as const };
         if (person?.state !== "invited") return { status: "missing" as const };
+        if (!mayActOn(authorityOf(db, adminId), personId, person.profileId ? getProfile(db, person.profileId) : null)) return { status: "above" as const };
         for (const table of ["links", "passwords", "challenges"]) db.prepare(`DELETE FROM ${table} WHERE person_id = ?`).run(personId);
         db.prepare("DELETE FROM people WHERE id = ?").run(personId);
         audit("invite.cancelled", personId, client, adminId);
@@ -204,7 +219,7 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
       });
     },
 
-    /** The link proves the address. Where the role asks for a code, this first session runs on the shorter term. */
+    /** The link proves the address. Where the profile asks for a code, this first session runs on the shorter term. */
     async acceptInvite(input: AcceptInviteRequest, client: Client): Promise<Throttled | Busy | Weak | Link400 | Entered> {
       const blocked = originThrottle(client);
       if (blocked) return blocked;

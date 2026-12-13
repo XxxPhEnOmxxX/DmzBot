@@ -8,15 +8,14 @@ export type Role = z.infer<typeof roleSchema>;
 export const assignableRoleSchema = z.enum(["admin", "member"]);
 export type AssignableRole = z.infer<typeof assignableRoleSchema>;
 
-export type IdentityScope = "admin" | "client";
-export const scopesForRole = (role: Role): IdentityScope[] => (role === "member" ? ["client"] : ["admin", "client"]);
+export type { IdentityScope } from "./permissions.ts";
 
 export const personStateSchema = z.enum(["invited", "active", "disabled"]);
 export type PersonState = z.infer<typeof personStateSchema>;
 export const mfaExceptionSchema = z.enum(["follow", "always", "never"]);
 export type MfaException = z.infer<typeof mfaExceptionSchema>;
-/** Why a person is asked for a code: their role, the server's rule, or an exception set for them. */
-export type MfaReason = "role" | "server" | "exception";
+/** Why a person is asked for a code: administrative permissions, the profile's rule, or an exception set for them. */
+export type MfaReason = "permissions" | "profile" | "exception";
 
 export const challengePurposeSchema = z.enum(["sign-in", "reauth", "setup"]);
 export type ChallengePurpose = z.infer<typeof challengePurposeSchema>;

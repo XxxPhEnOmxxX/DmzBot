@@ -7,7 +7,7 @@ import { appendAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
 import { ipPrefix } from "./devices.ts";
 import { consumeLink } from "./links.ts";
-import { getPerson, type Person } from "./people.ts";
+import { getPerson, refusalOn, type Person } from "./people.ts";
 import { recordFailure, recordSuccess } from "./throttle.ts";
 
 /** Forgets the account's failures. Inside the caller's transaction. */
@@ -17,12 +17,14 @@ function open(db: DatabaseSync, actor: string, person: Person, client: Client, n
   appendAudit(db, { actor, event: "account.unlocked", target: person.id, ipPrefix: ipPrefix(client.origin) ?? undefined }, now);
 }
 
-export function adminUnlock(db: DatabaseSync, adminId: string, personId: string, client: Client, now: number = Date.now()): boolean {
+export function adminUnlock(db: DatabaseSync, adminId: string, personId: string, client: Client, now: number = Date.now()): "done" | "missing" | "above" | "self" | "owner" {
   return withTransaction(db, () => {
     const person = getPerson(db, personId);
-    if (person?.state !== "active") return false;
+    if (person?.state !== "active") return "missing";
+    const refusal = refusalOn(db, adminId, personId);
+    if (refusal) return refusal;
     open(db, adminId, person, client, now);
-    return true;
+    return "done";
   });
 }
 

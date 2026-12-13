@@ -4,7 +4,8 @@ import { createAttempts, inTurn, type Busy, type Client, type IdentityContext, t
 import { withTransaction } from "./db.ts";
 import { checkLink, consumeLink, issueLink, linkUrl, type Link } from "./links.ts";
 import { hashPassword, PasswordQueueFull, passwordRefusal, verifyPassword, type PasswordRefusal } from "./password.ts";
-import { findPerson, getPerson, type Person } from "./people.ts";
+import { authorityOf, peopleWith } from "./delegation.ts";
+import { findPerson, getPerson, holdsAdministrative, isOwner, refusalOn, type Person } from "./people.ts";
 import { blockSensitive, requireSensitive } from "./reauth.ts";
 import { endPersonSessions } from "./sessions.ts";
 import { checkThrottle, recordFailure, recordSuccess } from "./throttle.ts";
@@ -26,16 +27,18 @@ export function createRecovery(context: IdentityContext) {
   let queue: Promise<void> = Promise.resolve();
   let queued = 0;
 
-  /** Whose link this is, when it still may set a password: the role and state are read at the moment of use. */
+  /** Whose link this is, when it still may set a password: the profile and state are read at the moment of use. */
   const holder = (link: Link | null): Person | null => {
     const person = link ? getPerson(db, link.personId) : null;
     if (!link || person?.state !== "active") return null;
-    // The link a person asks for by e-mail is a member's only; the others come from the command line or an admin.
-    if (link.createdBy === "system" && person.role !== "member") return null;
+    // The link a person asks for by e-mail exists only for who holds no administrative permission; the others come from
+    // the command line or from someone who may still act on them.
+    if (link.createdBy === "system" && holdsAdministrative(db, person.profileId)) return null;
     if (link.createdBy !== "system" && link.createdBy !== "cli") {
-      // An admin's link: never for the owner, and only while its maker is still an active admin.
       const maker = getPerson(db, link.createdBy);
-      if (person.role === "owner" || maker?.state !== "active" || maker.role === "member") return null;
+      if (isOwner(person) || maker?.state !== "active" || refusalOn(db, link.createdBy, person.id)) return null;
+      const by = authorityOf(db, link.createdBy);
+      if (!by.unlimited && !by.permissions.has("people.manage")) return null;
     }
     return person;
   };
@@ -71,7 +74,7 @@ export function createRecovery(context: IdentityContext) {
         .get(person.id, now() - REQUEST_WINDOW_MS)!.n);
       if (sent >= MAX_REQUESTS) return null;
       audit("password.forgotten", person.id, client);
-      return { link: person.role === "member" ? issueLink(db, { kind: "reset", personId: person.id, createdBy: "system" }, now()) : null };
+      return { link: !holdsAdministrative(db, person.profileId) ? issueLink(db, { kind: "reset", personId: person.id, createdBy: "system" }, now()) : null };
     });
     if (!answer) return;
     if (answer.link) send("password-reset", person, { link: linkUrl(publicUrl, "reset", answer.link.token) }, answer.link.expiresAt);
@@ -120,8 +123,7 @@ export function createRecovery(context: IdentityContext) {
         blockSensitive(db, current.id, now());
         recordSuccess(db, { account: current.email, origin: client.origin });
         audit("password.reset", current.id, client, current.id);
-        return db.prepare("SELECT id FROM people WHERE role <> 'member' AND state = 'active' AND id != ? ORDER BY rowid").all(current.id)
-          .map((row) => getPerson(db, String(row.id))!);
+        return peopleWith(db, "people.manage", current.id);
       });
       if (!admins) return { status: "refused" };
       send("password-changed", person, {});
@@ -168,10 +170,11 @@ export function createRecovery(context: IdentityContext) {
     },
 
     /** An admin's link for someone else's new password, mailed to the person and returned for copying. */
-    async adminReset(adminId: string, personId: string, client: Client): Promise<{ status: "done"; link: string } | { status: "refused" }> {
+    async adminReset(adminId: string, personId: string, client: Client): Promise<{ status: "done"; link: string } | { status: "refused" | "above" }> {
       const person = getPerson(db, personId);
       // Never one's own: an open session would set a password without knowing the current one.
-      if (person?.state !== "active" || person.role === "owner" || personId === adminId) return { status: "refused" };
+      if (person?.state !== "active" || isOwner(person) || personId === adminId) return { status: "refused" };
+      if (refusalOn(db, adminId, personId)) return { status: "above" };
       const link = withTransaction(db, () => {
         audit("password.reset-link", person.id, client, adminId);
         return issueLink(db, { kind: "reset", personId: person.id, createdBy: adminId }, now());
@@ -182,9 +185,10 @@ export function createRecovery(context: IdentityContext) {
     },
 
     /** The person must set a new password at their next entry, and their sessions end now (Q11). */
-    requirePasswordChange(adminId: string, personId: string, client: Client): { status: "done" | "refused" } {
+    requirePasswordChange(adminId: string, personId: string, client: Client): { status: "done" | "refused" | "above" } {
       const person = getPerson(db, personId);
-      if (person?.state !== "active" || person.role === "owner" || personId === adminId) return { status: "refused" };
+      if (person?.state !== "active" || isOwner(person) || personId === adminId) return { status: "refused" };
+      if (refusalOn(db, adminId, personId)) return { status: "above" };
       withTransaction(db, () => {
         db.prepare("UPDATE people SET must_change_password = 1, updated_at = ? WHERE id = ?").run(now(), personId);
         endPersonSessions(db, personId, "session_revoked", now());

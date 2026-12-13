@@ -51,7 +51,7 @@ describe("which pages show", () => {
 describe("Your account", () => {
   it("states the code by email without a control to change it", async () => {
     scriptFetch([{ match: /devices/, body: DEVICES }]);
-    await mount(createElement(IdentityAccount, { me: me("admin", { required: true, reason: "role" }), advanced: false }));
+    await mount(createElement(IdentityAccount, { me: me("admin", { required: true, reason: "permissions" }), advanced: false }));
     const row = [...host.querySelectorAll("[data-setting-row]")].find((element) => element.textContent?.includes("Code by email"))!;
     expect(row.textContent).toContain("because of your role");
     expect(row.querySelectorAll("button, input, select, [role=switch]").length).toBe(0);

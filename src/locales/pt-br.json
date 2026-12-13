@@ -13416,8 +13416,7 @@
   "serverError.identity.exists": "Já existe uma conta com este endereço.",
   "serverError.identity.missing": "Essa pessoa ou item não existe.",
   "serverError.identity.owner": "O proprietário não pode ser alterado.",
-  "serverError.identity.lastAdmin": "Isso deixaria o servidor sem administrador ativo.",
-  "serverError.identity.exception": "Só um membro pode ter exceção de verificação.",
+  "serverError.identity.exception": "Só quem não tem permissões administrativas pode ter uma exceção de código.",
   "serverError.identity.domain": "Este endereço não é do domínio de convites.",
   "serverError.identity.smtpEnv": "O servidor de e-mail vem do ambiente do servidor e não pode ser alterado aqui.",
   "serverError.identity.mail": "Não foi possível enviar a mensagem agora. Tente de novo em alguns minutos.",
@@ -13626,5 +13625,9 @@
   "permission.group.server": "Servidor",
   "permission.group.bots": "Bots",
   "permission.group.everyday": "Uso do dia a dia",
-  "permission.needsCode": "Exige código por e-mail"
+  "permission.needsCode": "Exige código por e-mail",
+  "serverError.identity.lastManager": "Alguém além do owner precisa gerenciar pessoas e perfis.",
+  "serverError.identity.grant": "Esse perfil tem permissões que você não tem.",
+  "serverError.identity.above": "Esta pessoa tem permissões que você não tem.",
+  "serverError.identity.self": "Você não pode mudar o próprio perfil, a própria exceção de código nem o próprio estado."
 }

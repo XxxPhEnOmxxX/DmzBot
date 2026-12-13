@@ -81,11 +81,11 @@ describe("sessions", () => {
 
   it("ends every session with session_role_changed on a new role, and none authenticates once disabled", () => {
     const promoted = open(member, false).token;
-    changePerson(db, "cli", member.id, { role: "admin" }, clock.now());
+    changePerson(db, "cli", member.id, { profileId: "admin" }, clock.now());
     expect(gate().session(promoted)).toBeNull();
     expect(gate().sessionEnd(promoted)).toBe("session_role_changed");
 
-    const fresh = open({ ...member, role: "admin" }, true).token;
+    const fresh = open({ ...member, profileId: "admin" }, true).token;
     // A state written around changePerson still locks the person out.
     db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(member.id);
     expect(gate().session(fresh)).toBeNull();
@@ -94,7 +94,7 @@ describe("sessions", () => {
 
   it("takes scopes from the person's role now, not the one the session was opened with", () => {
     const token = open(admin, true).token;
-    db.prepare("UPDATE people SET role = 'member' WHERE id = ?").run(admin.id);
+    db.prepare("UPDATE people SET profile_id = 'member' WHERE id = ?").run(admin.id);
     expect(gate().session(token)!.record.scopes).toEqual(["client"]);
   });
 

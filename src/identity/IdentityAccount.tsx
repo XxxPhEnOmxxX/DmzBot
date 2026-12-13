@@ -98,7 +98,7 @@ function EmailForm({ me, ask }: { me: MeResponse; ask: ReturnType<typeof useReau
 
 const codeStateText = (me: MeResponse): string => {
   if (!me.mfa.required) return t("identity.account.codeNotRequired");
-  return t(me.mfa.reason === "role" ? "identity.account.codeRole" : me.mfa.reason === "exception" ? "identity.account.codeException" : "identity.account.codeServer");
+  return t(me.mfa.reason === "permissions" ? "identity.account.codeRole" : me.mfa.reason === "exception" ? "identity.account.codeException" : "identity.account.codeServer");
 };
 
 function Devices({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {

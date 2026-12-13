@@ -18,7 +18,7 @@ export function authorityOf(db: DatabaseSync, actor: string): Authority {
   if (actor === "cli" || actor === "system") return { id: actor, unlimited: true, permissions: new Set() };
   const person = getPerson(db, actor);
   if (!person || person.state !== "active") return { id: actor, unlimited: false, permissions: new Set() };
-  if (person.role === "owner") return { id: actor, unlimited: true, permissions: new Set() };
+  if (person.profileId === "owner") return { id: actor, unlimited: true, permissions: new Set() };
   const profileId = db.prepare("SELECT profile_id FROM people WHERE id = ?").get(actor)?.profile_id as string | null | undefined;
   const profile = profileId ? getProfile(db, profileId) : null;
   return { id: actor, unlimited: false, permissions: profile?.permissions ?? new Set() };

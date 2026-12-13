@@ -319,7 +319,7 @@ describe("the life of an installation", () => {
     await reauth(owner, OWNER);
     await owner.post("/api/identity/invites", { email: "switch@example.test", role: "member" });
     const again = await owner.post("/api/identity/invites", { email: "switch@example.test", role: "admin" });
-    expect(audited("person.changed", again.body.id)).toEqual([expect.objectContaining({ actor: people.owner, details: { role: "admin" } })]);
+    expect(audited("person.changed", again.body.id)).toEqual([expect.objectContaining({ actor: people.owner, details: { profile: "admin" } })]);
   });
 
   it("enters without a code as a member and with one as an administrator, over a stale cookie", async () => {

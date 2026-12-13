@@ -4,6 +4,7 @@
 import { auditQuerySchema, inviteRequestSchema, personPatchSchema, policyPatchSchema, smtpSettingsSchema } from "../../shared/identity/types.ts";
 import type { SensitiveAction } from "../../shared/identity/sensitive-actions.ts";
 import type { Client } from "../identity/attempts.ts";
+import { isOwner, legacyRole } from "../identity/people.ts";
 import { parsed, refused } from "../identity/replies.ts";
 import type { IdentityServices } from "../identity/service.ts";
 import { SmtpConfigError } from "../identity/smtp-config.ts";
@@ -24,8 +25,9 @@ export function createAdminIdentityRoutes(
     const ours = /^\/api\/identity\/(?:people|invites|policy|smtp|audit)(?:\/|$)/.test(path);
     if (!ours) return PASS;
     const actorId = auth.kind === "session" && !auth.session.token ? auth.session.userId! : null;
-    const role = actorId ? person(actorId)?.role : undefined;
-    if (auth.kind !== "session" || !actorId || !role || role === "member") return void refused(res, { status: "forbidden" });
+    const actor = actorId ? person(actorId) : null;
+    // Until the profile routes (task 5) answer by permission, the factory Member stays out of every administration route.
+    if (auth.kind !== "session" || !actorId || !actor || legacyRole(actor) === "member") return void refused(res, { status: "forbidden" });
     const client = clientOf(ctx);
     const route = `${method} ${path}`;
     /** False when the refusal was answered. */
@@ -44,7 +46,7 @@ export function createAdminIdentityRoutes(
       if (!allowed("person.invite")) return;
       const input = await parsed(req, res, inviteRequestSchema);
       if (!input) return;
-      const result = onboarding.invite(actorId, input, client);
+      const result = onboarding.invite(actorId, { email: input.email, profileId: input.role }, client);
       if (refused(res, result) || result.status !== "done") return;
       json(res, 200, { id: result.id, link: result.link });
       return changed("people");
@@ -70,7 +72,7 @@ export function createAdminIdentityRoutes(
       const about = person(id);
       if (!about) return void refused(res, { status: "missing" });
       // Security: no route of an administrator reaches the owner.
-      const reachable = () => (about.role === "owner" ? !refused(res, { status: "owner" }) : true);
+      const reachable = () => (isOwner(about) ? !refused(res, { status: "owner" }) : true);
       if (method === "PATCH" && !action) {
         if (!allowed("person.change") || !reachable()) return;
         const input = await parsed(req, res, personPatchSchema);
@@ -102,7 +104,8 @@ export function createAdminIdentityRoutes(
         return changed("sessions");
       }
       if (!reachable()) return;
-      if (!unlock.byAdmin(actorId, id, client)) return void refused(res, { status: "missing" });
+      const unlocked = unlock.byAdmin(actorId, id, client);
+      if (unlocked !== "done") return void refused(res, { status: unlocked });
       json(res, 200, { ok: true });
       return changed("people");
     }

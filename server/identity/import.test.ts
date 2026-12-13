@@ -36,7 +36,7 @@ const writeSources = () => {
   writeFileSync(join(dir, "team-people.json"), JSON.stringify(teamPeople));
   writeFileSync(join(dir, "sessions.json"), JSON.stringify(sessions));
 };
-const people = () => db.prepare("SELECT email, role, state FROM people ORDER BY email").all().map((row) => ({ ...row }));
+const people = () => db.prepare("SELECT email, profile_id AS role, state FROM people ORDER BY email").all().map((row) => ({ ...row }));
 const importDetails = () => JSON.parse(String(db.prepare("SELECT details FROM audit WHERE event = 'identity.imported'").get()!.details));
 
 describe("import of what local mode kept", () => {
@@ -59,14 +59,14 @@ describe("import of what local mode kept", () => {
   it("lets the environment's lists win over the saved ones, list by list", () => {
     importExistingPeople(db, { dataDir: dir, signIn, env: { DMZ_SIGNIN_EMAILS: "env@example.test" } });
     expect(people().map((row) => row.email)).toEqual(["both@example.test", "env@example.test", "m@example.test"]);
-    expect(findPerson(db, "both@example.test")?.role).toBe("member");
+    expect(findPerson(db, "both@example.test")?.profileId).toBe("member");
   });
 
   it("runs once: it neither revives nor changes what an admin has since changed, and leaves the files alone", () => {
     writeSources();
-    createPerson(db, { email: "m@example.test", role: "admin", state: "active" }, "cli");
+    createPerson(db, { email: "m@example.test", profileId: "admin", state: "active" }, "cli");
     importExistingPeople(db, { dataDir: dir, signIn, env: {} });
-    expect(findPerson(db, "m@example.test")).toMatchObject({ role: "admin", state: "active" });
+    expect(findPerson(db, "m@example.test")).toMatchObject({ profileId: "admin", state: "active" });
     changePerson(db, "cli", findPerson(db, "team@example.test")!.id, { state: "disabled" });
     db.prepare("DELETE FROM people WHERE email = 'both@example.test'").run();
     const before = people();

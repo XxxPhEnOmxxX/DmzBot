@@ -99,7 +99,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     ownerCookie() {
       const db = openIdentityDb(dataDir);
       try {
-        const person = createPerson(db, { email: "owner@example.test", role: "owner", state: "active" }, "cli");
+        const person = createPerson(db, { email: "owner@example.test", profileId: "owner", state: "active" }, "cli");
         return `${IDENTITY_SESSION_COOKIE}=${createSession(db, { person, deviceId: null, verified: true }).token}`;
       } finally {
         db.close();

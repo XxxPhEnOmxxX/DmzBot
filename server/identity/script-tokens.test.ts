@@ -71,7 +71,7 @@ describe("script tokens", () => {
     if (made.status !== "done") throw new Error(made.status);
     expect(service.revoke(member.id, made.info.id)).toBe(false);
     activePerson(db, "second@example.test", "admin");
-    changePerson(db, "cli", admin.id, { role: "member" }, clock.now());
+    changePerson(db, "cli", admin.id, { profileId: "member" }, clock.now());
     expect(createIdentityGate(db, clock.now).scriptToken(made.token)).toBeNull();
     expect(service.list(admin.id)).toEqual([]);
   });

@@ -40,6 +40,12 @@ export const PERMISSION_GROUPS: readonly { id: PermissionGroupId; permissions: r
   { id: "everyday", permissions: EVERYDAY_PERMISSIONS },
 ];
 
+export type IdentityScope = "admin" | "client";
+/** Server mode still fills `scopes` for the code not yet converted to `may()`: `admin` only for who holds every
+ * administrative permission, so an unconverted check can deny too much but never admit too much (ADR 0010). */
+export const scopesForPermissions = (held: ReadonlySet<Permission>): IdentityScope[] =>
+  holdsAll(held, ADMINISTRATIVE_PERMISSIONS) ? ["admin", "client"] : ["client"];
+
 /** What a script token may carry: the everyday permissions, never the one that makes tokens. */
 export const TOKEN_PERMISSIONS: readonly Permission[] = EVERYDAY_PERMISSIONS.filter((p) => p !== "tokens.create");
 
