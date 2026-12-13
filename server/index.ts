@@ -540,7 +540,7 @@ import {
   serializeSessionCookie,
   sessionCookieName, ownerOrAdmin, acceptLegacyOrigins,
 } from "./request-auth.ts";
-import { readServerMode, serverModeRefusal } from "./identity/server-mode.ts"; import { findRoute } from "./identity/route-gate.ts";
+import type { Permission } from "../shared/identity/permissions.ts"; import { readServerMode, serverModeRefusal } from "./identity/server-mode.ts"; import { findRoute } from "./identity/route-gate.ts";
 import { createServerIdentity } from "./identity/service.ts";
 import { cookieMaxAgeSeconds, SessionRegistry, type SessionRecord } from "./sessions.ts"; import { createPairingCode } from "./routes/pairing-code.ts"; import type { PairingErrorCode } from "../shared/pairing-code.ts";
 import { ThreadStarters } from "./thread-starters.ts"; import { createConversationShares } from "./host/conversation-shares.ts"; import { createTeamMemorySaves } from "./host/team-memory-saves.ts"; import { createConversationSharing } from "./routes/conversation-share.ts";
@@ -11586,7 +11586,24 @@ function configStatus() {
 }
 
 /** `session`: who is asking. On a Team Cloud the profile is theirs alone, never the server's. */
-function configForAccess(status: ReturnType<typeof configStatus>, admin: boolean, session?: SessionRecord | null) {
+/** What a person's permissions show of the settings: the member's view, plus the sections of each area they hold. A
+ * boolean is the local mode's answer (all or none). With the four administrative areas it is what the admin sees. */
+const CONFIG_AREAS: readonly Permission[] = ["providers.manage", "connectors.manage", "usage.manage", "server.manage"];
+function areaOfConfigKey(name: string, status: Record<string, unknown>): Permission {
+  if (/composio|postiz|mcp|treg|email/i.test(name)) return "connectors.manage";
+  if (/budget|usage|billing|cap/i.test(name)) return "usage.manage";
+  if (["signIn", "everyBotRules", "vps", "box", "browserProfiles"].includes(name)) return "server.manage";
+  return JSON.stringify(status[name] ?? null).includes('"last4"') || ["live", "opencodeGo", "openaiCompat"].includes(name) ? "providers.manage" : "server.manage";
+}
+function configForAccess(status: ReturnType<typeof configStatus>, can: boolean | ((permission: Permission) => boolean), session?: SessionRecord | null) {
+  const holds = typeof can === "boolean" ? () => can : can;
+  const admin = CONFIG_AREAS.every(holds);
+  const partial = !admin && CONFIG_AREAS.some(holds);
+  if (partial) {
+    const member = configForAccess(status, false, session) as Record<string, unknown>;
+    const full = status as unknown as Record<string, unknown>;
+    return { ...member, ...Object.fromEntries(Object.keys(full).filter((name) => holds(areaOfConfigKey(name, full))).map((name) => [name, full[name]])) };
+  }
   const profile: MemberProfile = CLOUD_TEAM ? (session ? teamHost.memberProfile(session) : NOBODY_PROFILE) : status.profile;
   const onboarding = CLOUD_TEAM ? teamOnboarding(status.onboarding, session, teamWelcome) : status.onboarding;
   if (admin) return CLOUD_TEAM ? { ...status, profile, onboarding, ...(status.browserEngine ? { browserEngine: { ...status.browserEngine, proxyEditable: session?.teamRole === "owner" } } : {}) } : status;
@@ -12160,7 +12177,7 @@ const postiz = createPostiz({ cfg: () => cfg, mcpOAuth, persistMcpServers: persi
   providerConfigBusy: { get: () => providerConfigBusy, set: (busy) => { providerConfigBusy = busy; } },
   computerProviderConfigTransitions, managedBoatOwners, providerOperationConflict, perBotLocalVmCountForModeChange,
   checkedModelSelection, policyModelRefusal, browserSessionSpec, configStatus,
-  configForAccess: (status, auth) => configForAccess(status as ReturnType<typeof configStatus>, auth.scopes.includes("admin"), auth.kind === "session" ? auth.session : null),
+  configForAccess: (status, auth) => configForAccess(status as ReturnType<typeof configStatus>, (permission) => may(auth, permission), auth.kind === "session" ? auth.session : null),
   ...(CLOUD_TEAM ? { ownProfile: (auth: RequestAuth, profile: { name?: string; avatarUrl?: string; aboutMe?: string }) => auth.kind === "session" ? (teamHost.saveMemberProfile(auth.session, profile), true) : false, ownHints: (auth: RequestAuth, hints: string[]) => auth.kind === "session" ? (teamWelcome.save(personKey(auth.session), { hints }), true) : false } : {}),
   resyncOpenCodeProviderKeys, revokeEngineCapabilities, reloadProviders, broadcast, drainQueuedSends, postiz,
 }); const configReloadDeps = { cfg, file: join(DATA_DIR, "config.json"), load: loadConfig, engines: (config: typeof cfg) => engineLaunches(hostedModels ? hostedModels.configs() : instanceConfigs(config)), changed: () => { registry.forgetSnapshots(); desktopViewer.recheck(); broadcast({ kind: "config", ...configStatus() }); } }; ROUTES.push(createPostizRoutes({ postiz }), configRoutes, createConfigReloadRoutes({ ...configReloadDeps, allowed: (auth) => desktopMainMover(auth, { desktopManaged: DESKTOP_MANAGED, managed: Boolean(CLOUD_HOME || HOSTED_WORKSPACE) }) })); if (!CLOUD_HOME && !HOSTED_WORKSPACE) installConfigReloadSignal(configReloadDeps);

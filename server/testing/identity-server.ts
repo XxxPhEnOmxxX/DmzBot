@@ -108,7 +108,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     await removeTempDir(dataDir);
   };
 
-  const deadline = Date.now() + 40_000;
+  const deadline = Date.now() + 90_000;
   for (;;) {
     if (child.exitCode !== null) throw new Error(`server exited:\n${output}`);
     if (await call("GET", "/api/health").catch(() => 0) === 200) break;

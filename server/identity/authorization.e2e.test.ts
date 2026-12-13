@@ -71,4 +71,17 @@ describe("one permission, one area", () => {
     const cli = await server.answer("PATCH", "/api/instances/claude", keys, {}, { cli: "/bin/x" });
     expect([cli.status, cli.body.permission]).toEqual([403, "bots.trust"]);
   });
+
+  it("settings: a change touching two areas is refused whole when one is missing, and a reading shows only the areas held", async () => {
+    const usage = server.cookieFor(["usage.manage"]);
+    const mixed = await server.answer("PATCH", "/api/config", usage, {}, { language: "en", budgets: {} });
+    expect([mixed.status, mixed.body.permission]).toEqual([403, "server.manage"]);
+    const own = await server.answer("PATCH", "/api/config", usage, {}, { computerName: "x" });
+    expect([own.status, own.body.permission]).toEqual([403, "server.manage"]);
+    const read = await server.answer("GET", "/api/config", usage);
+    expect(read.status).toBe(200);
+    expect(JSON.stringify(read.body)).not.toContain("last4");
+    const everything = await server.answer("GET", "/api/config", server.cookieFor(["providers.manage", "connectors.manage", "usage.manage", "server.manage"]));
+    expect(everything.status).toBe(200);
+  });
 });

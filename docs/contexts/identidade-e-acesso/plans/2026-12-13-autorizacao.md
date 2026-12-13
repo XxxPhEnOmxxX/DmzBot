@@ -341,9 +341,9 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>>;    // caminhos
 - `configPatchPermissions(patch: ConfigPatch): Permission[]`, com `bots.trust` quando `newBotDefaults.profile` tem um campo de `botFieldsNeedTrust`;
 - `configForAccess(status, can: (p: Permission) => boolean, session?)`: parte do que um membro vê e acrescenta as seções das permissões da pessoa. Com as quatro, é igual ao que o admin vê hoje.
 
-- [ ] Testes vermelhos: um campo de cada área com e sem a permissão; um pedido com duas áreas sem uma delas recusa inteiro e nada é salvo; padrão de bot novo em Total sem `bots.trust` recusa; a leitura de quem tem só `usage.manage` não traz a dica de nenhuma chave, o alias de SSH nem a lista de entrada; o modo local devolve o mesmo de antes. Esperado: FAIL.
-- [ ] Implementar. A checagem vem logo depois de `parseConfigPatchForPerson`, antes de qualquer efeito. Esperado: PASS, com `pnpm vitest run server/routes/config server/config`.
-- [ ] Commit `feat(servidor): permissão por campo em /api/config (2026-12-12-08)`.
+- [x] Testes vermelhos: um campo de cada área com e sem a permissão; um pedido com duas áreas sem uma delas recusa inteiro e nada é salvo; padrão de bot novo em Total sem `bots.trust` recusa; a leitura de quem tem só `usage.manage` não traz a dica de nenhuma chave, o alias de SSH nem a lista de entrada; o modo local devolve o mesmo de antes. Esperado: FAIL.
+- [x] Implementar. A checagem vem logo depois de `parseConfigPatchForPerson`, antes de qualquer efeito. Esperado: PASS, com `pnpm vitest run server/routes/config server/config`.
+- [x] Commit `feat(servidor): permissão por campo em /api/config (2026-12-12-08)`.
 
 ### Tarefa 10: stream de eventos
 
