@@ -585,7 +585,7 @@ describe("the life of an installation", () => {
     expect(audited("profile.deleted", id)).toHaveLength(1);
   });
 
-  it("filters the audit, lists who it can be filtered by, exports it as CSV and records the export", async () => {
+  it("filters the audit, lists who it can be filtered by, and has no export of it", async () => {
     const all = (await owner.get("/api/identity/audit?limit=100")).body.events as Array<{ event: string; actor: string; at: number }>;
     const profiles = (await owner.get("/api/identity/audit?type=profiles&limit=100")).body.events as Array<{ event: string }>;
     expect(profiles.length).toBeGreaterThan(0);
@@ -598,15 +598,10 @@ describe("the life of an installation", () => {
     expect(names.length).toBeGreaterThan(2);
     for (const one of names) expect(Object.keys(one).sort()).toEqual(["id", "name"]);
 
-    const exported = await owner.post("/api/identity/audit/export", { type: "profiles" });
-    expect(exported.status).toBe(200);
-    expect(exported.headers["content-type"]).toContain("text/csv");
-    const text = String(exported.body);
-    expect(text.split("\n")[0]).toBe("time,actor,actor_name,event,target,target_name,network,details");
-    expect(text).toContain("profile.created");
-    expect(text).not.toContain("session.created");
-    expect(text).not.toMatch(/hash/i);
-    expect((await owner.get("/api/identity/audit?type=security&limit=100")).body.events[0]).toMatchObject({ event: "audit.exported", actor: people.owner });
+    // Decision of 2026-12-13: the access events have no export. The owner too finds no route.
+    for (const gone of [await owner.post("/api/identity/audit/export", {}), await owner.get("/api/identity/audit/export")]) {
+      expect([gone.status, gone.body.code]).toEqual([403, "route_undeclared"]);
+    }
   });
 
   it("shows a person their profile and permissions, and refuses the old server-wide code switch", async () => {

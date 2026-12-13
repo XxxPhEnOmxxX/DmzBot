@@ -17,7 +17,7 @@ Mudança 2026-12-12-08 (feature). Grilling: [Q66 a Q77](../../../../.superpowers
 1. **Montar um perfil.** Quem gerencia perfis abre Perfis, duplica Membro, chama de “Financeiro”, marca “Consumo e limites” e salva. O app avisa que o perfil passa a exigir código por e-mail.
 2. **Dar um perfil.** Em Pessoas, abre uma pessoa e escolhe “Financeiro”. As sessões dela são encerradas, e ela entra de novo com o código.
 3. **Mudar um perfil em uso.** Antes de salvar, o app diz quantas pessoas têm o perfil. A mudança vale na ação seguinte de cada uma.
-4. **Investigar.** Quem vê a auditoria filtra por pessoa, tipo e período e exporta o resultado.
+4. **Investigar.** Quem vê a auditoria filtra por pessoa, tipo e período. Os eventos de acesso e contas não têm exportação (decisão do usuário de 2026-12-13, em [decisions.md](../../../changes/decisions.md)); a Atividade do servidor mantém o CSV dela.
 
 **Resultado observável:**
 - Uma pessoa com o perfil “Financeiro” abre Consumo e recebe 403 em qualquer outra rota de administração.
@@ -232,7 +232,7 @@ Migração aditiva numa transação, na primeira partida:
 
 ### Auditoria e eventos
 
-- **Eventos novos:** `profile.created`, `profile.changed` (com as permissões acrescentadas e retiradas e a regra do código), `profile.deleted` e `audit.exported`. `person.changed` passa a registrar o perfil.
+- **Eventos novos:** `profile.created`, `profile.changed` (com as permissões acrescentadas e retiradas e a regra do código) e `profile.deleted`. `person.changed` passa a registrar o perfil.
 - Cada um é gravado na mesma transação que a causa.
 - **Aviso aos clientes:** o `broadcast` `{ type: "identity", reason }` da 07 ganha o motivo `profiles`. A interface recarrega `/api/identity/me`, e as páginas aparecem ou somem.
 
@@ -267,7 +267,6 @@ Só no modo servidor. Os tipos ficam em `shared/identity/`, validados por zod.
 | `PATCH /api/identity/policy` | `security.manage`, sensível | só o domínio de convites |
 | `GET /api/identity/audit` | `audit.view` | filtros `person`, `type`, `from` e `to`, com o cursor da 07 |
 | `GET /api/identity/audit/people` | `audit.view` | id e nome, para o filtro |
-| `POST /api/identity/audit/export` | `audit.view` | CSV com os mesmos filtros, até 10.000 linhas; é `POST` porque grava `audit.exported` |
 | `POST /api/identity/me/tokens` | `tokens.create` | ganha `permissions` |
 
 O catálogo de ações sensíveis ganha `profile.create`, `profile.change` e `profile.delete`.
@@ -305,7 +304,7 @@ Ficam em `src/identity/`, na janela de Configurações (Q38). Aparecem também n
 **Auditoria** (`audit.view`): deixa de ser parte de Dados e vira página.
 - **Filtros:** Pessoa, Tipo e Período (7 dias, 30 dias, 12 meses ou intervalo). Os tipos são Entradas e sessões, Pessoas e convites, Perfis, Segurança e e-mail, Tokens e Linha de comando.
 - **Lista:** frase legível no lugar do código do evento (“Ana Souza mudou o perfil Financeiro”), data, prefixo do IP e detalhes que se abrem na linha.
-- **Exportar CSV.**
+- **Sem exportação** dos eventos de acesso e contas (decisão do usuário de 2026-12-13, em [decisions.md](../../../changes/decisions.md)).
 - **Atividade do servidor:** a lista que já existe (`ActivitySection`), como segundo grupo.
 
 **Minha conta:** mostra o nome do perfil. Criar token ganha a escolha de permissões.
@@ -376,7 +375,7 @@ Vão além do grilling e são aprovadas com esta spec:
 1. Programas que rodam no servidor exigem também `bots.trust`.
 2. O código por e-mail passa a ser regra de cada perfil, e o interruptor da página Segurança sai.
 3. O token de script nasce sem nenhuma permissão marcada.
-4. A auditoria pode ser exportada em CSV, e a exportação fica registrada.
+4. Os eventos de acesso e contas não são exportados. A aprovação da spec previa um CSV registrado; a decisão do usuário de 2026-12-13, em [decisions.md](../../../changes/decisions.md), o retirou. O CSV da Atividade do servidor continua.
 5. As 19 permissões aparecem no editor desde esta entrega, inclusive as que só têm efeito completo nas próximas duas.
 6. Um perfil aberto por quem não tem todas as permissões dele fica só para leitura.
 7. O editor de perfil abre na própria página, e não num diálogo.

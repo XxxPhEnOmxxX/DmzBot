@@ -10,7 +10,7 @@ export const AUDIT_EVENTS = {
   security: [
     "signin.refused", "code.sent", "code.resent", "code.accepted", "code.failed", "code.refused", "reauth.done", "reauth.refused",
     "password.changed", "password.change-required", "password.forgotten", "password.refused", "password.reset", "password.reset-link",
-    "email.change-requested", "email.changed", "policy.changed", "smtp.changed", "audit.exported",
+    "email.change-requested", "email.changed", "policy.changed", "smtp.changed",
   ],
   tokens: ["token.created", "token.revoked"],
   cli: ["owner.setup-link", "owner.recover-link", "owner.replaced", "setup.done", "setup.password"],

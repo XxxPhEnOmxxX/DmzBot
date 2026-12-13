@@ -42,36 +42,6 @@ Pendências:
 - Dispositivos: `ServerPairingCard`, `PairCodePanel` e `ShareComputer` ficaram como estavam. As rotas de pareamento estão `off` no modo servidor para todos, então filtrar por permissão não resolve; recomendação: esconder pareamento e compartilhamento nesse modo (decidir o que resta na página).
 - Servidor: `browserEngine` (sites locais e proxy) pede só `server.manage`, sem `bots.trust`, que a tabela da interface associa a esses controles. Conferir se é intencional.
 
-## Integração da Tarefa 11 e verificação antecipada
-
-Integrados `bb9df1c736` (Tarefa 11) e a `origin/main` `702f2fac80` (2026-12-13-09). `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check` verdes.
-
-Focados no Windows (`server/identity`, `server/request-auth`, `scripts/testing`, `src/components/settings`): 1094 passaram, 171 pulados, 2 testes e 2 hooks falharam. Classificação:
-
-- Instável: `authorization.e2e`, `key-readback.e2e` (hook estourou o tempo) e `server-mode.e2e` "exits for an unknown mode" (40 s): passam sozinhos.
-- Instável: `SettingsModal.keys.dom` "lands on its row (Advanced: false)": falhou duas vezes, depois passou 3 de 3 sozinho, na branch e na base.
-- Anterior: `server/themes/tool.test.ts` (EPERM ao criar symlink) e `server/themes.tool.e2e` (barra invertida escapada no caminho): as duas falham igual na `origin/main` no Windows e passam no Linux.
-- Da 08: nenhuma.
-
-WSL (`~/dmzbot-08`, script `~/gate-tools/gate-autorizacao.sh prepare|full|run`): `cli-service-trust`, `sign-in-code`, `sign-in-request`, `sign-in-resume-antigravity`, `admin-activity`, `identity/db` e os dois de temas: 8 arquivos, 39 testes, todos verdes.
-
-Migração real, com dados sintéticos em pasta temporária: o `identity.db` criado pela build da 07 (schema 1; owner, admin, membro e um token de script) abre na nova como schema 2; as três sessões continuam valendo, cada pessoa ganha o perfil do seu papel, o token fica sem permissões e a cadeia de auditoria confere (7 linhas). A build da 07 recusa o arquivo depois (`written by a newer version`, saída 1) sem alterar pessoas nem perfis.
-
-## Item novo: Dispositivos sem pareamento no modo servidor
-
-Commit `feat(interface): Dispositivos sem pareamento no modo servidor (2026-12-12-08)`, com TDD (vermelho antes). Aprovação em `docs/changes/decisions.md`. `lint`, `typecheck`, `i18n:check`, `src/components/{devices,settings}`, `src/lib/{devices,use-devices}` e `scripts/testing` verdes (766 passaram, 155 pulados). Sem chave nova de idioma. Não conferido no app em execução.
-
-Decisões:
-
-- A lista de sessões segue `server.manage`, não o escopo admin.
-- "Parear de novo" e "configurar de novo" saem das linhas, porque o segundo abre o mesmo painel de adicionar.
-- Um grupo vazio some; o que acabou de perder o último dispositivo fica, para mostrar o aviso.
-
-Pendências:
-
-- Sem `server.manage` nem `connectors.manage`, a página mostra só a linha do próprio servidor. Recomendação: esconder Dispositivos para esse perfil no modo servidor.
-- O menu "Conectar seu celular" deve continuar aparecendo para admins no modo servidor (`pairingCodes` vem verdadeiro e a entrada não olha o modo); hoje ele leva a Dispositivos sem abrir nada. Não conferido no app. Recomendação: escondê-lo no modo servidor.
-
 ## Tarefa 13
 
 Concluída (commit `feat(interface): página Auditoria e permissões no token (2026-12-12-08)`). Testes vermelhos escritos e rodados antes do código (15 falhas em 6 arquivos).
@@ -117,6 +87,42 @@ Não verificado: aparência no navegador (fica para a Tarefa 14, com a galeria).
 - Diferenças que ficam: convite pendente mantém os botões na linha e não abre; rótulos de seção seguem as chaves existentes; seletores não ocupam a largura toda.
 - Fora do escopo: em Marinho, tela estreita, a trilha do interruptor desligado (`bg-control`) tem a mesma cor do painel e some; vale para todo Ajustes (`SettingsPrimitives.tsx`).
 - Capturas em `capturas/` (locais: o `.gitignore` de `sdd/` não versiona).
+
+## Integração da Tarefa 11 e verificação antecipada
+
+Integrados `bb9df1c736` (Tarefa 11) e a `origin/main` `702f2fac80` (2026-12-13-09). `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check` verdes.
+
+Focados no Windows (`server/identity`, `server/request-auth`, `scripts/testing`, `src/components/settings`): 1094 passaram, 171 pulados, 2 testes e 2 hooks falharam. Classificação:
+
+- Instável: `authorization.e2e`, `key-readback.e2e` (hook estourou o tempo) e `server-mode.e2e` "exits for an unknown mode" (40 s): passam sozinhos.
+- Instável: `SettingsModal.keys.dom` "lands on its row (Advanced: false)": falhou duas vezes, depois passou 3 de 3 sozinho, na branch e na base.
+- Anterior: `server/themes/tool.test.ts` (EPERM ao criar symlink) e `server/themes.tool.e2e` (barra invertida escapada no caminho): as duas falham igual na `origin/main` no Windows e passam no Linux.
+- Da 08: nenhuma.
+
+WSL (`~/dmzbot-08`, script `~/gate-tools/gate-autorizacao.sh prepare|full|run`): `cli-service-trust`, `sign-in-code`, `sign-in-request`, `sign-in-resume-antigravity`, `admin-activity`, `identity/db` e os dois de temas: 8 arquivos, 39 testes, todos verdes.
+
+Migração real, com dados sintéticos em pasta temporária: o `identity.db` criado pela build da 07 (schema 1; owner, admin, membro e um token de script) abre na nova como schema 2; as três sessões continuam valendo, cada pessoa ganha o perfil do seu papel, o token fica sem permissões e a cadeia de auditoria confere (7 linhas). A build da 07 recusa o arquivo depois (`written by a newer version`, saída 1) sem alterar pessoas nem perfis.
+
+## Item novo: Dispositivos sem pareamento no modo servidor
+
+Commit `feat(interface): Dispositivos sem pareamento no modo servidor (2026-12-12-08)`, com TDD (vermelho antes). Aprovação em `docs/changes/decisions.md`. `lint`, `typecheck`, `i18n:check`, `src/components/{devices,settings}`, `src/lib/{devices,use-devices}` e `scripts/testing` verdes (766 passaram, 155 pulados). Sem chave nova de idioma. Não conferido no app em execução.
+
+Decisões:
+
+- A lista de sessões segue `server.manage`, não o escopo admin.
+- "Parear de novo" e "configurar de novo" saem das linhas, porque o segundo abre o mesmo painel de adicionar.
+- Um grupo vazio some; o que acabou de perder o último dispositivo fica, para mostrar o aviso.
+
+Pendências:
+
+- Sem `server.manage` nem `connectors.manage`, a página mostra só a linha do próprio servidor. Recomendação: esconder Dispositivos para esse perfil no modo servidor.
+- O menu "Conectar seu celular" deve continuar aparecendo para admins no modo servidor (`pairingCodes` vem verdadeiro e a entrada não olha o modo); hoje ele leva a Dispositivos sem abrir nada. Não conferido no app. Recomendação: escondê-lo no modo servidor.
+
+## Retirada do CSV dos eventos de acesso (2026-12-13)
+
+- Decisão do usuário em `docs/changes/decisions.md`. Saíram a rota, o evento `audit.exported`, o botão, `audit-export.ts` e `readAuditLines`.
+- A tabela de rotas tinha `/api/identity/audit/*`; virou duas linhas `GET` (`/audit` e `/audit/people`), para a rota retirada cair em `route_undeclared` até para o owner.
+- Os testes de filtro que moravam em `audit-export.test.ts` foram para `audit.test.ts`. O nome do perfil em `details` segue coberto em `profiles.test.ts`.
 
 ## Ajustes depois da integração (trilha do servidor)
 

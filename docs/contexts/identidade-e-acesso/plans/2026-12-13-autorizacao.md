@@ -201,6 +201,8 @@ export function peopleWith(db, permission: Permission, except?: string): Person[
 
 ### Tarefa 5: rotas de perfis, filtros e exportação da auditoria
 
+> **Nota de 2026-12-13:** a exportação em CSV dos eventos de acesso e contas, descrita nesta tarefa, saiu depois de pronta por decisão do usuário ([decisions.md](../../../changes/decisions.md)). O texto abaixo fica como registro do que foi feito.
+
 **Arquivos:**
 - novos `server/identity/audit-export.ts`, `shared/identity/audit-events.ts` e seus testes;
 - `server/identity/audit.ts`, `administration.ts`, `account.ts` e `service.ts`; `server/routes/identity-admin.ts` e `identity-me.ts`; `shared/identity/types.ts` e `sensitive-actions.ts`;
@@ -426,6 +428,8 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
 - [x] Commit `feat(interface): páginas Perfis e Pessoas (2026-12-12-08)`.
 
 ### Tarefa 13: Auditoria, Segurança e Minha conta
+
+> **Nota de 2026-12-13:** a exportação em CSV dos eventos de acesso e contas, descrita nesta tarefa, saiu depois de pronta por decisão do usuário ([decisions.md](../../../changes/decisions.md)). O texto abaixo fica como registro do que foi feito.
 
 **Arquivos:** novo `src/identity/audit-text.ts`, com teste; `src/identity/IdentityAudit.tsx`, `IdentityAccount.tsx`; `src/components/settings/pages/SecurityPage.tsx` e `DataPages.tsx`; catálogos.
 

@@ -1,9 +1,8 @@
 // What an administrator manages: the people, the server's rules and its mail server. The owner is out of reach of all
 // of it. The caller has already asked for the reauthentication an action needs.
-import type { AuditFilter, AuditPage, AuditQuery, PersonInfo, PersonPatch, PolicyPatch, PolicyResponse, ProfileInfo, ProfileInputRequest, ProfilePatchRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
+import type { AuditPage, AuditQuery, PersonInfo, PersonPatch, PolicyPatch, PolicyResponse, ProfileInfo, ProfileInputRequest, ProfilePatchRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
 import { loadConfig } from "../config.ts";
-import { appendAudit, readAudit } from "./audit.ts";
-import { exportAudit } from "./audit-export.ts";
+import { readAudit } from "./audit.ts";
 import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
 import { withTransaction } from "./db.ts";
 import { ipPrefix } from "./devices.ts";
@@ -94,17 +93,6 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
     auditPeople: (): { id: string; name: string }[] => db.prepare("SELECT id, name, email FROM people ORDER BY rowid").all()
       .map((row) => ({ id: String(row.id), name: String(row.name) || String(row.email) })),
 
-    /** The CSV for the filters, and the line that says someone took it. */
-    exportAudit(actor: string, filter: AuditFilter, client: Client): string {
-      return withTransaction(db, () => {
-        const csv = exportAudit(db, filter);
-        appendAudit(db, {
-          actor, event: "audit.exported", ipPrefix: ipPrefix(client.origin) ?? undefined,
-          details: { rows: Math.max(0, csv.split("\n").length - 2), ...(filter.type ? { type: filter.type } : {}), ...(filter.person ? { filtered: true } : {}) },
-        }, now());
-        return csv;
-      });
-    },
     policy,
     smtp,
 

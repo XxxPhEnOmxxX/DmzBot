@@ -1,5 +1,5 @@
 // Settings → Audit, in server mode: what the identity audit recorded, as sentences, newest first, a page at a time,
-// narrowed by person, type and period, and taken out as CSV with the same filters. Read only: it shows names and the
+// narrowed by person, type and period. Read only: it shows names and the
 // address prefix, never the chain's hashes.
 import { ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -9,7 +9,6 @@ import { Select } from "@/components/Select";
 import { SETTINGS_INLINE_INPUT, SettingRow, SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
-import { serverErrorText } from "@/lib/server-error";
 import type { LocaleKey } from "@/locales";
 import { AUDIT_GROUPS, type AuditGroup } from "../../shared/identity/audit-events";
 import { PERMISSIONS } from "../../shared/identity/permissions";
@@ -47,27 +46,8 @@ const query = (filter: AuditFilter, before: number | null) => new URLSearchParam
   ...(before === null ? {} : { before: String(before) }),
 }).toString();
 
-/** The file of the filtered lines, saved by the browser. The sentence to show when it could not be had. */
-async function downloadCsv(filter: AuditFilter): Promise<string | null> {
-  try {
-    const res = await fetch("/api/identity/audit/export", {
-      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(filter),
-    });
-    if (!res.ok) return serverErrorText(await res.json().catch(() => ({})), t("identity.error.generic"));
-    const url = URL.createObjectURL(await res.blob());
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "dmzbot-audit.csv";
-    link.click();
-    URL.revokeObjectURL(url);
-    return null;
-  } catch {
-    return t("identity.error.unreachable");
-  }
-}
-
 const isPermission = (value: string): value is (typeof PERMISSIONS)[number] => (PERMISSIONS as readonly string[]).includes(value);
-const LABELS = ["added", "removed", "requiresCode", "profile", "state", "mfaException", "name", "permissions", "rows", "type", "filtered", "verified"];
+const LABELS = ["added", "removed", "requiresCode", "profile", "state", "mfaException", "name", "permissions", "verified"];
 
 function detailValue(key: string, value: string | number | boolean): string {
   if (typeof value === "boolean") return value ? t("audit.value.yes") : t("audit.value.no");
@@ -76,7 +56,6 @@ function detailValue(key: string, value: string | number | boolean): string {
   }
   if (key === "profile" && (value === "owner" || value === "admin" || value === "member")) return t(`identity.role.${value}` as LocaleKey);
   if (key === "state" && (value === "active" || value === "invited" || value === "disabled")) return t(`identity.people.${value}` as LocaleKey);
-  if (key === "type" && (AUDIT_GROUPS as readonly string[]).includes(String(value))) return t(`identity.audit.group.${value}` as LocaleKey);
   return String(value);
 }
 
@@ -119,8 +98,6 @@ export function IdentityAudit() {
   const [next, setNext] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState<string | null>(null);
   // Only the newest question's answer counts: a slow one for older filters must not land on top.
   const asked = useRef(0);
   const filter = useMemo(() => filterOf(filters), [filters]);
@@ -143,15 +120,8 @@ export function IdentityAudit() {
   }, []);
 
   const set = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
-  const exportCsv = async () => {
-    setExporting(true); setExportError(null);
-    setExportError(await downloadCsv(filter));
-    setExporting(false);
-  };
-
   return (
-    <SettingsGroup label={t("identity.audit.title")} block="identity-audit" footnote={t("identity.audit.footnote")}
-      actions={<button type="button" disabled={exporting} className={smallButton} onClick={() => void exportCsv()}>{t("activity.export")}</button>}>
+    <SettingsGroup label={t("identity.audit.title")} block="identity-audit" footnote={t("identity.audit.footnote")}>
       <SettingsRows>
         <SettingRow title={t("identity.audit.person")}>
           <Select aria-label={t("identity.audit.person")} value={filters.person} onChange={(event) => set({ person: event.target.value })}>
@@ -181,7 +151,6 @@ export function IdentityAudit() {
       </SettingsRows>
       <SettingsRows>
         <div className="px-4 py-1">
-          {exportError ? <p role="alert" className="py-2 text-[13px] text-danger">{exportError}</p> : null}
           {events === null && !error ? <DataList label={t("identity.audit.title")} loading /> : null}
           {events?.length === 0 ? <p className="py-3 text-[13px] text-ink-secondary">{t(narrowed ? "identity.audit.noneMatching" : "identity.audit.none")}</p> : null}
           {events && events.length > 0 ? (
