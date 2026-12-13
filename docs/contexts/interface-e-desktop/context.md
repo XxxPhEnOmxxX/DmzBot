@@ -82,7 +82,7 @@ Dívida conhecida, travada por `scripts/testing/file-size-ratchet.test.ts`:
 
 ## Trabalho vigente e índices
 
-Em andamento na mudança 2026-12-12-19, galeria e animação por camadas da Estação Ipê. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+Mudança 2026-12-12-19: os avatares dos bots são os 18 da coleção Estação Ipê, com artes e manifestos em `src/assets/bot-avatars/estacao-ipe/` e movimento em `src/lib/ipe-motion/`. `BotAvatar`, em `src/components/Avatar.tsx`, escolhe entre a foto e o personagem. `CursorAvatar.tsx` ficou só para as telas institucionais, até a mudança 2026-12-12-23. Para criar um avatar, siga o [guia](guia-avatares.md). Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
 Nenhuma ADR própria deste contexto. Entregue: 2026-12-10-08, rebranding MegaDmz ([spec](specs/2026-12-10-rebranding-megadmz.md), [plano](plans/2026-12-10-rebranding-megadmz.md), [relatório](../../../.superpowers/sdd/2026-12-10-08-rebranding-megadmz/report.md)). Mudança entregue: 2026-12-09-01, remoção da menção à licença na tela Sobre (commit `76be2af`). Entregue: 2026-12-09-04, estado `manual` do atualizador (commit `f4ce0fe`, [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). Entregue: 2026-12-09-05, telemetria das telas e do desktop sem destino (commit `b7dbd3a`). Estado de todas no [registro de mudanças](../../changes/README.md).
 

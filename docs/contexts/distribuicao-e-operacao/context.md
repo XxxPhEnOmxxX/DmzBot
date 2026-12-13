@@ -80,7 +80,7 @@ Dívida e riscos conhecidos do fork:
 
 ## Trabalho vigente e índices
 
-Em andamento na mudança 2026-12-12-19, validação e distribuição dos recursos da Estação Ipê. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+Mudança 2026-12-12-19: as camadas WebP e as prévias dos avatares vão no app e no servidor web e funcionam sem internet. As matrizes de `artwork/` e a página de desenvolvimento ficam fora, e `scripts/testing/ipe-assets.test.ts` confere isso. O passo a passo está no [guia](../interface-e-desktop/guia-avatares.md). Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
 ADR vigente: [ADR 0001](../../architecture/decisions/0001-adocao-do-framework.md), adoção do framework de desenvolvimento. Mudança entregue: 2026-12-09-04, desvincular as atualizações do projeto de origem (commit `f4ce0fe`, [spec](specs/2026-12-09-desvincular-atualizacoes.md), [plano](plans/2026-12-09-desvincular-atualizacoes.md), [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). Mudança 2026-12-10-07, retirar a camada Enterprise do projeto de origem (commits `3d82abf9ea` e `727034f71c`, [spec](specs/2026-12-10-retirar-enterprise.md), [plano](plans/2026-12-10-retirar-enterprise.md), [relatório](../../../.superpowers/sdd/2026-12-10-07-retirar-enterprise/report.md)).
 

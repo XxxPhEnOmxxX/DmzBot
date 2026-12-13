@@ -84,7 +84,7 @@ Dívida conhecida:
 
 ## Trabalho vigente e índices
 
-Em andamento na mudança 2026-12-12-19, contrato de IDs compartilhado da Estação Ipê. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+Mudança 2026-12-12-19: `packages/phone-protocol` tem o catálogo dos 18 IDs (`ipe-catalog.generated.ts`, gerado) e a validação e a compatibilidade em `ipe-avatar.ts`. O campo `avatarId` é opcional nos perfis trocados entre computadores, salas e telefone. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
 Nenhuma ADR, spec ou plano próprio deste contexto. Documentos de referência: [docs/team-sharing.md](../../team-sharing.md), [docs/composio.md](../../composio.md).
 

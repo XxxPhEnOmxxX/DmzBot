@@ -5,6 +5,11 @@ generated images therefore get the same size checks, owner-only filesystem
 permissions, immutable serving URL, and raster-only MIME allowlist as message
 images.
 
+A picture is optional. Without one, a bot shows its character from the built-in
+collection, named by `avatarId` in its profile. That art ships with the app, so
+it never enters the attachment store and none of the cleanup rules below apply
+to it. Removing a picture brings the same character back.
+
 ## Image provider
 
 Open a bot's profile, find **Avatar → Generate with AI**, optionally describe

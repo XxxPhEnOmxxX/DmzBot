@@ -222,3 +222,36 @@ Ficam `CursorAvatar.tsx`, `mascot-clock.ts`, `mascot-motion.ts`, `mascot-glyphs.
 ## Integração da main e correção do preflight em 13/12/2026
 
 O `preflight` do commit `a6f6c5428b` falhou porque `server/config.ts` e `shared/package-format.ts` passaram do limite de linhas e o seletor de movimento usava `<select>` nativo. A leitura e a gravação do avatar padrão foram para `server/new-bot-default-avatar.ts`, os campos de aparência do pacote passaram a ter uma definição só e o seletor usa o componente `Select`. A main `cf9dcd1eb5` (mudança 14) foi integrada. O conflito estava só em `docs/changes/decisions.md`, onde as entradas das duas mudanças ficaram.
+
+## Etapa 10 – Retirada do motor anterior em 13/12/2026
+
+O usuário aprovou a exclusão dos 64 arquivos da relação acima, e nenhum outro foi apagado. Os testes de `bot-body` e de `sync-phone-protocol` falharam antes da retirada e passaram depois.
+
+Decisões tomadas na execução:
+
+- `mascot-bodies.ts` ficou só com o contorno `cursor`, e a lista de IDs antigos passou a sair da tabela `legacyAvatarIds`, em `bot-body.ts`. Se um ID antigo faltar na tabela, o bot recebe a Luma Original.
+- `MascotAvatar` ficou só com o cursor plano das telas institucionais. Saíram as propriedades sem efeito dos 17 usos de `BotAvatar`, o estado `mascotMotion` e 92 textos de tradução.
+- `src/lib/composer-focus.ts` e o teste dele ficaram sem uso. Não estavam na relação aprovada, então permanecem até decisão do usuário.
+
+Uma rodada local de 1.546 arquivos teve 16.078 testes aprovados e 18 falhas. Seis falham também na main ou eram anteriores ao commit: idioma do Windows em `PhoneDevicesSection.page`, `schedule-label`, `transcript-derivations` e dois casos de `server/index-8`, além da sincronização, que lê o commit e passou depois dele. `HtmlFilePreview.dom` falhou uma vez e passou na repetição. As 13 restantes, em `codex-shared-home` e `picture-file`, foram atribuídas à falta de permissão para criar links simbólicos no Windows, sem conferência caso a caso.
+
+## Etapa 11 – Medição e plataformas em 13/12/2026
+
+Ambiente: Windows 11, Chrome com janela de 1283 × 643 a 1,5x, página `/mascot-preview.html`, 30 s por cenário. Quadros por avatar, tempo de cálculo e desenho por quadro do relógio em p50/p95 e CPU da linha principal da página.
+
+| Avatares | Repouso | Atividade | Ponteiro em um | Toque p50/p95 |
+| --- | --- | --- | --- | --- |
+| 1 | 14,5 FPS · 0,1/0,3 ms · 1,2% | 28,8 FPS · 0,1/0,2 ms · 1,8% | 60 FPS · 0,1/0,3 ms · 5,0% | 8,1/19,0 ms |
+| 10 | 14,7 FPS · 0,5/0,7 ms · 2,8% | 28,4 FPS · 0,3/0,6 ms · 4,9% | 0,2/0,7 ms · 6,4% | 8,1/17,8 ms |
+| 18 | 14,8 FPS · 0,7/1,0 ms · 3,7% | 28,3 FPS · 0,5/0,9 ms · 6,8% | 0,2/1,0 ms · 7,5% | 7,6/23,5 ms |
+| 50 | 14,6 FPS · 1,7/2,3 ms · 7,9% | 28,3 FPS · 1,2/1,9 ms · 14,2% | 0,2/2,2 ms · 12,9% | 9,4/14,8 ms |
+| 100 | 14,7 FPS · 3,0/3,8 ms · 14,3% | 27,3 FPS · 2,6/3,4 ms · 25,4% | 0,2/3,1 ms · 17,5% | 8,4/11,9 ms |
+
+- Estática: zero quadros e 0,2% de CPU em todas as cargas. Todas as metas da spec foram atendidas.
+- Três montagens de 100 avatares: 7,5 MB de heap JavaScript montado e 6,7 MB desmontado nas três, contra 6,8 MB antes. O relógio e o desenho pararam sem consumidores. O número não inclui as imagens decodificadas, cuja liberação é coberta por teste.
+- Janela minimizada: zero quadros no Chrome e no Electron, com retomada a 28 FPS no Chrome e no mesmo ritmo de antes no Electron. Redução de movimento do sistema: zero quadros nos dois.
+- Camadas corrompidas: nas 18 variantes, a página mostrou a prévia da própria variante. Nenhum endereço externo foi pedido.
+- Pacote: 95 arquivos WebP, cerca de 4,0 MB dos 30 MB de `dist`.
+- Navegador na fixture isolada, com motor falso, a 1440 px nas duas skins e a 390 px em Marfim com toque emulado: foto, GIF, troca ao vivo, teclado na galeria, duas escolhas simultâneas convergindo para a última, trabalho e volta ao repouso em uma resposta, queda e retorno da conexão.
+- Electron 43.8.13 com perfil e dados descartáveis, nas duas skins a 390 e 1440 px, com os avatares desenhados e sem rolagem horizontal. O app não empacotado usa a interface da fixture; o instalador não foi gerado.
+- A web móvel foi conferida por emulação, não em um telefone real. A imagem gerada por IA não foi pedida na tela; os testes com provedor falso cobrem esse caminho.

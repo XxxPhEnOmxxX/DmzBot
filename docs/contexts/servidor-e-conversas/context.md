@@ -95,7 +95,7 @@ Dívida conhecida:
 
 ## Trabalho vigente e índices
 
-Em andamento na mudança 2026-12-12-19, identidade do bot e compatibilidade dos perfis da Estação Ipê. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+Mudança 2026-12-12-19: o bot guarda `avatarId`, separado da cor e da foto. `server/bot-look.ts` escolhe o menos usado quando ninguém define um, e `server/new-bot-default-avatar.ts` guarda o padrão de novos bots. Um perfil antigo, sem `avatarId`, recebe sempre o mesmo personagem, pela tabela de `shared/ipe-avatar.ts`. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
 Nenhuma ADR, spec ou plano próprio deste contexto. Planos e specs herdados do upstream ficam em `docs/plans/` e `docs/specs/`.
 
