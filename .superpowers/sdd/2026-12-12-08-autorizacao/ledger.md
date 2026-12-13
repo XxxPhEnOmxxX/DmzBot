@@ -141,3 +141,8 @@ Pendências:
 | WSL | 5 de 5 verdes | 5 de 5 verdes |
 
 Classificação: instável, só sob carga (falhou antes em execução com outros arquivos e máquina ocupada; o primeiro caso usa o `vi.waitFor` padrão de 1 s). Não é da 08 e nada foi corrigido aqui.
+
+## Gate inteiro no Actions (2026-12-13)
+
+- Decisão do usuário em `docs/changes/decisions.md`: “o gate inteiro sempre tem que rodar no GitHub Actions.”. O passo do WSL saiu do plano.
+- Os dois gates iniciados no WSL (sobre `ca35caeaa7` e `9ff2969983`) foram encerrados no meio e não valem como gate. Antes de parar, o segundo tinha passado lint, typecheck, `i18n:check`, `check:contrast`, build e `test:packaged-server`; `test:electron` teve 2702 de 2716, 1 falha ("Electron relaunch waits for deferred cleanup"), a conferir na execução do Actions.

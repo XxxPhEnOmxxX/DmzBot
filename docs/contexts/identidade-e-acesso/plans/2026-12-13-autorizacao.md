@@ -478,7 +478,7 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
 
 ## Verificação e entrega
 
-- [ ] **Gate inteiro** na cópia Linux do WSL, sobre o último commit: `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check`, `pnpm check:contrast`, `pnpm check:layers`, `pnpm test` (com Electron e servidor empacotado) e `pnpm build`. Cada falha é classificada como vinda da 08 (corrigida com teste), anterior (comprovada na base) ou instável (comprovada sozinha).
+- [ ] **Gate inteiro no GitHub Actions**, com o PR pronto e o label `full-ci` (decisão do usuário em [decisions.md](../../../changes/decisions.md)). Cada falha é classificada como vinda da 08 (corrigida com teste), anterior (comprovada na base) ou instável (comprovada sozinha). O resultado fica nas checagens do PR.
 - [ ] **Critérios de aceite** 1 a 6 da spec, cada um com o teste ou a evidência no relatório.
 - [ ] **Fixture isolada no modo servidor**, pelo roteiro de `docs/verification/identity.md`, com três pessoas de perfis diferentes.
 - [ ] **Migração real:** um `identity.db` criado pela build da 07 abre na nova, e a build da 07 recusa o arquivo depois.

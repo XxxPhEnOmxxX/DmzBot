@@ -492,3 +492,10 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** só a 2026-12-12-08.
 - **Validade:** até o merge do PR #29.
 - **Efeito:** saem a rota `POST /api/identity/audit/export`, o evento `audit.exported`, o botão da página Auditoria e o código e os testes da exportação. `/api/admin-activity` e `/api/admin-activity.csv` não mudam.
+
+## 2026-12-13 — Gate inteiro sempre no GitHub Actions
+
+- **Citação:** “o gate inteiro sempre tem que rodar no GitHub Actions.”.
+- **Escopo:** todas as mudanças.
+- **Validade:** permanente.
+- **Efeito:** o gate inteiro é a execução do PR pronto no Actions; nenhum plano, sessão ou relatório o roda na máquina, nem no WSL. O gate local continua o do [`pull-requests.md`](pull-requests.md).
