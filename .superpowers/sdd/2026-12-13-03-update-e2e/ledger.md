@@ -1,12 +1,12 @@
 # Ledger — 2026-12-13-03, e2e de atualização sem imagens publicadas
 
-Branch: `dev/2026-12-13-03-update-e2e` · PR: ver o PR · CI: ver o PR
+Branch: `dev/2026-12-13-03-update-e2e` · PR: [#30](https://github.com/XxxPhEnOmxxX/DmzBot/pull/30) · CI: ver o PR
 
 Plano aprovado pelo usuário no chat ("Aprovo os dois"), trilha correção, padrão da 2026-12-12-21 (PR #26).
 
 | Tarefa | Commit | Teste que falhou primeiro |
 | --- | --- | --- |
-| T1 Teste estático, workflow e `deploy/e2e/update.sh` | ver o PR | `scripts/server-update-e2e.test.ts`: 2 falhas (o script citava `ghcr.io` e não exigia `E2E_REPO`; o workflow não construía nem servia as duas versões) |
+| T1 Teste estático, workflow e `deploy/e2e/update.sh` | `ac6a0af7f4` | `scripts/server-update-e2e.test.ts`: 2 falhas (o script citava `ghcr.io` e não exigia `E2E_REPO`; o workflow não construía nem servia as duas versões) |
 
 ## Decisões
 
