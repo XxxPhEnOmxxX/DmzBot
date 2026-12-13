@@ -31,7 +31,7 @@ Mudança 2026-12-13-02. Spec: [2026-12-13-primeira-release.md](../specs/2026-12-
 
 ## Tarefa 3. Release manual em rascunho
 
-**Arquivos:** `.github/workflows/{release,package-win,prepare-release}.yml`, exclusão de `.github/workflows/sync-published-release.yml`, `scripts/ci-workflow.test.ts`, `scripts/ci-scope.mjs` e `scripts/ci-scope.test.ts` se citarem o arquivo excluído, `apps/docs/components/release-changelog.tsx`.
+**Arquivos:** `.github/workflows/{release,package-win,prepare-release}.yml`, exclusão de `.github/workflows/sync-published-release.yml`, `scripts/ci-workflow.test.ts`, `scripts/ci-scope.mjs` e `scripts/ci-scope.test.ts` se citarem o arquivo excluído, `apps/docs/components/release-changelog.tsx` e `apps/docs/content/docs/changelog/index.mdx`.
 
 - [ ] Teste: `release.yml` só tem `workflow_dispatch`, sem opção `publish`; os jobs são `prepare`, `ci`, `windows`, `image` e `assemble`; `assemble` depende dos quatro e cria com `--draft` e `--prerelease`; nenhum workflow cita `dmzbot-releases`, `RELEASES_PAT` ou segredo da Apple; `release.yml` e `package-win.yml` exigem a ausência de `app-update.yml`; a retenção do artefato do instalador é 1 dia.
 - [ ] Rodar; esperado: falha. Implementar; rodar; esperado: passa.
