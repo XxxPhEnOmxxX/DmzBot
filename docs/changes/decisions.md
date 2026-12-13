@@ -395,3 +395,17 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-12-10 e, na ADR 0005, a topologia da 2026-12-12-09.
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** a mudança fica `descartada`, sem spec, plano nem código. Uma VM por empresa, com o próprio Caddy, passa a ser a topologia definitiva, e a ADR 0005 deixa de exigir que a instalação seja portável: a 09 pode assumir uma instalação por host. Continuam os limites de memória, CPU e pids, as imagens assinadas e o sandbox obrigatório. Isto substitui a parte da Q50 e da Q53 do [grilling](../../.superpowers/sdd/2026-12-12-07-iam-identidade/grilling.md) que deixava a hospedagem densa e a reavaliação da borda para a 10; o grilling fica como registro da época.
+
+## 2026-12-13 — Mudança 14 sem conversão de dados e com exceção à regra de versões
+
+- **Citação:** “Q3 não existe pois não tem instalação em funcionamento” e “Restante todas recomendações”, na rodada 1 do [grilling](../../.superpowers/sdd/2026-12-12-14-valor-maus/grilling.md), confirmado com “Sim, confirmo”.
+- **Escopo:** 2026-12-12-14.
+- **Validade:** até o merge do PR da 2026-12-12-14.
+- **Efeito:** o valor gravado `runOn: "maus"` vira `"computer"` sem conversão, e o código recusa o antigo. A regra “o que a versão N grava, a versão N-1 lê” não vale para esse valor: a versão anterior não lê webhooks nem gatilhos gravados pela nova. O número do formato de dados não muda. A regra continua valendo para as outras mudanças.
+
+## 2026-12-13 — "Server installer" vermelho aceito no PR da 14
+
+- **Citação:** “Todas as recomendações”, na rodada 2 do [grilling](../../.superpowers/sdd/2026-12-12-14-valor-maus/grilling.md) (Q9).
+- **Escopo:** só o PR da 2026-12-12-14.
+- **Validade:** até o merge desse PR.
+- **Efeito:** o merge pode sair com o "Server installer" vermelho se a única falha for o `denied` ao baixar `ghcr.io/xxxphenomxxx/dmzbot:v0.1.182`, anterior à mudança e dona da 2026-12-12-21. Qualquer outra falha é corrigida antes do merge.
