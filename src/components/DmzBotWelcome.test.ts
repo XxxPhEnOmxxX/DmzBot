@@ -27,6 +27,11 @@ describe("DmzBot's first-launch welcome", () => {
       .toEqual({ name: "Jarvis", color: "blue", mascotBody: "blob", welcomed: true, sidebarHidden: false, pinned: true });
   });
 
+  it("saves the collection avatar it chose, and nothing of it when unchanged", () => {
+    const avatarId = "estacao-ipe.lupi.neve" as const;
+    expect(welcomePatch(maus, { ...draftOf(maus), avatarId }, true)).toEqual({ avatarId, welcomed: true, sidebarHidden: false, pinned: true });
+  });
+
   it("Add with the panel never opened keeps the chrome-steel defaults", () => {
     expect(welcomePatch(maus, draftOf(maus), true)).toEqual({ welcomed: true, sidebarHidden: false, pinned: true });
   });

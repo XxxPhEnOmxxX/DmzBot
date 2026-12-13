@@ -3,7 +3,7 @@ import { Fragment, memo, type ReactNode } from "react";
 import { BotAvatar } from "./Avatar";
 import { cn } from "@/lib/cn";
 import { sameDrawnBots } from "@/lib/drawn-bots";
-import { MASCOT_COLOR_NAMES, normalizeState, type MascotColor } from "@/lib/mascot";
+import { MASCOT_COLOR_NAMES, type MascotColor } from "@/lib/mascot";
 import type { RoomAddressee } from "@/lib/room-addressees";
 import type { Bot, Message } from "@/state/store";
 
@@ -44,12 +44,11 @@ export const ClusterLabel = memo(function ClusterLabel({ bot, name, color, to = 
     <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pl-0.5">
       <BotAvatar
         bot={bot ?? { name, color: color as Bot["color"] }}
-        state={normalizeState(bot?.mascotExpression) ?? "happy"}
+        state="happy"
         size={20}
         motion="none"
         motionKey={0}
         animated={false}
-        readable={isPaletteColor(color)}
       />
       <Name name={name} color={color} />
       {to.length > 0 && (

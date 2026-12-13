@@ -183,7 +183,7 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
   const activityTasks = sidebarBotActivityTasks(bot, pendingQueued);
   const waiting = bot.activity === "waiting-on-you" || activityTasks.some((task) => task.activity === "waiting-on-you");
   const working = !waiting && (Boolean(bot.busy) || activityTasks.some((task) => task.busy || task.activity === "working"));
-  const { unread, noticing } = useBotUnread(bot); const beat = useMotionBeat(mascotMotion?.kind, mascotMotion?.nonce ?? 0);
+  const { unread } = useBotUnread(bot); const beat = useMotionBeat(mascotMotion?.kind, mascotMotion?.nonce ?? 0);
   const radius = avatarCropRadius(botAvatarProfile(bot).avatarCrop);
   return (
     <div className="flex w-full min-w-0 flex-col items-center">
@@ -221,7 +221,7 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
               size={64}
               motion={(beat && mascotMotion?.kind) || "none"}
               motionKey={mascotMotion?.nonce ?? 0}
-              animated={beat || working || noticing}
+              surface="list"
             />
           </span>
           {unread && (

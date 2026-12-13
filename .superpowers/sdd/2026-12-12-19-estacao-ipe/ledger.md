@@ -133,4 +133,17 @@ A sessão do Codex parou por limite de uso com as partes 9.1 a 9.3 escritas e se
 - `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check` passaram. Os 28 arquivos focados somaram 949 testes aprovados e 3 pulados antes das correções, e os arquivos afetados passaram depois delas. Dois casos de `server/data-format.test.ts` excederam o tempo com a máquina carregada. O arquivo isolado passou com 17 testes na branch e na main.
 - `shared/app-frame/app-host.html` foi regenerado porque o protocolo mudou.
 
-Próximo passo: 9.4, a galeria e as superfícies do bot. O aviso de servidor sem suporte entra com a galeria.
+## Etapa 9.4 · Galeria e superfícies em 13/12/2026
+
+Os três editores usam `IpeGallery`. Famílias em abas só mudam a prévia, e a escolha da variante grava `avatarId` e o recorte de mascote no mesmo pedido. Todo avatar de bot passa pelo Ipê Motion. Os usos institucionais continuam com o mascote anterior até a mudança 23.
+
+- A revisão achou um defeito na criação: um PATCH com foto e `avatarId` juntos perdia a foto. O teste em `server/routes/bot-patch.test.ts` falhou antes da correção. Um recorte explícito agora prevalece.
+- Ruling: cor do corpo personalizada, cor do rosto, acabamento, expressão e “dar este corpo aos outros bots” saíram dos editores, porque a spec só prevê família, variante e cor. Se estiver errado, os controles voltam com novo desenho para a coleção.
+- Ruling: trocar a cor de um bot com foto mantém a foto. Antes o editor voltava ao mascote. Se estiver errado, é uma linha em `AvatarEditorCard.tsx`.
+- Ruling: cada um dos 18 bots prontos usa uma variação própria, gravada na criação, para a galeria mostrar o bot que será criado. Se estiver errado, basta retirar `avatarId` de `src/lib/ready-bots.ts`.
+- Ruling: em um bot novo, “Automático” deixa a escolha com o servidor. Nos padrões, voltar a Automático grava `null`, porque a ausência do campo preserva o valor anterior.
+- Ruling: avatares abaixo de 56 px usam o ritmo de lista quando a tela não define a superfície. Cabeçalho, presença e chamada usam o ritmo completo. Histórico e modelos ficam estáticos.
+- Na instância isolada conferi Marinho e Marfim no painel a 390 px, o painel em Marinho a 1440 px e o editor avançado em Marfim a 1440 px. Também conferi fixados, mapa da equipe, conversa com o motor falso, galeria de modelos e criação do Inbox com Joca Correio. Não houve rolagem horizontal a 390 px nem corte nos fixados. O cartão de boas-vindas do DmzBot tem teste de dados, sem conferência visual.
+- `pnpm typecheck`, `pnpm lint` e `pnpm i18n:check` passaram. Nos testes de `src`, `server/routes` e `server/share*`, restaram falhas alheias à mudança: três de `schedule-label`, `transcript-derivations` e `PhoneDevicesSection.page`, que falham igual na main, e duas que o Windows impede de criar link simbólico (EPERM).
+
+Próximo passo: etapa 10, com a relação nominal das exclusões para aprovação do usuário.

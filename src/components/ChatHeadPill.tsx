@@ -43,7 +43,7 @@ function privacyLabelOf(privacy: ChatHeadPrivacy): string | null {
 export function ChatHeadPill({ bot, avatar, privacy, onToggle, switcher = false, memoryAlert = null }: {
   bot: Bot;
   switcher?: boolean;
-  avatar: Pick<ComponentProps<typeof BotAvatar>, "state" | "motion" | "motionKey" | "animated">;
+  avatar: Pick<ComponentProps<typeof BotAvatar>, "state" | "motion" | "motionKey">;
   privacy: ChatHeadPrivacy;
   onToggle: () => void;
   memoryAlert?: string | null;
@@ -81,7 +81,7 @@ export function ChatHeadPill({ bot, avatar, privacy, onToggle, switcher = false,
   const toastView = <UndoToast toast={toast} onDone={() => setToast(null)} />;
   if (showsTabs(tabs)) {
     const head = <>
-      <BotAvatar bot={bot} size={28} {...avatar} glance={glance} />
+      <BotAvatar bot={bot} size={28} {...avatar} glance={glance} surface="full" />
       <span dir="auto" title={bot.name} className="min-w-0 truncate text-[14px] font-medium leading-5">{bot.name}</span>
       {limitMark}
       {privacyLabel && <span data-chathead-privacy={privacy?.kind} title={privacyLabel} className="flex shrink-0 text-ink-tertiary"><PrivacyIcon size={13} aria-hidden="true" /><span className="sr-only">{privacyLabel}</span></span>}
@@ -103,7 +103,7 @@ export function ChatHeadPill({ bot, avatar, privacy, onToggle, switcher = false,
       aria-controls={open ? BOT_PANEL_ID : undefined}
       className={cn("group flex min-w-0 max-w-full items-center gap-2 rounded-full py-[5.5px] pl-[5.5px] pr-[13.5px] text-ink", ELEVATED_FLOAT, ELEVATED_HOVER)}
     >
-      <BotAvatar bot={bot} size={28} {...avatar} glance={glance} />
+      <BotAvatar bot={bot} size={28} {...avatar} glance={glance} surface="full" />
       <span dir="auto" title={bot.name} className="min-w-0 truncate text-[14px] font-medium leading-5">{bot.name}</span>
       {limitMark}
       {conversation && (

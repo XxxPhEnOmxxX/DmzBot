@@ -10,6 +10,11 @@ import {
 import { cn } from "@/lib/cn";
 import { avatarMarks, type AvatarKind } from "@/lib/avatar-marks";
 import { CHROME_EYES, CHROME_GRADIENT, MASCOT_COLORS, type MascotColor, type MascotMotion, type MascotState } from "@/lib/mascot";
+import { artworkFor } from "@/lib/ipe-motion/artwork";
+import type { Surface } from "@/lib/ipe-motion/types";
+import { ipeState, useIpeStatus, type IpeProfile } from "@/state/ipe-activity";
+import { resolveAvatarId } from "../../shared/ipe-avatar";
+import { IpeAvatar } from "./IpeAvatar";
 import { CursorAvatar, type CursorAvatarHandle } from "./CursorAvatar";
 import { ACTIVE_STATES } from "./mascot-motion";
 import { MOTION_FACE, useBeatState } from "./mascot-beat";
@@ -221,9 +226,11 @@ const GradientAvatar = forwardRef(GradientAvatarComponent);
 export const MascotAvatar = memo(forwardRef(MascotAvatarComponent));
 
 export type BotAvatarProps = Omit<MascotAvatarProps, "color" | "gradient"> & {
-  readable?: boolean;
-  bot: {
+  /** Where it is drawn, which sets how often it moves. Left out, a place that asks for no animation gets the still picture and a small one the pace of a list. */
+  surface?: Surface;
+  bot: IpeProfile & {
     name?: string;
+    avatarId?: string | null;
     color: MascotColor;
     avatarUrl?: string | null;
     avatarCrop?: BotAvatarCrop;
@@ -237,7 +244,7 @@ export type BotAvatarProps = Omit<MascotAvatarProps, "color" | "gradient"> & {
   };
 };
 
-export type BotAvatarOutcome = "flatImage" | "gradientMascot";
+export type BotAvatarOutcome = "flatImage" | "collectionAvatar";
 
 /** Mirrored name for name by resolveBotAvatarOutcome in ios/Sources/CompanionCore/BotAvatarRendering.swift. */
 export function resolveBotAvatarOutcome(params: {
@@ -246,13 +253,32 @@ export function resolveBotAvatarOutcome(params: {
   imageFailed: boolean;
 }): BotAvatarOutcome {
   const { avatarCrop, hasUrl, imageFailed } = params;
-  if (!hasUrl) return "gradientMascot";
-  if (avatarCrop === "mascot") return "gradientMascot";
-  if (imageFailed) return "gradientMascot";
+  if (!hasUrl) return "collectionAvatar";
+  if (avatarCrop === "mascot") return "collectionAvatar";
+  if (imageFailed) return "collectionAvatar";
   return "flatImage";
 }
 
-export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotProps }: BotAvatarProps) {
+function seedOf(text: string): number {
+  let seed = 0;
+  for (const character of text) seed = Math.imul(seed, 31) + character.codePointAt(0)! | 0;
+  return seed >>> 0;
+}
+
+function CollectionAvatar({ bot, size, label, state, surface }: Required<Pick<BotAvatarProps, "bot" | "size" | "surface">> & Pick<BotAvatarProps, "label" | "state">) {
+  const id = resolveAvatarId(bot.avatarId, bot.mascotBody);
+  const live = useIpeStatus(bot);
+  const asked = ipeState(state);
+  const { activity, started } = live.activity === "idle" ? { activity: asked.activity, started: undefined } : live;
+  return (
+    <span {...avatarMarks("bot", "mascot")} data-ipe-avatar={id} data-bot-state={state ?? "idle"} className="inline-flex shrink-0">
+      <IpeAvatar art={artworkFor(id)} size={size} seed={seedOf(bot.id ?? bot.name ?? "")} label={label ?? bot.name} surface={surface}
+        activity={activity} started={started} expression={activity === "idle" ? asked.expression : undefined} />
+    </span>
+  );
+}
+
+export function BotAvatar({ bot, size = 44, label, state, animated, surface = animated === false ? "history" : size < 56 ? "list" : "full" }: BotAvatarProps) {
   const profile = botAvatarProfile(bot);
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -266,18 +292,7 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
 
   if (outcome !== "flatImage") {
     return (
-      <MascotAvatar
-        bodyId={bot.mascotBody ?? "cursor"}
-        {...mascotProps}
-        color={bot.color}
-        faceColor={bot.mascotFaceColor}
-        bodyColor={bot.mascotBodyColor}
-        material={bot.mascotMaterial}
-        gradient={readable ? roomAvatarGradient(bot.color) : undefined}
-        size={size}
-        label={label ?? bot.name}
-        kind="bot"
-      />
+      <CollectionAvatar bot={bot} size={size} label={label} state={state} surface={surface} />
     );
   }
 
@@ -289,7 +304,7 @@ export function BotAvatar({ bot, size = 44, label, readable = false, ...mascotPr
   return (
     <span
       {...avatarMarks("bot", "picture")}
-      data-bot-state={mascotProps.state ?? "idle"}
+      data-bot-state={state ?? "idle"}
       className="relative block shrink-0 overflow-hidden bg-raised"
       style={{ width: size, height: size, borderRadius: radius }}
     >

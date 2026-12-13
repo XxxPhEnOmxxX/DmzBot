@@ -586,6 +586,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
                   bot={presenceSpeaker ?? { color: "green" }}
                   state={toolInFlight && !awaited ? "working" : "thinking"}
                   size={36}
+                  surface="full"
                   forward={false}
                   lookAround={1}
                   trackPointer={false}

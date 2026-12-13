@@ -4,6 +4,15 @@ import type { Artwork } from "./types";
 const definitions = import.meta.glob("../../assets/bot-avatars/**/*.json", { eager: true, import: "default" });
 const images = import.meta.glob<string>("../../assets/bot-avatars/**/*.webp", { eager: true, query: "?url", import: "default" });
 
+const loaded = new Map<string, Artwork>();
+
+/** One artwork object per avatar, so every place that draws it shares the same parts. */
+export function artworkFor(id: string): Artwork {
+  let art = loaded.get(id);
+  if (!art) loaded.set(id, art = loadArtwork(id));
+  return art;
+}
+
 export function loadArtwork(id: string): Artwork {
   const [collection, family, key] = id.split(".");
   const folder = `../../assets/bot-avatars/${collection}/${family}/`;

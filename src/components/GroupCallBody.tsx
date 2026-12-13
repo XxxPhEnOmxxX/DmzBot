@@ -6,7 +6,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { callKey, currentCall, deferCallCleanup, endCall, newSince } from "@/lib/call";
 import { useCallLevel } from "@/lib/call-level";
 import { routeSpokenGroupMessage } from "@/lib/group-call";
-import { normalizeState } from "@/lib/mascot";
 import { speaker } from "@/lib/tts";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { pushToTalkKeys, usePushToTalk } from "@/lib/push-to-talk";
@@ -451,7 +450,7 @@ export default function GroupCall({ group, members }: { group: Group; members: B
   };
   const face = speakingMember ?? workingMember ?? members[0];
   const faceState =
-    speakingMember ? "sending" : workingMember ? "working" : phase === "listening" ? "listening" : normalizeState(face?.mascotExpression) ?? "happy";
+    speakingMember ? "sending" : workingMember ? "working" : phase === "listening" ? "listening" : "happy";
   const prompt = muted ? "" : pushToTalk ? t("call.turns.releaseToSend", { keys: pushToTalkKeys() }) : t("call.group.sayPrompt");
   const words = phase === "listening" ? heard || prompt : phase === "speaking" ? speech.caption ?? "" : workingMember ? t("call.group.inTurn") : "";
 
@@ -460,7 +459,7 @@ export default function GroupCall({ group, members }: { group: Group; members: B
       callId={group.id}
       label={t("call.turns.with", { name: groupDisplayName(group) })}
       keysHint={t("call.group.keysHint", { keys: pushToTalkKeys() })}
-      avatar={face ? <BotAvatar bot={face} state={faceState} size={24} /> : null}
+      avatar={face ? <BotAvatar bot={face} state={faceState} size={24} surface="full" /> : null}
       name={groupDisplayName(group)}
       phase={phase}
       status={phase === "listening" && muted ? t("call.turns.muted") : status}

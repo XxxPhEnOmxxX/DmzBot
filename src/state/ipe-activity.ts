@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from "react";
 import type { RuntimeEvent } from "../../shared/runtime-events";
-import type { Activity } from "../lib/ipe-motion/types";
+import type { Activity, Expression } from "../lib/ipe-motion/types";
+import type { MascotState } from "../lib/mascot";
 
 type Thread = { threadId?: string; activity?: string; busy?: boolean; waitingForTeammates?: boolean };
-type Profile = Thread & { id?: string; tasks?: readonly Thread[]; failed?: boolean };
+export type IpeProfile = Thread & { id?: string; tasks?: readonly Thread[]; failed?: boolean };
 type Status = { activity: Activity; started?: number };
 type Turn = Status & { id: string; ended?: boolean; stopping?: boolean; requests: Map<string, Activity>; denied?: boolean; timer?: ReturnType<typeof setTimeout> };
 const priority: Activity[] = ["error", "permission", "working", "thinking", "waiting", "interrupted", "success", "idle"];
@@ -102,7 +103,19 @@ export function noteIpe(event: RuntimeEvent, replay: boolean) {
   notify(thread);
 }
 
-export function ipeStatus(bot: Profile): Status {
+const stateActivity: Partial<Record<MascotState, Activity>> = {
+  working: "working", searching: "working", thinking: "thinking", alerting: "error", curious: "waiting",
+};
+const stateExpression: Partial<Record<MascotState, Expression>> = {
+  sleeping: "sleepy", drowsy: "sleepy", listening: "attentive", notifying: "attentive", celebrate: "celebrating",
+};
+
+/** What a place asks the avatar to show, for the moments no live turn of the bot says more. */
+export function ipeState(state: MascotState | undefined): { activity: Activity; expression?: Expression } {
+  return { activity: (state && stateActivity[state]) ?? "idle", expression: state && stateExpression[state] };
+}
+
+export function ipeStatus(bot: IpeProfile): Status {
   if (!online && bot.id) return { activity: "offline" };
   let activity: Activity = bot.failed ? "error" : "idle";
   let started: number | undefined;
@@ -119,7 +132,7 @@ export function ipeStatus(bot: Profile): Status {
   return activity === "success" ? { activity, started } : { activity };
 }
 
-export function useIpeStatus(bot: Profile) {
+export function useIpeStatus(bot: IpeProfile) {
   const snapshot = () => {
     const { activity, started } = ipeStatus(bot);
     return activity + ":" + (started ?? "");

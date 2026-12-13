@@ -206,7 +206,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       const profile = parseBotProfilePatch(body);
       if (!profile.ok) return json(res, 400, { error: profile.error });
-      if (profile.patch.avatarId !== undefined) profile.patch.avatarCrop = "mascot";
+      if (profile.patch.avatarId !== undefined) profile.patch.avatarCrop ??= "mascot";
       if (profile.patch.avatarUrl && !storedAvatarExists(profile.patch.avatarUrl)) {
         return json(res, 400, { error: "avatarUrl must reference an existing stored image" });
       }

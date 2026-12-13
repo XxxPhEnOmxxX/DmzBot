@@ -88,6 +88,13 @@ function fixture(extra: Partial<BotPatchRouteDeps> = {}) {
   return { store, bot, activeVpsThreads, privateThreads, patch };
 }
 
+it("Ipê keeps a picture sent together with a collection choice", async () => {
+  const { bot, patch } = fixture({ storedAvatarExists: () => true });
+  const avatarId = "estacao-ipe.joca.chef";
+  expect((await patch(bot.id, { avatarId, avatarUrl: "/api/attachments/new.png", avatarCrop: "rounded" })).status).toBe(200);
+  expect(bot).toMatchObject({ avatarId, avatarUrl: "/api/attachments/new.png", avatarCrop: "rounded", lastImageCrop: "rounded" });
+});
+
 it("Ipê rejects invalid changes atomically and restores the exact image after reload", async () => {
   const { bot, patch } = fixture({ storedAvatarExists: () => true });
   const image = { avatarUrl: "/api/attachments/old.gif", avatarCrop: "square", avatarZoom: 2, avatarFocusX: 0.3, avatarFocusY: 0.7 };

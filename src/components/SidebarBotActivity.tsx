@@ -210,8 +210,8 @@ export function crossBotPinnedThreads(bots: Bot[], groups: Group[], queued: Reco
 export type BotFace = BotAvatarProps["bot"] & { id: string };
 
 export function botFaces(bots: readonly Bot[]): BotFace[] {
-  return bots.map(({ id, name, color, avatarUrl, avatarCrop, avatarZoom, avatarFocusX, avatarFocusY, mascotBody, mascotFaceColor, mascotBodyColor, mascotMaterial }) =>
-    ({ id, name, color, avatarUrl, avatarCrop, avatarZoom, avatarFocusX, avatarFocusY, mascotBody, mascotFaceColor, mascotBodyColor, mascotMaterial }));
+  return bots.map(({ id, name, color, avatarUrl, avatarCrop, avatarZoom, avatarFocusX, avatarFocusY, avatarId, mascotBody, mascotFaceColor, mascotBodyColor, mascotMaterial }) =>
+    ({ id, name, color, avatarUrl, avatarCrop, avatarZoom, avatarFocusX, avatarFocusY, avatarId, mascotBody, mascotFaceColor, mascotBodyColor, mascotMaterial }));
 }
 
 /** Whose conversation a row is, at a glance: the bot's own picture, or the room mark for a room, with the row's status

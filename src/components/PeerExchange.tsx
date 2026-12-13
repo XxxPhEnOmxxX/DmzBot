@@ -5,7 +5,6 @@ import { ChevronRight, MessagesSquare, X } from "lucide-react";
 import { BotAvatar } from "./Avatar";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { formatTime } from "@/lib/clock-time";
-import { normalizeState } from "@/lib/mascot";
 import { peerExchange, type ExchangeLine, type PeerLine } from "@/lib/peer-message";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -21,7 +20,7 @@ function PeerAvatar({ bot, name }: { bot?: Bot; name: string }) {
   return (
     <BotAvatar
       bot={bot ?? { name, color: "blue" }}
-      state={normalizeState(bot?.mascotExpression) ?? "happy"}
+      state="happy"
       size={16}
       motion="none"
       motionKey={0}
@@ -136,7 +135,7 @@ export function PeerLabel({ peer, bots }: { peer: PeerLine; bots: readonly Bot[]
     <div className="mb-1 flex items-center gap-1.5 pl-0.5" data-testid="peer-label">
       <BotAvatar
         bot={author ?? { name: peer.name, color: "blue" }}
-        state={normalizeState(author?.mascotExpression) ?? "happy"}
+        state="happy"
         size={20}
         motion="none"
         motionKey={0}

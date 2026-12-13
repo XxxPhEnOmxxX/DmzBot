@@ -8,6 +8,7 @@ import { useStoreDispatch } from "@/state/store-select";
 import { AboutDialog } from "../../AboutDialog";
 import { askUpdateAllWhenShown } from "../../devices/UpdateAll";
 import { DailyCheckinRow, OffTheGridRow, UsageDataRow } from "../../PrivacyRows";
+import { Select } from "../../Select";
 import { ChatTextSizeRow, ChatWidthRow, FontRow, SidebarToolsLayoutRow, UsageIndicatorRow } from "../../AppearanceSelectRows";
 import {
   ColorUserBubblesRow, FollowUpRow, LanguageRow, PinnedCirclesRow, ReplayTourRow, SendKeyRow, ShowThreadsRow,
@@ -179,11 +180,11 @@ export function AppearancePage() {
         <ThemePickerRow open={themes} onToggle={() => setThemes((open) => !open)} />
         {themes && <div data-settings-block="themes" className="p-4"><SkinPicker /></div>}
         <SettingRow title={t("ipe.motion")}>
-          <select className="ui-button" aria-label={t("ipe.motion")} value={motion} onChange={e => setMotion(e.target.value as MotionPreference)}>
+          <Select size="sm" aria-label={t("ipe.motion")} value={motion} onChange={e => setMotion(e.target.value as MotionPreference)}>
             <option value="full">{t("ipe.full")}</option>
             <option value="reduced">{t("ipe.reduced")}</option>
             <option value="off">{t("ipe.off")}</option>
-          </select>
+          </Select>
         </SettingRow>
         <ColorUserBubblesRow simple />
         {!ctx.client && <SettingsLinkRow title={t("placeLook.sidebarColor")} value={place.name} badge={<PlaceBadge place={place} size={14} />} onClick={() => go("overview", "sidebar")} data={{ "data-settings-door": "sidebar-color" }} />}

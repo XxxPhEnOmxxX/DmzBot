@@ -1,28 +1,21 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDown, ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { bodyName, colorName, faceName, festivalName } from "@/lib/mascot-names";
+import { colorName } from "@/lib/mascot-names";
 import type { LocaleKey } from "@/locales";
-import { colorSwatch, MASCOT_COLOR_LABEL, MASCOT_COLOR_NAMES, PICKABLE_STATES, type MascotState } from "@/lib/mascot";
+import { colorSwatch, MASCOT_COLOR_LABEL, MASCOT_COLOR_NAMES } from "@/lib/mascot";
 import { type Bot } from "@/state/store";
-import { mayRename, useTeamPeople } from "@/state/team-people";
-import { EVERYDAY_BODY_IDS, FESTIVAL_IDS, FESTIVALS, isCarvedBody, type BotBodyId } from "../../../shared/bot-body";
-import { MascotAvatar } from "../Avatar";
 import { AvatarImageGenerator } from "../AvatarImageGenerator";
-import { AvatarFraming, OrganizationAvatarIcons, RESET_MASCOT_PATCH, useAvatarImage, type AvatarPatch } from "../avatar-editing";
+import { AvatarFraming, OrganizationAvatarIcons, useAvatarImage, useResetAvatar, type AvatarPatch } from "../avatar-editing";
+import { IpeGallery } from "../IpeGallery";
 import { Segmented } from "./rows";
-import { MascotFaceColorPicker } from "../MascotFaceColorPicker";
-import { MascotMaterialPicker } from "../MascotMaterialPicker";
-import { MascotBodyColorSwatch } from "../MascotBodyColorSwatch";
-import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { useBotsApartFromTurns } from "@/state/apart-from-turns";
 
 export type AvatarEditorTab = "bot" | "generate" | "upload";
 
 const TABS: ReadonlyArray<readonly [AvatarEditorTab, LocaleKey]> = [
-  ["bot", "botPanel.avatar.tabBot"],
+  ["bot", "ipe.collection"],
   ["generate", "botPanel.avatar.tabGenerate"],
   ["upload", "botPanel.avatar.tabUpload"],
 ];
@@ -34,9 +27,8 @@ const CROP_KEY: Record<(typeof IMAGE_CROPS)[number], LocaleKey> = {
   square: "botPanel.avatar.square",
 };
 
-export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
+export function AvatarEditorCard({ bot, onPatch, onClose }: {
   bot: Bot;
-  activeState: MascotState;
   onPatch: (patch: AvatarPatch) => void;
   onClose: () => void;
 }) {
@@ -49,30 +41,7 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
   useEffect(() => {
     tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
   }, []);
-  const pickMascot = (patch: AvatarPatch) => onPatch(crop === "mascot" ? patch : { ...patch, avatarCrop: "mascot" });
-  const body = bot.mascotBody ?? "cursor";
-  const state = useStoreSelector((s) => ({ config: s.config }), sameFields), bots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
-  const team = useTeamPeople();
-  const othersToMatch = bots.filter((other) => other.id !== bot.id && (other.mascotBody ?? "cursor") !== body
-    && (team ? mayRename(other, team) : !state.config?.team));
-  const [moreLooks, setMoreLooks] = useState(() => isCarvedBody(body) || Boolean(bot.mascotExpression && bot.mascotExpression !== "idle"));
-  const bodyButton = (id: BotBodyId, name: string) => (
-    <button
-      key={id}
-      type="button"
-      disabled={busy}
-      aria-pressed={!showsImage && body === id}
-      aria-label={t("mascot.useBody", { name })}
-      title={name}
-      onClick={() => pickMascot({ mascotBody: id })}
-      className={cn(
-        "flex h-[58px] items-center justify-center rounded-xl disabled:opacity-50",
-        !showsImage && body === id ? "bg-ink/[0.08] ring-[1.5px] ring-inset ring-ink/25" : "hover:bg-ink/[0.05]",
-      )}
-    >
-      <MascotAvatar color={bot.color} faceColor={bot.mascotFaceColor} material={bot.mascotMaterial} bodyColor={bot.mascotBodyColor} bodyId={id} size={40} animated={false} trackPointer={false} />
-    </button>
-  );
+  const reset = useResetAvatar();
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape") return;
@@ -110,7 +79,7 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
           type="button"
           data-avatar-reset
           disabled={busy}
-          onClick={() => onPatch(RESET_MASCOT_PATCH)}
+          onClick={() => onPatch(reset)}
           className="ml-auto rounded-lg px-[11px] py-[5px] text-[13px] text-ink-secondary hover:text-ink disabled:opacity-50"
         >
           {t("botPanel.avatar.reset")}
@@ -120,93 +89,25 @@ export function AvatarEditorCard({ bot, activeState, onPatch, onClose }: {
       <div className="p-3">
         {tab === "bot" && (
           <>
-            <div className="grid grid-cols-5 gap-1.5">
-              {EVERYDAY_BODY_IDS.map((id) => bodyButton(id, bodyName(id)))}
-            </div>
-            {!showsImage && othersToMatch.length > 0 && (
-              <button
-                type="button"
-                data-avatar-body-everywhere
-                disabled={busy}
-                onClick={() => {
-                  for (const other of othersToMatch) dispatch({ type: "updateBot", botId: other.id, patch: { mascotBody: body } });
-                }}
-                className="mx-auto mt-2 flex rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-ink/[0.04] hover:text-ink disabled:opacity-50"
-              >
-                {t("botPanel.avatar.bodyEverywhere", { count: othersToMatch.length })}
-              </button>
-            )}
+            <IpeGallery bot={bot} busy={busy} onPatch={onPatch} />
             <div className="flex flex-wrap justify-center gap-2 px-1 pb-1 pt-3.5">
               {MASCOT_COLOR_NAMES.map((color) => (
                 <button
                   key={color}
                   type="button"
                   disabled={busy}
-                  aria-pressed={!bot.mascotBodyColor && bot.color === color}
+                  aria-pressed={bot.color === color}
                   aria-label={t("mascot.useColor", { color: colorName(color) })}
                   title={t(MASCOT_COLOR_LABEL[color])}
-                  onClick={() => pickMascot({ color, ...(bot.mascotBodyColor ? { mascotBodyColor: null } : {}) })}
+                  onClick={() => onPatch({ color })}
                   className={cn(
                     "size-6 rounded-full disabled:opacity-50",
-                    !bot.mascotBodyColor && bot.color === color && "ring-2 ring-ink/80 ring-offset-2 ring-offset-menu",
+                    bot.color === color && "ring-2 ring-ink/80 ring-offset-2 ring-offset-menu",
                   )}
                   style={{ background: colorSwatch(color) }}
                 />
               ))}
-              <MascotBodyColorSwatch
-                bot={bot}
-                disabled={busy}
-                onPatch={pickMascot}
-                className="size-6"
-                selectedClassName="ring-2 ring-ink/80 ring-offset-2 ring-offset-menu"
-                holeClassName="bg-menu"
-              />
             </div>
-            <MascotFaceColorPicker bot={bot} disabled={busy} onPatch={pickMascot} />
-            <MascotMaterialPicker bot={bot} disabled={busy} onPatch={pickMascot} />
-            <button
-              type="button"
-              data-avatar-more
-              aria-expanded={moreLooks}
-              onClick={() => setMoreLooks((open) => !open)}
-              className="mx-auto mt-2.5 flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-ink/[0.04] hover:text-ink"
-            >
-              {t("botPanel.avatar.more")}
-              <ChevronDown size={13} aria-hidden="true" className={cn("transition-transform", moreLooks && "rotate-180")} />
-            </button>
-            {moreLooks && (
-              <div data-avatar-more-looks>
-                {FESTIVAL_IDS.map((id) => (
-                  <div key={id}>
-                    <div className="flex flex-wrap items-baseline gap-x-2 px-1 pb-1.5 pt-2 text-[12px] text-ink-tertiary">
-                      <span>{festivalName(id)}</span>
-                    </div>
-                    <div className="grid grid-cols-5 gap-1.5" data-festival-bodies={id}>
-                      {FESTIVALS[id].bodies.map((bodyId) => bodyButton(bodyId, bodyName(bodyId)))}
-                    </div>
-                  </div>
-                ))}
-                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2.5" role="group" aria-label={t("botPanel.avatar.face")}>
-                  <span className="mr-0.5 text-[12px] text-ink-tertiary">{t("botPanel.avatar.face")}</span>
-                  {PICKABLE_STATES.map((expression) => (
-                    <button
-                      key={expression}
-                      type="button"
-                      disabled={busy}
-                      data-avatar-face={expression}
-                      aria-pressed={activeState === expression}
-                      onClick={() => pickMascot({ mascotExpression: expression })}
-                      className={cn(
-                        "rounded-full px-2.5 py-1 text-[12px] disabled:opacity-50",
-                        activeState === expression ? "bg-ink/[0.15] text-ink" : "bg-ink/[0.04] text-ink-secondary hover:text-ink",
-                      )}
-                    >
-                      {faceName(expression)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </>
         )}
 
