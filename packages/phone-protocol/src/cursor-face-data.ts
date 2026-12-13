@@ -1,4 +1,3 @@
-/** Plain TS, no JSX, so scripts/gen-mascot-bodies.ts can load it with Node's --experimental-strip-types. */
 
 export const FACE_BOX = 228.541
 

@@ -158,8 +158,8 @@ quality varies outside xAI’s [officially supported languages](https://docs.x.a
 This adds speech synthesis to the existing call flow; microphone transcription remains unchanged.
 
 **Also in the box:** streaming replies with tool-run activity chips · dictation from the
-composer mic (on-device Apple speech recognition on macOS, Fish Audio speech-to-text on Windows and Linux, in the desktop app) · Cursor mascots with role-aware
-expressions · screenshots of the bot's work folded into the transcript.
+composer mic (on-device Apple speech recognition on macOS, Fish Audio speech-to-text on Windows and Linux, in the desktop app) · 18 animated bot avatars that
+follow the conversation · screenshots of the bot's work folded into the transcript.
 
 ## Powered By
 
@@ -191,7 +191,6 @@ expressions · screenshots of the bot's work folded into the transcript.
 | **Cua Driver** | Native computer use on your own machine |
 | **ElevenLabs · Fish Audio** | Hosted voices for bots that talk back |
 | **GitHub Sponsors** | One-time and monthly project support |
-| **Open Bot Avatar** ([github.com/DominikScholz/open-bot-avatar](https://github.com/DominikScholz/open-bot-avatar)) | The avatar engine and many of the bot avatars, by Dominik Scholz |
 
 ## How it works
 
@@ -465,10 +464,9 @@ Packaged Cua Driver components retain their upstream MIT, SIL OFL 1.1, MPL-2.0, 
 the corresponding notices, license texts, source locations, and SBOM are in
 [`third_party/cua-driver/`](third_party/cua-driver/) and ship beside the native runtime.
 
-The bot avatar engine and avatar designs come from
+Releases before the Estação Ipê collection drew the bots with
 [Open Bot Avatar](https://github.com/DominikScholz/open-bot-avatar), Copyright (c) 2026 Dominik Scholz,
-used under the MIT License; its license and our changes are in
-[`packages/phone-protocol/src/open-bot-avatar/`](packages/phone-protocol/src/open-bot-avatar/).
+used under the MIT License. This version no longer includes it.
 
 DmzBot is not affiliated with, endorsed by, or associated with xAI; "Grok" is a trademark
 of its respective owner.

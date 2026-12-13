@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "id": "neve",
+  "name": "Neve",
+  "base": "lupi",
+  "parts": [
+    {
+      "id": "beanie",
+      "parent": "head",
+      "pivot": [
+        0.5,
+        0.32421875
+      ],
+      "position": [
+        0.5,
+        0.32421875
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "beanie.webp"
+    },
+    {
+      "id": "pompom",
+      "parent": "beanie",
+      "pivot": [
+        0.5,
+        0.185546875
+      ],
+      "position": [
+        0.5,
+        0.185546875
+      ],
+      "z": 14,
+      "limit": 16,
+      "texture": "pompom.webp"
+    },
+    {
+      "id": "scarf",
+      "parent": "body",
+      "pivot": [
+        0.48046875,
+        0.755859375
+      ],
+      "position": [
+        0.48046875,
+        0.755859375
+      ],
+      "z": 16,
+      "limit": 0,
+      "texture": "scarf.webp"
+    },
+    {
+      "id": "scarf-end",
+      "parent": "scarf",
+      "pivot": [
+        0.693359375,
+        0.771484375
+      ],
+      "position": [
+        0.693359375,
+        0.771484375
+      ],
+      "z": 15,
+      "limit": 9,
+      "texture": "scarf-end.webp"
+    }
+  ],
+  "actions": [
+    "sway"
+  ],
+  "preview": "preview.webp"
+}

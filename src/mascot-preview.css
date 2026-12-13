@@ -532,3 +532,54 @@ h1 {
     max-height: none;
   }
 }
+
+.ipe-lab {
+  --gap: 24px;
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 24px max(24px, (100% - 1320px) / 2) 40px;
+  background: var(--color-app);
+  color: var(--color-ink);
+  font: 14px/1.45 var(--font-sans, system-ui);
+  container-type: inline-size;
+}
+.ipe-lab[data-width="390"] { max-width: 390px; padding: 16px; }
+.ipe-lab header, .ipe-transport { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ipe-lab header { border-bottom: 1px solid var(--color-hairline); padding-bottom: 16px; }
+.ipe-lab h1 { margin: 0 auto 0 0; font-size: 22px; font-weight: 600; letter-spacing: normal; }
+.ipe-lab button {
+  color: var(--color-ink);
+  background: var(--color-raised);
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  min-height: 34px;
+}
+.ipe-lab button:hover { background: var(--color-raised-hover); }
+.ipe-lab button[aria-pressed="true"] { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 14%, var(--color-panel)); }
+.ipe-lab :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.ipe-lab fieldset { margin: 16px 0; min-width: 0; border: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ipe-lab legend, .ipe-lab figcaption, .ipe-lab output { font-size: 13px; color: var(--color-ink-secondary); }
+.ipe-lab legend { margin: 0 0 8px; font-weight: 600; }
+.ipe-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 28%); gap: var(--gap); }
+.ipe-stage { min-width: 0; }
+.ipe-pair { display: grid; grid-template-columns: 1fr 1fr; border-radius: 16px; background: var(--color-panel); }
+.ipe-pair figure { min-width: 0; padding: 24px 12px 12px; display: grid; gap: 16px; justify-items: center; align-items: center; grid-template-rows: 1fr auto; }
+.ipe-pair figure + figure { border-left: 1px solid var(--color-hairline); }
+.ipe-pair img, .ipe-scenes > span, .ipe-scenes canvas { max-width: 100%; height: auto !important; aspect-ratio: 1; }
+.ipe-scenes > span { grid-template-columns: minmax(0, 1fr); }
+.ipe-scenes { display: flex; flex-wrap: wrap; justify-content: center; width: 100%; min-width: 0; gap: 4px; }
+.ipe-pair[data-many="true"] { grid-template-columns: 1fr 3fr; }
+.ipe-lab aside fieldset:first-child { margin-top: 0; }
+.ipe-transport { margin: 16px 0 12px; }
+.ipe-lab input[type="range"] { display: block; width: 100%; margin: 12px 0; accent-color: var(--color-accent); }
+.ipe-lab output { display: block; min-height: 22px; font-variant-numeric: tabular-nums; }
+@container (max-width: 850px) {
+  .ipe-layout { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ipe-lab h1 { font-size: 18px; }
+  .ipe-lab button { min-height: 40px; padding: 6px 8px; }
+  .ipe-pair figure { padding: 18px 4px 10px; }
+}
+@media (max-width: 600px) { .ipe-lab { padding: 16px; } }

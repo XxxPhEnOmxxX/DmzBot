@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "id": "mare",
+  "name": "Maré",
+  "base": "lupi",
+  "parts": [
+    {
+      "id": "sailor-cap",
+      "parent": "head",
+      "pivot": [
+        0.5,
+        0.318359375
+      ],
+      "position": [
+        0.5,
+        0.318359375
+      ],
+      "z": 13,
+      "limit": 6,
+      "texture": "sailor-cap.webp"
+    },
+    {
+      "id": "bow",
+      "parent": "body",
+      "pivot": [
+        0.5,
+        0.759765625
+      ],
+      "position": [
+        0.5,
+        0.759765625
+      ],
+      "z": 14,
+      "limit": 0,
+      "texture": "bow.webp"
+    }
+  ],
+  "actions": [
+    "sway"
+  ],
+  "preview": "preview.webp"
+}

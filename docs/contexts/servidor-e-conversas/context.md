@@ -95,6 +95,8 @@ Dívida conhecida:
 
 ## Trabalho vigente e índices
 
+Mudança 2026-12-12-19: o bot guarda `avatarId`, separado da cor e da foto. `server/bot-look.ts` escolhe o menos usado quando ninguém define um, e `server/new-bot-default-avatar.ts` guarda o padrão de novos bots. Um perfil antigo, sem `avatarId`, recebe sempre o mesmo personagem, pela tabela de `shared/ipe-avatar.ts`. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+
 Nenhuma ADR, spec ou plano próprio deste contexto. Planos e specs herdados do upstream ficam em `docs/plans/` e `docs/specs/`.
 
 <!-- unidades: server/ shared/ server/host/ server/routes/ server/runtime/ server/board/ server/burst/ server/app-settings/ server/thread-rows/ server/themes/ server/local-apps/ server/git/ server/thread-* server/turn-* server/message-* server/room-* server/group-* server/chat-* server/process-* server/wait-* server/bot-* server/registry-* server/team-* server/department-* server/person-* server/peer-* server/own-* server/profile-* server/memory-* server/recall-* server/routine-* server/automation-* server/app-* server/attachment-* server/setup-* server/config-* server/data-* server/default-* -->

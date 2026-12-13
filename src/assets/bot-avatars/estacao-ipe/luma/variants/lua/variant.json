@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "lua",
+  "name": "Lua",
+  "base": "luma",
+  "parts": [
+    {
+      "id": "nightcap",
+      "parent": "head",
+      "pivot": [
+        0.5,
+        0.267578125
+      ],
+      "position": [
+        0.5,
+        0.267578125
+      ],
+      "z": 12,
+      "limit": 0,
+      "texture": "nightcap.webp"
+    },
+    {
+      "id": "stars",
+      "parent": "nightcap",
+      "pivot": [
+        0.490234375,
+        0.201171875
+      ],
+      "position": [
+        0.490234375,
+        0.201171875
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "stars.webp"
+    },
+    {
+      "id": "moon",
+      "parent": "body",
+      "pivot": [
+        0.5,
+        0.75390625
+      ],
+      "position": [
+        0.5,
+        0.75390625
+      ],
+      "z": 14,
+      "limit": 0,
+      "texture": "moon.webp"
+    }
+  ],
+  "actions": [
+    "glow"
+  ],
+  "preview": "preview.webp"
+}

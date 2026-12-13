@@ -42,6 +42,7 @@ export interface TeamCatalogAvatar {
   key: string;
   name: string;
   color: string;
+  avatarId?: string;
   mascotBody?: string;
   mascotExpression?: string;
   picture?: string;
@@ -105,6 +106,7 @@ function catalogAvatars(value: unknown, slug: string): TeamCatalogAvatar[] | und
     if (typeof raw.color !== "string" || !LOOK.test(raw.color)) return [];
     return [{
       key: raw.key, name: raw.name.trim(), color: raw.color,
+      ...(typeof raw.avatarId === "string" && raw.avatarId.length <= 40 && /^[a-z0-9-]+\.[a-z0-9-]+\.[a-z0-9-]+$/.test(raw.avatarId) ? { avatarId: raw.avatarId } : {}),
       ...(typeof raw.mascotBody === "string" && LOOK.test(raw.mascotBody) ? { mascotBody: raw.mascotBody } : {}),
       ...(typeof raw.mascotExpression === "string" && LOOK.test(raw.mascotExpression) ? { mascotExpression: raw.mascotExpression } : {}),
       ...(typeof raw.picture === "string" && picture.test(raw.picture) ? { picture: raw.picture } : {}),

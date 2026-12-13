@@ -11,6 +11,7 @@ export interface TemplateAvatar {
   /** A data: URL of the bot's picture, when it has one. */
   picture?: string;
   mascotExpression?: string;
+  avatarId?: string;
   mascotBody?: string;
 }
 

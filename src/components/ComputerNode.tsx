@@ -57,7 +57,7 @@ export const ComputerNode = memo(function ComputerNode({ computer, bots, frameUr
       </span>
       <span className="flex h-[32px] min-w-0 items-center gap-2 px-1 pt-1.5">
         <span className="flex shrink-0 -space-x-1.5">
-          {bots.slice(0, 3).map((bot) => <span key={bot.id} className="rounded-full ring-2 ring-[#0f1117]"><BotAvatar bot={bot} size={20} animated={false} motion="none" motionKey={0} /></span>)}
+          {bots.slice(0, 3).map((bot) => <span key={bot.id} className="rounded-full ring-2 ring-[#0f1117]"><BotAvatar bot={bot} size={20} surface="map" /></span>)}
         </span>
         <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-white/90">{name}</span>
         {bots.length > 3 && <span className="shrink-0 text-[10px] text-white/50">+{bots.length - 3}</span>}

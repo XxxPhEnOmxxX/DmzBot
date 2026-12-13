@@ -6,7 +6,6 @@ import type { Routine } from "@/lib/routines";
 import type { MemoryDoc } from "@/lib/memory";
 import type { Bot, BotSettingsSection, InstanceInfo } from "@/state/store";
 import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN } from "../../shared/bot-avatar";
-import { EVERYDAY_BODY_IDS } from "../../shared/bot-body";
 import type { ManagedSkill } from "./bot-settings/SkillsSection";
 import type { McpServerSummary } from "@/lib/mcp-servers";
 import type { BotApps } from "./bot-settings/useBotApps";
@@ -165,9 +164,7 @@ const { RoutineEditor } = await import("./RoutinesPage");
 const { SignedInSites } = await import("./SignedInSites");
 const { AvatarImageGenerator } = await import("./AvatarImageGenerator");
 const { AvatarFraming } = await import("./avatar-editing");
-const { MascotFaceColorPicker } = await import("./MascotFaceColorPicker");
-const { MascotMaterialPicker } = await import("./MascotMaterialPicker");
-const { MascotBodyColorSwatch } = await import("./MascotBodyColorSwatch");
+const { IpeGallery } = await import("./IpeGallery");
 const { Switch } = await import("./SettingsPrimitives");
 const { OrgSkillsCard } = await import("./bot-settings/OrgSkillsCard");
 const { PackageProvenance } = await import("./bot-settings/PackageProvenance");
@@ -314,7 +311,7 @@ beforeEach(() => {
   onPopup.mockClear();
   fixture.derived = {
     patch, approvalMode: "ask", engine: engine(), trustedModesAvailable: false, activeState: "idle",
-    botRoutines: [], canCoordinate: true, sectionName: "General", mascotMotion: null,
+    botRoutines: [], canCoordinate: true, sectionName: "General",
     canUseConnectedApps: true, connectedAppsConfigured: true, connectedAppsEnabled: true, browserEnabled: true,
   };
   fixture.apps = { phase: "ready", apps: [], connectedSlugs: [] };
@@ -589,126 +586,32 @@ describe("the hero", () => {
 });
 
 describe("the avatar editor", () => {
-  const editor = (bot: Bot) => capture(() => AvatarEditorCard({ bot, activeState: "idle", onPatch: patch, onClose }));
+  const editor = (bot: Bot) => capture(() => AvatarEditorCard({ bot, onPatch: patch, onClose }));
 
-  it("shows the shapes and objects and twelve colors, with the festival bodies and the faces behind More looks", () => {
+  it("shows the collection and twelve colors, each saved on its own", () => {
     const bot = makeBot();
     const rendered = editor(bot);
-    expect(rendered.html.match(/aria-label="Use the [\w ]+ body"/g)).toHaveLength(EVERYDAY_BODY_IDS.length);
+    expect(find(rendered, "data-avatar-tab", "bot").props.children).toBe("Collection");
+    expect(ofType(rendered, IpeGallery)!.props).toMatchObject({ bot, onPatch: patch });
     expect(rendered.html.match(/aria-label="Use \w+ mascot color"/g)).toHaveLength(12);
-    expect(rendered.html).not.toContain(">Halloween<");
-    expect(rendered.html).not.toContain(">Diwali<");
-    expect(has(rendered, "data-avatar-face", "idle")).toBe(false);
-    expect(find(rendered, "aria-label", "Use the Cursor body").props["aria-pressed"]).toBe(true);
-    click(find(rendered, "aria-label", "Use the Blob body"));
-    expect(patch).toHaveBeenLastCalledWith({ mascotBody: "blob" });
-    click(find(rendered, "aria-label", "Use blue mascot color"));
-    expect(patch).toHaveBeenLastCalledWith({ color: "blue" });
-    expect(find(rendered, "aria-label", "Use silver mascot color").props.title).toBe("Silver");
-    click(find(rendered, "aria-label", "Use silver mascot color"));
-    expect(patch).toHaveBeenLastCalledWith({ color: "silver" });
-    expect(find(rendered, "aria-label", "Use chrome mascot color").props.title).toBe("Chrome");
-    click(find(rendered, "aria-label", "Use chrome mascot color"));
-    expect(patch).toHaveBeenLastCalledWith({ color: "chrome" });
-
-    const more = find(rendered, "data-avatar-more");
-    expect(more.props["aria-expanded"]).toBe(false);
-    expect(rendered.html).toContain(">More looks<");
-    click(more);
-    const open = editor(bot);
-    expect(find(open, "data-avatar-more").props["aria-expanded"]).toBe(true);
-    expect(open.html.match(/aria-label="Use the [\w ]+ body"/g)).toHaveLength(EVERYDAY_BODY_IDS.length + 20);
-    expect(open.html).toContain(">Halloween<");
-    expect(open.html).toContain(">Diwali<");
-    click(find(open, "aria-label", "Use the Pumpkin body"));
-    expect(patch).toHaveBeenLastCalledWith({ mascotBody: "pumpkin" });
-    click(find(open, "aria-label", "Use the Kaju katli body"));
-    expect(patch).toHaveBeenLastCalledWith({ mascotBody: "katli" });
-    expect(find(open, "data-avatar-face", "idle").props["aria-pressed"]).toBe(true);
-    click(find(open, "data-avatar-face", "proud"));
-    expect(patch).toHaveBeenLastCalledWith({ mascotExpression: "proud" });
-    expect(open.html).toContain(">Proud<");
+    for (const [color, title] of [["blue", "Blue"], ["silver", "Silver"], ["chrome", "Chrome"]]) {
+      const swatch = find(rendered, "aria-label", `Use ${color} mascot color`);
+      expect(swatch.props.title).toBe(title);
+      click(swatch);
+      expect(patch).toHaveBeenLastCalledWith({ color });
+    }
   });
 
-  it("opens More looks at once for a festival body or a chosen face", () => {
-    expect(find(editor(makeBot({ mascotBody: "pumpkin" })), "data-avatar-more").props["aria-expanded"]).toBe(true);
-    fresh();
-    expect(find(editor(makeBot({ mascotBody: "laddu" })), "data-avatar-more").props["aria-expanded"]).toBe(true);
-    fresh();
-    expect(find(editor(makeBot({ mascotExpression: "proud" })), "data-avatar-more").props["aria-expanded"]).toBe(true);
-    fresh();
-    expect(find(editor(makeBot()), "data-avatar-more").props["aria-expanded"]).toBe(false);
-  });
-
-  it("switches back to the mascot when a body is picked over a picture", () => {
+  it("changes the color of a bot with a picture without dropping the picture", () => {
     const bot = makeBot({ avatarUrl: "/api/attachments/cat.webp", avatarCrop: "circle" });
     click(find(editor(bot), "data-avatar-tab", "bot"));
-    click(find(editor(bot), "aria-label", "Use the Star body"));
-    expect(patch).toHaveBeenLastCalledWith({ mascotBody: "star", avatarCrop: "mascot" });
+    click(find(editor(bot), "aria-label", "Use blue mascot color"));
+    expect(patch).toHaveBeenLastCalledWith({ color: "blue" });
   });
 
   it("resets the mascot as the Advanced card does", () => {
     click(find(editor(makeBot()), "data-avatar-reset"));
-    expect(patch).toHaveBeenLastCalledWith({ avatarCrop: "mascot", color: "green", mascotExpression: null, mascotBody: "cursor", mascotFaceColor: null, mascotBodyColor: null, mascotMaterial: null });
-  });
-
-  it("picks a custom body color after the swatches, and a named swatch clears it", () => {
-    const plain = ofType(editor(makeBot()), MascotBodyColorSwatch)!.props as Parameters<typeof MascotBodyColorSwatch>[0];
-    const unset = capture(() => MascotBodyColorSwatch(plain));
-    const ring = find(unset, "data-avatar-body-color");
-    expect(ring.props["aria-pressed"]).toBe(false);
-    expect(ring.props["aria-label"]).toBe("Pick a custom body color");
-    const input = find(unset, "type", "color");
-    expect(input.props.value).toBe("#009957");
-    (input.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: "#12AB9F" } });
-    expect(patch).toHaveBeenLastCalledWith({ mascotBodyColor: "#12ab9f" });
-
-    fresh();
-    const tinted = editor(makeBot({ mascotBodyColor: "#12ab9f" }));
-    expect(find(tinted, "aria-label", "Use green mascot color").props["aria-pressed"]).toBe(false);
-    const set = capture(() => MascotBodyColorSwatch(ofType(tinted, MascotBodyColorSwatch)!.props as Parameters<typeof MascotBodyColorSwatch>[0]));
-    expect(find(set, "data-avatar-body-color").props["aria-pressed"]).toBe(true);
-    expect(find(set, "type", "color").props.value).toBe("#12ab9f");
-    click(find(tinted, "aria-label", "Use green mascot color"));
-    expect(patch).toHaveBeenLastCalledWith({ color: "green", mascotBodyColor: null });
-  });
-
-  it("edits facial feature color without changing body color or expression", () => {
-    const props = ofType(editor(makeBot({ mascotFaceColor: "black" })), MascotFaceColorPicker)!.props;
-    const choices = segment(capture(() => MascotFaceColorPicker(props as Parameters<typeof MascotFaceColorPicker>[0])), "data-avatar-face-color");
-    expect(choices.value).toBe("black");
-    expect(choices.options.map((option) => option.value)).toEqual(["white", "black"]);
-    choices.onChange("white");
-    expect(patch).toHaveBeenLastCalledWith({ mascotFaceColor: "white" });
-  });
-
-  it("offers the finishes only on an engine-drawn body, the default cursor included, and Flat clears one", () => {
-    const fur = (bot: Bot) => {
-      const props = ofType(editor(bot), MascotMaterialPicker)!.props as Parameters<typeof MascotMaterialPicker>[0];
-      return capture(() => MascotMaterialPicker(props));
-    };
-    expect(fur(makeBot({ mascotBody: "pumpkin" })).html).toBe("");
-    fresh();
-    expect(fur(makeBot()).html).toContain(">Finish<");
-    fresh();
-    expect(fur(makeBot({ mascotBody: "cursor" })).html).toContain(">Finish<");
-    fresh();
-    const bare = fur(makeBot({ mascotBody: "blob" }));
-    expect(bare.html).toContain(">Finish<");
-    const choices = segment(bare, "data-avatar-material");
-    expect(choices.value).toBe("off");
-    expect(choices.options.map((option) => [option.value, option.label])).toEqual([
-      ["off", "Flat"], ["matte", "Matte"], ["metallic", "Metallic"], ["fluffy", "Fluffy"],
-    ]);
-    for (const finish of ["matte", "metallic", "fluffy"]) {
-      choices.onChange(finish);
-      expect(patch).toHaveBeenLastCalledWith({ mascotMaterial: finish });
-    }
-    fresh();
-    const furred = segment(fur(makeBot({ mascotBody: "obj-mug", mascotMaterial: "fluffy" })), "data-avatar-material");
-    expect(furred.value).toBe("fluffy");
-    furred.onChange("off");
-    expect(patch).toHaveBeenLastCalledWith({ mascotMaterial: null });
+    expect(patch).toHaveBeenLastCalledWith({ avatarCrop: "mascot", color: "green" });
   });
 
   it("generates with the shared generator, and uploads with shape and framing", () => {

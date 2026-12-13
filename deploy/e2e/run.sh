@@ -8,9 +8,10 @@
 # The files the installer places (update.sh, the sandbox's host preparation) come from this checkout. Where the image
 # has the bots' sandbox (DMZ_SERVER_IMAGE=1) it must be on, required and holding: a bot cannot read config.json. With
 # DMZ_INSTALL_IMAGE set (the workflow builds this checkout's image and serves it from a registry on the runner), that
-# image is installed instead of the published release, and at the end an install of the release before the sandbox
-# (OLD_IMAGE) is updated to it with update.sh, as an existing server is: it keeps working, says the sandbox is off and
-# how to turn it on, and the installer run again turns it on. Runs on Ubuntu 22.04 and 24.04.
+# image is installed instead of the published release, and at the end an install of an image without the sandbox
+# (OLD_IMAGE, required then: the workflow derives it from the same build, as no release without the sandbox exists) is
+# updated to it with update.sh, as an existing server is: it keeps working, says the sandbox is off and how to turn it
+# on, and the installer run again turns it on. Runs on Ubuntu 22.04 and 24.04.
 #   OUT=<evidence folder> bash deploy/e2e/run.sh
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -32,7 +33,10 @@ PLAIN_INSTALL=("${AS_ROOT[@]}" env "${SETTINGS[@]}" "${UMASK_000[@]}" "$ROOT/dep
 if [ -n "${DMZ_INSTALL_IMAGE:-}" ]; then SETTINGS+=("DMZ_INSTALL_IMAGE=$DMZ_INSTALL_IMAGE"); fi
 INSTALL=("${AS_ROOT[@]}" env "${SETTINGS[@]}" "${UMASK_000[@]}" "$ROOT/deploy/install.sh")
 box_check() { (cd "$DIR" && sudo docker compose exec -T dmz node dist-server/bot-box/box-check.js --public=none "$@"); }
-OLD_IMAGE=${OLD_IMAGE:-ghcr.io/xxxphenomxxx/dmzbot:v0.1.182}
+if [ -n "${DMZ_INSTALL_IMAGE:-}" ] && [ -z "${OLD_IMAGE:-}" ]; then
+  echo "FAILED: DMZ_INSTALL_IMAGE is set, so OLD_IMAGE must name an image without the bots' sandbox to update from" >&2
+  exit 1
+fi
 OS_VERSION=$(sed -n 's/^VERSION_ID="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' /etc/os-release)
 # The botSandbox field of /api/config, as an admin's session reads it (Settings shows it).
 sandbox_status() {
@@ -346,11 +350,11 @@ if [ -n "${DMZ_INSTALL_IMAGE:-}" ]; then
 fi
 
 if [ -n "${DMZ_INSTALL_IMAGE:-}" ]; then
-  step "an install from before the sandbox ($OLD_IMAGE), updated with update.sh to this version: it keeps working and says how to turn the sandbox on"
+  step "an install without the sandbox ($OLD_IMAGE), updated with update.sh to this version: it keeps working and says how to turn the sandbox on"
   sudo rm -rf "$DIR"
   BEFORE=("${AS_ROOT[@]}" env "${SETTINGS[@]}" "DMZ_INSTALL_IMAGE=$OLD_IMAGE" "${UMASK_000[@]}" "$ROOT/deploy/install.sh")
   install_until_https "$OUT/before.txt" "${BEFORE[@]}"
-  contains "$OUT/before.txt" "has no bots' sandbox yet." "the release before the sandbox was installed with it"
+  contains "$OUT/before.txt" "has no bots' sandbox yet." "the image without the sandbox was installed with it"
   if sudo grep -q '^COMPOSE_FILE=' "$DIR/.env"; then fail "an install without the sandbox names Compose files"; fi
   echo kept-through-update | sudo tee "$DIR/data/e2e-update-marker" >/dev/null
   status=0
@@ -385,7 +389,7 @@ if [ -n "${DMZ_INSTALL_IMAGE:-}" ]; then
   status=$(sandbox_status)
   jq -e '.state == "on" and .required == true' <<<"$status" >/dev/null || fail "the sandbox did not survive an update: $status"
 
-  step "update.sh never moves this sandboxed install to the release before the sandbox, --allow-older or not"
+  step "update.sh never moves this sandboxed install to the image without the sandbox, --allow-older or not"
   status=0
   # shellcheck disable=SC2024 # the evidence file is the runner's, not root's
   # --replace-local-build: this checkout's image is served from the runner's own registry, which update.sh takes for a

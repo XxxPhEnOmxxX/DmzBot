@@ -14,13 +14,20 @@ import {
 } from "../../shared/bot-avatar";
 import { BotAvatar } from "./Avatar";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
+import { useIpeCapability } from "@/state/ipe-capability";
+import { avatarIds } from "../../shared/ipe-avatar";
 import { useStoreActions } from "@/state/store-select";
 
 export type AvatarPatch = Partial<
-  Pick<Bot, "avatarCrop" | "avatarUrl" | "avatarZoom" | "avatarFocusX" | "avatarFocusY" | "color" | "mascotExpression" | "mascotBody" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial">
+  Pick<Bot, "avatarCrop" | "avatarUrl" | "avatarZoom" | "avatarFocusX" | "avatarFocusY" | "color" | "avatarId" | "mascotExpression" | "mascotBody" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial">
 >;
 
-export const RESET_MASCOT_PATCH: AvatarPatch = { avatarCrop: "mascot", color: "green", mascotExpression: null, mascotBody: "cursor", mascotFaceColor: null, mascotBodyColor: null, mascotMaterial: null };
+/** Back to the first avatar of the collection, or to the server's own pick for a bot not created yet. */
+export function useResetAvatar(): AvatarPatch {
+  const { draft } = useBotEditor();
+  const supported = useIpeCapability();
+  return { avatarCrop: "mascot", color: "green", ...(draft ? { avatarId: undefined } : supported ? { avatarId: avatarIds[0] } : {}) };
+}
 
 const FRAME_SIZE = 168;
 

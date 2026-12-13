@@ -32,7 +32,7 @@ export interface SimpleMenuActions {
 export interface SimpleModelMenuProps extends SimpleMenuActions {
   menu: SimpleMenu;
   query: string;
-  bot: Pick<Bot, "name" | "color" | "avatarUrl" | "avatarCrop" | "avatarZoom" | "avatarFocusX" | "avatarFocusY" | "mascotBody">;
+  bot: Pick<Bot, "name" | "color" | "avatarUrl" | "avatarCrop" | "avatarZoom" | "avatarFocusX" | "avatarFocusY" | "avatarId" | "mascotBody">;
   botModel: { label: string; title: string };
   thinking?: SimpleThinking | null;
   idPrefix: string;

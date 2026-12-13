@@ -121,7 +121,7 @@ describe("Simple mode's working line", () => {
     render(busyBot([ask]));
     expect(mascot()).not.toBeNull();
     expect(statusLine(), "the conversation's title names the work").toBe("Working on Dashboard");
-    expect(mascot()!.innerHTML).toContain('width="28px"');
+    expect(mascot()!.innerHTML).toMatch(/width: ?28px/);
     const row = mascot()!.firstElementChild as HTMLElement;
     expect([...row.classList]).toEqual(expect.arrayContaining(["h-9", "ps-2", "gap-2"]));
     expect(row.title).toMatch(/^Working · /);

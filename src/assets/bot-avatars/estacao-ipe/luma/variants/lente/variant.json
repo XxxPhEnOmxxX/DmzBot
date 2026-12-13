@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "id": "lente",
+  "name": "Lente",
+  "base": "luma",
+  "parts": [
+    {
+      "id": "glasses",
+      "parent": "head",
+      "pivot": [
+        0.498046875,
+        0.44140625
+      ],
+      "position": [
+        0.498046875,
+        0.44140625
+      ],
+      "z": 12,
+      "limit": 0,
+      "texture": "glasses.webp"
+    },
+    {
+      "id": "reflection",
+      "parent": "glasses",
+      "pivot": [
+        0.498046875,
+        0.44140625
+      ],
+      "position": [
+        0.498046875,
+        0.44140625
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "reflection.webp"
+    },
+    {
+      "id": "plume",
+      "parent": "head",
+      "pivot": [
+        0.71875,
+        0.244140625
+      ],
+      "position": [
+        0.71875,
+        0.244140625
+      ],
+      "z": 14,
+      "limit": 0,
+      "texture": "plume.webp"
+    },
+    {
+      "id": "bow",
+      "parent": "body",
+      "pivot": [
+        0.5,
+        0.703125
+      ],
+      "position": [
+        0.5,
+        0.703125
+      ],
+      "z": 15,
+      "limit": 0,
+      "texture": "bow.webp"
+    }
+  ],
+  "actions": [
+    "shine"
+  ],
+  "preview": "preview.webp"
+}

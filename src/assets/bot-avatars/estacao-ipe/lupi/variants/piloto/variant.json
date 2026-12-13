@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "piloto",
+  "name": "Piloto",
+  "base": "lupi",
+  "parts": [
+    {
+      "id": "goggles",
+      "parent": "head",
+      "pivot": [
+        0.5,
+        0.302734375
+      ],
+      "position": [
+        0.5,
+        0.302734375
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "goggles.webp"
+    },
+    {
+      "id": "reflection",
+      "parent": "goggles",
+      "pivot": [
+        0.5,
+        0.302734375
+      ],
+      "position": [
+        0.5,
+        0.302734375
+      ],
+      "z": 14,
+      "limit": 0,
+      "texture": "reflection.webp"
+    },
+    {
+      "id": "scarf",
+      "parent": "body",
+      "pivot": [
+        0.490234375,
+        0.744140625
+      ],
+      "position": [
+        0.490234375,
+        0.744140625
+      ],
+      "z": 16,
+      "limit": 0,
+      "texture": "scarf.webp"
+    }
+  ],
+  "actions": [
+    "shine"
+  ],
+  "preview": "preview.webp"
+}

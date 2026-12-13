@@ -3,7 +3,6 @@ import { DefaultBotHideRow } from "../DefaultBotControls";
 import { BookOpen } from "lucide-react";
 
 import { type Bot } from "@/state/store";
-import type { MascotMotion, MascotState } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
 import { BotProfileAvatarCard } from "../BotProfileAvatarCard";
@@ -22,15 +21,11 @@ export type IdentityPart = "avatar" | "provenance" | "name" | "title" | "blurb";
 export function IdentitySection({
   bot,
   patch,
-  activeState,
-  mascotMotion,
   namePlaceholder,
   parts,
 }: {
   bot: Bot;
   patch: (patch: BotPatch) => void;
-  activeState: MascotState;
-  mascotMotion: { kind: Exclude<MascotMotion, "none">; nonce: number } | null;
   namePlaceholder?: string;
   parts?: readonly IdentityPart[];
 }) {
@@ -41,7 +36,7 @@ export function IdentitySection({
 
   return (
     <div className="flex flex-col gap-4">
-      {shows("avatar") && <BotProfileAvatarCard bot={bot} activeState={activeState} mascotMotion={mascotMotion} onPatch={patch} />}
+      {shows("avatar") && <BotProfileAvatarCard bot={bot} onPatch={patch} />}
       {shows("provenance") && <PackageProvenance bot={bot} />}
 
       {shows("name") && <div>

@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "correio",
+  "name": "Correio",
+  "base": "joca",
+  "parts": [
+    {
+      "id": "crest",
+      "parent": "head",
+      "pivot": [
+        0.494140625,
+        0.3203125
+      ],
+      "position": [
+        0.494140625,
+        0.3203125
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "mail-cap.webp"
+    },
+    {
+      "id": "strap",
+      "parent": "scarf",
+      "pivot": [
+        0.3359375,
+        0.646484375
+      ],
+      "position": [
+        0.3359375,
+        0.646484375
+      ],
+      "z": 14,
+      "limit": 0,
+      "texture": "strap.webp"
+    },
+    {
+      "id": "satchel",
+      "parent": "body",
+      "pivot": [
+        0.697265625,
+        0.65625
+      ],
+      "position": [
+        0.697265625,
+        0.65625
+      ],
+      "z": 15,
+      "limit": 12,
+      "texture": "satchel.webp"
+    }
+  ],
+  "actions": [
+    "sway"
+  ],
+  "preview": "preview.webp"
+}

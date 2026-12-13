@@ -1,3 +1,4 @@
+import { isAvatarId, type AvatarId } from "../shared/ipe-avatar.ts";
 import { z } from "zod";
 
 import {
@@ -26,6 +27,7 @@ export const BOT_PROFILE_PATCH_FIELDS = [
   "description",
   "soul",
   "notifications",
+  "avatarId",
   "avatarUrl",
   "avatarCrop",
   "avatarZoom",
@@ -64,6 +66,7 @@ export const profilePatchSchema = z.object({
     })
     .optional(),
   notifications: z.boolean({ error: "notifications must be true or false" }).optional(),
+  avatarId: z.custom<AvatarId>(isAvatarId, "unknown avatarId").optional(),
   avatarUrl: z
     .union([botAvatarUrlSchema, z.literal(""), z.null()], {
       error: "avatarUrl must be a stored PNG, JPEG, GIF, or WebP attachment",
@@ -96,6 +99,7 @@ export type BotProfilePatch = Partial<
     | "description"
     | "soul"
     | "notifications"
+    | "avatarId"
     | "avatarUrl"
     | "avatarCrop"
     | "avatarZoom"

@@ -23,7 +23,11 @@ export function forWorker(
   return port - (port % slots) + ((inLane ? base + id - 1 : id - 1) % (slots / 2)) * 2;
 }
 
+/** Linux gives outgoing connections the ports from here up (ip_local_port_range), so one of them may already be taken. */
+const FIRST_OUTGOING_PORT = 32_768;
+
 /** A random port of this worker in `from`..`from + span`, for a suite that has no time to probe. */
 export function workerPort(from: number, span: number): number {
+  if (from + span > FIRST_OUTGOING_PORT) throw new Error(`workerPort(${from}, ${span}): keep the range below ${FIRST_OUTGOING_PORT}, where Linux's outgoing connections start`);
   return forWorker(from + Math.floor(Math.random() * span));
 }

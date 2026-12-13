@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { newBotApproval, newBotDefaultsSchema, resolveBotCreationDefaults } from "./new-bot-defaults.ts";
 import { parseConfigPatch } from "./config.ts";
 
+it("Ipê honours explicit choice before the saved template and skips defaults on request", () => {
+  const avatarId = "estacao-ipe.joca.chef";
+  const defaults = newBotDefaultsSchema.parse({ profile: { avatarId, avatarCrop: "square", avatarUrl: "/api/attachments/old.gif" } });
+  expect(resolveBotCreationDefaults(defaults, {}).profile.avatarId).toBe(avatarId);
+  expect(resolveBotCreationDefaults(defaults, { useDefaults: false }).profile.avatarId).toBeUndefined();
+  expect(resolveBotCreationDefaults(defaults, { settings: { avatarId: "estacao-ipe.lupi.mare" } }).profile)
+    .toMatchObject({ avatarId: "estacao-ipe.lupi.mare", avatarCrop: "mascot" });
+});
+
 describe("new-bot templates", () => {
   it("preserves restricted and empty tool defaults while allowing an explicit owner reset", () => {
     const defaults = newBotDefaultsSchema.parse({ profile: { toolScope: { allow: ["native:read", "native:read"] } } });

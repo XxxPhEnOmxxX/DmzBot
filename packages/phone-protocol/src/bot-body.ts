@@ -1,71 +1,21 @@
-/** Every body a bot can wear: the gradient catalog, the festival bodies and the object avatars. */
+/** The bodies bots wore before the avatar collection. Saved bots and older peers still name them; the collection draws each
+ * as the avatar `legacyAvatarIds` matches it to. */
 
 import { z } from "zod";
 
-import { DEFAULT_MASCOT_BODY, MASCOT_BODY_IDS } from "./mascot-bodies.ts";
-import { CARVED_BODY_IDS, DIWALI_BODY_IDS, HALLOWEEN_BODY_IDS, type CarvedBodyId } from "./carved-bodies.ts";
-import { OBJECT_BODY_IDS, type ObjectBodyId } from "./object-bodies.ts";
-import type { MascotColor } from "./wire.ts";
+import { legacyAvatarIds } from "./ipe-avatar.ts";
 
-export const BOT_BODY_IDS = [...MASCOT_BODY_IDS, ...CARVED_BODY_IDS, ...OBJECT_BODY_IDS] as const;
+/** "classic" is only an alias some old records carry, never a body a record may be saved with. */
+export type BotBodyId = Exclude<keyof typeof legacyAvatarIds, "classic">;
 
-export type BotBodyId = (typeof BOT_BODY_IDS)[number];
+export const BOT_BODY_IDS: readonly BotBodyId[] = (Object.keys(legacyAvatarIds) as (keyof typeof legacyAvatarIds)[]).filter((id) => id !== "classic");
 
-/** The bodies a look picker always offers, in its order: the shapes, then the objects. */
-export const EVERYDAY_BODY_IDS = [...MASCOT_BODY_IDS, ...OBJECT_BODY_IDS] as const;
+/** The body a new bot is saved with, and the fallback for any unrecognised value. */
+export const DEFAULT_MASCOT_BODY: BotBodyId = "cursor";
 
 export const botBodySchema = z.enum(BOT_BODY_IDS);
 
 /** Runtime-safe read of an untrusted persisted or streamed body id. */
 export function botBodyId(value: unknown): BotBodyId {
   return botBodySchema.safeParse(value).data ?? DEFAULT_MASCOT_BODY;
-}
-
-export function isCarvedBody(value: unknown): value is CarvedBodyId {
-  return (CARVED_BODY_IDS as readonly unknown[]).includes(value);
-}
-
-export function isObjectBody(value: unknown): value is ObjectBodyId {
-  return (OBJECT_BODY_IDS as readonly unknown[]).includes(value);
-}
-
-export type CostumeColor = Exclude<MascotColor, "silver" | "chrome">;
-
-/** A festival skin's own bodies, and the costume each bot colour wears while "Dress my bots up" is on with it. */
-const festival = <Id extends CarvedBodyId>(bodies: readonly Id[], costumes: Record<CostumeColor, NoInfer<Id>>) => ({ bodies, costumes });
-
-/** Keyed by the skin id that turns each festival on. */
-export const FESTIVALS = {
-  halloween: festival(HALLOWEEN_BODY_IDS, {
-    orange: "pumpkin",
-    purple: "ghost",
-    teal: "witch",
-    red: "bat",
-    blue: "cat",
-    cyan: "skull",
-    green: "monster",
-    yellow: "mummy",
-    coral: "vampire",
-    pink: "spider",
-  }),
-  diwali: festival(DIWALI_BODY_IDS, {
-    orange: "laddu",
-    purple: "chakri",
-    teal: "karanji",
-    red: "rocket",
-    blue: "bomb",
-    cyan: "chakli",
-    green: "anaar",
-    yellow: "katli",
-    coral: "jalebi",
-    pink: "sparkler",
-  }),
-};
-
-export type FestivalId = keyof typeof FESTIVALS;
-
-export const FESTIVAL_IDS = Object.keys(FESTIVALS) as FestivalId[];
-
-export function isFestival(value: unknown): value is FestivalId {
-  return typeof value === "string" && Object.hasOwn(FESTIVALS, value);
 }

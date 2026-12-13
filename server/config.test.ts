@@ -1951,6 +1951,23 @@ describe("credential env preference", () => {
     }
   });
 
+  it("Ipê stores a separate root key, preserving omission and clearing only on request", () => {
+    const avatarId = "estacao-ipe.lupi.neve";
+    const path = join(DATA_DIR, "config.json");
+    const defaults = { profile: { name: "Sky" }, skills: [], routines: [], memory: {} };
+    saveConfig({ newBotDefaults: { ...defaults, profile: { ...defaults.profile, avatarId } } });
+    const disk = () => JSON.parse(readFileSync(path, "utf8"));
+    expect(disk().newBotDefaults).toEqual(defaults);
+    expect(disk().newBotDefaultAvatarId).toBe(avatarId);
+    saveConfig({ defaultModelSelection: { instanceId: "codex", model: "valid" }, browserProfiles: [] });
+    expect(loadConfig().newBotDefaults?.profile.avatarId).toBe(avatarId);
+    saveConfig({ newBotDefaults: defaults });
+    expect(loadConfig().newBotDefaults?.profile.avatarId).toBe(avatarId);
+    saveConfig(parseConfigPatch({ newBotDefaults: { profile: { avatarId: null } } }));
+    expect(disk()).not.toHaveProperty("newBotDefaultAvatarId");
+    expect(loadConfig().newBotDefaults?.profile.avatarId).toBeUndefined();
+  });
+
   it("rejects a valid model selection that would overflow the complete defaults template", () => {
     const defaults = { profile: { modelSelection: { instanceId: "codex", model: "valid" } },
       memory: { "memory/a.md": "a".repeat(225_000), "memory/b.md": "b".repeat(225_000),
