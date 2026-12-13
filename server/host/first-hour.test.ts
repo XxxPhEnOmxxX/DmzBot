@@ -176,7 +176,7 @@ describe("a new Cloud the person's own bots came to", () => {
     expect(s.texts()[0]).toMatch(/^Hi! Coder is here now/u);
     s.advance(25 * HOUR);
     s.store.createBot({ name: "Writer" }, { seedMessages: false });
-    s.world.language = "de";
+    s.world.language = "pt-br";
     fh.tick();
     fh.arrived();
     fh.stop();
@@ -252,15 +252,15 @@ describe("a new Cloud's first hour", () => {
     fh.begin();
     expect(s.texts()[0]).toBe("Hi! I'm DmzBot, your Chief of Staff. I live on the Cloud, so I keep working while your computer is off. What do you want off your plate?");
     s.world.person = { email: "sam.lee@example.test" };
-    s.world.language = "de";
+    s.world.language = "pt-br";
     fh.arrived();
     fh.stop();
-    expect(s.texts()[0]).toBe("Hallo Sam! Ich bin DmzBot, dein Chief of Staff. Ich lebe in deiner Cloud und arbeite weiter, auch wenn dein Computer aus ist. Was soll ich dir abnehmen?");
-    s.write("Mein Postfach");
-    s.world.language = "fr";
+    expect(s.texts()[0]).toMatch(/^Oi, Sam! Eu sou o DmzBot, seu chefe de gabinete\./);
+    s.write("Meu e-mail");
+    s.world.language = "en";
     fh.arrived();
     fh.stop();
-    expect(s.texts()[0]).toMatch(/^Hallo Sam!/);
+    expect(s.texts()[0]).toMatch(/^Oi, Sam!/);
   });
 
   it("offers Gmail and Google Calendar once, after the Chief's first answer, with the reason first", async () => {

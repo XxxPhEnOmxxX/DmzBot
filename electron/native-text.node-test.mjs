@@ -22,7 +22,8 @@ test("a language tag reads the pack the renderer would pick, aliases included, a
   assert.equal(language("pt"), "pt-br");
   assert.equal(language("pt-PT"), "pt-br", "as src/locales/index.ts maps pt");
   assert.equal(language("pt_BR"), "pt-br");
-  for (const tag of ["zh-hant", "zh-HK", "zh-mo", "zh-Hant-TW", "zh-tw"]) assert.equal(language(tag), "zh-tw", tag);
+  for (const tag of ["zh-hant", "zh-HK", "zh-mo", "zh-Hant-TW"]) assert.equal(language(tag), "en", `${tag}: the app dropped its Traditional Chinese alias`);
+  assert.equal(language("zh-tw"), "zh-tw", "a pack in the folder is still read by its own code");
   assert.equal(language("de-AT"), "de");
   for (const tag of ["xx", "", null, 42, "en-GB"]) assert.equal(language(tag), "en", String(tag));
 });
