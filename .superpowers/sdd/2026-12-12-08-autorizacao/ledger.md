@@ -12,3 +12,5 @@ Branch: `dev/2026-12-12-08-autorizacao` · PR: [#29](https://github.com/XxxPhEnO
 ## Decisões
 
 - Correção do lint em `docs/.../mockups/.../nav.js` (anterior à tarefa 1, vinda dos commits de spec da 08): o `pnpm lint` falhava na branch.
+
+| 2 | perfis no identity.db e delegação | Testes de `profiles`, `delegation` e a migração escritos antes dos módulos; a falha inicial foi a de módulo ausente. Desvios do plano: `SCHEMA_V1` é exportado de `db.ts` e a fixture `identityDbV1()` o usa, em vez de copiar o SQL; perfis de fábrica mantêm o nome vazio (editar só vale em perfil da empresa); até a tarefa 3, `createPerson`/`changePerson`/`setPendingOwner` gravam `profile_id = role` como ponte. |

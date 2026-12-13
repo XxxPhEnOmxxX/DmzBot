@@ -1,11 +1,11 @@
 // What the identity tests share: a temporary identity.db, a clock moved by hand and a mail queue that only records.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 
 import type { Role } from "../../shared/identity/types.ts";
-import { openIdentityDb } from "./db.ts";
+import { openIdentityDb, SCHEMA_V1 } from "./db.ts";
 import type { MailQueue, OutgoingMail } from "./mail.ts";
 import { createPerson, type Person } from "./people.ts";
 import { createSession } from "./sessions.ts";
@@ -49,4 +49,14 @@ export const sessionOf = (db: DatabaseSync, person: Person, now: number, verifie
 export function mailedToken(mail: { sent: OutgoingMail[] }, page: string): string {
   const text = mail.sent.map((sent) => sent.text).reverse().find((body) => body.includes(`/${page}#`));
   return new RegExp(`/${page}#([A-Za-z0-9_-]+)`).exec(text ?? "")?.[1] ?? "";
+}
+
+/** A database as the 07 left it, schema 1, for the migration tests. The caller closes it. */
+export function identityDbV1(dir: string): DatabaseSync {
+  mkdirSync(dir, { recursive: true });
+  const db = new DatabaseSync(join(dir, "identity.db"));
+  db.exec("PRAGMA foreign_keys = ON");
+  db.exec(SCHEMA_V1);
+  db.exec("PRAGMA user_version = 1");
+  return db;
 }

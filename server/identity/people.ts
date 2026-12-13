@@ -68,8 +68,9 @@ export function createPerson(
   return withTransaction(db, () => {
     if (one(db, "email", email)) throw new PeopleError("exists");
     const id = randomUUID();
-    db.prepare("INSERT INTO people (id, email, name, role, state, language, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, email, input.name ?? "", input.role, input.state, input.language ?? "en", now, now);
+    // Until the profiles take over (task 3), the role names the factory profile.
+    db.prepare("INSERT INTO people (id, email, name, role, state, language, profile_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, email, input.name ?? "", input.role, input.state, input.language ?? "en", input.role, now, now);
     appendAudit(db, { actor, event: "person.created", target: id, details: { role: input.role, state: input.state } }, now);
     return getPerson(db, id)!;
   });
@@ -93,7 +94,7 @@ export function changePerson(db: DatabaseSync, actor: string, id: string, patch:
     if (before.role === "owner" && (role !== "owner" || state === "disabled")) throw new PeopleError("owner");
     if (patch.mfaException !== undefined && role !== "member") throw new PeopleError("exception");
     const mfaException = role === "member" ? (patch.mfaException ?? before.mfaException) : "follow";
-    db.prepare("UPDATE people SET role = ?, state = ?, mfa_exception = ?, updated_at = ? WHERE id = ?").run(role, state, mfaException, now, id);
+    db.prepare("UPDATE people SET role = ?, profile_id = ?, state = ?, mfa_exception = ?, updated_at = ? WHERE id = ?").run(role, role, state, mfaException, now, id);
     // Counted after the change, inside its transaction: refused when it takes away the last active admin while anyone
     // else is still active, or while there is no active owner to administer the install.
     const tookAnAdmin = before.role === "admin" && before.state === "active" && (role !== "admin" || state !== "active");
@@ -140,13 +141,13 @@ export function setPendingOwner(db: DatabaseSync, email: string, now: number = D
       const previous = db.prepare("SELECT value FROM settings WHERE key = ?").get(PREVIOUS_ROLE)?.value;
       for (const table of ["links", "passwords", "challenges"]) db.prepare(`DELETE FROM ${table} WHERE person_id = ?`).run(current.id);
       if (previous === undefined) db.prepare("DELETE FROM people WHERE id = ?").run(current.id);
-      else db.prepare("UPDATE people SET role = ?, updated_at = ? WHERE id = ?").run(previous, now, current.id);
+      else db.prepare("UPDATE people SET role = ?, profile_id = ?, updated_at = ? WHERE id = ?").run(previous, previous, now, current.id);
       appendAudit(db, { actor: "cli", event: "owner.replaced", target: current.id }, now);
     }
     db.prepare("DELETE FROM settings WHERE key = ?").run(PREVIOUS_ROLE);
     if (!target) return createPerson(db, { email, role: "owner", state: "invited" }, "cli", now);
     db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(PREVIOUS_ROLE, target.role);
-    db.prepare("UPDATE people SET role = 'owner', state = 'invited', mfa_exception = 'follow', updated_at = ? WHERE id = ?").run(now, target.id);
+    db.prepare("UPDATE people SET role = 'owner', profile_id = 'owner', state = 'invited', mfa_exception = 'follow', updated_at = ? WHERE id = ?").run(now, target.id);
     appendAudit(db, { actor: "cli", event: "person.changed", target: target.id, details: { role: "owner" } }, now);
     return getPerson(db, target.id)!;
   });
