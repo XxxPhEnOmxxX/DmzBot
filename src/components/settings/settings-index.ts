@@ -158,8 +158,8 @@ export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>
   computer: () => ({ page: "desktops" }),
   logins: () => ({ page: "vault" }),
   botAccess: () => ({ page: "people", anchor: "bot-access" }),
-  // Only an admin in a browser has Activity; anyone else lands at the top of Data.
-  activity: (ctx) => (browserAdmin(ctx) ? { page: "data", anchor: "activity" } : { page: "data" }),
+  // Server mode keeps Activity on Audit. Elsewhere only an admin in a browser has it; anyone else lands at the top of Data.
+  activity: (ctx) => (ctx.identity === true ? { page: "audit" } : browserAdmin(ctx) ? { page: "data", anchor: "activity" } : { page: "data" }),
   backups: () => ({ page: "transfer", anchor: "take-out" }),
   workspaces: () => ({ page: "installations" }),
   skills: (ctx) => (ctx.skills ? { page: "bots", anchor: "skills" } : { page: "bots" }),
@@ -275,7 +275,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "move", page: "transfer", anchor: "move", labelKey: "settings.data.move", when: hereOnly, topFor: ["keep here", "move back", "bring back", "move to cloud"],
     note: "it is the switch \"Keep this computer's bots on this computer\", shown only with a My Cloud of the person's own; off, this computer's bots move there. A Team plan's Cloud is a team, not My Cloud: there is no one-step move into it, and this computer's bots stay and keep working here. To bring bots from another app into the team, switch to the team's Cloud and use its Settings → Import & export → Bring things in (Move from Grok Bot, or From your AI apps). Never suggest Import backup on a team's Cloud: it replaces everything there" },
   { id: "storage", page: "data", anchor: "storage", labelKey: "settings.data.storage", synonyms: ["attachments", "clear attachments", "event log", "cleanup", "retention"] },
-  { id: "activity", page: "data", anchor: "activity", labelKey: "settings.section.activity", when: browserAdmin, topFor: ["activity", "audit", "audit log"], synonyms: ["history", "who did what"] },
+  { id: "activity", page: "data", anchor: "activity", labelKey: "settings.section.activity", when: (ctx) => browserAdmin(ctx) && ctx.identity !== true, topFor: ["activity", "audit", "audit log"], synonyms: ["history", "who did what"] },
   { id: "members", page: "people", anchor: "members", labelKey: "settings.people.members", synonyms: ["invite", "roles", "admins"] },
   { id: "bot-access", page: "people", anchor: "bot-access", labelKey: "settings.section.botAccess", synonyms: ["who can", "share", "permissions"] },
   { id: "account", page: "account", labelKey: "settings.page.account", topFor: ["sign in", "log in", "log out", "sign out", "email"], synonyms: ["account", "dmzbot cloud"] },

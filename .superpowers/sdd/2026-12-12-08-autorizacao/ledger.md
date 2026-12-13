@@ -39,3 +39,20 @@ Pendências:
 
 - Dispositivos: `ServerPairingCard`, `PairCodePanel` e `ShareComputer` ficaram como estavam. As rotas de pareamento estão `off` no modo servidor para todos, então filtrar por permissão não resolve; recomendação: esconder pareamento e compartilhamento nesse modo (decidir o que resta na página).
 - Servidor: `browserEngine` (sites locais e proxy) pede só `server.manage`, sem `bots.trust`, que a tabela da interface associa a esses controles. Conferir se é intencional.
+
+## Tarefa 13
+
+Concluída (commit `feat(interface): página Auditoria e permissões no token (2026-12-12-08)`). Testes vermelhos escritos e rodados antes do código (15 falhas em 6 arquivos).
+
+Decisões:
+
+- Atividade do servidor: `ActivitySection` ganhou a propriedade opcional `label`, para se chamar "Atividade do servidor" na Auditoria. No modo servidor, sai de Dados, e o link antigo `activity` e a linha do índice levam à Auditoria; no modo local, nada muda.
+- Período: o padrão é "Últimos 12 meses" e não envia filtro; "Intervalo" usa dias locais inteiros.
+- Token: sem `tokens.create`, some só o formulário de criar; a lista e "Revogar" ficam. Cada token mostra suas permissões ou "só conversa".
+- Minha conta usa a chave nova `identity.account.profile`; `identity.account.role` ficou como estava porque Pessoas ainda a usa.
+- Detalhes dos eventos têm rótulo traduzido; chave desconhecida aparece como veio.
+
+Pendências:
+
+- Servidor: a auditoria só resolve `targetName` a partir das pessoas, então `profile.created` e `profile.changed` saem como "um perfil" (só `profile.deleted` traz o nome). Recomendação: `administration.audit()` e a exportação resolverem o nome também pelos perfis.
+- Galeria (Tarefa 14): `identity-preview.tsx` dá `permissions: []` e não simula `audit/people` nem `admin-activity`; sem isso, o formulário de token some e a vista `audit` não mostra a Atividade.

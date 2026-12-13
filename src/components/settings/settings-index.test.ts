@@ -197,6 +197,12 @@ describe("search", () => {
     }
   });
 
+  it("sends Activity to Audit in server mode, where Data no longer has it", () => {
+    const server = fullContext({ desktop: false, here: false, identity: true });
+    expect(resolveSettingsTarget("activity", server)).toEqual({ page: "audit" });
+    expect(find("activity", server).some((hit) => hit.entry.page === "data" && hit.entry.anchor === "activity")).toBe(false);
+  });
+
   it("finds Activity in Data where it exists: a browser, for an admin", () => {
     expect(first("activity", PEOPLE["a team admin"])?.anchor).toBe("activity");
     expect(find("activity", fullContext()).some((hit) => hit.entry.anchor === "activity")).toBe(false);

@@ -431,7 +431,7 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
 
 **Produz:** `auditSentence(event: AuditEvent): string`, com uma chave `audit.event.<evento>` para cada evento de `AUDIT_EVENTS`.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - todo evento de `AUDIT_EVENTS` tem frase nos dois idiomas, e um evento desconhecido mostra o código;
   - os filtros de Pessoa, Tipo e Período mudam o pedido e reiniciam a lista; "Exportar CSV" envia os mesmos filtros;
   - Atividade do servidor fica na página Auditoria e sai de Dados no modo servidor; no modo local, continua em Dados;
@@ -439,8 +439,8 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
   - Minha conta mostra o perfil; criar token lista só as permissões de uso da pessoa, todas desmarcadas.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS, mais `pnpm i18n:check`.
-- [ ] Commit `feat(interface): página Auditoria e permissões no token (2026-12-12-08)`.
+- [x] Implementar. Esperado: PASS, mais `pnpm i18n:check`.
+- [x] Commit `feat(interface): página Auditoria e permissões no token (2026-12-12-08)`.
 
 ### Tarefa 14: galeria e conferência visual
 
