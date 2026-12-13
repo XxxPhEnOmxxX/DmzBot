@@ -1,3 +1,4 @@
+import type { Permission } from "../../shared/identity/permissions.ts";
 import type { BotFrameForm } from "./bot-frames.ts";
 
 export interface ReplayFrame {
@@ -8,6 +9,8 @@ export interface ReplayFrame {
   payload: Record<string, unknown> | null;
   /** Only this person's streams get it (a Team Cloud's room as they read it). */
   person?: string;
+  /** Only streams of people who hold this permission get it, live and on replay. */
+  permission?: Permission;
   /** Only streams that take this form of bot frame get it. */
   frames?: BotFrameForm;
 }

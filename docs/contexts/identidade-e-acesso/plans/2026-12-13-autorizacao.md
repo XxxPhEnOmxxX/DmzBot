@@ -354,15 +354,15 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>>;    // caminhos
 - `StreamView.may(permission)` no lugar de `admin`: `config` por seção, `bot` inteiro para `bots.manage`, e o restante na forma de membro para quem não tem o escopo `admin`;
 - `identity.onPermissionsChanged` fecha, com `closeSessionStreams`, os streams das sessões dessas pessoas. A reconexão recebe `resumed: false`, para o cliente buscar de novo o que antes não via.
 
-- [ ] Testes vermelhos, no servidor real:
+- [x] Testes vermelhos, no servidor real:
   - duas pessoas com permissões diferentes recebem, do mesmo evento de configuração, só a parte delas;
   - editar o perfil fecha o stream de quem está nele e não o de outra pessoa; a sessão continua válida, e o stream novo já segue o perfil novo;
   - o aviso de gasto chega a quem tem `usage.manage` e não a quem tem só `audit.view`;
   - no modo local, o dono recebe todos como hoje.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS, com `index-route-ratchet`, `file-size-ratchet` e `server/bot-wire-privacy.e2e.test.ts`.
-- [ ] Commit `feat(servidor): eventos seguem a permissão e o stream reabre quando o perfil muda (2026-12-12-08)`.
+- [x] Implementar. Esperado: PASS, com `index-route-ratchet`, `file-size-ratchet` e `server/bot-wire-privacy.e2e.test.ts`.
+- [x] Commit `feat(servidor): eventos seguem a permissão e o stream reabre quando o perfil muda (2026-12-12-08)`.
 
 ### Tarefa 11: permissões na interface
 

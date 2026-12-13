@@ -1,9 +1,12 @@
 // The gate of server mode on the real server: a person with one permission passes in that permission's area and is told
 // which permission is missing everywhere else (ADR 0010, spec 2026-12-13-autorizacao).
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { launchVerificationServer, type VerificationServer } from "../../scripts/control-dmz.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { openSse } from "../testing/sse.ts";
 
 // One route of each area, picked so that no other permission opens it.
 const AREA: ReadonlyArray<readonly [Permission, string, string]> = [
@@ -85,3 +88,102 @@ describe("one permission, one area", () => {
     expect(everything.status).toBe(200);
   });
 });
+
+const isSpendWarning = (e: { data: Record<string, unknown> }) => e.data.kind === "notify" && /spend/i.test(JSON.stringify(e.data.notification));
+
+describe("the event stream follows the permissions", () => {
+  const isConfig = (e: { event: string }) => e.event === "config";
+  let ownerSession: string | undefined;
+  const owner = () => (ownerSession ??= server.ownerCookie());
+  const setLanguage = (language: string) => server.answer("PATCH", "/api/config", owner(), {}, { language });
+
+  it("gives a frame of one area only to the streams of people who hold it, and each person their part of a config event", async () => {
+    const usageOnly = server.stream(server.cookieFor(["usage.manage"]));
+    const serverArea = server.stream(server.cookieFor(["server.manage"]));
+    await usageOnly.waitFor((e) => e.event === "hello");
+    await serverArea.waitFor((e) => e.event === "hello");
+    // The theme is told to the server area alone; the config frame reaches both, each as that person reads it.
+    expect((await server.answer("PUT", "/api/themes/active", owner(), {}, { id: null })).status).toBe(200);
+    expect((await setLanguage("pt-br")).status).toBe(200);
+    await serverArea.waitFor((e) => e.event === "theme");
+    await usageOnly.waitFor(isConfig);
+    await serverArea.waitFor(isConfig);
+    expect(usageOnly.events.some((e) => e.event === "theme")).toBe(false);
+    await setLanguage("en");
+  }, 60_000);
+
+  it("closes the stream of whoever holds an edited profile, and of nobody else; the session stays valid", async () => {
+    const edited = server.cookieFor(["audit.view"]);
+    const other = server.cookieFor(["audit.view"]);
+    const holder = server.stream(edited);
+    const bystander = server.stream(other);
+    await holder.waitFor((e) => e.event === "hello");
+    await bystander.waitFor((e) => e.event === "hello");
+    const id = server.profileOf(edited);
+    const listed = await server.answer("GET", "/api/identity/profiles", owner());
+    const profile = (listed.body.profiles as { id: string; name: string; updatedAt: number }[]).find((item) => item.id === id)!;
+    const saved = await server.answer("PATCH", `/api/identity/profiles/${id}`, owner(), {}, { name: profile.name, requiresCode: false, permissions: ["audit.view", "usage.manage"], updatedAt: profile.updatedAt });
+    expect(saved.status).toBe(200);
+    await holder.closed();
+    expect(bystander.events.some((e) => e.event === "hello")).toBe(true);
+    expect((await server.answer("GET", "/api/usage", edited)).status).toBeLessThan(400);
+    const again = server.stream(edited);
+    const hello = await again.waitFor((e) => e.event === "hello");
+    expect(hello.data.resumed).toBe(false);
+  }, 60_000);
+
+  it("shows a person who holds the four areas of the settings what the owner sees of them, without the admin scope", async () => {
+    const areas = server.stream(server.cookieFor(["providers.manage", "connectors.manage", "usage.manage", "server.manage"]));
+    const whole = server.stream(owner());
+    await areas.waitFor((e) => e.event === "hello");
+    await whole.waitFor((e) => e.event === "hello");
+    expect((await setLanguage("pt-br")).status).toBe(200);
+    const [theirs, owners] = await Promise.all([areas.waitFor(isConfig), whole.waitFor(isConfig)]);
+    expect(theirs.data).toEqual(owners.data);
+    await setLanguage("en");
+  }, 60_000);
+
+  it("tells a spend warning to who holds usage.manage, and not to who only reads the audit", async () => {
+    const usage = server.stream(server.cookieFor(["usage.manage"]));
+    const audit = server.stream(server.cookieFor(["audit.view"]));
+    await usage.waitFor((e) => e.event === "hello");
+    await audit.waitFor((e) => e.event === "hello");
+    expect((await server.answer("PATCH", "/api/config", owner(), {}, { budgets: { monthlyUsd: 0.01 } })).status).toBe(200);
+    const created = await server.answer("POST", "/api/bots", owner(), {}, { name: "Teller" });
+    const bot = created.body.bot as { id: string; threadId: string };
+    expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, owner(), {}, { text: "hello", threadId: bot.threadId, sendId: randomUUID() })).status).toBeLessThan(300);
+    await usage.waitFor(isSpendWarning, 60_000);
+    // A frame everyone gets, sent after the warning: once it arrives, the warning would have arrived too.
+    await setLanguage("pt-br");
+    await audit.waitFor(isConfig);
+    expect(audit.events.some(isSpendWarning)).toBe(false);
+    await setLanguage("en");
+  }, 120_000);
+});
+
+describe("local mode keeps sending the owner every event", () => {
+  let local: VerificationServer;
+  beforeAll(async () => { local = await launchVerificationServer(); }, 60_000);
+  afterAll(async () => { await local?.close(); });
+
+  it("sends the theme, the settings and the spend warning to this computer's window", async () => {
+    const { url } = local.info;
+    const send = async (method: string, path: string, body: unknown) => {
+      const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, body: JSON.stringify(body) });
+      expect(response.status, `${method} ${path}`).toBeLessThan(300);
+      return (await response.json()) as Record<string, unknown>;
+    };
+    const events = await openSse(`${url}/api/events`);
+    try {
+      await send("PUT", "/api/themes/active", { id: null });
+      await send("PATCH", "/api/config", { budgets: { monthlyUsd: 0.01 } });
+      const { bot } = (await send("POST", "/api/bots", { name: "Teller" })) as { bot: { id: string; threadId: string } };
+      await send("POST", `/api/bots/${bot.id}/messages`, { text: "hello", threadId: bot.threadId, sendId: randomUUID() });
+      for (const kind of ["theme", "config"]) await events.until((frame) => frame.kind === kind, 60_000);
+      await events.until((frame) => isSpendWarning({ data: frame }), 60_000);
+    } finally {
+      events.close();
+    }
+  }, 120_000);
+});
+
