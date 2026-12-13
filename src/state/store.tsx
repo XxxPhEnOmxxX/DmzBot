@@ -1,4 +1,4 @@
-import { onIdentityFrame } from "@/identity/identity-events";
+import { onIdentityFrame, onIdentityStreamRestart } from "@/identity/identity-events";
 import { interruptIpe, resetIpe, resumeIpe } from "./ipe-activity";
 import { resetIpeConnection } from "./ipe-capability";
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
@@ -3075,7 +3075,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         onSnapshotRequired: () => {
           forgetSharedSession(); store.flushFrames(); // the old stream's waiting frames go first, so forgetLiveTurns() below has the last word
           clearTimeout(hydrationFallback);
-          publishMissedFrames();
+          publishMissedFrames(); onIdentityStreamRestart();
           // Frames buffered before a non-resumable stream belong to an abandoned generation, and so do the turns they named.
           pendingFrames.splice(0);
           forgetLiveTurns();
