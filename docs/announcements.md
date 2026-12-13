@@ -72,11 +72,11 @@ shows it again to everyone.
     {
       "id": "tip-first-api-key",
       "kind": "tip",
-      "label": { "en": "Tip", "de": "Tipp" },
-      "title": { "en": "Your bots can use any AI provider", "de": "Deine Bots können jeden KI-Anbieter nutzen" },
+      "label": { "en": "Tip", "pt-br": "Dica" },
+      "title": { "en": "Your bots can use any AI provider", "pt-br": "Seus bots podem usar qualquer provedor de IA" },
       "body": { "en": "Paste an API key once and every bot here can use it. You can change which model a bot uses at any time.",
-                "de": "Füge einmal einen API-Schlüssel ein, und jeder Bot hier kann ihn nutzen. Das Modell eines Bots kannst du jederzeit ändern." },
-      "primary": { "label": { "en": "Open API keys", "de": "API-Schlüssel öffnen" }, "action": { "open": "api_keys" } },
+                "pt-br": "Cole uma chave de API uma vez e todos os bots daqui podem usá-la. Você pode trocar o modelo de um bot quando quiser." },
+      "primary": { "label": { "en": "Open API keys", "pt-br": "Abrir chaves de API" }, "action": { "open": "api_keys" } },
       "ends": "2027-02-01T00:00:00Z",
       "audience": { "people": "new", "when": ["no_api_key"], "surfaces": ["desktop", "cloud"] }
     },
@@ -124,9 +124,8 @@ shows it again to everyone.
 | `audience` | no | Who it is for; without it, everyone. |
 
 **Text** is plain text: either one string (English), or one per language with English among them:
-`{ "en": "Hello", "de": "Hallo", "pt-br": "Olá" }`. The app shows the person's language, else its language without the
-region, else English. Languages: `en`, `de`, `es`, `fr`, `hi`, `id`, `ja`, `pt-br`, `zh`, `zh-tw`, `uk`, `vi`, `tr`, `pl`,
-`ru`, `it`, `ko`, `th`, `fa`. Nothing is read as markup: `<b>` shows as `<b>`, and there is no bold or link inside the body. Control
+`{ "en": "Hello", "pt-br": "Olá" }`. The app shows the person's language, else its language without the
+region, else English. Languages: `en` and `pt-br`. Nothing is read as markup: `<b>` shows as `<b>`, and there is no bold or link inside the body. Control
 characters and characters that reorder or hide text are refused.
 
 **An action** is exactly one of:

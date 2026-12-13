@@ -12,8 +12,8 @@ describe("presence client", () => {
 
   it("names the pack the app shows: the device's pick, else the server's language", () => {
     expect(shownLanguage("pt-BR")).toBe("pt-br");
-    setLanguageChoice("es");
-    expect(shownLanguage("pt-br")).toBe("es");
+    setLanguageChoice("en");
+    expect(shownLanguage("pt-br")).toBe("en");
   });
 
   it("pings once a minute at most, and at once the first time", () => {
