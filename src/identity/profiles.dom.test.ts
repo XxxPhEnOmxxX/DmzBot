@@ -49,7 +49,7 @@ const mount = async (node: ReactNode = createElement(ProfilesPage)) => {
 };
 const click = async (target: HTMLElement | null) => { await act(async () => { target!.click(); }); await wait(); };
 const rowOf = (name: string) => [...host.querySelectorAll("li")].find((li) => li.querySelector("[data-data-list-title]")?.textContent === name)!;
-const open = async (name: string) => click(buttonText(rowOf(name), "Open"));
+const open = async (name: string) => click(rowOf(name).querySelector<HTMLButtonElement>("[data-data-list-open]"));
 const toggle = (name: string): HTMLButtonElement => {
   const found = [...host.querySelectorAll<HTMLButtonElement>("[role=switch]")].find((element) => document.getElementById(element.getAttribute("aria-labelledby")!)?.textContent === name);
   if (!found) throw new Error(`No switch ${name}`);

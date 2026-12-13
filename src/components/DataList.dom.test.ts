@@ -65,3 +65,24 @@ it("keeps a 60-character title and right-to-left text inside the row", () => {
   expect(title.getAttribute("dir")).toBe("auto");
   expect(title.textContent).toBe(long);
 });
+
+it("makes the whole row the button when it opens something, with its mark and its facts inside", () => {
+  let opened = 0;
+  render({ flush: true, rows: [{ id: "a", title: "Grace", meta: "grace@example.test", leading: "GH", columns: ["Member", "Locked"], onOpen: () => { opened += 1; } }] });
+  const button = host.querySelector<HTMLButtonElement>("li > button[data-data-list-open]")!;
+  expect(button.type).toBe("button");
+  for (const text of ["GH", "Grace", "grace@example.test", "Member", "Locked"]) expect(button.textContent).toContain(text);
+  expect(button.querySelector("p, div")).toBeNull();
+  expect(button.className).toContain("px-4");
+  button.click();
+  expect(opened).toBe(1);
+});
+
+it("keeps the actions of a row that does not open under its facts, never inside another button", () => {
+  render({ flush: true, rows: [{ id: "a", title: "A", leading: "A", columns: ["Member", "Invited"], actions: createElement("button", { type: "button" }, "Send again") }] });
+  const row = host.querySelector("li")!;
+  expect(row.querySelector("[data-data-list-open]")).toBeNull();
+  expect(row.className).toContain("px-4");
+  expect(row.querySelectorAll("button").length).toBe(1);
+  expect(row.textContent).toContain("Invited");
+});

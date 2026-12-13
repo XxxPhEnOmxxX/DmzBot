@@ -4,11 +4,13 @@ import { Lock } from "lucide-react";
 
 import { DataList, type DataListRow } from "@/components/DataList";
 import { Select } from "@/components/Select";
-import { SettingsGroup } from "@/components/SettingsPrimitives";
+import { SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { TextField } from "@/components/TextField";
 import { useCopyFeedback } from "@/lib/copy-text";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
+import { profileInitials } from "@/lib/profile-name";
+import { localizedRelativeTime } from "@/lib/relative-time";
 import type { MfaException, PersonInfo, ProfileInfo } from "../../shared/identity/types";
 import { identityDelete, identityGet, identityPatch, identityPost, type Result } from "./identity-api";
 import { Panel } from "./Panel";
@@ -25,6 +27,16 @@ function stateLabel(person: PersonInfo): string {
   if (person.state === "invited") return t("identity.people.invited");
   if (person.state === "disabled") return t("identity.people.disabled");
   return person.locked ? t("identity.people.locked") : t("identity.people.active");
+}
+
+/** Anything but an active person is named; for an active one, when they were last here says more. */
+function PersonStatus({ person }: { person: PersonInfo }) {
+  const quiet = person.state === "active" && !person.locked && person.lastSignInAt !== null;
+  return (
+    <span data-person-state={person.state} className={person.state === "active" && person.locked ? "text-warning" : undefined}>
+      {quiet ? localizedRelativeTime(person.lastSignInAt!, activeLocale()) : stateLabel(person)}
+    </span>
+  );
 }
 
 function LinkLine({ link, label }: { link: string; label: string }) {
@@ -165,38 +177,39 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   const rows: DataListRow[] | undefined = shown?.map((person) => ({
     id: person.id,
     title: person.name || person.email,
-    meta: [person.name ? person.email : null, profileLabel(person.profile), person.lastSignInAt ? t("identity.account.lastSeen", { date: new Date(person.lastSignInAt).toLocaleDateString() }) : null].filter(Boolean).join(" · "),
-    badge: <>
-      {person.id === selfId && <span className="rounded-full bg-inset px-2 text-[11px] text-ink-secondary">{t("identity.people.you")}</span>}
-      <span data-person-state={person.state} className="text-[11px] text-ink-secondary">{stateLabel(person)}</span>
-    </>,
-    actions: person.state === "invited"
-      ? <><button type="button" className={smallButton} onClick={() => void resend(person.id)}>{t("identity.people.resend")}</button><button type="button" className={smallButton} onClick={() => void cancel(person.id)}>{t("identity.people.cancelInvite")}</button></>
-      : <button type="button" className={smallButton} onClick={() => setOpenId(person.id)}>{t("identity.people.open")}</button>,
+    meta: person.name ? person.email : undefined,
+    leading: profileInitials(person),
+    badge: person.id === selfId ? <span className="rounded-full bg-inset px-2 text-[11px] text-ink-secondary">{t("identity.people.you")}</span> : undefined,
+    columns: [profileLabel(person.profile), <PersonStatus person={person} />],
+    ...(person.state === "invited"
+      ? { actions: <><button type="button" className={smallButton} onClick={() => void resend(person.id)}>{t("identity.people.resend")}</button><button type="button" className={smallButton} onClick={() => void cancel(person.id)}>{t("identity.people.cancelInvite")}</button></> }
+      : { onOpen: () => setOpenId(person.id) }),
   }));
   const opened = people?.find((person) => person.id === openId) ?? null;
   return <>
     <SettingsGroup label={t("identity.people.invite")} block="invite">
       <Panel>
-      <form onSubmit={(event) => void invite(event)} className="flex flex-col gap-3" noValidate>
-        <TextField label={t("identity.field.email")} variant="email" value={email} onChange={setEmail} autoComplete="off" error={inviteError} />
-        <div className="flex flex-col gap-1">
+      <form onSubmit={(event) => void invite(event)} className="flex flex-col gap-3 sm:flex-row sm:items-start sm:gap-2" noValidate>
+        <TextField label={t("identity.field.email")} variant="email" value={email} onChange={setEmail} autoComplete="off" error={inviteError} className="min-w-0 sm:flex-1" />
+        <div className="flex flex-col gap-1 sm:w-44">
           <label htmlFor="invite-role" className="text-[12px] font-medium text-ink-secondary">{t("identity.people.profile")}</label>
           <Select id="invite-role" value={invited} onChange={(event) => setProfileId(event.target.value)}>
             {assignable.map((profile) => <option key={profile.id} value={profile.id}>{profileLabel(profile)}</option>)}
           </Select>
         </div>
-        <div><button type="submit" disabled={!email.trim()} className={`${smallButton} ui-button-primary`}>{t("identity.people.sendInvite")}</button></div>
+        <button type="submit" disabled={!email.trim()} className={`${smallButton} ui-button-primary min-h-11 sm:mt-[22px] sm:min-h-9`}>{t("identity.people.sendInvite")}</button>
       </form>
       {link && <LinkLine link={link} label={t("identity.people.inviteHelp")} />}
       </Panel>
     </SettingsGroup>
-    <SettingsGroup label={t("settings.people.members")} block="members" footnote={t("identity.people.footnote")}>
-      <Panel>
-        {searchable && <TextField label={t("identity.people.search")} value={search} onChange={setSearch} autoComplete="off" />}
-        <DataList label={t("settings.people.members")} rows={rows} loading={!people && !failed} empty={wanted ? t("identity.people.noMatch") : t("identity.people.none")} />
-        {failed && <p role="alert" className="text-[12px] text-danger">{failed}</p>}
-      </Panel>
+    <SettingsGroup label={t("settings.people.members")} block="members" footnote={t("identity.people.footnote")} actions={searchable
+      ? <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label={t("identity.people.search")} placeholder={t("identity.people.search")} autoComplete="off" spellCheck={false} dir="auto"
+          className="min-h-11 w-[min(220px,48vw)] rounded-md border border-ink/50 bg-inset px-3 text-[13px] text-ink outline-none focus:border-accent-border sm:min-h-8" />
+      : undefined}>
+      <SettingsRows>
+        <DataList flush label={t("settings.people.members")} rows={rows} loading={!people && !failed} empty={wanted ? t("identity.people.noMatch") : t("identity.people.none")} />
+        {failed && <p role="alert" className="px-4 py-3 text-[12px] text-danger">{failed}</p>}
+      </SettingsRows>
     </SettingsGroup>
     {opened && <PersonPanel person={opened} profiles={profiles} self={opened.id === selfId} ask={ask} onClose={() => setOpenId(null)} onChanged={() => void load()} />}
     {dialog}

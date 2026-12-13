@@ -3,13 +3,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 
 import { DataList, type DataListRow } from "@/components/DataList";
-import { SettingsGroup } from "@/components/SettingsPrimitives";
+import { SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { t } from "@/lib/i18n";
 import { useCan } from "@/lib/use-permission";
 import { PERMISSIONS } from "../../shared/identity/permissions";
 import type { ProfileInfo } from "../../shared/identity/types";
 import { identityGet } from "./identity-api";
-import { Panel } from "./Panel";
 import { profileName } from "./profile-draft";
 import { ProfileEditor } from "./ProfileEditor";
 import { useReauth } from "./ReauthDialog";
@@ -59,23 +58,23 @@ export function ProfilesPage() {
     id: profile.id,
     title: profileName(profile),
     meta: summary(profile),
-    actions: profile.kind === "owner" ? undefined
-      : <button type="button" className="ui-button ui-button-md rounded-full" onClick={() => setOpen(profile.id)}>{t("identity.people.open")}</button>,
+    // Nothing about the Owner can be changed, so its row goes nowhere; the chevron's room stays, to line up.
+    ...(profile.kind === "owner" ? { columns: [] } : { onOpen: () => setOpen(profile.id) }),
   }));
   return <>
     <SettingsGroup block="profiles" actions={
       <button type="button" className="ui-button ui-button-md ui-button-primary rounded-full" onClick={() => setOpen(NEW)}>
         <Plus size={16} aria-hidden="true" />{t("identity.profiles.new")}
       </button>}>
-      <Panel>
-        <DataList label={t("settings.page.profiles")} rows={rows} loading={!profiles && !failed} empty={t("identity.profiles.none")} />
+      <SettingsRows>
+        <DataList flush label={t("settings.page.profiles")} rows={rows} loading={!profiles && !failed} empty={t("identity.profiles.none")} />
         {failed && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
             <p role="alert" className="text-[13px] text-danger">{failed}</p>
             <button type="button" className="ui-button ui-button-md rounded-full" onClick={() => void load()}>{t("common.tryAgain")}</button>
           </div>
         )}
-      </Panel>
+      </SettingsRows>
     </SettingsGroup>
     {dialog}
   </>;

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsLook } from "@/components/SettingsPrimitives";
 import { setLocale } from "@/lib/i18n";
-import { buttonText, byLabel, scriptFetch, settle, typeInto } from "@/testing/identity-dom";
+import { buttonText, scriptFetch, settle, typeInto } from "@/testing/identity-dom";
 import { openSelect, pickOption } from "@/testing/select";
 import type { PersonInfo, ProfileInfo } from "../../shared/identity/types";
 import { IdentityPeople } from "./IdentityPeople";
@@ -73,7 +73,7 @@ describe("People and profiles", () => {
   it("says what saving will do, and changes nothing until Save profile", async () => {
     serve([person({})]);
     await mount();
-    await click(buttonText(host, "Open"));
+    await click(host.querySelector<HTMLButtonElement>("[data-data-list-open]"));
     expect(buttonText(dialog(), "Save profile")!.disabled).toBe(true);
     await pickOption(dialog().querySelector("[data-person-profile]")!, "fin");
     await wait();
@@ -86,7 +86,7 @@ describe("People and profiles", () => {
   it("names the profile that requires the code instead of an exception to choose", async () => {
     serve([person({ profile: { id: "fin", kind: "custom", name: "Financeiro" } })]);
     await mount();
-    await click(buttonText(host, "Open"));
+    await click(host.querySelector<HTMLButtonElement>("[data-data-list-open]"));
     expect(dialog().textContent).toContain("Required by the Financeiro profile");
     expect([...dialog().querySelectorAll("label")].map((label) => label.textContent)).toEqual(["Profile"]);
   });
@@ -94,27 +94,40 @@ describe("People and profiles", () => {
   it("opens who cannot be changed read only, with the reason", async () => {
     serve([person({ manageable: false, profile: { id: "ti", kind: "custom", name: "TI" } })]);
     await mount();
-    await click(buttonText(host, "Open"));
+    await click(host.querySelector<HTMLButtonElement>("[data-data-list-open]"));
     expect(dialog().textContent).toContain("This person has permissions you don't have.");
     expect(buttonText(dialog(), "Save profile")).toBeNull();
     expect(buttonText(dialog(), "Turn off")).toBeNull();
     expect(dialog().querySelector("[data-person-profile]")).toBeNull();
   });
 
+  it("opens a person from the whole row, which shows initials, profile and state", async () => {
+    serve([person({ name: "Diego Prado", locked: true }), person({ id: "p3", name: "", email: "marcos@example.test", state: "invited" })]);
+    await mount();
+    const [open, invited] = [...host.querySelectorAll("li")];
+    const button = open.querySelector<HTMLButtonElement>("[data-data-list-open]")!;
+    for (const text of ["DP", "Diego Prado", "diego@example.test", "Member", "Locked"]) expect(button.textContent).toContain(text);
+    expect(buttonText(host, "Open")).toBeNull();
+    expect(invited.querySelector("[data-data-list-open]")).toBeNull();
+    expect(buttonText(invited, "Send again")).not.toBeNull();
+    await click(button);
+    expect(dialog().textContent).toContain("diego@example.test");
+  });
+
   it("searches by name or e-mail from ten people on", async () => {
     const many = Array.from({ length: 10 }, (_, index) => person({ id: `p${index + 2}`, name: `Person ${index}`, email: `u${index}@example.test` }));
     serve(many.slice(0, 9));
     await mount();
-    expect([...host.querySelectorAll("label")].map((label) => label.textContent)).not.toContain("Search by name or email");
+    expect(host.querySelector('[aria-label="Search by name or email"]')).toBeNull();
     await act(async () => { root.unmount(); });
     root = createRoot(host);
     serve(many);
     await mount();
-    typeInto(byLabel(host, "Search by name or email"), "u7@");
+    typeInto(host.querySelector<HTMLInputElement>('[aria-label="Search by name or email"]')!, "u7@");
     await wait();
     const names = [...host.querySelectorAll("[data-data-list-title]")].map((element) => element.textContent);
     expect(names).toEqual(["Person 7"]);
-    typeInto(byLabel(host, "Search by name or email"), "nobody");
+    typeInto(host.querySelector<HTMLInputElement>('[aria-label="Search by name or email"]')!, "nobody");
     await wait();
     expect(host.textContent).toContain("No one matches.");
   });

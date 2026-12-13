@@ -124,7 +124,7 @@ describe("People", () => {
   it("opens a person's panel with unlock for a locked one", async () => {
     const { sent } = scriptFetch([{ match: "/api/identity/people", body: PEOPLE }, { match: /people\/p2\/unlock/, method: "POST", body: { ok: true } }]);
     await mount(createElement(IdentityPeople, { selfId: "p1" }));
-    await click([...host.querySelectorAll<HTMLButtonElement>("button")].filter((button) => button.textContent === "Open")[1]);
+    await click(host.querySelectorAll<HTMLButtonElement>("[data-data-list-open]")[1]);
     await click(buttonText(document.body, "Unlock"));
     expect(sent).toContainEqual(expect.objectContaining({ method: "POST", path: "/api/identity/people/p2/unlock" }));
   });
