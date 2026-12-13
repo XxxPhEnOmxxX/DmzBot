@@ -1,5 +1,6 @@
 // Settings → People in server mode: invite by email, see each person's state, and open a person's panel.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Lock } from "lucide-react";
 
 import { DataList, type DataListRow } from "@/components/DataList";
 import { Select } from "@/components/Select";
@@ -11,10 +12,14 @@ import { t } from "@/lib/i18n";
 import type { MfaException, PersonInfo, ProfileInfo } from "../../shared/identity/types";
 import { identityDelete, identityGet, identityPatch, identityPost, type Result } from "./identity-api";
 import { Panel } from "./Panel";
+import { codeLocked } from "./profile-draft";
 import { profileLabel } from "./profile-label";
 import { useReauth } from "./ReauthDialog";
+import { reloadIdentity } from "./use-identity";
 
 const smallButton = "ui-button ui-button-md rounded-full";
+/** From this many people on, the list can be searched. */
+const SEARCH_FROM = 10;
 
 function stateLabel(person: PersonInfo): string {
   if (person.state === "invited") return t("identity.people.invited");
@@ -37,50 +42,78 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [choice, setChoice] = useState<string | null>(null);
   const owner = person.profile?.kind === "owner";
+  const changeable = !owner && !self && person.manageable;
+  const current = profiles.find((profile) => profile.id === person.profile?.id);
+  const next = profiles.find((profile) => profile.id === (choice ?? person.profile?.id));
+  const changed = choice !== null && choice !== person.profile?.id;
+  const byProfile = next ? codeLocked(next.permissions) : false;
+  const asksCode = byProfile || person.mfaException === "always" || (Boolean(next?.requiresCode) && person.mfaException !== "never");
   async function act<T>(run: () => Promise<Result<T>>, said: string, then?: (data: T) => void) {
     setError(null); setDone(null);
     const result = await ask(run);
-    if (!result.ok) { setError(result.refusal.message); return; }
+    if (!result.ok) {
+      setError(result.refusal.message);
+      // A refusal for a permission means ours changed: the page follows what /me now says.
+      if (result.refusal.status === 403) void reloadIdentity({ keepServer: true });
+      return;
+    }
     setDone(said);
     then?.(result.data);
     onChanged();
   }
   const base = `/api/identity/people/${encodeURIComponent(person.id)}`;
+  const saveProfile = () => void act(() => identityPatch(base, { profileId: choice }), t("identity.people.saved"), () => setChoice(null));
+  const editable = changeable && person.state !== "invited";
   return (
-    <SettingsDialog title={person.name || person.email} onClose={onClose} footer={<button type="button" className={`${smallButton} ui-button-primary`} onClick={onClose}>{t("common.close")}</button>}>
+    <SettingsDialog title={person.name || person.email} onClose={onClose} footer={editable
+      ? <><button type="button" className={`${smallButton} ui-button-ghost`} onClick={onClose}>{t("common.cancel")}</button><button type="button" className={`${smallButton} ui-button-primary`} disabled={!changed} onClick={saveProfile}>{t("identity.people.saveProfile")}</button></>
+      : <button type="button" className={`${smallButton} ui-button-primary`} onClick={onClose}>{t("common.close")}</button>}>
       <p className="break-all text-[13px] text-ink-secondary" dir="auto">{person.email}</p>
-      {!owner && !self && person.state !== "invited" && (
+      {!editable && (
+        <p className="text-[13px] text-ink">{t("identity.people.profile")}: <span dir="auto">{profileLabel(current ?? person.profile)}</span></p>
+      )}
+      {!changeable && (
+        <p className="text-[12px] text-ink-secondary">{owner ? t("identity.people.ownerNote") : self ? t("identity.people.selfNote") : t("identity.people.readOnly")}</p>
+      )}
+      {editable && (
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
-            <label htmlFor="person-role" className="text-[12px] font-medium text-ink-secondary">{t("identity.account.role")}</label>
-            <Select id="person-role" value={person.profile?.id ?? ""} disabled={!person.manageable} onChange={(event) => void act(() => identityPatch(base, { profileId: event.target.value }), t("identity.people.saved"))}>
+            <label htmlFor="person-profile" className="text-[12px] font-medium text-ink-secondary">{t("identity.people.profile")}</label>
+            <Select id="person-profile" data-person-profile="" value={choice ?? person.profile?.id ?? ""} aria-describedby={changed ? "person-profile-effect" : undefined}
+              onChange={(event) => { setDone(null); setChoice(event.target.value); }}>
               {!person.profile && <option value="" disabled>{profileLabel(null)}</option>}
               {profiles.filter((profile) => profile.assignable || profile.id === person.profile?.id).map((profile) => <option key={profile.id} value={profile.id}>{profileLabel(profile)}</option>)}
             </Select>
+            {changed && <p id="person-profile-effect" className="text-[12px] text-ink-secondary">{t(asksCode ? "identity.people.effectCode" : "identity.people.effect", { name: person.name || person.email })}</p>}
           </div>
-          <div className="flex flex-col gap-1">
-            <label htmlFor="person-mfa" className="text-[12px] font-medium text-ink-secondary">{t("identity.people.codeRule")}</label>
-            <Select id="person-mfa" value={person.mfaException} onChange={(event) => void act(() => identityPatch(base, { mfaException: event.target.value as MfaException }), t("identity.people.saved"))}>
-              <option value="follow">{t("identity.people.codeFollow")}</option>
-              <option value="always">{t("identity.people.codeAlways")}</option>
-              <option value="never">{t("identity.people.codeNever")}</option>
-            </Select>
+          {byProfile && next ? (
+            <div className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-ink-secondary">{t("identity.people.codeRule")}</span>
+              <p className="flex items-center gap-1 text-[13px] text-ink"><Lock size={12} aria-hidden="true" />{t("identity.people.codeByProfile", { profile: profileLabel(next) })}</p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <label htmlFor="person-mfa" className="text-[12px] font-medium text-ink-secondary">{t("identity.people.codeRule")}</label>
+              <Select id="person-mfa" value={person.mfaException} onChange={(event) => void act(() => identityPatch(base, { mfaException: event.target.value as MfaException }), t("identity.people.saved"))}>
+                <option value="follow">{t("identity.people.codeFollow")}</option>
+                <option value="always">{t("identity.people.codeAlways")}</option>
+                <option value="never">{t("identity.people.codeNever")}</option>
+              </Select>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {person.locked && <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/unlock`), t("identity.people.unlocked"))}>{t("identity.people.unlock")}</button>}
+            <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/require-password-change`), t("identity.people.willChange"))}>{t("identity.people.requireChange")}</button>
+            <button type="button" className={smallButton} onClick={() => void act(() => identityPost<{ link: string }>(`${base}/reset-link`), t("identity.people.resetMade"), (data) => setLink(data.link))}>{t("identity.people.resetLink")}</button>
+            <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/sign-out`), t("identity.people.signedOut"))}>{t("identity.people.signOut")}</button>
+            <button type="button" data-danger="" className={smallButton} onClick={() => void act(() => identityPatch(base, { state: person.state === "disabled" ? "active" : "disabled" }), t("identity.people.saved"))}>
+              {person.state === "disabled" ? t("identity.people.enable") : t("identity.people.disable")}
+            </button>
           </div>
         </div>
       )}
-      {!owner && !self && person.manageable && person.state !== "invited" && (
-        <div className="flex flex-wrap gap-2">
-          {person.locked && <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/unlock`), t("identity.people.unlocked"))}>{t("identity.people.unlock")}</button>}
-          <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/require-password-change`), t("identity.people.willChange"))}>{t("identity.people.requireChange")}</button>
-          <button type="button" className={smallButton} onClick={() => void act(() => identityPost<{ link: string }>(`${base}/reset-link`), t("identity.people.resetMade"), (data) => setLink(data.link))}>{t("identity.people.resetLink")}</button>
-          <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/sign-out`), t("identity.people.signedOut"))}>{t("identity.people.signOut")}</button>
-          <button type="button" data-danger="" className={smallButton} onClick={() => void act(() => identityPatch(base, { state: person.state === "disabled" ? "active" : "disabled" }), t("identity.people.saved"))}>
-            {person.state === "disabled" ? t("identity.people.enable") : t("identity.people.disable")}
-          </button>
-        </div>
-      )}
-      {owner && <p className="text-[12px] text-ink-secondary">{t("identity.people.ownerNote")}</p>}
       {link && <LinkLine link={link} label={t("identity.people.resetHelp")} />}
       {done && <p role="status" className="text-[12px] text-ink-secondary">{done}</p>}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
@@ -98,6 +131,7 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const load = useCallback(async () => {
     const result = await identityGet<{ people: PersonInfo[] }>("/api/identity/people");
     if (result.ok) setPeople(result.data.people); else setFailed(result.refusal.message);
@@ -106,11 +140,17 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  const assignable = profiles.filter((profile) => profile.assignable);
+  // Member is the default, unless whoever invites cannot give it.
+  const invited = assignable.some((profile) => profile.id === profileId) ? profileId : assignable[0]?.id ?? profileId;
+  const searchable = (people?.length ?? 0) >= SEARCH_FROM;
+  const wanted = searchable ? search.trim().toLocaleLowerCase() : "";
+  const shown = people?.filter((person) => !wanted || `${person.name} ${person.email}`.toLocaleLowerCase().includes(wanted));
   async function invite(event: FormEvent) {
     event.preventDefault();
     if (!email.trim()) return;
     setInviteError(null); setLink(null);
-    const result = await ask(() => identityPost<{ id: string; link: string }>("/api/identity/invites", { email: email.trim(), profileId }));
+    const result = await ask(() => identityPost<{ id: string; link: string }>("/api/identity/invites", { email: email.trim(), profileId: invited }));
     if (!result.ok) { setInviteError(result.refusal.message); return; }
     setEmail("");
     setLink(result.data.link);
@@ -122,11 +162,14 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   };
   const cancel = async (id: string) => { await identityDelete(`/api/identity/invites/${encodeURIComponent(id)}`); await load(); };
 
-  const rows: DataListRow[] | undefined = people?.map((person) => ({
+  const rows: DataListRow[] | undefined = shown?.map((person) => ({
     id: person.id,
     title: person.name || person.email,
     meta: [person.name ? person.email : null, profileLabel(person.profile), person.lastSignInAt ? t("identity.account.lastSeen", { date: new Date(person.lastSignInAt).toLocaleDateString() }) : null].filter(Boolean).join(" · "),
-    badge: <span data-person-state={person.state} className="text-[11px] text-ink-secondary">{stateLabel(person)}</span>,
+    badge: <>
+      {person.id === selfId && <span className="rounded-full bg-inset px-2 text-[11px] text-ink-secondary">{t("identity.people.you")}</span>}
+      <span data-person-state={person.state} className="text-[11px] text-ink-secondary">{stateLabel(person)}</span>
+    </>,
     actions: person.state === "invited"
       ? <><button type="button" className={smallButton} onClick={() => void resend(person.id)}>{t("identity.people.resend")}</button><button type="button" className={smallButton} onClick={() => void cancel(person.id)}>{t("identity.people.cancelInvite")}</button></>
       : <button type="button" className={smallButton} onClick={() => setOpenId(person.id)}>{t("identity.people.open")}</button>,
@@ -138,9 +181,9 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
       <form onSubmit={(event) => void invite(event)} className="flex flex-col gap-3" noValidate>
         <TextField label={t("identity.field.email")} variant="email" value={email} onChange={setEmail} autoComplete="off" error={inviteError} />
         <div className="flex flex-col gap-1">
-          <label htmlFor="invite-role" className="text-[12px] font-medium text-ink-secondary">{t("identity.account.role")}</label>
-          <Select id="invite-role" value={profileId} onChange={(event) => setProfileId(event.target.value)}>
-            {profiles.filter((profile) => profile.assignable).map((profile) => <option key={profile.id} value={profile.id}>{profileLabel(profile)}</option>)}
+          <label htmlFor="invite-role" className="text-[12px] font-medium text-ink-secondary">{t("identity.people.profile")}</label>
+          <Select id="invite-role" value={invited} onChange={(event) => setProfileId(event.target.value)}>
+            {assignable.map((profile) => <option key={profile.id} value={profile.id}>{profileLabel(profile)}</option>)}
           </Select>
         </div>
         <div><button type="submit" disabled={!email.trim()} className={`${smallButton} ui-button-primary`}>{t("identity.people.sendInvite")}</button></div>
@@ -148,9 +191,10 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
       {link && <LinkLine link={link} label={t("identity.people.inviteHelp")} />}
       </Panel>
     </SettingsGroup>
-    <SettingsGroup label={t("settings.people.members")} block="members">
+    <SettingsGroup label={t("settings.people.members")} block="members" footnote={t("identity.people.footnote")}>
       <Panel>
-        <DataList label={t("settings.people.members")} rows={rows} loading={!people && !failed} empty={t("identity.people.none")} />
+        {searchable && <TextField label={t("identity.people.search")} value={search} onChange={setSearch} autoComplete="off" />}
+        <DataList label={t("settings.people.members")} rows={rows} loading={!people && !failed} empty={wanted ? t("identity.people.noMatch") : t("identity.people.none")} />
         {failed && <p role="alert" className="text-[12px] text-danger">{failed}</p>}
       </Panel>
     </SettingsGroup>

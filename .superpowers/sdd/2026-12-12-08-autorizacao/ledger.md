@@ -56,3 +56,22 @@ Pendências:
 
 - Servidor: a auditoria só resolve `targetName` a partir das pessoas, então `profile.created` e `profile.changed` saem como "um perfil" (só `profile.deleted` traz o nome). Recomendação: `administration.audit()` e a exportação resolverem o nome também pelos perfis.
 - Galeria (Tarefa 14): `identity-preview.tsx` dá `permissions: []` e não simula `audit/people` nem `admin-activity`; sem isso, o formulário de token some e a vista `audit` não mostra a Atividade.
+
+### Tarefa 12: Perfis e Pessoas
+
+Commit `feat(interface): páginas Perfis e Pessoas (2026-12-12-08)`.
+
+Decididos pela sessão de orquestração:
+
+- Navegador (sites e proxy): a tela mantém `bots.trust` + `server.manage`; o servidor não muda, porque rota sem área clara fica em `server.manage`, pela spec. Encerra a pendência "Servidor: `browserEngine`" acima.
+- Dispositivos no modo servidor: nada muda; a escolha vai para o usuário.
+
+Rulings:
+
+- Ruling: perfil e pessoa abrem por um botão "Abrir" na linha do `DataList`, sem a linha inteira clicável nem as iniciais do mockup — o plano nomeia o `DataList`, que não tem essas peças — custo se errado: diferença visual do mockup.
+- Ruling: o editor decide o que quem edita pode conceder pelas permissões do próprio perfil na lista (`GET /profiles`), não por `/me` — `/me` desconta permissões sem efeito (`effectivePermissions`) e o servidor delega pelo que o perfil guarda — custo se errado: um interruptor habilitado que o servidor recusa.
+- Ruling: o rascunho vive em um armazém de módulo, limpo quando a janela de Configurações fecha; "Cancelar" e "Recarregar" descartam — spec: sair sem salvar mantém o rascunho, sem confirmação.
+- Ruling: a exceção de código continua salvando na hora; só a troca de perfil espera "Salvar perfil" — a spec pede o botão para o perfil.
+- `SettingRow` ganhou `titleId` para o interruptor apontar o nome e a ajuda.
+
+Não verificado: aparência no navegador (fica para a Tarefa 14, com a galeria).
