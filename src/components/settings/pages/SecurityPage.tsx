@@ -1,7 +1,7 @@
 // Settings → Security (admin, server mode): who is asked for a code, which invitations are accepted, and the mail server.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { SettingRow, SettingsGroup, SettingsRows, Switch } from "@/components/SettingsPrimitives";
+import { SettingsGroup } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
 import { t } from "@/lib/i18n";
 import type { PolicyResponse, SmtpResponse, SmtpSettingsInput } from "../../../../shared/identity/types";
@@ -27,11 +27,6 @@ function Policy({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   const submit = (event: FormEvent) => { event.preventDefault(); void patch({ inviteDomain: domain.trim() ? domain.trim() : null }); };
   return (
     <SettingsGroup label={t("identity.security.policy")} block="policy">
-      <SettingsRows>
-        <SettingRow title={t("identity.security.codeForMembers")} subtitle={t("identity.security.codeForMembersHelp")}>
-          <Switch checked={policy?.mfaForMembers === true} disabled={!policy} aria-label={t("identity.security.codeForMembers")} onClick={() => void patch({ mfaForMembers: !policy!.mfaForMembers })} />
-        </SettingRow>
-      </SettingsRows>
       <Panel>
       <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
         <TextField label={t("identity.security.domain")} value={domain} onChange={setDomain} help={t("identity.security.domainHelp")} error={error} disabled={!policy} />

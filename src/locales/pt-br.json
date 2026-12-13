@@ -13570,8 +13570,6 @@
   "identity.people.ownerNote": "O dono não pode ser alterado por aqui.",
   "identity.security.page": "Segurança",
   "identity.security.policy": "Regras de entrada",
-  "identity.security.codeForMembers": "Pedir código também para membros",
-  "identity.security.codeForMembersHelp": "Administradores sempre recebem o pedido.",
   "identity.security.domain": "Domínio de convites",
   "identity.security.domainHelp": "Só endereços deste domínio podem ser convidados. Deixe vazio para qualquer um.",
   "identity.security.mailServer": "E-mail do servidor",
@@ -13629,5 +13627,12 @@
   "serverError.identity.lastManager": "Alguém além do owner precisa gerenciar pessoas e perfis.",
   "serverError.identity.grant": "Esse perfil tem permissões que você não tem.",
   "serverError.identity.above": "Esta pessoa tem permissões que você não tem.",
-  "serverError.identity.self": "Você não pode mudar o próprio perfil, a própria exceção de código nem o próprio estado."
+  "serverError.identity.self": "Você não pode mudar o próprio perfil, a própria exceção de código nem o próprio estado.",
+  "serverError.identity.permission": "Proibido: o seu perfil não inclui {permission}.",
+  "serverError.identity.inUse": "{count} pessoas ainda têm este perfil; mude-as para outro antes.",
+  "serverError.identity.profileName": "Já existe um perfil com esse nome, ou o nome está vazio, longo demais ou reservado.",
+  "serverError.identity.tooManyProfiles": "O limite é de 50 perfis da empresa.",
+  "serverError.identity.fixedProfile": "Este perfil é de fábrica e não pode ser excluído nem renomeado.",
+  "serverError.identity.profileChanged": "Outra pessoa alterou este perfil; recarregue e tente de novo.",
+  "identity.profile.none": "Sem perfil"
 }

@@ -33,12 +33,12 @@ const AT = Date.UTC(2026, 11, 12, 9, 0);
 const SMTP = { configured: true, source: params.get("view") === "security-env" ? "env" : "settings", lastSentAt: AT, lastError: null,
   settings: { preset: "google", host: "smtp.gmail.com", port: 587, security: "starttls", user: "mail@example.test", from: "mail@example.test", passwordConfigured: true } };
 const PEOPLE = [
-  { id: "p1", email, name, role: "owner", state: "active", locked: false, mfaException: "follow", mustChangePassword: false, lastSignInAt: AT },
-  { id: "p2", email: "bo@example.test", name: "Bo Tanaka", role: "admin", state: "active", locked: true, mfaException: "always", mustChangePassword: false, lastSignInAt: AT - 86_400_000 },
-  { id: "p3", email: "cy@example.test", name: "", role: "member", state: "invited", locked: false, mfaException: "follow", mustChangePassword: false, lastSignInAt: null },
-  { id: "p4", email: "di@example.test", name: "Di Okafor", role: "member", state: "disabled", locked: false, mfaException: "never", mustChangePassword: true, lastSignInAt: AT - 9 * 86_400_000 },
+  { id: "p1", email, name, profile: { id: "owner", kind: "owner", name: "" }, manageable: false, state: "active", locked: false, mfaException: "follow", mustChangePassword: false, lastSignInAt: AT },
+  { id: "p2", email: "bo@example.test", name: "Bo Tanaka", profile: { id: "admin", kind: "admin", name: "" }, manageable: true, state: "active", locked: true, mfaException: "always", mustChangePassword: false, lastSignInAt: AT - 86_400_000 },
+  { id: "p3", email: "cy@example.test", name: "", profile: { id: "member", kind: "member", name: "" }, manageable: true, state: "invited", locked: false, mfaException: "follow", mustChangePassword: false, lastSignInAt: null },
+  { id: "p4", email: "di@example.test", name: "Di Okafor", profile: { id: "member", kind: "member", name: "" }, manageable: true, state: "disabled", locked: false, mfaException: "never", mustChangePassword: true, lastSignInAt: AT - 9 * 86_400_000 },
 ];
-const ME = { person: { id: "p1", email, name, role: "admin" }, serverName: "MegaDmz", mfa: { required: true, reason: "role" }, passwordChangedAt: AT, mustChangePassword: false,
+const ME = { person: { id: "p1", email, name, profile: { id: "admin", kind: "admin", name: "" } }, permissions: [], serverName: "MegaDmz", mfa: { required: true, reason: "permissions" }, passwordChangedAt: AT, mustChangePassword: false,
   session: { expiresAt: AT + 3_600_000, maxExpiresAt: AT + 86_400_000, reauthUntil: null }, sensitiveBlockedUntil: null };
 
 let reauthNeeded = view === "reauth";
@@ -52,7 +52,7 @@ const ANSWERS: Array<[RegExp, string, unknown]> = [
     { seq: 4, at: AT, actor: "p1", actorName: name, event: "password.changed", target: "p1", targetName: name, ipPrefix: "203.0.113", details: {} },
     { seq: 3, at: AT - 3_600_000, actor: "p2", actorName: "Grace Synthetic", event: "invite.sent", target: "p3", targetName: email, ipPrefix: "198.51.100", details: {} },
     { seq: 2, at: AT - 86_400_000, actor: "system", actorName: null, event: "account.locked", target: "p2", targetName: "Grace Synthetic", ipPrefix: null, details: {} } ] }],
-  [/\/api\/identity\/policy$/, "GET", { mfaForMembers: true, inviteDomain: "example.test" }],
+  [/\/api\/identity\/policy$/, "GET", { inviteDomain: "example.test" }],
   [/\/api\/identity\/smtp$/, "GET", SMTP],
 ];
 const realFetch = window.fetch.bind(window);

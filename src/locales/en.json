@@ -10276,8 +10276,6 @@
   "identity.people.ownerNote": "The owner can't be changed from here.",
   "identity.security.page": "Security",
   "identity.security.policy": "Sign-in rules",
-  "identity.security.codeForMembers": "Ask members for a code too",
-  "identity.security.codeForMembersHelp": "Admins are always asked.",
   "identity.security.domain": "Invite domain",
   "identity.security.domainHelp": "Only addresses at this domain can be invited. Leave empty for any.",
   "identity.security.mailServer": "Server email",
@@ -13629,5 +13627,12 @@
   "serverError.identity.lastManager": "someone besides the owner must keep managing people and profiles",
   "serverError.identity.grant": "that profile has permissions you do not have",
   "serverError.identity.above": "that person has permissions you do not have",
-  "serverError.identity.self": "you cannot change your own profile, verification exception or state"
+  "serverError.identity.self": "you cannot change your own profile, verification exception or state",
+  "serverError.identity.permission": "forbidden: your profile does not include {permission}",
+  "serverError.identity.inUse": "{count} people still have this profile; move them to another first",
+  "serverError.identity.profileName": "there is already a profile with that name, or the name is empty, too long or reserved",
+  "serverError.identity.tooManyProfiles": "there is a limit of 50 company profiles",
+  "serverError.identity.fixedProfile": "this profile is built in and cannot be deleted or renamed",
+  "serverError.identity.profileChanged": "someone else changed this profile; reload it and try again",
+  "identity.profile.none": "No profile"
 }

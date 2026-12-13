@@ -21,10 +21,6 @@ export interface Person {
   language: string;
 }
 
-/** The `role` the HTTP answers still carry until the profile routes replace it (task 5). */
-export const legacyRole = (person: Pick<Person, "profileId">): "owner" | "admin" | "member" =>
-  person.profileId === "owner" ? "owner" : person.profileId === "admin" ? "admin" : "member";
-
 export const isOwner = (person: Pick<Person, "profileId">): boolean => person.profileId === "owner";
 
 export type PeopleRefusal = "email" | "exists" | "missing" | "owner" | "exception" | "last-manager" | "grant" | "above" | "self";

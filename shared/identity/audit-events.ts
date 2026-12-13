@@ -1,0 +1,21 @@
+// The closed list of what the identity audit may record, by group. The Audit page filters by group, and the server
+// writes no event that is not here, so a new kind of line is a visible change.
+export const AUDIT_GROUPS = ["sessions", "people", "profiles", "security", "tokens", "cli"] as const;
+export type AuditGroup = (typeof AUDIT_GROUPS)[number];
+
+export const AUDIT_EVENTS = {
+  sessions: ["session.created", "session.ended", "sessions.ended"],
+  people: ["person.created", "person.changed", "invite.sent", "invite.cancelled", "invite.accepted", "account.locked", "account.unlocked", "identity.imported"],
+  profiles: ["profile.created", "profile.changed", "profile.deleted"],
+  security: [
+    "signin.refused", "code.sent", "code.resent", "code.accepted", "code.failed", "code.refused", "reauth.done", "reauth.refused",
+    "password.changed", "password.change-required", "password.forgotten", "password.refused", "password.reset", "password.reset-link",
+    "email.change-requested", "email.changed", "policy.changed", "smtp.changed", "audit.exported",
+  ],
+  tokens: ["token.created", "token.revoked"],
+  cli: ["owner.setup-link", "owner.recover-link", "owner.replaced", "setup.done", "setup.password"],
+} as const satisfies Record<AuditGroup, readonly string[]>;
+
+export type AuditEventName = (typeof AUDIT_EVENTS)[AuditGroup][number];
+
+export const isAuditGroup = (value: string): value is AuditGroup => (AUDIT_GROUPS as readonly string[]).includes(value);

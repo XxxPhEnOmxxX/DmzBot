@@ -8,9 +8,10 @@ import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { TextField } from "@/components/TextField";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import type { AssignableRole, MfaException, PersonInfo } from "../../shared/identity/types";
+import type { MfaException, PersonInfo, ProfileInfo } from "../../shared/identity/types";
 import { identityDelete, identityGet, identityPatch, identityPost, type Result } from "./identity-api";
 import { Panel } from "./Panel";
+import { profileLabel } from "./profile-label";
 import { useReauth } from "./ReauthDialog";
 
 const smallButton = "ui-button ui-button-md rounded-full";
@@ -32,11 +33,11 @@ function LinkLine({ link, label }: { link: string; label: string }) {
   );
 }
 
-function PersonPanel({ person, self, ask, onClose, onChanged }: { person: PersonInfo; self: boolean; ask: ReturnType<typeof useReauth>["ask"]; onClose: () => void; onChanged: () => void }) {
+function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { person: PersonInfo; profiles: ProfileInfo[]; self: boolean; ask: ReturnType<typeof useReauth>["ask"]; onClose: () => void; onChanged: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const owner = person.role === "owner";
+  const owner = person.profile?.kind === "owner";
   async function act<T>(run: () => Promise<Result<T>>, said: string, then?: (data: T) => void) {
     setError(null); setDone(null);
     const result = await ask(run);
@@ -53,9 +54,9 @@ function PersonPanel({ person, self, ask, onClose, onChanged }: { person: Person
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <label htmlFor="person-role" className="text-[12px] font-medium text-ink-secondary">{t("identity.account.role")}</label>
-            <Select id="person-role" value={person.role} onChange={(event) => void act(() => identityPatch(base, { role: event.target.value as AssignableRole }), t("identity.people.saved"))}>
-              <option value="admin">{t("identity.role.admin")}</option>
-              <option value="member">{t("identity.role.member")}</option>
+            <Select id="person-role" value={person.profile?.id ?? ""} disabled={!person.manageable} onChange={(event) => void act(() => identityPatch(base, { profileId: event.target.value }), t("identity.people.saved"))}>
+              {!person.profile && <option value="" disabled>{profileLabel(null)}</option>}
+              {profiles.filter((profile) => profile.assignable || profile.id === person.profile?.id).map((profile) => <option key={profile.id} value={profile.id}>{profileLabel(profile)}</option>)}
             </Select>
           </div>
           <div className="flex flex-col gap-1">
@@ -68,7 +69,7 @@ function PersonPanel({ person, self, ask, onClose, onChanged }: { person: Person
           </div>
         </div>
       )}
-      {!owner && !self && person.state !== "invited" && (
+      {!owner && !self && person.manageable && person.state !== "invited" && (
         <div className="flex flex-wrap gap-2">
           {person.locked && <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/unlock`), t("identity.people.unlocked"))}>{t("identity.people.unlock")}</button>}
           <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/require-password-change`), t("identity.people.willChange"))}>{t("identity.people.requireChange")}</button>
@@ -92,13 +93,16 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   const [people, setPeople] = useState<PersonInfo[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<AssignableRole>("member");
+  const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
+  const [profileId, setProfileId] = useState("member");
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const load = useCallback(async () => {
     const result = await identityGet<{ people: PersonInfo[] }>("/api/identity/people");
     if (result.ok) setPeople(result.data.people); else setFailed(result.refusal.message);
+    const given = await identityGet<{ profiles: ProfileInfo[] }>("/api/identity/profiles");
+    if (given.ok) setProfiles(given.data.profiles);
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -106,7 +110,7 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
     event.preventDefault();
     if (!email.trim()) return;
     setInviteError(null); setLink(null);
-    const result = await ask(() => identityPost<{ id: string; link: string }>("/api/identity/invites", { email: email.trim(), role }));
+    const result = await ask(() => identityPost<{ id: string; link: string }>("/api/identity/invites", { email: email.trim(), profileId }));
     if (!result.ok) { setInviteError(result.refusal.message); return; }
     setEmail("");
     setLink(result.data.link);
@@ -121,7 +125,7 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   const rows: DataListRow[] | undefined = people?.map((person) => ({
     id: person.id,
     title: person.name || person.email,
-    meta: [person.name ? person.email : null, t(`identity.role.${person.role}` as "identity.role.owner"), person.lastSignInAt ? t("identity.account.lastSeen", { date: new Date(person.lastSignInAt).toLocaleDateString() }) : null].filter(Boolean).join(" · "),
+    meta: [person.name ? person.email : null, profileLabel(person.profile), person.lastSignInAt ? t("identity.account.lastSeen", { date: new Date(person.lastSignInAt).toLocaleDateString() }) : null].filter(Boolean).join(" · "),
     badge: <span data-person-state={person.state} className="text-[11px] text-ink-secondary">{stateLabel(person)}</span>,
     actions: person.state === "invited"
       ? <><button type="button" className={smallButton} onClick={() => void resend(person.id)}>{t("identity.people.resend")}</button><button type="button" className={smallButton} onClick={() => void cancel(person.id)}>{t("identity.people.cancelInvite")}</button></>
@@ -135,9 +139,8 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
         <TextField label={t("identity.field.email")} variant="email" value={email} onChange={setEmail} autoComplete="off" error={inviteError} />
         <div className="flex flex-col gap-1">
           <label htmlFor="invite-role" className="text-[12px] font-medium text-ink-secondary">{t("identity.account.role")}</label>
-          <Select id="invite-role" value={role} onChange={(event) => setRole(event.target.value as AssignableRole)}>
-            <option value="member">{t("identity.role.member")}</option>
-            <option value="admin">{t("identity.role.admin")}</option>
+          <Select id="invite-role" value={profileId} onChange={(event) => setProfileId(event.target.value)}>
+            {profiles.filter((profile) => profile.assignable).map((profile) => <option key={profile.id} value={profile.id}>{profileLabel(profile)}</option>)}
           </Select>
         </div>
         <div><button type="submit" disabled={!email.trim()} className={`${smallButton} ui-button-primary`}>{t("identity.people.sendInvite")}</button></div>
@@ -151,7 +154,7 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
         {failed && <p role="alert" className="text-[12px] text-danger">{failed}</p>}
       </Panel>
     </SettingsGroup>
-    {opened && <PersonPanel person={opened} self={opened.id === selfId} ask={ask} onClose={() => setOpenId(null)} onChanged={() => void load()} />}
+    {opened && <PersonPanel person={opened} profiles={profiles} self={opened.id === selfId} ask={ask} onClose={() => setOpenId(null)} onChanged={() => void load()} />}
     {dialog}
   </>;
 }

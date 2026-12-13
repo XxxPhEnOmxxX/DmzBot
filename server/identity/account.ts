@@ -1,9 +1,11 @@
 // What a signed-in person reads about their own account, and the devices they are signed in on.
+import { effectivePermissions } from "../../shared/identity/permissions.ts";
 import type { DeviceInfo, MeResponse } from "../../shared/identity/types.ts";
 import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
 import { withTransaction } from "./db.ts";
 import { mfaRequirement } from "./mfa-policy.ts";
-import { getPerson, legacyRole } from "./people.ts";
+import { getPerson } from "./people.ts";
+import { getProfile } from "./profiles.ts";
 import { REAUTH_WINDOW_MS } from "./reauth.ts";
 
 export function createAccount(context: IdentityContext) {
@@ -18,9 +20,11 @@ export function createAccount(context: IdentityContext) {
         FROM sessions s JOIN people p ON p.id = s.person_id WHERE s.id = ?`).get(sessionId)!;
       const until = session.reauthAt === null ? 0 : Number(session.reauthAt) + REAUTH_WINDOW_MS;
       const blocked = Number(session.blockedUntil ?? 0);
+      const profile = person.profileId ? getProfile(db, person.profileId) : null;
       const changed = db.prepare("SELECT changed_at AS at FROM passwords WHERE person_id = ?").get(personId)?.at;
       return {
-        person: { id: person.id, email: person.email, name: person.name, role: legacyRole(person) },
+        person: { id: person.id, email: person.email, name: person.name, profile: { id: profile?.id ?? "", kind: profile?.kind ?? "member", name: profile?.name ?? "" } },
+        permissions: [...effectivePermissions(profile?.permissions ?? new Set())],
         serverName: serverName(),
         mfa: mfaRequirement(db, person),
         passwordChangedAt: changed === undefined ? null : Number(changed),

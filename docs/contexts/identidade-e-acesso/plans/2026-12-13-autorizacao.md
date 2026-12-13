@@ -213,7 +213,7 @@ export function peopleWith(db, permission: Permission, except?: string): Person[
 - **Aviso:** `changed("profiles")` depois de criar, mudar ou excluir um perfil, e `onPermissionsChanged(listener: (personIds: string[]) => void)` no serviço, chamado quando um perfil muda.
 - **Recusas** em `replies.ts`: `permission` (403, com `permission` no corpo), `grant`, `above` e `self` (403), `in-use` (409, com `count`), `name` (409), `too-many` (409), `fixed` (403), `changed` (409, `code: "profile_changed"`) e `last-manager` (409).
 
-- [ ] Testes vermelhos, na fixture isolada:
+- [x] Testes vermelhos, na fixture isolada:
   - quem tem as 11 administrativas cria, edita, duplica por `POST` e exclui; sem reautenticação recente, recebe `reauth_required`;
   - `DELETE` de perfil em uso diz quantas pessoas são;
   - os filtros combinam, e a paginação continua certa com filtro;
@@ -222,8 +222,8 @@ export function peopleWith(db, permission: Permission, except?: string): Person[
   - `GET /api/identity/me` traz o perfil e as permissões, e `PATCH /api/identity/policy` recusa `mfaForMembers`.
 
   Esperado: FAIL.
-- [ ] Implementar. A interface que lê `role` e `mfaForMembers` (`src/identity/*`, `SecurityPage.tsx`) recebe só o ajuste para compilar e continuar funcionando com os dois perfis de fábrica. As telas novas vêm na Parte B. Esperado: PASS, com `pnpm vitest run server/identity src/identity`.
-- [ ] Commit `feat(identidade): rotas de perfis, filtros e exportação da auditoria (2026-12-12-08)`.
+- [x] Implementar. A interface que lê `role` e `mfaForMembers` (`src/identity/*`, `SecurityPage.tsx`) recebe só o ajuste para compilar e continuar funcionando com os dois perfis de fábrica. As telas novas vêm na Parte B. Esperado: PASS, com `pnpm vitest run server/identity src/identity`.
+- [x] Commit `feat(identidade): rotas de perfis, filtros e exportação da auditoria (2026-12-12-08)`.
 
 ### Tarefa 6: a tabela de rotas e a catraca
 

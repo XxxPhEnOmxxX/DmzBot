@@ -7,9 +7,6 @@ import type { MfaReason } from "../../shared/identity/types.ts";
 import type { Person } from "./people.ts";
 import { getProfile } from "./profiles.ts";
 
-/** The Member profile's own rule; the old server-wide switch lives on only as this, until task 5 removes it. */
-export const mfaForMembers = (db: DatabaseSync): boolean => db.prepare("SELECT requires_code FROM profiles WHERE id = 'member'").get()?.requires_code === 1;
-
 export function mfaRequirement(
   db: DatabaseSync,
   person: Pick<Person, "profileId" | "mfaException">,

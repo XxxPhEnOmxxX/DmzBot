@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import { appendAudit, pruneAudit, readAudit, verifyAudit } from "./audit.ts";
 import { openIdentityDb, withTransaction } from "./db.ts";
 
@@ -25,7 +26,7 @@ afterEach(() => {
 
 const at = (iso: string) => Date.parse(iso);
 const add = (db: DatabaseSync, event: string, when: string, details?: Record<string, string>) =>
-  withTransaction(db, () => appendAudit(db, { actor: "system", event, target: "person-1", details }, at(when)));
+  withTransaction(db, () => appendAudit(db, { actor: "system", event: event as AuditEventName, target: "person-1", details }, at(when)));
 const hashes = (db: DatabaseSync) => db.prepare("SELECT hash FROM audit ORDER BY seq").all().map((row) => row.hash);
 
 describe("identity audit chain", () => {
@@ -41,10 +42,10 @@ describe("identity audit chain", () => {
 
   it("belongs to the caller's transaction", () => {
     const db = fresh();
-    expect(() => appendAudit(db, { actor: "system", event: "x" }, 0)).toThrow(/transaction/);
+    expect(() => appendAudit(db, { actor: "system", event: "x" as AuditEventName }, 0)).toThrow(/transaction/);
     expect(() =>
       withTransaction(db, () => {
-        appendAudit(db, { actor: "system", event: "x" }, 0);
+        appendAudit(db, { actor: "system", event: "x" as AuditEventName }, 0);
         throw new Error("cause failed");
       }),
     ).toThrow("cause failed");
@@ -138,7 +139,7 @@ describe("reading the identity audit", () => {
 
   it("returns what was written and never the chain's hashes", () => {
     const db = fresh();
-    withTransaction(db, () => appendAudit(db, { actor: "person-9", event: "sign-in.failed", target: "person-1", ipPrefix: "203.0.113", details: { why: "password" } }, at("2026-02-03T04:05:06Z")));
+    withTransaction(db, () => appendAudit(db, { actor: "person-9", event: "sign-in.failed" as AuditEventName, target: "person-1", ipPrefix: "203.0.113", details: { why: "password" } }, at("2026-02-03T04:05:06Z")));
     const [line] = readAudit(db, {}).events;
     expect(line).toEqual({ seq: 1, at: at("2026-02-03T04:05:06Z"), actor: "person-9", event: "sign-in.failed", target: "person-1", ipPrefix: "203.0.113", details: { why: "password" } });
     expect(JSON.stringify(line)).not.toMatch(/hash/i);

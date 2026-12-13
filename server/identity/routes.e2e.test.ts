@@ -268,8 +268,8 @@ describe("the life of an installation", () => {
     const session = owner.setCookies.find((line) => line.startsWith("__Host-dmz_session="))!;
     expect(session).toMatch(/; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=\d+$/);
     expect(owner.setCookies.find((line) => line.startsWith("__Host-dmz_device="))).toMatch(/; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=34560000$/);
-    expect((await owner.get("/api/identity/me")).body).toMatchObject({ person: { email: OWNER, role: "owner" }, serverName: "Fixture office" });
-    expect((await owner.get("/api/auth/session")).body).toMatchObject({ kind: "session", scopes: ["admin", "client"], person: { email: OWNER, role: "owner" } });
+    expect((await owner.get("/api/identity/me")).body).toMatchObject({ person: { email: OWNER, profile: { kind: "owner" } }, serverName: "Fixture office" });
+    expect((await owner.get("/api/auth/session")).body).toMatchObject({ kind: "session", scopes: ["admin", "client"], person: { email: OWNER, profile: { kind: "owner" } } });
     expect((await owner.post("/api/identity/setup", { token, name: "Other", password: PASSWORD })).status).toBe(400);
     const id = await idOf(OWNER);
     expect(audited("code.sent", id)).toHaveLength(1);
@@ -284,11 +284,11 @@ describe("the life of an installation", () => {
   });
 
   it("asks who is at the keyboard again, then lets the same action through", async () => {
-    const before = await owner.post("/api/identity/invites", { email: ADMIN, role: "admin" });
+    const before = await owner.post("/api/identity/invites", { email: ADMIN, profileId: "admin" });
     expect(before.status).toBe(401);
     expect(before.body).toMatchObject({ code: "reauth_required", errorKey: "serverError.identity.reauthRequired" });
     await reauth(owner, OWNER);
-    const after = await owner.post("/api/identity/invites", { email: ADMIN, role: "admin" });
+    const after = await owner.post("/api/identity/invites", { email: ADMIN, profileId: "admin" });
     expect(after.status).toBe(200);
     expect(after.body.link).toContain(`${PUBLIC_URL}/convite#`);
   });
@@ -296,19 +296,19 @@ describe("the life of an installation", () => {
   it("lets an invited person create the account and enter", async () => {
     let from = mailbox.sent.length;
     await reauth(owner, OWNER);
-    const invited = await owner.post("/api/identity/invites", { email: MEMBER, role: "member" });
+    const invited = await owner.post("/api/identity/invites", { email: MEMBER, profileId: "member" });
     const token = await linkFor(MEMBER, "convite", from);
     expect(invited.body.link).toContain(token);
-    expect((await owner.post("/api/identity/invites", { email: OWNER, role: "admin" })).status).toBe(409);
+    expect((await owner.post("/api/identity/invites", { email: OWNER, profileId: "admin" })).status).toBe(409);
 
     member = new Browser();
     member.cookies.set("__Host-dmz_session", "dmzs_stale");
     expect((await member.post("/api/identity/invites/accept", { token, name: "Mira Member", password: PASSWORD })).body).toEqual({ status: "done" });
-    expect((await member.get("/api/identity/me")).body).toMatchObject({ person: { email: MEMBER, role: "member" }, mfa: { required: false } });
+    expect((await member.get("/api/identity/me")).body).toMatchObject({ person: { email: MEMBER, profile: { kind: "member" } }, mfa: { required: false } });
 
     from = mailbox.sent.length;
     const resent = (await owner.get("/api/identity/people")).body.people.find((one: any) => one.email === ADMIN);
-    expect(resent).toMatchObject({ state: "invited", role: "admin" });
+    expect(resent).toMatchObject({ state: "invited", profile: { kind: "admin" } });
     expect((await owner.post(`/api/identity/invites/${resent.id}/resend`)).status).toBe(200);
     const admin = new Browser();
     expect((await admin.post("/api/identity/invites/accept", { token: await linkFor(ADMIN, "convite", from), name: "Ada Admin", password: PASSWORD })).status).toBe(200);
@@ -317,8 +317,8 @@ describe("the life of an installation", () => {
     people.owner = await idOf(OWNER);
 
     await reauth(owner, OWNER);
-    await owner.post("/api/identity/invites", { email: "switch@example.test", role: "member" });
-    const again = await owner.post("/api/identity/invites", { email: "switch@example.test", role: "admin" });
+    await owner.post("/api/identity/invites", { email: "switch@example.test", profileId: "member" });
+    const again = await owner.post("/api/identity/invites", { email: "switch@example.test", profileId: "admin" });
     expect(audited("person.changed", again.body.id)).toEqual([expect.objectContaining({ actor: people.owner, details: { profile: "admin" } })]);
   });
 
@@ -342,13 +342,16 @@ describe("the life of an installation", () => {
     ["POST", "/api/identity/me/password", { currentPassword: PASSWORD, newPassword: NEXT_PASSWORD }],
     ["POST", "/api/identity/me/email", { email: "moved@example.test" }],
     ["POST", "/api/identity/me/tokens", { name: "ci", days: 30 }],
-    ["POST", "/api/identity/invites", { email: "new@example.test", role: "member" }],
+    ["POST", "/api/identity/invites", { email: "new@example.test", profileId: "member" }],
     ["POST", "/api/identity/invites/:member/resend", {}],
     ["PATCH", "/api/identity/people/:member", { mfaException: "always" }],
     ["POST", "/api/identity/people/:member/require-password-change", {}],
     ["POST", "/api/identity/people/:member/reset-link", {}],
     ["POST", "/api/identity/people/:member/sign-out", {}],
-    ["PATCH", "/api/identity/policy", { mfaForMembers: true }],
+    ["PATCH", "/api/identity/policy", { inviteDomain: "example.test" }],
+    ["POST", "/api/identity/profiles", { name: "Leitor", requiresCode: false, permissions: [] }],
+    ["PATCH", "/api/identity/profiles/member", { name: "", requiresCode: false, permissions: [], updatedAt: 0 }],
+    ["DELETE", "/api/identity/profiles/member", undefined],
     ["PUT", "/api/identity/smtp", { preset: "custom", host: "smtp.example.test", port: 587, security: "starttls", user: "", from: "a@example.test" }],
   ];
   const at = (path: string) => path.replace(":member", people.member!);
@@ -428,13 +431,13 @@ describe("the life of an installation", () => {
     await reauth(admin, ADMIN);
     const target = `/api/identity/people/${people.owner}`;
     for (const [method, path, body] of [
-      ["PATCH", target, { role: "member" }], ["PATCH", target, { state: "disabled" }], ["PATCH", target, { mfaException: "never" }],
+      ["PATCH", target, { profileId: "member" }], ["PATCH", target, { state: "disabled" }], ["PATCH", target, { mfaException: "never" }],
       ["POST", `${target}/require-password-change`, {}], ["POST", `${target}/reset-link`, {}], ["POST", `${target}/sign-out`, {}],
       ["POST", `${target}/unlock`, {}], ["POST", `/api/identity/invites/${people.owner}/resend`, {}], ["DELETE", `/api/identity/invites/${people.owner}`, undefined],
     ] as const) {
       expect([method, path, (await admin.send(method, path, body)).status]).toEqual([method, path, 403]);
     }
-    expect((await owner.get("/api/identity/me")).body.person.role).toBe("owner");
+    expect((await owner.get("/api/identity/me")).body.person.profile.kind).toBe("owner");
   });
 
   it("locks an account after ten wrong passwords and opens it by the mailed link", async () => {
@@ -543,15 +546,81 @@ describe("the life of an installation", () => {
     expect((await forced.get("/api/identity/me")).body.mustChangePassword).toBe(true);
     expect((await forced.get("/api/bots")).body.errorKey).toBe("serverError.identity.passwordChangeRequired");
 
-    const invited = await owner.post("/api/identity/invites", { email: "later@example.test", role: "member" });
+    const invited = await owner.post("/api/identity/invites", { email: "later@example.test", profileId: "member" });
     expect((await owner.send("DELETE", `/api/identity/invites/${invited.body.id}`)).status).toBe(200);
     expect((await owner.get("/api/identity/people")).body.people.map((one: any) => one.email)).not.toContain("later@example.test");
   });
 
+  it("lists, creates, edits and deletes profiles under the rules, and tells how many people hold one in use", async () => {
+    const listed = await owner.get("/api/identity/profiles");
+    expect(listed.status).toBe(200);
+    expect(listed.body.profiles.map((profile: any) => profile.kind)).toEqual(["admin", "member"]);
+    expect(listed.body.profiles[1]).toMatchObject({ requiresCode: false, editable: true, assignable: true });
+    expect(listed.body.profiles[1].permissions).toHaveLength(6);
+
+    await reauth(owner, OWNER);
+    const made = await owner.post("/api/identity/profiles", { name: "Auditor", requiresCode: false, permissions: ["audit.view"] });
+    expect(made.status).toBe(200);
+    expect(made.body.profile).toMatchObject({ kind: "custom", name: "Auditor", requiresCode: true, people: 0 });
+    const id = made.body.profile.id as string;
+    expect((await owner.post("/api/identity/profiles", { name: "auditor", requiresCode: false, permissions: [] })).body.errorKey).toBe("serverError.identity.profileName");
+
+    const stale = await owner.send("PATCH", `/api/identity/profiles/${id}`, { name: "Auditor", requiresCode: true, permissions: ["audit.view", "people.manage"], updatedAt: made.body.profile.updatedAt - 1 });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ code: "profile_changed" });
+    const saved = await owner.send("PATCH", `/api/identity/profiles/${id}`, { name: "Auditor", requiresCode: true, permissions: ["audit.view", "people.manage"], updatedAt: made.body.profile.updatedAt });
+    expect(saved.status).toBe(200);
+    expect(saved.body.profile.permissions.sort()).toEqual(["audit.view", "people.manage"]);
+
+    expect((await owner.send("PATCH", `/api/identity/people/${people.member}`, { profileId: id })).body.person.profile).toMatchObject({ id, kind: "custom" });
+    const inUse = await owner.send("DELETE", `/api/identity/profiles/${id}`);
+    expect(inUse.status).toBe(409);
+    expect(inUse.body).toMatchObject({ errorKey: "serverError.identity.inUse", errorParams: { count: 1 } });
+    await owner.send("PATCH", `/api/identity/people/${people.member}`, { profileId: "member" });
+    expect((await owner.send("DELETE", `/api/identity/profiles/${id}`)).status).toBe(200);
+    expect((await owner.send("DELETE", "/api/identity/profiles/member")).status).toBe(403);
+    expect((await owner.send("DELETE", "/api/identity/profiles/owner")).status).toBe(403);
+    expect(audited("profile.created", id)).toHaveLength(1);
+    expect(audited("profile.changed", id)).toHaveLength(1);
+    expect(audited("profile.deleted", id)).toHaveLength(1);
+  });
+
+  it("filters the audit, lists who it can be filtered by, exports it as CSV and records the export", async () => {
+    const all = (await owner.get("/api/identity/audit?limit=100")).body.events as Array<{ event: string; actor: string; at: number }>;
+    const profiles = (await owner.get("/api/identity/audit?type=profiles&limit=100")).body.events as Array<{ event: string }>;
+    expect(profiles.length).toBeGreaterThan(0);
+    expect(profiles.every((line) => line.event.startsWith("profile."))).toBe(true);
+    expect((await owner.get(`/api/identity/audit?person=${people.member}&limit=100`)).body.events.length).toBeLessThan(all.length);
+    expect((await owner.get(`/api/identity/audit?from=${Date.now() + 10 * 86_400_000 * 365}`)).body.events).toEqual([]);
+    expect((await owner.get("/api/identity/audit?type=nothing")).status).toBe(400);
+
+    const names = (await owner.get("/api/identity/audit/people")).body.people as Array<Record<string, string>>;
+    expect(names.length).toBeGreaterThan(2);
+    for (const one of names) expect(Object.keys(one).sort()).toEqual(["id", "name"]);
+
+    const exported = await owner.post("/api/identity/audit/export", { type: "profiles" });
+    expect(exported.status).toBe(200);
+    expect(exported.headers["content-type"]).toContain("text/csv");
+    const text = String(exported.body);
+    expect(text.split("\n")[0]).toBe("time,actor,actor_name,event,target,target_name,network,details");
+    expect(text).toContain("profile.created");
+    expect(text).not.toContain("session.created");
+    expect(text).not.toMatch(/hash/i);
+    expect((await owner.get("/api/identity/audit?type=security&limit=100")).body.events[0]).toMatchObject({ event: "audit.exported", actor: people.owner });
+  });
+
+  it("shows a person their profile and permissions, and refuses the old server-wide code switch", async () => {
+    const me = (await owner.get("/api/identity/me")).body;
+    expect(me.person.profile).toMatchObject({ kind: "owner" });
+    expect(me.permissions).toHaveLength(19);
+    await reauth(owner, OWNER);
+    expect((await owner.send("PATCH", "/api/identity/policy", { mfaForMembers: true })).status).toBe(400);
+  });
+
   it("changes the policy and a person, and keeps the mail server read-only when the environment names it", async () => {
     await reauth(owner, OWNER);
-    expect((await owner.send("PATCH", "/api/identity/policy", { inviteDomain: "Example.TEST" })).body).toEqual({ mfaForMembers: false, inviteDomain: "example.test" });
-    const outside = await owner.post("/api/identity/invites", { email: "x@sub.example.test", role: "member" });
+    expect((await owner.send("PATCH", "/api/identity/policy", { inviteDomain: "Example.TEST" })).body).toEqual({ inviteDomain: "example.test" });
+    const outside = await owner.post("/api/identity/invites", { email: "x@sub.example.test", profileId: "member" });
     expect(outside.status).toBe(400);
     expect(outside.body.errorKey).toBe("serverError.identity.domain");
     expect((await owner.send("PATCH", `/api/identity/people/${people.member}`, { state: "disabled" })).body.person.state).toBe("disabled");

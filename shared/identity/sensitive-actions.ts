@@ -9,6 +9,9 @@ export const SENSITIVE_ACTIONS = [
   "person.require-password-change",
   "person.reset-link",
   "person.sign-out",
+  "profile.create",
+  "profile.change",
+  "profile.delete",
   "policy.change",
   "smtp.change",
 ] as const;

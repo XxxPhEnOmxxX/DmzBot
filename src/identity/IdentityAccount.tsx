@@ -6,6 +6,7 @@ import { DataList, type DataListRow } from "@/components/DataList";
 import { Select } from "@/components/Select";
 import { SettingRow, SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
 import { TextField } from "@/components/TextField";
+import { profileLabel } from "./profile-label";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
@@ -197,7 +198,7 @@ export function IdentityAccount({ me, advanced }: { me: MeResponse; advanced: bo
       <SettingsRows>
         <SettingRow title={t("identity.field.name")} subtitle={<span dir="auto">{me.person.name}</span>}>{null}</SettingRow>
         <EmailForm me={me} ask={ask} />
-        <SettingRow title={t("identity.account.role")} subtitle={t(`identity.role.${me.person.role}` as "identity.role.owner")}>{null}</SettingRow>
+        <SettingRow title={t("identity.account.role")} subtitle={profileLabel(me.person.profile)}>{null}</SettingRow>
         <PasswordForm ask={ask} />
         <SettingRow title={t("identity.account.code")} subtitle={codeStateText(me)}>{null}</SettingRow>
       </SettingsRows>

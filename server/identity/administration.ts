@@ -1,16 +1,17 @@
 // What an administrator manages: the people, the server's rules and its mail server. The owner is out of reach of all
 // of it. The caller has already asked for the reauthentication an action needs.
-import type { AuditPage, AuditQuery, PersonInfo, PersonPatch, PolicyPatch, PolicyResponse, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
+import type { AuditFilter, AuditPage, AuditQuery, PersonInfo, PersonPatch, PolicyPatch, PolicyResponse, ProfileInfo, ProfileInputRequest, ProfilePatchRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
 import { loadConfig } from "../config.ts";
-import { readAudit } from "./audit.ts";
+import { appendAudit, readAudit } from "./audit.ts";
+import { exportAudit } from "./audit-export.ts";
 import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
 import { withTransaction } from "./db.ts";
 import { ipPrefix } from "./devices.ts";
-import { mfaForMembers } from "./mfa-policy.ts";
 import { renderMail } from "./mail-templates.ts";
 import { asciiDomain, inviteDomain } from "./onboarding.ts";
-import { peopleWith } from "./delegation.ts";
-import { changePerson, getPerson, isOwner, legacyRole, PeopleError, refusalOn, type PeopleRefusal } from "./people.ts";
+import { authorityOf, mayActOn, mayAssign, mayEdit, peopleWith } from "./delegation.ts";
+import { changePerson, getPerson, isOwner, PeopleError, refusalOn, type PeopleRefusal } from "./people.ts";
+import { changeProfile, createProfile, deleteProfile, getProfile, listProfiles, ProfileError, type ProfileRefusal } from "./profiles.ts";
 import { endPersonSessions } from "./sessions.ts";
 import { describeSmtp, saveSmtp } from "./smtp-config.ts";
 import { checkThrottle } from "./throttle.ts";
@@ -18,13 +19,14 @@ import { checkThrottle } from "./throttle.ts";
 export function createAdministration(context: IdentityContext, env: NodeJS.ProcessEnv) {
   const { db, now, serverName, send, audit } = createAttempts(context);
 
-  const info = (id: string): PersonInfo => {
+  const info = (id: string, viewer: string): PersonInfo => {
     const row = db.prepare(`SELECT id, email, name, profile_id AS profileId, state, mfa_exception AS mfaException, must_change_password AS mustChange, last_sign_in_at AS lastSignInAt
       FROM people WHERE id = ?`).get(id)!;
     const email = String(row.email);
     return {
       id, email, name: String(row.name),
-      role: legacyRole({ profileId: row.profileId as string | null }), state: row.state as PersonInfo["state"], mfaException: row.mfaException as PersonInfo["mfaException"],
+      profile: profileRef(row.profileId as string | null), manageable: viewer === "cli" || mayActOn(authorityOf(db, viewer), id, row.profileId ? getProfile(db, row.profileId as string) : null),
+      state: row.state as PersonInfo["state"], mfaException: row.mfaException as PersonInfo["mfaException"],
       // No real origin is "account-view", so only the account's own counter answers.
       locked: !checkThrottle(db, { account: email, origin: "account-view" }, now()).allowed,
       mustChangePassword: row.mustChange === 1,
@@ -32,13 +34,77 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
     };
   };
 
-  const policy = (): PolicyResponse => ({ mfaForMembers: mfaForMembers(db), inviteDomain: inviteDomain(db) });
+  const profileRef = (profileId: string | null): PersonInfo["profile"] => {
+    const profile = profileId ? getProfile(db, profileId) : null;
+    return profile ? { id: profile.id, kind: profile.kind, name: profile.name } : null;
+  };
+  const policy = (): PolicyResponse => ({ inviteDomain: inviteDomain(db) });
+  const listeners = new Set<(personIds: string[]) => void>();
+  const holders = (profileId: string): string[] => db.prepare("SELECT id FROM people WHERE profile_id = ?").all(profileId).map((row) => String(row.id));
+  const profileInfo = (profile: ReturnType<typeof getProfile> & {}, people: number, viewer: string): ProfileInfo => {
+    const by = authorityOf(db, viewer);
+    return {
+      id: profile.id, kind: profile.kind, name: profile.name, requiresCode: profile.requiresCode, permissions: [...profile.permissions],
+      people, updatedAt: profile.updatedAt,
+      editable: profile.kind !== "owner" && mayEdit(by, profile, profile.permissions), assignable: mayAssign(by, profile),
+    };
+  };
+  const profileOutcome = <T>(run: () => T): { status: "done"; value: T } | { status: ProfileRefusal; count?: number } => {
+    try {
+      return { status: "done", value: run() };
+    } catch (error) {
+      if (error instanceof ProfileError) return { status: error.code, ...(error.count !== undefined ? { count: error.count } : {}) };
+      throw error;
+    }
+  };
   const smtp = (): SmtpResponse => ({ ...describeSmtp(env, loadConfig().smtp), ...context.mail.status() });
 
   const otherManagers = (actorId: string) => peopleWith(db, "security.manage", actorId);
 
   return {
-    people: (): PersonInfo[] => db.prepare("SELECT id FROM people ORDER BY rowid").all().map((row) => info(String(row.id))),
+    people: (viewer: string): PersonInfo[] => db.prepare("SELECT id FROM people ORDER BY rowid").all().map((row) => info(String(row.id), viewer)),
+
+    /** The profiles to give, edit or read; the Owner's is not among them. */
+    profiles: (viewer: string): ProfileInfo[] => listProfiles(db).filter((profile) => profile.kind !== "owner").map((profile) => profileInfo(profile, profile.people, viewer)),
+
+    createProfile(actor: string, input: ProfileInputRequest, client: Client) {
+      const result = profileOutcome(() => createProfile(db, actor, { ...input, permissions: input.permissions }, now(), ipPrefix(client.origin) ?? undefined));
+      return result.status === "done" ? { status: "done" as const, profile: profileInfo(result.value, 0, actor) } : result;
+    },
+
+    changeProfile(actor: string, id: string, input: ProfilePatchRequest, client: Client) {
+      const result = profileOutcome(() => changeProfile(db, actor, id, input, now(), ipPrefix(client.origin) ?? undefined));
+      if (result.status !== "done") return result;
+      for (const listener of listeners) listener(holders(id));
+      return { status: "done" as const, profile: profileInfo(result.value, holders(id).length, actor) };
+    },
+
+    deleteProfile(actor: string, id: string, client: Client) {
+      const result = profileOutcome(() => deleteProfile(db, actor, id, now(), ipPrefix(client.origin) ?? undefined));
+      return result.status === "done" ? { status: "done" as const } : result;
+    },
+
+    /** Told, with the people on it, when a profile's permissions or code rule changed. */
+    onPermissionsChanged(listener: (personIds: string[]) => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    /** Who the audit filter offers: id and name only. */
+    auditPeople: (): { id: string; name: string }[] => db.prepare("SELECT id, name, email FROM people ORDER BY rowid").all()
+      .map((row) => ({ id: String(row.id), name: String(row.name) || String(row.email) })),
+
+    /** The CSV for the filters, and the line that says someone took it. */
+    exportAudit(actor: string, filter: AuditFilter, client: Client): string {
+      return withTransaction(db, () => {
+        const csv = exportAudit(db, filter);
+        appendAudit(db, {
+          actor, event: "audit.exported", ipPrefix: ipPrefix(client.origin) ?? undefined,
+          details: { rows: Math.max(0, csv.split("\n").length - 2), ...(filter.type ? { type: filter.type } : {}), ...(filter.person ? { filtered: true } : {}) },
+        }, now());
+        return csv;
+      });
+    },
     policy,
     smtp,
 
@@ -56,10 +122,8 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
 
     change(adminId: string, personId: string, patch: PersonPatch, client: Client): { status: "done"; person: PersonInfo } | { status: PeopleRefusal } {
       try {
-        const { role, ...rest } = patch;
-        // The factory profiles carry the ids of the old roles; the profile routes replace this in task 5.
-        changePerson(db, adminId, personId, { ...rest, ...(role ? { profileId: role } : {}) }, now(), ipPrefix(client.origin) ?? undefined);
-        return { status: "done", person: info(personId) };
+        changePerson(db, adminId, personId, patch, now(), ipPrefix(client.origin) ?? undefined);
+        return { status: "done", person: info(personId, adminId) };
       } catch (error) {
         if (error instanceof PeopleError) return { status: error.code };
         throw error;
@@ -84,7 +148,6 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
       if (patch.inviteDomain && (!domain || !domain.includes("."))) return { status: "domain" };
       const save = db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");
       withTransaction(db, () => {
-        if (patch.mfaForMembers !== undefined) db.prepare("UPDATE profiles SET requires_code = ?, updated_at = ? WHERE id = 'member'").run(patch.mfaForMembers ? 1 : 0, now());
         if (patch.inviteDomain !== undefined) {
           if (domain) save.run("invite_domain", domain);
           else db.prepare("DELETE FROM settings WHERE key = 'invite_domain'").run();

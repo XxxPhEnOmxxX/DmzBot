@@ -3,6 +3,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { hostname } from "node:os";
 
+import type { Permission } from "../../shared/identity/permissions.ts";
 import type { SensitiveAction } from "../../shared/identity/sensitive-actions.ts";
 import type { SessionEndReason } from "../../shared/session-end.ts";
 import { loadConfig } from "../config.ts";
@@ -23,6 +24,7 @@ import { applyIdentityHeaders, foreignChange } from "./http-guard.ts";
 import { importExistingPeople } from "./import.ts";
 import { createMailQueue } from "./mail.ts";
 import { createOnboarding } from "./onboarding.ts";
+import { authorityOf, holds } from "./delegation.ts";
 import { getPerson } from "./people.ts";
 import { publicIdentityPost } from "./public-routes.ts";
 import { createReauth, requireSensitive } from "./reauth.ts";
@@ -53,6 +55,8 @@ function createServices(context: IdentityContext, env: NodeJS.ProcessEnv) {
     administration: createAdministration(context, env),
     sensitive: (sessionId: string, action: SensitiveAction) => requireSensitive(db, sessionId, action),
     person: (id: string) => getPerson(db, id),
+    /** The one question the routes ask: does this person hold the permission now? */
+    may: (personId: string, permission: Permission): boolean => holds(authorityOf(db, personId), permission),
   };
 }
 export type IdentityServices = ReturnType<typeof createServices>;
@@ -128,6 +132,9 @@ export function createServerIdentity(options: ServerIdentityOptions) {
 
   return {
     routes,
+
+    /** Told with the people of a profile whenever its permissions or code rule change. */
+    onPermissionsChanged: services.administration.onPermissionsChanged,
 
     /** The registry of local mode answers the server's questions about sessions; here they are identity.db's. */
     takeOverSessions(registry: SessionRegistry): void {

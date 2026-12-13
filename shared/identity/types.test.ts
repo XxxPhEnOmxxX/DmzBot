@@ -1,20 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import { SENSITIVE_ACTIONS, blockedAfterRecovery } from "./sensitive-actions.ts";
-import { codeRequestSchema, createTokenRequestSchema, inviteRequestSchema, personPatchSchema, roleSchema, scopesForRole, signInRequestSchema } from "./types.ts";
+import { scopesForPermissions, PERMISSIONS } from "./permissions.ts";
+import { codeRequestSchema, createTokenRequestSchema, inviteRequestSchema, personPatchSchema, policyPatchSchema, roleSchema, signInRequestSchema } from "./types.ts";
 
 describe("identity contracts", () => {
-  it("knows three roles and maps them to today's two scopes", () => {
+  it("knows the three factory kinds and gives the admin scope to all the permissions only", () => {
     expect(roleSchema.options).toEqual(["owner", "admin", "member"]);
-    expect(scopesForRole("owner")).toEqual(["admin", "client"]);
-    expect(scopesForRole("admin")).toEqual(["admin", "client"]);
-    expect(scopesForRole("member")).toEqual(["client"]);
+    expect(scopesForPermissions(new Set(PERMISSIONS))).toEqual(["admin", "client"]);
+    expect(scopesForPermissions(new Set(PERMISSIONS.slice(5)))).toEqual(["client"]);
   });
 
   it("never invites or changes someone into the owner", () => {
-    expect(inviteRequestSchema.safeParse({ email: "a@example.test", role: "owner" }).success).toBe(false);
-    expect(inviteRequestSchema.safeParse({ email: "a@example.test", role: "member" }).success).toBe(true);
+    // The profile is named by id; the server refuses the Owner profile (`grant`), and the old field is gone.
+    expect(inviteRequestSchema.safeParse({ email: "a@example.test", role: "member" }).success).toBe(false);
+    expect(inviteRequestSchema.safeParse({ email: "a@example.test", profileId: "member" }).success).toBe(true);
     expect(personPatchSchema.safeParse({ role: "owner" }).success).toBe(false);
+    expect(policyPatchSchema.safeParse({ mfaForMembers: true }).success).toBe(false);
   });
 
   it("takes exactly six digits as a code", () => {
@@ -24,6 +26,10 @@ describe("identity contracts", () => {
 
   it("limits a script token to 30, 60 or 90 days", () => {
     for (const days of [30, 60, 90]) expect(createTokenRequestSchema.safeParse({ name: "deploy", days }).success).toBe(true);
+    expect(createTokenRequestSchema.parse({ name: "deploy", days: 30 }).permissions).toEqual([]);
+    expect(createTokenRequestSchema.safeParse({ name: "deploy", days: 30, permissions: ["bots.create", "bots.create"] }).success).toBe(false);
+    expect(createTokenRequestSchema.safeParse({ name: "deploy", days: 30, permissions: ["tokens.create"] }).success).toBe(false);
+    expect(createTokenRequestSchema.safeParse({ name: "deploy", days: 30, permissions: ["people.manage"] }).success).toBe(false);
     for (const days of [1, 91, 180]) expect(createTokenRequestSchema.safeParse({ name: "deploy", days }).success).toBe(false);
   });
 
@@ -43,6 +49,9 @@ describe("sensitive actions", () => {
       "person.reset-link",
       "person.sign-out",
       "policy.change",
+      "profile.change",
+      "profile.create",
+      "profile.delete",
       "smtp.change",
       "token.create",
     ]);

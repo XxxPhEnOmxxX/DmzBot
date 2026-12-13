@@ -24,6 +24,9 @@ export function authorityOf(db: DatabaseSync, actor: string): Authority {
   return { id: actor, unlimited: false, permissions: profile?.permissions ?? new Set() };
 }
 
+/** Whether the actor holds the permission as the profile stands: the owner, the command line and the system hold all. */
+export const holds = (by: Authority, permission: Permission): boolean => by.unlimited || by.permissions.has(permission);
+
 /** Rule 1: only a profile whose permissions the actor all has, and never the Owner profile. */
 export const mayAssign = (by: Authority, profile: Profile): boolean =>
   profile.kind !== "owner" && (by.unlimited || holdsAll(by.permissions, profile.permissions));
