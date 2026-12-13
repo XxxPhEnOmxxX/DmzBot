@@ -51,6 +51,13 @@ describe("a worker's ports", () => {
       expect(forWorker(port), "already this worker's").toBe(port);
     }
   });
+
+  it("refuses a range that reaches the ports Linux hands to outgoing connections", () => {
+    expect(() => workerPort(28_800, 10_000)).toThrow("below 32768");
+    expect(() => workerPort(39_000, 10_000)).toThrow("below 32768");
+    expect(() => workerPort(28_900, 3_868)).not.toThrow();
+    for (const lane of ["", "28"]) expect(forWorker(32_767, "16", lane) + 1).toBeLessThan(32_768);
+  });
 });
 
 it("leaves no suite picking a raw random port another worker could pick too", () => {
