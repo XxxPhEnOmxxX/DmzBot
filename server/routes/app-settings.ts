@@ -21,7 +21,7 @@ export function createInternalAppSettingsRoutes(deps: {
  * here; the server keeps the last report and pushes a change back as a `window-pref` frame, which only an open window
  * can apply. One the window never reported is one it can't change (a browser has no desktop bridge). */
 export function createWindowPrefs(deps: {
-  broadcast(frame: Record<string, unknown>, options: { adminOnly: true }): void;
+  broadcast(frame: Record<string, unknown>, options: { permission: "server.manage" }): void;
   ownerOrAdmin(auth: RequestAuth): boolean;
   /** An owner's app window holds its live event stream open now. */
   windowOpen(): boolean;
@@ -44,7 +44,7 @@ export function createWindowPrefs(deps: {
       if (!deps.windowOpen()) return "Open DmzBot on this computer first; this setting lives in the app window.";
       if (!values.has(id)) return "The open DmzBot window can't change this here. It is changed in DmzBot's desktop app on this computer.";
       values.set(id, value);
-      deps.broadcast({ kind: "window-pref", id, value }, { adminOnly: true });
+      deps.broadcast({ kind: "window-pref", id, value }, { permission: "server.manage" });
       return null;
     },
   };

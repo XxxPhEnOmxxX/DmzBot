@@ -95,6 +95,24 @@ describe("changing", () => {
     expect(db.prepare("SELECT permission FROM profile_permissions WHERE profile_id = ? ORDER BY permission").all(p.id).map((r) => r.permission)).toEqual(["future.thing", "routines.create"]);
   });
 
+  it("names the profile in the audit: the name after the save, and the earlier one after a rename", () => {
+    const details = () => db.prepare("SELECT details FROM audit WHERE event LIKE 'profile.%' ORDER BY seq").all().map((r) => JSON.parse(String(r.details)));
+    const p = createProfile(db, "cli", input("Financeiro", ["rooms.create"]), 1000);
+    changeProfile(db, "cli", p.id, { ...input("Financeiro", []), updatedAt: 1000 }, 2000);
+    changeProfile(db, "cli", p.id, { ...input("Contas", []), updatedAt: 2000 }, 3000);
+    expect(details()).toMatchObject([{ name: "Financeiro" }, { name: "Financeiro" }, { name: "Contas", previousName: "Financeiro" }]);
+    expect(details()[1]).not.toHaveProperty("previousName");
+    expect(verifyAudit(db)).toEqual({ ok: true, rows: 3 });
+  });
+
+  it("leaves a factory profile's name empty in the audit, for the screen to translate", () => {
+    const factory = listProfiles(db).find((profile) => profile.kind === "member")!;
+    changeProfile(db, "cli", factory.id, { ...input("Another", []), updatedAt: factory.updatedAt }, 2000);
+    const line = db.prepare("SELECT details FROM audit WHERE event = 'profile.changed'").get()!;
+    expect(JSON.parse(String(line.details))).toMatchObject({ name: "" });
+    expect(JSON.parse(String(line.details))).not.toHaveProperty("previousName");
+  });
+
   it("records what was added and removed, in the audit, in the same transaction", () => {
     const p = createProfile(db, "cli", input("Aud", ["rooms.create", "routines.create"]), 1000);
     changeProfile(db, "cli", p.id, { ...input("Aud", ["routines.create", "tokens.create"]), updatedAt: 1000 }, 2000);

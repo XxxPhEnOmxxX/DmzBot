@@ -17,7 +17,7 @@ const ids = (ctx: SettingsContext): SettingsPageId[] => visiblePages(ctx).map((p
 const PAGE_BY_PERMISSION: [SettingsPageId, Permission][] = [
   ["people", "people.manage"], ["profiles", "profiles.manage"], ["security", "security.manage"], ["audit", "audit.view"],
   ["ai", "providers.manage"], ["usage", "usage.manage"], ["transfer", "server.manage"], ["storage", "server.manage"],
-  ["data", "server.manage"], ["features", "server.manage"], ["desktops", "bots.trust"], ["vault", "connectors.manage"],
+  ["data", "server.manage"], ["features", "server.manage"], ["devices", "server.manage"], ["desktops", "bots.trust"], ["vault", "connectors.manage"],
 ];
 
 describe("the pages by permission, in server mode", () => {
@@ -75,6 +75,19 @@ describe("a missing page is called no access only when a permission is what is m
   it("never in the local mode", () => {
     expect(deniedByPermission("audit", fullContext())).toBe(false);
     expect(deniedByPermission("ai", fullContext({ admin: false }))).toBe(false);
+  });
+});
+
+describe("the Devices page, in server mode", () => {
+  it("is not there for connectors.manage alone: a server never has the office network", () => {
+    expect(ids(person(["connectors.manage"]))).not.toContain("devices");
+  });
+  it.each(["devices", "phone", "companion", "remote"] as const)("answers the %s link with no access", (link) => {
+    expect(resolveSettingsTarget(link, person([]))).toEqual({ page: "overview", missing: "devices" });
+  });
+  it("stays on every place of the local mode, admin or not", () => {
+    expect(ids(fullContext({ admin: false }))).toContain("devices");
+    expect(ids(fullContext({ client: true }))).not.toContain("devices");
   });
 });
 

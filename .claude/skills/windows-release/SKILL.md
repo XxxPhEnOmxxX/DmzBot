@@ -1,138 +1,67 @@
 ---
 name: windows-release
-description: Build and verify the Windows desktop build (NSIS installer + latest.yml) for the canonical DmzBot release and its legacy updater mirror. Use when cutting a release, shipping a new version to Windows users, or when a Windows user reports they are stuck on an old version. Windows only — does not cover the macOS dmg/notarization flow.
+description: Build and verify the Windows desktop build (NSIS installer) for a DmzBot release, locally or through the manual Release workflow (ADR 0009). Use when cutting a release, checking a Windows installer before a release, or when a Windows user reports a broken install. Windows only — there is no macOS or Linux desktop release.
 ---
 
 # Windows release
 
-Ships `DmzBot-<version>-setup.exe` and its update feed to
-[XxxPhEnOmxxX/DmzBot](https://github.com/XxxPhEnOmxxX/DmzBot/releases).
-The unified release workflow mirrors the same bytes to the legacy releases
-repository for apps installed before the updater migration.
+A DmzBot release is a **draft prerelease** that the **Release** workflow
+assembles by hand (`docs/releasing.md`, ADR 0009). It carries only
+`DmzBot-<version>-setup.exe`, a byte-identical `DmzBot-setup.exe` and
+`SHA256SUMS.txt`. There is no update feed (`latest.yml`), no blockmap, no
+macOS build and no mirror repository.
 
-**Scope: Windows only.** The macOS build is a separate flow (dmg + notarytool +
-staple) that must run on a Mac. This skill never touches mac artifacts — but see
-[Every release ships both](#every-release-ships-both) before you finish.
+**Prefer the workflow.** It builds the installer on `windows-latest` from the
+pinned commit and gates it. Use this skill to check the same build on your own
+Windows machine before the release, or to reproduce a Windows report.
 
 ## Preconditions
 
-- **Run on Windows.** NSIS packaging from macOS needs Wine; don't.
-- **Node 24+** (`package.json` `engines`). Node 23 builds fine but pnpm warns on
-  every step and CI runs 24 — don't debug a runtime oddity on the wrong major.
-- **pnpm** via `corepack pnpm`. If `corepack enable` fails with EPERM (no admin),
-  drop a `pnpm.cmd` shim containing `@echo off` / `corepack pnpm %*` somewhere on
-  PATH — `package:win` chains `pnpm build && …` and needs bare `pnpm` to resolve.
+- **Run on Windows.** NSIS packaging from macOS or Linux needs Wine; don't.
+- **Node 24+** and **pnpm 10.33.0** (`package.json`). If `corepack enable`
+  fails with EPERM, put a `pnpm.cmd` shim (`@echo off` / `corepack pnpm %*`) on
+  PATH: `package:win` calls bare `pnpm`.
 
-## 1. Version
-
-Bump `version` in `package.json`. It must match the tag on the GitHub release you
-upload to, and it becomes the version electron-updater compares against.
-
-## 2. Build
+## 1. Build
 
 ```powershell
-pnpm install
+pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm package:win
 ```
 
-`package:win` deliberately omits `build:speech` — the dictation helper is a signed
-macOS Swift binary and has no Windows counterpart.
+Output in `release/`: `DmzBot-<version>-setup.exe` and `win-unpacked/`.
 
-Output in `release/`:
-
-| File | Purpose |
-|---|---|
-| `DmzBot-<version>-setup.exe` | the installer |
-| `latest.yml` | **the update feed** — see step 4 |
-| `DmzBot-<version>-setup.exe.blockmap` | differential updates |
-| `DmzBot-<version>-x64.zip` | portable, not used by the updater |
-
-## 3. Verify before uploading
-
-Three things silently produce a broken app if wrong. Check all three:
+## 2. Verify the package
 
 ```powershell
-Test-Path release\win-unpacked\resources\server\index.js   # harness server
-Test-Path release\win-unpacked\resources\ui\index.html     # built UI
-Get-Content release\win-unpacked\resources\app-update.yml  # feed config
+Test-Path release\win-unpacked\resources\server\index.js   # must be True
+Test-Path release\win-unpacked\resources\ui\index.html     # must be True
+Test-Path release\win-unpacked\resources\app-update.yml    # must be False
+pnpm test:packaged-server
 ```
 
-- Missing `server/index.js` → `utilityProcess.fork` fails → the 🐭 "Couldn't start
-  the bot server" page.
-- Missing `ui/index.html` → server has nothing to serve → black window.
-- `app-update.yml` must point at `XxxPhEnOmxxX/DmzBot` and, while the
-  build is unsigned, **must not contain `publisherName`** — electron-updater would
-  reject every update as untrusted.
+- Missing `server/index.js` → the "Couldn't start the bot server" page.
+- Missing `ui/index.html` → a black window.
+- An `app-update.yml` means an update source got configured: this build has
+  none (`UPDATE_SOURCE` is `none`, `electron-builder.yml` has `publish: null`),
+  and the release workflow refuses it.
 
-Then smoke-test the installer itself. Run it, and confirm:
+## 3. Smoke-test the installer
+
+Install with throwaway data and confirm:
 
 1. It installs per-user with no UAC prompt and launches.
 2. The chat window renders (not the error page). Server logs land in
    `%APPDATA%\DmzBot\logs\server.log`.
-3. The model picker lists at least one provider — this exercises the `.cmd`-shim
-   resolution in `server/procs.ts`, which only ever runs for real on Windows.
-4. No update popup appears on launch. Background check failures are silent by
-   design; a popup here means that regressed.
-
-## 4. Publish
-
-Upload to the **same tag** as the macOS release for that version, so one release
-carries both platforms.
-
-```powershell
-Copy-Item release/DmzBot-<version>-setup.exe release/DmzBot-setup.exe
-gh release upload v<version> --repo XxxPhEnOmxxX/DmzBot `
-  release/DmzBot-<version>-setup.exe `
-  release/DmzBot-setup.exe `
-  release/DmzBot-<version>-setup.exe.blockmap `
-  release/latest.yml
-```
-
-Prefer the repository's **Release** workflow, which builds all platforms from
-one pinned commit and mirrors the complete, byte-identical asset set safely.
-If this emergency manual path is used, the same four files must also be attached
-to the matching draft in `XxxPhEnOmxxX/dmzbot-releases`; never replace the
-bytes of an already-published asset.
-
-Both names are required, for different consumers:
-
-- **`DmzBot-<version>-setup.exe`** is what `latest.yml` references by name and
-  sha512. The auto-updater downloads exactly this.
-- **`DmzBot-setup.exe`** is a byte-identical copy that gives the README's
-  `/releases/latest/download/DmzBot-setup.exe` button a stable URL. This
-  mirrors `DmzBot.dmg` sitting beside `DmzBot-<version>.dmg`.
-
-### latest.yml is not optional
-
-Without it every installed Windows app 404s on check and stays on its version
-forever. It is generated by `package:win` even under `--publish never`.
-
-**Never hand-edit it or carry one forward from a previous build.** It pins the
-installer's sha512; a mismatch makes the updater download and then reject the
-update, which looks like "updates silently do nothing".
-
-## Every release ships both
-
-A version that exists on macOS but not on this release is a Windows user stuck on
-old code with no signal that anything is wrong — the updater reports "up to date"
-because `latest.yml` still describes the older build.
-
-So: **whenever a new version goes out, this flow runs too.** If Windows can't ship
-for some reason, don't publish the mac-only release under a new version tag either
-— or accept that Windows is knowingly frozen and say so in the release notes.
-
-Because the two builds must run on two machines, the tag is the join point: cut the
-release, attach mac artifacts from the Mac, attach Windows artifacts from here.
+3. **About** shows the version in `package.json`.
+4. No update popup appears: the app is in the `manual` update state.
 
 ## Known: the build is unsigned
 
-No certificate is configured, so SmartScreen shows "unknown publisher" and users
-click **More info → Run anyway**. The README documents this. Auto-update still
-works *because* it's unsigned (no `publisherName` to verify against).
+No certificate is configured, so SmartScreen shows "unknown publisher" and
+users click **More info → Run anyway**. The release notes say so.
 
-If signing is added later, it goes under `win.signtoolOptions` or
-`win.azureSignOptions` in `electron-builder.yml` — electron-builder 26 nests these;
-there is no top-level `win.certificateFile`. Once signed, keep the certificate
-subject stable forever, or list both old and new in `publisherName`; changing it
-strands every already-installed user.
+If signing is added later (change 2026-12-12-09), it goes under
+`win.signtoolOptions` or `win.azureSignOptions` in `electron-builder.yml`.
+`publisherName` is set only on a really signed build.

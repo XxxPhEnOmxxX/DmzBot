@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/cn";
 import { introChips, introStaged, stageIntro, useWelcomingBot } from "@/lib/default-bot";
+import { usePairingPlace } from "@/lib/use-pairing-place";
 import { offersNotificationChip, useNotificationStatus } from "@/lib/notification-status";
 import { activeLocale, t } from "@/lib/i18n";
 import { detectSetupWithin, localSetupImport, setupImportApi } from "@/lib/setup-import";
@@ -162,10 +163,12 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
   const facts = said && connects !== undefined ? { connects, ...said } : said;
   const { shown, staged } = useArrival((first || due) && !seen.current, ai !== "none", facts !== null);
   const notifications = useNotificationStatus().status;
+  const { server } = usePairingPlace();
   if (hidden) return null;
 
   const bubbles = [...lines.slice(0, Math.min(shown, 3)), ...(shown >= 5 && facts ? [followupLine(facts)] : [])];
   const chips = answered || shown < ALL || !facts ? [] : introChips({
+    server,
     aiReady: ai === "own",
     ownBots: state.bots.filter((candidate) => !candidate.hidden && !candidate.defaultBot).length,
     onCloud: state.config?.cloudHome === true,

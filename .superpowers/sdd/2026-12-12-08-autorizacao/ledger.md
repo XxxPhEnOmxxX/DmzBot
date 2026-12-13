@@ -21,6 +21,8 @@ Branch: `dev/2026-12-12-08-autorizacao` · PR: [#29](https://github.com/XxxPhEnO
 | 7 | portão no pedido | Desvio de processo: implementação antes dos testes novos. `resolveRequestAuth` chama `judgeRoute` em modo servidor (o `requiredScope` fica só no local); `RequestAuth.principal`, `may()`, `refusal` no resultado (código `permission`/`route_undeclared` no corpo). A lista `serverModePairingRoute` saiu: `/pair/extension` virou linha `off`. `adminAuditPlan` ganhou `serverMode` (`routeIsAdministrative`). `workspaceBackupAccess` pergunta `server.manage`. Fixture: `cookieFor(permissions)` e `answer()` (corpo JSON). Testes: `authorization.e2e.test.ts` (uma permissão por vez; upgrade de WebSocket recusado antes do aperto), `admin-audit-plan.test.ts`, `may` e token em `request-auth*.test.ts`. Não varri `clientApiPaths()` como dono (rotas destrutivas); a catraca de rotas já garante linha para cada caminho. Os e2e de `request-auth`/`sign-in-code`/`cli-service-trust` pulam no Windows: rodam no gate do WSL. |
 | 8 | checagens dentro das rotas | `trust-fields.ts` (`botFieldsNeedTrust`, `trustRefusal`, `mayRunCommands`, `permissionRefusal`), só em modo servidor (com `principal`); o modo local não muda. Pacotes e backups não carregam campos de confiança (o formato os descarta), então a recusa por pacote/time cobre só o `cwd` do `teams/import`. Executável de provedor (`PATCH instances/:id` com `cli`) e MCP por comando (criar, importar, trocar) pedem `bots.trust`. `notifications.ts`: o aviso de gasto segue `usage.manage` (não `server.manage` como na tabela), por coerência com a tarefa 10. `app-settings.ts` (janela do dono na área de trabalho) ficou como está. Catraca `admin-scope-ratchet.test.ts`: 72 checagens restantes, cada arquivo com motivo. Falhas locais no Windows (symlink EPERM em handoff-files, setup-import, conversation-folder-cleanup; host-lazy-claim lento) são do ambiente: classificar no WSL. |
 | 9 | configurações por campo | `config-permissions.ts` (`CONFIG_PERMISSIONS` exaustivo pelo tipo, `postiz` em `connectors.manage` e `profile`/`language`/`onboarding` em `server.manage`, como o resto da spec manda); a checagem fica logo após `parseConfigPatchForPerson`, só com `principal`, e recusa o pedido inteiro. `configForAccess` aceita booleano (modo local e stream, até a tarefa 10) ou `can(permissão)`; a leitura parcial parte da visão de membro e devolve as seções de cada área (a área de cada chave de `status` é decidida por nome e pela presença de dica de chave, em `areaOfConfigKey`). O servidor de teste espera até 90 s (a máquina de desenvolvimento ficou lenta). |
+| 10 | stream de eventos pela permissão e reabertura quando o perfil muda | Trilha do servidor (2026-12-13), retomando o não commitado da sessão anterior. O vermelho dos testes herdados não foi registrado; os testes novos ficaram vermelhos antes da correção (configuração de quem tem as quatro áreas chegava na forma de membro; módulo `stream-authority` ausente). Correções sobre o herdado: `admin` do stream voltou a ser o escopo (com `bots.manage` a pessoa recebia a forma de admin e contava como janela do dono), `bot` inteiro para `bots.manage` em `takesWholeFrame`; a configuração calculada por pessoa não cai mais na forma de membro; chamadas ao vivo em `providers.manage`. A `admin-scope-ratchet` já estava vermelha em f680600bbb (`server/index.ts`: 16 checagens contra 17): baixada para 16. |
+| 15 | percurso completo e documentos | e2e do perfil Financeiro (convite, código, área acrescentada na mesma sessão): passa sem mudança de produto. Charters, ASVS V4, `identity.md`, `routes/README.md` e `decisions.md` (trilhas paralelas). O `identity-acceptance.ts` ainda convidava com `role` e falhava em 5 passos: passou a `profileId`, 16/16 PASS. `scripts/testing`: `comment-history` estourou os 40 s com a máquina cheia e passa sozinho. Registro `entregue` e `report.md` ficam com o fechamento; a interface nos charters segue a spec, feita em outras trilhas. |
 
 ## Trilha interface
 
@@ -85,3 +87,33 @@ Não verificado: aparência no navegador (fica para a Tarefa 14, com a galeria).
 - Diferenças que ficam: convite pendente mantém os botões na linha e não abre; rótulos de seção seguem as chaves existentes; seletores não ocupam a largura toda.
 - Fora do escopo: em Marinho, tela estreita, a trilha do interruptor desligado (`bg-control`) tem a mesma cor do painel e some; vale para todo Ajustes (`SettingsPrimitives.tsx`).
 - Capturas em `capturas/` (locais: o `.gitignore` de `sdd/` não versiona).
+
+## Integração da Tarefa 11 e verificação antecipada
+
+Integrados `bb9df1c736` (Tarefa 11) e a `origin/main` `702f2fac80` (2026-12-13-09). `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check` verdes.
+
+Focados no Windows (`server/identity`, `server/request-auth`, `scripts/testing`, `src/components/settings`): 1094 passaram, 171 pulados, 2 testes e 2 hooks falharam. Classificação:
+
+- Instável: `authorization.e2e`, `key-readback.e2e` (hook estourou o tempo) e `server-mode.e2e` "exits for an unknown mode" (40 s): passam sozinhos.
+- Instável: `SettingsModal.keys.dom` "lands on its row (Advanced: false)": falhou duas vezes, depois passou 3 de 3 sozinho, na branch e na base.
+- Anterior: `server/themes/tool.test.ts` (EPERM ao criar symlink) e `server/themes.tool.e2e` (barra invertida escapada no caminho): as duas falham igual na `origin/main` no Windows e passam no Linux.
+- Da 08: nenhuma.
+
+WSL (`~/dmzbot-08`, script `~/gate-tools/gate-autorizacao.sh prepare|full|run`): `cli-service-trust`, `sign-in-code`, `sign-in-request`, `sign-in-resume-antigravity`, `admin-activity`, `identity/db` e os dois de temas: 8 arquivos, 39 testes, todos verdes.
+
+Migração real, com dados sintéticos em pasta temporária: o `identity.db` criado pela build da 07 (schema 1; owner, admin, membro e um token de script) abre na nova como schema 2; as três sessões continuam valendo, cada pessoa ganha o perfil do seu papel, o token fica sem permissões e a cadeia de auditoria confere (7 linhas). A build da 07 recusa o arquivo depois (`written by a newer version`, saída 1) sem alterar pessoas nem perfis.
+
+## Item novo: Dispositivos sem pareamento no modo servidor
+
+Commit `feat(interface): Dispositivos sem pareamento no modo servidor (2026-12-12-08)`, com TDD (vermelho antes). Aprovação em `docs/changes/decisions.md`. `lint`, `typecheck`, `i18n:check`, `src/components/{devices,settings}`, `src/lib/{devices,use-devices}` e `scripts/testing` verdes (766 passaram, 155 pulados). Sem chave nova de idioma. Não conferido no app em execução.
+
+Decisões:
+
+- A lista de sessões segue `server.manage`, não o escopo admin.
+- "Parear de novo" e "configurar de novo" saem das linhas, porque o segundo abre o mesmo painel de adicionar.
+- Um grupo vazio some; o que acabou de perder o último dispositivo fica, para mostrar o aviso.
+
+Pendências:
+
+- Sem `server.manage` nem `connectors.manage`, a página mostra só a linha do próprio servidor. Recomendação: esconder Dispositivos para esse perfil no modo servidor.
+- O menu "Conectar seu celular" deve continuar aparecendo para admins no modo servidor (`pairingCodes` vem verdadeiro e a entrada não olha o modo); hoje ele leva a Dispositivos sem abrir nada. Não conferido no app. Recomendação: escondê-lo no modo servidor.

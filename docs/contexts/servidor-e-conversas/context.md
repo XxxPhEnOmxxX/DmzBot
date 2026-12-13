@@ -6,7 +6,7 @@
 | --- | --- |
 | Slug | `servidor-e-conversas` |
 | Estado | complete |
-| Revisão | 2026-12-12 |
+| Revisão | 2026-12-13 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
@@ -54,8 +54,9 @@ Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TA
 
 ## Contratos e relações
 
-- **HTTP:** `server/routes/` tem os módulos de rota. A maioria é montada por `ROUTES.push(...)` em `server/index.ts`; `server/routes/table.ts` lista só os poucos que não precisam de dependências. `server/index.ts` aplica o portão de autenticação de [Identidade e acesso](../identidade-e-acesso/context.md) (`server/request-auth.ts`) antes de percorrer a tabela.
-- **Feed ao vivo:** `server/routes/event-feed.ts` (WebSocket em `/api/events`), `server/sse-fanout.ts`, `server/host/event-stream-cursor.ts`, `server/host/sse-replay.ts`.
+- **HTTP:** `server/routes/` tem os módulos de rota. A maioria é montada por `ROUTES.push(...)` em `server/index.ts`; `server/routes/table.ts` lista só os poucos que não precisam de dependências. `server/index.ts` aplica o portão de autenticação de [Identidade e acesso](../identidade-e-acesso/context.md) (`server/request-auth.ts`) antes de percorrer a tabela. No modo servidor, a rota nova também precisa de uma linha em `server/identity/route-permissions.ts`; o portão dá o mínimo, e a checagem do recurso (bot, conversa, campo alterado) continua aqui, perguntando `may(auth, permissão)`.
+- **Feed ao vivo:** `server/routes/event-feed.ts` (WebSocket em `/api/events`), `server/sse-fanout.ts`, `server/host/event-stream-cursor.ts`, `server/host/sse-replay.ts`, `server/host/stream-authority.ts`.
+- **O que cada stream recebe** no modo servidor: o quadro de uma área (avisos de gasto em `usage.manage`, catálogo de apps em `connectors.manage`, chamadas ao vivo em `providers.manage`, o resto em `server.manage`) só chega a quem tem a permissão; a configuração vai com as seções das áreas da pessoa; o bot vai inteiro para `bots.manage`; o restante vai na forma de membro para quem não tem o escopo `admin`. Editar um perfil fecha os streams de quem está nele, e a reconexão volta com `resumed: false`.
 - **Contratos de fio** em `shared/`: `shared/wire.ts`, que reexporta os frames de `packages/phone-protocol/src/wire.ts`, mais `shared/notification.ts`, `shared/thread-link.ts` e os tipos `shared/room-*`, `shared/routine*`, `shared/bot-*` e `shared/team-*`.
 - **Eventos de runtime:** a união `RuntimeEvent` em `packages/phone-protocol/src/runtime-events.ts` tem 27 variantes: 26 definidas ali e `turn.progress`, que vem de `packages/phone-protocol/src/turn-progress.ts` e vai só ao vivo, nunca ao log. `shared/runtime-events.ts` reexporta tudo. O pacote fica em [Integrações e serviços auxiliares](../integracoes-e-servicos/context.md), mas o significado dos eventos é desta área. O código do barramento é de [Provedores e ferramentas](../provedores-e-ferramentas/context.md); o log que ele grava e a ordem dos consumidores são daqui.
 - **Produz:** `turn.wait_started`, `turn.wait_ended` e `context.summarizing` são publicados pelo próprio servidor; os demais vêm dos drivers.

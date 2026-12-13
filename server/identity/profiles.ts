@@ -121,7 +121,7 @@ export function createProfile(db: DatabaseSync, actor: string, input: ProfileInp
       .run(id, name, input.requiresCode || holdsAdministrative(permissions) ? 1 : 0, now, now);
     const grant = db.prepare("INSERT INTO profile_permissions (profile_id, permission) VALUES (?, ?)");
     for (const permission of permissions) grant.run(id, permission);
-    appendAudit(db, { actor, event: "profile.created", target: id, ipPrefix, details: { permissions: permissions.length } }, now);
+    appendAudit(db, { actor, event: "profile.created", target: id, ipPrefix, details: { name, permissions: permissions.length } }, now);
     return getProfile(db, id)!;
   });
 }
@@ -160,7 +160,8 @@ export function changeProfile(
     }
     appendAudit(db, {
       actor, event: "profile.changed", target: id, ipPrefix,
-      details: { added: added.join(","), removed: removed.join(","), requiresCode },
+      // A factory profile's name is empty here too: whoever reads the line translates it by the target.
+      details: { name, ...(name !== before.name ? { previousName: before.name } : {}), added: added.join(","), removed: removed.join(","), requiresCode },
     }, now);
     return getProfile(db, id)!;
   });

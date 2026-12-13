@@ -354,15 +354,15 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>>;    // caminhos
 - `StreamView.may(permission)` no lugar de `admin`: `config` por seção, `bot` inteiro para `bots.manage`, e o restante na forma de membro para quem não tem o escopo `admin`;
 - `identity.onPermissionsChanged` fecha, com `closeSessionStreams`, os streams das sessões dessas pessoas. A reconexão recebe `resumed: false`, para o cliente buscar de novo o que antes não via.
 
-- [ ] Testes vermelhos, no servidor real:
+- [x] Testes vermelhos, no servidor real:
   - duas pessoas com permissões diferentes recebem, do mesmo evento de configuração, só a parte delas;
   - editar o perfil fecha o stream de quem está nele e não o de outra pessoa; a sessão continua válida, e o stream novo já segue o perfil novo;
   - o aviso de gasto chega a quem tem `usage.manage` e não a quem tem só `audit.view`;
   - no modo local, o dono recebe todos como hoje.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS, com `index-route-ratchet`, `file-size-ratchet` e `server/bot-wire-privacy.e2e.test.ts`.
-- [ ] Commit `feat(servidor): eventos seguem a permissão e o stream reabre quando o perfil muda (2026-12-12-08)`.
+- [x] Implementar. Esperado: PASS, com `index-route-ratchet`, `file-size-ratchet` e `server/bot-wire-privacy.e2e.test.ts`.
+- [x] Commit `feat(servidor): eventos seguem a permissão e o stream reabre quando o perfil muda (2026-12-12-08)`.
 
 ### Tarefa 11: permissões na interface
 
@@ -456,12 +456,12 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
 
 **Arquivos:** `server/identity/authorization.e2e.test.ts`; `docs/contexts/identidade-e-acesso/context.md` e `asvs-l2.md`; `docs/contexts/servidor-e-conversas/context.md`; `docs/verification/identity.md`; `server/routes/README.md`; `docs/changes/README.md`.
 
-- [ ] e2e: o owner cria o perfil "Financeiro" com `audit.view` e `usage.manage`, convida, a pessoa entra com código, abre Consumo, é recusada em provedores, o owner acrescenta `providers.manage`, e a mesma sessão passa na chamada seguinte. Esperado: PASS.
-- [ ] Charters: a autorização do modo servidor, o `identity.db` versão 2, o destino dos módulos da spec e a fronteira com Servidor e conversas.
-- [ ] `asvs-l2.md`: o resto da V4, com teste ou evidência por item. O que depende das entregas 2026-12-13-04 e -05 fica `parcial`, com o id.
-- [ ] `identity.md`: roteiro de perfis. `server/routes/README.md`: rota nova exige uma linha na tabela.
-- [ ] `pnpm vitest run scripts/testing`. Esperado: PASS.
-- [ ] Commit `docs(identidade): charters, ASVS e roteiro de verificação da autorização (2026-12-12-08)`.
+- [x] e2e: o owner cria o perfil "Financeiro" com `audit.view` e `usage.manage`, convida, a pessoa entra com código, abre Consumo, é recusada em provedores, o owner acrescenta `providers.manage`, e a mesma sessão passa na chamada seguinte. Esperado: PASS.
+- [x] Charters: a autorização do modo servidor, o `identity.db` versão 2, o destino dos módulos da spec e a fronteira com Servidor e conversas.
+- [x] `asvs-l2.md`: o resto da V4, com teste ou evidência por item. O que depende das entregas 2026-12-13-04 e -05 fica `parcial`, com o id.
+- [x] `identity.md`: roteiro de perfis. `server/routes/README.md`: rota nova exige uma linha na tabela.
+- [x] `pnpm vitest run scripts/testing`. Esperado: PASS.
+- [x] Commit `docs(identidade): charters, ASVS e roteiro de verificação da autorização (2026-12-12-08)`.
 
 ## Efeitos e segurança
 

@@ -6,12 +6,12 @@
 | --- | --- |
 | Slug | `identidade-e-acesso` |
 | Estado | complete |
-| Revisão | 2026-12-12 |
+| Revisão | 2026-12-13 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
 
-Responde quem está fazendo cada requisição, como provou isso e o que pode fazer. Hoje é dono das sessões e dos tokens, do pareamento de dispositivos, do login por código de e-mail, do portão de autenticação das rotas, da auditoria de ações de admin e, no modo servidor, das contas com senha, dos convites, da verificação por e-mail e do `identity.db`. Nasceu da [ADR 0005](../../architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md), que reuniu aqui unidades de Servidor e conversas e de Integrações e serviços auxiliares.
+Responde quem está fazendo cada requisição, como provou isso e o que pode fazer. Hoje é dono das sessões e dos tokens, do pareamento de dispositivos, do login por código de e-mail, do portão de autenticação das rotas, da auditoria de ações de admin e, no modo servidor, das contas com senha, dos convites, da verificação por e-mail, dos perfis e permissões e do `identity.db`. Nasceu da [ADR 0005](../../architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md), que reuniu aqui unidades de Servidor e conversas e de Integrações e serviços auxiliares.
 
 Fica fora:
 - o acesso a cada recurso (visibilidade de bot, compartilhamento de conversa, pedidos de acesso), que é de [Servidor e conversas](../servidor-e-conversas/context.md) e consulta esta área para saber quem é a pessoa;
@@ -19,11 +19,22 @@ Fica fora:
 - o sandbox dos bots e o egress-gate, de [Provedores e ferramentas](../provedores-e-ferramentas/context.md);
 - provisionamento, imagens e `deploy/`, de [Distribuição e operação](../distribuicao-e-operacao/context.md).
 
-Também ficam onde estão, até a 2026-12-12-08 decidir:
-- `server/team-people.ts` (Servidor e conversas);
-- `server/cli-pairing.ts` e `server/workspace-people.ts` (Distribuição e operação).
-
 Um arquivo listado neste charter vence o prefixo de outra área.
+
+A fronteira com Servidor e conversas: esta área diz **quem** é a pessoa e **o que o perfil dela permite**, e guarda a tabela de rotas e a pergunta `may()`; Servidor e conversas diz o que cada **recurso** exige além do mínimo da tabela (o bot, a conversa, o campo alterado) e o que cada stream de eventos recebe.
+
+Destino dos módulos deixados pela [ADR 0005](../../architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md), pela [spec da 08](specs/2026-12-13-autorizacao.md):
+
+| Módulo | Destino | Mudança |
+| --- | --- | --- |
+| `server/team-people.ts` | Substituído pelas pessoas do `identity.db` e retirado | 2026-12-13-04 |
+| `server/workspace-people.ts` | Absorvido em `server/identity/`, com a pessoa pelo id | 2026-12-13-04 |
+| `server/cli-pairing.ts` | Fica em Distribuição e operação, só no modo local | — |
+| `server/workspace-backup*`, `server/workspace-banner.ts` | Ficam; exigem `server.manage` | 2026-12-12-08 |
+| `server/team-backup*`, `team-library*`, `team-manifest`, `team-templates` | Ficam; exigem a permissão da tabela | 2026-12-12-08 |
+| `server/team-memory*`, `team-mentions`, `team-presence`, `team-connections`, `team-setup-requests` | Ficam em Servidor e conversas e passam a receber a pessoa do `identity.db` | 2026-12-13-04 |
+| `server/team-computers.ts` | Fica; exige `bots.trust` | 2026-12-12-08 |
+| `server/team-move-in`, `team-slack`, `team-tiers`, `team-welcome`, `team-coordination-rules` | Retirados: só servem ao Cloud | 2026-12-13-06 |
 
 ## Linguagem e invariantes
 
@@ -31,11 +42,17 @@ Um arquivo listado neste charter vence o prefixo de outra área.
 - **Pareamento:** código de uso único que vira sessão num dispositivo (`server/pairing-*.ts`, `shared/pairing-code.ts`, `shared/pairing-link.ts`).
 - **Login por e-mail:** código enviado pelo SMTP do servidor (`DMZ_SIGNIN_SMTP_URL`), que vira uma sessão local (`server/account-signin.ts`, `server/sign-in-*.ts`).
 - **Confiança de loopback:** um chamador local vale como `owner` ou `service` (`resolveLoopbackTrust` em `server/request-auth.ts`).
-- **Escopo exigido:** `requiredScope()` devolve `client` para os caminhos de `CLIENT_ALLOW` e `admin` para os demais (`server/request-auth.ts`).
+- **Escopo exigido (modo local):** `requiredScope()` devolve `client` para os caminhos de `CLIENT_ALLOW` e `admin` para os demais (`server/request-auth.ts`). No modo servidor o portão é a tabela de rotas.
 - **Chave da pessoa:** identificador estável derivado da sessão (`server/person-key.ts`).
 - **Modo servidor:** `DMZ_MODE=server`. O servidor deixa de tratar a máquina como dona: toda requisição precisa de sessão de pessoa, e quem manda é `identity.db` (`server/identity/server-mode.ts`). Uma instalação que entrou no modo servidor não volta ao estado anterior à 07.
-- **Pessoa e papel:** `owner`, `admin` ou `member`, com e-mail, senha (`scrypt`) e estado (`invited`, `active`, `disabled`) (`server/identity/people.ts`). Os papéis são provisórios até a 08.
-- **Verificação por e-mail:** código de 6 dígitos preso a um desafio; obrigatória para `owner` e `admin`, e para `member` conforme a política do servidor (`server/identity/challenges.ts`, `mfa-policy.ts`).
+- **Pessoa:** e-mail, senha (`scrypt`), estado (`invited`, `active`, `disabled`) e um perfil (`server/identity/people.ts`). O papel `owner` marca só o dono; para as demais pessoas o valor `member` é gravado e não é lido.
+- **Permissão:** um dos 19 identificadores de `shared/identity/permissions.ts`, onze administrativos e oito de uso. A empresa combina, não cria. Conversar, ver os bots disponíveis e cuidar da própria conta não são permissões.
+- **Perfil:** conjunto de permissões mais a regra do código por e-mail. Há três de fábrica, `owner` (fixo, com tudo, só a linha de comando o concede), `admin` e `member` (editáveis, não excluíveis), e até 50 perfis da empresa (`server/identity/profiles.ts`).
+- **Permissão efetiva:** a do perfil, lida do banco a cada requisição. Até a 2026-12-13-04, `bots.create`, `content.share`, `connections.own` e `webhooks.create` só valem para quem também tem `bots.manage` (`effectivePermissions`).
+- **Delegação:** ninguém além do dono atribui, edita ou alcança mais do que tem; ninguém muda o próprio perfil ou estado; sempre sobra alguém além do dono com `people.manage` e `profiles.manage`; nenhuma rota alcança o dono (`server/identity/delegation.ts`).
+- **Tabela de rotas e portão:** `server/identity/route-permissions.ts` liga cada método e caminho a uma regra (`public`, `account`, `base`, permissões, `service`, `off`); `route-gate.ts` nega o que não está nela, também para o dono ([ADR 0010](../../architecture/decisions/0010-portao-de-permissoes-por-rota.md)).
+- **`may(auth, permissão)`:** a pergunta que o código faz; no modo local responde como `ownerOrAdmin` (`server/request-auth.ts`). No modo servidor o escopo `admin` só existe para quem tem as onze permissões administrativas.
+- **Verificação por e-mail:** código de 6 dígitos preso a um desafio; obrigatória para quem tem alguma permissão administrativa, e para os demais conforme a regra do perfil ou a exceção da pessoa (`server/identity/challenges.ts`, `mfa-policy.ts`).
 - **Reautenticação:** senha (e código) feitos nos últimos 10 min na mesma sessão, exigidos pelas ações do catálogo `shared/identity/sensitive-actions.ts` (`server/identity/reauth.ts`).
 - **Link de uso único:** convite, redefinição, desbloqueio, confirmação de e-mail e configuração inicial; o token vai no fragmento da URL e volta por `POST` (`server/identity/links.ts`).
 - **Fim de sessão:** o motivo de cada encerramento e as cópias removidas, que uma nova troca de código não reverte (`server/session-ends.ts`, `shared/session-end.ts`).
@@ -47,7 +64,12 @@ Invariantes:
 - Uma sessão da extensão do Chrome nunca é admin (`server/request-auth.ts:623`).
 - A remoção de uma cópia de DmzBot persiste; só um login novo a desfaz (`server/session-ends.ts`).
 - A auditoria não grava valores sensíveis e não envia nada para fora (`server/admin-activity.ts`).
-- No modo servidor, `owner` e `admin` só entram com senha e código por e-mail; o SMTP é obrigatório e a configuração inicial só termina com ele testado.
+- No modo servidor, quem tem permissão administrativa só entra com senha e código por e-mail e não recebe link de redefinição por e-mail; o SMTP é obrigatório e a configuração inicial só termina com ele testado.
+- No modo servidor, nenhuma rota `/api` responde sem regra declarada (catraca `scripts/testing/route-permission-ratchet.test.ts`), e a lista das checagens de escopo `admin` só diminui (`scripts/testing/admin-scope-ratchet.test.ts`).
+- Definir um programa que roda na máquina do servidor (executável de provedor, MCP por comando) exige `bots.trust` além da permissão da área.
+- Mudar o perfil de uma pessoa encerra as sessões, tokens, códigos e links dela; mudar as permissões de um perfil vale na requisição seguinte e corta os streams de quem está nele.
+- Um token de script pode só o que a pessoa escolheu entre as permissões de uso do perfil dela, e nunca mais que o perfil atual.
+- Um convite ou link pendente só vale se quem o criou continua ativo e ainda poderia criá-lo.
 - No modo servidor, senhas, códigos e tokens existem só como hash; nenhuma resposta pública distingue e-mail desconhecido, conta desativada, bloqueada ou senha errada.
 - A auditoria de identidade é uma cadeia de hash (tabela `audit` do `identity.db`) verificável por `dmzbot identity audit verify`, com 12 meses de retenção (`server/identity/audit.ts`).
 - Uma redefinição de senha encerra sessões e tokens da pessoa e bloqueia as ações sensíveis por 24 h.
@@ -58,7 +80,7 @@ Possuídos, em `~/.dmzbot` ou `DMZ_DATA_DIR`:
 
 - o arquivo de sessões, validado por zod e gravado de forma atômica com modo 0600 (`server/sessions.ts`);
 - `admin-activity/`, NDJSON mensal com modo 0600 (`server/admin-activity.ts`);
-- `identity.db` (`node:sqlite`, modo servidor): pessoas, senhas, dispositivos, sessões, tokens de script, desafios, links, limites de tentativa, SMTP e a cadeia de auditoria (`server/identity/db.ts`). Fica fora do backup do workspace (`excludedWorkspaceAuthPath`); o backup do servidor é da 09.
+- `identity.db` (`node:sqlite`, modo servidor, **versão 2**): pessoas, senhas, dispositivos, sessões, tokens de script, desafios, links, limites de tentativa, SMTP, perfis e permissões (`profiles`, `profile_permissions`, `people.profile_id`, `script_tokens.permissions`) e a cadeia de auditoria (`server/identity/db.ts`). A migração da versão 1 é aditiva, feita na primeira partida; a build anterior recusa o arquivo novo. Permissão desconhecida no banco é ignorada na leitura e preservada na gravação. Fica fora do backup do workspace (`excludedWorkspaceAuthPath`); o backup do servidor é da 09.
 
 Consumidos:
 - a lista de quem pode entrar (`signIn.admins` e `signIn.members` em `config.json`, ou `DMZ_SIGNIN_EMAILS` e `DMZ_SIGNIN_MEMBER_EMAILS`, que vencem enquanto o servidor roda; `server/sign-in-env.ts`);
@@ -66,20 +88,25 @@ Consumidos:
 
 As credenciais de SMTP são só de escrita, também as guardadas no `identity.db`.
 
-Risco aberto conhecido: o shell de um bot é chamador de loopback `service` e alcança `SERVICE_ALLOW`, que inclui ler mensagens de qualquer thread e postar pela rota `guarded` (`server/request-auth.ts:53-57`). A ADR 0005 decide fechá-lo no modo servidor: a 07 entrega o fim do loopback `owner` (no modo servidor a máquina não é dona) e a 08 entrega o fim do `service`.
+Riscos abertos, com dono:
+- o shell de um bot é chamador de loopback `service` e alcança `SERVICE_ALLOW`, que inclui ler mensagens de qualquer thread e postar pela rota `guarded`; a 2026-12-13-05 o fecha, com o sandbox obrigatório;
+- quem tem `bots.trust` pode chegar aos arquivos do servidor até a 2026-12-13-05;
+- quem tem todas as permissões administrativas vê as conversas de todos, até a 2026-12-13-04.
+Nenhuma instalação vai à internet antes dessas três entregas e da 09.
 
 ## Contratos e relações
 
-- **Portão de autenticação:** `server/index.ts` chama `server/request-auth.ts` antes de percorrer a tabela de rotas; o resultado vai para o handler no `RouteContext.auth`.
+- **Portão de autenticação:** `server/index.ts` chama `server/request-auth.ts` antes de percorrer a tabela de rotas; no modo servidor ele consulta `route-gate.ts`, inclusive num upgrade de WebSocket. O resultado vai para o handler no `RouteContext.auth`, com a pessoa, o perfil e as permissões (`RequestAuth.principal`). O handler pode exigir mais que a tabela, nunca menos.
 - **Rotas** (os módulos ficam em `server/routes/`, que é de Servidor e conversas):
   - `/api/auth/pair`, `/api/auth/session`, `/api/auth/stream-ticket` e `/api/auth/logout` em `server/index.ts`;
   - `/api/auth/pairing` em `server/routes/pairing-code.ts`;
   - login por e-mail em `server/routes/email-sign-in.ts`;
-  - `/api/identity/*` (modo servidor) em `server/routes/identity-*.ts`: entrar, código, recuperação, links, convites, pessoas, política, SMTP, dispositivos, tokens e reautenticação; as páginas públicas `/convite`, `/redefinir`, `/desbloquear`, `/confirmar` e `/configurar` e a lista de rotas públicas ficam em `server/identity/route-permissions.ts`, e os cabeçalhos (CSP mínima, sem cache, `no-referrer`) em `server/identity/http-guard.ts`.
+  - `/api/identity/*` (modo servidor) em `server/routes/identity-*.ts`: entrar, código, recuperação, links, convites, pessoas, perfis, política, SMTP, dispositivos, tokens, reautenticação e auditoria (filtros por pessoa, tipo e período, e exportação CSV); as páginas públicas `/convite`, `/redefinir`, `/desbloquear`, `/confirmar` e `/configurar` e a lista de rotas públicas ficam em `server/identity/route-permissions.ts`, e os cabeçalhos (CSP mínima, sem cache, `no-referrer`) em `server/identity/http-guard.ts`.
 - **Linha de comando:** `dmzbot owner create | recover` e `dmzbot identity audit verify`, rodados no próprio servidor (`server/identity/cli.ts`).
-- **Contratos em `shared/`:** `shared/identity/` (tipos e catálogo de ações sensíveis), `pairing-code.ts`, `pairing-link.ts` (também usado no pareamento por QR do telefone, em Integrações e serviços auxiliares), `passkey-wall.ts`, `session-device.ts` e `session-end.ts`.
+- **Contratos em `shared/`:** `shared/identity/` (tipos, catálogo de permissões, eventos de auditoria e catálogo de ações sensíveis), `pairing-code.ts`, `pairing-link.ts` (também usado no pareamento por QR do telefone, em Integrações e serviços auxiliares), `passkey-wall.ts`, `session-device.ts` e `session-end.ts`.
 - **Descritor:** `/.well-known/dmzbot/environment` informa `emailSignIn` e, no modo servidor, `capabilities.identity` aos clientes (`server/environment.ts`).
-- **Eventos:** nenhum evento de runtime próprio. A auditoria é gravada pelo próprio handler; o aviso aos clientes conectados usa o `broadcast` de `server/index.ts`.
+- **Eventos:** nenhum evento de runtime próprio. A auditoria é gravada na mesma transação que a causa (`profile.created`, `profile.changed`, `profile.deleted`, `audit.exported`, `person.changed` com o perfil). O aviso aos clientes usa o `broadcast` `{ type: "identity", reason }` de `server/index.ts`, com o motivo `profiles`.
+- **Interface** (em `src/identity/`, janela de Configurações, também no modo Simple): páginas Pessoas (`people.manage`), Perfis (`profiles.manage`, com o editor na própria página) e Auditoria (`audit.view`, com filtros e exportação). O que a pessoa não pode usar não aparece; o link direto para uma página sem permissão diz que não há acesso, e um 403 ou o aviso do servidor recarrega `/api/identity/me`.
 - **Consumidores:** a interface (`src/pair/`, `src/lib/session.ts`, `src/components/PeopleSection.tsx` e, no modo servidor, `src/identity/` e a página Segurança), o desktop (cabeçalho de dono, `electron/desktop-server-auth.cjs`) e o CLI (`server/cli-pairing.ts`).
 
 ## Operação e implementação
@@ -89,19 +116,19 @@ Pontos de entrada:
 - `server/sessions.ts` (965 linhas, classe `SessionRegistry`);
 - `server/admin-activity.ts` (447 linhas).
 
-Testes ao lado do código, entre eles `server/identity/*.test.ts`, `server/identity/routes.e2e.test.ts`, `scripts/testing/browser-identity.e2e.test.ts`, `request-auth.e2e.test.ts`, `session-credentials.e2e.test.ts`, `sign-in-code.e2e.test.ts` e `admin-activity.e2e.test.ts`. A verificação usa a [fixture isolada](../../verification/README.md); o passo a passo do modo servidor está em [identity.md](../../verification/identity.md), e o checklist ASVS em [asvs-l2.md](asvs-l2.md).
+Testes ao lado do código, entre eles `server/identity/*.test.ts`, `server/identity/routes.e2e.test.ts`, `server/identity/authorization.e2e.test.ts`, `scripts/testing/browser-identity.e2e.test.ts`, `request-auth.e2e.test.ts`, `session-credentials.e2e.test.ts`, `sign-in-code.e2e.test.ts` e `admin-activity.e2e.test.ts`. A verificação usa a [fixture isolada](../../verification/README.md); o passo a passo do modo servidor está em [identity.md](../../verification/identity.md), e o checklist ASVS em [asvs-l2.md](asvs-l2.md).
 
 Dívida conhecida:
 - Fora do modo servidor, o estado de identidade continua em arquivos JSON; no modo servidor ele já está em `identity.db`.
-- Os papéis são só dois escopos (`admin`, `client`), e a autorização é por lista de caminhos.
+- O modo local segue com os escopos `admin` e `client` e a lista de caminhos; as checagens de escopo que restam são as da lista de `admin-scope-ratchet`.
 - O modo de várias pessoas (`team-people.json`) depende do `CLOUD_TEAM` do Cloud hospedado, que foi retirado.
 - O código novo da área vai para `server/identity/` e `shared/identity/`.
-- A página de atividade mostra os eventos de identidade a admins no modo servidor (`GET /api/identity/audit`, só leitura, paginada, sem hashes nem IP completo); filtros e exportação são da 08 (Auditoria).
 
 ## Trabalho vigente e índices
 
 - ADR transversal: [0005](../../architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md).
 - Registro do grilling: [2026-12-12-07](../../../.superpowers/sdd/2026-12-12-07-iam-identidade/grilling.md).
 - Mudança 2026-12-12-07: [spec](specs/2026-12-12-identidade.md) e [plano](plans/2026-12-12-identidade.md) aprovados; implementada no PR 9.
+- Mudança 2026-12-12-08: [spec](specs/2026-12-13-autorizacao.md), [plano](plans/2026-12-13-autorizacao.md) e [ADR 0010](../../architecture/decisions/0010-portao-de-permissoes-por-rota.md).
 
 <!-- unidades: server/identity/ shared/identity/ server/sign-* server/sessions.ts server/session-ends.ts server/request-auth.ts server/account-signin.ts server/person-key.ts server/admin-activity.ts server/admin-audit-plan.ts server/pairing-base.ts server/pairing-request.ts shared/pairing-code.ts shared/pairing-link.ts shared/passkey-wall.ts shared/session-device.ts shared/session-end.ts -->

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # deploy/update.sh for real, on a host with Docker and nothing else running in it (CI, or a private docker:dind):
-# a server on one released version, then --check, an update to a stable record (with a history of earlier versions)
-# naming the next release by digest, the same again (nothing to do), --rollback, an update to an image that never
+# a server on one version (the workflow builds two from this checkout and serves them from a local registry), then
+# --check, an update to a stable record (with a history of earlier versions) naming the next version by digest, the
+# same again (nothing to do), --rollback, an update to an image that never
 # answers and damages the data (it must roll back and leave every file as it was), an update killed with SIGKILL while
 # it waits (the next run asks before it puts the data back), a rollback whose restore fails (data and copy untouched,
 # tried again on request), an update whose terminal hangs up half-way (it finishes), a refused downgrade, and a
@@ -9,13 +10,18 @@
 # under systemd): a request the server writes, carrying flags and another image, still runs only the standard update.
 #   LAYOUT=installer  /opt/dmzbot with compose.yaml and a ./data folder, as deploy/install.sh lays it out
 #   LAYOUT=checkout   a copy of deploy/ with docker-compose.yml and the named volume `data`
-#   OUT=<evidence folder> LAYOUT=installer bash deploy/e2e/update.sh
+#   E2E_REPO=localhost:5000/dmzbot  the repository holding the two builds, v$FROM_VERSION and v$TO_VERSION (required)
+#   OUT=<evidence folder> E2E_REPO=<repository> LAYOUT=installer bash deploy/e2e/update.sh
 # It removes whatever is in its install folder first. Nothing reaches a real server: the domain is made up.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${OUT:-$(mktemp -d)}
 LAYOUT=${LAYOUT:-installer}
-REPO=ghcr.io/xxxphenomxxx/dmzbot
+if [ -z "${E2E_REPO:-}" ]; then
+  echo "FAILED: E2E_REPO must name the repository holding the two versions (DmzBot has published none); the workflow builds and serves them" >&2
+  exit 1
+fi
+REPO=$E2E_REPO
 FROM=${FROM_VERSION:-0.1.150}
 TO=${TO_VERSION:-0.1.151}
 mkdir -p "$OUT"
@@ -71,7 +77,7 @@ for old in /opt/dmzbot /srv/dmzbot-e2e/deploy; do
 done
 for volume in $(copies); do docker volume rm -f "$volume" >/dev/null 2>&1; done
 rm -rf "$DIR" && install -d -m 755 "$(dirname "$DIR")" "$DIR"
-docker pull -q "$REPO:v$FROM" >/dev/null && docker pull -q "$REPO:v$TO" >/dev/null || fail "could not pull the two releases"
+docker pull -q "$REPO:v$FROM" >/dev/null && docker pull -q "$REPO:v$TO" >/dev/null || fail "could not pull the two versions"
 if [ "$LAYOUT" = installer ]; then
   mkdir -p "$DIR/caddy/data" "$DIR/caddy/config"
   cp "$ROOT/deploy/Caddyfile" "$DIR/Caddyfile"

@@ -48,6 +48,8 @@ vi.mock("./McpServersPanel", async () => {
       : createElement("div", { "data-embedded": String(Boolean(embedded)) }, "MCP inventory"),
   };
 });
+// The states below are found by position: the permission check's own identity state must not count among them.
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => ({ status: "local" }), currentIdentity: () => ({ status: "local" }) }));
 vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 vi.mock("./Avatar", () => ({ BotAvatar: ({ bot }: { bot: Bot }) => createElement("span", { "data-avatar": bot.id }) }));
 vi.mock("./github/GithubAppCard", () => ({ GITHUB_CARD_SEARCH: "github git", GITHUB_CARD_CATEGORIES: ["Developer tools"], GithubAppCard: () => null }));

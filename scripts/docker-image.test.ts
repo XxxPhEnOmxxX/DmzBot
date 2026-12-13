@@ -213,7 +213,7 @@ describe("container images", () => {
     expect(script.left).toEqual(script.names);
   });
 
-  it("builds the server image for linux/arm64 too: the DuckDB tree and the browser follow the image's CPU", () => {
+  it("can still build the server image for linux/arm64: the DuckDB tree and the browser follow the image's CPU", () => {
     // The JavaScript build runs once on the build host; only the native tree is per CPU, staged after it.
     const build = all.find(s => s.name === "build")!;
     expect(build.platform).toBe("$BUILDPLATFORM");
@@ -238,20 +238,59 @@ describe("container images", () => {
     const runtime = chain("runtime");
     expect(runtime.slice(0, runtime.indexOf(browserRun()))).toContainEqual({ op: "ARG", args: "TARGETARCH" });
     expect(browserRun().args).toMatch(/if \[ "\$TARGETARCH" = arm64 \]; then .*apt-get install -y --no-install-recommends chromium .*ln -s \/usr\/lib\/chromium\/chromium \/opt\/dmzbot-browser\/chrome; +else .*agent-browser install .*; +fi/);
-    // Published for both CPUs.
-    const steps = workflow.jobs.publish.steps as { id?: string; uses?: string; with?: Record<string, string> }[];
-    const server = steps.findIndex(step => step.uses?.startsWith("docker/build-push-action@"));
-    const qemu = steps.findIndex(step => step.uses?.startsWith("docker/setup-qemu-action@"));
-    expect(qemu).toBeGreaterThan(-1);
-    expect(qemu).toBeLessThan(server);
-    expect(steps[server].with!.platforms).toBe("linux/amd64,linux/arm64");
-    // and an arm64 runner proves the arm64 image boots, serves and browses before anything is published
-    const arm = workflow.jobs["arm64-smoke"];
-    expect(arm["runs-on"]).toBe("ubuntu-24.04-arm");
-    expect(workflow.jobs.publish.needs).toEqual(expect.arrayContaining(["build-and-smoke", "arm64-smoke"]));
-    const armRun = (arm.steps as { run?: string }[]).map(step => step.run ?? "").join("\n");
-    expect(armRun).toContain("/api/health");
-    expect(armRun).toContain("agent-browser --session ci-browser open");
+  });
+
+  describe("publishing", () => {
+    type Publish = { name?: string; id?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, string> };
+    const steps = workflow.jobs.publish.steps as Publish[];
+    const guard = steps.findIndex(step => step.id === "visibility");
+
+    it("happens only when a release is published: no push, manual run or call publishes", () => {
+      expect(Object.keys(workflow.on).sort()).toEqual(["pull_request", "release", "workflow_call", "workflow_dispatch"]);
+      expect(workflow.on.release).toEqual({ types: ["published"] });
+      expect(workflow.jobs.publish.if).toBe("github.event_name == 'release'");
+      expect(workflow.jobs.publish.needs).toBe("build-and-smoke");
+      expect(Object.keys(workflow.jobs).sort()).toEqual(["build-and-smoke", "publish"]);
+      // Only the publish job may write packages.
+      expect(workflow.permissions).toEqual({ contents: "read" });
+      expect(workflow.jobs["build-and-smoke"].permissions).toBeUndefined();
+    });
+
+    it("builds the caller's pinned commit when release.yml calls it", () => {
+      expect(workflow.on.workflow_call.inputs.ref).toMatchObject({ type: "string", required: true });
+      const checkout = (workflow.jobs["build-and-smoke"].steps as Publish[]).find(step => step.uses?.startsWith("actions/checkout@"))!;
+      expect(checkout.with!.ref).toBe("${{ inputs.ref || github.sha }}");
+    });
+
+    it("publishes linux/amd64 under the release's tag and its commit, and never as latest", () => {
+      expect(steps.find(step => step.uses?.startsWith("docker/build-push-action@"))!.with!.platforms).toBe("linux/amd64");
+      const meta = steps.find(step => step.id === "meta")!.with!;
+      expect(meta.tags.trim().split("\n")).toEqual(["type=sha,format=long", "type=ref,event=tag"]);
+      // type=ref,event=tag adds latest by itself unless told not to.
+      expect(meta.flavor.trim()).toBe("latest=false");
+    });
+
+    it("reads the repository's visibility before anything else in the job, the registry login included", () => {
+      expect(guard).toBe(0);
+      expect(steps.findIndex(step => step.uses?.startsWith("docker/login-action@"))).toBeGreaterThan(guard);
+      expect(steps[guard].env).toEqual({ GH_TOKEN: "${{ github.token }}" });
+    });
+
+    it.skipIf(process.platform === "win32").each([
+      ["private", 'echo private', 0],
+      ["public", 'echo public', 1],
+      ["internal", 'echo internal', 1],
+      ["empty", 'true', 1],
+      ["unreadable", 'echo "HTTP 403" >&2; exit 1', 1],
+      ["private, but the read failed", 'echo private; exit 1', 1],
+    ])("lets the image out only of a private repository: %s", (_, gh, status) => {
+      const root = mkdtempSync(join(tmpdir(), "dmz-visibility-"));
+      temporaryDirectories.push(root);
+      writeFileSync(join(root, "gh"), `#!/bin/sh\n[ "$1 $2" = "api repos/o/r" ] || exit 9\n${gh}\n`, { mode: 0o755 });
+      const result = spawnSync("bash", ["-e", "-c", steps[guard].run!], { env: { PATH: `${root}:/usr/bin:/bin`, GITHUB_REPOSITORY: "o/r" }, encoding: "utf8" });
+      expect(result.status, result.stdout + result.stderr).toBe(status);
+      if (status) expect(result.stdout).toContain("::error::");
+    });
   });
 
   it.skipIf(process.platform === "win32")("labels the published image with the data formats this commit reads and writes, outside the layers", () => {
@@ -323,7 +362,7 @@ describe("container images", () => {
       const root = mkdtempSync(join(tmpdir(), "dmz-docker-keys-"));
       temporaryDirectories.push(root);
       const fake = (name: string, body: string) => writeFileSync(join(root, name), `#!/bin/sh\n${ok ? body : "exit 1"}\n`, { mode: 0o755 });
-      fake("curl", `case "$*" in *madison*) printf ' chromium | 150.0.7871.100-1~deb12u1 | bookworm          | arm64\\n chromium | 156.0.8078.73-1~deb12u1  | bookworm-security | arm64\\n';; *) echo '{"channels":{"Stable":{"version":"154.0.8037.92","downloads":{}}}}';; esac`);
+      fake("curl", `echo '{"channels":{"Stable":{"version":"154.0.8037.92","downloads":{}}}}'`);
       const output = join(root, "output");
       writeFileSync(output, "");
       const result = spawnSync("bash", ["-e", "-c", keys.run!], {
@@ -332,12 +371,9 @@ describe("container images", () => {
       expect(result.status, result.stderr).toBe(0);
       return Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").map(line => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
     };
-    expect(resolve(true)).toEqual({
-      chrome: "154.0.8037.92",
-      chromium: "156.0.8078.73-1~deb12u1",
-    });
+    expect(resolve(true)).toEqual({ chrome: "154.0.8037.92" });
     const today = `date-${new Date().toISOString().slice(0, 10)}`;
-    expect(resolve(false)).toEqual({ chrome: today, chromium: today });
+    expect(resolve(false)).toEqual({ chrome: today });
   });
 
   // An init collects browser processes whose parents exit, and Chrome gets the
@@ -348,6 +384,20 @@ describe("container images", () => {
       expect(service.init, file).toBe(true);
       expect(service.shm_size, file).toBe("512m");
     }
+  });
+
+  // docker.yml never ran in this repository until the first release, which stopped at `required variable DMZ_IMAGE is
+  // missing a value`: the tenant stack's .env must give every variable deploy/docker-compose.yml requires.
+  it("runs the tenant stack on the image it just built, with every variable the compose file requires", () => {
+    const step = workflow.jobs["build-and-smoke"].steps.find((s: { name?: string }) => s.name?.startsWith("Run the tenant stack"));
+    const written = /printf '([^']*)' > deploy\/\.env/.exec(step.run)![1]!;
+    const env = Object.fromEntries(written.split("\\n").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+    const compose = readFileSync(new URL("../deploy/docker-compose.yml", import.meta.url), "utf8");
+    const required = [...compose.matchAll(/\$\{(\w+):\?/g)].map((m) => m[1]!);
+    expect(required).toContain("DMZ_IMAGE");
+    for (const name of required) expect(env[name], name).toBeTruthy();
+    expect(env.DMZ_IMAGE).toBe("dmzbot:ci");
+    expect(step.run).not.toContain(":latest");
   });
 
   // Caddy in the server's network (network_mode: service:dmz) stayed in the old, dead one whenever the server's
