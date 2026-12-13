@@ -479,11 +479,11 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
 ## Verificação e entrega
 
 - [ ] **Gate inteiro no GitHub Actions**, com o PR pronto e o label `full-ci` (decisão do usuário em [decisions.md](../../../changes/decisions.md)). Cada falha é classificada como vinda da 08 (corrigida com teste), anterior (comprovada na base) ou instável (comprovada sozinha). O resultado fica nas checagens do PR.
-- [ ] **Critérios de aceite** 1 a 6 da spec, cada um com o teste ou a evidência no relatório.
-- [ ] **Fixture isolada no modo servidor**, pelo roteiro de `docs/verification/identity.md`, com três pessoas de perfis diferentes.
-- [ ] **Migração real:** um `identity.db` criado pela build da 07 abre na nova, e a build da 07 recusa o arquivo depois.
+- [x] **Critérios de aceite** 1 a 6 da spec, cada um com o teste ou a evidência no relatório.
+- [x] **Fixture isolada no modo servidor**, pelo roteiro de `docs/verification/identity.md`, com três pessoas de perfis diferentes.
+- [x] **Migração real:** um `identity.db` criado pela build da 07 abre na nova, e a build da 07 recusa o arquivo depois.
 - [ ] **Modo local:** a suíte passa, e o desktop abre e pareia como hoje.
-- [ ] **Revisão do diff inteiro**, com atenção às linhas `base` e `service` da tabela.
-- [ ] **Registro:** `ledger.md` e `report.md` em `.superpowers/sdd/2026-12-12-08-autorizacao/` e a 08 `entregue`, na branch, antes de marcar o PR pronto.
+- [x] **Revisão do diff inteiro**, com atenção às linhas `base` e `service` da tabela.
+- [x] **Registro:** `ledger.md` e `report.md` em `.superpowers/sdd/2026-12-12-08-autorizacao/` e a 08 `entregue`, na branch, antes de marcar o PR pronto.
 - [ ] **PR:** com a autorização do usuário, pelo fluxo de `pull-requests.md`.
 - A saída é o teste do usuário no ambiente funcional, com o modo servidor na fixture isolada.

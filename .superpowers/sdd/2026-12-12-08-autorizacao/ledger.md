@@ -146,3 +146,13 @@ Classificação: instável, só sob carga (falhou antes em execução com outros
 
 - Decisão do usuário em `docs/changes/decisions.md`: “o gate inteiro sempre tem que rodar no GitHub Actions.”. O passo do WSL saiu do plano.
 - Os dois gates iniciados no WSL (sobre `ca35caeaa7` e `9ff2969983`) foram encerrados no meio e não valem como gate. Antes de parar, o segundo tinha passado lint, typecheck, `i18n:check`, `check:contrast`, build e `test:packaged-server`; `test:electron` teve 2702 de 2716, 1 falha ("Electron relaunch waits for deferred cleanup"), a conferir na execução do Actions.
+
+## Fechamento (2026-12-13)
+
+As trilhas (servidor, telas, auditoria e interface) estão juntas em `82f1631eb6`, que contém a `origin/main`. Rascunhos não commitados que ficaram nos worktrees `2026-12-12-08-autorizacao` e `-interface` são versões antigas do que está nos commits e não entram.
+
+- `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check` verdes.
+- Focados no Windows (`src/identity`, `src/components/settings`, `pairing-shortcuts.server.dom`, `server/identity/{routes,server-mode,authorization}.e2e`, `scripts/testing/browser-identity.e2e`): 51 arquivos, 713 testes verdes, 2 pulados.
+- `server/testing/identity-acceptance.ts`: todos os passos `PASS`.
+- Revisão das linhas `base` e `service` da tabela: sem achados.
+- Relatório em [report.md](report.md). Gate inteiro: no PR #29, com `full-ci`.
