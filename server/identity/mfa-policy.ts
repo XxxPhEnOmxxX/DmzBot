@@ -1,18 +1,21 @@
-// Who is asked for an e-mail code: the owner and admins always; a member by the server's rule or an exception of their own.
+// Who is asked for an e-mail code: whoever holds an administrative permission always; the rest by the rule of their
+// profile or an exception of their own.
 import type { DatabaseSync } from "node:sqlite";
 
+import { isAdministrative } from "../../shared/identity/permissions.ts";
 import type { MfaReason } from "../../shared/identity/types.ts";
 import type { Person } from "./people.ts";
-
-export const mfaForMembers = (db: DatabaseSync): boolean =>
-  db.prepare("SELECT value FROM settings WHERE key = 'mfa_for_members'").get()?.value === "1";
+import { getProfile } from "./profiles.ts";
 
 export function mfaRequirement(
   db: DatabaseSync,
-  person: Pick<Person, "role" | "mfaException">,
+  person: Pick<Person, "profileId" | "mfaException">,
 ): { required: boolean; reason: MfaReason | null } {
-  if (person.role !== "member") return { required: true, reason: "role" };
+  const profile = person.profileId ? getProfile(db, person.profileId) : null;
+  // No profile is a person who can do nothing: the code is the safe side.
+  if (!profile) return { required: true, reason: "profile" };
+  if ([...profile.permissions].some(isAdministrative)) return { required: true, reason: "permissions" };
   if (person.mfaException === "always") return { required: true, reason: "exception" };
-  if (person.mfaException === "follow" && mfaForMembers(db)) return { required: true, reason: "server" };
+  if (person.mfaException === "follow" && profile.requiresCode) return { required: true, reason: "profile" };
   return { required: false, reason: null };
 }

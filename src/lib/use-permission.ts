@@ -1,0 +1,25 @@
+import { effectivePermissions, type Permission } from "../../shared/identity/permissions";
+import { currentIdentity, useIdentity } from "@/identity/use-identity";
+import { useOwnerOrAdmin } from "./use-owner-or-admin";
+
+const holds = (given: Permission[], needed: Permission[]) => {
+  const held = effectivePermissions(new Set(given));
+  return needed.every((permission) => held.has(permission));
+};
+
+/** Whether this person may use what `permissions` open (all of them, when the server asks for more than one): in server
+ * mode by what their profile gives (as the server counts it), in the local mode by the old owner-or-admin answer. `null`
+ * while that is still being read. */
+export function useCan(...permissions: Permission[]): boolean | null {
+  const identity = useIdentity();
+  const ownerOrAdmin = useOwnerOrAdmin();
+  // Until the first answer, the scope speaks: the server decides anyway, and the local mode never waits on /me.
+  if (identity.status === "server") return holds(identity.me.permissions, permissions);
+  return ownerOrAdmin;
+}
+
+/** For code outside React: whether server mode is known to refuse this person. The local mode never does here. */
+export function serverDenies(permission: Permission): boolean {
+  const identity = currentIdentity();
+  return identity.status === "server" && !holds(identity.me.permissions, [permission]);
+}

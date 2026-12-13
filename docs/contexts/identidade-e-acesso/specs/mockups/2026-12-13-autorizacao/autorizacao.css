@@ -1,0 +1,55 @@
+/* Complemento do kit da 07 (../2026-12-12-identidade/mockup.css), só para revisão. */
+.chev { color: var(--ink-3); }
+.row-btn { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.row-btn:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.col { width: 124px; flex-shrink: 0; font-size: 13px; color: var(--ink-2); }
+.col-s { width: 96px; flex-shrink: 0; font-size: 12px; color: var(--ink-3); text-align: right; white-space: nowrap; }
+.tone-warning { color: var(--warning); } .tone-danger { color: var(--danger); } .tone-off { color: var(--ink-3); }
+.note { margin: 0 16px; font-size: 12px; line-height: 16px; color: var(--ink-3); text-wrap: pretty; }
+.group-sub { margin: 0 0 0 auto; font-size: 12px; color: var(--ink-3); }
+.form-row { display: flex; gap: 8px; align-items: flex-end; padding: 14px 16px; }
+.form-row .field { flex: 1; min-width: 0; } .form-row .field + .field { margin-top: 0; flex: 0 0 176px; }
+.form-row .field input { height: 36px; font-size: 13px; } .form-row .btn { min-height: 36px; }
+.select { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; padding: 0 10px 0 12px; border-radius: 8px; border: 1px solid var(--hairline); background: var(--inset); color: var(--ink); font: inherit; width: 100%; cursor: pointer; }
+.select svg { width: 14px; height: 14px; color: var(--ink-3); }
+.search { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--inset); border: 1px solid var(--hairline); color: var(--ink-3); width: 220px; }
+.perm { display: flex; align-items: center; gap: 16px; min-height: 54px; padding: 9px 16px; }
+.perm + .perm { box-shadow: inset 0 0.5px 0 var(--edge); }
+.perm .txt { flex: 1; min-width: 0; } .perm .txt b { display: block; font-weight: 400; line-height: 18px; }
+.perm .txt span { display: block; font-size: 12px; line-height: 16px; color: var(--ink-3); text-wrap: pretty; }
+.perm .why { color: var(--ink-2) !important; }
+.perm[data-off] .txt b { color: var(--ink-2); }
+.sw { position: relative; width: 44px; height: 24px; border-radius: 99px; border: 0; padding: 0; flex-shrink: 0; background: var(--control); cursor: pointer; transition: background-color 140ms ease-out; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 99px; background: #fff; transition: transform 140ms ease-out; }
+.sw[aria-checked="true"] { background: var(--accent); } .sw[aria-checked="true"]::after { transform: translateX(18px); }
+.sw:disabled { opacity: 0.4; cursor: default; }
+.lock { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-3); margin-left: auto; }
+.lock svg { width: 12px; height: 12px; }
+.crumb { display: inline-flex; align-items: center; gap: 4px; width: fit-content; margin: 0 8px -14px; padding: 4px 8px 4px 4px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); font: inherit; cursor: pointer; }
+.title-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .title-line .btn { margin-right: 16px; }
+.editor { display: flex; flex-direction: column; min-height: 100%; }
+.editor .page-in { width: 100%; flex: 1; }
+.savebar { position: sticky; bottom: 0; background: var(--app); box-shadow: inset 0 0.5px 0 var(--edge); }
+.savebar-in { max-width: 680px; margin: 0 auto; padding: 12px 48px; display: flex; align-items: center; gap: 8px; }
+.savebar p { flex: 1; margin: 0; font-size: 12px; line-height: 16px; color: var(--ink-2); text-wrap: pretty; } .savebar p b { color: var(--ink); font-weight: 500; }
+.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.42); display: grid; place-items: center; padding: 24px; z-index: 3; }
+.modal { width: 100%; max-width: 460px; border-radius: 14px; background: var(--menu); box-shadow: 0 18px 48px rgb(0 0 0 / 0.34), inset 0 0 0 0.5px var(--edge); padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.modal h2 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 600; } .modal .sub { margin: 2px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.modal .acts { display: flex; flex-wrap: wrap; gap: 8px; } .modal .foot { display: flex; justify-content: flex-end; }
+.modal .help { margin: 6px 0 0; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.modal label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+.modal .status svg { color: var(--ink-3); }
+:root:not([data-state="pessoa"]) [data-only="pessoa"] { display: none; }
+@media (max-width: 639px) {
+  .people .row { flex-wrap: wrap; column-gap: 10px; row-gap: 2px; padding-right: 36px; position: relative; }
+  .people .row .two { flex: 1 1 calc(100% - 50px); }
+  .people .col, .people .col-s { width: auto; text-align: left; font-size: 12px; }
+  .people .col { margin-left: 38px; } .people .col-s::before { content: "·"; margin-right: 10px; }
+  .people .chev { position: absolute; right: 12px; top: 50%; translate: 0 -50%; }
+  .form-row { flex-direction: column; align-items: stretch; gap: 12px; padding: 12px; } .form-row .field + .field { flex: none; }
+  .form-row .field input, .select { height: 44px; font-size: 16px; } .form-row .btn { min-height: 44px; }
+  .search { width: 100%; height: 40px; } .people-head { flex-wrap: wrap; }
+  .perm { padding: 10px 12px; gap: 12px; min-height: 60px; } .note { margin: 0 4px; } .crumb { display: none; }
+  .title-line .btn { margin-right: 4px; } .savebar-in { padding: 12px; flex-wrap: wrap; } .savebar p { flex: 1 1 100%; } .savebar .btn { flex: 1; min-height: 44px; }
+  .scrim { padding: 12px; place-items: end center; } .modal .btn { min-height: 44px; }
+}

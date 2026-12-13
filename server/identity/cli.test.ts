@@ -52,7 +52,7 @@ describe("owner and audit commands", () => {
     expect(token).toHaveLength(43);
     const hash = createHash("sha256").update(token).digest("hex");
     withDb((db) => {
-      expect(findPerson(db, "owner@example.test")).toMatchObject({ role: "owner", state: "invited" });
+      expect(findPerson(db, "owner@example.test")).toMatchObject({ profileId: "owner", state: "invited" });
       const link = checkLink(db, token, "setup", Date.now())!;
       expect(link.expiresAt - Date.now()).toBeGreaterThan(59 * 60_000);
       expect(link.expiresAt - Date.now()).toBeLessThanOrEqual(3_600_000);
@@ -73,7 +73,7 @@ describe("owner and audit commands", () => {
     withDb((db) => {
       expect(consumeLink(db, first, "setup", Date.now())).toBeNull();
       expect(checkLink(db, second, "setup", Date.now())).not.toBeNull();
-      expect(findPerson(db, "right@example.test")?.role).toBe("owner");
+      expect(findPerson(db, "right@example.test")?.profileId).toBe("owner");
       expect(findPerson(db, "owner@example.test")).toBeNull();
     });
   });
@@ -81,9 +81,9 @@ describe("owner and audit commands", () => {
   it("promotes an imported account, and gives it its role back if the owner's address changes", () => {
     withDb((db) => db.prepare("INSERT INTO people (id, email, name, role, state, created_at, updated_at) VALUES ('p1', 'owner@example.test', '', 'member', 'invited', 1, 1)").run());
     create();
-    withDb((db) => expect(findPerson(db, "owner@example.test")).toMatchObject({ id: "p1", role: "owner" }));
+    withDb((db) => expect(findPerson(db, "owner@example.test")).toMatchObject({ id: "p1", profileId: "owner" }));
     run(["owner", "create", "--email", "right@example.test"]);
-    withDb((db) => expect(findPerson(db, "owner@example.test")).toMatchObject({ role: "member", state: "invited" }));
+    withDb((db) => expect(findPerson(db, "owner@example.test")).toMatchObject({ profileId: "member", state: "invited" }));
   });
 
   it("refuses when there is already an owner", () => {

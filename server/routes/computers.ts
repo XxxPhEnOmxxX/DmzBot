@@ -19,7 +19,7 @@ import { keepFirefoxProfileBeforeRemove } from "../local-vm-profiles.ts";
 import type { ComputerIdleTimer } from "../computer-idle.ts";
 import type { LocalVmLease } from "../local-vm-lease.ts";
 import { redactSecretsInText } from "../redact.ts";
-import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import type { BotAccessLevel } from "../../shared/bot-access.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SessionRegistry } from "../sessions.ts";
@@ -364,7 +364,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
     }
 
     const memberPerBotVmAllowed = (caller: RequestAuth, bot?: { id: string; hidden?: boolean }): boolean =>
-      ownerOrAdmin(caller) || (caller.kind === "session" && Boolean(caller.session.email?.trim()) && localVmMode(cfg) === "per-bot" && !bot?.hidden
+      may(caller, "bots.trust") || (caller.kind === "session" && Boolean(caller.session.email?.trim()) && localVmMode(cfg) === "per-bot" && !bot?.hidden
         && (!bot || !deps.levelOf || ["chat", "edit"].includes(deps.levelOf(caller, bot.id))));
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/local-computer$/);
@@ -378,7 +378,7 @@ export function createComputerRoutes(deps: ComputerRouteDeps): RouteHandler {
     m = path.match(/^\/api\/bots\/([\w-]+)\/local-computer\/(run|start|stop|remove)$/);
     if (m && method === "POST") {
       const action = z.enum(["run", "start", "stop", "remove"]).parse(m[2]);
-      if (!ownerOrAdmin(auth) && !(action === "start" && memberPerBotVmAllowed(auth))) {
+      if (!may(auth, "bots.trust") && !(action === "start" && memberPerBotVmAllowed(auth))) {
         return json(res, 403, { error: "forbidden: this session lacks the admin scope" });
       }
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {

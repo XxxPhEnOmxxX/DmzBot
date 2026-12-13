@@ -68,6 +68,8 @@ vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/mcp-servers")>()),
   useMcpServers: () => ({ ...fixture.mcp, refresh: () => Promise.resolve(fixture.mcp.servers ?? []) }),
 }));
+// The local mode: the scope above speaks, and the identity read stays out of the mocked useState.
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => ({ status: "local" }), currentIdentity: () => ({ status: "local" }) }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.ownerOrAdmin }));
 vi.mock("@/lib/app-links", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/app-links")>()),

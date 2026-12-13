@@ -1,5 +1,5 @@
 import type { Dispatch } from "react";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { reorderNamesIfMoved } from "../../shared/bot-order";
 import { api, ApiError, type Action, type AppState, type Bot } from "@/state/store";
 
@@ -8,7 +8,7 @@ const failure = (cause: unknown) => (cause instanceof Error ? cause.message : St
 /** Whether this person may move bots, from a menu or by dragging: into or out of a department, or to another place in
  * a list. */
 export function useMayMoveBots(): boolean {
-  return useOwnerOrAdmin() !== false;
+  return useCan("bots.manage") !== false;
 }
 
 /** Every department in use, in the order the workspace lists them. */
@@ -47,7 +47,7 @@ export function saveBotOrder(dispatch: Dispatch<Action>, bots: readonly Pick<Bot
 /** The workspace's department order and its save, for a person who may move bots; null keeps the order this device's own. */
 export function useDepartmentOrder(sections: readonly string[] | undefined, dispatch: Dispatch<Action>): DepartmentOrder | null {
   // Only once the answer is known: a member must not offer or move the workspace's order while it is being looked up.
-  if (useOwnerOrAdmin() !== true) return null;
+  if (useCan("bots.manage") !== true) return null;
   const order = sections ?? [];
   return { order, save: (names: string[]) => saveDepartmentOrder(dispatch, order, names), offer: offerDepartmentOrder };
 }

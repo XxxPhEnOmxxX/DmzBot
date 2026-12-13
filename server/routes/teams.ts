@@ -21,6 +21,7 @@ import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "../team-lib
 import { withCatalogPictures } from "../team-library-pictures.ts";
 import { parseTeamManifest } from "../team-manifest.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface TeamRouteDeps {
@@ -155,6 +156,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       let projectCwd: string | null = null;
       if (importMode === "project") {
         const requested = url.searchParams.get("cwd");
+        if (requested !== null && !mayRunCommands(auth)) return json(res, 403, permissionRefusal("bots.trust"));
         if (requested !== null) {
           const validated = validateBotCwd(requested);
           if (!validated.ok) return json(res, 400, { error: validated.error });

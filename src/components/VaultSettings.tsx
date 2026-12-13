@@ -7,7 +7,7 @@ import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { addLogin, changeLogin, deleteLogin, disconnectOnePassword, grantOnePasswordItem, grantVault, refreshOnePassword } from "@/lib/logins";
 import { relativeTime } from "@/lib/memory";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { deleteSecret, listVault } from "@/lib/vault";
 import { Segmented } from "./bot-panel/rows";
 import { LoginBotPicker, LoginForm } from "./LoginForm";
@@ -54,14 +54,14 @@ function rowsOf(logins: LoginSummary[], secrets: Array<VaultSecret | LinkedSecre
 
 /** Whether a bot's settings offer its Vault: the same people the Vault page shows anything to, on this server. */
 export function useShowsBotVault(): boolean {
-  const ownerOrAdmin = useOwnerOrAdmin(), team = useStoreSelector((s) => Boolean(s.config?.team));
+  const ownerOrAdmin = useCan("connectors.manage"), team = useStoreSelector((s) => Boolean(s.config?.team));
   return window.ogb?.remoteClient?.active !== true && (ownerOrAdmin !== false || team);
 }
 
 /** With `botId`, one bot's view: only what that bot may use, and anything added starts kept to it. */
 export function VaultSettings({ botId }: { botId?: string } = {}) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), allBots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
-  const ownerOrAdmin = useOwnerOrAdmin();
+  const ownerOrAdmin = useCan("connectors.manage");
   const member = ownerOrAdmin === false && Boolean(state.config?.team);
   const bots = allBots.map((bot) => ({ id: bot.id, name: bot.name }));
   const newItemBots: LoginBots = botId ? [botId] : "all";

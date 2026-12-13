@@ -1,7 +1,7 @@
 import { requestNotificationPermission } from "@/lib/notify";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { type Bot } from "@/state/store";
 import { Select } from "../Select";
 import { BotLiveVoiceSelect } from "../BotLiveVoiceSelect";
@@ -25,7 +25,7 @@ export function VoiceSection({
   const advanced = useAdvancedMode();
   const override = bot.liveOverride;
   // Simple mode still shows a choice already made, so it can be undone there.
-  const canChooseService = useOwnerOrAdmin() === true && (advanced || override !== undefined);
+  const canChooseService = useCan("providers.manage", "bots.manage") === true && (advanced || override !== undefined);
   const provider = override?.provider ?? live?.provider;
   const liveVoicePicker = (override || live?.configured) && provider !== "fish" && provider !== "elevenlabs";
   const fishAgentId = override?.provider === "fish" ? override.fishAgentId ?? "" : "";

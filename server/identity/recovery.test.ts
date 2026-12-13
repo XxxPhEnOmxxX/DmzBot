@@ -109,9 +109,9 @@ describe("forgotten password", () => {
     const service = createRecovery(context());
     await ask(service, "member@example.test");
     const token = mailedToken(mail, "redefinir");
-    db.prepare("UPDATE people SET role = 'admin' WHERE id = ?").run(member.id);
+    db.prepare("UPDATE people SET profile_id = 'admin' WHERE id = ?").run(member.id);
     expect(await service.complete({ token, password: NEW_PASSWORD }, client)).toEqual({ status: "refused" });
-    db.prepare("UPDATE people SET role = 'member', state = 'disabled' WHERE id = ?").run(member.id);
+    db.prepare("UPDATE people SET profile_id = 'member', state = 'disabled' WHERE id = ?").run(member.id);
     expect(await service.complete({ token, password: NEW_PASSWORD }, client)).toEqual({ status: "refused" });
   });
 
@@ -138,9 +138,9 @@ describe("forgotten password", () => {
     const use = () => service.complete({ token: made.link.split("#")[1]!, password: NEW_PASSWORD }, client);
     db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(second.id);
     expect(await use()).toEqual({ status: "refused" });
-    db.prepare("UPDATE people SET state = 'active', role = 'member' WHERE id = ?").run(second.id);
+    db.prepare("UPDATE people SET state = 'active', profile_id = 'member' WHERE id = ?").run(second.id);
     expect(await use()).toEqual({ status: "refused" });
-    db.prepare("UPDATE people SET role = 'admin' WHERE id = ?").run(second.id);
+    db.prepare("UPDATE people SET profile_id = 'admin' WHERE id = ?").run(second.id);
     expect(await use()).toEqual({ status: "done" });
   });
 

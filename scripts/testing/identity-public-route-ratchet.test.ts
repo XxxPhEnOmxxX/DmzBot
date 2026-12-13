@@ -1,9 +1,9 @@
-// In server mode nothing under /api answers a stranger but what `server/identity/public-routes.ts` lists (spec
+// In server mode nothing under /api answers a stranger but what `server/identity/route-permissions.ts` lists (spec
 // 2026-12-12, "Duas catracas"). A new route that answers without a session fails here until it is listed with its reason.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PUBLIC_GETS, PUBLIC_IDENTITY_POSTS } from "../../server/identity/public-routes.ts";
-import { serverModePairingRoute } from "../../server/identity/server-mode.ts";
+import { PUBLIC_GETS, PUBLIC_IDENTITY_POSTS } from "../../server/identity/route-permissions.ts";
+import { findRoute } from "../../server/identity/route-gate.ts";
 import { clientApiPaths, startIdentityServer, type IdentityServer } from "../../server/testing/identity-server.ts";
 
 const INVENTED = ["/api/made-up", "/api/identity/made-up", "/api/identity/sign-in/made-up", "/api/internal/made-up", "/api/health/made-up"];
@@ -24,7 +24,7 @@ describe("routes without a session in server mode", () => {
         if (listed.has(`${method} ${path}`)) continue;
         const status = await server.call(method, path);
         // Server mode has no pairing: those routes are gone, for anyone.
-        if (status === 401 || (status === 404 && serverModePairingRoute(path))) continue;
+        if (status === 401 || (status === 404 && findRoute(method, path)?.rule === "off")) continue;
         answered.push(`${method} ${path} -> ${status}`);
       }
     }

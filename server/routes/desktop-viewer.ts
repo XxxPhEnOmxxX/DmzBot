@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { request, type IncomingMessage } from "node:http";
 import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
-import { isSameOrigin, type RequestAuth } from "../request-auth.ts";
+import { isSameOrigin, may, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { createUpgrades, type Upgrades } from "./upgrades.ts";
 
@@ -62,7 +62,7 @@ export function createDesktopViewer(deps: {
     res.setHeader("cache-control", "private, no-store");
     if (method !== "GET") return json(res, 405, { error: "method not allowed" });
     // Also enforced at this boundary: same-origin always, and either admin scope or an authorized per-bot Local VM.
-    const allowed = () => auth.scopes.includes("admin") || (match[1].startsWith("local/bot-") && deps.authorize?.(match[1], auth) === true);
+    const allowed = () => may(auth, "bots.trust") || (match[1].startsWith("local/bot-") && deps.authorize?.(match[1], auth) === true);
     if (!allowed() || !isSameOrigin(req)) return json(res, 403, { error: "forbidden" });
     // A lease-bound viewer: both names or neither, holding before anything is inspected, rechecked on every liveness pass.
     const botId = url.searchParams.get("botId");

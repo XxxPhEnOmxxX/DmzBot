@@ -13,7 +13,7 @@ import type { json as sendJson } from "../harness/http.ts";
 import type { PageBundle } from "../pages/bundle.ts";
 import type { OwnerPageViewer } from "../pages/owner-links.ts";
 import type { PagePublisher } from "../pages/publisher.ts";
-import { ownerOrAdmin } from "../request-auth.ts";
+import { may } from "../request-auth.ts";
 import { refusalBody, userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -115,7 +115,7 @@ export function createPublishedPageRoutes(publisher: PagePublisher, apps?: AppPa
     const open = page && method === "POST" && page[2] === "/open";
     if (ownerPages && page && (open || method === "GET" || method === "HEAD") && ownerPages.ownerOnly(page[1]!)) {
       // Security: a member, a guest and a service-trust bot shell read this as a page that does not exist.
-      if (!ownerOrAdmin(auth)) return void json(res, 404, { error: "Not found." });
+      if (!may(auth, "publish.create")) return void json(res, 404, { error: "Not found." });
       // A grant lasts only while the session that asked for it is signed in; this computer's own app has none to end.
       const viewer: OwnerPageViewer = { key: auth.kind === "session" ? `session:${auth.session.id}` : auth.kind,
         allowed: () => auth.kind !== "session" || (ownerPages.sessionLive?.(auth.session.id) ?? true) };

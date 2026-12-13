@@ -17,7 +17,7 @@ const NOW = 1_000_000_000;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-links-"));
   db = openIdentityDb(dir);
-  person = createPerson(db, { email: "ana@example.test", role: "member", state: "active" }, "system").id;
+  person = createPerson(db, { email: "ana@example.test", profileId: "member", state: "active" }, "system").id;
 });
 afterEach(async () => {
   db.close();

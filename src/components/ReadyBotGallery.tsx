@@ -6,6 +6,7 @@ import { BotAvatar } from "./Avatar";
 import { NewBotDialog } from "./lazy-screens";
 import { READY_BOT_CATEGORIES, READY_BOTS, matchesReadyBot, readyBot, readyBotCopy, type ReadyBotCategory } from "@/lib/ready-bots";
 import { cn } from "@/lib/cn";
+import { serverDenies } from "@/lib/use-permission";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { Bot } from "@/state/store";
@@ -33,7 +34,7 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
   const open = (id: string | null) => {
     if (id !== null && stoppedAtBotLimit(store.state())) return;
     // A paired device may not read the host's New bot defaults that the review is filled from.
-    if (id !== null && window.ogb?.remoteClient?.active) { store.dispatch({ type: "newBot", onCreated: onAdded }); return; }
+    if (id !== null && (window.ogb?.remoteClient?.active || serverDenies("server.manage"))) { store.dispatch({ type: "newBot", onCreated: onAdded }); return; }
     setAdding(id); onDialog(id !== null);
   };
   const visible = READY_BOTS.filter((bot) => (!category || bot.category === category) && matchesReadyBot(bot, search));

@@ -71,8 +71,38 @@ describe("script tokens", () => {
     if (made.status !== "done") throw new Error(made.status);
     expect(service.revoke(member.id, made.info.id)).toBe(false);
     activePerson(db, "second@example.test", "admin");
-    changePerson(db, "cli", admin.id, { role: "member" }, clock.now());
+    changePerson(db, "cli", admin.id, { profileId: "member" }, clock.now());
     expect(createIdentityGate(db, clock.now).scriptToken(made.token)).toBeNull();
     expect(service.list(admin.id)).toEqual([]);
+  });
+
+  it("is born with no permission, and refuses one its owner does not hold", async () => {
+    const service = createScriptTokens(context());
+    const id = await reauthenticated();
+    const empty = service.create(id, { name: "none", days: 30 }, client);
+    if (empty.status !== "done") throw new Error(empty.status);
+    expect(empty.info.permissions).toEqual([]);
+    // Webhooks are the Administrator's to give, not the Member's.
+    const memberSession = session(member);
+    expect(service.create(memberSession, { name: "x", days: 30, permissions: ["webhooks.create"] }, client).status).not.toBe("grant");
+    const given = service.create(id, { name: "all", days: 30, permissions: ["webhooks.create", "bots.create"] }, client);
+    if (given.status !== "done") throw new Error(given.status);
+    expect(service.list(admin.id).map((t) => t.permissions)).toEqual([[], ["webhooks.create", "bots.create"]]);
+  });
+
+  it("holds the intersection with its owner's profile as it stands now, and a version 1 token holds nothing", async () => {
+    const service = createScriptTokens(context());
+    const id = await reauthenticated();
+    const made = service.create(id, { name: "ci", days: 30, permissions: ["bots.create", "webhooks.create"] }, client);
+    if (made.status !== "done") throw new Error(made.status);
+    const gate = createIdentityGate(db, clock.now);
+    expect([...gate.scriptToken(made.token)!.principal.permissions].sort()).toEqual(["bots.create", "webhooks.create"]);
+    db.prepare("DELETE FROM profile_permissions WHERE profile_id = 'admin' AND permission = 'webhooks.create'").run();
+    expect([...gate.scriptToken(made.token)!.principal.permissions]).toEqual(["bots.create"]);
+    db.prepare("INSERT INTO profile_permissions (profile_id, permission) VALUES ('admin', 'webhooks.create')").run();
+    expect([...gate.scriptToken(made.token)!.principal.permissions].sort()).toEqual(["bots.create", "webhooks.create"]);
+    db.prepare("UPDATE script_tokens SET permissions = ''").run();
+    expect(gate.scriptToken(made.token)!.principal.permissions.size).toBe(0);
+    expect(gate.scriptToken(made.token)!.principal.credential).toBe("token");
   });
 });

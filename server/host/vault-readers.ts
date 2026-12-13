@@ -2,7 +2,7 @@
 // own private chat is theirs alone: no other member's chat, shared chat, group chat or routine reaches it, and no admin
 // sees it. Off a Team Cloud every secret is the install's, as it always was.
 import { audienceMember, type Audience } from "../audience.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { TEAM_READER, type VaultReader } from "../vault-store.ts";
 
 export interface VaultReadersDeps {
@@ -19,7 +19,7 @@ export function createVaultReaders(deps: VaultReadersDeps) {
     },
     /** Settings → Vault: an admin sees the team's (and on a team their own), anyone else only their own. */
     viewer(auth: RequestAuth): VaultReader {
-      return { person: deps.team && auth.kind === "session" ? deps.personOf(auth) : null, team: auth.scopes.includes("admin") };
+      return { person: deps.team && auth.kind === "session" ? deps.personOf(auth) : null, team: may(auth, "connectors.manage") };
     },
   };
 }

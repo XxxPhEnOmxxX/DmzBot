@@ -22,8 +22,8 @@ afterEach(async () => {
   await removeTempDir(dir);
 });
 
-const add = (email: string, role: "owner" | "admin" | "member", state: "invited" | "active" = "active") =>
-  createPerson(db, { email, role, state }, "system");
+const add = (email: string, profileId: "owner" | "admin" | "member", state: "invited" | "active" = "active") =>
+  createPerson(db, { email, profileId, state }, "system");
 const refusal = (run: () => unknown) => {
   try { run(); } catch (error) { return error instanceof PeopleError ? error.code : String(error); }
   return null;
@@ -43,9 +43,9 @@ describe("people", () => {
   it("never changes the owner's role or state", () => {
     const owner = add("owner@example.test", "owner");
     add("adm@example.test", "admin");
-    expect(refusal(() => changePerson(db, "cli", owner.id, { role: "admin" }))).toBe("owner");
+    expect(refusal(() => changePerson(db, "cli", owner.id, { profileId: "admin" }))).toBe("owner");
     expect(refusal(() => changePerson(db, "cli", owner.id, { state: "disabled" }))).toBe("owner");
-    expect(getPerson(db, owner.id)).toMatchObject({ role: "owner", state: "active" });
+    expect(getPerson(db, owner.id)).toMatchObject({ profileId: "owner", state: "active" });
   });
 
   it("refuses to leave people without an active admin besides the owner", () => {
@@ -53,9 +53,9 @@ describe("people", () => {
     const admin = add("adm@example.test", "admin");
     add("member@example.test", "member");
     add("pending@example.test", "admin", "invited");
-    expect(refusal(() => changePerson(db, "cli", admin.id, { role: "member" }))).toBe("last-admin");
-    expect(refusal(() => changePerson(db, "cli", admin.id, { state: "disabled" }))).toBe("last-admin");
-    expect(getPerson(db, admin.id)).toMatchObject({ role: "admin", state: "active" });
+    expect(refusal(() => changePerson(db, "cli", admin.id, { profileId: "member" }))).toBe("last-manager");
+    expect(refusal(() => changePerson(db, "cli", admin.id, { state: "disabled" }))).toBe("last-manager");
+    expect(getPerson(db, admin.id)).toMatchObject({ profileId: "admin", state: "active" });
   });
 
   it("lets the last admin go when the owner is the only one left", () => {
@@ -66,7 +66,7 @@ describe("people", () => {
 
   it("refuses to leave no administrator at all when there is no active owner", () => {
     const admin = add("adm@example.test", "admin");
-    expect(refusal(() => changePerson(db, "cli", admin.id, { state: "disabled" }))).toBe("last-admin");
+    expect(refusal(() => changePerson(db, "cli", admin.id, { state: "disabled" }))).toBe("last-manager");
   });
 
   it("holds the rule between two connections", () => {
@@ -75,8 +75,8 @@ describe("people", () => {
     const second = add("two@example.test", "admin");
     add("member@example.test", "member");
     const other = openIdentityDb(dir);
-    changePerson(db, "cli", first.id, { role: "member" });
-    expect(refusal(() => changePerson(other, "cli", second.id, { role: "member" }))).toBe("last-admin");
+    changePerson(db, "cli", first.id, { profileId: "member" });
+    expect(refusal(() => changePerson(other, "cli", second.id, { profileId: "member" }))).toBe("last-manager");
     other.close();
   });
 
@@ -85,7 +85,7 @@ describe("people", () => {
     add("adm@example.test", "admin");
     const member = add("member@example.test", "member");
     expect(changePerson(db, "cli", member.id, { mfaException: "never" }).mfaException).toBe("never");
-    expect(changePerson(db, "cli", member.id, { role: "admin" }).mfaException).toBe("follow");
+    expect(changePerson(db, "cli", member.id, { profileId: "admin" }).mfaException).toBe("follow");
     expect(refusal(() => changePerson(db, "cli", member.id, { mfaException: "never" }))).toBe("exception");
   });
 
@@ -102,7 +102,7 @@ describe("people", () => {
       tokens: Number(db.prepare("SELECT count(*) AS n FROM script_tokens WHERE revoked_at IS NULL").get()!.n),
     });
     insert();
-    changePerson(db, "cli", member.id, { role: "admin" });
+    changePerson(db, "cli", member.id, { profileId: "admin" });
     expect(open()).toEqual({ sessions: 0, tokens: 0 });
     insert();
     changePerson(db, "cli", member.id, { state: "disabled" });
@@ -122,7 +122,7 @@ describe("people", () => {
       db.prepare("INSERT INTO challenges (id, person_id, purpose, code_hash, sent_at, created_at, expires_at) VALUES ('c' || random(), ?, 'sign-in', 'h', 1, 1, 2)").run(member.id);
     };
     pend();
-    changePerson(db, "cli", member.id, { role: "admin" });
+    changePerson(db, "cli", member.id, { profileId: "admin" });
     expect(pending()).toEqual({ links: ["email-confirm", "invite", "unlock"], codes: 0 });
     pend();
     changePerson(db, "cli", member.id, { state: "disabled" });
@@ -138,7 +138,7 @@ describe("people", () => {
 
   it("records each change in the audit without the address, and keeps the language", () => {
     const member = add("member@example.test", "member");
-    changePerson(db, "cli", member.id, { role: "admin" });
+    changePerson(db, "cli", member.id, { profileId: "admin" });
     setLanguage(db, member.id, "pt-br");
     expect(getPerson(db, member.id)?.language).toBe("pt-br");
     const lines = db.prepare("SELECT event, target, details FROM audit ORDER BY seq").all();

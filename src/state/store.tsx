@@ -1,3 +1,4 @@
+import { onIdentityFrame, onIdentityStreamRestart } from "@/identity/identity-events";
 import { interruptIpe, resetIpe, resumeIpe } from "./ipe-activity";
 import { resetIpeConnection } from "./ipe-capability";
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
@@ -475,7 +476,7 @@ export type AppSettingsSection = SettingsPageId
   | "engines" | "companion" | "remote" | "computer" | "logins" | "botAccess" | "activity" | "backups" | "workspaces"
   | "skills" | "import" | "updates" | "phone" | "notifications";
 export type SettingsPageId = "overview" | "devices" | "ai" | "bots" | "desktops" | "vault" | "usage" | "transfer" | "storage" | "data" | "people"
-  | "installations" | "account" | "app" | "general" | "appearance" | "privacy" | "features" | "security";
+  | "installations" | "account" | "app" | "general" | "appearance" | "privacy" | "features" | "security" | "profiles" | "audit";
 
 export type BotSettingsSection =
   | "overview"
@@ -2927,6 +2928,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     const stopFrames = store.handleFrames((frame) => { handleFrame(frame); stateRef.current = store.getState(); });
     handleFrame = (frame) => {
+      onIdentityFrame(frame);
       if (frame.kind === "config") {
         refreshState("config").version++;
         refreshState("instances").version++;
@@ -3073,7 +3075,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         onSnapshotRequired: () => {
           forgetSharedSession(); store.flushFrames(); // the old stream's waiting frames go first, so forgetLiveTurns() below has the last word
           clearTimeout(hydrationFallback);
-          publishMissedFrames();
+          publishMissedFrames(); onIdentityStreamRestart();
           // Frames buffered before a non-resumable stream belong to an abandoned generation, and so do the turns they named.
           pendingFrames.splice(0);
           forgetLiveTurns();

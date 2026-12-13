@@ -12,7 +12,7 @@ const WHILE_RUNNING_MS = 10_000;
 
 export function StoragePage() {
   const { ctx } = useSettingsShell();
-  const read = useStorageReport({ enabled: ctx.admin && !ctx.client, everyMs: WHILE_RUNNING_MS, whileRunning: true });
+  const read = useStorageReport({ enabled: ctx.can("server.manage") && !ctx.client, everyMs: WHILE_RUNNING_MS, whileRunning: true });
   const bots = useStoreSelector((state) => state.bots);
   const teamPeople = useTeamPeople();
   const me = teamPeople?.me?.email ?? null;

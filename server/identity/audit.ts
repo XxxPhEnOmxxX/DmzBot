@@ -4,13 +4,14 @@
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
-import { AUDIT_PAGE_DEFAULT, AUDIT_PAGE_MAX, type AuditQuery } from "../../shared/identity/types.ts";
+import { AUDIT_EVENTS, type AuditEventName } from "../../shared/identity/audit-events.ts";
+import { AUDIT_PAGE_DEFAULT, AUDIT_PAGE_MAX, type AuditFilter, type AuditQuery } from "../../shared/identity/types.ts";
 import { withTransaction } from "./db.ts";
 
 export interface AuditEntry {
   /** A person's id, "cli" or "system". */
   actor: string;
-  event: string;
+  event: AuditEventName;
   target?: string;
   ipPrefix?: string;
   details?: Record<string, string | number | boolean | null>;
@@ -105,6 +106,7 @@ export interface AuditLine {
   seq: number;
   at: number;
   actor: string;
+  /** Read as written: a line from another version may carry an event this one does not know. */
   event: string;
   target: string | null;
   ipPrefix: string | null;
@@ -114,15 +116,41 @@ export interface AuditLine {
 /** Reads one page from the newest line back. Writes nothing. */
 export function readAudit(db: DatabaseSync, query: AuditQuery): { events: AuditLine[]; nextBefore: number | null } {
   const limit = Math.min(Math.max(1, Math.trunc(query.limit ?? AUDIT_PAGE_DEFAULT)), AUDIT_PAGE_MAX);
-  const rows = db.prepare("SELECT seq, at, actor, event, target, ip_prefix, details FROM audit WHERE seq < ? ORDER BY seq DESC LIMIT ?")
-    .all(query.before ?? Number.MAX_SAFE_INTEGER, limit + 1) as unknown as Row[];
-  const page = rows.slice(0, limit);
-  const events = page.map((row) => {
-    let details: AuditLine["details"] = {};
-    try { details = JSON.parse(row.details) as AuditLine["details"]; } catch { /* unreadable details show as none */ }
-    return { seq: row.seq, at: row.at, actor: row.actor, event: row.event, target: row.target, ipPrefix: row.ip_prefix, details };
-  });
+  const { where, values } = filterSql(query);
+  const rows = db.prepare(`SELECT seq, at, actor, event, target, ip_prefix, details FROM audit WHERE seq < ?${where} ORDER BY seq DESC LIMIT ?`)
+    .all(query.before ?? Number.MAX_SAFE_INTEGER, ...values, limit + 1) as unknown as Row[];
+  const events = rows.slice(0, limit).map(lineOf);
   return { events, nextBefore: rows.length > limit ? events.at(-1)!.seq : null };
+}
+
+function lineOf(row: Row): AuditLine {
+  let details: AuditLine["details"] = {};
+  try { details = JSON.parse(row.details) as AuditLine["details"]; } catch { /* unreadable details show as none */ }
+  return { seq: row.seq, at: row.at, actor: row.actor, event: row.event, target: row.target, ipPrefix: row.ip_prefix, details };
+}
+
+/** The filters as SQL that goes after `WHERE seq < ?`: only placeholders, never the caller's text. */
+function filterSql(filter: AuditFilter): { where: string; values: (string | number)[] } {
+  const parts: string[] = [];
+  const values: (string | number)[] = [];
+  if (filter.person !== undefined) {
+    parts.push("(actor = ? OR target = ?)");
+    values.push(filter.person, filter.person);
+  }
+  if (filter.type !== undefined) {
+    const events = AUDIT_EVENTS[filter.type];
+    parts.push(`event IN (${events.map(() => "?").join(", ")})`);
+    values.push(...events);
+  }
+  if (filter.from !== undefined) {
+    parts.push("at >= ?");
+    values.push(filter.from);
+  }
+  if (filter.to !== undefined) {
+    parts.push("at <= ?");
+    values.push(filter.to);
+  }
+  return { where: parts.map((part) => ` AND ${part}`).join(""), values };
 }
 
 /** Removes the lines older than 12 months and records where the chain now starts. Returns how many were removed. */

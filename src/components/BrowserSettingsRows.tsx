@@ -3,7 +3,7 @@ import { useState } from "react";
 import { productName } from "@/lib/brand";
 import { browserAvailable, browserUnavailableReason, builtInBrowserEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { api, type ConfigStatus } from "@/state/store";
 import { Select } from "./Select";
 import { MoreText, SettingRow, Switch } from "./SettingsPrimitives";
@@ -111,7 +111,7 @@ export function BrowserIdleTimeoutRow() {
  * own sites and its local network. DmzBot's own ports, cloud metadata and link-local addresses stay closed. */
 export function ServerSitesRow() {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
-  const owner = useOwnerOrAdmin();
+  const owner = useCan("bots.trust", "server.manage");
   const on = state.config?.browserEngine?.serverSites;
   const { saving, error, save } = useConfigSave();
   if (on === undefined || owner !== true || !builtInBrowserEnabled(state.config)) return null;
@@ -136,7 +136,7 @@ export function ServerSitesRow() {
 /** Owner-only unauthenticated SOCKS5 upstream for public destinations. The endpoint is write-only in the UI. */
 export function BrowserProxyRow() {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
-  const owner = useOwnerOrAdmin();
+  const owner = useCan("bots.trust", "server.manage");
   const canEditProxy = state.config?.team ? state.config.browserEngine?.proxyEditable === true : owner === true;
   const configured = state.config?.browserEngine?.proxyConfigured === true;
   const saved = state.config?.browserEngine?.proxySaved === true || configured;

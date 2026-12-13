@@ -65,7 +65,8 @@ export function importExistingPeople(db: DatabaseSync, sources: ImportSources, n
 
     for (const [email, role] of found) {
       if (findPerson(db, email)) continue;
-      createPerson(db, { email, role, state: "invited" }, "system", now);
+      // The factory profiles carry the ids of the old roles.
+      createPerson(db, { email, profileId: role, state: "invited" }, "system", now);
       counts.people += 1;
     }
     db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(DONE, String(now));

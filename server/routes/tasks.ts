@@ -7,7 +7,7 @@ import type { Coordinator } from "../coordinator.ts";
 import type { Handoffs } from "../delta-context.ts";
 import type { hostedModelPolicy } from "../hosted-models.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
-import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { taskCreationKey } from "../send-idempotency.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SkillReview } from "../skill-review.ts";
@@ -217,7 +217,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       const bot = store.bot(m[1]);
       if (!bot) return json(res, 404, { error: "no such bot" });
       // Choosing where its file tools run takes the same authority as editing the bot's folder.
-      if (body.cwd !== undefined && !auth.scopes.includes("admin")) {
+      if (body.cwd !== undefined && !may(auth, "bots.trust")) {
         return json(res, 403, { error: "Choosing a working folder requires the admin scope" });
       }
       if (body.approvalMode !== undefined && body.approvalMode !== "ask" && body.approvalMode !== "full") {
@@ -324,8 +324,8 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         (body.approvalMode !== undefined || body.autoApprove !== undefined || body.acknowledgeLocalAuto !== undefined || body.updateBotDefault === true || body.refreshPermissions === true)) {
         return json(res, 403, { error: "On this Cloud only its owner can change how a bot asks for approval, or its default model." });
       }
-      const ownsBotModel = ownerOrAdmin(auth) && (!CLOUD_HOME || cloudOwnerSession(auth));
-      if (body.updateBotDefault === true && !ownerOrAdmin(auth)) {
+      const ownsBotModel = may(auth, "bots.manage") && (!CLOUD_HOME || cloudOwnerSession(auth));
+      if (body.updateBotDefault === true && !may(auth, "bots.manage")) {
         return json(res, 403, userError("serverError.model.defaultAdmin"));
       }
       for (const key of ["requireAvailableModel", "acknowledgeLocalAuto", "updateBotDefault", "resetApprovalToAsk"] as const) {

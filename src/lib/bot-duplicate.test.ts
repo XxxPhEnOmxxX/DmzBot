@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const held = vi.hoisted(() => ({ denied: [] as string[] }));
+vi.mock("@/lib/use-permission", () => ({ serverDenies: (permission: string) => held.denied.includes(permission) }));
 
 import type { Bot } from "@/state/store";
 import { duplicateBotProfile, restrictedCopyRequest } from "./bot-duplicate";
@@ -54,5 +57,18 @@ describe("what a duplicated bot is created with", () => {
     expect(Object.keys(duplicateBotProfile(source, true)).sort()).toEqual(["avatarCrop", "avatarFocusX", "avatarFocusY", "avatarUrl", "avatarZoom", "description", "modelSelection", "name", "notifications", "soul", "title"]);
     expect(duplicateBotProfile(source, true).name).toBe("Quotes copy");
     expect(Object.keys(duplicateBotProfile(source, false))).toEqual(expect.arrayContaining(["computer", "cloudBackend", "autoStartVps", "vpsAlias"]));
+  });
+});
+
+describe("a copy in server mode without bots.trust", () => {
+  afterEach(() => { held.denied = []; });
+  const source = { name: "Ada", computer: "local", cloudBackend: "docker", autoStartVps: true, vpsAlias: "box" } as unknown as Parameters<typeof duplicateBotProfile>[0];
+  it("leaves the computer and its server to the defaults, which the server would refuse to copy", () => {
+    held.denied = ["bots.trust"];
+    const copy = duplicateBotProfile(source);
+    for (const field of ["computer", "cloudBackend", "autoStartVps", "vpsAlias"]) expect(copy).not.toHaveProperty(field);
+  });
+  it("copies them for who holds it, and in the local mode", () => {
+    expect(duplicateBotProfile(source)).toMatchObject({ computer: "local", vpsAlias: "box" });
   });
 });

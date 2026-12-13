@@ -3,6 +3,7 @@
 import { z } from "zod";
 
 import type { EmailService } from "../email/service.ts";
+import { may } from "../request-auth.ts";
 import { userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -28,7 +29,7 @@ export function createEmailRoutes(deps: { service: EmailService }): RouteHandler
   const { service } = deps;
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path !== "/api/email" && !path.startsWith("/api/email/")) return PASS;
-    if (!auth.scopes.includes("admin")) return json(res, 403, userError("serverError.mailbox.adminOnly"));
+    if (!may(auth, "connectors.manage")) return json(res, 403, userError("serverError.mailbox.adminOnly"));
     res.setHeader("Cache-Control", "no-store");
     if (path === "/api/email") return method === "GET" ? json(res, 200, service.status()) : json(res, 405, { error: "method not allowed" });
     if (path === "/api/email/accounts") {

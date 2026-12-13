@@ -31,7 +31,7 @@ import { modelMenuKey, modelMenuPointerMove } from "./model-menu-keys";
 import { lockedWhileBusy, offersReasoning, useRefocusAfterPick, variantChoices, variantLabel } from "./model-picker-reasoning";
 import { BusyModelMenu } from "./ModelPickerBusyMenu";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { t } from "@/lib/i18n";
 import { COMPACT_SQUARE } from "@/lib/compact-chip";
 import { useAiSwitch } from "@/lib/ai-switch";
@@ -225,7 +225,7 @@ export function ModelPicker({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const advanced = useAdvancedMode();
   const starred = useFavoriteModels();
-  const ownerOrAdmin = useOwnerOrAdmin();
+  const ownerOrAdmin = useCan("providers.manage");
   const [fullView, setFullView] = useState(false);
   const [pendingSwitch, setPendingSwitch] = useState<{ botId: string; threadId: string;
     selection: ModelSelection; updateBotDefault: boolean; name: string } | null>(null);

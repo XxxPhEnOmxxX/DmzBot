@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ track: vi.fn(), openBot: vi.fn() }));
+const fixture = vi.hoisted(() => ({ track: vi.fn(), openBot: vi.fn(), denied: [] as string[] }));
+vi.mock("@/lib/use-permission", () => ({ serverDenies: (permission: string) => fixture.denied.includes(permission) }));
 vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 vi.mock("@/state/thread-navigation", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/thread-navigation")>(), openBot: fixture.openBot,
@@ -45,7 +46,7 @@ async function newBot(request: never, action: Partial<Extract<Action, { type: "n
   return dispatch.mock.calls.map(([sent]) => sent);
 }
 
-beforeEach(() => { fixture.track.mockReset(); fixture.openBot.mockReset(); });
+beforeEach(() => { fixture.denied = []; fixture.track.mockReset(); fixture.openBot.mockReset(); });
 afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); setTeamChats(null); closeBotLimit(); setNewBotNameAsker(null); });
 
 describe("New bot", () => {
@@ -71,6 +72,13 @@ describe("New bot", () => {
   it("opens no popup for a bot made awake", async () => {
     await newBot(server().request);
     expect(botLimitReason()).toBeNull();
+  });
+
+  it("reads no defaults in server mode for someone who may not: the server applies its own to the bare request", async () => {
+    fixture.denied = ["server.manage"];
+    const { calls, request } = server();
+    await newBot(request);
+    expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: {} }]);
   });
 
   it("makes a User's own bot on a team with one bare request: no defaults read, no department, nobody named to look after it", async () => {

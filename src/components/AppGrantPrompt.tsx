@@ -4,7 +4,7 @@ import { X, Search } from "lucide-react";
 import { appSwitchPatch, botAppScope } from "@/lib/bot-app-access";
 import type { ConnectorStatus } from "@/lib/connector-status";
 import { t } from "@/lib/i18n";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { type Action, type Bot, type InstanceInfo } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { EMAIL_SLUG } from "../../shared/email";
@@ -87,7 +87,7 @@ export function useAppGrants({ status, emailConnected, inventoryReady }: { statu
   const everyBot = useStoreSelector((state) => state.bots);
   const instances = useStoreSelector((state) => state.instances);
   const allowed = useStoreSelector((state) => state.config?.managedPolicy?.apps);
-  const admin = useOwnerOrAdmin();
+  const admin = useCan("connectors.manage");
   const [startingBot, setStartingBot] = useState(takeConnectingBot);
   const handedBot = useSyncExternalStore(subscribe, () => connectingFromBot, () => null);
   const [changing, setChanging] = useState<string | null>(null);

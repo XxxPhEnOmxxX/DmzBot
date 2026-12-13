@@ -597,7 +597,7 @@ export function AiSignInSettings() {
       ? <AccountsCard group={group} accounts={groups.get(group)!} bare={bare} advanced={group === "antigravity" ? accountsAdvanced(group, groups.get(group)!) : undefined} />
       : <EngineRow instance={instance} bare={bare} />;
   };
-  return <AdminOnly><div data-ai-sign-in="">
+  return <AdminOnly permission="providers.manage"><div data-ai-sign-in="">
     <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} accountsOnly more={{ id: "ai-sign-in-more", open: false, onToggle: () => {} }} />
   </div></AdminOnly>;
 }

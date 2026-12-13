@@ -3,7 +3,7 @@ import type { CloudSwatch } from "../../electron/cloud-list.mjs";
 import type { PlaceColorOutcome } from "../../electron/place-look.mjs";
 import { t } from "@/lib/i18n";
 import { choosePlaceColor, usePlaceLook } from "@/lib/place-look";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { PlacePicture } from "./PlacePicture";
 import { SettingRow, SettingsRows } from "./SettingsPrimitives";
 import { SwatchRadios } from "./SwatchRadios";
@@ -19,7 +19,7 @@ export function PlaceLookRows() {
   // The place's name from the one source Settings, the rail and the title bar share: never the raw entry's "This Mac".
   const place = useSettingsPlace();
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
-  const admin = useOwnerOrAdmin() === true;
+  const admin = useCan("server.manage") === true;
   const computer = window.ogb?.app?.ownPage === true;
   const [pending, setPending] = useState<CloudSwatch | null>(null);
   const [outcome, setOutcome] = useState<PlaceColorOutcome | null>(null);

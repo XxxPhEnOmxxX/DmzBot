@@ -22,8 +22,17 @@ const REFUSALS: Record<string, [number, UserErrorKey]> = {
   exists: [409, "serverError.identity.exists"],
   missing: [404, "serverError.identity.missing"],
   owner: [403, "serverError.identity.owner"],
-  "last-admin": [409, "serverError.identity.lastAdmin"],
+  "last-manager": [409, "serverError.identity.lastManager"],
+  grant: [403, "serverError.identity.grant"],
+  above: [403, "serverError.identity.above"],
+  self: [403, "serverError.identity.self"],
   exception: [400, "serverError.identity.exception"],
+  permission: [403, "serverError.identity.permission"],
+  "in-use": [409, "serverError.identity.inUse"],
+  name: [409, "serverError.identity.profileName"],
+  "too-many": [409, "serverError.identity.tooManyProfiles"],
+  fixed: [403, "serverError.identity.fixedProfile"],
+  changed: [409, "serverError.identity.profileChanged"],
   domain: [400, "serverError.identity.domain"],
   env: [409, "serverError.identity.smtpEnv"],
   mail: [502, "serverError.identity.mail"],
@@ -40,6 +49,9 @@ export interface Outcome {
   until?: number;
   reason?: string;
   detail?: string;
+  /** A permission the caller lacked, or the number of people a refusal counts. */
+  permission?: string;
+  count?: number;
 }
 
 /** Answers a refusal. False when the outcome is not one, and the route is left to answer. */
@@ -49,8 +61,11 @@ export function refused(res: ServerResponse, outcome: Outcome, statusFor: Partia
   const [status, key] = found;
   const wait = outcome.retryAfterSeconds ?? (outcome.status === "limit" ? LIMIT_WAIT_SECONDS : undefined);
   if (wait !== undefined) res.setHeader("retry-after", String(wait));
+  const params: Record<string, string | number> | undefined = outcome.permission !== undefined ? { permission: outcome.permission } : outcome.count !== undefined ? { count: outcome.count } : undefined;
   json(res, statusFor[outcome.status] ?? status, {
-    ...userError(key),
+    ...userError(key, params),
+    ...(outcome.status === "changed" ? { code: "profile_changed" } : {}),
+    ...(outcome.status === "permission" && outcome.permission !== undefined ? { permission: outcome.permission } : {}),
     ...(outcome.status === "reauth_required" ? { code: "reauth_required" } : {}),
     ...(outcome.until !== undefined ? { until: outcome.until } : {}),
     ...(outcome.reason !== undefined ? { reason: outcome.reason } : {}),

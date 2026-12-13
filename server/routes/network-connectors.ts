@@ -4,7 +4,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { CONNECTOR_SECRET_HEADER, readSites, type NetworkConnectorStore, type NetworkLinks } from "../network-connectors.ts";
-import { ownerOrAdmin } from "../request-auth.ts";
+import { may } from "../request-auth.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 import type { Upgrades } from "./upgrades.ts";
 
@@ -94,7 +94,7 @@ export function createNetworkConnectorRoutes(deps: NetworkConnectorRouteDeps) {
     const { req, res, path, method, auth, json, readBody } = ctx;
     if (path !== "/api/network-connectors" && !ONE.test(path)) return PASS;
     if (!deps.on()) return PASS;
-    if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only the team's owner or an admin manages network connectors." });
+    if (!may(auth, "connectors.manage")) return json(res, 403, { error: "Only the team's owner or an admin manages network connectors." });
     if (path === "/api/network-connectors" && method === "GET") return json(res, 200, { connectors: deps.store.list().map((connector) => view(connector.id)) });
     if (path === "/api/network-connectors" && method === "POST") {
       const body = ((await readBody(req, 16_000)) ?? {}) as { name?: unknown; sites?: unknown };

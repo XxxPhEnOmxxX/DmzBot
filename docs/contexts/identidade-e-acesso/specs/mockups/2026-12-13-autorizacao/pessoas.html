@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pessoas · DmzBot</title>
+<script src="../2026-12-12-identidade/skin.js"></script>
+<link rel="stylesheet" href="../2026-12-12-identidade/mockup.css">
+<link rel="stylesheet" href="autorizacao.css">
+</head>
+<body>
+<div class="settings" id="app"></div>
+<script src="nav.js"></script>
+<script>
+const people = [
+  ["RM", "Roberto Meireles", "roberto@horizonte.com.br", "Owner", "Ativa", "", "há 2 dias"],
+  ["AS", "Ana Souza", "ana.souza@horizonte.com.br", "Gestor de TI", "Ativa", "", "agora", "Você"],
+  ["CL", "Carla Lima", "carla.lima@horizonte.com.br", "Financeiro", "Ativa", "", "há 3 horas"],
+  ["DP", "Diego Prado", "diego.prado@horizonte.com.br", "Membro", "Bloqueada", "tone-warning", "ontem"],
+  ["FN", "Fernanda Nogueira de Albuquerque", "fernanda.nogueira.albuquerque@horizonte.com.br", "Engenharia de obras", "Ativa", "", "há 5 dias"],
+  ["GM", "Gustavo Martins", "gustavo.martins@horizonte.com.br", "Administrador", "Ativa", "", "ontem"],
+  ["HV", "Helena Vaz", "helena.vaz@horizonte.com.br", "Membro", "Ativa", "", "há 1 hora"],
+  ["LC", "Lucas Campos", "lucas.campos@horizonte.com.br", "Membro", "Ativa", "", "há 8 dias"],
+  ["…", "marcos@horizonte.com.br", "Convite vence em 2 dias", "Membro", "Convidada", "tone-off", "—"],
+  ["PT", "Paulo Teixeira", "paulo.t@horizonte.com.br", "Membro", "Desativada", "tone-off", "em maio"],
+];
+const row = ([initials, name, mail, profile, state, tone, seen, tag]) => `<button type="button" class="row row-btn">
+  <span class="avatar">${initials}</span><span class="two"><b>${name}${tag ? `<span class="chip">${tag}</span>` : ""}</b><span>${mail}</span></span>
+  <span class="col">${profile}</span><span class="col-s ${tone}">${state === "Ativa" ? seen : state}</span>${icon("right", "chev")}</button>`;
+document.getElementById("app").innerHTML = `${nav("people")}
+<main class="page">
+  <div class="narrow-head"><button type="button" class="btn btn-quiet">${icon("left")}Configurações</button></div>
+  <div class="page-in">
+    <h2 class="page-title">Pessoas</h2>
+    <section class="group" aria-labelledby="g-inv"><div class="group-head"><h3 id="g-inv">Convidar</h3></div>
+      <form class="card form-row" onsubmit="return false">
+        <div class="field"><label for="mail">E-mail</label><input id="mail" type="email" value="juliana.reis@horizonte.com.br" autocomplete="off"></div>
+        <div class="field"><label for="prof">Perfil</label><button type="button" id="prof" class="select">Membro${icon("down")}</button></div>
+        <button type="submit" class="btn btn-primary">Convidar</button>
+      </form></section>
+    <section class="group people" aria-labelledby="g-all">
+      <div class="group-head people-head"><h3 id="g-all">Nesta instalação</h3><div class="search">${icon("search")}Buscar por nome ou e-mail</div></div>
+      <div class="card">${people.map(row).join("")}</div>
+      <p class="note">O perfil decide o que cada pessoa pode fazer. Conversas e apps pessoais continuam só dela.</p>
+    </section>
+  </div>
+</main>
+<div class="scrim" data-only="pessoa"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="p-name">
+  <div><h2 id="p-name">Diego Prado</h2><p class="sub">diego.prado@horizonte.com.br · bloqueada por tentativas até 14:20</p></div>
+  <div><label for="p-prof">Perfil</label><button type="button" id="p-prof" class="select">Financeiro${icon("down")}</button>
+    <p class="help">Diego sai de todos os dispositivos e entra de novo com código por e-mail.</p></div>
+  <div><label>Código por e-mail</label><div class="status">${icon("lock")}Exigido pelo perfil Financeiro</div></div>
+  <div class="acts"><button type="button" class="btn">Desbloquear</button><button type="button" class="btn">Exigir troca de senha</button><button type="button" class="btn">Gerar link de redefinição</button><button type="button" class="btn">Encerrar sessões</button><button type="button" class="btn tone-danger">Desativar</button></div>
+  <div class="foot" style="gap:8px"><button type="button" class="btn btn-quiet">Cancelar</button><button type="button" class="btn btn-primary">Salvar perfil</button></div>
+</div></div>`;
+</script>
+</body>
+</html>

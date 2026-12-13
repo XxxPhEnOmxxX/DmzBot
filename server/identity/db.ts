@@ -2,11 +2,13 @@
 import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 1;
+export const IDENTITY_SCHEMA_VERSION = 2;
 
-const SCHEMA = `
+/** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
+export const SCHEMA_V1 = `
 CREATE TABLE people (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL UNIQUE,
@@ -133,6 +135,41 @@ export function withTransaction<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
+/** Version 1 to 2 (2026-12-12-08): profiles and their permissions, one profile per person, permissions on script tokens.
+ * Additive: `people.role` stays and keeps marking the owner. */
+function migrateToV2(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE profiles (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('owner', 'admin', 'member', 'custom')),
+  name TEXT NOT NULL,
+  requires_code INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX profiles_name ON profiles (lower(name)) WHERE name <> '';
+CREATE TABLE profile_permissions (
+  profile_id TEXT NOT NULL REFERENCES profiles (id),
+  permission TEXT NOT NULL,
+  PRIMARY KEY (profile_id, permission)
+);
+ALTER TABLE people ADD COLUMN profile_id TEXT REFERENCES profiles (id);
+ALTER TABLE script_tokens ADD COLUMN permissions TEXT NOT NULL DEFAULT '';
+`);
+  const membersAskForCode = db.prepare("SELECT value FROM settings WHERE key = 'mfa_for_members'").get()?.value === "1";
+  const now = Date.now();
+  const insert = db.prepare("INSERT INTO profiles (id, kind, name, requires_code, created_at, updated_at) VALUES (?, ?, '', ?, ?, ?)");
+  insert.run("owner", "owner", 1, now, now);
+  insert.run("admin", "admin", 1, now, now);
+  insert.run("member", "member", membersAskForCode ? 1 : 0, now, now);
+  const grant = db.prepare("INSERT INTO profile_permissions (profile_id, permission) VALUES (?, ?)");
+  for (const permission of PERMISSIONS) grant.run("admin", permission);
+  for (const permission of EVERYDAY_PERMISSIONS) {
+    if (permission !== "webhooks.create" && permission !== "publish.create") grant.run("member", permission);
+  }
+  db.exec("UPDATE people SET profile_id = role");
+}
+
 const schemaVersion = (db: DatabaseSync): number => Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
 /** Has every changing statement of `db` ask whether the request at hand may write. */
@@ -175,9 +212,20 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
     db.exec("PRAGMA foreign_keys = ON");
     // Read again under the write lock: `dmzbot owner create` may open the same new file at the same moment.
     withTransaction(db, () => {
-      if (schemaVersion(db) !== 0) return;
-      db.exec(SCHEMA);
-      db.exec(`PRAGMA user_version = ${IDENTITY_SCHEMA_VERSION}`);
+      let at = schemaVersion(db);
+      if (at === 0) {
+        db.exec(SCHEMA_V1);
+        db.exec("PRAGMA user_version = 1");
+        at = 1;
+      }
+      if (at === 1) {
+        try {
+          migrateToV2(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 2 (${file}); it stays at schema 1: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 2");
+      }
     });
     guardWrites(db);
     return db;

@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { settleSeen, storageBand, storageFullness, storageNotice, storageScope } from "@/lib/storage-report";
 import { markStorageNoticeShown, rememberStorageSeen, storageNoticeShownThisLaunch, useStorageReport, useStorageSeen } from "@/lib/use-storage-report";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { useStoreDispatch } from "@/state/store-select";
 
 /** The sidebar reads the report a little after launch, then this often: the report itself changes every few hours. */
@@ -38,7 +38,7 @@ function Shown({ scope, band, percent, className }: { scope: string; band: "near
 /** At 80% and again at 90% full, once per crossing: shown for one launch (or until Settings → Storage is opened), and back only
  * after usage falls well under the line and crosses it again. Only an owner or admin, never a paired client, reads the report. */
 export function StorageNotice({ className }: { className?: string }) {
-  const admin = useOwnerOrAdmin() === true;
+  const admin = useCan("server.manage") === true;
   const client = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const read = useStorageReport({ enabled: admin && !client, delayMs: FIRST_READ_MS, everyMs: READ_EVERY_MS, background: true });
   const answer = read.status === "ready" ? read.answer : null;

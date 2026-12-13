@@ -2,21 +2,23 @@
 // The server validates every request with these; the app uses the inferred types.
 import { z } from "zod";
 
+import { AUDIT_GROUPS } from "./audit-events.ts";
+import { PERMISSIONS, permissionSchema, TOKEN_PERMISSIONS, type Permission } from "./permissions.ts";
+
 export const roleSchema = z.enum(["owner", "admin", "member"]);
 export type Role = z.infer<typeof roleSchema>;
 /** The owner is created on the server's command line only; no request can grant it. */
 export const assignableRoleSchema = z.enum(["admin", "member"]);
 export type AssignableRole = z.infer<typeof assignableRoleSchema>;
 
-export type IdentityScope = "admin" | "client";
-export const scopesForRole = (role: Role): IdentityScope[] => (role === "member" ? ["client"] : ["admin", "client"]);
+export type { IdentityScope } from "./permissions.ts";
 
 export const personStateSchema = z.enum(["invited", "active", "disabled"]);
 export type PersonState = z.infer<typeof personStateSchema>;
 export const mfaExceptionSchema = z.enum(["follow", "always", "never"]);
 export type MfaException = z.infer<typeof mfaExceptionSchema>;
-/** Why a person is asked for a code: their role, the server's rule, or an exception set for them. */
-export type MfaReason = "role" | "server" | "exception";
+/** Why a person is asked for a code: administrative permissions, the profile's rule, or an exception set for them. */
+export type MfaReason = "permissions" | "profile" | "exception";
 
 export const challengePurposeSchema = z.enum(["sign-in", "reauth", "setup"]);
 export type ChallengePurpose = z.infer<typeof challengePurposeSchema>;
@@ -64,15 +66,19 @@ export const setupCodeRequestSchema = z.strictObject({ token, code });
 export const reauthRequestSchema = z.strictObject({ password });
 export const changePasswordRequestSchema = z.strictObject({ currentPassword: password, newPassword: password });
 export const changeEmailRequestSchema = z.strictObject({ email });
-export const createTokenRequestSchema = z.strictObject({ name, days: z.union([z.literal(30), z.literal(60), z.literal(90)]) });
-export const inviteRequestSchema = z.strictObject({ email, role: assignableRoleSchema });
+export const createTokenRequestSchema = z.strictObject({
+  name,
+  days: z.union([z.literal(30), z.literal(60), z.literal(90)]),
+  /** What the token may do, never more than its owner holds; empty by default. */
+  permissions: z.array(z.enum(TOKEN_PERMISSIONS as [Permission, ...Permission[]])).refine((list) => new Set(list).size === list.length, "duplicate").default([]),
+});
+export const inviteRequestSchema = z.strictObject({ email, profileId: id });
 export const personPatchSchema = z.strictObject({
-  role: assignableRoleSchema.optional(),
+  profileId: id.optional(),
   mfaException: mfaExceptionSchema.optional(),
   state: z.enum(["active", "disabled"]).optional(),
 });
 export const policyPatchSchema = z.strictObject({
-  mfaForMembers: z.boolean().optional(),
   /** null accepts any domain. */
   inviteDomain: z.string().trim().max(253).nullable().optional(),
 });
@@ -80,17 +86,35 @@ export const policyPatchSchema = z.strictObject({
 /** The page asked of the identity audit: from the newest line back, `before` being the last line number already seen. */
 export const AUDIT_PAGE_DEFAULT = 50;
 export const AUDIT_PAGE_MAX = 100;
-export const auditQuerySchema = z.strictObject({
+/** What narrows the audit: a person (as actor or target), a group of events and a period in epoch milliseconds. */
+export const auditFilterSchema = z.strictObject({
+  person: id.optional(),
+  type: z.enum(AUDIT_GROUPS).optional(),
+  from: z.coerce.number().int().min(0).optional(),
+  to: z.coerce.number().int().min(0).optional(),
+});
+export const auditQuerySchema = auditFilterSchema.extend({
   before: z.coerce.number().int().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(AUDIT_PAGE_MAX).optional(),
 });
+export type AuditFilter = z.infer<typeof auditFilterSchema>;
 export type AuditQuery = z.infer<typeof auditQuerySchema>;
+
+export const profileInputSchema = z.strictObject({
+  /** A factory profile keeps its own name; the server ignores this one for it. */
+  name: z.string().trim().max(40),
+  requiresCode: z.boolean(),
+  permissions: z.array(permissionSchema).max(PERMISSIONS.length),
+});
+export const profilePatchSchema = profileInputSchema.extend({ updatedAt: z.number().int().min(0) });
+export type ProfileInputRequest = z.infer<typeof profileInputSchema>;
+export type ProfilePatchRequest = z.infer<typeof profilePatchSchema>;
 
 export type SignInRequest = z.infer<typeof signInRequestSchema>;
 export type CodeRequest = z.infer<typeof codeRequestSchema>;
 export type AcceptInviteRequest = z.infer<typeof acceptInviteRequestSchema>;
 export type SetupRequest = z.infer<typeof setupRequestSchema>;
-export type CreateTokenRequest = z.infer<typeof createTokenRequestSchema>;
+export type CreateTokenRequest = z.input<typeof createTokenRequestSchema>;
 export type InviteRequest = z.infer<typeof inviteRequestSchema>;
 export type PersonPatch = z.infer<typeof personPatchSchema>;
 export type PolicyPatch = z.infer<typeof policyPatchSchema>;
@@ -104,13 +128,31 @@ export interface LinkCheckResponse {
   serverName: string;
 }
 export interface MeResponse {
-  person: { id: string; email: string; name: string; role: Role };
+  person: { id: string; email: string; name: string; profile: ProfileRef };
+  /** What the profile gives now, as the server counts it; the screens show and hide by it. */
+  permissions: Permission[];
   serverName: string;
   mfa: { required: boolean; reason: MfaReason | null };
   passwordChangedAt: number | null;
   mustChangePassword: boolean;
   session: { expiresAt: number; maxExpiresAt: number; reauthUntil: number | null };
   sensitiveBlockedUntil: number | null;
+}
+/** The profile as a person's line names it. A factory profile has no name of its own: the screen translates `kind`. */
+export interface ProfileRef {
+  id: string;
+  kind: "owner" | "admin" | "member" | "custom";
+  name: string;
+}
+export interface ProfileInfo extends ProfileRef {
+  requiresCode: boolean;
+  permissions: Permission[];
+  people: number;
+  updatedAt: number;
+  /** Whether whoever asks may edit and delete it. */
+  editable: boolean;
+  /** Whether whoever asks may give it to someone. */
+  assignable: boolean;
 }
 export interface DeviceInfo {
   id: string;
@@ -127,6 +169,7 @@ export interface ScriptTokenInfo {
   createdAt: number;
   expiresAt: number;
   lastUsedAt: number | null;
+  permissions: Permission[];
 }
 /** `token` is in this answer and never again. */
 export interface CreateTokenResponse {
@@ -137,7 +180,9 @@ export interface PersonInfo {
   id: string;
   email: string;
   name: string;
-  role: Role;
+  profile: ProfileRef | null;
+  /** Whether whoever asks may act on this person. */
+  manageable: boolean;
   state: PersonState;
   locked: boolean;
   mfaException: MfaException;
@@ -164,7 +209,6 @@ export interface AuditPage {
   nextBefore: number | null;
 }
 export interface PolicyResponse {
-  mfaForMembers: boolean;
   inviteDomain: string | null;
 }
 export interface SmtpResponse {

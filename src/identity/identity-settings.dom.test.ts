@@ -17,7 +17,7 @@ import { IdentityPeople } from "./IdentityPeople";
 let host: HTMLDivElement;
 let root: Root;
 const me = (role: "owner" | "admin" | "member", mfa: MeResponse["mfa"] = { required: false, reason: null }): MeResponse => ({
-  person: { id: "p1", email: "ada@example.test", name: "Ada", role }, serverName: "Acme", mfa, passwordChangedAt: 1, mustChangePassword: false,
+  person: { id: "p1", email: "ada@example.test", name: "Ada", profile: { id: role, kind: role, name: "" } }, permissions: [], serverName: "Acme", mfa, passwordChangedAt: 1, mustChangePassword: false,
   session: { expiresAt: 2, maxExpiresAt: 3, reauthUntil: null }, sensitiveBlockedUntil: null,
 });
 const mount = async (node: ReactNode) => { flushSync(() => root.render(createElement(SettingsLook.Provider, { value: true }, node))); await settle(); };
@@ -51,7 +51,7 @@ describe("which pages show", () => {
 describe("Your account", () => {
   it("states the code by email without a control to change it", async () => {
     scriptFetch([{ match: /devices/, body: DEVICES }]);
-    await mount(createElement(IdentityAccount, { me: me("admin", { required: true, reason: "role" }), advanced: false }));
+    await mount(createElement(IdentityAccount, { me: me("admin", { required: true, reason: "permissions" }), advanced: false }));
     const row = [...host.querySelectorAll("[data-setting-row]")].find((element) => element.textContent?.includes("Code by email"))!;
     expect(row.textContent).toContain("because of your role");
     expect(row.querySelectorAll("button, input, select, [role=switch]").length).toBe(0);
@@ -106,9 +106,9 @@ describe("Your account", () => {
 
 describe("People", () => {
   const PEOPLE = { people: [
-    { id: "p1", email: "ada@example.test", name: "Ada", role: "owner", state: "active", locked: false, mfaException: "follow", mustChangePassword: false, lastSignInAt: 5 },
-    { id: "p2", email: "bo@example.test", name: "Bo", role: "member", state: "active", locked: true, mfaException: "follow", mustChangePassword: false, lastSignInAt: null },
-    { id: "p3", email: "cy@example.test", name: "", role: "member", state: "invited", locked: false, mfaException: "follow", mustChangePassword: false, lastSignInAt: null },
+    { id: "p1", email: "ada@example.test", name: "Ada", profile: { id: "owner", kind: "owner", name: "" }, manageable: false, state: "active", locked: false, mfaException: "follow", mustChangePassword: false, lastSignInAt: 5 },
+    { id: "p2", email: "bo@example.test", name: "Bo", profile: { id: "member", kind: "member", name: "" }, manageable: true, state: "active", locked: true, mfaException: "follow", mustChangePassword: false, lastSignInAt: null },
+    { id: "p3", email: "cy@example.test", name: "", profile: { id: "member", kind: "member", name: "" }, manageable: true, state: "invited", locked: false, mfaException: "follow", mustChangePassword: false, lastSignInAt: null },
   ] };
   it("invites by email and shows the link once, and lists every state", async () => {
     const { sent } = scriptFetch([{ match: "/api/identity/people", body: PEOPLE }, { match: "/api/identity/invites", method: "POST", body: { id: "p4", link: "https://x.test/convite#tok" } }]);
@@ -118,13 +118,13 @@ describe("People", () => {
     typeInto(host.querySelector<HTMLInputElement>('input[type=email]')!, "dee@example.test");
     flushSync(() => host.querySelector("form")!.requestSubmit());
     await settle();
-    expect(sent.find((call) => call.path === "/api/identity/invites")!.body).toEqual({ email: "dee@example.test", role: "member" });
+    expect(sent.find((call) => call.path === "/api/identity/invites")!.body).toEqual({ email: "dee@example.test", profileId: "member" });
     expect(host.querySelector("[data-mailed-link]")!.textContent).toContain("https://x.test/convite#tok");
   });
   it("opens a person's panel with unlock for a locked one", async () => {
     const { sent } = scriptFetch([{ match: "/api/identity/people", body: PEOPLE }, { match: /people\/p2\/unlock/, method: "POST", body: { ok: true } }]);
     await mount(createElement(IdentityPeople, { selfId: "p1" }));
-    await click([...host.querySelectorAll<HTMLButtonElement>("button")].filter((button) => button.textContent === "Open")[1]);
+    await click(host.querySelectorAll<HTMLButtonElement>("[data-data-list-open]")[1]);
     await click(buttonText(document.body, "Unlock"));
     expect(sent).toContainEqual(expect.objectContaining({ method: "POST", path: "/api/identity/people/p2/unlock" }));
   });
@@ -133,15 +133,17 @@ describe("People", () => {
 describe("Security", () => {
   const smtp = (source: "env" | "settings") => ({ configured: true, source, settings: { preset: "custom", host: "smtp.example.test", port: 587, security: "starttls", user: "u", from: "a@example.test", passwordConfigured: true }, lastSentAt: null, lastError: null });
   it("leaves the mail fields read only when the environment decides", async () => {
-    scriptFetch([{ match: "/api/identity/policy", body: { mfaForMembers: false, inviteDomain: null } }, { match: "/api/identity/smtp", body: smtp("env") }]);
+    scriptFetch([{ match: "/api/identity/policy", body: { inviteDomain: null } }, { match: "/api/identity/smtp", body: smtp("env") }]);
     await mount(createElement(SecurityPage));
     expect(host.textContent).toContain("comes from the server's environment");
     expect(host.querySelector<HTMLInputElement>('input[name="host"]')!.disabled).toBe(true);
   });
-  it("saves the policy switch through the policy route", async () => {
-    const { sent } = scriptFetch([{ match: "/api/identity/policy", method: "GET", body: { mfaForMembers: false, inviteDomain: null } }, { match: "/api/identity/policy", method: "PATCH", body: { mfaForMembers: true, inviteDomain: null } }, { match: "/api/identity/smtp", body: smtp("settings") }]);
+  it("saves the invite domain through the policy route", async () => {
+    const { sent } = scriptFetch([{ match: "/api/identity/policy", method: "GET", body: { inviteDomain: null } }, { match: "/api/identity/policy", method: "PATCH", body: { inviteDomain: "example.test" } }, { match: "/api/identity/smtp", body: smtp("settings") }]);
     await mount(createElement(SecurityPage));
-    await click(host.querySelector('[role="switch"]'));
-    expect(sent.find((call) => call.method === "PATCH")!.body).toEqual({ mfaForMembers: true });
+    typeInto(host.querySelector<HTMLInputElement>("form input")!, "example.test");
+    flushSync(() => host.querySelector("form")!.requestSubmit());
+    await settle();
+    expect(sent.find((call) => call.method === "PATCH")!.body).toEqual({ inviteDomain: "example.test" });
   });
 });

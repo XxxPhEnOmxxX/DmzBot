@@ -2,6 +2,7 @@
 // mail that answers.
 import type { DatabaseSync } from "node:sqlite";
 
+import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import { appendAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
 import { ipPrefix } from "./devices.ts";
@@ -80,12 +81,12 @@ export function createAttempts(context: IdentityContext) {
   };
 
   /** One audit line about a try, with where it came from and never what was typed. */
-  const audit = (event: string, personId: string | undefined, client: Client, actor = "system") =>
+  const audit = (event: AuditEventName, personId: string | undefined, client: Client, actor = "system") =>
     appendAudit(db, { actor, event, target: personId, ipPrefix: ipPrefix(client.origin) ?? undefined }, now());
 
   /** Counts and audits a wrong password or code. The failure that locks a real account mails its way back in, by the
    * function returned, which runs once the transaction is in. */
-  const failed = (event: string, account: string, person: Person | null, client: Client): (() => void) =>
+  const failed = (event: AuditEventName, account: string, person: Person | null, client: Client): (() => void) =>
     withTransaction(db, () => {
       const { accountLocked } = recordFailure(db, { account, origin: client.origin }, now());
       audit(event, person?.id, client);

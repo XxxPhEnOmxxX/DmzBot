@@ -2,7 +2,7 @@
 // limited; on the relayed providers the harness hears the call only through its client's own reports (FishRelay in live-fish.ts).
 import type { LiveClient } from "../shared/wire.ts";
 import type { AppConfig } from "./config.ts";
-import type { RequestAuth } from "./request-auth.ts";
+import { may, type RequestAuth } from "./request-auth.ts";
 import { liveProvider } from "./live-config.ts";
 
 export const LIVE_CODEX_REFUSAL = "Codex Live calls require the local desktop app on macOS or Windows with Codex set up in Settings → AI.";
@@ -21,7 +21,7 @@ export interface LiveCallPlace {
 
 /** Null only for an admin or the single owner. A caller this does not recognise is refused. */
 export function azureLiveCallRefusal(auth: RequestAuth, place: LiveCallPlace, refusal: string = LIVE_AZURE_REFUSAL): string | null {
-  if (!auth.scopes.includes("admin")) return refusal;
+  if (!may(auth, "providers.manage")) return refusal;
   if (auth.kind === "session") return auth.session.teamRole === "member" || auth.session.moveIn ? refusal : null;
   if (auth.kind === "loopback") return auth.trust === "service" || place.othersOnLoopback ? refusal : null;
   return refusal;

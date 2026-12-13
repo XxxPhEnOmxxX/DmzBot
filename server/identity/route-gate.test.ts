@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+
+import { PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
+import { judgeRoute, findRoute, routeIsAdministrative, type Caller } from "./route-gate.ts";
+import { ROUTE_PERMISSIONS } from "./route-permissions.ts";
+
+const person = (permissions: readonly Permission[], credential: "browser" | "token" = "browser"): Caller => ({ kind: "person", permissions: new Set(permissions), credential });
+const OWNER = person(PERMISSIONS);
+const MEMBER = person(["bots.create", "content.share", "rooms.create", "routines.create", "connections.own", "tokens.create"]);
+const AUDITOR = person(["audit.view"]);
+const NOBODY = person([]);
+const STRANGER: Caller = { kind: "stranger" };
+const SERVICE: Caller = { kind: "service" };
+
+const status = (method: string, path: string, caller: Caller) => {
+  const verdict = judgeRoute(method, path, caller);
+  return verdict.allow ? "allow" : verdict.status;
+};
+
+describe("each rule against each caller", () => {
+  it("lets anyone through `public`, and only a signed-in person through `base`", () => {
+    for (const caller of [OWNER, NOBODY, STRANGER, SERVICE]) expect(status("POST", "/api/identity/sign-in", caller)).toBe("allow");
+    expect(status("GET", "/api/bots", MEMBER)).toBe("allow");
+    expect(status("GET", "/api/bots", NOBODY)).toBe("allow");
+    expect(status("GET", "/api/threads/x/messages", STRANGER)).toBe(401);
+  });
+
+  it("keeps `account` to a browser or the app, never a script token", () => {
+    expect(status("GET", "/api/identity/me", MEMBER)).toBe("allow");
+    expect(status("GET", "/api/identity/me", person(["bots.create"], "token"))).toBe(403);
+    expect(status("GET", "/api/identity/me", STRANGER)).toBe(401);
+    expect(status("POST", "/api/auth/logout", person([], "token"))).toBe(403);
+  });
+
+  it("asks for the permission of the area, and says which", () => {
+    expect(status("GET", "/api/identity/audit", AUDITOR)).toBe("allow");
+    expect(judgeRoute("GET", "/api/identity/people", AUDITOR)).toMatchObject({ allow: false, status: 403, code: "permission", permission: "people.manage" });
+    expect(status("GET", "/api/identity/people", MEMBER)).toBe(403);
+    expect(status("GET", "/api/identity/people", OWNER)).toBe("allow");
+    expect(status("PUT", "/api/instances/x/icon", person(["connectors.manage"]))).toBe(403);
+    expect(status("PUT", "/api/instances/x/icon", person(["providers.manage"]))).toBe("allow");
+  });
+
+  it("takes any one of a list, and holds the others to the stricter permission", () => {
+    expect(status("GET", "/api/identity/profiles", person(["people.manage"]))).toBe("allow");
+    expect(status("GET", "/api/identity/profiles", person(["profiles.manage"]))).toBe("allow");
+    expect(status("POST", "/api/identity/profiles", person(["people.manage"]))).toBe(403);
+    expect(status("POST", "/api/identity/profiles", person(["profiles.manage"]))).toBe("allow");
+    expect(status("PUT", "/api/config", person(["usage.manage"]))).toBe("allow");
+    expect(status("PUT", "/api/config", person(["people.manage"]))).toBe(403);
+  });
+
+  it("lets a script token do what it carries, and a person without a profile do only what is `base`", () => {
+    expect(status("POST", "/api/groups", person(["rooms.create"], "token"))).toBe("allow");
+    expect(status("POST", "/api/groups", person([], "token"))).toBe(403);
+    expect(status("POST", "/api/identity/me/tokens", person(["bots.create"], "token"))).toBe(403);
+    expect(status("POST", "/api/identity/me/tokens", MEMBER)).toBe("allow");
+    expect(status("GET", "/api/bots", person([], "token"))).toBe("allow");
+  });
+
+  it("opens `service` to the service trust alone, and to the routes it shares with signed-in people", () => {
+    expect(status("POST", "/api/internal/threads", SERVICE)).toBe("allow");
+    expect(status("POST", "/api/internal/threads", OWNER)).toBe(403);
+    expect(status("POST", "/api/internal/threads", STRANGER)).toBe(401);
+    expect(status("GET", "/api/bots", SERVICE)).toBe("allow");
+    expect(status("GET", "/api/seats", SERVICE)).toBe("allow");
+    expect(status("GET", "/api/seats", AUDITOR)).toBe(403);
+    expect(status("GET", "/api/config", SERVICE)).toBe(403);
+    expect(status("GET", "/api/identity/people", SERVICE)).toBe(403);
+  });
+
+  it("answers 404 to everyone on an `off` route, with the reason", () => {
+    for (const caller of [OWNER, MEMBER, STRANGER, SERVICE]) {
+      expect(judgeRoute("POST", "/api/auth/pair", caller)).toEqual({ allow: false, status: 404, code: "server_mode" });
+      expect(status("GET", "/api/cloud/plan", caller)).toBe(404);
+    }
+  });
+});
+
+describe("what the table does not know", () => {
+  it("refuses a route without a line, the owner's request included", () => {
+    expect(judgeRoute("GET", "/api/made-up", OWNER)).toEqual({ allow: false, status: 403, code: "route_undeclared" });
+    expect(judgeRoute("GET", "/api/made-up", STRANGER)).toEqual({ allow: false, status: 401, code: "route_undeclared" });
+    expect(status("GET", "/api/identity/made-up", OWNER)).toBe(403);
+  });
+
+  it("refuses a method the line does not list, and reads HEAD as GET", () => {
+    expect(status("DELETE", "/api/identity/sign-in", OWNER)).toBe(403);
+    expect(status("TRACE", "/api/bots", OWNER)).toBe(403);
+    expect(findRoute("HEAD", "/api/bots")).toBe(findRoute("GET", "/api/bots"));
+    expect(findRoute("HEAD", "/api/auth/stream-ticket")).toBeNull();
+  });
+
+  it("never gives a path the rule of another one", () => {
+    for (const path of ["/api/bots/", "/api//bots", "/api/bots%2Fx", "/API/bots", "/api/bots/x/", "/api/bots//x", "/api/bots/./x", "/api/bots/../audit", "/api", "/", ""]) {
+      expect([path, findRoute("GET", path)]).toEqual([path, null]);
+    }
+    // Normalized, as the server reads a URL, the dots are gone and the audit rule is the audit's.
+    const normalized = new URL("https://x.test/api/identity/people/../audit").pathname;
+    expect(findRoute("GET", normalized)?.rule).toBe("audit.view");
+  });
+
+  it("lets the most specific line win", () => {
+    expect(findRoute("POST", "/api/identity/invites/accept")?.rule).toBe("public");
+    expect(findRoute("POST", "/api/identity/invites/x/resend")?.rule).toBe("people.manage");
+    expect(findRoute("GET", "/api/bots/x/browser/live")?.rule).toBe("base");
+    expect(findRoute("GET", "/api/bots/x/memory")?.rule).toBe("bots.manage");
+    expect(findRoute("GET", "/api/bots/x/local-computer")?.rule).toBe("bots.trust");
+    expect(findRoute("POST", "/api/bots")?.rule).toBe("bots.create");
+    expect(findRoute("GET", "/api/bots")?.rule).toBe("base");
+    expect(findRoute("GET", "/api/bots/x/bot-api")?.rule).toBe("base");
+    expect(findRoute("POST", "/api/bots/x/bot-api")?.rule).toBe("webhooks.create");
+  });
+});
+
+describe("the table", () => {
+  it("never repeats a method and path", () => {
+    const seen = new Set<string>();
+    for (const entry of ROUTE_PERMISSIONS) {
+      for (const method of entry.methods) {
+        const key = `${method} ${entry.path}`;
+        expect(seen.has(key), key).toBe(false);
+        seen.add(key);
+      }
+    }
+  });
+
+  it("explains every line that gives a member less than before, and names a real permission everywhere", () => {
+    for (const entry of ROUTE_PERMISSIONS) {
+      const rules = Array.isArray(entry.rule) ? entry.rule : [entry.rule];
+      for (const rule of rules) {
+        if (!["public", "account", "base", "service", "off"].includes(rule as string)) expect(PERMISSIONS as readonly string[], entry.path).toContain(rule);
+      }
+    }
+    for (const entry of ROUTE_PERMISSIONS.filter((one) => one.rule === "off")) expect(entry.why, entry.path).toBeTruthy();
+  });
+
+  it("calls a route administrative when its permission is", () => {
+    expect(routeIsAdministrative("POST", "/api/identity/profiles")).toBe(true);
+    expect(routeIsAdministrative("PUT", "/api/config")).toBe(true);
+    expect(routeIsAdministrative("POST", "/api/bots")).toBe(false);
+    expect(routeIsAdministrative("POST", "/api/groups")).toBe(false);
+    expect(routeIsAdministrative("GET", "/api/bots")).toBe(false);
+    expect(routeIsAdministrative("GET", "/api/made-up")).toBe(false);
+  });
+});

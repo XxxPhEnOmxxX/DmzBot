@@ -21,19 +21,20 @@ function rowLine(row: AccessRow, now: number): string {
 
 /**
  * Who can use this computer, under This computer: each computer and browser signed in with a link, and each link still
- * open, with Remove. `version` changes when the page knows something changed (a link was made or used).
+ * open, with Remove. `version` changes when the page knows something changed (a link was made or used). `pairing: false`
+ * where the server has no pairing links: their route is not asked.
  */
-export function AccessList({ version, onChanged, onCreateLink }: { version: number; onChanged: () => void; onCreateLink?: () => void }) {
+export function AccessList({ version, onChanged, onCreateLink, pairing = true }: { version: number; onChanged: () => void; onCreateLink?: () => void; pairing?: boolean }) {
   const [rows, setRows] = useState<AccessRow[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const read = useCallback(async () => {
     const [sessions, pairings] = await Promise.all([
       api<{ sessions?: AccessSession[]; current?: string | null }>("/api/auth/sessions", { background: true }),
-      api<{ pairings?: AccessPairing[] }>("/api/auth/pairing", { background: true }),
+      pairing ? api<{ pairings?: AccessPairing[] }>("/api/auth/pairing", { background: true }) : { pairings: [] as AccessPairing[] },
     ]);
     setRows(accessRows(sessions.sessions ?? [], pairings.pairings ?? [], sessions.current ?? null));
-  }, []);
+  }, [pairing]);
   useEffect(() => { void read().catch(() => setRows((now) => now ?? [])); }, [read, version]);
   // A link still open becomes its device once used, or leaves once it ends: look again while one is listed.
   const waiting = rows?.some((row) => row.type === "link") ?? false;

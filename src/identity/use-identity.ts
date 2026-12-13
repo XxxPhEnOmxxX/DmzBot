@@ -13,8 +13,10 @@ let known: IdentityState = { status: "loading" };
 
 const publish = (state: IdentityState) => { known = state; listeners.forEach((listener) => listener(state)); };
 
-function ask(): Promise<IdentityState> {
+function ask(keepServer = false): Promise<IdentityState> {
   asked ??= identityGet<MeResponse>("/api/identity/me").then((result): IdentityState => {
+    // A read that fails is not the local mode: a person already known stays as they were until a read answers.
+    if (keepServer && known.status === "server" && !result.ok) return known;
     const state: IdentityState = result.ok && result.data?.person ? { status: "server", me: result.data } : { status: "local" };
     publish(state);
     return state;
@@ -22,8 +24,11 @@ function ask(): Promise<IdentityState> {
   return asked;
 }
 
-/** Reads /me again (the person's own change, a role change): the pages that show it follow. */
-export function reloadIdentity(): Promise<IdentityState> { asked = null; return ask(); }
+/** Reads /me again (the person's own change, a role change): the pages that show it follow. With `keepServer`, a read
+ * that fails leaves the person as they were. */
+export function reloadIdentity(options: { keepServer?: boolean } = {}): Promise<IdentityState> { asked = null; return ask(options.keepServer); }
+/** What is known now, without asking: for code outside React. */
+export const currentIdentity = (): IdentityState => known;
 /** For tests: forget what was learned. */
 export function forgetIdentity(): void { asked = null; known = { status: "loading" }; }
 

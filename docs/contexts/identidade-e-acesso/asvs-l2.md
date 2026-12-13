@@ -1,6 +1,6 @@
 # Checklist ASVS nível 2: autenticação e sessão
 
-Cobre o modo servidor da mudança 2026-12-12-07. Os capítulos são os da ASVS 4.0.3: **V2** (autenticação), **V3** (sessão) e a parte da **V4** (controle de acesso) que a 07 entrega. O resto da V4, com perfis e permissões, é da 08. Cada item aponta o teste que o prova ou a evidência que o sustenta. Os testes ficam em `server/identity/` salvo indicação em contrário. "Passo" é um passo da caminhada `server/testing/identity-acceptance.ts`, descrita em [identity.md](../../verification/identity.md).
+Cobre o modo servidor das mudanças 2026-12-12-07 e 2026-12-12-08. Os capítulos são os da ASVS 4.0.3: **V2** (autenticação), **V3** (sessão) e **V4** (controle de acesso). O que depende da 2026-12-13-04 (dados por pessoa) ou da 2026-12-13-05 (autoridade dos agentes) está `parcial`, com o id. Cada item aponta o teste que o prova ou a evidência que o sustenta. Os testes ficam em `server/identity/` salvo indicação em contrário. "Passo" é um passo da caminhada `server/testing/identity-acceptance.ts`, descrita em [identity.md](../../verification/identity.md).
 
 Estado: **atende** (teste ou evidência), **parcial** (o que falta está dito) ou **fora** (não se aplica, com o motivo).
 
@@ -66,19 +66,22 @@ Estado: **atende** (teste ou evidência), **parcial** (o que falta está dito) o
 | 3.6.x Federação | fora | não há identidade federada |
 | 3.7.1 Reautenticação em ações sensíveis | atende | `reauth.test.ts`; catálogo em `shared/identity/sensitive-actions.ts`; passo "an invite asks for a fresh confirmation first" |
 
-## V4 Controle de acesso (a parte da 07)
+## V4 Controle de acesso
+
+Os testes sem pasta ficam em `server/identity/`; as catracas, em `scripts/testing/`.
 
 | Item | Estado | Prova |
 | --- | --- | --- |
-| 4.1.1 Controle aplicado no servidor | atende | portão em `server/request-auth.ts`; `scripts/testing/identity-public-route-ratchet.test.ts` fixa a lista das rotas públicas |
-| 4.1.2 Atributos de acesso não editáveis pelo usuário | atende | só admin muda papel, estado e política (`people.test.ts`); passo "a member cannot list the people" |
-| 4.1.3 Menor privilégio | parcial | papéis `owner`, `admin` e `member` provisórios; perfis e permissões finos são da 08 |
-| 4.1.5 Falha segura | atende | requisição sem sessão recebe 401 fora da lista pública (passo "a request without a session gets 401") |
-| 4.2.1 Dados e API sem IDOR | parcial | os dispositivos e tokens de `me/*` só tocam o dono (`devices.test.ts`, `script-tokens.test.ts`, "is revoked by its owner only"); o acesso a bots e conversas é de Servidor e conversas |
+| 4.1.1 Controle aplicado no servidor | atende | portão em `server/request-auth.ts` e `route-gate.ts`, antes de qualquer handler (`route-gate.test.ts`, `authorization.e2e.test.ts`); `identity-public-route-ratchet.test.ts` fixa as rotas sem sessão |
+| 4.1.2 Atributos de acesso não editáveis pelo usuário | atende | perfil, exceção e estado próprios não se mudam (`authorization.test.ts`, "lets nobody change their own profile, exception or state"); o resto passa por delegação (`delegation.test.ts`) |
+| 4.1.3 Menor privilégio | parcial | 19 permissões em perfis, cada uma abrindo só a sua área (`authorization.e2e.test.ts`, "passes in its own area and is refused, by name, in every other"); token de script nasce sem permissão (`script-tokens.test.ts`, "is born with no permission"). Faltam os dados por pessoa (2026-12-13-04) e os limites dos agentes (2026-12-13-05) |
+| 4.1.5 Falha segura | atende | rota sem linha é negada também ao dono (`route-gate.test.ts`, "refuses a route without a line"; `route-permission-ratchet.test.ts`); pessoa sem perfil não tem permissão (`route-gate.test.ts`); escopo `admin` só com todas as permissões administrativas (`authorization.test.ts`) |
+| 4.2.1 Dados e API sem IDOR | parcial | dispositivos e tokens de `me/*` só tocam o dono (`devices.test.ts`, `script-tokens.test.ts`, "is revoked by its owner only"); o bot sem permissão de campo é recusado (`authorization.e2e.test.ts`, "keeps what a bot may reach apart from how it looks"). Conversas, memória, bots e conexões por pessoa: 2026-12-13-04 |
 | 4.2.2 CSRF forte | atende | `Origin` e `Sec-Fetch-Site` em toda mudança, com cookie `Lax` (`routes.e2e.test.ts`) |
-| 4.3.1 Administração com verificação forte | atende | `owner` e `admin` sempre com código (`mfa-policy.test.ts`) |
+| 4.3.1 Administração com verificação forte | atende | quem tem permissão administrativa sempre usa código (`mfa-policy.test.ts`, `profiles.test.ts`, "turns the code on when any administrative permission is held"); mudar perfil é ação sensível, com reautenticação (`shared/identity/sensitive-actions.ts`) |
 | 4.3.2 Sem listagem de diretórios e arquivos sensíveis | atende | respostas de identidade sem cache e com `no-referrer` (`http-guard.test.ts`, "never let a handler sniff, or cache an identity answer") |
-| 4.x Perfis, permissões e rede dos agentes | fora | 2026-12-12-08 |
+| 4.3.3 Autorização adicional e separação de deveres | parcial | programa no servidor exige `bots.trust` além da área (`authorization.e2e.test.ts`, "keeps a program apart from an address"); sempre sobra alguém além do dono para gerenciar (`delegation.test.ts`, "someone is left to manage"); sem autenticação adaptativa |
+| 4.x Autoridade e rede dos agentes | parcial | `agents.network` existe no catálogo e o limite de rede é da 2026-12-13-05; o shell dos bots segue com a confiança `service` até lá |
 
 ## Auditoria e operação (V7 e V8, fora do escopo ASVS pedido)
 

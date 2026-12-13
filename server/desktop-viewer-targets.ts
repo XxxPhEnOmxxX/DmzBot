@@ -7,7 +7,7 @@ import {
   type ContainerComputerStatus,
   type LocalVmTarget,
 } from "./container-computer.ts";
-import { ownerOrAdmin, type RequestAuth } from "./request-auth.ts";
+import { may, type RequestAuth } from "./request-auth.ts";
 import { desktopViewerUrl, type DesktopConnection, type DesktopTarget } from "./routes/desktop-viewer.ts";
 
 /** Native owner windows keep the existing direct viewer and cookie isolation. */
@@ -16,7 +16,7 @@ export function localVmViewerStatus<T extends { target_key: string; viewer_url: 
     ...status,
     viewer_url: status.viewer_url ? desktopViewerUrl(viewerTargetId({ key: status.target_key })) : "",
   };
-  if (ownerOrAdmin(auth)) return viewer;
+  if (may(auth, "bots.trust")) return viewer;
   return {
     ...viewer,
     ...("workspace_path" in viewer ? { workspace_path: "" } : {}),
@@ -27,7 +27,7 @@ export function localVmViewerStatus<T extends { target_key: string; viewer_url: 
 
 /** Non-admin members never receive host filesystem paths or shell setup commands for Local VMs. */
 export function localVmSetupCommandsForAuth<T extends Record<string, unknown>>(commands: T, auth: RequestAuth): T {
-  if (ownerOrAdmin(auth)) return commands;
+  if (may(auth, "bots.trust")) return commands;
   return {
     install: null,
     runtimeStart: null,
@@ -115,7 +115,7 @@ export function memberPerBotControlAllowed(
   auth: RequestAuth,
   ctx: { cloudHome: boolean; mode: "shared" | "per-bot" | "pool"; cloudBackend?: string; hidden?: boolean; level?: BotAccessLevel; teamComputer: boolean; place?: string },
 ): boolean {
-  if (ownerOrAdmin(auth)) return true;
+  if (may(auth, "bots.trust")) return true;
   const hasLevel = ctx.level === undefined || ctx.level === "chat" || ctx.level === "edit";
   return !ctx.cloudHome && ctx.mode === "per-bot" && auth.kind === "session" && Boolean(auth.session.email?.trim())
     && !ctx.hidden && hasLevel && ctx.cloudBackend !== "vps" && !ctx.teamComputer && ctx.place !== "cloud" && ctx.place !== "local";
@@ -125,7 +125,7 @@ export function memberPerBotViewerCloseAllowed(
   auth: RequestAuth,
   ctx: { cloudHome: boolean; mode: "shared" | "per-bot" | "pool"; cloudBackend?: string; hidden?: boolean; level?: BotAccessLevel },
 ): boolean {
-  if (ownerOrAdmin(auth)) return true;
+  if (may(auth, "bots.trust")) return true;
   const hasLevel = ctx.level === undefined || ctx.level === "chat" || ctx.level === "edit";
   return !ctx.cloudHome && ctx.mode === "per-bot" && auth.kind === "session" && Boolean(auth.session.email?.trim())
     && !ctx.hidden && hasLevel && ctx.cloudBackend !== "vps";

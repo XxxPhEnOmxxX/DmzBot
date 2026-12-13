@@ -32,6 +32,7 @@ import {
 
 import { accountLine } from "./settings/account-summary";
 import { usePhonePlaceState, type PhonePlaceState } from "./settings/phone-status";
+import { usePairingPlace, type PairingPlace } from "@/lib/use-pairing-place";
 import { useSettingsPlace } from "./settings/settings-place";
 import { AccountMoveStatus, useAccountMove, type AccountMoveKind } from "./AccountMove";
 import { InitialsAvatar } from "./Avatar";
@@ -277,6 +278,16 @@ export function phoneDevicesItem(state: PhonePlaceState, place: string, onSelect
 export function connectPhoneItem(state: PhonePlaceState, onSelect: () => void): SidebarMenuItem | null {
   if (state.kind === "managed" || state.kind === "chat-only" || state.kind === "portal") return null;
   return { key: "connect-phone", label: t("sidebar.menu.connectPhone"), icon: <QrCode size={16} />, onSelect };
+}
+
+/** The account menu's two device rows. In server mode nothing pairs, so Connect your phone is gone and Devices, for who
+ * has that page, says nothing of phones. */
+export function accountDeviceRows(state: PhonePlaceState, place: string, pairing: PairingPlace,
+  on: { open: () => void; pairNow: () => void }): { phone: SidebarMenuItem | null; connectPhone: SidebarMenuItem | null } {
+  if (!pairing.devices) return { phone: null, connectPhone: null };
+  const phone = phoneDevicesItem(state, place, on.open);
+  if (pairing.server) return { phone: { ...phone, subtitle: undefined, trailing: undefined }, connectPhone: null };
+  return { phone, connectPhone: connectPhoneItem(state, on.pairNow) };
 }
 
 export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onFiles, onPublishedApps, onSkillBurgers, onTeamFiles, archived }: {
@@ -577,7 +588,8 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const advancedMode = useAdvancedMode(), skillBurger = useFeature("skillBurger");
   const teamRole = useTeamPeople()?.me?.role, invite = useTeamInviteLink();
   const automationsNeedYou = useAutomationsNeedYou();
-  const phoneState = usePhonePlaceState(menuOpen);
+  const pairing = usePairingPlace();
+  const phoneState = usePhonePlaceState(menuOpen && !pairing.server);
   const place = useSettingsPlace();
   const update = useUpdateEntry(cloudHome);
   const [signingOut, setSigningOut] = useState(false);
@@ -593,12 +605,11 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const filesReady = useCloudFilesReady();
   const desktop = Boolean(window.ogb);
   const openSettings = (section: AppSettingsSection) => dispatch({ type: "toggleAppSettings", open: true, section });
-  const move = useAccountMove(cloudHome, { onOpen: () => openSettings("account"), onPairPhone: () => dispatch(phonePairingSettingsAction()) });
+  const move = useAccountMove(cloudHome, { onOpen: () => openSettings("account"), onPairPhone: pairing.server ? undefined : () => dispatch(phonePairingSettingsAction()) });
   const news = useAnnouncements();
 
   const items = profileMenuItems({
-    phone: remote ? null : phoneDevicesItem(phoneState, place.name, () => openSettings("phone")),
-    connectPhone: remote ? null : connectPhoneItem(phoneState, () => dispatch(phonePairNowAction())),
+    ...(remote ? { phone: null } : accountDeviceRows(phoneState, place.name, pairing, { open: () => openSettings("phone"), pairNow: () => dispatch(phonePairNowAction()) })),
     update: update?.item ?? null,
     updateTop: simpleUpdateTop(update),
     move: move.items,

@@ -41,7 +41,7 @@ describe("the guard", () => {
 
   it("lets a GET slide the term of the session it came with", async () => {
     const db = openIdentityDb(dir);
-    const person = createPerson(db, { email: "owner@example.test", role: "owner", state: "active" }, "cli");
+    const person = createPerson(db, { email: "owner@example.test", profileId: "owner", state: "active" }, "cli");
     const session = createSession(db, { person, deviceId: null, verified: true }, 1_800_000_000_000);
     const gate = createIdentityGate(db, () => 1_800_000_000_000 + 3_600_000);
     await during("GET", () => gate.renew(session.id));

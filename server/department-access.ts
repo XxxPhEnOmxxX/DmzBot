@@ -12,7 +12,7 @@ import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import type { DepartmentPerson } from "../shared/departments.ts";
 import type { BotVisibility } from "../shared/wire.ts";
 import { storedVisibility } from "./bot-visibility.ts";
-import type { RequestAuth } from "./request-auth.ts";
+import { may, type RequestAuth } from "./request-auth.ts";
 
 export interface DepartmentBot { visibility?: unknown; section?: string; hidden?: boolean; defaultBot?: unknown }
 
@@ -86,7 +86,7 @@ export function inDepartment(email: string | undefined | null, section: string |
  * only sees a bot filed there. */
 export function mayOpenDepartmentGroup(auth: RequestAuth, section: string): boolean {
   if (auth.kind === "loopback") return auth.trust !== "service";
-  if (auth.scopes.includes("admin")) return true;
+  if (may(auth, "bots.manage")) return true;
   return auth.session.membershipAuthority === "team" && inDepartment(auth.session.email, section);
 }
 
@@ -133,6 +133,6 @@ export function withDepartmentLevel(shared: BotAccessLevel, bot: DepartmentBot, 
  * Lead, and nothing wider (renaming or deleting a department, the coordination policy) is ever a Lead's. */
 export function mayManageDepartment(auth: RequestAuth, section: string): boolean {
   if (auth.kind === "loopback") return auth.trust !== "service";
-  if (auth.scopes.includes("admin")) return true;
+  if (may(auth, "bots.manage")) return true;
   return auth.session.membershipAuthority === "team" && leadsDepartment(auth.session.email, section);
 }

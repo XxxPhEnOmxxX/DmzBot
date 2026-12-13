@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { openIdentityDb, withTransaction } from "./db.ts";
+import { identityDbV1 } from "./test-fixtures.ts";
 
 let dir: string;
 let open: DatabaseSync[] = [];
@@ -25,16 +26,16 @@ const openAt = (path = dir) => {
 };
 
 describe("identity.db", () => {
-  it("is born at schema 1 with the tables of the spec", () => {
+  it("is born at schema 2 with the tables of the spec", () => {
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 1 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 2 });
     expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
       .all()
       .map((row) => row.name);
-    expect(tables).toEqual(["audit", "challenges", "devices", "links", "passwords", "people", "script_tokens", "sessions", "settings", "throttles"]);
+    expect(tables).toEqual(["audit", "challenges", "devices", "links", "passwords", "people", "profile_permissions", "profiles", "script_tokens", "sessions", "settings", "throttles"]);
     expect(statSync(join(dir, "identity.db")).isFile()).toBe(true);
   });
 
@@ -50,9 +51,9 @@ describe("identity.db", () => {
 
   it("refuses a file written by a newer version, and says why", () => {
     const newer = new DatabaseSync(join(dir, "identity.db"));
-    newer.exec("PRAGMA user_version = 2");
+    newer.exec("PRAGMA user_version = 3");
     newer.close();
-    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 2, this build knows 1\)/);
+    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 3, this build knows 2\)/);
   });
 
   it("refuses a file that is not a database, and says which", () => {
@@ -66,6 +67,50 @@ describe("identity.db", () => {
     insert.run("1", "a@example.test", "owner");
     insert.run("2", "b@example.test", "admin");
     expect(() => insert.run("3", "c@example.test", "owner")).toThrow();
+  });
+});
+
+describe("migration from schema 1", () => {
+  const seed = (db: DatabaseSync, membersAskForCode: boolean) => {
+    const person = db.prepare("INSERT INTO people (id, email, name, role, state, created_at, updated_at) VALUES (?, ?, '', ?, ?, 0, 0)");
+    person.run("o", "o@example.test", "owner", "invited");
+    person.run("a", "a@example.test", "admin", "active");
+    person.run("m", "m@example.test", "member", "active");
+    db.prepare("INSERT INTO sessions (id, person_id, token_hash, scopes, verified, created_at, last_used_at, expires_at, max_expires_at) VALUES ('s', 'm', 'h', 'client', 0, 0, 0, 9, 9)").run();
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES ('t', 'a', 'n', 'th', 'p', 'client', 0, 9)").run();
+    if (membersAskForCode) db.prepare("INSERT INTO settings VALUES ('mfa_for_members', '1')").run();
+  };
+
+  it("opens a version 1 file at 2 with everything kept and the members' code rule moved to the Member profile", () => {
+    const old = identityDbV1(dir);
+    seed(old, true);
+    old.close();
+    const db = openAt();
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+    expect(db.prepare("SELECT id, profile_id FROM people ORDER BY id").all().map((r) => [r.id, r.profile_id])).toEqual([["a", "admin"], ["m", "member"], ["o", "owner"]]);
+    expect(db.prepare("SELECT count(*) AS n FROM sessions").get()!.n).toBe(1);
+    expect(db.prepare("SELECT permissions FROM script_tokens WHERE id = 't'").get()!.permissions).toBe("");
+    expect(db.prepare("SELECT id, requires_code FROM profiles ORDER BY id").all().map((r) => [r.id, r.requires_code])).toEqual([["admin", 1], ["member", 1], ["owner", 1]]);
+    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'admin'").get()!.n).toBe(19);
+    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'member'").get()!.n).toBe(6);
+  });
+
+  it("leaves the Member without the code when the server did not ask it of members", () => {
+    const old = identityDbV1(dir);
+    seed(old, false);
+    old.close();
+    expect(openAt().prepare("SELECT requires_code FROM profiles WHERE id = 'member'").get()!.requires_code).toBe(0);
+  });
+
+  it("stays at version 1 and says why when the migration fails midway", () => {
+    const old = identityDbV1(dir);
+    old.exec("CREATE TABLE profile_permissions (stray TEXT)");
+    old.close();
+    expect(() => openIdentityDb(dir)).toThrow(/could not be upgraded to schema 2.*stays at schema 1/);
+    const again = new DatabaseSync(join(dir, "identity.db"));
+    open.push(again);
+    expect(again.prepare("PRAGMA user_version").get()).toEqual({ user_version: 1 });
+    expect(again.prepare("SELECT name FROM sqlite_master WHERE name = 'profiles'").all()).toEqual([]);
   });
 });
 
