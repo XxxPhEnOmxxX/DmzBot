@@ -58,7 +58,7 @@ Cada uma tem teste na tarefa indicada.
 
 ### Tarefa 0: registro e base
 
-- [ ] Com o plano aprovado: `docs/changes/README.md` com a 08 `em andamento` e o link do plano. Commit `docs(identidade): 08 em andamento, com o plano (2026-12-12-08)`.
+- [x] Com o plano aprovado: `docs/changes/README.md` com a 08 `em andamento` e o link do plano. Commit `docs(identidade): 08 em andamento, com o plano (2026-12-12-08)`.
 - [ ] Ao começar a implementação: conferir que a 19 está em `origin/main`, rodar `git merge origin/main` na branch e conferir que as linhas 2026-12-13-04, -05 e -06 do registro continuam livres. Rodar `pnpm vitest run server/identity scripts/testing server/request-auth.test.ts`. Esperado: PASS.
 
 ---
