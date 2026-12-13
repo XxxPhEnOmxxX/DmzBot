@@ -7,7 +7,7 @@
 - **Escolha.** A galeria fica na edição do avatar, por família e variação. Um bot novo recebe o avatar menos usado, e o padrão de novos bots pode fixar um. Foto, GIF e imagem gerada continuam disponíveis, e tirar a imagem devolve o mesmo personagem.
 - **Configuração.** O movimento pode ser completo, reduzido ou desligado em cada navegador ou app. A redução de movimento do sistema também vale.
 - **Bots antigos.** Cada corpo anterior corresponde sempre ao mesmo personagem. Nenhum dado gravado é convertido.
-- **Retirada.** Saíram 64 arquivos do motor e do catálogo anteriores, com aprovação nominal do usuário. O cursor plano permanece nas telas institucionais até a 2026-12-12-23.
+- **Retirada.** Saíram 64 arquivos do motor e do catálogo anteriores e mais os dois de `composer-focus`, com aprovação nominal do usuário. O cursor plano permanece nas telas institucionais até a 2026-12-12-23.
 
 Para criar um avatar, siga o [guia](../../../docs/contexts/interface-e-desktop/guia-avatares.md).
 
@@ -30,6 +30,6 @@ Todas as metas da spec foram atendidas. Com 100 avatares na tela, o repouso fico
 - Instalador do Windows. O Electron foi testado sem empacotar.
 - Geração de avatar por IA na tela. Esse caminho tem testes com provedor falso.
 
-## Pendência
+## Autorização final
 
-`src/lib/composer-focus.ts` e o teste dele ficaram sem uso e não estavam na relação de exclusões aprovada. Aguardam decisão do usuário.
+Em 13/12/2026, o usuário respondeu “Autorizo” ao pedido de apagar `src/lib/composer-focus.ts` e o teste dele, que ficaram sem uso, marcar o PR #20 como pronto e fazer o merge com o CI verde.

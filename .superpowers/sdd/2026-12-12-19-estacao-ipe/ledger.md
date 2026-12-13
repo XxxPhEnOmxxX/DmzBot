@@ -231,7 +231,7 @@ Decisões tomadas na execução:
 
 - `mascot-bodies.ts` ficou só com o contorno `cursor`, e a lista de IDs antigos passou a sair da tabela `legacyAvatarIds`, em `bot-body.ts`. Se um ID antigo faltar na tabela, o bot recebe a Luma Original.
 - `MascotAvatar` ficou só com o cursor plano das telas institucionais. Saíram as propriedades sem efeito dos 17 usos de `BotAvatar`, o estado `mascotMotion` e 92 textos de tradução.
-- `src/lib/composer-focus.ts` e o teste dele ficaram sem uso. Não estavam na relação aprovada, então permanecem até decisão do usuário.
+- `src/lib/composer-focus.ts` e o teste dele ficaram sem uso. Não estavam na relação aprovada e foram apagados depois, com o “Autorizo” do usuário em 13/12/2026.
 
 Uma rodada local de 1.546 arquivos teve 16.078 testes aprovados e 18 falhas. Seis falham também na main ou eram anteriores ao commit: idioma do Windows em `PhoneDevicesSection.page`, `schedule-label`, `transcript-derivations` e dois casos de `server/index-8`, além da sincronização, que lê o commit e passou depois dele. `HtmlFilePreview.dom` falhou uma vez e passou na repetição. As 13 restantes, em `codex-shared-home` e `picture-file`, foram atribuídas à falta de permissão para criar links simbólicos no Windows, sem conferência caso a caso.
 
