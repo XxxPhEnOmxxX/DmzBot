@@ -22,7 +22,7 @@ A bot or a whole department can be shared as a **template**: a small folder anyo
 ```
 
 `bot.md` and `team.md` are BotMRR Markdown v2: YAML frontmatter with the template's fields, and a readable body any AI
-agent can follow when the file is pasted in. Older files (BotMRR v1 Markdown, `team.mausteam.json`, package JSON) still
+agent can follow when the file is pasted in. Older files (BotMRR v1 Markdown, `team.dmzbot.json`, package JSON) still
 import.
 
 Never in a template: chats, memory, keys, passwords, tokens, connection addresses, models, approval levels, folders,
