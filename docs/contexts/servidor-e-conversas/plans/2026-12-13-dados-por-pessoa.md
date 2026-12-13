@@ -1,6 +1,6 @@
 # Plano — Dados separados por pessoa no modo servidor
 
-> Cada tarefa roda num subagente Sonnet 5.5 com esforço médio, uma de cada vez, no worktree da mudança. O orquestrador revisa o commit, devolve as correções ao mesmo subagente e só então abre a tarefa seguinte ([decisão](../../../changes/decisions.md)). Cada passo usa `- [ ]` para acompanhamento.
+> Cada tarefa roda numa sessão própria com Sonnet 5.5 e esforço médio, em duas trilhas paralelas (seção “Trilhas paralelas”). O orquestrador revisa cada commit, devolve as correções à mesma sessão e só então abre a tarefa seguinte da trilha ([decisão](../../../changes/decisions.md#trilhas-da-04)). Cada passo usa `- [ ]` para acompanhamento.
 
 **Objetivo:** no modo servidor, cada pessoa tem conversas, memória e bots próprios, com uma chave que não muda com o e-mail. Ninguém lê a conversa privada de outra pessoa, só quem gerencia bots libera o acesso a eles, e cada bot tem um dono. O modo local fica como está.
 
@@ -37,14 +37,30 @@ Cumprem a spec sem mudá-la. Se algum não se sustentar, a execução para e vol
 2. **Fronteira de Identidade e acesso:** os outros contextos leem pessoas só pelo diretório da Tarefa 3, em `server/identity/people-directory.ts`. Nenhum módulo fora de `server/identity/` abre o `identity.db`.
 3. **Pessoas que gerenciam bots:** o diretório expõe a lista de pessoas ativas com `bots.manage` efetiva, usada no encaminhamento de perguntas.
 4. **`CLOUD_TEAM` continua** a existir e a ligar só o que o quadro da Tarefa 1 classificar como Cloud. A 06 o retira.
+5. **`content.share` na interface:** `BotSettingsDialog`, `NewBotDialog`, `TemplateCard`, `bot-settings/AccessSection`, `bot-settings/VisibilitySection` e `src/identity-preview.tsx` perguntam por ela hoje. Como o servidor já exige `bots.manage` nessas rotas (`/api/share/*` e, depois da Tarefa 6, `PUT /api/bots/:id/access`), a interface passa a perguntar por `bots.manage`. Isso é feito no primeiro commit da trilha B, antes de a Tarefa 6 tirar a permissão do catálogo.
+
+## Trilhas paralelas
+
+| Trilha | Worktree e branch | Tarefas, em ordem | Dona de |
+| --- | --- | --- | --- |
+| A, servidor | `.claude/worktrees/2026-12-13-04-dados-por-pessoa`, `dev/2026-12-13-04-dados-por-pessoa` | 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, depois 13, 14 e 15 | `server/`, `shared/`, `scripts/testing/`, `docs/` e `.superpowers/sdd/` |
+| B, interface | `.claude/worktrees/2026-12-13-04-dados-por-pessoa-interface`, `dev/2026-12-13-04-dados-por-pessoa-interface` (só local) | 11 e 12 | `src/`, `src/locales/`, `DESIGN.md`, `people-preview.html` |
+| Inventário | nenhuma; análise só de leitura | 1, junto com a 2 | nenhum arquivo: o orquestrador grava o quadro no ledger |
+
+- **Uma sessão escreve por worktree.** A trilha A nunca toca os arquivos da B, e vice-versa.
+- **Frases de recusa da Tarefa 7:** as chaves `serverError.*` vão para a trilha B. A trilha A só devolve o código da recusa.
+- **Ponto de encontro 1:** antes da Tarefa 6, o orquestrador junta na trilha A o primeiro commit da trilha B (o detalhe 5) com `git merge`.
+- **Ponto de encontro 2:** com a Tarefa 10 e a Tarefa 12 revisadas, o orquestrador junta a branch da trilha B na da A. Num conflito nas assinaturas dos catálogos, regenera com `node scripts/generate-locale.mjs --record-hashes`. Depois vêm as tarefas 13, 14 e 15, na trilha A.
+- **Terceira trilha:** se o inventário mostrar que as tarefas 7 e 9 não tocam `server/index.ts`, `route-permissions.ts` nem as catracas, elas podem correr numa trilha C, com o mesmo ponto de encontro 2. Senão, ficam na A.
+- **Contratos da trilha B:** os da spec (`GET /api/team/people`, `PUT /api/bots/:id/reports-to` com `{ person }`, `PUT /api/bots/:id/access` para `bots.manage` e `usePerPerson()`), com as respostas do servidor simuladas nos testes. Se um contrato mudar na trilha A, o orquestrador avisa a B antes da tarefa seguinte.
 
 ## Tarefas
 
 ### Tarefa 0: base
 
-- [ ] Commit do plano, já feito pelo orquestrador, com o registro ligando o plano.
-- [ ] `pnpm install --frozen-lockfile` no worktree.
-- [ ] `pnpm vitest run server/identity scripts/testing/admin-scope-ratchet.test.ts scripts/testing/route-permission-ratchet.test.ts server/bot-visibility.test.ts server/audience.test.ts server/routes/team-owners.test.ts`. Esperado: PASS. Uma falha aqui para a execução e vai ao orquestrador.
+- [x] Commit do plano, já feito pelo orquestrador, com o registro ligando o plano.
+- [x] `pnpm install --frozen-lockfile` no worktree.
+- [x] `pnpm vitest run server/identity scripts/testing/admin-scope-ratchet.test.ts scripts/testing/route-permission-ratchet.test.ts server/bot-visibility.test.ts server/audience.test.ts server/routes/team-owners.test.ts`. Esperado: PASS. Uma falha aqui para a execução e vai ao orquestrador.
 
 ### Tarefa 1: inventário do interruptor
 
@@ -156,11 +172,10 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 **Arquivos:**
 - `shared/identity/permissions.ts` com os testes;
 - `server/identity/authorization.test.ts`;
-- o editor de perfil (`src/identity/`), para tirar o item `content.share`;
+- o editor de perfil e os catálogos ficam com a trilha B: o item some do editor porque o catálogo não tem mais a permissão, e as chaves `permission.content.share.*` saem na Tarefa 11;
 - `shared/bot-access.ts`, `server/routes/bot-access.ts` e `server/routes/bots-create.ts`;
 - o ponto do `index.ts` que liga `store.newBotSharing = privateUntilShared` (só a ligação);
 - `server/identity/route-permissions.ts`;
-- `src/locales/{en,pt-br}.json`.
 
 **Produz:**
 - 18 permissões, sem `content.share`; o valor gravado é ignorado na leitura e preservado na gravação;
@@ -180,7 +195,6 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
   - a conversão com e-mail conhecido e desconhecido;
   - as três rotas novas na tabela.
 - [ ] **Implementar.**
-- [ ] **Catálogos,** com `--record-hashes` e `i18n:check`.
 - [ ] **Catracas.**
 - [ ] Commit `feat(identidade): acesso aos bots por pessoa, liberado por quem gerencia bots (2026-12-13-04)`.
 
@@ -193,7 +207,7 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 - `server/bot-owners.ts`;
 - `shared/bot-owner.ts`, só se a comparação por e-mail precisar aceitar chave;
 - `server/identity/route-permissions.ts` (`PUT /api/team/reports-to` passa a `bots.manage`);
-- `src/locales/{en,pt-br}.json`, para as duas recusas novas.
+- as frases das duas recusas novas ficam com a trilha B (Tarefa 11); aqui só o código da recusa.
 
 **Produz:**
 - `createdBy`, `reportsTo` e `defaultBot.person` por chave no modo servidor, inclusive na importação de pacote;
@@ -207,7 +221,7 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
   - pergunta privada, pergunta com dono e pergunta com dono desativado;
   - troca em lote só com `bots.manage`.
 - [ ] **Implementar.**
-- [ ] **Catálogos e catracas.**
+- [ ] **Catracas.**
 - [ ] Commit `feat(servidor): dono do bot e perguntas pela pessoa (2026-12-13-04)`.
 
 ### Tarefa 8: DmzBot próprio
@@ -331,7 +345,7 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 
 - **Dados:** o `identity.db` não muda de versão. Os arquivos do servidor ganham dados por chave nova, sem conversão dos dados antigos de teste (Q79). Nenhum dado é apagado.
 - **Dependências, serviços e segredos:** nenhum novo.
-- **Subagentes:** Sonnet 5.5 médio, um por tarefa, conforme a [decisão](../../../changes/decisions.md) da execução da 04.
+- **Sessões e subagentes:** sessões Sonnet 5.5 médio, uma por tarefa e por trilha, conforme a [decisão](../../../changes/decisions.md#trilhas-da-04); o inventário é um subagente só de leitura.
 - **Git:** commits locais por tarefa, feitos pelo subagente. O resto, só pelo orquestrador, conforme o `AGENTS.md`: push da branch, PR em rascunho, label `full-ci`, marcar pronto uma vez e o merge. A `main` local leva ao GitHub, pelo PR da 04, os commits de registro da 12, da 13 e do grilling da 04.
 
 ## Verificação e entrega

@@ -551,3 +551,12 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** a execução da 2026-12-13-04.
 - **Validade:** até o merge do PR da 2026-12-13-04.
 - **Efeito:** cada tarefa do plano roda num subagente Sonnet 5.5 com esforço médio, uma de cada vez, no worktree da 04. O orquestrador revisa o commit de cada tarefa, devolve as correções ao mesmo subagente e só então abre a tarefa seguinte. O subagente não usa subagentes, não faz push nem mexe no PR; push, PR, label, Auto-fix e merge seguem com o orquestrador, pelo fluxo de `pull-requests.md`. Dúvidas fora do plano voltam ao usuário.
+
+<a id="trilhas-da-04"></a>
+
+## 2026-12-13 — Execução da 04 em trilhas paralelas, por sessões Sonnet
+
+- **Citação:** “Aprovo o plano e realize uma avaliação da possibilidade de paralelismo nas tarefas sem afetar o fluxo de desenvolvimento e evitando ao máximo conflitos” e, à avaliação com as duas trilhas, “Documente em um .md as orientações e o prompt para um agente orquestrar agentes em sessões separadas com o sonnet 5.5 a executar esse paralelismo essa mudança”.
+- **Escopo:** a execução da 2026-12-13-04.
+- **Validade:** até o merge do PR da 2026-12-13-04.
+- **Efeito:** substitui, no que conflita, a entrada “Execução da 04 por subagentes, com revisão a cada commit”. As tarefas rodam em sessões separadas com Sonnet 5.5 e esforço médio, em duas trilhas, servidor e interface, cada uma no seu worktree, com o inventário como análise só de leitura junto com a Tarefa 2 e os pontos de encontro do plano. O orquestrador continua revisando cada commit antes da tarefa seguinte da trilha. A branch `dev/2026-12-13-04-dados-por-pessoa-interface` é auxiliar e só local; o PR sai da branch da 04. As orientações e os prompts ficam em `.superpowers/sdd/2026-12-13-04-dados-por-pessoa/orquestracao.md`, fora do versionamento.
