@@ -5,7 +5,7 @@
 | Estado | accepted |
 | Data | 2026-12-12 |
 | Escopo | plataforma |
-| Mudanças | 2026-12-12-07, 2026-12-12-08 e 2026-12-12-09; relacionadas: 2026-12-12-06 e 2026-12-12-10 |
+| Mudanças | 2026-12-12-07, 2026-12-12-08 e 2026-12-12-09; relacionada: 2026-12-12-06 |
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-12-07-iam-identidade/grilling.md), decisões Q1 a Q65 |
 
 ## Contexto e problema
@@ -25,8 +25,8 @@ O `AGENTS.md` exige ADR e contexto novo antes de código de feature fora dos con
 ### 1. Topologia: uma instalação por empresa
 
 1. Cada empresa cliente tem **uma instalação**, e o servidor **não é multiempresa**. Nenhum banco guarda dados de duas empresas.
-2. A instalação é uma **unidade portável**: a imagem do servidor (`dmz`) e a imagem própria do Caddy (`caddy`, com o WAF Coraza e o rate limit) ligadas por socket unix, com limites de memória, CPU e pids e o volume `data`. Nada na unidade assume uma instalação por host: nome de projeto, pastas, fila de atualização e perfis de segurança são por instalação.
-3. Agora, **uma VM por empresa**, com o próprio Caddy. A hospedagem densa (várias instalações por host em contêineres isolados) fica com a 2026-12-12-10.
+2. A instalação é formada por duas imagens: a imagem do servidor (`dmz`) e a imagem própria do Caddy (`caddy`, com o WAF Coraza e o rate limit) ligadas por socket unix, com limites de memória, CPU e pids e o volume `data`.
+3. **Uma VM por empresa**, com o próprio Caddy. Cada host tem uma instalação só, e o instalador pode assumir isso (alterado em 2026-12-13, conforme a [decisão](../../changes/decisions.md) “Mudança 2026-12-12-10 descartada”).
 4. A instalação é pública em HTTPS, com certificado Let's Encrypt. A lista de IPs permitidos é parâmetro opcional do provisionamento, aplicada no Caddy, e não existe na aplicação.
 5. As imagens são construídas pelo CI, assinadas e publicadas no GHCR privado do repositório, e a VM as fixa por digest.
 6. **Cliente web:** o próprio contêiner serve o build React, na mesma origem da API.
@@ -100,7 +100,7 @@ As features seguem a ordem 07 Identidade, 08 Autorização e multipessoa, 09 Cli
 
 - **Manter a identidade dentro de Servidor e conversas.** Sem contexto novo, ela continuaria dividida em três áreas, sem dono para o portão de autorização e para o modelo de confiança.
 - **Servidor multiempresa.** É o mais eficiente em recursos, mas exigiria reescrever uma base feita para uma organização por instalação, e o isolamento entre clientes passaria a depender só do código.
-- **Contêineres por empresa em hosts compartilhados já na 09.** Os bots executam código gerado por IA, e o sandbox exige perfis seccomp e AppArmor mais permissivos sobre um kernel compartilhado. O instalador também precisaria das seis adaptações levantadas. Fica para a 10, depois de um teste com Kata.
+- **Contêineres por empresa em hosts compartilhados.** Os bots executam código gerado por IA, e o sandbox exige perfis seccomp e AppArmor mais permissivos sobre um kernel compartilhado. O instalador também precisaria das seis adaptações levantadas. Rejeitada: a 2026-12-12-10, que a previa com Kata, foi descartada em 2026-12-13.
 - **Papéis fixos (owner, admin, member).** O usuário escolheu perfis com permissões selecionáveis.
 - **OIDC ou LDAP agora.** Nenhum provedor corporativo foi definido, e cada cliente teria um diferente. O modelo de fatores fica aberto para isso depois.
 - **URL do servidor gravada no build do desktop.** Exigiria um build por cliente.
@@ -149,4 +149,4 @@ As features seguem a ordem 07 Identidade, 08 Autorização e multipessoa, 09 Cli
   - o teste de caminhos invisíveis para o sandbox;
   - os testes do import do `identity.db`;
   - a checklist ASVS nível 2 preenchida;
-  - o e2e de instalação da unidade numa VM limpa.
+  - o e2e de instalação numa VM limpa.

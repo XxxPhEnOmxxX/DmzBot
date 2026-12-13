@@ -17,7 +17,7 @@ Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnO
 | 7. Joca e Lupi | `f274427c36` | 4 falhas em `composition.test.ts` e `pose.test.ts` e uma de visibilidade no DOM | 67 testes aprovados. “Aprovo” em 12/12/2026. |
 | 8. Luma | `fd9db2d334` | Seis falhas de composição, uma de opacidade e uma de salto com toque | 75 testes em 13 arquivos, índice, lint, typecheck e i18n nos dois idiomas aprovados. |
 | 8. Joca | `5192668504` | Sete falhas de composição pela ausência das variantes | 82 testes em 13 arquivos, índice, lint, typecheck e i18n passaram. |
-| 8. Lupi | Terceiro lote da etapa 8 | Sete falhas de composição e uma no DOM com o catálogo incompleto | 90 testes em 13 arquivos, índice, lint, typecheck e i18n passaram. |
+| 8. Lupi | `f63382ff3d` | Sete falhas de composição e uma no DOM com o catálogo incompleto | 90 testes em 13 arquivos, índice, lint, typecheck e i18n passaram. |
 
 Em 12/12/2026 a main remota estava em `bd5d2aeab7`. Os IDs 19 e 20 e o número 0006 estavam livres na primeira publicação. A 0005 está na branch da mudança 07. Node 24.19.0 e pnpm 10.33.0. O comando `pnpm install --frozen-lockfile` reutilizou os pacotes locais e manteve o lockfile.
 
@@ -119,3 +119,5 @@ A [prancha de revisão](../../../artwork/avatars/estacao-ipe/review/Lupi-variant
 - Conferi [32 px](../../../artwork/avatars/estacao-ipe/review/Lupi-32.png), [Marinho](../../../artwork/avatars/estacao-ipe/review/reviewFarol.png) e [Marfim](../../../artwork/avatars/estacao-ipe/review/reviewMare.png) no Chrome. As cinco variantes abriram a 390 e 1440 px nos dois temas sem rolagem horizontal. Em repouso, a diferença média absoluta entre a composição de cada variante e sua prévia foi inferior a 0,022 de alfa e 0,75 por canal RGB na escala de 0 a 255, considerando para cor os pixels com alfa de referência acima de 128.
 - Nas 1.680 poses das seis artes com sete instantes da comemoração, cinco sementes, quatro cantos do olhar e toque ligado ou desligado, o alfa máximo na borda foi zero. Os 540 quadros do vídeo de 1440 × 960 a 30 FPS também tiveram alfa zero na borda.
 - O conjunto das três famílias soma 3.747.720 bytes em 96 WebP. O aceite visual do Lupi está pendente. A integração com as telas dos bots é a etapa 9 e a galeria do produto ainda é a anterior.
+
+A integração da main `a307cedab1` preservou o descarte da 2026-12-12-10 e as decisões da Estação Ipê em `docs/changes/decisions.md`. Somente a documentação mudou em relação ao lote do Lupi.
