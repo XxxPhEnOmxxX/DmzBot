@@ -1,3 +1,4 @@
+import { resolveAvatarId, type AvatarId } from "../shared/ipe-avatar.ts";
 import { z } from "zod";
 
 import { schemaIssue, type JsonValue } from "./schema.ts";
@@ -41,6 +42,7 @@ const memberSchema = z.object({
   appearance: z.object({
     color: z.enum(MASCOT_COLOR_NAMES, { error: "is not supported" }),
     mascotExpression: optionalText(80),
+    avatarId: optionalText(40),
     mascotBody: optionalText(40),
   }),
 });
@@ -85,6 +87,7 @@ export interface TeamManifestMember {
   appearance: {
     color: MascotColor;
     mascotExpression?: string;
+    avatarId?: string;
     mascotBody?: string;
   };
 }
@@ -132,6 +135,7 @@ interface ExportableBot {
   soul?: string;
   color: MascotColor;
   mascotExpression?: string | null;
+  avatarId?: string;
   mascotBody?: string | null;
 }
 
@@ -158,6 +162,7 @@ export function parseTeamManifest(value: TeamManifestInput): ParsedTeamManifest 
     seenKeys.add(member.key);
     const appearance: TeamManifestMember["appearance"] = { color: member.appearance.color };
     if (member.appearance.mascotExpression) appearance.mascotExpression = member.appearance.mascotExpression;
+    if (member.appearance.avatarId) appearance.avatarId = member.appearance.avatarId;
     if (member.appearance.mascotBody) appearance.mascotBody = member.appearance.mascotBody;
     return {
       key: member.key,
@@ -202,6 +207,7 @@ export interface ImportedMemberProfile {
   soul?: string;
   color: MascotColor;
   mascotExpression?: string;
+  avatarId?: AvatarId;
   mascotBody?: BotBodyId;
 }
 
@@ -220,6 +226,7 @@ export function importedMemberProfile(
     title: member.title,
     description: member.description,
     ...(member.soul !== undefined ? { soul: member.soul } : {}),
+    avatarId: resolveAvatarId(member.appearance.avatarId, member.appearance.mascotBody),
     color: member.appearance.color,
   };
   if (member.appearance.mascotExpression) profile.mascotExpression = member.appearance.mascotExpression;
@@ -254,6 +261,7 @@ export function createTeamManifest(team: ExportableTeam, bots: ExportableBot[]):
     const key = memberKey(bot.name, index, usedKeys);
     const appearance: TeamManifestMember["appearance"] = { color: bot.color };
     if (bot.mascotExpression) appearance.mascotExpression = bot.mascotExpression;
+    if (bot.avatarId) appearance.avatarId = bot.avatarId;
     if (bot.mascotBody) appearance.mascotBody = bot.mascotBody;
     return {
       key,

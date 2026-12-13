@@ -1,3 +1,4 @@
+import { isAvatarId } from "../../shared/ipe-avatar";
 import { t } from "@/lib/i18n";
 import type { BotDefaultsProfile } from "../../shared/new-bot-defaults";
 
@@ -18,6 +19,7 @@ export interface BotPreset {
     appearance?: {
       color: NonNullable<BotDefaultsProfile["color"]>;
       mascotExpression?: string;
+      avatarId?: string;
       mascotBody?: string;
       avatar?: { mime: "image/png" | "image/jpeg" | "image/webp"; data: string; crop: "circle" | "rounded" | "square" };
     };
@@ -64,6 +66,7 @@ export function presetDraftPatch(preset: BotPreset): Partial<BotDefaultsProfile>
   if (look) {
     patch.color = look.color;
     patch.mascotExpression = look.mascotExpression ?? null;
+    patch.avatarId = isAvatarId(look.avatarId) ? look.avatarId : undefined;
     if (look.mascotBody) patch.mascotBody = look.mascotBody as BotDefaultsProfile["mascotBody"];
   }
   return patch;

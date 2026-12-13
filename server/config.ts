@@ -1,4 +1,5 @@
 // ~/.dmzbot/config.json, with env vars overriding its credentials.
+import { readDefaultAvatar, writeNewBotDefaults } from "./new-bot-default-avatar.ts";
 import { readFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
 import { dataHome, defaultDataDir } from "./data-dir.ts";
 import { signInFromEnv } from "./sign-in-env.ts";
@@ -375,6 +376,7 @@ const appConfigSchema = z.object({
   mcpServers: z.record(z.string(), z.unknown()).optional(),
 });
 const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
+  newBotDefaultAvatarId: z.string().max(40).optional(),
   vpsServers: storedVpsServersSchema,
   browserProfiles: storedBrowserProfilesSchema.optional(),
   /** Loose like mcpServers: a bad provider key is dropped later, never the whole file. */
@@ -384,7 +386,7 @@ const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
       .transform((keys) => Object.fromEntries(Object.entries(keys).filter((entry): entry is [string, string] => typeof entry[1] === "string")))
       .optional(),
   }).optional(),
-});
+}).transform(readDefaultAvatar);
 const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true, smtp: true })
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
@@ -883,14 +885,7 @@ export function saveConfig(
       });
     }
   }
-  if (checkedPatch.newBotDefaults !== undefined) {
-    disk.newBotDefaults = checkedPatch.newBotDefaults;
-    if (checkedPatch.newBotDefaults.profile.modelSelection) {
-      disk.defaultModelSelection = checkedPatch.newBotDefaults.profile.modelSelection;
-    } else {
-      delete disk.defaultModelSelection;
-    }
-  }
+  if (checkedPatch.newBotDefaults !== undefined) writeNewBotDefaults(disk, checkedPatch.newBotDefaults);
   if (checkedPatch.cliStartup !== undefined) disk.cliStartup = checkedPatch.cliStartup;
   if (checkedPatch.mcpServers !== undefined) {
     disk.mcpServers = jsonObjectSchema.parse(checkedPatch.mcpServers);

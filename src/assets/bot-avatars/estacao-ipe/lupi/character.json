@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "id": "lupi",
+  "name": "Lupi",
+  "size": 512,
+  "actions": "actions/default.json",
+  "parts": [
+    {
+      "id": "body",
+      "parent": null,
+      "pivot": [
+        0.497608,
+        0.668262
+      ],
+      "position": [
+        0.497608,
+        0.668262
+      ],
+      "z": 3,
+      "limit": 0,
+      "texture": "layers/body.webp"
+    },
+    {
+      "id": "foot-l",
+      "parent": "body",
+      "pivot": [
+        0.400319,
+        0.778309
+      ],
+      "position": [
+        0.400319,
+        0.778309
+      ],
+      "z": 1,
+      "limit": 12,
+      "texture": "layers/foot-l.webp"
+    },
+    {
+      "id": "foot-r",
+      "parent": "body",
+      "pivot": [
+        0.601276,
+        0.778309
+      ],
+      "position": [
+        0.601276,
+        0.778309
+      ],
+      "z": 2,
+      "limit": 12,
+      "texture": "layers/foot-r.webp"
+    },
+    {
+      "id": "tail",
+      "parent": "body",
+      "pivot": [
+        0.645136,
+        0.725678
+      ],
+      "position": [
+        0.645136,
+        0.725678
+      ],
+      "z": 0,
+      "limit": 16,
+      "texture": "layers/tail.webp"
+    },
+    {
+      "id": "head",
+      "parent": "body",
+      "pivot": [
+        0.497608,
+        0.586124
+      ],
+      "position": [
+        0.497608,
+        0.586124
+      ],
+      "z": 6,
+      "limit": 4,
+      "texture": "layers/head.webp"
+    },
+    {
+      "id": "ear-l",
+      "parent": "head",
+      "pivot": [
+        0.310207,
+        0.37799
+      ],
+      "position": [
+        0.310207,
+        0.37799
+      ],
+      "z": 4,
+      "limit": 11,
+      "texture": "layers/ear-l.webp"
+    },
+    {
+      "id": "ear-r",
+      "parent": "head",
+      "pivot": [
+        0.69059,
+        0.37799
+      ],
+      "position": [
+        0.69059,
+        0.37799
+      ],
+      "z": 5,
+      "limit": 11,
+      "texture": "layers/ear-r.webp"
+    },
+    {
+      "id": "muzzle",
+      "parent": "head",
+      "pivot": [
+        0.499203,
+        0.649123
+      ],
+      "position": [
+        0.499203,
+        0.649123
+      ],
+      "z": 7,
+      "limit": 0,
+      "texture": "layers/muzzle.webp"
+    },
+    {
+      "id": "eye-l",
+      "parent": "head",
+      "pivot": [
+        0.371611,
+        0.515949
+      ],
+      "position": [
+        0.371611,
+        0.515949
+      ],
+      "z": 8,
+      "limit": 10,
+      "texture": "layers/eye-l.webp"
+    },
+    {
+      "id": "eye-r",
+      "parent": "head",
+      "pivot": [
+        0.622807,
+        0.515949
+      ],
+      "position": [
+        0.622807,
+        0.515949
+      ],
+      "z": 9,
+      "limit": 10,
+      "texture": "layers/eye-r.webp"
+    },
+    {
+      "id": "mouth",
+      "parent": "muzzle",
+      "pivot": [
+        0.499203,
+        0.632376
+      ],
+      "position": [
+        0.499203,
+        0.632376
+      ],
+      "z": 10,
+      "limit": 0,
+      "texture": "layers/mouth.webp"
+    },
+    {
+      "id": "nose",
+      "parent": "muzzle",
+      "pivot": [
+        0.49681,
+        0.572568
+      ],
+      "position": [
+        0.49681,
+        0.572568
+      ],
+      "z": 11,
+      "limit": 0,
+      "texture": "layers/nose.webp"
+    }
+  ]
+}

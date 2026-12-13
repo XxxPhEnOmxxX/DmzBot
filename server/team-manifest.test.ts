@@ -6,8 +6,9 @@ describe("team manifests", () => {
   it("round-trips optional soul exactly and rejects over-budget Unicode", () => {
     const soul = "  Be precise. 🐭\n\n";
     const manifest = createTeamManifest({ name: "Soul team", memberIds: ["one"] }, [{
-      id: "one", name: "One", title: "", description: "", soul, color: "blue",
+      id: "one", avatarId: "estacao-ipe.lupi.neve", name: "One", title: "", description: "", soul, color: "blue",
     }]);
+    expect(importedMemberProfile(parseTeamManifest(manifest).team.members[0], new Set()).avatarId).toBe("estacao-ipe.lupi.neve");
     expect(manifest.team.members[0].soul).toBe(soul);
     expect(importedMemberProfile(parseTeamManifest(manifest).team.members[0], new Set()).soul).toBe(soul);
     manifest.team.members[0].soul = "🐭".repeat(6_000);
@@ -219,6 +220,7 @@ describe("team manifests", () => {
     };
     const taken = new Set(["mira"]);
     expect(importedMemberProfile(member, taken)).toEqual({
+      avatarId: "estacao-ipe.luma.original",
       name: "Mira 2",
       title: "Lead",
       description: "Coordinates",

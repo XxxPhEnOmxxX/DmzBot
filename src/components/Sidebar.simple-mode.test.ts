@@ -103,7 +103,7 @@ describe("bot-first sidebar", () => {
       expect(String(row.props.className).split(" ")).toEqual(expect.arrayContaining([...spacing]));
       expect(markup).toContain(avatar.avatarUrl
         ? `width="${size}" height="${size}"`
-        : `width="${size}px" height="${size}px"`);
+        : `width:${size}px;height:${size}px`);
       // Simple draws its mascot larger than the 36px it takes in the row, so the text stays where it was.
       if (!advanced && density === "comfortable") expect(markup).toContain('<span class="relative flex shrink-0 -m-[3px]">');
     }
@@ -176,7 +176,7 @@ describe("bot-first sidebar", () => {
     const simple = badgeClass(renderToStaticMarkup(createElement(BotListItem, rowProps("comfortable", candidate))));
     expect(simple).toEqual(expect.arrayContaining(["opacity-0", "group-hover:opacity-100", "group-focus-within:opacity-100", "touch:opacity-100", "motion-reduce:transition-none"]));
     // The row it reveals on is the hover group, so focus anywhere in the row (its ⋯ too) shows the mark.
-    expect(renderToStaticMarkup(createElement(BotListItem, rowProps("comfortable", candidate)))).toMatch(/^<div class="group relative/);
+    expect(renderToStaticMarkup(createElement(BotListItem, rowProps("comfortable", candidate)))).toMatch(/^(?:<link[^>]*>)?<div class="group relative/);
     fixture.advanced = true;
     const advanced = renderToStaticMarkup(createElement(BotListItem, rowProps("comfortable", candidate)));
     expect(advanced).toContain('data-testid="model-badge"');

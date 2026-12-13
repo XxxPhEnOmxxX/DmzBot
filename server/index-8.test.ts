@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { openSse } from "./testing/sse.ts";
 import { STARTER_COLORS } from "./bot-look.ts";
-import { DEFAULT_MASCOT_BODY } from "../shared/mascot-bodies.ts";
+import { DEFAULT_MASCOT_BODY } from "../shared/bot-body.ts";
 import { BASE, api, boatRouteCalls, drainSharedServer, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, setupAnswersDump, setupAnswersFile, useIndexServer } from "./testing/index-fixture.ts";
 useIndexServer();
 

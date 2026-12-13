@@ -3,7 +3,7 @@ import { Loader2, Plus, Trash2, X } from "lucide-react";
 import { api, BotEditorStore, useStore, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
-import { createConfiguredBot, preparedBotTemplate } from "@/lib/create-configured-bot";
+import { createConfiguredBot, savedBotDefaults } from "@/lib/create-configured-bot";
 import { BOT_ROLES, roleProfilePatch } from "@/lib/bot-roles";
 import { checkerTemplate, readyBot, readyBotTemplate } from "@/lib/ready-bots";
 import { modelName } from "@/lib/simple-model-menu";
@@ -131,7 +131,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
     savingRef.current = true; setSaving(true); setError("");
     parent.dispatch({ type: "botCreationPending", on: true });
     try {
-      if (defaultsMode) await api("/api/config", { method: "PATCH", body: JSON.stringify({ newBotDefaults: await preparedBotTemplate(draft) }) });
+      if (defaultsMode) await api("/api/config", { method: "PATCH", body: JSON.stringify({ newBotDefaults: await savedBotDefaults(draft) }) });
       else {
         const { bot, warnings, paused } = await createConfiguredBot(draft, undefined, undefined, undefined, visibility?.ok ? visibility.visibility : undefined,
           team ? reportsToFor(chosenOwner, draft.bot.section, parent.state.bots, team) ?? undefined : undefined);
@@ -263,7 +263,7 @@ function DraftSection({ active, draft, defaultsMode, owner }: { active: Section;
   const inheritedSoulRef = useRef<string | null>(bot.soul?.trim() ? (bot.soul ?? "") : null);
   if (active === "Identity") return <div className="space-y-4">
     <StartingRole draft={draft} defaultsMode={defaultsMode} />
-    <IdentitySection bot={bot} patch={derived.patch} activeState={derived.activeState} mascotMotion={null}
+    <IdentitySection bot={bot} patch={derived.patch}
       namePlaceholder={defaultsMode ? t("newBot.randomName") : undefined} />
     <label className="block text-[13px] text-ink-secondary">{t("newBot.team")}
       <Select size="lg" className="mt-1.5 w-full" value={bot.section ?? ""} onChange={event => {

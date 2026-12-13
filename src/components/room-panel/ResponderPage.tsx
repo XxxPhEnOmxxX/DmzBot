@@ -1,6 +1,5 @@
 import { defaultResponderName, effectiveDefaultResponder, jevRoomRoutingOn } from "@/lib/group-routing";
 import { t } from "@/lib/i18n";
-import { normalizeState } from "@/lib/mascot";
 import { chosenResponder, responderChoice, type ResponderChoice } from "@/lib/room-responder";
 import type { Bot, Group } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -41,7 +40,7 @@ export function ResponderPage({ group, members }: { group: Group; members: Bot[]
               data-panel-choice={`member:${member.id}`}
               title={
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <BotAvatar bot={member} state={normalizeState(member.mascotExpression) ?? "happy"} size={22} animated={false} />
+                  <BotAvatar bot={member} state="happy" size={22} animated={false} />
                   <span className="truncate">{member.name}</span>
                 </span>
               }

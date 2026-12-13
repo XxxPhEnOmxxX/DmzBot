@@ -12,7 +12,7 @@ const bot = (threadId: string, title = "New thread"): Bot => ({
 } as unknown as Bot);
 const pill = (of: Bot, privacy: ChatHeadPrivacy, memoryAlert?: string, settingsOpen = false) => renderToStaticMarkup(createElement(StoreContext.Provider,
   { value: { state: { ...initialState, settingsOpen } as AppState, dispatch: vi.fn(), flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn() } as never },
-  createElement(ChatHeadPill, { bot: of, avatar: { state: "idle", motion: "none", motionKey: 0, animated: false } as never, privacy, onToggle: vi.fn(), memoryAlert })));
+  createElement(ChatHeadPill, { bot: of, state: "idle", privacy, onToggle: vi.fn(), memoryAlert })));
 
 it("names the shared chat beside the bot, so the person knows where they are", () => {
   expect(pill(bot("main"), { kind: "shared", team: "Acme" })).toContain("Shared chat");

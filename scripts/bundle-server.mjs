@@ -1,6 +1,7 @@
 // Bundles the harness-server entry points into ESM under dist-server: the
 // packaged app ships no node_modules. Entry points keep their exact relative
 // paths under dist-server, where the server locates each proxy by path.
+import { syncIndex } from "./ipe-catalog.ts";
 import { build } from "esbuild";
 import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,7 @@ import { shipAboutDocs } from "../server/self-help.ts";
 import { serverLocalePlugin } from "./server-locale-plugin.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+syncIndex(join(root, "src/assets/bot-avatars"), join(root, "packages/phone-protocol/src/ipe-catalog.generated.ts"), "--check");
 const server = join(root, "server");
 const outdir = join(root, "dist-server");
 

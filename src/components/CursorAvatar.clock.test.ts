@@ -6,7 +6,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { MascotAvatar, type MascotAvatarHandle, type MascotAvatarProps } from "./Avatar";
 import { EFFECTS, EXPRESSIONS, POOLS } from "./CursorAvatar";
 import { mascotClock } from "./mascot-clock";
-import { UNREAD_NOTICE_MS, useUnreadNotice } from "./unread-notice";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -108,12 +107,12 @@ describe("CursorAvatar on the shared clock", () => {
   });
 
   it("keeps its body when drawn again with a new look", () => {
-    render([{ state: "idle", animated: false, size: 20, gradient: ["#111111", "#222222", "#333333"] }]);
+    render([{ state: "idle", animated: false, size: 20 }]);
     run(100);
     const watcher = new MutationObserver(() => {});
     watcher.observe(host, { childList: true, subtree: true });
     for (let turn = 1; turn <= 5; turn++) {
-      render([{ state: "idle", animated: false, size: 20, turn, gradient: ["#111111", "#222222", "#333333"] }]);
+      render([{ state: "idle", animated: false, size: 20, turn }]);
       run(100);
     }
     const replaced = watcher.takeRecords();
@@ -148,17 +147,12 @@ describe("CursorAvatar on the shared clock", () => {
     expect(writes).toHaveBeenCalled();
   });
 
-  it("lets an unread mascot play its notice, then draws nothing while the news waits", () => {
-    function Row({ unread }: { unread: boolean }) {
-      return createElement(MascotAvatar, { color: "green", state: unread ? "notifying" : "idle", size: 42, animated: useUnreadNotice(unread) });
-    }
-    act(() => root.render(createElement(Row, { unread: false })));
-    run(200);
-    act(() => root.render(createElement(Row, { unread: true })));
+  it("draws nothing once a mascot that was moving is told to rest", () => {
+    render([{ state: "notifying", size: 42, animated: true }]);
     frameRequests = 0;
     run(2000);
     expect(frameRequests).toBeGreaterThan(20);
-    run(UNREAD_NOTICE_MS);
+    render([{ state: "notifying", size: 42, animated: false }]);
     run(1000);
     frameRequests = 0;
     run(30_000);

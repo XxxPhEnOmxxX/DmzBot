@@ -6,7 +6,6 @@ import { cn } from "@/lib/cn";
 import { roomContextWarnings } from "@/lib/context-warning";
 import { effectiveDefaultResponder, jevRoomRoutingOn } from "@/lib/group-routing";
 import { t } from "@/lib/i18n";
-import { normalizeState } from "@/lib/mascot";
 import { effectivePlace, placeLabelKey } from "@/lib/place";
 import { openRoomPanel } from "@/lib/room-panel";
 import { chosenResponder, responderChoice, responderTitle } from "@/lib/room-responder";
@@ -100,7 +99,7 @@ function memberMascots(group: Group, members: Bot[], placeOf: (entry: RoomQueueE
         )}
       >
         <span className={cn("inline-flex", held && "opacity-50 grayscale")}>
-          <BotAvatar bot={b} state={normalizeState(b.mascotExpression) ?? "happy"} size={24} animated={false} />
+          <BotAvatar bot={b} state="happy" size={24} surface="list" />
         </span>
         {held && !busy && (
           <span

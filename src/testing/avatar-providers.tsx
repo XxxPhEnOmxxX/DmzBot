@@ -11,7 +11,7 @@ function Fixture() {
     <div className="mx-auto max-w-md">
       <h1 className="mb-2 text-lg font-semibold">Avatar provider verification</h1>
       <p className="mb-4 break-all text-xs text-ink-secondary">Disposable data. Local test API: {new URLSearchParams(location.search).get("base")}</p>
-      {bot ? <BotProfileAvatarCard bot={bot} activeState="idle" mascotMotion={null}
+      {bot ? <BotProfileAvatarCard bot={bot}
         onPatch={(patch) => dispatch({ type: "updateBot", botId: bot.id, patch })} /> : <p>Loading…</p>}
     </div>
   </main>;

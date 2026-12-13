@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "escuta",
+  "name": "Escuta",
+  "base": "luma",
+  "parts": [
+    {
+      "id": "headset",
+      "parent": "head",
+      "pivot": [
+        0.5,
+        0.234375
+      ],
+      "position": [
+        0.5,
+        0.234375
+      ],
+      "z": 12,
+      "limit": 0,
+      "texture": "headset.webp"
+    },
+    {
+      "id": "microphone",
+      "parent": "headset",
+      "pivot": [
+        0.12890625,
+        0.5625
+      ],
+      "position": [
+        0.12890625,
+        0.5625
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "microphone.webp"
+    }
+  ],
+  "actions": [],
+  "preview": "preview.webp"
+}

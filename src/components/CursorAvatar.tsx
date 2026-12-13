@@ -1,9 +1,9 @@
 /** Made with Blob Studio. */
 import React, { useEffect, useId, useMemo, useRef } from 'react'
 
-import { MASCOT_BODIES } from "../../shared/mascot-bodies"
+import { CURSOR_BODY } from "../../shared/mascot-bodies"
 import { GLYPH_BANG, GLYPH_MESSAGE, GLYPH_QUERY } from "./mascot-glyphs"
-import { mascotLabel } from "@/lib/mascot-names"
+import { t } from "@/lib/i18n"
 import {
   EXPRESSIONS,
   EXPRESSION_COUNT,
@@ -36,18 +36,6 @@ export {
 }
 export type { Ring }
 
-
-export interface CursorSilhouette {
-  name: string
-  fit: string
-  /** SVG markup for the body. The token {{GRADIENT}} is replaced with the instance gradient. */
-  body: string
-  clip: string
-  anchor: { x: number; y: number; scale: number }
-}
-
-const { id: _cursorBodyId, ...cursorSilhouette } = MASCOT_BODIES.cursor;
-export const DEFAULT_SILHOUETTE: CursorSilhouette = cursorSilhouette;
 
 export const DEFAULT_GRADIENT: [string, string, string] = ["#9FE6B5","#3FAE6E","#1C7A4C"]
 
@@ -513,7 +501,6 @@ export interface CursorAvatarProps {
   resting?: boolean
   /** How far the eyes follow a nearby pointer, 0 to ignore it. */
   pointerGaze?: number
-  silhouette?: CursorSilhouette
   gradient?: [string, string, string]
   picture?: string | null
   eyeColor?: string
@@ -562,7 +549,6 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
       autoExpression = true,
       resting = false,
       pointerGaze = 0,
-      silhouette = DEFAULT_SILHOUETTE,
       gradient = DEFAULT_GRADIENT, picture,
       eyeColor,
       title,
@@ -964,13 +950,13 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
     }, [])
 
     const dimension = typeof size === 'number' ? `${size}px` : size
-    const label = title === undefined ? mascotLabel(silhouette.name) : title
-    const body = useMemo(() => ({ __html: silhouette.body.replace(/\{\{GRADIENT\}\}/g, `url(#${uid}-grad)`) }), [silhouette.body, uid]), clip = useMemo(() => ({ __html: silhouette.clip }), [silhouette.clip])
+    const label = title === undefined ? t("mascot.label", { name: t("mascot.body.cursor") }) : title
+    const body = useMemo(() => ({ __html: CURSOR_BODY.body.replace(/\{\{GRADIENT\}\}/g, `url(#${uid}-grad)`) }), [CURSOR_BODY.body, uid]), clip = useMemo(() => ({ __html: CURSOR_BODY.clip }), [CURSOR_BODY.clip])
     const cutFace = !eyeColor && !picture
     const ink = cutFace ? 'black' : eyeColor
     const face = (
       <g clipPath={`url(#${uid}-clip)`} visibility={picture ? 'hidden' : undefined}>
-        <g transform={anchorTransform(silhouette.anchor)}><g ref={faceShift}>
+        <g transform={anchorTransform(CURSOR_BODY.anchor)}><g ref={faceShift}>
           <path ref={eye0} fill={ink} /><path ref={eye1} fill={ink} />
           {showMouth && <path ref={mouth} fill="none" stroke={ink} strokeWidth={mouthStroke} strokeLinecap="round" />}
         </g></g>
@@ -995,10 +981,10 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
             <stop offset="55%" stopColor={gradient[1]} />
             <stop offset="100%" stopColor={gradient[2]} />
           </linearGradient>
-          {/* The fit goes on the clipPath itself: browsers ignore a <g> inside one, which is also why silhouette.clip is pre-flattened. */}
+          {/* The fit goes on the clipPath itself: browsers ignore a <g> inside one, which is also why CURSOR_BODY.clip is pre-flattened. */}
           <clipPath
             id={`${uid}-clip`}
-            transform={silhouette.fit || undefined}
+            transform={CURSOR_BODY.fit || undefined}
             dangerouslySetInnerHTML={clip}
           />
           {cutFace && <mask id={`${uid}-face`} maskUnits="userSpaceOnUse" x={-VIEW_SPAN} y={-VIEW_SPAN} width={VIEW_SPAN * 3} height={VIEW_SPAN * 3}>
@@ -1009,7 +995,7 @@ export const CursorAvatar = React.forwardRef<CursorAvatarHandle, CursorAvatarPro
           <g ref={bodyGroup}>
           <g ref={bodyContent}>
           {picture ? <image href={picture} x="-15" y="-15" width={VIEW_SPAN} height={VIEW_SPAN} preserveAspectRatio="none" /> : <g mask={cutFace ? `url(#${uid}-face)` : undefined}>
-            <g transform={silhouette.fit || undefined} dangerouslySetInnerHTML={body} />
+            <g transform={CURSOR_BODY.fit || undefined} dangerouslySetInnerHTML={body} />
           </g>}
           {!cutFace && face}
           </g>

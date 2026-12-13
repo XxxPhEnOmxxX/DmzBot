@@ -440,6 +440,8 @@ test("a row is a name, a look and a state: no whole message, and no row for an a
     tasks: [{ threadId: "t1", unread: true }, { threadId: "t2", activity: "waiting-on-you" }, { threadId: "t3", busy: true, routineRunId: "r" }] });
   assert.deepEqual(botRow(full, "cloud"), { home: "cloud", id: "scout", threadId: "t-scout", name: "Scout", title: "Research", color: "blue", mascotBody: "classic", chief: true, waiting: true, unread: true });
   assert.deepEqual(botRow(bot("w", "Worker", { busy: true }), "computer").working, true);
+  assert.equal(botRow(bot("i", "Ipe", { avatarId: "estacao-ipe.lupi.mare" }), "cloud").avatarId, "estacao-ipe.lupi.mare");
+  assert.equal("avatarId" in botRow(bot("j", "Bad", { avatarId: "<script>" }), "cloud"), false);
   assert.equal(botRow(bot("a", "Archived", { hidden: true }), "cloud"), null);
   assert.equal(botRow(bot("h", "Hidden from the sidebar", { sidebarHidden: true }), "cloud"), null);
   assert.equal(botRow(bot("m", "Moved", { hidden: true, movedTo: { state: "moved" } }), "computer"), null);

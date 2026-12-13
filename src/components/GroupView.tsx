@@ -535,8 +535,6 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
                     bot={b}
                     state="happy"
                     size={44}
-                    motion="none"
-                    motionKey={0}
                     animated={false}
                   />
                 ))}
@@ -586,9 +584,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
                   bot={presenceSpeaker ?? { color: "green" }}
                   state={toolInFlight && !awaited ? "working" : "thinking"}
                   size={36}
-                  forward={false}
-                  lookAround={1}
-                  trackPointer={false}
+                  surface="full"
                 />
               }
               visible={presenceVisible} threadId={group.threadId}

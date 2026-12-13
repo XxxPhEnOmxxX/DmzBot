@@ -69,6 +69,18 @@ function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"
   return { create, post, asked, store };
 }
 
+it("Ipê validates before creation and publishes the chosen identity in the first frame", async () => {
+  const { store, create, post } = fixture();
+  const frames = new Map<string, unknown>();
+  store.onChange(change => { if (change.type === "bot" && !frames.has(change.botId)) frames.set(change.botId, store.bot(change.botId)?.avatarId); });
+  await expect(post({ settings: { avatarId: "invalid" } })).rejects.toMatchObject({ status: 400 });
+  expect(store.bots).toHaveLength(0);
+  await Promise.all([create({ name: "A" }), create({ name: "B" })]);
+  const avatarId = "estacao-ipe.lupi.neve";
+  expect(await create({ settings: { avatarId, color: "green" } })).toMatchObject({ avatarId, color: "green" });
+  expect([...frames.values()]).toEqual(["estacao-ipe.luma.original", "estacao-ipe.luma.escuta", avatarId]);
+});
+
 describe("where a new bot works", () => {
   it("is This computer on the desktop app when nothing names a place, asked for the bot's own model", async () => {
     const fx = fixture({ newBotComputer: () => "local" });

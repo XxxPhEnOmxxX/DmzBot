@@ -22,7 +22,7 @@ let root: Root;
 function render(query = "", reveal: BotRowProps["reveal"] = null) {
   act(() => root.render(createElement(PinnedBotRoster, {
     bots, density: "comfortable", circles: true, listItem: () => null,
-    row: (bot): BotRowProps => ({ bot, selected: false, deleting: false, mascotMotion: null,
+    row: (bot): BotRowProps => ({ bot, selected: false, deleting: false,
       reveal: bot.tasks?.some(task => task.threadId === reveal?.threadId) ? reveal : null,
       pendingQueued: initialState.pendingQueued, instances: [], liveCall: null,
       locale: "en", density: "comfortable", query, dispatch: vi.fn(), onMenu: vi.fn() }),

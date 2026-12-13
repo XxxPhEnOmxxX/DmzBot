@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
 
 import { type Bot } from "@/state/store";
@@ -34,12 +34,6 @@ import { HistoryRollbackDialog, useBotHistory, useBotOverview } from "./bot-sett
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { ShareBotButton, useTeamName } from "./bot-access/ShareBotButton";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-
-/** The avatar moves with every turn of the bot, so only this section follows its motion. */
-function MovingIdentitySection(props: Omit<ComponentProps<typeof IdentitySection>, "mascotMotion">) {
-  const mascotMotion = useStoreSelector((state) => state.mascotMotion?.botId === props.bot.id ? state.mascotMotion : null);
-  return <IdentitySection {...props} mascotMotion={mascotMotion} />;
-}
 
 export function BotSettingsDialog({ bot, overlay = false }: {
   bot: Bot;
@@ -131,10 +125,9 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         );
       case "identity":
         return (
-          <MovingIdentitySection
+          <IdentitySection
             bot={bot}
             patch={derived.patch}
-            activeState={derived.activeState}
           />
         );
       case "soul":

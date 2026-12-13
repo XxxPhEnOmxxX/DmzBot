@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "id": "original",
+  "name": "Original",
+  "base": "joca",
+  "parts": [],
+  "actions": [],
+  "preview": "preview.webp"
+}

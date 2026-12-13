@@ -32,6 +32,7 @@ export const pair = (release: unknown, written: unknown): PartPair => ({ r: part
 export interface LookValue {
   color: string;
   mascotExpression: string | null;
+  avatarId?: string;
   mascotBody: string | null;
   avatar: string | null;
   crop: string | null;
@@ -42,6 +43,7 @@ export function releaseLook(appearance: PackageAgent["appearance"]): LookValue {
   return {
     color: appearance.color,
     mascotExpression: appearance.mascotExpression ?? null,
+    ...(appearance.avatarId ? { avatarId: appearance.avatarId } : {}),
     mascotBody: appearance.mascotBody ?? null,
     avatar: bytes ? sha256Hex(bytes) : null,
     crop: appearance.avatar?.crop ?? null,

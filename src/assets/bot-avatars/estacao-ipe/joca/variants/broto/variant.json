@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "broto",
+  "name": "Broto",
+  "base": "joca",
+  "parts": [
+    {
+      "id": "crest",
+      "parent": "head",
+      "pivot": [
+        0.494140625,
+        0.31640625
+      ],
+      "position": [
+        0.494140625,
+        0.31640625
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "straw-hat.webp"
+    },
+    {
+      "id": "leaves",
+      "parent": "crest",
+      "pivot": [
+        0.4921875,
+        0.24609375
+      ],
+      "position": [
+        0.4921875,
+        0.24609375
+      ],
+      "z": 14,
+      "limit": 7,
+      "texture": "leaves.webp"
+    },
+    {
+      "id": "leaf",
+      "parent": "scarf",
+      "pivot": [
+        0.6875,
+        0.66015625
+      ],
+      "position": [
+        0.6875,
+        0.66015625
+      ],
+      "z": 15,
+      "limit": 0,
+      "texture": "leaf.webp"
+    }
+  ],
+  "actions": [
+    "sway"
+  ],
+  "preview": "preview.webp"
+}

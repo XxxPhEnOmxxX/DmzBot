@@ -20,7 +20,7 @@ import { useAvatarImage } from "./avatar-editing";
 import { DmzBotCustomize } from "./DmzBotCustomize";
 import { usePrefersReducedMotion } from "./mascot-clock";
 
-const LOOK = ["name", "color", "mascotBody", "avatarUrl", "avatarCrop", "avatarZoom", "avatarFocusX", "avatarFocusY"] as const;
+const LOOK = ["name", "color", "avatarId", "mascotBody", "avatarUrl", "avatarCrop", "avatarZoom", "avatarFocusX", "avatarFocusY"] as const;
 export type WelcomeDraft = Pick<Bot, (typeof LOOK)[number]>;
 const RECEDE_MS = 240;
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -28,7 +28,7 @@ const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 export const welcomeName = (name: string): string => name.trim().slice(0, BOT_PROFILE_LIMITS.name) || DEFAULT_BOT_NAME;
 
 export function draftOf(bot: Bot): WelcomeDraft {
-  return { name: bot.name, color: bot.color, mascotBody: bot.mascotBody ?? "cursor", avatarUrl: bot.avatarUrl ?? null,
+  return { name: bot.name, color: bot.color, avatarId: bot.avatarId, mascotBody: bot.mascotBody ?? "cursor", avatarUrl: bot.avatarUrl ?? null,
     avatarCrop: bot.avatarCrop ?? "mascot", avatarZoom: bot.avatarZoom, avatarFocusX: bot.avatarFocusX, avatarFocusY: bot.avatarFocusY };
 }
 
@@ -190,7 +190,7 @@ export function DmzBotWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => v
           >
             <span className="pointer-events-none absolute inset-1 rounded-full ring-0 ring-accent/35 transition-[box-shadow] duration-200 group-hover:ring-2 group-focus-visible:ring-2" aria-hidden="true" />
             <span ref={avatarRef} data-dmzbot-welcome-avatar="" className="block drop-shadow-[0_10px_24px_rgba(0,0,0,0.22)]">
-              <BotAvatar bot={preview} size={96} label={name} motion="arrive" />
+              <BotAvatar bot={preview} size={96} label={name} />
             </span>
             <span aria-hidden="true" className="absolute bottom-2 right-2 flex size-7 items-center justify-center rounded-full border border-hairline/60 bg-panel text-ink-secondary shadow-sm transition-colors group-hover:text-ink">
               <Pencil size={13} />

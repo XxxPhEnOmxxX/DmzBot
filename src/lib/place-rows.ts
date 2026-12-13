@@ -10,6 +10,7 @@
 // person's own always-on machine (a server of their own, or a computer at home) is meant to join the same list later
 // as one more place, with its own key, kind, name and state.
 import type { Dispatch } from "react";
+import { isAvatarId } from "../../shared/ipe-avatar";
 import { BOT_BODY_IDS, type BotBodyId } from "../../shared/bot-body";
 import { MASCOT_FACE_COLORS, mascotBodyColorSchema, mascotMaterialSchema, type MascotFaceColor } from "../../shared/bot-avatar";
 import type { Action, Bot } from "@/state/store";
@@ -71,6 +72,7 @@ export function placedBot(row: PlaceBotRow | OwnPlaceRow, health: PlaceHealth, p
     id: placeKeyed(place, row.id), threadId: placeKeyed(place, row.threadId),
     name: row.name, title: row.title ?? "", description: "", notifications: false,
     color: known<MascotColor>(MASCOT_COLOR_NAMES, row.color) ?? "green",
+    ...(isAvatarId(row.avatarId) ? { avatarId: row.avatarId } : {}),
     mascotBody: known<BotBodyId>(BOT_BODY_IDS, row.mascotBody),
     mascotFaceColor: known<MascotFaceColor>(MASCOT_FACE_COLORS, row.mascotFaceColor),
     mascotBodyColor: mascotBodyColorSchema.safeParse(row.mascotBodyColor).data ?? null,

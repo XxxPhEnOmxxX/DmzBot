@@ -34,7 +34,7 @@ const MAX_BOTS = 500;
 const ENVIRONMENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const ID = /^[\w-]{1,128}$/;
 const COLOR = /^[\w#(),.% -]{1,64}$/;
-const LOOK = ["color", "mascotBody", "mascotFaceColor", "mascotBodyColor", "mascotMaterial"];
+const LOOK = ["color", "avatarId", "mascotBody", "mascotFaceColor", "mascotBodyColor", "mascotMaterial"];
 const KINDS = new Set(["own-server", "home-computer"]);
 
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

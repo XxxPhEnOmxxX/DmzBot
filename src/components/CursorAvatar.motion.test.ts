@@ -259,27 +259,6 @@ describe("CursorAvatar at rest and under the pointer", () => {
     changes.stop();
   });
 
-  it("holds a festival body still at rest and wakes it under the pointer", () => {
-    render([{ state: "idle", size: 44, bodyId: "pumpkin" }]);
-    run(1000);
-    const changes = watch();
-    run(10_000);
-    expect(changes.attributes()).toEqual([]);
-    const span = host.querySelector("[data-carved-body]")!.parentElement!;
-    const over = pointer("pointerover", 120, 120);
-    Object.defineProperty(over, "relatedTarget", { value: null });
-    act(() => { span.dispatchEvent(over); });
-    run(500);
-    expect(changes.attributes().length).toBeGreaterThan(50);
-    const out = pointer("pointerout", 400, 400);
-    Object.defineProperty(out, "relatedTarget", { value: document.body });
-    act(() => { span.dispatchEvent(out); });
-    run(3000);
-    expect(mascotClock().pending()).toBe(0);
-    expect(changes.nodes()).toEqual([]);
-    changes.stop();
-  });
-
   it("follows from anywhere in its row and lets go when the pointer leaves the row", () => {
     const adds = vi.spyOn(document, "addEventListener");
     const removes = vi.spyOn(document, "removeEventListener");
@@ -321,26 +300,5 @@ describe("CursorAvatar at rest and under the pointer", () => {
     expect(glyphShown).toBe(false);
     expect(svg.querySelector(":scope > g > g:first-child")!.childElementCount).toBe(0);
     expect(svg.querySelector(":scope > g > g:last-child")!.childElementCount).toBe(0);
-  });
-
-  it("plays a festival body's beats and spins when nothing animates it, and never sticks wide-eyed", () => {
-    const ref = createRef<MascotAvatarHandle>();
-    render([{ state: "idle", size: 44, bodyId: "pumpkin", ref }]);
-    run(1000);
-    const smile = host.querySelector("[data-carved-body] path[stroke]") as SVGPathElement;
-    const changes = watch();
-    render([{ state: "idle", size: 44, bodyId: "pumpkin", ref, motion: "surprise", motionKey: 1 }]);
-    run(200);
-    expect(Number(smile.style.opacity)).toBeLessThan(0.1);
-    run(3000);
-    expect(smile.style.opacity).toBe("1");
-    expect(mascotClock().pending()).toBe(0);
-    const before = changes.attributes().length;
-    act(() => ref.current!.spin());
-    run(300);
-    expect(changes.attributes().length).toBeGreaterThan(before);
-    run(3000);
-    expect(mascotClock().pending()).toBe(0);
-    changes.stop();
   });
 });

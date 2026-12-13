@@ -41,7 +41,7 @@ function Face({ avatar, size }: { avatar: TemplateAvatar; size: number }) {
       className="block max-w-none shrink-0 rounded-full bg-raised object-cover" style={{ width: size, height: size }} />;
   }
   return <BotAvatar size={size} bot={{ name: avatar.name, color: colorOf(avatar.color), avatarUrl: avatar.picture ?? null,
-    ...(avatar.picture ? { avatarCrop: "circle" as const } : {}), mascotBody: avatar.mascotBody ? botBodyId(avatar.mascotBody) : null }} />;
+    ...(avatar.picture ? { avatarCrop: "circle" as const } : {}), avatarId: avatar.avatarId, mascotBody: avatar.mascotBody ? botBodyId(avatar.mascotBody) : null }} />;
 }
 
 /** Up to four faces, overlapping, then "+N". `on` is what they sit on, so the gap between two faces is its colour. */

@@ -396,6 +396,60 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** a mudança fica `descartada`, sem spec, plano nem código. Uma VM por empresa, com o próprio Caddy, passa a ser a topologia definitiva, e a ADR 0005 deixa de exigir que a instalação seja portável: a 09 pode assumir uma instalação por host. Continuam os limites de memória, CPU e pids, as imagens assinadas e o sandbox obrigatório. Isto substitui a parte da Q50 e da Q53 do [grilling](../../.superpowers/sdd/2026-12-12-07-iam-identidade/grilling.md) que deixava a hospedagem densa e a reavaliação da borda para a 10; o grilling fica como registro da época.
 
+<a id="estacao-ipe-ordem"></a>
+
+## 2026-12-12 — Estação Ipê nos bots e depois na identidade institucional
+
+- **Citações do usuário.** “Q55 Deixa isso registrado como uma mudança futura, gostei da ideia” e “Todas recomendações” na rodada 5 do [grilling](../../.superpowers/sdd/2026-12-12-19-estacao-ipe/grilling.md).
+- **Escopo e ordem.** A 2026-12-12-19 entrega a coleção dos bots e o Ipê Motion. A 2026-12-12-23, registrada como 20 e renumerada para [22](#estacao-ipe-22) e [23](#estacao-ipe-23), depende dela e terá planejamento e entrega próprios. Os IDs 16, 17 e 18 já estavam em uso quando o registro foi gravado.
+- **Validade.** A ordem vale até a conclusão dessas mudanças ou nova decisão do usuário. A aprovação da rodada 5 cobre o registro local. O plano de implementação aguarda aprovação própria.
+- **Aprovação visual.** A arte estática da Luma original foi aprovada. O usuário avaliará o protótipo animado, os demais personagens-base e as variações por família. O PR da 19 ficará em rascunho até a autorização final do usuário para marcá-lo pronto.
+
+## 2026-12-12 — Encerramento do grilling e revisão técnica da 19
+
+- **Confirmação.** “Confirmo” encerrou as cinco rodadas e autorizou a elaboração da spec, da ADR e do plano. “Não temos app ainda” situa a validação de celular na web móvel.
+- **Revisão.** “Sim, revisão nesta sessão e modelos do projeto” e, em seguida, “Use subagents com o gpt sol 6.2 medium”. Revisão final nesta sessão com apoio de três subagentes GPT-6.2 Sol, esforço médio, para leitura de contratos, plataformas e interface.
+- **Validade.** A autorização de revisão se aplica ao planejamento da 2026-12-12-19. A execução depende do plano aprovado.
+- **Especificação.** “Aprovo a especificação. Pode gravar o plano.” Aprovação em 2026-12-12 da [spec da 19](../contexts/interface-e-desktop/specs/2026-12-12-estacao-ipe.md) e autorização para redigir o [plano](../contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+
+## 2026-12-12 — Aceite da ADR 0007 e adiamento da execução da 19
+
+> Aprovo a ADR más não execute o plano ainda
+
+O usuário aceitou a [ADR 0007](../architecture/decisions/0007-ipe-motion.md). A mudança 2026-12-12-19 segue aberta. A execução aguarda aprovação do plano e autorização do usuário para começar.
+
+<a id="execucao-ipe"></a>
+
+## 2026-12-12 — Início da execução da Estação Ipê
+
+> Prossiga
+
+> Sim, siga o plano e as verificações do projeto
+
+O usuário aprovou a execução do [plano da 19](../contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md) e resolveu a divergência com a skill de TDD. Valem os testes focados por etapa, lint e typecheck locais e a suíte completa no CI. A decisão vale para a 19 até o merge. Permanecem os aceites visuais, a aprovação nominal das exclusões e a autorização final para marcar o PR pronto. A 22 continua aberta.
+
+## 2026-12-12 — Renumeração do Ipê Motion na mudança 19
+
+> Sim, renumere para 0007 e atualize as referências
+
+A [ADR 0007](../architecture/decisions/0007-ipe-motion.md) preserva o conteúdo técnico aceito para o Ipê Motion. A numeração passa a valer em definitivo para evitar a colisão com a [ADR 0006](../architecture/decisions/0006-merge-pelo-agente.md) do PR #21. O PR #20 segue o fluxo de merge pelo agente e permanece em rascunho até a autorização visual final do usuário.
+
+<a id="estacao-ipe-22"></a>
+
+## 2026-12-12 — Renumeração da Estação Ipê institucional para 22
+
+> Sim, renumere para 22
+
+O PR #9 da 07 registrou na `main` `2e8452be99` a CSP completa como 2026-12-12-20 e a correção do `deploy/e2e` como 2026-12-12-21. A mudança da identidade institucional da Estação Ipê, registrada como 20 no grilling da 19 (Q55 e Q57), passa a 2026-12-12-22, sem mudança de escopo ou ordem. As linhas da `main` permanecem como estão.
+
+<a id="estacao-ipe-23"></a>
+
+## 2026-12-13 — Identidade institucional da Estação Ipê na mudança 23
+
+> Sim, renumere a futura identidade institucional para 23
+
+O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade institucional passa a 2026-12-12-23, com o mesmo escopo e ordem da Q55. O catálogo dos bots permanece na 2026-12-12-19 e no PR #20.
+
 ## 2026-12-13 — Mudança 14 sem conversão de dados e com exceção à regra de versões
 
 - **Citação:** “Q3 não existe pois não tem instalação em funcionamento” e “Restante todas recomendações”, na rodada 1 do [grilling](../../.superpowers/sdd/2026-12-12-14-valor-maus/grilling.md), confirmado com “Sim, confirmo”.
