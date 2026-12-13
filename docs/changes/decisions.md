@@ -388,3 +388,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até a entrega de 2026-12-12-22.
 - **Efeito:** o agente decide, dentro do plano aprovado, os detalhes de execução da remoção dos idiomas e os registra no ledger. Desvio relevante do plano volta ao usuário.
 - **Subagentes:** o usuário autorizou, só para esta mudança, até 3 subagentes Sonnet 5.5 medium em paralelo (“E se necessário como disparar até 3 sonnet 5.5 medium para realizar a remoção mais rapidamente”), com arquivos sem sobreposição e sem commit nem push por eles. A remoção já estava feita quando a autorização chegou, então nenhum subagente foi usado.
+
+## 2026-12-13 — Mudança 2026-12-12-10 descartada
+
+- **Citação:** “Quero descartar completamente a 10”, e o plano com “Aprovo”.
+- **Escopo:** 2026-12-12-10 e, na ADR 0005, a topologia da 2026-12-12-09.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:** a mudança fica `descartada`, sem spec, plano nem código. Uma VM por empresa, com o próprio Caddy, passa a ser a topologia definitiva, e a ADR 0005 deixa de exigir que a instalação seja portável: a 09 pode assumir uma instalação por host. Continuam os limites de memória, CPU e pids, as imagens assinadas e o sandbox obrigatório. Isto substitui a parte da Q50 e da Q53 do [grilling](../../.superpowers/sdd/2026-12-12-07-iam-identidade/grilling.md) que deixava a hospedagem densa e a reavaliação da borda para a 10; o grilling fica como registro da época.
