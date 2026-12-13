@@ -21,7 +21,8 @@ Todas as metas da spec foram atendidas. Com 100 avatares na tela, o repouso fico
 - Windows, arquivos de teste tocados e guardas, 67 arquivos: 1.763 testes passaram, 101 foram pulados e 2 falharam. As duas falhas, em `server/index-8.test.ts`, esperam a saudação em inglês e também ocorrem na main nesta máquina.
 - Windows, `pnpm test:electron`: 2.627 passaram, 63 foram pulados e 4 falharam porque o Windows nega criar links simbólicos (`EPERM`).
 - Windows, `pnpm test:packaged-server`: aprovado.
-- Revisão do diff completo feita pelo próprio agente, sem revisor independente. Nenhum defeito encontrado.
+- Revisão do diff completo feita pelo próprio agente, sem revisor independente.
+- A primeira execução do CI completo, em `d21dbf2603`, achou o que a seleção local e a revisão não viram. Um bot instalado pela biblioteca da organização, de um pacote sem avatar, nascia com a aparência carimbada como alterada. Corrigido em `server/package-import.ts`, sem efeito visível hoje, porque a atualização não usa esse carimbo. Os outros três testes comparavam o registro inteiro e receberam o `avatarId`. Sem esse campo, os goldens anteriores passam byte a byte, então ele é a única diferença gravada.
 
 ## Não provado
 

@@ -373,7 +373,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
           look: {
             color: written.color,
             mascotExpression: written.mascotExpression ?? null,
-            ...(written.avatarId ? { avatarId: written.avatarId } : {}),
+            ...(agent.appearance.avatarId ? { avatarId: written.avatarId } : {}),
             mascotBody: written.mascotBody ?? null,
             avatar: avatarHash,
             crop: written.avatarCrop ?? null,
