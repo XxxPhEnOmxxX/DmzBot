@@ -16,7 +16,8 @@ import type { DepartmentBotDefaults } from "../../shared/departments.ts";
 import { mergeBotCreationDefaults } from "../department-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
-import { adminOnlyBotSetting, memberBotCreateViolation, type RequestAuth } from "../request-auth.ts";
+import { adminOnlyBotSetting, may, memberBotCreateViolation, type RequestAuth } from "../request-auth.ts";
+import { permissionRefusal, trustRefusal } from "../identity/trust-fields.ts";
 import type { RoutineManager } from "../routines.ts";
 import { installOrgSkill, installSkill, parseSkillMd, setSkillEnabled } from "../skills.ts";
 import type { BotRecord, Store } from "../store.ts";
@@ -140,7 +141,11 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           return json(res, 403, { error: `forbidden: a paired device may say who a new bot is and how it looks, not "${field}"; set that on the host computer` });
         }
       }
-      if (auth.kind === "session" && !auth.scopes.includes("admin")) {
+      {
+        const trusted = trustRefusal(auth, body);
+        if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
+      }
+      if (auth.kind === "session" && !may(auth, "bots.manage")) {
         if (!deps.team || auth.session.membershipAuthority !== "team" || !auth.session.email) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
         const field = memberBotCreateViolation(body);
         if (field) return json(res, 403, { error: `forbidden: "${field}" is an admin's to set` });

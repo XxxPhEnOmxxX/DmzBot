@@ -9,7 +9,7 @@ import { readShareFolder, SHARE_FOLDER_MAX_BYTES, type ShareFolder, type ShareFo
 import type { WireBot, WireGroup } from "../../shared/wire.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import { PackageImportError, importPackageDocument, importTeamManifest, type PackageImportDeps, type PackageImportResult } from "../package-import.ts";
-import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import type { Routine } from "../routines.ts";
 import { fetchGithubTemplate, GithubTemplateError } from "../share-github.ts";
 import { publishToRepo, readRepoFolder, repoFolder, repoFolderOf, repoName, type GithubConnection } from "../share-github-repo.ts";
@@ -194,7 +194,7 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
     const removing = method === "DELETE" ? path.match(LIBRARY_PATH) : null;
     if (removing) {
       if (!deps.library) return json(res, 404, { error: NO_LIBRARY });
-      if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only the team's admins remove templates from its library." });
+      if (!may(auth, "server.manage")) return json(res, 403, { error: "Only the team's admins remove templates from its library." });
       try {
         deps.library.templates.remove(removing[1]!);
         return json(res, 200, { ok: true });
@@ -250,7 +250,7 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
       }
       if (method === "POST" && m[2] === "/library") {
         if (!deps.library) return json(res, 404, { error: NO_LIBRARY });
-        if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only the team's admins add templates to its library." });
+        if (!may(auth, "server.manage")) return json(res, 403, { error: "Only the team's admins add templates to its library." });
         return json(res, 201, addToLibrary(host, deps.library.templates, id, deps.who?.(auth)));
       }
       if (method === "POST" && m[2] === "/publish-repo") {

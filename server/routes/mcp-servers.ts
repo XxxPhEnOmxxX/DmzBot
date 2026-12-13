@@ -7,6 +7,7 @@ import type { McpProbeResult } from "../mcp-probe.ts";
 import { isVaultItemId } from "../vault/mcp-keys.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { toolBudgetOf } from "../tool-budgets.ts";
 import { isLoopbackHost, isProxied, provesSameOrigin, requestOrigin } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -182,6 +183,8 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
       const name = typeof body?.name === "string" ? body.name : "";
       const parsed = parseMcpServerMutation(name, mcpServerBody(body));
       if (!parsed.ok) return json(res, 400, { error: parsed.error });
+      // A program the server starts is trust in a bot; an address is only a connector.
+      if ("command" in parsed.server && !mayRunCommands(auth)) return json(res, 403, permissionRefusal("bots.trust"));
       const placed = deps.place ? await deps.place(parsed.server, auth) : { ok: true as const, server: parsed.server };
       if (!placed.ok) return json(res, 409, { error: placed.error });
       const added = config.add(name, placed.server, vaultKeysOf(body, ownsVault()));
@@ -205,6 +208,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
         if (!parsed.ok) return { status: 400, error: parsed.error };
         const servers: Record<string, StoredMcpServer> = {};
         for (const [name, server] of Object.entries(parsed.servers)) {
+          if ("command" in server && !mayRunCommands(auth)) return { status: 403, ...permissionRefusal("bots.trust") };
           const placed = deps.place ? await deps.place(server, auth) : { ok: true as const, server };
           if (!placed.ok) return { status: 409, error: placed.error };
           servers[name] = placed.server;
@@ -239,6 +243,7 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
       const { vaultKeys: _keys, ...fields } = (body ?? {}) as Record<string, unknown>;
       const parsed = parseMcpServerMutation(name, fields, existing.server);
       if (!parsed.ok) return json(res, 400, { error: parsed.error });
+      if (("command" in parsed.server || "command" in existing.server) && !mayRunCommands(auth)) return json(res, 403, permissionRefusal("bots.trust"));
       return answer(res, json, config.replace(name, parsed.server, vaultKeysOf(body, ownsVault())));
     }
     return PASS;

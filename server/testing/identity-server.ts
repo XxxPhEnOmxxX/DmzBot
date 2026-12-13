@@ -41,7 +41,7 @@ export interface IdentityServer {
   /** Status of one request from outside; a stream is closed once it answers. */
   call(method: string, path: string, cookie?: string): Promise<number>;
   /** Like `call`, with the answer's JSON body (`{}` when it has none). */
-  answer(method: string, path: string, cookie?: string, headers?: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> }>;
+  answer(method: string, path: string, cookie?: string, headers?: Record<string, string>, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }>;
   /** The session cookie of a new signed-in owner. */
   ownerCookie(): string;
   /** The session cookie of a new person whose profile holds exactly `permissions`. */
@@ -69,14 +69,14 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
   child.stdout!.on("data", (chunk) => (output += chunk));
   child.stderr!.on("data", (chunk) => (output += chunk));
 
-  const answer = (method: string, path: string, cookie?: string, extra: Record<string, string> = {}) => new Promise<{ status: number; body: Record<string, unknown> }>((resolve, reject) => {
+  const answer = (method: string, path: string, cookie?: string, extra: Record<string, string> = {}, sent: unknown = {}) => new Promise<{ status: number; body: Record<string, unknown> }>((resolve, reject) => {
     const req = request({
       host: "127.0.0.1", port, method, path, timeout: 15_000,
       headers: {
         host: "dmz.example.test", "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https",
         origin: PUBLIC_URL, "sec-fetch-site": "same-origin", ...(cookie ? { cookie } : {}), ...extra,
         // Node sends a DELETE body unframed unless told its length.
-        ...(method === "GET" ? {} : { "content-type": "application/json", "content-length": "2" }),
+        ...(method === "GET" ? {} : { "content-type": "application/json", "content-length": String(Buffer.byteLength(JSON.stringify(sent))) }),
       },
     }, (res) => {
       // Read whole, so what the handler does before its last byte has happened; a stream is cut after a moment.
@@ -97,7 +97,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     });
     req.on("timeout", () => req.destroy(new Error(`${method} ${path} did not answer`)));
     req.on("error", (error) => reject(new Error(`${method} ${path}: ${error.message}`)));
-    req.end(method === "GET" ? undefined : "{}");
+    req.end(method === "GET" ? undefined : JSON.stringify(sent));
   });
 
   const call = async (method: string, path: string, cookie?: string) => (await answer(method, path, cookie)).status;

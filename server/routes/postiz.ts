@@ -1,3 +1,4 @@
+import { may } from "../request-auth.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
 // The Apps card's Postiz routes, for the owner or an admin (request-auth.ts leaves every one off a client's list):
 //   GET    /api/postiz                 the connection: how it signs in and where, never a key or a token
@@ -16,7 +17,7 @@ export function createPostizRoutes(deps: PostizRouteDeps): RouteHandler {
   const { postiz } = deps;
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path !== "/api/postiz" && !path.startsWith("/api/postiz/")) return PASS;
-    if (!auth.scopes.includes("admin")) return json(res, 403, { ...userError("serverError.postiz.adminOnly") });
+    if (!may(auth, "connectors.manage")) return json(res, 403, { ...userError("serverError.postiz.adminOnly") });
     res.setHeader("Cache-Control", "no-store");
     if (path === "/api/postiz") {
       if (method === "GET") return json(res, 200, postiz.status());

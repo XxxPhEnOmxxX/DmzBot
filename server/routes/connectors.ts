@@ -4,7 +4,7 @@ import type { AppConfig } from "../config.ts";
 import { isGithubSignInCard } from "../host/github-sign-in-cards.ts";
 import { isMcpSignInCard } from "../host/mcp-sign-in-cards.ts";
 import type { WireMessage } from "../../shared/wire.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { userError } from "../user-errors.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -120,7 +120,7 @@ export function createConnectorRoutes(deps: ConnectorRouteDeps): RouteHandler {
     }
     const connector = message.connector;
     // Members reach authorize for an MCP server's Sign in card; connecting an app stays an admin's.
-    if (m[3] === "authorize" && !auth.scopes.includes("admin")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
+    if (m[3] === "authorize" && !may(auth, "connectors.manage")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
     if (m[3] === "authorize" && method === "POST") {
       const refused = deps.appRefusal(connector.slug);
       if (refused) return json(res, 403, { error: refused, code: "managed_policy" });

@@ -6,7 +6,7 @@ import { userError } from "../user-errors.ts";
 import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, isCredentialTargetId } from "../../shared/credential-request.ts";
 import { phoneSecretEnvelopeSchema, type SecretCards } from "../host/secret-cards.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { VAULT_VALUE_BODY_MAX_BYTES } from "../vault/value-limits.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -25,7 +25,7 @@ export interface SecretAnswerContext {
 /** Stricter than an ordinary card: only the conversation's own person, never another member or an admin on their behalf. */
 function codedSecretAnswerRefusal(auth: RequestAuth, context: SecretAnswerContext): { error: string } | null {
   if (auth.kind === "loopback") return auth.trust === "service" ? userError("serverError.secret.localService") : null;
-  const admin = auth.scopes.includes("admin");
+  const admin = may(auth, "connectors.manage");
   if (context.personalCloud) return admin ? null : userError("serverError.secret.cloudOwnerOnly");
   if (!context.shared) return null;
   if (context.owner) return context.owner === context.person ? null : userError("serverError.secret.conversationOwnerOnly");

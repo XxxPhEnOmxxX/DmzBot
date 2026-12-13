@@ -4,7 +4,7 @@
 //   POST /api/bots/<id>/browser-sign-ins/restore {backup}   the sign-ins put back as that backup holds them
 // The owner's (or an admin's) only. No screen uses it yet.
 import type { SignInBackup } from "../browser-sites.ts";
-import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export type SignInRestore = "restored" | "no-bot" | "no-backup" | "open";
@@ -20,7 +20,7 @@ const ROUTE = /^\/api\/bots\/([^/]{1,200})\/browser-sign-ins\/(backups|restore)$
 const BACKUP_ID = /^\d{13}$/;
 
 export function createSignInBackupRoutes(deps: SignInBackupDeps): RouteHandler {
-  const isOwner = deps.isOwner ?? ownerOrAdmin;
+  const isOwner = deps.isOwner ?? ((auth: RequestAuth) => may(auth, "server.manage"));
   return async ({ req, res, path, method, auth, json, readBody }) => {
     const match = ROUTE.exec(path);
     if (!match) return PASS;

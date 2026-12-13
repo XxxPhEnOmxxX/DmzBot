@@ -1,7 +1,7 @@
 import { userError } from "../user-errors.ts";
 import { clearNotificationLog, markNotificationLogRead, recentNotificationLog } from "../message-db.ts";
 import type { NotificationLogEntry } from "../../shared/notification.ts";
-import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 /** Whether an entry is in one request's list; `reader` is the person whose own read marks it reads and writes (a Team
@@ -33,7 +33,7 @@ export function notificationListedFor(shown: (auth: RequestAuth) => (threadId: s
   reader: (auth: RequestAuth) => string | null = () => null) {
   return (auth: RequestAuth): NotificationListing => {
     const seen = shown(auth);
-    const admin = ownerOrAdmin(auth);
+    const admin = may(auth, "usage.manage");
     const person = reader(auth);
     const listed = (entry: NotificationLogEntry) => (entry.kind !== "spend" || admin) && (!entry.threadId || seen(entry.threadId)) && reaches(auth, entry);
     return person === null ? listed : Object.assign(listed, { reader: person });

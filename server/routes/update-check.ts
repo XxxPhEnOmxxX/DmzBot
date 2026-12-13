@@ -13,7 +13,7 @@ import { SERVER_ROOT } from "../proxy-paths.ts";
 import type { CliUpdatesAnswer } from "../../shared/cli-update.ts";
 import type { CliUpdates } from "../cli-updates.ts";
 import type { EngineUpdateRow } from "../engine-updates.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import type { RestartBy, RestartHold } from "../restart-hold.ts";
 import { createServerUpdater, SERVER_UPDATE_DIR, SERVER_UPDATE_DIR_ENV, type ServerUpdater } from "../server-update.ts";
 import { createUpdateChecker, installKind, updateChannel, type UpdateCheck } from "../update-check.ts";
@@ -50,7 +50,7 @@ export interface EngineUpdatesAnswer {
  * does not have); where the bots' sandbox is off (--no-sandbox, or an install from before it) anything running as that
  * user, a bot included, can leave it too; what that can cause is only the standard update (server/server-update.ts). */
 export function mayUpdateServer(auth: RequestAuth): boolean {
-  return auth.kind === "session" && auth.scopes.includes("admin");
+  return auth.kind === "session" && may(auth, "server.manage");
 }
 
 /** SECURITY: as `mayUpdateServer`, or the desktop app's own page; a forced pass installs only the versions the daily one

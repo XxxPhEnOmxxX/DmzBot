@@ -36,7 +36,8 @@ import type { MemoryUpkeep } from "../memory-upkeep.ts";
 import { phoneAppsFor } from "../phones/access.ts";
 import { profileSnapshot } from "../profile-revision.ts";
 import { recordProfileChange } from "../profile-versions.ts";
-import { memberBotPatchViolation, ownerOrAdmin, pairedDeviceBotPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts";
+import { may, memberBotPatchViolation, ownerOrAdmin, pairedDeviceBotPatchViolation, requestSource, type RequestAuth } from "../request-auth.ts";
+import { permissionRefusal, trustRefusal } from "../identity/trust-fields.ts";
 import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { SessionRegistry } from "../sessions.ts";
@@ -129,7 +130,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         return json(res, 400, { error: "body must be a JSON object" });
       }
       const pairedDevice = req.headers["x-dmzbot-companion"] === "1";
-      if ((auth.kind === "session" && !auth.scopes.includes("admin")) || pairedDevice) {
+      if ((auth.kind === "session" && !may(auth, "bots.manage")) || pairedDevice) {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
         const field = pairedDevice && ownerOrAdmin(auth) ? pairedDeviceBotPatchViolation(body)
@@ -143,6 +144,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
                   : `forbidden: this session may change how a bot looks, not "${field}" (needs the admin scope)`,
           });
         }
+      }
+      {
+        const trusted = trustRefusal(auth, body);
+        if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
       if (body.color !== undefined && !isMascotColor(body.color)) {
         return json(res, 400, { error: `color must be ${MASCOT_COLOR_NAMES.slice(0, -1).join(", ")}, or ${MASCOT_COLOR_NAMES.at(-1)}` });
@@ -362,7 +367,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         patch.liveVoice = body.liveVoice || undefined;
       }
       if (body.liveOverride !== undefined) {
-        if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only a workspace admin can change a bot's Live provider." });
+        if (!may(auth, "providers.manage")) return json(res, 403, { error: "Only a workspace admin can change a bot's Live provider." });
         const parsed = liveOverrideSchema.safeParse(body.liveOverride);
         if (!parsed.success) return json(res, 400, { error: "Select OpenAI or Fish Audio Live 3, with an optional Fish agent ID." });
         patch.liveOverride = parsed.data ?? undefined;

@@ -3,6 +3,7 @@
 import { CAP_FIELDS, usageCapsSchema, type CapLimits, type UsageCapsConfig } from "../usage-caps.ts";
 import type { UsageCapView } from "../host/usage-cap-gate.ts";
 import { schemaIssue } from "../schema.ts";
+import { may } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface UsageCapRouteDeps {
@@ -26,7 +27,7 @@ function setLimits(limits: CapLimits | undefined): CapLimits {
 export function createUsageCapRoutes(deps: UsageCapRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path !== "/api/usage/caps" || (method !== "GET" && method !== "PUT")) return PASS;
-    if (!auth.scopes.includes("admin")) return void json(res, 403, { error: OWNER_ONLY });
+    if (!may(auth, "usage.manage")) return void json(res, 403, { error: OWNER_ONLY });
     res.setHeader("cache-control", "no-store");
     if (method === "GET") return void json(res, 200, deps.view());
     const parsed = usageCapsSchema.safeParse(await readBody(req, 65_536).catch(() => null));

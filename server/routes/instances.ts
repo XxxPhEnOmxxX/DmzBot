@@ -47,7 +47,8 @@ import { botBox } from "../bot-box/box.ts";
 import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
 import { completeFromBody, type ProviderAuthSessions } from "../provider-auth-sessions.ts";
 import { providerIconPatchSchema, withInstanceIcon } from "../provider-icon.ts";
-import { fromPairedDevice, isLoopbackHost, isProxied, ownerOrAdmin } from "../request-auth.ts";
+import { fromPairedDevice, isLoopbackHost, isProxied, may } from "../request-auth.ts";
+import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { isLoopback, keySafeUrl } from "../provider-key-check.ts";
 import { claudeSignInForRequest } from "../claude-sign-in-viewer.ts";
 import { engineHomes } from "../engine-homes/engine-homes.ts";
@@ -175,7 +176,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     }
     if (method === "GET" && path === "/api/instances") {
       // A member reads what picking a model and steering a turn need; a rescan and a fresh read stay the admin's.
-      if (auth.kind === "session" && !auth.scopes.includes("admin")) return json(res, 200, { instances: memberInstances(await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns)), claudeSignIn: claudeSignIn() });
+      if (auth.kind === "session" && !may(auth, "providers.manage")) return json(res, 200, { instances: memberInstances(await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns)), claudeSignIn: claudeSignIn() });
       // Rescan PATH: Windows never pushes PATH changes into a live process, so a CLI installed since launch stays invisible.
       resetPathCache();
       if (url.searchParams.get("fresh") === "1") registry.forgetSnapshots();
@@ -184,7 +185,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       return json(res, 200, { instances: await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns), claudeSignIn: claudeSignIn() });
     }
     if (method === "GET" && path === "/api/instances/ollama") {
-      if (hostedModels || !ownerOrAdmin(auth)) return json(res, 403, { error: "Only the owner of this server can look for Ollama." });
+      if (hostedModels || !may(auth, "providers.manage")) return json(res, 403, { error: "Only the owner of this server can look for Ollama." });
       const asked = url.searchParams.get("url")?.trim();
       const address = asked ? endpointBaseUrl(asked) : null;
       if (asked && !address) return json(res, 400, { error: "Enter an http or https address, such as http://127.0.0.1:11434." });
@@ -395,7 +396,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
     }
 
     const own = await ownSignInRoute(ctx, deps.ownSignIns, { sessions, providerAuthSessions, forgetSnapshots: () => registry.forgetSnapshots(),
-      instances: async () => { const seen = await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns); return auth.kind === "session" && !auth.scopes.includes("admin") ? memberInstances(seen) : seen; } });
+      instances: async () => { const seen = await withOwnStatus(await describeInstances(), { auth }, deps.ownSignIns); return auth.kind === "session" && !may(auth, "providers.manage") ? memberInstances(seen) : seen; } });
     if (own !== PASS) return own;
     // Each phone has its own sign-in, so it never resumes or reads the computer's, or another phone's.
     const signInOwner = () => auth.kind === "session" ? auth.session.id
@@ -607,6 +608,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       providerConfigBusy.set(true);
       providerInstancesChanging.add(instanceId);
       try {
+        // A program the server starts: trust in a bot, not a provider setting alone.
+        if (body.cli !== undefined && !mayRunCommands(auth)) return json(res, 403, permissionRefusal("bots.trust"));
         const result = body.cli === undefined ? { ok: true, config: cfg } : withInstanceCli(cfg, instanceId, body.cli);
         const instances = persistableInstanceConfigs(result.config);
         if (!result.ok || !Object.hasOwn(instances, instanceId)) return json(res, 404, { error: `unknown instance "${instanceId}"` });
@@ -633,7 +636,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           entry.config = body.replyWaitMinutes === null ? rest : { ...rest, replyWaitMinutes: body.replyWaitMinutes };
         }
         if (body.url !== undefined || body.apiKey !== undefined) {
-          if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only the owner or an admin can change a server's address or key." });
+          if (!may(auth, "providers.manage")) return json(res, 403, { error: "Only the owner or an admin can change a server's address or key." });
           if (!isAddedEndpoint(instanceId, entry)) return json(res, 400, { error: "The base URL and key can be changed here for added OpenAI-compatible servers only." });
           const changed = changeEndpointAddress(instances, instanceId, { url: body.url, apiKey: body.apiKey });
           if ("error" in changed) return json(res, changed.status, { error: changed.error });
@@ -642,7 +645,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           if ((changed.addressChanged || body.apiKey !== undefined) && !Array.isArray(config.managedModels)) detect = { url: config.url, key: config.key, catalog: config.catalog };
         }
         if (body.customHeaders !== undefined) {
-          if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only the owner or an admin can configure custom headers." });
+          if (!may(auth, "providers.manage")) return json(res, 403, { error: "Only the owner or an admin can configure custom headers." });
           if (entry.driver !== "openai-compat") return json(res, 400, { error: "Custom request headers are available for OpenAI-compatible instances only." });
           const { customHeaders: previous, ...rest } = (entry.config ?? {}) as Record<string, unknown>;
           const effectivePrevious = previous ?? (isAddedEndpoint(instanceId, entry)

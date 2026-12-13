@@ -48,4 +48,27 @@ describe("one permission, one area", () => {
     const { status, body } = await server.answer("GET", "/api/desktop-viewer/local/shared/websockify", cookie, { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" });
     expect([status, body.code]).toEqual([403, "permission"]);
   });
+
+  it("keeps what a bot may reach apart from how it looks: bots.manage alone cannot set a folder or Full approval", async () => {
+    const cookie = server.cookieFor(["bots.manage"]);
+    for (const body of [{ cwd: "/tmp" }, { approvalMode: "full" }, { computer: "local" }, { vpsAlias: "x" }]) {
+      const { status, body: answer } = await server.answer("PATCH", "/api/bots/nobody", cookie, {}, body);
+      expect([JSON.stringify(body), status, answer.permission]).toEqual([JSON.stringify(body), 403, "bots.trust"]);
+    }
+    const { status, body } = await server.answer("PATCH", "/api/bots/nobody", cookie, {}, { name: "New name" });
+    expect([status, body.permission]).not.toEqual([403, "bots.trust"]);
+    const trusted = server.cookieFor(["bots.manage", "bots.trust"]);
+    expect((await server.answer("PATCH", "/api/bots/nobody", trusted, {}, { cwd: "/tmp" })).body.permission).not.toBe("bots.trust");
+  });
+
+  it("keeps a program apart from an address: connectors.manage adds an MCP by address, not by command", async () => {
+    const cookie = server.cookieFor(["connectors.manage"]);
+    const byCommand = await server.answer("POST", "/api/mcp/servers", cookie, {}, { name: "tool", command: "node", args: [] });
+    expect([byCommand.status, byCommand.body.permission]).toEqual([403, "bots.trust"]);
+    const byAddress = await server.answer("POST", "/api/mcp/servers", cookie, {}, { name: "remote", url: "https://mcp.example.test/sse" });
+    expect(byAddress.body.permission).not.toBe("bots.trust");
+    const keys = server.cookieFor(["providers.manage"]);
+    const cli = await server.answer("PATCH", "/api/instances/claude", keys, {}, { cli: "/bin/x" });
+    expect([cli.status, cli.body.permission]).toEqual([403, "bots.trust"]);
+  });
 });

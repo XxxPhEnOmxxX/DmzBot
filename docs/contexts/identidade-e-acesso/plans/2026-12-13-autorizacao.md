@@ -316,7 +316,7 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>>;    // caminhos
 - `may(auth, "bots.trust")` também para gravar ou testar o executável de um provedor (`instances.ts`) e criar ou mudar um servidor MCP por comando (`mcp-servers.ts`);
 - a catraca do escopo: o mapa de arquivo para quantidade das checagens que sobram em `server/`, fora dos testes, cada um com o motivo. O número só diminui.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - com `bots.manage` só: muda nome e modelo de qualquer bot; recusa cada campo de confiança, também por pacote e por time importado, sem gravar nada;
   - campo de aparência continua aberto a quem é `base`;
   - com `connectors.manage` só: cria um MCP por endereço e recusa um por comando; com `providers.manage` só: salva uma chave e recusa um executável;
@@ -325,8 +325,8 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>>;    // caminhos
   - modo local: os testes de cada arquivo, sem edição.
 
   Esperado: FAIL.
-- [ ] Implementar arquivo a arquivo. Esperado: PASS.
-- [ ] Commit `refactor(servidor): as rotas perguntam pela permissão da área (2026-12-12-08)`.
+- [x] Implementar arquivo a arquivo. Esperado: PASS.
+- [x] Commit `refactor(servidor): as rotas perguntam pela permissão da área (2026-12-12-08)`.
 
 ### Tarefa 9: configurações por campo
 
