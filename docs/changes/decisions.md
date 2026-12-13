@@ -477,3 +477,10 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-12-08.
 - **Validade:** até o merge do PR #29.
 - **Efeito:** o “numa sessão só, sem subagentes” do plano é substituído por trilhas em sessões próprias, cada uma no seu worktree: a do servidor (tarefas 10 e 15), a das tarefas 11 e 12, a da 13 e um fechamento, que junta tudo, faz a 14, o gate inteiro e o PR.
+
+## 2026-12-13 — Dispositivos sem pareamento no modo servidor entra na 08
+
+- **Citação:** “Sim, inclua na 08”, à pergunta “Posso incluir no fechamento da 08 a retirada dos controles de parear e compartilhar da página Dispositivos, só no modo servidor?”.
+- **Escopo:** só a 2026-12-12-08.
+- **Validade:** até o merge do PR #29.
+- **Efeito:** no modo servidor, a página Dispositivos deixa de oferecer pareamento, adição de dispositivo e compartilhamento do computador, e não pede as rotas que o portão fecha (`off`). O modo local não muda.
