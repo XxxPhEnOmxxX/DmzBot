@@ -4,6 +4,7 @@ import { AppWindow, Bell, Bot as BotIcon, Download, Mail, Smartphone, Sparkles, 
 import { INTRO_CHIPS, setupSteps, type IntroChip, type SetupStep } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
 import { phonePairingSettingsAction } from "@/lib/phone-pairing";
+import { usePairingPlace } from "@/lib/use-pairing-place";
 import type { LocaleKey } from "@/locales";
 import type { Action } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -38,7 +39,9 @@ export function HelperSetup() {
     team: Boolean(s.config?.team),
   }), sameFields);
   const dispatch = useStoreDispatch();
+  const { server } = usePairingPlace();
   const steps = setupSteps({
+    server,
     aiReady,
     ownBots,
     onCloud,

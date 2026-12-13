@@ -1,9 +1,10 @@
-import { createContext, useContext, type Ref } from "react";
+import { createContext, useContext, type ReactNode, type Ref } from "react";
 import { Calendar, Check, ChevronsUpDown, LoaderCircle, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { usePairingPlace } from "@/lib/use-pairing-place";
 import {
-  WIDGET_LIMITS, threadActionTarget, widgetNumber, widgetString, widgetTakesOther, type WidgetActionEntry, type WidgetField, type WidgetNode, type WidgetOther, type WidgetValues,
+  PHONE_PAIRING_ACTION, WIDGET_LIMITS, threadActionTarget, widgetNumber, widgetString, widgetTakesOther, type WidgetActionEntry, type WidgetField, type WidgetNode, type WidgetOther, type WidgetValues,
 } from "../../../shared/widget";
 import { isWidgetDot, widgetIcon, widgetIconFilled } from "./widget-icons";
 
@@ -84,6 +85,11 @@ export function widgetThreadTarget(entry: WidgetActionEntry | undefined): { botI
   return target.groupId !== undefined ? { groupId: target.groupId, threadId: target.threadId } : { botId: target.botId!, threadId: target.threadId };
 }
 
+/** A button that opens phone pairing: not there where nothing pairs. */
+function WherePhonesPair({ children }: { children: ReactNode }) {
+  return usePairingPlace().server ? null : children;
+}
+
 export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block = false, disabled = false }: {
   actionRef: string;
   label?: string;
@@ -97,7 +103,7 @@ export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block
   const entry = form.actions.get(actionRef);
   const pending = form.pendingRef === actionRef;
   const sent = form.sentRef === actionRef;
-  return (
+  const button = (
     <button
       type="button"
       data-widget-ref={actionRef}
@@ -118,6 +124,7 @@ export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block
       {iconEnd ? <WidgetGlyph name={iconEnd} size={14} /> : null}
     </button>
   );
+  return entry?.action.type === PHONE_PAIRING_ACTION ? <WherePhonesPair>{button}</WherePhonesPair> : button;
 }
 
 

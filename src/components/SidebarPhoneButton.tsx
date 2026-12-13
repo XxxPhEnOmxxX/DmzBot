@@ -4,6 +4,7 @@ import { Plus, Smartphone } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { phonePairingSettingsAction } from "@/lib/phone-pairing";
+import { usePairingPlace } from "@/lib/use-pairing-place";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { companionBridge } from "@/lib/companion-bridge";
 import type { CompanionState } from "./PhoneSetupFlow";
@@ -205,5 +206,6 @@ export function SidebarPhoneButton({
   onOpen: () => void;
 }) {
   const status = useSidebarPhoneStatus();
+  if (usePairingPlace().server) return null;
   return <SidebarPhoneStatusButton density={density} status={status} onOpen={onOpen} />;
 }

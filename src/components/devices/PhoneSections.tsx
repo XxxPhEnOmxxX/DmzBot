@@ -20,7 +20,7 @@ const PLACE_ICON: Record<OtherPlace["kind"], LucideIcon> = { computer: Laptop, s
 export function OtherPlacesSection({ devices }: { devices: readonly Device[] }) {
   const { ctx } = useSettingsShell();
   const others = useOtherPlaces("phone");
-  if (!ctx.desktop || ctx.client || others.length === 0) return null;
+  if (ctx.identity || !ctx.desktop || ctx.client || others.length === 0) return null;
   return (
     <SettingsGroup label={t("devicesPage.otherPlaces.title")} block="other-places">
       <SettingsRows icons>
