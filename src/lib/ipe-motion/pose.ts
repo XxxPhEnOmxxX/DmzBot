@@ -34,7 +34,11 @@ export function poseAt(input: PoseInput): Pose {
   const tap = active && clickAge >= 0 && clickAge < 480 ? Math.sin(clickAge / 480 * Math.PI) : 0;
   const mood = reference ? "neutral" : input.expression ?? (tap > 0 ? "happy" : moods[activity]);
   const party = active && activity === "success" ? Math.sin(Math.PI * age / 1800) : 0;
-  const lift = actions.includes("jump") ? party ** 2 : 0;
+  const hopping = actions.includes("double-jump");
+  const wagging = actions.includes("wag");
+  const leap = hopping && party ? clamp(((age % 900) - 440) / 380) : 1;
+  const lift = hopping ? (1 - leap ** 2) * (age < 900 ? 1.14 : .92) : actions.includes("jump") ? party ** 2 : 0;
+  const wag = wagging && party ? Math.min(1, party * 3.5) : 0;
   const breath = active && actions.includes("breathe") ? Math.sin(phase) : 0;
   const blinkAt = (time + Math.abs(seed) * 179) % (period + 500);
   const blink = active && actions.includes("blink") ? Math.max(0, 1 - Math.abs(blinkAt - 900) / 110) : 0;
@@ -54,9 +58,9 @@ export function poseAt(input: PoseInput): Pose {
       } else if (id === "head") {
         const tip = mood === "curious" ? 5 : mood === "thoughtful" ? -4 : mood === "worried" ? -2 : 0;
         angle = actions.includes("tilt") ? tip + x * 5 + breath * 1.1 + tap * 4 : 0;
-        dx = .013 * x;
+        dx = (hopping ? .004 : .013) * x;
         dy = y * .01 - breath * .004 + (mood === "sleepy" ? .012 : 0);
-        sx = 1 - .012 * Math.abs(x);
+        sx = 1 - (hopping ? .004 : .012) * Math.abs(x);
       } else if (id.startsWith("eye-")) {
         dx = .017 * x + (mood === "thoughtful" ? -.009 : 0);
         dy = .012 * y + (mood === "thoughtful" ? -.012 : mood === "focused" ? .008 : 0);
@@ -66,8 +70,18 @@ export function poseAt(input: PoseInput): Pose {
         sx = mood === "surprised" ? .43 : mood === "happy" || mood === "celebrating" ? 1.1 : 1;
         sy = mood === "worried" ? -.74 : mood === "focused" ? .4 : mood === "celebrating" ? 1.18 : 1;
       } else if (id.startsWith("wing-") && actions.includes("flap")) {
-        const flap = party ? party * (37 + 8 * Math.sin(age * .013)) : 0;
+        const flap = hopping ? lift * 16 : party ? party * (37 + 8 * Math.sin(age * .013)) : 0;
         angle = -side * (breath * 1.9 + flap + tap * 9);
+      } else if (id === "crest" && hopping) {
+        angle = 3 * breath + 8 * tap + (party ? lift * 10 * leap : 0);
+      } else if (id === "scarf" && hopping) {
+        dy = party ? lift * leap * .012 : 0;
+      } else if (id.startsWith("ear-") && wagging) {
+        const twitch = wag ? Math.sin(age * .017) * 5 * party : 0;
+        angle = side * (breath * 1.6 + tap * 9 + twitch) + x * 2.5;
+      } else if (id === "tail" && wag) {
+        angle = 14 * Math.sin(age * Math.PI / 260);
+        sx = sy = wag * wag * (3 - 2 * wag);
       } else if (id.startsWith("foot-")) {
         dy = breath * .006;
         angle = side * lift * 10;
@@ -78,7 +92,7 @@ export function poseAt(input: PoseInput): Pose {
     const local: Matrix = [a,b,c,d,position[0]+dx-a*px-c*py,position[1]+dy-b*px-d*py];
     const matrix = parent ? combine(transforms.get(parent)!, local) : local;
     transforms.set(id, matrix);
-    pose.push({ id, matrix, texture, visible: true, z });
+    pose.push({ id, matrix, texture, visible: id !== "tail" || wag > 0, z });
   }
   return pose.sort((first, second) => first.z - second.z);
 }

@@ -83,7 +83,7 @@ export function IpeAvatar(props: IpeAvatarProps) {
           const pose = poseAt({ ...art, time, seed, reduced: reduce, activity: current, expression,
             started: time - age, clicked: reacted ? time - (now - clicked) : undefined,
             reference: inspect?.reference, look: inspect?.look ?? (moving ? gaze : undefined) });
-          if (inspect?.hidden) for (const part of pose) part.visible = !inspect.hidden.has(part.id);
+          if (inspect?.hidden) for (const part of pose) if (inspect.hidden.has(part.id)) part.visible = false;
           paintFrame(ctx, pose, sources);
           if (!painted) {
             setReady(art);

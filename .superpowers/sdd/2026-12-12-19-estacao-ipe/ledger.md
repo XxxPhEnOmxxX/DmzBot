@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/interface-e-desktop/specs/2026-12-12-estacao-ipe.md) · [Plano](../../../docs/contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md) · [Grilling](grilling.md) · [ADR 0006](../../../docs/architecture/decisions/0006-ipe-motion.md)
 
-Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnOmxxX/DmzBot/pull/20) · CI: [execução 49041623948](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49041623948) em `b089de115b` com preflight verde, CI bloqueado por design no rascunho
+Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnOmxxX/DmzBot/pull/20) · CI: [execução 49042137587](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49042137587) em `5a686bb720` com preflight verde, CI bloqueado por design no rascunho
 
 ## Etapas
 
@@ -13,7 +13,8 @@ Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnO
 | 3. Composição | `55f704be4c` | Falharam 8 testes do motor e 3 da montagem no DOM | `pnpm exec vitest run src/lib/ipe-motion src/components/mascot-clock.test.ts src/components/IpeAvatar.dom.test.ts` passou nos 23 testes. Oxlint focado e `pnpm exec tsc -b` passaram. |
 | 4. Inspeção | `855d8eee16` | 2 testes falharam sem seleção e camadas | `pnpm exec vitest run src/mascot-preview.dom.test.ts src/components/IpeAvatar.dom.test.ts` passou em 6 testes. TypeScript e Oxlint focado passaram. |
 | 5. Luma Original | `b089de115b` | `composition.test.ts` falhou por ausência da coleção real | 62 testes em 13 arquivos, lint, typecheck, i18n, índice, build do Vite e build do servidor passaram. As 13 imagens WebP decodificaram. |
-| 6. Avaliação da Luma | aceite do usuário | Verificação visual da etapa 5 | “Aprovo” em 12/12/2026. O teste adicional `pnpm test:packaged-server` passou no Windows em `b089de115b`. |
+| 6. Avaliação da Luma | `5a686bb720` | Verificação visual da etapa 5 | “Aprovo” em 12/12/2026. O teste adicional `pnpm test:packaged-server` passou no Windows em `b089de115b`. |
+| 7. Joca e Lupi | lote das bases | 4 falhas em `composition.test.ts` e `pose.test.ts` e uma de visibilidade no DOM | 67 testes aprovados, aguardando avaliação visual. |
 
 Em 12/12/2026 a main remota estava em `bd5d2aeab7`. Os IDs 19 e 20 e a ADR 0006 estavam livres. A 0005 está na branch da mudança 07. Node 24.19.0 e pnpm 10.33.0. O comando `pnpm install --frozen-lockfile` reutilizou os pacotes locais e manteve o lockfile.
 
@@ -51,3 +52,15 @@ Uma instância de 320 px, cinco amostras por cenário no Chrome, com média do i
 O heap JavaScript após coleta foi de 6.089.028 bytes antes da montagem, 6.183.356 após montar e 6.525.308 ao fim da sequência de interações. O cache voltou a zero entradas. A memória estimada das 12 texturas RGBA é 12 MiB, separada do heap. Essa amostra não mede memória de GPU nem substitui o ensaio com múltiplas instâncias da etapa 11.
 
 Em 12/12/2026, à pergunta “Você aprova a Luma animada para prosseguirmos com o Joca e o Lupi?”, o usuário respondeu “Aprovo”. O aceite libera a etapa 7. As 15 variações aguardam o aceite das duas novas bases.
+
+## Etapa 7 · Joca e Lupi originais
+
+O [vídeo das duas bases](../../../artwork/avatars/estacao-ipe/review/Joca-Lupi.mp4) mostra as dez expressões, reação ao ponteiro e ao toque simulado, redução de movimento e comemoração. Em 756 quadros de 1280 × 720 a 30 FPS, o alfa máximo da borda de cada tela de desenho foi zero. A página local de inspeção mostra a referência de cada personagem ao lado das camadas.
+
+- O [Joca](../../../artwork/avatars/estacao-ipe/review/Jocarest.png) usa 13 camadas e dois saltos em 1,8 s. O primeiro é mais alto. As asas acompanham os saltos e o topete e o lenço têm movimentos próprios. O conjunto de execução soma 310.930 bytes.
+- O [Lupi](../../../artwork/avatars/estacao-ipe/review/Lupirest.png) usa 12 camadas. A cauda não aparece na prancha e fica recolhida no repouso. Criei uma cauda alaranjada com ponta creme que aparece na [comemoração](../../../artwork/avatars/estacao-ipe/review/Lupiwings.png). A inclinação das orelhas acompanha a cabeça. O conjunto de execução soma 318.845 bytes.
+- A primeira montagem mostrou lacunas nas asas e perda de reflexos brancos nos olhos. Ajustei máscaras, pivôs e áreas ocultas com base na prancha e nas referências restauradas. A inspeção sobrescrevia a visibilidade da cauda. O teste em `IpeAvatar.dom.test.ts` registrou duas pinturas em vez de uma antes da correção.
+- Comparei a pose de repouso em 512 px com cada referência restaurada e redimensionada no Chrome. A diferença média absoluta de alfa foi 1,43 no Joca e 1,27 no Lupi. A diferença média absoluta por canal RGB nos pixels com alfa de referência acima de 128 foi 6,10 e 3,83, respectivamente, na escala de 0 a 255. Inspecionei também 32 px, extremos das poses, Marinho e Marfim a 390 e 1440 px. As bases são reconstruções da prancha, com pequenas diferenças de contorno e sombreamento.
+- As 25 matrizes novas são PNG RGBA de 1024 px. Os 40 WebP das três famílias foram decodificados sem erro. O índice gerado está atualizado. `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check` e os mesmos 13 arquivos de testes da etapa 5 passaram, agora com 67 testes.
+
+O aceite visual do Joca e do Lupi está pendente. A etapa 8 só começa depois dele.

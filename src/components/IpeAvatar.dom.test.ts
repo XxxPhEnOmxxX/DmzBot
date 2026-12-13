@@ -92,3 +92,16 @@ it("expires a celebration by wall time when the visible clock resumes", async ()
     expect(draw(6000) - 6000).toBeCloseTo(1000 / 15);
   });
 });
+
+it("does not reveal a hidden tail when inspecting the resting pose", async () => {
+  acquire.mockImplementation((id: string) => ({ ready: Promise.resolve({ id }), release: vi.fn() }));
+  const body: Artwork["parts"][number] = { id: "body", parent: null, texture: "body", position: [.5,.5], pivot: [.5,.5], limit: 0, z: 1 };
+  const art: Artwork = {
+    preview: "lupi.webp", actions: ["wag"],
+    parts: [body, { ...body, id: "tail", texture: "tail", parent: "body", z: 0 }],
+  };
+  const inspect = { speed: 1, reference: true, hidden: new Set<string>() };
+  await act(async () => root.render(createElement(IpeAvatar, { art, inspect, seed: 0, size: 128 })));
+  await act(async () => { add.mock.calls[0][0](300); });
+  expect(drawImage).toHaveBeenCalledExactlyOnceWith({ id: "body" }, 0, 0, 128, 128);
+});

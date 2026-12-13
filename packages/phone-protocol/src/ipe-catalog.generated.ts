@@ -1,5 +1,7 @@
-export const avatarRevisions = ["b7c1413aee358880d43fb1f696ff5e0595797bfe839f906d4997bc954573b544"] as const;
+export const avatarRevisions = ["e4675521e2cab38665a392a6332b0cdb688eb30b053555c9be4e31dfc9983804"] as const;
 
 export const avatarEntries = [
   {"id":"estacao-ipe.luma.original","collection":"Estação Ipê","family":"Luma","variant":"Original"},
+  {"id":"estacao-ipe.joca.original","collection":"Estação Ipê","family":"Joca","variant":"Original"},
+  {"id":"estacao-ipe.lupi.original","collection":"Estação Ipê","family":"Lupi","variant":"Original"},
 ] as const;

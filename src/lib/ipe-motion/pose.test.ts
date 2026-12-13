@@ -44,3 +44,33 @@ describe("articulated poses", () => {
     expect(frameDelay("history", "idle", true)).toBe(Infinity);
   });
 });
+
+describe("family celebrations", () => {
+  const success = { ...base, activity: "success" as const, started: 0 };
+  it("lands between Joca's two jumps and settles without moving in reduced mode", () => {
+    const jumps = { ...success, actions: ["double-jump", "flap"] as const };
+    const height = (time: number) => -poseAt({ ...jumps, time })[1].matrix[5];
+    expect(height(430)).toBeGreaterThan(.03);
+    expect(height(900)).toBeCloseTo(0);
+    expect(height(1330)).toBeGreaterThan(.03);
+    expect(height(1800)).toBeCloseTo(0);
+    expect(poseAt({ ...jumps, time: 430, reduced: true })[1].matrix[5]).toBe(0);
+  });
+
+  it("moves Lupi's ears on a tap and sweeps the tail in both directions on success", () => {
+    const ear = { ...head, id: "ear-r", parent: "head", limit: 20 };
+    const tail = { ...wing, id: "tail", limit: 60 };
+    const wolf = { ...success, parts: [body, head, ear, tail], actions: ["wag", "tilt"] as const };
+    const part = (time: number, id: string, reduced = false) =>
+      poseAt({ ...wolf, time, reduced }).find((joint) => joint.id === id)!;
+    const turns = Array.from({ length: 18 }, (_, i) => part(i * 100, "tail").matrix[1]);
+    expect(Math.max(...turns)).toBeGreaterThan(.15);
+    expect(Math.min(...turns)).toBeLessThan(-.15);
+    expect(part(800, "tail").visible).toBe(true);
+    expect(part(800, "tail", true).visible).toBe(false);
+    expect(part(1800, "tail").visible).toBe(false);
+    const clicked = poseAt({ ...wolf, activity: "idle", clicked: 0, time: 240 });
+    expect(clicked.find((joint) => joint.id === "ear-r")!.matrix[1]).toBeGreaterThan(.08);
+    expect(part(1800, "ear-r").matrix).toEqual([1,0,0,1,0,0]);
+  });
+});

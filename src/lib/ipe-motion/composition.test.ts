@@ -18,3 +18,24 @@ it("ships the approved Luma with separate details and an independent preview", (
     expect(part.matrix).toEqual([1,0,0,1,0,0]);
   }
 });
+
+it.each([
+  ["joca", ["wing-l", "wing-r", "beak", "crest", "scarf"], "double-jump"],
+  ["lupi", ["ear-l", "ear-r", "tail", "nose", "muzzle"], "wag"],
+] as const)("assembles %s with its own anatomy and a still preview", (family, specific, action) => {
+  const id = `estacao-ipe.${family}.original`;
+  expect(buildIndex("src/assets/bot-avatars").map((entry) => entry.id)).toContain(id);
+  const art = loadArtwork(id);
+  expect(art.preview).toContain(family + "/variants/original/preview.webp");
+  expect(art.actions).toContain(action);
+  expect(art.parts.map(({ id }) => id)).toEqual(expect.arrayContaining([
+    "body", "head", "eye-l", "eye-r", "foot-l", "foot-r", "mouth", ...specific,
+  ]));
+  const pose = poseAt({ ...art, seed: 2, time: 1100, reference: true });
+  for (const part of pose) {
+    expect(part.texture).toBeTruthy();
+    expect(part.texture).not.toBe(art.preview);
+    expect(part.visible).toBe(part.id !== "tail");
+    expect(part.matrix).toEqual([1,0,0,1,0,0]);
+  }
+});

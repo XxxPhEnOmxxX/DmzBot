@@ -480,7 +480,9 @@ if (mount) createRoot(mount).render(
   <StrictMode>
     {location.search === "?legacy" ? <Preview /> : <MotionPreview items={avatarEntries.map((entry) => ({
       name: entry.family + " " + entry.variant, art: loadArtwork(entry.id),
-      reference: entry.id === "estacao-ipe.luma.original" ? "/artwork/avatars/estacao-ipe/luma-approved.png" : undefined,
+      reference: entry.id === "estacao-ipe.luma.original" ? "/artwork/avatars/estacao-ipe/luma-approved.png"
+        : entry.id === "estacao-ipe.joca.original" ? "/artwork/avatars/estacao-ipe/joca-reference.png"
+        : entry.id === "estacao-ipe.lupi.original" ? "/artwork/avatars/estacao-ipe/lupi-reference.png" : undefined,
     }))} />}
   </StrictMode>,
 );
