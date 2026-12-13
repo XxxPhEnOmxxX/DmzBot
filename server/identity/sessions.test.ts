@@ -112,4 +112,24 @@ describe("sessions", () => {
     expect(gate().scriptToken(token)).toBeNull();
     expect(gate().sessionEnd(token)).toBe("session_expired");
   });
+
+  it("hands the gate a principal read at this request: profile, permissions and credential", () => {
+    const { token } = open(member, false);
+    const found = gate().session(token)!;
+    expect(found.principal).toMatchObject({ personId: member.id, profile: { id: "member", kind: "member" }, credential: "browser" });
+    // Until the per-person data change, what needs bots.manage is discounted.
+    expect([...found.principal.permissions].sort()).toEqual(["rooms.create", "routines.create", "tokens.create"]);
+    // A profile edited after the session opened counts at the next request.
+    db.prepare("INSERT INTO profile_permissions (profile_id, permission) VALUES ('member', 'audit.view')").run();
+    expect(gate().session(token)!.principal.permissions.has("audit.view")).toBe(true);
+  });
+
+  it("gives a ticket the principal of its session, and nothing to a person with no profile", () => {
+    const { token, id } = open(admin, true);
+    const same = gate();
+    const { ticket } = same.issueTicket(id);
+    expect(same.ticket(ticket)!.principal).toMatchObject({ personId: admin.id, credential: "browser" });
+    db.prepare("UPDATE people SET profile_id = NULL WHERE id = ?").run(admin.id);
+    expect(gate().session(token)!.principal.permissions.size).toBe(0);
+  });
 });

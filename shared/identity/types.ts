@@ -2,6 +2,8 @@
 // The server validates every request with these; the app uses the inferred types.
 import { z } from "zod";
 
+import { TOKEN_PERMISSIONS, type Permission } from "./permissions.ts";
+
 export const roleSchema = z.enum(["owner", "admin", "member"]);
 export type Role = z.infer<typeof roleSchema>;
 /** The owner is created on the server's command line only; no request can grant it. */
@@ -63,7 +65,12 @@ export const setupCodeRequestSchema = z.strictObject({ token, code });
 export const reauthRequestSchema = z.strictObject({ password });
 export const changePasswordRequestSchema = z.strictObject({ currentPassword: password, newPassword: password });
 export const changeEmailRequestSchema = z.strictObject({ email });
-export const createTokenRequestSchema = z.strictObject({ name, days: z.union([z.literal(30), z.literal(60), z.literal(90)]) });
+export const createTokenRequestSchema = z.strictObject({
+  name,
+  days: z.union([z.literal(30), z.literal(60), z.literal(90)]),
+  /** What the token may do, never more than its owner holds; empty by default. */
+  permissions: z.array(z.enum(TOKEN_PERMISSIONS as [Permission, ...Permission[]])).refine((list) => new Set(list).size === list.length, "duplicate").default([]),
+});
 export const inviteRequestSchema = z.strictObject({ email, role: assignableRoleSchema });
 export const personPatchSchema = z.strictObject({
   role: assignableRoleSchema.optional(),
@@ -89,7 +96,7 @@ export type SignInRequest = z.infer<typeof signInRequestSchema>;
 export type CodeRequest = z.infer<typeof codeRequestSchema>;
 export type AcceptInviteRequest = z.infer<typeof acceptInviteRequestSchema>;
 export type SetupRequest = z.infer<typeof setupRequestSchema>;
-export type CreateTokenRequest = z.infer<typeof createTokenRequestSchema>;
+export type CreateTokenRequest = z.input<typeof createTokenRequestSchema>;
 export type InviteRequest = z.infer<typeof inviteRequestSchema>;
 export type PersonPatch = z.infer<typeof personPatchSchema>;
 export type PolicyPatch = z.infer<typeof policyPatchSchema>;
@@ -126,6 +133,7 @@ export interface ScriptTokenInfo {
   createdAt: number;
   expiresAt: number;
   lastUsedAt: number | null;
+  permissions: Permission[];
 }
 /** `token` is in this answer and never again. */
 export interface CreateTokenResponse {

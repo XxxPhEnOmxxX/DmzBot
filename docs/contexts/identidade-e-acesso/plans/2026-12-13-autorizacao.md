@@ -188,7 +188,7 @@ export function peopleWith(db, permission: Permission, except?: string): Person[
 - `interface Principal { personId: string; profile: { id: string; kind: ProfileKind }; permissions: ReadonlySet<Permission>; credential: "browser" | "token" }`, em `sessions.ts`, já com `effectivePermissions`;
 - `createIdentityGate` devolve `principal` ao lado de `record` em `session`, `scriptToken` e `ticket`, lido na mesma consulta da sessão.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - o token nasce vazio, e criar com permissão que a pessoa não tem recusa com `grant`;
   - a permissão efetiva é a interseção com o perfil de agora: tirar do perfil tira do token na chamada seguinte, e devolver devolve;
   - um token da versão 1 fica sem permissão;
@@ -196,8 +196,8 @@ export function peopleWith(db, permission: Permission, except?: string): Person[
   - pessoa com `profile_id` nulo ou inexistente tem o conjunto vazio.
 
   Esperado: FAIL.
-- [ ] Implementar. `IdentityGate` em `request-auth.ts` não muda aqui: `service.ts` entrega a ele só o que pede hoje. Esperado: PASS.
-- [ ] Commit `feat(identidade): permissões nos tokens de script (2026-12-12-08)`.
+- [x] Implementar. `IdentityGate` em `request-auth.ts` não muda aqui: `service.ts` entrega a ele só o que pede hoje. Esperado: PASS.
+- [x] Commit `feat(identidade): permissões nos tokens de script (2026-12-12-08)`.
 
 ### Tarefa 5: rotas de perfis, filtros e exportação da auditoria
 
