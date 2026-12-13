@@ -77,10 +77,6 @@ jobs:
             echo "::error::v$VERSION already exists in $GITHUB_REPOSITORY"
             exit 1
           fi
-          if gh release view "v$VERSION" --repo XxxPhEnOmxxX/dmzbot-releases > /dev/null 2>&1; then
-            echo "::error::v$VERSION already exists in the legacy updater mirror"
-            exit 1
-          fi
           if git ls-remote --exit-code --heads origin "release/v$VERSION" > /dev/null 2>&1; then
             echo "::error::release/v$VERSION already exists — use its existing PR"
             exit 1
@@ -120,7 +116,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.next }}
         run: |
-          body="Bumps DmzBot to \`$VERSION\`. Merging this PR automatically starts the existing release workflow and assembles a draft release from the exact merge commit."
+          body="Bumps DmzBot to \`$VERSION\`. Merging this PR releases nothing: write docs/releases/$VERSION.md, then run the Release workflow by hand."
           # A bump that raises the written data format changes what the app does, so its PR says so.
           if ! git diff --quiet HEAD~1 HEAD -- server/data-format.ts; then
             body="$body
