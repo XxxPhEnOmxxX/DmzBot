@@ -507,3 +507,10 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** só a 2026-12-12-08.
 - **Validade:** até o merge do PR #29.
 - **Efeito:** a nota do PR “o Codex revisa antes” é cumprida pela revisão de código desta sessão (nível alto, sobre o diff do PR); os achados e o destino de cada um ficam no ledger, e o merge segue o fluxo de `pull-requests.md`.
+
+## 2026-12-13 — Mudança 2026-12-12-20 descartada
+
+- **Citação:** “2026-12-12-20 descarte essa mudança”.
+- **Escopo:** 2026-12-12-20 (CSP completa no modo servidor).
+- **Validade:** até nova decisão do usuário.
+- **Efeito:** a mudança fica `descartada`, sem spec, plano nem código. O modo servidor continua com a CSP da 07: só `frame-ancestors 'none'`, `object-src 'none'` e `base-uri 'none'`, sem `default-src`. A spec da 07 e o ledger com as violações medidas ficam como registro da época.
