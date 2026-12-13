@@ -44,8 +44,8 @@ describe("computer panel translation", () => {
     const failure = screenPreviewFailure(new DOMException("cancelled", "AbortError"));
     expect(failure).toMatchObject({ ok: false, phase: "cancelled" });
 
-    setLocale("ja");
-    expect(t(failure.messageKey)).toBe(locales.ja!["computer.screen.cancelled"]);
+    setLocale("pt-br");
+    expect(t(failure.messageKey)).toBe(locales["pt-br"]!["computer.screen.cancelled"]);
   });
 
   it("translates the cloud preview in every pack", () => {

@@ -5,15 +5,15 @@ import { serverLine } from "./server-lines.ts";
 
 describe("serverLine", () => {
   it("writes the line in the language given, with its values filled in", () => {
-    expect(serverLine("de", "server.fileComments.many", { count: 2, file: "a.md" })).toBe("2 Kommentare zu a.md");
+    expect(serverLine("pt-br", "server.fileComments.many", { count: 2, file: "a.md" })).toBe("2 comentários em a.md");
     expect(serverLine(undefined, "server.fileComments.many", { count: 2, file: "a.md" })).toBe("2 comments on a.md");
     expect(serverLine("en", "server.mcp.testTools.many", { count: 5 })).toBe("Test: 5 tools");
   });
 
   it("reads a regional tag as its language, and a language it has no words for as English", () => {
-    expect(serverLine("de-AT", "server.runs.state.needsInput")).toBe("braucht deine Eingabe");
+    expect(serverLine("pt-PT", "server.runs.state.needsInput")).toBe("precisa da sua resposta");
     expect(serverLine("pt", "server.runs.state.needsInput")).toBe(serverLine("pt-br", "server.runs.state.needsInput"));
-    expect(serverLine("zh-Hant", "server.runs.state.needsInput")).toBe(serverLine("zh-tw", "server.runs.state.needsInput"));
+    expect(serverLine("de", "server.runs.state.needsInput")).toBe("needs your input");
     expect(serverLine("nl", "server.runs.state.needsInput")).toBe("needs your input");
   });
 

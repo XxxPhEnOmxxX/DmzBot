@@ -185,9 +185,9 @@ describe("the X card in Apps", () => {
   });
 
   it("speaks the app's language", async () => {
-    setLocale("de");
+    setLocale("pt-br");
     await mount({ included: true, usage: USAGE });
-    expect(text()).toContain("In deinem Tarif enthalten");
-    expect(text()).toContain("312 von 5.000 X-Aufrufen in diesem Monat.");
+    expect(text()).toContain("Incluído no seu plano");
+    expect(text()).toContain("312 de 5.000 chamadas ao X este mês.");
   });
 });

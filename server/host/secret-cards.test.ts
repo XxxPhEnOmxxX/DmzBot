@@ -87,16 +87,16 @@ describe("the card a bot asks for a key or secret with", () => {
   });
 
   it("asks in the language of the conversation's person", async () => {
-    const { cards, lines, bot } = fixture("de");
+    const { cards, lines, bot } = fixture("pt-br");
     expect((await cards.requestCredential(bot, "ledger-main", { credentialId: "xaiApiKey" })).status).toBe(201);
-    expect((await cards.requestCredential(bot, "ledger-main", { label: "Stripe-Testschlüssel", reason: "Für Testzahlungen.", delivery: "file" })).status).toBe(201);
+    expect((await cards.requestCredential(bot, "ledger-main", { label: "Chave de teste do Stripe", reason: "Para pagamentos de teste.", delivery: "file" })).status).toBe(201);
     expect(lines.map((line) => line.text)).toEqual([
-      "Gib xAI API key sicher in DmzBot auf deinem Telefon oder Computer ein. Es wird nie in den Chat übernommen.",
-      "Gib Stripe-Testschlüssel sicher in DmzBot auf deinem Telefon oder Computer ein. Es wird nie in den Chat übernommen.",
+      "Forneça xAI API key com segurança pelo DmzBot no celular ou no computador. O conteúdo nunca é adicionado ao chat.",
+      "Forneça Chave de teste do Stripe com segurança pelo DmzBot no celular ou no computador. O conteúdo nunca é adicionado ao chat.",
     ]);
-    expect(lines[0]!.secret!.description).toBe("Used by the built-in Grok provider. Ledger kann es verwenden, aber nie auslesen.");
+    expect(lines[0]!.secret!.description).toBe("Used by the built-in Grok provider. Ledger pode usar o valor, mas nunca consegue lê-lo.");
     expect(lines[1]!.secret!.description)
-      .toBe("Für Testzahlungen. Die Befehle von Ledger können es 24 Stunden lang aus einer privaten Datei lesen; es wird nie in den Chat übernommen. DmzBot bewahrt es sicher auf, damit Ledger es wieder nutzen kann, ohne dich erneut zu fragen.");
+      .toBe("Para pagamentos de teste. Os comandos de Ledger podem ler o conteúdo em um arquivo privado por 24 horas; esse conteúdo nunca é adicionado ao chat. O DmzBot guarda com segurança, para que Ledger possa usar de novo sem pedir a você.");
   });
 
   it("asks in English where no language is known", async () => {

@@ -23,10 +23,10 @@ describe("bot settings search", () => {
   });
 
   it("finds Access by the headings inside it in the person's language", () => {
-    setLocale("zh");
-    expect(found("应用")).toContain("access");
-    expect(found("浏览器")).toContain("access");
-    expect(found("权限")).toContain("permissions");
+    setLocale("pt-br");
+    expect(found("apps conectados")).toContain("access");
+    expect(found("navegador")).toContain("access");
+    expect(found("permissões")).toContain("permissions");
   });
 
   it("finds the bot's Vault by what it keeps, in English and Portuguese", () => {

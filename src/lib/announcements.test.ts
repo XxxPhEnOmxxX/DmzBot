@@ -179,6 +179,7 @@ it("counts one event per card and step, with the card's public id and nothing el
   expect(track).toHaveBeenCalledWith("announcement", { id: "card-a", kind: "tip", action: "primary" });
 });
 
-it("a card's texts may be in any of the app's languages, and only those", () => {
+it("a card's texts may be in English or Portuguese (Brazil), and only those", () => {
+  expect([...ANNOUNCEMENT_LOCALES]).toEqual(["en", "pt-br"]);
   expect([...ANNOUNCEMENT_LOCALES]).toEqual(localeChoices.map((choice) => choice.code));
 });

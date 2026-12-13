@@ -29,9 +29,9 @@ describe("ToolActivity", () => {
   });
   it("translates unverified status in active locale", () => {
     try {
-      setLocale("es");
+      setLocale("pt-br");
       const html = renderToStaticMarkup(createElement(ToolActivity, { tool: { name: "Read" } }));
-      expect(html).toContain("Sin resultado");
+      expect(html).toContain("Sem resultado");
     } finally {
       setLocale("en");
     }

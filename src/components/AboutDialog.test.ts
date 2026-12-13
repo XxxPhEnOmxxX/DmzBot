@@ -65,10 +65,10 @@ describe("About", () => {
       "Version 0.1.127 · macOS",
       "Connected to Office Mac · version 0.1.116",
     ]);
-    setLocale("de");
+    setLocale("pt-br");
     expect(aboutVersionLines({ app, bundle: "0.1.116", platform: "macOS", server: "Office Mac" })).toEqual([
-      "Version 0.1.127 · macOS",
-      "Verbunden mit Office Mac · Version 0.1.116",
+      "Versão 0.1.127 · macOS",
+      "Conectado a Office Mac · versão 0.1.116",
     ]);
   });
 });

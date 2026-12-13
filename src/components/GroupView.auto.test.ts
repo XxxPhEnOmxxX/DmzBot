@@ -59,13 +59,13 @@ describe("room responder selector", () => {
     expect(markup).toContain("The decision model is off, so plain messages go to Theo");
   });
 
-  it("uses the neutral wording in the Chinese selector with Workers AI", async () => {
+  it("uses the neutral wording in the Portuguese selector with Workers AI", async () => {
     fixture.config = { ...jev(true), decider: { ...jev(true).decider, provider: "workersai" } } as ConfigStatus;
-    await loadLocale("zh");
+    await loadLocale("pt-br");
     try {
       const markup = renderToStaticMarkup(createElement(DefaultResponderSelect, { group: room({ kind: "auto" }), members }));
-      expect(markup).toContain('<option value="auto" selected="">自动</option>');
-      expect(markup).toContain("由决策模型挑选谁回复每一条普通消息");
+      expect(markup).toContain('<option value="auto" selected="">Auto</option>');
+      expect(markup).toContain("O modelo de decisão escolhe quem responde a cada mensagem sem @menção");
       expect(markup).not.toContain("Jev");
     } finally {
       setLocale("en");

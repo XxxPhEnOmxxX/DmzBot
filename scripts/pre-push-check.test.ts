@@ -22,7 +22,7 @@ describe("what a push's changed files call for", () => {
   });
 
   it("checks the catalogs only when one changed", () => {
-    expect(names(["src/locales/de.json"])).toContain("locale catalogs");
+    expect(names(["src/locales/pt-br.json"])).toContain("locale catalogs");
     expect(names(["server/a.ts"])).not.toContain("locale catalogs");
   });
 

@@ -308,10 +308,8 @@ describe("runSummary", () => {
   it("translates unverified and status labels using the active locale", () => {
     const steps = runSteps([claude(DOCTOR, true), acp(PRESS)]);
     try {
-      setLocale("es");
-      expect(runSummary(steps).label).toBe("2 pasos · 2 verificados · 1 sin resultado");
-      setLocale("ja");
-      expect(runSummary(steps).label).toBe("2 ステップ · 2 件検証済み · 1 件結果なし");
+      setLocale("pt-br");
+      expect(runSummary(steps).label).toBe("2 passos · Verificados: 2 · Sem resultado: 1");
     } finally {
       setLocale("en");
     }

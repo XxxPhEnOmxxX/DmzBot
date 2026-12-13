@@ -220,7 +220,6 @@ describe("confinement explanations follow the conversation language without choo
   it.each([
     ["en", "An outside event, such as a webhook, started this work", "This bot's AI can't run it that way.", "This conversation is from before the Cloud was only yours"],
     ["pt-br", "Um evento de fora, como um webhook, iniciou este trabalho", "A IA deste bot não pode trabalhar dessa forma.", "Esta conversa é de antes de o Cloud ser só seu"],
-    ["de", "Ein Ereignis von außerhalb, etwa ein Webhook, hat diese Arbeit gestartet", "Die KI dieses Bots kann so nicht arbeiten.", "Diese Unterhaltung stammt aus der Zeit, bevor die Cloud nur dir gehörte"],
   ])("keeps both refusal branches in %s", (language, outside, prefix, old) => {
     const w = world({ language: () => language });
     w.runs.set("hook-run", webhookRun("hook-run"));

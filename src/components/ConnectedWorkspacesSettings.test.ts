@@ -201,9 +201,9 @@ it("a server of the person's own: its row's lend switch (ServerList) stands in f
   expect(render().html).toContain("Computer access · VPS");
 });
 
-it("shows local environment controls in Simplified Chinese", async () => {
-  stubEnvironments(); setLocale("zh"); await mount();
+it("shows local environment controls in Portuguese", async () => {
+  stubEnvironments(); setLocale("pt-br"); await mount();
   const { html } = render();
-  expect(html).toContain("每个环境都有自己的机器人、会话和数据文件夹");
+  expect(html).toContain("Instalações separadas neste computador, cada uma com seus próprios bots, conversas e pasta de dados.");
   expect(html).not.toContain("Separate setups on this computer");
 });

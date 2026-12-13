@@ -41,14 +41,14 @@ describe("cron words on a routine request", () => {
     expect(routineCronText(schedule, "pt-br")).toBe("Todo dia às 09:00 UTC-5");
   });
 
-  it.each(["0 9 * * 1-5", "0 9 * * MON-FRI"])("names Monday through Friday explicitly in German for %s", (expression) => {
+  it.each(["0 9 * * 1-5", "0 9 * * MON-FRI"])("names Monday through Friday explicitly in Portuguese for %s", (expression) => {
     const schedule = { type: "cron" as const, expression, timeZone: "UTC" };
-    expect(routineCronText(schedule, "de")).toBe("Montag bis Freitag um 09:00 UTC");
+    expect(routineCronText(schedule, "pt-br")).toBe("De segunda a sexta às 09:00 UTC");
   });
 
-  it("has German words and falls back to complete English for an untranslated language", () => {
+  it("has Portuguese words and falls back to complete English for an untranslated language", () => {
     const schedule = { type: "cron" as const, expression: "0 9 * * 1", timeZone: "UTC" };
-    expect(routineCronText(schedule, "de")).toBe("Jede Woche am Montag um 09:00 UTC");
+    expect(routineCronText(schedule, "pt-br")).toBe("Toda segunda-feira às 09:00 UTC");
     expect(routineCronText(schedule, "fr")).toBe("Weekly on Monday at 9:00 UTC");
   });
 
