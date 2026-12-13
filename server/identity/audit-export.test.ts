@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { AUDIT_EVENTS, AUDIT_GROUPS } from "../../shared/identity/audit-events.ts";
-import { appendAudit, readAudit } from "./audit.ts";
+import { appendAudit, readAudit, verifyAudit } from "./audit.ts";
 import { exportAudit, AUDIT_EXPORT_MAX } from "./audit-export.ts";
 import { withTransaction } from "./db.ts";
+import { createProfile } from "./profiles.ts";
 import { activePerson, temporaryIdentity } from "./test-fixtures.ts";
 
 let db: ReturnType<typeof temporaryIdentity>["db"];
@@ -49,6 +50,14 @@ describe("the audit as CSV", () => {
     expect(people).not.toContain("token.created");
     expect(people.toLowerCase()).not.toContain("hash");
     expect(exportAudit(db, { person: person.id, type: "tokens" }).split("\n").filter(Boolean)).toHaveLength(2);
+  });
+
+  it("shows a profile's name in the details, which no formula can start", () => {
+    createProfile(db, "cli", { name: "=HYPERLINK(1)", requiresCode: false, permissions: [] }, 1_000);
+    const line = exportAudit(db, {}).split("\n").find((row) => row.includes("profile.created"))!;
+    expect(line).toContain('"{""name"":""=HYPERLINK(1)""');
+    expect(line).not.toMatch(/(^|,)"?[=+@-]/);
+    expect(verifyAudit(db)).toMatchObject({ ok: true });
   });
 
   it("stops at 10,000 lines", () => {
