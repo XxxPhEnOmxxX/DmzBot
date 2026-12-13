@@ -13,7 +13,7 @@ const ICONS = {
   more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
 };
 const icon = (name, extra = "") => `<svg class="i ${extra}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-const nav = (here) => {
+globalThis.nav = (here) => {
   const row = (id, label) => `<div class="nav-row"${id === here ? ' aria-current="page"' : ""}>${icon(id)}${label}</div>`;
   return `<nav class="nav" aria-label="Configurações"><div class="nav-me"><span class="avatar">AS</span><span class="two"><b>Ana Souza</b><span>Minha conta</span></span></div>
     <p class="nav-label">Construtora Horizonte</p>${row("overview", "Visão geral")}${row("ai", "IA")}${row("usage", "Consumo")}${row("people", "Pessoas")}${row("profiles", "Perfis")}${row("security", "Segurança")}${row("audit", "Auditoria")}
