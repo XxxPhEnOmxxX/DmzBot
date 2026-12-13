@@ -16,7 +16,7 @@ const REFRESH_MS = 10_000;
  * sites listed here, and only those. */
 export function OfficeNetworkSection() {
   const { ctx } = useSettingsShell();
-  const shown = ctx.team && ctx.admin && !ctx.client;
+  const shown = ctx.team && ctx.can("connectors.manage") && !ctx.client;
   const [connectors, setConnectors] = useState<Connector[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");

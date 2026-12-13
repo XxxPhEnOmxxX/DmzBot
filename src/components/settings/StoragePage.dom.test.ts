@@ -45,8 +45,8 @@ afterEach(() => {
 });
 
 /** Settings opened on `section`, with the server answering `storage` (a status code for a refusal) to the storage route. */
-async function openSettings({ storage, sessionAnswer = ADMIN, config = CONFIG, section = "overview", bots = [{ id: "chief", name: "Chief", threadId: "t1" }] }: {
-  storage: unknown; sessionAnswer?: object; config?: object; section?: string; bots?: object[];
+async function openSettings({ storage, sessionAnswer = ADMIN, config = CONFIG, section = "overview", bots = [{ id: "chief", name: "Chief", threadId: "t1" }], me }: {
+  storage: unknown; sessionAnswer?: object; config?: object; section?: string; bots?: object[]; me?: object;
 }) {
   vi.resetModules();
   requests.length = 0;
@@ -54,7 +54,7 @@ async function openSettings({ storage, sessionAnswer = ADMIN, config = CONFIG, s
   const answers: Record<string, unknown> = {
     "/api/instances": { instances: [] }, "/api/config": config, "/api/auth/session": sessionAnswer,
     "/api/auth/sessions": { sessions: [{ id: "s1" }], current: "s1" }, "/api/routines": { routines: [], runs: [] },
-    "/api/webhooks": { webhooks: [], attempts: [] }, "/api/bots": { bots, groups: [] },
+    "/api/webhooks": { webhooks: [], attempts: [] }, "/api/bots": { bots, groups: [] }, ...(me ? { "/api/identity/me": me } : {}),
   };
   vi.stubGlobal("EventSource", FixtureEventSource);
   vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) => {
@@ -118,6 +118,13 @@ describe("who gets Settings → Storage", () => {
     expect(document.querySelector("[data-settings-page-body]")).not.toBeNull();
     expect(storageInNav()).toBeNull();
     expect(storageReads()).toBe(0);
+  });
+
+  it("server mode: whoever holds server.manage reads it, without the whole admin scope", async () => {
+    await openSettings({ storage: REPORT, section: "storage", sessionAnswer: session(["client"]),
+      me: { person: { id: "p1", email: "ada@example.com", name: "Ada", profile: { id: "x", kind: "custom", name: "X" } }, permissions: ["server.manage"] } });
+    expect(storageInNav()).not.toBeNull();
+    expect(document.querySelector("[data-storage-summary]")).not.toBeNull();
   });
 
   it.each([

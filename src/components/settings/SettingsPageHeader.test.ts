@@ -82,3 +82,26 @@ describe("the page's one action", () => {
     done();
   });
 });
+
+describe("a page the person has no access to", () => {
+  const draw = (denied: boolean) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() => root.render(createElement(SettingsPageHeader, {
+      page: pageById("overview"), ctx: fullContext({ identity: true, advanced: false }), place: { name: "Acme", kind: "cloud", color: null, named: true }, narrow: false,
+      missing: "Audit", denied,
+    })));
+    const text = host.querySelector("[role=status]")?.textContent;
+    act(() => root.unmount());
+    host.remove();
+    return text;
+  };
+
+  it("says so, instead of naming the place that lacks it", () => {
+    expect(draw(true)).toBe("You don't have access to this page.");
+  });
+  it("keeps the old sentence where the page is only missing from this place", () => {
+    expect(draw(false)).toContain("Audit");
+  });
+});

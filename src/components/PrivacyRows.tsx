@@ -3,7 +3,7 @@ import { Tent } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { PRIVACY_DOCS_URL } from "@/lib/app-links";
 import { saveDailyCheckin, saveOffTheGrid, saveUsageData, useUsageDataOn } from "@/lib/privacy-switches";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { useStoreDispatch, useStoreSelector, sameFields } from "@/state/store-select";
 import { SettingRow, Switch } from "./SettingsPrimitives";
 
@@ -11,7 +11,7 @@ const Failed = () => <span role="alert" className="text-danger">{t("settings.pri
 
 /** "Off the grid": the server's, over both detailed switches, changed by whoever may change its settings. */
 export function OffTheGridRow() {
-  const canSave = useOwnerOrAdmin() === true;
+  const canSave = useCan("server.manage") === true;
   const { on, forced } = useStoreSelector((s) => ({ on: s.config?.privacy?.offTheGrid === true, forced: Boolean(s.config?.privacy?.offTheGridForcedBy) }), sameFields);
   const dispatch = useStoreDispatch();
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,7 @@ const useOffTheGrid = () => useStoreSelector((s) => s.config?.privacy?.offTheGri
 /** "Share usage data and fetch website icons": this page's own choice, and the server's for whoever may change its settings. */
 export function UsageDataRow() {
   const on = useUsageDataOn();
-  const canSave = useOwnerOrAdmin() === true;
+  const canSave = useCan("server.manage") === true;
   const offTheGrid = useOffTheGrid();
   const { forcedBy, serverOff } = useStoreSelector((s) => ({ forcedBy: s.config?.privacy?.usageDataForcedBy, serverOff: s.config?.privacy?.usageData === false }), sameFields);
   const dispatch = useStoreDispatch();
@@ -63,7 +63,7 @@ export function UsageDataRow() {
 
 /** "Daily check-in": the server's own, changed by whoever may change its settings. */
 export function DailyCheckinRow() {
-  const canSave = useOwnerOrAdmin() === true;
+  const canSave = useCan("server.manage") === true;
   const offTheGrid = useOffTheGrid();
   const { on, forced } = useStoreSelector((s) => ({ on: s.config?.privacy?.dailyCheckin !== false, forced: Boolean(s.config?.privacy?.dailyCheckinForcedBy) }), sameFields);
   const dispatch = useStoreDispatch();

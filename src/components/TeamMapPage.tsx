@@ -33,7 +33,7 @@ import { CanvasComputers } from "./CanvasComputers";
 import { useMapComputers, useShowComputers } from "@/lib/map-computers";
 import { useMapBrowsing } from "@/lib/map-browsing";
 import { MapComposer } from "./MapComposer";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { openBotSettings } from "./bot-panel/panel-link";
 import type { TeamComputer } from "../../shared/team-computer";
 
@@ -289,7 +289,7 @@ export function TeamMapPage() {
   }), sameFields);
   const { dragProps } = useCaptionChrome();
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  const admin = useOwnerOrAdmin(), canManageSection = useDepartmentManageCheck();
+  const admin = useCan("bots.manage"), canManageSection = useDepartmentManageCheck();
   const [snapshot, setSnapshot] = useState<TeamMapSnapshot>(EMPTY_TEAM_MAP_SNAPSHOT);
   const [error, setError] = useState<string | null>(null);
   const [refreshError, setRefreshError] = useState<string | null>(null);

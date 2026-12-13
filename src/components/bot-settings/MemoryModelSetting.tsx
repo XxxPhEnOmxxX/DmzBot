@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { api, type Bot } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import { Select } from "../Select";
@@ -18,7 +18,7 @@ export function MemoryModelSetting({ bot, upkeep, className }: {
   const setting = status?.memoryModel;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const canEdit = useOwnerOrAdmin();
+  const canEdit = useCan("providers.manage", "bots.manage");
   const models = useStoreSelector((state) => state.instances?.find((instance) => instance.instanceId === setting?.instanceId)?.models.options);
   // Advanced only: Simple has no picker and no status line for it.
   const advanced = useAdvancedMode();

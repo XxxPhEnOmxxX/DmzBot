@@ -12,13 +12,13 @@ import { cn } from "@/lib/cn";
 import { createCrossDepartmentRoom, ensureDefaultGroup, saveDepartmentCoordination } from "@/lib/department-api";
 import { t } from "@/lib/i18n";
 import { imeComposing } from "@/lib/send-key";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 export function InterDepartmentDialog({ onClose }: { onClose: () => void }) {
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((s) => ({ departmentMeta: s.departmentMeta, sections: s.sections, bots: s.bots }), sameFields);
-  const isAdmin = useOwnerOrAdmin() !== false;
+  const isAdmin = useCan("bots.manage") !== false;
   const current = state.departmentMeta.coordination;
   const floor = state.departmentMeta.ruleFloor;
   const reach = stricterReach(current.reach, floor);

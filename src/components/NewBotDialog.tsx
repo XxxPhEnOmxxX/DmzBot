@@ -11,7 +11,8 @@ import { chosenPreset, presetDraftPatch, presetGroups, presetPictureFile, preset
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
+import { useIdentity } from "@/identity/use-identity";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { announceNewBot, reportsToFor, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -72,7 +73,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const team = useTeamPeople();
   const teamName = parent.state.config?.team?.name;
   const [chosenOwner, setChosenOwner] = useState<string | null>(null);
-  const ownerOrAdmin = useOwnerOrAdmin();
+  const ownerOrAdmin = useCan("content.share");
   const showThreads = useShowThreads();
   const sections = useAdvancedMode() ? SECTIONS : SECTIONS.filter((section) => section !== "Model");
   const [everyone, setEveryone] = useState(false);
@@ -406,6 +407,10 @@ function DraftRoutines({ draft }: { draft: BotCreationDraft }) {
 
 export function DefaultBotSettings({ simple = false }: { simple?: boolean }) {
   const [open, setOpen] = useState(false);
+  // Server mode keeps the New bot defaults behind server.manage.
+  const server = useIdentity().status === "server";
+  const manages = useCan("server.manage");
+  if (server && manages !== true) return null;
   const dialogs = open && <NewBotDialog defaultsMode onClose={() => setOpen(false)} />;
   if (simple) return <>
     <SettingsLinkRow title={t("newBot.defaults")} subtitle={t("settings.newBot.defaultsLine")} onClick={() => setOpen(true)} data={{ "data-new-bot-defaults": "" }} />

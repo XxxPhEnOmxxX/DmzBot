@@ -14,6 +14,8 @@ import { t } from "@/lib/i18n";
 import { addToTeamTemplates, askBot, countsLine, creditShown, deleteTemplate, downloadTemplate, githubConnection, publishTemplate, publishToRepo, saveTemplateFolder, scrubbedLine, templateDetails } from "@/lib/template-share";
 import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
+import { useIdentity } from "@/identity/use-identity";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { type Message } from "@/state/store";
 import { useStoreSelector, useStoreDispatch } from "@/state/store-select";
@@ -237,11 +239,19 @@ export function useTeamTemplatesOwner(): string | null {
   return team && admin === true ? team : null;
 }
 
+/** In server mode every Share route asks for content.share. */
+function useShareRefused(): boolean {
+  const server = useIdentity().status === "server";
+  return useCan("content.share") !== true && server;
+}
+
 /** Publishing to one's own repository goes through Share's routes, which a Team Cloud keeps for its owner and admins. */
 export function useRepoPublishOffered(): boolean {
   const onTeam = useStoreSelector((state) => Boolean(state.config?.team));
   const admin = useOwnerOrAdmin();
-  return !onTeam || admin === true;
+  const server = useIdentity().status === "server";
+  const share = useCan("content.share") === true;
+  return server ? share : !onTeam || admin === true;
 }
 
 /** The template card a bot posts in its chat. `botId` and `threadId` are this chat's, for Update; a group chat leaves them out. */
@@ -252,6 +262,7 @@ export function TemplateChatCard({ message, botId, threadId }: { message: Messag
   const [repo, setRepo] = useState(false);
   const team = useTeamTemplatesOwner();
   const repoOffered = useRepoPublishOffered();
+  const shareRefused = useShareRefused();
   const { card } = actions;
   const overflow: SidebarMenuItem[] = card.status === "gone" ? [] : [
     ...(botId ? [{ key: "update", label: t("template.update"), icon: <RefreshCw size={16} />, onSelect: () => askBot(dispatch, botId, threadId, TEMPLATE_UPDATE_MESSAGE) }] : []),
@@ -263,13 +274,13 @@ export function TemplateChatCard({ message, botId, threadId }: { message: Messag
   return (
     <div data-template-card={card.id} className="w-full max-w-md overflow-hidden rounded-xl border border-hairline/40 bg-panel px-3 py-2.5">
       <TemplateCardBody card={card} />
-      <TemplateButtons actions={actions} primary={t("template.publish")} view={{ label: t("template.viewOnGithub"), url: card.link }}
+      {!shareRefused && <TemplateButtons actions={actions} primary={t("template.publish")} view={{ label: t("template.viewOnGithub"), url: card.link }}
         extra={card.status === "gone" ? null : <>
           <button type="button" data-template-details onClick={() => setDetails(true)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>{t("template.details")}</button>
           <SidebarPopoverMenu items={overflow} ariaLabel={t("template.more")} triggerTitle={t("template.more")} align="end"
             triggerClassName="flex shrink-0 rounded-full"
             renderTrigger={() => <span className={cn(ASK_CHIP, ASK_CHIP_IDLE, "px-2")}><MoreHorizontal size={14} aria-hidden="true" /></span>} />
-        </>} />
+        </>} />}
       <TemplateNotes actions={actions} />
       {details && <TemplateDetailsSheet id={card.id} name={card.name} onClose={() => setDetails(false)} />}
       {repo && <TemplateRepoPublishDialog card={card} onClose={() => setRepo(false)} />}

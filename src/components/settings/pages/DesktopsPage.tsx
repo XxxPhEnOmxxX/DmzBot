@@ -17,10 +17,10 @@ export function DesktopsPage() {
     <AdvancedPagePart anchor="browser"><SettingsGroup label={t("settings.desktops.browserSection")} block="browser">
       <SettingsRows><BuiltInBrowserRow /><BrowserIdleTimeoutRow /><ServerSitesRow /><BrowserProxyRow />{ctx.advanced && <div data-settings-block="new-browser" className="contents"><NewBrowserSettings /></div>}</SettingsRows>
     </SettingsGroup></AdvancedPagePart>
-    <AdvancedPagePart anchor="desktops"><AdminOnly><DesktopKinds /></AdminOnly></AdvancedPagePart>
+    <AdvancedPagePart anchor="desktops"><AdminOnly permission="bots.trust"><DesktopKinds /></AdminOnly></AdvancedPagePart>
     <AdvancedPagePart anchor="browser"><BrowserProfilesRow /></AdvancedPagePart>
     {ctx.advanced && (
-      <AdminOnly>
+      <AdminOnly permission="bots.trust">
         <SettingsDisclosureRow id="desktop-details" block="desktop-details" title={t("settings.desktops.detailsTitle")} subtitle={t("settings.desktops.detailsLine")}
           open={details} onToggle={() => setDetails((open) => !open)}>
           <div className="flex flex-col gap-6 px-4 py-4"><LocalComputerSection /></div>

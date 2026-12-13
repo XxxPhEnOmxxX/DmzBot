@@ -15,7 +15,7 @@ function MoveSection() {
 }
 
 export function ImportExportPage() {
-  return <AdminOnly>
+  return <AdminOnly permission="server.manage">
     <WorkspaceBackupSettings layout={({ importRow, exportRow }) => <>
       <GrokConnectorPart />
       <SettingsGroup label={t("settings.data.bringIn")} block="bring-in">

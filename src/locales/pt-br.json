@@ -13634,5 +13634,9 @@
   "serverError.identity.tooManyProfiles": "O limite é de 50 perfis da empresa.",
   "serverError.identity.fixedProfile": "Este perfil é de fábrica e não pode ser excluído nem renomeado.",
   "serverError.identity.profileChanged": "Outra pessoa alterou este perfil; recarregue e tente de novo.",
-  "identity.profile.none": "Sem perfil"
+  "identity.profile.none": "Sem perfil",
+  "settings.page.profiles": "Perfis",
+  "settings.page.audit": "Auditoria",
+  "settings.noAccess": "Você não tem acesso a esta página.",
+  "settings.profiles.about": "Cada perfil diz o que as pessoas que o têm podem fazer."
 }

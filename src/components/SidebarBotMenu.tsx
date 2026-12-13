@@ -12,7 +12,7 @@ import { copyText } from "@/lib/copy-text";
 import { allThreadRows, BotDeleteMenuItem, closedThreadRows, useDeleteAllThreads } from "./BotMenuDelete";
 import { DemoteDefaultBotItem, HideDefaultBotItem } from "./DefaultBotControls";
 import { navigateThreadMenu } from "./BotProjects";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { userBotMenu } from "@/lib/own-team-bot";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
@@ -107,8 +107,9 @@ export function BotContextMenu({
     sameStrings,
   );
   const showThreads = useShowThreads();
-  const admin = useOwnerOrAdmin();
+  const admin = useCan("bots.manage");
   const member = admin === false;
+  const mayPause = useCan("server.manage");
   const mayMove = useMayMoveBots();
   const clearThreads = useDeleteAllThreads(simpleMenu), moveToTeam = useMoveToTeam({ blocked: (candidate) => (candidate.defaultBot ? t("teamMove.blockedDefault", { name: candidate.name }) : candidate.chiefOfStaff ? t("teamMove.blockedChief") : store.state().bots.filter((entry) => !entry.hidden).length <= 1 ? t("teamMove.blockedLast") : undefined) });
   const moveToCloud = useMoveToMyCloud(), moveToPlace = useMoveToPlace();
@@ -243,11 +244,11 @@ export function BotContextMenu({
 
   // Only the owner or an admin pauses; a bot paused with its department is resumed from the department's menu.
   const pausedHere = isPausedHere(config, "bot", bot.id), everyBotPaused = isEveryBotPaused(config);
-  const pause = admin !== true ? null : item(pausedHere ? <Play size={16} className="text-ink-secondary" /> : <Pause size={16} className="text-ink-secondary" />,
+  const pause = mayPause !== true ? null : item(pausedHere ? <Play size={16} className="text-ink-secondary" /> : <Pause size={16} className="text-ink-secondary" />,
     t(pausedHere ? "pause.resumeBot" : "pause.pauseBot"),
     () => { void setPaused("bot", bot.id, !pausedHere).catch((error: unknown) => dispatch({ type: "error", message: error instanceof Error ? error.message : String(error) })); },
     !pausedHere && isBotHeld(config, bot.id) ? { disabled: true, hint: t(everyBotPaused ? "pause.byAll" : "pause.byDepartment") } : undefined);
-  const pauseAll = admin !== true ? null : item(everyBotPaused ? <Play size={16} className="text-ink-secondary" /> : <Pause size={16} className="text-ink-secondary" />,
+  const pauseAll = mayPause !== true ? null : item(everyBotPaused ? <Play size={16} className="text-ink-secondary" /> : <Pause size={16} className="text-ink-secondary" />,
     t(everyBotPaused ? "pause.resumeAll" : "pause.pauseAll"),
     () => { void setEveryBotPaused(!everyBotPaused).catch((error: unknown) => dispatch({ type: "error", message: error instanceof Error ? error.message : String(error) })); });
 

@@ -2,6 +2,7 @@
 import { helperModelAllowed } from "../../shared/wire";
 import type { Bot } from "@/state/store";
 import { currentTeamPeople } from "@/state/team-people";
+import { serverDenies } from "@/lib/use-permission";
 
 export type RestrictedSource = Pick<Bot, "visibility" | "toolScope" | "helperModel">;
 
@@ -34,7 +35,7 @@ export function duplicateBotProfile(source: Bot, user = teamUser()) {
     soul: source.soul,
     notifications: source.notifications,
     modelSelection: source.modelSelection,
-    ...(user ? {} : { computer: source.computer, cloudBackend: source.cloudBackend, autoStartVps: source.autoStartVps, vpsAlias: source.vpsAlias }),
+    ...(user || serverDenies("bots.trust") ? {} : { computer: source.computer, cloudBackend: source.cloudBackend, autoStartVps: source.autoStartVps, vpsAlias: source.vpsAlias }),
     avatarUrl: source.avatarUrl,
     avatarCrop: source.avatarCrop,
     avatarZoom: source.avatarZoom,

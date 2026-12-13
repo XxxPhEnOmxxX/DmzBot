@@ -391,15 +391,15 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>>;    // caminhos
 
 Os outros arquivos que hoje perguntam por admin ficam como estão e só aparecem para quem tem o escopo inteiro.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - cada página por permissão, no Simple e no Advanced, e o modo local com as mesmas páginas de antes;
   - um link direto para página sem permissão mostra "Você não tem acesso a esta página." e a volta para Visão geral;
   - `AdminOnly` some no modo servidor e mantém a frase no local;
   - um evento `identity` acrescenta e retira páginas sem recarregar o app.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS.
-- [ ] Commit `feat(interface): páginas e controles seguem a permissão (2026-12-12-08)`.
+- [x] Implementar. Esperado: PASS.
+- [x] Commit `feat(interface): páginas e controles seguem a permissão (2026-12-12-08)`.
 
 ### Tarefa 12: Perfis e Pessoas
 

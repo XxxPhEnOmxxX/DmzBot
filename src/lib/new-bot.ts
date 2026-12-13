@@ -6,6 +6,7 @@ import { currentTeamPeople, departmentOwner, type TeamPeople } from "@/state/tea
 import { openBot } from "@/state/thread-navigation";
 import type { BotSource } from "./analytics-allowlist";
 import { BotCreationDraft } from "./bot-creation-draft";
+import { serverDenies } from "./use-permission";
 import { isBotLimitRefusal, showCreatedPaused } from "./bot-limit";
 import { createConfiguredBot } from "./create-configured-bot";
 import { t } from "./i18n";
@@ -70,8 +71,8 @@ const remoteClient = () => typeof window !== "undefined" && window.ogb?.remoteCl
 
 /** A team's User makes a bot of their own, which takes the server's own defaults: its department, whom it answers to
  * and what it may do are an admin's. A Lead's choice of department or Everyone is applied by the routes they may use,
- * after the bot exists. A paired device may not read the host's New bot defaults: the host applies them to an empty
- * request. Auto on this computer needs the person's own OK, so a bot whose defaults ask for it starts on Ask.
+ * after the bot exists. A paired device, and a person without server.manage in server mode, may not read the host's New
+ * bot defaults: the host applies them to an empty request. Auto on this computer needs the person's own OK, so a bot whose defaults ask for it starts on Ask.
  * `name`: the person's own choice, in place of a suggested one. */
 async function createNewBot(section: string | undefined, bots: readonly Bot[], team: TeamPeople | null, request: typeof api,
   { name, chosen, template: read }: { name?: string; chosen?: Placement; template?: NewBotDefaults } = {}) {
@@ -91,7 +92,7 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
     return { bot, warnings, startsOnAsk: false, ...(made.paused ? { paused: made.paused } : {}) };
   }
   const placed = chosen ?? (section === undefined ? {} : { section });
-  if (remoteClient()) {
+  if (!readsDefaults()) {
     const { bot, paused } = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify({ ...placed, ...(name ? { name } : {}) }) });
     return { bot, warnings: [] as string[], startsOnAsk: false, ...(paused ? { paused } : {}) };
   }
@@ -108,6 +109,8 @@ async function createNewBot(section: string | undefined, bots: readonly Bot[], t
     draft.dispose();
   }
 }
+
+const readsDefaults = () => !remoteClient() && !serverDenies("server.manage");
 
 const defaultsTemplate = async (request: typeof api) => startingTemplate(await request<BotDefaultsAnswer>("/api/bot-defaults"), true);
 
@@ -129,7 +132,7 @@ export async function makeNewBot(action: Extract<Action, { type: "newBot" }>, bo
     dispatch({ type: "botCreationPending", on: false });
     let template: NewBotDefaults | undefined;
     try {
-      if (team.admin !== false && !remoteClient()) template = await defaultsTemplate(request);
+      if (team.admin !== false && readsDefaults()) template = await defaultsTemplate(request);
     } catch (cause) {
       failed(action, dispatch, cause);
       return;

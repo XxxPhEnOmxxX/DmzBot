@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import { localDesktopPage } from "@/components/onboarding/welcome-viewer";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { sendDailySnapshot, SNAPSHOT_CHECK_MS, snapshotReady, type UsageSources } from "@/lib/usage-snapshot";
 import { api } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -26,7 +26,7 @@ function browserSources(): UsageSources {
 
 /** The owner's daily usage snapshot: checked once the app is ready, then hourly, and sent at most once per UTC day. */
 export function useUsageSnapshot(): void {
-  const owner = useOwnerOrAdmin();
+  const owner = useCan("usage.manage");
   const store = useStoreRef();
   const latest = useRef(store);
   latest.current = store;

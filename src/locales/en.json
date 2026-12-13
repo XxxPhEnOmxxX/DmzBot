@@ -13634,5 +13634,9 @@
   "serverError.identity.tooManyProfiles": "there is a limit of 50 company profiles",
   "serverError.identity.fixedProfile": "this profile is built in and cannot be deleted or renamed",
   "serverError.identity.profileChanged": "someone else changed this profile; reload it and try again",
-  "identity.profile.none": "No profile"
+  "identity.profile.none": "No profile",
+  "settings.page.profiles": "Profiles",
+  "settings.page.audit": "Audit",
+  "settings.noAccess": "You don't have access to this page.",
+  "settings.profiles.about": "Each profile says what the people who have it can do."
 }

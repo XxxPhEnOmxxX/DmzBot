@@ -13637,7 +13637,11 @@
       "serverError.identity.tooManyProfiles": "9e4322d1f596ded3175ec18db5dbba4947be506cab340d10bc6ddbdcbc873f9c",
       "serverError.identity.fixedProfile": "4477dbf498df80e66691e709ef001a5a92c6f392987abbffe0265ce1f6b05511",
       "serverError.identity.profileChanged": "1dd2a6b8e6dfd991486e2efa61f3c1d7cdc6334aa58cf41fe2772ce2d69d8884",
-      "identity.profile.none": "6d1df10e8ac8b338ce5b508490ea6ec4e7d8bf2d2bb2ea8fe1f9ab976b8594a3"
+      "identity.profile.none": "6d1df10e8ac8b338ce5b508490ea6ec4e7d8bf2d2bb2ea8fe1f9ab976b8594a3",
+      "settings.page.profiles": "535e52e4a2616ebec7326877d6e50887ce0005cb8de9d77c05ef31dabe8806d3",
+      "settings.page.audit": "bb6aea28739637ea0edb0fbb6e228db85821b76bf8f5e15d1c02ed3949814fc4",
+      "settings.noAccess": "bd9db871c6854aca180250c4640b36a98436e0124bc1aef18ee41265e427db0c",
+      "settings.profiles.about": "426027bd51ac152e51cc0d49815be96c9a459b9e5f4db129ac65c4aa922b10bb"
     }
   }
 }
