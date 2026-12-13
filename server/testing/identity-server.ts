@@ -41,7 +41,7 @@ export interface IdentityServer {
   /** Status of one request from outside; a stream is closed once it answers. */
   call(method: string, path: string, cookie?: string): Promise<number>;
   /** Like `call`, with the answer's JSON body (`{}` when it has none). */
-  answer(method: string, path: string, cookie?: string, headers?: Record<string, string>, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }>;
+  answer(method: string, path: string, cookie?: string, headers?: Record<string, string>, body?: unknown): Promise<{ status: number; body: Record<string, unknown>; cookies: string[] }>;
   /** The session cookie of a new signed-in owner. */
   ownerCookie(): string;
   /** The session cookie of a new person whose profile holds exactly `permissions`. */
@@ -82,7 +82,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
   child.stdout!.on("data", (chunk) => (output += chunk));
   child.stderr!.on("data", (chunk) => (output += chunk));
 
-  const answer = (method: string, path: string, cookie?: string, extra: Record<string, string> = {}, sent: unknown = {}) => new Promise<{ status: number; body: Record<string, unknown> }>((resolve, reject) => {
+  const answer = (method: string, path: string, cookie?: string, extra: Record<string, string> = {}, sent: unknown = {}) => new Promise<{ status: number; body: Record<string, unknown>; cookies: string[] }>((resolve, reject) => {
     const req = request({
       host: "127.0.0.1", port, method, path, timeout: 15_000,
       headers: {
@@ -100,7 +100,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
         settled = true;
         let body: Record<string, unknown> = {};
         try { body = JSON.parse(text) as Record<string, unknown>; } catch { /* not JSON: no body to read */ }
-        resolve({ status: res.statusCode ?? 0, body });
+        resolve({ status: res.statusCode ?? 0, body, cookies: (res.headers["set-cookie"] ?? []).map((line) => line.split(";")[0]!) });
       };
       res.on("data", (chunk) => (text += chunk));
       res.on("end", finish);

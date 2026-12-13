@@ -456,12 +456,12 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
 
 **Arquivos:** `server/identity/authorization.e2e.test.ts`; `docs/contexts/identidade-e-acesso/context.md` e `asvs-l2.md`; `docs/contexts/servidor-e-conversas/context.md`; `docs/verification/identity.md`; `server/routes/README.md`; `docs/changes/README.md`.
 
-- [ ] e2e: o owner cria o perfil "Financeiro" com `audit.view` e `usage.manage`, convida, a pessoa entra com código, abre Consumo, é recusada em provedores, o owner acrescenta `providers.manage`, e a mesma sessão passa na chamada seguinte. Esperado: PASS.
-- [ ] Charters: a autorização do modo servidor, o `identity.db` versão 2, o destino dos módulos da spec e a fronteira com Servidor e conversas.
-- [ ] `asvs-l2.md`: o resto da V4, com teste ou evidência por item. O que depende das entregas 2026-12-13-04 e -05 fica `parcial`, com o id.
-- [ ] `identity.md`: roteiro de perfis. `server/routes/README.md`: rota nova exige uma linha na tabela.
-- [ ] `pnpm vitest run scripts/testing`. Esperado: PASS.
-- [ ] Commit `docs(identidade): charters, ASVS e roteiro de verificação da autorização (2026-12-12-08)`.
+- [x] e2e: o owner cria o perfil "Financeiro" com `audit.view` e `usage.manage`, convida, a pessoa entra com código, abre Consumo, é recusada em provedores, o owner acrescenta `providers.manage`, e a mesma sessão passa na chamada seguinte. Esperado: PASS.
+- [x] Charters: a autorização do modo servidor, o `identity.db` versão 2, o destino dos módulos da spec e a fronteira com Servidor e conversas.
+- [x] `asvs-l2.md`: o resto da V4, com teste ou evidência por item. O que depende das entregas 2026-12-13-04 e -05 fica `parcial`, com o id.
+- [x] `identity.md`: roteiro de perfis. `server/routes/README.md`: rota nova exige uma linha na tabela.
+- [x] `pnpm vitest run scripts/testing`. Esperado: PASS.
+- [x] Commit `docs(identidade): charters, ASVS e roteiro de verificação da autorização (2026-12-12-08)`.
 
 ## Efeitos e segurança
 

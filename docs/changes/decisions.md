@@ -470,3 +470,10 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-12-08, 2026-12-13-04, 2026-12-13-05 e 2026-12-13-06; altera a ordem do item 5 da ADR 0005.
 - **Validade:** a ordem, até a entrega da 2026-12-12-09; a exceção à regra de versões, até o merge do PR da 2026-12-12-08.
 - **Efeito:** a 08 fica com perfis, portão e as páginas Pessoas, Perfis e Auditoria; os dados por pessoa vão para a 2026-12-13-04 e os limites dos agentes para a 2026-12-13-05, e a 09 espera as três. O `identity.db` passa à versão 2 de forma aditiva, e a versão anterior do DmzBot não abre o arquivo novo, porque não há instalação em funcionamento. A etapa atual entrega só a spec e o plano: a implementação começa com a 2026-12-12-19 já na `main` e com autorização do usuário.
+
+## 2026-12-13 — Execução da 08 em trilhas paralelas
+
+- **Citação:** “de ponta a ponta” e “Preze pelo paralelismo onde for possível”, ao mandar retomar a 2026-12-12-08 com sessões separadas em Sonnet 5.5 medium.
+- **Escopo:** 2026-12-12-08.
+- **Validade:** até o merge do PR #29.
+- **Efeito:** o “numa sessão só, sem subagentes” do plano é substituído por trilhas em sessões próprias, cada uma no seu worktree: a do servidor (tarefas 10 e 15), a das tarefas 11 e 12, a da 13 e um fechamento, que junta tudo, faz a 14, o gate inteiro e o PR.

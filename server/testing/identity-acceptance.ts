@@ -104,14 +104,14 @@ async function main(): Promise<number> {
     const owner = done.cookies;
     step("the code ends set-up and signs the owner in", done.body.status === "done" && owner.length > 0, JSON.stringify(done.body));
 
-    const early = await call("POST", "/api/identity/invites", { email: "member@example.test", role: "member" }, owner);
+    const early = await call("POST", "/api/identity/invites", { email: "member@example.test", profileId: "member" }, owner);
     step("an invite asks for a fresh confirmation first", early.status === 401 && early.body.code === "reauth_required", JSON.stringify(early.body));
     const reauth = await call("POST", "/api/identity/reauth", { password: PASSWORD }, owner);
     const proved = reauth.body.status === "code"
       ? await call("POST", "/api/identity/reauth/code", { challengeId: reauth.body.challengeId, code: codeFor("owner@example.test") }, owner)
       : reauth;
     step("the owner confirms with the password and the code", proved.body.status === "done", JSON.stringify(proved.body));
-    const invite = await call("POST", "/api/identity/invites", { email: "member@example.test", role: "member" }, owner);
+    const invite = await call("POST", "/api/identity/invites", { email: "member@example.test", profileId: "member" }, owner);
     const inviteToken = String(invite.body.link ?? "").split("#")[1] ?? "";
     step("the owner invites a member", invite.status === 200 && inviteToken.length > 0, JSON.stringify(invite.body));
 

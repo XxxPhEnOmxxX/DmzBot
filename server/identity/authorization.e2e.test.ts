@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, type VerificationServer } from "../../scripts/control-dmz.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { startMailbox } from "../testing/mailbox.ts";
 import { openSse } from "../testing/sse.ts";
 
 // One route of each area, picked so that no other permission opens it.
@@ -187,3 +188,49 @@ describe("local mode keeps sending the owner every event", () => {
   }, 120_000);
 });
 
+
+describe("a finance profile, from the first invite to the area added later", () => {
+  const EMAIL = "finance@example.test";
+  const PASSWORD = "another long passphrase here";
+  let mailbox: Awaited<ReturnType<typeof startMailbox>>;
+  let office: IdentityServer;
+  beforeAll(async () => {
+    mailbox = await startMailbox();
+    office = await startIdentityServer({ DMZ_SIGNIN_SMTP_URL: mailbox.url });
+  }, 60_000);
+  afterAll(async () => {
+    await office?.stop();
+    await mailbox?.close();
+  });
+
+  it("signs in with a code, opens only its areas, and the same session passes in the area the owner adds", async () => {
+    const owner = office.ownerCookie();
+    const post = (path: string, body: unknown, cookie?: string) => office.answer("POST", path, cookie, {}, body);
+    const made = await post("/api/identity/profiles", { name: "Financeiro", permissions: ["audit.view", "usage.manage"], requiresCode: true }, owner);
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    const listed = await office.answer("GET", "/api/identity/profiles", owner);
+    const profile = (listed.body.profiles as { id: string; name: string }[]).find((one) => one.name === "Financeiro")!;
+
+    const invite = await post("/api/identity/invites", { email: EMAIL, profileId: profile.id }, owner);
+    expect(invite.status, JSON.stringify(invite.body)).toBe(200);
+    const token = String(invite.body.link).split("#")[1]!;
+    expect((await post("/api/identity/invites/accept", { token, name: "Financeiro", password: PASSWORD })).status).toBe(200);
+
+    const first = await post("/api/identity/sign-in", { email: EMAIL, password: PASSWORD });
+    expect(first.body.status).toBe("code");
+    const code = /\b(\d{6})\b/.exec(mailbox.sent.findLast((one) => one.to === EMAIL)!.data.split(/\n\n/).slice(1).join("\n\n"))![1];
+    // The code is answered by the browser that asked for it, which holds the cookie the first step set.
+    const signedIn = await post("/api/identity/sign-in/code", { challengeId: first.body.challengeId, code }, first.cookies.join("; "));
+    const session = signedIn.cookies.join("; ");
+    expect([signedIn.body.status, session !== ""]).toEqual(["done", true]);
+
+    expect((await office.answer("GET", "/api/usage", session)).status).toBe(200);
+    const refused = await office.answer("GET", "/api/plan-usage", session);
+    expect([refused.status, refused.body.permission]).toEqual([403, "providers.manage"]);
+
+    const current = ((await office.answer("GET", "/api/identity/profiles", owner)).body.profiles as { id: string; updatedAt: number }[]).find((one) => one.id === profile.id)!;
+    const saved = await office.answer("PATCH", `/api/identity/profiles/${profile.id}`, owner, {}, { name: "Financeiro", permissions: ["audit.view", "usage.manage", "providers.manage"], requiresCode: true, updatedAt: current.updatedAt });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    expect((await office.answer("GET", "/api/plan-usage", session)).status).toBe(200);
+  }, 120_000);
+});
