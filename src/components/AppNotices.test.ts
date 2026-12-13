@@ -1006,9 +1006,9 @@ describe("cards from the announcements file", () => {
   });
 
   it("follows the person's language, falling back to English", async () => {
-    feed = [card("translated", { title: { en: "English title", de: "Deutscher Titel" } })];
-    setLocale("de");
-    expect(await launch()).toContain("Deutscher Titel");
+    feed = [card("translated", { title: { en: "English title", "pt-br": "Título em português" } })];
+    setLocale("pt-br");
+    expect(await launch()).toContain("Título em português");
   });
 
   it("skips a card for someone else and a card it cannot read, and shows nothing on a branded build", async () => {

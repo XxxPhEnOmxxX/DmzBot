@@ -166,7 +166,5 @@ describe("composer hint, in the reader's language", () => {
       "continuar a conversa",
     );
 
-    setLocale("ja");
-    expect(groupComposerHint(room({ kind: "everyone" }), members)).toBe("全員が応答します");
   });
 });

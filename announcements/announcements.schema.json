@@ -48,24 +48,7 @@
                   "type": "string",
                   "enum": [
                     "en",
-                    "de",
-                    "es",
-                    "fr",
-                    "hi",
-                    "id",
-                    "ja",
-                    "pt-br",
-                    "zh",
-                    "zh-tw",
-                    "uk",
-                    "vi",
-                    "tr",
-                    "pl",
-                    "ru",
-                    "it",
-                    "ko",
-                    "th",
-                    "fa"
+                    "pt-br"
                   ]
                 },
                 "additionalProperties": {
@@ -89,24 +72,7 @@
                   "type": "string",
                   "enum": [
                     "en",
-                    "de",
-                    "es",
-                    "fr",
-                    "hi",
-                    "id",
-                    "ja",
-                    "pt-br",
-                    "zh",
-                    "zh-tw",
-                    "uk",
-                    "vi",
-                    "tr",
-                    "pl",
-                    "ru",
-                    "it",
-                    "ko",
-                    "th",
-                    "fa"
+                    "pt-br"
                   ]
                 },
                 "additionalProperties": {
@@ -130,24 +96,7 @@
                   "type": "string",
                   "enum": [
                     "en",
-                    "de",
-                    "es",
-                    "fr",
-                    "hi",
-                    "id",
-                    "ja",
-                    "pt-br",
-                    "zh",
-                    "zh-tw",
-                    "uk",
-                    "vi",
-                    "tr",
-                    "pl",
-                    "ru",
-                    "it",
-                    "ko",
-                    "th",
-                    "fa"
+                    "pt-br"
                   ]
                 },
                 "additionalProperties": {
@@ -180,24 +129,7 @@
                           "type": "string",
                           "enum": [
                             "en",
-                            "de",
-                            "es",
-                            "fr",
-                            "hi",
-                            "id",
-                            "ja",
-                            "pt-br",
-                            "zh",
-                            "zh-tw",
-                            "uk",
-                            "vi",
-                            "tr",
-                            "pl",
-                            "ru",
-                            "it",
-                            "ko",
-                            "th",
-                            "fa"
+                            "pt-br"
                           ]
                         },
                         "additionalProperties": {
@@ -255,24 +187,7 @@
                       "type": "string",
                       "enum": [
                         "en",
-                        "de",
-                        "es",
-                        "fr",
-                        "hi",
-                        "id",
-                        "ja",
-                        "pt-br",
-                        "zh",
-                        "zh-tw",
-                        "uk",
-                        "vi",
-                        "tr",
-                        "pl",
-                        "ru",
-                        "it",
-                        "ko",
-                        "th",
-                        "fa"
+                        "pt-br"
                       ]
                     },
                     "additionalProperties": {
@@ -342,24 +257,7 @@
                       "type": "string",
                       "enum": [
                         "en",
-                        "de",
-                        "es",
-                        "fr",
-                        "hi",
-                        "id",
-                        "ja",
-                        "pt-br",
-                        "zh",
-                        "zh-tw",
-                        "uk",
-                        "vi",
-                        "tr",
-                        "pl",
-                        "ru",
-                        "it",
-                        "ko",
-                        "th",
-                        "fa"
+                        "pt-br"
                       ]
                     },
                     "additionalProperties": {
@@ -484,30 +382,13 @@
               },
               "languages": {
                 "minItems": 1,
-                "maxItems": 19,
+                "maxItems": 2,
                 "type": "array",
                 "items": {
                   "type": "string",
                   "enum": [
                     "en",
-                    "de",
-                    "es",
-                    "fr",
-                    "hi",
-                    "id",
-                    "ja",
-                    "pt-br",
-                    "zh",
-                    "zh-tw",
-                    "uk",
-                    "vi",
-                    "tr",
-                    "pl",
-                    "ru",
-                    "it",
-                    "ko",
-                    "th",
-                    "fa"
+                    "pt-br"
                   ]
                 }
               },

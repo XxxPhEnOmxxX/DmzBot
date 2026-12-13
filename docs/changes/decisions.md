@@ -374,3 +374,17 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** permanente (vive no `AGENTS.md`, no guia de pull requests, em `docs/ci.md` e na ADR 0006).
 - **Efeito:** o `auto-merge.yml`, o `scripts/auto-merge.mjs` e o teste deles saem; o agente faz `gh pr merge <n> --merge` quando todos os requisitos da mudança estão cumpridos, e marcar pronto só pede o CI completo. Altera o item 1 da ADR 0003.
 
+## 2026-12-12 — Idiomas da interface: en e pt-br
+
+- **Citação:** “Sim, abrir”, na pergunta Q1 do [grilling](../../.superpowers/sdd/2026-12-12-22/grilling.md) sobre abrir a remoção dos 17 idiomas, e o plano com “Aprovo”.
+- **Escopo:** 2026-12-12-22. Substitui a decisão “Mudança 01 descartada”, cuja validade era “até uma mudança nova decidir os idiomas da interface”.
+- **Validade:** permanente, até uma mudança nova decidir um idioma a mais.
+- **Efeito:** a interface fica só com `en` (catálogo-base e fallback universal) e `pt-br`; `pt-*` continua indo para `pt-br`. Saem os 17 catálogos de `src/locales/`, sem código de compatibilidade para idioma salvo, porque não há instalações. Ficam fora do escopo: as palavras de `server/saved-steps/screen-words.ts` (dependem do idioma do app alvo), os idiomas de reconhecimento de voz e o código por idioma do servidor e do Electron, que cai em inglês e vira mudança à parte. A tradução `pt-br` continua obrigatória em toda chave nova.
+
+## 2026-12-12 — Delegação “Todas as recomendações” na mudança 22
+
+- **Citação:** “Todas as recomendações”.
+- **Escopo:** 2026-12-12-22.
+- **Validade:** até a entrega de 2026-12-12-22.
+- **Efeito:** o agente decide, dentro do plano aprovado, os detalhes de execução da remoção dos idiomas e os registra no ledger. Desvio relevante do plano volta ao usuário.
+- **Subagentes:** o usuário autorizou, só para esta mudança, até 3 subagentes Sonnet 5.5 medium em paralelo (“E se necessário como disparar até 3 sonnet 5.5 medium para realizar a remoção mais rapidamente”), com arquivos sem sobreposição e sem commit nem push por eles. A remoção já estava feita quando a autorização chegou, então nenhum subagente foi usado.

@@ -32,8 +32,5 @@ describe("held notes name the buttons the selector shows", () => {
       "Acesso total",
       "Personalizado (config.toml)",
     ]);
-
-    setLocale("ja");
-    expect(approvalModeOptions()[2].label).toBe("自動で承認");
   });
 });

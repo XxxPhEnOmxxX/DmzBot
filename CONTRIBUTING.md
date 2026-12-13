@@ -287,25 +287,25 @@ how chat routine proposals failed in the field hours after 0.1.38 shipped (#544)
   After changing one on purpose, run that file once with `UPDATE_AGENTS_CATALOG_GOLDENS=1`,
   review the golden diff, and move its `BUDGET_BASELINE` by hand.
 
-## Adding a language
+## Languages
 
-The renderer's strings live in JSON catalogs under `src/locales/`. English
-(`src/locales/en.json`) is the source of truth (typing still flows from it). A
-language is one file plus a one-line registration, exactly like a provider
-driver:
+The renderer's strings live in JSON catalogs under `src/locales/`. The app ships
+two languages: English (`src/locales/en.json`, the source of truth, the base
+catalog and the universal fallback) and Brazilian Portuguese
+(`src/locales/pt-br.json`). Every new key gets its English text and its
+`pt-br` translation in the same PR.
 
-1. Copy `src/locales/en.json` to `src/locales/<code>.json`. Filenames use a
-   lowercase BCP-47 tag (`de.json`, `pt-br.json`). Translate the values; keys
-   you leave out fall back to English, so partial community packs are fine.
-2. Register it in `src/locales/index.ts`.
-3. Run `pnpm i18n:check`, then select the language in **Settings → General**.
+Adding a third language is a product decision, not a contribution: it needs a
+new decision in `docs/changes/decisions.md` and an ADR that replaces
+[ADR 0008](docs/architecture/decisions/0008-idiomas-da-interface.md). Do not open a PR that
+adds a catalog without one.
 
-An authenticated local Claude CLI can produce a first draft; it never runs in
-CI and its output still needs human review:
+An authenticated local Claude CLI can produce a first draft of the Portuguese
+strings; it never runs in CI and its output still needs human review:
 
 ```sh
 # Uses the locally logged-in Claude CLI
-node scripts/generate-locale.mjs it "Italian"
+node scripts/generate-locale.mjs pt-br "Brazilian Portuguese"
 ```
 
 The helper runs the model without repository access, custom instructions, or

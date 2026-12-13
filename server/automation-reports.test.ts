@@ -519,7 +519,7 @@ describe("automation reports", () => {
 
   it("says a failed run and its recovery in the language of the chat's person", () => {
     const asked = new Set<string>();
-    const f = fixture({ threadLanguage: (threadId) => { asked.add(threadId); return "de"; } });
+    const f = fixture({ threadLanguage: (threadId) => { asked.add(threadId); return "pt-br"; } });
     const failed = f.finished(null, "Posteingang", { status: "failed", error: "Timed out" });
     f.reports.runFailed(failed, "it ran past its 25-minute limit.");
     const finishedAt = Date.UTC(2026, 9, 26, 2, 40);
@@ -528,11 +528,11 @@ describe("automation reports", () => {
     const plain = f.finished(null, "Posteingang", { status: "failed" });
     f.reports.runFailed(plain, "");
     expect(f.lines().map((line) => line.text)).toEqual([
-      "Diese Ausführung wurde nicht beendet: it ran past its 25-minute limit.",
-      recoveredText("Posteingang", finishedAt, "de"),
-      "Diese Ausführung wurde nicht beendet.",
+      "Esta execução não terminou: it ran past its 25-minute limit.",
+      recoveredText("Posteingang", finishedAt, "pt-br"),
+      "Esta execução não terminou.",
     ]);
-    expect(recoveredText("Posteingang", finishedAt, "de")).toMatch(/^Wieder in Ordnung: Posteingang wurde um \d{1,2}:\d\d \S+ erfolgreich beendet$/);
+    expect(recoveredText("Posteingang", finishedAt, "pt-br")).toMatch(/^Voltou a funcionar: Posteingang terminou com sucesso às \d{1,2}:\d\d \S+$/);
     expect([...asked]).toEqual([f.main]);
   });
 
@@ -730,15 +730,15 @@ describe("automation reports", () => {
   });
 
   it("names a card the run waits on in the language of the chat's person", () => {
-    const f = fixture({ threadLanguage: () => "de" });
+    const f = fixture({ threadLanguage: () => "pt-br" });
     const run = f.finished(null, "Dashboard check", { status: "running" });
-    f.store.appendMessage(run.threadId!, { role: "bot", kind: "signin", text: "Sign in", signIn: { url: "https://example.com", site: "example.com", place: "browser", reason: "das Dashboard braucht eine Anmeldung" } });
+    f.store.appendMessage(run.threadId!, { role: "bot", kind: "signin", text: "Sign in", signIn: { url: "https://example.com", site: "example.com", place: "browser", reason: "o painel exige login" } });
     f.store.appendMessage(run.threadId!, { role: "bot", kind: "connector", connector: { slug: "clarity", label: "Microsoft Clarity", description: "", status: "required", resumeKey: "resume-key-1" } });
     f.store.appendMessage(run.threadId!, { role: "bot", kind: "secret", secret: { target: "xaiApiKey", label: "xAI API key", description: "", placeholder: "", helpUrl: "", requestKey: "secret-1" } });
     expect(f.lines().map((line) => line.text)).toEqual([
-      "Bitte melde dich bei example.com an: das Dashboard braucht eine Anmeldung.",
-      "Bitte verbinde Microsoft Clarity.",
-      "Bitte hinterlege xAI API key.",
+      "Preciso que você faça login em example.com: o painel exige login.",
+      "Preciso que você conecte Microsoft Clarity.",
+      "Preciso que você informe xAI API key.",
     ]);
   });
 

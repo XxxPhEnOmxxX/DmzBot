@@ -88,9 +88,9 @@ describe("a previewed file outside the chat's folders", () => {
   });
 
   it("speaks the person's language", async () => {
-    setLocale("de");
+    setLocale("pt-br");
     await show("markdown", ".md", outside);
-    expect(host.querySelector("[role=alert]")!.textContent).toBe("Diese Datei liegt außerhalb des Arbeitsordners dieses Chats und kann hier nicht geöffnet werden. Bitte den Bot, der sie gespeichert hat, eine Kopie anzuhängen.");
+    expect(host.querySelector("[role=alert]")!.textContent).toBe("Este arquivo está fora da pasta de trabalho desta conversa, então não pode ser aberto aqui. Peça ao bot que o salvou para anexar uma cópia.");
   });
 });
 

@@ -50,9 +50,9 @@ describe("Plan usage presentation", () => {
 
   it("names the monthly budget in the person's language", async () => {
     const { loadLocale, setLocale } = await import("@/lib/i18n");
-    await loadLocale("zh");
+    await loadLocale("pt-br");
     try {
-      expect(renderToStaticMarkup(createElement(PlanUsage))).toContain("每月支出");
+      expect(renderToStaticMarkup(createElement(PlanUsage))).toContain("Gasto mensal");
     } finally {
       setLocale("en");
     }

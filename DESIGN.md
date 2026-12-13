@@ -531,7 +531,7 @@ on. Simple is the default for new installs.
       if you touched it), at 1440×900 and at a narrow width.
 - [ ] Every state in [section 12](#12-states) handled.
 - [ ] Works with the keyboard alone; focus is visible throughout.
-- [ ] New strings go through `t()`; `pnpm i18n:check` passes.
+- [ ] New strings go through `t()`, with English and `pt-br`; `pnpm i18n:check` passes.
 - [ ] Before/after screenshots in the PR for both skins; a short video for
       anything that moves.
 - [ ] Screenshots use test data, never real accounts, names or messages.

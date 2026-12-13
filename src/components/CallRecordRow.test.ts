@@ -86,11 +86,11 @@ describe("CallRecordRow", () => {
       step("a2", "m1", { name: "Bash", spoken: "running the tests", ok: false }),
       step("a3", "m1", { name: "Read", spoken: "reading a file" }),
     ];
-    setLocale("zh");
+    setLocale("pt-br");
     expect(lineTexts(draw(row(), work, { busy: true }))).toEqual([
-      "Searching the web (已完成)",
-      "Running the tests (失败)",
-      "Reading a file (运行中)",
+      "Searching the web (Concluído)",
+      "Running the tests (Falhou)",
+      "Reading a file (Em execução)",
     ]);
   });
 

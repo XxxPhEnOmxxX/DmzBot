@@ -37,9 +37,9 @@ describe("Run log", () => {
   });
   it("translates unverified status in active locale", () => {
     try {
-      setLocale("es");
+      setLocale("pt-br");
       const html = render(timelineEvents([{ id: "c", at: 3, role: "bot", kind: "activity", tool: { name: "Read" } }]));
-      expect(html).toContain("Sin resultado");
+      expect(html).toContain("Sem resultado");
     } finally {
       setLocale("en");
     }

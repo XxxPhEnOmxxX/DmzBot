@@ -778,9 +778,9 @@ describe("ChatMarkdown attachments", () => {
   });
 
   it("says an image with no source is unavailable in the person's language", () => {
-    setLocale("de");
+    setLocale("pt-br");
     try {
-      expect(renderToStaticMarkup(createElement(ChatMarkdown, { text: "![Sideboard]()" }))).toContain("Bild nicht verfügbar");
+      expect(renderToStaticMarkup(createElement(ChatMarkdown, { text: "![Sideboard]()" }))).toContain("Imagem indisponível");
     } finally {
       setLocale("en");
     }

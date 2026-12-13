@@ -149,10 +149,10 @@ describe("the one-time move's line", () => {
   });
 
   it("is in every language's own words", () => {
-    setLocale("de");
-    expect(moveLine({ phase: "copy" }, "local")?.text).toBe("Deine Bots ziehen in die Cloud um…");
-    expect(moveLine({ phase: "copy", updating: true }, "local")?.text).toBe("My Cloud wird gerade aktualisiert. Dein Umzug beginnt, sobald das erledigt ist.");
-    expect(moveLine({ phase: "wait", waitingFor: "", waitingWhat: "sign-in" }, "local")?.text).toBe("Deine Bots ziehen in die Cloud um… warte, bis eine Anmeldung fertig ist");
+    setLocale("pt-br");
+    expect(moveLine({ phase: "copy" }, "local")?.text).toBe("Levando seus bots para o Cloud…");
+    expect(moveLine({ phase: "copy", updating: true }, "local")?.text).toBe("O Cloud está sendo atualizado. A mudança começa assim que a atualização terminar.");
+    expect(moveLine({ phase: "wait", waitingFor: "", waitingWhat: "sign-in" }, "local")?.text).toBe("Movendo seus bots para o Cloud… aguardando um login terminar");
   });
 });
 
@@ -163,9 +163,9 @@ describe("the line on a computer whose bots came home to another one", () => {
       .toEqual({ kind: "done", text: "Your bots came back to MacBook Air. This computer keeps its copy from October 21, 2026, with automations off.", extra: [] });
     expect(moveLine({ phase: "back", elsewhere: { name: "MacBook Air" } }, "local")?.text, "a copy already deleted is not offered").toBe("Your bots came back to MacBook Air.");
     expect(moveLine({ phase: "back", elsewhere: { name: "MacBook Air", since } }, "cloud")).toBeNull();
-    setLocale("de");
+    setLocale("pt-br");
     expect(moveLine({ phase: "back", elsewhere: { name: "MacBook Air", since } }, "local")?.text)
-      .toBe("Deine Bots sind zurück auf MacBook Air. Dieser Computer behält seine Kopie vom 21. Oktober 2026, mit ausgeschalteten Automatisierungen.");
+      .toBe("Seus bots voltaram para MacBook Air. Este computador fica com a cópia que tinha em 21 de outubro de 2026, com as automações desligadas.");
   });
 });
 

@@ -58,16 +58,16 @@ describe("a message image that fails", () => {
   });
 
   it("speaks the person's language", async () => {
-    setLocale("de");
+    setLocale("pt-br");
     failWith(refused());
-    await vi.waitFor(() => expect(host.textContent).toContain("Dieses Bild liegt außerhalb des Arbeitsordners dieses Chats"));
+    await vi.waitFor(() => expect(host.textContent).toContain("Esta imagem está fora da pasta de trabalho desta conversa"));
   });
 
   it("says Image unavailable in the person's language too", async () => {
-    setLocale("de");
+    setLocale("pt-br");
     failWith(new Response("{}", { status: 404 }));
-    await vi.waitFor(() => expect(host.textContent).toContain("Bild nicht verfügbar"));
-    expect(host.textContent).toContain("Erneut versuchen");
+    await vi.waitFor(() => expect(host.textContent).toContain("Imagem indisponível"));
+    expect(host.textContent).toContain("Tentar novamente");
   });
 
   it("asks only when told it is a message image", async () => {

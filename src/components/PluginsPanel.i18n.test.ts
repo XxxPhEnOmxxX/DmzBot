@@ -46,25 +46,24 @@ describe("plugins modal translation", () => {
   });
 
   it("translates an MCP environment parse error without touching the offending line", () => {
-    setLocale("de");
+    setLocale("pt-br");
     expect(rowsBody([secretRow({ name: "NOT A KEY", value: "value" })], "env")).toEqual({
       ok: false,
       error: { key: "mcp.env.invalidName", params: { key: "NOT A KEY" } },
     });
   });
 
-  it("translates the Agentcard card's generic strings and leaves its untranslated copy in English", () => {
-    setLocale("ko");
+  it("translates the Agentcard card's strings", () => {
+    setLocale("pt-br");
     const html = renderToStaticMarkup(createElement(() => McpServersPanel({ hostedCards: { shown: () => true, onConnections: () => {} } })));
-    expect(html).toContain(`aria-label="${locales.ko!["hostedMcp.connect"]!.replace("{service}", "Agentcard")}"`);
-    expect(html).toContain(locales.ko!["hostedMcp.access"]);
+    expect(html).toContain(`aria-label="${locales["pt-br"]!["hostedMcp.connect"]!.replace("{service}", "Agentcard")}"`);
+    expect(html).toContain(locales["pt-br"]!["hostedMcp.access"]);
     expect(html).not.toContain("Connect Agentcard");
-    expect(locales.ko).not.toHaveProperty("agentcard.description");
-    expect(html).toContain("Shop and pay from your own Agentcard account.");
+    expect(html).not.toContain("Shop and pay from your own Agentcard account.");
   });
 
   it("translates the in-chat connector card", () => {
-    setLocale("ja");
+    setLocale("pt-br");
     const html = renderToStaticMarkup(createElement(ConnectorCard, {
       botId: "atlas",
       threadId: "thread",
@@ -76,8 +75,8 @@ describe("plugins modal translation", () => {
         connector: { slug: "gmail", label: "Gmail", description: "Read mail", status: "required", resumeKey: "resume1" },
       },
     }));
-    expect(html).toContain(locales.ja!["connectors.card.connectSecurely"]);
-    expect(html).toContain(locales.ja!["connectors.card.requested"]);
+    expect(html).toContain(locales["pt-br"]!["connectors.card.connectSecurely"]);
+    expect(html).toContain(locales["pt-br"]!["connectors.card.requested"]);
     expect(html).not.toContain("Connect securely");
   });
 });

@@ -24,12 +24,12 @@ it("translates /burst's description wherever the other command descriptions are 
   expect(missing).toEqual([]);
 });
 
-it("shows the whole /burst card in Chinese", () => {
+it("shows the whole /burst card in Portuguese", () => {
   const burstKeys = Object.keys(en).filter(
     (key) => /^(?:server\.)?burst\./.test(key) || key === "composer.command.burstDesc" || key === "activity.tool.team.burst",
   );
   expect(burstKeys.length).toBeGreaterThan(30);
-  for (const code of ["zh", "zh-tw"]) {
+  for (const code of ["pt-br"]) {
     expect(burstKeys.filter((key) => !Object.hasOwn(packs[code]!, key)), code).toEqual([]);
   }
 });

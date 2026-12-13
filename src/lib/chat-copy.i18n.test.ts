@@ -21,9 +21,8 @@ describe("live activity label", () => {
     expect(liveActivityLabel(activity("Bash: pnpm test"))).toBe("Executando um comando");
     expect(liveActivityLabel(activity("mcp__computer__click"))).toBe("Usando a tela");
 
-    setLocale("ja");
-    expect(liveActivityLabel(activity("web_search"))).toBe("ウェブを検索中");
-    expect(liveActivityLabel(activity("something_unknown"))).toBe("作業中");
+    expect(liveActivityLabel(activity("web_search"))).toBe("Buscando na web");
+    expect(liveActivityLabel(activity("something_unknown"))).toBe("Trabalhando");
   });
 
   it("leaves the server's own narration alone", () => {
@@ -39,8 +38,8 @@ describe("the memo key the transcript uses", () => {
     // MessagesList is memoized on its props; this is the only one that changes with the language.
     expect(setLocale("pt-BR")).toBe("pt-br");
     expect(activeLocale()).toBe("pt-br");
-    setLocale("de-AT");
-    expect(activeLocale()).toBe("de");
+    setLocale("pt-PT");
+    expect(activeLocale()).toBe("pt");
     setLocale("xx-YY");
     expect(activeLocale()).toBe("en");
   });

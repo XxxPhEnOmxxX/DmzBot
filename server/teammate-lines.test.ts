@@ -15,17 +15,16 @@ describe("what a conversation shows about a teammate's work", () => {
   afterEach(() => setConversationLanguage(() => undefined));
 
   it("says a hand-off went out in the language of the sender's conversation", () => {
-    expect(sentRow({ sender: ada, recipient: biber, threadId: "t", via: "direct", language: "de" }).tool?.name).toBe("An Biber gesendet");
-    expect(sentRow({ sender: ada, recipient: biber, threadId: "t", via: "direct", room: { id: "g", name: "Launch", here: true }, language: "de" }).tool?.name)
-      .toBe("Direkt an Biber gesendet: er ist nicht in diesem Raum.");
+    expect(sentRow({ sender: ada, recipient: biber, threadId: "t", via: "direct", language: "pt-br" }).tool?.name).toBe("Enviado para Biber");
+    expect(sentRow({ sender: ada, recipient: biber, threadId: "t", via: "direct", room: { id: "g", name: "Launch", here: true }, language: "pt-br" }).tool?.name).toBe("Enviado diretamente para Biber: ele não está neste grupo.");
     expect(sentRow({ sender: ada, recipient: biber, threadId: "t", via: "lane", room: { id: "g", name: "Launch", here: false } }).tool?.name).toBe("Sent to Biber · Launch");
-    expect(sentRow({ sender: ada, recipient: biber, threadId: "t", via: "direct", language: "de" }).threadRef?.title).toBe("Arbeit für ein Teammitglied");
+    expect(sentRow({ sender: ada, recipient: biber, threadId: "t", via: "direct", language: "pt-br" }).threadRef?.title).toBe("Trabalho do colega");
   });
 
   it("says how the work came back", () => {
-    expect(teammateResultRow("de", { status: "completed", result: "Done", groupId: "g" }, "Biber", undefined, "Launch")).toBe("Biber hat geantwortet · Launch");
-    expect(teammateResultRow("de", { status: "failed", result: "boom\nmore" }, "Biber", undefined, undefined)).toBe("Biber: fehlgeschlagen: boom");
-    expect(teammateResultRow("de", { status: "completed", result: "" }, undefined, "team access changed", undefined)).toBe("Ergebnis zurückgehalten: team access changed");
+    expect(teammateResultRow("pt-br", { status: "completed", result: "Done", groupId: "g" }, "Biber", undefined, "Launch")).toBe("Biber respondeu · Launch");
+    expect(teammateResultRow("pt-br", { status: "failed", result: "boom\nmore" }, "Biber", undefined, undefined)).toBe("Biber: o trabalho falhou. boom");
+    expect(teammateResultRow("pt-br", { status: "completed", result: "" }, undefined, "team access changed", undefined)).toBe("Resultado não repassado: team access changed");
     expect(teammateResultRow(undefined, { status: "cancelled", result: "stopped" }, undefined, undefined, undefined)).toBe("Teammate — cancelled: stopped");
   });
 
@@ -37,7 +36,6 @@ describe("what a conversation shows about a teammate's work", () => {
   it.each([
     [undefined, "The card it waited on was replaced or closed"],
     ["pt-br", "O cartão aguardado foi substituído ou fechado"],
-    ["de", "Die Karte, auf die gewartet wurde, wurde ersetzt oder geschlossen"],
   ])("shows a cancelled card wait in the conversation language %s", (language, expected) => {
     expect(teammateResultRow(language, { status: "cancelled", result: WAIT_CARD_CLOSED_REASON }, "Biber", undefined, undefined)).toContain(expected);
   });
@@ -56,16 +54,16 @@ describe("what a conversation shows about a teammate's work", () => {
   });
 
   it("says what came of a teammate's question or approval, and what waits behind the person", () => {
-    expect(settledWaitingChip("Biber", "answer", "allow", "user", "de")).toEqual({ name: "@Biber hat deine Antwort bekommen", ok: true });
-    expect(settledWaitingChip("Biber", "approval", "allow", "timeout", "de").name).toBe("Niemand hat die Freigabe von @Biber rechtzeitig erteilt, dieser Schritt lief nicht");
+    expect(settledWaitingChip("Biber", "answer", "allow", "user", "pt-br")).toEqual({ name: "@Biber recebeu sua resposta", ok: true });
+    expect(settledWaitingChip("Biber", "approval", "allow", "timeout", "pt-br").name).toBe("Ninguém respondeu ao pedido de aprovação de @Biber a tempo, e essa etapa não foi executada");
     expect(settledWaitingChip("Biber", "approval", "deny", "user")).toEqual({ name: "@Biber's request was denied", ok: false });
-    expect(queuedBehindPersonText("Biber", "question", "Release", "de")).toBe("Für @Biber hinter deiner Antwort in „Release“ eingereiht");
-    expect(recallCrossingLabel("Biber", 1, "de")).toBe("Biber hat 1 Nachricht aus seinem privaten Chat mit dir abgerufen");
+    expect(queuedBehindPersonText("Biber", "question", "Release", "pt-br")).toBe("Na fila para @Biber, aguardando sua resposta em “Release”");
+    expect(recallCrossingLabel("Biber", 1, "pt-br")).toBe("Biber relembrou 1 mensagem da conversa privada com você");
     expect(briefCrossingLabel("Biber", 3)).toBe("Biber's recent-work brief covers 3 private chats with you");
   });
 
   it("writes a room goal's card in the room's language", () => {
-    setConversationLanguage((threadId) => (threadId === "room" ? "de" : undefined));
+    setConversationLanguage((threadId) => (threadId === "room" ? "pt-br" : undefined));
     const lines: Message[] = [];
     const store = {
       appendMessage: (_threadId: string, message: Omit<Message, "id" | "at">) => { const full = { id: `m${lines.length + 1}`, at: 1, ...message } as Message; lines.push(full); return full; },
@@ -75,9 +73,9 @@ describe("what a conversation shows about a teammate's work", () => {
     };
     const goals = createGoalCards({ store: store as never, routines: () => null, notify: () => {}, routineSourceOwner: () => null, routineSourceThread: () => null });
     const run = goals.start("room", biber, "Ship the release", "run-1");
-    expect(lines[0]!.text).toBe("Ziel in Arbeit: Biber koordiniert dieses Ziel.");
-    expect(lines[0]!.goalRun?.detail).toBe("Biber koordiniert dieses Ziel.");
-    goals.finish("room", run, "needs-input", "Welche Version?", () => true);
-    expect(lines[0]!.text).toBe("Ziel braucht deine Eingabe: Welche Version?");
+    expect(lines[0]!.text).toBe("Objetivo em andamento: Biber está coordenando este objetivo.");
+    expect(lines[0]!.goalRun?.detail).toBe("Biber está coordenando este objetivo.");
+    goals.finish("room", run, "needs-input", "Qual versão?", () => true);
+    expect(lines[0]!.text).toBe("O objetivo precisa da sua resposta: Qual versão?");
   });
 });

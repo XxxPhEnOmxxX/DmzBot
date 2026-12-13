@@ -15,10 +15,11 @@ describe("the server's bundle of the language packs", () => {
   it("carries every language's server lines and none of the app's screens", async () => {
     const bundled = await build({ entryPoints: [SERVER_LINES], bundle: true, write: false, platform: "node", format: "esm", plugins: [serverLocalePlugin], logLevel: "silent" });
     const code = bundled.outputFiles[0]!.text;
-    expect(code).toContain("Nicht gefragt (Voller Zugriff)");
+    expect(code).toContain("Acesso total");
+    expect(code).toContain("server.questions.notAsked");
     expect(code).toContain("Not asked (Full access)");
     expect(code).not.toContain("notice.openFailed");
-    // About 55 KB of server lines per language (up to 19 packs plus English); every screen of one pack alone is over 1 MB.
+    // About 55 KB of server lines per language (Portuguese plus English); every screen of one pack alone is over 1 MB.
     expect(code.length).toBeLessThan(1_200_000);
   });
 });
