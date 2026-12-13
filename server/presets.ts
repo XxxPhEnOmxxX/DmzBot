@@ -429,11 +429,12 @@ export function presetFromDefaults(defaults: NewBotDefaults | undefined, options
   };
   const mascotExpression = profile.mascotExpression?.trim() || undefined;
   const mascotBody = profile.mascotBody?.trim() || undefined;
-  if (profile.color || mascotExpression || mascotBody || options.avatar) {
+  if (profile.avatarId || profile.color || mascotExpression || mascotBody || options.avatar) {
     const crop = profile.avatarCrop === "rounded" || profile.avatarCrop === "square" ? profile.avatarCrop : "circle";
     bot.appearance = {
       color: profile.color ?? "green",
       ...(mascotExpression ? { mascotExpression } : {}),
+      ...(profile.avatarId ? { avatarId: profile.avatarId } : {}),
       ...(mascotBody ? { mascotBody } : {}),
       ...(options.avatar ? { avatar: { ...options.avatar, crop } } : {}),
     };

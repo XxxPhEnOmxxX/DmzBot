@@ -36,6 +36,21 @@ describe("Store", () => {
     rmSync(DATA_DIR, { recursive: true, force: true });
   });
 
+  it("Ipê allocates within a batch and preserves existing identities and independent colours", () => {
+    const store = new Store(selection);
+    const chief = store.createBot({ color: "green" });
+    store.applyTeamSetup({ version: 1, requestId: "setup-ipe", botId: chief.id, threadId: chief.threadId,
+      reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [], operations: ["one", "two"].map(botId => ({
+        action: "create" as const, botId, threadId: botId + "-thread", fields: { name: botId, modelSelection: selection() },
+      })) });
+    store.patchBot(chief.id, { color: "red" });
+    const restored = new Store(selection);
+    expect([chief.id, "one", "two"].map(id => restored.bot(id)?.avatarId)).toEqual([
+      "estacao-ipe.luma.original", "estacao-ipe.luma.escuta", "estacao-ipe.luma.mestra",
+    ]);
+    expect(restored.createBot({ mascotBody: "blob" }, { id: "kept" }).avatarId).toBe("estacao-ipe.joca.original");
+  });
+
   it("retains tool selection across restarts and distinguishes clearing from no tools", () => {
     const store = new Store(selection);
     const bot = store.createBot({ name: "Scoped drafter" });

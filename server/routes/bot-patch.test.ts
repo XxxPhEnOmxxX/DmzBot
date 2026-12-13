@@ -88,6 +88,22 @@ function fixture(extra: Partial<BotPatchRouteDeps> = {}) {
   return { store, bot, activeVpsThreads, privateThreads, patch };
 }
 
+it("Ipê rejects invalid changes atomically and restores the exact image after reload", async () => {
+  const { bot, patch } = fixture({ storedAvatarExists: () => true });
+  const image = { avatarUrl: "/api/attachments/old.gif", avatarCrop: "square", avatarZoom: 2, avatarFocusX: 0.3, avatarFocusY: 0.7 };
+  expect((await patch(bot.id, image)).status).toBe(200);
+  expect((await patch(bot.id, { avatarId: "unknown", name: "Changed" })).status).toBe(400);
+  expect(bot.name).toBe("Scout");
+  const avatarId = "estacao-ipe.lupi.mare";
+  expect((await patch(bot.id, { avatarId })).status).toBe(200);
+  const restored = new Store(() => sonnet);
+  const saved = restored.bot(bot.id)!;
+  expect(saved).toMatchObject({ ...image, avatarId, avatarCrop: "mascot", lastImageCrop: "square" });
+  expect(restored.patchBotProfile(bot.id, { avatarCrop: saved.lastImageCrop })).toMatchObject(image);
+  expect(restored.patchBotProfile(bot.id, { avatarUrl: "/api/attachments/next.jpg", avatarCrop: "rounded" })?.lastImageCrop).toBe("rounded");
+  expect(restored.patchBotProfile(bot.id, { avatarUrl: undefined })?.lastImageCrop).toBeUndefined();
+});
+
 describe("PATCH /api/bots/:id memory model", () => {
   it("saves a model from the bot's OpenRouter connection and restores Automatic on null", async () => {
     const memoryModel = { instanceId: "router", model: "vendor/memory" };

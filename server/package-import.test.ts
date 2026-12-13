@@ -63,7 +63,9 @@ afterEach(async () => {
 describe("importing a whole team", () => {
   it("adds every part from a file: persona, picture, brief, Chief, rooms, paused routines, skills off, valueless connections, notes", async () => {
     const app = await installation({ servers: { crm: { type: "http", url: "https://existing.example.com", headers: { Authorization: "Bearer mine" }, enabled: true } } });
-    const document: PackageDocument = app.parsePackageDocument(fixture("full-team.v2.json"));
+    const source = fixture("full-team.v2.json") as PackageDocument;
+    source.package.agents[0]!.appearance.avatarId = "estacao-ipe.lupi.neve";
+    const document: PackageDocument = app.parsePackageDocument(source);
     const result = app.importer.importPackageDocument(document, { trust: "file", mode: "add" }, app.deps);
     if (result.alreadyAdded) throw new Error("unexpected");
     const byKey = new Map(result.bots.map((bot) => [bot.installedPackage!.agentKey, app.store.bot(bot.id)!]));
@@ -78,6 +80,7 @@ describe("importing a whole team", () => {
       installedPackage: { id: "sales-desk", release: "1.3.0", source: "file", agentKey: "lead", suggestedApproval: "auto",
         requiredApps: [expect.objectContaining({ slug: "hubspot" })] },
     });
+    expect(lead.avatarId).toBe("estacao-ipe.lupi.neve");
     expect(lead.avatarUrl).toMatch(/^\/api\/attachments\/[\w-]+\.png$/);
     expect(lead).not.toHaveProperty("approvalMode");
     expect(lead).not.toHaveProperty("autoApprove");

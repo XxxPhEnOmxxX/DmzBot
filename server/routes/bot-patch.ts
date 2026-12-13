@@ -206,6 +206,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       }
       const profile = parseBotProfilePatch(body);
       if (!profile.ok) return json(res, 400, { error: profile.error });
+      if (profile.patch.avatarId !== undefined) profile.patch.avatarCrop = "mascot";
       if (profile.patch.avatarUrl && !storedAvatarExists(profile.patch.avatarUrl)) {
         return json(res, 400, { error: "avatarUrl must reference an existing stored image" });
       }
@@ -832,7 +833,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       // A mark goes out with its hold in one frame, below.
       delete patch.unread;
       if (Array.isArray(patch.alwaysAllow)) dropRemovedGrants(store, deps.turnBots?.values() ?? [], m[1], patch.alwaysAllow);
-      if (profile.patch.soul !== undefined) {
+      if (profile.patch.soul !== undefined || profile.patch.avatarCrop || Object.hasOwn(profile.patch, "avatarUrl")) {
         if (freshBrowserBot) assertTeamComputerChangeIdle(freshBrowserBot, { ...freshBrowserBot, ...patch } as BotRecord);
       // Runtime fields keep their fail-closed order; only the profile fields commit atomically.
         const runtimePatch = { ...patch };

@@ -1,5 +1,6 @@
 // One bot's own settings, as its Settings panel edits them: each change applies with Undo on a card naming the bot and the
 // exact effect, written through PATCH /api/bots/:id so that route's checks still run.
+import { avatarIds, resolveAvatarId } from "../../shared/ipe-avatar.ts";
 import { z } from "zod";
 
 import { approvalModeFor, type ApprovalMode } from "../../shared/approval-mode.ts";
@@ -57,6 +58,7 @@ const OTHER = {
   cacheKeepWarm: { label: "keeping its cache warm", value: z.boolean().nullable(), shown: onOff, was: (one: BotRecord) => one.cacheKeepWarm ?? null },
   autoStartVps: { label: "starting its own server", value: z.boolean(), shown: onOff, was: (one: BotRecord) => set(one.autoStartVps) },
   computer: { label: "computer", value: z.enum(["auto", "cloud", "vm", "local", "browser", "off"]), shown: (kind: unknown) => COMPUTER[kind as keyof typeof COMPUTER], was: (one: BotRecord) => one.computer ?? "auto" },
+  avatarId: { label: "avatar", value: z.enum(avatarIds), shown: String, was: (one: BotRecord) => resolveAvatarId(one.avatarId, one.mascotBody) },
   mascotBody: { label: "mascot body", value: botBodySchema, shown: String, was: (one: BotRecord) => botBodyId(one.mascotBody) },
   mascotFaceColor: { label: "mascot face colour", value: mascotFaceColorSchema.nullable(), shown: (color: unknown) => (color === null ? "the default" : String(color)), was: (one: BotRecord) => one.mascotFaceColor ?? null },
   mascotBodyColor: { label: "mascot body colour", value: mascotBodyColorSchema.nullable(), shown: (color: unknown) => (color === null ? "the bot's own colour" : String(color)), was: (one: BotRecord) => one.mascotBodyColor ?? null },
@@ -285,7 +287,7 @@ export function botEntries(deps: Pick<RegistryDeps, "bots" | "engines" | "patchB
       synonyms: ["voice", "voice notes", "memory", "notifications", "browser", "instructions", "soul", "title", "description", "reply style", "computer", "desktop", "composio", "x research", "keep warm", "look", "avatar", "mascot", "body", "shape", "material"],
       value: forBot(Object.fromEntries(Object.entries(OTHER).map(([field, spec]) => [field, spec.value.optional()])) as { [F in OtherField]: z.ZodOptional<(typeof OTHER)[F]["value"]> })
         .refine((value) => Object.keys(value).some((field) => field !== "botId" && field !== "botIds"), "name at least one setting besides botId or botIds"),
-      allowed: `{${BOT_TARGET}, ...one or more of ${(Object.keys(OTHER) as OtherField[]).join(", ")}}. mascotBody: ${BOT_BODY_IDS.join(", ")}; mascotFaceColor: ${MASCOT_FACE_COLORS.join(", ")} or null; mascotBodyColor: #rrggbb or null; mascotMaterial: ${MASCOT_MATERIALS.join(", ")} or null`,
+      allowed: `{${BOT_TARGET}, ...one or more of ${(Object.keys(OTHER) as OtherField[]).join(", ")}}. avatarId: ${avatarIds.join(", ")}; mascotBody: ${BOT_BODY_IDS.join(", ")}; mascotFaceColor: ${MASCOT_FACE_COLORS.join(", ")} or null; mascotBodyColor: #rrggbb or null; mascotMaterial: ${MASCOT_MATERIALS.join(", ")} or null`,
       read: () => "use get on a bot's own fields through list_bots",
       effect: (one, value) => ({ change: `${one.name}: ${otherChanges(value)}` }),
       bulkEffect: (bots, value) => `${capitalize(otherChanges(value))} for ${formatBots(bots)}`,

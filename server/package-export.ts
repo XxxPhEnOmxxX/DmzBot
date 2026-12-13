@@ -218,6 +218,7 @@ export function createBotPackageExport(input: {
   const agents: BotPackageDefinition["agents"] = bots.map((bot) => {
     const appearance: BotPackageDefinition["agents"][number]["appearance"] = { color: bot.color };
     if (bot.mascotExpression) appearance.mascotExpression = bot.mascotExpression;
+    if (bot.avatarId) appearance.avatarId = bot.avatarId;
     if (bot.mascotBody) appearance.mascotBody = bot.mascotBody;
     const agent: BotPackageDefinition["agents"][number] = {
       key: idToKey.get(bot.id)!,
@@ -583,6 +584,7 @@ export function createTeamPackageExport(input: TeamExportInput): TeamExportResul
     const key = botKeys.get(bot.id)!;
     const appearance: PackageAgent["appearance"] = { color: bot.color };
     if (bot.mascotExpression) appearance.mascotExpression = bot.mascotExpression;
+    if (bot.avatarId) appearance.avatarId = bot.avatarId;
     if (bot.mascotBody) appearance.mascotBody = bot.mascotBody;
     const offered = input.avatars?.[bot.id];
     if (offered !== undefined) {

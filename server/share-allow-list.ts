@@ -71,7 +71,7 @@ export function publicTemplate(document: PackageDocument): { document: PackageDo
     }
     return {
       ...pick(agent, ["key", "name", "title", "description", "soul", "recordBrowserSteps", "playbooks", "skills"]),
-      appearance: { ...pick(look, ["color", "mascotExpression", "mascotBody"]), ...(picture ? { avatar: pick(picture, ["mime", "data", "crop"]) } : {}) },
+      appearance: { ...pick(look, ["color", "avatarId", "mascotExpression", "mascotBody"]), ...(picture ? { avatar: pick(picture, ["mime", "data", "crop"]) } : {}) },
       ...(agent.tools?.off.length ? { tools: { off: [...agent.tools.off] } } : {}),
     } as PackageAgent;
   });

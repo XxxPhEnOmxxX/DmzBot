@@ -1,4 +1,5 @@
 // ~/.dmzbot/config.json, with env vars overriding its credentials.
+import { isAvatarId } from "../shared/ipe-avatar.ts";
 import { readFileSync, mkdirSync, existsSync, renameSync } from "node:fs";
 import { dataHome, defaultDataDir } from "./data-dir.ts";
 import { signInFromEnv } from "./sign-in-env.ts";
@@ -375,6 +376,7 @@ const appConfigSchema = z.object({
   mcpServers: z.record(z.string(), z.unknown()).optional(),
 });
 const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
+  newBotDefaultAvatarId: z.string().max(40).optional(),
   vpsServers: storedVpsServersSchema,
   browserProfiles: storedBrowserProfilesSchema.optional(),
   /** Loose like mcpServers: a bad provider key is dropped later, never the whole file. */
@@ -384,6 +386,11 @@ const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
       .transform((keys) => Object.fromEntries(Object.entries(keys).filter((entry): entry is [string, string] => typeof entry[1] === "string")))
       .optional(),
   }).optional(),
+}).transform(({ newBotDefaultAvatarId, ...config }) => {
+  if (config.newBotDefaults && isAvatarId(newBotDefaultAvatarId)) {
+    config.newBotDefaults.profile.avatarId = newBotDefaultAvatarId;
+  }
+  return config;
 });
 const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true, smtp: true })
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
@@ -884,7 +891,10 @@ export function saveConfig(
     }
   }
   if (checkedPatch.newBotDefaults !== undefined) {
-    disk.newBotDefaults = checkedPatch.newBotDefaults;
+    const { avatarId, ...profile } = checkedPatch.newBotDefaults.profile;
+    if (avatarId) disk.newBotDefaultAvatarId = avatarId;
+    else if (Object.hasOwn(checkedPatch.newBotDefaults.profile, "avatarId")) delete disk.newBotDefaultAvatarId;
+    disk.newBotDefaults = { ...checkedPatch.newBotDefaults, profile };
     if (checkedPatch.newBotDefaults.profile.modelSelection) {
       disk.defaultModelSelection = checkedPatch.newBotDefaults.profile.modelSelection;
     } else {

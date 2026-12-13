@@ -208,6 +208,10 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       const signInPinned = signInEnvRefusal(patch.signIn);
       if (signInPinned) return json(res, 409, { error: signInPinned, code: "signin_env" });
       if (patch.newBotDefaults) {
+        const profile = patch.newBotDefaults.profile;
+        if (!Object.hasOwn(profile, "avatarId") && cfg.newBotDefaults?.profile.avatarId) {
+          profile.avatarId = cfg.newBotDefaults.profile.avatarId;
+        }
         if (patch.newBotDefaults.profile.modelSelection) {
           const checked = checkedModelSelection(patch.newBotDefaults.profile.modelSelection);
           if (!checked.ok) return json(res, checked.status, refusalBody(checked));

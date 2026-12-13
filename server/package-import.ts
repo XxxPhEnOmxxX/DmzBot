@@ -137,6 +137,7 @@ export function memberFromAgent(agent: PackageAgent): TeamManifestMember {
     appearance: {
       color: agent.appearance.color,
       ...(agent.appearance.mascotExpression ? { mascotExpression: agent.appearance.mascotExpression } : {}),
+      ...(agent.appearance.avatarId ? { avatarId: agent.appearance.avatarId } : {}),
       ...(agent.appearance.mascotBody ? { mascotBody: agent.appearance.mascotBody } : {}),
     },
   };
@@ -372,6 +373,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
           look: {
             color: written.color,
             mascotExpression: written.mascotExpression ?? null,
+            ...(written.avatarId ? { avatarId: written.avatarId } : {}),
             mascotBody: written.mascotBody ?? null,
             avatar: avatarHash,
             crop: written.avatarCrop ?? null,
