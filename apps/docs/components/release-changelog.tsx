@@ -1,10 +1,7 @@
 import type { Components } from 'react-markdown';
 import ReactMarkdown from 'react-markdown';
 
-const RELEASE_REPOSITORIES = [
-  'XxxPhEnOmxxX/DmzBot',
-  'XxxPhEnOmxxX/dmzbot-releases',
-] as const;
+const RELEASE_REPOSITORY = 'XxxPhEnOmxxX/DmzBot';
 const RELEASES_PER_PAGE = 100;
 const MAX_RELEASE_PAGES = 10;
 const LEGACY_DRAFT_NOTES =
@@ -99,17 +96,7 @@ async function fetchPublishedReleases(repository: string): Promise<GitHubRelease
 }
 
 async function publishedReleases(): Promise<GitHubRelease[]> {
-  const [canonical, legacy] = await Promise.all(
-    RELEASE_REPOSITORIES.map((repository) => fetchPublishedReleases(repository)),
-  );
-  const byTag = new Map<string, GitHubRelease>();
-
-  for (const release of [...canonical, ...legacy]) {
-    const tag = release.tag_name.trim().toLowerCase();
-    if (!byTag.has(tag)) byTag.set(tag, release);
-  }
-
-  return [...byTag.values()]
+  return (await fetchPublishedReleases(RELEASE_REPOSITORY))
     .map((release) => ({ release, version: parseVersion(release.tag_name) }))
     .filter(
       (

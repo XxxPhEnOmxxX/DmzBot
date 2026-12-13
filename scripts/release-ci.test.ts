@@ -27,6 +27,8 @@ const gate = (conclusion: string | null): Job => ({ name: "CI", conclusion, step
 const green = (): Job[] => [gate("success"), ...Object.keys(VITEST_SHARDS).flatMap(shards)];
 /** A push to main or a merge group: the gate and every Linux shard passed, nothing else ran. */
 const mainLane = (): Job[] => [gate("success"), ...shards("ubuntu-latest")];
+/** The gate passed, but one Linux shard is not in the run. */
+const shortLane = (): Job[] => mainLane().filter((job) => !job.name.startsWith("vitest (ubuntu-latest, shard 3/"));
 /** A docs- or version-only run: the gate passes with vitest skipped. */
 const scoped = (): Job[] => [gate("success"), { name: "vitest (${{ matrix.os }}, shard ${{ matrix.shard }}/4)", conclusion: "skipped", steps: [] }];
 /** A real test failure: the shard started and failed. */
@@ -86,17 +88,26 @@ const versionBump = {
 };
 
 describe("what a CI run proves", () => {
-  it("is green only when the gate passed and every platform's every vitest shard ran and passed", () => {
+  it("is green when the gate passed and every Linux shard ran and passed, with or without the other platforms", () => {
+    expect(judgeRun(mainLane())).toBe("green");
+    expect(judgeRun([...mainLane(), ...shards("windows-latest")])).toBe("green");
     expect(judgeRun(green())).toBe("green");
     expect(judgeRun(scoped())).toBe("scoped");
     expect(judgeRun([gate("success")])).toBe("scoped");
-    expect(judgeRun([gate("success"), vitest("ubuntu-latest", "success"), vitest("windows-latest", "skipped")])).toBe("scoped");
   });
 
-  it("is partial when only some platforms' shards ran, as on a push to main or in a merge group", () => {
-    expect(judgeRun(mainLane())).toBe("partial");
-    expect(judgeRun(green().filter((job) => job.name !== "vitest (macos-latest, shard 5/5)"))).toBe("partial");
-    expect(judgeRun([...mainLane(), ...shards("windows-latest")])).toBe("partial");
+  it("is partial when a Linux shard did not run", () => {
+    expect(judgeRun(shortLane())).toBe("partial");
+    expect(judgeRun([...shortLane(), ...shards("windows-latest"), ...shards("macos-latest")])).toBe("partial");
+    expect(judgeRun([gate("success"), ...shards("windows-latest")])).toBe("partial");
+  });
+
+  it("is never green when a Windows or macOS shard that ran did not pass", () => {
+    for (const os of ["windows-latest", "macos-latest"]) {
+      expect(judgeRun([gate("failure"), ...shards("ubuntu-latest"), vitest(os, "failure")])).toBe("red");
+      expect(judgeRun([...mainLane(), vitest(os, "failure")])).not.toBe("green");
+      expect(judgeRun([...mainLane(), vitest(os, "cancelled")])).not.toBe("green");
+    }
   });
 
   it("tells a runner that never came from a test that failed", () => {
@@ -187,21 +198,26 @@ describe("release CI gate", () => {
   });
 });
 
-describe("a run of Linux's shards alone is no proof", () => {
-  it.each(["push", "merge_group"])("starts CI in the lane after the commit's green %s run", async (event) => {
-    const { calls, options } = fakeGitHub([
-      { runs: [run(1, event, "completed")], jobs: { 1: mainLane() } },
-      { runs: [run(1, event, "completed"), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 1: mainLane(), 2: green() } },
-    ]);
-    expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 2, via: "commit" });
-    expect(calls).toEqual(LANE);
+describe("a run of Linux's shards alone is proof", () => {
+  it.each(["push", "merge_group"])("passes on the commit's green %s run without starting anything", async (event) => {
+    const { calls, options } = fakeGitHub([{ runs: [run(1, event, "completed")], jobs: { 1: mainLane() } }]);
+    expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 1, via: "commit" });
+    expect(calls).toEqual([]);
   });
 
-  it("starts the lane at once instead of waiting for a push's run that is still going", async () => {
+  it("waits for a push's run that is still going instead of starting the lane", async () => {
     const { calls, options } = fakeGitHub([
       { runs: [run(1, "push", "in_progress")] },
-      { runs: [run(1, "push", "in_progress"), run(2, "workflow_dispatch", "in_progress", "release-ci/v0.1.94", 5)] },
-      { runs: [run(1, "push", "completed"), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 1: mainLane(), 2: green() } },
+      { runs: [run(1, "push", "completed")], jobs: { 1: mainLane() } },
+    ]);
+    expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 1, via: "commit" });
+    expect(calls).toEqual([]);
+  });
+
+  it("starts the lane when a Linux shard is missing from the commit's run", async () => {
+    const { calls, options } = fakeGitHub([
+      { runs: [run(1, "push", "completed")], jobs: { 1: shortLane() } },
+      { runs: [run(1, "push", "completed"), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 1: shortLane(), 2: mainLane() } },
     ]);
     expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 2, via: "commit" });
     expect(calls).toEqual(LANE);
@@ -213,10 +229,10 @@ describe("a run of Linux's shards alone is no proof", () => {
     expect(calls).toEqual([]);
   });
 
-  it("fails the release when its own lane ran only some platforms", async () => {
+  it("fails the release when its own lane missed a Linux shard", async () => {
     const { calls, options } = fakeGitHub([
       { runs: [] },
-      { runs: [run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94")], jobs: { 2: mainLane() } },
+      { runs: [run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94")], jobs: { 2: shortLane() } },
     ]);
     expect(await waitForReleaseCi(options)).toMatchObject({ ok: false, reason: expect.stringContaining("release lane did not pass (partial)") });
     expect(calls).toEqual(LANE);
@@ -228,7 +244,7 @@ describe("a run of Linux's shards alone is no proof", () => {
         run(1, "push", "completed"),
         run(8, "schedule", "completed", "main", 0, { head_sha: OTHER, head_commit: { tree_id: TREE } }),
       ],
-      jobs: { 1: mainLane(), 8: green() },
+      jobs: { 1: shortLane(), 8: green() },
     }]);
     expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 8, via: "tree" });
     expect(calls).toEqual([]);
@@ -325,10 +341,10 @@ describe("a version-only bump reuses its parent's CI", () => {
     expect(calls).toEqual(LANE);
   });
 
-  it("never passes on a parent's run of Linux's shards alone", async () => {
+  it("never passes on a parent's run that missed a Linux shard", async () => {
     const { calls, options } = fakeGitHub([
-      { runs: [run(5, "push", "completed", "main", 0, { head_sha: PARENT })], jobs: { 5: mainLane() } },
-      { runs: [run(5, "push", "completed", "main", 0, { head_sha: PARENT }), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 5: mainLane(), 2: green() } },
+      { runs: [run(5, "push", "completed", "main", 0, { head_sha: PARENT })], jobs: { 5: shortLane() } },
+      { runs: [run(5, "push", "completed", "main", 0, { head_sha: PARENT }), run(2, "workflow_dispatch", "completed", "release-ci/v0.1.94", 5)], jobs: { 5: shortLane(), 2: green() } },
     ], versionBump);
     expect(await waitForReleaseCi(options)).toEqual({ ok: true, runId: 2, via: "commit" });
     expect(calls).toEqual(LANE);

@@ -434,27 +434,27 @@ cancels it: a merge group is named by its own ref, and the nightly run and each
 manual run (the release branch's CI and the release lane among them) by their
 event and branch.
 
-`release.yml` ships only a commit whose code passed CI
-(`scripts/release-ci.mjs`, overlapping the platform builds). A run counts only
-when its `CI` gate passed and every platform's every vitest shard ran and
-passed. A scoped run (docs- or version-only, vitest skipped) is never proof,
-and neither is a partial one: a push to main or a merge group runs Linux's and
-Windows' shards only. The script accepts, in order:
+`release.yml` drafts only a commit whose code passed CI
+(`scripts/release-ci.mjs`, overlapping the Windows and image builds; ADR 0009).
+A run counts only when its `CI` gate passed and every Linux vitest shard ran
+and passed; a Windows or macOS shard that ran must have passed too, but none is
+required. A scoped run (docs- or version-only, vitest skipped) is never proof,
+and neither is one missing a Linux shard. The script accepts, in order:
 
-1. a finished full run on the release commit itself;
-2. a finished full run on any commit with the same git tree: the all-OS manual
-   run `prepare-release.yml` starts on the `release/v<version>` branch,
-   whenever main did not move before the merge, or a nightly run;
+1. a finished run on the release commit itself, a push to main's included;
+2. a finished run on any commit with the same git tree: the manual run
+   `prepare-release.yml` starts on the `release/v<version>` branch, whenever
+   main did not move before the merge, or a nightly run;
 3. when the release commit's only change from its parent is `package.json`'s
-   `"version"` (all the bump touches), the parent's proof by 1 or 2. A parent's
-   nightly or manual run still going is waited for; a red parent, or one that
-   skipped its tests or ran only some platforms, never counts.
+   `"version"` (all the bump touches), the parent's proof by 1 or 2. A red
+   parent, or one that skipped its tests or missed a Linux shard, never
+   counts.
 
-Otherwise the script starts CI on the commit in its own lane: a
-`release-ci/v<version>` branch that no merge can touch, run as a manual run of
-every job on every platform, and deleted afterwards. It does not wait for the
-commit's push or merge-group run first, which could only come back partial,
-but a red one that has finished stops the release. A red verdict stops the
+Any run on the commit or its parent that is still going is waited for, a
+push to main's among them: it runs every Linux shard. Otherwise the script
+starts CI on the commit in its own lane: a `release-ci/v<version>` branch that
+no merge can touch, run as a manual run of every job on every platform, and
+deleted afterwards. A red run that has finished stops the release. A red verdict stops the
 release; re-run the failed CI jobs (`gh run rerun <id> --failed`), and the
 waiting release picks up the new attempt. A red where every failed job never started a step (a macOS runner
 "failed to be acquired") is not a verdict. On the release lane's own run the
@@ -575,8 +575,8 @@ request merge queues are available in any public repository owned by an
 organization", GitHub's docs, October 2026). `XxxPhEnOmxxX/DmzBot` is
 owned by a user account, so the rule below appears only after the repository
 moves to an organization (such as `MegaDmz`). The move changes the URL the
-desktop updater reads (see Updater migration invariant in `releasing.md`), so
-it is the owner's decision. Then:
+download and install URLs in `deploy/` and the docs, so it is the owner's
+decision. Then:
 
 **Settings → Rules → Rulesets → `main-ci-gate` → Edit** (it targets the
 default branch):
