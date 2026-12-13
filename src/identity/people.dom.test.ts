@@ -114,6 +114,17 @@ describe("People and profiles", () => {
     expect(dialog().textContent).toContain("diego@example.test");
   });
 
+  it("offers to try again when the list cannot be read", async () => {
+    const script = [{ match: "/api/identity/people", status: 500, body: { error: "down" } }, { match: "/api/identity/profiles", body: { profiles: PROFILES } }];
+    ({ sent } = scriptFetch(script));
+    await mount();
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    script.unshift({ match: "/api/identity/people", status: 200, body: { people: [person({})] } } as never);
+    await click(buttonText(host, "Try again"));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector("[data-data-list-title]")!.textContent).toBe("Diego");
+  });
+
   it("searches by name or e-mail from ten people on", async () => {
     const many = Array.from({ length: 10 }, (_, index) => person({ id: `p${index + 2}`, name: `Person ${index}`, email: `u${index}@example.test` }));
     serve(many.slice(0, 9));

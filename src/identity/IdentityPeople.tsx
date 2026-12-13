@@ -82,7 +82,7 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
     <SettingsDialog title={person.name || person.email} onClose={onClose} footer={editable
       ? <><button type="button" className={`${smallButton} ui-button-ghost`} onClick={onClose}>{t("common.cancel")}</button><button type="button" className={`${smallButton} ui-button-primary`} disabled={!changed} onClick={saveProfile}>{t("identity.people.saveProfile")}</button></>
       : <button type="button" className={`${smallButton} ui-button-primary`} onClick={onClose}>{t("common.close")}</button>}>
-      <p className="break-all text-[13px] text-ink-secondary" dir="auto">{person.email}</p>
+      <p className="break-all text-[13px] text-ink-secondary" dir="auto">{person.email}{person.locked && <> · <span className="text-warning">{t("identity.people.locked")}</span></>}</p>
       {!editable && (
         <p className="text-[13px] text-ink">{t("identity.people.profile")}: <span dir="auto">{profileLabel(current ?? person.profile)}</span></p>
       )}
@@ -120,7 +120,7 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
             <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/require-password-change`), t("identity.people.willChange"))}>{t("identity.people.requireChange")}</button>
             <button type="button" className={smallButton} onClick={() => void act(() => identityPost<{ link: string }>(`${base}/reset-link`), t("identity.people.resetMade"), (data) => setLink(data.link))}>{t("identity.people.resetLink")}</button>
             <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/sign-out`), t("identity.people.signedOut"))}>{t("identity.people.signOut")}</button>
-            <button type="button" data-danger="" className={smallButton} onClick={() => void act(() => identityPatch(base, { state: person.state === "disabled" ? "active" : "disabled" }), t("identity.people.saved"))}>
+            <button type="button" data-danger="" className={`${smallButton} !text-danger`} onClick={() => void act(() => identityPatch(base, { state: person.state === "disabled" ? "active" : "disabled" }), t("identity.people.saved"))}>
               {person.state === "disabled" ? t("identity.people.enable") : t("identity.people.disable")}
             </button>
           </div>
@@ -145,6 +145,7 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const load = useCallback(async () => {
+    setFailed(null);
     const result = await identityGet<{ people: PersonInfo[] }>("/api/identity/people");
     if (result.ok) setPeople(result.data.people); else setFailed(result.refusal.message);
     const given = await identityGet<{ profiles: ProfileInfo[] }>("/api/identity/profiles");
@@ -204,11 +205,16 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
     </SettingsGroup>
     <SettingsGroup label={t("settings.people.members")} block="members" footnote={t("identity.people.footnote")} actions={searchable
       ? <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} aria-label={t("identity.people.search")} placeholder={t("identity.people.search")} autoComplete="off" spellCheck={false} dir="auto"
-          className="min-h-11 w-[min(220px,48vw)] rounded-md border border-ink/50 bg-inset px-3 text-[13px] text-ink outline-none focus:border-accent-border sm:min-h-8" />
+          className="min-h-11 w-[min(240px,60vw)] rounded-md border border-ink/50 bg-inset px-3 text-[13px] text-ink outline-none focus:border-accent-border sm:min-h-8" />
       : undefined}>
       <SettingsRows>
         <DataList flush label={t("settings.people.members")} rows={rows} loading={!people && !failed} empty={wanted ? t("identity.people.noMatch") : t("identity.people.none")} />
-        {failed && <p role="alert" className="px-4 py-3 text-[12px] text-danger">{failed}</p>}
+        {failed && (
+          <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <p role="alert" className="text-[13px] text-danger">{failed}</p>
+            <button type="button" className={smallButton} onClick={() => void load()}>{t("common.tryAgain")}</button>
+          </div>
+        )}
       </SettingsRows>
     </SettingsGroup>
     {opened && <PersonPanel person={opened} profiles={profiles} self={opened.id === selfId} ask={ask} onClose={() => setOpenId(null)} onChanged={() => void load()} />}

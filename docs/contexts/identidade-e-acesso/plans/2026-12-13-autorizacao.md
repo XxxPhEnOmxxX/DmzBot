@@ -446,11 +446,11 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
 
 **Arquivos:** `src/identity-preview.tsx`, `DESIGN.md` §17.
 
-- [ ] Acrescentar à galeria as telas novas, com os componentes reais e dados falsos: cada estado da spec (carregando, vazio, erro, salvando, salvo, conflito, só leitura, bloqueado e sem acesso), nome de 40 caracteres, e-mail de 60 e 50 perfis.
-- [ ] Conferir contra os mockups, em Marinho e Marfim, larga e estreita, por teclado. Corrigir num lote e conferir mais uma vez.
-- [ ] `DESIGN.md` §17: páginas Perfis e Auditoria, editor dentro da página, controle bloqueado com o motivo visível e a regra de esconder o que a pessoa não pode usar.
-- [ ] Capturas para o PR em `.superpowers/sdd/2026-12-12-08-autorizacao/capturas/`.
-- [ ] Commit `feat(interface): galeria de perfis, pessoas e auditoria (2026-12-12-08)`.
+- [x] Acrescentar à galeria as telas novas, com os componentes reais e dados falsos: cada estado da spec (carregando, vazio, erro, salvando, salvo, conflito, só leitura, bloqueado e sem acesso), nome de 40 caracteres, e-mail de 60 e 50 perfis.
+- [x] Conferir contra os mockups, em Marinho e Marfim, larga e estreita, por teclado. Corrigir num lote e conferir mais uma vez.
+- [x] `DESIGN.md` §17: páginas Perfis e Auditoria, editor dentro da página, controle bloqueado com o motivo visível e a regra de esconder o que a pessoa não pode usar.
+- [x] Capturas para o PR em `.superpowers/sdd/2026-12-12-08-autorizacao/capturas/`.
+- [x] Commit `feat(interface): galeria de perfis, pessoas e auditoria (2026-12-12-08)`.
 
 ### Tarefa 15: percurso completo e documentos
 

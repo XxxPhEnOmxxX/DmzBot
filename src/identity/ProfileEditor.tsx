@@ -126,25 +126,30 @@ export function ProfileEditor({ profile, held, ask, onBack, onDuplicate, onSaved
       ))}
       <p className="px-4 text-[12px] leading-4 text-ink-secondary">{t("identity.profiles.footnote")}</p>
 
-      {saved && !changed && <p role="status" className="px-4 text-[12px] text-ink-secondary">{t("identity.people.saved")}</p>}
-      {refusal && (
-        <div className="flex flex-wrap items-center gap-2 px-4">
-          <p role="alert" className="text-[13px] text-danger">{conflict ? t("identity.profiles.changed") : refusal.message}</p>
-          {conflict && <button type="button" className={button} onClick={() => void reload()}>{t("identity.profiles.reload")}</button>}
-        </div>
-      )}
-      {changed && !readOnly && (
-        <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-hairline/40 bg-app px-4 py-3">
-          {profile && (
-            <p role="status" className="me-auto text-[13px] text-ink-secondary">
-              {profile.people === 0 ? t("identity.profiles.unused")
-                : t(profile.people === 1 ? "identity.profiles.affected.one" : "identity.profiles.affected.other", { count: profile.people })}
-            </p>
+      {((changed && !readOnly) || refusal || saved) && (
+        // What a save answers shows where Save was clicked: the list is far longer than the screen.
+        <div data-save-bar="" className="sticky bottom-0 flex flex-col gap-2 border-t border-hairline/40 bg-app px-4 py-3">
+          {refusal && (
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="alert" className="text-[13px] text-danger">{conflict ? t("identity.profiles.changed") : refusal.message}</p>
+              {conflict && <button type="button" className={button} onClick={() => void reload()}>{t("identity.profiles.reload")}</button>}
+            </div>
           )}
-          <button type="button" className={`${button} ui-button-ghost`} onClick={() => (conflict ? void reload() : (discard(), setRefusal(null)))}>{t("common.cancel")}</button>
-          <button type="button" className={`${button} ui-button-primary`} disabled={busy || (!factory && !draft.name.trim())} onClick={save}>
-            {profile ? t("common.save") : t("identity.profiles.create")}
-          </button>
+          {saved && !changed && <p role="status" className="text-[13px] text-ink-secondary">{t("identity.people.saved")}</p>}
+          {changed && !readOnly && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {profile && (
+                <p role="status" className="me-auto text-[13px] text-ink-secondary">
+                  {profile.people === 0 ? t("identity.profiles.unused")
+                    : t(profile.people === 1 ? "identity.profiles.affected.one" : "identity.profiles.affected.other", { count: profile.people })}
+                </p>
+              )}
+              <button type="button" className={`${button} ui-button-ghost`} onClick={() => (conflict ? void reload() : (discard(), setRefusal(null)))}>{t("common.cancel")}</button>
+              <button type="button" className={`${button} ui-button-primary`} disabled={busy || (!factory && !draft.name.trim())} onClick={save}>
+                {profile ? t("common.save") : t("identity.profiles.create")}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -541,10 +541,23 @@ on. Simple is the default for new installs.
 The server mode of a company's installation (change 2026-12-12-07) has accounts, and with them screens the rest of this
 file would not allow. These are the exceptions, and the rules that go with them.
 
-- **Two pages Settings did not have.** **Security** (admin only, in Simple too) holds the server's sign-in policy and its
-  email server; **People** (admin only) holds the roster, invitations and what an admin does to an account. Both are
-  where [section 2](#2-where-things-go) says settings go: App-wide settings live in Settings. They are the only new
-  settings; every row says a plain fact ("Code by email · On") and a person's role decides what it shows.
+- **Pages Settings did not have.** **Security** holds the server's sign-in policy and its email server; **People** holds
+  the roster and invitations; **Profiles** holds the named sets of permissions; **Audit** holds who did what, access
+  events and server activity together. All are where [section 2](#2-where-things-go) says settings go: App-wide settings
+  live in Settings. Each asks for its own permission, in Simple too.
+- **Hide what the person can't use.** A page, control or action whose permission the person lacks is not shown; the
+  server refuses it anyway. The one exception is the profile editor, where a permission the editor cannot give stays in
+  its place, **locked with the reason written under it** ("You don't have this permission"), because the list is also
+  how the profile is read. A whole profile out of reach opens read only, with one sentence saying why.
+- **Rows that open** (People, Profiles) are `DataList` rows with `onOpen`: the whole row is one button with a chevron,
+  initials lead a person, up to two short columns follow and fold under the title on a narrow screen. A row with its own
+  actions (a pending invitation) does not open.
+- **The profile editor lives inside the page**, not in a dialog: a way back, the name, then one switch per permission in
+  groups, each group saying when it brings a code by email with it. What is not saved survives leaving the page. One
+  sticky bar at the bottom holds Save, how many people the change reaches, and whatever the server answers: the refusal,
+  the conflict with its Reload, "Saved.". The answer shows where the click was, however long the list.
+- **A person** opens in a `.ui-modal`: profile and code override are saved with the button, the other actions run at
+  once. Locked is said on the e-mail line, and turning someone off is in `danger`.
 - **One new confirmation: the password dialog.** A sensitive action (an account's role, an invitation, a token, the email
   server) asks for the password again, and the code when the account has one, in a `.ui-modal` made with
   `useModalDialog`. It then repeats the action by itself. It is the only new ask, because nothing else proves the person

@@ -175,6 +175,21 @@ describe("the editor", () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it("answers where the person clicked: the refusal and Saved stay in the bar that holds Save", async () => {
+    serve([{ match: "/api/identity/profiles/fin", method: "PATCH", status: 409, body: { error: "stale", code: "profile_changed" } }]);
+    await mount();
+    await open("Financeiro");
+    await click(toggle("Create rooms"));
+    await click(buttonText(host, "Save"));
+    const bar = () => host.querySelector<HTMLElement>("[data-save-bar]")!;
+    expect(bar().querySelector('[role="alert"]')!.textContent).toContain("Someone else changed this profile.");
+    expect(buttonText(bar(), "Reload")).not.toBeNull();
+    script.unshift({ match: "/api/identity/profiles/fin", method: "PATCH", body: { profile: LIST[2] } });
+    await click(buttonText(bar(), "Save"));
+    expect(bar().textContent).toContain("Saved.");
+    expect(buttonText(bar(), "Save")).toBeNull();
+  });
+
   it("asks for the password on reauth_required and saves again", async () => {
     serve([{ match: "/api/identity/profiles/fin", method: "PATCH", status: 401, body: { error: "confirm", code: "reauth_required" } }]);
     await mount();

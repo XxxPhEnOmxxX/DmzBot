@@ -75,3 +75,13 @@ Rulings:
 - `SettingRow` ganhou `titleId` para o interruptor apontar o nome e a ajuda.
 
 Não verificado: aparência no navegador (fica para a Tarefa 14, com a galeria).
+
+## Tarefa 14: galeria e conferência visual
+
+- Galeria em `src/identity-preview.tsx` (só desenvolvimento, tudo simulado): `?view=people|person|profiles|profile|profile-new|audit` e `state=`, `many=1`, `long=1`.
+- `DataList` ganhou peças opcionais (`leading`, `columns`, `onOpen`, `flush`); os outros usos não mudam.
+- A auditoria prefere `details.name` ao nome atual do alvo.
+- Corrigido na conferência: recusa, conflito e "Salvo." saíam no fim do editor, fora da tela (agora na barra fixa); erro de leitura em Pessoas sem "Tentar de novo"; "bloqueada" no diálogo da pessoa; "Desligar" em tom de perigo; busca estreita cortada.
+- Diferenças que ficam: convite pendente mantém os botões na linha e não abre; rótulos de seção seguem as chaves existentes; seletores não ocupam a largura toda.
+- Fora do escopo: em Marinho, tela estreita, a trilha do interruptor desligado (`bg-control`) tem a mesma cor do painel e some; vale para todo Ajustes (`SettingsPrimitives.tsx`).
+- Capturas em `capturas/` (locais: o `.gitignore` de `sdd/` não versiona).
