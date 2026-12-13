@@ -95,6 +95,7 @@ function record(row: Record<string, unknown>, token: string, scopes: SessionReco
     lastSeenAt: Number(row.lastSeenAt),
     expiresAt: Number(row.expiresAt),
     userId: String(row.personId),
+    identityPerson: true,
     email,
   };
 }
