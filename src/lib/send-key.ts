@@ -1,20 +1,16 @@
 import { useSyncExternalStore } from "react";
 
 import { SEND_KEYS } from "../../shared/app-settings-ids";
-import { activeLocale } from "./i18n";
 import { isMacPlatform } from "./keyboard-shortcuts";
 import { windowPrefChanged } from "./window-pref-changes";
 
 export const SEND_KEY_KEY = "dmz-send-key";
+const DEFAULT_SEND_KEY: SendKey = "enter";
 
 export { SEND_KEYS };
 export type SendKey = (typeof SEND_KEYS)[number];
 
-export function defaultSendKey(locale: string = activeLocale()): SendKey {
-  return locale === "ja" || locale.startsWith("ja-") ? "mod-enter" : "enter";
-}
-
-export function parseSendKey(value: string | null | undefined, fallback: SendKey = defaultSendKey()): SendKey {
+export function parseSendKey(value: string | null | undefined, fallback: SendKey = DEFAULT_SEND_KEY): SendKey {
   return SEND_KEYS.find((mode) => mode === value) ?? fallback;
 }
 
@@ -52,7 +48,7 @@ export function readSendKey(): SendKey {
   try {
     return parseSendKey(storage()?.getItem(SEND_KEY_KEY));
   } catch {
-    return defaultSendKey();
+    return DEFAULT_SEND_KEY;
   }
 }
 
@@ -91,5 +87,5 @@ export function setSendKey(mode: SendKey): void {
 }
 
 export function useSendKey(): SendKey {
-  return useSyncExternalStore(subscribe, readSendKey, () => defaultSendKey());
+  return useSyncExternalStore(subscribe, readSendKey, () => DEFAULT_SEND_KEY);
 }

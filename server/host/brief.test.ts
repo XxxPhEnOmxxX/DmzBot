@@ -187,27 +187,27 @@ describe("the brief", () => {
 
   it("follows the language the person's app shows over the server's, and switches today's card in place", async () => {
     const s = setup({ language: "pt-br", needsYou: [{ kind: "signed-out", id: "x", at: 0, instanceId: "claude", botIds: [] }] });
-    await s.brief.active("desktop", "UTC", "es");
+    await s.brief.active("desktop", "UTC", "en");
     const title = () => s.rows().findLast((message) => message.serverCard)!.widget!.root.title;
     const first = s.rows().findLast((message) => message.serverCard)!.id;
-    expect(title()).toBe("Tu resumen");
+    expect(title()).toBe("Your brief");
     s.advance(2 * MINUTE);
-    expect(await s.brief.active("desktop", "UTC", "de")).toEqual({ returned: false });
-    expect(title()).toBe("Dein Überblick");
+    expect(await s.brief.active("desktop", "UTC", "pt-br")).toEqual({ returned: false });
+    expect(title()).toBe("Seu resumo");
     expect(s.rows().filter((message) => message.serverCard).map((message) => message.id)).toEqual([first]);
     s.restart();
     await s.brief.refresh();
-    expect(title()).toBe("Dein Überblick");
+    expect(title()).toBe("Seu resumo");
   });
 
   it("does not tell the person again about the same rows when only the language changed", async () => {
-    const options = { language: "es", needsYou: [{ kind: "signed-out", id: "x", at: 0, instanceId: "claude", botIds: [] }] as NeedsYouItem[] };
+    const options = { language: "en", needsYou: [{ kind: "signed-out", id: "x", at: 0, instanceId: "claude", botIds: [] }] as NeedsYouItem[] };
     const s = setup(options);
     await s.brief.active("desktop", "UTC");
-    expect(s.notified).toEqual(["Tu resumen: 1 te necesita"]);
-    options.language = "de";
+    expect(s.notified).toEqual(["Your brief: 1 needs you"]);
+    options.language = "pt-br";
     await s.brief.refresh();
-    expect(s.rows().findLast((message) => message.serverCard)!.widget!.root.title).toBe("Dein Überblick");
+    expect(s.rows().findLast((message) => message.serverCard)!.widget!.root.title).toBe("Seu resumo");
     expect(s.notified).toHaveLength(1);
   });
 

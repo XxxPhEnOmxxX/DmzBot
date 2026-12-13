@@ -121,13 +121,13 @@ describe("the local send key choice", () => {
     expect(local.setItem).not.toHaveBeenCalled();
   });
 
-  it("makes Ctrl/⌘+Enter the default for a Japanese system tag, and leaves Enter for the app languages", async () => {
+  it("keeps Enter as the default in every language: no locale picks Ctrl/⌘+Enter", async () => {
     const i18n = await import("./i18n");
     const preference = await import("./send-key");
-    expect(preference.defaultSendKey("ja")).toBe("mod-enter");
-    expect(preference.defaultSendKey("ja-jp")).toBe("mod-enter");
-    for (const locale of ["en", "zh", "ko", "jam"]) expect(preference.defaultSendKey(locale)).toBe("enter");
+    expect(preference).not.toHaveProperty("defaultSendKey");
     try {
+      await i18n.loadLocale("ja");
+      expect(preference.useSendKey()).toBe("enter");
       await i18n.loadLocale("pt-br");
       expect(preference.useSendKey()).toBe("enter");
       expect(hook.serverSnapshot!()).toBe("enter");

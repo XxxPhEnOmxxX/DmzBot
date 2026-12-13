@@ -7,9 +7,8 @@ describe("the line after Set me up", () => {
     expect(setupRequestLine("en")).toBe(
       "Great. Tell me what you'd like help with, in your own words, and I'll set myself up for it. For example: \"sort my inbox every morning\" or \"research our competitors every week\".",
     );
-    expect(setupRequestLine("es-MX")).toMatch(/^Genial\. Cuéntame/);
     expect(setupRequestLine("pt-BR")).toMatch(/^Ótimo\. Me conte/);
-    expect(setupRequestLine("fr")).toBe(setupRequestLine("en"));
+    for (const dropped of ["fr", "es-MX", "it", "zh", "ko"]) expect(setupRequestLine(dropped)).toBe(setupRequestLine("en"));
     expect(setupRequestLine(undefined)).toBe(setupRequestLine("en"));
   });
 
@@ -21,11 +20,8 @@ describe("the line after Set me up", () => {
 describe("a new bot's greeting", () => {
   it("names the person by their first name, in the app's language", () => {
     expect(initialGreeting("Scout", "en", "Marina Reis")).toBe("Hi Marina, I'm Scout. What would you like me to do?");
-    expect(initialGreeting("Scout", "es-MX", "  Ana  María ")).toBe("Hola Ana, soy Scout. ¿Qué te gustaría que hiciera?");
+    expect(initialGreeting("Scout", "en", "  Ana  María ")).toBe("Hi Ana, I'm Scout. What would you like me to do?");
     expect(initialGreeting("Scout", "pt-BR", "João")).toBe("Oi João, eu sou Scout. O que você gostaria que eu fizesse?");
-    expect(initialGreeting("Biscuit", "it", "Vincenzo")).toBe("Ciao Vincenzo, sono Biscuit. Cosa vorresti che facessi?");
-    expect(initialGreeting("Scout", "zh-TW", "王小明")).toBe("嗨 王小明，我是 Scout。你想要我幫你做什麼？");
-    expect(initialGreeting("Scout", "zh-Hant")).toBe("嗨，我是 Scout。你想要我幫你做什麼？");
   });
 
   it("names no one when the person has not given a name", () => {
@@ -35,21 +31,12 @@ describe("a new bot's greeting", () => {
   });
 });
 
-describe("Simplified Chinese", () => {
-  it("greets, asks and offers the setup answers in Simplified Chinese, not English", () => {
-    for (const language of ["zh", "zh-CN", "zh-Hans", "zh-SG"]) {
-      expect(initialGreeting("Sunny", language)).toBe("你好，我是 Sunny。你希望我帮你做什么？");
-      expect(setupRequestLine(language)).toMatch(/^好的。用你自己的话告诉我/);
-      expect(setupChoices(language)).toEqual(["研究和深入探讨主题", "帮我留意各种事情", "电子邮件、日历和消息",
-        "预订、购物和跑腿", "数据、电子表格和报告"]);
+describe("a language the app dropped", () => {
+  it("greets, asks and offers the setup answers in English", () => {
+    for (const language of ["es", "ko", "it", "zh", "zh-CN", "zh-TW", "zh-Hant"]) {
+      expect(initialGreeting("Sunny", language), language).toBe("Hi, I'm Sunny. What would you like me to do?");
+      expect(setupChoices(language), language).toEqual(setupChoices("en"));
     }
-    expect(initialGreeting("Sunny", "zh", "王小明")).toBe("你好 王小明，我是 Sunny。你希望我帮你做什么？");
-    expect(initialGreetingMessage("Sunny", () => "zh", true)).toMatchObject({ text: "你好，我是 Sunny。你希望我帮你做什么？", setupOffer: true });
-  });
-
-  it("leaves Traditional Chinese as it was", () => {
-    for (const language of ["zh-TW", "zh-HK", "zh-Hant-TW"]) {
-      expect(initialGreeting("Sunny", language)).toBe("嗨，我是 Sunny。你想要我幫你做什麼？");
-    }
+    expect(initialGreetingMessage("Sunny", () => "zh", true)).toMatchObject({ text: "Hi, I'm Sunny. What would you like me to do?", setupOffer: true });
   });
 });

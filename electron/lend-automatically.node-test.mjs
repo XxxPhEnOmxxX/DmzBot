@@ -14,7 +14,7 @@ import { automaticGrant, createComputerSharing, lendsAsWanted } from "./computer
 import { activityPage, createActivityWindow } from "./lending-activity-window.mjs";
 import { actingBot, createLendingIndicator, indicatorText } from "./lending-indicator.mjs";
 import { createLendingTarget } from "./lending-target.mjs";
-import { WORDS } from "./lending-words.mjs";
+import { WORDS, wordsFor } from "./lending-words.mjs";
 import nativeText from "./native-text.cjs";
 
 const HOME = "https://dmz-u-fixture.fly.dev", OTHER = "https://dmz-c-client-a.fly.dev", TEAM = "https://dmz-t-acme.fly.dev";
@@ -652,12 +652,12 @@ test("See activity shows this computer's own record in the app's language: every
     { at: Date.UTC(2026, 9, 28, 14, 2), server: "Client <A>", origin: OTHER, action: "read_file", detail: "Notes/<img src=x onerror=alert(1)>.md", ok: true },
     { at: Date.UTC(2026, 9, 28, 14, 3), server: "My Cloud", origin: HOME, action: "run_command", detail: "rm -rf ~", ok: false, error: "Terminal access is not enabled for this server" },
   ];
-  const page = activityPage(entries, "de");
+  const page = activityPage(entries, "pt-br");
   assert.doesNotMatch(page, /<script|<img/i);
   assert.match(page, /Notes\/&lt;img src=x onerror=alert\(1\)&gt;\.md/);
   assert.match(page, /Client &lt;A&gt;/);
   assert.match(page, /default-src 'none'/);
-  assert.match(page, new RegExp(WORDS.de["lending.action.readFile"]));
+  assert.match(page, new RegExp(WORDS["pt-br"]["lending.action.readFile"]));
   assert.match(page, /class="refused"/);
   assert.match(activityPage([], "en"), new RegExp(WORDS.en["lending.activity.empty"].replace(/[.]/g, "\\.")));
   const windows = [];
@@ -679,6 +679,13 @@ test("See activity shows this computer's own record in the app's language: every
   let prevented = false;
   win.handlers["will-navigate"]({ preventDefault: () => { prevented = true; } });
   assert.equal(prevented, true);
+});
+
+test("the activity window has words only for the languages the app ships, and English for any other", () => {
+  assert.deepEqual(Object.keys(WORDS).sort(), ["en", "pt-br"]);
+  for (const tag of ["de", "zh-TW", "zh-hant", "ja", "es-MX", "xx", undefined]) assert.equal(wordsFor(tag), WORDS.en, String(tag));
+  assert.deepEqual(wordsFor("pt"), wordsFor("pt-BR"));
+  assert.equal(wordsFor("pt-PT")["lending.activity.title"], WORDS["pt-br"]["lending.activity.title"]);
 });
 
 test("the activity window says what every language pack says, word for word", async () => {

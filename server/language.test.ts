@@ -3,9 +3,14 @@ import { expect, it } from "vitest";
 import { byLanguage, intlLocale } from "./language.ts";
 
 it("picks the pack the app would: exact, alias, parent, else English", () => {
-  const table = { en: "en", fr: "fr", "pt-br": "pt-br", "zh-tw": "zh-tw" };
-  expect([" PT-BR ", "pt", "pt-PT", "zh-HK", "zh-Hant-TW", "fr-CA", "xx", undefined, ""].map((language) => byLanguage(table, language)))
-    .toEqual(["pt-br", "pt-br", "pt-br", "zh-tw", "zh-tw", "fr", "en", "en", "en"]);
+  const table = { en: "en", fr: "fr", "pt-br": "pt-br" };
+  expect([" PT-BR ", "pt", "pt-PT", "fr-CA", "xx", undefined, ""].map((language) => byLanguage(table, language)))
+    .toEqual(["pt-br", "pt-br", "pt-br", "fr", "en", "en", "en"]);
+});
+
+it("has no alias for a language the app dropped: Traditional Chinese tags reach English, not a zh-tw entry", () => {
+  const table = { en: "en", "zh-tw": "zh-tw" };
+  expect(["zh-HK", "zh-MO", "zh-Hant"].map((language) => byLanguage(table, language))).toEqual(["en", "en", "en"]);
 });
 
 it("formats in the language set, and in US English when none or a bad one is set", () => {
