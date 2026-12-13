@@ -5,7 +5,7 @@ import { signInFromEnv } from "./sign-in-env.ts";
 export { signInFromEnv }; import { boatSignInUsed } from "./boat-sign-in-use.ts";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { z } from "zod";
+import { z } from "zod"; import { smtpSettingsSchema, type SmtpSettingsInput } from "../shared/identity/types.ts";
 import type { ImageGenerationConfig } from "../shared/image-generation.ts"; import type { PrivacyConfig } from "../shared/privacy.ts";
 import { videoGenConfigSchema, videoGenPatchSchema, type VideoGenerationConfig } from "./video-generation-config.ts";
 import { imageGenConfigSchema, imageGenPatchSchema, imageGenWithEnv, keepKeysOutOfImageModels, type ImageGenCredentialPatch } from "./image-generation-config.ts";
@@ -275,7 +275,7 @@ const appConfigSchema = z.object({
   /** Set only by the verified domain endpoint, never by a config patch. */
   customDomain: z.string().optional(),
   /** Who may sign in with an emailed code: addresses or `@domain` entries; admins get every scope, members chat only. */
-  signIn: z.object({ admins: z.array(z.string().max(320)).max(500).optional(), members: z.array(z.string().max(320)).max(5000).optional() }).optional(),
+  signIn: z.object({ admins: z.array(z.string().max(320)).max(500).optional(), members: z.array(z.string().max(320)).max(5000).optional() }).optional(), /** Server mode's mail server; changed only by /api/identity/smtp. */ smtp: smtpSettingsSchema.optional(),
   defaultModelSelection: defaultModelSelectionSchema.optional(),
   automaticRecovery: automaticRecoverySchema.optional(),
   cacheKeepWarm: cacheKeepWarmSchema.optional(),
@@ -385,13 +385,13 @@ const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
       .optional(),
   }).optional(),
 });
-const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true })
+const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true, smtp: true })
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
 
 export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigSchema>, "rooms" | "mcp" | "threadTitles" | "memory" | "features" | "onboarding" | "teammateSkills" | "maxTurnToolCalls"> {
   customDomain?: string;
-  signIn?: { admins?: string[]; members?: string[] };
+  signIn?: { admins?: string[]; members?: string[] }; smtp?: SmtpSettingsInput;
   /** Preferred selection for newly created bots; existing bots keep theirs. */
   defaultModelSelection?: ModelSelection;
   /** Off by default; one backup attempt only before any work starts. */
@@ -869,7 +869,7 @@ export function saveConfig(
   // vpsServers is kept even when empty: the running config is updated by Object.assign, which cannot drop a key.
   for (const key of ["language", "computerName", "everyBotRules", "vpsServers", "teammateSkills", "maxTurnToolCalls"] as const) if (checkedPatch[key] === null) delete disk[key]; else if (checkedPatch[key] !== undefined) disk[key] = checkedPatch[key] as JsonValue;
   if (checkedPatch.customDomain !== undefined) disk.customDomain = checkedPatch.customDomain;
-  if (checkedPatch.signIn !== undefined) disk.signIn = checkedPatch.signIn;
+  if (checkedPatch.signIn !== undefined) disk.signIn = checkedPatch.signIn; if (checkedPatch.smtp !== undefined) disk.smtp = checkedPatch.smtp;
   // Replace the section so clearing a backup cannot revive the old selection.
   if (checkedPatch.automaticRecovery !== undefined) disk.automaticRecovery = checkedPatch.automaticRecovery;
   if (checkedPatch.cacheKeepWarm !== undefined) disk.cacheKeepWarm = checkedPatch.cacheKeepWarm; if (checkedPatch.usageCaps !== undefined) disk.usageCaps = checkedPatch.usageCaps;

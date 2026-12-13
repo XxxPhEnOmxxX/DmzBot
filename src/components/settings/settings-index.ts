@@ -33,6 +33,8 @@ export interface SettingsContext {
   advanced: boolean;
   /** this place's server answers with a storage report (a Cloud home), read only by an owner or admin */
   storage?: boolean;
+  /** the server is in server mode (people sign in with their own accounts); read from GET /api/identity/me */
+  identity?: boolean;
   /** this place's server can repeat a computer task's saved steps (a Mac) */
   savedSteps?: boolean;
 }
@@ -82,8 +84,11 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "data", owner: "place", labelKey: "settings.page.data", icon: Archive, when: advancedOnly(adminPage),
     synonyms: ["data", "storage", "attachments", "activity", "audit"] },
   { id: "people", owner: "place", labelKey: "settings.section.people", icon: Users,
-    when: (ctx) => !ctx.client && ctx.admin && (ctx.team || (!ctx.desktop && !ctx.cloud)),
+    when: (ctx) => !ctx.client && ctx.admin && (ctx.identity === true || ctx.team || (!ctx.desktop && !ctx.cloud)),
     synonyms: ["people", "members", "invite", "roles", "bot access", "sharing", "team"] },
+  { id: "security", owner: "place", labelKey: "identity.security.page", icon: ShieldCheck,
+    when: (ctx) => ctx.identity === true && ctx.admin && !ctx.client,
+    synonyms: ["security", "mail server", "smtp", "email server", "code", "two-step", "verification", "invite domain", "policy"] },
   { id: "installations", owner: "place", labelKey: "settings.section.workspaces", icon: Server, when: (ctx) => !ctx.client && ctx.installations,
     synonyms: ["installations", "fleet", "clients", "tenants"] },
   { id: "features", owner: "place", labelKey: "settings.page.features", icon: ToggleRight, when: adminPage,

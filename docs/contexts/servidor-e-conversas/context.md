@@ -6,7 +6,7 @@
 | --- | --- |
 | Slug | `servidor-e-conversas` |
 | Estado | complete |
-| Revisão | 2026-12-09 |
+| Revisão | 2026-12-12 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
@@ -15,7 +15,7 @@
 
 Fica fora: como cada provedor executa um turno, o código do barramento que junta os eventos dos drivers (`server/harness/`), ferramentas, MCP, browser e skills ([Provedores e ferramentas](../provedores-e-ferramentas/context.md)); a UI ([Interface e desktop](../interface-e-desktop/context.md)); integrações externas e Cloud ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)); licença, limites de uso, atualização e diagnóstico ([Distribuição e operação](../distribuicao-e-operacao/context.md)).
 
-Arquivos soltos na raiz de `server/` sem grupo de prefixo pertencem a esta área, salvo quando outro charter os cita. Uma pasta listada vence um prefixo que também casaria com ela: `server/bot-box/` e `server/bot-link/` não fazem parte de `server/bot-*`, nem `server/data/` de `server/data-*`. Os principais: `server/index.ts`, `server/store.ts`, `server/sessions.ts`, `server/request-auth.ts`, `server/sse-fanout.ts`, `server/coordinator.ts`, `server/runtime-coordinator.ts`, `server/admission.ts`, `server/steer-queue.ts`, `server/channel-queue.ts`, `server/send-idempotency.ts`, `server/atomic.ts`, `server/main-thread.ts`, `server/routines.ts`.
+Arquivos soltos na raiz de `server/` sem grupo de prefixo pertencem a esta área, salvo quando outro charter os cita, como os de [Identidade e acesso](../identidade-e-acesso/context.md). Uma pasta listada vence um prefixo que também casaria com ela: `server/bot-box/` e `server/bot-link/` não fazem parte de `server/bot-*`, nem `server/data/` de `server/data-*`. Os principais: `server/index.ts`, `server/store.ts`, `server/sse-fanout.ts`, `server/coordinator.ts`, `server/runtime-coordinator.ts`, `server/admission.ts`, `server/steer-queue.ts`, `server/channel-queue.ts`, `server/send-idempotency.ts`, `server/atomic.ts`, `server/main-thread.ts`, `server/routines.ts`.
 
 ## Linguagem e invariantes
 
@@ -34,7 +34,6 @@ Invariantes:
 - `server/admission.ts` é puro: sem IO, sem leitura de store e sem chamada a driver.
 - `server/runtime/store.ts` recusa linha de outro build em vez de ler pela metade. `server/message-db.ts` não valida na leitura: confia no JSON que ele mesmo gravou.
 - O que a versão N grava, a versão N-1 lê (`server/data-format.ts`; [CONTRIBUTING.md](../../../CONTRIBUTING.md), seção Changing how data is stored).
-- Sessões guardam só o sha256 do token (`server/sessions.ts`).
 - Testes e benchmarks recusam o diretório de dados real (`server/data-dir.ts`).
 - Nenhum módulo importa `server/index.ts`; rotas novas entram como módulo em `server/routes/`, e a ordem dos `bus.subscribe` continua em `server/index.ts` ([server/host/README.md](../../../server/host/README.md), [server/routes/README.md](../../../server/routes/README.md)).
 - Imports só de tipo usam `import type`, porque o servidor roda com type stripping.
@@ -55,7 +54,7 @@ Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TA
 
 ## Contratos e relações
 
-- **HTTP:** `server/routes/` tem os módulos de rota. A maioria é montada por `ROUTES.push(...)` em `server/index.ts`; `server/routes/table.ts` lista só os poucos que não precisam de dependências. `server/index.ts` aplica o portão de autenticação (`server/request-auth.ts`) antes de percorrer a tabela.
+- **HTTP:** `server/routes/` tem os módulos de rota. A maioria é montada por `ROUTES.push(...)` em `server/index.ts`; `server/routes/table.ts` lista só os poucos que não precisam de dependências. `server/index.ts` aplica o portão de autenticação de [Identidade e acesso](../identidade-e-acesso/context.md) (`server/request-auth.ts`) antes de percorrer a tabela.
 - **Feed ao vivo:** `server/routes/event-feed.ts` (WebSocket em `/api/events`), `server/sse-fanout.ts`, `server/host/event-stream-cursor.ts`, `server/host/sse-replay.ts`.
 - **Contratos de fio** em `shared/`: `shared/wire.ts`, que reexporta os frames de `packages/phone-protocol/src/wire.ts`, mais `shared/notification.ts`, `shared/thread-link.ts` e os tipos `shared/room-*`, `shared/routine*`, `shared/bot-*` e `shared/team-*`.
 - **Eventos de runtime:** a união `RuntimeEvent` em `packages/phone-protocol/src/runtime-events.ts` tem 27 variantes: 26 definidas ali e `turn.progress`, que vem de `packages/phone-protocol/src/turn-progress.ts` e vai só ao vivo, nunca ao log. `shared/runtime-events.ts` reexporta tudo. O pacote fica em [Integrações e serviços auxiliares](../integracoes-e-servicos/context.md), mas o significado dos eventos é desta área. O código do barramento é de [Provedores e ferramentas](../provedores-e-ferramentas/context.md); o log que ele grava e a ordem dos consumidores são daqui.

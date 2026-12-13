@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Código de verificação · DmzBot</title>
+<script src="skin.js"></script>
+<link rel="stylesheet" href="mockup.css">
+<style>
+  [data-state="default"] .only-error { display: none; }
+  [data-state="error"] .only-default { display: none; }
+</style>
+</head>
+<body>
+<main class="public">
+  <div class="public-col">
+    <span class="signature">
+      <img data-v="main" src="../../../../../../build/brand/megadmz-assinatura-principal.svg" alt="MegaDmz">
+      <img data-v="reverse" src="../../../../../../build/brand/megadmz-assinatura-reversa.svg" alt="" aria-hidden="true">
+    </span>
+
+    <button type="button" class="back">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+      Usar outra conta
+    </button>
+    <h1>Confira seu e-mail</h1>
+    <p class="lede">Enviamos um código de 6 dígitos para <strong>a•••@horizonte.com.br</strong>. Ele vale por 10 minutos.</p>
+
+    <form novalidate>
+      <div class="field">
+        <label for="code">Código</label>
+        <div class="field-box">
+          <input id="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="482913" aria-describedby="err">
+        </div>
+      </div>
+
+      <p id="err" class="alert only-error" role="alert">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+        <span>Código incorreto. Restam 3 tentativas.</span>
+      </p>
+
+      <div class="actions">
+        <button type="submit" class="btn btn-lg btn-primary btn-block">Verificar</button>
+        <div class="resend">
+          <span class="only-default">Reenviar código em <span class="tnum">0:42</span></span>
+          <button type="button" class="link only-error" style="font-size:13px">Reenviar código</button>
+          <span class="only-error tnum">2 reenvios restantes</span>
+        </div>
+      </div>
+    </form>
+
+    <p class="foot">Não chegou? Confira a caixa de spam ou reenvie o código.</p>
+  </div>
+</main>
+</body>
+</html>

@@ -346,6 +346,27 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** a mudança fica `descartada`, sem plano nem código. A conferência na tela passa a usar o Chrome do usuário com o MCP `chrome-devtools`. O `control-dmz ui launch` segue quebrado no Windows (`os error 10060` no `open` do agent-browser).
 
+## 2026-12-12 — Três pendências da passagem da 07
+
+- **Citação:** “Podemos implementar o CSP em algo futuro assim que consolidarmos a primeira versão funcional do projeto e definirmos as superficies vulnarávéis” e “Sim, siga todas as recomendações”.
+- **Escopo:** as três pendências da passagem da 2026-12-12-07: (1) CSP do modo servidor reduzida a `frame-ancestors 'none'; object-src 'none'; base-uri 'none'`, com a completa numa mudança futura; (2) `GET /api/brand` entra na lista de rotas públicas da spec; (3) `identity.db` (com `-wal` e `-shm`) sai do backup do workspace, como os outros arquivos de credencial. O backup do servidor é da 2026-12-12-09.
+- **Validade:** até o merge do PR #9.
+- **Efeito:** desvios aprovados da spec e do plano da 07, no mesmo molde do `/api/health`; as Tarefas 11 a 14 conferem as telas sob a CSP mínima.
+
+## 2026-12-12 — Eventos de identidade na página de atividade da 07
+
+- **Citação:** “Sim, siga as duas recomendações”, em resposta à orquestradora sobre o desvio 2 do relatório da 07 (rota de auditoria para a `ActivitySection`).
+- **Escopo:** 2026-12-12-07.
+- **Validade:** até o merge do PR #9.
+- **Efeito:** a 07 ganha `GET /api/identity/audit` (só admin, sem reautenticação, paginada por cursor com teto de 100, só leitura, sem hashes da cadeia, tokens nem IP completo) e a página de atividade mostra os eventos de identidade a admins no modo servidor. A página Auditoria com filtros segue sendo da 08.
+
+## 2026-12-12 — "Server installer" vermelho aceito como falha anterior no PR #9
+
+- **Citação:** “Sim, siga as duas recomendações”, relatada pela orquestradora, em resposta à proposta de rodar `pnpm test:packaged-server` e `pnpm test:electron` no Windows e de aceitar o "Server installer" vermelho como falha anterior.
+- **Escopo:** só o PR #9 (2026-12-12-07).
+- **Validade:** até o merge do PR #9; a correção fica na mudança 2026-12-12-21.
+- **Efeito:** o workflow "Server installer" falha na fase de atualização do `deploy/e2e`, que puxa `ghcr.io/xxxphenomxxx/dmzbot:v0.1.182` e recebe `denied`. A falha é anterior à 07 (vem da 2026-12-10-08) e não toca código da 07; fica classificada e aceita só para este merge. Aberta a 2026-12-12-21 (correção, Distribuição e operação) para corrigi-la.
+
 ## 2026-12-12 — O merge é do agente, não de um script
 
 - **Citação:** “O Merge eu não quero que seja automático via Script, mas que você o agente tenha autorização minha pra mergear se o pr tiver cumprindo todos os requisitos da mudança”, e “Não precisa virar mudança pode realizar a alteração e commitar”.

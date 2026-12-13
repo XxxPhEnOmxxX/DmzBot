@@ -24,6 +24,7 @@ import { startDesktopLaunchMarks } from "./lib/launch-marks";
 import { serverFetch } from "./lib/relay-server";
 import { startFirstSnapshot } from "./state/first-snapshot";
 import { startStaleChunkGuard } from "./lib/stale-chunk";
+import { chooseIdentityRoot, identityLinkKind } from "./identity/identity-root";
 import "./styles.css";
 
 // Before first paint; settleInterfaceMode must run before applySkin writes dmz-skin.
@@ -52,10 +53,20 @@ if (appPage) startDesktopLaunchMarks();
 const teamName = () => serverFetch("/.well-known/dmzbot/environment").then((res) => res.json() as Promise<{ label?: unknown; capabilities?: { cloudTeam?: unknown } }>)
   .then((descriptor) => (descriptor.capabilities?.cloudTeam === true && typeof descriptor.label === "string" ? descriptor.label : null), () => null);
 
+/** The server's descriptor when it says it is in server mode (identity), null for the local mode or when it can't answer. */
+const identityEnvironment = () => serverFetch("/.well-known/dmzbot/environment").then((res) => res.json() as Promise<{ label?: unknown; capabilities?: { identity?: unknown } }>)
+  .then((descriptor) => (descriptor.capabilities?.identity === true ? { label: typeof descriptor.label === "string" ? descriptor.label : "", capabilities: { identity: true } } : null), () => null);
+
 async function chooseRoot(): Promise<React.ReactNode> {
   const home = window.ogb?.home;
   await pageLanguage;
   if (location.pathname === "/home" && home) return <HomeScreen bridge={home} />;
+  // A mailed link's page opens before any session is read, and in server mode /pair never shows the pairing page.
+  if (identityLinkKind(location.pathname) || location.pathname === "/pair") {
+    const environment = await identityEnvironment();
+    const identityRoot = environment ? chooseIdentityRoot({ environment, pathname: location.pathname === "/pair" ? "/" : location.pathname, session: { kind: "unauthenticated", error: "" } }) : null;
+    if (identityRoot) return identityRoot;
+  }
   if (location.pathname === "/pair") {
     const signIn = takeBrowserSignInFromLocation();
     if (signIn) {
@@ -66,6 +77,9 @@ async function chooseRoot(): Promise<React.ReactNode> {
   }
   const session = await readSessionState();
   if (session.kind === "unauthenticated") {
+    const environment = await identityEnvironment();
+    const identityRoot = environment ? chooseIdentityRoot({ environment, pathname: location.pathname, session }) : null;
+    if (identityRoot) return identityRoot;
     if (session.errorKey === "serverError.auth.teamLeft" || session.error === TEAM_LEFT_REFUSAL) {
       signInGateShown("team_left");
       return <TeamLeftPage team={await teamName()} />;

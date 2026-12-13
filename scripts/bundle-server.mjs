@@ -170,6 +170,12 @@ const catalogSnapshot = join(outdir, "model-catalog", "models-dev.snapshot.json"
 mkdirSync(dirname(catalogSnapshot), { recursive: true });
 copyFileSync(join(server, "model-catalog", "models-dev.snapshot.json"), catalogSnapshot);
 
+// The common passwords server mode refuses (server/identity/password.ts), read from identity/ beside the bundle,
+// with the list's MIT notice beside it.
+mkdirSync(join(outdir, "identity"), { recursive: true });
+copyFileSync(join(server, "identity", "common-passwords.txt"), join(outdir, "identity", "common-passwords.txt"));
+copyFileSync(join(root, "third_party", "seclists", "LICENSE"), join(outdir, "identity", "common-passwords.LICENSE.txt"));
+
 // The starter apps' pages (server/local-apps/starters.ts), read from local-apps/starters/ beside the bundle.
 cpSync(join(server, "local-apps", "starters"), join(outdir, "local-apps", "starters"), { recursive: true });
 

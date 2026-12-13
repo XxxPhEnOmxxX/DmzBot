@@ -11,6 +11,7 @@ import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
 import { denyReason as companionDenial, isCompanionNotice } from "../companion/src/routes.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { userError, type UserError, type UserErrorKey } from "./user-errors.ts";
+import { IDENTITY_SESSION_COOKIE, readServerMode } from "./identity/server-mode.ts";
 
 /** `owner`: the machine's owner. `service`: a shared server where every bot's shell is a loopback caller too,
  * so loopback without a session may reach only SERVICE_ALLOW. */
@@ -86,7 +87,8 @@ export function ownerOrAdmin(auth: RequestAuth): boolean {
 }
 
 /** Packaged desktop: `owner`. Else DMZ_LOOPBACK_TRUST=owner|service; unset, a hosted workspace (any DMZ_ADMIN_*)
- * gets `service` and a headless server `owner`. Any other value fails closed. `localBrowsers`: see localBrowserTrust. */
+ * gets `service` and a headless server `owner`. Any other value fails closed. Server mode: never `owner`.
+ * `localBrowsers`: see localBrowserTrust. */
 export function resolveLoopbackTrust(input: {
   env?: NodeJS.ProcessEnv;
   desktopManaged: boolean;
@@ -105,6 +107,7 @@ export function resolveLoopbackTrust(input: {
 function loopbackTrust(input: Parameters<typeof resolveLoopbackTrust>[0]): { trust: LoopbackTrust; reason: string; warning?: string } {
   const raw = (input.env ?? process.env).DMZ_LOOPBACK_TRUST;
   const requested = raw?.trim().toLowerCase();
+  if (readServerMode(input.env ?? process.env)) return { trust: "service", reason: "server mode" };
   if (input.cloudHome) {
     return { trust: "service", reason: "DmzBot Cloud home", ...(raw !== undefined && requested !== "service" ? { warning: "DMZ_LOOPBACK_TRUST is ignored on a DmzBot Cloud home: a local request is always a service" } : {}) };
   }
@@ -349,6 +352,8 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   memberOnly?: boolean;
 }> = [
   { methods: ["GET"], path: /^\/api\/auth\/session$/ },
+  // server mode: a person's own account
+  { methods: ["GET", "POST", "DELETE"], path: /^\/api\/identity\/(?:me|reauth)(?:\/|$)/ },
   { methods: ["GET"], path: /^\/api\/notifications$/ },
   { methods: ["POST"], path: /^\/api\/notifications\/read-all$/ },
   { methods: ["POST"], path: /^\/api\/notifications\/clear$/ },
@@ -726,7 +731,31 @@ export function clientGroupPatchViolation(body: unknown): string | null {
   return null;
 }
 
+/** Server mode's sessions and script tokens, over identity.db (server/identity/sessions.ts). */
+export interface IdentityGate {
+  session(token: string): { record: SessionRecord; mustChangePassword: boolean } | null;
+  scriptToken(token: string): SessionRecord | null;
+  sessionEnd(token: string): SessionEndCode;
+  renew(sessionId: string): void;
+  /** Redeems a stream ticket. */
+  ticket?(ticket: string): SessionRecord | null;
+}
+
+/** Server mode's gate, set once at start, so every caller of `resolveRequestAuth` asks it. */
+let installedIdentity: IdentityGate | undefined;
+export function useIdentityGate(gate: IdentityGate | undefined): void {
+  installedIdentity = gate;
+}
+
+/** All that a session with a password change due may reach: making the change, and leaving. */
+const PASSWORD_CHANGE_ROUTES = new Set([
+  "POST /api/identity/me/password", "POST /api/identity/reauth", "POST /api/identity/reauth/code", "POST /api/auth/logout",
+  "GET /api/identity/me", "GET /api/auth/session",
+]);
+
 export interface ResolveOptions {
+  /** In server mode, the only source of sessions: nothing from `sessions` or `cookieName` opens one. */
+  identity?: IdentityGate;
   sessions: SessionRegistry;
   cookieName: string;
   streamPath: string;
@@ -798,11 +827,29 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
 
   // A presented session credential wins over the loopback rule.
   const bearer = bearerToken(req.headers.authorization);
-  const cookie = parseCookies(headerValue(req.headers.cookie)).get(options.cookieName);
+  const identity = options.identity ?? installedIdentity;
+  // Without the gate, server mode refuses every session credential rather than fall back to local mode's.
+  const serverMode = Boolean(identity) || readServerMode(process.env);
+  const cookies = parseCookies(headerValue(req.headers.cookie));
+  const cookie = (serverMode ? cookies.get(IDENTITY_SESSION_COOKIE) : undefined) ?? cookies.get(options.cookieName);
   const ticket = path === options.streamPath ? options.url.searchParams.get("ticket") : null;
   let session: SessionRecord | null = null;
   let via: "bearer" | "cookie" | "ticket" | null = null;
-  if (bearer?.startsWith("dmz_sess_")) {
+  let changePasswordFirst = false;
+  if (serverMode) {
+    if (bearer?.startsWith("dmzt_") || bearer?.startsWith("dmz_sess_")) {
+      session = identity?.scriptToken(bearer) ?? null;
+      via = "bearer";
+    } else if (ticket) {
+      session = identity?.ticket?.(ticket) ?? null;
+      via = "ticket";
+    } else if (cookie) {
+      const found = identity?.session(cookie);
+      session = found?.record ?? null;
+      changePasswordFirst = found?.mustChangePassword ?? false;
+      via = "cookie";
+    }
+  } else if (bearer?.startsWith("dmz_sess_")) {
     session = options.sessions.authenticate(bearer);
     via = "bearer";
   } else if (ticket) {
@@ -821,6 +868,9 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       !provesSameOrigin(req)) {
       return deny(403, userError("serverError.auth.browserSessionOwnPage"));
     }
+    if (changePasswordFirst && !PASSWORD_CHANGE_ROUTES.has(`${method} ${path}`)) {
+      return deny(403, userError("serverError.identity.passwordChangeRequired"));
+    }
     const narrowed = options.restricted?.(session, method, path, options.url) ?? null;
     if (narrowed) return deny(403, narrowed);
     const member = Boolean(session.email?.trim());
@@ -832,7 +882,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: needed }));
     }
     // Redeeming a stream ticket does not renew: an unattended open stream must not keep a session alive.
-    if (via !== "ticket") options.sessions.renew(session.id);
+    if (via !== "ticket") (serverMode ? identity! : options.sessions).renew(session.id);
     const scopes: readonly Scope[] = session.installation ? ["client"] : session.scopes;
     return { auth: { kind: "session", session, via, scopes }, status: 401, error: "" };
   }
@@ -841,7 +891,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   if (via) {
     const presented = via === "bearer" ? bearer : via === "cookie" ? cookie : null;
     if (!presented) return deny(401, userError("serverError.auth.sessionExpired"));
-    const code = options.sessions.sessionEnd(presented);
+    const code = serverMode ? identity?.sessionEnd(presented) ?? "session_unknown" : options.sessions.sessionEnd(presented);
     return { ...deny(401, userError(SESSION_END_KEYS[code])), code };
   }
 
@@ -889,6 +939,8 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     };
   }
 
+  // Server mode has no pairing: a stranger has only to sign in.
+  if (serverMode) return deny(401, userError("serverError.identity.signIn"));
   if (proxied) {
     return deny(403, userError("serverError.auth.proxyPair"));
   }
