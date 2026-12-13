@@ -6,7 +6,7 @@
 | --- | --- |
 | Slug | `distribuicao-e-operacao` |
 | Estado | complete |
-| Revisão | 2026-12-10 |
+| Revisão | 2026-12-13 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
@@ -22,7 +22,8 @@ Fica fora: a lógica de runtime que consome limites ([Servidor e conversas](../s
 - **Gate:** o job agregador `CI` em `.github/workflows/ci.yml` exige que os jobs selecionados passem e os demais tenham sido pulados.
 - **Escopo de CI:** seleção de jobs pelos arquivos alterados (`scripts/ci-scope.mjs`; `scripts/ci-scope.test.ts` mantém as listas iguais ao repositório; detalhes em [docs/ci.md](../../ci.md)).
 - **Catraca (ratchet):** teste que só deixa um número melhorar: tamanho de arquivo, rotas em `server/index.ts`, imports entre camadas e leituras do store (`scripts/testing/*ratchet*`).
-- **Release:** build de macOS, Windows e Ubuntu a partir de um commit, em rascunho com feeds verificados (`.github/workflows/release.yml`, `scripts/release-ci.mjs`).
+- **Release:** rascunho de pré-lançamento `v<versão>` montado por disparo manual a partir de um commit, com o CI do Linux verde, o instalador do Windows e a imagem do servidor testados e as notas de `docs/releases/<versão>.md`; quem publica é uma pessoa, no GitHub ([ADR 0009](../../architecture/decisions/0009-release-manual-em-rascunho.md), `.github/workflows/release.yml`, `scripts/release-ci.mjs`, [guia](../../releasing.md)).
+- **Publicação da imagem:** `docker.yml` publica `ghcr.io/xxxphenomxxx/dmzbot` (`linux/amd64`, tags `v<versão>` e `sha-<commit>`) só quando a release é publicada e só com o repositório privado; o push na `main` não publica.
 - **Canal stable:** `stable.json` na branch `channels`, promovido manualmente (`.github/workflows/promote-stable.yml`, `scripts/stable-channel.mjs`).
 - **Identidade de build:** appId `com.dmzbot.app`, protocolo `dmzbot://`, serviço Bonjour `_dmzbot._tcp`; pacote npm, comando, executável e pacotes Linux `dmzbot`, perfil AppArmor `dmzbot-browser`; serviços `com.dmzbot.serve`, `com.dmzbot.sentinel`, `com.dmzbot.server` e `dmzbot-server.service` em `~/.dmzbot-server` (`electron-builder.yml`, `scripts/build-npm-package.mjs`, `server/service-unit.ts`, `electron/server-install-plan.mjs`). Não há alias para os nomes do projeto de origem.
 - **Servidor empacotado:** bundle iniciado fora do repositório, sem `node_modules` (`scripts/bundle-server.mjs`, `scripts/smoke-packaged-server.mjs`).
@@ -42,7 +43,7 @@ Invariantes:
 
 Possuídos:
 
-- Artefatos de release e feeds de atualização (configuração em `electron-builder.yml`; feeds regenerados por `scripts/regenerate-mac-feed.mjs` e `scripts/regenerate-blockmaps.mjs`).
+- Artefatos de release: o instalador do Windows e `SHA256SUMS.txt`, sem feed de atualização (configuração em `electron-builder.yml`), e as notas de cada versão em `docs/releases/`.
 - Avisos e notas de release em `announcements/`, servidos por `server/announcements/`. O build não tem fonte para eles (`ANNOUNCEMENTS_SOURCE = null` em `shared/announcements-source.ts`): o servidor não baixa os anúncios, as notas de versão nem o switch dos prompts de upgrade, e não mostra nenhum deles, nem as cópias empacotadas.
 - Ledger de uso, tetos e resets (`server/usage-ledger.ts`, `server/usage-caps-config.ts`, `server/limit-resets.ts`) e traços em `server/usage-trace/`.
 - Relatórios de diagnóstico, backups e histórico de desempenho (`server/doctor/`, `server/perf/`, `server/cache-sweep/`).
@@ -71,9 +72,9 @@ Testes: `scripts/*.test.*`, as catracas em `scripts/testing/`, `server/usage-cap
 
 Dívida e riscos conhecidos do fork:
 
-- **Sem canal de atualização próprio.** O desktop e o servidor estão no modo manual (origem `none`). Os instaladores de VPS (`deploy/install.sh`, `deploy/podman/install.sh`) param sem `DMZ_INSTALL_IMAGE` e `DMZ_INSTALL_SOURCE` explícitos; os fluxos de canal, release e registro do ghcr.io do upstream continuam no código, sem caminho até eles; não há imagem nem canal próprios, nem mudança planejada para isso.
+- **Sem canal de atualização próprio.** O desktop e o servidor estão no modo manual (origem `none`). Os instaladores de VPS (`deploy/install.sh`, `deploy/podman/install.sh`) param sem `DMZ_INSTALL_IMAGE` e `DMZ_INSTALL_SOURCE` explícitos. A imagem própria só existe depois da primeira release publicada com o repositório privado; o canal `stable` e `promote-stable.yml` (que ainda espera `linux/arm64`) ficam para a mudança 2026-12-12-06.
 - **Referências ao upstream travadas:** `scripts/testing/upstream-ref-ratchet.test.ts` conta o dono do repositório de origem, lido do `NOTICE`, por arquivo em código de runtime; nenhuma ocorrência é permitida (`scripts/tighten-ratchets.mjs`).
-- **Workflows dependem de infraestrutura do upstream:** o espelho de releases legado e a Boat exigem segredos que o fork não tem. Não há mais workflows nem deploy de relay, connector, workers da Cloudflare ou imagem do Cloud home (mudança 2026-12-09-10); o estágio `cloud-home` do `Dockerfile` e `deploy/fly/` ficam como código morto, sem mudança planejada. O registro do canal stable não tem mais o campo `cloudHomeImage`. Os perfis seccomp e AppArmor do sandbox moraram em `connector/profiles` e agora ficam em `deploy/box/profiles/`.
+- **Workflows dependem de infraestrutura do upstream:** a Boat exige segredos que o fork não tem; o espelho de releases legado saiu na mudança 2026-12-13-02. Os workflows de pacote avulsos de macOS, Linux e npm ficam, fora da release. Não há mais workflows nem deploy de relay, connector, workers da Cloudflare ou imagem do Cloud home (mudança 2026-12-09-10); o estágio `cloud-home` do `Dockerfile` e `deploy/fly/` ficam como código morto, sem mudança planejada. O registro do canal stable não tem mais o campo `cloudHomeImage`. Os perfis seccomp e AppArmor do sandbox moraram em `connector/profiles` e agora ficam em `deploy/box/profiles/`.
 - **O hook pre-push não está ativo nesta máquina:** as dependências foram instaladas com `--ignore-scripts`, então `core.hooksPath` não foi configurado.
 - **Marca:** o produto é DmzBot, da MegaDmz. O projeto de origem só é citado na [atribuição](../../../third_party/openmausbot/NOTICE), no `LICENSE` e nos registros do processo (mudança 2026-12-10-08).
 - **Licença:** o DmzBot é proprietário da MegaDmz ([`LICENSE`](../../../LICENSE)). O código herdado do projeto de origem segue sob Apache 2.0, e o texto da licença e o `NOTICE` dele ficam em `third_party/openmausbot/` e vão em `licenses/` do instalador desktop e do pacote npm.
@@ -82,6 +83,6 @@ Dívida e riscos conhecidos do fork:
 
 Mudança 2026-12-12-19: as camadas WebP e as prévias dos avatares vão no app e no servidor web e funcionam sem internet. As matrizes de `artwork/` e a página de desenvolvimento ficam fora, e `scripts/testing/ipe-assets.test.ts` confere isso. O passo a passo está no [guia](../interface-e-desktop/guia-avatares.md). Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
-ADR vigente: [ADR 0001](../../architecture/decisions/0001-adocao-do-framework.md), adoção do framework de desenvolvimento. Mudança entregue: 2026-12-09-04, desvincular as atualizações do projeto de origem (commit `f4ce0fe`, [spec](specs/2026-12-09-desvincular-atualizacoes.md), [plano](plans/2026-12-09-desvincular-atualizacoes.md), [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). Mudança 2026-12-10-07, retirar a camada Enterprise do projeto de origem (commits `3d82abf9ea` e `727034f71c`, [spec](specs/2026-12-10-retirar-enterprise.md), [plano](plans/2026-12-10-retirar-enterprise.md), [relatório](../../../.superpowers/sdd/2026-12-10-07-retirar-enterprise/report.md)).
+ADRs vigentes: [ADR 0001](../../architecture/decisions/0001-adocao-do-framework.md), adoção do framework de desenvolvimento; [ADR 0009](../../architecture/decisions/0009-release-manual-em-rascunho.md), release por disparo manual, em rascunho, e imagem só com o repositório privado (mudança 2026-12-13-02, [spec](specs/2026-12-13-primeira-release.md), [plano](plans/2026-12-13-primeira-release.md)). Mudança entregue: 2026-12-09-04, desvincular as atualizações do projeto de origem (commit `f4ce0fe`, [spec](specs/2026-12-09-desvincular-atualizacoes.md), [plano](plans/2026-12-09-desvincular-atualizacoes.md), [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). Mudança 2026-12-10-07, retirar a camada Enterprise do projeto de origem (commits `3d82abf9ea` e `727034f71c`, [spec](specs/2026-12-10-retirar-enterprise.md), [plano](plans/2026-12-10-retirar-enterprise.md), [relatório](../../../.superpowers/sdd/2026-12-10-07-retirar-enterprise/report.md)).
 
 <!-- unidades: .github/ build/ deploy/ scripts/ evals/ third_party/ .oss-scanner/ .harness/ .superpowers/ .claude/ announcements/ .well-known/ docs/ apps/ server/doctor/ server/perf/ server/usage-trace/ server/cache-sweep/ server/announcements/ server/limit-* server/usage-* server/sentinel/ server/headless/ server/fleet-* server/server-* server/self-* server/workspace-* server/cli-* -->
