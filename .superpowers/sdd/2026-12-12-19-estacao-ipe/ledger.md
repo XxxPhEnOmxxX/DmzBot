@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/interface-e-desktop/specs/2026-12-12-estacao-ipe.md) · [Plano](../../../docs/contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md) · [Grilling](grilling.md) · [ADR 0007](../../../docs/architecture/decisions/0007-ipe-motion.md)
 
-Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnOmxxX/DmzBot/pull/20) · CI: [execução 49042137587](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49042137587) em `5a686bb720` com preflight verde, CI bloqueado por design no rascunho
+Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnOmxxX/DmzBot/pull/20) · CI: [execução 49045671821](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49045671821) em `8b04f212f1` com preflight verde, CI bloqueado por design no rascunho
 
 ## Etapas
 
@@ -14,7 +14,7 @@ Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnO
 | 4. Inspeção | `855d8eee16` | 2 testes falharam sem seleção e camadas | `pnpm exec vitest run src/mascot-preview.dom.test.ts src/components/IpeAvatar.dom.test.ts` passou em 6 testes. TypeScript e Oxlint focado passaram. |
 | 5. Luma Original | `b089de115b` | `composition.test.ts` falhou por ausência da coleção real | 62 testes em 13 arquivos, lint, typecheck, i18n, índice, build do Vite e build do servidor passaram. As 13 imagens WebP decodificaram. |
 | 6. Avaliação da Luma | `5a686bb720` | Verificação visual da etapa 5 | “Aprovo” em 12/12/2026. O teste adicional `pnpm test:packaged-server` passou no Windows em `b089de115b`. |
-| 7. Joca e Lupi | `f274427c36` | 4 falhas em `composition.test.ts` e `pose.test.ts` e uma de visibilidade no DOM | 67 testes aprovados, aguardando avaliação visual. |
+| 7. Joca e Lupi | `f274427c36` | 4 falhas em `composition.test.ts` e `pose.test.ts` e uma de visibilidade no DOM | 67 testes aprovados. “Aprovo” em 12/12/2026. |
 
 Em 12/12/2026 a main remota estava em `bd5d2aeab7`. Os IDs 19 e 20 e o número 0006 estavam livres na primeira publicação. A 0005 está na branch da mudança 07. Node 24.19.0 e pnpm 10.33.0. O comando `pnpm install --frozen-lockfile` reutilizou os pacotes locais e manteve o lockfile.
 
@@ -63,7 +63,7 @@ O [vídeo das duas bases](../../../artwork/avatars/estacao-ipe/review/Joca-Lupi.
 - Comparei a pose de repouso em 512 px com cada referência restaurada e redimensionada no Chrome. A diferença média absoluta de alfa foi 1,43 no Joca e 1,27 no Lupi. A diferença média absoluta por canal RGB nos pixels com alfa de referência acima de 128 foi 6,10 e 3,83, respectivamente, na escala de 0 a 255. Inspecionei também 32 px, extremos das poses, Marinho e Marfim a 390 e 1440 px. As bases são reconstruções da prancha, com pequenas diferenças de contorno e sombreamento.
 - As 25 matrizes novas são PNG RGBA de 1024 px. Os 40 WebP das três famílias foram decodificados sem erro. O índice gerado está atualizado. `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check` e os mesmos 13 arquivos de testes da etapa 5 passaram, agora com 67 testes.
 
-O aceite visual do Joca e do Lupi está pendente. A etapa 8 só começa depois dele.
+Em 12/12/2026, à pergunta “Você aprova o Joca e o Lupi animados para eu iniciar as 15 variações?”, o usuário respondeu “Aprovo”, depois de receber o vídeo, as imagens de repouso e comemoração e a prévia local. O aceite libera a etapa 8.
 
 ### Integração da main em 12/12/2026
 
@@ -72,3 +72,5 @@ O PR #21 ocupou o número 0006 na main `03f605e41a`. Com [autorização do usuá
 Os dois conflitos foram resolvidos preservando o conteúdo da main. Sem conflitos pendentes, `git diff --cached --check origin/main` saiu limpo e a renomeação da ADR ficou com 99% de similaridade. Sobre o índice do merge, o catálogo (`--check`), `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check` (19 idiomas) passaram. Os 13 arquivos de testes da etapa 7, mais `scripts/clean-branches.test.ts` e `scripts/ci-workflow.test.ts` vindos da main, totalizaram 166 testes aprovados em 15 arquivos.
 
 Depois do push de `16c63b05ba`, o PR #9 da 07 entrou na main `2e8452be99` e ocupou os IDs 20 (CSP completa) e 21 (`deploy/e2e`). O único conflito, no registro de mudanças, foi resolvido mantendo as linhas da main. Com [autorização do usuário](../../../docs/changes/decisions.md#estacao-ipe-22), a identidade institucional da Estação Ipê passou de 20 para 22 no registro, nas decisões, na ADR 0007, na spec, no plano e no grilling. Sobre esse índice, as mesmas checagens passaram: catálogo, lint, typecheck, i18n em 19 idiomas e 166 testes em 15 arquivos.
+
+No rascunho em `8b04f212f1`, a [execução 49045671821](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49045671821) aprovou o `static`. O agregado CI falhou por design, com “Only the static checks ran”. O preflight pediu `verify Windows locally (scripts/bundle-server.mjs)`, arquivo vindo da main. No Windows, `pnpm test:packaged-server` saiu com código 0 em `8b04f212f1`. O servidor empacotado iniciou sem `node_modules`, resolveu os 13 proxies, serviu os 4 apps iniciais e exportou o backup cifrado. O Auto-fix está ligado nesta sessão.

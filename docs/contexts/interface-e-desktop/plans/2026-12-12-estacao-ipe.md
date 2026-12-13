@@ -61,7 +61,7 @@ Até a entrada da primeira arte, executar geração e validação em diretório 
 
 - [x] Ampliar `composition.test.ts` e `pose.test.ts` para as duas bases. Rodar `pnpm exec vitest run src/lib/ipe-motion`. Cobrir dois saltos do Joca, orelhas e cauda do Lupi e retorno à pose neutra.
 - [x] Repetir o processo da Luma em `joca/` e `lupi/`, com anatomias próprias. Atualizar o índice e comparar com a prancha.
-- [ ] Registrar o aceite visual de ambas as bases antes de acrescentar acessórios.
+- [x] Registrar o aceite visual de ambas as bases antes de acrescentar acessórios.
 
 ### 8. Fechar as 15 variações
 
