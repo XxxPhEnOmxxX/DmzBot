@@ -1,8 +1,7 @@
 name: Branch cleanup
 
-# A merge by hand does not go through auto-merge.yml, so this deletes its branch with the same script and checks (ADR
-# 0004). pull_request_target runs main's copy of this file, "[skip ci]" or not; a merge by Actions' own token starts no
-# workflow, so the two never clean the same branch.
+# After the agent merges a pull request (ADR 0006), this deletes its branch with scripts/clean-branches.mjs and its
+# checks (ADR 0004). pull_request_target runs main's copy of this file, "[skip ci]" or not.
 on:
   pull_request_target:
     types: [closed]
@@ -28,7 +27,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
           sparse-checkout: |
-            scripts/auto-merge.mjs
             scripts/clean-branches.mjs
           sparse-checkout-cone-mode: false
       - name: Delete the branch if it passes every check

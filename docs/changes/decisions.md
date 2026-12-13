@@ -346,6 +346,13 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** a mudança fica `descartada`, sem plano nem código. A conferência na tela passa a usar o Chrome do usuário com o MCP `chrome-devtools`. O `control-dmz ui launch` segue quebrado no Windows (`os error 10060` no `open` do agent-browser).
 
+## 2026-12-12 — O merge é do agente, não de um script
+
+- **Citação:** “O Merge eu não quero que seja automático via Script, mas que você o agente tenha autorização minha pra mergear se o pr tiver cumprindo todos os requisitos da mudança”, e “Não precisa virar mudança pode realizar a alteração e commitar”.
+- **Escopo:** todas as mudanças, com os PRs já abertos. Feita sem registro de mudança, a pedido.
+- **Validade:** permanente (vive no `AGENTS.md`, no guia de pull requests, em `docs/ci.md` e na ADR 0006).
+- **Efeito:** o `auto-merge.yml`, o `scripts/auto-merge.mjs` e o teste deles saem; o agente faz `gh pr merge <n> --merge` quando todos os requisitos da mudança estão cumpridos, e marcar pronto só pede o CI completo. Altera o item 1 da ADR 0003.
+
 <a id="estacao-ipe-ordem"></a>
 
 ## 2026-12-12 — Estação Ipê nos bots e depois na identidade institucional
@@ -362,11 +369,11 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade.** A autorização de revisão se aplica ao planejamento da 2026-12-12-19. A execução depende do plano aprovado.
 - **Especificação.** “Aprovo a especificação. Pode gravar o plano.” Aprovação em 2026-12-12 da [spec da 19](../contexts/interface-e-desktop/specs/2026-12-12-estacao-ipe.md) e autorização para redigir o [plano](../contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
-## 2026-12-12 — Aceite da ADR 0006 e adiamento da execução da 19
+## 2026-12-12 — Aceite da ADR 0007 e adiamento da execução da 19
 
 > Aprovo a ADR más não execute o plano ainda
 
-O usuário aceitou a [ADR 0006](../architecture/decisions/0006-ipe-motion.md). A mudança 2026-12-12-19 segue aberta. A execução aguarda aprovação do plano e autorização do usuário para começar.
+O usuário aceitou a [ADR 0007](../architecture/decisions/0007-ipe-motion.md). A mudança 2026-12-12-19 segue aberta. A execução aguarda aprovação do plano e autorização do usuário para começar.
 
 <a id="execucao-ipe"></a>
 
@@ -377,3 +384,9 @@ O usuário aceitou a [ADR 0006](../architecture/decisions/0006-ipe-motion.md). A
 > Sim, siga o plano e as verificações do projeto
 
 O usuário aprovou a execução do [plano da 19](../contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md) e resolveu a divergência com a skill de TDD. Valem os testes focados por etapa, lint e typecheck locais e a suíte completa no CI. A decisão vale para a 19 até o merge. Permanecem os aceites visuais, a aprovação nominal das exclusões e a autorização final para marcar o PR pronto. A 20 continua aberta.
+
+## 2026-12-12 — Renumeração do Ipê Motion na mudança 19
+
+> Sim, renumere para 0007 e atualize as referências
+
+A [ADR 0007](../architecture/decisions/0007-ipe-motion.md) preserva o conteúdo técnico aceito para o Ipê Motion. A numeração passa a valer em definitivo para evitar a colisão com a [ADR 0006](../architecture/decisions/0006-merge-pelo-agente.md) do PR #21. O PR #20 segue o fluxo de merge pelo agente e permanece em rascunho até a autorização visual final do usuário.

@@ -2,7 +2,7 @@
 
 **Mudança 2026-12-12-19 · Especificação aprovada em 12/12/2026**
 
-[Decisões Q1–Q68](../../../../.superpowers/sdd/2026-12-12-19-estacao-ipe/grilling.md) · [ADR 0006 aceita](../../../architecture/decisions/0006-ipe-motion.md) · [Plano](../plans/2026-12-12-estacao-ipe.md)
+[Decisões Q1–Q68](../../../../.superpowers/sdd/2026-12-12-19-estacao-ipe/grilling.md) · [ADR 0007 aceita](../../../architecture/decisions/0007-ipe-motion.md) · [Plano](../plans/2026-12-12-estacao-ipe.md)
 
 ## Objetivo e experiência
 
@@ -34,7 +34,7 @@ O perfil usa o campo opcional `avatarId`, com IDs como `estacao-ipe.luma.escuta`
 
 A criação respeita a escolha explícita e depois o padrão salvo, se habilitado. Na distribuição automática, usar a ordem da tabela e escolher a opção menos usada entre bots locais ativos com mascote visível, desempatando pela ordem do catálogo. O primeiro recebe Luma Original. Uma criação em lote considera os membros anteriores do lote. Reabrir o bot ou alterar sua cor mantém a escolha.
 
-Ler perfis e backups antigos de forma determinística. Preservar dados legados e imagens próprias. O comportamento de leitura, os limites de escrita, os padrões de configuração e a compatibilidade com a versão anterior seguem a ADR 0006.
+Ler perfis e backups antigos de forma determinística. Preservar dados legados e imagens próprias. O comportamento de leitura, os limites de escrita, os padrões de configuração e a compatibilidade com a versão anterior seguem a ADR 0007.
 
 ### Atividade
 
@@ -69,4 +69,4 @@ Distribuir o catálogo com o app e o servidor web. As artes funcionam sem acesso
 2. Obter aprovação de Joca e Lupi originais, depois das cinco variações de cada família. Validar as 18 composições em poses fixas, cada acessório e a prévia de emergência.
 3. Demonstrar seleção persistente, composição após recarga, criação concorrente, repetição de eventos, troca de perfil, backup e leitura pela versão anterior. Medir tempo de quadro, memória, processamento e resposta da interface com 1, 10, 18, 50 e 100 avatares. Registrar aparelho, navegador, tamanho da tela e comparação com a cena estática.
 4. Inventariar os arquivos a remover, validar consumidores e licenças, substituir a cobertura e retirar o motor antigo após os marcos visuais. Conferir o pacote final e as superfícies novamente. Atualizar os charters afetados ao aceitar a ADR e aplicar a mudança.
-5. Entregar guia de criação, evidências e relatório. Manter o PR em rascunho até a autorização visual final do usuário e o gate local verde. Depois aplicar o fluxo de CI completo e merge automático do projeto.
+5. Entregar guia de criação, evidências e relatório. Manter o PR em rascunho até a autorização visual final do usuário e o gate local verde. Depois executar o CI completo. O agente faz o merge quando cumprir todos os requisitos da [ADR 0006](../../../architecture/decisions/0006-merge-pelo-agente.md).

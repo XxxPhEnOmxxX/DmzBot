@@ -96,7 +96,7 @@ Dívida conhecida:
 
 ## Trabalho vigente e índices
 
-Em andamento na mudança 2026-12-12-19, identidade do bot e compatibilidade dos perfis da Estação Ipê. Ver [ADR 0006](../../architecture/decisions/0006-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+Em andamento na mudança 2026-12-12-19, identidade do bot e compatibilidade dos perfis da Estação Ipê. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
 Nenhuma ADR, spec ou plano próprio deste contexto. Planos e specs herdados do upstream ficam em `docs/plans/` e `docs/specs/`.
 

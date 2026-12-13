@@ -1,4 +1,4 @@
-# ADR 0006 — Ipê Motion e identidade dos avatares de bot
+# ADR 0007 — Ipê Motion e identidade dos avatares de bot
 
 | Campo | Valor |
 | --- | --- |

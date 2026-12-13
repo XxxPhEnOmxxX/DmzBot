@@ -78,5 +78,5 @@ Preenchidas pelo grilling, nesta ordem, cada uma curta:
 - **Execução e verificação:** comandos canônicos, o que cada trilha roda e a estratégia de testes.
 - **Ambientes:** o do agente (portas, dados sintéticos, fakes) e o funcional ou de produção, com o que o agente pode fazer em cada um.
 - **Segredos:** onde ficam, o que nunca vai para log, commit ou chat.
-- **Git:** branches, padrão de commit, push, merge automático, Auto-fix e o que exige pedido.
+- **Git:** branches, padrão de commit, push, merge pelo agente, Auto-fix e o que exige pedido.
 - **Frontend:** design system, Impeccable e conferência na tela (só se houver interface).

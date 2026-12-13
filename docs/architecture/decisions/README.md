@@ -9,4 +9,5 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A `0002`, aceita em 2026-12-11, estabelece uma branch e um pull request por mudança, com o GitHub Actions como gate.
 - A `0003`, aceita em 2026-12-11, altera a `0002`: merge automático com o CI verde, Auto-fix obrigatório e `grilling` só no planejamento.
 - A `0004`, aceita em 2026-12-12, altera a `0002` e complementa a `0003`: limpeza automática de branches e worktrees, autorizada por validações.
-- A [0006](0006-ipe-motion.md), aceita em 2026-12-12, define a identidade dos avatares e o motor de animação por camadas Ipê Motion.
+- A `0006`, aceita em 2026-12-12, altera a `0003`: o merge é do agente, autorizado pelo usuário, e não de um script.
+- A [0007](0007-ipe-motion.md), aceita em 2026-12-12, define a identidade dos avatares e o motor de animação por camadas Ipê Motion.

@@ -1,6 +1,6 @@
 # Execução da Estação Ipê · 2026-12-12-19
 
-[Spec](../../../docs/contexts/interface-e-desktop/specs/2026-12-12-estacao-ipe.md) · [Plano](../../../docs/contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md) · [Grilling](grilling.md) · [ADR 0006](../../../docs/architecture/decisions/0006-ipe-motion.md)
+[Spec](../../../docs/contexts/interface-e-desktop/specs/2026-12-12-estacao-ipe.md) · [Plano](../../../docs/contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md) · [Grilling](grilling.md) · [ADR 0007](../../../docs/architecture/decisions/0007-ipe-motion.md)
 
 Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnOmxxX/DmzBot/pull/20) · CI: [execução 49042137587](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49042137587) em `5a686bb720` com preflight verde, CI bloqueado por design no rascunho
 
@@ -14,9 +14,9 @@ Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnO
 | 4. Inspeção | `855d8eee16` | 2 testes falharam sem seleção e camadas | `pnpm exec vitest run src/mascot-preview.dom.test.ts src/components/IpeAvatar.dom.test.ts` passou em 6 testes. TypeScript e Oxlint focado passaram. |
 | 5. Luma Original | `b089de115b` | `composition.test.ts` falhou por ausência da coleção real | 62 testes em 13 arquivos, lint, typecheck, i18n, índice, build do Vite e build do servidor passaram. As 13 imagens WebP decodificaram. |
 | 6. Avaliação da Luma | `5a686bb720` | Verificação visual da etapa 5 | “Aprovo” em 12/12/2026. O teste adicional `pnpm test:packaged-server` passou no Windows em `b089de115b`. |
-| 7. Joca e Lupi | lote das bases | 4 falhas em `composition.test.ts` e `pose.test.ts` e uma de visibilidade no DOM | 67 testes aprovados, aguardando avaliação visual. |
+| 7. Joca e Lupi | `f274427c36` | 4 falhas em `composition.test.ts` e `pose.test.ts` e uma de visibilidade no DOM | 67 testes aprovados, aguardando avaliação visual. |
 
-Em 12/12/2026 a main remota estava em `bd5d2aeab7`. Os IDs 19 e 20 e a ADR 0006 estavam livres. A 0005 está na branch da mudança 07. Node 24.19.0 e pnpm 10.33.0. O comando `pnpm install --frozen-lockfile` reutilizou os pacotes locais e manteve o lockfile.
+Em 12/12/2026 a main remota estava em `bd5d2aeab7`. Os IDs 19 e 20 e o número 0006 estavam livres na primeira publicação. A 0005 está na branch da mudança 07. Node 24.19.0 e pnpm 10.33.0. O comando `pnpm install --frozen-lockfile` reutilizou os pacotes locais e manteve o lockfile.
 
 A tabela em `packages/phone-protocol/src/ipe-avatar.ts` cobre 51 IDs e o alias `classic` das fixtures. A leitura e a validação são reexportadas por `shared/ipe-avatar.ts`. Os três IDs originais exercitam o contrato em isolamento até a geração do índice. A galeria em produção permanece intacta. Próxima tarefa após publicar o rascunho e conferir o CI é a 2, validação dos manifestos.
 
@@ -64,3 +64,9 @@ O [vídeo das duas bases](../../../artwork/avatars/estacao-ipe/review/Joca-Lupi.
 - As 25 matrizes novas são PNG RGBA de 1024 px. Os 40 WebP das três famílias foram decodificados sem erro. O índice gerado está atualizado. `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check` e os mesmos 13 arquivos de testes da etapa 5 passaram, agora com 67 testes.
 
 O aceite visual do Joca e do Lupi está pendente. A etapa 8 só começa depois dele.
+
+### Integração da main em 12/12/2026
+
+O PR #21 ocupou o número 0006 na main `03f605e41a`. Com [autorização do usuário](../../../docs/changes/decisions.md), o Ipê Motion passou a usar 0007. Somente o número no título mudou no texto da ADR. O plano segue o fluxo de merge pelo agente e mantém o aceite visual final antes de marcar o PR #20 pronto.
+
+Os dois conflitos foram resolvidos preservando o conteúdo da main. Sem conflitos pendentes, `git diff --cached --check origin/main` saiu limpo e a renomeação da ADR ficou com 99% de similaridade. Sobre o índice do merge, o catálogo (`--check`), `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check` (19 idiomas) passaram. Os 13 arquivos de testes da etapa 7, mais `scripts/clean-branches.test.ts` e `scripts/ci-workflow.test.ts` vindos da main, totalizaram 166 testes aprovados em 15 arquivos.

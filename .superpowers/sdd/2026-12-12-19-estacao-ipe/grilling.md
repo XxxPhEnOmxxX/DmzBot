@@ -109,7 +109,7 @@ A [mudança 2026-12-12-19](../../../docs/changes/README.md) reúne o motor e os 
 | Q63 | Medir memória, tempo de renderização, processamento e resposta da interface com 1, 10, 18, 50 e 100 avatares. |
 | Q64 | Inventariar arquivos, dependências, licenças e atribuições antes da remoção. Depois da validação, retirar motor, formas, temas, renderizadores, controles, recursos e textos obsoletos e substituir a cobertura de testes correspondente. |
 | Q65 | Resolver IDs antigos reconhecidos de forma determinística durante a leitura, preservando os demais dados do perfil. Incluir fixtures e backups. |
-| Q66 | Manter o PR em rascunho até a autorização visual final do usuário. Cumprir o gate local, atualizar com a main, usar Auto-fix e full-ci e marcar pronto uma vez para o CI completo e o merge automático. |
+| Q66 | Manter o PR em rascunho até a autorização visual final do usuário. Cumprir o gate local, atualizar com a main, usar Auto-fix e full-ci e marcar pronto uma vez para o CI completo. Desde o PR #21, o agente faz o merge conforme a [ADR 0006](../../../docs/architecture/decisions/0006-merge-pelo-agente.md). |
 | Q67 | Elaborar ADR sobre Canvas 2D, coleções, camadas, animações, plataformas, desempenho, extensão e substituição do motor. |
 | Q68 | Adotar o nome interno Ipê Motion. |
 
