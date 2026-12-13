@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { Mic, Square } from "lucide-react";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
 import { visibleMessages, currentTaskBot, type Action, type Bot, type Group, type InstanceInfo, type Message } from "@/state/store";
-import { cn } from "@/lib/cn"; import { useComposerFocusHandlers } from "@/lib/composer-focus"; import { tapHaptic } from "@/lib/haptics";
+import { cn } from "@/lib/cn"; import { tapHaptic } from "@/lib/haptics";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { useMenuMotion } from "./MenuMotion";
 import { ELEVATED_CARD, ELEVATED_COMPOSER, ELEVATED_FLOAT } from "./elevated";
@@ -248,7 +248,7 @@ export function Composer({
   const side = useComposerSideQuestion({ target: !group && bot && forkOwnerId && threadId ? { botId: bot.id, threadId } : undefined, text, editText, stopDictation, focusComposer: () => inputRef.current?.focus() });
   const micShown = !locked && !busy && micReady;
   const [caret, setCaret] = useState(0);
-  const shellRef = useRef<HTMLDivElement>(null); const composerFocus = useComposerFocusHandlers(threadId);
+  const shellRef = useRef<HTMLDivElement>(null);
   const tall = useTallPill(shellRef, simpleDock);
   const multiline = simpleDock && (tall || text.includes("\n"));
   const [highlight, setHighlight] = useState(0);
@@ -826,7 +826,7 @@ export function Composer({
           )}
           <MentionTextarea
           wrapperClassName={stacked ? "basis-full" : undefined} ghost={suggestion.text ? <SuggestedReplyGhost text={suggestion.text} onUse={suggestion.accept} /> : undefined}
-          inputRef={inputRef} {...composerFocus}
+          inputRef={inputRef}
           peers={[...(group ? [...(members ?? []), ...(group.dm ? [] : [...departmentChoices(members ?? []), ...teamDepartmentChoices(bots, state.departmentMeta.members, departmentChoices(members ?? []))]) ] : [...bots.filter((member) => member.id !== bot?.id), ...teamDepartmentChoices(bots, state.departmentMeta.members), ...appChoices]), ...teammates.peers]}
           everyone={Boolean(group && !group.dm)}
           dir="auto"

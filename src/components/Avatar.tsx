@@ -18,13 +18,9 @@ import { IpeAvatar } from "./IpeAvatar";
 import { CursorAvatar, type CursorAvatarHandle } from "./CursorAvatar";
 import { ACTIVE_STATES } from "./mascot-motion";
 import { MOTION_FACE, useBeatState } from "./mascot-beat";
-import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotBodyColorSchema, mascotFaceInk, mascotMaterialSchema, type BotAvatarCrop, type MascotFaceColor, type MascotMaterial } from "../../shared/bot-avatar";
-import { MASCOT_BODIES, botMascotBody } from "../../shared/mascot-bodies";
-import { isCarvedBody, type BotBodyId } from "../../shared/bot-body";
-import { engineBody } from "../../shared/object-bodies";
+import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, type BotAvatarCrop } from "../../shared/bot-avatar";
+import type { BotBodyId } from "../../shared/bot-body";
 import { t } from "@/lib/i18n";
-import { CarvedAvatar, vivid } from "./CarvedAvatar";
-import { ObjectAvatar } from "./ObjectAvatar";
 import { steelBodyImage } from "@/lib/steel-body";
 
 export const EYE_SCALE = 1.12;
@@ -45,26 +41,11 @@ function mix(hex: string, toward: string, t: number): string {
     .join("")}`;
 }
 
-const gradientFor = (color: MascotColor, custom?: string): [string, string, string] => {
-  if (!custom && color === "chrome") return CHROME_GRADIENT;
-  const fill = custom ?? MASCOT_COLORS[color] ?? MASCOT_COLORS.green;
+const gradientFor = (color: MascotColor): [string, string, string] => {
+  if (color === "chrome") return CHROME_GRADIENT;
+  const fill = MASCOT_COLORS[color] ?? MASCOT_COLORS.green;
   return [mix(fill, "#ffffff", 0.55), fill, mix(fill, "#000000", 0.42)];
 };
-
-/** A bot's own body colour when it picked one, else undefined. */
-const customFill = (value: unknown): string | undefined => mascotBodyColorSchema.safeParse(value).data;
-
-const roomGradients = new Map<MascotColor, [string, string, string]>();
-
-/** One array per colour, so a memoised mascot drawn with it does not draw again. */
-export function roomAvatarGradient(color: MascotColor): [string, string, string] {
-  let gradient = roomGradients.get(color);
-  if (!gradient) {
-    const fill = `var(--identity-${color})`;
-    roomGradients.set(color, (gradient = [`color-mix(in srgb, ${fill} 82%, #ffffff)`, fill, `color-mix(in srgb, ${fill} 82%, #000000)`]));
-  }
-  return gradient;
-}
 
 export type MascotAvatarHandle = CursorAvatarHandle;
 
@@ -88,61 +69,11 @@ export type MascotAvatarProps = {
   trackPointer?: boolean;
   /** Left out, the mascot moves only while its state is an activity or a beat plays; at rest it holds still until the pointer comes near. */
   animated?: boolean;
-  bodyId?: BotBodyId;
-  gradient?: [string, string, string];
-  faceColor?: MascotFaceColor | null;
-  /** A custom `#rrggbb` body colour; it wins over `color` for the body only. */
-  bodyColor?: string | null;
-  /** The finish (matte, metallic or fluffy fur) of a body the engine draws (the shapes and objects); festival bodies stay flat. A flat cursor keeps its gradient renderer, and a finish moves it onto the engine. */
-  material?: MascotMaterial | null;
   /** Whose face this is; a decorative mascot has none. */
   kind?: AvatarKind;
 };
 
-function MascotAvatarComponent(props: MascotAvatarProps, ref: React.Ref<MascotAvatarHandle>) {
-  const { bodyId, color, size, state, motion, motionKey, gaze, trackPointer, animated, label, kind } = props;
-  if (isCarvedBody(bodyId)) {
-    return (
-      <CarvedAvatar
-        ref={ref}
-        body={bodyId}
-        color={color}
-        faceColor={props.faceColor}
-        size={size}
-        state={state}
-        motion={motion}
-        motionKey={motionKey}
-        gaze={gaze}
-        trackPointer={trackPointer}
-        animated={animated}
-        label={label}
-        kind={kind}
-      />
-    );
-  }
-  const definition = engineBody(bodyId);
-  const material = mascotMaterialSchema.safeParse(props.material).data;
-  const flatCursor = bodyId === "cursor" && !material;
-  if (definition && !flatCursor) {
-    return (
-      <ObjectAvatar
-        definition={definition}
-        fill={customFill(props.bodyColor) ?? vivid(MASCOT_COLORS[color] ?? MASCOT_COLORS.green)}
-        material={material}
-        faceColor={props.faceColor}
-        size={size}
-        state={state}
-        trackPointer={trackPointer}
-        animated={animated}
-        label={label}
-        kind={kind}
-      />
-    );
-  }
-  return <GradientAvatar ref={ref} {...props} />;
-}
-
-function GradientAvatarComponent(
+function MascotAvatarComponent(
   {
     color,
     state = "idle",
@@ -162,19 +93,11 @@ function GradientAvatarComponent(
     lookAround,
     trackPointer = true,
     animated,
-    bodyId,
-    gradient,
-    faceColor,
-    bodyColor,
     kind,
   }: MascotAvatarProps,
   ref: React.Ref<MascotAvatarHandle>,
 ) {
-  const silhouette = MASCOT_BODIES[botMascotBody(bodyId)];
-  const custom = customFill(bodyColor);
-  const chrome = color === "chrome" && !custom;
-  const paint = custom ? gradientFor(color, custom) : gradient ?? gradientFor(color);
-  const faceInk = mascotFaceInk(faceColor);
+  const chrome = color === "chrome";
   const inner = useRef<CursorAvatarHandle>(null);
   useImperativeHandle(ref, () => ({
     blink: () => inner.current?.blink(),
@@ -201,10 +124,9 @@ function GradientAvatarComponent(
         state={motionState ?? state}
         expression={expression}
         size={size}
-        silhouette={silhouette}
-        gradient={paint}
-        picture={chrome && !faceInk ? steelBodyImage(silhouette.id, size, globalThis.devicePixelRatio ?? 1) : null}
-        eyeColor={faceInk ?? (chrome ? CHROME_EYES : undefined)}
+        gradient={gradientFor(color)}
+        picture={chrome ? steelBodyImage("cursor", size, globalThis.devicePixelRatio ?? 1) : null}
+        eyeColor={chrome ? CHROME_EYES : undefined}
         title={label ?? null}
         lookAround={lookAround ?? (forward ? 0 : 1)}
         gaze={gaze}
@@ -221,11 +143,13 @@ function GradientAvatarComponent(
   );
 }
 
-const GradientAvatar = forwardRef(GradientAvatarComponent);
-
 export const MascotAvatar = memo(forwardRef(MascotAvatarComponent));
 
-export type BotAvatarProps = Omit<MascotAvatarProps, "color" | "gradient"> & {
+export type BotAvatarProps = {
+  size?: number;
+  label?: string;
+  state?: MascotState;
+  animated?: boolean;
   /** Where it is drawn, which sets how often it moves. Left out, a place that asks for no animation gets the still picture and a small one the pace of a list. */
   surface?: Surface;
   bot: IpeProfile & {
@@ -238,9 +162,6 @@ export type BotAvatarProps = Omit<MascotAvatarProps, "color" | "gradient"> & {
     avatarFocusX?: number;
     avatarFocusY?: number;
     mascotBody?: BotBodyId | null;
-    mascotFaceColor?: MascotFaceColor | null;
-    mascotBodyColor?: string | null;
-    mascotMaterial?: MascotMaterial | null;
   };
 };
 

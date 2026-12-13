@@ -1,6 +1,6 @@
 import type { AvatarId } from "../../shared/ipe-avatar";
 import type { BotRoutineTemplate, NewBotDefaults } from "../../shared/new-bot-defaults";
-import type { MascotBodyId } from "../../shared/mascot-bodies";
+import type { BotBodyId } from "../../shared/bot-body";
 import type { MascotColor, ModelSelection } from "../../shared/wire";
 import { t, tFromServer } from "@/lib/i18n";
 
@@ -15,7 +15,7 @@ export interface ReadyBot {
   title: string;
   description: string;
   soul: string;
-  look: { avatarId: AvatarId; color: MascotColor; mascotBody: MascotBodyId };
+  look: { avatarId: AvatarId; color: MascotColor; mascotBody: BotBodyId };
   tryAsking: string[];
   /** Connected apps the bot works best with; suggested, never connected for the person. */
   apps: string[];

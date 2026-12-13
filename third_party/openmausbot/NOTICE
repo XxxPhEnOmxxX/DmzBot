@@ -143,11 +143,10 @@ contributors, used under the Apache License, Version 2.0
 (third_party/vexa/LICENSE). The adapted parts were rewritten in our own code;
 no Vexa file is included unmodified.
 
-The object avatars bots can wear include the engine and avatar definitions of
-Open Bot Avatar 0.3.0, with the changes its vendored README lists,
-https://github.com/DominikScholz/open-bot-avatar, Copyright (c) 2026 Dominik
-Scholz, used under the MIT License
-(packages/phone-protocol/src/open-bot-avatar/LICENSE).
+Earlier releases drew the bots with the engine and avatar definitions of Open
+Bot Avatar 0.3.0, https://github.com/DominikScholz/open-bot-avatar, Copyright
+(c) 2026 Dominik Scholz, used under the MIT License. The bots now wear the
+Estação Ipê collection, and no Open Bot Avatar file is included anymore.
 
 The Grok Build engine (server/drivers/grok-build/) runs Cursor's @cursor/sdk,
 https://www.npmjs.com/package/@cursor/sdk, Copyright Anysphere, Inc. It is

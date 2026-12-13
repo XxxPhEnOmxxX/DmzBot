@@ -103,7 +103,7 @@ export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
         <div className="flex flex-col gap-4 pt-4">
           <div className="rounded-xl bg-card p-4">
             <div className="mb-4 flex items-center gap-3">
-              <BotAvatar bot={bot} state="idle" size={64} motion="none" motionKey={0} animated={false} />
+              <BotAvatar bot={bot} state="idle" size={64} animated={false} />
               <div className="flex gap-2">
                 <input ref={avatarInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="sr-only" onChange={(event) => void uploadAvatar(event.target.files?.[0])} />
                 <button type="button" disabled={uploading || saving} onClick={() => avatarInput.current?.click()} className="flex items-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">

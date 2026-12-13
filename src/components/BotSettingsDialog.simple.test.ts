@@ -311,7 +311,7 @@ beforeEach(() => {
   onPopup.mockClear();
   fixture.derived = {
     patch, approvalMode: "ask", engine: engine(), trustedModesAvailable: false, activeState: "idle",
-    botRoutines: [], canCoordinate: true, sectionName: "General", mascotMotion: null,
+    botRoutines: [], canCoordinate: true, sectionName: "General",
     canUseConnectedApps: true, connectedAppsConfigured: true, connectedAppsEnabled: true, browserEnabled: true,
   };
   fixture.apps = { phase: "ready", apps: [], connectedSlugs: [] };

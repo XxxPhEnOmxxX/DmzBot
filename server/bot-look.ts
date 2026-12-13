@@ -1,7 +1,7 @@
 import { avatarIds, resolveAvatarId, type AvatarId } from "../shared/ipe-avatar.ts";
 import type { BotRecord } from "./store.ts";
 import type { MascotMaterial } from "../shared/bot-avatar.ts";
-import { DEFAULT_MASCOT_BODY, type MascotBodyId } from "../shared/mascot-bodies.ts";
+import { DEFAULT_MASCOT_BODY, type BotBodyId } from "../shared/bot-body.ts";
 import { MASCOT_COLOR_NAMES, type MascotColor } from "../shared/wire.ts";
 
 export const STARTER_COLORS: readonly MascotColor[] = MASCOT_COLOR_NAMES.filter((color) => color !== "silver" && color !== "chrome");
@@ -14,7 +14,7 @@ export const rotationColor = (index: number): MascotColor => ROTATION[index % RO
 export function freshLook(
   bots: ReadonlyArray<{ color: MascotColor }>,
   random: () => number = Math.random,
-): { color: MascotColor; mascotBody: MascotBodyId } {
+): { color: MascotColor; mascotBody: BotBodyId } {
   const unworn = STARTER_COLORS.filter((color) => !bots.some((bot) => bot.color === color));
   const pool = unworn.length ? unworn : STARTER_COLORS;
   return { color: pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]!, mascotBody: DEFAULT_MASCOT_BODY };

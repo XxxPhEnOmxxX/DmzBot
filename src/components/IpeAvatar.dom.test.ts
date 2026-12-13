@@ -68,6 +68,13 @@ it("keeps the selected preview in static mode without decoding layers or request
   expect(add).not.toHaveBeenCalled();
 });
 
+it("names the avatar with aria-label only, so no <title> tooltip hides the row's", async () => {
+  const art = loadArtwork(avatarEntries[0]!.id);
+  await act(async () => root.render(createElement(IpeAvatar, { art, size: 44, seed: 0, label: "Scout", motion: "off" })));
+  expect(container.querySelector('[role="img"]')!.getAttribute("aria-label")).toBe("Scout");
+  expect(container.querySelector("title, [title]")).toBeNull();
+});
+
 it("shows the correct preview on failure and recovers on selection", async () => {
   acquire.mockImplementationOnce(() => ({ ready: Promise.reject(new Error("missing layer")), release: vi.fn() }));
   await show("red");

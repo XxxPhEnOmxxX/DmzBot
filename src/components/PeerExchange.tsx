@@ -22,8 +22,6 @@ function PeerAvatar({ bot, name }: { bot?: Bot; name: string }) {
       bot={bot ?? { name, color: "blue" }}
       state="happy"
       size={16}
-      motion="none"
-      motionKey={0}
       animated={false}
     />
   );
@@ -137,8 +135,6 @@ export function PeerLabel({ peer, bots }: { peer: PeerLine; bots: readonly Bot[]
         bot={author ?? { name: peer.name, color: "blue" }}
         state="happy"
         size={20}
-        motion="none"
-        motionKey={0}
         animated={false}
       />
       <span className={cn("text-[13px] font-semibold", author ? "bot-identity" : "text-ink-secondary")} data-bot-color={author?.color}>{peer.name}</span>

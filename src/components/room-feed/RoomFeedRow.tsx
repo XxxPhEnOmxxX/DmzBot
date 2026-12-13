@@ -78,7 +78,7 @@ function who(speaker: RoomThreadSpeaker, bots: readonly Bot[], you: string, your
 
 function Face({ who: speaker, size }: { who: Who; size: number }) {
   if (speaker.key.startsWith("bot:")) {
-    return <BotAvatar bot={speaker.bot ?? { name: speaker.name, color: "blue" }} state="happy" size={size} motion="none" motionKey={0} animated={false} />;
+    return <BotAvatar bot={speaker.bot ?? { name: speaker.name, color: "blue" }} state="happy" size={size} animated={false} />;
   }
   return <PersonFace person={{ email: speaker.personId ?? speaker.name, name: speaker.name, role: "member", pictureUrl: speaker.picture }} size={size} />;
 }

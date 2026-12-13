@@ -221,7 +221,7 @@ export function AttentionFace({ entry, faces, Icon, iconClass }: { entry: Attent
   return (
     <span data-attention-face={entry.kind} className="relative flex size-5 shrink-0">
       {entry.kind === "bot"
-        ? <BotAvatar bot={bot ?? { name: entry.botName, color: "blue" }} state="happy" size={20} motion="none" motionKey={0} animated={false} />
+        ? <BotAvatar bot={bot ?? { name: entry.botName, color: "blue" }} state="happy" size={20} animated={false} />
         : <span className="flex size-5 items-center justify-center rounded-full bg-raised"><Users size={12} aria-hidden="true" className="text-ink-secondary" /></span>}
       <span className="absolute -bottom-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-panel">
         <Icon size={10} aria-hidden="true" className={cn("shrink-0", iconClass)} />

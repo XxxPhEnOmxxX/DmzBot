@@ -1,12 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { BOT_BODY_IDS } from "./bot-body.ts";
 import { createAvatarCatalog, resolveAvatarId, legacyAvatarIds } from "./ipe-avatar.ts";
 
 const luma = "estacao-ipe.luma.original";
 const joca = "estacao-ipe.joca.original";
 const lupi = "estacao-ipe.lupi.original";
 const flower = "estacao-ipe.luma.flor";
+
+// Every body a bot could be saved with before the collection. Nothing here may leave: old records still name them.
+const HISTORICAL = [
+  "cursor", "blob", "circle", "squircle", "capsule", "drop", "shield", "hexagon", "diamond", "star",
+  "pumpkin", "ghost", "witch", "bat", "cat", "skull", "monster", "mummy", "vampire", "spider",
+  "rocket", "anaar", "chakri", "sparkler", "bomb", "laddu", "chakli", "jalebi", "katli", "karanji",
+  "obj-controller", "obj-barbell", "obj-mug", "obj-lightbulb", "obj-chat", "obj-sprout", "obj-watering-can",
+  "obj-book", "obj-brain", "obj-bull", "obj-bunny", "obj-camera", "obj-cat", "obj-cloud", "obj-egg", "obj-ghost",
+  "obj-magnifier", "obj-paint-brush", "obj-palette", "obj-rocket", "obj-witch-hat",
+];
 
 describe("avatar catalog", () => {
   it("retains the declared order and only allows registered ids on write", () => {
@@ -41,9 +50,9 @@ describe("avatar catalog", () => {
   });
 
   it("keeps all historical shapes, costumes, objects and aliases across catalog extensions", () => {
-    expect(Object.keys(legacyAvatarIds).sort()).toEqual([...BOT_BODY_IDS, "classic"].sort());
+    expect(Object.keys(legacyAvatarIds).sort()).toEqual([...HISTORICAL, "classic"].sort());
     const extended = createAvatarCatalog([flower, lupi, joca, luma]);
-    for (const id of BOT_BODY_IDS) {
+    for (const id of HISTORICAL) {
       const original = resolveAvatarId(undefined, id);
       expect([luma, joca, lupi]).toContain(original);
       expect(extended.resolveAvatarId(undefined, id)).toBe(original);

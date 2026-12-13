@@ -11,7 +11,7 @@ import {
   type MascotAvatarProps,
 } from "./Avatar";
 import { artworkFor } from "@/lib/ipe-motion/artwork";
-import { MASCOT_BODIES } from "../../shared/mascot-bodies";
+import { CURSOR_BODY } from "../../shared/mascot-bodies";
 
 const render = (props: Partial<MascotAvatarProps>) =>
   renderToStaticMarkup(createElement(MascotAvatar, { color: "green", animated: false, ...props }));
@@ -22,39 +22,11 @@ const renderBot = (bot: Partial<BotAvatarProps["bot"]>) =>
   );
 
 describe("MascotAvatar body", () => {
-  it("wears the cursor when no body is given", () => {
-    expect(render({})).toContain(MASCOT_BODIES.cursor.fit);
+  it("wears the cursor", () => {
+    expect(render({})).toContain(CURSOR_BODY.fit);
   });
 
-  it("draws every shape but the flat cursor with the Open Bot Avatar engine", () => {
-    expect(render({ bodyId: "star" })).toContain('data-object-body="star"');
-    expect(render({ bodyId: "circle" })).toContain('data-object-body="circle"');
-    expect(render({})).not.toContain("data-object-body");
-    expect(render({ bodyId: "cursor" })).not.toContain("data-object-body");
-  });
-
-  it("moves the cursor onto the engine when it wears a finish", () => {
-    for (const material of ["matte", "metallic", "fluffy"] as const) {
-      expect(render({ bodyId: "cursor", material })).toContain('data-object-body="cursor"');
-    }
-    expect(render({ material: "matte" }), "a decorative mascot has no body to finish").not.toContain("data-object-body");
-  });
-
-  it("paints the cursor in a gradient of its custom colour", () => {
-    const stops = (markup: string) => [...markup.matchAll(/stop-color="([^"]+)"/g)].map((m) => m[1]);
-    expect(stops(render({ bodyColor: "#123456" }))).toContain("#123456");
-    expect(stops(render({ bodyColor: "not a colour" }))).not.toContain("not a colour");
-  });
-
-  it("falls back to the cursor for an unknown body", () => {
-    // SAFETY: "hexagram" is deliberately not a MascotBodyId, to exercise the runtime fallback for persisted or streamed
-    // data.
-    expect(render({ bodyId: "hexagram" as MascotAvatarProps["bodyId"] })).toContain(
-      MASCOT_BODIES.cursor.fit,
-    );
-  });
-
-  it("paints the cursor with the per-bot gradient, never a flat black fill", () => {
+  it("paints the cursor with a gradient of its colour, never a flat black fill", () => {
     const markup = render({});
     expect(markup).not.toContain('fill="#000000"');
     expect(markup).not.toContain("{{GRADIENT}}");

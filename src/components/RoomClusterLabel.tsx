@@ -46,8 +46,6 @@ export const ClusterLabel = memo(function ClusterLabel({ bot, name, color, to = 
         bot={bot ?? { name, color: color as Bot["color"] }}
         state="happy"
         size={20}
-        motion="none"
-        motionKey={0}
         animated={false}
       />
       <Name name={name} color={color} />

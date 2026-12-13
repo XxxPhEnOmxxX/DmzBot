@@ -1,12 +1,12 @@
 import { localizedTaskTitle } from "@/lib/task-title";
 import { ChevronRight, Lock, UserRound, Users } from "lucide-react";
-import { useEffect, useMemo, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import type { MascotState } from "@/lib/mascot";
 import type { Bot } from "@/state/store"; import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { awayFromMainThread } from "@/state/thread-navigation";
-import { useComposerFocused } from "@/lib/composer-focus";
 import { BotSettingsDialog, preloadOverNetwork } from "./lazy-screens";
 import { BotAvatar } from "./Avatar";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated";
@@ -21,7 +21,6 @@ import { MemoryLimitMark } from "./MemoryLimitMark";
 /** The factory title a new conversation starts with. */
 const UNTITLED = "New thread";
 const CHEVRON_MOTION = "duration-[140ms] ease-[cubic-bezier(.22,1,.36,1)]";
-const COMPOSER_GLANCE = { x: 0, y: 0.36 } as const;
 
 export type ChatHeadPrivacy = { kind: "private" } | { kind: "ownHelper" } | { kind: "shared"; team: string; onlyPeopleAdded?: boolean; department?: string; plusPeople?: boolean; sharedWith?: string } | null;
 
@@ -40,17 +39,15 @@ function privacyLabelOf(privacy: ChatHeadPrivacy): string | null {
  * threads or more it also names the one on screen, which opens the bot's threads to switch; with one, away from the bot's
  * main conversation, it names that. A dot says another of the bot's conversations needs a
  * look; a red mark says its memory is past the limit it loads; a team chat says who can read it with one quiet glyph. */
-export function ChatHeadPill({ bot, avatar, privacy, onToggle, switcher = false, memoryAlert = null }: {
+export function ChatHeadPill({ bot, state, privacy, onToggle, switcher = false, memoryAlert = null }: {
   bot: Bot;
   switcher?: boolean;
-  avatar: Pick<ComponentProps<typeof BotAvatar>, "state" | "motion" | "motionKey">;
+  state: MascotState;
   privacy: ChatHeadPrivacy;
   onToggle: () => void;
   memoryAlert?: string | null;
 }) {
   const open = useStoreSelector((state) => state.settingsOpen), pendingQueued = useStoreSelector((state) => state.pendingQueued);
-  const composerFocused = useComposerFocused(bot.threadId);
-  const glance = composerFocused && !bot.busy ? COMPOSER_GLANCE : undefined;
   const elsewhere = sidebarBotActivityTasks(bot, pendingQueued).filter((task) => task.threadId !== bot.threadId).length;
   const privacyLabel = privacyLabelOf(privacy);
   const PrivacyIcon = privacy ? PRIVACY_ICONS[privacy.kind] : Users;
@@ -81,7 +78,7 @@ export function ChatHeadPill({ bot, avatar, privacy, onToggle, switcher = false,
   const toastView = <UndoToast toast={toast} onDone={() => setToast(null)} />;
   if (showsTabs(tabs)) {
     const head = <>
-      <BotAvatar bot={bot} size={28} {...avatar} glance={glance} surface="full" />
+      <BotAvatar bot={bot} size={28} state={state} surface="full" />
       <span dir="auto" title={bot.name} className="min-w-0 truncate text-[14px] font-medium leading-5">{bot.name}</span>
       {limitMark}
       {privacyLabel && <span data-chathead-privacy={privacy?.kind} title={privacyLabel} className="flex shrink-0 text-ink-tertiary"><PrivacyIcon size={13} aria-hidden="true" /><span className="sr-only">{privacyLabel}</span></span>}
@@ -103,7 +100,7 @@ export function ChatHeadPill({ bot, avatar, privacy, onToggle, switcher = false,
       aria-controls={open ? BOT_PANEL_ID : undefined}
       className={cn("group flex min-w-0 max-w-full items-center gap-2 rounded-full py-[5.5px] pl-[5.5px] pr-[13.5px] text-ink", ELEVATED_FLOAT, ELEVATED_HOVER)}
     >
-      <BotAvatar bot={bot} size={28} {...avatar} glance={glance} surface="full" />
+      <BotAvatar bot={bot} size={28} state={state} surface="full" />
       <span dir="auto" title={bot.name} className="min-w-0 truncate text-[14px] font-medium leading-5">{bot.name}</span>
       {limitMark}
       {conversation && (

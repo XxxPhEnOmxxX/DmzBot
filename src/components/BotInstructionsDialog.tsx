@@ -69,8 +69,6 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
               bot={bot}
               state="idle"
               size={38}
-              motion="none"
-              motionKey={0}
               animated={false}
             />
             <div className="min-w-0">

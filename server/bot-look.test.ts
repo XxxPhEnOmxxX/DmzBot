@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_MASCOT_BODY } from "../shared/mascot-bodies.ts";
+import { DEFAULT_MASCOT_BODY } from "../shared/bot-body.ts";
 import { avatarIds } from "../shared/ipe-avatar.ts";
 import { pickAvatarId, freshLook, STARTER_COLORS } from "./bot-look.ts";
 
