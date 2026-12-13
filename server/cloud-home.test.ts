@@ -427,8 +427,8 @@ it("gives the edge only its routing name and the server the contract, never a ga
   expect(edge.DMZ_CLOUD_PUBLIC_HOST).toBe(cloudHomeHost(config));
   expect(JSON.stringify(edge)).not.toContain(token);
   expect(JSON.stringify(edge)).not.toContain(secret);
-  expect(passwdIds("root:x:0:0::/root:/bin/sh\nmaus:x:1001:1002::/data:/bin/bash\n", "maus")).toEqual({ uid: 1001, gid: 1002 });
-  expect(passwdIds("root:x:0:0::/root:/bin/sh\n", "maus")).toBeNull();
+  expect(passwdIds("root:x:0:0::/root:/bin/sh\ndmzbot:x:1001:1002::/data:/bin/bash\n", "dmzbot")).toEqual({ uid: 1001, gid: 1002 });
+  expect(passwdIds("root:x:0:0::/root:/bin/sh\n", "dmzbot")).toBeNull();
 });
 
 // The fallback CA's address is written into the edge's config, so nothing but a plain address may reach it.
@@ -566,7 +566,7 @@ it("passes the browser sandbox's runner switch, which the Admin turns on per hom
   expect(dropped).not.toContain("DMZ_CLOUD_BROWSER_RUNNER");
 });
 
-it("the root supervisor runs and trusts only root's code, never the volume's or anything maus could rewrite", () => {
+it("the root supervisor runs and trusts only root's code, never the volume's or anything dmzbot could rewrite", () => {
   const files = ["/usr/local/bin/node", "/app/dist-server/cloud-home-start.js", "/app/dist-server/index.js", "/usr/local/bin/caddy", "/app/cloud/Caddyfile"];
   const image = (overrides: Record<string, { uid: number; mode: number }> = {}) => (path: string) =>
     overrides[path] ?? { uid: 0, mode: path.includes(".") || path.endsWith("node") || path.endsWith("caddy") ? 0o100755 : 0o40755 };
@@ -611,7 +611,7 @@ it("ships an edge and a Fly template that keep the server private", () => {
   expect(caddy.slice(homeStart, homeEnd)).toContain("handle /hooks/* {");
   expect(caddy.match(/header_up X-Forwarded-For \{client_ip\}/g)).toHaveLength(upstreams.length);
   expect(caddy.match(/lb_try_interval 50ms/g)).toHaveLength(upstreams.length);
-  // The root supervisor's code is root's, maus owns only the volume; the image's last step refuses to build otherwise.
+  // The root supervisor's code is root's, dmzbot owns only the volume; the image's last step refuses to build otherwise.
   const dockerfile = readFileSync(join(import.meta.dirname, "../Dockerfile"), "utf8");
   const image = dockerfile.slice(dockerfile.indexOf("FROM runtime AS cloud-home"), dockerfile.indexOf("FROM runtime AS server"));
   const check = image.indexOf('untrusted="$(find /app /usr/local/bin/caddy /usr/local/bin/cloudflared \\( ! -user root -o ! -type l -perm /022 \\) -print)"');
@@ -641,7 +641,7 @@ it("ships an edge and a Fly template that keep the server private", () => {
 it("the Cloud launcher starts the server again when it asks to after a restore or after a crash (with a pause), and only a few times in a row", () => {
   const launcher = readFileSync(join(import.meta.dirname, "cloud-home-start.ts"), "utf8");
   expect(launcher).toContain("const policy = restartPolicy();");
-  // The volume is prepared (and the previous machine's lease cleared) through one helper, as `maus`, before any child starts.
+  // The volume is prepared (and the previous machine's lease cleared) through one helper, as `dmzbot`, before any child starts.
   expect(launcher).toContain("const prepare = () => prepareCloudHomeData(home, cloudHomeDataDir(env, home), config.machineId);");
   expect(launcher.indexOf("prepared = prepare();")).toBeLessThan(launcher.indexOf("\n  runServer();"));
   expect(launcher).toContain("if (!policy.again(code, stopping, signal)) return false;");
@@ -758,7 +758,7 @@ const capStatus = (bounding: string, effective = bounding) => `Name:\tnode\nCapI
 // CHOWN, KILL, SETGID, SETUID; with SETPCAP and SYS_ADMIN, as the connector grants an image that drops them.
 const FOUR = "00000000000000e1", WITH_SYS_ADMIN = "00000000002001e1";
 
-it("the Cloud supervisor hardens the host before anything runs as maus: hidepid on /proc and Fly's socket folder root-only, each a note, never fatal", () => {
+it("the Cloud supervisor hardens the host before anything runs as dmzbot: hidepid on /proc and Fly's socket folder root-only, each a note, never fatal", () => {
   const calls: string[] = [];
   const run = (status: number, exists = true, files: Record<string, string> = {}) => ({
     exec: (command: string, args: string[]) => { calls.push(`${command} ${args.join(" ")}`); return { status, stderr: status ? "mount: permission denied\n" : "" }; },

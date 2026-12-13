@@ -83,7 +83,7 @@ Each desktop gets 4 GiB / 2 CPUs unless `localVm.memoryGb` and `localVm.cpus` sa
 and build as well as all concurrent desktops. See the
 [Local VM guide](../../apps/docs/content/docs/computers/local-vm.mdx).
 
-The server's `maus` user (1001) and each desktop's `cua` user (1000) map to the same
+The server's `dmzbot` user (1001) and each desktop's `cua` user (1000) map to the same
 rootless host user through separate `keep-id` namespaces. The server mounts the
 data root at the **same absolute path** on both sides so desktop workspace paths
 resolve on the engine host. Do not replace that mount with an unrelated named

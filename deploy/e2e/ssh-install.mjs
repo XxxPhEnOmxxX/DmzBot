@@ -70,11 +70,11 @@ try {
   const origin = saved[0].origin;
   const health = await (await fetch(`${origin}/api/health`)).json();
   assert.equal(health.app, "dmzbot");
-  assert.equal(docker("exec", "-u", "maus", NAME, "sh", "-c", "XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-enabled dmzbot-server").trim(), "enabled");
+  assert.equal(docker("exec", "-u", "dmzbot", NAME, "sh", "-c", "XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-enabled dmzbot-server").trim(), "enabled");
 
-  const ROOT = "/home/maus/.dmzbot-server";
-  const versionsThere = () => docker("exec", "-u", "maus", NAME, "ls", `${ROOT}/app`).trim().split("\n").filter(Boolean).sort((a, b) => compareVersions(a, b));
-  const installId = () => docker("exec", "-u", "maus", NAME, "cat", `${ROOT}/install-id`).trim();
+  const ROOT = "/home/dmzbot/.dmzbot-server";
+  const versionsThere = () => docker("exec", "-u", "dmzbot", NAME, "ls", `${ROOT}/app`).trim().split("\n").filter(Boolean).sort((a, b) => compareVersions(a, b));
+  const installId = () => docker("exec", "-u", "dmzbot", NAME, "cat", `${ROOT}/install-id`).trim();
   const firstId = installId();
   assert.match(firstId, /^[0-9a-f]{32}$/);
   for (const [index, next] of ladder.slice(1).entries()) {
@@ -83,11 +83,11 @@ try {
     view = await run({ target: "e2e-box" });
     assert.equal(view.status, "done", JSON.stringify(view.failure));
     assert.equal((await (await fetch(`${origin}/api/health`)).json()).version, next);
-    assert.equal(docker("exec", "-u", "maus", NAME, "readlink", `${ROOT}/previous`).trim(), `app/${ladder[index]}`);
+    assert.equal(docker("exec", "-u", "dmzbot", NAME, "readlink", `${ROOT}/previous`).trim(), `app/${ladder[index]}`);
     // Only the version running and the one before it stay; the npm cache the install used goes, ~/.npm is never used.
     assert.deepEqual(versionsThere(), [ladder[index], next]);
   }
-  assert.equal(docker("exec", "-u", "maus", NAME, "sh", "-c", `ls -A ${ROOT}; test -e ~/.npm && echo has-npm-cache || true`).split("\n").some((line) => line === "npm-cache" || line === "has-npm-cache"), false);
+  assert.equal(docker("exec", "-u", "dmzbot", NAME, "sh", "-c", `ls -A ${ROOT}; test -e ~/.npm && echo has-npm-cache || true`).split("\n").some((line) => line === "npm-cache" || line === "has-npm-cache"), false);
 
   assert.equal(installId(), firstId, "the install's id is kept across updates");
 
@@ -98,10 +98,10 @@ try {
     client, tunnels, version, deviceLabel: "e2e laptop", freePort: () => freeLoopbackPort(), newId: () => "e2e-other",
     environments: () => saved, save: (entry) => { saved.splice(0, saved.length, entry); return entry.id; }, fetch, sessionFetch: fetch,
   });
-  byAddress.start({ target: "maus@127.0.0.1", sshPort });
+  byAddress.start({ target: "dmzbot@127.0.0.1", sshPort });
   while (byAddress.view().status === "running") await sleep(500);
   assert.equal(byAddress.view().status, "done", JSON.stringify(byAddress.view().failure));
-  assert.deepEqual([saved[0].id, saved[0].origin, saved[0].ssh.target], ["e2e-id", origin, "maus@127.0.0.1"]);
+  assert.deepEqual([saved[0].id, saved[0].origin, saved[0].ssh.target], ["e2e-id", origin, "dmzbot@127.0.0.1"]);
   assert.match(saved[0].ssh.install ?? "", /^[0-9a-f]{32}$/);
   assert.equal(tunnels.view()["e2e-other"], undefined, "no second tunnel");
 
@@ -113,7 +113,7 @@ try {
   console.log(`   done in ${Math.round((Date.now() - started) / 1000)} s`);
 
   console.log("2b. an update whose new version doesn't start goes back to the one before");
-  docker("exec", "-u", "maus", NAME, "sh", "-c", "d=~/.dmzbot-server/app/9.9.9/node_modules/dmzbot/dist-server && mkdir -p $d && echo 'process.exit(3)' > $d/dmzbot.js");
+  docker("exec", "-u", "dmzbot", NAME, "sh", "-c", "d=~/.dmzbot-server/app/9.9.9/node_modules/dmzbot/dist-server && mkdir -p $d && echo 'process.exit(3)' > $d/dmzbot.js");
   const broken = createServerInstall({
     client, tunnels, version: "9.9.9", deviceLabel: "e2e laptop", freePort: () => freeLoopbackPort(), newId: () => "e2e-id",
     environments: () => saved, save: (entry) => entry.id, fetch, sessionFetch: fetch,
@@ -121,17 +121,17 @@ try {
   broken.start({ target: "e2e-box" });
   while (broken.view().status === "running") await sleep(500);
   assert.deepEqual([broken.view().failure?.step, broken.view().failure?.code], ["start", "rolledBack"]);
-  assert.equal(docker("exec", "-u", "maus", NAME, "readlink", "/home/maus/.dmzbot-server/current").trim(), `app/${version}`);
+  assert.equal(docker("exec", "-u", "dmzbot", NAME, "readlink", "/home/dmzbot/.dmzbot-server/current").trim(), `app/${version}`);
   assert.equal((await (await fetch(`${origin}/api/health`)).json()).version, version);
 
   console.log("3. the service restarts there: the tunnel keeps answering");
-  docker("exec", "-u", "maus", NAME, "sh", "-c", "XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user restart dmzbot-server");
+  docker("exec", "-u", "dmzbot", NAME, "sh", "-c", "XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user restart dmzbot-server");
   tunnels.sync(saved.map((entry) => ({ id: entry.id, ssh: entry.ssh })));
   for (let i = 0; i < 60 && tunnels.view()["e2e-id"]?.state !== "up"; i++) await sleep(1000);
   assert.equal(tunnels.view()["e2e-id"]?.state, "up");
 
   console.log("4. the ssh connection is cut: the tunnel drops and comes back by itself");
-  docker("exec", NAME, "sh", "-c", "pkill -f '^sshd: maus' || true");
+  docker("exec", NAME, "sh", "-c", "pkill -f '^sshd: dmzbot' || true");
   for (let i = 0; i < 10 && tunnels.view()["e2e-id"]?.state === "up"; i++) await sleep(500);
   for (let i = 0; i < 90 && tunnels.view()["e2e-id"]?.state !== "up"; i++) await sleep(1000);
   assert.equal(tunnels.view()["e2e-id"]?.state, "up");
@@ -141,21 +141,21 @@ try {
   view = await run({ target: "e2e-box" });
   assert.equal(view.status, "done", JSON.stringify(view.failure));
   const newest = execFileSync("npm", ["view", "dmzbot", "version"], { encoding: "utf8" }).trim();
-  assert.equal(docker("exec", "-u", "maus", NAME, "readlink", "/home/maus/.dmzbot-server/current").trim(), `app/${newest}`);
+  assert.equal(docker("exec", "-u", "dmzbot", NAME, "readlink", "/home/dmzbot/.dmzbot-server/current").trim(), `app/${newest}`);
 
   console.log("4c. an older app keeps the newer server there: no downgrade");
   const older = createServerInstall({
     client, tunnels, version: from, deviceLabel: "e2e laptop", freePort: () => freeLoopbackPort(), newId: () => "e2e-id",
     environments: () => saved, save: (entry) => { saved.splice(0, saved.length, entry); return entry.id; }, fetch, sessionFetch: fetch,
   });
-  const before = docker("exec", "-u", "maus", NAME, "sh", "-c", `readlink ${ROOT}/current; readlink ${ROOT}/previous`);
+  const before = docker("exec", "-u", "dmzbot", NAME, "sh", "-c", `readlink ${ROOT}/current; readlink ${ROOT}/previous`);
   const keptThere = versionsThere();
   older.start({ target: "e2e-box" });
   while (older.view().status === "running") await sleep(500);
   assert.equal(older.view().status, "done", JSON.stringify(older.view().failure));
   assert.ok(older.view().notes.includes("kept"));
   assert.equal(older.view().machine.installed, newest);
-  assert.equal(docker("exec", "-u", "maus", NAME, "sh", "-c", `readlink ${ROOT}/current; readlink ${ROOT}/previous`), before);
+  assert.equal(docker("exec", "-u", "dmzbot", NAME, "sh", "-c", `readlink ${ROOT}/current; readlink ${ROOT}/previous`), before);
   assert.equal((await (await fetch(`${saved[0].origin}/api/health`)).json()).version, newest);
   assert.deepEqual(versionsThere(), keptThere);
 
@@ -169,27 +169,27 @@ try {
   cut.start({ target: "e2e-box" });
   for (let i = 0; i < 120 && cut.view().detail !== "package"; i++) await sleep(250);
   assert.equal(cut.view().detail, "package");
-  docker("exec", NAME, "sh", "-c", "pkill -f '^sshd: maus' || true");
+  docker("exec", NAME, "sh", "-c", "pkill -f '^sshd: dmzbot' || true");
   while (cut.view().status === "running") await sleep(250);
   console.log(`   ${JSON.stringify(cut.view().failure)}`);
   assert.deepEqual([cut.view().failure?.step, cut.view().failure?.code], ["install", "ssh-dropped"]);
 
   console.log("4e. another setup still running there: this one waits, then says so; once that one is gone, it goes ahead");
-  docker("exec", "-u", "maus", NAME, "sh", "-c", `mkdir ${ROOT}/.lock && { nohup sleep 300 >/dev/null 2>&1 & echo $! >${ROOT}/.lock/pid; }`);
+  docker("exec", "-u", "dmzbot", NAME, "sh", "-c", `mkdir ${ROOT}/.lock && { nohup sleep 300 >/dev/null 2>&1 & echo $! >${ROOT}/.lock/pid; }`);
   install = installer(version);
   view = await run({ target: "e2e-box" });
   assert.deepEqual([view.failure?.step, view.failure?.code], ["install", "busy"]);
-  const holder = docker("exec", "-u", "maus", NAME, "cat", `${ROOT}/.lock/pid`).trim();
+  const holder = docker("exec", "-u", "dmzbot", NAME, "cat", `${ROOT}/.lock/pid`).trim();
   assert.match(holder, /^\d+$/);
-  docker("exec", "-u", "maus", NAME, "kill", holder);
+  docker("exec", "-u", "dmzbot", NAME, "kill", holder);
   view = await run({ target: "e2e-box" });
   assert.equal(view.status, "done", JSON.stringify(view.failure));
-  assert.equal(docker("exec", "-u", "maus", NAME, "sh", "-c", `test -e ${ROOT}/.lock && echo held || echo free`).trim(), "free");
+  assert.equal(docker("exec", "-u", "dmzbot", NAME, "sh", "-c", `test -e ${ROOT}/.lock && echo held || echo free`).trim(), "free");
 
   console.log("5. uninstall keeps the data");
   const removed = await install.uninstall("e2e-id");
   assert.deepEqual(removed, { ok: true });
-  const left = docker("exec", "-u", "maus", NAME, "sh", "-c", "ls -A ~/.dmzbot-server; ls ~/.config/systemd/user/ 2>/dev/null || true").trim().split("\n");
+  const left = docker("exec", "-u", "dmzbot", NAME, "sh", "-c", "ls -A ~/.dmzbot-server; ls ~/.config/systemd/user/ 2>/dev/null || true").trim().split("\n");
   assert.deepEqual(left.filter((line) => line && line !== "default.target.wants"), ["data", "logs"]);
   console.log("ssh install e2e: passed");
 } finally {
