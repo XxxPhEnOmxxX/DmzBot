@@ -58,6 +58,13 @@ describe("audit sentences", () => {
     }
   });
 
+  it("translates a factory profile by its id, since the line records no name for it", () => {
+    setLocale("pt-br");
+    const changed = (target: string) => auditSentence(line("profile.changed", { actorName: "Ana Souza", target, targetName: null, details: { name: "" } }));
+    expect(changed("member")).toBe("Ana Souza mudou o perfil Membro");
+    expect(changed("admin")).toBe("Ana Souza mudou o perfil Administrador");
+  });
+
   it("names the command line and the server where no person did it", () => {
     setLocale("en");
     expect(auditSentence(line("owner.setup-link", { actor: "cli", actorName: null }))).toBe("Command line created the owner's setup link");

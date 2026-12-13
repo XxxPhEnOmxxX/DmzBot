@@ -7,6 +7,8 @@ import type { AuditEvent } from "../../shared/identity/types";
 
 const KNOWN = new Set<string>(Object.values(AUDIT_EVENTS).flat());
 const ABOUT_PROFILES = new Set<string>(AUDIT_EVENTS.profiles);
+/** A factory profile's id is its kind, and it has no name of its own: the line records an empty one. */
+const FACTORY = ["owner", "admin", "member"] as const;
 
 function actorText(event: AuditEvent): string {
   if (event.actorName) return event.actorName;
@@ -19,6 +21,8 @@ function actorText(event: AuditEvent): string {
 function targetText(event: AuditEvent): string {
   if (ABOUT_PROFILES.has(event.event)) {
     // The name recorded on the line wins: it is what the profile was called then, and the server resolves names from people only.
+    const factory = FACTORY.find((kind) => kind === event.target);
+    if (factory) return t("audit.target.profile", { name: t(`identity.role.${factory}`) });
     const name = (typeof event.details.name === "string" && event.details.name) || event.targetName;
     return name ? t("audit.target.profile", { name }) : t("audit.target.aProfile");
   }
