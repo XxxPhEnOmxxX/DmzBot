@@ -147,7 +147,7 @@ describe("the Overview's Devices row", () => {
     fullContext({ desktop: false, here: false, identity: true, admin: false, can: (p) => permissions.includes(p) });
 
   it("is not there for who has no Devices page", async () => {
-    await render(overview(server()));
+    await render(overview(server("providers.manage")));
     expect($("[data-glance='ai']")).not.toBeNull();
     expect($("[data-glance='devices']")).toBeNull();
   });
@@ -155,6 +155,13 @@ describe("the Overview's Devices row", () => {
   it("says nothing of phones for who has one", async () => {
     await render(overview(server("server.manage")));
     expect($("[data-glance='devices']")?.textContent).toBe("Devices");
+  });
+
+  it("has the AI row only for who has the AI page, with its count", async () => {
+    await render(overview(server("server.manage")));
+    expect($("[data-glance='ai']")).toBeNull();
+    await render(overview(server("providers.manage")));
+    expect($("[data-glance='ai']")?.textContent).not.toContain("admin");
   });
 
   it("keeps the phone line in the local mode", async () => {
