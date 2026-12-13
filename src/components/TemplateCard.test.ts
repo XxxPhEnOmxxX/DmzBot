@@ -22,6 +22,11 @@ vi.mock("@/lib/session", () => ({
 }));
 const openExternalLink = vi.fn(async (_url: string) => {});
 vi.mock("@/lib/app-links", () => ({ openExternalLink: (url: string) => openExternalLink(url) }));
+const identity: { permissions: string[] | null } = { permissions: null };
+vi.mock("@/identity/use-identity", () => ({
+  useIdentity: () => (identity.permissions ? { status: "server", me: { permissions: identity.permissions } } : { status: "local" }),
+  currentIdentity: () => ({ status: "local" }),
+}));
 const { TemplateChatCard, TemplateDetailsBody } = await import("./TemplateCard");
 
 const draft: TemplateCard = {
@@ -43,6 +48,23 @@ function render(card: TemplateCard) {
 const button = (container: HTMLElement, label: string) => [...container.querySelectorAll("button")].find((each) => each.textContent?.trim() === label);
 
 afterEach(() => { vi.clearAllMocks(); delete (window as { ogb?: unknown }).ogb; place.state = {}; place.admin = null; place.own = true; document.body.innerHTML = ""; });
+
+describe("a template's chat card in server mode", () => {
+  afterEach(() => { identity.permissions = null; });
+  it("offers nothing to do without the permissions its routes ask for", () => {
+    identity.permissions = [];
+    const words = shown(draft);
+    expect(words).toContain("Quill");
+    expect(words).not.toContain("Publish");
+    expect(words).not.toContain("Details");
+  });
+  it("offers it to who may share", () => {
+    identity.permissions = ["content.share", "bots.manage"];
+    const words = shown(draft);
+    expect(words).toContain("Publish");
+    expect(words).toContain("Details");
+  });
+});
 
 describe("a template's chat card", () => {
   it("shows a draft with its counts, Publish and Details, and says nothing private travels", () => {

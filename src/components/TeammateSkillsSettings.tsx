@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 
 import { t } from "@/lib/i18n";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { api, type ConfigStatus } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { Select } from "./Select";
@@ -18,7 +18,7 @@ const MODES = [
 /** Whether a lead bot may turn its teammates' skills on or off: the server's `teammateSkills`, for its owner or admins. */
 export function TeammateSkillsSettings() {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
-  const admin = useOwnerOrAdmin();
+  const admin = useCan("bots.manage", "server.manage");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const inFlight = useRef(false);

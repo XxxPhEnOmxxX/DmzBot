@@ -10,6 +10,8 @@ vi.mock("@/state/thread-navigation", async importOriginal => ({
 vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
+// The hooks are counted by position here, so the identity read stays out of them.
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => ({ status: "local" }), currentIdentity: () => ({ status: "local" }) }));
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
 vi.mock("react", async importOriginal => {
   const react = await importOriginal<typeof import("react")>();

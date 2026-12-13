@@ -4,7 +4,7 @@ import { TerminalSquare } from "lucide-react";
 import type { CliLoginWire } from "../../shared/cli-login";
 import { t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { api } from "@/state/api";
 import { NoticeCard, PRIMARY_BUTTON } from "./NoticeCard";
 
@@ -80,5 +80,5 @@ export function CliLoginPrompt() {
 
 /** A terminal running `dmzbot login` waits here for one click. Only the owner or an admin sees it. */
 export function CliLoginCard() {
-  return useOwnerOrAdmin() === true ? <CliLoginPrompt /> : null;
+  return useCan("providers.manage") === true ? <CliLoginPrompt /> : null;
 }

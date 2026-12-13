@@ -24,7 +24,7 @@ import { ToolGroupsCard } from "./ToolGroupsCard";
 import { ToolSelectionCard } from "./ToolSelectionCard";
 import { BotApiCard } from "./BotApiCard";
 import { ToolBudgetLine } from "./ToolBudgetLine";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { useBotApps } from "./useBotApps";
 import { connectAppFromBot } from "../AppGrantPrompt";
 import {
@@ -511,7 +511,7 @@ function ResearchCard({ bot, patch }: { bot: Bot; patch: (patch: { xResearch: bo
 
 /** On a Team Cloud: whether this bot may add and change the team's shared files, from any chat (an admin's to set). */
 function TeamFilesCard({ bot, patch }: { bot: Bot; patch: (patch: { teamFilesEdit: boolean }) => void }) {
-  const admin = useOwnerOrAdmin();
+  const admin = useCan("content.share");
   const on = bot.teamFilesEdit === true;
   return (
     <div className="flex items-center justify-between gap-4 rounded-xl bg-card p-4" data-testid="access-team-files">

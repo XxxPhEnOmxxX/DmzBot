@@ -57,8 +57,10 @@ export function ScopeLine({ page, ctx, place }: { page: SettingsPage; ctx: Setti
   );
 }
 
-export function SettingsPageHeader({ page, ctx, place, narrow, missing, peek = false, sub = null, action = null }: {
+export function SettingsPageHeader({ page, ctx, place, narrow, missing, denied = false, peek = false, sub = null, action = null }: {
   page: SettingsPage; ctx: SettingsContext; place: SettingsPlace; narrow: boolean; missing?: string;
+  /** `missing` is a page this person has no permission for, not one this place lacks. */
+  denied?: boolean;
   /** a page only Advanced lists, opened whole from Simple */
   peek?: boolean;
   /** A step inside the page: its title in the page's place, with the way back above it. */
@@ -93,7 +95,7 @@ export function SettingsPageHeader({ page, ctx, place, narrow, missing, peek = f
         ? <div className="flex min-w-0 items-center gap-3"><ScopeLine page={page} ctx={ctx} place={place} />{shownAction}</div>
         : <ScopeLine page={page} ctx={ctx} place={place} />}
       {intro && <p data-settings-intro={intro} className="text-[13px] leading-[18px] text-ink-secondary">{t(intro, { place: place.name, app: productName() })}</p>}
-      {missing && <p role="status" className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.missingHere", { page: missing, place: place.name })}</p>}
+      {missing && <p role="status" className="text-[13px] leading-[18px] text-ink-secondary">{denied ? t("settings.noAccess") : t("settings.missingHere", { page: missing, place: place.name })}</p>}
     </header>
   );
 }

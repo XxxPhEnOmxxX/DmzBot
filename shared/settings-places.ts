@@ -28,6 +28,8 @@ export const SETTINGS_PLACES = [
   {"id":"page:data","path":"Settings → Data","words":["data","storage","attachments","activity","audit"],"advanced":true},
   {"id":"page:people","path":"Settings → People","words":["people","members","invite","roles","bot access","sharing","team"],"only":"a team's or a self-hosted server's Settings, for admins"},
   {"id":"page:security","path":"Settings → Security","words":["security","mail server","smtp","email server","code","two-step","verification","invite domain","policy"],"only":"a server in server mode, where people sign in with their own accounts, for admins"},
+  {"id":"page:profiles","path":"Settings → Profiles","words":["profiles","profile","permissions","roles","role","access","who can","admin","member"],"only":"a server in server mode, where people sign in with their own accounts, for admins"},
+  {"id":"page:audit","path":"Settings → Audit","words":["audit","audit log","activity","history","who did what","export","csv","sign-ins"],"only":"a server in server mode, where people sign in with their own accounts, for admins"},
   {"id":"page:installations","path":"Settings → Installations","words":["installations","fleet","clients","tenants"],"only":"a server that manages installations"},
   {"id":"page:features","path":"Settings → Features","words":["features","turn off","turn on","hide","skill burger","skill burgers","tabs","thread tabs"]},
   {"id":"page:account","path":"Settings → Your account","words":["account","sign in","log in","log out","sign out","email","organization","dmzbot cloud"]},

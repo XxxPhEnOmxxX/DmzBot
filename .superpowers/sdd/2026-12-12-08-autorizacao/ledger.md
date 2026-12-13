@@ -23,3 +23,21 @@ Branch: `dev/2026-12-12-08-autorizacao` · PR: [#29](https://github.com/XxxPhEnO
 | 9 | configurações por campo | `config-permissions.ts` (`CONFIG_PERMISSIONS` exaustivo pelo tipo, `postiz` em `connectors.manage` e `profile`/`language`/`onboarding` em `server.manage`, como o resto da spec manda); a checagem fica logo após `parseConfigPatchForPerson`, só com `principal`, e recusa o pedido inteiro. `configForAccess` aceita booleano (modo local e stream, até a tarefa 10) ou `can(permissão)`; a leitura parcial parte da visão de membro e devolve as seções de cada área (a área de cada chave de `status` é decidida por nome e pela presença de dica de chave, em `areaOfConfigKey`). O servidor de teste espera até 90 s (a máquina de desenvolvimento ficou lenta). |
 | 10 | stream de eventos pela permissão e reabertura quando o perfil muda | Trilha do servidor (2026-12-13), retomando o não commitado da sessão anterior. O vermelho dos testes herdados não foi registrado; os testes novos ficaram vermelhos antes da correção (configuração de quem tem as quatro áreas chegava na forma de membro; módulo `stream-authority` ausente). Correções sobre o herdado: `admin` do stream voltou a ser o escopo (com `bots.manage` a pessoa recebia a forma de admin e contava como janela do dono), `bot` inteiro para `bots.manage` em `takesWholeFrame`; a configuração calculada por pessoa não cai mais na forma de membro; chamadas ao vivo em `providers.manage`. A `admin-scope-ratchet` já estava vermelha em f680600bbb (`server/index.ts`: 16 checagens contra 17): baixada para 16. |
 | 15 | percurso completo e documentos | e2e do perfil Financeiro (convite, código, área acrescentada na mesma sessão): passa sem mudança de produto. Charters, ASVS V4, `identity.md`, `routes/README.md` e `decisions.md` (trilhas paralelas). O `identity-acceptance.ts` ainda convidava com `role` e falhava em 5 passos: passou a `profileId`, 16/16 PASS. `scripts/testing`: `comment-history` estourou os 40 s com a máquina cheia e passa sozinho. Registro `entregue` e `report.md` ficam com o fechamento; a interface nos charters segue a spec, feita em outras trilhas. |
+
+## Trilha interface
+
+Tarefa 11 concluída (commit `feat(interface): páginas e controles seguem a permissão (2026-12-12-08)`). Desvio de processo: o trabalho veio de uma sessão interrompida sem registro do vermelho; os testes escritos depois para as lacunas falharam antes do código.
+
+Decisões:
+
+- Onde o servidor pede uma permissão além da tabela da Tarefa 11, o controle pede as duas (`useCan(a, b)`): sites e proxy do navegador (`bots.trust` + `server.manage`), habilidades de colegas (`bots.manage` + `server.manage`), modelo de memória e serviço de voz (`providers.manage` + `bots.manage`).
+- Recursos segue `server.manage`; a rede do escritório (página e busca) segue `connectors.manage`; o relatório de Armazenamento é lido com `server.manage`.
+- "Sem acesso" só aparece quando falta a permissão (`deniedByPermission`); página que o lugar não tem abre a Visão geral sem o aviso.
+- Sem `server.manage`, o bot novo sai com os padrões do servidor (não lê `/api/bot-defaults`) e o editor de padrões some; sem `bots.trust`, a cópia não leva computador nem VPS; sem `content.share`, o cartão de modelo não mostra ações.
+- Montagem: `profiles` em `settings/pages/ProfilesSettingsPage.tsx` (Tarefa 12) e `audit` em `settings/pages/AuditSettingsPage.tsx` (Tarefa 13), que já desenha `IdentityAudit`. A Tarefa 13 também tira `IdentityAudit` da página Dados (`DataPages.tsx`).
+- Sem mudança: `SignInAccessCard` (o componente não é montado; só os ajudantes são usados); checagens de admin fora da tabela ficam.
+
+Pendências:
+
+- Dispositivos: `ServerPairingCard`, `PairCodePanel` e `ShareComputer` ficaram como estavam. As rotas de pareamento estão `off` no modo servidor para todos, então filtrar por permissão não resolve; recomendação: esconder pareamento e compartilhamento nesse modo (decidir o que resta na página).
+- Servidor: `browserEngine` (sites locais e proxy) pede só `server.manage`, sem `bots.trust`, que a tabela da interface associa a esses controles. Conferir se é intencional.

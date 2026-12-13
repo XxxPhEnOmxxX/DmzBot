@@ -2,7 +2,7 @@ import { LogIn, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { t } from "@/lib/i18n";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCan } from "@/lib/use-permission";
 import { type Bot } from "@/state/store";
 import { SignedInSites } from "../SignedInSites";
 import { CookieImportDialog, cookieImportAvailable } from "../browser/cookie-import";
@@ -17,7 +17,7 @@ export function BrowserLogins({ bot, browserEnabled, onOpenBrowser }: {
 }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const [importing, setImporting] = useState(false);
-  const ownerOrAdmin = useOwnerOrAdmin();
+  const ownerOrAdmin = useCan("connectors.manage");
   const profileId = bot.browserProfile ?? "";
   const profile = (state.config?.browserProfiles ?? []).find((candidate) => candidate.id === profileId);
   const temporary = profileId === "guest";
