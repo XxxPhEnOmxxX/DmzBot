@@ -1,0 +1,111 @@
+// A server in server mode in a disposable home, for the ratchets that sweep its routes. Callers come in as through the
+// reverse proxy, so this machine's own trust never answers for them.
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
+import { openIdentityDb } from "../identity/db.ts";
+import { createPerson } from "../identity/people.ts";
+import { IDENTITY_SESSION_COOKIE } from "../identity/server-mode.ts";
+import { createSession } from "../identity/sessions.ts";
+import { removeTempDir, waitForExit } from "./cleanup.ts";
+import { freePortBlock } from "./ports.ts";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const PUBLIC_URL = "https://dmz.example.test";
+
+/** Every `/api` path the client code names, with what it fills in at run time replaced by `x`. */
+export function clientApiPaths(): string[] {
+  const src = join(ROOT, "src");
+  const found = new Set<string>();
+  for (const file of readdirSync(src, { recursive: true, encoding: "utf8" })) {
+    if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file)) continue;
+    for (const [, path] of readFileSync(join(src, file), "utf8").matchAll(/["'`](\/api\/(?:\$\{[^}]*\}|[^"'`\s?#$])*)/g)) {
+      found.add(path!.replace(/\$\{[^}]*\}/g, "x"));
+    }
+  }
+  return [...found].sort();
+}
+
+export interface IdentityServer {
+  /** Status of one request from outside; a stream is closed once it answers. */
+  call(method: string, path: string, cookie?: string): Promise<number>;
+  /** The session cookie of a new signed-in owner. */
+  ownerCookie(): string;
+  output(): string;
+  stop(): Promise<void>;
+}
+
+export async function startIdentityServer(extraEnv: Record<string, string> = {}): Promise<IdentityServer> {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-identity-ratchet-"));
+  mkdirSync(join(dataDir, "tmp"), { recursive: true });
+  writeFileSync(join(dataDir, "config.json"), JSON.stringify({
+    instances: { claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(ROOT, "server", "testing", "fake-claude-cli.ts") } } },
+  }));
+  const port = await freePortBlock([0, 1]);
+  const env = {
+    ...verificationServerEnvironment(process.env, dataDir, port),
+    DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_SERVER_NAME: "Fixture office",
+    // Nothing here is mailed: the address only has to be configured.
+    DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9", DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@example.test>",
+    ...extraEnv,
+  };
+  const child: ChildProcess = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+  let output = "";
+  child.stdout!.on("data", (chunk) => (output += chunk));
+  child.stderr!.on("data", (chunk) => (output += chunk));
+
+  const call = (method: string, path: string, cookie?: string) => new Promise<number>((resolve, reject) => {
+    const req = request({
+      host: "127.0.0.1", port, method, path, timeout: 15_000,
+      headers: {
+        host: "dmz.example.test", "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https",
+        origin: PUBLIC_URL, "sec-fetch-site": "same-origin", ...(cookie ? { cookie } : {}),
+        // Node sends a DELETE body unframed unless told its length.
+        ...(method === "GET" ? {} : { "content-type": "application/json", "content-length": "2" }),
+      },
+    }, (res) => {
+      resolve(res.statusCode ?? 0);
+      // Read whole, so what the handler does before its last byte has happened; a stream is cut after a moment.
+      res.resume();
+      const cut = setTimeout(() => res.destroy(), 500);
+      res.on("close", () => clearTimeout(cut));
+    });
+    req.on("timeout", () => req.destroy(new Error(`${method} ${path} did not answer`)));
+    req.on("error", (error) => reject(new Error(`${method} ${path}: ${error.message}`)));
+    req.end(method === "GET" ? undefined : "{}");
+  });
+
+  const stop = async () => {
+    child.kill();
+    await waitForExit(child);
+    await removeTempDir(dataDir);
+  };
+
+  const deadline = Date.now() + 40_000;
+  for (;;) {
+    if (child.exitCode !== null) throw new Error(`server exited:\n${output}`);
+    if (await call("GET", "/api/health").catch(() => 0) === 200) break;
+    if (Date.now() > deadline) { await stop(); throw new Error(`server did not answer:\n${output}`); }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  return {
+    call,
+    ownerCookie() {
+      const db = openIdentityDb(dataDir);
+      try {
+        const person = createPerson(db, { email: "owner@example.test", role: "owner", state: "active" }, "cli");
+        return `${IDENTITY_SESSION_COOKIE}=${createSession(db, { person, deviceId: null, verified: true }).token}`;
+      } finally {
+        db.close();
+      }
+    },
+    output: () => output,
+    stop,
+  };
+}

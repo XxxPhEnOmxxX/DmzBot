@@ -1,3 +1,5 @@
+import { IdentityAccount } from "@/identity/IdentityAccount";
+import { useIdentity } from "@/identity/use-identity";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 import { useState } from "react";
@@ -12,6 +14,13 @@ import { SpentRow } from "../plan-parts";
 import { profileLabel } from "@/lib/profile-name";
 
 export function AccountPage() {
+  const identity = useIdentity();
+  const { ctx } = useSettingsShell();
+  if (identity.status === "server" && !ctx.desktop) return <IdentityAccount me={identity.me} advanced={ctx.advanced} />;
+  return <LocalAccountPage />;
+}
+
+function LocalAccountPage() {
   const { ctx, place, go } = useSettingsShell();
   const { profile, session } = useYou();
   const computer = useSwitchToComputer();

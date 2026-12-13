@@ -346,6 +346,27 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** a mudança fica `descartada`, sem plano nem código. A conferência na tela passa a usar o Chrome do usuário com o MCP `chrome-devtools`. O `control-dmz ui launch` segue quebrado no Windows (`os error 10060` no `open` do agent-browser).
 
+## 2026-12-12 — Três pendências da passagem da 07
+
+- **Citação:** “Podemos implementar o CSP em algo futuro assim que consolidarmos a primeira versão funcional do projeto e definirmos as superficies vulnarávéis” e “Sim, siga todas as recomendações”.
+- **Escopo:** as três pendências da passagem da 2026-12-12-07: (1) CSP do modo servidor reduzida a `frame-ancestors 'none'; object-src 'none'; base-uri 'none'`, com a completa numa mudança futura; (2) `GET /api/brand` entra na lista de rotas públicas da spec; (3) `identity.db` (com `-wal` e `-shm`) sai do backup do workspace, como os outros arquivos de credencial. O backup do servidor é da 2026-12-12-09.
+- **Validade:** até o merge do PR #9.
+- **Efeito:** desvios aprovados da spec e do plano da 07, no mesmo molde do `/api/health`; as Tarefas 11 a 14 conferem as telas sob a CSP mínima.
+
+## 2026-12-12 — Eventos de identidade na página de atividade da 07
+
+- **Citação:** “Sim, siga as duas recomendações”, em resposta à orquestradora sobre o desvio 2 do relatório da 07 (rota de auditoria para a `ActivitySection`).
+- **Escopo:** 2026-12-12-07.
+- **Validade:** até o merge do PR #9.
+- **Efeito:** a 07 ganha `GET /api/identity/audit` (só admin, sem reautenticação, paginada por cursor com teto de 100, só leitura, sem hashes da cadeia, tokens nem IP completo) e a página de atividade mostra os eventos de identidade a admins no modo servidor. A página Auditoria com filtros segue sendo da 08.
+
+## 2026-12-12 — "Server installer" vermelho aceito como falha anterior no PR #9
+
+- **Citação:** “Sim, siga as duas recomendações”, relatada pela orquestradora, em resposta à proposta de rodar `pnpm test:packaged-server` e `pnpm test:electron` no Windows e de aceitar o "Server installer" vermelho como falha anterior.
+- **Escopo:** só o PR #9 (2026-12-12-07).
+- **Validade:** até o merge do PR #9; a correção fica na mudança 2026-12-12-21.
+- **Efeito:** o workflow "Server installer" falha na fase de atualização do `deploy/e2e`, que puxa `ghcr.io/xxxphenomxxx/dmzbot:v0.1.182` e recebe `denied`. A falha é anterior à 07 (vem da 2026-12-10-08) e não toca código da 07; fica classificada e aceita só para este merge. Aberta a 2026-12-12-21 (correção, Distribuição e operação) para corrigi-la.
+
 ## 2026-12-12 — O merge é do agente, não de um script
 
 - **Citação:** “O Merge eu não quero que seja automático via Script, mas que você o agente tenha autorização minha pra mergear se o pr tiver cumprindo todos os requisitos da mudança”, e “Não precisa virar mudança pode realizar a alteração e commitar”.
@@ -358,7 +379,7 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 ## 2026-12-12 — Estação Ipê nos bots e depois na identidade institucional
 
 - **Citações do usuário.** “Q55 Deixa isso registrado como uma mudança futura, gostei da ideia” e “Todas recomendações” na rodada 5 do [grilling](../../.superpowers/sdd/2026-12-12-19-estacao-ipe/grilling.md).
-- **Escopo e ordem.** A 2026-12-12-19 entrega a coleção dos bots e o Ipê Motion. A 2026-12-12-20 depende dela e terá planejamento e entrega próprios. Os IDs 16, 17 e 18 já estavam em uso quando o registro foi gravado.
+- **Escopo e ordem.** A 2026-12-12-19 entrega a coleção dos bots e o Ipê Motion. A 2026-12-12-22, registrada como 20 e [renumerada](#estacao-ipe-22), depende dela e terá planejamento e entrega próprios. Os IDs 16, 17 e 18 já estavam em uso quando o registro foi gravado.
 - **Validade.** A ordem vale até a conclusão dessas mudanças ou nova decisão do usuário. A aprovação da rodada 5 cobre o registro local. O plano de implementação aguarda aprovação própria.
 - **Aprovação visual.** A arte estática da Luma original foi aprovada. O usuário avaliará o protótipo animado, os demais personagens-base e as variações por família. O PR da 19 ficará em rascunho até a autorização final do usuário para marcá-lo pronto.
 
@@ -383,10 +404,18 @@ O usuário aceitou a [ADR 0007](../architecture/decisions/0007-ipe-motion.md). A
 
 > Sim, siga o plano e as verificações do projeto
 
-O usuário aprovou a execução do [plano da 19](../contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md) e resolveu a divergência com a skill de TDD. Valem os testes focados por etapa, lint e typecheck locais e a suíte completa no CI. A decisão vale para a 19 até o merge. Permanecem os aceites visuais, a aprovação nominal das exclusões e a autorização final para marcar o PR pronto. A 20 continua aberta.
+O usuário aprovou a execução do [plano da 19](../contexts/interface-e-desktop/plans/2026-12-12-estacao-ipe.md) e resolveu a divergência com a skill de TDD. Valem os testes focados por etapa, lint e typecheck locais e a suíte completa no CI. A decisão vale para a 19 até o merge. Permanecem os aceites visuais, a aprovação nominal das exclusões e a autorização final para marcar o PR pronto. A 22 continua aberta.
 
 ## 2026-12-12 — Renumeração do Ipê Motion na mudança 19
 
 > Sim, renumere para 0007 e atualize as referências
 
 A [ADR 0007](../architecture/decisions/0007-ipe-motion.md) preserva o conteúdo técnico aceito para o Ipê Motion. A numeração passa a valer em definitivo para evitar a colisão com a [ADR 0006](../architecture/decisions/0006-merge-pelo-agente.md) do PR #21. O PR #20 segue o fluxo de merge pelo agente e permanece em rascunho até a autorização visual final do usuário.
+
+<a id="estacao-ipe-22"></a>
+
+## 2026-12-12 — Renumeração da Estação Ipê institucional para 22
+
+> Sim, renumere para 22
+
+O PR #9 da 07 registrou na `main` `2e8452be99` a CSP completa como 2026-12-12-20 e a correção do `deploy/e2e` como 2026-12-12-21. A mudança da identidade institucional da Estação Ipê, registrada como 20 no grilling da 19 (Q55 e Q57), passa a 2026-12-12-22, sem mudança de escopo ou ordem. As linhas da `main` permanecem como estão.

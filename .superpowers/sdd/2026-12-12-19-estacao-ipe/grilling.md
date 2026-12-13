@@ -2,7 +2,7 @@
 
 > Aprovo temos que manter as caracteristicas originais das variações do avatars que mandei vamos seguir um fluxo grilling para planejarmos essa adequação
 
-A [mudança 2026-12-12-19](../../../docs/changes/README.md) reúne o motor e os avatares dos bots. A 2026-12-12-20 reserva o uso institucional para outra entrega. O usuário aceitou as recomendações com as escolhas registradas nas Q5, Q23, Q28, Q30 e Q55.
+A [mudança 2026-12-12-19](../../../docs/changes/README.md) reúne o motor e os avatares dos bots. A 2026-12-12-22 reserva o uso institucional para outra entrega. Ela foi registrada como 20 e renumerada em 12/12/2026, conforme o [registro de decisões](../../../docs/changes/decisions.md#estacao-ipe-22). O usuário aceitou as recomendações com as escolhas registradas nas Q5, Q23, Q28, Q30 e Q55.
 
 ## Fatos levantados
 
@@ -93,14 +93,14 @@ A [mudança 2026-12-12-19](../../../docs/changes/README.md) reúne o motor e os 
 | Q52 | Usar efeitos breves e discretos, como pontos, partículas e estrelas. Respeitar movimento reduzido. |
 | Q53 | Manter os personagens silenciosos. |
 | Q54 | Preservar os nomes oficiais da coleção, famílias e variações em todos os idiomas. Traduzir controles e textos auxiliares. |
-| Q55 | **Escolha do usuário.** Registrar a identidade institucional como mudança futura independente, 2026-12-12-20, depois da coleção. |
+| Q55 | **Escolha do usuário.** Registrar a identidade institucional como mudança futura independente, 2026-12-12-22, depois da coleção. |
 | Q56 | Criar guia técnico e artístico com imagens, pastas, camadas, articulações, coordenadas, contrato JSON, animações, validação, exemplo completo e prompt reutilizável. |
 
 ### Rodada 5 — Entrega e aprovação
 
 | Q | Decisão |
 | --- | --- |
-| Q57 | Registrar duas features. Priorizar a 2026-12-12-19 em uma branch e um PR. Reservar a 2026-12-12-20 para depois. |
+| Q57 | Registrar duas features. Priorizar a 2026-12-12-19 em uma branch e um PR. Reservar a 2026-12-12-22 para depois. |
 | Q58 | Registrar localmente as mudanças, as decisões de ordem e este grilling. Esta etapa é documental. |
 | Q59 | Seguir a sequência de doze etapas abaixo, com critérios e evidências por etapa. |
 | Q60 | Aprovar o protótipo funcional da Luma antes das demais artes. Demonstrar fidelidade, articulações, piscadas, olhar, reação ao cursor, respiração, cabeça, asas, expressões, estados, comemoração e movimento reduzido. |
@@ -130,7 +130,7 @@ A [mudança 2026-12-12-19](../../../docs/changes/README.md) reúne o motor e os 
 
 ## Fora do escopo
 
-A 2026-12-12-20 tratará de boas-vindas, onboarding, estados vazios, carregamento, mensagens informativas, página Sobre e ilustrações institucionais. Também ficam fora da primeira versão a importação de pacotes, gestão administrativa ou remota de coleções, montagem livre de acessórios, sons próprios e exclusão de dados armazenados.
+A 2026-12-12-22 tratará de boas-vindas, onboarding, estados vazios, carregamento, mensagens informativas, página Sobre e ilustrações institucionais. Também ficam fora da primeira versão a importação de pacotes, gestão administrativa ou remota de coleções, montagem livre de acessórios, sons próprios e exclusão de dados armazenados.
 
 ## Confirmação
 

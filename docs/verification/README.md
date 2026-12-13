@@ -251,6 +251,11 @@ The [people invitation fixture](people.md) checks shared workspace sign-in,
 roles and device revocation through the real HTTP API with a stubbed email
 service. It does not drive the People settings UI through `control-dmz`.
 
+The [identity fixture](identity.md) walks server mode end to end on a disposable
+server with a loopback mailbox: the owner's set-up link, the emailed code, an
+invite, an account lock, a request without a session and the audit chain. It
+does not reach a real mail host.
+
 The [sidebar fixture](sidebar.md) checks archive and delete confirmations, their
 default focus, keyboard wrapping and focus return against two disposable bots;
 its departments recipe drags bots to reorder them and into new departments.

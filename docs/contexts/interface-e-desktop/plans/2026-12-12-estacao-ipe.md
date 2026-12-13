@@ -6,7 +6,7 @@
 
 ## Objetivo e arquitetura
 
-Entregar 18 avatares em três famílias na galeria de bots do Electron, navegador e web móvel. A interface monta camadas WebP com Canvas 2D, consome atividade e pedidos do turno e conserva a prévia oficial como imagem independente. O servidor decide e grava a identidade. O protocolo compartilha apenas os IDs e tipos necessários. A arte institucional fica na mudança 20.
+Entregar 18 avatares em três famílias na galeria de bots do Electron, navegador e web móvel. A interface monta camadas WebP com Canvas 2D, consome atividade e pedidos do turno e conserva a prévia oficial como imagem independente. O servidor decide e grava a identidade. O protocolo compartilha apenas os IDs e tipos necessários. A arte institucional fica na mudança 22.
 
 Usar Node 24+, pnpm 10.33.0, TypeScript, React, Vite, Electron, Canvas 2D, Vitest e Oxlint nas versões fixadas. A maior parte do esforço artístico está na reconstrução das articulações e na aprovação das famílias. Os riscos de engenharia concentram-se na leitura pela versão anterior, na ordem dos eventos, no descarte de imagens e na retirada de consumidores antigos. Validar essas hipóteses antes de produzir as 15 variações.
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Slug | `integracoes-e-servicos` |
 | Estado | complete |
-| Revisão | 2026-12-09 |
+| Revisão | 2026-12-12 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
@@ -25,7 +25,7 @@ Regra de divisão: o transporte, o pareamento e as credenciais de um computador 
 - **Computador emprestado:** máquina que empresta pastas, terminal ou tela ao servidor (`server/lent-computers.ts`).
 - **Bot-link e lugar:** elo entre este computador e o seu Cloud; o bot remoto tem endereço próprio (`server/bot-link/protocol.ts`).
 - **Companion:** sidecar que recebe o telefone na rede local, na tailnet ou em domínio próprio ([companion/README.md](../../../companion/README.md)). Não há relay.
-- **Pareamento:** QR com chave de cifra e credencial de dispositivo (`shared/pairing-link.ts`).
+- **Pareamento:** QR com chave de cifra e credencial de dispositivo (`shared/pairing-link.ts`, contrato de [Identidade e acesso](../identidade-e-acesso/context.md)).
 - **Apps conectados:** chave Composio própria da pessoa, sem instalação gerida ([docs/composio.md](../../composio.md)). O conector de rede é `server/network-connectors.ts`.
 
 Invariantes:
@@ -66,7 +66,7 @@ Pontos de entrada:
 Código no servidor:
 
 - Pastas: `server/bot-link/`, `server/cloud-browser/`, `server/email/`, `server/github/`, `server/phones/`, `server/phone-screen/`, `server/postiz/`, `server/pages/`, `server/places/`, `server/meetings/` (bot em reuniões).
-- Prefixos: `server/cloud-*`, `server/boat-*`, `server/vps-*`, `server/container-*`, `server/composio-*`, `server/connector-*`, `server/phone-*`, `server/webhook-*`, `server/share-*`, `server/lent-*`, `server/lending-*`, `server/hosted-*`, `server/network-*`, `server/connection-*` (saúde das conexões), `server/move-*` (mudança de máquina), `server/package-*` (exportar e importar pacotes), `server/sign-*` (sign-in por e-mail e ambiente).
+- Prefixos: `server/cloud-*`, `server/boat-*`, `server/vps-*`, `server/container-*`, `server/composio-*`, `server/connector-*`, `server/phone-*`, `server/webhook-*`, `server/share-*`, `server/lent-*`, `server/lending-*`, `server/hosted-*`, `server/network-*`, `server/connection-*` (saúde das conexões), `server/move-*` (mudança de máquina), `server/package-*` (exportar e importar pacotes). O sign-in por e-mail (`server/sign-*`) passou a [Identidade e acesso](../identidade-e-acesso/context.md) pela ADR 0005.
 
 Testes:
 
@@ -88,4 +88,4 @@ Em andamento na mudança 2026-12-12-19, contrato de IDs compartilhado da Estaç�
 
 Nenhuma ADR, spec ou plano próprio deste contexto. Documentos de referência: [docs/team-sharing.md](../../team-sharing.md), [docs/composio.md](../../composio.md).
 
-<!-- unidades: companion/ packages/ server/bot-link/ server/cloud-browser/ server/email/ server/github/ server/phones/ server/phone-screen/ server/postiz/ server/pages/ server/places/ server/cloud-* server/boat-* server/vps-* server/container-* server/composio-* server/connector-* server/phone-* server/webhook-* server/share-* server/lent-* server/lending-* server/hosted-* server/network-* server/meetings/ server/connection-* server/move-* server/package-* server/sign-* -->
+<!-- unidades: companion/ packages/ server/bot-link/ server/cloud-browser/ server/email/ server/github/ server/phones/ server/phone-screen/ server/postiz/ server/pages/ server/places/ server/cloud-* server/boat-* server/vps-* server/container-* server/composio-* server/connector-* server/phone-* server/webhook-* server/share-* server/lent-* server/lending-* server/hosted-* server/network-* server/meetings/ server/connection-* server/move-* server/package-* -->

@@ -43,6 +43,7 @@ const LAZY_PAGES: Partial<Record<SettingsPageId, LazyPage>> = {
   storage: lazyPage(() => import("./StoragePage").then((m) => m.StoragePage)),
   data: lazyPage(() => import("./DataPages").then((m) => m.DataPage)),
   people: lazyPage(() => import("./DataPages").then((m) => m.PeoplePage)),
+  security: lazyPage(() => import("./SecurityPage").then((m) => m.SecurityPage)),
   installations: lazyPage(() => import("./DataPages").then((m) => m.InstallationsPage)),
   account: lazyPage(() => import("./AccountPages").then((m) => m.AccountPage)),
   app: lazyPage(() => import("./AppPages").then((m) => m.AppPage)),

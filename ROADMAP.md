@@ -1,6 +1,6 @@
 # Roadmap do DmzBot
 
-Estado em 2026-12-09. Fase **mudanças**.
+Estado em 2026-12-12. Fase **mudanças**.
 
 O DmzBot adapta a base de um projeto de origem ([atribuição](third_party/openmausbot/NOTICE)) para uso interno em instalação privada e auto-hospedada. As áreas abaixo já existem na base adotada. Uma oferta pública depende de decisão futura.
 
@@ -11,6 +11,7 @@ O DmzBot adapta a base de um projeto de origem ([atribuição](third_party/openm
 | 3 | Interface e desktop | complete | [context.md](docs/contexts/interface-e-desktop/context.md) |
 | 4 | Integrações e serviços auxiliares | complete | [context.md](docs/contexts/integracoes-e-servicos/context.md) |
 | 5 | Distribuição e operação | complete | [context.md](docs/contexts/distribuicao-e-operacao/context.md) |
+| 6 | Identidade e acesso | complete | [context.md](docs/contexts/identidade-e-acesso/context.md) |
 
 ## Fronteiras
 
@@ -19,6 +20,7 @@ O DmzBot adapta a base de um projeto de origem ([atribuição](third_party/openm
 - **Interface e desktop** cuida do aplicativo React, da shell Electron e da experiência de uso.
 - **Integrações e serviços auxiliares** cuida dos conectores, do relay, da integração com telefones e dos serviços auxiliares.
 - **Distribuição e operação** cuida de CI, builds, instaladores, atualização e deploy.
+- **Identidade e acesso** cuida de pessoas, login, sessões, perfis e permissões, do portão de autorização das rotas e da auditoria de acesso ([ADR 0005](docs/architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md)).
 
 ## Como o trabalho segue
 

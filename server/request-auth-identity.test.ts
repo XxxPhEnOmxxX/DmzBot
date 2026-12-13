@@ -1,0 +1,102 @@
+// The request gate in server mode: only identity.db opens a session.
+import { mkdtempSync, rmSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createIdentityGate, createSession } from "./identity/sessions.ts";
+import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
+import { resolveRequestAuth, type ResolveOptions } from "./request-auth.ts";
+import { SessionRegistry } from "./sessions.ts";
+
+let db: ReturnType<typeof temporaryIdentity>["db"];
+let close: () => void;
+let dir: string;
+let sessions: SessionRegistry;
+beforeEach(() => {
+  ({ db, close } = temporaryIdentity());
+  dir = mkdtempSync(join(tmpdir(), "dmz-old-sessions-"));
+  sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const OLD_COOKIE = "dmz_session_test";
+const HOST = "dmz.example.test";
+const person = (role: "admin" | "member" = "admin") => activePerson(db, `${role}@example.test`, role);
+const signedIn = (role: "admin" | "member" = "admin") => createSession(db, { person: person(role), deviceId: null, verified: true }, Date.now()).token;
+
+function ask(path: string, headers: Record<string, string>, { method = "GET", identity = true }: { method?: string; identity?: boolean } = {}) {
+  const req = { method, url: path, headers: { host: HOST, "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https", ...headers }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage;
+  const options: ResolveOptions = {
+    sessions, cookieName: OLD_COOKIE, streamPath: "/api/events", url: new URL(path, `https://${HOST}`), loopbackTrust: "service",
+    ...(identity ? { identity: createIdentityGate(db) } : {}),
+  };
+  return resolveRequestAuth(req, options);
+}
+const cookie = (token: string) => ({ cookie: `__Host-dmz_session=${token}`, origin: `https://${HOST}`, "sec-fetch-site": "same-origin" });
+
+describe("server mode: who the gate lets in", () => {
+  it("opens a session from the __Host-dmz_session cookie, on the server's own pages only", () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    const token = signedIn();
+    expect(ask("/api/bots", cookie(token)).auth).toMatchObject({ kind: "session", via: "cookie", scopes: ["admin", "client"] });
+    expect(ask("/api/bots", { ...cookie(token), origin: "https://elsewhere.example.test", "sec-fetch-site": "cross-site" }).auth).toBeNull();
+    expect(ask("/api/bots", { authorization: `Bearer ${token}` }).auth).toBeNull();
+    expect(ask(`/api/bots?session=${token}`, {}).auth).toBeNull();
+  });
+
+  it("opens nothing for a credential of local mode's registry, by cookie, bearer or stream ticket", () => {
+    const old = sessions.issue({ label: "laptop", scopes: ["admin", "client"] });
+    const ticket = sessions.issueStreamTicket(old.session.id).ticket;
+    const attempts = [
+      ["/api/bots", { cookie: `${OLD_COOKIE}=${old.token}`, origin: `https://${HOST}`, "sec-fetch-site": "same-origin" }],
+      ["/api/bots", { authorization: `Bearer ${old.token}` }],
+      [`/api/events?ticket=${ticket}`, {}],
+      ["/api/bots", cookie(old.token)],
+    ] as const;
+    // Local mode takes the first three: the fixtures are real credentials.
+    expect(ask("/api/bots", attempts[1][1], { identity: false }).auth).toMatchObject({ kind: "session" });
+    vi.stubEnv("DMZ_MODE", "server");
+    for (const identity of [true, false]) {
+      for (const [path, headers] of attempts) {
+        expect(ask(path, headers, { identity })).toMatchObject({ auth: null, status: 401 });
+      }
+    }
+  });
+
+  it("says why an ended session stopped working", () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    const token = signedIn();
+    db.prepare("UPDATE sessions SET ended_at = 1, end_reason = 'session_role_changed'").run();
+    expect(ask("/api/bots", cookie(token))).toMatchObject({ auth: null, status: 401, code: "session_role_changed" });
+  });
+
+  it("holds a session that must change its password to that and to signing out", () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    const token = signedIn();
+    db.prepare("UPDATE people SET must_change_password = 1").run();
+    expect(ask("/api/bots", cookie(token))).toMatchObject({ auth: null, status: 403, errorKey: "serverError.identity.passwordChangeRequired" });
+    for (const [method, path] of [
+      ["POST", "/api/identity/me/password"], ["POST", "/api/auth/logout"], ["POST", "/api/identity/reauth"],
+      ["POST", "/api/identity/reauth/code"], ["GET", "/api/identity/me"], ["GET", "/api/auth/session"],
+    ] as const) {
+      expect(ask(path, cookie(token), { method }).auth, `${method} ${path}`).toMatchObject({ kind: "session" });
+    }
+  });
+
+  it("takes a script token as a bearer only, never as admin", async () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    const { createHash } = await import("node:crypto");
+    const token = "dmzt_synthetic-token-for-the-test";
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES ('t1', ?, 'ci', ?, 'dmzt_sy', 'client', 0, ?)")
+      .run(person().id, createHash("sha256").update(token).digest("hex"), Date.now() + 60_000);
+    expect(ask("/api/bots", { authorization: `Bearer ${token}` }).auth).toMatchObject({ kind: "session", via: "bearer", scopes: ["client"] });
+    expect(ask("/api/bots", cookie(token)).auth).toBeNull();
+    expect(ask(`/api/events?token=${token}`, {}).auth).toBeNull();
+  });
+});

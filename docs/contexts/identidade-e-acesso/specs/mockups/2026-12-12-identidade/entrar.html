@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrar · DmzBot</title>
+<script src="skin.js"></script>
+<link rel="stylesheet" href="mockup.css">
+<style>
+  [data-state="default"] .only-error { display: none; }
+</style>
+</head>
+<body>
+<main class="public">
+  <div class="public-col">
+    <span class="signature">
+      <img data-v="main" src="../../../../../../build/brand/megadmz-assinatura-principal.svg" alt="MegaDmz">
+      <img data-v="reverse" src="../../../../../../build/brand/megadmz-assinatura-reversa.svg" alt="" aria-hidden="true">
+    </span>
+
+    <h1>Entrar</h1>
+    <div class="server-chip"><span class="dot" aria-hidden="true"></span>Construtora Horizonte · dmz.horizonte.com.br</div>
+
+    <form novalidate>
+      <div class="field">
+        <label for="email">E-mail</label>
+        <div class="field-box"><input id="email" type="email" autocomplete="email" value="ana.souza@horizonte.com.br"></div>
+      </div>
+      <div class="field">
+        <div class="field-head">
+          <label for="password">Senha</label>
+          <a class="link" href="#" style="font-size:12px;line-height:16px">Esqueci a senha</a>
+        </div>
+        <div class="field-box">
+          <input id="password" type="password" autocomplete="current-password" value="correct-horse-battery" aria-describedby="err">
+          <button type="button" class="reveal" aria-label="Mostrar senha" title="Mostrar senha">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <p id="err" class="alert only-error" role="alert">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+        <span>E-mail ou senha incorretos. Confira e tente de novo.</span>
+      </p>
+
+      <div class="actions">
+        <button type="submit" class="btn btn-lg btn-primary btn-block">Entrar</button>
+      </div>
+    </form>
+
+    <p class="foot">Para ter uma conta, peça um convite a quem administra este servidor.</p>
+  </div>
+</main>
+</body>
+</html>
