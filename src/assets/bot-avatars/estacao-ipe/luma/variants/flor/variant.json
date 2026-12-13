@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "flor",
+  "name": "Flor",
+  "base": "luma",
+  "parts": [
+    {
+      "id": "flowers",
+      "parent": "head",
+      "pivot": [
+        0.712890625,
+        0.21875
+      ],
+      "position": [
+        0.712890625,
+        0.21875
+      ],
+      "z": 12,
+      "limit": 0,
+      "texture": "flowers.webp"
+    },
+    {
+      "id": "sash",
+      "parent": "body",
+      "pivot": [
+        0.5,
+        0.779296875
+      ],
+      "position": [
+        0.5,
+        0.779296875
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "sash.webp"
+    }
+  ],
+  "actions": [],
+  "preview": "preview.webp"
+}

@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "mestra",
+  "name": "Mestra",
+  "base": "luma",
+  "parts": [
+    {
+      "id": "cap",
+      "parent": "head",
+      "pivot": [
+        0.5,
+        0.236328125
+      ],
+      "position": [
+        0.5,
+        0.236328125
+      ],
+      "z": 12,
+      "limit": 0,
+      "texture": "cap.webp"
+    },
+    {
+      "id": "tassel",
+      "parent": "cap",
+      "pivot": [
+        0.8046875,
+        0.185546875
+      ],
+      "position": [
+        0.8046875,
+        0.185546875
+      ],
+      "z": 13,
+      "limit": 12,
+      "texture": "tassel.webp"
+    },
+    {
+      "id": "bow",
+      "parent": "body",
+      "pivot": [
+        0.5,
+        0.703125
+      ],
+      "position": [
+        0.5,
+        0.703125
+      ],
+      "z": 14,
+      "limit": 0,
+      "texture": "bow.webp"
+    }
+  ],
+  "actions": [
+    "sway"
+  ],
+  "preview": "preview.webp"
+}

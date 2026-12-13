@@ -74,3 +74,10 @@ describe("family celebrations", () => {
     expect(part(1800, "ear-r").matrix).toEqual([1,0,0,1,0,0]);
   });
 });
+
+it("keeps a tap during a jump inside the taller movement's travel", () => {
+  const jump = { ...base, time: 900, started: 0, activity: "success" as const };
+  const tap = { ...base, time: 900, clicked: 660 };
+  const height = (input: typeof base) => poseAt(input).find(({ id }) => id === "body")!.matrix[5];
+  expect(height({ ...jump, ...tap })).toBeCloseTo(Math.min(height(jump), height(tap)));
+});

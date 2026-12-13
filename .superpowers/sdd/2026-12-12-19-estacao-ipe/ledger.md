@@ -15,6 +15,7 @@ Branch: `dev/2026-12-12-19-estacao-ipe` · PR: [#20](https://github.com/XxxPhEnO
 | 5. Luma Original | `b089de115b` | `composition.test.ts` falhou por ausência da coleção real | 62 testes em 13 arquivos, lint, typecheck, i18n, índice, build do Vite e build do servidor passaram. As 13 imagens WebP decodificaram. |
 | 6. Avaliação da Luma | `5a686bb720` | Verificação visual da etapa 5 | “Aprovo” em 12/12/2026. O teste adicional `pnpm test:packaged-server` passou no Windows em `b089de115b`. |
 | 7. Joca e Lupi | `f274427c36` | 4 falhas em `composition.test.ts` e `pose.test.ts` e uma de visibilidade no DOM | 67 testes aprovados. “Aprovo” em 12/12/2026. |
+| 8. Luma | Primeiro lote da etapa 8 | Seis falhas de composição, uma de opacidade e uma de salto com toque | 75 testes em 13 arquivos, índice, lint, typecheck e i18n nos dois idiomas aprovados. |
 
 Em 12/12/2026 a main remota estava em `bd5d2aeab7`. Os IDs 19 e 20 e o número 0006 estavam livres na primeira publicação. A 0005 está na branch da mudança 07. Node 24.19.0 e pnpm 10.33.0. O comando `pnpm install --frozen-lockfile` reutilizou os pacotes locais e manteve o lockfile.
 
@@ -82,3 +83,14 @@ No rascunho em `8b04f212f1`, a [execução 49045671821](https://github.com/XxxPh
 ### Retomada em 13/12/2026
 
 A main `37b7575cd2` incorporou a redução dos idiomas para inglês e português do Brasil. Preservei as decisões de idiomas e as ADRs 0007 e 0008. Com [autorização do usuário](../../../docs/changes/decisions.md#estacao-ipe-23), a identidade institucional passa a 2026-12-12-23. A mudança dos bots mantém o ID 19 e o aceite das três bases.
+
+## Etapa 8 · Família Luma em 13/12/2026
+
+A [prancha de revisão](../../../artwork/avatars/estacao-ipe/review/Luma-variantes.png) e o [vídeo de 18 s](../../../artwork/avatars/estacao-ipe/review/Luma-variantes.mp4) mostram a Original e as cinco variações no motor do projeto. O seletor da página de desenvolvimento `/mascot-preview.html` oferece as seis opções. A galeria do produto aguarda a etapa 9.
+
+- Usei a prancha enviada e a Luma aprovada para reconstruir os acessórios com ImageGen, separar as peças e ajustar recortes, tamanhos e pivôs. A base permanece compartilhada. A posição dos enfeites e o acabamento variam um pouco em relação à prancha. Os 14 acessórios e as cinco prévias têm matrizes PNG RGBA de 1024 px e WebP sem perdas de 512 px. Os 19 WebP somam 979.244 bytes.
+- O microfone de Escuta acompanha o headset e as flores de Flor acompanham a cabeça. O pingente de Mestra gira no ponto de fixação. Lua tem brilhos sobre as estrelas e Lente tem reflexos nos óculos. Os efeitos param em movimento reduzido.
+- Seis testes falharam pela ausência das variações. A opacidade de uma camada precisou de um teste adicional em `renderer.test.ts`. A soma do toque e do salto cortava os adereços no alto da imagem. Reproduzi o excesso de 0,024 da altura em `pose.test.ts` e passei a usar o maior dos dois deslocamentos.
+- Conferi [32 px](../../../artwork/avatars/estacao-ipe/review/Luma-32.png), [Marinho](../../../artwork/avatars/estacao-ipe/review/reviewEscuta.png) e [Marfim](../../../artwork/avatars/estacao-ipe/review/reviewLua.png). As 20 combinações das cinco variantes, dois temas e larguras de 390 e 1440 px abriram no Chrome sem rolagem horizontal. Em 540 quadros a 30 FPS e no ensaio separado de 240 poses extremas com e sem toque, o alfa máximo da borda foi 1 de 255.
+- Comparei o repouso com a prévia de cada variação em 512 px. Descartei uma primeira medição com desenhos simultâneos no mesmo canvas. Com as imagens carregadas antes de desenhar, a diferença média absoluta de alfa ficou abaixo de 0,03 e a de RGB por canal abaixo de 0,80 na escala de 0 a 255, considerando para cor os pixels com alfa acima de 128. A fidelidade à prancha original é avaliada visualmente.
+- O lote da Luma aguarda aceite. Faltam as cinco variações de Joca, as cinco de Lupi e a verificação das 18 prévias com falha de camada.

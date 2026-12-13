@@ -39,3 +39,48 @@ it.each([
     expect(part.matrix).toEqual([1,0,0,1,0,0]);
   }
 });
+
+it("lists the Luma variants in official order with permanent IDs", () => {
+  const variants = buildIndex("src/assets/bot-avatars").filter(({ family }) => family === "Luma");
+  const names = ["Original", "Escuta", "Mestra", "Flor", "Lua", "Lente"];
+  expect(variants.map(({ id, variant }) => [id, variant])).toEqual(
+    names.map((name) => ["estacao-ipe.luma." + name.toLowerCase(), name]),
+  );
+});
+
+it.each([
+  ["escuta", "microphone", "headset"],
+  ["mestra", "tassel", "cap"],
+  ["flor", "flowers", "head"],
+  ["lua", "stars", "nightcap"],
+  ["lente", "reflection", "glasses"],
+] as const)("keeps %s accessories attached in motion and in reduced mode", (key, detail, parent) => {
+  const art = loadArtwork("estacao-ipe.luma." + key);
+  expect(art.preview).toContain(key + "/preview.webp");
+  const layer = art.parts.find((part) => part.id === detail)!;
+  expect(layer.parent).toBe(parent);
+  if (parent !== "head") expect(art.parts.find((part) => part.id === parent)?.parent).toBe("head");
+  for (const activity of ["idle", "working", "success"] as const) {
+    const input = { ...art, activity, time: 820, started: 0, seed: 1, look: { x: 1, y: -1 } };
+    const pose = poseAt(input);
+    const accessory = pose.find((part) => part.id === detail)!;
+    const anchor = pose.find((part) => part.id === parent)!;
+    expect(accessory.visible).toBe(true);
+    expect(accessory.texture).toBeTruthy();
+    expect(accessory.texture).not.toEqual(art.preview);
+    if (detail === "tassel") {
+      const [x, y] = layer.pivot;
+      const point = ([a,b,c,d,u,v]: readonly number[]) => [a*x+c*y+u, b*x+d*y+v];
+      expect(accessory.matrix).not.toEqual(anchor.matrix);
+      expect(point(accessory.matrix)).toEqual(point(anchor.matrix).map((value) => expect.closeTo(value, 6)));
+    } else {
+      expect(accessory.matrix).toEqual(anchor.matrix);
+    }
+    if (detail === "stars" || detail === "reflection") {
+      const exposure = (time: number, reduced: boolean) =>
+        poseAt({ ...input, time, reduced }).find((part) => part.id === detail)?.opacity;
+      expect(exposure(400, false)).not.toEqual(exposure(820, false));
+      expect(exposure(400, true)).toEqual(exposure(820, true));
+    }
+  }
+});

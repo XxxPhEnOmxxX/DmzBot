@@ -51,10 +51,11 @@ export function poseAt(input: PoseInput): Pose {
     const { id, parent, pivot: [px, py], position, texture, z } = part;
     const left = id.endsWith("-l");
     const side = left ? -1 : 1;
+    let opacity = 1;
     let dx = 0, dy = 0, angle = 0, sx = 1, sy = 1;
     if (!reference) {
       if (!parent) {
-        dy = -.006 * breath - .055 * lift - .024 * tap;
+        dy = -.006 * breath - Math.max(.055 * lift, .024 * tap);
       } else if (id === "head") {
         const tip = mood === "curious" ? 5 : mood === "thoughtful" ? -4 : mood === "worried" ? -2 : 0;
         angle = actions.includes("tilt") ? tip + x * 5 + breath * 1.1 + tap * 4 : 0;
@@ -82,6 +83,12 @@ export function poseAt(input: PoseInput): Pose {
       } else if (id === "tail" && wag) {
         angle = 14 * Math.sin(age * Math.PI / 260);
         sx = sy = wag * wag * (3 - 2 * wag);
+      } else if (active && id === "tassel" && actions.includes("sway")) {
+        angle = 4 * Math.sin(phase * 2) - 5 * x + (party ? 8 * Math.sin(age * .012) * party : 0) + tap * 6;
+      } else if (active && id === "stars" && actions.includes("glow")) {
+        opacity = .5 + .5 * Math.cos(phase * 2);
+      } else if (active && id === "reflection" && actions.includes("shine")) {
+        opacity = .18 + .82 * Math.pow(.5 + .5 * Math.sin(phase + x), 4);
       } else if (id.startsWith("foot-")) {
         dy = breath * .006;
         angle = side * lift * 10;
@@ -92,7 +99,7 @@ export function poseAt(input: PoseInput): Pose {
     const local: Matrix = [a,b,c,d,position[0]+dx-a*px-c*py,position[1]+dy-b*px-d*py];
     const matrix = parent ? combine(transforms.get(parent)!, local) : local;
     transforms.set(id, matrix);
-    pose.push({ id, matrix, texture, visible: id !== "tail" || wag > 0, z });
+    pose.push({ id, matrix, texture, opacity, visible: id !== "tail" || wag > 0, z });
   }
   return pose.sort((first, second) => first.z - second.z);
 }

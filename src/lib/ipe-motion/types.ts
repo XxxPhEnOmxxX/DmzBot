@@ -22,4 +22,4 @@ export interface PoseInput extends Pick<Artwork, "parts" | "actions"> {
   reduced?: boolean;
   reference?: boolean;
 }
-export type Pose = { id: string; texture: string; visible: boolean; matrix: Matrix }[];
+export type Pose = { id: string; texture: string; visible: boolean; opacity?: number; matrix: Matrix }[];
