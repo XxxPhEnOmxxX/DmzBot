@@ -48,6 +48,16 @@ describe("audit sentences", () => {
     expect(auditSentence(line("invite.sent", { targetName: "" }))).toBe("Ada Synthetic invited someone");
   });
 
+  it("names a profile by what the line recorded, and only falls back to a generic phrase without it", () => {
+    setLocale("pt-br");
+    for (const [event, verb] of [["profile.created", "criou"], ["profile.changed", "mudou"], ["profile.deleted", "excluiu"]]) {
+      const recorded = line(event, { actorName: "Ana Souza", targetName: null, details: { name: "Financeiro" } });
+      expect(auditSentence(recorded)).toBe(`Ana Souza ${verb} o perfil Financeiro`);
+      expect(auditSentence({ ...recorded, targetName: "Nome de hoje" })).toBe(`Ana Souza ${verb} o perfil Financeiro`);
+      expect(auditSentence({ ...recorded, details: {} })).toBe(`Ana Souza ${verb} um perfil`);
+    }
+  });
+
   it("names the command line and the server where no person did it", () => {
     setLocale("en");
     expect(auditSentence(line("owner.setup-link", { actor: "cli", actorName: null }))).toBe("Command line created the owner's setup link");

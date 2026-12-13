@@ -18,7 +18,8 @@ function actorText(event: AuditEvent): string {
 /** Who or what the line is about. A profile that is gone, or a person without a name yet, is named for what it is. */
 function targetText(event: AuditEvent): string {
   if (ABOUT_PROFILES.has(event.event)) {
-    const name = event.targetName || (typeof event.details.name === "string" ? event.details.name : "");
+    // The name recorded on the line wins: it is what the profile was called then, and the server resolves names from people only.
+    const name = (typeof event.details.name === "string" && event.details.name) || event.targetName;
     return name ? t("audit.target.profile", { name }) : t("audit.target.aProfile");
   }
   return event.targetName || t("audit.target.someone");
