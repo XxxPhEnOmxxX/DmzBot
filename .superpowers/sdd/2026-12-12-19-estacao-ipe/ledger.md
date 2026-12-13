@@ -147,3 +147,74 @@ Os três editores usam `IpeGallery`. Famílias em abas só mudam a prévia, e a 
 - `pnpm typecheck`, `pnpm lint` e `pnpm i18n:check` passaram. Nos testes de `src`, `server/routes` e `server/share*`, restaram falhas alheias à mudança: três de `schedule-label`, `transcript-derivations` e `PhoneDevicesSection.page`, que falham igual na main, e duas que o Windows impede de criar link simbólico (EPERM).
 
 Próximo passo: etapa 10, com a relação nominal das exclusões para aprovação do usuário.
+
+## Etapa 10 · Inventário das exclusões em 13/12/2026
+
+Relação apresentada ao usuário. Nenhum arquivo foi apagado.
+
+- `packages/phone-protocol/src/carved-bodies.ts`
+- `packages/phone-protocol/src/object-bodies.ts`
+- `packages/phone-protocol/src/open-bot-avatar/LICENSE`
+- `packages/phone-protocol/src/open-bot-avatar/README.md`
+- `packages/phone-protocol/src/open-bot-avatar/animator.ts`
+- `packages/phone-protocol/src/open-bot-avatar/color.ts`
+- `packages/phone-protocol/src/open-bot-avatar/contour.ts`
+- `packages/phone-protocol/src/open-bot-avatar/distance.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/clock.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/eye.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/fluffy/dye.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/fluffy/marks.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/fluffy/mesh.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/fluffy/renderer.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/fluffy/shaders.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/fluffy/socket.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/index.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/mount.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/paint.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/pointer.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/reduced.ts`
+- `packages/phone-protocol/src/open-bot-avatar/dom/still-cache.ts`
+- `packages/phone-protocol/src/open-bot-avatar/effects.ts`
+- `packages/phone-protocol/src/open-bot-avatar/examples.ts`
+- `packages/phone-protocol/src/open-bot-avatar/eyes.ts`
+- `packages/phone-protocol/src/open-bot-avatar/follow.ts`
+- `packages/phone-protocol/src/open-bot-avatar/mood.ts`
+- `packages/phone-protocol/src/open-bot-avatar/motion.ts`
+- `packages/phone-protocol/src/open-bot-avatar/path.ts`
+- `packages/phone-protocol/src/open-bot-avatar/render.ts`
+- `packages/phone-protocol/src/open-bot-avatar/types.ts`
+- `packages/phone-protocol/src/open-bot-avatar/validate.ts`
+- `packages/phone-protocol/src/open-bot-avatar/volume.ts`
+- `scripts/gen-carved-bodies.ts`
+- `scripts/gen-mascot-bodies.ts`
+- `scripts/mascot-bodies/builders.test.mjs`
+- `scripts/mascot-bodies/builders.ts`
+- `scripts/mascot-bodies/carved-bodies.test.mjs`
+- `scripts/mascot-bodies/carved.ts`
+- `scripts/mascot-bodies/catalog.test.mjs`
+- `scripts/mascot-bodies/diwali.ts`
+- `scripts/mascot-bodies/draw.ts`
+- `scripts/mascot-bodies/generated.test.mjs`
+- `scripts/mascot-bodies/geometry.test.mjs`
+- `scripts/mascot-bodies/geometry.ts`
+- `scripts/mascot-bodies/halloween.ts`
+- `scripts/mascot-bodies/raster.test.mjs`
+- `scripts/mascot-bodies/raster.ts`
+- `scripts/mascot-bodies/sdf.test.mjs`
+- `scripts/mascot-bodies/sdf.ts`
+- `scripts/mascot-bodies/solve.ts`
+- `shared/avatar-tooltip.test.ts`
+- `shared/carved-bodies.ts`
+- `shared/fluffy-coat-edge.test.ts`
+- `shared/object-bodies.test.ts`
+- `shared/object-bodies.ts`
+- `shared/open-bot-avatar-repaint.test.ts`
+- `src/components/CarvedAvatar.test.ts`
+- `src/components/CarvedAvatar.tsx`
+- `src/components/MascotBodyColorSwatch.tsx`
+- `src/components/MascotFaceColorPicker.tsx`
+- `src/components/MascotMaterialPicker.tsx`
+- `src/components/ObjectAvatar.dom.test.ts`
+- `src/components/ObjectAvatar.tsx`
+
+Ficam `CursorAvatar.tsx`, `mascot-clock.ts`, `mascot-motion.ts`, `mascot-glyphs.ts`, `mascot-beat.ts`, `cursor-face-data.ts`, `steel-body.ts` e as imagens de aço, usados pelas telas institucionais até a mudança 23. `mascot-bodies.ts` fica reduzido ao contorno `cursor` e à lista de IDs antigos, que `bot-body.ts` usa para ler bots gravados antes da coleção. O crédito histórico do Open Bot Avatar permanece no NOTICE.
