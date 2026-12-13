@@ -249,6 +249,20 @@ describe("bot patch queue", () => {
     );
   });
 
+  it("Ipê rolls back the optimistic choice together with the image mode", async () => {
+    const onAuthoritative = vi.fn();
+    const onError = vi.fn();
+    const photo = bot({ avatarCrop: "square", avatarId: "estacao-ipe.luma.original" });
+    const queue = createBotPatchQueue({
+      send: async () => { throw new Error("rejected"); },
+      reconcile: async () => photo, onAuthoritative, onError,
+    });
+    queue.enqueue("bot-1", { avatarId: "estacao-ipe.lupi.mare", avatarCrop: "mascot" }, photo);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(onAuthoritative).toHaveBeenCalledWith(photo, {});
+    expect(onError).toHaveBeenCalledOnce();
+  });
+
   it("reconciles a rejected optimistic profile value to the server bot", async () => {
     const authoritative = vi.fn();
     const onError = vi.fn();

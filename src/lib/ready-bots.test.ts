@@ -1,10 +1,11 @@
+import { avatarIds } from "../../shared/ipe-avatar";
 import { describe, expect, it } from "vitest";
 
 import { MASCOT_COLORS } from "./mascot";
 import { CLASSIC_ROLE_IDS, READY_BOT_CATEGORIES, READY_BOTS, checkerTemplate, matchesReadyBot, readyBot, readyBotCopy, readyBotTemplate } from "./ready-bots";
 import { setLocale } from "./i18n";
 import en from "@/locales/en.json";
-import { MASCOT_BODY_IDS } from "../../shared/mascot-bodies";
+import { BOT_BODY_IDS } from "../../shared/bot-body";
 import type { NewBotDefaults } from "../../shared/new-bot-defaults";
 
 const defaults = (): NewBotDefaults => ({
@@ -27,11 +28,18 @@ describe("ready-made bots", () => {
   it("each has a look the app can draw, a category, and something to try", () => {
     for (const bot of READY_BOTS) {
       expect(Object.keys(MASCOT_COLORS)).toContain(bot.look.color);
-      expect(MASCOT_BODY_IDS).toContain(bot.look.mascotBody);
+      expect(BOT_BODY_IDS).toContain(bot.look.mascotBody);
+      expect(avatarIds).toContain(bot.look.avatarId);
       expect(READY_BOT_CATEGORIES).toContain(bot.category);
       expect(bot.tryAsking.length).toBeGreaterThanOrEqual(2);
       expect(bot.description.length).toBeLessThanOrEqual(120);
     }
+  });
+
+  it("each wears an avatar of its own, so the gallery shows the bot that will be added", () => {
+    expect(new Set(READY_BOTS.map((bot) => bot.look.avatarId)).size).toBe(READY_BOTS.length);
+    const look = readyBot("plant-care")!.look;
+    expect(readyBotTemplate(defaults(), readyBot("plant-care")!).profile.avatarId).toBe(look.avatarId);
   });
 
   it("fit the standing-instructions limit", () => {

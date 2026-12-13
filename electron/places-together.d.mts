@@ -64,6 +64,7 @@ export interface PlaceBotRow {
   name: string;
   title?: string;
   color?: string;
+  avatarId?: string;
   mascotBody?: string;
   mascotFaceColor?: string;
   mascotBodyColor?: string;

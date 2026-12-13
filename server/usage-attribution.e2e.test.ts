@@ -285,6 +285,7 @@ posixOnly("usage attribution e2e", () => {
 
   it("a guarded relay books the turn to the person it names; without one it is this machine's", async () => {
     const health = await api("GET", "/api/health");
+    expect(health.body.capabilities.ipeAvatars).toBe(1);
     expect(health.body.capabilities.guardedOnBehalfOf).toBe(1);
     const bot = await newBot("claude", "claude-fake");
     const send = async (sendId: string, extra: Record<string, unknown> = {}) => {

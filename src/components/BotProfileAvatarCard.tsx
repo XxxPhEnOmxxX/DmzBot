@@ -2,37 +2,25 @@ import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 
 import type { Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
-import {
-  PICKABLE_STATES,
-  MASCOT_COLOR_LABEL,
-  colorSwatch,
-  MASCOT_COLOR_NAMES,
-  type MascotMotion,
-  type MascotState,
-} from "@/lib/mascot";
+import { MASCOT_COLOR_LABEL, colorSwatch, MASCOT_COLOR_NAMES } from "@/lib/mascot";
 import { BOT_AVATAR_CROPS } from "../../shared/bot-avatar";
-import { EVERYDAY_BODY_IDS, FESTIVAL_IDS, FESTIVALS, type BotBodyId } from "../../shared/bot-body";
-import { BotAvatar, MascotAvatar } from "./Avatar";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
-import { AvatarFraming, OrganizationAvatarIcons, RESET_MASCOT_PATCH, useAvatarImage, type AvatarPatch } from "./avatar-editing";
+import { AvatarFraming, OrganizationAvatarIcons, useAvatarImage, useResetAvatar, type AvatarPatch } from "./avatar-editing";
+import { useBotEditor } from "./bot-settings/BotEditorContext";
+import { IpeGallery } from "./IpeGallery";
 import { t } from "@/lib/i18n";
-import { bodyName, colorName, expressionName, faceName, festivalName } from "@/lib/mascot-names";
-import { MascotBodyColorSwatch } from "./MascotBodyColorSwatch";
-import { MascotFaceColorPicker } from "./MascotFaceColorPicker";
-import { MascotMaterialPicker } from "./MascotMaterialPicker";
+import { colorName } from "@/lib/mascot-names";
 
 export function BotProfileAvatarCard({
   bot,
-  activeState,
-  mascotMotion,
   onPatch,
 }: {
   bot: Bot;
-  activeState: MascotState;
-  mascotMotion: { kind: Exclude<MascotMotion, "none">; nonce: number } | null;
   onPatch: (patch: AvatarPatch) => void;
 }) {
   const { fileRef, crop, uploading, generating, busy, error, upload, removeImage, generate } = useAvatarImage(bot, onPatch);
+  const { draft = false } = useBotEditor();
+  const reset = useResetAvatar();
 
   return (
     <div className="overflow-hidden rounded-xl border border-hairline/40 bg-card">
@@ -40,7 +28,7 @@ export function BotProfileAvatarCard({
         <span className="rounded-lg bg-control px-3 py-1.5 text-[14px] font-medium text-ink">{t("botIdentity.avatar")}</span>
         <button
           disabled={busy}
-          onClick={() => onPatch(RESET_MASCOT_PATCH)}
+          onClick={() => onPatch(reset)}
           className="rounded-md px-2 py-1.5 text-[13px] text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-50"
         >
           {t("botIdentity.resetMascot")}
@@ -49,19 +37,12 @@ export function BotProfileAvatarCard({
 
       <div className="p-3">
         <OrganizationAvatarIcons busy={busy} onUpload={(file) => void upload(file)} />
-        {crop !== "mascot" && bot.avatarUrl ? (
-          <AvatarFraming bot={bot} disabled={busy} onPatch={onPatch} />
-        ) : (
-          <div className="flex justify-center py-3">
-            <BotAvatar
-              bot={bot}
-              state={activeState}
-              size={112}
-              motion={mascotMotion?.kind ?? "none"}
-              motionKey={mascotMotion?.nonce ?? 0}
-            />
-          </div>
-        )}
+        {crop !== "mascot" && bot.avatarUrl && <AvatarFraming bot={bot} disabled={busy} onPatch={onPatch} />}
+
+        <div className="mb-2 mt-2 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
+          {t("ipe.collection")}
+        </div>
+        <IpeGallery bot={bot} busy={busy} automatic={draft} onPatch={onPatch} />
 
         <div className="mt-2 flex gap-2">
           <input
@@ -122,39 +103,6 @@ export function BotProfileAvatarCard({
           </>
         )}
 
-        {crop === "mascot" && (
-          <>
-            <MascotFaceColorPicker bot={bot} disabled={busy} onPatch={onPatch} />
-            <MascotMaterialPicker bot={bot} disabled={busy} onPatch={onPatch} />
-            <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
-              {t("botIdentity.expression")}
-            </div>
-            <div className="grid grid-cols-5 gap-2">
-              {PICKABLE_STATES.map((expression) => (
-                <button
-                  key={expression}
-                  type="button"
-                  disabled={busy}
-                  aria-pressed={activeState === expression}
-                  onClick={() => onPatch({ mascotExpression: expression })}
-                  className={cn(
-                    "group relative flex h-[58px] items-center justify-center rounded-xl bg-inset transition-colors hover:bg-control disabled:opacity-50",
-                    activeState === expression && "ring-2 ring-accent-border",
-                  )}
-                  aria-label={t("mascot.useExpression", { expression: expressionName(expression) })}
-                >
-                  <MascotAvatar color={bot.color} faceColor={bot.mascotFaceColor} material={bot.mascotMaterial} bodyColor={bot.mascotBodyColor} bodyId={bot.mascotBody ?? "cursor"} state={expression} size={42} animated={false} />
-                  <span
-                    aria-hidden="true"
-                    data-expression-label=""
-                    className="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md border border-hairline/50 bg-menu px-2 py-0.5 text-[12px] text-ink opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-                  >{faceName(expression)}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
         <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
           {t("botIdentity.color")}
         </div>
@@ -164,51 +112,18 @@ export function BotProfileAvatarCard({
               key={color}
               type="button"
               disabled={busy}
-              aria-pressed={!bot.mascotBodyColor && bot.color === color}
-              onClick={() => onPatch({ color, ...(bot.mascotBodyColor ? { mascotBodyColor: null } : {}) })}
+              aria-pressed={bot.color === color}
+              onClick={() => onPatch({ color })}
               className={cn(
                 "size-10 rounded-full border-2 border-transparent transition-transform hover:scale-110 disabled:opacity-50",
-                !bot.mascotBodyColor && bot.color === color && "ring-2 ring-accent-border ring-offset-2 ring-offset-card",
+                bot.color === color && "ring-2 ring-accent-border ring-offset-2 ring-offset-card",
               )}
               style={{ background: colorSwatch(color) }}
               title={t(MASCOT_COLOR_LABEL[color])}
               aria-label={t("mascot.useColor", { color: colorName(color) })}
             />
           ))}
-          <MascotBodyColorSwatch
-            bot={bot}
-            disabled={busy}
-            onPatch={onPatch}
-            className="size-10 transition-transform hover:scale-110"
-            selectedClassName="ring-2 ring-accent-border ring-offset-2 ring-offset-card"
-            holeClassName="bg-card"
-          />
         </div>
-
-        {crop === "mascot" && (
-          <>
-            <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
-              {t("botIdentity.body")}
-            </div>
-            <div className="grid grid-cols-5 gap-1.5">
-              {EVERYDAY_BODY_IDS.map((id) => (
-                <BodyButton key={id} id={id} name={bodyName(id)} bot={bot} busy={busy} onPatch={onPatch} />
-              ))}
-            </div>
-            {FESTIVAL_IDS.map((festival) => (
-              <div key={festival}>
-                <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
-                  {festivalName(festival)}
-                </div>
-                <div className="grid grid-cols-5 gap-1.5" data-festival-bodies={festival}>
-                  {FESTIVALS[festival].bodies.map((id) => (
-                    <BodyButton key={id} id={id} name={bodyName(id)} bot={bot} busy={busy} onPatch={onPatch} />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </>
-        )}
 
         <AvatarImageGenerator
           botLabel={bot.title || bot.name}
@@ -220,30 +135,5 @@ export function BotProfileAvatarCard({
         {error && <div role="alert" className="mt-3 text-[12px] text-danger">{error}</div>}
       </div>
     </div>
-  );
-}
-
-function BodyButton({ id, name, bot, busy, onPatch }: {
-  id: BotBodyId;
-  name: string;
-  bot: Bot;
-  busy: boolean;
-  onPatch: (patch: AvatarPatch) => void;
-}) {
-  const selected = (bot.mascotBody ?? "cursor") === id;
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      aria-pressed={selected}
-      aria-label={t("mascot.useBody", { name })}
-      onClick={() => onPatch({ mascotBody: id })}
-      className={cn(
-        "flex items-center justify-center rounded-lg py-1.5 disabled:opacity-50",
-        selected ? "bg-control text-ink" : "text-ink-secondary hover:bg-control/60",
-      )}
-    >
-      <MascotAvatar color={bot.color} faceColor={bot.mascotFaceColor} material={bot.mascotMaterial} bodyColor={bot.mascotBodyColor} bodyId={id} size={34} animated={false} trackPointer={false} />
-    </button>
   );
 }

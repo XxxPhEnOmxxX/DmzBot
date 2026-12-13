@@ -11,6 +11,7 @@ import {
   morphUnitsPerMs,
   nextFrameAt,
   nextMascotFrame,
+  specularTransform,
   type CadenceInput,
 } from "./mascot-motion";
 
@@ -100,5 +101,18 @@ describe("mascot cadence", () => {
     expect(start).toBeGreaterThan(0);
     expect(delay("idle", 16, { faceUnitsPerMs: start })).toBeLessThan(Infinity);
     expect(morphUnitsPerMs(0, 0.99, 7, 40)).toBeLessThan(start / 50);
+  });
+});
+
+describe("specularTransform", () => {
+  it("returns null at rest so resting mascots write zero gradient attributes", () => {
+    expect(specularTransform(0, 0, 0)).toBeNull();
+    expect(specularTransform(0.001, 0.001, 0)).toBeNull();
+  });
+
+  it("counter-shifts the gradient highlight when gazing or leaning", () => {
+    expect(specularTransform(1, 0, 0)).toBe("translate(-0.140 0.000)");
+    expect(specularTransform(0, 0.5, 0)).toBe("translate(0.000 -0.070)");
+    expect(specularTransform(-0.5, -0.5, 0)).toBe("translate(0.070 0.070)");
   });
 });

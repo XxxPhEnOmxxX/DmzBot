@@ -208,6 +208,13 @@ const exampleSchema = z.object({
   output: requiredText(8_000),
 });
 
+const drawnAppearance = z.object({
+  color: z.enum(MASCOT_COLOR_NAMES, { error: "is not supported" }),
+  mascotExpression: optionalText(80),
+  avatarId: optionalText(40),
+  mascotBody: optionalText(40),
+});
+
 const packageDocumentV1Schema = z.object({
   format: z.literal(PACKAGE_FORMAT, { error: "This is not a DmzBot package" }),
   version: z.literal(PACKAGE_V1_VERSION, { error: "Package version is not supported" }),
@@ -231,11 +238,7 @@ const packageDocumentV1Schema = z.object({
       title: optionalText(200),
       description: optionalText(4_000),
       soul: soulSchema.optional(),
-      appearance: z.object({
-        color: z.enum(MASCOT_COLOR_NAMES, { error: "is not supported" }),
-        mascotExpression: optionalText(80),
-        mascotBody: optionalText(40),
-      }),
+      appearance: drawnAppearance,
       playbooks: z.array(key).max(40).optional(),
       skills: z.array(skillName).max(PACKAGE_V1_MAX_SKILLS).optional(),
     })).min(1).max(200),
@@ -318,12 +321,7 @@ const avatarSchema = z.object({
   }
 });
 
-const appearanceSchema = z.object({
-  color: z.enum(MASCOT_COLOR_NAMES, { error: "is not supported" }),
-  mascotExpression: optionalText(80),
-  mascotBody: optionalText(40),
-  avatar: avatarSchema.optional(),
-});
+const appearanceSchema = drawnAppearance.extend({ avatar: avatarSchema.optional() });
 
 /** Starter notes travel as MEMORY.md plus topic files. Daily logs never do. */
 export function isSeedPath(path: string): boolean {

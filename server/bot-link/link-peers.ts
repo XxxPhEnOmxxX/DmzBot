@@ -22,7 +22,7 @@ export const PEER_RECORDS_MAX = 1_000;
 const SEEN_WRITE_MS = 60 * 60_000;
 
 export interface LocalBot { id: string; name: string; color?: string; hidden?: boolean; title?: string; description?: string; movedTo?: unknown;
-  mascotBody?: string | null; mascotFaceColor?: string | null; mascotBodyColor?: string | null; mascotMaterial?: string | null; chiefOfStaff?: boolean; threadId?: string }
+  avatarId?: string | null; mascotBody?: string | null; mascotFaceColor?: string | null; mascotBodyColor?: string | null; mascotMaterial?: string | null; chiefOfStaff?: boolean; threadId?: string }
 /** A bot that moved to another place for good leaves a hidden stub here; one still moving is here and says so. */
 export const movedAway = (bot: LocalBot) => (bot.movedTo as { state?: unknown } | null | undefined)?.state === "moved";
 

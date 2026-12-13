@@ -90,7 +90,6 @@ function makeDerived(overrides: Partial<ReturnType<typeof useBotSettingsDerived>
     localSelectable: false,
     localDisabledReason: null,
     activeState: "idle",
-    mascotMotion: null,
     ...overrides,
   } as ReturnType<typeof useBotSettingsDerived>;
 }

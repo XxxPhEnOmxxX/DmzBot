@@ -866,7 +866,7 @@ function Call({ bot }: { bot: Bot }) {
       callId={bot.id}
       label={t("call.turns.with", { name: bot.name })}
       keysHint={t("call.turns.keysHint", { keys: pushToTalkKeys() })}
-      avatar={<BotAvatar bot={bot} state={mascotState} size={24} />}
+      avatar={<BotAvatar bot={bot} state={mascotState} size={24} surface="full" />}
       name={bot.name}
       phase={phase}
       status={status}

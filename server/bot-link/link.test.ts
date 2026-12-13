@@ -1246,7 +1246,7 @@ describe("the link between a computer and its Cloud", () => {
   });
 
   it("a place on the first version is sent only what that version reads, and a place on this one the bots' looks too", async () => {
-    const looks = (bots: Bot[]) => bots.map((bot) => ({ ...bot, color: "green", mascotBody: "classic", threadId: `${bot.id}-chat` }));
+    const looks = (bots: Bot[]) => bots.map((bot) => ({ ...bot, color: "green", avatarId: "future.family.look", mascotBody: "classic", threadId: `${bot.id}-chat` }));
     const meet = async (computerVersion?: number, cloudVersion?: number) => {
       const computer = place("computer", looks([{ id: "shared", name: "Scout" }]), computerVersion).boot(), cloud = place("cloud", looks([{ id: "shared", name: "Atlas" }]), cloudVersion).boot();
       places.push(computer, cloud);
@@ -1263,7 +1263,8 @@ describe("the link between a computer and its Cloud", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(seen(olderApp.computer), "an older app is sent no field it would refuse").toEqual(["id,level,name"]);
     const both = await meet();
-    await until(() => seen(both.cloud)[0] === "color,id,level,mascotBody,name,threadId" && seen(both.computer)[0] === "color,id,level,mascotBody,name,threadId", "both on this version: each learns the other's looks, the computer after its first answer");
+    await until(() => seen(both.cloud)[0] === "avatarId,color,id,level,mascotBody,name,threadId" && seen(both.computer)[0] === "avatarId,color,id,level,mascotBody,name,threadId", "both on this version: each learns the other's looks, the computer after its first answer");
+    expect(both.cloud.link.linked()[0]?.bot.avatarId).toBe("future.family.look");
     // Work crosses a mixed pair as it always did.
     const { receipts } = await older.computer.handOff("shared", call(["Atlas"], "Count the orders"));
     await until(() => older.cloud.runs.some((run) => run.botId === "shared"), "the older Cloud's bot gets the work");

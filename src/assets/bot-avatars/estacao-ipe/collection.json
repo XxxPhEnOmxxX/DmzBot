@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "estacao-ipe",
+  "name": "Estação Ipê",
+  "families": [
+    {
+      "id": "luma",
+      "variants": [
+        "original",
+        "escuta",
+        "mestra",
+        "flor",
+        "lua",
+        "lente"
+      ]
+    },
+    {
+      "id": "joca",
+      "variants": [
+        "original",
+        "obra",
+        "correio",
+        "chef",
+        "broto",
+        "festa"
+      ]
+    },
+    {
+      "id": "lupi",
+      "variants": [
+        "original",
+        "farol",
+        "trilha",
+        "piloto",
+        "mare",
+        "neve"
+      ]
+    }
+  ]
+}

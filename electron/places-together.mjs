@@ -157,9 +157,9 @@ export function botRow(bot, home) {
   const name = text(bot.name, 80);
   if (!name) return null;
   const open = Array.isArray(bot.tasks) ? bot.tasks.find((task) => record(task) && task.threadId === bot.threadId) : null;
-  const title = text(bot.title, 80), chat = text(open?.title, 80), section = sectionName(bot.section), preview = previewOf(bot), color = look(bot.color), body = look(bot.mascotBody), face = look(bot.mascotFaceColor), tint = look(bot.mascotBodyColor), fur = look(bot.mascotMaterial);
+  const title = text(bot.title, 80), chat = text(open?.title, 80), section = sectionName(bot.section), preview = previewOf(bot), color = look(bot.color), avatar = look(bot.avatarId), body = look(bot.mascotBody), face = look(bot.mascotFaceColor), tint = look(bot.mascotBodyColor), fur = look(bot.mascotMaterial);
   return { home, id: bot.id, threadId: bot.threadId, name, ...(title ? { title } : {}), ...(chat ? { chat } : {}), ...(section ? { section } : {}), ...(color ? { color } : {}),
-    ...(body ? { mascotBody: body } : {}), ...(face ? { mascotFaceColor: face } : {}), ...(tint ? { mascotBodyColor: tint } : {}), ...(fur ? { mascotMaterial: fur } : {}), ...(bot.chiefOfStaff === true ? { chief: true } : {}), ...(preview ? { preview } : {}), ...rowState(bot) };
+    ...(avatar ? { avatarId: avatar } : {}), ...(body ? { mascotBody: body } : {}), ...(face ? { mascotFaceColor: face } : {}), ...(tint ? { mascotBodyColor: tint } : {}), ...(fur ? { mascotMaterial: fur } : {}), ...(bot.chiefOfStaff === true ? { chief: true } : {}), ...(preview ? { preview } : {}), ...rowState(bot) };
 }
 
 /** The AIs a place's `GET /api/instances` answer says are ready to use: installed and signed in, never one that only

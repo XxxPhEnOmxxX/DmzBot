@@ -15,6 +15,7 @@ describe("sameDrawnBots", () => {
   it("draws again when the name or look changed", () => {
     expect(sameDrawnBots([bot()], [bot({ name: "Renamed" })])).toBe(false);
     expect(sameDrawnBots([bot()], [bot({ color: "blue" })])).toBe(false);
+    expect(sameDrawnBots([bot()], [bot({ avatarId: "estacao-ipe.joca.chef" })])).toBe(false);
   });
 
   it("draws again when the title or chief-of-staff mark changed, which the @-mention menu shows", () => {

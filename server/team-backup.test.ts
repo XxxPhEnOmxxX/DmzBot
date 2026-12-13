@@ -34,7 +34,7 @@ function fixture(options: { limitResetAt?: (engine: string) => number | null } =
   const routines = openRoutines(store, options);
   const chief = store.createBot({ name: "Mira", section: "Engineering", description: "Full instructions\n".repeat(400) }, { seedMessages: false });
   store.setSoul(chief.id, "  Cite sources.\nRespect the user's current request. 🐭\n");
-  const scout = store.createBot({ name: "Scout", section: "Engineering", mascotBody: "circle", mascotFaceColor: "black", mascotBodyColor: "#12ab9f", mascotMaterial: "fluffy" }, { seedMessages: false });
+  const scout = store.createBot({ name: "Scout", section: "Engineering", avatarId: "estacao-ipe.joca.festa", mascotBody: "circle", mascotFaceColor: "black", mascotBodyColor: "#12ab9f", mascotMaterial: "fluffy" }, { seedMessages: false });
   const otherChief = store.createBot({ name: "Ava", section: "Operations" }, { seedMessages: false });
   const archived = store.createBot({ name: "Archived" }, { seedMessages: false });
   store.patchBot(archived.id, { hidden: true });
@@ -376,6 +376,7 @@ describe("additive portable team backups", () => {
       && store.projectBotForTask(importedChief.id, task.threadId)?.modelSelection.instanceId === selection().instanceId)).toBe(true);
     expect(store.bot(otherChief.id)?.chiefOfStaff).toBe(true);
     expect(store.bot(archived.id)?.hidden).toBe(true);
+    expect(importedScout.avatarId).toBe(scout.avatarId);
     expect(importedScout.mascotBody).toBe(scout.mascotBody);
     expect(importedScout.mascotFaceColor).toBe("black");
     expect(importedScout.mascotBodyColor).toBe("#12ab9f");

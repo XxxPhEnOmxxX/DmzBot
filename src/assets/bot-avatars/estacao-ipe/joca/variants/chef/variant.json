@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "id": "chef",
+  "name": "Chef",
+  "base": "joca",
+  "parts": [
+    {
+      "id": "crest",
+      "parent": "head",
+      "pivot": [
+        0.494140625,
+        0.328125
+      ],
+      "position": [
+        0.494140625,
+        0.328125
+      ],
+      "z": 13,
+      "limit": 6,
+      "texture": "toque.webp"
+    },
+    {
+      "id": "bow",
+      "parent": "scarf",
+      "pivot": [
+        0.50390625,
+        0.677734375
+      ],
+      "position": [
+        0.50390625,
+        0.677734375
+      ],
+      "z": 14,
+      "limit": 0,
+      "texture": "bow.webp"
+    }
+  ],
+  "actions": [
+    "sway"
+  ],
+  "preview": "preview.webp"
+}

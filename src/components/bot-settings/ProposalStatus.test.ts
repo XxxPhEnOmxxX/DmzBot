@@ -69,7 +69,6 @@ function makeDerived(): ReturnType<typeof import("./useBotSettingsDerived").useB
     localSelectable: false,
     localDisabledReason: null,
     activeState: "idle",
-    mascotMotion: null,
   } as ReturnType<typeof import("./useBotSettingsDerived").useBotSettingsDerived>;
 }
 

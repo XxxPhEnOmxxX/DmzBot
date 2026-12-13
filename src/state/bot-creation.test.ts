@@ -23,6 +23,17 @@ function mount(request: typeof fetch) {
 }
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+it("Ipê checks once per connection and never assumes support from an older server", async () => {
+  const { supportsIpe, resetIpeConnection } = await import("./ipe-capability");
+  const request = vi.fn().mockResolvedValueOnce(response({ capabilities: { ipeAvatars: 1 } })).mockResolvedValueOnce(response({}));
+  vi.stubGlobal("fetch", request);
+  expect(await Promise.all([supportsIpe(), supportsIpe()])).toEqual([true, true]);
+  resetIpeConnection();
+  expect(await supportsIpe()).toBe(false);
+  expect(request).toHaveBeenCalledTimes(2);
+  resetIpeConnection();
+});
+
 describe("New bot", () => {
   const bot = { id: "created", threadId: "created-main", name: "Scout", messages: [] };
   const defaults = { defaults: { profile: {}, memory: {}, skills: [], routines: [] }, modelSelection: { instanceId: "claude", model: "sonnet" }, suggestedName: "Scout" };
@@ -34,6 +45,14 @@ describe("New bot", () => {
     return response({});
   });
   const creates = (request: ReturnType<typeof server>) => request.mock.calls.filter(([path, init]) => path === "/api/bots" && init?.method === "POST").length;
+
+  it("Ipê retains the authoritative avatar in the new bot", async () => {
+    const avatarId = "estacao-ipe.joca.chef";
+    const request = server(async () => response({ bot: { ...bot, avatarId } }));
+    const onCreated = vi.fn();
+    mount(request)({ type: "newBot", onCreated });
+    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ avatarId })));
+  });
 
   it("makes one bot from a double click", async () => {
     const post = deferred();

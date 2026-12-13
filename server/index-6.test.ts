@@ -260,8 +260,8 @@ describe("harness HTTP API", () => {
     expect(exported.body).toMatchObject({ format: "dmzbot.team", version: 2, team: { name: "Field Team" } });
     expect(exported.body.team.members.map((member: { name: string }) => member.name)).toEqual(visibleNames);
     expect(exported.body.team.members).toEqual(expect.arrayContaining([
-      expect.objectContaining({ key: "mira", name: "Mira", title: "Project Lead", appearance: { color: "purple", mascotExpression: "focused", mascotBody: first.mascotBody } }),
-      expect.objectContaining({ key: "scout", name: "Scout", title: "Researcher", appearance: { color: "cyan", mascotBody: second.mascotBody } }),
+      expect.objectContaining({ key: "mira", name: "Mira", title: "Project Lead", appearance: { avatarId: first.avatarId, color: "purple", mascotExpression: "focused", mascotBody: first.mascotBody } }),
+      expect.objectContaining({ key: "scout", name: "Scout", title: "Researcher", appearance: { avatarId: second.avatarId, color: "cyan", mascotBody: second.mascotBody } }),
     ]));
     expect(exported.body.team).not.toHaveProperty("room");
     expect(JSON.stringify(exported.body)).not.toMatch(/Archived|autoApprove|alwaysAllow|modelSelection|threadId/);

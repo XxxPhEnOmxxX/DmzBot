@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "id": "festa",
+  "name": "Festa",
+  "base": "joca",
+  "parts": [
+    {
+      "id": "crest",
+      "parent": "head",
+      "pivot": [
+        0.494140625,
+        0.32421875
+      ],
+      "position": [
+        0.494140625,
+        0.32421875
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "party-hat.webp"
+    },
+    {
+      "id": "bow",
+      "parent": "scarf",
+      "pivot": [
+        0.50390625,
+        0.677734375
+      ],
+      "position": [
+        0.50390625,
+        0.677734375
+      ],
+      "z": 14,
+      "limit": 0,
+      "texture": "bow.webp"
+    },
+    {
+      "id": "confetti-l",
+      "parent": "body",
+      "pivot": [
+        0.21484375,
+        0.396484375
+      ],
+      "position": [
+        0.21484375,
+        0.396484375
+      ],
+      "z": 15,
+      "limit": 28,
+      "texture": "confetti-l.webp"
+    },
+    {
+      "id": "confetti-r",
+      "parent": "body",
+      "pivot": [
+        0.77734375,
+        0.396484375
+      ],
+      "position": [
+        0.77734375,
+        0.396484375
+      ],
+      "z": 16,
+      "limit": 28,
+      "texture": "confetti-r.webp"
+    }
+  ],
+  "actions": [
+    "confetti"
+  ],
+  "preview": "preview.webp"
+}

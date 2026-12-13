@@ -292,6 +292,11 @@ describe("scopes", () => {
   });
 
   it("limits a client's bot and room edits to display fields, naming the field it refused", () => {
+    const look = { avatarId: "estacao-ipe.joca.chef", avatarCrop: "mascot" };
+    expect(clientBotPatchViolation(look)).toBeNull();
+    expect(clientBotPatchViolation(look, false, true)).toBe("avatarId");
+    expect(clientBotPatchViolation(look, true, true)).toBeNull();
+    expect(clientBotPatchViolation({ lastImageCrop: "square" })).toBe("lastImageCrop");
     expect(clientBotPatchViolation({ unread: true })).toBeNull();
     expect(clientBotPatchViolation({ pinned: true, color: "green" })).toBeNull();
     expect(clientBotPatchViolation({ avatarCrop: "mascot", avatarZoom: 1, avatarFocusX: 0.5, avatarFocusY: 0.5, avatarUrl: null })).toBeNull();

@@ -57,7 +57,7 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       // The data checks of this version's first start (server/doctor/start.ts): counts and check names only.
       const doctor = doctorSummary();
       return json(res, 200, { app: "dmzbot", ...(version ? { version } : {}), pid: process.pid, static: Boolean(STATIC_DIR), capabilities: {
-        guardedMessages: 1, guardedRequests: 1, guardedFullAccess: 1, guardedOnBehalfOf: 1,
+        ipeAvatars: 1, guardedMessages: 1, guardedRequests: 1, guardedFullAccess: 1, guardedOnBehalfOf: 1,
       }, ...(deps.boxOn ? { box: deps.boxOn() ? "on" : "off" } : {}), ...(deps.eventLogDrops ? { eventLogDrops: deps.eventLogDrops() } : {}), ...(doctor ? { doctor } : {}) });
     }
     // JSON-only, so a form posted from another local page cannot start the install. One install at a time.

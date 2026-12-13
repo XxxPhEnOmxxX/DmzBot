@@ -16,7 +16,7 @@ const face = (person: { name: string; email: string }): TeamPerson => ({ email: 
 export function InboxSender({ from, size = 16 }: { from: NonNullable<Message["inbox"]>["from"]; size?: number }) {
   const bot = useStoreSelector((state) => (from.email ? undefined : state.bots.find((one) => one.id === from.botId)));
   if (from.email) return <PersonFace person={face({ name: from.name, email: from.email })} size={size} />;
-  return <BotAvatar bot={bot ?? { name: from.name, color: "blue" }} state="happy" size={size} motion="none" motionKey={0} animated={false} />;
+  return <BotAvatar bot={bot ?? { name: from.name, color: "blue" }} state="happy" size={size} animated={false} />;
 }
 
 /** Where an inbox line came from, as a link that opens it there; none for a line from a conversation the person can't read. */

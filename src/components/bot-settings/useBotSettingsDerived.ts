@@ -19,6 +19,7 @@ export type BotPatch = Partial<
     | "autoStartVps"
     | "vpsAlias"
     | "color"
+    | "avatarId"
     | "mascotExpression"
     | "mascotBody"
     | "mascotFaceColor"

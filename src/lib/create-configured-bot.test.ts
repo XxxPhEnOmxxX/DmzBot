@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, persistBotUpdate, type Bot } from "@/state/store";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "./bot-creation-draft";
-import { createConfiguredBot } from "./create-configured-bot";
+import { createConfiguredBot, savedBotDefaults } from "./create-configured-bot";
+import { resetIpeConnection } from "@/state/ipe-capability";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { resetIpeConnection(); vi.unstubAllGlobals(); });
+const health = (ipeAvatars?: number) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ capabilities: { ipeAvatars } }))));
 
 describe("configured bot creation", () => {
   function fixture(mode: "ask" | "auto" | "full" | "custom", fail = 0, selection?: Bot["modelSelection"]) {
@@ -29,6 +31,32 @@ describe("configured bot creation", () => {
     }) };
     return { draft, events, bodies, request, approvals };
   }
+
+  it("creates the bot wearing the chosen avatar, and sends none to a server without the collection", async () => {
+    const avatarId = "estacao-ipe.lupi.mare";
+    health(1);
+    const f = fixture("ask");
+    f.draft.patch({ avatarId, avatarCrop: "mascot" });
+    await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
+    expect(f.bodies[0]).toMatchObject({ settings: { avatarId } });
+    resetIpeConnection();
+    health();
+    const older = fixture("ask");
+    older.draft.patch({ avatarId, avatarCrop: "mascot" });
+    await createConfiguredBot(older.draft, older.request, persistBotUpdate, older.approvals);
+    expect(JSON.stringify(older.bodies)).not.toContain("avatarId");
+  });
+
+  it("clears the default avatar when the person goes back to automatic", async () => {
+    health(1);
+    const f = fixture("ask");
+    expect((await savedBotDefaults(f.draft)).profile).toHaveProperty("avatarId", null);
+    f.draft.patch({ avatarId: "estacao-ipe.lupi.mare" });
+    expect((await savedBotDefaults(f.draft)).profile).toHaveProperty("avatarId", "estacao-ipe.lupi.mare");
+    resetIpeConnection();
+    health();
+    expect((await savedBotDefaults(f.draft)).profile).not.toHaveProperty("avatarId");
+  });
 
   it("sets the chosen audience in the first creation request", async () => {
     const f = fixture("ask");

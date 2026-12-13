@@ -90,7 +90,7 @@ const recordSchema = z.object({
   secret: z.boolean().optional(),
   author: z.string().max(100).optional(),
   skipped: z.array(z.string()),
-  avatars: z.array(z.object({ key: z.string(), name: z.string(), color: z.string(), picture: z.string().optional(), mascotExpression: z.string().optional(), mascotBody: z.string().optional() })),
+  avatars: z.array(z.object({ key: z.string(), name: z.string(), color: z.string(), picture: z.string().optional(), mascotExpression: z.string().optional(), avatarId: z.string().max(40).optional(), mascotBody: z.string().optional() })),
   cards: z.array(z.object({ threadId: z.string(), messageId: z.string() })),
   updatedAt: z.number(),
 });
@@ -428,6 +428,7 @@ export function createShareHost(deps: ShareHostDeps) {
         key: agent.key, name: agent.name, color: agent.appearance.color,
         ...(picture ? { picture } : {}),
         ...(agent.appearance.mascotExpression ? { mascotExpression: agent.appearance.mascotExpression } : {}),
+        ...(agent.appearance.avatarId ? { avatarId: agent.appearance.avatarId } : {}),
         ...(agent.appearance.mascotBody ? { mascotBody: agent.appearance.mascotBody } : {}),
       };
     });

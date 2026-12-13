@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "trilha",
+  "name": "Trilha",
+  "base": "lupi",
+  "parts": [
+    {
+      "id": "trail-hat",
+      "parent": "head",
+      "pivot": [
+        0.5,
+        0.318359375
+      ],
+      "position": [
+        0.5,
+        0.318359375
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "trail-hat.webp"
+    },
+    {
+      "id": "kerchief",
+      "parent": "body",
+      "pivot": [
+        0.5,
+        0.76171875
+      ],
+      "position": [
+        0.5,
+        0.76171875
+      ],
+      "z": 14,
+      "limit": 0,
+      "texture": "kerchief.webp"
+    }
+  ],
+  "actions": [],
+  "preview": "preview.webp"
+}

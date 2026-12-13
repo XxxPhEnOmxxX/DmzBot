@@ -4,7 +4,6 @@ import type { Bot } from "@/state/store";
 import type { TeamPerson } from "@/state/team-people";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { normalizeState } from "@/lib/mascot";
 import { mentionRowDescription } from "@/lib/mentions";
 import type { AppMention } from "@/lib/app-mentions";
 import { BotAvatar } from "./Avatar";
@@ -89,7 +88,7 @@ export function MentionMenu({ listRef, motion, choices, highlight, onPick, onHig
               icon={choice.bot ? (
                 <BotAvatar
                   bot={choice.bot}
-                  state={normalizeState(choice.bot.mascotExpression) ?? "happy"}
+                  state="happy"
                   size={24}
                   animated={i === highlight}
                 />

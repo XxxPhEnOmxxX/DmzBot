@@ -3,7 +3,7 @@ import { ChevronRight, FolderPlus, Plus } from "lucide-react";
 import { openBotRow, visibleMessages, type Bot, type Message } from "@/state/store";
 import { avatarCropRadius, botAvatarProfile } from "../../shared/bot-avatar";
 import { liveActivityLabel, sidebarMessage } from "@/lib/live-activity";
-import { BotAvatar } from "./Avatar"; import { useMotionBeat } from "./mascot-beat";
+import { BotAvatar } from "./Avatar";
 import { stateForBot } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { searchMatchesThreads } from "@/lib/search-disclosure";
@@ -176,14 +176,14 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
   nextId,
   ...props
 }: BotRowProps & PinnedCircleDragProps & { threadsOpen?: boolean; onToggleThreads?: (botId: string) => void }) {
-  const { bot, selected, mascotMotion, pendingQueued, density, query, dispatch, onMenu } = props;
+  const { bot, selected, pendingQueued, density, query, dispatch, onMenu } = props;
   const showThreads = useShowThreads();
   const visible = useVisibleMessages(bot);
   const hasThreadList = botHasThreadList(bot, query);
   const activityTasks = sidebarBotActivityTasks(bot, pendingQueued);
   const waiting = bot.activity === "waiting-on-you" || activityTasks.some((task) => task.activity === "waiting-on-you");
   const working = !waiting && (Boolean(bot.busy) || activityTasks.some((task) => task.busy || task.activity === "working"));
-  const { unread, noticing } = useBotUnread(bot); const beat = useMotionBeat(mascotMotion?.kind, mascotMotion?.nonce ?? 0);
+  const { unread } = useBotUnread(bot);
   const radius = avatarCropRadius(botAvatarProfile(bot).avatarCrop);
   return (
     <div className="flex w-full min-w-0 flex-col items-center">
@@ -219,9 +219,7 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
               bot={bot}
               state={stateForBot({ ...bot, messages: visible })}
               size={64}
-              motion={(beat && mascotMotion?.kind) || "none"}
-              motionKey={mascotMotion?.nonce ?? 0}
-              animated={beat || working || noticing}
+              surface="list"
             />
           </span>
           {unread && (

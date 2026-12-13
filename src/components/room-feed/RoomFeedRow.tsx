@@ -78,7 +78,7 @@ function who(speaker: RoomThreadSpeaker, bots: readonly Bot[], you: string, your
 
 function Face({ who: speaker, size }: { who: Who; size: number }) {
   if (speaker.key.startsWith("bot:")) {
-    return <BotAvatar bot={speaker.bot ?? { name: speaker.name, color: "blue" }} state="happy" size={size} motion="none" motionKey={0} animated={false} />;
+    return <BotAvatar bot={speaker.bot ?? { name: speaker.name, color: "blue" }} state="happy" size={size} animated={false} />;
   }
   return <PersonFace person={{ email: speaker.personId ?? speaker.name, name: speaker.name, role: "member", pictureUrl: speaker.picture }} size={size} />;
 }
@@ -198,7 +198,7 @@ export const RoomFeedRow = memo(function RoomFeedRow({ row, groupId, bots, you, 
         <div className="mt-1.5 flex min-w-0 items-center gap-2 text-[12px] leading-4">
           {row.working ? (
             <span className="flex min-w-0 items-center gap-1.5 text-ink-secondary">
-              {workingBot && <BotAvatar bot={workingBot} state="working" size={16} motion="none" motionKey={0} animated={false} />}
+              {workingBot && <BotAvatar bot={workingBot} state="working" size={16} surface="list" />}
               <span className="truncate">{workingBot ? t("sidebar.preview.botWorking", { name: workingBot.name }) : t("sidebar.preview.working")}</span>
             </span>
           ) : row.replies > 0 ? (

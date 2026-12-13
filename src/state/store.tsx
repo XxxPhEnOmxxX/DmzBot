@@ -1,3 +1,5 @@
+import { interruptIpe, resetIpe, resumeIpe } from "./ipe-activity";
+import { resetIpeConnection } from "./ipe-capability";
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api"; import { serverFetch } from "@/lib/relay-server";
 import { cancelGroupQueued, steerGroupQueued } from "./group-queue-actions"; import { claudeSignInWay, type ClaudeSignInWay } from "@/lib/claude-sign-in";
@@ -31,7 +33,7 @@ export { awayFromMainThread, botOpensTo, markedThread, openBot, openBotRow, open
 import type { TurnDigest } from "../../shared/digest";
 import type { ToolScope } from "../../shared/tool-scope";
 import type { ModelVariantOption, RuntimeEvent } from "../../shared/runtime-events";
-import type { MascotColor, MascotMotion } from "@/lib/mascot";
+import type { MascotColor } from "@/lib/mascot";
 import type { BotAvatarCrop } from "../../shared/bot-avatar";
 import { approvalModeFor, type ApprovalMode } from "../../shared/approval-mode";
 import { askResetBridge, desktopCapabilitiesNow } from "@/lib/desktop"; import { isBotLimitRefusal, showCreatedPaused, stoppedAtBotLimit } from "@/lib/bot-limit";
@@ -276,7 +278,7 @@ export interface TaskUsage {
   context?: { tokens: number; window?: number };
 }
 
-export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "access" | "yourAccess" | "onlyPeopleAdded" | "departmentShared" | "departmentPlusPeople" | "voicePlaybackRate" | "liveOverride" | "newThreadModel"> {
+export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastImageCrop" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "access" | "yourAccess" | "onlyPeopleAdded" | "departmentShared" | "departmentPlusPeople" | "voicePlaybackRate" | "liveOverride" | "newThreadModel"> {
   toolScope?: ToolScope;
   waitingForTeammates?: boolean;
   id: string;
@@ -561,11 +563,6 @@ export interface AppState {
   notice: { kind: "thread-gone" | "bot-gone" | "steer-images" | "note"; botName: string | null; text?: string; threadId?: string } | null;
   revealThread: { threadId: string; nonce: number } | null;
   newChat?: NewChat | null;
-  mascotMotion: {
-    botId: string;
-    nonce: number;
-    kind: Exclude<MascotMotion, "none">;
-  } | null;
   pendingQueued: Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason; sender?: ResolvedSender }>>;
   consumedQueueIds: Record<string, true>;
   backgroundThreadEvents: Record<string, Array<Extract<Action, { type: "messageAdded" | "messagePatched" | "threadActive" | "optimisticMessageRemoved" }>>>;
@@ -787,21 +784,6 @@ function bumpTranscriptGeneration(state: AppState, threadId: string | undefined 
 
 function updateBot(state: AppState, botId: string, fn: (b: Bot) => Bot): AppState {
   return { ...state, bots: state.bots.map((b) => (b.id === botId ? fn(b) : b)) };
-}
-
-function withMascotMotion(
-  state: AppState,
-  botId: string,
-  kind: Exclude<MascotMotion, "none">,
-): AppState {
-  return {
-    ...state,
-    mascotMotion: {
-      botId,
-      nonce: (state.mascotMotion?.nonce ?? 0) + 1,
-      kind,
-    },
-  };
 }
 
 function withPatchedCard(messages: Message[], messageId: string, patch: Partial<OptionCardData>): Message[] {
@@ -1053,30 +1035,25 @@ function reduceApp(state: AppState, action: Action): AppState {
       }
       const opened = state.bots.find((b) => b.id === action.id);
       return updateBot(
-        withMascotMotion(
-          {
-            ...(action.id === state.selectedId && state.activeView === "chat" ? state : closeUnpinnedTray(state)),
-            unreadDivider: opened
-              ? openedUnreadDivider(state, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened), opened.hasMore)
-              : state.unreadDivider,
-            activeView: "chat",
-            selectedId: action.id,
-            forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : null,
-          },
-          action.id,
-          "switch",
-        ),
+        {
+          ...(action.id === state.selectedId && state.activeView === "chat" ? state : closeUnpinnedTray(state)),
+          unreadDivider: opened
+            ? openedUnreadDivider(state, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened), opened.hasMore)
+            : state.unreadDivider,
+          activeView: "chat",
+          selectedId: action.id,
+          forkPanel: action.keepPanel && state.forkPanel?.ownerId === action.id ? state.forkPanel : null,
+        },
         action.id,
         (b) => ({ ...b, unread: Boolean(b.tasks?.some((task) => task.threadId !== b.threadId && task.unread && !task.routineRunId && task.archivedAt === undefined)), tasks: b.tasks?.map((task) => task.threadId === b.threadId ? { ...task, unread: false } : task) }),
       );
     }
     case "answerCard": {
       const card = cardMessages(state, action.botId, action.groupId, action.threadId)?.find((message) => message.id === action.messageId)?.card;
-      const patched = patchThreadCard(state, action, {
+      return patchThreadCard(state, action, {
         answered: action.answer,
         ...(card?.requestId ? { pendingAnswer: action.answer } : action.groupId ? {} : { dismissed: true }),
       });
-      return action.groupId ? patched : withMascotMotion(patched, action.botId, "working");
     }
     case "answerCardFailed": {
       const card = cardMessages(state, action.botId, action.groupId, action.threadId)?.find((message) => message.id === action.messageId)?.card;
@@ -1089,12 +1066,12 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "decideRequest":
       return state;
     case "botAdded":
-      return withMascotMotion({
+      return {
         ...(action.preserveSelection || action.bot.id === state.selectedId ? state : closeUnpinnedTray(state)),
         // The HTTP response and its SSE broadcast race; fold both without showing the bot twice.
         bots: [action.bot.messages ? action.bot : { ...action.bot, messages: [] }, ...state.bots.filter((bot) => bot.id !== action.bot.id)],
         ...(action.preserveSelection ? {} : { activeView: "chat" as const, selectedId: action.bot.id }),
-      }, action.bot.id, "arrive");
+      };
     case "deleteBot": {
       const bots = state.bots.filter((b) => b.id !== action.botId);
       const selectedId =
@@ -1112,7 +1089,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       return { ...state, deletingBots };
     }
     case "markUnread":
-      return updateBot(withMascotMotion(state, action.botId, "surprise"), action.botId, (b) => ({ ...b, unread: true }));
+      return updateBot(state, action.botId, (b) => ({ ...b, unread: true }));
     case "botPatched": {
       const before = state.bots.find((b) => b.id === action.bot.id);
       if (action.tasksPartial) return before ? reducer(state, { type: "botPatched", bot: wholeBotFrame(before, action.bot) }) : state;
@@ -1123,18 +1100,9 @@ function reduceApp(state: AppState, action: Action): AppState {
         };
         return reconcileSnapshotQueues(added, [action.bot]);
       }
-      const kind =
-        action.bot.unread && !before?.unread
-          ? "surprise"
-          : action.bot.busy === true && !before?.busy
-            ? "working"
-            : action.bot.busy === false && before?.busy
-              ? "celebrate"
-              : null;
-      const motioned = kind ? withMascotMotion(state, action.bot.id, kind) : state;
-      const animated = action.bot.busy === false && before?.busy && motioned.computerStarts[action.bot.id]
-        ? reducer(motioned, { type: "computerStart", botId: action.bot.id, start: null }) : motioned;
-      const next = action.bot.chiefOfStaff ? { ...animated, bots: withOneChief(animated.bots, action.bot) } : animated;
+      const settled = action.bot.busy === false && before?.busy && state.computerStarts[action.bot.id]
+        ? reducer(state, { type: "computerStart", botId: action.bot.id, start: null }) : state;
+      const next = action.bot.chiefOfStaff ? { ...settled, bots: withOneChief(settled.bots, action.bot) } : settled;
       const switchedThread =
         typeof action.bot.threadId === "string" && action.bot.threadId !== before.threadId &&
         !action.bot.tasks?.some((task) => task.threadId === before.threadId);
@@ -1222,22 +1190,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         const adoptsLeaf = (action.message.parentId ?? null) === (b.activeLeafId ?? null);
         return { ...b, messages: [...b.messages, action.message], activeLeafId: adoptsLeaf ? action.message.id : b.activeLeafId };
       });
-      const motion =
-        action.message.role === "user" && action.message.kind === "text" && Boolean(action.message.queueId)
-          ? "working"
-          : action.message.kind === "options"
-          ? "thinking"
-          : action.message.kind === "activity"
-            ? action.message.tool?.ok === false
-              ? "failure"
-              : action.message.tool?.ok === true
-                ? "success"
-                : "working"
-            : action.message.role === "bot" && action.message.kind === "text"
-              ? "blink"
-              : null;
-      const animated = motion ? withMascotMotion(next, bot.id, motion) : next;
-      return animated;
+      return next;
     }
     case "optimisticMessageRemoved": {
       const id = optimisticMessageId(action.sendId);
@@ -1289,16 +1242,7 @@ function reduceApp(state: AppState, action: Action): AppState {
           ),
         };
       }
-      const motion =
-        action.message.kind === "activity"
-          ? action.message.tool?.ok === false
-            ? "failure"
-            : action.message.tool?.ok === true
-              ? "success"
-              : "working"
-          : null;
-      const next = motion ? withMascotMotion(stamped, bot.id, motion) : stamped;
-      return updateBot(next, bot.id, (b) => ({
+      return updateBot(stamped, bot.id, (b) => ({
         ...b,
         messages: b.messages.map((m) => (m.id === action.message.id ? action.message : m)),
       }));
@@ -1306,7 +1250,7 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "computerStart": {
       const { [action.botId]: _ended, ...others } = state.computerStarts;
       return {
-        ...(action.start ? withMascotMotion(state, action.botId, "launch") : state),
+        ...state,
         computerStarts: action.start ? { ...others, [action.botId]: action.start } : others,
       };
     }
@@ -1364,9 +1308,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       return { ...state, connected: action.value };
     case "error":
       return {
-        ...(action.message && state.selectedId
-          ? withMascotMotion(state, state.selectedId, "alert")
-          : state),
+        ...state,
         error: action.message,
       };
     case "toggleSettings": {
@@ -1521,13 +1463,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       };
     }
     case "updateBot": {
-      const mascotChanged =
-        Object.prototype.hasOwnProperty.call(action.patch, "color") ||
-        Object.prototype.hasOwnProperty.call(action.patch, "mascotExpression");
-      const animated = mascotChanged
-        ? withMascotMotion(state, action.botId, "customize")
-        : state;
-      const target = animated.bots.find((bot) => bot.id === action.botId);
+      const target = state.bots.find((bot) => bot.id === action.botId);
       const {
         acknowledgeLocalAuto: _localAck,
         applyToAllThreads: _allThreads,
@@ -1538,7 +1474,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         defaultBot,
         ...rest
       } = action.patch;
-      const next = action.patch.chiefOfStaff ? { ...animated, bots: withOneChief(animated.bots, { ...target, ...rest, id: action.botId }) } : animated;
+      const next = action.patch.chiefOfStaff ? { ...state, bots: withOneChief(state.bots, { ...target, ...rest, id: action.botId }) } : state;
       const botPatch: Partial<Bot> = { ...rest, ...(imageModelSelection !== undefined && { imageModelSelection: imageModelSelection ?? undefined }), ...(phoneApps !== undefined && { phoneApps: phoneApps ?? undefined }), ...(liveOverride !== undefined && { liveOverride: liveOverride ?? undefined }), ...(typeof mainThreadChoice === "string" && { mainThreadId: mainThreadChoice }) };
       if (computer === null) botPatch.computer = undefined;
       else if (computer !== undefined) botPatch.computer = computer;
@@ -1621,33 +1557,28 @@ function reduceApp(state: AppState, action: Action): AppState {
       return { ...state, pendingQueued };
     }
     case "send": {
-      const animated = addForkOptimistic(withMascotMotion(
-        dismissOnboardingCard(state, action.botId),
-        action.botId,
-        "working",
-      ), action);
-      if (!action.sendId) return animated;
-      const bot = animated.bots.find((candidate) => candidate.id === action.botId);
+      const next = addForkOptimistic(dismissOnboardingCard(state, action.botId), action);
+      if (!action.sendId) return next;
+      const bot = next.bots.find((candidate) => candidate.id === action.botId);
       const threadId = action.threadId ?? bot?.threadId;
-      if (!bot || threadId !== bot.threadId) return animated;
-      if (bot.messages.some((message) => message.sendId === action.sendId)) return animated;
+      if (!bot || threadId !== bot.threadId) return next;
+      if (bot.messages.some((message) => message.sendId === action.sendId)) return next;
       const message = optimisticUserMessage(action.text, action.sendId, action.replyToId, bot.activeLeafId);
       message.optimisticThreadOrderAt = bot.tasks?.find((task) => task.threadId === threadId)?.lastThreadOrderAt;
-      return bumpThreadUpdatedAt(updateBot(animated, bot.id, (current) => ({
+      return bumpThreadUpdatedAt(updateBot(next, bot.id, (current) => ({
         ...current,
         messages: [...current.messages, message],
         activeLeafId: message.id,
       })), threadId, message.at, true);
     }
     case "editMessage": {
-      const animated = withMascotMotion(state, action.botId, "working");
-      if (!action.sendId) return animated;
-      const bot = animated.bots.find((candidate) => candidate.id === action.botId);
+      if (!action.sendId) return state;
+      const bot = state.bots.find((candidate) => candidate.id === action.botId);
       const threadId = action.threadId ?? bot?.threadId;
-      if (!bot || threadId !== bot.threadId) return animated;
-      if (bot.messages.some((message) => message.sendId === action.sendId)) return animated;
+      if (!bot || threadId !== bot.threadId) return state;
+      if (bot.messages.some((message) => message.sendId === action.sendId)) return state;
       const source = bot.messages.find((message) => message.id === action.messageId);
-      if (!source || source.role !== "user" || source.kind !== "text") return animated;
+      if (!source || source.role !== "user" || source.kind !== "text") return state;
       const message = optimisticUserMessage(
         action.text.trim(),
         action.sendId,
@@ -1655,7 +1586,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         source.parentId ?? null,
       );
       message.optimisticThreadOrderAt = bot.tasks?.find((task) => task.threadId === threadId)?.lastThreadOrderAt;
-      return bumpThreadUpdatedAt(updateBot(animated, bot.id, (current) => ({
+      return bumpThreadUpdatedAt(updateBot(state, bot.id, (current) => ({
         ...current,
         messages: [...current.messages, message],
         activeLeafId: message.id,
@@ -1851,7 +1782,6 @@ export const initialState: AppState = {
   error: null,
   notice: null,
   revealThread: null,
-  mascotMotion: null,
   pendingQueued: {},
   consumedQueueIds: {},
 };
@@ -2680,7 +2610,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .catch((error) => { showError(error); action.onError?.(error instanceof Error ? error.message : String(error)); });
           break;
         case "interrupt":
-          sendStop(api, action, showError);
+          {
+            const thread = action.threadId ?? stateRef.current.bots.find(bot => bot.id === action.botId)?.threadId;
+            interruptIpe(thread);
+            sendStop(api, action, (error) => { resumeIpe(thread); showError(error); });
+          }
           break;
         case "newTask":
         case "switchTask": {
@@ -3134,8 +3068,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (since === null) hydrationFallback = setTimeout(hydrate, 1_000);
       stopLive = openLiveEvents({
         ...(since === null ? {} : { since }),
-        onOpen: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: true }); },
-        onError: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); },
+        onOpen: () => { forgetSharedSession(); resetIpeConnection(); resetIpe(true); rawDispatch({ type: "connected", value: true }); },
+        onError: () => { forgetSharedSession(); resetIpeConnection(); resetIpe(false); rawDispatch({ type: "connected", value: false }); },
         onSnapshotRequired: () => {
           forgetSharedSession(); store.flushFrames(); // the old stream's waiting frames go first, so forgetLiveTurns() below has the last word
           clearTimeout(hydrationFallback);
@@ -3160,7 +3094,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (refresh.timer) clearTimeout(refresh.timer);
         refresh.updates = null;
       }
-      stopLive(); stopFrames();
+      stopLive(); stopFrames(); resetIpeConnection(); resetIpe();
     };
   }, []);
 

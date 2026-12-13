@@ -8,6 +8,7 @@
     "soul": "",
     "soulHash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "notifications": true,
+    "avatarId": "estacao-ipe.luma.escuta",
     "color": "blue",
     "unread": false,
     "modelSelection": {
@@ -38,6 +39,7 @@
     "soul": "Be brief.",
     "soulHash": "213c22ed7234eb11116e1e88f314c73cb3a019b5c87fe224b6ce5665bd9ec50e",
     "notifications": true,
+    "avatarId": "estacao-ipe.luma.original",
     "color": "green",
     "unread": true,
     "modelSelection": {

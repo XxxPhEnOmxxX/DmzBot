@@ -34,6 +34,8 @@ describe("a row of the other place as a bot of the one list", () => {
     expect(bot.chiefOfStaff).toBeUndefined();
     expect(placedBot(row("cloud", "w", { waiting: true }), "ready").activity).toBe("waiting-on-you");
     expect(placedBot(row("cloud", "x", { color: "url(javascript:1)" }), "ready").color).toBe("green");
+    expect(placedBot(row("cloud", "y", { avatarId: "estacao-ipe.lupi.mare" }), "ready").avatarId).toBe("estacao-ipe.lupi.mare");
+    expect(placedBot(row("cloud", "z", { avatarId: "future.family.look" }), "ready").avatarId).toBeUndefined();
   });
 
   it("carries its department there, so the other page draws a bot of the home place in it", () => {

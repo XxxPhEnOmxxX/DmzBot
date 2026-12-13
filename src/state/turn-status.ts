@@ -1,6 +1,7 @@
 // What each thread's running turn is doing right now, read from the live runtime frames: the engine's own report of a
 // tool call (turn.progress), reasoning or reply text streaming, and the turn's end. Held per thread outside the app
 // reducer, so a frame re-renders only the chat that shows that thread, and only when what it shows changes.
+import { noteIpe, resetIpe } from "./ipe-activity";
 import { useSyncExternalStore } from "react";
 
 import type { RuntimeEvent } from "../../shared/runtime-events";
@@ -74,7 +75,8 @@ function put(threadId: string, next: TurnLive): void {
 
 /** One live runtime frame. A row in the chat supersedes the status it came from, except the row of the very tool call
  * the status describes: "Writing index.html · 14 KB" outlasts the call's own chip until the call finishes. */
-export function noteTurnEvent(event: RuntimeEvent): void {
+export function noteTurnEvent(event: RuntimeEvent, replay = false): void {
+  noteIpe(event, replay);
   const { threadId } = event;
   lastFrames.delete(threadId);
   lastFrames.set(threadId, Date.now());
@@ -169,6 +171,7 @@ export function useTurnLive(threadId: string | null | undefined): TurnLive {
 
 /** Tests only. */
 export function resetTurnLive(): void {
+  resetIpe();
   threads.clear();
   lastFrames.clear();
   toolTurnSeen.clear();

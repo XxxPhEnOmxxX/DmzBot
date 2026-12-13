@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "id": "farol",
+  "name": "Farol",
+  "base": "lupi",
+  "parts": [
+    {
+      "id": "lamp",
+      "parent": "head",
+      "pivot": [
+        0.5,
+        0.29296875
+      ],
+      "position": [
+        0.5,
+        0.29296875
+      ],
+      "z": 13,
+      "limit": 0,
+      "texture": "lamp.webp"
+    },
+    {
+      "id": "light",
+      "parent": "lamp",
+      "pivot": [
+        0.5,
+        0.29296875
+      ],
+      "position": [
+        0.5,
+        0.29296875
+      ],
+      "z": 14,
+      "limit": 0,
+      "texture": "light.webp"
+    },
+    {
+      "id": "kerchief",
+      "parent": "body",
+      "pivot": [
+        0.5,
+        0.76171875
+      ],
+      "position": [
+        0.5,
+        0.76171875
+      ],
+      "z": 15,
+      "limit": 0,
+      "texture": "kerchief.webp"
+    }
+  ],
+  "actions": [
+    "glow"
+  ],
+  "preview": "preview.webp"
+}

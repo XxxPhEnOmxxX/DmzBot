@@ -1,6 +1,7 @@
 /** The client-visible wire model for tasks, bots, messages and rooms. A field
  * here is one the server emits in every response and SSE frame that carries
  * the shape. */
+import type { AvatarId } from "./ipe-avatar.ts";
 import type { PresenceFrame } from "./team-presence.ts"; import type { DefaultGroupKind, DepartmentMetaSnapshot } from "./departments.ts"; import type { BoardItemFrame } from "./board.ts"; import type { HandoffCardFields } from "./sign-in-request.ts";
 import type { DataBroadcast } from "./data-surface.ts";
 import type { ApprovalMode } from "./approval-mode.ts";
@@ -293,6 +294,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   avatarUrl: string | null;
   /** Mascot, or the crop applied to avatarUrl. */
   avatarCrop?: BotAvatarCrop;
+  avatarId?: AvatarId;
+  lastImageCrop?: Exclude<BotAvatarCrop, "mascot">;
   /** Zoom of a custom image. Absent means 1, the unzoomed cover crop. */
   avatarZoom?: number;
   /** Horizontal point of the image kept in the crop, 0–1. Absent means center. */
