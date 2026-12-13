@@ -95,6 +95,15 @@ export function poseAt(input: PoseInput): Pose {
       } else if (id === "tail" && wag) {
         angle = 14 * Math.sin(age * Math.PI / 260);
         sx = sy = wag * wag * (3 - 2 * wag);
+      } else if (active && id === "light" && actions.includes("glow")) {
+        const beam = activity === "working" ? .85 : .25;
+        opacity = Math.min(1, beam + .15 * Math.sin(phase) + .75 * (tap + party));
+      } else if (active && id === "sailor-cap" && actions.includes("sway")) {
+        angle = 1.7 * breath - 2 * x + tap * 4 + (party ? 3 * Math.sin(age * .012) * party : 0);
+      } else if (active && id === "pompom" && actions.includes("sway")) {
+        angle = 6 * Math.sin(phase * 1.5) - 7 * x + 10 * tap + (party ? 13 * Math.sin(age * .017) * party : 0);
+      } else if (active && id === "scarf-end" && actions.includes("sway")) {
+        angle = 4 * Math.sin(phase * 1.4) - 5 * tap + (party ? 8 * Math.sin(age * .014) * party : 0);
       } else if (active && id === "tassel" && actions.includes("sway")) {
         angle = 4 * Math.sin(phase * 2) - 5 * x + (party ? 8 * Math.sin(age * .012) * party : 0) + tap * 6;
       } else if (active && id === "stars" && actions.includes("glow")) {

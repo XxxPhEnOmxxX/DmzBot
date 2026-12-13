@@ -1,4 +1,4 @@
-export const avatarRevisions = ["f8dc4e1dcb96d63b63c8856ae1c9db87afe62ab9c9868aea5c410d4bac145c83"] as const;
+export const avatarRevisions = ["99615c74038807bc72c449c3a688c776148618ec133d7062913b2771ace14a77"] as const;
 
 export const avatarEntries = [
   {"id":"estacao-ipe.luma.original","collection":"Estação Ipê","family":"Luma","variant":"Original"},
@@ -14,4 +14,9 @@ export const avatarEntries = [
   {"id":"estacao-ipe.joca.broto","collection":"Estação Ipê","family":"Joca","variant":"Broto"},
   {"id":"estacao-ipe.joca.festa","collection":"Estação Ipê","family":"Joca","variant":"Festa"},
   {"id":"estacao-ipe.lupi.original","collection":"Estação Ipê","family":"Lupi","variant":"Original"},
+  {"id":"estacao-ipe.lupi.farol","collection":"Estação Ipê","family":"Lupi","variant":"Farol"},
+  {"id":"estacao-ipe.lupi.trilha","collection":"Estação Ipê","family":"Lupi","variant":"Trilha"},
+  {"id":"estacao-ipe.lupi.piloto","collection":"Estação Ipê","family":"Lupi","variant":"Piloto"},
+  {"id":"estacao-ipe.lupi.mare","collection":"Estação Ipê","family":"Lupi","variant":"Maré"},
+  {"id":"estacao-ipe.lupi.neve","collection":"Estação Ipê","family":"Lupi","variant":"Neve"},
 ] as const;

@@ -2,6 +2,8 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { avatarEntries } from "../../packages/phone-protocol/src/ipe-catalog.generated";
+import { loadArtwork } from "@/lib/ipe-motion/artwork";
 import { IpeAvatar } from "./IpeAvatar";
 import type { Artwork } from "@/lib/ipe-motion/types";
 import { textures } from "@/lib/ipe-motion/textures";
@@ -104,4 +106,23 @@ it("does not reveal a hidden tail when inspecting the resting pose", async () =>
   await act(async () => root.render(createElement(IpeAvatar, { art, inspect, seed: 0, size: 128 })));
   await act(async () => { add.mock.calls[0][0](300); });
   expect(drawImage).toHaveBeenCalledExactlyOnceWith({ id: "body" }, 0, 0, 128, 128);
+});
+
+it("keeps each Estação Ipê preview and releases every lease if one real layer fails", async () => {
+  const entries = avatarEntries.filter(({ collection }) => collection === "Estação Ipê");
+  expect(entries).toHaveLength(18);
+  for (const { id } of entries) {
+    const art = loadArtwork(id);
+    const failed = art.parts.at(-1)!.texture;
+    const release = vi.fn();
+    acquire.mockImplementation((texture: string) => ({
+      ready: texture === failed ? Promise.reject(new Error("invalid layer")) : Promise.resolve({}),
+      release,
+    }));
+    await act(async () => root.render(createElement(IpeAvatar, { art, seed: 0, size: 128 })));
+    expect(preview(), id).toBe(art.preview);
+    expect(release, id).toHaveBeenCalledTimes(art.parts.length);
+    expect(add).not.toHaveBeenCalled();
+    expect(drawImage).not.toHaveBeenCalled();
+  }
 });

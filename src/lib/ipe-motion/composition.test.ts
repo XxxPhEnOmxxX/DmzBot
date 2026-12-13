@@ -136,3 +136,57 @@ it("shows moving confetti only during a full-motion Festa celebration", () => {
   expect(confetti(750, true)).toEqual([]);
   expect(confetti(1800)).toEqual([]);
 });
+
+it("ships all eighteen unique Estação Ipê IDs with independent previews in official order", () => {
+  const entries = buildIndex("src/assets/bot-avatars").filter((entry) => entry.collection === "Estação Ipê");
+  expect(entries.map(({ id }) => id.split(".")[1])).toEqual(
+    ["luma","joca","lupi"].flatMap((family) => Array(6).fill(family)),
+  );
+  expect(entries.slice(12).map(({ id, variant }) => [id.split(".")[2], variant])).toEqual([
+    ["original","Original"], ["farol","Farol"], ["trilha","Trilha"], ["piloto","Piloto"], ["mare","Maré"], ["neve","Neve"],
+  ]);
+  expect(new Set(entries.map(({ id }) => id)).size).toBe(18);
+  const previews = entries.map(({ id }) => {
+    const art = loadArtwork(id);
+    expect(art.preview).toContain(id.split(".")[2] + "/preview.webp");
+    expect(art.parts.map((part) => part.texture)).not.toContain(art.preview);
+    return art.preview;
+  });
+  expect(new Set(previews).size).toBe(18);
+});
+
+it.each([
+  ["farol", "light", "lamp", "glow"],
+  ["trilha", "trail-hat", "head", "fixed"],
+  ["piloto", "reflection", "goggles", "shine"],
+  ["mare", "sailor-cap", "head", "sway"],
+  ["neve", "pompom", "beanie", "sway"],
+  ["neve", "scarf-end", "scarf", "sway"],
+] as const)("animates Lupi %s with %s attached to %s", (key, detail, parent, effect) => {
+  const art = loadArtwork("estacao-ipe.lupi." + key);
+  const layer = art.parts.find((p) => p.id === detail)!;
+  expect(layer.parent).toBe(parent);
+  expect(layer.texture).toBeTruthy();
+  if (parent !== "head") {
+    expect(art.parts.find((p) => p.id === parent)?.parent).toBe(parent === "scarf" ? "body" : "head");
+  }
+  for (const activity of ["waiting", "working", "success"] as const) {
+    const input = { ...art, seed: 1, time: 700, activity, started: 0, look: { x: 1, y: -1 } };
+    const pose = poseAt(input);
+    const child = pose.find((p) => p.id === detail)!;
+    const joint = pose.find((p) => p.id === parent)!;
+    const [x,y] = layer.pivot;
+    const point = ([a,b,c,d,u,v]: readonly number[]) => [a*x+c*y+u,b*x+d*y+v];
+    expect(child.visible).toBe(true);
+    expect(point(child.matrix)).toEqual(point(joint.matrix).map((v) => expect.closeTo(v, 6)));
+    if (effect === "sway") expect(child.matrix).not.toEqual(joint.matrix);
+    else expect(child.matrix).toEqual(joint.matrix);
+    if (effect === "glow" || effect === "shine") {
+      expect(child.opacity).not.toBe(poseAt({ ...input, time: 1300 }).find((p) => p.id === detail)?.opacity);
+    }
+    const reduced = poseAt({ ...input, reduced: true });
+    const still = reduced.find((p) => p.id === detail)!;
+    expect(still.matrix).toEqual(reduced.find((p) => p.id === parent)?.matrix);
+    expect(still).toEqual(poseAt({ ...input, time: 1300, reduced: true }).find((p) => p.id === detail));
+  }
+});

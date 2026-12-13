@@ -28,7 +28,12 @@
     {
       "id": "lupi",
       "variants": [
-        "original"
+        "original",
+        "farol",
+        "trilha",
+        "piloto",
+        "mare",
+        "neve"
       ]
     }
   ]
