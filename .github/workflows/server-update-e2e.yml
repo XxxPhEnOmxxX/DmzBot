@@ -1,6 +1,7 @@
 name: Server update e2e
 
-# deploy/update.sh on a stock ubuntu-24.04 runner, as a server's owner runs it: two published server images, an update
+# deploy/update.sh on a stock ubuntu-24.04 runner, as a server's owner runs it: two builds of this checkout's server
+# image (v0.1.150 and v0.1.151, served from a registry on the runner; none was ever published), an update
 # to a stable record, a rollback on request, a new version that never answers and damages the data (rolled back, every
 # file as it was), and an update killed half-way (deploy/e2e/update.sh), on both install layouts. It talks to no
 # production service and publishes nothing.
@@ -11,6 +12,8 @@ on:
       - deploy/update-runner.sh
       - deploy/e2e/update.sh
       - deploy/docker-compose.yml
+      - Dockerfile
+      - scripts/server-update-e2e.test.ts
       - .github/workflows/server-update-e2e.yml
   workflow_dispatch:
 
@@ -36,10 +39,27 @@ jobs:
           persist-credentials: false
       - name: shellcheck
         run: shellcheck -S warning deploy/update.sh deploy/update-runner.sh deploy/e2e/update.sh
+      - name: Two versions of this checkout's server image, served from a registry on the runner
+        # No release was ever published, so the two versions the e2e updates between are this checkout's build under two
+        # tags: what the server reads (DMZ_APP_VERSION) and what update.sh reads (the version label) are all that differ.
+        # The local copies are removed after the push, so the script pulls both and finds their digests, as for a release.
+        run: |
+          set -euo pipefail
+          docker run -d --name update-registry -p 127.0.0.1:5000:5000 registry:2 >/dev/null
+          docker build -q -t localhost:5000/dmzbot:base .
+          for version in 0.1.150 0.1.151; do
+            docker build -q -t "localhost:5000/dmzbot:v$version" - <<DOCKERFILE
+          FROM localhost:5000/dmzbot:base
+          ENV DMZ_APP_VERSION=$version
+          LABEL org.opencontainers.image.version=$version
+          DOCKERFILE
+            docker push -q "localhost:5000/dmzbot:v$version"
+          done
+          docker image rm localhost:5000/dmzbot:v0.1.150 localhost:5000/dmzbot:v0.1.151 localhost:5000/dmzbot:base >/dev/null
       - name: Update, roll back and recover
         env:
           LAYOUT: ${{ matrix.layout }}
-        run: sudo env LAYOUT="$LAYOUT" OUT="$RUNNER_TEMP/evidence" bash deploy/e2e/update.sh
+        run: sudo env E2E_REPO=localhost:5000/dmzbot LAYOUT="$LAYOUT" OUT="$RUNNER_TEMP/evidence" bash deploy/e2e/update.sh
       - name: Keep what the script said
         if: always()
         run: sudo chmod -R a+rX "$RUNNER_TEMP/evidence" || true
