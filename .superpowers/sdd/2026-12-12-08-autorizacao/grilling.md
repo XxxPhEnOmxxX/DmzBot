@@ -48,3 +48,5 @@ Leitura direta do código na `main` em `cf9dcd1eb5`. Nenhum teste foi executado.
 ## Confirmação
 
 2026-12-13. Às perguntas Q66 a Q74, o usuário respondeu: “Todas as recomendações”. À proposta de escopo, arquivos, decisões (Q75 a Q77), validações e efeitos externos, respondeu: “Aprovo”.
+
+À [spec](../../../docs/contexts/identidade-e-acesso/specs/2026-12-13-autorizacao.md), com as sete decisões além do grilling, aos mockups e à [ADR 0010](../../../docs/architecture/decisions/0010-portao-de-permissoes-por-rota.md), respondeu: “Aprovo”.
