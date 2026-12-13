@@ -672,3 +672,14 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(written).not.toContain("build:");
   });
 });
+
+describe("the installer's e2e", () => {
+  it("updates from an image without the sandbox that the workflow builds, never from a published one", () => {
+    const e2e = readFileSync(join(ROOT, "deploy", "e2e", "run.sh"), "utf8");
+    const workflow = readFileSync(join(ROOT, ".github", "workflows", "server-installer.yml"), "utf8");
+    expect(e2e).not.toMatch(/OLD_IMAGE:-[^}]/);
+    expect(e2e).toContain('if [ -n "${DMZ_INSTALL_IMAGE:-}" ] && [ -z "${OLD_IMAGE:-}" ]; then');
+    expect(workflow).toContain("ENV DMZ_SERVER_IMAGE=0");
+    expect(workflow).toContain("OLD_IMAGE: ${{ steps.image.outputs.old_image }}");
+  });
+});

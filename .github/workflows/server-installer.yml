@@ -2,7 +2,7 @@ name: Server installer
 
 # The self-hosted server's installer (deploy/install.sh) on stock ubuntu-24.04 and ubuntu-22.04 runners, as a person runs
 # it on a fresh server: shellcheck, its checks against made-up servers, then the checks and a real install of this
-# checkout's image with the bots' sandbox on, required and holding, an update to it from the release before the sandbox
+# checkout's image with the bots' sandbox on, required and holding, an update to it from an image without the sandbox
 # with update.sh, and the installer run again turning the sandbox on (deploy/e2e/run.sh). It talks to no production service and needs no secret of its own: only the workflow's own
 # GITHUB_TOKEN, read-only, for the installer's lookup of the newest release (DMZ_INSTALL_GITHUB_TOKEN).
 on:
@@ -81,12 +81,21 @@ jobs:
           docker run -d --name installer-registry -p 127.0.0.1:5000:5000 registry:2 >/dev/null
           docker build -q -t localhost:5000/dmzbot:e2e .
           docker push -q localhost:5000/dmzbot:e2e
-          docker image rm localhost:5000/dmzbot:e2e >/dev/null
+          # The version the e2e updates from: the same build without the marker of the bots' sandbox, which is all that
+          # install.sh, update.sh and the server read to tell. No release without the sandbox was ever published.
+          docker build -q -t localhost:5000/dmzbot:no-sandbox - <<'DOCKERFILE'
+          FROM localhost:5000/dmzbot:e2e
+          ENV DMZ_SERVER_IMAGE=0
+          DOCKERFILE
+          docker push -q localhost:5000/dmzbot:no-sandbox
+          docker image rm localhost:5000/dmzbot:no-sandbox localhost:5000/dmzbot:e2e >/dev/null
           echo "image=localhost:5000/dmzbot:e2e" >> "$GITHUB_OUTPUT"
+          echo "old_image=localhost:5000/dmzbot:no-sandbox" >> "$GITHUB_OUTPUT"
       - name: Check, install, run again and uninstall
         env:
           OUT: ${{ runner.temp }}/server-installer
           DMZ_INSTALL_IMAGE: ${{ steps.image.outputs.image }}
+          OLD_IMAGE: ${{ steps.image.outputs.old_image }}
           # The installer's lookup of the newest release, authenticated: unauthenticated, api.github.com refuses this
           # runner's shared address once others have used up its hourly reads. A person's install sends no token.
           DMZ_INSTALL_GITHUB_TOKEN: ${{ github.token }}
