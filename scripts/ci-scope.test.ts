@@ -301,6 +301,7 @@ describe("CI outputs", () => {
       "server/own-home.e2e.test.ts",
       "server/place-move.e2e.test.ts",
       "server/place-move-back.e2e.test.ts",
+      "shared/identity/permissions.test.ts",
       "server/places-elsewhere.e2e.test.ts",
       "server/two-places.e2e.test.ts",
       "scripts/ci-workflow.test.ts",

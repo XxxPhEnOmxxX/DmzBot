@@ -156,3 +156,4 @@ As trilhas (servidor, telas, auditoria e interface) estão juntas em `82f1631eb6
 - `server/testing/identity-acceptance.ts`: todos os passos `PASS`.
 - Revisão das linhas `base` e `service` da tabela: sem achados.
 - Relatório em [report.md](report.md). Gate inteiro: no PR #29, com `full-ci`.
+- CI 49157777367 em `8158fe7b82`: `preflight` vermelho, da 08. `scripts/ci-scope.test.ts` pedia `shared/identity/permissions.test.ts` (lê `pt-br.json`) nos testes de idioma e `server/identity/authorization.e2e.test.ts` (carrega arquivo do renderer) em `RENDERER_TESTS_ELSEWHERE`. Os dois entraram nas listas; `ci-scope.test.ts` verde (225).
