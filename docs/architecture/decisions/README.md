@@ -12,3 +12,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A `0005`, aceita em 2026-12-12, cria o contexto Identidade e acesso e define a arquitetura cliente-servidor com uma instalação por empresa.
 - A `0006`, aceita em 2026-12-12, altera a `0003`: o merge é do agente, autorizado pelo usuário, e não de um script.
 - A `0008`, aceita em 2026-12-12, deixa a interface só com `en` e `pt-br` e substitui a decisão “Mudança 01 descartada”.
+- A `0010`, proposta em 2026-12-13, complementa a `0005`: portão de permissões por tabela central, que nega toda rota sem regra, e a autorização dividida em três entregas.

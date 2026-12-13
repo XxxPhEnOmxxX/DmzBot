@@ -409,3 +409,10 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** só o PR da 2026-12-12-14.
 - **Validade:** até o merge desse PR.
 - **Efeito:** o merge pode sair com o "Server installer" vermelho se a única falha for o `denied` ao baixar `ghcr.io/xxxphenomxxx/dmzbot:v0.1.182`, anterior à mudança e dona da 2026-12-12-21. Qualquer outra falha é corrigida antes do merge.
+
+## 2026-12-13 — Autorização dividida em três entregas, com exceção à regra de versões
+
+- **Citação:** “Todas as recomendações”, às perguntas Q66 a Q74 do [grilling](../../.superpowers/sdd/2026-12-12-08-autorizacao/grilling.md), e “Aprovo”, à proposta com a tabela central de permissões, a ADR 0010, o destino dos módulos e as linhas novas do registro.
+- **Escopo:** 2026-12-12-08, 2026-12-13-04, 2026-12-13-05 e 2026-12-13-06; altera a ordem do item 5 da ADR 0005.
+- **Validade:** a ordem, até a entrega da 2026-12-12-09; a exceção à regra de versões, até o merge do PR da 2026-12-12-08.
+- **Efeito:** a 08 fica com perfis, portão e as páginas Pessoas, Perfis e Auditoria; os dados por pessoa vão para a 2026-12-13-04 e os limites dos agentes para a 2026-12-13-05, e a 09 espera as três. O `identity.db` passa à versão 2 de forma aditiva, e a versão anterior do DmzBot não abre o arquivo novo, porque não há instalação em funcionamento. A etapa atual entrega só a spec e o plano: a implementação começa com a 2026-12-12-19 já na `main` e com autorização do usuário.
