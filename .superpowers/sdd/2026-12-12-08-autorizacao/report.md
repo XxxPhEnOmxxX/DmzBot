@@ -21,6 +21,7 @@ No modo servidor, cada pessoa tem um perfil com as permissões que ele marca, en
 - Migração real: um `identity.db` da build da 07 abre na nova como schema 2 e a 07 recusa o arquivo depois (detalhes no ledger).
 - Revisão da tabela: as linhas `base` são as da `CLIENT_ALLOW` (a catraca compara as duas); as `service` só passam a confiança `service` e recusam qualquer pessoa.
 - Gate inteiro: no GitHub Actions, com `full-ci`, no PR #29.
+- Revisão do diff inteiro por esta sessão, no lugar do Codex (decisão de 2026-12-13): um achado corrigido (`alwaysAllow` sem `bots.trust`) e três menores deixados como pendência no ledger.
 
 ## Não conferido
 

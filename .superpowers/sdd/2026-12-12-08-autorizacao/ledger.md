@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/identidade-e-acesso/specs/2026-12-13-autorizacao.md) · [Plano](../../../docs/contexts/identidade-e-acesso/plans/2026-12-13-autorizacao.md) · [Grilling](grilling.md)
 
-Branch: `dev/2026-12-12-08-autorizacao` · PR: [#29](https://github.com/XxxPhEnOmxxX/DmzBot/pull/29) · CI: ainda não rodou
+Branch: `dev/2026-12-12-08-autorizacao` · PR: [#29](https://github.com/XxxPhEnOmxxX/DmzBot/pull/29) · CI: [execução 49160637362](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49160637362) verde em `605c614910` (a execução do último commit fica nas checagens do PR)
 
 | Tarefa | Commit | Teste que falhou primeiro / observações |
 | --- | --- | --- |
@@ -161,3 +161,13 @@ As trilhas (servidor, telas, auditoria e interface) estão juntas em `82f1631eb6
   - Da 08: `check-work-restart`, `team-lifecycle`, `room-recovery` e `full-access-workflows` (e2e). Um `broadcast` de config no início do servidor chamava `configForAccess` antes da declaração de `CONFIG_AREAS` em `index.ts` (`ReferenceError ... before initialization`, que o log do servidor acusa). `CONFIG_AREAS` foi para `server/config-permissions.ts`. Reproduzido no Windows antes (3 falhas) e verde depois (7 arquivos, 11 testes).
   - Instável: `server/cloud-browser/cloud-browser.test.ts` ("expected the sandbox, got slow", prazo num runner ocupado): 74 de 74 sozinho no Windows; a 08 não toca `server/cloud-browser`.
   - Instável: `viewers.e2e` "a phone's v1 live view" no S4 ("no jpeg picture came"): o teste usa o módulo do navegador e o Chrome real, sem o servidor nem nada que a 08 mude; o S4 passou nas execuções recentes de outras branches.
+- CI 49160637362 em `605c614910`: verde (18 jobs, 2 pulados).
+
+## Revisão do diff no lugar do Codex (2026-12-13)
+
+Decisão em `docs/changes/decisions.md`. Revisão de código em nível alto sobre o diff do PR #29: portão (`route-gate`, `request-auth`), delegação, perfis, convites, recuperação, `/api/config`, campos de bot, stream e o cliente.
+
+- Corrigido: `PATCH /api/bots/:id` com `alwaysAllow` deixava quem tem `bots.manage` sem `bots.trust` liberar qualquer ferramenta sem pergunta (antes da 08 isso exigia o escopo admin). `trustRefusal` recebe o bot como está e recusa uma ferramenta nova na lista; tirar uma continua livre, e a rota do cartão de aprovação não muda. Teste em `trust-fields.test.ts`, vermelho antes.
+- Pendência (menor): a leitura parcial de `/api/config` decide a área de cada seção pelo nome e pela dica `last4`; `savedKeys` e `xResearch` caem em `providers.manage` e mostram dicas de chaves de conectores. Recomendação: um mapa tipado por seção, como `CONFIG_PERMISSIONS`, na 2026-12-13-04.
+- Pendência (menor): `permissionsChangedAt` é um só para o servidor; mudar um perfil tira a retomada do stream de todos, não só das pessoas dele.
+- Pendência (menor): `services.may` (rotas de identidade) lê o perfil guardado, sem `effectivePermissions`; hoje só pergunta permissões administrativas, então concorda com o portão.

@@ -499,3 +499,11 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** todas as mudanças.
 - **Validade:** permanente.
 - **Efeito:** o gate inteiro é a execução do PR pronto no Actions; nenhum plano, sessão ou relatório o roda na máquina, nem no WSL. O gate local continua o do [`pull-requests.md`](pull-requests.md).
+
+## 2026-12-13 — A revisão da 08 é desta sessão, não do Codex
+
+- **Pergunta:** o Codex não está disponível para revisar o PR #29; a recomendação foi revisar o diff inteiro nesta sessão antes do merge.
+- **Citação:** “O códex não está disponível para revisão.” e, à recomendação, “Prossiga com essa revisão.”.
+- **Escopo:** só a 2026-12-12-08.
+- **Validade:** até o merge do PR #29.
+- **Efeito:** a nota do PR “o Codex revisa antes” é cumprida pela revisão de código desta sessão (nível alto, sobre o diff do PR); os achados e o destino de cada um ficam no ledger, e o merge segue o fluxo de `pull-requests.md`.

@@ -478,7 +478,7 @@ Antes de editar a interface, carregar o Impeccable e reler o `DESIGN.md`. A refe
 
 ## Verificação e entrega
 
-- [ ] **Gate inteiro no GitHub Actions**, com o PR pronto e o label `full-ci` (decisão do usuário em [decisions.md](../../../changes/decisions.md)). Cada falha é classificada como vinda da 08 (corrigida com teste), anterior (comprovada na base) ou instável (comprovada sozinha). O resultado fica nas checagens do PR.
+- [x] **Gate inteiro no GitHub Actions**, com o PR pronto e o label `full-ci` (decisão do usuário em [decisions.md](../../../changes/decisions.md)). Cada falha é classificada como vinda da 08 (corrigida com teste), anterior (comprovada na base) ou instável (comprovada sozinha). O resultado fica nas checagens do PR.
 - [x] **Critérios de aceite** 1 a 6 da spec, cada um com o teste ou a evidência no relatório.
 - [x] **Fixture isolada no modo servidor**, pelo roteiro de `docs/verification/identity.md`, com três pessoas de perfis diferentes.
 - [x] **Migração real:** um `identity.db` criado pela build da 07 abre na nova, e a build da 07 recusa o arquivo depois.
