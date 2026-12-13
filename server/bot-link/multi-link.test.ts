@@ -283,10 +283,12 @@ describe("one place holds several links", () => {
     expect(stateV2.parse(record)).toMatchObject({ role: "acceptor", peers: { [keyOf("computer")]: { place: computer.self } } });
     expect(record.links[keyOf("cloud")]).toMatchObject({ role: "dialer", kind: "cloud", origin: cloudOrigin });
 
-    await computer.handOff("writer", call(["Builder"], "Build the page"));
     await server.handOff("builder", call(["Analyst"], "Count the orders"));
+    // The server's own turn resumes before the computer hands anything over: nothing orders the two.
+    await until(() => server.runs.some((run) => run.text === "Sort it out"), "the server's turn resumed");
+    await computer.handOff("writer", call(["Builder"], "Build the page"));
     await until(() => computer.results.length === 1 && server.results.length === 1, "both results are back");
-    expect(server.runs[0]).toEqual({ botId: "builder", text: "Build the page" });
+    expect(server.runs).toContainEqual({ botId: "builder", text: "Build the page" });
     expect(cloud.runs).toEqual([{ botId: "analyst", text: "Count the orders" }]);
     expect(computer.runs.map((run) => run.botId)).not.toContain("analyst");
 
