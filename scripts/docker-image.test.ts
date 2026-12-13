@@ -386,6 +386,20 @@ describe("container images", () => {
     }
   });
 
+  // docker.yml never ran in this repository until the first release, which stopped at `required variable DMZ_IMAGE is
+  // missing a value`: the tenant stack's .env must give every variable deploy/docker-compose.yml requires.
+  it("runs the tenant stack on the image it just built, with every variable the compose file requires", () => {
+    const step = workflow.jobs["build-and-smoke"].steps.find((s: { name?: string }) => s.name?.startsWith("Run the tenant stack"));
+    const written = /printf '([^']*)' > deploy\/\.env/.exec(step.run)![1]!;
+    const env = Object.fromEntries(written.split("\\n").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
+    const compose = readFileSync(new URL("../deploy/docker-compose.yml", import.meta.url), "utf8");
+    const required = [...compose.matchAll(/\$\{(\w+):\?/g)].map((m) => m[1]!);
+    expect(required).toContain("DMZ_IMAGE");
+    for (const name of required) expect(env[name], name).toBeTruthy();
+    expect(env.DMZ_IMAGE).toBe("dmzbot:ci");
+    expect(step.run).not.toContain(":latest");
+  });
+
   // Caddy in the server's network (network_mode: service:dmz) stayed in the old, dead one whenever the server's
   // container restarted alone, and HTTPS was refused while both looked healthy. It reaches the server over sockets in
   // a volume both mount instead, and the Caddyfile names the paths the server listens on.
