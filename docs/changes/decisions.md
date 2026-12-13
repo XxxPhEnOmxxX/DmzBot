@@ -484,3 +484,11 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** só a 2026-12-12-08.
 - **Validade:** até o merge do PR #29.
 - **Efeito:** no modo servidor, a página Dispositivos deixa de oferecer pareamento, adição de dispositivo e compartilhamento do computador, e não pede as rotas que o portão fecha (`off`). O modo local não muda.
+
+## 2026-12-13 — A 08 sai sem exportação em CSV dos eventos de acesso
+
+- **Pergunta:** “Posso remover da 08 a exportação em CSV dos eventos de acesso e contas, mantendo a que já existia na Atividade do servidor?”.
+- **Citação:** “Sim, remova o CSV da 08”.
+- **Escopo:** só a 2026-12-12-08.
+- **Validade:** até o merge do PR #29.
+- **Efeito:** saem a rota `POST /api/identity/audit/export`, o evento `audit.exported`, o botão da página Auditoria e o código e os testes da exportação. `/api/admin-activity` e `/api/admin-activity.csv` não mudam.

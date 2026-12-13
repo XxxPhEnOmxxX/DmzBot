@@ -153,13 +153,6 @@ function filterSql(filter: AuditFilter): { where: string; values: (string | numb
   return { where: parts.map((part) => ` AND ${part}`).join(""), values };
 }
 
-/** The lines a filter matches, newest first, up to `max`; for the export. */
-export function readAuditLines(db: DatabaseSync, filter: AuditFilter, max: number): AuditLine[] {
-  const { where, values } = filterSql(filter);
-  return (db.prepare(`SELECT seq, at, actor, event, target, ip_prefix, details FROM audit WHERE seq < ?${where} ORDER BY seq DESC LIMIT ?`)
-    .all(Number.MAX_SAFE_INTEGER, ...values, max) as unknown as Row[]).map(lineOf);
-}
-
 /** Removes the lines older than 12 months and records where the chain now starts. Returns how many were removed. */
 export function pruneAudit(db: DatabaseSync, now: number = Date.now()): number {
   const cutoff = new Date(now);

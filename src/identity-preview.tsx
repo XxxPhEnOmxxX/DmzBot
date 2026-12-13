@@ -87,7 +87,6 @@ const EVENTS = [
   line(5, 3, "Carla Lima", "password.changed", "Carla Lima", {}, "203.0.113"),
   line(4, 20, "Ana Souza", "profile.created", null, { name: long ? longProfile : "Engenharia de obras" }),
   line(3, 26, null, "account.locked", "Diego Prado", {}, null),
-  line(2, 50, "Roberto Meireles", "audit.exported", null, { rows: 128 }),
   line(1, 75, "Ana Souza", "thing.from.the.future", null),
 ];
 const ACTIVITY = { total: 2, retentionDays: 180, entries: [

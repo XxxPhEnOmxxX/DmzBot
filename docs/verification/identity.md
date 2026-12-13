@@ -23,7 +23,7 @@
   the password again, and the code where the person has one.
 - A route that is not in `server/identity/route-permissions.ts` is refused to
   everyone. What a person cannot use does not show; the Audit page
-  (`audit.view`) filters by person, type and period and exports CSV.
+  (`audit.view`) filters the access events by person, type and period; only server activity exports CSV.
 - Ten wrong passwords in 15 minutes lock the account and mail it an unlock link.
 - `dmzbot owner recover` prints a reset link for the owner, and `dmzbot identity
   audit verify` checks the audit chain.
@@ -73,7 +73,7 @@ profiles (for example Owner, Member and a company profile):
 4. As the owner, add a permission to the profile: the other session gets the new
    page without signing in again. Change the person's profile: their session
    ends.
-5. In Settings → Audit, filter by that person and export the CSV.
+5. In Settings → Audit, filter by that person; the access events offer no export.
 
 `server/identity/routes.e2e.test.ts` walks the HTTP routes with cookies, and
 `scripts/testing/browser-identity.e2e.test.ts` opens the served pages in a
@@ -95,6 +95,6 @@ The mail is a loopback mailbox: that a real mail host accepts the message, and
 that TLS to it holds, are not exercised (`server/identity/smtp-config.test.ts`
 covers STARTTLS and TLS against a local server with a test certificate). The
 HTTPS and the `__Host-` cookies are checked behind a forwarded `https` header,
-not through a real proxy. The audit of identity events (`GET /api/identity/audit`, its filters and CSV export) is covered by
-`server/identity/audit.test.ts`, `server/identity/audit-export.test.ts` and `server/identity/routes.e2e.test.ts`; the chain itself is
+not through a real proxy. The audit of identity events (`GET /api/identity/audit`, and its filters) is covered by
+`server/identity/audit.test.ts` and `server/identity/routes.e2e.test.ts`; the chain itself is
 checked by `dmzbot identity audit verify`. The screens are covered by the tests beside them in `src/identity/`.

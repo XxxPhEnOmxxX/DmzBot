@@ -68,7 +68,7 @@ describe("audit sentences", () => {
   it("names the command line and the server where no person did it", () => {
     setLocale("en");
     expect(auditSentence(line("owner.setup-link", { actor: "cli", actorName: null }))).toBe("Command line created the owner's setup link");
-    expect(auditSentence(line("audit.exported", { actor: "system", actorName: null }))).toBe("Server exported the audit");
+    expect(auditSentence(line("policy.changed", { actor: "system", actorName: null }))).toBe("Server changed the sign-in rules");
   });
 
   it("tells a person's own sessions apart from someone else's", () => {

@@ -3,7 +3,7 @@
 // reauthentication the catalogue of sensitive actions demands.
 import type { Permission } from "../../shared/identity/permissions.ts";
 import {
-  auditFilterSchema, auditQuerySchema, inviteRequestSchema, personPatchSchema, policyPatchSchema, profileInputSchema, profilePatchSchema, smtpSettingsSchema,
+  auditQuerySchema, inviteRequestSchema, personPatchSchema, policyPatchSchema, profileInputSchema, profilePatchSchema, smtpSettingsSchema,
 } from "../../shared/identity/types.ts";
 import type { SensitiveAction } from "../../shared/identity/sensitive-actions.ts";
 import type { Client } from "../identity/attempts.ts";
@@ -87,13 +87,6 @@ export function createAdminIdentityRoutes(
       return json(res, 200, administration.audit(query.data));
     }
     if (route === "GET /api/identity/audit/people") return json(res, 200, { people: administration.auditPeople() });
-    if (route === "POST /api/identity/audit/export") {
-      const filter = await parsed(req, res, auditFilterSchema);
-      if (!filter) return;
-      const csv = administration.exportAudit(actorId, filter, client);
-      res.writeHead(200, { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="dmzbot-audit.csv"', "cache-control": "no-store" });
-      return void res.end(csv);
-    }
     if (route === "GET /api/identity/smtp") return json(res, 200, administration.smtp());
 
     if (route === "POST /api/identity/invites") {

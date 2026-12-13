@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// Settings → Audit in server mode: what was recorded as sentences, newest first, narrowed by person, type and period, and
-// taken out as CSV with the same filters.
+// Settings → Audit in server mode: what was recorded as sentences, newest first, narrowed by person, type and period.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -95,25 +94,11 @@ describe("the identity events", () => {
     expect(host.textContent).toContain("Nothing matches these filters.");
   });
 
-  it("exports the CSV with the same filters", async () => {
-    const downloads: string[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { downloads.push(this.download); });
-    const { sent } = scriptFetch([PEOPLE, { match: "/api/identity/audit/export", method: "POST", body: {} }, { match: /\/api\/identity\/audit\?/, body: { events: [], nextBefore: null } }]);
+  it("offers no export of the events", async () => {
+    scriptFetch([PEOPLE, { match: /\/api\/identity\/audit\?/, body: { events: [line(1)], nextBefore: null } }]);
     await mount();
-    await choose("Person", "p2");
-    await choose("Type", "tokens");
-    flushSync(() => buttonText(host, "Export CSV")!.click());
-    await settle();
-    expect(sent).toContainEqual({ method: "POST", path: "/api/identity/audit/export", body: { person: "p2", type: "tokens" } });
-    expect(downloads).toEqual(["dmzbot-audit.csv"]);
-  });
-
-  it("says why an export failed", async () => {
-    scriptFetch([PEOPLE, { match: "/api/identity/audit/export", method: "POST", status: 403, body: { error: "no" } }, { match: /\/api\/identity\/audit\?/, body: { events: [], nextBefore: null } }]);
-    await mount();
-    flushSync(() => buttonText(host, "Export CSV")!.click());
-    await settle();
-    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(host.textContent).not.toContain("CSV");
+    expect(buttonText(host, "Export CSV")).toBeNull();
   });
 
   it("offers to try again when the list does not load", async () => {

@@ -117,3 +117,9 @@ Pendências:
 
 - Sem `server.manage` nem `connectors.manage`, a página mostra só a linha do próprio servidor. Recomendação: esconder Dispositivos para esse perfil no modo servidor.
 - O menu "Conectar seu celular" deve continuar aparecendo para admins no modo servidor (`pairingCodes` vem verdadeiro e a entrada não olha o modo); hoje ele leva a Dispositivos sem abrir nada. Não conferido no app. Recomendação: escondê-lo no modo servidor.
+
+## Retirada do CSV dos eventos de acesso (2026-12-13)
+
+- Decisão do usuário em `docs/changes/decisions.md`. Saíram a rota, o evento `audit.exported`, o botão, `audit-export.ts` e `readAuditLines`.
+- A tabela de rotas tinha `/api/identity/audit/*`; virou duas linhas `GET` (`/audit` e `/audit/people`), para a rota retirada cair em `route_undeclared` até para o owner.
+- Os testes de filtro que moravam em `audit-export.test.ts` foram para `audit.test.ts`. O nome do perfil em `details` segue coberto em `profiles.test.ts`.

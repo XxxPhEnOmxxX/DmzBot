@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { AuditEventName } from "../../shared/identity/audit-events.ts";
+import { AUDIT_EVENTS, AUDIT_GROUPS, type AuditEventName } from "../../shared/identity/audit-events.ts";
 import { appendAudit, pruneAudit, readAudit, verifyAudit } from "./audit.ts";
 import { openIdentityDb, withTransaction } from "./db.ts";
 
@@ -28,6 +28,29 @@ const at = (iso: string) => Date.parse(iso);
 const add = (db: DatabaseSync, event: string, when: string, details?: Record<string, string>) =>
   withTransaction(db, () => appendAudit(db, { actor: "system", event: event as AuditEventName, target: "person-1", details }, at(when)));
 const hashes = (db: DatabaseSync) => db.prepare("SELECT hash FROM audit ORDER BY seq").all().map((row) => row.hash);
+
+const write = (db: DatabaseSync, event: AuditEventName, at: number, actor = "system", target?: string) =>
+  withTransaction(db, () => appendAudit(db, { actor, event, target, details: { why: "test" } }, at));
+
+describe("the audit's filters", () => {
+  it("lists every event once, in one group", () => {
+    const all = AUDIT_GROUPS.flatMap((group) => AUDIT_EVENTS[group]);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("combine, and the pages stay right with a filter on", () => {
+    const db = fresh();
+    for (let i = 1; i <= 7; i += 1) write(db, i % 2 ? "person.changed" : "token.created", i * 1_000, i < 4 ? "ana" : "bo", i < 6 ? "cy" : undefined);
+    expect(readAudit(db, { type: "people" }).events.map((line) => line.seq)).toEqual([7, 5, 3, 1]);
+    expect(readAudit(db, { type: "people", person: "ana" }).events.map((line) => line.seq)).toEqual([3, 1]);
+    expect(readAudit(db, { person: "cy", from: 2_000, to: 4_000 }).events.map((line) => line.seq)).toEqual([4, 3, 2]);
+    const first = readAudit(db, { type: "people", limit: 2 });
+    expect(first.events.map((line) => line.seq)).toEqual([7, 5]);
+    const second = readAudit(db, { type: "people", limit: 2, before: first.nextBefore! });
+    expect(second.events.map((line) => line.seq)).toEqual([3, 1]);
+    expect(second.nextBefore).toBeNull();
+  });
+});
 
 describe("identity audit chain", () => {
   it("chains each line to the one before and verifies", () => {
