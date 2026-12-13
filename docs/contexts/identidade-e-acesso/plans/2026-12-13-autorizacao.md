@@ -284,7 +284,7 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>>;    // caminhos
 - `workspaceBackupAccess.authorized` pergunta `may(current, "server.manage")`;
 - `startIdentityServer().cookieFor(permissions: readonly Permission[]): string`.
 
-- [ ] Testes vermelhos:
+- [x] Testes vermelhos:
   - `may` nos dois modos;
   - com o servidor real, para cada permissão, uma pessoa só com ela: passa do portão numa rota da área e recebe 403 com `permission` numa de outra área;
   - o owner não recebe `route_undeclared` em nenhum caminho de `clientApiPaths()`;
@@ -294,8 +294,8 @@ export const NOT_SERVER_ROUTES: Readonly<Record<string, string>>;    // caminhos
   - todos os testes de `request-auth` do modo local, sem edição.
 
   Esperado: FAIL.
-- [ ] Implementar. Esperado: PASS. Rodar também `server/request-auth.e2e.test.ts`, `server/sign-in-code.e2e.test.ts`, `server/cli-service-trust.e2e.test.ts` e `server/admin-activity.e2e.test.ts`.
-- [ ] Commit `feat(identidade): o portão do modo servidor decide pela tabela (2026-12-12-08)`.
+- [x] Implementar. Esperado: PASS. Rodar também `server/request-auth.e2e.test.ts`, `server/sign-in-code.e2e.test.ts`, `server/cli-service-trust.e2e.test.ts` e `server/admin-activity.e2e.test.ts`.
+- [x] Commit `feat(identidade): o portão do modo servidor decide pela tabela (2026-12-12-08)`.
 
 ### Tarefa 8: checagens dentro das rotas
 

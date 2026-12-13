@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
 import { openIdentityDb } from "../identity/db.ts";
 import { createPerson } from "../identity/people.ts";
+import { createProfile } from "../identity/profiles.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
 import { IDENTITY_SESSION_COOKIE } from "../identity/server-mode.ts";
 import { createSession } from "../identity/sessions.ts";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
@@ -38,8 +40,12 @@ export function clientApiPaths(): string[] {
 export interface IdentityServer {
   /** Status of one request from outside; a stream is closed once it answers. */
   call(method: string, path: string, cookie?: string): Promise<number>;
+  /** Like `call`, with the answer's JSON body (`{}` when it has none). */
+  answer(method: string, path: string, cookie?: string, headers?: Record<string, string>): Promise<{ status: number; body: Record<string, unknown> }>;
   /** The session cookie of a new signed-in owner. */
   ownerCookie(): string;
+  /** The session cookie of a new person whose profile holds exactly `permissions`. */
+  cookieFor(permissions: readonly Permission[]): string;
   output(): string;
   stop(): Promise<void>;
 }
@@ -63,26 +69,38 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
   child.stdout!.on("data", (chunk) => (output += chunk));
   child.stderr!.on("data", (chunk) => (output += chunk));
 
-  const call = (method: string, path: string, cookie?: string) => new Promise<number>((resolve, reject) => {
+  const answer = (method: string, path: string, cookie?: string, extra: Record<string, string> = {}) => new Promise<{ status: number; body: Record<string, unknown> }>((resolve, reject) => {
     const req = request({
       host: "127.0.0.1", port, method, path, timeout: 15_000,
       headers: {
         host: "dmz.example.test", "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https",
-        origin: PUBLIC_URL, "sec-fetch-site": "same-origin", ...(cookie ? { cookie } : {}),
+        origin: PUBLIC_URL, "sec-fetch-site": "same-origin", ...(cookie ? { cookie } : {}), ...extra,
         // Node sends a DELETE body unframed unless told its length.
         ...(method === "GET" ? {} : { "content-type": "application/json", "content-length": "2" }),
       },
     }, (res) => {
-      resolve(res.statusCode ?? 0);
       // Read whole, so what the handler does before its last byte has happened; a stream is cut after a moment.
-      res.resume();
-      const cut = setTimeout(() => res.destroy(), 500);
-      res.on("close", () => clearTimeout(cut));
+      let text = "";
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        let body: Record<string, unknown> = {};
+        try { body = JSON.parse(text) as Record<string, unknown>; } catch { /* not JSON: no body to read */ }
+        resolve({ status: res.statusCode ?? 0, body });
+      };
+      res.on("data", (chunk) => (text += chunk));
+      res.on("end", finish);
+      const cut = setTimeout(() => { finish(); res.destroy(); }, 500);
+      res.on("close", () => { clearTimeout(cut); finish(); });
+      res.on("error", finish);
     });
     req.on("timeout", () => req.destroy(new Error(`${method} ${path} did not answer`)));
     req.on("error", (error) => reject(new Error(`${method} ${path}: ${error.message}`)));
     req.end(method === "GET" ? undefined : "{}");
   });
+
+  const call = async (method: string, path: string, cookie?: string) => (await answer(method, path, cookie)).status;
 
   const stop = async () => {
     child.kill();
@@ -98,8 +116,21 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
+  let people = 0;
   return {
     call,
+    answer,
+    cookieFor(permissions) {
+      const db = openIdentityDb(dataDir);
+      try {
+        const n = ++people;
+        const profile = createProfile(db, "cli", { name: `Fixture ${n}`, permissions: [...permissions], requiresCode: false });
+        const person = createPerson(db, { email: `person${n}@example.test`, profileId: profile.id, state: "active" }, "cli");
+        return `${IDENTITY_SESSION_COOKIE}=${createSession(db, { person, deviceId: null, verified: true }).token}`;
+      } finally {
+        db.close();
+      }
+    },
     ownerCookie() {
       const db = openIdentityDb(dataDir);
       try {

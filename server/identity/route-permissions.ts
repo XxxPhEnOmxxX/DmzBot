@@ -347,6 +347,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // ── Gone in server mode ──────────────────────────────────────────────────────────────────────────────────────────────
   off("/api/auth/pair", "pairing codes are local mode"),
   off("/api/pair", "pairing codes are local mode"),
+  off("/pair/extension", "the one-click pairing page is local mode"),
   off("/api/auth/pairing/*", "pairing codes are local mode"),
   off("/api/auth/email/*", "the old code sign-in is local mode"),
   off("/api/auth/member-code", "the old code sign-in is local mode"),

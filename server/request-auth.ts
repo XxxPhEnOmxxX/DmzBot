@@ -12,6 +12,9 @@ import { denyReason as companionDenial, isCompanionNotice } from "../companion/s
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { userError, type UserError, type UserErrorKey } from "./user-errors.ts";
 import { IDENTITY_SESSION_COOKIE, readServerMode } from "./identity/server-mode.ts";
+import { judgeRoute, type Verdict } from "./identity/route-gate.ts";
+import type { Principal } from "./identity/sessions.ts";
+import type { Permission } from "../shared/identity/permissions.ts";
 
 /** `owner`: the machine's owner. `service`: a shared server where every bot's shell is a loopback caller too,
  * so loopback without a session may reach only SERVICE_ALLOW. */
@@ -28,16 +31,29 @@ export type RequestAuth =
      * or, on a development server run from source, this machine's own browser. Never a phone, a proxy or another machine. */
     desktopViewer?: true;
   }
-  | { kind: "session"; session: SessionRecord; via: "bearer" | "cookie" | "ticket"; scopes: readonly Scope[] };
+  | {
+    kind: "session"; session: SessionRecord; via: "bearer" | "cookie" | "ticket"; scopes: readonly Scope[];
+    /** Server mode only: who is calling and what their profile gives them now. */
+    principal?: Principal;
+  };
+
+/** Whether a request may do what `permission` stands for. Server mode answers by the person's permissions; the local mode,
+ * which has no profiles, answers by the two scopes it has: the owner and the admin may, a client may not (ADR 0010, 4 and 5). */
+export function may(auth: RequestAuth, permission: Permission): boolean {
+  if (auth.kind === "session" && auth.principal) return auth.principal.permissions.has(permission);
+  return ownerOrAdmin(auth);
+}
 
 export interface RequestAuthResult {
   auth: RequestAuth | null;
-  status: 401 | 403;
+  status: 401 | 403 | 404;
   error: string;
   errorKey?: UserErrorKey;
   errorParams?: ServerTextParams;
   /** Why a presented bearer or cookie no longer authenticates. Absent on every other refusal. */
   code?: SessionEndCode;
+  /** Server mode: why the table in identity/route-permissions.ts refused the request, and which permission was missing. */
+  refusal?: { code: "permission" | "route_undeclared" | "server_mode"; permission?: Permission };
 }
 
 const SESSION_END_KEYS = {
@@ -733,12 +749,12 @@ export function clientGroupPatchViolation(body: unknown): string | null {
 
 /** Server mode's sessions and script tokens, over identity.db (server/identity/sessions.ts). */
 export interface IdentityGate {
-  session(token: string): { record: SessionRecord; mustChangePassword: boolean } | null;
-  scriptToken(token: string): SessionRecord | null;
+  session(token: string): { record: SessionRecord; mustChangePassword: boolean; principal?: Principal } | null;
+  scriptToken(token: string): (SessionRecord & { principal?: Principal }) | null;
   sessionEnd(token: string): SessionEndCode;
   renew(sessionId: string): void;
   /** Redeems a stream ticket. */
-  ticket?(ticket: string): SessionRecord | null;
+  ticket?(ticket: string): (SessionRecord & { principal?: Principal }) | null;
 }
 
 /** Server mode's gate, set once at start, so every caller of `resolveRequestAuth` asks it. */
@@ -819,6 +835,17 @@ function secureTokenMatch(actual: string | undefined, expected: string): boolean
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/** The refusal of the table of permissions, in the words a person reads. */
+function denyRoute(verdict: Extract<Verdict, { allow: false }>, method: string, path: string): RequestAuthResult {
+  const code = verdict.code ?? "permission";
+  if (code === "permission" && verdict.permission) {
+    const { error, errorKey, errorParams } = userError("serverError.identity.permission", { permission: verdict.permission });
+    return { auth: null, status: 403, error, errorKey, errorParams, refusal: { code, permission: verdict.permission } };
+  }
+  const error = `no route: ${method} ${path}`;
+  return { auth: null, status: verdict.status === 401 ? 403 : verdict.status, error, refusal: { code } };
+}
+
 export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions): RequestAuthResult {
   const method = req.method ?? "GET";
   const path = options.url.pathname;
@@ -833,19 +860,23 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   const cookies = parseCookies(headerValue(req.headers.cookie));
   const cookie = (serverMode ? cookies.get(IDENTITY_SESSION_COOKIE) : undefined) ?? cookies.get(options.cookieName);
   const ticket = path === options.streamPath ? options.url.searchParams.get("ticket") : null;
-  let session: SessionRecord | null = null;
+  let session: (SessionRecord & { principal?: Principal }) | null = null;
+  let principal: Principal | undefined;
   let via: "bearer" | "cookie" | "ticket" | null = null;
   let changePasswordFirst = false;
   if (serverMode) {
     if (bearer?.startsWith("dmzt_") || bearer?.startsWith("dmz_sess_")) {
       session = identity?.scriptToken(bearer) ?? null;
+      principal = session?.principal;
       via = "bearer";
     } else if (ticket) {
       session = identity?.ticket?.(ticket) ?? null;
+      principal = session?.principal;
       via = "ticket";
     } else if (cookie) {
       const found = identity?.session(cookie);
       session = found?.record ?? null;
+      principal = found?.principal;
       changePasswordFirst = found?.mustChangePassword ?? false;
       via = "cookie";
     }
@@ -877,14 +908,22 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     if (session.installation && !dmzbotMayReach(method, path, options.features ?? {}, member)) {
       return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: "admin" }));
     }
-    const needed = session.installation ? "client" : requiredScope(method, path, options.features ?? {}, member);
-    if (!session.scopes.includes(needed) && !(session.installation && session.scopes.includes("admin"))) {
-      return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: needed }));
+    if (serverMode) {
+      // The table of permissions decides, before any handler runs. A session without a principal holds nothing.
+      const verdict = judgeRoute(method, path, {
+        kind: "person", permissions: principal?.permissions ?? new Set<Permission>(), credential: principal?.credential ?? (via === "bearer" ? "token" : "browser"),
+      });
+      if (!verdict.allow) return denyRoute(verdict, method, path);
+    } else {
+      const needed = session.installation ? "client" : requiredScope(method, path, options.features ?? {}, member);
+      if (!session.scopes.includes(needed) && !(session.installation && session.scopes.includes("admin"))) {
+        return deny(403, options.scopeRefusal?.(method, path) ?? userError("serverError.auth.lacksScope", { scope: needed }));
+      }
     }
     // Redeeming a stream ticket does not renew: an unattended open stream must not keep a session alive.
     if (via !== "ticket") (serverMode ? identity! : options.sessions).renew(session.id);
     const scopes: readonly Scope[] = session.installation ? ["client"] : session.scopes;
-    return { auth: { kind: "session", session, via, scopes }, status: 401, error: "" };
+    return { auth: { kind: "session", session, via, scopes, ...(principal ? { principal } : {}) }, status: 401, error: "" };
   }
 
   // A removed member's invalid credential must not fall back to loopback owner.
@@ -921,8 +960,12 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       ) {
         return { auth: { kind: "loopback", scopes: LOOPBACK_SCOPES }, status: 401, error: "" };
       }
-      // On a shared server "local" includes every bot's shell: default deny outside SERVICE_ALLOW.
-      if (!serviceAllowed(method, path)) {
+      // On a shared server "local" includes every bot's shell: default deny outside SERVICE_ALLOW (server mode: outside the
+      // routes the table marks `service`).
+      if (serverMode) {
+        const verdict = judgeRoute(method, path, { kind: "service" });
+        if (!verdict.allow) return denyRoute(verdict, method, path);
+      } else if (!serviceAllowed(method, path)) {
         return deny(403, userError("serverError.auth.sharedServerServiceOnly"));
       }
       return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };

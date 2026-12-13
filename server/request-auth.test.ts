@@ -15,6 +15,7 @@ import {
   clientBotPatchViolation,
   clientGroupPatchViolation,
   ipcPeer,
+  may,
   isAllowedOrigin,
   isLoopbackHost,
   isProxied,
@@ -1128,5 +1129,24 @@ describe("server mode: this machine is never the owner", () => {
 
   it("changes nothing without DMZ_MODE", () => {
     expect(pick({})).toMatchObject({ trust: "owner", reason: "self-hosted default" });
+  });
+});
+
+describe("may: what a request may do", () => {
+  const session = (permissions?: string[]) => ({
+    kind: "session", via: "cookie", scopes: ["client"], session: { id: "s", scopes: ["client"] },
+    ...(permissions ? { principal: { personId: "p", profile: { id: "x", kind: "custom" }, permissions: new Set(permissions), credential: "browser" } } : {}),
+  }) as unknown as Parameters<typeof may>[0];
+
+  it("server mode: the person's permissions answer, whatever the scopes say", () => {
+    expect(may(session(["usage.manage"]), "usage.manage")).toBe(true);
+    expect(may(session(["usage.manage"]), "providers.manage")).toBe(false);
+    expect(may(session([]), "bots.create")).toBe(false);
+  });
+
+  it("local mode: the owner and the admin may, a client may not", () => {
+    expect(may({ kind: "loopback", scopes: ["admin", "client"] }, "providers.manage")).toBe(true);
+    expect(may(session(), "providers.manage")).toBe(false);
+    expect(may({ kind: "session", via: "cookie", scopes: ["admin", "client"], session: { id: "s", scopes: ["admin", "client"] } } as unknown as Parameters<typeof may>[0], "server.manage")).toBe(true);
   });
 });

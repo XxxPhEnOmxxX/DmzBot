@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 
 import { findRoute, routeMatches } from "../../server/identity/route-gate.ts";
 import { ROUTE_PERMISSIONS } from "../../server/identity/route-permissions.ts";
-import { serverModePairingRoute } from "../../server/identity/server-mode.ts";
 import { requiredScope, serviceAllowed } from "../../server/request-auth.ts";
 import { NOT_SERVER_ROUTES, serverApiRoutes } from "../../server/testing/api-routes.ts";
 import { clientApiPaths } from "../../server/testing/identity-server.ts";
@@ -13,7 +12,7 @@ const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 const FEATURES = { sharedComputers: true, perBotLocalVm: true };
 
 /** Paths the table lists that no `/api` text of the code names: the app's well-known address, served outside /api. */
-const OUTSIDE_API = new Set(["/.well-known/dmzbot/environment"]);
+const OUTSIDE_API = new Set(["/.well-known/dmzbot/environment", "/pair/extension"]);
 
 const server = serverApiRoutes();
 const client = clientApiPaths().filter((path) => !(path in NOT_SERVER_ROUTES));
@@ -58,7 +57,6 @@ describe("the route-permission table", () => {
 
   it("closes every pairing route of local mode", () => {
     for (const path of ["/api/auth/pair", "/api/pair", "/api/auth/pairing", "/api/auth/pairing/x", "/api/auth/email/start", "/api/auth/email/verify", "/api/auth/email/app-verify", "/api/auth/member-code", "/api/auth/cli-login"]) {
-      expect(serverModePairingRoute(path), path).toBe(true);
       for (const method of METHODS) expect([method, path, findRoute(method, path)?.rule]).toEqual([method, path, "off"]);
     }
   });

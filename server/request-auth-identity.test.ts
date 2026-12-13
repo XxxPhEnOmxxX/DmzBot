@@ -99,4 +99,22 @@ describe("server mode: who the gate lets in", () => {
     expect(ask("/api/bots", cookie(token)).auth).toBeNull();
     expect(ask(`/api/events?token=${token}`, {}).auth).toBeNull();
   });
+
+  it("never lets a script token into an account route, and holds it to the permissions it carries", async () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    const { createHash } = await import("node:crypto");
+    const token = "dmzt_synthetic-token-for-the-test";
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at, permissions) VALUES ('t2', ?, 'ci', ?, 'dmzt_sy', 'client', 0, ?, 'routines.create')")
+      .run(person().id, createHash("sha256").update(token).digest("hex"), Date.now() + 60_000);
+    const bearer = { authorization: `Bearer ${token}` };
+    expect(ask("/api/identity/me", bearer)).toMatchObject({ auth: null, status: 403, refusal: { code: "permission" } });
+    expect(ask("/api/routines", bearer, { method: "POST" }).auth).toMatchObject({ kind: "session", via: "bearer" });
+    expect(ask("/api/keys", bearer, { method: "POST" })).toMatchObject({ auth: null, status: 403, refusal: { code: "permission", permission: "providers.manage" } });
+  });
+
+  it("answers an undeclared route 403 to a person, even the owner", () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    const token = createSession(db, { person: activePerson(db, "boss@example.test", "owner"), deviceId: null, verified: true }, Date.now()).token;
+    expect(ask("/api/made-up", cookie(token))).toMatchObject({ auth: null, status: 403, refusal: { code: "route_undeclared" } });
+  });
 });

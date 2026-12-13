@@ -535,11 +535,12 @@ import {
   requestSource,
   resolveLoopbackTrust,
   resolveRequestAuth,
+  may,
   parseCookies,
   serializeSessionCookie,
   sessionCookieName, ownerOrAdmin, acceptLegacyOrigins,
 } from "./request-auth.ts";
-import { readServerMode, serverModePairingRoute, serverModeRefusal } from "./identity/server-mode.ts";
+import { readServerMode, serverModeRefusal } from "./identity/server-mode.ts"; import { findRoute } from "./identity/route-gate.ts";
 import { createServerIdentity } from "./identity/service.ts";
 import { cookieMaxAgeSeconds, SessionRegistry, type SessionRecord } from "./sessions.ts"; import { createPairingCode } from "./routes/pairing-code.ts"; import type { PairingErrorCode } from "../shared/pairing-code.ts";
 import { ThreadStarters } from "./thread-starters.ts"; import { createConversationShares } from "./host/conversation-shares.ts"; import { createTeamMemorySaves } from "./host/team-memory-saves.ts"; import { createConversationSharing } from "./routes/conversation-share.ts";
@@ -1264,7 +1265,7 @@ function requestedBotFields(req: IncomingMessage, path: string): string[] {
 
 /** Each row compares only what this request named or created, so another admin's concurrent change is not attributed here. */
 function beginAdminAudit(req: IncomingMessage, res: ServerResponse, method: string, path: string, auth: RequestAuth): void {
-  const plan = DESKTOP_MANAGED ? null : adminAuditPlan(method, path, lendingEnabled());
+  const plan = DESKTOP_MANAGED ? null : adminAuditPlan(method, path, lendingEnabled(), SERVER_MODE);
   const actor = plan ? adminActorFor(auth, req) : null;
   const sharedAtStart = plan ? adminActivityRecording() : false;
   // Set for every request, so a kept-alive connection never inherits one.
@@ -11831,7 +11832,7 @@ const workspaceBackupAccess = {
       url: new URL(req.url ?? "/", `http://localhost:${PORT}`),
       loopbackMutationToken: desktopMutationToken, companionMutationToken, loopbackTrust: LOOPBACK.trust, cliOwnerToken, trustLocalBrowser: LOOPBACK.localBrowsers,
     }).auth;
-    return Boolean(current?.scopes.includes("admin") && current.kind === original.kind &&
+    return Boolean(current && may(current, "server.manage") && current.kind === original.kind &&
       (current.kind !== "session" || (original.kind === "session" && current.session.id === original.session.id)));
   },
   exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean) => workspaceMaintenance.run(async () => {
@@ -12396,7 +12397,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       const refusal = managedPolicy.remoteAccessRefusal();
       if (refusal) return json(res, 403, { error: refusal, code: "managed_policy" });
     }
-    if (SERVER_MODE && serverModePairingRoute(path)) { req.resume(); return json(res, 404, { error: `no route: ${method} ${path}`, code: "server_mode" }); }
+    if (SERVER_MODE && findRoute(method, path)?.rule === "off") { req.resume(); return json(res, 404, { error: `no route: ${method} ${path}`, code: "server_mode" }); }
     if (identity && await identity.beforeGate(req, res, url)) return;
     // Public like the loopback listener it stands in for: the state is the credential, checked once.
     if (await boatSignInHost.callback(req, res, url)) return;
@@ -12513,7 +12514,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (method === "GET" && path === "/api/brand" && !gate.auth) {
       return json(res, 200, loadBrand());
     }
-    if (!gate.auth) return json(res, gate.status, { error: gate.error, ...userErrorFields(gate), ...(gate.code ? { code: gate.code } : {}) });
+    if (!gate.auth) return json(res, gate.status, { error: gate.error, ...userErrorFields(gate), ...(gate.code ? { code: gate.code } : {}), ...gate.refusal });
     if (cloudPower && gate.auth.kind === "session") cloudPower.request(path, req.headers, res); // someone using a Cloud home keeps it awake
     const auth = gate.auth;
     // A member reaches a restricted bot, its threads, rooms, routines and files exactly as an id that does not exist.
