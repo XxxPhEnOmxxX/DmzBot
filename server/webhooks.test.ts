@@ -139,12 +139,20 @@ describe("WebhookManager", () => {
     expect(readFileSync(h.file, "utf8")).toBe(corrupt);
   });
 
-  it("refuses to overwrite a webhooks file with a row the schema rejects", () => {
+  it("runs on the bot's own computer unless told otherwise, and refuses the retired name of that choice", () => {
+    const h = harness();
+    const input = { name: "Orders", prompt: "Review it", botId: "sales" };
+    expect(h.manager.create(input).webhook.runOn).toBe("computer");
+    expect(() => h.manager.create({ ...input, runOn: "maus" })).toThrow();
+    expect(h.manager.list()).toHaveLength(1);
+  });
+
+  it.each(["future-engine", "maus"])("refuses to overwrite a webhooks file with a row the schema rejects: %s", (runOn) => {
     const h = harness();
     create(h.manager);
     create(h.manager);
     const disk = JSON.parse(readFileSync(h.file, "utf8")) as { webhooks: Array<Record<string, unknown>> };
-    disk.webhooks[0].runOn = "future-engine";
+    disk.webhooks[0].runOn = runOn;
     const damaged = JSON.stringify(disk);
     writeFileSync(h.file, damaged);
     const reloaded = new WebhookManager(h.options);

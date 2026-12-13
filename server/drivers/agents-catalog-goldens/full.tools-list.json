@@ -2114,10 +2114,10 @@
           "run_on": {
             "type": "string",
             "enum": [
-              "maus",
+              "computer",
               "box"
             ],
-            "description": "Omit normally: maus (default) = the bot's configured computer, INCLUDING a self-hosted VPS; box = its cloud computer."
+            "description": "Omit normally: computer (default) = the bot's configured computer, INCLUDING a self-hosted VPS; box = its cloud computer."
           },
           "timeout_minutes": {
             "type": "integer",

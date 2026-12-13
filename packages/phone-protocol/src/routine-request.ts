@@ -8,7 +8,7 @@ import type { LimitResetRepeat } from "./limit-reset.ts";
 import type { RoutineCronSchedule } from "./routine-schedule.ts";
 import type { RoutineScript } from "./routines.ts";
 
-export type RoutineRequestRunOn = "maus" | "cloud";
+export type RoutineRequestRunOn = "computer" | "cloud";
 
 export interface RoutineRequestIntervalWindow {
   start: string;

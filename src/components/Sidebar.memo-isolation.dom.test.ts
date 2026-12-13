@@ -151,7 +151,7 @@ describe("row memoization in the bot panel's Threads page and BotListItem", () =
       pendingQueued: { "main-0": queuedForZero },
       routineRuns: [{
         id: "run-1", routineId: "rt-1", routineName: "Digest", target: "bot",
-        botId: "bot-1", runOn: "maus", scheduledFor: 20, status: "running",
+        botId: "bot-1", runOn: "computer", scheduledFor: 20, status: "running",
         manual: false, threadId: "sub-1", createdAt: 20,
       }],
     };

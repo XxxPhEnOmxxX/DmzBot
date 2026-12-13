@@ -197,7 +197,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
       prompt: "Write the scheduled digest.",
       target: "bot",
       botId,
-      runOn: "maus",
+      runOn: "computer",
       enabled: true,
       schedule: { type: "daily", time: "23:00" },
     });
@@ -238,7 +238,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     finish(main);
     await expect.poll(() => busyThreads(botId), { timeout: 10_000 }).toEqual([]);
     const created = await api("POST", "/api/routines", {
-      name: "Slot holder", prompt: "Write the scheduled digest.", target: "bot", botId, runOn: "maus", enabled: true,
+      name: "Slot holder", prompt: "Write the scheduled digest.", target: "bot", botId, runOn: "computer", enabled: true,
       schedule: { type: "daily", time: "23:00" },
     });
     expect(created.status).toBe(201);
@@ -281,7 +281,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
         prompt: "Write the scheduled digest.",
         target: "bot",
         botId,
-        runOn: "maus",
+        runOn: "computer",
         enabled: true,
         schedule: { type: "daily", time: "23:00" },
       });
@@ -326,7 +326,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
       prompt: "Write the deferred digest.",
       target: "bot",
       botId,
-      runOn: "maus",
+      runOn: "computer",
       enabled: true,
       schedule: { type: "daily", time: "23:00" },
     });
@@ -464,7 +464,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
       prompt: "Hold the delegator turn.",
       target: "bot",
       botId: source.botId,
-      runOn: "maus",
+      runOn: "computer",
       enabled: true,
       schedule: { type: "daily", time: "23:00" },
     });
