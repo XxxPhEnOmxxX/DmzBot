@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perfil Financeiro · DmzBot</title>
+<script src="../2026-12-12-identidade/skin.js"></script>
+<link rel="stylesheet" href="../2026-12-12-identidade/mockup.css">
+<link rel="stylesheet" href="autorizacao.css">
+</head>
+<body>
+<div class="settings" id="app"></div>
+<script src="nav.js"></script>
+<script>
+const lacks = "Você não tem esta permissão";
+const groups = [
+  ["Pessoas e segurança", true, [
+    ["Gerenciar pessoas", "Convidar, escolher o perfil, desativar e encerrar sessões"],
+    ["Gerenciar perfis", "Criar e editar perfis, até o limite do que a pessoa também pode"],
+    ["Segurança do servidor e SMTP", "Domínio de convites e servidor de e-mail, por onde passam códigos e links"],
+    ["Ver auditoria", "Quem fez o quê, com filtros e exportação", 1],
+    ["Gerenciar a rede dos agentes", "A que endereços da internet os agentes chegam"],
+  ]],
+  ["Servidor", true, [
+    ["Provedores de IA e chaves", "Provedores, modelos, chaves, voz e imagem"],
+    ["Conectores da organização", "Apps, servidores MCP e caixas de e-mail de todos"],
+    ["Consumo e limites", "Custos, uso por bot e tetos de gasto", 1],
+    ["Configurações e backup do servidor", "Configurações gerais, atualização, armazenamento e backup", 0, lacks],
+  ]],
+  ["Bots", true, [
+    ["Gerenciar bots de todos", "Ver, editar e excluir qualquer bot, sem ler conversas nem memória pessoal"],
+    ["Liberar acesso total e computadores aos bots", "Só para quem administra o servidor: o bot pode rodar programas nele", 0, lacks],
+  ]],
+  ["Uso do dia a dia", false, [
+    ["Criar bots", "Bots próprios, em branco ou de um pacote", 1],
+    ["Compartilhar bots e conversas", "Dar acesso ao que é da pessoa", 1],
+    ["Criar salas", "Salas com vários bots e pessoas", 1],
+    ["Criar rotinas", "Tarefas agendadas", 1],
+    ["Conectar apps pessoais", "Contas da própria pessoa, invisíveis para as outras", 1],
+    ["Criar tokens de script", "Acesso de programas, em Minha conta"],
+    ["Criar webhooks e API de bot", "Endereços que recebem chamadas de fora"],
+    ["Publicar páginas e apps", "Conteúdo que qualquer pessoa com o link abre"],
+  ]],
+];
+let n = 0;
+const perm = ([name, help, on, why]) => { const id = `p${n++}`; return `<div class="perm"${why ? " data-off" : ""}><span class="txt"><b id="${id}">${name}</b><span id="${id}h">${help}</span>${why ? `<span class="why" id="${id}w">${why}</span>` : ""}</span>
+  <button type="button" class="sw" role="switch" aria-checked="${on ? "true" : "false"}" aria-labelledby="${id}" aria-describedby="${id}h${why ? ` ${id}w` : ""}"${why ? " disabled" : ""}></button></div>`; };
+document.getElementById("app").innerHTML = `${nav("profiles")}
+<main class="page"><div class="editor">
+  <div class="narrow-head"><button type="button" class="btn btn-quiet">${icon("left")}Perfis</button></div>
+  <div class="page-in">
+    <button type="button" class="crumb">${icon("left")}Perfis</button>
+    <div class="title-line"><h2 class="page-title">Financeiro</h2><button type="button" class="btn btn-quiet" aria-label="Mais ações do perfil">${icon("more")}</button></div>
+    <section class="group" aria-label="Perfil"><div class="card">
+      <div class="form-row"><div class="field"><label for="name">Nome</label><input id="name" value="Financeiro" maxlength="40"></div></div>
+      <div class="perm" style="box-shadow: inset 0 0.5px 0 var(--edge)"><span class="txt"><b id="code">Pedir código ao entrar</b><span id="codeh">Ligado porque o perfil tem permissões de administração</span></span>
+        <button type="button" class="sw" role="switch" aria-checked="true" aria-labelledby="code" aria-describedby="codeh" disabled></button></div>
+    </div></section>
+    ${groups.map(([title, admin, perms], i) => `<section class="group" aria-labelledby="g${i}"><div class="group-head"><h3 id="g${i}">${title}</h3>${admin ? `<span class="lock">${icon("lock")}Exige código por e-mail</span>` : ""}</div><div class="card">${perms.map(perm).join("")}</div></section>`).join("")}
+    <p class="note">Conversar, ver os bots disponíveis e cuidar da própria conta valem para todos os perfis.</p>
+  </div>
+  <div class="savebar"><div class="savebar-in"><p role="status"><b>3 pessoas têm este perfil.</b> A mudança vale na próxima ação delas.</p>
+    <button type="button" class="btn btn-quiet">Cancelar</button><button type="button" class="btn btn-primary">Salvar</button></div></div>
+</div></main>`;
+</script>
+</body>
+</html>

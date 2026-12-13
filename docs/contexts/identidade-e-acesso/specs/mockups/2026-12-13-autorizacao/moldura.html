@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Moldura estreita</title>
+<!-- Só para as capturas: o navegador headless não abre janela com menos de 500 px, então os 390 px vêm de um iframe. -->
+<style>html, body { margin: 0; background: #000; } iframe { display: block; border: 0; width: 390px; }</style>
+</head>
+<body>
+<script>
+const q = new URLSearchParams(location.search), frame = document.createElement("iframe");
+frame.style.height = `${Number(q.get("h")) || 844}px`; frame.src = q.get("p") ?? ""; document.body.append(frame);
+</script>
+</body>
+</html>
