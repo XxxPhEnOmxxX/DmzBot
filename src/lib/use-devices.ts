@@ -30,8 +30,9 @@ export interface DevicesView {
 
 /** Every device this place knows, read from the sources Settings already uses, again every few seconds while the page
  * is open and shown. `here`: This computer's own page in the desktop app, where the app's saved places and the phone
- * link live. `client`: this app drives another computer, which lists its own devices. */
-export function useDevices({ here, client, name, kind }: { here: boolean; client: boolean; name: string; kind: DeviceSources["here"]["kind"] }): DevicesView {
+ * link live. `client`: this app drives another computer, which lists its own devices. `serverSessions` is set on a server
+ * in server mode, where Cloud phones and lent computers are off: whether this person may read its signed-in devices. */
+export function useDevices({ here, client, name, kind, serverSessions }: { here: boolean; client: boolean; name: string; kind: DeviceSources["here"]["kind"]; serverSessions?: boolean }): DevicesView {
   const vpsConfig = useStoreSelector((state) => state.config?.vps);
   const bots = useStoreSelector((state) => state.bots);
   const [places, setPlaces] = useState<Places | null>(null);
@@ -53,24 +54,25 @@ export function useDevices({ here, client, name, kind }: { here: boolean; client
     const bridge = here ? companionBridge() : null;
     const session = await readSharedSessionState().catch(() => null);
     const admin = isOwnerOrAdmin(session);
+    const server = serverSessions !== undefined;
     await Promise.allSettled([
       environments?.state().then((next) => { if (alive.current) setPlaces(next); }),
       environments?.status?.().then((next) => { if (alive.current) setStatuses(next); }),
       (here ? window.ogb?.computerSharing?.servers?.() : undefined)?.then((next) => { if (alive.current) setLending(next); }),
       bridge?.state().then((next) => { if (alive.current) setCompanion(next); }),
       // Phone apps and signed-in devices are admin routes: anyone else is never asked for them (a refusal every few seconds).
-      admin ? api<{ phones?: PublicPhone[] }>("/api/phones", { background: true }).then((body) => { if (alive.current) setPhoneApps(body.phones ?? []); }) : undefined,
-      admin ? api<{ sessions?: SignedInDevice[]; current?: string | null }>("/api/auth/sessions", { background: true })
+      admin && !server ? api<{ phones?: PublicPhone[] }>("/api/phones", { background: true }).then((body) => { if (alive.current) setPhoneApps(body.phones ?? []); }) : undefined,
+      (serverSessions ?? admin) ? api<{ sessions?: SignedInDevice[]; current?: string | null }>("/api/auth/sessions", { background: true })
         .then((body) => { if (alive.current) setSessions({ sessions: Array.isArray(body.sessions) ? body.sessions : [], current: typeof body.current === "string" ? body.current : null }); }) : undefined,
       // Which computer each bot works on: an admin route too, read in the background so a sleeping Cloud stays asleep.
       admin ? fetchBotComputers({ background: true })
         .then((body) => { if (alive.current) setBotRows(Array.isArray(body.rows) ? body.rows : null); }, () => { if (alive.current) setBotRows(null); }) : undefined,
       // A 404 is a place that lends no computers (the family is off for this request).
-      api<{ known?: LentDevice[] }>("/api/shared-computers", { background: true })
+      server ? undefined : api<{ known?: LentDevice[] }>("/api/shared-computers", { background: true })
         .then((body) => { if (alive.current) setLent(Array.isArray(body.known) ? body.known : []); }, () => { if (alive.current) setLent(null); }),
     ]);
     if (alive.current) setAnswered(true);
-  }, [here, client]);
+  }, [here, client, serverSessions]);
 
   useEffect(() => {
     alive.current = true;
