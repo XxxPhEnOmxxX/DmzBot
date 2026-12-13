@@ -157,3 +157,7 @@ As trilhas (servidor, telas, auditoria e interface) estão juntas em `82f1631eb6
 - Revisão das linhas `base` e `service` da tabela: sem achados.
 - Relatório em [report.md](report.md). Gate inteiro: no PR #29, com `full-ci`.
 - CI 49157777367 em `8158fe7b82`: `preflight` vermelho, da 08. `scripts/ci-scope.test.ts` pedia `shared/identity/permissions.test.ts` (lê `pt-br.json`) nos testes de idioma e `server/identity/authorization.e2e.test.ts` (carrega arquivo do renderer) em `RENDERER_TESTS_ELSEWHERE`. Os dois entraram nas listas; `ci-scope.test.ts` verde (225).
+- CI 49158317910 em `610c0a8906`, classificação:
+  - Da 08: `check-work-restart`, `team-lifecycle`, `room-recovery` e `full-access-workflows` (e2e). Um `broadcast` de config no início do servidor chamava `configForAccess` antes da declaração de `CONFIG_AREAS` em `index.ts` (`ReferenceError ... before initialization`, que o log do servidor acusa). `CONFIG_AREAS` foi para `server/config-permissions.ts`. Reproduzido no Windows antes (3 falhas) e verde depois (7 arquivos, 11 testes).
+  - Instável: `server/cloud-browser/cloud-browser.test.ts` ("expected the sandbox, got slow", prazo num runner ocupado): 74 de 74 sozinho no Windows; a 08 não toca `server/cloud-browser`.
+  - Instável: `viewers.e2e` "a phone's v1 live view" no S4 ("no jpeg picture came"): o teste usa o módulo do navegador e o Chrome real, sem o servidor nem nada que a 08 mude; o S4 passou nas execuções recentes de outras branches.

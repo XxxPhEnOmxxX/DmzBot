@@ -7,6 +7,10 @@ import { botFieldsNeedTrust } from "./identity/trust-fields.ts";
 
 const PROVIDERS = "providers.manage" as const, CONNECTORS = "connectors.manage" as const, USAGE = "usage.manage" as const, SERVER = "server.manage" as const;
 
+/** The four administrative areas of the settings: holding all of them is seeing what the admin sees. Lives here, not in
+ * index.ts, so a config frame broadcast while the server starts can read it. */
+export const CONFIG_AREAS: readonly Permission[] = [PROVIDERS, CONNECTORS, USAGE, SERVER];
+
 export const CONFIG_PERMISSIONS: Record<keyof ConfigPatch, Permission> = {
   // Provider keys, addresses and the defaults that follow from them.
   anthropic: PROVIDERS, openai: PROVIDERS, openrouter: PROVIDERS, openaiCompat: PROVIDERS, xai: PROVIDERS, mistral: PROVIDERS,

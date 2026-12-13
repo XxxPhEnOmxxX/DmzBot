@@ -540,7 +540,7 @@ import {
   serializeSessionCookie,
   sessionCookieName, ownerOrAdmin, acceptLegacyOrigins,
 } from "./request-auth.ts";
-import type { Permission } from "../shared/identity/permissions.ts"; import { readServerMode, serverModeRefusal } from "./identity/server-mode.ts"; import { findRoute } from "./identity/route-gate.ts";
+import type { Permission } from "../shared/identity/permissions.ts"; import { readServerMode, serverModeRefusal } from "./identity/server-mode.ts"; import { findRoute } from "./identity/route-gate.ts"; import { CONFIG_AREAS } from "./config-permissions.ts";
 import { createServerIdentity } from "./identity/service.ts";
 import { cookieMaxAgeSeconds, SessionRegistry, type SessionRecord } from "./sessions.ts"; import { createPairingCode } from "./routes/pairing-code.ts"; import type { PairingErrorCode } from "../shared/pairing-code.ts";
 import { ThreadStarters } from "./thread-starters.ts"; import { createConversationShares } from "./host/conversation-shares.ts"; import { createTeamMemorySaves } from "./host/team-memory-saves.ts"; import { createConversationSharing } from "./routes/conversation-share.ts";
@@ -11596,7 +11596,6 @@ function configStatus() {
 /** `session`: who is asking. On a Team Cloud the profile is theirs alone, never the server's. */
 /** What a person's permissions show of the settings: the member's view, plus the sections of each area they hold. A
  * boolean is the local mode's answer (all or none). With the four administrative areas it is what the admin sees. */
-const CONFIG_AREAS: readonly Permission[] = ["providers.manage", "connectors.manage", "usage.manage", "server.manage"];
 function areaOfConfigKey(name: string, status: Record<string, unknown>): Permission {
   if (/composio|postiz|mcp|treg|email/i.test(name)) return "connectors.manage";
   if (/budget|usage|billing|cap/i.test(name)) return "usage.manage";
