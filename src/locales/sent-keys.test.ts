@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { PERMISSIONS } from "../../shared/identity/permissions";
 import en from "./en.json";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -25,6 +26,8 @@ function sources(dir: string): Array<{ file: string; code: string }> {
 
 /** The prefixes of the codes the app translates from what the server and main send, and of main's own words. */
 const SENT = /^(?:serverError|chat\.notice|routines\.server|activity\.tool|activity\.app|brief|server|native|teamMove)\.[A-Za-z0-9.]*[A-Za-z0-9]$/;
+/** A permission's id, such as "server.manage", is no key either: exactly these, so the pattern stays as strict. */
+const PERMISSION_IDS = new Set<string>(PERMISSIONS);
 /** A file's name, such as "server.log", is no key. */
 const FILE = /\.(?:json|jsonl|ndjson|log|md|txt)$/;
 
@@ -33,7 +36,7 @@ describe("keys sent to the app or read by main", () => {
     const missing = ["server", "shared", "electron"].flatMap(sources).flatMap(({ file, code }) =>
       [...code.matchAll(/["'`]([a-z][A-Za-z]*(?:\.[A-Za-z0-9]+)+)["'`]/g)]
         .map((match) => match[1]!)
-        .filter((key) => SENT.test(key) && !FILE.test(key) && !Object.hasOwn(en, key))
+        .filter((key) => SENT.test(key) && !FILE.test(key) && !PERMISSION_IDS.has(key) && !Object.hasOwn(en, key))
         .map((key) => `${file}: ${key}`));
     expect([...new Set(missing)]).toEqual([]);
   });
