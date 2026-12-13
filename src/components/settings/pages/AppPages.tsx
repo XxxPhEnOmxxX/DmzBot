@@ -1,3 +1,4 @@
+import { setMotion, useMotionPreference, type MotionPreference } from "@/lib/ipe-motion/preference";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { productName } from "@/lib/brand";
@@ -169,6 +170,7 @@ function ThemePickerRow({ open, onToggle }: { open: boolean; onToggle: () => voi
 
 export function AppearancePage() {
   const { ctx, place, go, anchor } = useSettingsShell();
+  const motion = useMotionPreference();
   const [themes, setThemes] = useState(anchor === "themes");
   return <>
     <SettingsGroup label={t("settings.appearance.look")} block="look">
@@ -176,6 +178,13 @@ export function AppearancePage() {
         <ThemeRow simple />
         <ThemePickerRow open={themes} onToggle={() => setThemes((open) => !open)} />
         {themes && <div data-settings-block="themes" className="p-4"><SkinPicker /></div>}
+        <SettingRow title={t("ipe.motion")}>
+          <select className="ui-button" aria-label={t("ipe.motion")} value={motion} onChange={e => setMotion(e.target.value as MotionPreference)}>
+            <option value="full">{t("ipe.full")}</option>
+            <option value="reduced">{t("ipe.reduced")}</option>
+            <option value="off">{t("ipe.off")}</option>
+          </select>
+        </SettingRow>
         <ColorUserBubblesRow simple />
         {!ctx.client && <SettingsLinkRow title={t("placeLook.sidebarColor")} value={place.name} badge={<PlaceBadge place={place} size={14} />} onClick={() => go("overview", "sidebar")} data={{ "data-settings-door": "sidebar-color" }} />}
       </SettingsRows>

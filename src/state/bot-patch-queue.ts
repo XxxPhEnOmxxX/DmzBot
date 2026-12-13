@@ -16,6 +16,7 @@ export type BotUpdatePatch = Partial<
     | "mascotFaceColor"
     | "mascotBodyColor"
     | "mascotMaterial"
+    | "avatarId"
     | "avatarUrl"
     | "avatarCrop"
     | "avatarZoom"

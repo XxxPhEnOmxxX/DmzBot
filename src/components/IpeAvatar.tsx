@@ -1,3 +1,4 @@
+import { useMotionPreference } from "@/lib/ipe-motion/preference";
 import { useLayoutEffect, useRef, useState } from "react";
 import { frameDelay, poseAt } from "@/lib/ipe-motion/pose";
 import { paintFrame } from "@/lib/ipe-motion/renderer";
@@ -26,7 +27,8 @@ export interface IpeAvatarProps {
 }
 
 export function IpeAvatar(props: IpeAvatarProps) {
-  const { art, label, motion = "full", surface = "full", size } = props;
+  const preference = useMotionPreference();
+  const { art, label, motion = preference, surface = "full", size } = props;
   const reduce = usePrefersReducedMotion() || motion === "reduced";
   const disabled = motion === "off" || surface === "history";
   const canvas = useRef<HTMLCanvasElement>(null);

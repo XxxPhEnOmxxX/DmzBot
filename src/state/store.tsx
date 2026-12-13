@@ -1,3 +1,5 @@
+import { interruptIpe, resetIpe, resumeIpe } from "./ipe-activity";
+import { resetIpeConnection } from "./ipe-capability";
 import { cloudAsleep, onCloudPower } from "../lib/cloud-power";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api"; import { serverFetch } from "@/lib/relay-server";
 import { cancelGroupQueued, steerGroupQueued } from "./group-queue-actions"; import { claudeSignInWay, type ClaudeSignInWay } from "@/lib/claude-sign-in";
@@ -276,7 +278,7 @@ export interface TaskUsage {
   context?: { tokens: number; window?: number };
 }
 
-export interface Bot extends DefaultBotFields, Pick<WireBot, "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "access" | "yourAccess" | "onlyPeopleAdded" | "departmentShared" | "departmentPlusPeople" | "voicePlaybackRate" | "liveOverride" | "newThreadModel"> {
+export interface Bot extends DefaultBotFields, Pick<WireBot, "avatarId" | "lastImageCrop" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "access" | "yourAccess" | "onlyPeopleAdded" | "departmentShared" | "departmentPlusPeople" | "voicePlaybackRate" | "liveOverride" | "newThreadModel"> {
   toolScope?: ToolScope;
   waitingForTeammates?: boolean;
   id: string;
@@ -2680,7 +2682,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .catch((error) => { showError(error); action.onError?.(error instanceof Error ? error.message : String(error)); });
           break;
         case "interrupt":
-          sendStop(api, action, showError);
+          {
+            const thread = action.threadId ?? stateRef.current.bots.find(bot => bot.id === action.botId)?.threadId;
+            interruptIpe(thread);
+            sendStop(api, action, (error) => { resumeIpe(thread); showError(error); });
+          }
           break;
         case "newTask":
         case "switchTask": {
@@ -3134,8 +3140,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (since === null) hydrationFallback = setTimeout(hydrate, 1_000);
       stopLive = openLiveEvents({
         ...(since === null ? {} : { since }),
-        onOpen: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: true }); },
-        onError: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); },
+        onOpen: () => { forgetSharedSession(); resetIpeConnection(); resetIpe(true); rawDispatch({ type: "connected", value: true }); },
+        onError: () => { forgetSharedSession(); resetIpeConnection(); resetIpe(false); rawDispatch({ type: "connected", value: false }); },
         onSnapshotRequired: () => {
           forgetSharedSession(); store.flushFrames(); // the old stream's waiting frames go first, so forgetLiveTurns() below has the last word
           clearTimeout(hydrationFallback);
@@ -3160,7 +3166,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (refresh.timer) clearTimeout(refresh.timer);
         refresh.updates = null;
       }
-      stopLive(); stopFrames();
+      stopLive(); stopFrames(); resetIpeConnection(); resetIpe();
     };
   }, []);
 

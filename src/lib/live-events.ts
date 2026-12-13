@@ -158,10 +158,10 @@ function parseLiveFrame(data: string): LiveFrame | null {
   return candidate as LiveFrame;
 }
 
-function tapLiveFrame(frame: ServerFrame): void {
+function tapLiveFrame(frame: ServerFrame, replay = false): void {
   if (frame.kind === "runtime") {
     // The chat's status line reads every live runtime frame; none of them is stored.
-    noteTurnEvent(frame.event);
+    noteTurnEvent(frame.event, replay);
     noteLiveReplyEvent(frame.event);
     recordRuntimeEvent(frame.event);
   } else if (frame.kind === "message" && frame.message?.role === "bot" && frame.message?.kind === "text") {
@@ -349,6 +349,7 @@ export function openLiveEvents(
       return;
     }
 
+    let replayThrough: string | undefined;
     source = current;
     updateHelloDeadline();
     lastHeardAt = platform.now();
@@ -375,6 +376,7 @@ export function openLiveEvents(
       }
 
       if (frame.kind === "hello") {
+        replayThrough = frame.resumed ? frame.cursor : undefined;
         if (sourceIsSocket && !helloReceived) {
           if (typeof frame.resumed !== "boolean" || typeof frame.cursor !== "string") return;
           helloReceived = true;
@@ -438,7 +440,12 @@ export function openLiveEvents(
       }
 
       if (frame.kind !== "hello") {
-        tapLiveFrame(frame as ServerFrame);
+        const split = replayThrough?.lastIndexOf(":") ?? -1;
+        const replay = !!replayThrough && split > 0 && !!event.lastEventId
+          && event.lastEventId.startsWith(replayThrough.slice(0, split + 1))
+          && Number(event.lastEventId.slice(split + 1)) <= Number(replayThrough.slice(split + 1));
+        if (!replay) replayThrough = undefined;
+        tapLiveFrame(frame as ServerFrame, replay || !!pendingSnapshot);
         handlers.onFrame(frame);
       }
     };

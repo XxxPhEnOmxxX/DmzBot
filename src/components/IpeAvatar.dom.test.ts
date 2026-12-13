@@ -44,6 +44,23 @@ function show(id: string, motion: "full" | "off" = "full") {
 }
 const preview = () => container.querySelector("img")?.getAttribute("src");
 
+it("Ipê honours the local motion setting on mount and releases subscriptions", async () => {
+  const { setMotion, motionPreference } = await import("@/lib/ipe-motion/preference");
+  setMotion("off");
+  try {
+    expect(motionPreference()).toBe("off");
+    const art = loadArtwork("estacao-ipe.luma.original");
+    await act(async () => root.render(createElement(IpeAvatar, { art, size: 48, seed: 2 })));
+    expect(preview()).toBe(art.preview);
+    expect(add).not.toHaveBeenCalled();
+    acquire.mockImplementation(() => ({ ready: Promise.reject(new Error("missing")), release: vi.fn() }));
+    await act(async () => setMotion("reduced"));
+    expect(acquire).toHaveBeenCalled();
+  } finally {
+    await act(async () => setMotion("full"));
+  }
+});
+
 it("keeps the selected preview in static mode without decoding layers or requesting frames", async () => {
   await show("still", "off");
   expect(preview()).toBe("still.webp");

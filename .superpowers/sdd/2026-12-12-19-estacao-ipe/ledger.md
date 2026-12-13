@@ -118,6 +118,19 @@ A [prancha de revisão](../../../artwork/avatars/estacao-ipe/review/Lupi-variant
 - Sete testes de composição e um de DOM falharam antes de incluir as cinco variações. O catálogo tem 18 IDs e 18 prévias com hashes diferentes. No teste do componente, uma textura falha por vez e o componente libera todas as referências. No Chrome isolado, substituí a resposta de uma camada de cada avatar por bytes inválidos. Nos 18 casos o navegador exibiu a prévia correta de 512 px. Ao retirar a falha e reativar o movimento, a composição voltou.
 - Conferi [32 px](../../../artwork/avatars/estacao-ipe/review/Lupi-32.png), [Marinho](../../../artwork/avatars/estacao-ipe/review/reviewFarol.png) e [Marfim](../../../artwork/avatars/estacao-ipe/review/reviewMare.png) no Chrome. As cinco variantes abriram a 390 e 1440 px nos dois temas sem rolagem horizontal. Em repouso, a diferença média absoluta entre a composição de cada variante e sua prévia foi inferior a 0,022 de alfa e 0,75 por canal RGB na escala de 0 a 255, considerando para cor os pixels com alfa de referência acima de 128.
 - Nas 1.680 poses das seis artes com sete instantes da comemoração, cinco sementes, quatro cantos do olhar e toque ligado ou desligado, o alfa máximo na borda foi zero. Os 540 quadros do vídeo de 1440 × 960 a 30 FPS também tiveram alfa zero na borda.
-- O conjunto das três famílias soma 3.747.720 bytes em 96 WebP. O aceite visual do Lupi está pendente. A integração com as telas dos bots é a etapa 9 e a galeria do produto ainda é a anterior.
+- O conjunto das três famílias soma 3.747.720 bytes em 96 WebP. Em 13/12/2026, à pergunta “Você aprova as cinco variações do Lupi para avançarmos à integração no DmzBot?”, o usuário respondeu “Aprovo”. A integração com as telas dos bots é a etapa 9 e a galeria do produto ainda é a anterior.
 
 A integração da main `a307cedab1` preservou o descarte da 2026-12-12-10 e as decisões da Estação Ipê em `docs/changes/decisions.md`. Somente a documentação mudou em relação ao lote do Lupi.
+
+## Etapa 9 · Dados, cópias e atividade em 13/12/2026
+
+A sessão do Codex parou por limite de uso com as partes 9.1 a 9.3 escritas e sem commit. Com a resposta “Sim, pode assumir” do usuário, o Claude Code retomou no mesmo worktree, revisou o diff contra a spec e a ADR 0007 e publicou o lote.
+
+- O servidor escolhe e grava `avatarId` na criação, no lote e na edição, valida antes de aplicar campos e guarda `lastImageCrop` ao trocar foto por mascote. Os padrões ficam em `newBotDefaultAvatarId` na raiz da configuração. Backup, manifesto, pacote, compartilhamento e bots vinculados transportam o ID.
+- A sessão do Codex registrou a sequência N → N-1 → N com o leitor anterior em cópia isolada. Perfil, manifesto e pacote abriram na versão anterior, e o avatar, o GIF, o recorte, o zoom e o foco voltaram iguais depois de uma edição alheia. Não repeti esse ensaio.
+- O terminal público leva `completionSucceeded` só quando o servidor comprova o sucesso do turno vigente. O cliente comemora uma vez, por 1,8 s.
+- A revisão achou dois defeitos, reproduzidos antes da correção em `ipe-activity.test.ts`. Uma conversa interrompida escondia o trabalho de outra conversa do mesmo bot, e uma parada recusada pelo servidor deixava o avatar como interrompido. A Q35 não posiciona a interrupção. Ela fica abaixo de espera e acima da comemoração.
+- `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check` passaram. Os 28 arquivos focados somaram 949 testes aprovados e 3 pulados antes das correções, e os arquivos afetados passaram depois delas. Dois casos de `server/data-format.test.ts` excederam o tempo com a máquina carregada. O arquivo isolado passou com 17 testes na branch e na main.
+- `shared/app-frame/app-host.html` foi regenerado porque o protocolo mudou.
+
+Próximo passo: 9.4, a galeria e as superfícies do bot. O aviso de servidor sem suporte entra com a galeria.

@@ -68,6 +68,7 @@ export type RuntimeEvent = RuntimeEventBase &
       }
     | {
         type: "turn.completed";
+        completionSucceeded?: boolean;
         ok: boolean;
         stopReason?: string | null;
         /** With stopReason "auth_required": the driver proves the prompt never reached the model, so sending it
