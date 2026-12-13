@@ -52,7 +52,7 @@ export const FAKE_MCP_SERVER = join(SERVER_DIR, "testing", "fake-mcp-server.ts")
 // Picked, not reserved: useIndexServer() picks again when another process already listens there.
 export let PORT = workerPort(18800, 10_000);
 export let BASE = `http://127.0.0.1:${PORT}`;
-export let WEBHOOK_PORT = workerPort(39000, 10_000);
+export let WEBHOOK_PORT = workerPort(28900, 3_800);
 export let WEBHOOK_BASE = `http://127.0.0.1:${WEBHOOK_PORT}`;
 export const TEST_CAPABILITY_KEY = "index-fixture-internal-capability";
 
@@ -1330,7 +1330,7 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
       if (attempt < 3 && /EADDRINUSE/.test(stderr)) {
         PORT = workerPort(18800, 10_000);
         BASE = `http://127.0.0.1:${PORT}`;
-        WEBHOOK_PORT = workerPort(39000, 10_000);
+        WEBHOOK_PORT = workerPort(28900, 3_800);
         WEBHOOK_BASE = `http://127.0.0.1:${WEBHOOK_PORT}`;
         continue;
       }
