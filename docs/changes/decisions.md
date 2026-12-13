@@ -387,3 +387,4 @@ Uma delegação expira quando o escopo termina. Marcar mudanças como `verificad
 - **Escopo:** 2026-12-12-22.
 - **Validade:** até a entrega de 2026-12-12-22.
 - **Efeito:** o agente decide, dentro do plano aprovado, os detalhes de execução da remoção dos idiomas e os registra no ledger. Desvio relevante do plano volta ao usuário.
+- **Subagentes:** o usuário autorizou, só para esta mudança, até 3 subagentes Sonnet 5.5 medium em paralelo (“E se necessário como disparar até 3 sonnet 5.5 medium para realizar a remoção mais rapidamente”), com arquivos sem sobreposição e sem commit nem push por eles. A remoção já estava feita quando a autorização chegou, então nenhum subagente foi usado.
