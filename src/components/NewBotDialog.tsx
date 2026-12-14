@@ -16,7 +16,8 @@ import { useIdentity } from "@/identity/use-identity";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { announceNewBot, reportsToFor, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { useTeamPeople } from "@/state/team-people";
+import { useCloudTeamPeople } from "@/state/team-people";
+import { usePerPerson } from "@/state/per-person";
 import { visibilityFromForm, type VisibilityMode } from "./bot-settings/VisibilitySection";
 import type { Routine } from "@/lib/routines";
 import { IdentitySection } from "./bot-settings/IdentitySection";
@@ -70,14 +71,14 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const [warning, setWarning] = useState<"local" | null>(null);
   const [audience, setAudience] = useState<VisibilityMode>("everyone");
   const [people, setPeople] = useState("");
-  const team = useTeamPeople();
+  const team = useCloudTeamPeople();
   const teamName = parent.state.config?.team?.name;
   const [chosenOwner, setChosenOwner] = useState<string | null>(null);
-  const ownerOrAdmin = useCan("bots.manage");
+  const ownerOrAdmin = useCan("bots.manage"), perPerson = usePerPerson();
   const showThreads = useShowThreads();
   const sections = useAdvancedMode() ? SECTIONS : SECTIONS.filter((section) => section !== "Model");
   const [everyone, setEveryone] = useState(false);
-  const choosesVisibility = !team && !defaultsMode && typeof window !== "undefined" && !window.ogb && ownerOrAdmin === true;
+  const choosesVisibility = !team && !perPerson && !defaultsMode && typeof window !== "undefined" && !window.ogb && ownerOrAdmin === true;
   const dialog = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -258,7 +259,7 @@ function DraftSection({ active, draft, defaultsMode, owner }: { active: Section;
     (s) => ({ departmentMeta: s.departmentMeta, sections: s.sections, bots: s.bots }),
     sameFields,
   );
-  const team = useTeamPeople();
+  const team = useCloudTeamPeople();
   const derived = useBotSettingsDerived(bot);
   const initialOrgSoulRef = useRef<string>(bot.soul ?? "");
   const inheritedSoulRef = useRef<string | null>(bot.soul?.trim() ? (bot.soul ?? "") : null);

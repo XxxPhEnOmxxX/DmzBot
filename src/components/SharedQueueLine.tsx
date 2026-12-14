@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { usePerPerson } from "@/state/per-person";
 
 type Waiting = { queueId: string; text: string; sender?: ResolvedSender };
 
@@ -76,7 +77,7 @@ export function SharedQueueLine({ waiting, viewer, onRemove, className }: {
 /** In a Team Cloud conversation several people write in: the working line's lead, the quiet line under it, and whether
  * the viewer may act on a request someone made. */
 export function useSharedRun(bot: Bot, advanced: boolean): { label?: string; line: ReactNode; mayAct: (asker: ResolvedSender | undefined) => boolean } {
-  const team = useStoreSelector((state) => Boolean(state.config?.team)), waiting = useStoreSelector((state) => state.pendingQueued[bot.threadId]), dispatch = useStoreDispatch();
+  const perPerson = usePerPerson(), onTeam = useStoreSelector((state) => Boolean(state.config?.team)), team = perPerson || onTeam, waiting = useStoreSelector((state) => state.pendingQueued[bot.threadId]), dispatch = useStoreDispatch();
   const viewer = useReactor();
   const mayAct = useMayAct();
   const task = team ? bot.tasks?.find((one) => one.threadId === bot.threadId && !one.private) : undefined;

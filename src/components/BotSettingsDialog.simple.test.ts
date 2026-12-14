@@ -1028,9 +1028,9 @@ describe("the Bot settings page", () => {
   });
 
   it.each([
-    ["bots.manage", true],
+    ["bots.manage", false],
     ["content.share", false],
-  ] as const)("in server mode, offers Who can see it to who holds %s: %s", (permission, offered) => {
+  ] as const)("in server mode, has no Who can see it, whatever the person holds (%s): %s", (permission, offered) => {
     fixture.permissions = [permission];
     fixture.storeState = { ...fixture.storeState, config: {} };
     openPopup = "access";

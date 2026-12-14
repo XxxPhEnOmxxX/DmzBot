@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchMemoryDoc, fetchMemoryOverview, fetchThreadNotes, MEMORY_INDEX, type MemoryDoc, type ThreadNotesDoc } from "@/lib/memory";
 import type { Bot } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
+import { usePerPerson } from "@/state/per-person";
 
 export interface MemoryNotesState {
   /** MEMORY.md first; on a Team Cloud also the person's topic files. Null until read. */
@@ -25,7 +26,8 @@ async function readDocs(botId: string, mine: boolean): Promise<MemoryDoc[]> {
 /** The notes the bot panel shows for a bot whose memory is on. They are read again as a turn starts and ends, so a note
  * the bot just saved shows. */
 export function useMemoryDoc(bot: Pick<Bot, "id" | "memoryEnabled" | "busy" | "threadId">): MemoryNotesState {
-  const mine = useStoreSelector((state) => Boolean(state.config?.team));
+  // A team's Cloud and server mode keep each person's notes apart.
+  const perPerson = usePerPerson(), onTeam = useStoreSelector((state) => Boolean(state.config?.team)), mine = perPerson || onTeam;
   const [state, setState] = useState<{ botId: string; threadId: string; docs: MemoryDoc[] | null; thread: ThreadNotesDoc | null; error: boolean }>({ botId: bot.id, threadId: bot.threadId, docs: null, thread: null, error: false });
   const memoryOn = bot.memoryEnabled !== false;
 
