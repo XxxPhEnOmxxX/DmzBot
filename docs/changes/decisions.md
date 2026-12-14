@@ -916,3 +916,24 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - com `thread-starters.json` ilegível, o servidor recusa subir em modo servidor e diz o motivo;
   - uma conversa sem pessoa fica só com quem tem `bots.manage`, em vez de ir ao dono do bot;
   - executa depois da 2026-12-13-05, porque mexe na regra de audiência, com plano curto do orquestrador.
+
+<a id="contratos-da-tarefa-19-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 19 da 2026-12-13-05 (trilha B)
+
+- **Pergunta:** a sessão da Tarefa 19 parou antes dos testes por quatro lacunas de contrato que a spec, o plano e [#contratos-da-trilha-b-da-05](#contratos-da-trilha-b-da-05) não fixam. Decisão do orquestrador, conferida contra as seções "Recusa por falta de permissão", "Rotinas e webhooks" e "Interfaces e UX" da spec; nada muda o comportamento aprovado.
+- **Citação:** decisão do orquestrador, a pedido do executor.
+- **Escopo:** 2026-12-13-05, trilhas A e B.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Aviso na conversa (`runtime.notice`):** chave `chat.notice.agentPermission`, en "This action needs the {permission} permission.", params `{ permission: "<id>" }`. O cliente diz o nome da permissão pelo catálogo; id desconhecido aparece como veio. A trilha A acrescenta a chave a `CHAT_NOTICE` e emite o aviso com ela (Tarefa 5).
+  2. **Auditoria "Agentes":** `actor` é a chave `p_` de quem pediu ou mudou, ou `system` sem pessoa; o bot vai em `details.bot` (id) e `details.botName` (nome da época); nunca conteúdo, e-mail, chave nem caminho de URL.
+     - `agents.denied`: `{ bot, botName, permission, route (padrão), count }`;
+     - `agents.network-changed`: `{ scope: "server" | "bot", mode?, added?, removed?, bot?, botName? }`;
+     - `agents.network-denied`: `{ bot, botName, host, port, count }`;
+     - `agents.work-paused`: `actor` `system` ou quem causou; `{ kind: "routine" | "webhook", name, bot, botName, reason }`;
+     - `agents.work-resumed`: `actor` `system`; `{ kind, name, bot, botName }`;
+     - `agents.work-taken`: `actor` quem assumiu, `target` o autor anterior quando houver; `{ kind, name, bot, botName }`.
+     A trilha B usa uma lista local com os seis ids, unida a `AUDIT_GROUPS` sem duplicar, e o filtro manda `type=agents`; a lista local sai no ponto de encontro, quando a trilha A puser o grupo em `shared/`.
+  3. **Item pausado:** `pausedReason?` e `createdBy?` em rotinas e webhooks; item com `pausedReason` é pausado qualquer que seja `enabled`, com o motivo em texto. "Reativar e assumir" é o `PATCH` de hoje (`/api/routines/:id` `{ enabled: true }`; `/api/webhooks/:id` `{ enabled: true, verificationPending: false }`); o servidor (trilha A, Tarefa 10) limpa `pausedReason` e grava `createdBy` = quem reativou, e responde o item salvo; 403 mostra a recusa do servidor. O botão só aparece com a permissão da área e poder editar o bot; sem isso, o motivo e "Quem pode editar este bot pode reativar e assumir". "Retomar tudo" não reativa item pausado por autoridade.
+  4. **Instância recusada:** `serverModeRefusal?: "unbrokered-key" | "subscription-login"` no topo da leitura da instância. Em Configurações → IA a linha mostra o motivo no lugar de "Pronto"; "Configurar" do login por assinatura fica desabilitado com o motivo; "Gerenciar" da chave não coberta continua, para remover a chave. No seletor de modelo do bot, os modelos da instância recusada aparecem desabilitados, com o motivo visível.
