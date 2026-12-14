@@ -681,6 +681,8 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
       return seen.groups.delete(str(payload.groupId)) ? payload : undefined;
     case "notify": {
       const notification = field("notification");
+      // Born without a conversation, and sent only to who holds usage.manage: the bot they see is not what gates it.
+      if (notification.kind === "spend" && notification.threadId === "") return payload;
       return visible.thread(str(notification.threadId)) && (!notification.botId || visible.bot(str(notification.botId))) ? payload : undefined;
     }
     case "routine": {

@@ -235,6 +235,14 @@ describe("live frames for a member", () => {
     for (const frame of hidden) expect(frameForMember(frame, ctx, seen()), JSON.stringify(frame)).toBeUndefined();
   });
 
+  it("lets a spend warning born without a conversation through to a member who cannot see its bot", () => {
+    const bob = new VisibleSet(bots, groups, BOB);
+    const frame = { kind: "notify", notification: { kind: "spend", botId: "hr", botName: "HR", threadId: "", title: "Limit", body: "$1" } };
+    expect(frameForMember(frame, context(bob), seen())).toEqual(frame);
+    const withConversation = { kind: "notify", notification: { kind: "spend", botId: "hr", botName: "HR", threadId: "t-hr", title: "Limit", body: "$1" } };
+    expect(frameForMember(withConversation, context(bob), seen())).toBeUndefined();
+  });
+
   it("passes visible frames through untouched and narrows the lists", () => {
     const bob = new VisibleSet(bots, groups, BOB);
     const ctx = context(bob);

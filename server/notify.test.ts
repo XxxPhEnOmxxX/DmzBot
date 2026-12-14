@@ -200,3 +200,11 @@ describe("unaskedBotThread", () => {
     expect(unaskedBotThread(undefined, [])).toBe(false);
   });
 });
+
+describe("buildSpendNotification on a server", () => {
+  it("can be born without a conversation, so no title or id of one travels with it", () => {
+    expect(buildSpendNotification(bot, null, { title: "Monthly spend limit reached", body: "$1.00 spent." })).toEqual({
+      kind: "spend", botId: "bot-1", botName: "Scout", threadId: "", title: "Monthly spend limit reached", body: "$1.00 spent.",
+    });
+  });
+});
