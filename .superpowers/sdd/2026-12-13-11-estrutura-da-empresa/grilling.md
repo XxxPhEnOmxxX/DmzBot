@@ -8,7 +8,7 @@ Mudanças relacionadas:
 - 2026-12-13-06 (retirar o Cloud): leva o código do Cloud que sobrar;
 - 2026-12-13-12 (catálogo de recursos) e 2026-12-13-14 (conexão entre bots), que dependem desta.
 
-A numeração continua a do grilling da 2026-12-14-13 (a última usada foi Q139). O usuário aceitou todas as recomendações das três rodadas.
+A numeração continua a do grilling da 2026-12-14-13 (a última usada foi Q139). O usuário aceitou todas as recomendações das três rodadas e da rodada complementar (Q162–Q179), aberta pelo inventário.
 
 ## Fatos levantados
 
@@ -27,6 +27,14 @@ Leitura feita pelo orquestrador no worktree da 2026-12-13-04 (`bb77514811`); nen
 - A interface tem o mapa (`TeamMapPage`, `TeamCanvas`, `TeamCanvasDeptLinks`), os diálogos `DepartmentPeopleDialog`, `DepartmentDefaultsDialog` e `InterDepartmentDialog` e a página `OrganizationSettings`.
 - A ADR 0011 prevê a unidade como mais uma audiência (item 2.5) e o Lead com poder sobre os bots da unidade (item 3.2). A camada de memória por sala (`<bot>--room-<sala>`, `server/audience.ts`) já existe.
 - O catálogo de permissões (`shared/identity/permissions.ts`) não tem permissão de organização. `people.manage` está no grupo `people`.
+- Inventário só de leitura do #4 (`inventario.md` nesta pasta, scratch), em `bb77514811`, que abriu a rodada complementar:
+  - no modo servidor, o acesso e o Lead por lista não valem (fonte nula sem `CLOUD_TEAM`); gerenciar um departamento é só ter `bots.manage`. A regra de alcance, as salas automáticas, `chief-rooms`, os padrões, o contexto, `team-memory` e `department-skills` rodam sempre;
+  - na 04 todo bot tem dono, e `inChargeOf`, `hasAuthority` e `chiefScope` tratam o Chief com dono como Chief do dono; pela leitura, a regra `chiefs` cai em `no-chief` no modo servidor;
+  - cerca de 18 pontos checam `bots.manage` sobre um bot, e o portão (`route-gate.ts`) exige `bots.manage` em `/api/bots/*`, `DELETE /api/bots/:id`, `PUT /api/bots/:id/access` e `PUT /api/team/reports-to` antes de saber o bot;
+  - o `VisibleSet` só é refeito por mudança do store, e o stream fixa `may` e `viewer` ao conectar: mudança no `identity.db`, inclusive de perfil, não chega;
+  - `scopesForPermissions` dá o escopo `admin` legado só a quem tem todas as permissões administrativas;
+  - nenhuma mudança de departamento vai à Auditoria nem à Atividade; o `identity.db` está na v2 e a versão publicada recusa um arquivo mais novo;
+  - `OrganizationSettings` é a inscrição do desktop numa organização gerenciada, não trata de departamentos e não aparece pela web.
 
 ## Decisões
 
@@ -54,6 +62,24 @@ Leitura feita pelo orquestrador no worktree da 2026-12-13-04 (`bb77514811`); nen
 | Q159 | Vão para a Auditoria, com quem pediu: criar, mover, renomear e arquivar unidades, Leads, membros, pontes, Chief e a troca de unidade de um bot. Cada mudança na estrutura gera um evento a todos os clientes ativos, com a versão da estrutura; o cliente que perder uma versão relê tudo, então eventos repetidos ou fora de ordem são seguros. As listas de bots afetadas saem filtradas por pessoa. |
 | Q160 | A árvore se edita numa página “Estrutura da empresa” em Configurações, só para `org.manage`, sobre `OrganizationSettings`, e pelo mapa. O Lead mexe nos membros pelo painel da unidade. No modo servidor, `DepartmentPeopleDialog`, `DepartmentDefaultsDialog` e `InterDepartmentDialog` dão lugar a essas telas; o modo local continua com eles. |
 | Q161 | A ADR nova é a 0014, do modelo da organização, e emenda a ADR 0011 nos itens 2.5 e 3.2. |
+| Q162 | A página “Estrutura da empresa” é uma página nova nas Configurações do modo servidor, na web e no desktop, e não fica sobre `OrganizationSettings`. Corrige a Q160. |
+| Q163 | Mudanças em unidades, membros, Leads, pontes e Chief viram eventos novos na Auditoria do `identity.db` (`audit.view`). A troca de unidade de um bot vai à Atividade do servidor (`bot.update`). Detalha a Q159. |
+| Q164 | A unidade de cada bot fica no registro do bot (`unitId`, que no modo servidor toma o lugar de `section`). O `identity.db` guarda as unidades e o pertencimento das pessoas. Detalha a Q142 e a Q145. |
+| Q165 | No modo servidor, memória de equipe, habilidades, pausa, computador de equipe, atribuição de uso e modelos de equipe passam a seguir a unidade do bot, com o mesmo comportamento e só a chave trocada. |
+| Q166 | No modo servidor, a sala “Everyone” deixa de ser criada. As salas de departamento e de coordenação já gravadas viram salas comuns, com os mesmos membros e sem automatismo, sem migração. |
+| Q167 | As rotas de um bot que exigem `bots.manage` no portão passam a `base`, e cada uma chama “gerencia este bot?” no início do tratamento; uma catraca confere que nenhuma esqueceu. |
+| Q168 | Sobre os bots da sua parte da árvore, o Lead ganha todas as ações de `bots.manage`: excluir o bot, memória comum do bot, modelo padrão, parar o turno de outra pessoa, revisar a memória comum e receber as perguntas de um bot sem dono. Nunca lê conversa privada nem memória pessoal. |
+| Q169 | O DmzBot de um Lead sem `bots.manage` tem poderes de Chief só sobre a parte da árvore do Lead, dentro da interseção de autoridade da 05. |
+| Q170 | No modo servidor, o Chief da unidade continua tendo dono, e as perguntas dele vão ao dono; ele supervisiona a unidade e as de baixo, não os bots do dono. Um Chief sem unidade continua Chief dos bots do dono, como na 04. Detalha a Q150. |
+| Q171 | Um bot só alcança outro quando quem lê a conversa também vê os dois bots. Na conversa privada de quem só tem acesso individual a um deles, a passagem é recusada com explicação. Detalha a Q151 e mantém o invariante da mesma audiência. |
+| Q172 | No modo servidor, “só os Leads das duas unidades leem” substitui o critério `crossDepartment` para a sala da ponte. É a única exceção ao invariante da mesma audiência, escrita na ADR 0014. |
+| Q173 | Cada unidade tem até 24 KB de contexto. No prompt, a soma herdada também fica em até 24 KB, com prioridade para a unidade do bot; o excesso sai das unidades mais altas, e a tela de edição mostra quanto do herdado entra. |
+| Q174 | No modo servidor, a menção `@Departamento` sai; a menção a uma unidade fica para uma mudança futura. |
+| Q175 | O evento da estrutura leva uma versão própria, crescente e gravada no `identity.db`, separada do `seq` do stream. No modo servidor substitui o `departmentMeta`; o modo local continua com ele. |
+| Q176 | `org.manage` é administrativa e pede código. A migração acrescenta `org.manage` ao perfil admin semeado e a todo perfil que hoje tenha todas as permissões administrativas, para ninguém perder o escopo `admin` legado nem as sessões abertas. |
+| Q177 | A migração v3 do `identity.db` cria só tabelas novas (unidades, membros, pontes, Chief e versão). Como a versão publicada recusa um arquivo mais novo, voltar o servidor depois de migrar exige o backup da pasta de dados; o risco vai para a nota da release. |
+| Q178 | Mudar pertencimento, árvore ou perfil invalida a visibilidade da pessoa e reavalia os streams abertos dela, fechando-os e reabrindo-os com as novas permissões. A mudança de perfil entra junto. |
+| Q179 | No modo servidor, importar modelo, preset ou pacote não grava o contexto de nenhuma unidade; só a rota do Lead da unidade ou de `org.manage`. |
 
 ## Fora do escopo
 
@@ -63,8 +89,12 @@ Leitura feita pelo orquestrador no worktree da 2026-12-13-04 (`bb77514811`); nen
 - Excluir dados de unidades arquivadas.
 - Importar o organograma de outro sistema (AD ou planilha).
 - Ponte em que todos os bots das duas unidades se falam.
+- Menção a uma unidade nas salas (Q174).
+- Comportamento novo para memória de equipe, habilidades, pausa, computador de equipe, uso e modelos por unidade além da troca de chave (Q165).
 - Qualquer mudança no modo local.
 
 ## Confirmação
 
 2026-12-14: “Confirmo”, ao resumo das decisões Q140 a Q161.
+
+Rodada complementar (Q162–Q179): “Sobre o grilling acima será todas recomendações” (2026-12-14).
