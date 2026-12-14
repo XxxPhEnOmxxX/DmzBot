@@ -51,7 +51,10 @@ describe("service units", () => {
   });
 
   it("refuses to point a service at an npx cache, and knows where each platform's file goes", () => {
-    expect(unstableInstallWarning("/home/maus/.npm/_npx/abc123/node_modules/dmzbot/cli.js")).toMatch(/npm install -g dmzbot/);
+    const warning = unstableInstallWarning("/home/maus/.npm/_npx/abc123/node_modules/dmzbot/cli.js");
+    expect(warning).toContain("isn't published on npm");
+    expect(warning).toContain("pnpm dmz service install");
+    expect(warning).not.toMatch(/npm install|npx dmzbot/);
     expect(unstableInstallWarning("/usr/lib/node_modules/dmzbot/cli.js")).toBeNull();
     const linux = servicePlan("linux", "/home/maus/.dmzbot");
     expect(linux?.installed).toBe("/etc/systemd/system/dmzbot.service");

@@ -66,6 +66,12 @@ describe("printed commands", () => {
     expect(checked).toEqual(expect.arrayContaining(["serve --lan", "serve --public-url", "pair --phone", "pair --ttl"]));
   });
 
+  it("says how to run the CLI without sending anyone to npm, which does not carry DmzBot", () => {
+    const text = usage();
+    expect(text).toContain("Run it from a checkout with `pnpm dmz`, or in the Docker or Podman image with `dmzbot`. Node 24+ is required.");
+    expect(text).not.toMatch(/\bnpx\b|\bnpm\b/);
+  });
+
   it("writes commands the way the CLI was started", () => {
     expect(usage("npx dmzbot")).toContain("  npx dmzbot pair  [--label NAME]");
     expect(noRouteLines(8799, "docker compose exec dmz dmzbot").join("\n")).toContain("docker compose exec dmz dmzbot serve --lan");

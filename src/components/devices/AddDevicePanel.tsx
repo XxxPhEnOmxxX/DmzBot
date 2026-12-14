@@ -12,7 +12,8 @@ import { networkLine, networkShort } from "./device-words";
 import type { SettingsShell } from "../settings/settings-shell";
 import type { NetworkAction } from "./DeviceRows";
 import { DeviceMoveControls } from "./DeviceMoveBots";
-import { CommandRow, PairCodePanel, SERVER_COMMANDS } from "./PairCodePanel";
+import { CommandRow } from "./CommandRow";
+import { PairCodePanel, SERVER_COMMANDS } from "./PairCodePanel";
 import { StatusMark } from "./device-parts";
 import { ServerSetup } from "./ServerSetup";
 

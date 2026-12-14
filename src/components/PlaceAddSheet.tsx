@@ -1,7 +1,7 @@
 // ＋ at the end of the rail: one sheet of choices. A new workspace on this computer (named here, then main opens it), or
 // connect to another computer of the person's own.
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, CircleAlert, Copy, Laptop, Loader2, Server, X } from "lucide-react";
+import { Check, CircleAlert, Laptop, Loader2, Server, X } from "lucide-react";
 import type { CloudSwatch } from "../../electron/cloud-list.mjs";
 import type { RailAddChoices, RailPlace } from "../../electron/cloud-rail.mjs";
 import { EXAMPLE_ADDRESS, parseServerInput } from "../../electron/server-address.mjs";
@@ -10,7 +10,6 @@ import { track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
 import { nameKey } from "@/lib/devices";
 import { CLOUD_LIST_NAME_LIMIT, CLOUD_SWATCH_ORDER, SWATCH_COLOR, swatchFill } from "@/lib/cloud-extra";
-import { useCopyFeedback } from "@/lib/copy-text";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -20,28 +19,10 @@ import { Layer, useIsTopLayer } from "./Layer";
 import { SwatchRadios } from "./SwatchRadios";
 import { AddFormLendSwitch } from "./LendComputerSwitch";
 import { SETTINGS_INPUT } from "./SettingsPrimitives";
+import { PairCommandLines } from "./devices/CommandRow";
 import { useTailscalePeers } from "./devices/use-tailscale-peers";
 
 /** The buy and new-organization flows load when the sheet first shows one. */
-
-const PAIR_COMMAND = "npx dmzbot pair";
-
-/** A command to run on the server, with its own Copy button. */
-function CommandLine({ command, inline = false }: { command: string; inline?: boolean }) {
-  const { state, copy } = useCopyFeedback(command);
-  if (inline) {
-    return <span className="flex min-w-0 items-center gap-2 rounded-lg bg-ink/[0.05] py-1 ps-3 pe-1">
-      <code className="min-w-0 flex-1 py-1.5 font-mono text-[12px] leading-4 text-ink">{command}</code>
-      <button type="button" onClick={copy} aria-label={t(state === "copied" ? "connect.copied" : "connect.copy")} title={t("connect.copy")} className="ui-icon-button shrink-0">
-        {state === "copied" ? <Check size={14} aria-hidden="true" className="text-success" /> : <Copy size={14} aria-hidden="true" />}
-      </button>
-    </span>;
-  }
-  return <span className="flex items-center gap-2">
-    <code className="min-w-0 truncate rounded-md bg-inset px-2 py-1 font-mono text-[12px] text-ink">{command}</code>
-    <button type="button" onClick={copy} className="text-[12px] font-medium text-accent-text hover:underline">{t(state === "copied" ? "connect.copied" : "connect.copy")}</button>
-  </span>;
-}
 
 function problemText(problem: ServerProbeProblem, host?: string): string {
   return t(CONNECT_PROBLEM_KEYS[problem] as LocaleKey, { host: host ?? "", example: EXAMPLE_ADDRESS });
@@ -184,8 +165,8 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
         placeholder={inline ? t("connect.codeFromServer") : "7KQ2-M9XD-H4TP"} autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false}
         className={inline ? cn(SETTINGS_INPUT, "font-mono font-normal placeholder:font-sans") : "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[14px] font-normal text-ink outline-none focus:border-accent/50"} />
       {codeProblem && <span ref={problemLine} id={problemId} role="alert" data-connect-problem="code" className="text-[13px] font-normal leading-[18px] text-danger">{shownProblem}</span>}
-      <span className="flex flex-col gap-1 text-[12px] font-normal text-ink-secondary">{t("connect.noCode")}<CommandLine command={PAIR_COMMAND} inline={inline} /></span>
     </label>}
+    {showCode && <div data-connect-no-code="" className="flex flex-col gap-1.5 text-[12px] text-ink-secondary"><p>{t("connect.noCode")}</p><PairCommandLines /></div>}
     {/* The question after pairing lives here: on, a server of the person's own may use this computer once paired. */}
     {!start?.locked && address.trim() && (!inline || !canProbe || found) && <AddFormLendSwitch address={address} />}
     {shownProblem && !inline && <p role="alert" data-connect-problem className="text-[13px] text-danger">{shownProblem}</p>}
