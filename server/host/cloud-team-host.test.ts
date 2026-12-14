@@ -1,8 +1,10 @@
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { gitAudience, provideGitAudience } from "../github/git-access.ts";
+import { personKeyOf } from "../person-key.ts";
 import { createCloudTeamHost } from "./cloud-team-host.ts";
 
 function host(team: { id: string; name: string } | null) {
@@ -44,5 +46,111 @@ describe("whose browser a person's live view shows", () => {
   it("their own with no conversation named (the phone's view), and the team's for a session that names no person", () => {
     expect(team.viewerBrowserAudience({ threadId: null, sees: () => false, person: "p_ada" })).toBe("member:p_ada");
     expect(team.viewerBrowserAudience({ threadId: null, sees: () => true, person: null })).toBe("team");
+  });
+});
+
+// Server mode (2026-12-13-04, Task 5): no Cloud team, each person's conversations carry their own memory layer, folders and
+// "About you", by the key of the identity.db's person.
+describe("server mode: memory and folders by audience", () => {
+  const ANA = personKeyOf("user-ana"), DIEGO = personKeyOf("user-diego");
+  const server = () => createCloudTeamHost({
+    team: null, perPerson: true, dataDir: mkdtempSync(join(tmpdir(), "dmz-server-host-")),
+    store: { groupByThread: (threadId) => (threadId === "room-chat" ? { id: "launch" } : undefined) },
+    starters: new Map([["ana-chat", ANA], ["diego-chat", DIEGO], ["main-chat", "nobody"]]), markers: new Set(["nobody"]),
+  });
+
+  it("writes a private conversation's turn in that person's layer alone, and the room's in the room's", () => {
+    const host = server();
+    expect(host.layer("scout", "ana-chat")).toBe(`scout--member-${ANA}`);
+    expect(host.layer("scout", "diego-chat")).toBe(`scout--member-${DIEGO}`);
+    expect(host.layer("scout", "room-chat")).toBe("scout--room-launch");
+    expect(host.layer("scout", "main-chat")).toBe("scout");
+  });
+
+  it("does not hand Ana's memory to a turn in Diego's conversation", () => {
+    const host = server();
+    expect(host.memoryIds("scout", "diego-chat")).toEqual([`scout--member-${DIEGO}`, "scout"]);
+    expect(host.memoryIds("scout", "diego-chat")).not.toContain(`scout--member-${ANA}`);
+    expect(host.readableFrom("diego-chat")("ana-chat")).toBe(false);
+    expect(host.readableFrom("ana-chat")("ana-chat")).toBe(true);
+  });
+
+  it("keeps each person's About you to them, and none for the room's or the main conversation", () => {
+    const host = server();
+    expect(host.learnAbout(`scout--member-${ANA}`, () => ({ next: "Ana likes tea", count: 1 }))).toBe(1);
+    expect(host.learnAbout("scout--room-launch", () => ({ next: "x", count: 1 }))).toBe(0);
+    expect(host.learnAbout("scout", () => ({ next: "x", count: 1 }))).toBe(0);
+    expect(host.profileFor("ana-chat", { aboutMe: "the server's" })?.aboutMe).toBe("Ana likes tea");
+    expect(host.profileFor("diego-chat", { aboutMe: "the server's" })?.aboutMe).toBe("");
+    expect(host.profileFor("main-chat", { aboutMe: "the server's" })).toBeUndefined();
+  });
+
+  it("gives each person their own profile, with the address of their claim", () => {
+    const host = server();
+    host.saveMemberProfile({ id: "user-ana", userId: "user-ana", identityPerson: true, email: "Ana@acme.test" }, { name: "Ana", aboutMe: "Prefers short answers" });
+    expect(host.memberProfile({ id: "user-ana", userId: "user-ana", identityPerson: true, email: "ana@acme.test" })).toMatchObject({ name: "Ana", email: "ana@acme.test", aboutMe: "Prefers short answers" });
+    expect(host.memberProfile({ id: "user-diego", userId: "user-diego", identityPerson: true, email: "diego@acme.test" }).aboutMe).toBe("");
+  });
+
+  it("uses the conversation's browser, and the person's own with none named", () => {
+    const host = server();
+    expect(host.browserAudience("ana-chat")).toBe(`member:${ANA}`);
+    expect(host.browserAudience("room-chat")).toBe("room:launch");
+    expect(host.viewerBrowserAudience({ threadId: null, sees: () => true, person: DIEGO })).toBe(`member:${DIEGO}`);
+    expect(host.viewerBrowserAudience({ threadId: "ana-chat", sees: () => false, person: DIEGO })).toBeNull();
+  });
+
+  it("says the shared folder is the server's, never a team's", () => {
+    const host = server();
+    expect(host.sharedNotesPrompt("scout", "ana-chat")).toContain("the server's notes and skills");
+    expect(host.sharedNotesPrompt("scout", "main-chat")).toBe("");
+  });
+});
+
+describe("server mode: folders, git and the consolidation follow the audience", () => {
+  const ANA = personKeyOf("user-ana");
+  const build = (perPerson: boolean, team: { id: string; name: string } | null = null) => {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-host-"));
+    const engineHomes = { start: vi.fn() }, box = { scopeAudiences: vi.fn() };
+    const host = createCloudTeamHost({
+      team, perPerson, dataDir, engineHomes, box,
+      store: { groupByThread: () => undefined }, starters: new Map([["ana-chat", ANA]]), markers: new Set(["nobody"]),
+    });
+    return { host, dataDir, engineHomes, box };
+  };
+
+  it("starts the engines' homes, scopes the box and resolves git by the conversation's person", () => {
+    const { engineHomes, box } = build(true);
+    expect(engineHomes.start).toHaveBeenCalledTimes(1);
+    expect(box.scopeAudiences).toHaveBeenCalledTimes(1);
+    expect(gitAudience("ana-chat")).toBe(ANA);
+    expect(gitAudience("main-chat")).toBeNull();
+  });
+
+  it("keeps a person's About you in people/<person>/about.json, one file for each", () => {
+    const { host, dataDir } = build(true);
+    host.learnAbout(`scout--member-${ANA}`, () => ({ next: "Ana likes tea", count: 1 }));
+    expect(existsSync(join(dataDir, "people", ANA, "about.json"))).toBe(true);
+    expect(existsSync(join(dataDir, "people", personKeyOf("user-diego"), "about.json"))).toBe(false);
+  });
+
+  it("reads nothing across conversations in server mode, and everything otherwise", () => {
+    expect(build(true).host.dreamSources(() => ["a conversation"])).toEqual([]);
+    expect(build(false).host.dreamSources(() => ["a conversation"])).toEqual(["a conversation"]);
+  });
+
+  it("changes nothing in local mode: one layer, the server's profile, the bot's own browser, nothing started", () => {
+    provideGitAudience(null);
+    const { host, engineHomes, box } = build(false);
+    expect(engineHomes.start).not.toHaveBeenCalled();
+    expect(box.scopeAudiences).not.toHaveBeenCalled();
+    expect(gitAudience("ana-chat")).toBe("owner");
+    expect(host.layer("scout", "ana-chat")).toBe("scout");
+    expect(host.learnAbout("scout", () => ({ next: "x", count: 1 }))).toBe(0);
+    expect(host.profileFor("ana-chat", { aboutMe: "mine" })).toEqual({ aboutMe: "mine" });
+    expect(host.sharedNotesPrompt("scout", "ana-chat")).toBe("");
+    expect(host.browserAudience("ana-chat")).toBe("team");
+    expect(host.ownTurn("ana-chat")).toBe(false);
+    expect(host.aboutPerson(`scout--member-${ANA}`)).toBeNull();
   });
 });
