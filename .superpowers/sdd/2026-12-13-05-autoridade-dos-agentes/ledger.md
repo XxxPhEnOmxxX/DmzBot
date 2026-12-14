@@ -11,8 +11,8 @@ Branches: `dev/2026-12-13-05-autoridade-dos-agentes` (trilha A, servidor), `-int
 | 0 base | A | revisada pelo orquestrador | `f8bb0d7484` e `2f1af5cc54` | Sem código. Ver “Base”. Revisão: aprovada; o merge só traz os documentos da 05, as âncoras estão todas presentes e a bateria passa. |
 | 1 inventário | A | revisada pelo orquestrador | `886e849592` | Sem código. Ver “Inventário”. As dúvidas foram decididas nas Q180 a Q205 (`54ec18f187`). |
 | 2 autoridade do turno | A | revisada e aprovada pelo orquestrador, com a correção do bearer | `7ec13c086c` (merge da `main`), `4a0d77346e` e este commit (bearer) | `turn-authority.test.ts` e `turn-actor.test.ts`, 24 falhas por asserção sobre um esqueleto que só nega, e `permissionsOf` em `people-directory.test.ts`. Ver “Tarefa 2”. Revisão: aprovada, com uma correção: o bearer de sessão servia a turnos de pessoas diferentes. Ver “Correção do bearer de sessão”. |
-| 3a regra `turn`, tabela das rotas internas e catracas | A | feita, aguarda revisão | este commit | `route-gate`, `request-auth-identity`, `internal-route-permissions`, `internal-turn-gate`, `testing-turn`, a catraca das rotas internas e `internal-routes.e2e`. Ver “Tarefa 3a”. |
-| 3b permissão exata pelo corpo | A | pendente | | Espera a revisão da 3a. |
+| 3a regra `turn`, tabela das rotas internas e catracas | A | revisada e aprovada pelo orquestrador | `1697fc1dcd` | `route-gate`, `request-auth-identity`, `internal-route-permissions`, `internal-turn-gate`, `testing-turn`, a catraca das rotas internas e `internal-routes.e2e`. Ver “Tarefa 3a”. |
+| 3b permissão exata pelo corpo | A | feita, aguarda revisão | este commit | `internal-body-needs`, `internal-turn-gate`, `turn-authority`, `app-settings/permissions`, `app-settings/host` e `internal-routes.e2e`. Ver “Tarefa 3b”. |
 | 4 fim da confiança `service` e do loopback | A | pendente | | |
 | 5 recusa por falta de permissão e grupo `agents` da Auditoria | A | pendente | | |
 | 6 nível “perguntar” | A | pendente | | |
@@ -139,6 +139,35 @@ Em 2026-12-14, no Windows. A Tarefa 3 foi dividida em 3a e 3b; os contratos est�
 - **Bateria final** (`server/identity` inteiro, `request-auth`, os módulos da tarefa, `mcp-http` e 10 catracas): 749 aprovados, 1 falha, 1 falha esperada e 6 pulados. A falha e o e2e que para no preparo são os vermelhos conhecidos.
 - **Modo local** (`comms`, visibilidade, cartões, dados, e-mail e Chief, mais o e2e do bearer): 45 aprovados e 23 pulados, com 2 dos 7 arquivos inteiros pulados.
 - **Mutações:** 20, todas mortas. A 17, da ligação do registro dos ganchos, sobreviveu ao e2e e ganhou um teste.
+
+## Tarefa 3b
+
+Em 2026-12-14, no Windows, depois da aprovação da 3a.
+
+- **O corpo decide:** o campo `also` saiu. As linhas marcadas `body` dizem só o mínimo para chegar à rota, e `server/host/internal-body-needs.ts` diz o que o corpo, ou a conversa, pede a mais. O portão lê o corpo uma vez, antes da rota, e só nessas linhas. No modo local ele não lê nada.
+- **Editar um bot:** `mayEdit`, em `server/identity/turn-authority.ts`. Quem pediu e o dono do bot que roda precisam, cada um, ser dono do bot alvo ou ter `bots.manage`. Bot sem dono não edita nenhum.
+- **`app-settings`:** a permissão de cada campo está em `server/app-settings/permissions.ts`, e um teste a compara com a parte da configuração que o campo grava. `find` omite o que o turno não pode ler.
+- **Rotina criada por um Membro:** o bloco de `per-person.e2e` que a 3a deixou vermelho passou.
+- **Catraca de tamanho:** `server/index.ts` com 14.874 linhas, folga 41.
+
+**Decisões dentro do contrato**, aceitas pelo orquestrador para revisão no commit. Onde o contrato não dizia, vale a rota HTTP equivalente, e as cinco só apertam:
+
+1. `model-requests`, `memory` e `memory/log` também decidem pelo corpo ou pela conversa, além das seis rotas que tinham `also`.
+2. `profile.*` em `app-settings` pede `server.manage`, não `chat`: esses campos são o perfil do servidor, não o de quem pediu.
+3. O dono sem `bots.manage` não muda pelo bot o que o `PATCH` lhe nega: `cwd`, `browserProfile`, departamento e Chief. `cwd` pede também `bots.trust`.
+4. `share`: `add_to_team_library` pede `server.manage`; listar a biblioteca e importar dela, `bots.create`; `publish_to_repo`, `publish.create`.
+5. `team-setup-requests`: criar um bot em departamento diferente do departamento do bot que pede exige `bots.manage`.
+
+**Vermelho conhecido neste commit:** só o de `server/user-errors.test.ts`, até o ponto de encontro com a trilha B.
+
+**Fica para o CI Linux:** `server/bot-visibility.e2e.test.ts` e `server/card-answerers.e2e.test.ts`, do modo local, que não rodam no Windows.
+
+**Verificação**, em cinco lotes com `--maxWorkers=1`, porque a primeira bateria foi interrompida por falta de memória, sem resultado:
+
+- `pnpm lint` e `pnpm typecheck`, saída 0.
+- **Falharam primeiro:** 47 testes, sobre esqueletos que deixavam tudo passar. O e2e do gatilho e do MCP já gravados veio depois do código; duas mutações da ligação o provam.
+- **Bateria final:** 1.112 aprovados, 2 falhas, 1 falha esperada (a catraca do `service`) e 2 pulados. As falhas são a de `user-errors` e a de `server/app-settings/picture-file.test.ts`, em que o Windows não deixa criar o link simbólico do teste (`EPERM`), fora desta tarefa.
+- **Mutações:** 33, com 32 mortas. A que sobrou é uma guarda inalcançável, a de uma linha `body` sem regra: um teste exige que tabela e regras tenham as mesmas rotas.
 
 ## Inventário
 

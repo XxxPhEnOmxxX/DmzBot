@@ -45,6 +45,20 @@ export function createTurnAuthority(deps: TurnAuthorityDeps) {
       if (!owner) return refuse("owner-inactive", held[0]);
       return held.some((permission) => owner.has(permission)) ? { ok: true } : refuse("owner-lacks", held[0]);
     },
+    /** Changing the bot `target`: whoever asked and the owner of the bot that runs must each own it or hold `bots.manage`. A
+     * bot nobody owns changes none, whoever asks. */
+    mayEdit(capability: TurnCapability, target: string): TurnAnswer {
+      const refuse = (reason: TurnRefusal["reason"]): TurnRefusal => ({ ok: false, permission: "bots.manage", reason });
+      const targetOwner = deps.ownerOf(target), runningOwner = deps.ownerOf(capability.botId);
+      const mayChange = (person: string, held: ReadonlySet<Permission>) => person === targetOwner || held.has("bots.manage");
+      if (!capability.actor) return refuse("no-actor");
+      const asker = deps.permissionsOf(capability.actor);
+      if (!asker || !mayChange(capability.actor, asker)) return refuse("actor-lacks");
+      if (runningOwner === null) return refuse("owner-lacks");
+      const owner = deps.permissionsOf(runningOwner);
+      if (!owner) return refuse("owner-inactive");
+      return mayChange(runningOwner, owner) ? { ok: true } : refuse("owner-lacks");
+    },
   };
 }
 

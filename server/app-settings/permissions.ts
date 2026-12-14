@@ -1,0 +1,29 @@
+// Which permission each setting of the app_settings tool takes in server mode (ADR 0012, Q189): that of the area its value
+// belongs to, the same the Settings window's own routes ask for. A setting not listed is the server's, which is where the
+// looks, the window, the paired ways in and the server's own profile belong.
+import type { Permission } from "../../shared/identity/permissions.ts";
+import type { ConfigPatch } from "../config.ts";
+import { configPatchPermissions } from "../config-permissions.ts";
+import { botFieldsNeedTrust } from "../identity/trust-fields.ts";
+
+const of = (permission: Permission, ids: readonly string[]) => ids.map((id) => [id, permission] as const);
+const AREAS = new Map<string, Permission>([
+  ...of("bots.manage", ["bots.order", "bots.pinned", "bots.groups", "bots.approvalModes", "bots.name", "bots.color", "bots.model", "bots.archived",
+    "bots.tools", "bots.settings", "bots.picture", "bots.skills", "sidebar.showHelper"]),
+  ...of("providers.manage", ["engines", "bots.defaultModel", "bots.keepWarm", "ai.backupModel", "ai.routing", "ai.images", "voice.baseUrl",
+    "providers.anthropic.url", "providers.xai.url", "providers.groq.url", "providers.meta.url", "providers.openaiCompat.url", "providers.openaiCompat.model",
+    ...["xaiApiKey", "opencodeGoApiKey", "ttsKey", "geminiTtsKey", "fishAudioKey", "openaiImageApiKey", "openaiApiKey", "anthropicApiKey", "openrouterApiKey", "mistralApiKey",
+      "minimaxApiKey", "cerebrasApiKey", "groqApiKey", "greenferenceApiKey", "modelgoApiKey", "metaApiKey", "deepseekApiKey"].map((key) => `keys.${key}`)]),
+  ...of("connectors.manage", ["mcp.callTimeoutMinutes", "keys.composioApiKey"]),
+]);
+
+export const settingPermission = (id: string): Permission => AREAS.get(id) ?? "server.manage";
+
+/** What giving a setting this value takes: its area, and `bots.trust` when the value lets a bot reach further. */
+export function settingNeeds(id: string, value?: unknown): Permission[] {
+  const area = settingPermission(id);
+  const fields = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  const further = id === "bots.newBotTemplate" ? configPatchPermissions({ newBotDefaults: fields } as Partial<ConfigPatch>).includes("bots.trust")
+    : id.startsWith("bots.") && botFieldsNeedTrust({ ...fields, approvalMode: fields.mode }) !== null;
+  return [area, ...(further ? ["bots.trust" as const] : [])];
+}

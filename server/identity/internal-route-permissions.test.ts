@@ -20,20 +20,19 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
     "POST people/message", "POST bursts", "POST check-backs", "POST connectors/mcp", "POST connectors/request", "POST connectors/find",
     "POST email/mcp", "POST data/mcp", "POST request-credential", "POST request-sign-in", "POST browser/mcp", "POST skill-burgers/run",
     "POST skill-burgers/resume", "POST mcp-http/agents", "POST mcp-http/browser",
+    // Their body, or the conversation, asks for the rest.
+    "POST app-settings", "POST mcp-servers", "POST share", "POST team-setup-requests", "POST profile-requests", "POST model-requests", "POST memory", "POST memory/log",
   ]],
-  ["publish.create", ["POST pages/publish", "POST pages/unpublish", "POST apps/publish", "POST share"]],
-  ["bots.create", ["POST create-bot", "POST team-setup-requests"]],
+  ["publish.create", ["POST pages/publish", "POST pages/unpublish", "POST apps/publish"]],
+  ["bots.create", ["POST create-bot"]],
   ["rooms.create", ["POST create-room", "POST manage-room"]],
   ["bots.trust", [
     "POST vm-exec", "POST computer/mcp", "GET computer/select", "POST computer/select", "POST computer/journal", "GET computer-control",
     "POST computer-asks", "POST cloud-computer/reset", "POST fill-login",
   ]],
   ["bots.manage", [
-    "POST memory", "POST memory/log", "POST team-memory", "POST skills/stage", "POST skill-burgers/edit", "POST skill-burgers/undo",
-    "POST profile-requests", "POST model-requests", "POST bot-deletion-requests",
+    "POST team-memory", "POST skills/stage", "POST skill-burgers/edit", "POST skill-burgers/undo", "POST bot-deletion-requests",
   ]],
-  ["connectors.manage", ["POST mcp-servers"]],
-  ["server.manage", ["POST app-settings"]],
   [["routines.create", "webhooks.create"], ["POST trigger-requests"]],
   ["off", [
     "POST meetings/join", "POST meetings/status", "POST meetings/chat", "POST meetings/leave", "POST meetings/notes",
@@ -55,16 +54,11 @@ describe("the permission of each internal route", () => {
     expect(INTERNAL_ROUTES.flatMap((line) => line.methods.map((method) => `${method} ${sample(line.path)}`)).filter((route) => !listed.has(route))).toEqual([]);
   });
 
-  it("asks for every permission a body could need, on a route whose exact one its body decides", () => {
-    const also = Object.fromEntries(INTERNAL_ROUTES.filter((line) => line.also).map((line) => [line.path.replace("/api/internal/", ""), [...line.also!].sort()]));
-    expect(also).toEqual({
-      "trigger-requests": ["routines.create", "webhooks.create"],
-      "app-settings": ["bots.manage", "connectors.manage", "providers.manage", "usage.manage"],
-      "mcp-servers": ["bots.trust"],
-      "team-setup-requests": ["bots.manage", "bots.trust"],
-      "share": ["bots.create", "bots.manage"],
-      "profile-requests": ["bots.trust"],
-    });
+  it("leaves to the body, or to the conversation, what else these routes take", () => {
+    expect(INTERNAL_ROUTES.filter((line) => line.body).map((line) => line.path.replace("/api/internal/", "")).sort()).toEqual([
+      "app-settings", "mcp-servers", "memory", "memory/log", "model-requests", "profile-requests", "share", "team-setup-requests", "trigger-requests",
+    ]);
+    expect(INTERNAL_ROUTES.filter((line) => "also" in line)).toEqual([]);
   });
 
   it("knows no route that is not in it, whatever the method", () => {
@@ -78,7 +72,7 @@ describe("the permission of each internal route", () => {
   it("names real permissions, never an empty list, and says why a route is off", () => {
     for (const line of INTERNAL_ROUTES) {
       expect(line.path).toMatch(/^\/api\/internal\/./);
-      const named: readonly (Permission | "chat" | "off")[] = [...(typeof line.turn === "string" ? [line.turn] : line.turn), ...(line.also ?? [])];
+      const named: readonly (Permission | "chat" | "off")[] = [...(typeof line.turn === "string" ? [line.turn] : line.turn)];
       expect(named.length, line.path).toBeGreaterThan(0);
       for (const one of named) if (one !== "chat" && one !== "off") expect(PERMISSIONS, line.path).toContain(one);
       if (line.turn === "off") expect(line.why, line.path).toBeTruthy();

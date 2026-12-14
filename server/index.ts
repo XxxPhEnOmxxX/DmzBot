@@ -1626,7 +1626,8 @@ const turnActors = createTurnActors({
   root: (workId) => { const node = coordinator.node(workId); return node && coordinator.node(node.rootId); },
 });
 const turnCallSignals = createTurnCallSignals(internalCapabilityIsActive);
-const internalTurnGate = createInternalTurnGate({ people: identity?.people ?? null, bot: (id) => store.bot(id) });
+const internalTurnGate = createInternalTurnGate({ people: identity?.people ?? null, bot: (id) => store.bot(id), body: { triggerKind: (id) => triggerKind(id), settingNeeds: (body) => appSettings.needs(body), mcpServers: () => cfg.mcpServers, conversationOwner: (threadId) => teamHost.ownerOf(threadId) } });
+const triggerKind = (id: string) => (routines!.routineHeld(id) ? "schedule" : appTriggers.isApp(id) ? "app" : "webhook");
 const internalGenerationByProviderTurn = new ProviderTurnGenerationRegistry();
 const computerSelectionTurns = new Map<string, ComputerSelection<Parameters<typeof startTurn>[2], DirectTurnOutcome, Message, DataContext>>();
 // Standing bearer tokens for bots running outside this server (external-runtimes.json, mode 600): peer comms on one thread only; missing bindings fail closed.
@@ -12732,9 +12733,9 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       if (claimedThread !== null && claimedThread !== internalCapability.threadId) {
         return json(res, 403, { error: "the internal capability belongs to a different conversation" });
       }
-      const lacking = internalTurnGate.refusal(internalCapability, method, path); if (lacking) return json(res, 403, lacking);
+      let bodyOnce: ReturnType<typeof readBody> | undefined; // the permission of a route may read it before the route does
       const readInternalBody = async () => {
-        const body = await readBody(req);
+        const body = await (bodyOnce ??= readBody(req));
         // Authorization at header time is not a lease: if the owning turn settled meanwhile, die before any side effect.
         if (!internalCapabilityIsActive(internalCapability)) {
           throw Object.assign(new Error(TURN_ENDED_REFUSAL), { status: 401 });
@@ -12743,6 +12744,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (refused) throw Object.assign(new Error(refused.error), { status: refused.status });
         return body;
       };
+      const lacking = await internalTurnGate.refusal(internalCapability, method, path, readInternalBody); if (lacking) return json(res, 403, lacking);
       const requireActiveInternalCapability = () => {
         if (!internalCapabilityIsActive(internalCapability)) {
           throw Object.assign(new Error(TURN_ENDED_REFUSAL), { status: 401 });
@@ -13092,7 +13094,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const fromThreadId = internalCapability.threadId;
         const owner = connectorThread(from.id, fromThreadId);
         if (!owner) return json(res, 403, { error: "source conversation does not belong to sender" });
-        const request = parseTriggerRequest(await readInternalBody(), (id) => routines!.routineHeld(id) ? "schedule" : appTriggers.isApp(id) ? "app" : "webhook");
+        const request = parseTriggerRequest(await readInternalBody(), triggerKind);
         if (!request.ok) return json(res, 400, { error: request.error });
         const hiddenTrigger = teamRoutines.hiddenTrigger(request, fromThreadId); if (hiddenTrigger) return json(res, 404, { error: hiddenTrigger });
         const target = triggerTarget(from, request.forBotId, (id) => store.bot(id));
@@ -14074,7 +14076,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       }
       if (await dispatchRoutes([createInternalMcpRoutes({
         ...mcpServerDeps(internalSender, internalCapability.threadId, internalCapability.generation), readBody: readInternalBody,
-      }), createInternalAppSettingsRoutes({ readBody: readInternalBody, handle: (body) => appSettings.handle(body, internalCapability) })], { req, res, url, path, method, auth, json, readBody })) return;
+      }), createInternalAppSettingsRoutes({ readBody: readInternalBody, handle: (body) => appSettings.handle(body, internalCapability, internalTurnGate.holds(internalCapability)) })], { req, res, url, path, method, auth, json, readBody })) return;
       if (await dispatchRoutes([createInternalCredentialRequestRoutes({ readBody: readInternalBody, request: (body) => secretCards.requestCredential(internalSender, internalCapability.threadId, body) })], { req, res, url, path, method, auth, json, readBody })) return;
       if (await dispatchRoutes([createInternalSignInRoutes({
         readBody: readInternalBody,

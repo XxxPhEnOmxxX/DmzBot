@@ -72,6 +72,36 @@ describe("what a turn may do is what its person and its bot's owner both may", (
   });
 });
 
+describe("who a turn may edit a bot for", () => {
+  const edits = (people: Record<string, Permission[] | null>, owners: Record<string, string | null>, capability: { botId: string; actor?: string } = { botId: "bot", actor: ANA }) =>
+    authority(people, owners).mayEdit(capability, "target");
+  const no = (reason: string) => ({ ok: false, permission: "bots.manage", reason });
+
+  it("passes when the person and the owner of the bot that runs each own the target or manage bots", () => {
+    expect(edits({ [ANA]: [] }, { bot: ANA, target: ANA })).toEqual({ ok: true });
+    expect(edits({ [ANA]: ["bots.manage"], [DIEGO]: [] }, { bot: DIEGO, target: DIEGO })).toEqual({ ok: true });
+    expect(edits({ [ANA]: [], [DIEGO]: ["bots.manage"] }, { bot: DIEGO, target: ANA })).toEqual({ ok: true });
+    expect(edits({ [ANA]: ["bots.manage"], [DIEGO]: ["bots.manage"] }, { bot: DIEGO })).toEqual({ ok: true });
+  });
+
+  it("refuses when either of them does neither", () => {
+    expect(edits({ [ANA]: [], [DIEGO]: ["bots.manage"] }, { bot: DIEGO, target: DIEGO })).toEqual(no("actor-lacks"));
+    expect(edits({ [ANA]: [], [DIEGO]: [] }, { bot: DIEGO, target: ANA })).toEqual(no("owner-lacks"));
+    expect(edits({ [ANA]: ["bots.manage"], [DIEGO]: [] }, { bot: DIEGO, target: CARLA })).toEqual(no("owner-lacks"));
+    expect(edits({ [ANA]: [] }, { bot: ANA })).toEqual(no("actor-lacks"));
+  });
+
+  it("lets a bot nobody owns edit none, whoever asks", () => {
+    for (const target of [ANA, null]) expect(edits({ [ANA]: ["bots.manage"] }, { target })).toEqual(no("owner-lacks"));
+  });
+
+  it("refuses a turn nobody asked for, and one whose person or bot's owner is gone", () => {
+    expect(edits({ [ANA]: [] }, { bot: ANA, target: ANA }, { botId: "bot" })).toEqual(no("no-actor"));
+    expect(edits({ [ANA]: null, [DIEGO]: ["bots.manage"] }, { bot: DIEGO, target: ANA })).toEqual(no("actor-lacks"));
+    expect(edits({ [ANA]: ["bots.manage"], [DIEGO]: null }, { bot: DIEGO, target: DIEGO })).toEqual(no("owner-inactive"));
+  });
+});
+
 describe("read from identity.db on every call", () => {
   let db: DatabaseSync;
   let close: () => void;

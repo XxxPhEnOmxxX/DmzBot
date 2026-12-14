@@ -9,21 +9,25 @@ import { turnRecordOf } from "./session-bearer.ts";
 
 const ANA = "p_aaaaaaaaaaaaaaaaaaaaaa", DIEGO = "p_dddddddddddddddddddddd", GONE = "p_gggggggggggggggggggggg";
 
+const BODY_DEPS = { triggerKind: () => "webhook" as const, settingNeeds: () => [], mcpServers: () => undefined, conversationOwner: () => null };
+
 /** A server whose people hold these permissions, with one bot of Diego's and one nobody owns. */
 function gate(held: Record<string, readonly Permission[]>) {
   return createInternalTurnGate({
     people: { permissionsOf: (key) => (held[key] ? new Set(held[key]) : null) },
-    bot: (id) => (id === "diegos" ? { reportsTo: DIEGO } : id === "nobodys" ? {} : undefined),
+    bot: (id) => (id === "diegos" ? { reportsTo: DIEGO } : id === "anas" ? { createdBy: ANA } : id === "nobodys" ? {} : undefined),
+    body: BODY_DEPS,
   });
 }
-const ask = (turns: ReturnType<typeof gate>, route: string, capability: { botId: string; actor?: string }) => {
+const unread = async (): Promise<unknown> => { throw new Error("the body was read"); };
+const ask = (turns: ReturnType<typeof gate>, route: string, capability: { botId: string; threadId?: string; actor?: string }, body?: unknown) => {
   const [method, path] = route.split(" ");
-  return turns.refusal(capability, method!, `/api/internal/${path}`);
+  return turns.refusal({ threadId: "t", ...capability }, method!, `/api/internal/${path}`, body === undefined ? unread : async () => body);
 };
 
-describe("a turn's call to an internal route", () => {
-  it("is refused with the permission it lacks, in the words and the key the app shows", () => {
-    expect(ask(gate({ [ANA]: ["rooms.create"], [DIEGO]: PERMISSIONS }), "POST pages/publish", { botId: "diegos", actor: ANA })).toEqual({
+describe("a turn's call to an internal route",  () => {
+  it("is refused with the permission it lacks, in the words and the key the app shows", async () => {
+    expect(await ask(gate({ [ANA]: ["rooms.create"], [DIEGO]: PERMISSIONS }), "POST pages/publish", { botId: "diegos", actor: ANA })).toEqual({
       error: "This action needs the permission publish.create",
       errorKey: "serverError.agents.permission",
       errorParams: { permission: "publish.create" },
@@ -32,67 +36,89 @@ describe("a turn's call to an internal route", () => {
     });
   });
 
-  it("passes when whoever asked and the bot's owner both hold the permission, and not when either lacks it", () => {
+  it("passes when whoever asked and the bot's owner both hold the permission, and not when either lacks it", async () => {
     const both = gate({ [ANA]: ["publish.create"], [DIEGO]: ["publish.create"] });
-    expect(ask(both, "POST pages/publish", { botId: "diegos", actor: ANA })).toBeNull();
-    expect(ask(gate({ [ANA]: ["publish.create"], [DIEGO]: [] }), "POST pages/publish", { botId: "diegos", actor: ANA })).toMatchObject({ code: "agent_permission", permission: "publish.create" });
-    expect(ask(gate({ [ANA]: [], [DIEGO]: ["publish.create"] }), "POST pages/publish", { botId: "diegos", actor: ANA })).toMatchObject({ code: "agent_permission", permission: "publish.create" });
+    expect(await ask(both, "POST pages/publish", { botId: "diegos", actor: ANA })).toBeNull();
+    expect(await ask(gate({ [ANA]: ["publish.create"], [DIEGO]: [] }), "POST pages/publish", { botId: "diegos", actor: ANA })).toMatchObject({ code: "agent_permission", permission: "publish.create" });
+    expect(await ask(gate({ [ANA]: [], [DIEGO]: ["publish.create"] }), "POST pages/publish", { botId: "diegos", actor: ANA })).toMatchObject({ code: "agent_permission", permission: "publish.create" });
   });
 
-  it("is refused everything but chat when nobody asked for the turn, or whoever did is gone", () => {
+  it("is refused everything but chat when nobody asked for the turn, or whoever did is gone", async () => {
     const turns = gate({ [DIEGO]: PERMISSIONS });
     for (const capability of [{ botId: "diegos" }, { botId: "diegos", actor: GONE }]) {
-      expect(ask(turns, "POST pages/publish", capability)).toMatchObject({ code: "agent_permission" });
-      expect(ask(turns, "GET agents", capability)).toBeNull();
+      expect(await ask(turns, "POST pages/publish", capability)).toMatchObject({ code: "agent_permission" });
+      expect(await ask(turns, "GET agents", capability)).toBeNull();
     }
   });
 
-  it("gives a bot nobody owns the permissions of use, never one of the administrative ones", () => {
+  it("gives a bot nobody owns the permissions of use, never one of the administrative ones", async () => {
     const turns = gate({ [ANA]: PERMISSIONS });
-    expect(ask(turns, "POST create-room", { botId: "nobodys", actor: ANA })).toBeNull();
-    expect(ask(turns, "POST vm-exec", { botId: "nobodys", actor: ANA })).toMatchObject({ permission: "bots.trust" });
+    expect(await ask(turns, "POST create-room", { botId: "nobodys", actor: ANA })).toBeNull();
+    expect(await ask(turns, "POST vm-exec", { botId: "nobodys", actor: ANA })).toMatchObject({ permission: "bots.trust" });
   });
 
-  it("needs every permission a body could ask for, where the body decides the exact one", () => {
-    const route = "POST app-settings", capability = { botId: "diegos", actor: ANA };
-    expect(ask(gate({ [ANA]: PERMISSIONS, [DIEGO]: PERMISSIONS }), route, capability)).toBeNull();
-    expect(ask(gate({ [ANA]: ["server.manage"], [DIEGO]: PERMISSIONS }), route, capability)).toMatchObject({ permission: "providers.manage" });
-    const noWebhooks = PERMISSIONS.filter((one) => one !== "webhooks.create");
-    expect(ask(gate({ [ANA]: noWebhooks, [DIEGO]: PERMISSIONS }), "POST trigger-requests", capability)).toMatchObject({ permission: "webhooks.create" });
+  it("reads the body only where it decides, and asks for what it needs", async () => {
+    const from = { fromBotId: "diegos", fromThreadId: "t" };
+    const route = "POST trigger-requests", webhook = { ...from, action: "create", kind: "webhook", webhook: {} }, schedule = { ...from, action: "create", kind: "schedule", routine: {} };
+    const member = gate({ [ANA]: ["routines.create"], [DIEGO]: PERMISSIONS }), capability = { botId: "diegos", actor: ANA };
+    expect(await ask(member, route, capability, schedule)).toBeNull();
+    expect(await ask(member, route, capability, webhook)).toMatchObject({ code: "agent_permission", permission: "webhooks.create" });
+    expect(await ask(gate({ [ANA]: PERMISSIONS, [DIEGO]: ["routines.create"] }), route, capability, webhook)).toMatchObject({ permission: "webhooks.create" });
+    // Neither permission: refused by the line, with the body unread.
+    expect(await ask(gate({ [ANA]: [], [DIEGO]: PERMISSIONS }), route, capability)).toMatchObject({ code: "agent_permission" });
+    await expect(ask(member, route, capability)).rejects.toThrow("the body was read");
+    expect(await ask(member, "POST share", capability, { action: "import" })).toMatchObject({ permission: "bots.create" });
   });
 
-  it("is refused where the table has no line, or the route is off", () => {
+  it("asks who may edit the bot the body names", async () => {
+    const turns = gate({ [ANA]: [], [DIEGO]: ["bots.manage"] }), edit = (botId: string, forBotId?: string) => ask(turns, "POST model-requests", { botId, actor: ANA }, { forBotId });
+    expect(await edit("anas")).toBeNull();
+    expect(await edit("diegos", "anas")).toBeNull();
+    for (const [from, to] of [["diegos", undefined], ["anas", "diegos"], ["nobodys", "anas"], ["anas", "gone"]] as const) {
+      expect([from, to, await edit(from, to)]).toEqual([from, to, expect.objectContaining({ code: "agent_permission", permission: "bots.manage" })]);
+    }
+  });
+
+  it("says whether a turn holds a permission, for a route that leaves out what it may not read", () => {
+    const turns = gate({ [ANA]: ["providers.manage"], [DIEGO]: PERMISSIONS });
+    expect(turns.holds({ botId: "diegos", threadId: "t", actor: ANA })("providers.manage")).toBe(true);
+    expect(turns.holds({ botId: "diegos", threadId: "t", actor: ANA })("server.manage")).toBe(false);
+    expect(turns.holds({ botId: "diegos", threadId: "t" })("providers.manage")).toBe(false);
+  });
+
+  it("is refused where the table has no line, or the route is off", async () => {
     const turns = gate({ [ANA]: PERMISSIONS, [DIEGO]: PERMISSIONS });
-    for (const route of ["POST made-up", "DELETE threads", "POST phone/claim"]) expect([route, ask(turns, route, { botId: "diegos", actor: ANA })]).toEqual([route, expect.objectContaining({ code: "route_undeclared" })]);
+    for (const route of ["POST made-up", "DELETE threads", "POST phone/claim"]) expect([route, await ask(turns, route, { botId: "diegos", actor: ANA })]).toEqual([route, expect.objectContaining({ code: "route_undeclared" })]);
   });
 
-  it("is never judged in local mode, which has no people to ask about", () => {
-    const local = createInternalTurnGate({ people: null, bot: () => undefined });
-    for (const path of ["pages/publish", "made-up", "phone/claim", "vm-exec"]) expect(local.refusal({ botId: "b" }, "POST", `/api/internal/${path}`)).toBeNull();
+  it("is never judged in local mode, which has no people to ask about", async () => {
+    const local = createInternalTurnGate({ people: null, bot: () => undefined, body: BODY_DEPS });
+    for (const path of ["pages/publish", "made-up", "phone/claim", "vm-exec", "app-settings"]) expect(await local.refusal({ botId: "b", threadId: "t" }, "POST", `/api/internal/${path}`, unread)).toBeNull();
+    expect(local.holds({ botId: "b", threadId: "t" })("server.manage")).toBe(true);
   });
 });
 
-describe("the bearer of the engine's hooks", () => {
+describe("the bearer of the engine's hooks",  () => {
   const turns = gate({ [ANA]: PERMISSIONS, [DIEGO]: PERMISSIONS });
   const asking = INTERNAL_ROUTES.filter((line) => line.turn !== "chat" && line.turn !== "off").flatMap((line) => line.methods.map((method) => `${method} ${line.path.replace("/api/internal/", "")}`));
 
-  it("grants none of a person's permissions while its turn runs, though the turn's other bearers do", () => {
+  it("grants none of a person's permissions while its turn runs, though the turn's other bearers do", async () => {
     const live = { botId: "diegos", threadId: "t", kind: "hooks", actor: ANA }, agents = { ...live, kind: "agents" };
     expect(asking.length).toBeGreaterThan(20);
     for (const route of asking) {
-      expect([route, ask(turns, route, turnRecordOf(agents))]).toEqual([route, null]);
-      expect([route, ask(turns, route, turnRecordOf(live))]).toEqual([route, expect.objectContaining({ code: "agent_permission" })]);
+      expect([route, await ask(turns, route, turnRecordOf(agents), {})]).toEqual([route, null]);
+      expect([route, await ask(turns, route, turnRecordOf(live))]).toEqual([route, expect.objectContaining({ code: "agent_permission" })]);
     }
-    expect(ask(turns, "POST hook", turnRecordOf(live))).toBeNull();
+    expect(await ask(turns, "POST hook", turnRecordOf(live))).toBeNull();
     expect(turnRecordOf(agents)).toEqual(agents);
   });
 
-  it("grants none either in the minute after its turn ended", () => {
+  it("grants none either in the minute after its turn ended", async () => {
     const late = createLateToolResults();
     late.turnEnded({ threadId: "t", botId: "diegos", turnId: "1", token: "synthetic-hooks", toolUseIds: new Set(["call"]) });
     const ended = late.endedTurnCapability("Bearer synthetic-hooks")!;
-    for (const route of asking) expect([route, ask(turns, route, ended)]).toEqual([route, expect.objectContaining({ code: "agent_permission" })]);
-    expect(ask(turns, "POST hook", ended)).toBeNull();
+    for (const route of asking) expect([route, await ask(turns, route, ended)]).toEqual([route, expect.objectContaining({ code: "agent_permission" })]);
+    expect(await ask(turns, "POST hook", ended)).toBeNull();
   });
 });
 

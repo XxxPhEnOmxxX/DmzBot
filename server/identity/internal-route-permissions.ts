@@ -6,8 +6,8 @@
 // Reading a line:
 // - `turn`: one permission, any one of several, or "chat" for what chatting with the bot already allows. "off" is a route
 //   that server mode does not have: 404, as `off` in route-permissions.ts.
-// - `also`: a route whose exact permission depends on its body. Until the body is read for it (task 3b), every one of these
-//   is asked for too, so no body gets more than it may.
+// - `body`: `turn` is the least that gets there; the body, or the conversation it comes from, asks for the rest in
+//   server/host/internal-body-needs.ts.
 // The bot's own settings are not here: each route's fences read them, before and after this.
 import type { Permission } from "../../shared/identity/permissions.ts";
 import { createRouteTable, type Method } from "./route-match.ts";
@@ -17,14 +17,15 @@ export interface InternalRoute {
   methods: readonly Method[];
   path: string;
   turn: TurnRule;
-  also?: readonly Permission[];
+  body?: true;
   why?: string;
 }
 
 const ROOT = "/api/internal/";
-const line = (turn: TurnRule, methods: readonly Method[], path: string, extra: { also?: readonly Permission[]; why?: string } = {}): InternalRoute => ({ methods, path: ROOT + path, turn, ...extra });
+const line = (turn: TurnRule, methods: readonly Method[], path: string, extra: { body?: true; why?: string } = {}): InternalRoute => ({ methods, path: ROOT + path, turn, ...extra });
 const get = (turn: TurnRule, ...paths: readonly string[]) => paths.map((path) => line(turn, ["GET"], path));
 const post = (turn: TurnRule, ...paths: readonly string[]) => paths.map((path) => line(turn, ["POST"], path));
+const byBody = (turn: TurnRule, why: string, ...paths: readonly string[]) => paths.map((path) => line(turn, ["POST"], path, { body: true, why }));
 const off = (why: string, methods: readonly Method[], ...paths: readonly string[]) => paths.map((path) => line("off", methods, path, { why }));
 
 export const INTERNAL_ROUTES: readonly InternalRoute[] = [
@@ -54,19 +55,20 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...post("rooms.create", "create-room", "manage-room"),
 
   // ── What every later turn of the bot gets, whoever asks (Q195, Q196, Q200) ──────────────────────────────────────────
-  ...post("bots.manage", "memory", "memory/log", "team-memory", "skills/stage", "skill-burgers/edit", "skill-burgers/undo", "model-requests", "bot-deletion-requests"),
+  ...post("bots.manage", "team-memory", "skills/stage", "skill-burgers/edit", "skill-burgers/undo", "bot-deletion-requests"),
 
   // ── A computer, and a saved sign-in typed into a page (Q198) ────────────────────────────────────────────────────────
   ...post("bots.trust", "vm-exec", "computer/mcp", "computer/select", "computer/journal", "computer-asks", "cloud-computer/reset", "fill-login"),
   ...get("bots.trust", "computer/select", "computer-control"),
 
   // ── Where the body decides ───────────────────────────────────────────────────────────────────────────────────────────
-  line(["routines.create", "webhooks.create"], ["POST"], "trigger-requests", { also: ["routines.create", "webhooks.create"], why: "a schedule, a webhook or an app's trigger, by `kind`" }),
-  line("server.manage", ["POST"], "app-settings", { also: ["providers.manage", "connectors.manage", "usage.manage", "bots.manage"], why: "by the area of the setting" }),
-  line("connectors.manage", ["POST"], "mcp-servers", { also: ["bots.trust"], why: "a server that runs a command takes bots.trust too" }),
-  line("bots.create", ["POST"], "team-setup-requests", { also: ["bots.manage", "bots.trust"], why: "it makes bots, changes bots and makes departments" }),
-  line("publish.create", ["POST"], "share", { also: ["bots.create", "bots.manage"], why: "publishing, importing or exporting a bot" }),
-  line("bots.manage", ["POST"], "profile-requests", { also: ["bots.trust"], why: "the bot's folder takes bots.trust" }),
+  ...byBody(["routines.create", "webhooks.create"], "a schedule, or a webhook or an app's trigger", "trigger-requests"),
+  ...byBody("chat", "by the area of the setting", "app-settings"),
+  ...byBody("chat", "listing is chat; a change is connectors.manage, and bots.trust for a server that runs a program", "mcp-servers"),
+  ...byBody("chat", "publishing, importing or exporting a bot", "share"),
+  ...byBody("chat", "it makes bots, changes bots and makes departments", "team-setup-requests"),
+  ...byBody("chat", "for the bot's owner or bots.manage; its folder takes bots.trust too", "profile-requests", "model-requests"),
+  ...byBody("chat", "the asker's own notes are theirs; the bot's common ones and a room's reach everyone", "memory", "memory/log"),
 
   // ── Not in server mode (Q201, Q202) ──────────────────────────────────────────────────────────────────────────────────
   ...off("server mode has no meetings", ["POST"], "meetings/join", "meetings/status", "meetings/chat", "meetings/leave", "meetings/notes"),
