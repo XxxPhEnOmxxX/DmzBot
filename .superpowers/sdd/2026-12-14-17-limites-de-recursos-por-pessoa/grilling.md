@@ -10,3 +10,7 @@ Perguntas Q250 a Q260, com recomendação: Q250 teto de conexões só em `/api/e
 
 - **Turnos fora da 14-17:** não haverá limite de turnos por pessoa. Caem a Q255, a Q256, a Q257 e a parte de turnos da Q254. Isso revoga, para turnos, a Q219 e a Q220 do grilling da 2026-12-14-02; a 14-17 fica com conexões e upload.
 - Q250 a Q253, Q254 (só conexões e upload), Q258, Q259 e Q260 (revista: sem turnos, a dependência da pessoa do turno da 05 cai) seguem abertas.
+
+## Rodada 1, resposta final (2026-12-14)
+
+“Todas recomendações” para Q250 a Q254 (sem turnos), Q258, Q259 e Q260 revista ([decisions.md](../../../docs/changes/decisions.md#14-21-opcao-a-e-14-17-rodada-1)). A fronteira fica vazia; falta o usuário confirmar o entendimento.
