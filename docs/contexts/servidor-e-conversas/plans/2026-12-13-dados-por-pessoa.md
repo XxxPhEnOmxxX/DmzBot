@@ -260,14 +260,14 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 
 **Arquivos:** novo `server/identity/per-person.e2e.test.ts`, no padrão de `server/identity/authorization.e2e.test.ts`; `scripts/testing/admin-scope-ratchet.test.ts`.
 
-- [ ] **e2e no modo servidor,** com a Ana e o Diego (Membro) e a Carla (Administrador, com as 11 permissões administrativas):
+- [x] **e2e no modo servidor,** com a Ana e o Diego (Membro) e a Carla (Administrador, com as 11 permissões administrativas):
   - os três conversam com o mesmo bot, e ninguém recebe a conversa de outro por rota, stream ou busca;
   - a Carla vê a configuração do bot e não as conversas;
   - o Diego cria um bot, a Carla libera o uso para a Ana e passa o dono para a Ana;
   - a Ana troca o e-mail e continua com tudo;
   - a Ana é desativada e reativada, e tudo volta.
-- [ ] **Catraca:** nenhuma entrada de `REMAINING` cita mais a 2026-12-13-04. As que sobraram têm o motivo da mudança que as resolve.
-- [ ] Commit `test(servidor): e2e de privacidade por pessoa (2026-12-13-04)`.
+- [x] **Catraca:** nenhuma entrada de `REMAINING` cita mais a 2026-12-13-04. As que sobraram têm o motivo da mudança que as resolve.
+- [x] Commit `test(servidor): e2e de privacidade por pessoa (2026-12-13-04)`.
 
 ### Tarefa 11: interface por pessoa
 
