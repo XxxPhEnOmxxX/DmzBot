@@ -48,12 +48,27 @@ O usuário aceitou todas as recomendações ("Sim, todas as recomendações", 20
 
 As perguntas Q106, Q107 e Q109 da rodada 1 foram retiradas: a Q62, a Q63 e a C1 da 07 já as respondiam.
 
-## Próxima rodada
+## Decisões da rodada 2
 
-Ficam para a rodada 2:
+O usuário aceitou todas as recomendações ("Sim, todas as recomendações", 2026-12-14).
 
-- onde mora a autoridade do turno e a catraca das rotas internas;
-- as quatro entradas da catraca do escopo `admin` que passam à 05;
-- a leitura de outras conversas pelo agente;
-- os chamadores do loopback sem sessão (scripts de atualização e o conector DmzBot);
-- webhooks e rotinas sem autor.
+| Q | Decisão |
+| --- | --- |
+| Q117 | A pessoa e a autoridade da Q104 moram no registro do turno no servidor (`InternalCapability` ganha `actor`), gravadas no início do turno. O token continua estável por conversa, para manter o motor aquecido. Cada chamada é resolvida pelo turno ativo, e as permissões da pessoa são relidas a cada chamada. Quem perde uma permissão no meio do turno perde o efeito na hora. |
+| Q118 | Cada rota de `/api/internal/*` declara a permissão que exige, ou declara que só usa as de conversar, numa tabela como a da ADR 0010. Um teste-catraca falha quando surge rota interna sem declaração. As rotas do Cloud (`guarded`, `interrupt`, `queue`) ficam `off` no modo servidor. |
+| Q119 | `canManageCommandAllowlist` passa a `bots.trust`. A chave que "age como o dono" sai no modo servidor (Q113). `ownerReview` do cartão de equipe e de MCP passa a `connectors.manage`, com `bots.trust` também quando o MCP é por comando. `ownerCanOpenOutside` passa a `bots.trust`. |
+| Q120 | O agente só lê, por `session-read`, `session-search` e `recall`, as conversas que quem pediu poderia ler, além do filtro de audiência da 04. Um teste prova que o bot de uma pessoa não traz o conteúdo de uma conversa privada de outra. |
+| Q121 | No modo servidor, os scripts de atualização (`GET /api/health/engines`) e o conector DmzBot (`GET /api/seats`) usam token de script com a permissão da rota: `server.manage` e `usage.manage`. `GET /api/health` continua público, sem a versão do servidor (B3 da 07). |
+| Q122 | Sem migração: não há instalação no modo servidor. Webhook ou rotina sem autor nasce pausado no modo servidor, com aviso para quem tem `bots.manage`, até alguém assumir. A partir daí roda com a autoridade de quem assumiu. |
+| Q123 | O token permanente de um runtime externo só identifica o runtime; a autoridade vem do turno que ele executa (Q117). Fora de um turno, o runtime não alcança nada além do próprio status. |
+
+## Decisões da rodada 3
+
+O usuário aceitou todas as recomendações ("Sim, todas as recomendações", 2026-12-14).
+
+| Q | Decisão |
+| --- | --- |
+| Q124 | O turno de quem não tem `bots.trust` roda em "perguntar", mesmo num bot em Full ou com aprovação automática. A pessoa vê os cartões das próprias ações e decide. As concessões lembradas do bot (comandos sempre permitidos) não valem para ela. Rotina e webhook seguem a mesma regra pela autoridade do autor. |
+| Q125 | Cada recusa por falta de permissão (Q105) vai para a Auditoria, com quem pediu, o bot, a permissão que faltou e a rota interna, sem o conteúdo da conversa. Recusas repetidas do mesmo turno para a mesma permissão viram uma linha só, com contagem. |
+
+O grilling terminou com a rodada 3. Seguem a spec e o plano, que o usuário aprova antes da execução. A execução espera o merge da 2026-12-13-04.

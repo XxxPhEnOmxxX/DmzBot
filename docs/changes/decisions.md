@@ -573,9 +573,9 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 <a id="grilling-da-05"></a>
 
-## 2026-12-14 — Grilling da 05, rodada 1: autoridade do turno, broker obrigatório e limites por pessoa numa mudança própria
+## 2026-12-14 — Grilling da 05: autoridade do turno, broker obrigatório e limites por pessoa numa mudança própria
 
-- **Pergunta:** a rodada 1 do grilling da 2026-12-13-05 (Q103 a Q105, Q108 e Q110 a Q116).
+- **Pergunta:** as três rodadas do grilling da 2026-12-13-05 (Q103 a Q105, Q108 e Q110 a Q125).
 - **Citação:** "Sim, todas as recomendações".
 - **Escopo:** 2026-12-13-05; 2026-12-14-02 (nova).
 - **Validade:** até a entrega da 05 ou nova decisão do usuário.
@@ -586,6 +586,9 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - também no modo servidor: só chave de API pelo broker, instâncias sem cobertura do broker recusadas, teste-catraca das credenciais;
   - webhooks e rotinas ganham `createdBy` e pausam com o autor;
   - o modo servidor fica só em Linux com a caixa, pela Q62 da 07;
+  - a autoridade mora no registro do turno, cada rota interna declara a permissão e uma catraca cobre as rotas novas;
+  - o turno de quem não tem `bots.trust` roda em "perguntar";
+  - as recusas vão para a Auditoria;
   - detalhes no [grilling da 05](../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md).
 
 <a id="d8-d9-da-04"></a>
