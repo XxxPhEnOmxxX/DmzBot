@@ -1645,14 +1645,13 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) throw new Error(NO_ANTHROPIC_KEY);
       const model = named ?? config.managedModels?.[0] ?? config.endpointModels?.[0] ?? "claude-haiku-5-5";
       const env: NodeJS.ProcessEnv = { ...environment(config.endpointModels ? undefined : model), ...(maxOutputTokens === undefined ? {} : { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxOutputTokens) }) };
-      // Runs in an empty temp folder so no project settings or files leak in.
+      // Runs in an empty temp folder so no project settings or files leak in. Server mode: in the box like the bot's turns (it reads the conversation and holds the instance's key); planBox binds `cwd`.
       const cwd = mkdtempSync(join(tmpdir(), "dmz-claude-background-"));
       try {
         const executable = executableFor(env);
         const ran = await runClaudeOnce({
           cli: cliToLaunch(config.cli, findCliCandidates(config.cli, env.PATH ?? "")[0]), executable, prompt,
           options: { ...backgroundCallOptions({ model, supports: (flag) => cliVersion !== null && claudeCliSupports(cliVersion, flag), isolated: backgroundIsolated(inheritsUserConfig(env), botBox.hardensServerReads()) }), cwd, env },
-          // Server mode: in the box like the bot's turns (it reads the conversation and holds the instance's key); planBox binds `cwd`.
           spawn: { botWork: true, ...(readServerMode(process.env) ? { box: { engine: DRIVER_KIND } } : {}) }, timeoutMs: timeoutMs ?? BACKGROUND_CALL_TIMEOUT_MS, signal, maxOutputBytes: 1_000_000,
           timedOut: "Claude review timed out", aborted: "Claude review aborted",
         });
