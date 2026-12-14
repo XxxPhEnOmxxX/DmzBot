@@ -5,6 +5,7 @@ import type { Server } from "node:net";
 import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../../browser-engine.ts";
 import { sanitizePageText } from "../../browser-page-health.ts";
 import { FLEET_FIRST_PORT, FLEET_PORT_STRIDE } from "../../fleet.ts";
+import { readServerMode } from "../../identity/server-mode.ts";
 import { desktopParent } from "../../parent-port.ts";
 import { botEngineSessions } from "../../procs.ts";
 import { openGate, resolveTarget, type EgressGate, type GateTarget, type GateUpstream, type ResolvedAddress } from "./gate.ts";
@@ -89,6 +90,9 @@ export interface EgressSetup {
    * none of the person's computers shares it; null where this browser may not use a computer's connection. Only the
    * sites that turn away data centres (home-sites.ts) go through it. */
   device?(session: string): GateUpstream | { away: string } | { unshared: true } | null;
+  /** DMZ_MODE=server: the fixed blocks hold, and the owner's switch, allow-list and a bot's ports open nothing. Read
+   * from the environment when not given. */
+  serverMode?: boolean;
 }
 
 interface Blocked { target: string; reason: Refusal }
@@ -116,6 +120,7 @@ export class BrowserEgress {
       listeners: setup.listeners ?? new OwnListeners(setup.host),
       ownership: setup.ownership ?? new ListenerOwnership({ sessions: botEngineSessions }),
       resolve: setup.resolve ?? resolveTarget,
+      serverMode: setup.serverMode ?? readServerMode(process.env),
     };
   }
 
@@ -132,6 +137,9 @@ export class BrowserEgress {
   rules(): EgressRules {
     const setup = this.setup;
     if (!setup) throw new Error("The browser's network gate is not set up.");
+    if (setup.serverMode) {
+      return { host: setup.host, ownPort: (port) => setup.listeners.has(port), botPort: async () => false, localNetwork: false, allowed: () => false, fixedBlocks: true };
+    }
     const config = setup.config();
     return {
       host: setup.host,
@@ -139,6 +147,7 @@ export class BrowserEgress {
       botPort: (port) => setup.ownership.botOwned(port),
       localNetwork: setup.host === "server" ? config?.localNetwork === true : config?.localNetwork !== false,
       allowed: allowList(setup.host === "server" ? config?.allow : undefined),
+      fixedBlocks: false,
     };
   }
 

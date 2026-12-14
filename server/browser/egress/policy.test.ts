@@ -234,3 +234,35 @@ describe("names that mean this machine", () => {
     for (const host of ["example.com", "localhost.example.com", "mylocalhost", "localtest.me"]) expect(namesThisMachine(host), host).toBe(false);
   });
 });
+
+describe("server mode's fixed blocks", () => {
+  // Every door a self-hosted server has, open: the owner's switch, an allow-list that names every range, a bot's port.
+  const open: Partial<EgressRules> = { fixedBlocks: true, localNetwork: true, allowed: () => true, botPort: async () => true, ownPort: () => false };
+
+  it.each([
+    ["loopback by address", "127.0.0.1:3000", ["127.0.0.1"]],
+    ["localhost", "localhost:3000", ["127.0.0.1", "::1"]],
+    ["IPv6 loopback", "[::1]:3000", ["::1"]],
+    ["IPv4-mapped loopback", "x.test:80", ["::ffff:127.0.0.1"]],
+    ["the local network", "nas.test:443", ["192.168.1.20"]],
+    ["IPv6 unique local", "x.test:443", ["fd12::1"]],
+    ["this machine's own public address", "me.test:443", ["198.51.100.7"]],
+    ["link-local", "x.test:80", ["169.254.1.1"]],
+    ["the metadata service", "x.test:80", ["169.254.169.254"]],
+    ["a reserved address", "x.test:80", ["0.0.0.0"]],
+    ["NAT64 of a private address", "x.test:80", ["64:ff9b::a00:1"]],
+    ["a name with one public and one private address", "mixed.test:443", ["93.184.215.14", "10.0.0.9"]],
+  ])("refuses %s whatever the switch, the allow-list and the bot's ports say", async (_label, target, addresses) => {
+    expect(await decide("server", target, addresses, open)).not.toBeNull();
+  });
+
+  it("still lets a public address through", async () => {
+    expect(await decide("server", "example.com:443", ["93.184.215.14"], open)).toBeNull();
+  });
+
+  it("leaves a self-hosted server in local mode as it is: the switch and the allow-list open what they name", async () => {
+    const local = { ...open, fixedBlocks: false };
+    expect(await decide("server", "nas.test:443", ["192.168.1.20"], local)).toBeNull();
+    expect(await decide("server", "127.0.0.1:3000", ["127.0.0.1"], local)).toBeNull();
+  });
+});

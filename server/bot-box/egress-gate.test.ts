@@ -181,3 +181,56 @@ linuxBox("the box's egress gate", () => {
     expect(answer).toBe(400);
   });
 });
+
+/** Where a gate listens in a test that runs everywhere: a unix socket, or a named pipe on Windows. */
+function anySocketPath(dir: string, name: string): string {
+  return process.platform === "win32" ? `\\\\.\\pipe\\dmz-${name}-${process.pid}-${Math.random().toString(36).slice(2)}` : join(dir, `${name}.sock`);
+}
+
+describe("the box's egress gate in server mode (fixed blocks)", () => {
+  const cleanup: Array<() => Promise<void> | void> = [];
+  afterEach(async () => { for (const fn of cleanup.splice(0).reverse()) await fn(); });
+
+  async function gate(options: Partial<Parameters<typeof openBoxEgressGate>[0]> = {}): Promise<BoxEgressGate> {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-egress-"));
+    cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+    const opened = await openBoxEgressGate({ socketPath: anySocketPath(dir, "e"), ...options });
+    cleanup.push(() => opened.close());
+    return opened;
+  }
+
+  it("refuses every address outside the public internet even when the caller's decision lets everything through", async () => {
+    const refused: string[] = [];
+    const opened = await gate({ fixedBlocks: true, decide: async () => null, resolve: async (host) => [{ address: host, family: host.includes(":") ? 6 : 4 }], onRefusal: (_target, reason) => refused.push(reason) });
+    for (const target of ["127.0.0.1:3000", "[::1]:3000", "10.0.0.5:443", "192.168.1.1:80", "169.254.169.254:80", "[fd00:ec2::254]:80", "0.0.0.0:80", "[::ffff:10.0.0.1]:80"]) {
+      expect((await connectVia(opened.socketPath, target)).status, target).toBe("403");
+    }
+    expect((await getVia(opened.socketPath, "http://10.0.0.5/page")).status).toBe(403);
+    expect(refused).toHaveLength(9);
+  });
+
+  it("refuses a name that resolves to one public and one blocked address", async () => {
+    const opened = await gate({ fixedBlocks: true, decide: async () => null, resolve: async () => [PUBLIC, { address: "10.0.0.9", family: 4 }] });
+    expect((await connectVia(opened.socketPath, "mixed.example:443")).status).toBe("403");
+  });
+
+  it("never asks the network connectors: a site an admin listed goes out under the fixed blocks like any other", async () => {
+    let asked = 0;
+    const connector = { name: "office", open: async () => { asked += 1; return { gone: true } as const; } };
+    const opened = await gate({ fixedBlocks: true, upstream: () => { asked += 1; return connector as never; }, resolve: async () => [{ address: "10.0.0.5", family: 4 }] });
+    expect((await connectVia(opened.socketPath, "intranet.example:443")).status).toBe("403");
+    expect((await getVia(opened.socketPath, "http://intranet.example/wiki")).status).toBe(403);
+    expect(asked).toBe(0);
+  });
+
+  it("still reaches a public destination, at the address it checked", async () => {
+    const upstream = createServer((req, res) => res.end(`served ${req.url}`));
+    await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+    cleanup.push(() => new Promise<void>((resolve) => upstream.close(() => resolve())));
+    const port = (upstream.address() as { port: number }).port;
+    // The loopback listener stands in for a public host: only this test's classifier calls its address public.
+    const opened = await gate({ fixedBlocks: true, blocked: (address) => address !== "127.0.0.1", decide: async () => null, resolve: async () => [{ address: "127.0.0.1", family: 4 }] });
+    expect(await getVia(opened.socketPath, `http://example.com:${port}/page`)).toEqual({ status: 200, body: "served /page" });
+    expect((await connectVia(opened.socketPath, `example.com:${port}`)).status).toBe("200");
+  });
+});

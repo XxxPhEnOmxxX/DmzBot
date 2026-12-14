@@ -16,12 +16,12 @@ import { SERVER_ROOT, resolveProxy } from "../proxy-paths.ts";
 import { bridgedCommand, usesNodeBridge, type BridgeTools } from "./bridge.ts";
 import { GITHUB_GRANT, boxGithubGit } from "../github/git-access.ts";
 import { brokerRewrite } from "./broker-env.ts";
-import { openCredentialBroker, type BrokerGrant, type CredentialBroker } from "./broker.ts";
+import { openCredentialBroker, type BrokerGrant, type CredentialBroker, type CredentialBrokerOptions } from "./broker.ts";
 import { assertProcessPlanIsBrokered } from "./brokered-spawn.ts";
 import { readServerMode } from "../identity/server-mode.ts";
 import { boxWanted, detectBox, podmanContainer, serverImage, type BoxDetection, type BoxKind } from "./detect.ts";
 import { BOX_WARN_ONLY_CHECKS, mustPassFailures, type BotSandboxReason, type BotSandboxStatus } from "../../shared/bot-sandbox.ts";
-import { openBoxEgressGate, type BoxEgressGate } from "./egress-gate.ts";
+import { openBoxEgressGate, type BoxEgressGate, type EgressGateOptions } from "./egress-gate.ts";
 import { networkRoute } from "../network-route.ts";
 import { boxEnvironment } from "./env.ts";
 import { openHarnessGate, type HarnessGate } from "./harness-gate.ts";
@@ -63,6 +63,13 @@ export interface WrappedSpawn {
 export type BoxAudienceScope = (input: { threadId: string; botId: string | null; sharedProcess: boolean }) => BoxAudience | null;
 
 /** What the box runtime offers the broker's callers: mint a conversation-bound grant (an MCP server's headers). */
+/** How the box's egress gate and broker are opened: in server mode under the fixed blocks, with the network connectors
+ * left out of the egress gate; in local mode the connectors route the sites their admins listed. */
+export function boxGateOptions(env: Record<string, string | undefined>): { egress: Pick<EgressGateOptions, "fixedBlocks" | "upstream">; broker: Pick<CredentialBrokerOptions, "fixedBlocks"> } {
+  const serverMode = readServerMode(env);
+  return { egress: serverMode ? { fixedBlocks: true } : { fixedBlocks: false, upstream: networkRoute }, broker: { fixedBlocks: serverMode } };
+}
+
 export interface BoxBroker {
   port: number;
   mintForThread: CredentialBroker["mintForThread"];
@@ -413,9 +420,10 @@ export class BotBox {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const egressSocket = join(dir, "egress.sock"), harnessSocket = join(dir, "harness.sock"), brokerSocket = join(dir, "broker.sock");
     for (const socket of [egressSocket, harnessSocket, brokerSocket]) rmSync(socket, { force: true });
-    this.egress = await openBoxEgressGate({ socketPath: egressSocket, upstream: networkRoute });
+    const gates = boxGateOptions(env);
+    this.egress = await openBoxEgressGate({ socketPath: egressSocket, ...gates.egress });
     this.harness = await openHarnessGate({ socketPath: harnessSocket, port: options.port });
-    this.credentials = await openCredentialBroker({ socketPath: brokerSocket });
+    this.credentials = await openCredentialBroker({ socketPath: brokerSocket, ...gates.broker });
     this.seccompFile = writeSeccompFile(dir);
     const bridges: BoxBridge[] = [
       { name: "egress", port: BOX_EGRESS_PORT, socket: egressSocket },

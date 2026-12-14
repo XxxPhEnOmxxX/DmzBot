@@ -4,7 +4,8 @@
 // the local network, the cloud metadata service nor Fly's private network, whatever name it uses.
 // Security: a site a team's admin listed for a network connector (server/network-connectors.ts) goes down that connector
 // before any name is resolved here, and never anywhere else: while the connector is away it is refused, not sent out to
-// the internet, where the same name could be someone else's.
+// the internet, where the same name could be someone else's. In server mode the connectors are off: no site goes down
+// one, and every address is checked against the fixed blocks (server/safe-fetch.ts) before any other decision.
 import { createServer, request as httpRequest, type ClientRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { duplexPair, type Duplex } from "node:stream";
@@ -14,6 +15,7 @@ import { connectChecked, resolveTarget, type ResolvedAddress } from "../browser/
 import { refusalFor, type EgressRules } from "../browser/egress/policy.ts";
 import { guardedHandler } from "./broker-headers.ts";
 import type { NetworkRoute } from "../network-route.ts";
+import { isFixedBlock } from "../safe-fetch.ts";
 
 export interface EgressGateOptions {
   socketPath: string;
@@ -23,8 +25,13 @@ export interface EgressGateOptions {
   onRefusal?(target: { host: string; port: number }, reason: string): void;
   /** How long a CONNECT waits for the destination to answer before a 502. */
   connectTimeoutMs?: number;
-  /** The team's own network, for the sites its admins listed; null for every other site. */
+  /** The team's own network, for the sites its admins listed; null for every other site. Never asked with `fixedBlocks`. */
   upstream?(target: { host: string; port: number }): NetworkRoute | null;
+  /** Server mode (DMZ_MODE=server): every resolved address is checked against the fixed blocks before `decide`, so no
+   * decision opens them, and the network connectors are never asked. */
+  fixedBlocks?: boolean;
+  /** Which addresses the fixed blocks close: isFixedBlock unless a test passes its own. */
+  blocked?(address: string): boolean;
 }
 
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -73,6 +80,8 @@ function parseConnectTarget(raw: string | undefined): { host: string; port: numb
 export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgressGate> {
   const decide = options.decide ?? boxRefusal;
   const resolve = options.resolve ?? resolveTarget;
+  const blocked = options.fixedBlocks ? options.blocked ?? ((address: string) => isFixedBlock(address)) : null;
+  const upstreamOf = (target: { host: string; port: number }) => (blocked ? null : options.upstream?.(target) ?? null);
   const sockets = new Set<Socket | Duplex | ClientRequest>();
   const track = <T extends Socket | Duplex | ClientRequest>(socket: T): T => {
     sockets.add(socket);
@@ -88,6 +97,7 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
   const check = async (target: { host: string; port: number }): Promise<{ addresses: ResolvedAddress[] } | { refused: string } | { unresolved: true }> => {
     const addresses = await resolve(target.host);
     if (!addresses.length) return { unresolved: true };
+    if (blocked && addresses.some(({ address }) => blocked(address))) { refuse(target, "fixed-block"); return { refused: "fixed-block" }; }
     const refusal = await decide(target, addresses).catch(() => "error");
     if (refusal !== null) { refuse(target, refusal); return { refused: refusal }; }
     return { addresses };
@@ -105,7 +115,7 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
       return;
     }
     const target = { host: url.hostname.replace(/^\[|\]$/g, ""), port: Number(url.port || 80) };
-    const through = options.upstream?.(target) ?? null;
+    const through = upstreamOf(target);
     if (through) {
       const opened = await through.open(target).catch((): LinkOpened => ({ gone: true }));
       if (req.socket.destroyed) { if ("join" in opened) opened.cancel(); return; }
@@ -144,7 +154,7 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
   server.on("connect", async (req: IncomingMessage, client: Duplex, head: Buffer) => {
     const target = parseConnectTarget(req.url);
     if (!target) { client.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n"); return; }
-    const through = options.upstream?.(target) ?? null;
+    const through = upstreamOf(target);
     if (through) {
       const opened = await through.open(target).catch((): LinkOpened => ({ gone: true }));
       if (client.destroyed) { if ("join" in opened) opened.cancel(); return; }

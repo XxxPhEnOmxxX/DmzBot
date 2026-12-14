@@ -115,6 +115,9 @@ export interface EgressRules {
   localNetwork: boolean;
   /** Self-hosted servers: `browserEngine.egress.allow`. */
   allowed(address: string, port: number): boolean;
+  /** Server mode (DMZ_MODE=server): every address outside the public internet is refused, whatever `localNetwork`,
+   * `allowed` and `botPort` say (server/safe-fetch.ts isFixedBlock). */
+  fixedBlocks?: boolean;
 }
 
 /**
@@ -138,6 +141,7 @@ export async function refusalFor(
       kind = listed(own, address) ? "this-machine" : "private";
     }
     if (kind === "public") continue;
+    if (rules.fixedBlocks) return kind === "private" ? "local-network" : kind === "loopback" || kind === "this-machine" ? "this-computer" : kind;
     if (kind === "metadata" || kind === "link-local" || kind === "reserved") return kind;
     if (kind === "private") {
       // An entry in the owner's allow list opens a private range, never DmzBot's own ports inside it: the switch

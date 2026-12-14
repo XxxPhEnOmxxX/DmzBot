@@ -2,11 +2,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { connect, createServer, isIP, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../../browser-engine.ts";
 import { BrowserEgress, OwnListeners, staticOwnPorts, UNSHARED_NOTICE } from "./registry.ts";
 import type { ListenerOwnership } from "./ownership.ts";
+import { refusalFor } from "./policy.ts";
 
 const noScans = { streamPorts: () => [], devToolsPorts: () => [] };
 
@@ -105,6 +106,45 @@ describe("one gate per browser session", () => {
     // On a server the switch is off unless the owner turned it on.
     expect(egress().rules().localNetwork).toBe(false);
     expect(egress({ localNetwork: true }).rules().localNetwork).toBe(true);
+  });
+
+  it("in server mode turns the fixed blocks on and gives the switch, the allow-list and a bot's ports no effect", async () => {
+    const config = { localNetwork: true, allow: ["10.0.0.0/8", "127.0.0.1"] };
+    const ownedByBots = { botOwned: async () => true } as unknown as ListenerOwnership;
+    const server = new BrowserEgress();
+    server.configure({ host: "server", serverMode: true, config: () => config, listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership: ownedByBots });
+    const rules = server.rules();
+    expect(rules.fixedBlocks).toBe(true);
+    expect(rules.localNetwork).toBe(false);
+    expect(rules.allowed("10.1.2.3", 80)).toBe(false);
+    expect(await rules.botPort(3000)).toBe(false);
+    expect(await refusalFor({ host: "10.1.2.3", port: 80 }, [{ address: "10.1.2.3" }], rules)).not.toBeNull();
+    expect(await refusalFor({ host: "localhost", port: 3000 }, [{ address: "127.0.0.1" }], rules)).not.toBeNull();
+    // The same server in local mode keeps the owner's doors.
+    const local = new BrowserEgress();
+    local.configure({ host: "server", serverMode: false, config: () => config, listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership: ownedByBots });
+    expect(local.rules().fixedBlocks).toBe(false);
+    expect(await refusalFor({ host: "10.1.2.3", port: 80 }, [{ address: "10.1.2.3" }], local.rules())).toBeNull();
+  });
+
+  it("reads server mode from DMZ_MODE when the host does not say, so a server-mode browser never misses the fixed blocks", () => {
+    const configure = () => {
+      const value = new BrowserEgress();
+      value.configure({ host: "server", config: () => ({ localNetwork: true }), listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership });
+      return value.rules();
+    };
+    vi.stubEnv("DMZ_MODE", "server");
+    try {
+      expect(configure()).toMatchObject({ fixedBlocks: true, localNetwork: false });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    vi.stubEnv("DMZ_MODE", "");
+    try {
+      expect(configure()).toMatchObject({ fixedBlocks: false, localNetwork: true });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("turns a session's refusals into one page-health line, once", async () => {

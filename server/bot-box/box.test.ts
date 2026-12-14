@@ -4,12 +4,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BotBox, BoxRequiredError, runningBoxes, BoxRunner, BOX_EGRESS_PORT, flyApiPrivate, writeSeccompFile } from "./box.ts";
+import { BotBox, BoxRequiredError, runningBoxes, BoxRunner, BOX_EGRESS_PORT, boxGateOptions, flyApiPrivate, writeSeccompFile } from "./box.ts";
 import { keyringDenied, KEYRING_PROBES, processStart, seesProcess } from "./box-probe.ts";
 import { procHidepid } from "./hidepid.ts";
 import { boxUploadsDir, visibleInBox } from "./plan.ts";
 import { DENIED_SYSCALLS, seccompBytes, seccompSupported } from "./seccomp.ts";
 import { engineInstallRoots, npmEnginesPrefix } from "../engine-roots.ts";
+import { networkRoute } from "../network-route.ts";
 import { spawnCli } from "../procs.ts";
 import { waitForExit } from "../procs.ts";
 
@@ -568,5 +569,15 @@ describe("the self-check's kernel-keyring call", () => {
   it.skipIf(process.platform !== "linux")("the perl line runs as written", () => {
     const [, detail] = keyringDenied((command, args) => command === "perl" ? spawnSync(command, args, { encoding: "utf8" }) : missing);
     expect(detail).toMatch(/^perl: (ok|errno \d+)$/);
+  });
+});
+
+describe("the box's gates in server mode", () => {
+  it("turns the fixed blocks on in the egress gate and the broker, and takes the network connectors out of the egress gate", () => {
+    expect(boxGateOptions({ DMZ_MODE: "server" })).toEqual({ egress: { fixedBlocks: true }, broker: { fixedBlocks: true } });
+  });
+
+  it("leaves local mode as it is: the network connectors route their sites, and no fixed blocks are added", () => {
+    expect(boxGateOptions({})).toEqual({ egress: { fixedBlocks: false, upstream: networkRoute }, broker: { fixedBlocks: false } });
   });
 });
