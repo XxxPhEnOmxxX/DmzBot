@@ -1,14 +1,37 @@
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { linkTestDirectory, supportsFileSymlinks } from "../testing/symlink-capability.ts";
 import { createConversationFolderCleanup, type LiveRecords } from "./conversation-folder-cleanup.ts";
 import { describeOrphanReport, orphanSweepMaxShare, orphanSweepMode, sweepOrphans, type OrphanSweepDeps, type OrphanSweepMode } from "./orphan-sweep.ts";
+
+/** A narrow stand-in for one late link: once `linkAt` is set, only a look at that one path (never before) shows a link in
+ * place of the file, and every unlink is recorded. Everything else goes to the real file system. */
+const late = vi.hoisted(() => ({ linkAt: undefined as string | undefined, looks: 0, unlinked: [] as string[] }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const real = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...real,
+    lstat: (async (path: Parameters<typeof real.lstat>[0], options?: never) => {
+      const stats = await real.lstat(path, options);
+      if (late.linkAt === undefined || String(path) !== late.linkAt) return stats;
+      late.looks++;
+      return Object.assign(Object.create(Object.getPrototypeOf(stats)), stats, { isFile: () => false, isSymbolicLink: () => true });
+    }) as typeof real.lstat,
+    unlink: (async (path: Parameters<typeof real.unlink>[0]) => { late.unlinked.push(String(path)); await real.unlink(path); }) as typeof real.unlink,
+  };
+});
+
+const itWithFileSymlinks = it.skipIf(!supportsFileSymlinks());
 
 const DAY = 24 * 60 * 60 * 1000;
 const made: string[] = [];
 afterEach(() => {
+  late.linkAt = undefined;
+  late.looks = 0;
+  late.unlinked = [];
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -296,15 +319,11 @@ describe("failing closed", () => {
     expect(allThere(h)).toBe(true);
   });
 
-  it("checks an event log again just before removing it: come back, or no longer a plain file", async () => {
+  it("checks an event log again just before removing it: a conversation may have come back", async () => {
     let step = 0, armed = false;
     const f = fixture({
       paused: () => {
-        if (armed && ++step === 3) {
-          f.bots.push({ id: "merged", tasks: [{ threadId: "gone1" }] });
-          unlinkSync(f.files.orphanNative);
-          symlinkSync(put(join(f.outside, "precious.ndjson")), f.files.orphanNative);
-        }
+        if (armed && ++step === 3) f.bots.push({ id: "merged", tasks: [{ threadId: "gone1" }] });
         return null;
       },
     });
@@ -315,17 +334,54 @@ describe("failing closed", () => {
     await f.sweep();
     expect(step).toBeGreaterThanOrEqual(3);
     expect(existsSync(f.files.orphanEvents)).toBe(true);
+  });
+
+  it("checks an event log again just before removing it: a link that appears after the candidate was chosen is never unlinked", async () => {
+    let step = 0, armed = false;
+    const f = fixture({
+      paused: () => {
+        if (armed && ++step === 3) late.linkAt = f.files.orphanNative;
+        return null;
+      },
+    });
+    f.setMode("remove");
+    await f.daily(7);
+    f.later(1);
+    armed = true;
+    await f.sweep();
+    expect(step).toBeGreaterThanOrEqual(3);
+    expect(late.looks).toBeGreaterThan(0);
+    expect(late.unlinked).not.toContain(f.files.orphanNative);
+    expect(existsSync(f.files.orphanNative)).toBe(true);
+  });
+
+  itWithFileSymlinks("checks an event log again just before removing it: a file link in its place stays (requires file symlinks)", async () => {
+    let step = 0, armed = false;
+    const f = fixture({
+      paused: () => {
+        if (armed && ++step === 3) {
+          unlinkSync(f.files.orphanNative);
+          symlinkSync(put(join(f.outside, "precious.ndjson")), f.files.orphanNative, "file");
+        }
+        return null;
+      },
+    });
+    f.setMode("remove");
+    await f.daily(7);
+    f.later(1);
+    armed = true;
+    await f.sweep();
+    expect(step).toBeGreaterThanOrEqual(3);
     expect(lstatSync(f.files.orphanNative).isSymbolicLink()).toBe(true);
     expect(existsSync(join(f.outside, "precious.ndjson"))).toBe(true);
   });
 
-  it("never follows a link out of the data folder, in its listings or its measures", async () => {
+  it("never follows a folder link out of the data folder, in its listings or its measures", async () => {
     const f = fixture();
-    const victims = [put(join(f.outside, "results", "r.txt"), "x".repeat(10_000)), put(join(f.outside, "log.ndjson")), f.install(join(f.outside, "bot", "t9"))];
-    symlinkSync(join(f.outside, "results"), join(f.dataDir, "tool-results", "linked"), "dir");
-    symlinkSync(join(f.outside, "results"), join(f.dataDir, "tool-results", "gone1", "inner-link"), "dir");
-    symlinkSync(join(f.outside, "log.ndjson"), join(f.dataDir, "events", "linked.ndjson"));
-    symlinkSync(join(f.outside, "bot"), join(f.dataDir, "task-workspaces", "linked-bot"), "dir");
+    const victims = [put(join(f.outside, "results", "r.txt"), "x".repeat(10_000)), f.install(join(f.outside, "bot", "t9"))];
+    linkTestDirectory(join(f.outside, "results"), join(f.dataDir, "tool-results", "linked"));
+    linkTestDirectory(join(f.outside, "results"), join(f.dataDir, "tool-results", "gone1", "inner-link"));
+    linkTestDirectory(join(f.outside, "bot"), join(f.dataDir, "task-workspaces", "linked-bot"));
     f.setMode("remove");
     const first = await f.sweep();
     expect(first.toolResults.count).toBe(1);
@@ -335,6 +391,19 @@ describe("failing closed", () => {
     // The links were made after the fixture's clock was read: one more day for their own week.
     await f.daily(9);
     expect(victims.filter((path) => !existsSync(path))).toEqual([]);
+    expect(existsSync(f.files.orphanResults)).toBe(false);
+  });
+
+  itWithFileSymlinks("never follows a file link out of the data folder, in its listings or its measures (requires file symlinks)", async () => {
+    const f = fixture();
+    const victim = put(join(f.outside, "log.ndjson"));
+    symlinkSync(victim, join(f.dataDir, "events", "linked.ndjson"), "file");
+    f.setMode("remove");
+    const first = await f.sweep();
+    expect(first.eventLogs.count).toBe(2);
+    expect(first.conversations.onDisk).toBe(6);
+    await f.daily(9);
+    expect(existsSync(victim)).toBe(true);
     expect(existsSync(f.files.orphanResults)).toBe(false);
   });
 
