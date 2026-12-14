@@ -535,3 +535,19 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-12-23 (Estação Ipê nas boas-vindas, no onboarding, nos estados vazios, no carregamento, nas mensagens informativas e na página Sobre).
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** a mudança fica `descartada`, sem spec, plano nem código, e deixa de valer a ordem de [Estação Ipê nos bots e depois na identidade institucional](#estacao-ipe-ordem) para ela. Fazer essa identidade no futuro pede uma mudança nova no registro. A coleção dos bots da 2026-12-12-19 não muda.
+
+<a id="grilling-da-04"></a>
+
+## 2026-12-13 — Grilling da 04: escopo, conexões e webhooks na 12, estrutura da empresa na 11 e conexão entre bots
+
+- **Citação:** às rodadas Q78 a Q102 do grilling da 2026-12-13-04, “Q81 não quero que um usuário tenha autonomia de compartilha o acesso do seu bot para outros usuários”, “Q93 não precisa dessa funcionalidade de solicitar acesso a um bot essa liberação e feita com quem tem acesso a bots.manage”, “Q94 não necessariamente precisa de uma função pra isso uma vez que 2 bots de pessoas diferentes se conectaram os 2 podem compartilhar informações conforme solicitado pelo seu usuário”, “Q100 pra essa interação e conexão entre esses bots eu não quero botões para solicitação nem confirmação, pode ser via interação com o agente mesmo”, “Restante todas as recomendações”, “Restante as opções recomendadas” e “Todas as recomendações”; à proposta de escopo, arquivos, decisões, validações e efeitos externos, “Aprovo”.
+- **Escopo:** 2026-12-13-04, 2026-12-13-11, 2026-12-13-12 e a nova 2026-12-13-14.
+- **Validade:** até o merge do PR da 2026-12-13-04; os novos escopos da 11, da 12 e da 14 valem até o grilling de cada uma.
+- **Efeito:** a 04 passa a `em andamento`, com o grilling em `.superpowers/sdd/2026-12-13-04-dados-por-pessoa/`. Saem da 04 as conexões pessoais (`connections.own`) e os webhooks (`webhooks.create`), que entram no catálogo da 12, com credenciais da empresa, da unidade ou da pessoa e gatilhos de entrada; a autoridade e a pausa dos webhooks continuam na 05. A 12 passa a depender também da 11. A 11 passa a “Estrutura da empresa”, com unidades em árvore, Lead por unidade, pontes entre unidades e salas de coordenação entre bots chefes, e abre o grilling com uma ADR do modelo da organização. A conexão entre bots de pessoas diferentes vira a 2026-12-13-14, sem botões: o convite e o aceite acontecem na conversa com o agente. Não há compartilhamento de bot pelo dono, pedido de acesso nem compartilhamento de conversa: só quem tem `bots.manage` libera o acesso a um bot, e `content.share` sai do catálogo de permissões.
+
+## 2026-12-13 — Execução da 04 por subagentes, com revisão a cada commit
+
+- **Citação:** “você será o orquestrador que irá deixar as tarefas prontas para o agente com o Sonnet 5.5 médio executar as tarefas de ponta a ponta. Você vai acompanhar cada commit de cada tarefa e revisar. E me retornar qualquer dúvida que for surgir.”
+- **Escopo:** a execução da 2026-12-13-04.
+- **Validade:** até o merge do PR da 2026-12-13-04.
+- **Efeito:** cada tarefa do plano roda num subagente Sonnet 5.5 com esforço médio, uma de cada vez, no worktree da 04. O orquestrador revisa o commit de cada tarefa, devolve as correções ao mesmo subagente e só então abre a tarefa seguinte. O subagente não usa subagentes, não faz push nem mexe no PR; push, PR, label, Auto-fix e merge seguem com o orquestrador, pelo fluxo de `pull-requests.md`. Dúvidas fora do plano voltam ao usuário.
