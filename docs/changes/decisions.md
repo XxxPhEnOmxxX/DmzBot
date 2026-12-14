@@ -1011,3 +1011,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   2. **Mensagens de pessoas diferentes no mesmo turno** (fila juntada, sala, conversa compartilhada): se todas são da mesma pessoa, ela é quem pediu; se há mais de uma pessoa, ninguém, e só as rotas `chat` passam. Aberto o turno, quem pediu não muda: mensagem ou resposta de cartão de outra pessoa no meio do turno não troca nem apaga, e a continuação do mesmo pedido mantém a mesma pessoa.
   3. **Objetivo (goal):** quem pediu é a pessoa que mandou a mensagem que iniciou o objetivo; objetivo iniciado por rotina segue o autor da rotina.
   4. **Arquivos fora da lista:** `server/identity/people-directory.ts` ganha `permissionsOf(key)`, com teste, injetada como pede o detalhe 3 do plano. Rotinas e webhooks ainda não têm `createdBy` (Tarefa 10): a regra do autor fica pronta e testada em `turn-actor.ts`, e no `index.ts` o turno de rotina ou webhook fica sem pessoa até a Tarefa 10, dentro da branch.
+
+<a id="planos-da-14-15-e-14-16-e-q221"></a>
+
+## 2026-12-14 — Planos curtos da 2026-12-14-16 e da 2026-12-14-15, Q221 e rodada 1 da 2026-12-14-02
+
+- **Pergunta:** as decisões abertas listadas ao usuário com alternativas e recomendação: P1 a P6 (plano curto da 14-16), P7 a P12 (plano curto da 14-15), Q221 (rotina privada cujo autor é desativado, na Tarefa 10 da 05) e Q206 a Q220 (grilling da 14-02).
+- **Citação:** "Q208 C. As decisões pendentes restantes serão todas as recomendações".
+- **Escopo:** 2026-12-14-16, 2026-12-14-15, 2026-12-13-05 (Tarefa 10), 2026-12-14-02 e a nova 2026-12-14-17.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **2026-12-14-16:** [plano curto](#plano-da-14-16) aprovado como escrito (P1 a P6, todas A).
+  - **2026-12-14-15:** [plano curto](#plano-da-14-15) aprovado como escrito (P7 a P12, todas A).
+  - **Q221 (A), para a Tarefa 10 da 05:** uma rotina com lar (nascida numa conversa privada) cujo autor é desativado ou perde a permissão pausa e continua vista só pelo autor; quem tem `bots.manage` recebe só um aviso sem conteúdo ("uma rotina privada de <pessoa> foi pausada") e não a assume; ela volta sozinha quando o autor volta a poder. Rotinas e webhooks sem lar seguem a regra da spec da 05 (aviso e assunção por `bots.manage`). A spec da 05 recebe esta emenda na Tarefa 10.
+  - **2026-12-14-02:** [grilling](../../.superpowers/sdd/2026-12-14-02-limites-por-pessoa/grilling.md) com as Q206 a Q220 recomendadas, exceto a **Q208 (C)**: só gasto e tokens nesta mudança. Turnos, upload e conexões simultâneas por pessoa vão para a nova **2026-12-14-17** (feature, aberta), que leva as respostas das Q218 e Q219. Sem o teto de turnos em paralelo por pessoa, o excesso de gasto da Q220 fica limitado só pelas conversas paralelas por bot e pelos tetos de bot e servidor até a 2026-12-14-17.
