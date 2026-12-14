@@ -37,3 +37,7 @@ Resposta do usuário: “Q278 aceito”, com a observação “lembresse que o p
 Pela observação, a spec não prevê migração nem compatibilidade com instalações existentes (Q271 fica: dados antigos do Cloud ignorados, sem leitura).
 
 A fronteira fica vazia; falta o usuário confirmar o entendimento.
+
+## Confirmação
+
+2026-12-14: “Confirmo”, ao entendimento (catálogo de recursos externos no modo servidor, negado por padrão; concessão a perfil pela interseção de quem pede e do dono, a unidade com herança para baixo, a bot; quem cria e concede por nível; conexão pessoal só na conversa privada; gatilhos por `webhooks.create` com o admin concedendo o tipo a perfis, sem o desconto; fora as ferramentas próprias e os conectores de rede, 2026-12-14-25; ADR 0015 e duas mudanças, 12a e 12b; ADR e spec escritas durante a execução da 2026-12-13-11, pela Q275).
