@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Bot } from "@/state/store";
+import { pickOption, selectBehind } from "@/testing/select";
 
 const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, fail: false, hold: null as null | (() => void) }));
 const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
@@ -37,7 +38,9 @@ const grant = (permissions: string[]) => { identity.state = { status: "server", 
 let host: HTMLDivElement, root: Root;
 const settle = async () => { await act(async () => { for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0)); }); };
 const draw = async (node: ReturnType<typeof createElement>) => { await act(async () => root.render(node)); await settle(); };
-const levelOf = (name: string) => document.querySelector<HTMLSelectElement>(`select[aria-label="${name}"]`);
+const levelControl = (name: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-select-trigger]")]
+  .find((control) => control.getAttribute("aria-label") === name);
+const levelOf = (name: string) => selectBehind(levelControl(name));
 
 beforeEach(() => { host = document.body.appendChild(document.createElement("div")); root = createRoot(host); server.calls = []; server.fail = false; server.hold = null; grant(["bots.manage"]); setTeamPeople(team()); });
 afterEach(() => { act(() => root.unmount()); host.remove(); setTeamPeople(null); identity.state = { status: "local" }; });
@@ -67,8 +70,7 @@ it("gives each other person a named level control, and says it is only the owner
 
 it("saves a person's level by their key and says so", async () => {
   await draw(createElement(PersonAccessSection, { bot: bot() }));
-  const select = levelOf("Bia")!;
-  await act(async () => { select.value = "chat"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await pickOption(levelControl("Bia")!, "chat");
   await settle();
   expect(server.calls).toEqual([{ path: "/api/bots/payroll/access", method: "PUT", body: { everyone: "none", people: { [BIA.key]: "chat" } } }]);
   expect(host.querySelector("[data-person-access-status]")?.textContent).toBe("Saved. It applies at once.");
@@ -77,15 +79,14 @@ it("saves a person's level by their key and says so", async () => {
 it("shows the saving state while the server answers, and the error when it refuses", async () => {
   await draw(createElement(PersonAccessSection, { bot: bot() }));
   server.hold = () => {};
-  const select = levelOf("Bia")!;
-  await act(async () => { select.value = "view"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  const select = levelControl("Bia")!;
+  await pickOption(select, "view");
   expect(host.querySelector("[data-person-access-status]")?.textContent).toBe("Saving…");
   expect(select.disabled).toBe(true);
   await act(async () => server.hold?.());
   server.hold = null; server.fail = true;
   await settle();
-  const again = levelOf("Bia")!;
-  await act(async () => { again.value = "edit"; again.dispatchEvent(new Event("change", { bubbles: true })); });
+  await pickOption(select, "edit");
   await settle();
   expect(host.querySelector("[role=alert]")?.textContent).toContain("boom");
 });
@@ -109,9 +110,9 @@ it("says the people could not be read, with a way to try again", async () => {
 
 it("stacks each person's block and gives the search and level touch targets at narrow widths", async () => {
   await draw(createElement(PersonAccessSection, { bot: bot() }));
-  const level = levelOf(CAL.name)!;
+  const level = levelControl(CAL.name)!;
   expect(level.closest("li")?.classList.contains("max-sm:grid")).toBe(true);
-  expect(level.classList.contains("max-sm:min-h-11")).toBe(true);
+  expect(level.parentElement?.parentElement?.classList.contains("max-sm:min-h-11")).toBe(true);
   expect(host.querySelector("[data-person-access-search]")?.classList.contains("max-sm:min-h-11")).toBe(true);
   expect(level.closest("li")?.querySelector("[title]")?.getAttribute("title")).toBe(CAL.name);
 });

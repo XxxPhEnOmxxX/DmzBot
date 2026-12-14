@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useIdentity } from "@/identity/use-identity";
 import { type Bot } from "@/state/store";
@@ -12,6 +11,7 @@ import { botOwner } from "../../../shared/bot-owner";
 import { effectivePermissions } from "../../../shared/identity/permissions";
 import { BOT_ACCESS_LEVELS, type BotAccessLevel, type GrantedLevel } from "../../../shared/bot-access";
 import { accessOfBot, saveAccess, withPerson } from "../bot-access/access";
+import { Select } from "../Select";
 import { PersonFace } from "../TeamOwner";
 
 /** Whether the bot's settings offer this screen: in server mode, to whoever manages bots. */
@@ -94,11 +94,12 @@ export function PersonAccessSection({ bot }: { bot: Bot }) {
           <li key={person.key ?? person.email} className="flex min-w-0 items-center gap-3 py-2 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:gap-y-2">
             <PersonFace person={person} size={28} />
             <span className="min-w-0 flex-1"><span title={person.name} className="block truncate text-[14px] text-ink">{person.name}</span><span className="block truncate text-[12px] text-ink-secondary">{person.email}</span></span>
-            <select aria-label={person.name} value={levelOf(personId(person))} disabled={saving === "saving"}
-              onChange={(event) => void change(personId(person), event.target.value as BotAccessLevel)}
-              className={cn("max-w-[9rem] shrink-0 rounded-lg border border-ink-secondary bg-card px-2 py-1 text-[13px] text-ink max-sm:col-span-2 max-sm:min-h-11 max-sm:w-full max-sm:max-w-none", saving === "saving" && "opacity-60")}>
-              {BOT_ACCESS_LEVELS.map((level) => <option key={level} value={level}>{t(LEVEL_KEYS[level])}</option>)}
-            </select>
+            <div className="flex w-40 shrink-0 rounded-lg outline outline-1 outline-ink-secondary focus-within:outline-focus max-sm:col-span-2 max-sm:min-h-11 max-sm:w-full">
+              <Select variant="field" size="md" className="w-full" aria-label={person.name} value={levelOf(personId(person))} disabled={saving === "saving"}
+                onChange={(event) => void change(personId(person), event.target.value as BotAccessLevel)}>
+                {BOT_ACCESS_LEVELS.map((level) => <option key={level} value={level}>{t(LEVEL_KEYS[level])}</option>)}
+              </Select>
+            </div>
           </li>
         ))}
       </ul>

@@ -574,7 +574,7 @@ file would not allow. These are the exceptions, and the rules that go with them.
 - **Bot access, in server mode** (change 2026-12-13-04). Only a person who holds `bots.manage` sees the bot's access
   screen, in the bot's settings; everyone else sees no control that shares anything, because the server refuses it and
   a conversation is never shared. It is one card: a sentence, a people search, and one row per person other than the
-  owner (initials, name, email) with a native level control named by the person (No access, Can view, Can chat, Can
+  owner (initials, name, email) with a `Select` level control named by the person (No access, Can view, Can chat, Can
   edit). A change saves at once; the line under the list says Saving… or Saved, and a refusal shows in `danger` under
   it. Loading, the people that could not be read (with Try again) and "Only you use this bot." are all said in words.
   At 390px, each person has a block with the level under their name and email. The level, search and retry have

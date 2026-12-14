@@ -44,8 +44,6 @@ const LAYOUT = /^(?:sm:)?(?:w-\S+|flex-1|shrink-0|hidden|font-mono|max-w-\S+|min
 describe("dropdowns", () => {
   it("use <Select> rather than a native <select>", () => {
     const raw = tags.filter(({ native, file, text }) => native && file !== join("components", "Select.tsx")
-      // DESIGN.md §17 uses a named native level control for each person in server mode.
-      && !(file === join("components", "bot-settings", "PersonAccessSection.tsx") && attribute(text, "aria-label") === "{person.name}")
       // An invisible <select> laid over a custom button shows no arrow to align.
       && !/\bopacity-0\b/.test(text)
       // Bot-built widgets draw their own fields and chevron in the widget kit's style.
