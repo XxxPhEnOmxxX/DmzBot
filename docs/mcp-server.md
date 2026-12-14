@@ -16,7 +16,8 @@ change credentials, or control computer/VM lifecycle. Those actions stay in the 
 
 ## From the dmzbot command
 
-With the `dmzbot` npm package installed, the MCP client can run it
+DmzBot is not published on npm. With the `dmzbot` command available (it is in the server image; from a
+checkout the same arguments run as `pnpm dmz mcp`), the MCP client can run it
 directly; it serves the same tools:
 
 ```json
