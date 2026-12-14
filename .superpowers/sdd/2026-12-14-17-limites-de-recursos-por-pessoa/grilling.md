@@ -1,0 +1,12 @@
+# Grilling — 2026-12-14-17 (limites por pessoa de conexões e upload)
+
+Base: o inventário só de leitura do #6 (P1 a P12, scratch) e o grilling da 2026-12-14-02 (Q208, Q218 a Q220).
+
+## Rodada 1 (2026-12-14)
+
+Perguntas Q250 a Q260, com recomendação: Q250 teto de conexões só em `/api/events`, por pessoa; Q251 no teto fecha a mais antiga com motivo e aviso “Aberto em outra janela”; Q252 configuração em `usageCaps.resources` (perfis e pessoas), na tela da 14-02; Q253 dono isento, salvo teto de segurança de 50 conexões; Q254 padrões seguros para conexões e turnos, upload sem limite até configurar; Q255 a Q257 turnos (quais contam, recusa sem fila, reserva antes do turno); Q258 upload por bytes e por arquivos por dia; Q259 no máximo 2 uploads simultâneos por pessoa em `browser/upload`; Q260 ordem depois da 05 e da 14-02, antes da 13-06. A cota de disco por pessoa fica fora (a 2026-12-12-09 tem a cota da instalação).
+
+**Resposta do usuário:** “Sobre as decisões pendentes não quero a possibilidade de limite de turnos”.
+
+- **Turnos fora da 14-17:** não haverá limite de turnos por pessoa. Caem a Q255, a Q256, a Q257 e a parte de turnos da Q254. Isso revoga, para turnos, a Q219 e a Q220 do grilling da 2026-12-14-02; a 14-17 fica com conexões e upload.
+- Q250 a Q253, Q254 (só conexões e upload), Q258, Q259 e Q260 (revista: sem turnos, a dependência da pessoa do turno da 05 cai) seguem abertas.
