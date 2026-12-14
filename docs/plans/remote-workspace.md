@@ -113,8 +113,8 @@ desktop-first agent app and adopt these points as requirements:
    line as `dmzbot serve --tailscale`.
 3. **Managed tunnel**: the cloudflared managed-tunnel channel the companion
    already uses — zero network configuration. Rides on the same sessions.
-   Shipped for the command line as `dmzbot login` + `serve --tunnel`
-   (`server/tunnel.ts`): the tunnel gateway forwards to a second, IPC
+   Shipped for the command line with a DmzBot account and a managed
+   tunnel (`server/tunnel.ts`), retired on 2026-12-09-10: the tunnel gateway forwards to a second, IPC
    listener on the harness, on which every request is "through a proxy" by
    construction.
 
