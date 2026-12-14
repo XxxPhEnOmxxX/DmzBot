@@ -8,8 +8,8 @@ Branches: `dev/2026-12-13-05-autoridade-dos-agentes` (trilha A, servidor), `-int
 
 | Tarefa | Trilha | Estado | Commit | Teste que falhou primeiro / revisão do orquestrador |
 | --- | --- | --- | --- | --- |
-| 0 base | A | feita, aguarda revisão | `f8bb0d7484` e este commit | Sem código. Ver “Base”. |
-| 1 inventário | A | pendente | | |
+| 0 base | A | revisada pelo orquestrador | `f8bb0d7484` e `2f1af5cc54` | Sem código. Ver “Base”. Revisão: aprovada; o merge só traz os documentos da 05, as âncoras estão todas presentes e a bateria passa. |
+| 1 inventário | A | feita, aguarda revisão | este commit | Sem código. Ver “Inventário”. |
 | 2 autoridade do turno | A | pendente; só depois do merge da 2026-12-14-12 | | |
 | 3 regra `turn`, tabela das rotas internas e catraca | A | pendente | | |
 | 4 fim da confiança `service` e do loopback | A | pendente | | |
@@ -61,3 +61,329 @@ Em 2026-12-14, no Windows.
 - **Catraca de tamanho:** `server/index.ts` tem limite de 14.915 linhas e está com 14.876, folga de 39.
 - **`REMAINING` do escopo `admin`:** 55 checagens em 33 arquivos. Citam a 05: duas das dez de `server/index.ts`, uma das duas de `server/routes/bot-messages.ts` e a de `server/routes/threads.ts`, as quatro da Tarefa 7.
 - **Bateria da Tarefa 0**, com `--maxWorkers=2`: saída 0; 43 arquivos aprovados e 1 pulado; 518 testes aprovados e 17 pulados. Os pulados não rodam no Windows: 10 de `server/bot-box/egress-gate.test.ts` (o arquivo inteiro), 6 de `server/bot-box/broker.test.ts` e 1 de `server/identity/db.test.ts`. Ficam para o CI.
+
+## Inventário
+
+Tarefa 1, em 2026-12-14, no commit `2f1af5cc54`. Só leitura de código, sem teste. O que está em dúvida fica na opção mais restrita até a decisão.
+
+| Parte | Total |
+| --- | --- |
+| A | 58 casos, com os 33 drivers: 2 sem credencial, 4 chave coberta, 13 chave não coberta, 17 login por assinatura, 2 especial recusado, 20 não prova. |
+| B | 108 rotas em 101 caminhos: 58 com família e 50 em dúvida, em 16 perguntas. |
+| C | 31 pontos: 20 passam por `box.wrap`, 1 em parte e 10 não. |
+| D | 21 pontos: 3 resolvem, conferem e fixam o endereço; 4 conferem em parte; 11 não conferem; 3 não buscam. |
+| E | de 55 checagens em 33 arquivos, 4 saem e 51 ficam. |
+
+### A. Credencial por driver
+
+O registro dos drivers é `server/drivers/builtIn.ts`. Um driver aparece uma vez por modo de se autenticar. O broker cobre só `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `GEMINI_API_KEY` e `GOOGLE_API_KEY`, cada uma com o endereço base (`BROKERED_PROVIDERS`, `server/bot-box/broker-env.ts`).
+
+| Driver e modo | Onde | O que leva a credencial | Classe | Dúvida |
+| --- | --- | --- | --- | --- |
+| claudeAgent, instância `claude` e contas | `server/drivers/claude.ts:75`, `server/claude-accounts.ts:81` | `~/.claude/.credentials.json` ou `CLAUDE_CODE_OAUTH_TOKEN` | login por assinatura |  |
+| claudeAgent, instância `claudeApi` | `server/instance-fleets.ts:14`, `server/drivers/claude.ts:659` | `ANTHROPIC_API_KEY` com `ANTHROPIC_BASE_URL` | chave coberta |  |
+| claudeAgent, endpoint próprio | `server/claude-endpoints.ts:120` | `ANTHROPIC_API_KEY` com `ANTHROPIC_BASE_URL` | chave coberta |  |
+| claudeAgent, modelos da organização | `server/hosted-models.ts:80` | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` e `ANTHROPIC_BASE_URL` | chave coberta |  |
+| claudeAgent, Bedrock | `server/claude-bedrock.ts:88` | `CLAUDE_CODE_USE_BEDROCK`, `AWS_PROFILE` e `~/.aws` | não prova | A1 |
+| claudeAgent, `env` e `apiKeyHelper` do `settings.json` | `server/drivers/claude.ts:155`, `:820`, `:921` | `settings.json` temporário, passado por argumento | não prova | A2 |
+| codex, login próprio | `server/drivers/codex-login.ts:14`, `server/drivers/codex.ts:228` | `~/.codex/auth.json`, que também pode guardar uma chave de API | login por assinatura |  |
+| codex, plano ChatGPT pela ponte | `server/drivers/codex.ts:354`, `:435` | `DMZ_CODEX_AUTH_SOCKET` e `DMZ_CODEX_AUTH_SECRET`, ou `DMZBOT_CHATGPT_TOKEN` | especial recusado |  |
+| codex, plano ChatGPT por código de aparelho | `server/drivers/codex-account-home.ts` | `providers/chatgpt-plan/<hash>/codex/auth.json` | login por assinatura |  |
+| codex, endpoint direto | `server/codex-endpoints.ts:53`, `server/drivers/codex.ts:233` | `DMZBOT_CODEX_API_KEY` | chave não coberta |  |
+| codex, modelos da organização | `server/hosted-models.ts:88`, `server/drivers/codex.ts:384` | `DMZBOT_COMPANY_API_KEY` | chave não coberta |  |
+| codex, outro provedor no `config.toml` | `server/drivers/codex-config-provider.ts` | a variável que o arquivo nomear | não prova | A3 |
+| grokAgent | `server/drivers/acp/grok.ts:507`, `:640` | `~/.grok/auth.json`; `XAI_API_KEY` é retirada | login por assinatura |  |
+| grokBuild | `server/drivers/grok-build/driver.ts:200`, `server/drivers/grok-build/credentials.ts:9` | chave pelo `authenticate` do ACP | especial recusado |  |
+| geminiAgent, `GEMINI_API_KEY` | `server/drivers/acp/gemini.ts:16` | `GEMINI_API_KEY` com `GOOGLE_GEMINI_BASE_URL` | chave coberta |  |
+| geminiAgent, `GOOGLE_API_KEY` (Vertex) | `server/drivers/acp/gemini.ts:16`, `:63` | `GOOGLE_API_KEY`, método `vertex-ai` | não prova | A4 |
+| geminiAgent, login Google | `server/drivers/acp/gemini.ts:63` | `~/.gemini/oauth_creds.json` | login por assinatura |  |
+| kimiAgent | `server/drivers/acp/kimi.ts:25`, `:564` | `~/.kimi-code/credentials/*.json` | login por assinatura |  |
+| droidAgent, chave | `server/drivers/acp/droid.ts:198` | `FACTORY_API_KEY` | chave não coberta |  |
+| droidAgent, login | `server/drivers/acp/droid.ts:19` | `~/.factory/auth.v2.*` | login por assinatura |  |
+| opencodeGo, modelos gratuitos | `server/drivers/acp/opencode-go.ts:719` | nenhuma | sem credencial |  |
+| opencodeGo, chaves e `auth.json` | `server/drivers/acp/opencode-go.ts:744`, `server/config.ts:1089` | `OPENCODE_API_KEY`, chaves de vários provedores, `opencode/auth.json` | não prova | A5 |
+| qwenAgent | `server/drivers/acp/qwen.ts` | `~/.qwen/settings.json` e `DMZBOT_QWEN_*_API_KEY` | não prova | A6 |
+| hermesAgent | `server/drivers/acp/hermes.ts:420` | `~/.hermes` | não prova | A6 |
+| clineAgent, chave | `server/drivers/acp/cline.ts:103`, `:129` | `CLINE_API_KEY`, inclusive copiada de `~/.cline` | chave não coberta |  |
+| clineAgent, login | `server/drivers/acp/cline.ts:20` | token OAuth em `~/.cline` | login por assinatura |  |
+| copilotAgent, chave | `server/drivers/acp/copilot.ts:21` | `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` ou `GITHUB_TOKEN` | chave não coberta |  |
+| copilotAgent, login | `server/drivers/acp/copilot.ts:186` | `~/.copilot` ou o chaveiro | login por assinatura |  |
+| commandCodeAgent, chave | `server/drivers/acp/command-code.ts:24` | `COMMAND_CODE_API_KEY` | chave não coberta |  |
+| commandCodeAgent, login | `server/drivers/acp/command-code.ts:82` | `~/.commandcode/auth.json` | login por assinatura |  |
+| minimaxCodeAgent, chave | `server/drivers/acp/minimax-code.ts:26` | `~/.minimax/config.yaml` | chave não coberta |  |
+| minimaxCodeAgent, login | `server/drivers/acp/minimax-code.ts:86` | `~/.minimax/auth.json` e `credentials.enc` | login por assinatura |  |
+| qoderAgent, chave | `server/drivers/acp/qoder.ts:26` | `QODER_PERSONAL_ACCESS_TOKEN` | chave não coberta |  |
+| qoderAgent, login | `server/drivers/acp/qoder.ts:60` | `~/.qoder/.auth/user` | login por assinatura |  |
+| kiroAgent, chave | `server/drivers/acp/kiro.ts:23` | `KIRO_API_KEY` | chave não coberta |  |
+| kiroAgent, login | `server/drivers/acp/kiro.ts:97` | SQLite em `~/.local/share/kiro-cli` | login por assinatura |  |
+| devinAgent, chave | `server/drivers/acp/devin.ts:24`, `:55`, `:135` | `WINDSURF_API_KEY`, também pelo `authenticate` do ACP | chave não coberta |  |
+| devinAgent, login | `server/drivers/acp/devin.ts:111` | `credentials.toml` | login por assinatura |  |
+| ompAgent | `server/drivers/acp/omp.ts:15`, `:60` | chaves de vários provedores e `~/.omp` | não prova | A5 |
+| mistralVibeAgent, chave | `server/drivers/acp/mistral-vibe.ts:46`, `server/config.ts:1070` | `MISTRAL_API_KEY` | chave não coberta |  |
+| mistralVibeAgent, login | `server/drivers/acp/mistral-vibe.ts:138` | `~/.vibe` | login por assinatura |  |
+| customAcp | `server/drivers/acp/custom.ts` | comando livre; o login é do programa | não prova | A6 |
+| deepseekAgent | `server/drivers/acp/deepseek.ts:79`, `server/config.ts:1075` | `DEEPSEEK_API_KEY`, ou a chave em `~/.dsh` | chave não coberta |  |
+| museCode, chave | `server/drivers/muse-code.ts:279` | `META_API_KEY` da instância | chave não coberta |  |
+| museCode, login | `server/drivers/muse-code.ts:355` | `~/.config/muse/auth.json` | login por assinatura |  |
+| piAgent | `server/drivers/pi.ts:662`, `server/drivers/pi-agent-dir.ts:112`, `server/drivers/pi-models.ts:192` | `auth.json`, `models.json` e chaves de vários provedores | não prova | A5 |
+| antigravityAgent | `server/drivers/antigravity-acp.ts:83`, `server/drivers/antigravity.ts:183` | login Google na pasta do perfil, montada com escrita | login por assinatura |  |
+| openai-compat, com chave | `server/drivers/openai-compat.ts:69`, `server/drivers/openai-chat.ts:202` | chave no cabeçalho de um `fetch` do servidor | não prova | A7 |
+| openai-compat, Ollama sem chave | `server/drivers/openai-compat.ts:248`, `server/drivers/ollama.ts:119` | nenhuma | sem credencial |  |
+| Modelo local injetado em motor com shell | `server/drivers/local-inject.ts:14`, `:134`, `:474` | chave fictícia, ou `UNSLOTH_STUDIO_AUTH_TOKEN` e `RAPID_MLX_API_KEY` reais | não prova | A8 |
+| grok | `server/drivers/grok.ts:29` | chave no cabeçalho de um `fetch` do servidor | não prova | A7 |
+| mistral | `server/drivers/mistral.ts:61` | chave no cabeçalho de um `fetch` do servidor | não prova | A7 |
+| cerebras | `server/drivers/cerebras.ts:52` | chave no cabeçalho de um `fetch` do servidor | não prova | A7 |
+| groq | `server/drivers/groq.ts:54` | chave no cabeçalho de um `fetch` do servidor | não prova | A7 |
+| greenference | `server/drivers/greenference.ts:70` | chave no cabeçalho de um `fetch` do servidor | não prova | A7 |
+| modelgo | `server/drivers/modelgo.ts:74` | chave no cabeçalho de um `fetch` do servidor | não prova | A7 |
+| meta | `server/drivers/meta.ts:67` | chave no cabeçalho de um `fetch` do servidor | não prova | A7 |
+| minimax | `server/drivers/minimax.ts:94` | chave no cabeçalho de um `fetch` do servidor | não prova | A7 |
+
+**Dúvidas da parte A**, recusadas por padrão:
+
+- **A1.** Claude pelo Bedrock: perfil e `~/.aws`, fora do broker. É “chave que o broker não cobre” ou “especial recusado”?
+- **A2.** Chave ou `apiKeyHelper` no `settings.json` do Claude: o driver copia o `env` para um arquivo que o processo lê. Uma instância de chave coberta com esse arquivo é recusada, ou o arquivo deixa de ser copiado no modo servidor?
+- **A3.** Codex com outro provedor no `config.toml`: o arquivo pode nomear qualquer variável de chave e qualquer endereço. Recusar sempre?
+- **A4.** Gemini com `GOOGLE_API_KEY`: o endereço base está no broker, mas nada no código prova que o modo Vertex o respeita. Recusar?
+- **A5.** OpenCode (com chave ou `auth.json`), omp e Pi: uma instância leva chaves de vários provedores, umas cobertas e outras não, mais um arquivo de login. A classe é da instância inteira ou de cada chave?
+- **A6.** Qwen, Hermes e ACP personalizado: o driver se diz sempre autenticado, e a credencial fica em arquivo do próprio programa. Recusar sempre?
+- **A7.** Provedores por API com chave (openai-compat, grok, mistral, cerebras, groq, greenference, modelgo, meta e minimax): a chave fica no processo do servidor e nunca chega a processo de bot. A spec diz que ficam como estão, mas a `CredentialDeclaration` do plano não tem classe para isso; pelo padrão seriam recusados. Criar uma classe, como “chave que fica no servidor”?
+- **A8.** Modelo local injetado em Claude e em outros motores: a chave costuma ser fictícia, mas Unsloth e Rapid-MLX usam uma real, e o endereço é de loopback, que o bloqueio fixo da Q63 proíbe. Fica fora do modo servidor?
+
+### B. Rotas internas
+
+Os caminhos começam em `/api/internal/`. O despacho e o tipo de capacidade de cada rota estão em `server/index.ts:12695`.
+
+| Método | Caminho | Onde | Ação | Permissão proposta | Dúvida |
+| --- | --- | --- | --- | --- | --- |
+| POST | `hook` | `server/index.ts:12799` | hook do motor | `chat` |  |
+| POST | `tool-result` | `server/index.ts:12804` | guarda resultado longo | `chat` |  |
+| GET | `tool-result` | `server/index.ts:12812` | lê resultado guardado | `chat` |  |
+| POST | `tool-timing` | `server/routes/usage.ts:149` | tempo de ferramenta | `chat` |  |
+| POST | `options-card` | `server/index.ts:12821` | mostra cartão na conversa | `chat` |  |
+| POST | `attach-file` | `server/index.ts:13003` | anexa arquivo do bot | `chat` |  |
+| POST | `voice-note` | `server/index.ts:14094` | nota de voz | `chat` |  |
+| POST | `speech/generate` | `server/routes/speech-tools.ts:134` | gera voz | `chat` |  |
+| POST | `images/generate` | `server/routes/image-tools.ts:280` | gera imagem | `chat` |  |
+| POST | `images/edit` | `server/routes/image-tools.ts:279` | edita imagem | `chat` |  |
+| POST | `videos/generate` | `server/routes/video-tools.ts:229` | gera vídeo | `chat` |  |
+| POST | `helpers/decide` | `server/routes/helper-tools.ts:33` | decisão por modelo auxiliar | `chat` |  |
+| POST | `helpers/extract` | `server/routes/helper-tools.ts:34` | extração por modelo auxiliar | `chat` |  |
+| POST | `what-changed` | `server/routes/what-changed.ts:18` | compara versões de arquivo | `chat` |  |
+| POST | `x/search` | `server/routes/x-research.ts:49` | pesquisa no X | `chat` |  |
+| POST | `x/user-posts` | `server/routes/x-research.ts:49` | pesquisa no X | `chat` |  |
+| POST | `x/post` | `server/routes/x-research.ts:49` | pesquisa no X | `chat` |  |
+| POST | `x/profile` | `server/routes/x-research.ts:49` | pesquisa no X | `chat` |  |
+| POST | `research/search` | `server/routes/x-research.ts:51` | pesquisa | `chat` |  |
+| POST | `research/endpoint` | `server/routes/x-research.ts:51` | pesquisa | `chat` |  |
+| POST | `research/call` | `server/routes/x-research.ts:51` | pesquisa | `chat` |  |
+| GET | `engine-limits` | `server/routes/engine-limits.ts:13` | uso e limites | `chat` |  |
+| GET | `notifications` | `server/routes/dmzbot-notifications.ts:22` | lê notificações | `chat` |  |
+| POST | `notifications/read` | `server/routes/dmzbot-notifications.ts:23` | marca como lidas | `chat` |  |
+| POST | `board/add` | `server/routes/board-tools.ts:4` | põe item no quadro | `chat` |  |
+| POST | `board/list` | `server/routes/board-tools.ts:5` | lê o quadro | `chat` |  |
+| POST | `board/update` | `server/routes/board-tools.ts:6` | muda item do quadro | `chat` |  |
+| GET | `waits` | `server/routes/waits.ts:12` | lista esperas | `chat` |  |
+| POST | `waits` | `server/routes/waits.ts:12` | cria espera | `chat` |  |
+| POST | `waits/cancel` | `server/routes/waits.ts:13` | cancela espera | `chat` |  |
+| GET | `session-search` | `server/index.ts:13295` | procura em outras conversas | `chat`, com filtro |  |
+| GET | `session-read` | `server/index.ts:13344` | lê mensagem de outra conversa | `chat`, com filtro |  |
+| GET | `agents` | `server/index.ts:12978` | lista os bots alcançáveis | `chat` |  |
+| GET | `rooms` | `server/index.ts:13066` | lista as salas do bot | `chat` |  |
+| GET | `room-targets` | `server/index.ts:13674` | lista destinos de repasse | `chat` |  |
+| GET | `threads` | `server/routes/internal-threads.ts:55` | lista conversas do bot | `chat`, com filtro |  |
+| GET | `assignment-status` | `server/index.ts:13605` | estado de um repasse | `chat` |  |
+| GET | `models` | `server/routes/internal-models.ts:153` | lista modelos | `chat` |  |
+| GET | `skills` | `server/index.ts:13369` | lista skills do bot | `chat` |  |
+| GET | `team-setup-catalog` | `server/routes/internal-chief-team.ts:32` | catálogo para montar equipe | `chat` |  |
+| GET | `team-library` | `server/routes/internal-chief-team.ts:34` | biblioteca de equipes | `chat` |  |
+| GET | `folders` | `server/routes/internal-threads.ts:145` | lista pastas do bot | `chat` |  |
+| POST | `thread-title` | `server/routes/internal-threads.ts:103` | renomeia a própria conversa | `chat` |  |
+| POST | `pages/publish` | `server/routes/published-pages.ts:40` | publica página | `publish.create` |  |
+| POST | `pages/unpublish` | `server/routes/published-pages.ts:40` | tira página do ar | `publish.create` |  |
+| POST | `apps/publish` | `server/routes/app-hosting.ts:26` | publica, consulta ou apaga app | `publish.create` |  |
+| POST | `create-bot` | `server/index.ts:13892` | cria bot | `bots.create` |  |
+| POST | `create-room` | `server/index.ts:14000` | cria sala | `rooms.create` |  |
+| POST | `manage-room` | `server/index.ts:14000` | gere sala | `rooms.create` |  |
+| POST | `mcp-servers` | `server/routes/internal-mcp.ts:24` | adiciona e gere MCP | `connectors.manage`; por comando, também `bots.trust` |  |
+| POST | `vm-exec` | `server/index.ts:13040` | comando na VM | `bots.trust` |  |
+| POST | `computer/mcp` | `server/index.ts:12909` | usa o computador | `bots.trust` |  |
+| GET | `computer/select` | `server/index.ts:12765` | lista computadores | `bots.trust` |  |
+| POST | `computer/select` | `server/index.ts:12765` | escolhe o computador | `bots.trust` |  |
+| POST | `computer/journal` | `server/routes/computer-journal.ts:25` | diário do computador | `bots.trust` |  |
+| GET | `computer-control` | `server/index.ts:14295` | portão do computador | `bots.trust` |  |
+| POST | `computer-asks` | `server/host/computer-asks-host.ts:78` | pede o computador da pessoa | `bots.trust` |  |
+| POST | `cloud-computer/reset` | `server/host/cloud-computer-reset-asks.ts:10` | apaga e recria o computador | `bots.trust` |  |
+| POST | `trigger-requests` | `server/index.ts:13094` | pede rotina, webhook ou gatilho de app | `routines.create` ou `webhooks.create`, pelo `kind` | B1 |
+| GET | `triggers` | `server/app-trigger-host.ts:173` | lista gatilhos | `webhooks.create` | B1 |
+| GET | `trigger-events` | `server/app-trigger-host.ts:175` | lista eventos de gatilho | `webhooks.create` | B1 |
+| POST | `app-settings` | `server/routes/app-settings.ts:5` | lê e muda configuração | a da área do campo | B2 |
+| GET | `mcp-servers` | `server/routes/internal-mcp.ts:24` | lista MCP | `connectors.manage` | B3 |
+| POST | `team-setup-requests` | `server/index.ts:13256` | monta equipe: bots e salas | `bots.create` e `rooms.create` | B4 |
+| POST | `share` | `server/routes/share.ts:335` | exporta, publica e importa modelo de bot | `publish.create` e `bots.create` | B5 |
+| POST | `coordinate-bots` | `server/index.ts:13655` | repassa trabalho a outro bot | `bots.trust` | B6 |
+| POST | `threads` | `server/index.ts:13828` | abre conversa, própria ou de outro bot | `bots.trust` | B6 |
+| POST | `threads/:id/close` | `server/routes/internal-threads.ts:189` | fecha conversa | `bots.trust` | B6 |
+| POST | `retry-thread` | `server/index.ts:13692` | repete a conversa de outro bot | `bots.trust` | B6 |
+| POST | `post-to-thread` | `server/index.ts:13673` | posta em outra conversa | `bots.trust` | B6 |
+| POST | `post-to-room` | `server/index.ts:13725` | posta em sala | `bots.trust` | B6 |
+| POST | `people/message` | `server/host/team-messages.ts:42` | manda mensagem a uma pessoa | `bots.trust` | B6 |
+| POST | `bursts` | `server/routes/burst.ts:73` | propõe trabalho em lote por cartão | `bots.trust` | B6 |
+| POST | `check-backs` | `server/routes/check-backs.ts:60` | marca volta futura à conversa | `routines.create` | B7 |
+| POST | `memory` | `server/index.ts:12856` | grava a memória do bot | `bots.trust` | B8 |
+| POST | `memory/log` | `server/index.ts:12863` | grava o diário do bot | `bots.trust` | B8 |
+| POST | `team-memory` | `server/index.ts:13165` | grava a memória da equipe | `bots.trust` | B8 |
+| POST | `skills/stage` | `server/index.ts:13381` | cria, importa ou muda skill | `bots.trust` | B8 |
+| POST | `profile-requests` | `server/index.ts:13195` | muda o perfil de um bot | `bots.trust` | B9 |
+| POST | `model-requests` | `server/index.ts:13225` | muda o modelo de um bot | `bots.trust` | B9 |
+| POST | `bot-deletion-requests` | `server/index.ts:13270` | apaga bot | `bots.trust` | B9 |
+| POST | `main-thread` | `server/routes/internal-threads.ts:122` | troca a conversa principal do bot | `bots.trust` | B9 |
+| POST | `folders` | `server/routes/internal-threads.ts:145` | cria pasta do bot | `bots.trust` | B9 |
+| POST | `folders/move` | `server/routes/internal-threads.ts:145` | move conversa de pasta | `bots.trust` | B9 |
+| POST | `connectors/mcp` | `server/index.ts:14125` | usa app conectado | `bots.trust` | B10 |
+| POST | `connectors/request` | `server/index.ts:14306` | pede conexão por cartão | `bots.trust` | B10 |
+| POST | `connectors/find` | `server/routes/app-suggestions.ts:35` | procura app | `bots.trust` | B10 |
+| POST | `email/mcp` | `server/index.ts:12953` | lê e envia e-mail | `bots.trust` | B10 |
+| POST | `data/mcp` | `server/index.ts:12923` | consulta e grava dados | `bots.trust` | B10 |
+| POST | `request-credential` | `server/routes/secret-cards.ts:180` | pede segredo por cartão | `bots.trust` | B11 |
+| POST | `request-sign-in` | `server/routes/sign-in.ts:11` | pede login por cartão | `bots.trust` | B11 |
+| POST | `fill-login` | `server/index.ts:14087` | preenche login na página | `bots.trust` | B11 |
+| POST | `browser/mcp` | `server/index.ts:12868` | usa o navegador do bot | `bots.trust` | B12 |
+| POST | `skill-burgers/run` | `server/skill-burger/runs.ts:20` | roda fluxo, com shell | `bots.trust` | B13 |
+| POST | `skill-burgers/resume` | `server/skill-burger/runs.ts:21` | retoma fluxo | `bots.trust` | B13 |
+| POST | `skill-burgers/edit` | `server/skill-burger/runs.ts:22` | muda fluxo salvo | `bots.trust` | B13 |
+| POST | `skill-burgers/undo` | `server/skill-burger/runs.ts:23` | desfaz a mudança do fluxo | `bots.trust` | B13 |
+| POST | `meetings/join` | `server/meetings/routes.ts:56` | entra em reunião | `bots.trust` | B14 |
+| POST | `meetings/status` | `server/meetings/routes.ts:56` | estado da reunião | `bots.trust` | B14 |
+| POST | `meetings/chat` | `server/meetings/routes.ts:56` | escreve no chat da reunião | `bots.trust` | B14 |
+| POST | `meetings/leave` | `server/meetings/routes.ts:56` | sai da reunião | `bots.trust` | B14 |
+| POST | `meetings/notes` | `server/meetings/routes.ts:56` | grava as notas | `bots.trust` | B14 |
+| GET | `shared-computers` | `server/index.ts:12959` | lista computadores emprestados | `bots.trust` | B15 |
+| POST | `shared-computers` | `server/index.ts:12965` | usa computador emprestado | `bots.trust` | B15 |
+| todos | `lent/mcp/:name` | `server/lent-mcp.ts:23` | MCP em computador emprestado | `bots.trust` | B15 |
+| POST | `device/mcp` | `server/index.ts:12954` | usa o celular | `bots.trust` | B15 |
+| POST | `phone/claim` | `server/routes/phone-gate.ts:46` | reserva o celular | `bots.trust` | B15 |
+| POST | `mcp-http/:kind` | `server/routes/own-mcp-http.ts:52` | transporte dos MCP próprios | `bots.trust` | B16 |
+
+**Dúvidas da parte B**, com a permissão mais restrita proposta na tabela:
+
+- **B1.** `trigger-requests` cabe em duas famílias, pelo `kind` do corpo, e a linha da tabela é uma só. A linha aceita “qualquer uma destas” e a rota confere a exata? A leitura (`triggers`, `trigger-events`) é `chat`?
+- **B2.** `app-settings` usa a mesma rota para ler (`find`, `get`, `places`) e mudar. A leitura é `chat`? Os campos de bot (`bots.*`), do próprio perfil (`profile.*`) e de aparência (`appearance.*`) são “o resto”, `server.manage`, ou têm permissão própria?
+- **B3.** `GET mcp-servers` só lista. Fica em `connectors.manage` ou é `chat`? O mesmo vale para a ação `list` do POST.
+- **B4.** `team-setup-requests` cria bots e salas. Exige as duas permissões?
+- **B5.** `share` exporta, publica e importa. Uma permissão por ação ou as duas sempre?
+- **B6.** Repasse e mensagens entre bots, salas e pessoas: a tabela de famílias não os cita. Com `bots.trust`, um Membro comum não consegue pedir repasse, que a spec trata como uso normal. É `chat`? O mesmo para `bursts`, que só mostra um cartão.
+- **B7.** `check-backs` agenda uma volta à conversa: é “espera” (`chat`) ou “rotina” (`routines.create`)?
+- **B8.** Memória e skills gravam algo que vale para os próximos turnos do bot, inclusive os de outras pessoas. É `chat`, `bots.manage` ou `bots.trust`?
+- **B9.** Editar ou apagar bot: pede `bots.manage`, ou basta quem pediu ser o dono do bot? Conversa principal e pastas podem ser `chat`?
+- **B10.** Usar conector já ligado, e-mail e dados: é uso (`chat`) ou confiança (`bots.trust`)? Pedir e procurar conexão é `chat` ou `connectors.manage`?
+- **B11.** Pedir segredo e pedir login só mostram um cartão a quem responde; preencher login usa um segredo salvo. São `chat` os dois primeiros?
+- **B12.** Navegador do bot: entra em “computador, computer-use”? Com `bots.trust`, o turno de um Membro comum fica sem navegador.
+- **B13.** Skill Burger: rodar executa shell na caixa, e os passos que chamam outras rotas internas passam pela permissão delas. Rodar é `chat` ou `bots.trust`? Editar um fluxo salvo vale para todos: qual permissão?
+- **B14.** Reuniões: não há família. `bots.trust` ou `off`?
+- **B15.** Computador emprestado, MCP emprestado e celular: as rotas de pessoa ficam fechadas no modo servidor. Estas ficam `off` também, ou `bots.trust`?
+- **B16.** `mcp-http/:kind` é só transporte: chama por dentro as outras rotas com o mesmo bearer. Com `bots.trust` fecha todas as ferramentas do turno; `chat` deixa a checagem à rota de dentro. Ela é tratada na tabela de rotas (`server/routes/table.ts:12`), antes do bloco interno do `index.ts`.
+
+### C. Processos de bot
+
+`spawnCli` só leva à caixa o dono `bot` ou quem pede `box` (`server/procs.ts:346`). Login, instalação de motor e `vps-command` não são de bot e ficam fora da lista, salvo os dois logins criados com o dono `bot`.
+
+| Processo | Onde | Dono | `box.wrap` | Observação |
+| --- | --- | --- | --- | --- |
+| Motores ACP, turno | `server/drivers/acp/core.ts:529` | `bot` | sim |  |
+| Motores ACP, chamada de fundo | `server/drivers/acp/core.ts:1422` | padrão, com `box` | sim |  |
+| Catálogo de modelos ACP | `server/drivers/acp/custom-model-catalog.ts:230` | `bot` | sim |  |
+| Consulta do DeepSeek | `server/drivers/acp/deepseek.ts:214` | padrão, com `box` | sim |  |
+| Consulta do Hermes | `server/drivers/acp/hermes.ts:291` | padrão, com `box` | sim |  |
+| Modelos do OpenCode | `server/drivers/acp/opencode-go.ts:197`, `:222` | padrão, com `box` | sim |  |
+| Sonda do OpenCode | `server/drivers/acp/opencode-probe.ts:176` | padrão, com `box` | sim |  |
+| Claude, turno | `server/drivers/claude.ts:1018`, `server/drivers/claude-sdk.ts:68` | `bot` | sim |  |
+| Claude, manter aquecido | `server/drivers/claude-keepwarm.ts:113` | padrão, com `box` | sim |  |
+| Claude, chamada de fundo | `server/drivers/claude.ts:1655` | padrão, só `botWork` | não | recebe texto da conversa e a credencial da instância |
+| Codex, turno | `server/drivers/codex.ts:549` | `bot` | sim |  |
+| Codex, chamada de fundo | `server/drivers/codex.ts:1452`, `server/drivers/codex-background-text.ts:148` | padrão, só `botWork` | não | recebe texto da conversa e a credencial da instância |
+| Codex, voz ao vivo | `server/live-codex.ts:68` | padrão | não | só no computador local (`server/live-access.ts:43`) |
+| Codex, catálogo e identidade | `server/drivers/codex-catalog.ts:125`, `server/drivers/codex-identity.ts:43` | padrão | não | leitura do servidor, sem conteúdo de conversa |
+| Muse, turno e modelos | `server/drivers/muse-code.ts:293`, chamado em `:563` e `:334` | `bot` no turno; padrão, com `box`, nos modelos | sim |  |
+| Pi, turno | `server/drivers/pi-launch.ts:112` | `bot` | sim |  |
+| Pi, modelos | `server/drivers/pi-models.ts:146`, `:186` | padrão, com `box` | sim |  |
+| Pi, `--version` | `server/drivers/pi.ts:638` | padrão | não | só a versão, mas com o ambiente da instância |
+| Antigravity, turno | `server/drivers/antigravity-acp.ts:384` | `bot` | sim |  |
+| Antigravity, login | `server/drivers/antigravity-native-login.ts:137` | `bot` | sim | é login, não turno |
+| Login ACP pelo navegador | `server/drivers/acp/browser-auth.ts:137` | `bot` | sim | é login, não turno |
+| MCP dos provedores por API | `server/drivers/chat-mcp-tools.ts:210` | `bot` | sim |  |
+| MCP de apps no chat | `server/mcp-app-connections.ts:53` | padrão, com `box` | sim |  |
+| Teste de MCP por comando | `server/mcp-probe.ts:252` | padrão; `box` só com `asBot` | em parte | sem `asBot`, roda fora da caixa |
+| Shell do Skill Burger e do roteiro de rotina | `server/skill-burger/executors.ts:126`, `server/host/routine-script-tools.ts` | `bot` | sim |  |
+| Processos filhos do motor: `mcp-gate`, `mcp-bridge`, extensão MCP do Pi | `server/mcp-gate.ts:251`, `server/mcp-bridge.ts:342`, `server/drivers/pi-mcp-extension.ts:130` | filho do motor | sim | herdam a caixa do motor |
+| Chrome do bot | `server/browser/chrome/launch.ts:125`, `server/host/browser.ts:197` | `spawnBotWork` | não | usa `browserBox` (`server/bot-box/box.ts:479`), com rede compartilhada, não `box.wrap` |
+| `agent-browser`, o outro motor de navegador | `server/browser-engine.ts:118`, `:517`, `:685`, `server/browser-runtime.ts:159`, `server/browser/chrome/sidecar.ts:130` | `spawnBotWork` ou `botWork` | não | sem caixa |
+| Tela virtual do bot (Xvnc) | `server/browser/desktop/displays.ts:336` | `spawnBotWork` | não | programa do servidor; recebe `process.env` inteiro |
+| Robô de reunião | `server/meetings/meetbot.ts:644`, `:804`, `:908` | `spawn` direto | não | não passa por `spawnCli` |
+| Git do servidor na pasta do bot | `server/checkpoints.ts:268`, `server/host/idle-reclaim.ts:114` | `execFile` direto | não | programa do servidor sobre arquivos do bot |
+
+### D. Buscas do servidor
+
+| Ponto | Onde | Resolve e confere | Observação |
+| --- | --- | --- | --- |
+| Webhooks: rotas e endereço | `server/routes/webhooks.ts`, `server/webhook-address.ts` | não busca | Só recebem; o endereço é montado, nunca chamado. |
+| API do bot | `server/bot-api-host.ts` | não busca | A imagem chega em base64 no corpo. |
+| Imagens geradas | `server/image-generation.ts:445` | não busca | Lê a imagem em base64 na resposta do provedor, sem seguir redirecionamento. |
+| Imagens da Higgsfield | `server/higgsfield-mcp.ts:178` | não | Lista de domínios, conferida em cada redirecionamento; não resolve o nome. |
+| Vídeos gerados | `server/video-generation.ts:263`, `:359`, `:517` | não | Só o domínio do provedor; não resolve o nome. |
+| MCP remoto, cliente direto | `server/mcp-http.ts:320`, `:299`, `:384` | não | Sem conferência, e o POST segue redirecionamento. |
+| MCP remoto, teste e apps | `server/mcp-probe.ts:198`, `server/mcp-app-connections.ts:157` | não | Usam o cliente direto quando não vão pelo broker. |
+| MCP remoto, conferência de endereço | `server/host/mcp-url-checks.ts:41` | não | Não segue redirecionamento. |
+| MCP remoto, pelo broker | `server/bot-box/broker.ts:133`, `server/bot-box/broker-mcp.ts:76` | não | O broker liga no endereço gravado, sem passar pelo egress-gate. |
+| MCP remoto, adição pelo agente | `server/mcp-public-url.ts:15`, `server/routes/internal-mcp.ts:238` | resolve e confere, sem fixar | Serve só para decidir o cartão; a conexão depois resolve de novo. |
+| OAuth de MCP, descoberta | `server/mcp-oauth-discovery.ts` | não | Confere só IP literal e sufixo do nome. |
+| OAuth de MCP, token e registro | `server/mcp-oauth.ts:205`, `:552`, `:574` | não | O endereço vem da descoberta; o pedido de token não segue redirecionamento. |
+| Espera por página | `server/wait-probes.ts:256` | sim | Resolve, confere, fixa o endereço e repete a cada redirecionamento. |
+| Painel web e app publicado | `server/web-panel-framing.ts:97`, `server/routes/published-apps.ts:25` | sim | Usa `fetchPublicPage`. |
+| `fetch` do roteiro de rotina | `server/host/routine-script-fetch.ts:76` | sim | Resolve, confere e fixa o endereço. |
+| Importação de skill e de modelo | `server/skill-fetch.ts:262`, `:306`, `server/share-github.ts:73`, `server/lent-clone.ts:48` | não | Só hosts fixos do GitHub. |
+| Bot de outro servidor | `server/remote-teammates.ts:66` | em parte | Resolve e recusa link-local, metadados e reservado; aceita loopback e rede privada. |
+| Servidor de e-mail | `server/email/service.ts:104`, `server/email/discover.ts:110` | em parte | A conferência (`publicGuard`) só vale com `publicOnly`; fora disso liga em qualquer endereço. A busca do autoconfig confere e não fixa. |
+| Arquivo para app conectado | `server/connector-files.ts:233`, `server/composio-files.ts:51` | não | Só o armazenamento da Composio, sem redirecionamento. |
+| Endereço de provedor configurado | `server/agent-endpoint-models.ts:77`, `server/openai-compat-endpoints.ts:102`, `server/decider/custom.ts:97` | não | Endereço de administrador, não conteúdo de fora. |
+| Navegador em nuvem | `server/cloud-browser/guards.ts:78` | em parte | Resolve e confere, mas deixa passar o nome que não resolve a tempo. É do Cloud. |
+
+O egress-gate da caixa (`server/bot-box/egress-gate.ts`) e o gate do navegador (`server/browser/egress/gate.ts`) resolvem, conferem e fixam o endereço, mas valem para o processo do bot, não para estas buscas.
+
+### E. Catraca do escopo `admin`
+
+Saem com a 05 as quatro da Q119, que são as mesmas que citam a 05 em `REMAINING`:
+
+| Checagem | Onde | Passa a |
+| --- | --- | --- |
+| `canManageCommandAllowlist` | `server/index.ts:1079` | `may(auth, "bots.trust")` |
+| `actsAsOwner.refusal` | `server/index.ts:9327` | recusa fixa no modo servidor |
+| `ownerReview` | `server/routes/bot-messages.ts:218` | `connectors.manage`, e também `bots.trust` no MCP por comando |
+| `ownerCanOpenOutside` | `server/routes/threads.ts:312` | `may(auth, "bots.trust")` |
+
+Depois dela, `server/index.ts` vai de 10 para 8, `bot-messages.ts` de 2 para 1 e `threads.ts` sai da lista. A contagem é textual: se o ramo do modo local mantiver `ownerOrAdmin(` ou `scopes.includes("admin")` nesses arquivos, ela não cai. `may` já atende os dois modos (`server/request-auth.ts:49`).
+
+Ficam:
+
+| Motivo | Arquivos e contagem |
+| --- | --- |
+| 2026-12-13-06 | `server/index.ts` (6), `server/sessions.ts` (1), `server/host/first-hour-host.ts` (1), `server/routes/conversation-share.ts` (1) |
+| 2026-12-13-10 | `server/host/brief.ts` (1), `server/routes/routines.ts` (3) |
+| 2026-12-13-12 | `server/index.ts` (1), `server/routes/bot-messages.ts` (1), `server/routes/github-sign-in.ts` (1) |
+| Forma do quadro do stream | `server/index.ts` (1) |
+| Só o modo local | `server/cli-pairing.ts` (1), `server/cloud-owner.ts` (2), `server/helper-followup.ts` (1), `server/live-access.ts` (1), `server/own-home.ts` (2), `server/person-key.ts` (1), `server/sessions.ts` (2), `server/headless/` (5), `server/host/person-names.ts` (1), `server/host/phones.ts` (5), e em `server/routes/`: `app-settings.ts` (2), `bot-patch.ts` (1), `cli-login.ts` (1), `cloud-sync.ts` (1), `email-sign-in.ts` (1), `local-apps.ts` (1), `pair-extension.ts` (1), `share-computer.ts` (1), `shared-computers.ts` (2), `team-owners.ts` (1), `team-phone.ts` (1) |
+
+### Achados fora do esperado
+
+1. **Chamadas de fundo fora da caixa.** As do Claude e do Codex (resumos, revisão de aprovação) rodam sem `box.wrap`, com a credencial da instância e texto da conversa. As dos motores ACP já passam pela caixa. Um teste que só olhe o dono `bot` não as pega. Toca a Tarefa 13.
+2. **Navegador do bot sem `box.wrap`.** O Chrome usa `browserBox`, com rede compartilhada, e o `agent-browser` roda sem caixa. A lista de processos da Q108 não cita o navegador. Toca a Tarefa 13.
+3. **Arquivos de login sem máscara.** `ENGINE_FOLDERS` (`server/engine-homes/layout.ts`) não cobre qwen, hermes, cline, copilot, command code, minimax code, qoder, kiro, devin, omp nem mistral vibe. As máscaras de login da caixa não escondem esses arquivos se existirem no HOME do servidor. Toca as tarefas 11 e 12.
+4. **Chave coberta com login no HOME.** Uma instância Claude por chave mantém `.claude/.credentials.json` montado se ele existir, e a recusa de “arquivo de login legível” a barraria. Toca a Tarefa 12.
+5. **`UNBROKERED_KEY_ENV` incompleta.** Faltam `DEEPSEEK_API_KEY`, `COMMAND_CODE_API_KEY`, `KIRO_API_KEY`, `WINDSURF_API_KEY`, `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, `DMZBOT_CODEX_API_KEY`, `DMZBOT_COMPANY_API_KEY` e `DMZBOT_CHATGPT_TOKEN`. Toca a Tarefa 12.
+6. **Devin como o Grok Build.** Também manda a chave pelo `authenticate` do ACP. A spec só nomeia o Grok Build; aqui ficou como “chave não coberta”, recusada do mesmo modo.
+7. **O broker alcança loopback.** Ele liga no endereço gravado sem conferir. Com um modelo local ou um MCP em `127.0.0.1`, o processo do bot chega por ele a esse serviço do servidor, contra o bloqueio fixo da Q63. Toca a Tarefa 14.
+8. **MCP remoto segue redirecionamento.** O POST do cliente direto usa o padrão do `fetch` (`server/mcp-http.ts:320`). Toca a Tarefa 14.
+9. **Chaves de MCP por comando.** O `env` de um MCP por comando vai cru ao processo, dentro da caixa (`server/drivers/chat-mcp-tools.ts:212`, `server/drivers/codex-mcp-mount.ts:63`). A catraca da Q116, como escrita, o reprovaria. Os bearers do turno, como `DMZ_COMMS_TOKEN` e `DMZ_CONTROL_TOKEN`, também não são `dmz_t0_`.
+10. **Runtime externo.** `externalRuntimeMayCall` (`server/index.ts:1628`) também permite `GET /api/internal/agents`, além do repasse e do `assignment-status`. Toca a Tarefa 9.
+11. **Entradas sem rota.** `POST /api/internal/escalate` está na cerca (`server/host/outside-fence.ts:13`) sem rota que a trate. `GET /api/internal/box-probe` é só do autoteste da caixa. `POST computer-control` está na cerca e responde sempre 405. A catraca das rotas precisa tratá-las à parte.
+12. **Rotas montadas por prefixo.** `x/`, `research/`, `meetings/`, `lent/mcp/`, `mcp-http/` e `threads/:id/close` não aparecem por inteiro num `git grep`. A catraca precisa tratá-las por padrão de caminho.
