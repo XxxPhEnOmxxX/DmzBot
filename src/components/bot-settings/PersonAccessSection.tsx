@@ -1,27 +1,44 @@
 // Server mode (2026-12-13-04): who uses this bot, for whoever holds bots.manage. Each person other than the owner has a
 // level (no access, view, chat, edit), saved at once by their key. A conversation is never part of what is shown here.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useCan } from "@/lib/use-permission";
-import { usePerPerson } from "@/state/per-person";
+import { useIdentity } from "@/identity/use-identity";
 import { type Bot } from "@/state/store";
 import { personId, retryTeamPeople, sameId, useTeamPeople, useTeamPeopleStatus } from "@/state/team-people";
 import { botOwner } from "../../../shared/bot-owner";
+import { effectivePermissions } from "../../../shared/identity/permissions";
 import { BOT_ACCESS_LEVELS, type BotAccessLevel, type GrantedLevel } from "../../../shared/bot-access";
 import { accessOfBot, saveAccess, withPerson } from "../bot-access/access";
 import { PersonFace } from "../TeamOwner";
 
 /** Whether the bot's settings offer this screen: in server mode, to whoever manages bots. */
 export function useShowsPersonAccess(): boolean {
-  return usePerPerson() && useCan("bots.manage") === true;
+  const identity = useIdentity();
+  return identity.status === "server" && effectivePermissions(new Set(identity.me.permissions)).has("bots.manage");
 }
 
 const LEVEL_KEYS = { none: "botSettings.personAccess.level.none", view: "botSettings.personAccess.level.view", chat: "botSettings.personAccess.level.chat", edit: "botSettings.personAccess.level.edit" } as const;
 
 type Saving = "idle" | "saving" | "saved";
+
+function LoadingPeople() {
+  const [showSpinner, setShowSpinner] = useState(false);
+  useEffect(() => {
+    const timeout = setTimeout(() => setShowSpinner(true), 300);
+    return () => clearTimeout(timeout);
+  }, []);
+  return (
+    <div role="status" data-person-access-loading className="min-h-128 rounded-xl border border-hairline/40 bg-card p-4 text-[13px] text-ink-secondary max-sm:min-h-176">
+      <span className="flex items-center gap-2">
+        <span aria-hidden="true" className="size-3.5">{showSpinner && <Loader2 size={14} className="animate-spin" />}</span>
+        {t("botSettings.personAccess.loading")}
+      </span>
+    </div>
+  );
+}
 
 export function PersonAccessSection({ bot }: { bot: Bot }) {
   const team = useTeamPeople(), peopleStatus = useTeamPeopleStatus();
@@ -34,13 +51,11 @@ export function PersonAccessSection({ bot }: { bot: Bot }) {
     return (
       <div className="flex flex-col items-start gap-2 rounded-xl border border-hairline/40 bg-card p-4" data-person-access-failed>
         <p role="alert" className="text-[13px] text-danger">{t("botSettings.personAccess.failed")}</p>
-        <button type="button" onClick={retryTeamPeople} className="rounded-md px-2 py-1 text-[13px] text-accent hover:bg-ink/[0.06]">{t("botSettings.personAccess.retry")}</button>
+        <button type="button" onClick={retryTeamPeople} className="rounded-md px-2 py-1 text-[13px] text-accent-text hover:bg-ink/[0.06] max-sm:min-h-11">{t("botSettings.personAccess.retry")}</button>
       </div>
     );
   }
-  if (!team || peopleStatus === "loading") {
-    return <div className="flex items-center gap-2 rounded-xl border border-hairline/40 bg-card p-4 text-[13px] text-ink-secondary" data-person-access-loading><Loader2 size={14} className="animate-spin" aria-hidden="true" />{t("botSettings.personAccess.loading")}</div>;
-  }
+  if (!team || peopleStatus === "loading") return <LoadingPeople />;
 
   const owner = botOwner(bot);
   const others = team.people.filter((person) => !owner || !sameId(personId(person), owner)).sort((a, b) => a.name.localeCompare(b.name));
@@ -69,19 +84,19 @@ export function PersonAccessSection({ bot }: { bot: Bot }) {
     <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-hairline/40 bg-card p-4" data-person-access>
       <p className="text-[13px] leading-relaxed text-ink-secondary">{t("botSettings.personAccess.subtitle")}</p>
       {nobody && <p className="text-[13px] text-ink" data-person-access-empty>{t("botSettings.personAccess.onlyYou")}</p>}
-      <label className="flex items-center gap-2 rounded-md border border-hairline/50 px-2 py-1.5 text-[13px] text-ink-secondary focus-within:border-accent">
+      <label className="flex items-center gap-2 rounded-lg border border-ink-secondary px-2 py-1.5 text-[13px] text-ink-secondary focus-within:border-focus max-sm:py-0">
           <Search size={14} aria-hidden="true" />
           <input data-person-access-search type="search" value={query} onChange={(event) => setQuery(event.target.value)}
-            aria-label={t("botSettings.personAccess.search")} placeholder={t("botSettings.personAccess.search")} className="min-w-0 flex-1 bg-transparent text-ink outline-none" />
+            aria-label={t("botSettings.personAccess.search")} placeholder={t("botSettings.personAccess.search")} className="min-w-0 flex-1 bg-transparent text-ink outline-none max-sm:min-h-11" />
         </label>
       <ul className="flex flex-col divide-y divide-hairline/30">
         {shown.map((person) => (
-          <li key={person.key ?? person.email} className="flex min-w-0 items-center gap-3 py-2">
+          <li key={person.key ?? person.email} className="flex min-w-0 items-center gap-3 py-2 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:gap-y-2">
             <PersonFace person={person} size={28} />
-            <span className="min-w-0 flex-1"><span className="block truncate text-[14px] text-ink">{person.name}</span><span className="block truncate text-[12px] text-ink-secondary">{person.email}</span></span>
+            <span className="min-w-0 flex-1"><span title={person.name} className="block truncate text-[14px] text-ink">{person.name}</span><span className="block truncate text-[12px] text-ink-secondary">{person.email}</span></span>
             <select aria-label={person.name} value={levelOf(personId(person))} disabled={saving === "saving"}
               onChange={(event) => void change(personId(person), event.target.value as BotAccessLevel)}
-              className={cn("max-w-[9rem] shrink-0 rounded-md border border-hairline/50 bg-card px-2 py-1 text-[13px] text-ink", saving === "saving" && "opacity-60")}>
+              className={cn("max-w-[9rem] shrink-0 rounded-lg border border-ink-secondary bg-card px-2 py-1 text-[13px] text-ink max-sm:col-span-2 max-sm:min-h-11 max-sm:w-full max-sm:max-w-none", saving === "saving" && "opacity-60")}>
               {BOT_ACCESS_LEVELS.map((level) => <option key={level} value={level}>{t(LEVEL_KEYS[level])}</option>)}
             </select>
           </li>

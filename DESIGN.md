@@ -577,5 +577,8 @@ file would not allow. These are the exceptions, and the rules that go with them.
   owner (initials, name, email) with a native level control named by the person (No access, Can view, Can chat, Can
   edit). A change saves at once; the line under the list says Saving… or Saved, and a refusal shows in `danger` under
   it. Loading, the people that could not be read (with Try again) and "Only you use this bot." are all said in words.
-  The names truncate; the list never scrolls sideways at 390px. The gallery is `people-preview.html`.
+  At 390px, each person has a block with the level under their name and email. The level, search and retry have
+  44px targets. The names truncate with the full name available, and the list never scrolls sideways.
+  The owner picker keeps the selected mark and gives keyboard focus its own ring. The gallery is
+  `people-preview.html`.
 

@@ -2,7 +2,7 @@
 // Server mode (2026-12-13-04): the bot's access screen, for whoever holds bots.manage. Each person has a named level
 // control; the states are loading, empty ("Só você usa este bot"), failed with a retry, saving and saved.
 import { createElement } from "react";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -10,7 +10,7 @@ import type { Bot } from "@/state/store";
 
 const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, fail: false, hold: null as null | (() => void) }));
 const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
-vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => identity.state, currentIdentity: () => identity.state }));
+vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => { useState(null); return identity.state; }, currentIdentity: () => identity.state }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: RequestInit) => {
@@ -44,6 +44,9 @@ afterEach(() => { act(() => root.unmount()); host.remove(); setTeamPeople(null);
 
 it("shows only to who manages bots in server mode", async () => {
   const Probe = () => createElement("p", null, String(useShowsPersonAccess()));
+  identity.state = { status: "loading" };
+  await draw(createElement(Probe));
+  expect(host.textContent).toBe("false");
   for (const [permissions, shown] of [[["bots.manage"], "true"], [[], "false"]] as const) {
     grant([...permissions]);
     await draw(createElement(Probe));
@@ -102,4 +105,30 @@ it("says the people could not be read, with a way to try again", async () => {
   await draw(createElement(PersonAccessSection, { bot: bot() }));
   expect(host.querySelector("[data-person-access-loading]")).not.toBeNull();
   expect(typeof retryTeamPeople).toBe("function");
+});
+
+it("stacks each person's block and gives the search and level touch targets at narrow widths", async () => {
+  await draw(createElement(PersonAccessSection, { bot: bot() }));
+  const level = levelOf(CAL.name)!;
+  expect(level.closest("li")?.classList.contains("max-sm:grid")).toBe(true);
+  expect(level.classList.contains("max-sm:min-h-11")).toBe(true);
+  expect(host.querySelector("[data-person-access-search]")?.classList.contains("max-sm:min-h-11")).toBe(true);
+  expect(level.closest("li")?.querySelector("[title]")?.getAttribute("title")).toBe(CAL.name);
+});
+
+it("reserves list space and waits 300 ms before showing the loading spinner", async () => {
+  setTeamPeople(null);
+  vi.useFakeTimers();
+  try {
+    await act(async () => root.render(createElement(PersonAccessSection, { bot: bot() })));
+    const loading = host.querySelector("[data-person-access-loading]")!;
+    expect(loading.className).toContain("min-h-");
+    expect(loading.querySelector("svg")).toBeNull();
+    await act(async () => vi.advanceTimersByTime(299));
+    expect(loading.querySelector("svg")).toBeNull();
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(loading.querySelector("svg")).not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
