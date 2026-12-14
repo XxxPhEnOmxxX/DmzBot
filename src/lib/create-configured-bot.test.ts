@@ -50,13 +50,13 @@ describe("configured bot creation", () => {
       f.draft.patch({ section: "Sales", toolScope, modelSelection: { instanceId: "claude", model: "sonnet" } });
       await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
       expect(f.events[0]).toBe("POST /api/bots");
+      expect(f.bodies[0]).toMatchObject({ modelSelection: { instanceId: "claude", model: "sonnet" }, requireAvailableModel: true });
       if (allowed) {
-        expect(f.bodies[0]).toMatchObject({ preset: "starter", section: "Sales", settings: { toolScope }, modelSelection: { instanceId: "claude", model: "sonnet" } });
+        expect(f.bodies[0]).toMatchObject({ preset: "starter", section: "Sales", settings: { toolScope } });
       } else {
         expect(f.bodies[0]).not.toHaveProperty("preset");
         expect(f.bodies[0]).not.toHaveProperty("section");
         expect(f.bodies[0]).not.toHaveProperty("settings.toolScope");
-        expect(f.bodies[0]).not.toHaveProperty("modelSelection");
         expect(f.bodies[1]).not.toHaveProperty("section");
       }
     } finally {

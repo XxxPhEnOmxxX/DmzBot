@@ -44,7 +44,7 @@ export async function createConfiguredBot(
   const profile = { ...look, ...(canCustomize && section !== undefined ? { section } : {}), ...(avatarId ? { avatarId } : {}) };
   if (!profile.name?.trim()) throw new Error(t("newBot.nameRequired"));
   const preset = canCustomize ? draft.preset : undefined;
-  const chosenAi = canCustomize && modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
+  const chosenAi = modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
   const response = await request<{ bot: Bot; paused?: true }>("/api/bots", {
     method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
       description: profile.description, ...chosenAi, section: profile.section,

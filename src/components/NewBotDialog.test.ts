@@ -112,7 +112,7 @@ describe("bot draft dialog", () => {
     fixture.permissions = permissions;
     fixture.ready = true;
     const dialog = render();
-    expect(dialog.html.includes(">Model<")).toBe(allowed);
+    expect(dialog.html).toContain(">Model<");
     const identity = output(dialog.nodes.find(named("DraftSection"))!);
     expect(identity.some(named("StartingRole"))).toBe(allowed);
     expect(identity.some(node => node.type === Select)).toBe(allowed);

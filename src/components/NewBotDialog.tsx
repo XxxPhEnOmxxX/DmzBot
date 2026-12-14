@@ -78,7 +78,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const showThreads = useShowThreads();
   const canCustomizeNewBot = useCanCustomizeNewBot();
   const canCustomize = defaultsMode || canCustomizeNewBot;
-  const showModel = useAdvancedMode() && canCustomize;
+  const showModel = useAdvancedMode();
   const sections = SECTIONS.filter((section) => section !== "Model" || showModel);
   const shownSection = sections.includes(active) ? active : "Identity";
   const [everyone, setEveryone] = useState(false);
@@ -184,7 +184,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
         <button type="button" onClick={() => closeRef.current()} aria-label={t("common.close")}
           className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"><X size={18} className="pointer-events-none" /></button>
       </div>
-        {ready && canCustomize && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
+        {ready && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
         {team && !defaultsMode && teamName && <WhoCanUse team={teamName} department={bot.section?.trim() || undefined} everyone={everyone} disabled={saving} onChange={setEveryone} />}
         {choosesVisibility && (
           <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-[13px] text-ink-secondary" data-new-bot-visibility>
