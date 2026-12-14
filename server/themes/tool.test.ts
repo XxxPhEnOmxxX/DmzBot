@@ -10,6 +10,9 @@ import type { BotRecord } from "../store.ts";
 import type { TurnOwnerRefusal } from "../host/phones.ts";
 import { createThemeStore } from "./store.ts";
 import { createThemeTool } from "./tool.ts";
+import { linkTestDirectory, supportsFileSymlinks } from "../testing/symlink-capability.ts";
+
+const itWithFileSymlinks = it.skipIf(!supportsFileSymlinks());
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 const JPG = (n: number) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, n]);
@@ -140,18 +143,39 @@ describe("app_settings theme actions", () => {
     writeFileSync(join(workspace, "Stars Big.png"), PNG);
     writeFileSync(join(outside, "secret.png"), PNG);
     writeFileSync(join(workspace, "notes.png"), "not an image");
-    symlinkSync(join(outside, "secret.png"), join(workspace, "link.png"));
 
     const added = await call({ action: "add_theme_asset", id: "neon", path: join(workspace, "Stars Big.png") });
     expect(added).toMatchObject({ status: 200, body: { text: expect.stringContaining('url("/api/theme-assets/neon/stars-big.png")') } });
     expect((await call({ action: "add_theme_asset", id: "neon", path: attached })).status).toBe(200);
     expect((await call({ action: "add_theme_asset", id: "neon", path: join(outside, "secret.png") })).status).toBeGreaterThanOrEqual(400);
-    expect((await call({ action: "add_theme_asset", id: "neon", path: join(workspace, "link.png") })).status).toBeGreaterThanOrEqual(400);
     expect((await call({ action: "add_theme_asset", id: "neon", path: join(workspace, "..", "outside", "secret.png") })).status).toBeGreaterThanOrEqual(400);
     expect((await call({ action: "add_theme_asset", id: "neon", path: join(attachments, "someone-elses.png") })).status).toBeGreaterThanOrEqual(400);
     expect((await call({ action: "add_theme_asset", id: "neon", path: join(workspace, "notes.png") })).status).toBe(400);
     expect(themes.list("owner").themes[0]!.assets).toEqual(["stars-big.png", "upload-1.png"]);
     expect((await call({ action: "add_theme_asset", id: "midnight", path: join(workspace, "Stars Big.png") })).status).toBe(400);
+  });
+
+  itWithFileSymlinks("refuses an image outside the bot folder via a file link (requires file symlinks)", async () => {
+    const { call, themes, workspace, outside } = fixture();
+    themes.save("owner", "neon", { name: "Neon" });
+    const target = join(outside, "secret.png");
+    const link = join(workspace, "link.png");
+    writeFileSync(target, PNG);
+    symlinkSync(target, link, "file");
+
+    expect((await call({ action: "add_theme_asset", id: "neon", path: link })).status).toBeGreaterThanOrEqual(400);
+    expect(themes.list("owner").themes[0]!.assets).toEqual([]);
+  });
+
+  it("refuses an image outside the bot folder via a directory link", async () => {
+    const { call, themes, workspace, outside } = fixture();
+    themes.save("owner", "neon", { name: "Neon" });
+    writeFileSync(join(outside, "secret.png"), PNG);
+    const link = join(workspace, "outside-link");
+    linkTestDirectory(outside, link);
+
+    expect((await call({ action: "add_theme_asset", id: "neon", path: join(link, "secret.png") })).status).toBe(403);
+    expect(themes.list("owner").themes[0]!.assets).toEqual([]);
   });
 
   it("lists the look changes and goes back by steps, by index and on its own undo, each with a card that has Undo", async () => {
