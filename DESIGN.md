@@ -571,4 +571,11 @@ file would not allow. These are the exceptions, and the rules that go with them.
 - **A link's secret never stays in the address bar.** The token comes in the fragment, goes by `POST` and leaves the
   address at once.
 - **Errors** follow [section 11](#11-words): what happened and what to do. A countdown never announces each second.
+- **Bot access, in server mode** (change 2026-12-13-04). Only a person who holds `bots.manage` sees the bot's access
+  screen, in the bot's settings; everyone else sees no control that shares anything, because the server refuses it and
+  a conversation is never shared. It is one card: a sentence, a people search, and one row per person other than the
+  owner (initials, name, email) with a native level control named by the person (No access, Can view, Can chat, Can
+  edit). A change saves at once; the line under the list says Saving… or Saved, and a refusal shows in `danger` under
+  it. Loading, the people that could not be read (with Try again) and "Only you use this bot." are all said in words.
+  The names truncate; the list never scrolls sideways at 390px. The gallery is `people-preview.html`.
 

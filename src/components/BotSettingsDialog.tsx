@@ -23,6 +23,7 @@ import { HistorySection } from "./bot-settings/HistorySection";
 import { UsageSection } from "./bot-settings/UsageSection";
 import { useShowsBotVault, VaultSettings } from "./VaultSettings";
 import { VisibilitySection } from "./bot-settings/VisibilitySection";
+import { PersonAccessSection, useShowsPersonAccess } from "./bot-settings/PersonAccessSection";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { BotPanel } from "./bot-panel/PanelShell";
@@ -54,11 +55,11 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const linkedSection = !collapsed && !state.botSettingsExpandRemembered ? section : null;
   const slackUrl = useSlackManagementUrl(bot.id);
   const ownerOrAdmin = useCan("bots.manage");
-  const teamName = useTeamName(), perPerson = usePerPerson();
+  const teamName = useTeamName(), perPerson = usePerPerson(), showsPersonAccess = useShowsPersonAccess();
   const showsVault = useShowsBotVault();
   const sections = BOT_SECTIONS
     .filter((entry) => entry.id !== "slack" || slackUrl !== null)
-    .filter((entry) => entry.id !== "visibility" || (!window.ogb && ownerOrAdmin === true && !teamName && !perPerson))
+    .filter((entry) => entry.id !== "visibility" || (perPerson ? showsPersonAccess : !window.ogb && ownerOrAdmin === true && !teamName))
     .filter((entry) => entry.id !== "vault" || showsVault);
   // Connected apps load only once the person searches; their names find the Access section.
   const searchApps = useBotApps(bot, q !== "");
@@ -161,7 +162,7 @@ export function BotSettingsDialog({ bot, overlay = false }: {
       case "voice":
         return <VoiceSection bot={bot} derived={derived} />;
       case "visibility":
-        return <VisibilitySection bot={bot} />;
+        return perPerson ? <PersonAccessSection bot={bot} /> : <VisibilitySection bot={bot} />;
       case "history":
         return history.rows === null && history.error ? (
           <div className="rounded-xl bg-card p-4 text-[13px] text-ink-secondary">{t("botSettings.historyFailed")}</div>
