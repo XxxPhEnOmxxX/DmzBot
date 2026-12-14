@@ -682,3 +682,41 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a opção “Seu próprio servidor” não é escondida nesta correção;
   - fora: documentação (2026-12-14-04), frases com `npx dmzbot` (2026-12-14-06) e `npm-package.yml`;
   - executada pelo primeiro agente livre, na branch `dev/2026-12-14-05-recusar-npm`.
+
+<a id="plano-da-14-07"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-07 e registro da 2026-12-14-09
+
+- **Pergunta:** o plano curto da correção 2026-12-14-07, da investigação só de leitura do orquestrador, e o registro de uma correção para a conta e o túnel que a documentação ainda promete (achado da 2026-12-14-04).
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-07 e a nova 2026-12-14-09.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-07:** só documentação: as tabelas de download do `README.md` e de `apps/docs` `getting-started/installation.mdx` ficam só com o Windows, com a frase de que macOS e Linux não têm build publicado e rodam a partir do código-fonte; `docs/linux-desktop.md` passa a valer para builds a partir do código-fonte, sem os links de download; a descrição da página de instalação acompanha. `electron/package-install-command.mjs` e as menções ao My Cloud (06) ficam fora. Executada pelo primeiro agente livre, na branch `dev/2026-12-14-07-downloads`.
+  - **2026-12-14-09 (correção, Distribuição e operação):** registrada como aberta.
+
+<a id="defeito-1-da-04"></a>
+
+## 2026-12-14 — Defeito 1 da conferência da 2026-12-13-04: sem conversa de equipe no modo servidor
+
+- **Pergunta:** na conferência no app real (Tarefa 13), uma pessoa que recebeu "Pode conversar" leu, na conversa principal do bot, a mensagem de quem o criou. A ADR 0011 §2.1 dava à equipe a conversa que ninguém iniciou; a spec e a §3.4 dizem que não há compartilhamento de conversa.
+- **Citação:** "Sim, todas as recomendações", às perguntas Q1 a Q4 do orquestrador.
+- **Escopo:** 2026-12-13-04, ADR 0011.
+- **Validade:** permanente, até nova ADR.
+- **Efeito:**
+  - **Q1:** no modo servidor não há conversa de equipe; a conversa principal nasce privada de quem cria o bot. A ADR 0011 é emendada (itens 2.1 e 2.7); o modo local não muda.
+  - **Q2:** a conversa de uma rotina ou de um webhook nasce privada de quem é dono do bot quando ela começa, gravada na conversa, e não muda de mãos com a troca de dono.
+  - **Q3:** a conversa de equipe gravada antes é lida só pelo dono atual do bot, sem migração de dados; a ressalva da troca de dono fica na ADR.
+  - **Q4:** a correção entra na própria 2026-12-13-04, antes do merge, como Tarefa 12b do plano; o orquestrador escreveu a emenda, e o Claude Code #2 executa depois da Tarefa 13.
+
+<a id="plano-da-14-08"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-08 e registro da 2026-12-14-10
+
+- **Pergunta:** o plano curto da correção 2026-12-14-08, da investigação só de leitura do Codex, e o registro do achado sobre o catálogo do Netlify.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-08 e a nova 2026-12-14-10.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-08:** só testes, nos seis arquivos de `server/host`. Eles usam `server/testing/symlink-capability.ts` da 2026-12-14-03, que ganha uma sonda de link de pasta com alvo relativo. Os casos de pasta usam junction no Windows; os casos mistos são divididos; só as partes que dependem de link de arquivo ou de pasta relativo são puladas num Windows sem privilégio, com o motivo no nome. O Linux e um Windows com privilégio rodam tudo como hoje. O EPERM injetado não substitui a prova; o caso do link tardio no `orphan-sweep` usa um `lstat` falso estreito e prova que o `unlink` não foi chamado. Começa depois do merge da 2026-12-14-03, na branch `dev/2026-12-14-08-links-host-windows`, pelo primeiro agente livre, repetindo o vermelho antes de mexer.
+  - **2026-12-14-10 (correção, Provedores e ferramentas):** registrada como aberta.
