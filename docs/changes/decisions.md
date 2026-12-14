@@ -861,3 +861,45 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
     - branch `dev/2026-12-14-12-<slug>` a partir da `main` com a 04.
   - **2026-12-14-13 (feature, Servidor e conversas, toca Interface e desktop):** caminho B. O contrato da aba Dados (`DATA_ROUTES` e `DataBroadcast`) leva a conversa, e o banco e a folha passam a ser por camada (`layerId`), sem migração. Grilling Q126 a Q139, spec e plano aprovados, com a emenda da ADR 0011 como Tarefa 1 do plano.
   - **Ordem (Q137):** a 14-12 logo depois do merge da 2026-12-13-04; depois a 2026-12-13-05; a execução da 14-13 depois da 05 e antes da 2026-12-14-02 e da 2026-12-12-09.
+
+<a id="trilha-da-14-15"></a>
+
+## 2026-12-14 — Trilha da 2026-12-14-15 e limpeza da branch de interface da 04
+
+- **Pergunta:** a trilha da 2026-12-14-15, a rotina com lar cuja conversa de origem some e continua rodando sem que ninguém a veja (achado do executor na correção B1 da 2026-12-13-04), e a remoção do worktree e da branch `dev/2026-12-13-04-dados-por-pessoa-interface`, já contida na `main` depois do merge do PR #43 e sem nada sem commit.
+- **Citação:** "Autorizo".
+- **Escopo:** 2026-12-14-15; a branch e o worktree citados.
+- **Validade:** até a entrega da 2026-12-14-15.
+- **Efeito:**
+  - **2026-12-14-15 (correção, Servidor e conversas):** quando a conversa de origem de uma rotina com lar deixa de existir, a rotina pausa e passa a ser vista só por quem a criou, pelo `createdBy` que a 2026-12-13-05 traz. Executa depois da 05, como correção avulsa, com plano curto do orquestrador.
+  - **Limpeza:** worktree e branch `dev/2026-12-13-04-dados-por-pessoa-interface` removidos.
+
+<a id="paralelo-da-05"></a>
+
+## 2026-12-14 — Início da 2026-12-13-05 em paralelo com a 2026-12-14-12
+
+- **Pergunta:** abrir a 2026-12-13-05 antes do merge da 2026-12-14-12, que pela Q137 vinha antes, depois de uma análise de viabilidade da execução paralela.
+- **Citação:** "Realize uma análise da viabilidade da execução paralela e vamos prosseguir."
+- **Escopo:** 2026-12-13-05 e 2026-12-14-12.
+- **Validade:** até o merge da 2026-12-14-12.
+- **Efeito:**
+  - **Análise:** a 14-12 muda `server/thread-starters.ts`, uma linha de `server/index.ts` e `server/identity/per-person.e2e.test.ts`. A Tarefa 0 da 05 (base) e a Tarefa 1 (inventário só de leitura) não tocam código de produto. A trilha B da 05 (tarefas 18 e 19) só toca `src/`, e a trilha C (11 a 15) só módulos novos ou isolados; nenhuma das duas toca os arquivos da 14-12 nem os da 2026-12-14-14.
+  - **Regra:** a 05 começa já, pela Tarefa 0 sobre a `main` local com a 2026-12-13-04. A Tarefa 2, primeiro código em `server/index.ts`, só começa depois do merge da 14-12, com a `main` trazida de novo para a branch da 05. Assim a ordem da Q137 continua valendo para o código.
+  - **Trilhas:** a B abre depois do commit da Tarefa 0, a partir da branch da 05; a C abre depois da Tarefa 1, como no plano.
+  - **Memória da máquina:** no máximo dois executores rodando testes ao mesmo tempo, com `--maxWorkers=2`.
+
+<a id="contratos-da-trilha-b-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da rede dos agentes na 2026-12-13-05 (trilha B)
+
+- **Pergunta:** a sessão da Tarefa 18 (trilha B) parou antes dos testes por seis lacunas de contrato que a spec da 05 ("Interfaces e UX") não fixa. Decisão do orquestrador, dentro da spec aprovada e sem mudar escopo; a spec recebe estes detalhes no ponto de encontro das trilhas.
+- **Citação:** decisão do orquestrador, a pedido do executor; nenhuma decisão do usuário foi necessária, porque nada muda o comportamento aprovado.
+- **Escopo:** 2026-12-13-05, trilhas A e B.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Recusas:** `serverError.agents.permission` (`{permission}`), `serverError.agents.outsidePolicy` (`{destination}`), `serverError.agents.invalidDestination` (`{destination}`; cobre destino inválido e o fechado pelos bloqueios fixos), `serverError.agents.unbrokeredKey`, `serverError.agents.subscriptionLogin` e `serverError.agents.actsAsOwner`. O servidor manda `errorKey` e `errorParams`; `errorParams.permission` é o id da permissão (`publish.create`), e o cliente mostra o nome dela pelo catálogo, num helper em `src/lib`.
+  2. **`GET /api/agent-network/destinations`:** `?cursor=<opaco>&limit=<n>` (padrão 50, máximo 200); resposta `{ destinations, next? }`, com `next` vindo da `list()` da Tarefa 15.
+  3. **Destino alcançado:** `person` é a chave `p_` da pessoa ou `null`; `bot` é o id do bot. O cliente resolve os nomes pelas pessoas da equipe e pelos bots que já tem; o que não resolve aparece como "Alguém fora da lista" (pessoa) ou sem nome (bot).
+  4. **`PUT /api/agent-network`:** corpo `{ mode: "free" | "allowlist", destinations: string[] }`; resposta 200 com a política salva, no formato do `GET`; 400 com `serverError.agents.invalidDestination` e `errorParams.destination`.
+  5. **`networkAllow` do bot:** a leitura do bot passa a trazer `networkAllow?: string[]`; a trilha A acrescenta o campo ao tipo do fio (`shared/`) na Tarefa 17, e a trilha B o declara só no estado do cliente. `PATCH /api/bots/:id` com `networkAllow: null` tira a lista ("vale o servidor"). Uma lista vazia nunca fecha o bot: a interface não a envia, e o servidor (Tarefa 17) trata `[]` como sem lista. O campo aparece só no modo servidor, para `bots.manage` ou `agents.network`, e salva por `PATCH` direto, com os estados salvando, salvo e recusa.
+  6. **Página Segurança:** abre com `security.manage` ou `agents.network`. Quem só tem `agents.network` vê só a seção da rede; quem só tem `security.manage` não a vê.

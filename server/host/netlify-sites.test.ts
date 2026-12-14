@@ -8,7 +8,7 @@ import { apiBase, publish } from "../../skills/publish-to-netlify/deploy.mjs";
 import { startFakeNetlify } from "../testing/fake-netlify.ts";
 import { linkTestDirectory, supportsFileSymlinks } from "../testing/symlink-capability.ts";
 import { TEAM_READER, VaultStore } from "../vault-store.ts";
-import { deleteNetlifySite, findNetlifySites, forgetSiteRecord, isHomeOrAbove, netlifyApiBase, parseSiteRecord, savedNetlifyToken, SCAN_LIMITS, SITE_FILE } from "./netlify-sites.ts";
+import { deleteNetlifySite, findNetlifySites, forgetSiteRecord, isHomeOrAbove, isUncOrDevicePath, netlifyApiBase, parseSiteRecord, savedNetlifyToken, SCAN_LIMITS, SITE_FILE } from "./netlify-sites.ts";
 
 const itWithFileSymlinks = it.skipIf(!supportsFileSymlinks());
 
@@ -149,8 +149,37 @@ describe("telling whether a folder is the person's home or above it", () => {
   });
 });
 
+describe("telling whether a folder is a network share or a device path", () => {
+  it("is true on Windows for a share, its long form, and a device path, with either slash", () => {
+    expect(isUncOrDevicePath("\\\\localhost\\C$\\Users\\x", "win32")).toBe(true);
+    expect(isUncOrDevicePath("\\\\server\\share", "win32")).toBe(true);
+    expect(isUncOrDevicePath("//server/share/dir", "win32")).toBe(true);
+    expect(isUncOrDevicePath("\\\\?\\UNC\\localhost\\C$\\x", "win32")).toBe(true);
+    expect(isUncOrDevicePath("\\\\?\\unc\\localhost\\C$\\x", "win32")).toBe(true);
+    expect(isUncOrDevicePath("\\\\.\\C:\\x", "win32")).toBe(true);
+    expect(isUncOrDevicePath("\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\x", "win32")).toBe(true);
+  });
+
+  it("is false on Windows for a drive path, short or long, and for a relative one", () => {
+    expect(isUncOrDevicePath("C:\\Users\\x", "win32")).toBe(false);
+    expect(isUncOrDevicePath("c:/Users/x", "win32")).toBe(false);
+    expect(isUncOrDevicePath("\\\\?\\C:\\Users\\x", "win32")).toBe(false);
+    expect(isUncOrDevicePath("\\Users\\x", "win32")).toBe(false);
+    expect(isUncOrDevicePath("work\\site", "win32")).toBe(false);
+  });
+
+  it("changes nothing off Windows, where a double slash is just a path", () => {
+    expect(isUncOrDevicePath("//server/share/dir", "linux")).toBe(false);
+    expect(isUncOrDevicePath("\\\\localhost\\C$\\Users\\x", "linux")).toBe(false);
+    expect(isUncOrDevicePath("/home/ada", "darwin")).toBe(false);
+  });
+});
+
 describe("the folders a search starts from", () => {
   const itOnWindows = it.skipIf(process.platform !== "win32");
+  const adminShare = (folder: string) => `\\\\localhost\\${folder[0]}$${folder.slice(2)}`;
+  const adminShareReachable = process.platform === "win32" && existsSync(adminShare(tmpdir()));
+  const itWithAdminShare = it.skipIf(!adminShareReachable);
 
   it("does not list the site of a starting folder that is a link, however real the folder it points to", async () => {
     const target = scratch(), parent = scratch();
@@ -193,6 +222,14 @@ describe("the folders a search starts from", () => {
     rmSync(target, { recursive: true, force: true });
     put(join(root, "good"), { ...RECORD, siteId: "good" });
     expect((await find([join(root, "missing"), join(root, "dangling"), join(root, "good")])).map((site) => site.siteId)).toEqual(["good"]);
+  });
+
+  itWithAdminShare("does not list the site of a starting folder reached through the administrative share, which keeps the share in its real path (requires \\\\localhost\\C$)", async () => {
+    const folder = scratch();
+    put(folder, { ...RECORD, siteId: "behind-a-share" });
+    expect((await find([folder])).map((site) => site.siteId)).toEqual(["behind-a-share"]);
+    expect(await find([adminShare(folder)])).toEqual([]);
+    expect((await find([adminShare(folder), folder])).map((site) => site.siteId)).toEqual(["behind-a-share"]);
   });
 
   itOnWindows("does not read the home written in another letter case on Windows", async () => {

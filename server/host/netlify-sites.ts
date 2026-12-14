@@ -93,13 +93,22 @@ export function isHomeOrAbove(folder: string, home: string, platform: NodeJS.Pla
   return down === "" || (down !== ".." && !down.startsWith(`..${path.sep}`) && !path.isAbsolute(down));
 }
 
-/** A starting folder is searched only when it is a real folder, not a link or junction, and not the person's home or
- * above it, judged by the real path (a link higher up cannot hide the home). It is searched as given, so the records'
- * paths stay inside the folders the caller named. */
+/** Security: on Windows, whether `folder` is a network share (`\\server\share`, `\\?\UNC\…`) or a device path
+ * (`\\.\…`). A share keeps its name in the real path, so `\\localhost\C$\Users\…` would pass for a folder that is not the
+ * home though it is inside it, and the home check cannot judge it. The long drive form (`\\?\C:\…`) is an ordinary
+ * drive path and is judged by the real path as before. Elsewhere a double slash is just a path. */
+export function isUncOrDevicePath(folder: string, platform: NodeJS.Platform = process.platform): boolean {
+  return platform === "win32" && /^[\\/]{2}/.test(folder) && !/^[\\/]{2}\?[\\/][A-Za-z]:/.test(folder);
+}
+
+/** A starting folder is searched only when it is a real folder, not a link or junction, not a network share or device
+ * path (given or real), and not the person's home or above it, judged by the real path (a link higher up cannot hide the
+ * home). It is searched as given, so the records' paths stay inside the folders the caller named. */
 async function searchable(folder: string, realHome: string): Promise<boolean> {
   try {
-    if ((await lstat(folder)).isSymbolicLink()) return false;
-    return !isHomeOrAbove(await realpath(folder), realHome);
+    if (isUncOrDevicePath(folder) || (await lstat(folder)).isSymbolicLink()) return false;
+    const real = await realpath(folder);
+    return !isUncOrDevicePath(real) && !isHomeOrAbove(real, realHome);
   } catch {
     return false;
   }
