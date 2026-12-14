@@ -23,3 +23,7 @@ Cada pergunta foi posta com alternativas e recomendação. Resposta: “Todas re
 - O link do celular inteiro (Q239).
 - O modo cliente `https:` do desktop: 2026-12-14-22.
 - Bot-link e empréstimo de computador no modo local: 2026-12-13-06 (Q242).
+
+## Confirmação
+
+2026-12-14: “Confirmo”, ao entendimento (sai o Tailscale em servidor, CLI, desktop, companion, rede privada, diagnósticos, scripts e documentação; ficam Wi-Fi e HTTPS do celular, rede de casa, bot-link e empréstimo; dados antigos lidos sem travar; contrato do celular aceito na leitura; depois da 13-06).
