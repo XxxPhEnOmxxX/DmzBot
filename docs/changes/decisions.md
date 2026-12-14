@@ -618,3 +618,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **05, execução:** uma sessão executora por tarefa no canvas, com revisão do orquestrador a cada commit, em três trilhas: servidor, em série e única dona de `server/index.ts`, `route-permissions.ts` e das catracas; caixa e rede, que entrega módulos ligados pela trilha do servidor; e interface. As sessões não usam subagentes nem fazem push; push, PR e merge ficam com o orquestrador. Vale até o merge do PR da 05.
   - **04, Atividade para `audit.view`:** quem tem só `audit.view` continua sem ver na Atividade a troca de dono de um bot que não enxerga; a regra é anterior à 04 e volta a ser tratada na 05 ou na 11.
   - **04, clique no aviso de gasto:** no modo servidor o aviso nasce sem conversa (D8); clicar nele leva ao bot, e não a uma conversa inexistente. Corrigido com teste na 04, antes da T13.
+
+<a id="folga-durante-a-04"></a>
+
+## 2026-12-14 — Correções 2026-12-14-03 e 04 e grilling da 06 durante o fim da 04
+
+- **Pergunta:** usar o Codex e o Claude Code #3, livres durante a T13 da 04, nas correções 2026-12-14-03 (testes que falham no Windows) e 2026-12-14-04 (instruções `npx dmzbot`), e adiantar o grilling da 2026-12-13-06, que a [ordem aprovada](#ordem-depois-da-04) previa para durante a 05.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-03, 2026-12-14-04 e o grilling da 2026-12-13-06.
+- **Validade:** até a entrega das duas correções e o fim do grilling da 06.
+- **Efeito:**
+  - a 2026-12-14-03 fica com o Codex e a 2026-12-14-04 com o Claude Code #3, cada uma no seu worktree e PR; a investigação é só de leitura e o plano curto de cada uma volta ao usuário antes de qualquer alteração;
+  - o grilling da 06 começa já, conduzido pelo orquestrador com o usuário; a execução da 06 continua depois da 05 e da 2026-12-14-02.
