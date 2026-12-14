@@ -309,6 +309,20 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 - [x] **Catálogos.**
 - [x] Commit `feat(interface): acesso aos bots para quem gerencia bots (2026-12-13-04)`.
 
+### Tarefa 12b: conversa principal privada (defeito 1 da Tarefa 13)
+
+Emenda de 2026-12-14 à ADR 0011, itens 2.1 e 2.7 ([decisão](../../../changes/decisions.md#defeito-1-da-04)). Só no modo servidor; o modo local não muda.
+
+- [ ] **Testes vermelhos:**
+  - a Ana cria um bot: a conversa principal é privada dela, e o Beto, com "Pode conversar", não a recebe por rota, stream nem busca;
+  - nenhuma conversa leva o título de conversa compartilhada nem `sharedChat` (`namedSharedChat` e `teamConversation` em `server/bot-visibility.ts`);
+  - a conversa que ninguém iniciou (rotina, webhook, o que hoje cria conversa sem pessoa) nasce privada do dono do bot naquele momento, e uma troca de dono depois não a muda de mãos;
+  - uma conversa de equipe gravada antes é lida só pelo dono atual do bot;
+  - o e2e de privacidade da Tarefa 10 ganha o caso da conversa principal.
+- [ ] **Implementar** no servidor; no cliente, só o que deixar de existir.
+- [ ] **Na tela:** refazer, na fixture, o roteiro do defeito 1.
+- [ ] Commit `fix(servidor): conversa principal privada de quem cria o bot (2026-12-13-04)`.
+
 ### Tarefa 13: conferência na tela
 
 - [ ] **Galeria:** em Marinho e Marfim, larga (1440 px) e estreita (390 px), por teclado. Screenshots em `docs/pr-screenshots/2026-12-13-04-dados-por-pessoa/`.

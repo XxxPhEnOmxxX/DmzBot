@@ -7,6 +7,7 @@
 | Escopo | plataforma |
 | Mudanças | 2026-12-13-04; base para 2026-12-13-05, 2026-12-13-10, 2026-12-13-11, 2026-12-13-12 e 2026-12-13-14 |
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-13-04-dados-por-pessoa/grilling.md), Q78 a Q102 |
+| Emenda | 2026-12-14: no modo servidor não há conversa de equipe (itens 2.1 e 2.7), [decisão](../../changes/decisions.md#defeito-1-da-04) |
 | Complementa | [ADR 0005](0005-identidade-e-acesso-e-cliente-servidor.md) (item 2) e [ADR 0010](0010-portao-de-permissoes-por-rota.md) (item 4.2) |
 
 ## Contexto e problema
@@ -32,12 +33,16 @@ Vale só no modo servidor (`DMZ_MODE=server`). O modo local não muda.
 
 ### 2. Audiência das conversas
 
-1. Toda conversa tem uma audiência: a pessoa que a iniciou (privada), a sala em que acontece ou a equipe, quando ninguém a iniciou.
+1. Toda conversa tem uma audiência: a pessoa que a iniciou (privada) ou a sala em que acontece. Não há conversa de equipe:
+   - a conversa principal de um bot nasce privada de quem o criou;
+   - a conversa que ninguém iniciou, como a de uma rotina ou de um webhook, nasce privada de quem é dono do bot quando ela começa;
+   - a pessoa fica gravada na conversa e não muda com a troca de dono.
 2. A conversa privada só é lida pela pessoa. **Nenhuma permissão dá acesso à conversa privada de outra pessoa**, nem o conjunto das permissões administrativas (Q8.4 da 07). A conversa de sala só é lida por quem está na sala.
 3. Um turno lê a parte comum do bot e a própria audiência, e grava só na própria audiência. Uma conversa privada nunca grava na memória comum do bot.
 4. A pasta de trabalho do agente e o escopo de git seguem a audiência do turno.
-5. A regra é extensível: a 11 acrescenta a unidade da empresa como mais uma audiência, sem mudar as três de hoje.
+5. A regra é extensível: a 11 acrescenta a unidade da empresa como mais uma audiência, sem mudar as duas de hoje.
 6. Fica fora: o loopback e a confiança `service`, que a 2026-12-13-05 trata.
+7. Uma conversa de equipe gravada antes desta regra é lida só pelo dono atual do bot, sem conversão de dados. Depois de uma troca de dono, o novo dono passa a lê-la. Não há instalação em funcionamento no modo servidor (Q79).
 
 ### 3. Acesso aos bots
 
