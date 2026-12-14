@@ -15,4 +15,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A `0008`, aceita em 2026-12-12, deixa a interface só com `en` e `pt-br` e substitui a decisão “Mudança 01 descartada”.
 - A [0009](0009-release-manual-em-rascunho.md), aceita em 2026-12-13, monta a release por disparo manual e em rascunho e só publica a imagem do servidor com o repositório privado.
 - A `0010`, aceita em 2026-12-13, complementa a `0005`: portão de permissões por tabela central, que nega toda rota sem regra, e a autorização dividida em três entregas.
-- A [0013](0013-openmausbot-como-referencia.md), proposta em 2026-12-14, complementa a `0001`: o OpenMausBot fica como referência, sem merge do upstream.
+- A [0013](0013-openmausbot-como-referencia.md), aceita em 2026-12-14, complementa a `0001`: o OpenMausBot fica como referência, sem merge do upstream.

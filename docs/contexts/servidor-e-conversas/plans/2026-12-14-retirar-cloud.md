@@ -132,7 +132,6 @@
 
 - [ ] Saem as páginas do Cloud em `docs/` e `apps/docs/` marcadas “Tarefa 11”; as que citam o Cloud de passagem são ajustadas; o build do `apps/docs` passa.
 - [ ] Charters: Integrações e serviços auxiliares, Servidor e conversas, Interface e desktop e Distribuição e operação, conforme a spec. O ROADMAP só se citar o Cloud como parte de um contexto.
-- [ ] A ADR 0013 passa a `accepted` se o usuário a aprovou com o plano.
 - [ ] Commit `docs(servidor): charters e documentação sem o Cloud (2026-12-13-06)`.
 
 ### Tarefa 12: conferência na tela
