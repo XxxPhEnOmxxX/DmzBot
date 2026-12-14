@@ -560,3 +560,12 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** a execução da 2026-12-13-04.
 - **Validade:** até o merge do PR da 2026-12-13-04.
 - **Efeito:** substitui, no que conflita, a entrada “Execução da 04 por subagentes, com revisão a cada commit”. As tarefas rodam em sessões separadas com Sonnet 5.5 e esforço médio, em duas trilhas, servidor e interface, cada uma no seu worktree, com o inventário como análise só de leitura junto com a Tarefa 2 e os pontos de encontro do plano. O orquestrador continua revisando cada commit antes da tarefa seguinte da trilha. A branch `dev/2026-12-13-04-dados-por-pessoa-interface` é auxiliar e só local; o PR sai da branch da 04. As orientações e os prompts ficam em `.superpowers/sdd/2026-12-13-04-dados-por-pessoa/orquestracao.md`, fora do versionamento.
+
+<a id="inventario-da-04"></a>
+
+## 2026-12-13 — Dúvidas do inventário da 04
+
+- **Citação:** às sete dúvidas do inventário do interruptor, cada uma com a recomendação do orquestrador, “Sim, todas as recomendações, pode abrir a Tarefa 3”.
+- **Escopo:** a execução da 2026-12-13-04.
+- **Validade:** até o merge do PR da 2026-12-13-04; depois vale o que a spec fixou.
+- **Efeito:** a [spec](../contexts/servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md) ganha as decisões 8 a 14: casas dos motores e navegador por audiência; poderes de chefe do DmzBot próprio só com `bots.manage`; recado do bot a um colega e assistente que responde pela pessoa desligados, para a 14 e a 05; quem responde um cartão e quem para um turno numa sala; “Sobre você” por pessoa na interface; e o campo `here` em `GET /api/team/people`. A terceira trilha do plano não é aberta, porque as tarefas 7 e 9 tocam os mesmos arquivos das outras.

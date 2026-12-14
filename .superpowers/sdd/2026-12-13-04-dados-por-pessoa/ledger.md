@@ -9,7 +9,7 @@ Branch: `dev/2026-12-13-04-dados-por-pessoa` (trilha A) e `dev/2026-12-13-04-dad
 | 0 | A | `7860dd8275` | Base: 37 arquivos de teste, 404 testes, 1 pulado. |
 | 1 | — | este commit | Inventário por subagente só de leitura; o orquestrador releu os pontos duvidosos no código e corrigiu a classificação (ver “Correções ao inventário”). |
 | 2 | A | `f8a523be91` | `person-key.test.ts` (a chave mudava com o e-mail; `personKeyOf` não existia) e `identity/sessions.test.ts` (`identityPerson` ausente nas três origens). Aprovada: lint, typecheck e 38 arquivos, 528 testes, 1 pulado, rodados de novo. `identityPerson` só nasce no portão do `identity.db`; o arquivo de sessões do modo local e a emissão de sessão não o ligam, com teste. |
-| 11, commit 1 | B | `da0a25d7ce` | `TemplateCard`, `NewBotDialog`, `BotSettingsDialog.simple` e `AccessSection`: 4 casos. Conferida: lint, typecheck, `i18n:check` e 32 arquivos, 376 testes. Correção pedida: em `src/identity-preview.tsx` a troca deu `bots.manage` ao perfil Membro da galeria; a permissão sai da lista. |
+| 11, commit 1 | B | `da0a25d7ce` | `TemplateCard`, `NewBotDialog`, `BotSettingsDialog.simple` e `AccessSection`: 4 casos. Conferida: lint, typecheck, `i18n:check` e 32 arquivos, 376 testes. Correção pedida: em `src/identity-preview.tsx` a troca deu `bots.manage` ao perfil Membro da galeria; a permissão sai da lista. Corrigida em `27d352cebd`, conferida. A junção 1 usa `27d352cebd`, que traz os dois commits. |
 
 ## Inventário do interruptor
 
@@ -104,10 +104,12 @@ As tarefas 4 a 9 tocam todas `server/index.ts`; a 6 e a 7 tocam `route-permissio
 
 | Dúvida | Recomendação | Resposta |
 | --- | --- | --- |
-| D1: casas dos motores e navegador por audiência | ligar na T5 | aguardando |
-| D2: poderes de chefe do DmzBot próprio | só quando a pessoa tem `bots.manage` | aguardando |
-| D3: bot que leva recado a um colega e assistente que responde pela pessoa | desligados (14 e 05) | aguardando |
-| D4: quem responde um cartão numa sala | quem iniciou ou pediu, ou o dono do bot; memória comum, `bots.manage` | aguardando |
-| D5: quem para um turno numa sala | quem pediu ou `bots.manage` | aguardando |
-| D6: “Sobre você” de cada pessoa na tela | ligar na T11, com o nome vindo da conta | aguardando |
-| D7: campo `here` em `GET /api/team/people` | acrescentar | aguardando |
+| D1: casas dos motores e navegador por audiência | ligar na T5 | aprovada |
+| D2: poderes de chefe do DmzBot próprio | só quando a pessoa tem `bots.manage` | aprovada |
+| D3: bot que leva recado a um colega e assistente que responde pela pessoa | desligados (14 e 05) | aprovada |
+| D4: quem responde um cartão numa sala | quem iniciou ou pediu, ou o dono do bot; memória comum, `bots.manage` | aprovada |
+| D5: quem para um turno numa sala | quem pediu ou `bots.manage` | aprovada |
+| D6: “Sobre você” de cada pessoa na tela | ligar na T11, com o nome vindo da conta | aprovada |
+| D7: campo `here` em `GET /api/team/people` | acrescentar | aprovada |
+
+Respostas do usuário em 2026-12-13: “Sim, todas as recomendações, pode abrir a Tarefa 3”. Fixadas na [spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md), decisões 8 a 14, e em [decisões](../../../docs/changes/decisions.md#inventario-da-04).

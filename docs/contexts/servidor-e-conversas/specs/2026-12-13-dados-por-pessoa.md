@@ -151,7 +151,7 @@ Só no modo servidor. Mudanças na tabela `server/identity/route-permissions.ts`
 | `GET /api/needs-you`, `POST /api/presence/here` e `/active` | `base` | `base`, por pessoa |
 
 **Contratos:**
-- `GET /api/team/people` devolve `{ people: [{ key, name, email }] }`.
+- `GET /api/team/people` devolve `{ people: [{ key, name, email, here }] }`.
 - `PUT /api/bots/:id/reports-to` recebe `{ person: <chave> }` no modo servidor. O modo local mantém o contrato de hoje.
 
 **Recusas novas,** com frase e chave em `serverError.*`:
@@ -260,3 +260,13 @@ Vão além do grilling e são aprovadas com esta spec:
 5. A consolidação de memória entre conversas fica desligada no modo servidor.
 6. Na conversão de acesso, o e-mail sem pessoa no `identity.db` é descartado.
 7. O DmzBot próprio é criado na primeira requisição autenticada da pessoa, de forma idempotente, e não por evento de Identidade.
+
+Acrescentadas na execução, a partir do [inventário](../../../../.superpowers/sdd/2026-12-13-04-dados-por-pessoa/ledger.md), e [aprovadas pelo usuário](../../../changes/decisions.md#inventario-da-04) em 2026-12-13:
+
+8. As casas dos motores (`server/engine-homes/`) e o navegador do bot seguem a audiência da conversa, para os arquivos de sessão e os logins de uma pessoa não ficarem ao alcance da conversa de outra. O login do provedor continua comum.
+9. O DmzBot próprio só tem os poderes de chefe (`chiefLevel`) quando a pessoa dele tem `bots.manage` efetiva. Sem pessoa ativa resolvida, não tem.
+10. De `createTeamMessages` ligam a caixa “Precisa de você” e as menções a pessoas. `message_person` (o bot leva recado a um colega) fica desligado até a 2026-12-13-14, e o assistente que responde pela pessoa, até a 2026-12-13-05.
+11. Um cartão de pedido do bot só é respondido por quem iniciou a conversa, por quem fez o pedido ou pelo dono do bot. Com o dono desativado ou ausente, responde quem tem `bots.manage`. Os cartões de revisão da memória comum do bot são de `bots.manage`. Nenhuma dessas respostas dá acesso a uma conversa que a pessoa não lê.
+12. Numa sala, só quem pediu o turno ou quem tem `bots.manage` o para, e a mensagem de outra pessoa espera na fila.
+13. “Sobre você” é editado por pessoa no modo servidor, por `GET` e `PUT /api/me` com `aboutMe`. O nome e o e-mail vêm da conta e não são editados ali.
+14. `GET /api/team/people` devolve também `here: boolean`, se a pessoa está com o app aberto. Os frames de presença continuam nomeando a pessoa pelo e-mail, que é só exibição e não é gravado.
