@@ -937,3 +937,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
      A trilha B usa uma lista local com os seis ids, unida a `AUDIT_GROUPS` sem duplicar, e o filtro manda `type=agents`; a lista local sai no ponto de encontro, quando a trilha A puser o grupo em `shared/`.
   3. **Item pausado:** `pausedReason?` e `createdBy?` em rotinas e webhooks; item com `pausedReason` é pausado qualquer que seja `enabled`, com o motivo em texto. "Reativar e assumir" é o `PATCH` de hoje (`/api/routines/:id` `{ enabled: true }`; `/api/webhooks/:id` `{ enabled: true, verificationPending: false }`); o servidor (trilha A, Tarefa 10) limpa `pausedReason` e grava `createdBy` = quem reativou, e responde o item salvo; 403 mostra a recusa do servidor. O botão só aparece com a permissão da área e poder editar o bot; sem isso, o motivo e "Quem pode editar este bot pode reativar e assumir". "Retomar tudo" não reativa item pausado por autoridade.
   4. **Instância recusada:** `serverModeRefusal?: "unbrokered-key" | "subscription-login"` no topo da leitura da instância. Em Configurações → IA a linha mostra o motivo no lugar de "Pronto"; "Configurar" do login por assinatura fica desabilitado com o motivo; "Gerenciar" da chave não coberta continua, para remover a chave. No seletor de modelo do bot, os modelos da instância recusada aparecem desabilitados, com o motivo visível.
+
+<a id="gancho-de-teste-da-05"></a>
+
+## 2026-12-14 — Gancho de build de teste da caixa na 2026-12-13-05 (Tarefa 11)
+
+- **Pergunta:** a spec da 05 diz que um build de release recusa o gancho da caixa e do broker falsos e não o lê, e o plano mandou seguir o molde de `DMZ_TEST_INTERNAL_CAPABILITY_KEY`. A sessão da Tarefa 11 achou que esse molde não recusa nada em release: só compara uma chave, e o bundle do servidor não tem marca de build.
+- **Citação:** decisão do orquestrador, a pedido do executor, para cumprir o texto da spec.
+- **Escopo:** 2026-12-13-05, Tarefa 11 (trilha C).
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  - o gancho exige as duas coisas: build sem a marca de release e uma chave de alta entropia (`DMZ_TEST_BOT_BOX_KEY`, pelo menos 32 caracteres, comparada em tempo constante);
+  - a marca de release é uma constante que o esbuild substitui em `scripts/bundle-server.mjs`; no bundle o ramo do gancho some, e o release não lê a variável. A trilha C passa a ser dona só dessa linha do script;
+  - quem roda o servidor pela fonte, sem bundle, continua precisando da chave, que só os lançadores de teste definem;
+  - a sessão confere quais artefatos de release (desktop, imagem Docker, pacote Linux, servidor empacotado) sobem pelo bundle e reporta os que não sobem; a prova em release fica com o `test:packaged-server` do CI.
