@@ -25,6 +25,8 @@ Gate local em 2026-12-14, no Windows, com a árvore que virou `f1edd99bf9`:
 - Verificação do Windows pedida pelo `full-ci`: `pnpm test:packaged-server`, saída 0, em `94cffe3c84`.
 - Fora desse conjunto, `server/index-10.test.ts` tem 1 falha, com e sem a correção de `edca7a66de`: o teste espera a saudação em inglês e a recebe em português nesta máquina.
 
+Depois da primeira execução do CI, com a correção `ae096204a9` e a `origin/main` em `335ea19734`: `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check` com saída 0; 143 arquivos de teste, 2.080 aprovados, 1 pulado, 3 `todo` e nenhuma falha.
+
 Gate canônico: o `CI` do [PR #43](https://github.com/XxxPhEnOmxxX/DmzBot/pull/43), com `full-ci`. O link da execução, o commit testado e o resultado de cada job ficam no corpo do PR, porque gravá-los aqui criaria um commit que aquela execução não testou.
 
 ## Conferência
