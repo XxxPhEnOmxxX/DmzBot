@@ -143,29 +143,29 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 - `perPerson: boolean` nas dependências desses módulos, no lugar de `team` para estas regras;
 - `viewerFor`: no modo servidor, o escopo `admin` deixa de dar `SEES_EVERYTHING`. O viewer é o de membro, por chave. `bots.manage` acrescenta a todos os bots o nível de configuração, sem conversas. O loopback não muda.
 
-- [ ] **Testes vermelhos:**
+- [x] **Testes vermelhos:**
   - `visibility-host` contra pessoa, `bots.manage`, as 11 administrativas, pessoa desativada e loopback;
   - `team-private`: recusa por caminho, query, corpo e conversa selecionada, e nada no modo local;
   - stream: o frame de uma conversa privada não chega a outra pessoa;
   - notificação: a da Ana não aparece para o Diego.
-- [ ] **Implementar.**
-- [ ] **Catracas,** com o `index.ts` sem crescer.
-- [ ] Commit `feat(servidor): conversas privadas por pessoa no modo servidor (2026-12-13-04)`.
+- [x] **Implementar.**
+- [x] **Catracas,** com o `index.ts` sem crescer.
+- [x] Commit `feat(servidor): conversas privadas por pessoa no modo servidor (2026-12-13-04)`.
 
 ### Tarefa 5: memória e pastas por audiência
 
 **Arquivos:** `server/host/cloud-team-host.ts` (camadas, `learnAbout`, `profileFor`, `memberProfile`, pastas de trabalho, escopo da caixa e `provideGitAudience`); os pontos marcados “Tarefa 5” no quadro, entre eles `dreamConversations`; `server/audience.test.ts` e testes novos ao lado do host.
 
-- [ ] **Testes vermelhos:**
+- [x] **Testes vermelhos:**
   - o turno de uma conversa privada grava só em `workspaces/<bot>--member-<p>`;
   - a memória da Ana não volta numa conversa do Diego;
   - a sala grava na camada da sala;
   - `people/<p>/about.json` é por pessoa;
   - a consolidação entre conversas devolve vazio no modo servidor;
   - a pasta de trabalho e o escopo de git seguem a audiência.
-- [ ] **Implementar.**
-- [ ] **Catracas.**
-- [ ] Commit `feat(servidor): memória e pastas por pessoa e por sala (2026-12-13-04)`.
+- [x] **Implementar.**
+- [x] **Catracas.**
+- [x] Commit `feat(servidor): memória e pastas por pessoa e por sala (2026-12-13-04)`.
 
 ### Tarefa 6: catálogo, desconto e acesso aos bots
 
