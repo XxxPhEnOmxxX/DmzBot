@@ -187,16 +187,16 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
   - `PUT /api/bots/:id/access` passa a `bots.manage`;
   - `GET|POST /api/bots/:id/tasks/:id/share` e `POST /api/bots/:id/access-request` passam a `off`.
 
-- [ ] **Testes vermelhos:**
+- [x] **Testes vermelhos:**
   - o catálogo tem 18 permissões;
   - um perfil com `content.share` gravado abre, salva e mantém o valor;
   - o membro cria bot, e o bot só aparece para ele e para `bots.manage`;
   - só `bots.manage` muda o acesso;
   - a conversão com e-mail conhecido e desconhecido;
   - as três rotas novas na tabela.
-- [ ] **Implementar.**
-- [ ] **Catracas.**
-- [ ] Commit `feat(identidade): acesso aos bots por pessoa, liberado por quem gerencia bots (2026-12-13-04)`.
+- [x] **Implementar.**
+- [x] **Catracas.**
+- [x] Commit `feat(identidade): acesso aos bots por pessoa, liberado por quem gerencia bots (2026-12-13-04)`.
 
 ### Tarefa 7: dono do bot e perguntas
 
@@ -214,29 +214,29 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 - `PUT /api/bots/:id/reports-to` com `{ person: <chave> }`: aceita o dono atual ou `bots.manage`, recusa novo dono inativo, dá ao novo dono o nível editar e grava `owner.update` na Atividade;
 - `askedPerson`: na conversa privada, a pessoa; nas demais, o dono; com o dono desativado ou ausente, `managersOfBots()`.
 
-- [ ] **Testes vermelhos:**
+- [x] **Testes vermelhos:**
   - troca pelo dono, por `bots.manage` e por terceiro (recusada);
   - novo dono desativado (recusado);
   - `owner.update` registrado;
   - pergunta privada, pergunta com dono e pergunta com dono desativado;
   - troca em lote só com `bots.manage`.
-- [ ] **Implementar.**
-- [ ] **Catracas.**
-- [ ] Commit `feat(servidor): dono do bot e perguntas pela pessoa (2026-12-13-04)`.
+- [x] **Implementar.**
+- [x] **Catracas.**
+- [x] Commit `feat(servidor): dono do bot e perguntas pela pessoa (2026-12-13-04)`.
 
 ### Tarefa 8: DmzBot próprio
 
 **Arquivos:** novo `server/host/own-dmzbot.ts` com teste; a ligação no `index.ts` (seed com `defaultBot: false` no modo servidor, sem o `ensureDefaultBot` compartilhado, e a garantia do DmzBot próprio na primeira requisição autenticada).
 
-- [ ] **Testes vermelhos:**
+- [x] **Testes vermelhos:**
   - a primeira requisição da Ana cria o DmzBot dela, com `defaultBot.person` igual à chave dela;
   - a segunda requisição não cria outro;
   - o DmzBot da Ana não aparece para o Diego;
   - o modo servidor não cria o DmzBot compartilhado;
   - o modo local continua com o compartilhado.
-- [ ] **Implementar,** com `dmzbotOwnChat.claim`.
-- [ ] **Catracas.**
-- [ ] Commit `feat(servidor): DmzBot próprio de cada pessoa (2026-12-13-04)`.
+- [x] **Implementar,** com `dmzbotOwnChat.claim`.
+- [x] **Catracas.**
+- [x] Commit `feat(servidor): DmzBot próprio de cada pessoa (2026-12-13-04)`.
 
 ### Tarefa 9: nomes, menções, presença e “Precisa de você”
 
@@ -247,14 +247,14 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 - `server/host/team-messages.ts` (caixa “Precisa de você”);
 - os testes de cada um.
 
-- [ ] **Testes vermelhos:**
+- [x] **Testes vermelhos:**
   - `@Diego` numa sala resolve a chave do Diego;
   - a presença funciona com uma sessão do `identity.db` sem `membershipAuthority`;
   - o nome do remetente vem do `identity.db`;
   - a pergunta encaminhada aparece só na caixa da pessoa certa.
-- [ ] **Implementar.**
-- [ ] **Catracas.**
-- [ ] Commit `feat(servidor): nomes, menções e presença pela pessoa (2026-12-13-04)`.
+- [x] **Implementar.**
+- [x] **Catracas.**
+- [x] Commit `feat(servidor): nomes, menções e presença pela pessoa (2026-12-13-04)`.
 
 ### Tarefa 10: e2e de privacidade e catraca final
 
