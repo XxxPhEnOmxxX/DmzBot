@@ -11,7 +11,9 @@ Plano: [plano curto](../../../docs/changes/decisions.md#plano-da-14-21), aprovad
 | Merge da `main` local (conflito só na linha da 14-21 do README, mantido `em andamento` e a linha 14-22 da `main`) | `f98ce9981b` | — |
 | 3. Teste que trava o texto | `aaef88669f` | `src/locales/privacy-words.test.ts`: 10 falhas (os dois catálogos com @devs e com “What each one sends” / “O que cada um envia”, as duas páginas com @devs e sem “**This build sends nothing.**”, `registry-window.ts` e `settings-index.ts` com @devs); `server/routes/mcp-servers.test.ts` com a mensagem nova (pulado no Windows) |
 | 2. Textos: catálogos en e pt-br, registro, sinônimos, `mcp-config.ts`, `docs/analytics.md` e `analytics.mdx`, hashes do pt-br | `0f5e5dca93` | — (o teste acima fica verde) |
-| 4. Ledger, relatório e linha `entregue` | este commit | — |
+| 4. Ledger, relatório e linha `entregue` | `aeb6f306f5` | — |
+| Merge da `main` local (`eb443cc75a`, só docs) | `7f330726c4` | — |
+| Sinônimos em `shared/settings-places.ts`, gerado de `settings-index.ts` | este commit | `src/components/settings/settings-places.test.ts` › `are written out as Settings' own index reads in English`, visto no shard 4/8 do CI (execução 49420549056) e reproduzido no Windows |
 
 ## Desvios e decisões
 
@@ -21,5 +23,6 @@ Plano: [plano curto](../../../docs/changes/decisions.md#plano-da-14-21), aprovad
 - **Mensagem de `mcp-config.ts:86`.** Sem o @devs, ela termina em “so the fault is on our side, not in your settings.”, sem um próximo passo: não há hoje outro canal de relato no produto para indicar, e inventar um seria decidir produto.
 - **Descrição do `analytics.mdx`.** O frontmatter dizia “exactly what each sends”; passou a abrir com “This build sends nothing.”.
 - **Fora do escopo, só registrado:** comentários de código ainda citam o @devs como se existisse (`server/privacy.ts:24`, `shared/privacy.ts:11`, `src/lib/privacy-switches.ts:2`, `server/daily-checkin.ts:4`, `server/perf/*`, `server/recent-log.ts:1`, `src/components/RichMessageRow.tsx:55`) e o título do teste `server/privacy.test.ts:55` (“turns @devs off…”). Não são texto de privacidade e não mudei.
+- **`shared/settings-places.ts`.** É gerado dos sinônimos de `settings-index.ts`; não estava nos meus focados e só o CI acusou. O gerador documentado (`node --experimental-strip-types scripts/gen-settings-places.ts`) falha no Node 24 do Windows com `ERR_MODULE_NOT_FOUND` (import sem extensão em `settings-index.ts`), anterior à mudança; ajustei o arquivo à mão com as mesmas três remoções e o teste do gerador ficou verde.
 - **Windows.** `server/app-settings/picture-file.test.ts` falha no Windows sem privilégio de symlink (EPERM), igual sem a mudança: anterior a ela.
 - **Auto-fix.** Este agente não tem o recurso; acompanho o CI com `gh pr checks` e `gh run list`.
