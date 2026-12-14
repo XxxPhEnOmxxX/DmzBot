@@ -37,3 +37,7 @@ Cada pergunta foi posta com alternativas e recomendação. Resposta: “Q233 nã
 - Authenticode: sem mudança por enquanto (Q233).
 - Local VM: desligada (Q55, Q237).
 - Retirada do Path C: 2026-12-14-11.
+
+## Confirmação
+
+2026-12-14: “Prossiga com as recomendações”, à confirmação do entendimento (só a VM no modo servidor; desktop na 2026-12-14-22; sem Authenticode; Podman só local; Local VM fora).
