@@ -32,6 +32,8 @@ Branch: `dev/2026-12-13-04-dados-por-pessoa` (trilha A) e `dev/2026-12-13-04-dad
 | D9, catraca | A | `f240e1edca` | `useNewBotMenus` em `src/lib/use-permission.ts`, com as mesmas regras dos modos servidor e local e seis cenários em `use-permission.dom.test.ts`; `Sidebar.tsx` com 1.613 linhas. Aprovada: catraca e teste do hook rodados de novo. A trilha B já tinha terminado; a correção foi feita na A. |
 | D8, clique | A | `1c70a4dc05` | Decisão do usuário de 2026-12-14 ([plano da 05](../../../docs/changes/decisions.md#plano-da-05)). Vermelho: 4 falhas em `NotificationsPanel.test.ts` (o clique abria conversa de id vazio, e `notificationThreadName` casava o id vazio com uma sala). Agora o aviso de gasto sem conversa abre o bot se ele está no estado; sem acesso ao bot, só marca como lido. Aprovada: 18 testes rodados de novo. |
 | merge da `main` | A | `3e6d7660ea` | `main` local antes da T13, com a 2026-12-13-15, a 2026-12-14-01 e as decisões de 14/12. Conflitos só de documentação em `docs/changes/README.md` (linha da 04 desta branch, linha da 05 da `main`) e `decisions.md` (as duas listas de entradas mantidas). |
+| 13, foco | A | `8f8fd75cf2` | Defeitos 1 e 2 da galeria e a observação b. Vermelhos em `PersonAccessSection.dom.test.ts`, `Select.dom.test.ts` e `per-person-surfaces.dom.test.ts`; o caso do seletor nativo foi escrito depois do código e provado tirando a linha. |
+| 13, aviso e frase | A | `929b116410` | Defeitos 2 e 3 do app. Vermelhos: `notification-open.test.ts` (2) e `PersonAccessSection.dom.test.ts` (1). Aprovada pelo orquestrador: 43 testes rodados de novo. |
 
 ## Inventário do interruptor
 
@@ -135,3 +137,52 @@ As tarefas 4 a 9 tocam todas `server/index.ts`; a 6 e a 7 tocam `route-permissio
 | D7: campo `here` em `GET /api/team/people` | acrescentar | aprovada |
 
 Respostas do usuário em 2026-12-13: “Sim, todas as recomendações, pode abrir a Tarefa 3”. Fixadas na [spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md), decisões 8 a 14, e em [decisões](../../../docs/changes/decisions.md#inventario-da-04).
+
+## Conferência na tela (T13)
+
+Feita em 2026-12-14 com o Chrome headless do repositório (`scripts/testing/headless-chrome.ts`), perfil descartável. Fotos em `docs/pr-screenshots/2026-12-13-04-dados-por-pessoa/`, com o nome `tela-skin-largura.png`; as do app real começam com `app-`.
+
+### Galeria (`people-preview.html`)
+
+Marinho e Marfim, 1440 e 390 px, por teclado.
+
+- **Acesso ao bot:** carregando, vazio, erro com “Tentar de novo”, salvando, salvo, recusado e nome longo. O menu do nível recebe o foco ao abrir. A linha de estado é `role="status"` com `aria-live`.
+- **Seletor de dono:** nome longo, foco, troca aceita e recusada.
+- **Lista de conversas sem abas, menções e presença:** setas e Enter nas menções; iniciais, com o nome no rótulo.
+- **Em 390 px:** busca, níveis e “Tentar de novo” com 44 px de altura; sem rolagem lateral em acesso e dono, as telas medidas.
+
+### App real
+
+Servidor descartável em modo servidor, motor falso, app servido pelo Vite de desenvolvimento. Pessoas `@acme.test`: Olívia (Owner), Gina (`bots.manage`), Ana e Beto (Membro) e Caio (só `usage.manage`).
+
+- **Conversas privadas:** a conversa privada da Ana com o bot dela não apareceu para Beto, nem depois de receber acesso, nem como novo dono. Gina e Olívia abriram o bot sem receber conversa da Ana.
+- **Acesso ao bot:** Gina deu “Pode conversar” a Beto pelo teclado; o foco voltou, visível, ao nível dele, e o bot apareceu para Beto. Ana, sem `bots.manage`, não tem a seção.
+- **Troca de dono:** pelo menu do bot, por teclado. O seletor abre com o foco no dono atual, e o Esc devolve o foco ao menu do bot. Gina passou o bot a Beto, e Beto, já dono, devolveu a Ana. Beto continuou com “Pode editar”, que a spec dá ao novo dono, e Ana continuou vendo o bot enquanto não era dona.
+- **Bot novo sem `bots.manage`:** Ana cria sem modelo de bot, escopo ou seção, com a escolha de IA no compositor.
+- **Sobre você:** Ana e Beto salvaram textos diferentes e cada um leu o próprio depois de recarregar.
+- **Aviso de gasto:** gerado com limite mensal baixo. Pelo sino, Olívia vai para o bot e Caio, sem acesso, só marca como lido.
+- **Marfim e 390 px:** lista, conversa privada, dono, acesso, “Sobre você” e aviso de gasto, sem rolagem lateral. Em 390 px, o texto de ajuda do seletor de dono fica cortado na borda de baixo quando o bot está no fim da lista.
+
+### Defeitos
+
+| Onde | Defeito | Situação |
+| --- | --- | --- |
+| galeria, 1 | o foco sumia ao escolher um nível de acesso | corrigido em `8f8fd75cf2` |
+| galeria, 2 | o foco sumia depois de “Tentar de novo” | corrigido em `8f8fd75cf2` |
+| app, 1 | Beto, com “Pode conversar”, leu na “Conversa compartilhada” (a principal do bot) a mensagem escrita por Ana, sem o nome dela | decidido: Tarefa 12b (emenda da ADR 0011, itens 2.1 e 2.7) |
+| app, 2 | o clique na notificação do sistema do aviso de gasto dizia “Essa conversa não está mais aqui” | corrigido em `929b116410`, conferido no app com a notificação simulada na página |
+| app, 3 | quem gerencia bots e não é o dono lia “Só você usa este bot.” | corrigido em `929b116410` |
+
+### Observações
+
+- **a (galeria):** conforme o `DESIGN.md` §17, por decisão do orquestrador; a linha de estado já era anunciada.
+- **b (galeria):** o seletor de dono aberto por Enter ou Espaço não levava o foco à opção atual. Corrigido em `8f8fd75cf2`.
+- **Linha de quem olha:** “Sem acesso” para quem é dono ou gerencia bots é falso. Decisão do orquestrador: texto “Dono” ou “Gerencia bots”, sem controle, em commit próprio depois da T13.
+- **Anteriores à 04, sem correção aqui:** avisos de gasto e recusa por limite em inglês (`server/spend.ts`, `shared/setting-fixes.ts`); “o seu perfil não inclui {permission}” com o nome técnico da permissão, em Gastos e em Endereço.
+
+### O que não foi visto
+
+- **Pacote de produção:** `vite build` estourou a memória do Node nesta máquina (saída 134). O app foi visto pelo Vite de desenvolvimento.
+- **Toque:** o seletor nativo de aparelho de toque e o celular de verdade. Os 390 px são só a largura da janela.
+- **Notificação do sistema de verdade:** a classe `Notification` foi simulada na página; o aplicativo de computador não foi aberto.
+- **Galeria de identidade:** não cobre nenhuma tela da 04.
