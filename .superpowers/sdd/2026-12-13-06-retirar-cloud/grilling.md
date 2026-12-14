@@ -38,4 +38,4 @@ Na `dev/2026-12-13-04-dados-por-pessoa` em `35cfdaf987`, a base de que a 06 part
 
 ## Confirmação
 
-Pendente.
+2026-12-14: “Sim, confirmo”, ao resumo do entendimento (critério, alcance no repositório inteiro, recusa na partida mantida, nenhum dado tocado, inventário antes de apagar, um PR, spec e plano pelo orquestrador, execução depois da 05 e da 2026-12-14-02, upstream só como referência).
