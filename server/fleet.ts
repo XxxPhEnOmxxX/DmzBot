@@ -472,10 +472,11 @@ export function deletePlan(input: { registry: FleetRegistry; slug: string; keepD
   };
 }
 
+/** Restarts the running workspaces on the release already installed. It never installs one: the project publishes no
+ * `dmzbot` package on npm (the name is free there), so the command refuses before this plan is used. */
 export function upgradePlan(input: { registry: FleetRegistry }): FleetStep[] {
   const running = Object.values(input.registry.workspaces).filter((workspace) => workspace.status === "running").sort((a, b) => a.slug.localeCompare(b.slug));
   return [
-    { kind: "run", argv: ["npm", "install", "-g", "dmzbot@latest"], why: "install the release every workspace runs from" },
     ...running.map((workspace) => ({ kind: "run" as const, argv: ["systemctl", "restart", `dmzbot@${workspace.slug}.service`], why: `restart ${workspace.slug} on the new release` })),
     ...running.map((workspace) => ({ kind: "health" as const, url: `http://127.0.0.1:${workspace.port}/api/health`, why: `wait for ${workspace.slug}` })),
   ];
