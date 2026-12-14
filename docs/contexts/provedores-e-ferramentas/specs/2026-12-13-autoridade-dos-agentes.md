@@ -1,6 +1,6 @@
 # Spec — Autoridade e rede dos agentes no modo servidor
 
-Mudança 2026-12-13-05 (feature). Grilling: [Q103 a Q105, Q108 e Q110 a Q125](../../../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md), sobre o [grilling da 07](../../../../.superpowers/sdd/2026-12-12-07-iam-identidade/grilling.md) (Q62, Q63 e C1) e o [da 08](../../../../.superpowers/sdd/2026-12-12-08-autorizacao/grilling.md) (Q69 a Q72). Decisões: [ADR 0005](../../../architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md), [ADR 0010](../../../architecture/decisions/0010-portao-de-permissoes-por-rota.md) e [ADR 0011](../../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md). Base: a [spec da 04](../../servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md), que a 05 usa já entregue.
+Mudança 2026-12-13-05 (feature). Grilling: [Q103 a Q105, Q108 e Q110 a Q125](../../../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md), sobre o [grilling da 07](../../../../.superpowers/sdd/2026-12-12-07-iam-identidade/grilling.md) (Q62, Q63 e C1) e o [da 08](../../../../.superpowers/sdd/2026-12-12-08-autorizacao/grilling.md) (Q69 a Q72). Decisões: [ADR 0005](../../../architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md), [ADR 0010](../../../architecture/decisions/0010-portao-de-permissoes-por-rota.md), [ADR 0011](../../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md) e [ADR 0012](../../../architecture/decisions/0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), desta mudança. Revisão de 2026-12-14 incorporada (“Decisões da revisão”). Base: a [spec da 04](../../servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md), que a 05 usa já entregue.
 
 ## Objetivo e experiência
 
@@ -38,7 +38,9 @@ Mudança 2026-12-13-05 (feature). Grilling: [Q103 a Q105, Q108 e Q110 a Q125](..
 - Chave que “age como o dono” desligada (Q113) e as quatro checagens de escopo `admin` convertidas (Q119).
 - Leitura de outras conversas pelo agente, limitada a quem pediu (Q120).
 - Servidor só em Linux com caixa e broker (Q62), todo processo de bot pela caixa (Q108), instâncias sem cobertura do broker recusadas (Q114), só chave de API (Q115) e a catraca das credenciais (Q116).
-- Bloqueios fixos de rede e a política “Acesso à internet dos agentes” (Q63).
+- Bloqueios fixos de rede, a política “Acesso à internet dos agentes” (Q63) e o registro dos destinos alcançados, com a lista para quem tem `agents.network`.
+- Conectores de rede desligados no modo servidor.
+- Gancho de build de teste que injeta caixa e broker falsos, para a fixture e os e2e do modo servidor.
 - `createdBy` e pausa em rotinas e webhooks (Q110, Q122).
 - Charters, ADR, `docs/bot-box.md`, `docs/verification/identity.md` e o item do ASVS.
 
@@ -46,8 +48,8 @@ Mudança 2026-12-13-05 (feature). Grilling: [Q103 a Q105, Q108 e Q110 a Q125](..
 - **Na 2026-12-14-02:** limites por pessoa e orçamento por bot e por pessoa (Q103). O broker continua sem medir gasto nem conhecer a pessoa.
 - **Em mudança própria, depois da 13:** o “assistente que responde pela pessoa” (Q111), que continua desligado.
 - **Na 2026-12-13-13:** marcar conteúdo de fora como não confiável e aprovar a ação de risco que ele provoque.
-- **Na 2026-12-13-12:** catálogo de gatilhos e de recursos. **Na 2026-12-13-10:** reativar as rotinas da equipe.
-- **Na 2026-12-13-06:** retirar o código do Cloud. A 05 só deixa suas rotas `off`.
+- **Na 2026-12-13-12:** catálogo de gatilhos e de recursos, e o acesso a recursos internos, que volta como recurso concedido. **Na 2026-12-13-10:** reativar as rotinas da equipe.
+- **Na 2026-12-13-06:** retirar o código do Cloud, inclusive o conector DmzBot que lia `GET /api/seats` pelo loopback para informar as vagas do plano do OpenMausBot. A 05 só deixa as rotas do Cloud `off` e o conector sem leitura no modo servidor.
 - **Futuro, uma mudança por provedor:** cobrir no broker os provedores sem endereço base e o login por assinatura (Q114, Q115).
 - **Na 2026-12-12-09:** o instalador e a cota de disco. A 05 faz o servidor recusar subir sem caixa; o instalador acompanha.
 
@@ -68,28 +70,28 @@ Mudança 2026-12-13-05 (feature). Grilling: [Q103 a Q105, Q108 e Q110 a Q125](..
 | Mensagem de uma pessoa, em conversa privada ou sala | a pessoa que enviou a mensagem que abriu o turno |
 | Rotina ou webhook | `createdBy` do item (Q69, Q104) |
 | Repasse entre bots | quem pediu no turno de origem da cadeia (Q104) |
-| Qualquer outra (chamada da API do bot, runtime externo sem repasse, conversa sem pessoa resolvida) | ninguém |
+| Qualquer outra (chamada da API do bot, runtime externo sem repasse, conversa sem pessoa resolvida) | ninguém: conjunto vazio, e só passam as rotas `chat` |
 
 **Conjunto efetivo.** A cada chamada interna, o servidor calcula:
 
 > efetivo = permissões de quem pediu ∩ permissões do dono do bot ∩ o que a configuração do bot permite
 
 - **Quem pediu e dono:** as permissões efetivas de hoje do `identity.db` (as da 08, com o desconto da 04), lidas do banco a cada chamada. Pessoa desativada, inexistente ou sem perfil tem conjunto vazio. Sem `actor`, o conjunto é vazio.
-- **Dono do bot:** `botOwner` da 04. Um bot sem dono tem como conjunto as permissões de uso do catálogo (Q70).
+- **Dono do bot:** `botOwner` da 04. Um bot sem dono tem como conjunto as permissões de uso do catálogo (Q70). Um dono desativado tem conjunto vazio: a recusa diz que o dono do bot está desativado, e quem tem `bots.manage` troca o dono (T7 da 04).
 - **Configuração do bot:** as verificações que cada handler já faz hoje (ferramentas montadas, nível de aprovação, pastas, limites por turno) continuam valendo e nunca são ampliadas pelo conjunto.
-- **Repasse:** o turno filho nunca tem mais que o turno de origem. As permissões de ninguém crescem ao longo da cadeia.
+- **Repasse:** o turno filho tem a autoridade da origem ∩ as permissões do dono do bot de destino ∩ a configuração do bot de destino, e nunca mais que o turno de origem. As permissões de ninguém crescem ao longo da cadeia.
 
 **Onde mora.** O token continua estável por bot, conversa e concessões, para manter o motor aquecido. O registro por turno guarda `actor` (a chave da pessoa, não as permissões); `mayTurn(capacidade, permissão)` resolve o conjunto na hora. Quem perde uma permissão no meio do turno perde o efeito na chamada seguinte (Q117).
 
 **Capacidade de turno já encerrado** (`endedTurnCapability`, só a rota de hook, para o resultado tardio de uma ferramenta): não tem `actor` e só alcança rotas declaradas “só conversar”.
 
-**Runtime externo.** O token permanente de `external-runtimes.json` só identifica o runtime. O conjunto efetivo vem do turno que ele executa (Q123); sem turno, ele alcança apenas a leitura do próprio status (`assignment-status`).
+**Runtime externo.** O token permanente de `external-runtimes.json` só identifica o runtime. O conjunto efetivo vem do turno que ele executa (Q123). Sem repasse, ele alcança apenas a leitura do próprio status (`assignment-status`), e `coordinate-bots` é recusado. Com uma atribuição ativa para ele, herda a autoridade da origem dessa atribuição.
 
 ### Rotas internas
 
 `server/identity/route-permissions.ts` ganha a regra `turn`, que no modo servidor **substitui `service`** (ADR 0010, item 1.1). Uma linha `turn` declara uma de duas coisas (Q118):
 - **uma permissão**, ou “qualquer uma destas”, que `mayTurn` confere;
-- **`chat`**: a ação só usa o que conversar já permite, e nenhuma permissão além disso.
+- **`chat`**: a ação só usa o que conversar já permite. Exige apenas uma capacidade viva, nenhuma permissão, e passa também num turno sem `actor`.
 
 **O portão `turn`:**
 - passa só quem apresenta um bearer que resolve para uma capacidade viva (ou para um runtime externo registrado). Nenhuma sessão de pessoa passa, e a origem da conexão (loopback ou não) não conta;
@@ -118,8 +120,11 @@ Mudança 2026-12-13-05 (feature). Grilling: [Q103 a Q105, Q108 e Q110 a Q125](..
 
 - No modo servidor, `loopbackTrust()` não devolve confiança nenhuma, nem `service` nem `owner`. Uma requisição de loopback sem sessão e sem bearer vale como qualquer requisição anônima: só as rotas `public` respondem. A confiança `service` e `SERVICE_ALLOW` ficam só no modo local (C1).
 - O atalho do CLI (`x-dmzbot-cli-owner`, `DMZ_CLI_OWNER_STDIN`) em `/api/auth/pairing` deixa de existir no modo servidor. A rota continua `off`, e o comando do dono continua sendo `dmzbot owner …`, que não passa pelo HTTP (Q112).
-- **Rotas do Cloud:** `POST /api/bots/:id/messages/guarded`, `GET /api/bots/:id/requests/:id` e `POST /api/bots/:id/requests/:id/interrupt` passam a `off`. Nenhuma linha da tabela leva a marca `service`: `DELETE /api/bots/:id/queue/:id`, `POST /api/bots/:id/tasks`, `POST /api/threads/:id/respond`, `GET /api/threads/:id/messages`, `GET /api/attachments/:id`, `GET /api/bots` e `GET /api/auth/session` seguem `base`, só para pessoas (Q118).
-- **Scripts e conector (Q121):** `GET /api/health/engines` passa a `server.manage` e `GET /api/seats` continua `usage.manage`, ambas sem a marca `service`: quem chama precisa de credencial com a permissão da rota. `GET /api/health` continua público e não traz a versão do servidor (B3 da 07).
+- **Rotas do Cloud:** `POST /api/bots/:id/messages/guarded`, `GET /api/bots/:id/requests/:id` e `POST /api/bots/:id/requests/:id/interrupt` passam a `off`. A “queue” da Q118 era a fila do Cloud; `DELETE /api/bots/:id/queue/:id` é a fila do app e continua `base`. Nenhuma linha da tabela leva a marca `service`: `DELETE /api/bots/:id/queue/:id`, `POST /api/bots/:id/tasks`, `POST /api/threads/:id/respond`, `GET /api/threads/:id/messages`, `GET /api/attachments/:id`, `GET /api/bots` e `GET /api/auth/session` seguem `base`, só para pessoas (Q118).
+- **Scripts e conector (Q121):**
+  - `GET /api/health/engines` passa a `public` e devolve só a contagem de motores prontos, sem nome nem versão de motor. Mantém os campos `app` e `sandbox` que os scripts leem hoje. `GET /api/health` continua público e não traz a versão do servidor (B3 da 07).
+  - `GET /api/seats` continua `usage.manage`, exigida de uma sessão de pessoa, sem a marca `service`. `TOKEN_PERMISSIONS` não muda. O conector DmzBot que a lia pelo loopback deixa de ler no modo servidor; a retirada dele é da 06.
+  - Os scripts `deploy/update.sh`, `deploy/update-npm.sh`, `deploy/e2e/run.sh`, `.github/workflows/docker.yml` e `server/headless/commands.ts` seguem chamando `health/engines` sem credencial.
 - `POST /api/testing/internal-capability` continua só em build de teste.
 
 ### Caixa, Linux e broker
@@ -132,11 +137,13 @@ Mudança 2026-12-13-05 (feature). Grilling: [Q103 a Q105, Q108 e Q110 a Q125](..
 
 Daí decorre, sem regra à parte, que Windows, macOS, Node sem caixa e Podman sem caixa não sobem no modo servidor. Podman ou Node em Linux, com `bwrap` e `DMZ_BOT_BOX=required` funcionando, sobem. Em tempo de execução, uma caixa que cai faz cada novo processo de bot ser recusado (`BoxRequiredError`), sem rodar fora dela.
 
+**Gancho de build de teste.** A fixture isolada e os e2e do modo servidor sobem o servidor real numa máquina sem a caixa. Um gancho que só existe em build de teste, no molde de `DMZ_TEST_INTERNAL_CAPABILITY_KEY`, injeta uma caixa e um broker falsos que cumprem as quatro condições. Um build de release recusa o gancho e não o lê. A recusa de partida tem teste unitário com a detecção injetada, e os testes da caixa real ficam nos `*.linux.test.ts`.
+
 **Todo processo de bot passa pela caixa (Q108).** Os provedores por API (OpenAI-compatível, Grok, Groq, Ollama e afins) rodam no processo do servidor e ficam como estão; só os MCP deles já vão para a caixa. Um teste prova que todo processo de dono `bot` (motores com shell, ACP, Pi, Antigravity, Muse, MCP de provedores por API e shell do Skill Burger) é criado por `box.wrap` no modo servidor. Os processos que não são de bot (login, `engine-install`, `vps-command`) não entram.
 
 **Só chave de API, pelo broker (Q114, Q115).**
-- Cada driver declara como a instância se autentica: sem credencial, chave coberta pelo broker, chave que o broker não cobre ou login por assinatura. Um driver sem declaração faz um teste falhar.
-- No modo servidor o servidor **recusa usar** a instância com chave que o broker não cobre (sem endereço base, e a chave do endpoint do Codex em `DMZBOT_CODEX_API_KEY`) e a instância com login por assinatura (Claude, Codex e outros). A configuração mostra o motivo na própria instância, o servidor sobe sem elas, e cada provedor volta quando o broker passar a cobri-lo.
+- Cada driver declara como a instância se autentica: sem credencial, chave coberta pelo broker, chave que o broker não cobre ou login por assinatura. Um driver sem declaração faz um teste falhar. O inventário dessa declaração, driver por driver, é a primeira tarefa da implementação, e o que não provar chave via broker fica recusado por padrão.
+- No modo servidor o servidor **recusa usar** a instância com chave que o broker não cobre (sem endereço base, e a chave do endpoint do Codex em `DMZBOT_CODEX_API_KEY`) e a instância com login por assinatura (Claude, Codex e outros). A configuração mostra o motivo na própria instância, o servidor sobe sem elas, e cada provedor volta quando o broker passar a cobri-lo. Ficam recusados também o Grok Build, cuja chave vai pelo `authenticate` do ACP, e a ponte de token do Codex.
 - As rotas e telas de login por assinatura de provedor ficam `off` no modo servidor.
 - A mesma recusa vale **na hora de criar o processo**, mesmo que a declaração do driver erre: se o plano do processo levaria uma credencial que não é token do broker, ou um arquivo de login legível, o processo não é criado.
 
@@ -151,9 +158,11 @@ Daí decorre, sem regra à parte, que Windows, macOS, Node sem caixa e Podman se
 
 Nenhuma política abre um bloqueio fixo.
 
+**Conectores de rede.** No modo servidor ficam desligados: as rotas `/api/network-connectors/*` são `off` e o egress-gate da caixa não os consulta. Os dados gravados ficam intactos. O acesso a recursos internos volta na 2026-12-13-12, como recurso concedido.
+
 **Política “Acesso à internet dos agentes”.**
 - **Servidor:** modo **Livre** (padrão) ou **Só destinos permitidos**, mais a lista de destinos. Fica em `config.json`, chave `agentNetwork`, e exige `agents.network` para ler e mudar.
-- **Livre:** qualquer destino público passa, e cada destino alcançado é registrado (host, porta, bot, quem pediu e contagem; nunca caminho nem parâmetros).
+- **Livre:** qualquer destino público passa, e cada destino alcançado é registrado (host, porta, bot, quem pediu e contagem; nunca caminho nem parâmetros). O registro guarda 90 dias, e quem tem `agents.network` o lê na lista “Destinos alcançados”, por `GET /api/agent-network/destinations`.
 - **Só destinos permitidos:** passa só o destino da lista do servidor. Um destino é um nome (`api.exemplo.com`), um domínio com curinga (`*.exemplo.com`) ou um endereço público, com porta opcional.
 - **Lista por bot** (`bot.networkAllow`): só restringe. Com a lista, o bot alcança só a interseção dela com a política do servidor; sem a lista, vale o servidor. Uma lista nunca amplia.
 - **Onde vale:** o egress-gate da caixa e o gate do navegador consultam uma decisão só, lida a cada conexão nova. A mudança vale na conexão seguinte, e as abertas terminam sozinhas.
@@ -169,7 +178,7 @@ Quando `mayTurn` nega (Q105):
 
 Recusas repetidas do mesmo turno para a mesma permissão viram uma linha só, com a contagem, e um único aviso na conversa. A linha é gravada no fim do turno, ou quando o turno é interrompido ou o servidor para.
 
-**Auditoria.** `shared/identity/audit-events.ts` ganha o grupo `agents`, com `agents.denied`, `agents.network-changed`, `agents.network-denied`, `agents.work-paused` e `agents.work-taken`. A página Auditoria ganha o tipo “Agentes” no filtro. Cada evento é gravado na cadeia de hash da 07, e `details` nunca leva conteúdo de conversa, chave, e-mail nem caminho de URL.
+**Auditoria.** `shared/identity/audit-events.ts` ganha o grupo `agents`, com `agents.denied`, `agents.network-changed`, `agents.network-denied`, `agents.work-paused`, `agents.work-resumed` e `agents.work-taken`. A página Auditoria ganha o tipo “Agentes” no filtro. Cada evento é gravado na cadeia de hash da 07, e `details` nunca leva conteúdo de conversa, chave, e-mail nem caminho de URL.
 
 ### Nível de aprovação (Q124)
 
@@ -208,6 +217,7 @@ A catraca do escopo `admin` perde essas entradas e passa a ter só motivos de ou
 - **Sem autor:** um item sem `createdBy` no modo servidor nasce, ou é carregado, pausado com o motivo `no-author`, e quem tem `bots.manage` efetiva recebe um aviso na caixa “Precisa de você”, uma vez por item (Q122). Não há migração: não há instalação no modo servidor.
 - **Pausa:** o item pausa, com o motivo, quando o autor é desativado ou perde a permissão da área (`routines.create` ou `webhooks.create`). Isso é checado em dois pontos: na mudança de perfil ou de estado da pessoa, e antes de cada disparo, que não roda se o autor já não pode. O autor, se ativo, e quem tem `bots.manage` são avisados (Q69, Q71).
 - **Assumir:** reativar um item pausado por autoridade é assumi-lo. Quem reativa precisa da permissão da área do item e de poder editar o bot, e passa a ser o autor (`createdBy`). Dali em diante o item roda com a autoridade de quem assumiu.
+- **Volta sozinho:** um item pausado por `author-inactive` ou `author-lacks-permission` volta quando o mesmo autor volta a poder (reativado, ou com a permissão de volta), como a Q71 da 08. Um item `no-author` só volta por assunção.
 - **Campos:** `createdBy` e `pausedReason` (`no-author`, `author-inactive` ou `author-lacks-permission`), aditivos, em `routines.json` e `webhooks.json`. O catálogo de gatilhos continua na 12.
 
 ### Dados
@@ -217,7 +227,7 @@ A catraca do escopo `admin` perde essas entradas e passa a ter só motivos de ou
 | `config.json` | `agentNetwork` (modo e destinos) |
 | registro do bot | `networkAllow` opcional |
 | `routines.json`, `webhooks.json` | `createdBy` e `pausedReason` |
-| registro de destinos (NDJSON, 0600, na pasta de dados) | host, porta, bot, quem pediu e contagem, por mês; só o modo Livre grava |
+| registro de destinos (NDJSON, 0600, na pasta de dados) | host, porta, bot, quem pediu e contagem, por mês, com retenção de 90 dias; só o modo Livre grava |
 | `identity.db` | nenhuma mudança de esquema; os eventos novos usam a tabela `audit` |
 
 ## Interfaces e UX
@@ -230,15 +240,18 @@ Só no modo servidor. As mudanças na tabela `server/identity/route-permissions.
 | --- | --- | --- |
 | `/api/internal/*` | `service` | uma linha `turn` por rota, com a permissão ou `chat` |
 | `POST /api/bots/:id/messages/guarded`, `GET /api/bots/:id/requests/:id`, `POST …/requests/:id/interrupt` | `service` | `off` |
-| `GET /api/health/engines` | `service` | `server.manage` |
-| `GET /api/seats` | `usage.manage`, `service` | `usage.manage` |
+| `GET /api/health/engines` | `service` | `public`, só a contagem (`app`, `engines`, `sandbox`) |
+| `GET /api/seats` | `usage.manage`, `service` | `usage.manage`, só sessão de pessoa |
+| `/api/network-connectors/*` | `connectors.manage` | `off` |
 | `DELETE /api/bots/:id/queue/:id`, `POST /api/bots/:id/tasks`, `POST /api/threads/:id/respond`, `GET /api/threads/:id/messages`, `GET /api/attachments/:id`, `GET /api/bots`, `GET /api/auth/session` | `base`, `service` | `base` |
 | `POST /api/bots/:id/bot-api/acts-as-owner` | `webhooks.create` | `webhooks.create`; 403 ao marcar |
 | `GET` e `PUT /api/agent-network` (nova) | — | `agents.network` |
+| `GET /api/agent-network/destinations` (nova) | — | `agents.network` |
 | `PATCH /api/bots/:id`, campo `networkAllow` | — | `bots.manage` ou `agents.network` |
 | `PATCH` de rotina e de webhook, reativação | permissão da área | permissão da área, mais poder editar o bot; grava `createdBy` |
 
 **Contratos:**
+- `GET /api/agent-network/destinations` devolve, do mais recente ao mais antigo, `{ destinations: [{ host, port, bot, person, count, lastAt }] }`, com cursor.
 - `GET /api/agent-network` devolve `{ mode, destinations: string[] }`. `PUT` valida cada destino e responde 400 com a frase da recusa para um destino inválido ou para um endereço que os bloqueios fixos fecham.
 - A recusa de `mayTurn` é `{ error, code: "agent_permission", permission }`.
 - A leitura de uma instância ganha o motivo da recusa do servidor (`serverModeRefusal`: `unbrokered-key` ou `subscription-login`).
@@ -248,6 +261,7 @@ Só no modo servidor. As mudanças na tabela `server/identity/route-permissions.
 ### Telas
 
 - **Configurações → Segurança → “Acesso à internet dos agentes”** (`agents.network`): escolha entre Livre e Só destinos permitidos, a lista de destinos com adicionar e remover, o texto que explica que rede interna, privada e de metadados nunca abre, e os estados carregando, vazio, erro com “Tentar de novo”, salvando e salvo. Aparece só para quem tem `agents.network`, e a página Segurança passa a abrir também para ela.
+- **Destinos alcançados** (`agents.network`, na mesma seção, só no modo Livre): lista do mais recente ao mais antigo, com host, porta, bot, quem pediu e contagem, e os estados carregando, vazio (“Nenhum destino alcançado ainda.”), erro com “Tentar de novo” e carregar mais.
 - **Configurações do bot:** o campo da lista de destinos do bot, com a nota “Só restringe a política do servidor”.
 - **Instâncias de provedor:** uma instância recusada pelo servidor mostra o motivo na linha e o botão de usar fica desabilitado, com o motivo visível.
 - **Rotinas e webhooks:** o item pausado mostra o motivo e “Reativar e assumir”.
@@ -265,6 +279,7 @@ Só no modo servidor. As mudanças na tabela `server/identity/route-permissions.
 - **Falhas:** o servidor que não sobe diz o motivo e o que fazer; uma caixa ou broker que cai recusa cada novo processo de bot e não os roda soltos; o servidor continua respondendo e mostra o estado na Configurações e em `/api/health/engines`.
 - **Riscos aceitos:**
   - O token do broker vale à vontade para o shell do próprio bot, até o fim do processo ou do turno. O gasto por pessoa, que o limitaria, é da 2026-12-14-02.
+  - Uma recusa ou negação acumulada no turno se perde se o processo morrer antes de gravar a linha.
   - No modo Livre, um agente alcança qualquer endereço público; o registro de destinos e a política existem para isso.
   - O texto de fora que induz uma ação (e-mail, página, arquivo) é da 2026-12-13-13; até lá, o limite é a autoridade do turno e o cartão de aprovação.
 
@@ -274,22 +289,22 @@ Só no modo servidor. As mudanças na tabela `server/identity/route-permissions.
 
 | Decisão | Prova |
 | --- | --- |
-| Q104 | A interseção, com cada combinação de pessoa, dono, bot sem dono, dono desativado, bot e repasse; o turno filho nunca tem mais que o de origem; rotina e webhook pelo autor |
+| Q104 | A interseção, com cada combinação de pessoa, dono, bot sem dono, dono desativado (a recusa o diz), bot e repasse; o filho é a origem ∩ dono ∩ configuração do destino e nunca tem mais que a origem; turno sem pessoa só passa por rota `chat`; rotina e webhook pelo autor |
 | Q105, Q125 | A recusa devolve o código, a permissão e a frase; o aviso na conversa; a linha da Auditoria sem o conteúdo; N recusas iguais do mesmo turno viram uma linha com contagem N |
 | Q108 | Todo processo de bot passa por `box.wrap` no modo servidor; sem caixa, o processo é recusado |
-| Q110, Q122 | `createdBy` na criação por pessoa e por agente; item sem autor nasce pausado e avisa quem tem `bots.manage`; pausa na desativação, na perda da permissão e antes do disparo; assumir passa a autoria |
+| Q110, Q122 | `createdBy` na criação por pessoa e por agente; item sem autor nasce pausado e avisa quem tem `bots.manage`; pausa na desativação, na perda da permissão e antes do disparo; assumir passa a autoria; volta sozinho com o mesmo autor e nunca para `no-author` |
 | Q112 | O atalho do CLI não dá escopo nenhum no modo servidor; `dmzbot owner …` continua |
 | Q113 | Marcar dá 403; chave já marcada roda confinada; a leitura e a interface não oferecem o interruptor; o modo local passa nos testes de hoje |
-| Q114, Q115 | Cada driver declara; instância sem cobertura e com login por assinatura recusada, com o motivo; o servidor sobe sem elas; as rotas de login `off` |
+| Q114, Q115 | Cada driver declara; instância sem cobertura, com login por assinatura, Grok Build e ponte do Codex recusadas, com o motivo; o servidor sobe sem elas; as rotas de login `off` |
 | Q116 | A catraca das credenciais e dos caminhos montados, com a mutação do plano que a faz falhar |
 | Q117 | O token estável entre turnos; `actor` gravado no início; permissão tirada no meio do turno recusa a chamada seguinte |
 | Q118 | A catraca das rotas internas; nenhuma linha `service`; as rotas do Cloud `off`; as `base` sem a marca |
 | Q119 | As quatro entradas saem da catraca do escopo `admin`; cada checagem contra Owner, Administrador, Membro e uma pessoa só com a permissão pedida |
 | Q120 | O bot de uma pessoa não traz a conversa privada de outra; sem `actor`, nada |
-| Q121 | Loopback sem credencial recebe recusa em `health/engines` e `seats`; com a credencial da permissão passa; `health` público sem versão |
-| Q123 | O bearer do runtime externo, fora de um turno, alcança só `assignment-status` |
+| Q121 | `health/engines` responde sem credencial, só com a contagem e sem nome nem versão; `seats` recusa o loopback e o token e passa para a sessão com `usage.manage`; `health` público sem versão; os scripts seguem sem credencial |
+| Q123 | O bearer do runtime externo, sem repasse, alcança só `assignment-status` e `coordinate-bots` é recusado; com atribuição ativa herda a origem |
 | Q124 | Sem `bots.trust` o turno roda em `ask`, em bot Full e com aprovação automática; a concessão lembrada não vale; a rotina segue a regra |
-| Q62, Q63, C1 | A recusa de partida por plataforma, detecção, `required` e broker; `--no-sandbox` recusado; os bloqueios fixos em cada busca e em cada gate, com redirecionamento e troca de DNS; a política Livre e Só destinos; a lista por bot só restringe; nenhuma requisição de loopback sem sessão alcança rota não pública |
+| Q62, Q63, C1 | A recusa de partida por plataforma, detecção, `required` e broker; `--no-sandbox` recusado; os bloqueios fixos em cada busca e em cada gate, com redirecionamento e troca de DNS; a política Livre e Só destinos; a lista por bot só restringe (editável por `bots.manage` ou `agents.network`); os conectores de rede `off` e fora do gate; o registro e a lista “Destinos alcançados” com retenção de 90 dias; o gancho de teste aceito em build de teste e recusado em release, e a recusa de partida com a detecção injetada; nenhuma requisição de loopback sem sessão alcança rota não pública |
 
 **Testes focados adicionais:**
 - tabela de rotas e catraca de rotas (`route-permission-ratchet`), catraca do escopo `admin` e a nova das rotas internas;
@@ -314,7 +329,7 @@ Só no modo servidor. As mudanças na tabela `server/identity/route-permissions.
 
 **Documentos na entrega:**
 - charter de Provedores e ferramentas (autoridade do turno, caixa e broker obrigatórios no modo servidor, política de rede, instâncias recusadas), de Identidade e acesso (regra `turn` no lugar de `service`, riscos abertos fechados, grupo `agents` da Auditoria) e de Servidor e conversas (`actor` na capacidade, autor de rotinas e webhooks);
-- a ADR 0010, com a regra `service` trocada por `turn` e os riscos da 05 fechados, e uma ADR nova para as decisões duradouras desta mudança: autoridade do turno pela interseção, nenhum loopback confiável, e o modo servidor só em Linux com caixa, broker e chave de API;
+- a ADR 0010, com a regra `service` trocada por `turn` e os riscos da 05 fechados, e a ADR 0012, “Autoridade e rede dos agentes no modo servidor”, parte desta mudança, para as decisões duradouras: autoridade do turno pela interseção, nenhum loopback confiável, e o modo servidor só em Linux com caixa, broker e chave de API;
 - `docs/bot-box.md`, `docs/verification/identity.md`, `DESIGN.md` §17 e o item de controle de acesso de [asvs-l2.md](../../identidade-e-acesso/asvs-l2.md) que dependia da 05;
 - o registro de mudanças.
 
@@ -325,9 +340,11 @@ Só no modo servidor. As mudanças na tabela `server/identity/route-permissions.
 4. O servidor não sobe sem Linux, caixa em `required` e broker, e todo processo de bot passa pela caixa.
 5. Nenhum processo de bot recebe uma credencial que não seja token do broker, e instâncias sem cobertura ou com login por assinatura são recusadas com o motivo.
 6. Os agentes nunca alcançam rede interna, privada, link-local ou metadados, e a política de rede vale no gate da caixa e no do navegador.
-7. Rotinas e webhooks têm autor, pausam quando o autor perde a permissão ou é desativado, e um item sem autor nasce pausado.
+7. Rotinas e webhooks têm autor, pausam quando o autor perde a permissão ou é desativado, voltam sozinhos quando o mesmo autor volta a poder, e um item sem autor nasce pausado.
 8. Quem não tem `bots.trust` roda em “perguntar”.
 9. O modo local passa nos mesmos testes de antes.
+10. A fixture e os e2e do modo servidor sobem com caixa e broker falsos de build de teste, que um build de release recusa.
+11. Os conectores de rede não têm efeito no modo servidor, e quem tem `agents.network` vê os destinos alcançados.
 
 ## Decisões desta spec
 
@@ -345,3 +362,20 @@ Vão além do grilling e são aprovadas com esta spec:
 11. O grupo `agents` da Auditoria inclui a pausa e a assunção de rotinas e webhooks.
 12. Reativar um item pausado por autoridade é assumi-lo, por quem tem a permissão da área e pode editar o bot.
 13. `createdBy` é a chave `p_` da pessoa, e não o id do `identity.db`.
+
+## Decisões da revisão
+
+Aprovadas pelo usuário em 2026-12-14, com a citação “Aprovo as recomendações”, e incorporadas acima:
+1. `GET /api/health/engines` é `public` e devolve só a contagem; `GET /api/seats` fica `usage.manage`, só por sessão de pessoa; o conector DmzBot deixa de ler no modo servidor, e a retirada é da 06; `TOKEN_PERMISSIONS` não muda; os scripts seguem sem credencial.
+2. Gancho só de build de teste injeta caixa e broker falsos; teste unitário da recusa de partida com a detecção injetada.
+3. `DELETE /api/bots/:id/queue/:id` continua `base`, sem a marca `service`; a “queue” da Q118 era a fila do Cloud.
+4. Os conectores de rede ficam desligados no modo servidor, e o acesso a recursos internos volta na 2026-12-13-12.
+5. Recusas repetidas são acumuladas e gravadas numa linha no fim do turno, na interrupção ou na parada do servidor; a perda é aceita se o processo morrer.
+6. O registro de destinos do modo Livre é NDJSON próprio, com 90 dias de retenção, lido por `agents.network` na lista “Destinos alcançados”.
+7. A primeira tarefa da implementação é o inventário de credencial por driver, com recusa por padrão; Grok Build e a ponte do Codex ficam recusados.
+8. Dono desativado: conjunto vazio, com a recusa dizendo o motivo.
+9. Repasse: origem ∩ dono do destino ∩ configuração do destino.
+10. `createdBy` é a chave `p_`; itens pausados por autor voltam sozinhos com o mesmo autor; `no-author` só por assunção.
+11. Turno sem pessoa: conjunto vazio, só rotas `chat`, que exigem só capacidade viva.
+12. Runtime externo: `coordinate-bots` recusado sem repasse; com atribuição ativa, herda a origem.
+13. `bot.networkAllow` é editável por `bots.manage` ou `agents.network`.
