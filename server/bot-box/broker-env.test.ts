@@ -57,4 +57,12 @@ describe("the broker's rewrite of a spawn's environment", () => {
       GEMINI_API_KEY: token, GOOGLE_API_KEY: token, GOOGLE_GEMINI_BASE_URL: `http://127.0.0.1:3/b/${token}/gemini`,
     });
   });
+
+  it("names every key the inventory found the broker does not cover (2026-12-13-05, Q205)", () => {
+    const keys = ["DEEPSEEK_API_KEY", "COMMAND_CODE_API_KEY", "KIRO_API_KEY", "WINDSURF_API_KEY", "COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN",
+      "DMZBOT_CODEX_API_KEY", "DMZBOT_COMPANY_API_KEY", "DMZBOT_CHATGPT_TOKEN"];
+    const { env, unbrokered } = brokerRewrite(Object.fromEntries(keys.map((name) => [name, "key-test"])), token, 4);
+    expect([...unbrokered].sort()).toEqual([...keys].sort());
+    expect(env).toEqual(Object.fromEntries(keys.map((name) => [name, "key-test"])));
+  });
 });

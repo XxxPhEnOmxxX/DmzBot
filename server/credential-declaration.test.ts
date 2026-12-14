@@ -1,0 +1,125 @@
+import { describe, expect, it } from "vitest";
+
+import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
+import { CREDENTIAL_DECLARATIONS, declarationOf, serverModeRefusalOf, type CredentialDeclaration } from "./credential-declaration.ts";
+
+const token = `dmz_t0_${"a".repeat(48)}`;
+const of = (driver: string, environment: Record<string, string> = {}, config?: unknown) => ({ driver, instanceId: `${driver}-test`, environment, ...(config === undefined ? {} : { config }) });
+
+describe("every driver declares how its instances sign in", () => {
+  it("each driver in the registry has a declaration, and no declaration names a driver that is gone", () => {
+    const registered = BUILT_IN_DRIVERS.map((driver) => driver.driverKind).sort();
+    expect(Object.keys(CREDENTIAL_DECLARATIONS).sort()).toEqual(registered);
+  });
+
+  it("a driver with no declaration is undeclared, and refused", () => {
+    expect(declarationOf({ driver: "someNewEngine", instanceId: "x", environment: {} })).toBeNull();
+    expect(serverModeRefusalOf({ driver: "someNewEngine", instanceId: "x", environment: {} })).toBe("undeclared");
+  });
+
+  it("without the instance's environment, each driver gets the worst class it admits", () => {
+    const worst: Record<string, CredentialDeclaration> = {
+      claudeAgent: "subscription-login", codex: "subscription-login", geminiAgent: "subscription-login", opencodeGo: "subscription-login",
+      piAgent: "subscription-login", ompAgent: "subscription-login", grokBuild: "unbrokered-key", qwenAgent: "unbrokered-key",
+      "openai-compat": "server-held-key", groq: "server-held-key",
+    };
+    for (const [driver, declaration] of Object.entries(worst)) expect(declarationOf({ driver, instanceId: driver }), driver).toBe(declaration);
+  });
+});
+
+describe("the class of an instance (inventory part A, Q180 to Q187)", () => {
+  it("Claude: a subscription by default, a covered key on the API key, an endpoint or the organization's models, and Bedrock refused (Q180)", () => {
+    expect(declarationOf(of("claudeAgent"))).toBe("subscription-login");
+    expect(declarationOf(of("claudeAgent", { CLAUDE_CODE_OAUTH_TOKEN: "oauth-test" }, { requireApiKey: true }))).toBe("subscription-login");
+    expect(declarationOf(of("claudeAgent", { ANTHROPIC_API_KEY: "sk-ant-test" }, { requireApiKey: true }))).toBe("brokered-key");
+    expect(declarationOf(of("claudeAgent", { ANTHROPIC_API_KEY: "sk-ant-test", ANTHROPIC_BASE_URL: "https://llm.acme.test" }, { requireApiKey: true, endpointModels: ["claude-x"] }))).toBe("brokered-key");
+    expect(declarationOf(of("claudeAgent", { ANTHROPIC_AUTH_TOKEN: "hosted-test", ANTHROPIC_BASE_URL: "https://llm.acme.test" }, { managed: true }))).toBe("brokered-key");
+    expect(declarationOf(of("claudeAgent", { AWS_PROFILE: "acme", CLAUDE_CODE_USE_BEDROCK: "1" }, { bedrock: true, endpointModels: ["claude-x"] }))).toBe("unbrokered-key");
+    // A subscription instance with a key beside it is still a subscription: the worst decides.
+    expect(declarationOf(of("claudeAgent", { ANTHROPIC_API_KEY: "sk-ant-test" }))).toBe("subscription-login");
+  });
+
+  it("Codex: its own sign-in and the ChatGPT plan are subscriptions; the direct endpoint and the organization's models are keys the broker does not cover", () => {
+    expect(declarationOf(of("codex"))).toBe("subscription-login");
+    expect(declarationOf(of("codex", {}, { authMode: "chatgpt-plan" }))).toBe("subscription-login");
+    expect(declarationOf(of("codex", { DMZBOT_CODEX_API_KEY: "sk-test" }, { endpoint: { url: "https://llm.acme.test/v1" } }))).toBe("unbrokered-key");
+    expect(declarationOf(of("codex", { DMZBOT_COMPANY_API_KEY: "sk-test" }, { managed: { url: "https://llm.acme.test/v1" } }))).toBe("unbrokered-key");
+    expect(declarationOf(of("codex", { DMZBOT_CHATGPT_TOKEN: "plan-test" }, { endpoint: { url: "https://llm.acme.test/v1" } }))).toBe("subscription-login");
+  });
+
+  it("Gemini: GEMINI_API_KEY is covered; GOOGLE_API_KEY (Vertex, Q183) is not; no key is the Google sign-in", () => {
+    expect(declarationOf(of("geminiAgent", { GEMINI_API_KEY: "gm-test" }))).toBe("brokered-key");
+    expect(declarationOf(of("geminiAgent", { GOOGLE_API_KEY: "gm-test" }))).toBe("unbrokered-key");
+    expect(declarationOf(of("geminiAgent", { GEMINI_API_KEY: "gm-test", GOOGLE_GENAI_USE_VERTEXAI: "true" }))).toBe("unbrokered-key");
+    expect(declarationOf(of("geminiAgent"))).toBe("subscription-login");
+  });
+
+  it("OpenCode, omp and Pi: no key is no credential, and any key makes the whole instance one the broker does not cover (Q184)", () => {
+    for (const driver of ["opencodeGo", "ompAgent", "piAgent"]) {
+      expect(declarationOf(of(driver)), driver).toBe("none");
+      expect(declarationOf(of(driver, { OPENCODE_API_KEY: "oc-test" })), driver).toBe("unbrokered-key");
+      expect(declarationOf(of(driver, { OPENAI_API_KEY: "sk-test" })), driver).toBe("unbrokered-key");
+    }
+  });
+
+  it("engines that sign in or take a key of their own: the key is not covered, no key is a subscription", () => {
+    const keys: Record<string, string> = {
+      droidAgent: "FACTORY_API_KEY", clineAgent: "CLINE_API_KEY", copilotAgent: "COPILOT_GITHUB_TOKEN", commandCodeAgent: "COMMAND_CODE_API_KEY",
+      qoderAgent: "QODER_PERSONAL_ACCESS_TOKEN", kiroAgent: "KIRO_API_KEY", devinAgent: "WINDSURF_API_KEY", mistralVibeAgent: "MISTRAL_API_KEY", museCode: "META_API_KEY",
+    };
+    for (const [driver, key] of Object.entries(keys)) {
+      expect(declarationOf(of(driver, { [key]: "key-test" })), driver).toBe("unbrokered-key");
+      expect(declarationOf(of(driver)), driver).toBe("subscription-login");
+    }
+    expect(declarationOf(of("copilotAgent", { GH_TOKEN: "gh-test" }))).toBe("unbrokered-key");
+    expect(declarationOf(of("copilotAgent", { GITHUB_TOKEN: "gh-test" }))).toBe("unbrokered-key");
+  });
+
+  it("sign-in only engines are subscriptions", () => {
+    for (const driver of ["grokAgent", "kimiAgent", "antigravityAgent", "minimaxCodeAgent"]) expect(declarationOf(of(driver)), driver).toBe("subscription-login");
+  });
+
+  it("refused always: Grok Build and Devin (key by the ACP authenticate), DeepSeek, Qwen, Hermes and a custom ACP (Q185)", () => {
+    for (const driver of ["grokBuild", "deepseekAgent", "qwenAgent", "hermesAgent", "customAcp"]) {
+      expect(declarationOf(of(driver)), driver).toBe("unbrokered-key");
+      expect(serverModeRefusalOf(of(driver)), driver).toBe("unbrokered-key");
+    }
+    expect(serverModeRefusalOf(of("devinAgent", { WINDSURF_API_KEY: "key-test" }))).toBe("unbrokered-key");
+  });
+
+  it("providers by API keep their key in the server's process (Q186); Ollama without a key has none", () => {
+    for (const driver of ["grok", "mistral", "cerebras", "groq", "greenference", "modelgo", "meta", "minimax"]) {
+      expect(declarationOf(of(driver, { GROQ_API_KEY: "key-test" })), driver).toBe("server-held-key");
+    }
+    expect(declarationOf(of("openai-compat", { DMZ_OPENAI_API_KEY: "sk-test" }, { url: "https://api.openai.com/v1", apiKeyEnv: "DMZ_OPENAI_API_KEY" }))).toBe("server-held-key");
+    expect(declarationOf(of("openai-compat", {}, { url: "http://127.0.0.1:11434/v1" }))).toBe("none");
+  });
+
+  it("a broker token is not a key, and a blank value is none", () => {
+    expect(declarationOf(of("opencodeGo", { OPENAI_API_KEY: token, OPENCODE_API_KEY: "  " }))).toBe("none");
+  });
+});
+
+describe("serverModeRefusalOf", () => {
+  it("passes no credential, a covered key and a key the server keeps; refuses a key the broker does not cover and a subscription", () => {
+    expect(serverModeRefusalOf(of("opencodeGo"))).toBeNull();
+    expect(serverModeRefusalOf(of("claudeAgent", { ANTHROPIC_API_KEY: "sk-ant-test" }, { requireApiKey: true }))).toBeNull();
+    expect(serverModeRefusalOf(of("groq", { GROQ_API_KEY: "key-test" }))).toBeNull();
+    expect(serverModeRefusalOf(of("droidAgent", { FACTORY_API_KEY: "key-test" }))).toBe("unbrokered-key");
+    expect(serverModeRefusalOf(of("claudeAgent"))).toBe("subscription-login");
+    expect(serverModeRefusalOf(of("codex", {}, { authMode: "chatgpt-plan" }))).toBe("subscription-login");
+  });
+
+  it("an engine instance by key, or with no credential, is refused when its engine's sign-in file is in the server's HOME", () => {
+    const signedIn = { loginFilePresent: (driver: string) => driver === "claudeAgent" || driver === "opencodeGo" };
+    expect(serverModeRefusalOf(of("claudeAgent", { ANTHROPIC_API_KEY: "sk-ant-test" }, { requireApiKey: true }), signedIn)).toBe("subscription-login");
+    expect(serverModeRefusalOf(of("opencodeGo"), signedIn)).toBe("subscription-login");
+    expect(serverModeRefusalOf(of("geminiAgent", { GEMINI_API_KEY: "gm-test" }), signedIn)).toBeNull();
+  });
+
+  it("a provider by API never asks for a sign-in file: its key stays in the server", () => {
+    const asked: string[] = [];
+    expect(serverModeRefusalOf(of("groq", { GROQ_API_KEY: "key-test" }), { loginFilePresent: (driver) => { asked.push(driver); return true; } })).toBeNull();
+    expect(asked).toEqual([]);
+  });
+});
