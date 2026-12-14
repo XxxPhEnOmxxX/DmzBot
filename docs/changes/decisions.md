@@ -1184,3 +1184,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - **2026-12-14-19:** opção C mantida; o PR #47 vai a merge pela ADR 0006 depois da aprovação do Code Review.
   - **Tarefa 13c da 05 (trilha C, depois da Tarefa 14 e antes da 15):** um job no `ci.yml`, em `ubuntu-24.04`, com o preparo do job `browser-driver` (`kernel.apparmor_restrict_unprivileged_userns=0`, `bubblewrap` e `socat`), que roda os `*.linux.test.ts` de caixa real da trilha C (`server-mode-box`, `command-line-paths`, `hardlink`, `retained-upload`, `self-check`, `sign-in-masks`, `tool-caches`, `credential-ratchet.linux`) e o `launch.linux` com `DMZ_CDP_E2E=1`; o job bloqueia o merge desde o início (entra no resumo do CI que o merge exige) e prova que os testes rodaram com caixa, não pularam. O `ci.yml` entra na posse da trilha C para essa tarefa; o que falhar ao rodar de verdade é corrigido na própria 05. O plano da 05 recebe esta emenda no próximo intervalo da trilha A.
+
+<a id="grilling-da-14-11"></a>
+
+## 2026-12-14 — Rodada 1 da 2026-12-14-11
+
+- **Pergunta:** as Q239 a Q249 da 2026-12-14-11 (retirar o Tailscale), com alternativas e recomendação.
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-11; a Q246 também a 2026-12-13-06.
+- **Validade:** até a entrega da 2026-12-14-11.
+- **Efeito:** [grilling](../../.superpowers/sdd/2026-12-14-11-retirar-tailscale/grilling.md) com todas as recomendações. **Para a 2026-12-13-06 (Q246):** a Tarefa 1 dela inclui no inventário a retirada do handler `workspaces:tailscale-peers` com `electron/cloud-rail.mjs` e do uso dele no `PlaceAddSheet`, que passa a pedir o endereço; o plano da 13-06 recebe esta emenda antes da execução.
