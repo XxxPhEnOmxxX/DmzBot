@@ -6,7 +6,7 @@
 | Data | 2026-12-12 |
 | Escopo | plataforma |
 | Altera | [ADR 0002](0002-pr-por-mudanca-com-ci.md), item 1: apagar branch remota só a pedido. Complementa a [ADR 0003](0003-merge-automatico-e-grilling-no-planejamento.md) |
-| Emenda | 2026-12-14: a branch remota deixa de ser apagada por workflow (item 2 e a primeira consequência), [decisão](../../changes/decisions.md#plano-da-14-19) |
+| Emenda | 2026-12-14: a branch remota deixa de ser apagada por workflow (item 2, item 5 e a primeira consequência), [decisão](../../changes/decisions.md#plano-da-14-19) e [correção da premissa](../../changes/decisions.md#correcao-da-premissa-da-14-19) |
 
 ## Contexto e problema
 
@@ -25,7 +25,7 @@ Fatos medidos em 2026-12-12, com o Git 2.53 para Windows, em repositórios tempo
 2. **Branch remota, depois do merge.** Emenda de 2026-12-14 ([decisão](../../changes/decisions.md#plano-da-14-19)): nenhum workflow apaga a branch remota. Quem a apaga é o script, rodado pelo agente (depois do merge e ao verificar a mudança) e pelo hook de início de sessão, com as mesmas validações. O `--remote <branch>` fica para uso manual. Antes da emenda, o `auto-merge.yml` chamava o script depois do merge que ele fez, e o `branch-cleanup.yml`, em `pull_request_target`, depois de um merge manual; o GitHub passou a bloquear esse gatilho em repositório público sem política de eventos.
 3. **Worktree e branch local, com a mudança `verificada`.** O agente roda o script ao publicar a linha `verificada`, e um hook `SessionStart` do Claude Code (`.claude/settings.json`) o roda em segundo plano a cada sessão nova. A varredura também pega as branches remotas que sobraram.
 4. **Sem força.** O script nunca usa `git branch -D` nem `git worktree remove --force`. A branch remota só é apagada se ainda estiver no commit validado (`--force-with-lease` no próprio push da exclusão). Se o Git recusa, o item fica.
-5. **Restauração.** O nome e o commit de cada branch vão para `.git/clean-branches.log` antes da exclusão e, no Actions, para o resumo da execução. Como a branch está contida na `main`, o commit continua no repositório.
+5. **Restauração.** O nome e o commit de cada branch vão para `.git/clean-branches.log` antes da exclusão e, nas execuções do Actions, para o resumo da execução. Emenda de 2026-12-14 ([decisão](../../changes/decisions.md#plano-da-14-19)): nenhum workflow roda mais o script, então o resumo do Actions deixa de ser usado. Como a branch está contida na `main`, o commit continua no repositório.
 
 As validações estão em [`docs/changes/pull-requests.md`](../../changes/pull-requests.md#limpeza).
 
