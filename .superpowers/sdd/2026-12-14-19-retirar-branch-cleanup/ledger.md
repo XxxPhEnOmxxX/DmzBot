@@ -1,6 +1,6 @@
 # Ledger — 2026-12-14-19, retirar o workflow Branch cleanup
 
-Branch: `dev/2026-12-14-19-retirar-branch-cleanup` · PR: [#47](https://github.com/XxxPhEnOmxxX/DmzBot/pull/47) · CI: a preencher com a execução do commit final
+Branch: `dev/2026-12-14-19-retirar-branch-cleanup` · PR: [#47](https://github.com/XxxPhEnOmxxX/DmzBot/pull/47) · CI: [execução 49408565736](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49408565736) verde em `72f4af8f2f`; o head seguinte no PR é o commit da 2ª rodada do Code Review, cuja execução está no PR
 
 Plano: [plano curto](../../../docs/changes/decisions.md#plano-da-14-19). Contexto: [agent-browser-e-14-19](../../../docs/changes/decisions.md#agent-browser-e-14-19). Sem spec nem grilling próprios: o plano curto foi aprovado pelo usuário em “Prossiga com as recomendações”. Execução inline, sem subagentes. Retirada pura: não há teste novo, e o teste que cobria o workflow sai com ele.
 
@@ -10,7 +10,10 @@ Plano: [plano curto](../../../docs/changes/decisions.md#plano-da-14-19). Context
 | 2. Workflow, bloco de teste e comentário do script | `d48d0cd2a5` | — (retirada pura; sai o teste `cleans after a manual merge…`) |
 | 3 e 4. `docs/ci.md`, emendas das ADRs 0004 e 0006, `pull-requests.md` | `e656846ead` | — (documentação) |
 | Correção do piso de ações fixadas | `8410db4835` | `scripts/ci-workflow.test.ts` › `pins every external action to a full commit SHA`: `expected 100 to be greater than 100`, visto no job `preflight` do CI (execução 49402881889) |
-| 5. Ledger, relatório e linha `entregue` | neste commit | — |
+| 5. Ledger, relatório e linha `entregue` | `f58929ac79` | — |
+| Code Review do #8, 1ª rodada: achados 1 e 2 (`docs/ci.md` e comentário do script dizem que o agente roda o script depois do merge) e sugestões 3 e 4 (ADR 0004 item 5; Emendas das ADRs 0004 e 0006 ligadas à correção da premissa) | `18e92db24a` | — (documentação) |
+| Merge da `main` local na branch, sem rebase; conflito só na linha da 14-19 do README, resolvido com a descrição do orquestrador e o estado `entregue` | `72f4af8f2f` | — |
+| Code Review do #8, 2ª rodada: `when it` a mais na linha 114 de `docs/ci.md`; ledger com a rodada e a linha de CI | este commit | — (documentação) |
 
 ## Desvios e decisões
 

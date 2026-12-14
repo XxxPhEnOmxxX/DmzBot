@@ -111,7 +111,7 @@ small budget (ADR 0002, `docs/changes/pull-requests.md`):
   once the newest run of every workflow on its commit passed, the branch contains main and the change's ledger and
   report are in (`docs/changes/pull-requests.md`). That is stricter than the `CI` check, which leaves out the renderer
   smoke, the Linux package and the other workflows.
-- **Branch cleanup is the agent's.** No workflow deletes branches. The agent runs `scripts/clean-branches.mjs` when it
+- **Branch cleanup is the agent's.** No workflow deletes branches. The agent runs `scripts/clean-branches.mjs`
   after it merges the pull request and when it marks a change `verificada` (and Claude Code runs it at session
   start); it deletes only what passes every check there (ADR 0004).
 - **No Boat, no secrets.** `BOAT_CI` is not set, so every job runs on GitHub's runners; the CI jobs read no secret
