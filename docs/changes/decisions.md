@@ -1240,3 +1240,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   2. Conferir no código o que o produto de fato coleta e envia hoje (e se o check-in existe), e reescrever os textos para dizer só isso, em `en` e `pt-br`, sem @devs nem check-in; `node scripts/generate-locale.mjs --record-hashes` e `pnpm i18n:check`.
   3. Teste que trava o texto: nenhum catálogo nem página de privacidade cita `@devs` ou o check-in.
   4. `pnpm lint`; os testes focados com `--maxWorkers=2`; ledger curto e relatório; linha `entregue`; PR com `full-ci`; Code Review do #8; merge pela ADR 0006.
+
+<a id="cota-da-12-09-e-14-21-aprovadas"></a>
+
+## 2026-12-14 — Emenda da cota de disco da 2026-12-12-09 e plano curto da 2026-12-14-21 aprovados
+
+- **Pergunta:** a [emenda da cota de disco](#emenda-da-12-09-e-14-21) da 2026-12-12-09 e o [plano curto da 2026-12-14-21](#plano-da-14-21), com o #6 executando a 14-21 agora.
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-12-09 e 2026-12-14-21.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** a emenda da cota de disco entra na spec e no plano da 09 como escritos (commit `52e5ec50d2`); a 14-21 executa agora pelo plano curto, com o #6, e vai a merge pela ADR 0006 depois do Code Review.
