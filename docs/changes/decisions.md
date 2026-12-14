@@ -951,3 +951,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a marca de release é uma constante que o esbuild substitui em `scripts/bundle-server.mjs`; no bundle o ramo do gancho some, e o release não lê a variável. A trilha C passa a ser dona só dessa linha do script;
   - quem roda o servidor pela fonte, sem bundle (`pnpm dmz serve`, documentado em `apps/docs/.../self-hosting/index.mdx`, e `pnpm dev:server`), só é protegido pela chave, que só os lançadores de teste definem. Sobem pelo bundle: o desktop, a imagem Docker (servidor e cloud-home), o Podman e o pacote npm;
   - a sessão confere quais artefatos de release (desktop, imagem Docker, pacote Linux, servidor empacotado) sobem pelo bundle e reporta os que não sobem; a prova em release fica com o `test:packaged-server` do CI.
+
+<a id="inventario-da-05"></a>
+
+## 2026-12-14 — Decisões do inventário da 2026-12-13-05 (Q180 a Q205) e re-execução de um job da 2026-12-14-12
+
+- **Pergunta:** as 24 dúvidas e os 12 achados da Tarefa 1 da 05 (credencial por motor, permissão de cada rota interna, MCP por comando e ampliação das tarefas 9, 12, 13 e 14), postos com alternativas e recomendação; e a re-execução do job "Package + smoke" da execução 49378536106 do PR #46, que falhou na partida do openbox, fora da mudança.
+- **Citação:** "Autorizo aceito".
+- **Escopo:** 2026-12-13-05; 2026-12-14-12 (um job, uma vez).
+- **Validade:** a da 05, até o merge dela; a re-execução, só para esse job.
+- **Efeito:** todas as recomendações das Q180 a Q205, registradas no [grilling da 05](../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md), na seção "Decisões do inventário" da spec e na "Emenda do inventário" do plano (commit `54ec18f187` na branch da 05). A Tarefa 3 e a Tarefa 12 ficam liberadas pelas decisões; a 3 ainda espera a Tarefa 2, que espera o merge da 14-12. O #7 re-executa o job uma vez e, verde, faz o merge do PR #46; se falhar de novo, para e reporta.
