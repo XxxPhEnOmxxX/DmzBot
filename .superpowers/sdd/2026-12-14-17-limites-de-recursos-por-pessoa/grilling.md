@@ -14,3 +14,7 @@ Perguntas Q250 a Q260, com recomendação: Q250 teto de conexões só em `/api/e
 ## Rodada 1, resposta final (2026-12-14)
 
 “Todas recomendações” para Q250 a Q254 (sem turnos), Q258, Q259 e Q260 revista ([decisions.md](../../../docs/changes/decisions.md#14-21-opcao-a-e-14-17-rodada-1)). A fronteira fica vazia; falta o usuário confirmar o entendimento.
+
+## Confirmação
+
+2026-12-14: “Confirmo”, ao entendimento (conexões com teto por pessoa, perto de 10, a mais antiga fechada com motivo e aviso; dono com 50; upload por dia em bytes e arquivos, opcional, dono isento; dois envios simultâneos no navegador; sem turnos; configuração na tela da 2026-12-14-02; sem cota de disco por pessoa; depois da 14-02 e antes da 13-06).
