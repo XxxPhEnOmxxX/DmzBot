@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { personKey } from "../person-key.ts";
 import { personOf } from "../replies.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { cleanDisplayName, createPersonNames, seedFromPairing } from "./person-names.ts";
+import { cleanDisplayName, createDirectoryNames, createPersonNames, seedFromPairing } from "./person-names.ts";
+import { personKeyOf } from "../person-key.ts";
 
 const dirs: string[] = [];
 afterEach(async () => { for (const dir of dirs.splice(0)) await removeTempDir(dir); });
@@ -104,5 +105,27 @@ describe("the name an admin gives a pairing code", () => {
   it("logs and does not throw when saving the seeded name fails", () => {
     const failing = { ...createPersonNames(dataDir()), save() { throw new Error("disk full"); } };
     expect(() => seedFromPairing(failing, client, "Jessica")).not.toThrow();
+  });
+});
+
+describe("names in server mode", () => {
+  const ANA = personKeyOf("person-ana");
+  const accounts = new Map<string, string>([[ANA, "Ana Souza"]]);
+  const names = createDirectoryNames({ nameOf: (key) => accounts.get(key) ?? null });
+
+  it("come from the account by the person's key, whoever the session or the line", () => {
+    expect(names.of({ id: "s1", userId: "person-ana", identityPerson: true })).toBe("Ana Souza");
+    expect(names.byKey(ANA)).toBe("Ana Souza");
+    expect(names.byKey(personKeyOf("nobody"))).toBeNull();
+    expect(names.byKey(undefined)).toBeNull();
+    expect(names.lineNames("User")({ sender: { id: ANA, name: "Ana from the line" } } as never)).toBe("Ana Souza");
+    expect(names.lineNames("User")({ sender: { id: personKeyOf("nobody"), name: "Seen once" } } as never)).toBe("Seen once");
+    expect(names.lineNames("User")({} as never)).toBe("User");
+  });
+
+  it("are read again at each question: a name changed on the account counts at the next one", () => {
+    accounts.set(ANA, "Ana Lima");
+    expect(names.byKey(ANA)).toBe("Ana Lima");
+    accounts.set(ANA, "Ana Souza");
   });
 });

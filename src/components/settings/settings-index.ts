@@ -83,7 +83,9 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     synonyms: ["vault", "password", "passwords", "login", "logins", "secrets", "1password", "2fa"] },
   { id: "usage", owner: "place", labelKey: "settings.page.spending", icon: Coins, when: byPermission("usage.manage", adminPage),
     synonyms: ["spending", "usage", "cost", "costs", "tokens", "money", "runs", "export csv"] },
-  { id: "transfer", owner: "place", labelKey: "settings.page.importExport", icon: ArrowLeftRight, when: byPermission("server.manage", adminPage),
+  { id: "transfer", owner: "place", labelKey: "settings.page.importExport", icon: ArrowLeftRight,
+    // Server mode has none: its backup is made outside the app, and what else is here reads this computer.
+    when: (ctx) => ctx.identity !== true && adminPage(ctx),
     synonyms: ["import", "export", "backup", "backups", "restore", "grok", "grok bot", "move from", "bring"] },
   { id: "storage", owner: "place", labelKey: "settings.page.storage", icon: HardDrive, when: (ctx) => ctx.storage === true && byPermission("server.manage", adminPage)(ctx),
     synonyms: ["storage", "disk", "disk space", "space", "full", "free space", "volume", "what uses space", "cache", "downloads"] },
@@ -123,7 +125,7 @@ export const pageById = (id: SettingsPageId): SettingsPage => SETTINGS_PAGES.fin
 
 const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission>> = {
   people: "people.manage", profiles: "profiles.manage", security: "security.manage", audit: "audit.view",
-  ai: "providers.manage", usage: "usage.manage", devices: "server.manage", transfer: "server.manage", storage: "server.manage",
+  ai: "providers.manage", usage: "usage.manage", devices: "server.manage", storage: "server.manage",
   data: "server.manage", features: "server.manage", desktops: "bots.trust", vault: "connectors.manage",
 };
 

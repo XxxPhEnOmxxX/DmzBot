@@ -7,7 +7,9 @@ import { MOVE_BOT_FIELDS, moveKindsRoute, type MoveKindsDeps } from "./cloud-sen
 import { chiefLevel, readTeamRolesWith } from "./chief-level.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
-import { defaultBotPatchRefusal, ensureDefaultBot } from "./default-bot.ts";
+import { defaultBotPatchRefusal, ensureDefaultBot, ownsDefaultBot } from "./default-bot.ts";
+import { defaultBotPerson } from "../shared/default-bot.ts";
+import { personKeyOf } from "./person-key.ts";
 import * as mdb from "./message-db.ts";
 import { Store, type BotRecord } from "./store.ts";
 import { availableTools, catalogProfileFromEnv } from "./drivers/agents-catalog.ts";
@@ -278,6 +280,14 @@ describe("DmzBot, every person's helper", () => {
     expect(intros(store, ada)[0]?.text).toContain("On Acme, I'm here for you and look after your own bots.");
     expect(intros(store, ada)[0]?.text).not.toContain("keep an eye on your day");
     expect(store.bots).toHaveLength(3);
+  });
+
+  it("keeps a server person's key as it is, so it is theirs and nobody's whose key differs in case", () => {
+    const ana = personKeyOf("ana"), store = new Store(selection);
+    const own = ensureDefaultBot(store, { dataDir: DATA_DIR, person: ana })!;
+    expect([own.defaultBot, own.visibility, defaultBotPerson(own)]).toEqual([{ person: ana }, { people: [ana] }, ana]);
+    expect(ensureDefaultBot(store, { dataDir: DATA_DIR, person: ana })?.id).toBe(own.id);
+    expect([ownsDefaultBot(own, ana), ownsDefaultBot(own, ana.toLowerCase()), ownsDefaultBot(own, personKeyOf("diego"))]).toEqual([true, false, false]);
   });
 
   it("holds a Chief's tools, never more than its member: a User's DmzBot holds none", () => {

@@ -117,8 +117,8 @@ describe("sessions", () => {
     const { token } = open(member, false);
     const found = gate().session(token)!;
     expect(found.principal).toMatchObject({ personId: member.id, profile: { id: "member", kind: "member" }, credential: "browser" });
-    // Until the per-person data change, what needs bots.manage is discounted.
-    expect([...found.principal.permissions].sort()).toEqual(["rooms.create", "routines.create", "tokens.create"]);
+    // Until connections are each person's, what needs bots.manage for them is discounted.
+    expect([...found.principal.permissions].sort()).toEqual(["bots.create", "rooms.create", "routines.create", "tokens.create"]);
     // A profile edited after the session opened counts at the next request.
     db.prepare("INSERT INTO profile_permissions (profile_id, permission) VALUES ('member', 'audit.view')").run();
     expect(gate().session(token)!.principal.permissions.has("audit.view")).toBe(true);
@@ -131,5 +131,20 @@ describe("sessions", () => {
     expect(same.ticket(ticket)!.principal).toMatchObject({ personId: admin.id, credential: "browser" });
     db.prepare("UPDATE people SET profile_id = NULL WHERE id = ?").run(admin.id);
     expect(gate().session(token)!.principal.permissions.size).toBe(0);
+  });
+
+  it("marks every origin of a principal as a person of identity.db", async () => {
+    const { createHash } = await import("node:crypto");
+    const { token, id } = open(member, false);
+    const script = "dmzt_synthetic-token-for-the-test";
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES ('t1', ?, 'ci', ?, 'dmzt_ab', 'client', 0, ?)")
+      .run(member.id, createHash("sha256").update(script).digest("hex"), clock.now() + DAY);
+    const same = gate();
+    const { ticket } = same.issueTicket(id);
+    expect({
+      ticket: same.ticket(ticket)!.identityPerson,
+      session: same.session(token)!.record.identityPerson,
+      scriptToken: same.scriptToken(script)!.identityPerson,
+    }).toEqual({ ticket: true, session: true, scriptToken: true });
   });
 });

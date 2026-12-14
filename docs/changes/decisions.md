@@ -552,6 +552,33 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Validade:** até o merge do PR da 2026-12-13-04.
 - **Efeito:** cada tarefa do plano roda num subagente Sonnet 5.5 com esforço médio, uma de cada vez, no worktree da 04. O orquestrador revisa o commit de cada tarefa, devolve as correções ao mesmo subagente e só então abre a tarefa seguinte. O subagente não usa subagentes, não faz push nem mexe no PR; push, PR, label, Auto-fix e merge seguem com o orquestrador, pelo fluxo de `pull-requests.md`. Dúvidas fora do plano voltam ao usuário.
 
+<a id="trilhas-da-04"></a>
+
+## 2026-12-13 — Execução da 04 em trilhas paralelas, por sessões Sonnet
+
+- **Citação:** “Aprovo o plano e realize uma avaliação da possibilidade de paralelismo nas tarefas sem afetar o fluxo de desenvolvimento e evitando ao máximo conflitos” e, à avaliação com as duas trilhas, “Documente em um .md as orientações e o prompt para um agente orquestrar agentes em sessões separadas com o sonnet 5.5 a executar esse paralelismo essa mudança”.
+- **Escopo:** a execução da 2026-12-13-04.
+- **Validade:** até o merge do PR da 2026-12-13-04.
+- **Efeito:** substitui, no que conflita, a entrada “Execução da 04 por subagentes, com revisão a cada commit”. As tarefas rodam em sessões separadas com Sonnet 5.5 e esforço médio, em duas trilhas, servidor e interface, cada uma no seu worktree, com o inventário como análise só de leitura junto com a Tarefa 2 e os pontos de encontro do plano. O orquestrador continua revisando cada commit antes da tarefa seguinte da trilha. A branch `dev/2026-12-13-04-dados-por-pessoa-interface` é auxiliar e só local; o PR sai da branch da 04. As orientações e os prompts ficam em `.superpowers/sdd/2026-12-13-04-dados-por-pessoa/orquestracao.md`, fora do versionamento.
+
+<a id="inventario-da-04"></a>
+
+## 2026-12-13 — Dúvidas do inventário da 04
+
+- **Citação:** às sete dúvidas do inventário do interruptor, cada uma com a recomendação do orquestrador, “Sim, todas as recomendações, pode abrir a Tarefa 3”.
+- **Escopo:** a execução da 2026-12-13-04.
+- **Validade:** até o merge do PR da 2026-12-13-04; depois vale o que a spec fixou.
+- **Efeito:** a [spec](../contexts/servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md) ganha as decisões 8 a 14: casas dos motores e navegador por audiência; poderes de chefe do DmzBot próprio só com `bots.manage`; recado do bot a um colega e assistente que responde pela pessoa desligados, para a 14 e a 05; quem responde um cartão e quem para um turno numa sala; “Sobre você” por pessoa na interface; e o campo `here` em `GET /api/team/people`. A terceira trilha do plano não é aberta, porque as tarefas 7 e 9 tocam os mesmos arquivos das outras.
+
+<a id="orquestracao-temporaria-da-04"></a>
+
+## 2026-12-14 — Orquestração temporária da 04 pela sessão executora
+
+- **Citação:** “O orquestrador está sem limite agora assuma temporariamente como orquestrador revise e após revisar qualquer execução que precisar para dar serguimento a mudança utilize subagent sonnet 5.5 medium para executar as tarefas, e verificações de front end fica contigo”.
+- **Escopo:** a orquestração da 2026-12-13-04: a revisão da Tarefa 7 e a execução das tarefas restantes.
+- **Validade:** até o orquestrador retomar ou o merge do PR da 2026-12-13-04, o que vier antes.
+- **Efeito:** a sessão que terminou a Tarefa 7 passa a orquestrar. No lugar das sessões separadas das [trilhas da 04](#trilhas-da-04), cada tarefa roda num subagente Sonnet 5.5 com esforço médio, um por vez em cada worktree, com a revisão do orquestrador a cada commit. As conferências de interface são feitas pelo próprio orquestrador. Como a sessão terminou a Tarefa 7, a revisão dela tem também a leitura de um subagente independente, só de leitura. Dúvidas fora do plano continuam voltando ao usuário.
+
 <a id="ordem-depois-da-04"></a>
 
 ## 2026-12-14 — Ordem das mudanças abertas depois da 04
@@ -755,6 +782,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Validade:** até a entrega de cada uma ou nova decisão do usuário.
 - **Efeito:** a 2026-12-14-12 fica aberta, com trilha proposta de correção. O limite é anterior à 2026-12-13-04, que só o documentou como risco aberto no charter de Servidor e conversas.
 
+<a id="backup-e-tabelas-da-04"></a>
+
+## 2026-12-14 — Backup fora do modo servidor e registro da 2026-12-14-13
+
+- **Pergunta:** a revisão da 2026-12-13-04 provou que quem tem `server.manage` exportava um backup e lia nele as mensagens privadas, o “Sobre você” e a memória de outra pessoa, e achou pelo código que as tabelas de dados de um bot são comuns a quem o usa. Desligar exportar e restaurar backup no modo servidor, dentro da 04, e registrar a separação das tabelas como mudança nova?
+- **Citação:** "sim, pode desligar o backup e registrar a mudança nova"; e, em seguida, "Inclusive não quero que backups sejam feitos via interface".
+- **Escopo:** 2026-12-13-04 e a nova 2026-12-14-13.
+- **Validade:** permanente para o backup no modo servidor; para a 2026-12-14-13, até a entrega ou nova decisão do usuário.
+- **Efeito:**
+  - **Backup:** `/api/workspace-backup/*` fica `off` no modo servidor, para qualquer pessoa. A página Importar e exportar sai das Configurações ali, porque o resto dela só lê o próprio computador. A permissão `server.manage` passa a se chamar “Configurações do servidor”. Prevalece sobre a spec da 2026-12-12-08, que incluía o backup nessa permissão. O backup do servidor é da infraestrutura, na 2026-12-12-09. O modo local não muda.
+  - **2026-12-14-13:** fica aberta, com trilha proposta de correção, a concluir antes da primeira instalação de cliente.
+
 <a id="plano-da-14-10"></a>
 
 ## 2026-12-14 — Contrato e plano curto da 2026-12-14-10 e abertura do grilling da 2026-12-13-11
@@ -767,6 +806,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **Contrato das pastas iniciais (`findNetlifySites`):** cada pasta inicial é lida pelo caminho real. Fica de fora a pasta inicial que for link simbólico ou junction, ou cujo caminho real seja a casa da pessoa ou esteja acima dela. No Windows a comparação ignora maiúsculas. Dentro da busca nada muda: links continuam sem ser seguidos.
   - **Plano curto da 2026-12-14-10 (correção, Provedores e ferramentas):** só `server/host/netlify-sites.ts` e `server/host/netlify-sites.test.ts`. Testes vermelhos: uma pasta inicial que é link (junction no Windows, pela sonda de `server/testing/symlink-capability.ts`) para uma pasta com registro não lista o site; uma pasta inicial que é link para a casa não é lida; a casa escrita com outra caixa no Windows não é lida (a comparação é função pura com a plataforma como parâmetro, testada também no Linux); a pasta normal e a pasta dentro da casa continuam listadas; uma pasta que sumiu continua ignorada. Sem mudança de contrato, dado ou evento; `app-publisher.ts` e `published-apps.ts` chamam do mesmo jeito. Verificação: testes de `netlify-sites`, `app-publisher` e `published-apps`, `pnpm lint` e `pnpm typecheck`, no Windows e no CI. Branch `dev/2026-12-14-10-pastas-netlify` a partir da `main` local, PR, auto-fix, pronto e merge pela ADR 0006, depois da aprovação do Code Review. Não toca `server/index.ts` e fica fora do diff da 2026-12-13-04.
   - **2026-12-13-11:** grilling aberto pelo orquestrador com o usuário, em paralelo com o fechamento da 2026-12-13-04; a execução segue a ordem aprovada.
+
+<a id="rotinas-da-04"></a>
+
+## 2026-12-14 — Rotinas por pessoa na 04 (achado B1 do Code Review)
+
+- **Pergunta:** o Code Review do PR #43 achou que, no modo servidor, a definição de uma rotina nascida na conversa privada de uma pessoa (nome, prompt e agenda) chega a quem usa o mesmo bot e a quem tem `bots.manage`, e que a execução abre na conversa privada do dono do bot, porque `server/host/team-routines.ts` liga o lar da rotina só com `CLOUD_TEAM`. Corrigir na 04 ou aceitar o risco até a 2026-12-13-10.
+- **Citação:** "Aprovo", à recomendação de corrigir na 04, antes do merge.
+- **Escopo:** 2026-12-13-04.
+- **Validade:** até o merge do PR #43.
+- **Efeito:** a 04 passa a ligar o lar e o opener da rotina pelo interruptor de dados por pessoa: a rotina nascida numa conversa privada é só de quem a criou, e a execução abre na conversa privada dessa pessoa. A 2026-12-13-10 fica com a autoridade de quem criou a rotina e as rotinas de sala. A correção passa por nova revisão do delta pelo Code Review.
+- **Complemento:** ao corrigir, o executor achou que só o lar e o opener mandariam o relatório da rotina da pessoa à conversa do dono do bot. Citação: "todas as recomendações. Sim,". A rotina com lar roda como quem a criou, abre a execução e manda o relatório só às conversas dessa pessoa; a ADR 0011, item 2.1, é emendada. A rotina sem lar, criada pela tela, continua do dono do bot, com nome, prompt e agenda visíveis a quem usa o bot e a quem tem `bots.manage`, como limite da 2026-12-13-10.
 
 <a id="plano-da-14-14"></a>
 
@@ -793,3 +843,21 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **Branches remotas apagadas pelo script:** `dev/2026-12-13-15-horario-locale`, `dev/2026-12-14-01-foco-do-select`, `dev/2026-12-14-03-testes-windows`, `dev/2026-12-14-04-instrucoes-npm`, `dev/2026-12-14-05-recusar-npm`, `dev/2026-12-14-06-frases-npx`, `dev/2026-12-14-07-downloads`, `dev/2026-12-14-08-links-host-windows`, `dev/2026-12-14-09-conta-e-tunel` e `dev/2026-12-14-10-pastas-netlify`. As branches locais e os worktrees delas ficam até a verificação do usuário.
   - **Sobras apagadas, todas já na `main`:** as branches `claude/2026-12-12-08-autorizacao-auditoria-0e0f92`, `claude/2026-12-12-08-autorizacao-servidor-92d9c5`, `claude/2026-12-12-08-autorizacao-telas-60df52`, `claude/lucid-rhodes-52b98c`, `dev/2026-12-12-08-autorizacao-interface`, `dev/2026-12-13-09-corrida-multi-link` e `dev/2026-12-13-15-retirar-migracao-grok`, e os worktrees `2026-12-12-08-autorizacao-auditoria-0e0f92`, `-servidor-92d9c5`, `-telas-60df52`, `2026-12-12-08-autorizacao-interface-8ad86c` e `lucid-rhodes-52b98c`. As 44 alterações e os 6 arquivos novos sem commit do worktree `2026-12-12-08-autorizacao-interface-8ad86c`, um rascunho superado pela `main`, foram salvos antes no scratchpad do orquestrador (`backup-12-08-interface/`: `alteracoes.patch`, `novos/` e `base.txt`). A linha duplicada do índice no `lucid-rhodes-52b98c` já está na `main`.
   - **Ficam:** `dev/2026-12-13-04-dados-por-pessoa-interface`, contida na branch da 04, até o merge dela; e o worktree temporário `tmp-13-04-ci-main`, do #2.
+
+<a id="trilhas-da-14-12-e-14-13"></a>
+
+## 2026-12-14 — Trilhas da 2026-12-14-12 e da 2026-12-14-13, planejamento da 14-13 e ordem
+
+- **Pergunta:** a trilha da 2026-12-14-12 (limite de 50.000 conversas em `server/thread-starters.ts`) e da 2026-12-14-13 (tabelas de dados do bot comuns a todas as conversas no modo servidor). Depois de a investigação só de leitura do orquestrador mostrar que separar as tabelas pela conversa muda o contrato da aba Dados, a 14-13 passou a feature. Seguiram o grilling, a spec e o plano dela e o plano curto da 14-12.
+- **Citação:** “sim, correção para as duas”; depois “Feature para a 14-13 e aprovo o plano da 14-12”; no grilling da 14-13, “Sim, aprovo a Q138 e confirmo o entendimento”, “Sim, aprovo a Q139 e a spec” e “Sim, aprovo o plano da 14-13”.
+- **Escopo:** 2026-12-14-12 e 2026-12-14-13.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-12 (correção, Servidor e conversas):** plano curto aprovado:
+    - tirar `MAX_ENTRIES` e o descarte de `server/thread-starters.ts`;
+    - criar `forget(threadId)` em `ThreadStarters`, chamado onde a conversa é excluída no servidor, com o mesmo formato de `thread-starters.json` (sem migração; a N-1 lê);
+    - testes vermelhos: depois de 50.001 conversas a primeira ainda tem a pessoa; `forget` remove e grava; excluir uma conversa no servidor remove a entrada;
+    - o risco que fica, para o charter: regravar o JSON inteiro a cada conversa nova (desempenho, não privacidade);
+    - branch `dev/2026-12-14-12-<slug>` a partir da `main` com a 04.
+  - **2026-12-14-13 (feature, Servidor e conversas, toca Interface e desktop):** caminho B. O contrato da aba Dados (`DATA_ROUTES` e `DataBroadcast`) leva a conversa, e o banco e a folha passam a ser por camada (`layerId`), sem migração. Grilling Q126 a Q139, spec e plano aprovados, com a emenda da ADR 0011 como Tarefa 1 do plano.
+  - **Ordem (Q137):** a 14-12 logo depois do merge da 2026-12-13-04; depois a 2026-12-13-05; a execução da 14-13 depois da 05 e antes da 2026-12-14-02 e da 2026-12-12-09.

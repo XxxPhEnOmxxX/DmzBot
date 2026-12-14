@@ -20,6 +20,8 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({ state: { appSettingsSection: fixture.section, appSettingsPhonePairing: 0, appSettingsCloudLink: 0, instances: [], bots: [], config: fixture.config, activeView: "chat" }, dispatch: fixture.dispatch }),
 }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced, setAdvancedMode: fixture.setAdvancedMode }));
+const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn(), track: vi.fn() }));
 vi.mock("../DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: { host: { platform: "darwin" } } }), windowFramed: () => false }));
@@ -326,6 +328,19 @@ describe("Settings → Features", () => {
     expect(render("bots"), "the switch reveals the Skills section it gates").toContain('data-settings-block="skills"');
     fixture.config = { features: { skillBurger: true, threadTabs: false, skillsLibrary: false }, rooms: { turnTimeoutMinutes: 5 } };
     expect(render("bots")).not.toContain('data-settings-block="skills"');
+  });
+
+  it("in server mode speaks of no photo under About you, which has none there", () => {
+    fixture.advanced = true;
+    fixture.config = { rooms: { turnTimeoutMinutes: 5 } };
+    vi.stubGlobal("window", {});
+    expect(render("bots")).toContain("Your name and photo here");
+    identity.state = { status: "server", me: { person: { id: "u1", email: "bia@acme.test", name: "Bia" }, permissions: [] } };
+    try {
+      expect(render("bots")).not.toContain("Your name and photo here");
+    } finally {
+      identity.state = { status: "local" };
+    }
   });
 
   it.each([true, false])("sets promotional messages to the opposite of %s", async (promotions) => {

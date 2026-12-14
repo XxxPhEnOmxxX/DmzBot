@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ effects: [] as EffectCallback[], dispatch: vi.fn(), api: vi.fn(), create: vi.fn(), setDraft: vi.fn(), ready: false, hook: 0, admin: false,
-  profile: {} as Record<string, unknown>, track: vi.fn(), advanced: true, appSettingsOpen: false, openBot: vi.fn(), close: vi.fn(), teamName: null as string | null }));
+  permissions: null as string[] | null, access: false, profile: {} as Record<string, unknown>, track: vi.fn(), advanced: true, appSettingsOpen: false, openBot: vi.fn(), close: vi.fn(), teamName: null as string | null }));
 vi.mock("@/state/thread-navigation", async importOriginal => ({
   ...await importOriginal<typeof import("@/state/thread-navigation")>(), openBot: fixture.openBot,
 }));
@@ -11,8 +11,8 @@ vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 // The hooks are counted by position here, so the identity read stays out of them.
-vi.mock("@/identity/use-identity", () => ({ useIdentity: () => ({ status: "local" }), currentIdentity: () => ({ status: "local" }) }));
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => (fixture.permissions ? { status: "server", me: { permissions: fixture.permissions } } : { status: "local" }), currentIdentity: () => ({ status: "local" }) }));
+vi.mock("./DesktopCapabilities", async () => { const { initialDesktopCapabilities } = await import("@/lib/desktop"); return { useDesktopCapabilities: () => ({ capabilities: initialDesktopCapabilities() }) }; });
 vi.mock("react", async importOriginal => {
   const react = await importOriginal<typeof import("react")>();
   return { ...react, useEffect: (effect: EffectCallback) => { fixture.effects.push(effect); }, useState: (initial: unknown) => {
@@ -23,6 +23,7 @@ vi.mock("react", async importOriginal => {
       if (draft.bot.name !== "Fixture") draft.patch({ name: "Fixture", ...fixture.profile });
     }
     if (index === 1) return [state[0], fixture.setDraft];
+    if (fixture.access && index === 2) return ["Access", state[1]];
     return fixture.ready && index === 3 ? [true, state[1]] : state;
   } };
 });
@@ -78,6 +79,8 @@ beforeEach(() => {
   fixture.openBot.mockReset();
   fixture.close.mockReset();
   fixture.teamName = null;
+  fixture.permissions = null;
+  fixture.access = false;
   fixture.api.mockReturnValue(new Promise(() => {}));
 });
 afterEach(() => { vi.unstubAllGlobals(); setTeamChats(null); setTeamPeople(null); });
@@ -95,6 +98,29 @@ describe("bot draft dialog", () => {
     vi.stubGlobal("window", { ogb: {} });
     expect(render().html).not.toContain("Who can see it");
   });
+  it("never asks about the audience in server mode, which starts a bot with its maker", () => {
+    vi.stubGlobal("window", {});
+    fixture.permissions = ["bots.manage"];
+    expect(render().html).not.toContain("Who can see it");
+  });
+  it.each([
+    { mode: "server member", permissions: ["bots.create"], allowed: false },
+    { mode: "server bot manager", permissions: ["bots.manage"], allowed: true },
+    { mode: "local", permissions: null, allowed: true },
+  ])("shows creation options for $mode only as allowed", ({ permissions, allowed }) => {
+    vi.stubGlobal("window", {});
+    fixture.permissions = permissions;
+    fixture.ready = true;
+    const dialog = render();
+    expect(dialog.html).toContain(">Model<");
+    const identity = output(dialog.nodes.find(named("DraftSection"))!);
+    expect(identity.some(named("StartingRole"))).toBe(allowed);
+    expect(identity.some(node => node.type === Select)).toBe(allowed);
+    fixture.access = true;
+    const access = output(render().nodes.find(named("DraftSection"))!).find(named("AccessSection"))!;
+    expect(output(access).some(named("ToolSelectionCard"))).toBe(allowed);
+  });
+
   it.each([false, true])("closes after a successful creation when its caller fails (async=%s)", async asyncFailure => {
     fixture.ready = true;
     const bot = { id: "created", name: "Fixture" };

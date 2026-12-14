@@ -21,6 +21,7 @@ import { createLiveStreamClient, type LiveResume, type LiveStreamClient } from "
 import { BROWSER_HELD_ELSEWHERE } from "../../shared/browser-held";
 import { passkeyWallAt } from "../../shared/passkey-wall";
 import { browserScope, withBrowserScope } from "@/lib/team-browser";
+import { usePerPerson } from "@/state/per-person";
 import { followBounds } from "@/lib/follow-bounds";
 import { useNativeViewObscured } from "@/lib/native-view-obscured";
 import { CookieImportDialog, cookieImportAvailable, siteOfAddress } from "./browser/cookie-import";
@@ -114,7 +115,8 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
   const signInPage = useRef<string | null>(null);
   const pageNow = useRef<string | null>(null);
   const latest = useRef({ openSignInPage: () => {}, takeControl: () => {} });
-  const scopedThread = browserScope(config?.team, bot.threadId).threadId;
+  // On a Team Cloud and in server mode the browser belongs to the conversation.
+  const perPerson = usePerPerson(), scopedThread = browserScope(perPerson || config?.team, bot.threadId).threadId;
   keepNow.current = kept || signInOpen;
   const profileName = bot.browserProfile === "guest" ? t("browser.panel.temporary")
     : config?.browserProfiles?.find((profile) => profile.id === bot.browserProfile)?.name ?? t("browser.panel.ownBrowser", { name: bot.name });

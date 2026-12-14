@@ -8,13 +8,13 @@ export interface BotOrderRouteDeps {
   store: Pick<Store, "bot" | "bots" | "reorderBots">;
   /** The same filter the GET /api/bots listing applies to this caller. */
   visibleFor(auth: RequestAuth): VisibleSet;
-  /** A Team Cloud: a User's reorder is their own list, told to their streams alone; `person` is null for an Owner's or
-   * Admin's session, whose reorder is the team's order. */
+  /** A person's reorder is their own list, told to their streams alone (server mode: everyone's, the Owner included);
+   * `person` is null where the reorder is the fleet's own. */
   own?: { person(auth: RequestAuth): string | null; order: PersonBotOrder; told(person: string, botIds: string[]): void };
 }
 
-/** The fleet's order is one list every client shows (the desktop sidebar, a phone's roster); on a Team Cloud it is the
- * team's, and a User's own list is theirs. A reorder names only the bots it moves (shared/bot-order.ts); the rest keep
+/** The fleet's order is one list every client shows (the desktop sidebar, a phone's roster); in server mode each
+ * person has their own list. A reorder names only the bots it moves (shared/bot-order.ts); the rest keep
  * their places. */
 export function createBotOrderRoutes(deps: BotOrderRouteDeps): RouteHandler {
   const { store, visibleFor } = deps;

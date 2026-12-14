@@ -25,6 +25,7 @@ import { importExistingPeople } from "./import.ts";
 import { createMailQueue } from "./mail.ts";
 import { createOnboarding } from "./onboarding.ts";
 import { authorityOf, holds } from "./delegation.ts";
+import { createPeopleDirectory } from "./people-directory.ts";
 import { getPerson } from "./people.ts";
 import { publicIdentityPost } from "./route-permissions.ts";
 import { createReauth, requireSensitive } from "./reauth.ts";
@@ -132,6 +133,9 @@ export function createServerIdentity(options: ServerIdentityOptions) {
 
   return {
     routes,
+
+    /** Who has an account here, for the other contexts. */
+    people: createPeopleDirectory(db),
 
     /** Told with the people of a profile whenever its permissions or code rule change. */
     onPermissionsChanged: services.administration.onPermissionsChanged,

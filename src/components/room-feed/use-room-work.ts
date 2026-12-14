@@ -5,6 +5,7 @@ import { workStatus, type WorkStatus } from "@/lib/room-work";
 import { api } from "@/state/api";
 import type { Bot } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
+import { usePerPerson } from "@/state/per-person";
 
 interface RoomWork {
   groupId: string | null;
@@ -20,7 +21,7 @@ const EVERY_ROOM = "*";
  * `EVERY_ROOM`, kept current by `board.item` frames and read again after missed ones. Anywhere else there are none, and
  * nothing is asked. */
 export function useRoomWork(groupId: string | null | undefined): RoomWork {
-  const team = useStoreSelector((state) => Boolean(state.config?.team));
+  const perPerson = usePerPerson(), onTeam = useStoreSelector((state) => Boolean(state.config?.team)), team = perPerson || onTeam;
   const [work, setWork] = useState<RoomWork>(NONE);
   useEffect(() => {
     if (!team || !groupId) return;

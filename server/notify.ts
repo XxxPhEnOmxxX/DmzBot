@@ -23,12 +23,14 @@ export interface NotifyBot {
   notifications?: boolean;
 }
 
+/** `threadId` null: the warning names no conversation (server mode, where a person may manage usage without reading the
+ * bot's chats), so it carries an empty thread id and is told to who holds usage.manage whatever bots they see. */
 export function buildSpendNotification(
   bot: Pick<NotifyBot, "id" | "name">,
-  threadId: string,
+  threadId: string | null,
   text: { title: string; body: string },
 ): Notification {
-  return { kind: "spend", botId: bot.id, botName: bot.name, threadId, title: text.title, body: summarize(text.body, 200) };
+  return { kind: "spend", botId: bot.id, botName: bot.name, threadId: threadId ?? "", title: text.title, body: summarize(text.body, 200) };
 }
 
 /** Something DmzBot did on its own about `bot` that the person hears once, in one plain line. */

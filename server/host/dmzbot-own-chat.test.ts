@@ -41,4 +41,13 @@ describe("a member's own DmzBot's main chat", () => {
     expect(w.starters).toEqual({ "t-mira": "key:someone" });
     expect(w.moved).toEqual([]);
   });
+
+  it("takes a server person's key as it is, with its case, and never turns it into an address's key", () => {
+    const w = world();
+    const key = "p_AbCdEfGhIjKlMnOpQrStUv";
+    w.bots.push({ id: "maus-ana", threadId: "t-ana", defaultBot: { person: key } });
+    void w.own.claim(w.bots[3]!);
+    expect(w.starters).toEqual({ "t-ana": key });
+    expect(w.moved).toEqual([`maus-ana -> maus-ana--member-${key} (${key})`]);
+  });
 });

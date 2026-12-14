@@ -108,6 +108,13 @@ describe("chiefOfStaffSystemPrompt", () => {
     expect(prompt).not.toContain("Reaching a bot gives you no authority over it");
   });
 
+  it("never writes a person's key as their name", () => {
+    const key = `p_${"aB3-_".repeat(5).slice(0, 22)}`;
+    const prompt = chiefOfStaffSystemPrompt("maus", [{ id: "maus", name: "DmzBot", chiefOfStaff: true, createdBy: key }, { id: "mail", name: "Mail", createdBy: key }], true);
+    expect(prompt).toContain("your person");
+    expect(prompt.toLowerCase()).not.toContain(key.slice(2).toLowerCase());
+  });
+
   it("is the person's assistant, does the work itself and adds a specialist without asking", () => {
     const prompt = chiefOfStaffSystemPrompt("chief", [{ id: "chief", name: "Atlas" }], true);
 

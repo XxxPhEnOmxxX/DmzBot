@@ -245,6 +245,21 @@ describe("Select with a mouse or trackpad", () => {
     expect(menu()).toBeNull();
   });
 
+  it("keeps the focus while aria-disabled, and opens nothing", async () => {
+    await mount(createElement(Controlled));
+    trigger().focus();
+    await mount(createElement(Controlled, { "aria-disabled": true }));
+    expect(document.activeElement).toBe(trigger());
+    expect([trigger().disabled, trigger().getAttribute("aria-disabled")]).toEqual([false, "true"]);
+    await act(async () => { trigger().click(); });
+    await key("ArrowDown");
+    await key("c");
+    expect(menu()).toBeNull();
+    await mount(createElement(Controlled, { "aria-disabled": false }));
+    await act(async () => { trigger().click(); });
+    expect(menu()).not.toBeNull();
+  });
+
   it("follows a label that changes, as when the language does", async () => {
     await mount(createElement(Controlled, { initial: "x" }, option("x", "Any status")));
     expect(trigger().textContent).toBe("Any status");
@@ -287,5 +302,12 @@ describe("Select on a touch screen", () => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(picked).toEqual(["cherry"]);
+  });
+
+  it("disables the platform's picker while aria-disabled, which cannot refuse to open", async () => {
+    await mount(createElement(Controlled, { "aria-disabled": true }));
+    expect(host.querySelector("select")!.disabled).toBe(true);
+    await mount(createElement(Controlled, { "aria-disabled": false }));
+    expect(host.querySelector("select")!.disabled).toBe(false);
   });
 });

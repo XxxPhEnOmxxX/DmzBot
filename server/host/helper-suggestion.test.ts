@@ -99,6 +99,14 @@ describe("the add-a-key suggestion", () => {
     expect(s.cards()).toHaveLength(1);
   });
 
+  it("on a server, only who manages the server answers: by the permission, whatever scopes the session carries", () => {
+    const s = setup();
+    const { posted } = s.suggestion.consider({ gmailConnected: true, inbox: "me@x.test" })!;
+    const person = (permissions: string[], scopes: string[]) => ({ kind: "session", via: "cookie", scopes, session: { id: "s", identityPerson: true }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
+    expect(s.suggestion.notNow(s.thread(), posted, person(["bots.manage"], ["admin", "client"]), [])).toBe("refused");
+    expect(s.suggestion.notNow(s.thread(), posted, person(["server.manage"], ["client"]), [])).toBe("kept");
+  });
+
   it("only the owner answers, and only a card the suggestion posted", async () => {
     const s = setup();
     const { posted } = s.suggestion.consider({ gmailConnected: true, inbox: "me@x.test" })!;

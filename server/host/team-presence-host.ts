@@ -10,19 +10,30 @@ import { PRESENCE_HERE_PATH, type PersonPresence, type PresenceFrame } from "../
 import { audienceMember, type Audience } from "../audience.ts";
 import type { VisibleSet, Viewer } from "../bot-visibility.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
+import { personKey } from "../person-key.ts";
 import type { SessionRecord } from "../sessions.ts";
 import type { EventWriter } from "../routes/event-feed.ts";
 import type { Store } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
+import type { TeamRole } from "../cloud-team.ts";
 import { createTeamPresence, realClock, type PresenceClock, type PresenceEvent } from "../team-presence.ts";
 
 export interface PresenceStream extends Pick<EventWriter, "send"> {
-  person?: Pick<SessionRecord, "email" | "membershipAuthority" | "moveIn">;
+  person?: Pick<SessionRecord, "id" | "email" | "userId" | "identityPerson" | "membershipAuthority" | "moveIn">;
+}
+
+/** What presence reads of the Cloud's roster. */
+export interface PresencePeople {
+  list(): ReadonlyArray<{ email: string; role: TeamRole }>;
+  onChange(listener: (email: string, change: "joined" | "role" | "left") => void): unknown;
 }
 
 export interface TeamPresenceHostDeps {
   /** Null off a team: then nothing here does anything. */
-  people: TeamPeople | null;
+  people: PresencePeople | null;
+  /** Server mode: the people of identity.db. A person is then counted by their key, which an address change keeps, and the
+   * frames still name them by their address: it is shown, never kept. */
+  directory?: Pick<PeopleDirectory, "active"> | null;
   /** A frame every team stream gets, replayed to one that reconnects (`team.people`). */
   broadcast(payload: Record<string, unknown>): void;
   audienceOf(threadId: string): Audience;
@@ -40,7 +51,8 @@ const THREAD_ID = /^[\w-]{1,100}$/;
 const PEOPLE_GAP_MS = 1_000;
 
 /** The person a team session speaks for; null for anything else (the server itself, a move-in sign-in). */
-function teamPerson(session: PresenceStream["person"] | undefined): string | null {
+function teamPerson(session: PresenceStream["person"] | undefined, perPerson: boolean): string | null {
+  if (perPerson) return session?.identityPerson ? personKey(session) : null;
   return session?.membershipAuthority === "team" && session.email && !session.moveIn ? ownerEmail(session.email) : null;
 }
 
@@ -48,6 +60,10 @@ function teamPerson(session: PresenceStream["person"] | undefined): string | nul
  * grace. */
 export function createTeamPresenceHost<Stream extends PresenceStream>(deps: TeamPresenceHostDeps) {
   const { people } = deps;
+  const directory = deps.directory ?? null;
+  const person = (session: PresenceStream["person"] | undefined) => teamPerson(session, directory !== null);
+  /** How the frames name a person: their address, or in server mode the address their account has now. */
+  const shownAs = (id: string): string | null => directory ? directory.active().find((one) => one.key === id)?.email ?? null : id;
 
   /** More than one person can read it: never a conversation that is someone's own, nor one with someone's own bot. */
   function shared(threadId: string): boolean {
@@ -58,6 +74,10 @@ export function createTeamPresenceHost<Stream extends PresenceStream>(deps: Team
     return bots.length > 0 && bots.every((bot) => !!bot && !bot.defaultBot?.person);
   }
   function reads(email: string, threadId: string): boolean {
+    if (directory) {
+      const one = directory.active().find((candidate) => candidate.key === email);
+      return Boolean(one) && shared(threadId) && deps.visibleTo({ kind: "member", email: one!.email, person: one!.key }).thread(threadId);
+    }
     const role = people?.list().find((person) => person.email === email)?.role;
     if (!role || !shared(threadId)) return false;
     return deps.visibleTo(role === "member" ? { kind: "member", email } : { kind: "all", email }).thread(threadId);
@@ -66,21 +86,23 @@ export function createTeamPresenceHost<Stream extends PresenceStream>(deps: Team
   function sendTo(emails: ReadonlySet<string> | null, frame: PresenceFrame): void {
     const text = JSON.stringify(frame);
     for (const stream of streams) {
-      const email = teamPerson(stream.person);
+      const email = person(stream.person);
       if (email !== null && (emails === null || emails.has(email))) stream.send(frame.kind, text);
     }
   }
   function emit(event: PresenceEvent): void {
     switch (event.type) {
-      case "person":
-        return sendTo(null, { kind: "team.presence", email: event.email, here: event.here });
+      case "person": {
+        const email = shownAs(event.email);
+        return email === null ? undefined : sendTo(null, { kind: "team.presence", email, here: event.here });
+      }
       case "thread":
-        return sendTo(new Set(event.people), { kind: "thread.presence", threadId: event.threadId, people: event.people });
+        return sendTo(new Set(event.people), { kind: "thread.presence", threadId: event.threadId, people: event.people.map(shownAs).filter((email): email is string => email !== null) });
     }
   }
 
   const clock = deps.clock ?? realClock;
-  const presence = people ? createTeamPresence({ reads, emit, clock, graceMs: deps.graceMs ?? (Number(process.env.DMZ_TEAM_PRESENCE_GRACE_MS) || undefined) }) : null;
+  const presence = people || directory ? createTeamPresence({ reads, emit, clock, graceMs: deps.graceMs ?? (Number(process.env.DMZ_TEAM_PRESENCE_GRACE_MS) || undefined) }) : null;
   let peopleTimer: { cancel(): void } | undefined;
   people?.onChange((email, change) => {
     if (change === "left") presence?.forget(email);
@@ -95,7 +117,7 @@ export function createTeamPresenceHost<Stream extends PresenceStream>(deps: Team
     const given = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
     const threadId = typeof given.threadId === "string" && THREAD_ID.test(given.threadId) ? given.threadId : null;
     if (typeof given.tab !== "string" || !TAB.test(given.tab)) return json(res, 400, { error: "Send this window's tab id." });
-    const email = auth.kind === "session" ? teamPerson(auth.session) : null;
+    const email = auth.kind === "session" ? person(auth.session) : null;
     if (email !== null && auth.kind === "session") presence.window(email, `${auth.session.id}:${given.tab}`, threadId);
     return json(res, 200, { ok: true });
   };
@@ -103,13 +125,13 @@ export function createTeamPresenceHost<Stream extends PresenceStream>(deps: Team
   const streams = new (class extends Set<Stream> {
     override add(stream: Stream): this {
       super.add(stream);
-      const email = teamPerson(stream.person);
+      const email = person(stream.person);
       if (email !== null) presence?.streamOpened(email);
       return this;
     }
     override delete(stream: Stream): boolean {
       if (!super.delete(stream)) return false;
-      const email = teamPerson(stream.person);
+      const email = person(stream.person);
       if (email !== null) presence?.streamClosed(email);
       return true;
     }

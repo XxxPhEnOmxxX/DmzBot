@@ -9,7 +9,7 @@ import { writeFileAtomic } from "../../server/atomic.ts";
 import { openIdentityDb } from "../../server/identity/db.ts";
 import { createPerson } from "../../server/identity/people.ts";
 import { createIdentityGate, createSession } from "../../server/identity/sessions.ts";
-import { enterRequest } from "../../server/request-context.ts";
+import { enterRequest, withWritePurpose } from "../../server/request-context.ts";
 import { clientApiPaths, startIdentityServer, type IdentityServer } from "../../server/testing/identity-server.ts";
 
 /** Runs `work` as the handling of one request, leaving nothing behind for the next test. */
@@ -46,6 +46,17 @@ describe("the guard", () => {
     const gate = createIdentityGate(db, () => 1_800_000_000_000 + 3_600_000);
     await during("GET", () => gate.renew(session.id));
     expect(db.prepare("SELECT last_used_at AS at FROM sessions").get()!.at).toBe(1_800_003_600_000);
+    db.close();
+  });
+
+  it("lets the own-DmzBot purpose write a file, and nothing else: identity.db stays refused, and outside it all is as before", async () => {
+    const db = openIdentityDb(dir);
+    const save = () => writeFileAtomic(join(dir, "saved.json"), "{}");
+    const insert = () => db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(String(Math.random()), "1");
+    await during("GET", () => withWritePurpose("own-dmzbot", save));
+    await expect(during("GET", () => withWritePurpose("own-dmzbot", insert))).rejects.toThrow("GET wrote: /api/identity/people/:id -> identity.db INSERT INTO settings");
+    await expect(during("GET", save), "outside the purpose").rejects.toThrow("GET wrote");
+    await expect(during("GET", () => { withWritePurpose("own-dmzbot", () => {}); save(); }), "the purpose ends with the call").rejects.toThrow("GET wrote");
     db.close();
   });
 

@@ -49,7 +49,7 @@ export interface TeamConnectionsHostDeps {
   conversationPerson?(threadId: string): string | undefined;
   /** What a person is called in a bot's words: the name they chose, else their address. */
   personName?(person: string): string | undefined;
-  /** The members the Admin paired here, by person key, with their address and role (server/team-people.ts). */
+  /** The members the Admin paired here, by person key, with their address and role (host/team-owners.ts CloudRoster). */
   roster?(): ReadonlyArray<{ person: string; email: string; role: TeamRole }>;
   /** A `connectors` capability for this turn; `connectorsFor` makes it the member's own bridge's. */
   mint(capability: { botId: string; threadId: string; generation: string; connectorsFor?: string }): string;

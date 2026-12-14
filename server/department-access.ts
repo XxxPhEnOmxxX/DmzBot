@@ -7,7 +7,7 @@
 // Security invariant: bots reach each other, and share a room, only with the same audience. The audience that rule
 // compares is audienceOf here (the bot's own sharing widened by its department's people), so a department person never
 // reads, through a bot they see, the words of a bot they cannot.
-import { higherLevel, type BotAccessLevel } from "../shared/bot-access.ts";
+import { higherLevel, personEntry, type BotAccessLevel } from "../shared/bot-access.ts";
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import type { DepartmentPerson } from "../shared/departments.ts";
 import type { BotVisibility } from "../shared/wire.ts";
@@ -17,7 +17,7 @@ import { may, type RequestAuth } from "./request-auth.ts";
 export interface DepartmentBot { visibility?: unknown; section?: string; hidden?: boolean; defaultBot?: unknown }
 
 export interface DepartmentAccessSource {
-  /** Whether an address is an organization member (team-people.ts). */
+  /** Whether an address is an organization member (host/team-owners.ts CloudRoster). */
   member(email: string): boolean;
   /** Every department's saved people, as they are now (section-context.ts departmentPeopleNow). */
   people(): Record<string, readonly DepartmentPerson[]>;
@@ -37,7 +37,7 @@ export function configureDepartmentAccess(next: DepartmentAccessSource | null): 
   built = null;
 }
 
-const address = (email: string | undefined | null): string => email?.trim().toLowerCase() ?? "";
+const address = (email: string | undefined | null): string => personEntry(email ?? "");
 const sectionOf = (section: string | undefined | null): string => section?.trim() || "";
 
 /** Each department's organization members and what its list gives them. */

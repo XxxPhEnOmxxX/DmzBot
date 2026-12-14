@@ -45,13 +45,16 @@ export type HandedLineDeps = {
   store: Pick<Store, "appendMessage" | "patchMessage" | "taskByThread" | "activePath">;
   /** The bot's main chat with the person, or undefined when it has none open to write in. */
   mainThread(botId: string): string | undefined;
+  /** Security: the line carries the request's words, so it is written only where the same people read both. Every
+   * conversation's are the same where this is absent. */
+  sameReaders?(threadId: string, other: string): boolean;
 };
 
 /** Records one hand-off to `botId`, worked in `threadId`, in the bot's main chat. Nothing when the work runs in the main
  * chat itself, the main chat is archived, or a line there already opens this thread. Returns the line's id. */
 export function postHandedLine(deps: HandedLineDeps, input: { botId: string; threadId: string; from: { botId: string; name: string }; text: string; title?: string }): string | undefined {
   const main = deps.mainThread(input.botId);
-  if (!main || main === input.threadId) return undefined;
+  if (!main || main === input.threadId || deps.sameReaders?.(main, input.threadId) === false) return undefined;
   const work = deps.store.taskByThread(input.botId, input.threadId), home = deps.store.taskByThread(input.botId, main);
   if (!work || !home || home.archivedAt !== undefined) return undefined;
   const path = deps.store.activePath(main);

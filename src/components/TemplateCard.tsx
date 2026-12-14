@@ -239,10 +239,10 @@ export function useTeamTemplatesOwner(): string | null {
   return team && admin === true ? team : null;
 }
 
-/** In server mode every Share route asks for content.share. */
+/** In server mode every Share route asks for bots.manage. */
 function useShareRefused(): boolean {
   const server = useIdentity().status === "server";
-  return useCan("content.share") !== true && server;
+  return useCan("bots.manage") !== true && server;
 }
 
 /** Publishing to one's own repository goes through Share's routes, which a Team Cloud keeps for its owner and admins. */
@@ -250,7 +250,7 @@ export function useRepoPublishOffered(): boolean {
   const onTeam = useStoreSelector((state) => Boolean(state.config?.team));
   const admin = useOwnerOrAdmin();
   const server = useIdentity().status === "server";
-  const share = useCan("content.share") === true;
+  const share = useCan("bots.manage") === true;
   return server ? share : !onTeam || admin === true;
 }
 

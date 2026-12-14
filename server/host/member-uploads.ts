@@ -42,13 +42,18 @@ export function createUploadOwners(dataDir: string) {
 }
 
 /** The thread routes' `uploads` (server/routes/threads.ts): a session's uploader is its person, a paired phone's is that
- * phone, anything else "local"; on a Team Cloud (`team`) a member's are remembered past a restart. */
-export function uploadsFor(owners: ReturnType<typeof createUploadOwners>, team: boolean) {
+ * phone, anything else "local". A person's are remembered past a restart on a Team Cloud (`team`, for a member of the team)
+ * and in server mode (`perPerson`, for a person of the identity database). */
+export function uploadsFor(owners: ReturnType<typeof createUploadOwners>, modes: { team: boolean; perPerson: boolean }) {
   const uploaderOf = (auth: RequestAuth) => auth.kind === "session" ? personKey(auth.session)
     : auth.companionDevice ? `companion:${auth.companionDevice}` : "local";
-  const teamMemberOf = (auth: RequestAuth) => team && auth.kind === "session" && auth.session.membershipAuthority === "team" ? personKey(auth.session) : undefined;
+  const rememberedOf = (auth: RequestAuth) => {
+    if (auth.kind !== "session") return undefined;
+    const remembered = (modes.team && auth.session.membershipAuthority === "team") || (modes.perPerson && auth.session.identityPerson === true);
+    return remembered ? personKey(auth.session) : undefined;
+  };
   return {
-    note: (auth: RequestAuth, name: string) => owners.note(uploaderOf(auth), name, teamMemberOf(auth)),
-    owns: (auth: RequestAuth, name: string) => owners.owns(uploaderOf(auth), name, teamMemberOf(auth)),
+    note: (auth: RequestAuth, name: string) => owners.note(uploaderOf(auth), name, rememberedOf(auth)),
+    owns: (auth: RequestAuth, name: string) => owners.owns(uploaderOf(auth), name, rememberedOf(auth)),
   };
 }

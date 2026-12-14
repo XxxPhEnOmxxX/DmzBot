@@ -4,7 +4,7 @@ import { cloudWorkNow, cloudWorkTitle, noteCloudUnanswered, onCloudWork, type Cl
 import { t } from "@/lib/i18n";
 import { plainErrorLine } from "@/lib/plain-error";
 import type { AppState } from "@/state/store";
-import { useTeamPeople } from "@/state/team-people";
+import { useCloudTeamPeople } from "@/state/team-people";
 
 export function ChatNotice({ notice }: { notice: AppState["notice"] }) {
   if (!notice) return null;
@@ -38,7 +38,7 @@ export function chatErrorShape(message: string | null, work: CloudWork | null, c
 }
 
 export function ChatErrorBanner({ message, onDismiss }: { message: string | null; onDismiss: () => void }) {
-  const member = useTeamPeople()?.admin === false;
+  const member = useCloudTeamPeople()?.admin === false;
   const [work, setWork] = useState(cloudWorkNow);
   const [calmFor, setCalmFor] = useState<string | null>(null);
   // Follows the window's word on an operation of ours (lib/cloud-work.ts), which lives outside React.
