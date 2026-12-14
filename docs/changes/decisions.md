@@ -1204,3 +1204,39 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-12-09 (Q226).
 - **Validade:** até nova decisão do usuário ou a 2026-12-12-06.
 - **Efeito:** a credencial de cada VM é um token clássico da conta do usuário, só com `read:packages`, um por VM, com expiração definida e revogado ao desativar a VM; o restante da Q226 continua (arquivo só de root, `--password-stdin`, nunca em argumento nem em log). Risco aceito e registrado na spec: o escopo vale para todo pacote que a conta enxerga, sem restrição por IP. A spec e o grilling da 09 foram emendados.
+
+<a id="dependencias-da-12-09"></a>
+
+## 2026-12-14 — Dependências da 2026-12-12-09, spec e plano da 2026-12-14-11, e as correções 14-20 e 14-21
+
+- **Pergunta:** (1) as versões das dependências da 2026-12-12-09 levantadas na pesquisa da Tarefa 0, com `go.mod`/`go.sum` no repositório, o grype como scanner e a conferência do IP do cliente no e2e; (2) a [spec](../contexts/distribuicao-e-operacao/specs/2026-12-14-retirar-tailscale.md) e o [plano](../contexts/distribuicao-e-operacao/plans/2026-12-14-retirar-tailscale.md) da 2026-12-14-11; (3) a cota de disco, que a Q219 mandou para a 2026-12-12-09 e que a spec aprovada não tinha: emendar a 09 (A) ou mudança própria (B); (4) executar a 2026-12-14-21 agora com plano curto; (5) a 2026-12-14-20 só com os textos, depois da 2026-12-13-06.
+- **Citação:** "Prossigs" (às cinco recomendações listadas).
+- **Escopo:** 2026-12-12-09, 2026-12-14-11, 2026-12-14-20 e 2026-12-14-21.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  1. **Dependências aprovadas para a 2026-12-12-09** (fontes no ledger da Tarefa 0): imagem `caddy:2.11.9` e `caddy:2.11.9-builder` por digest de `linux/amd64`; xcaddy v0.4.7; coraza-caddy/v2 v2.7.0 (commit `989e2a80`, CRS v4.30.0 embutido, Coraza v3.8.1); caddy-ratelimit na pseudo-versão do commit `5625512f`; cosign v3.1.6 (sha256 do binário `318a99ad…94c6`) com `sigstore/cosign-installer` v4.1.4 por SHA e `cosign-release: v3.1.6`; `anchore/sbom-action` v0.24.4 e `anchore/scan-action` v7.4.3 por SHA (grype, só vulnerabilidade crítica com correção); `age` do Ubuntu (`universe`). Os módulos do Caddy entram com `go.mod` e `go.sum` versionados. O Trivy fica fora (action comprometida em 03/2026). O e2e confere que o Caddy vê o IP real do cliente em IPv4 e IPv6. O plano da 09 foi emendado.
+  2. **2026-12-14-11:** spec e plano aprovados como escritos (commit `1cb9427e22`).
+  3. **Cota de disco (A):** a 2026-12-12-09 é emendada (abaixo); a emenda volta ao usuário para aprovação.
+  4. **2026-12-14-21:** [plano curto](#plano-da-14-21) abaixo, para aprovação.
+  5. **2026-12-14-20:** só os textos (“Clouds e seus próprios servidores” e o título “Migrar do Grok Bot”), depois da 2026-12-13-06, que mexe nas mesmas telas e catálogos; a migração local fica.
+
+<a id="emenda-da-12-09-e-14-21"></a>
+
+### Emenda da 2026-12-12-09: cota de disco (para aprovação)
+
+- A pasta de dados fica num sistema de arquivos próprio de tamanho fixo (`DATA_QUOTA_GB`): disco dedicado, se o operador indicar, ou imagem ext4 em `/var/lib/dmzbot/data.img` montada pelo systemd; o kernel garante o teto.
+- O `install.sh` confere que o disco livre comporta a cota, a cópia de volta do `update.sh` e as cópias locais do backup, e recusa se não couber.
+- O servidor lê o espaço da pasta de dados (`statfs`): em 80 % avisa `server.manage` (traduzido, uma vez por subida de faixa); em 95 % recusa uploads com frase traduzida.
+- Entra na Tarefa 1 (pilha) e no e2e da Tarefa 8; spec e plano emendados no commit desta entrada.
+
+<a id="plano-da-14-21"></a>
+
+### Plano curto da 2026-12-14-21 (para aprovação)
+
+- **Por quê:** o texto de privacidade ainda cita o @devs, que saiu na 2026-12-09-10, e o do modo “fora da rede” cita o check-in diário, que também não existe mais. A conferência só de leitura achou os pontos e não viu colisão com a 2026-12-13-06; com a trilha B da 05, só textual nos catálogos.
+- **Pontos:** `server/app-settings/registry-window.ts:47-49`; as chaves `settings.privacy.usageData.subtitle` e `settings.privacy.offTheGrid.subtitle` em todos os catálogos; os sinônimos de busca em `src/components/settings/settings-index.ts:296`; `docs/analytics.md`; `apps/docs/.../analytics.mdx`.
+- **Tarefas:**
+  1. Worktree `.claude/worktrees/2026-12-14-21-privacidade-devs` e branch `dev/2026-12-14-21-privacidade-devs` da `main`; linha `em andamento`.
+  2. Conferir no código o que o produto de fato coleta e envia hoje (e se o check-in existe), e reescrever os textos para dizer só isso, em `en` e `pt-br`, sem @devs nem check-in; `node scripts/generate-locale.mjs --record-hashes` e `pnpm i18n:check`.
+  3. Teste que trava o texto: nenhum catálogo nem página de privacidade cita `@devs` ou o check-in.
+  4. `pnpm lint`; os testes focados com `--maxWorkers=2`; ledger curto e relatório; linha `entregue`; PR com `full-ci`; Code Review do #8; merge pela ADR 0006.

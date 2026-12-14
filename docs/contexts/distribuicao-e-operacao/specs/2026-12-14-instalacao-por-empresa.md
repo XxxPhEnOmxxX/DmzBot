@@ -30,6 +30,8 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 - Documentação viva do modo servidor (Q237).
 - Renovate para as dependências fixadas (A7).
 
+**Entra também** a cota de disco por instalação (Q219), pela emenda de 2026-12-14.
+
 **Fica fora**
 - O desktop cliente: 2026-12-14-22 (Q222).
 - Authenticode: sem mudança por enquanto (Q233).
@@ -46,6 +48,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 - `docker-compose.yml` e o compose que o `install.sh` escreve passam a definir `DMZ_MODE=server` e `DMZ_PUBLIC_URL=https://${DOMAIN}`; o pareamento deixa de ser o login (é `off` no modo servidor).
 - `compose.box.yaml` é sempre aplicado; `--no-sandbox` e `DMZ_BOT_BOX=0` são recusados pelo `install.sh` e pelo `update.sh` (Q62), e o servidor da 2026-12-13-05 já recusa subir sem caixa.
 - Limites: `mem_limit`, `cpus` e `pids_limit` nos serviços `dmz` e `caddy`, com padrões pela memória e CPU da VM conferidas pelo `install.sh` e ajustáveis pelo arquivo de parâmetros.
+- **Cota de disco (Q219, [emenda](../../../changes/decisions.md#emenda-da-12-09-e-14-21)):** a pasta de dados fica num sistema de arquivos próprio de tamanho fixo (`DATA_QUOTA_GB` no arquivo de parâmetros): um disco dedicado, se o operador indicar, ou uma imagem ext4 em `/var/lib/dmzbot/data.img` montada pelo systemd. O kernel garante o teto. O `install.sh` confere que o disco livre comporta a cota, a cópia de volta do `update.sh` e as cópias locais do backup, e recusa se não couber. O servidor lê o espaço da pasta de dados (`statfs`) periodicamente: em 80 % avisa quem tem `server.manage` (traduzido, uma vez por subida de faixa); em 95 % recusa uploads com uma frase traduzida; o resto segue até o teto do sistema de arquivos.
 - A porta 8800 não é publicada; `/hooks/*` passa pelo Caddy (A5).
 - O Podman (`deploy/podman/`) não muda de comportamento: o README e o cabeçalho passam a dizer que ele é para uso local e não para empresas.
 
@@ -129,6 +132,7 @@ As versões e checksums são fixados na Tarefa 0 e listados no ledger; nenhuma e
 | Q227, Q226, A7 | testes de workflow (`docker.yml` com `id-token: write` só no `publish`, assinatura, SBOM e scanner); e2e: imagem sem assinatura ou com assinatura de outro workflow é recusada; o token não aparece em `ps` nem em log |
 | Q236, M1 | e2e: o link do dono aparece só no terminal e vale para criar o dono |
 | Q235, Q230, B3 | e2e: saúde `{"ok":true}`; descritor com `shellApi` e sem versão |
+| Q219 (cota) | e2e: a pasta de dados num sistema de arquivos de tamanho fixo; `install.sh` recusa sem espaço; aviso em 80 % e upload recusado em 95 % |
 | Q234, Q65 | e2e: backup cifrado, rotação, cópia por comando, restore que revoga sessões |
 | Q64 | e2e: um `docker exec` aparece no registro do host |
 | Q238 | e2e no Actions de ponta a ponta; conferência à mão numa VM real, no relatório |

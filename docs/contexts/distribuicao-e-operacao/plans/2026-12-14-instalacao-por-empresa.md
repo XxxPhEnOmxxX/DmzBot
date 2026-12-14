@@ -25,8 +25,8 @@
 - [ ] Conferir que a 2026-12-13-05 está `entregue` na `main`, com o servidor recusando subir sem caixa no modo servidor.
 - [ ] Worktree `.claude/worktrees/2026-12-12-09-instalacao-por-empresa`, branch `dev/2026-12-12-09-instalacao-por-empresa`, a partir da `main`; `pnpm install --frozen-lockfile`.
 - [ ] Refazer no código atual os pontos do inventário (`deploy/`, workflows, Caddy, saúde, descritor, backup) com `arquivo:linha`.
-- [ ] Fixar e listar no ledger, para a aprovação do usuário antes de qualquer uso: versão e digest da base do Caddy; versões e checksums do xcaddy, do Coraza para o Caddy, do CRS v4 e do caddy-ratelimit; versão e checksum do cosign; as actions de SBOM e de scanner por SHA; o pacote `age` do Ubuntu.
-- [ ] Confirmar na documentação oficial o tipo de token que o GHCR aceita para leitura de pacote privado e como restringi-lo a leitura; anotar no ledger.
+- [ ] Usar as versões aprovadas em [decisions.md#dependencias-da-12-09](../../../changes/decisions.md#dependencias-da-12-09), conferindo de novo cada digest, checksum e SHA na fonte oficial; uma versão diferente volta ao usuário. Os módulos do Caddy entram com `go.mod` e `go.sum` versionados (`-mod=readonly`, `GOTOOLCHAIN=local`).
+- [ ] Token do GHCR: clássico com `read:packages`, da conta do usuário, um por VM, com expiração ([decisão](../../../changes/decisions.md#token-classico-do-ghcr)).
 - [ ] Conferir se existe um comando do `dmzbot` para revogar todas as sessões; se não, anotar que a Tarefa 7 o cria.
 - [ ] Ledger com o quadro das tarefas; linha `em andamento`.
 
@@ -35,6 +35,7 @@
 **Arquivos:** `deploy/docker-compose.yml`, `deploy/install.sh` (compose escrito, recusa do `--no-sandbox`), `deploy/update.sh` (compose escrito, recusa de `DMZ_BOT_BOX=0`), `deploy/podman/README.md` e cabeçalho, `scripts/server-installer.test.ts`, `scripts/docker-image.test.ts`, `scripts/testing/deploy-update.test.ts`.
 
 - [ ] **Testes vermelhos:** compose com `DMZ_MODE=server` e `DMZ_PUBLIC_URL` `https:`; `compose.box.yaml` sempre; `--no-sandbox` e `DMZ_BOT_BOX=0` recusados; limites de memória, CPU e pids nos dois serviços; porta 8800 não publicada; paridade entre o compose do `install.sh` e o do `update.sh`.
+- [ ] **Cota de disco:** `DATA_QUOTA_GB`, sistema de arquivos próprio (disco dedicado ou imagem ext4 montada pelo systemd), conferência de espaço no `install.sh`; no servidor, `statfs` da pasta de dados com aviso em 80 % a `server.manage` e recusa de upload em 95 %, com testes vermelhos.
 - [ ] Implementar; o Podman só ganha o aviso de uso local. Commit `feat(distribuicao): pilha da VM só no modo servidor (2026-12-12-09)`.
 
 ### Tarefa 2: imagem do Caddy
@@ -84,6 +85,8 @@
 **Arquivos:** `deploy/e2e/run.sh`, `deploy/e2e/update.sh`, `deploy/e2e/podman.sh`, `.github/workflows/server-installer.yml`, `server-update-e2e.yml`, `podman-service.yml`.
 
 - [ ] `run.sh` no modo servidor, com domínio `.internal` e a CA do Caddy: provisiona a partir do pacote, confere a assinatura (imagens do checkout assinadas no próprio job com uma identidade de teste e verificadas por ela), cria o dono pelo link, entra, testa a borda (lista de IPs, limite, WAF por rota, HSTS, `X-Forwarded-For` forjado), atualiza com volta, faz backup e restore com revogação, e confere o registro do `docker exec`.
+- [ ] O Caddy vê o IP real do cliente em IPv4 e IPv6 (o limite por IP depende disso); se o encaminhamento do Docker o esconder, o Caddy passa a usar a rede do host.
+- [ ] A cota de disco: o teto do sistema de arquivos, o aviso e a recusa de upload.
 - [ ] `podman.sh` sobre imagem construída do checkout (2026-12-11-06).
 - [ ] Commit `test(distribuicao): e2e da instalação no modo servidor (2026-12-12-09)`.
 
