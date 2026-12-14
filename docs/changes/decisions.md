@@ -1147,3 +1147,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-12-09 (e a 2026-12-11-06, absorvida).
 - **Validade:** até a entrega da 2026-12-12-09.
 - **Efeito:** spec e plano aprovados como escritos. A execução começa pela Tarefa 0 depois da entrega da 2026-12-13-05, na raia da distribuição. As versões e checksums das dependências da tabela da spec, fixados na Tarefa 0, voltam ao usuário para aprovação antes de qualquer uso (ADR 0005). Instalar o app do Renovate, tornar o repositório privado e publicar a release seguem atos do usuário.
+
+<a id="correcao-da-premissa-da-14-19"></a>
+
+## 2026-12-14 — Correção da premissa da 2026-12-14-19
+
+- **Pergunta:** o executor da 2026-12-14-19 apontou que a premissa do [plano curto](#plano-da-14-19) estava errada: `scripts/clean-branches.mjs` exige `verificada` só para a branch local e o worktree (`:309`); a varredura remota (`:292`) apaga a branch de um PR com merge, sem exigir `verificada`. O workflow, se rodasse, teria apagado a branch remota a cada merge.
+- **Citação:** pendente da reconfirmação do usuário, porque a escolha da opção C se apoiou nessa premissa.
+- **Escopo:** 2026-12-14-19.
+- **Validade:** até a entrega ou o descarte da 2026-12-14-19.
+- **Efeito:** o orquestrador confirmou a leitura (o modo de simulação marcava as três branches remotas como “seria apagada”) e rodou o script, que apagou as três (13-04, 14-12, 14-14). O PR #47 descreve a limpeza remota como passo do agente depois do merge (`pull-requests.md`, passo 8) e do gancho de início de sessão. O merge do PR #47 espera a reconfirmação da opção C ou a troca pela opção A.
