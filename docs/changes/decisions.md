@@ -1025,3 +1025,20 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **2026-12-14-15:** [plano curto](#plano-da-14-15) aprovado como escrito (P7 a P12, todas A).
   - **Q221 (A), para a Tarefa 10 da 05:** uma rotina com lar (nascida numa conversa privada) cujo autor é desativado ou perde a permissão pausa e continua vista só pelo autor; quem tem `bots.manage` recebe só um aviso sem conteúdo ("uma rotina privada de <pessoa> foi pausada") e não a assume; ela volta sozinha quando o autor volta a poder. Rotinas e webhooks sem lar seguem a regra da spec da 05 (aviso e assunção por `bots.manage`). A spec da 05 recebe esta emenda na Tarefa 10.
   - **2026-12-14-02:** [grilling](../../.superpowers/sdd/2026-12-14-02-limites-por-pessoa/grilling.md) com as Q206 a Q220 recomendadas, exceto a **Q208 (C)**: só gasto e tokens nesta mudança. Turnos, upload e conexões simultâneas por pessoa vão para a nova **2026-12-14-17** (feature, aberta), que leva as respostas das Q218 e Q219. Sem o teto de turnos em paralelo por pessoa, o excesso de gasto da Q220 fica limitado só pelas conversas paralelas por bot e pelos tetos de bot e servidor até a 2026-12-14-17.
+
+<a id="contratos-da-tarefa-12-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 12 da 2026-12-13-05 (trilha C)
+
+- **Pergunta:** três lacunas de assinatura, a lista de bearers aceitos pela catraca e a divisão da Tarefa 12, levantadas pela sessão da trilha C antes de escrever código.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro das Q180 a Q205 e da emenda do plano.
+- **Escopo:** 2026-12-13-05, trilhas C e A (Tarefa 16).
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. `declarationOf(instance: { driver; instanceId; config?; environment? })`: o modo que decide a classe está na configuração da instância. Sem `config` e `environment`, vale a pior classe que o driver admite (falha fechada). A Tarefa 16 passa a configuração da instância. `serverModeRefusalOf` recebe o mesmo objeto.
+  2. `serverModeRefusalOf(instance, ctx?: { loginFilePresent?(driver): boolean })`, com o leitor do HOME injetado pela Tarefa 16; sem `ctx`, não olha o disco. A garantia dura continua na criação do processo (arquivo de login legível no plano = recusa).
+  3. `assertProcessPlanIsBrokered(spawn: { plan; env }, ctx: { home; dataDir; configuredEnv? })`, lançando `CredentialRefusedError`, só no modo servidor, no ponto por onde todo processo com caixa passa (`BotBox.wrap` ou logo depois do `wrap` em `procs.ts`).
+  4. **Bearers aceitos (Q204):** as capacidades do turno, `DMZ_COMMS_TOKEN`, `DMZ_CONTROL_TOKEN`, `DMZ_MCP_TOKEN_*` e `DMZ_CONNECTOR_TOKEN`, e o `env` declarado de um MCP por comando. Recusados: `DMZ_PHONE_TOKEN` (celular `off`, Q202) e `DMZ_CODEX_AUTH_SECRET`/`SOCKET` (ponte do Codex recusada).
+  5. **Classes:** `none`, `brokered-key`, `unbrokered-key`, `subscription-login` e `server-held-key`. Grok Build, Devin, Qwen, Hermes e ACP personalizado declaram `unbrokered-key`; a ponte do Codex, `subscription-login`.
+  6. **Onde:** as máscaras dos 11 motores fora de `ENGINE_FOLDERS` ficam numa lista própria em `server/bot-box/sign-in-masks.ts`, aplicada só no modo servidor; a Q181 fica em `server/drivers/claude.ts`, só no modo servidor; `UNBROKERED_KEY_ENV` ganha os 10 nomes em `broker-env.ts`, nos dois modos (só relatório).
+  7. **Divisão:** 12a (declaração por driver e recusa no modo servidor) e 12b (catraca e recusa na criação do processo), cada uma com o próprio commit e a própria revisão.
