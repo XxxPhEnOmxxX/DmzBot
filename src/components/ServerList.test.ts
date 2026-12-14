@@ -72,11 +72,21 @@ it("the update note shows only for a server behind this app, with the command th
   expect(notes[0]!.textContent).toContain("Copy update command");
   await click(buttonIn(notes[0]!, "Hide this note"));
   expect(host.querySelector("[data-server-behind]")).toBeNull();
-  expect(updateCommand("docker", "0.1.147")).toBe("git pull && ./update.sh");
-  expect(updateCommand("npx", "0.1.147")).toBe("npx dmzbot@0.1.147 serve");
-  expect(updateCommand(null, "0.1.147")).toBe("npx dmzbot@0.1.147 serve");
-  expect(updateCommand("global", "0.1.147")).toBe("npm install -g dmzbot@0.1.147");
-  expect(updateCommand("podman-service", "0.1.147")).toBe("~/.local/share/dmzbot/update.sh");
+  expect(updateCommand("docker")).toBe("git pull && ./update.sh");
+  expect(updateCommand("source")).toBe("git pull && pnpm install");
+  expect(updateCommand("podman-service")).toBe("~/.local/share/dmzbot/update.sh");
+});
+
+it.each(["npx", "global", null] as const)("a server installed %s has no command to copy: the note says to update from the source or the image, with no Copy button", async (install) => {
+  statuses = [{ id: "vps", state: "connected", since: 0, version: "0.1.140", behind: true, install }];
+  expect(updateCommand(install)).toBeNull();
+  await mount();
+  const note = host.querySelector("[data-server-behind]")!;
+  expect(note.textContent).toContain("hetzner-1 runs DmzBot 0.1.140. This app is 0.1.147.");
+  expect(note.textContent).toContain("git pull && pnpm install");
+  expect(note.textContent).not.toMatch(/\bnpx\b|\bnpm\b|dmzbot@/);
+  expect(buttonIn(note, "Copy update command")).toBeUndefined();
+  expect(buttonIn(note, "Hide this note"), "it still hides").toBeTruthy();
 });
 
 it("Pair again opens the Connect sheet with the address locked and the code field ready; Remove only asks main", async () => {

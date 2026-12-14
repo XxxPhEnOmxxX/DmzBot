@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronRight, Copy, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -21,21 +21,6 @@ export const SERVER_COMMANDS = {
 
 /** How often an open code checks whether a device has used it. */
 export const PAIR_WATCH_MS = 2_000;
-
-export function CommandRow({ label, command }: { label: string; command: string }) {
-  const { state, copy } = useCopyFeedback(command);
-  return (
-    <div className="flex flex-col gap-1">
-      {label && <span className="text-[12px] leading-4 text-ink-secondary">{label}</span>}
-      <div className="flex min-w-0 items-start gap-2 rounded-lg bg-ink/[0.05] py-1 ps-3 pe-1">
-        <code data-server-command="" className="min-w-0 flex-1 select-text py-1.5 font-mono text-[12px] leading-4 text-ink [overflow-wrap:anywhere]">{command}</code>
-        <button type="button" onClick={copy} aria-label={state === "failed" ? t("common.copyFailed") : t("devicesPage.addFlow.copyCommand")} title={t("devicesPage.addFlow.copyCommand")} className="ui-icon-button shrink-0">
-          {state === "copied" ? <Check size={14} aria-hidden="true" className="text-success" /> : <Copy size={14} aria-hidden="true" />}
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /** The computer a link opens, by its first name: "ada-macbook". */
 const hostName = (link: string): string | null => {

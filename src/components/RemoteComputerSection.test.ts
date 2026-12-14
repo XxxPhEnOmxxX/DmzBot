@@ -56,8 +56,9 @@ describe("remote connection Settings", () => {
     expect(html).toContain("Server pairing link");
     // Full access first: only it can make a server you own your bots' home; chat-only says what it can't do.
     expect(html.indexOf('data-pair-access="full"')).toBeLessThan(html.indexOf('data-pair-access="client"'));
-    expect(html).toMatch(/data-pair-access="full"[\s\S]*?Your own server: full access[\s\S]*?>npx dmzbot pair<\/code>/);
-    expect(html).toMatch(/data-pair-access="client"[\s\S]*?chat and approvals only[\s\S]*?>npx dmzbot pair --client<\/code>[\s\S]*?make the server your bots[\s\S]{1,8}home/);
+    expect(html).toMatch(/data-pair-access="full"[\s\S]*?Your own server: full access[\s\S]*?From a checkout[\s\S]*?>pnpm dmz pair<\/code>[\s\S]*?In Docker or Podman[\s\S]*?>docker compose exec dmz dmzbot pair<\/code>/);
+    expect(html).toMatch(/data-pair-access="client"[\s\S]*?chat and approvals only[\s\S]*?>pnpm dmz pair --client<\/code>[\s\S]*?>docker compose exec dmz dmzbot pair --client<\/code>[\s\S]*?make the server your bots[\s\S]{1,8}home/);
+    expect(html).not.toContain("npx");
     expect(html).toContain("12-character code");
     expect(html).toContain("custom domains and Cloudflare Tunnel");
     expect(html).toContain("Connect to server");
