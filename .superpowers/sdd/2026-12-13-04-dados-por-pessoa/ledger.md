@@ -34,6 +34,7 @@ Branch: `dev/2026-12-13-04-dados-por-pessoa` (trilha A) e `dev/2026-12-13-04-dad
 | merge da `main` | A | `3e6d7660ea` | `main` local antes da T13, com a 2026-12-13-15, a 2026-12-14-01 e as decisões de 14/12. Conflitos só de documentação em `docs/changes/README.md` (linha da 04 desta branch, linha da 05 da `main`) e `decisions.md` (as duas listas de entradas mantidas). |
 | 13, foco | A | `8f8fd75cf2` | Defeitos 1 e 2 da galeria e a observação b. Vermelhos em `PersonAccessSection.dom.test.ts`, `Select.dom.test.ts` e `per-person-surfaces.dom.test.ts`; o caso do seletor nativo foi escrito depois do código e provado tirando a linha. |
 | 13, aviso e frase | A | `929b116410` | Defeitos 2 e 3 do app. Vermelhos: `notification-open.test.ts` (2) e `PersonAccessSection.dom.test.ts` (1). Aprovada pelo orquestrador: 43 testes rodados de novo. |
+| 13, linha do papel | A | `SHA_A` | Decisões do orquestrador de 2026-12-14. A linha do dono mostra “Dono” e a de quem tem `bots.manage`, “Gerencia bots”, sem controle de nível; `GET /api/team/people` manda `managesBots` só a quem gerencia bots. O seletor de dono mede a própria altura e cabe inteiro em 390 px. Vermelhos: `team-owners.test.ts` (1), `PersonAccessSection.dom.test.ts` (2) e `per-person-surfaces.dom.test.ts` (1). A troca de dono grava “editar” para o dono anterior (`handedOver`, `server/bot-owners.ts`), já provado em `team-owners.test.ts`; a spec passa a dizer isso. |
 
 ## Inventário do interruptor
 
@@ -161,7 +162,7 @@ Servidor descartável em modo servidor, motor falso, app servido pelo Vite de de
 - **Bot novo sem `bots.manage`:** Ana cria sem modelo de bot, escopo ou seção, com a escolha de IA no compositor.
 - **Sobre você:** Ana e Beto salvaram textos diferentes e cada um leu o próprio depois de recarregar.
 - **Aviso de gasto:** gerado com limite mensal baixo. Pelo sino, Olívia vai para o bot e Caio, sem acesso, só marca como lido.
-- **Marfim e 390 px:** lista, conversa privada, dono, acesso, “Sobre você” e aviso de gasto, sem rolagem lateral. Em 390 px, o texto de ajuda do seletor de dono fica cortado na borda de baixo quando o bot está no fim da lista.
+- **Marfim e 390 px:** lista, conversa privada, dono, acesso, “Sobre você” e aviso de gasto, sem rolagem lateral. Em 390 px, o texto de ajuda do seletor de dono ficava cortado na borda de baixo (foto em `22d41cbc47`); corrigido em `SHA_A`, com as fotos `app-dono-seletor-gina-*-390.png` refeitas.
 
 ### Defeitos
 
@@ -177,7 +178,7 @@ Servidor descartável em modo servidor, motor falso, app servido pelo Vite de de
 
 - **a (galeria):** conforme o `DESIGN.md` §17, por decisão do orquestrador; a linha de estado já era anunciada.
 - **b (galeria):** o seletor de dono aberto por Enter ou Espaço não levava o foco à opção atual. Corrigido em `8f8fd75cf2`.
-- **Linha de quem olha:** “Sem acesso” para quem é dono ou gerencia bots é falso. Decisão do orquestrador: texto “Dono” ou “Gerencia bots”, sem controle, em commit próprio depois da T13.
+- **Linha de quem olha:** “Sem acesso” para quem é dono ou gerencia bots era falso. Corrigido em `SHA_A`, com as fotos de acesso refeitas na galeria e no app.
 - **Anteriores à 04, sem correção aqui:** avisos de gasto e recusa por limite em inglês (`server/spend.ts`, `shared/setting-fixes.ts`); “o seu perfil não inclui {permission}” com o nome técnico da permissão, em Gastos e em Endereço.
 
 ### O que não foi visto

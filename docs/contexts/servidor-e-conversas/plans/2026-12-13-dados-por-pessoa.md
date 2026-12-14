@@ -301,7 +301,8 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 
 - [x] **Testes vermelhos:**
   - a seção só aparece com `can("bots.manage")`;
-  - os estados carregando, vazio (“Só você usa este bot.”), erro com “Tentar de novo”, salvando e salvo;
+  - os estados carregando, vazio (“Só você usa este bot.” para o dono, “Só o dono usa este bot.” para os demais), erro com “Tentar de novo”, salvando e salvo;
+  - a linha do dono mostra “Dono” e a de quem tem `bots.manage`, “Gerencia bots”, sem controle de nível;
   - o nível de cada pessoa é um controle com nome.
 - [x] **Implementar,** seguindo `DESIGN.md` com Impeccable.
 - [x] **Galeria:** seletor de dono, tela de acesso, lista sem abas, menções e presença, com `?skin=` e nomes longos.

@@ -181,6 +181,16 @@ it("moves owner options by arrow, Home and End keys without selecting them", () 
   expect(onClose).toHaveBeenCalledOnce();
 });
 
+it("keeps the whole owner picker on screen when it opens near the bottom", () => {
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(360);
+  setTeamPeople(people());
+  for (const [y, top] of [[window.innerHeight - 40, window.innerHeight - 360 - 8], [100, 100]] as const) {
+    render(createElement(OwnerPicker, { target: { botId: "scout", current: BIA_KEY, x: 10, y }, onClose: vi.fn() }));
+    expect(document.querySelector<HTMLElement>("[data-owner-picker]")!.style.top).toBe(`${top}px`);
+  }
+  height.mockRestore();
+});
+
 it("opens the owner picker on the current owner and gives the keyboard back to what opened it", () => {
   setTeamPeople(people());
   const Opens = () => {

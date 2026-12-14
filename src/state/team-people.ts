@@ -15,8 +15,8 @@ import { openAsksOf } from "@/lib/bot-unread";
 import { readSessionState } from "@/lib/session";
 
 /** `pictureUrl`: their picture, served to the team's members only; absent when they have none. `here`: whether they are
- * here now (shared/team-presence.ts). */
-export interface TeamPerson extends PersonPresence { email: string; name: string; role: string; you?: true; pictureUrl?: string; key?: string }
+ * here now (shared/team-presence.ts). `managesBots`: server mode, told only to who manages bots too. */
+export interface TeamPerson extends PersonPresence { email: string; name: string; role: string; you?: true; pictureUrl?: string; key?: string; managesBots?: true }
 /** `presence`: the server says who is here; an older one does not, and nothing about it shows. `perPerson`: the server
  * mode's people, named by `key`. */
 export interface TeamPeople { people: TeamPerson[]; me: TeamPerson | null; admin: boolean; needsYou: NeedsYouItem[]; presence?: boolean; perPerson?: true }

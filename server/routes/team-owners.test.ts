@@ -147,12 +147,23 @@ describe("who a bot reports to, in Settings → Activity", () => {
 
 describe("the people a server-mode app can name", () => {
   it("come from the directory, with key, name, address and whether they are here, whoever asks", async () => {
-    const directory = { active: () => [{ key: "p_ana", id: "1", name: "Ana", email: ADA }], isActive: () => true, nameOf: () => null };
+    const directory = { active: () => [{ key: "p_ana", id: "1", name: "Ana", email: ADA }], isActive: () => true, nameOf: () => null, managersOfBots: () => ["p_ana"] };
     const route = createTeamOwnerRoutes({ team: null, people: null, directory, store: {} as never, sees: () => true, publicBot: (bot) => bot });
     const answers: Array<[number, unknown]> = [];
     await route({ req: { headers: {} } as IncomingMessage, res: {} as ServerResponse, url: new URL(`http://x${TEAM_PEOPLE_PATH}`), path: TEAM_PEOPLE_PATH, method: "GET",
       auth: asSession(session({ membershipAuthority: undefined, teamRole: undefined })), json: ((_res: ServerResponse, status: number, body: unknown) => { answers.push([status, body]); }) as never, readBody: (async () => ({})) as never });
     expect(answers).toEqual([[200, { people: [{ key: "p_ana", name: "Ana", email: ADA, here: false }] }]]);
+  });
+
+  it("say who manages bots, to nobody but who manages bots", async () => {
+    const directory = { active: () => ["ana", "mia"].map((id) => ({ key: `p_${id}`, id, name: id, email: `${id}@acme.test` })), isActive: () => true, nameOf: () => null, managersOfBots: () => ["p_mia"] };
+    const route = createTeamOwnerRoutes({ team: null, people: null, directory, store: {} as never, sees: () => true, publicBot: (bot) => bot });
+    const asked = async (permissions: string[]) => {
+      const auth = { kind: "session", scopes: ["client"], session: { id: "s", userId: "x", identityPerson: true }, principal: { permissions: new Set(permissions) } } as unknown as RequestAuth;
+      return ((await callRoute(route, { method: "GET", path: TEAM_PEOPLE_PATH, auth })).body.people as Array<{ key: string; managesBots?: true }>).map((one) => [one.key, one.managesBots]);
+    };
+    expect(await asked(["bots.manage"])).toEqual([["p_ana", undefined], ["p_mia", true]]);
+    expect(await asked(["usage.manage"])).toEqual([["p_ana", undefined], ["p_mia", undefined]]);
   });
 });
 
@@ -176,7 +187,7 @@ describe("who owns a bot on a server", () => {
     };
     const rows: unknown[] = [], moved: string[] = [];
     const route = createTeamOwnerRoutes({ team: null, people: null, store: store as never, sees: (auth) => auth !== otto, publicBot: (bot) => bot,
-      directory: { active: () => [], isActive: (key) => key === ANA || key === DIEGO, nameOf: (key) => ({ [ANA]: "Ana", [DIEGO]: "Diego" })[key] ?? null },
+      directory: { active: () => [], managersOfBots: () => [], isActive: (key) => key === ANA || key === DIEGO, nameOf: (key) => ({ [ANA]: "Ana", [DIEGO]: "Diego" })[key] ?? null },
       record: (_auth, row) => { rows.push(row); }, audienceMoved: (bot) => { moved.push(bot.id); } });
     const put = (auth: RequestAuth, id: string, body: unknown) => callRoute(route, { method: "PUT", path: `/api/bots/${id}/reports-to`, body, auth });
     const bulk = (auth: RequestAuth, body: unknown) => callRoute(route, { method: "PUT", path: "/api/team/reports-to", body, auth });

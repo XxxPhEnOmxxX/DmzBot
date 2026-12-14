@@ -1,6 +1,6 @@
 // A team bot's owner on a Team Cloud: the picker that changes it (for an Admin, or its owner now), a teammate's face,
 // and this person's Needs you.
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Bell, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -81,6 +81,9 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
     (options?.querySelector<HTMLElement>("[aria-checked=true]") ?? options?.querySelector<HTMLElement>("[role=menuitemradio]"))?.focus();
     return () => { if (opener?.isConnected && document.activeElement === document.body) opener.focus(); };
   }, [opened]);
+  // Its height depends on how many people there are and how the line under them wraps.
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => { if (menuRef.current) setHeight(menuRef.current.offsetHeight); }, [shown, team?.people.length]);
   if (!motion.shown || !shown || !team) return null;
   const pick = async (person: TeamPerson) => {
     if (busy) return;
@@ -113,7 +116,7 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
       options[next]?.focus();
     }
   };
-  const top = Math.max(8, Math.min(shown.y, window.innerHeight - 320));
+  const top = Math.max(8, Math.min(shown.y, window.innerHeight - height - 8));
   const left = Math.max(8, Math.min(shown.x, window.innerWidth - 260));
   return createPortal(
     <div ref={menuRef} data-owner-picker role="menu" aria-label={t("lookedAfter.owner")} style={{ top, left }} onKeyDown={team.perPerson ? onKeyDown : undefined}

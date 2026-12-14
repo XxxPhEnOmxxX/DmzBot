@@ -6,7 +6,8 @@
 // sets a whole department's at once, for an Admin.
 // Security: all but the last are client-scoped, so the checks here are the gate. A member's name and picture are shown
 // to the team's signed-in members and nobody else; nothing else of their profile (About you) is ever served here.
-// In server mode the listing is instead the directory's: each active person's key, name, address and whether they are here, to anyone signed in.
+// In server mode the listing is instead the directory's: each active person's key, name, address and whether they are here, to anyone signed in, and to who
+// manages bots also which of them do.
 import type { AdminActionRow } from "../admin-activity.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -41,7 +42,7 @@ export interface TeamOwnerRouteDeps {
   team: CloudTeam | null;
   people: { list(): ReadonlyArray<{ email: string; role: TeamRole }>; has(email: string): boolean } | null;
   /** Server mode only. */
-  directory?: Pick<PeopleDirectory, "active" | "isActive" | "nameOf"> | null;
+  directory?: Pick<PeopleDirectory, "active" | "isActive" | "nameOf" | "managersOfBots"> | null;
   store: Pick<Store, "bots" | "bot" | "patchBot">;
   /** The name and picture of the member's team profile. */
   profileOf?(email: string): { name?: string; avatarUrl?: string };
@@ -130,7 +131,11 @@ export function createTeamOwnerRoutes(deps: TeamOwnerRouteDeps): RouteHandler {
     const picture = method === "GET" ? PICTURE.exec(path) : null;
     const bulk = method === "PUT" && path === TEAM_REPORTS_TO_PATH;
     if (!one && !listing && !picture && !bulk) return PASS;
-    if (listing && deps.directory) return json(res, 200, { people: deps.directory.active().map(({ key, name, email }) => ({ key, name, email, here: deps.presence?.(key).here ?? false })) });
+    if (listing && deps.directory) {
+      // A person's permissions are told only to who manages bots, whose access screen names them.
+      const managers = new Set(may(auth, "bots.manage") ? deps.directory.managersOfBots() : []);
+      return json(res, 200, { people: deps.directory.active().map(({ key, name, email }) => ({ key, name, email, here: deps.presence?.(key).here ?? false, ...(managers.has(key) ? { managesBots: true } : {}) })) });
+    }
     if (deps.directory && (one || bulk)) return onServer(context, deps.directory, one?.[1] ?? null);
     const { team, people } = deps;
     if (!team || !people) return picture ? json(res, 404, { error: "not found" }) : json(res, 400, userError("serverError.owner.teamOnly"));

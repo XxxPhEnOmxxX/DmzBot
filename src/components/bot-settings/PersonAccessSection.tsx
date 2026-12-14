@@ -1,12 +1,12 @@
-// Server mode (2026-12-13-04): who uses this bot, for whoever holds bots.manage. Each person other than the owner has a
-// level (no access, view, chat, edit), saved at once by their key. A conversation is never part of what is shown here.
+// Server mode (2026-12-13-04): who uses this bot, for whoever holds bots.manage. Each person has a level (no
+// access, view, chat, edit), saved at once by their key; the owner and who manages bots are named as that, since a level neither gives nor takes theirs. A conversation is never part of what is shown here.
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { useIdentity } from "@/identity/use-identity";
 import { type Bot } from "@/state/store";
-import { personId, retryTeamPeople, sameId, useTeamPeople, useTeamPeopleStatus } from "@/state/team-people";
+import { personId, retryTeamPeople, sameId, useTeamPeople, useTeamPeopleStatus, type TeamPerson } from "@/state/team-people";
 import { botOwner } from "../../../shared/bot-owner";
 import { effectivePermissions } from "../../../shared/identity/permissions";
 import { BOT_ACCESS_LEVELS, type BotAccessLevel, type GrantedLevel } from "../../../shared/bot-access";
@@ -67,13 +67,15 @@ export function PersonAccessSection({ bot }: { bot: Bot }) {
 
   const owner = botOwner(bot);
   const yours = Boolean(owner && team.me && sameId(personId(team.me), owner));
-  const others = team.people.filter((person) => !owner || !sameId(personId(person), owner)).sort((a, b) => a.name.localeCompare(b.name));
+  const people = [...team.people].sort((a, b) => a.name.localeCompare(b.name));
+  const roleOf = (person: TeamPerson) => owner && sameId(personId(person), owner) ? t("botSettings.personAccess.owner") : person.managesBots ? t("botSettings.personAccess.manager") : null;
   const levelOf = (key: string): BotAccessLevel => {
     const granted = Object.entries(access.people).find(([entry]) => sameId(entry, key));
     return granted ? granted[1] : "none";
   };
   const wanted = query.trim().toLowerCase();
-  const shown = others.filter((person) => !wanted || person.name.toLowerCase().includes(wanted) || person.email.toLowerCase().includes(wanted));
+  const shown = people.filter((person) => !wanted || person.name.toLowerCase().includes(wanted) || person.email.toLowerCase().includes(wanted))
+    .map((person) => ({ person, role: roleOf(person) }));
   const nobody = access.everyone === "none" && Object.keys(access.people).length === 0;
 
   const change = async (key: string, level: BotAccessLevel) => {
@@ -99,16 +101,16 @@ export function PersonAccessSection({ bot }: { bot: Bot }) {
             aria-label={t("botSettings.personAccess.search")} placeholder={t("botSettings.personAccess.search")} className="min-w-0 flex-1 bg-transparent text-ink outline-none max-sm:min-h-11" />
         </label>
       <ul className="flex flex-col divide-y divide-hairline/30">
-        {shown.map((person) => (
+        {shown.map(({ person, role }) => (
           <li key={person.key ?? person.email} className="flex min-w-0 items-center gap-3 py-2 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:gap-y-2">
             <PersonFace person={person} size={28} />
             <span className="min-w-0 flex-1"><span title={person.name} className="block truncate text-[14px] text-ink">{person.name}</span><span className="block truncate text-[12px] text-ink-secondary">{person.email}</span></span>
-            <div className="flex w-40 shrink-0 rounded-lg outline outline-1 outline-ink-secondary focus-within:outline-focus max-sm:col-span-2 max-sm:min-h-11 max-sm:w-full">
+            {role ? <span data-person-access-role className="w-40 shrink-0 px-3 text-[13px] text-ink-secondary max-sm:col-start-2 max-sm:w-full max-sm:px-0">{role}</span> : <div className="flex w-40 shrink-0 rounded-lg outline outline-1 outline-ink-secondary focus-within:outline-focus max-sm:col-span-2 max-sm:min-h-11 max-sm:w-full">
               <Select variant="field" size="md" className="w-full" aria-label={person.name} value={levelOf(personId(person))} aria-disabled={saving === "saving"}
                 onChange={(event) => void change(personId(person), event.target.value as BotAccessLevel)}>
                 {BOT_ACCESS_LEVELS.map((level) => <option key={level} value={level}>{t(LEVEL_KEYS[level])}</option>)}
               </Select>
-            </div>
+            </div>}
           </li>
         ))}
       </ul>

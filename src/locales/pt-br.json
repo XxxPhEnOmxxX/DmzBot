@@ -4657,6 +4657,8 @@
   "botSettings.personAccess.subtitle": "Escolha quem usa este bot. As conversas continuam de cada pessoa; nada aqui mostra a conversa de outra.",
   "botSettings.personAccess.onlyYou": "Só você usa este bot.",
   "botSettings.personAccess.onlyOwner": "Só o dono usa este bot.",
+  "botSettings.personAccess.owner": "Dono",
+  "botSettings.personAccess.manager": "Gerencia bots",
   "botSettings.personAccess.search": "Buscar pessoas",
   "botSettings.personAccess.level.none": "Sem acesso",
   "botSettings.personAccess.level.view": "Pode ver",

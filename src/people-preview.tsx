@@ -28,7 +28,7 @@ const longName = "Maria Fernanda de Albuquerque Nogueira dos Santos Ferreira Cos
 const count = scenario === "many" ? 40 : scenario === "empty" ? 1 : NAMES.length;
 const PEOPLE = Array.from({ length: count }, (_, index) => ({
   key: "p_" + String(index).padStart(2, "0") + "AbCdEfGhIjKlMnOpQrSt", name: long && index === 1 ? longName : index < NAMES.length ? NAMES[index]! : NAMES[index % NAMES.length] + " " + index,
-  email: "person" + index + "@acme.test", here: index === 1 || index === 2 || index === 3,
+  email: "person" + index + "@acme.test", here: index === 1 || index === 2 || index === 3, ...(index === 3 ? { managesBots: true } : {}),
 }));
 const MINE = {
   person: { id: "u0", email: PEOPLE[0]!.email, name: PEOPLE[0]!.name },

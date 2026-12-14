@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Bot } from "@/state/store";
+import type { TeamPerson } from "@/state/team-people";
 import { pickOption, selectBehind } from "@/testing/select";
 
 const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, fail: false, hold: null as null | (() => void) }));
@@ -40,7 +41,7 @@ const ADA = { key: "p_AdaZyXwVuTsRqPoNmLkJiH", email: "ada@acme.test", name: "Ad
 const BIA = { key: "p_BiaAbCdEfGhIjKlMnOpQrS", email: "bia@acme.test", name: "Bia", role: "member" };
 const CAL = { key: "p_CalMnOpQrStUvWxYzAbCdE", email: "cal@acme.test", name: "Cal Longname-Hyphenated Quartermain", role: "member" };
 const bot = (fields: Partial<Bot> = {}) => ({ id: "payroll", name: "Payroll", createdBy: ADA.key, access: { everyone: "none", people: {} }, ...fields }) as unknown as Bot;
-const team = (people = [ADA, BIA, CAL]) => ({ people, me: ADA, admin: true, needsYou: [], presence: false, perPerson: true as const });
+const team = (people: TeamPerson[] = [ADA, BIA, CAL]) => ({ people, me: ADA, admin: true, needsYou: [], presence: false, perPerson: true as const });
 const grant = (permissions: string[]) => { identity.state = { status: "server", me: { person: { id: "u1", email: ADA.email, name: "Ada" }, permissions } }; };
 
 let host: HTMLDivElement, root: Root;
@@ -79,6 +80,25 @@ it("gives each other person a named level control, and says it is only the owner
 it("says only the owner uses it to a manager who is not the owner", async () => {
   await draw(createElement(PersonAccessSection, { bot: bot({ createdBy: BIA.key }) }));
   expect(host.querySelector("[data-person-access-empty]")?.textContent).toBe("Only the owner uses this bot.");
+});
+
+it("says who owns the bot and who manages bots, with no level to give or take", async () => {
+  setTeamPeople(team([ADA, { ...BIA, managesBots: true as const }, CAL]));
+  for (const people of [{}, { [BIA.key]: "view" as const }]) {
+    await draw(createElement(PersonAccessSection, { bot: bot({ access: { everyone: "none", people } }) }));
+    const row = (name: string) => [...host.querySelectorAll("li")].find((item) => item.textContent?.includes(name));
+    expect(row("Ada")?.querySelector("[data-person-access-role]")?.textContent).toBe("Owner");
+    expect(row("Bia")?.querySelector("[data-person-access-role]")?.textContent).toBe("Manages bots");
+    expect([levelControl("Ada"), levelControl("Bia")]).toEqual([undefined, undefined]);
+    expect(row("Cal")?.querySelector("[data-person-access-role]")).toBeNull();
+    expect(levelOf("Cal Longname-Hyphenated Quartermain")?.value).toBe("none");
+  }
+});
+
+it("calls the owner the owner, who manages bots or not", async () => {
+  setTeamPeople(team([{ ...ADA, managesBots: true as const }, BIA]));
+  await draw(createElement(PersonAccessSection, { bot: bot() }));
+  expect([...host.querySelectorAll("[data-person-access-role]")].map((role) => role.textContent)).toEqual(["Owner"]);
 });
 
 it("saves a person's level by their key and says so", async () => {

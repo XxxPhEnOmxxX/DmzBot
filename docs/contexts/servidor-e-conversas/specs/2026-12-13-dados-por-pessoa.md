@@ -108,6 +108,7 @@ Ficam desligados:
 
 - **Quem é o dono:** `botOwner` (`defaultBot.person`, senão `reportsTo`, senão `createdBy`), com as três por chave no modo servidor. `createdBy` recebe a chave de quem cria, também pela importação de pacote.
 - **Quem troca:** `PUT /api/bots/:id/reports-to` aceita o dono atual ou quem tem `bots.manage`. O novo dono precisa ser uma pessoa ativa, e ganha o nível editar no acesso. `defaultBot.person` não muda.
+- **O dono anterior:** a troca não tira o acesso de ninguém. Quem era dono continua podendo editar, com o nível gravado no acesso do bot, até que `bots.manage` o remova na tela de acesso (Q93). A conversa privada continua de quem a iniciou.
 - **Registro:** a troca grava `owner.update` na Atividade do servidor, com o bot, o dono anterior e o novo.
 - **Perguntas do bot** (`server/ask-routing.ts`):
   - numa conversa privada, vão para a própria pessoa;
@@ -187,7 +188,8 @@ Com `usePerPerson()`:
 **Textos (Q90):** neutros, sem o nome da equipe, em `en` e `pt-br`. As chaves novas passam em `pnpm i18n:check` e nos testes de vocabulário.
 
 **Estados:**
-- acesso: carregando, vazio (“Só você usa este bot.”), erro com “Tentar de novo”, salvando e salvo;
+- acesso: carregando, vazio (“Só você usa este bot.” para o dono, “Só o dono usa este bot.” para os demais), erro com “Tentar de novo”, salvando e salvo;
+- linha da pessoa no acesso: a do dono mostra “Dono” e a de quem tem `bots.manage` mostra “Gerencia bots”, em texto e sem controle de nível, porque ali não se dá nem se tira o acesso de quem já o tem pelo papel. `GET /api/team/people` diz quem gerencia bots só a quem também gerencia;
 - troca de dono: a recusa com a frase do servidor.
 
 **Acessibilidade:** o seletor de dono e a lista de acesso funcionam por teclado. O nível de cada pessoa é um controle com nome. No estreito, cada pessoa vira um bloco com alvos de 44 px.
