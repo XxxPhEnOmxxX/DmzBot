@@ -405,14 +405,17 @@ every host DmzBot contacts.
 
 ## Run from a terminal or on a server
 
-With Node 24 or newer, install once and run:
+DmzBot is not published on npm. Run the `dmzbot` command from a checkout of this
+repository, with Node 24 or newer and pnpm, as `pnpm dmz`:
 
 ```sh
-npm install -g dmzbot
-dmzbot
+git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
+pnpm install --frozen-lockfile
+pnpm dmz
 ```
 
-Or use `npx dmzbot` without a global install. First launch guides you with
+In the server image, the same command is `docker compose exec dmz dmzbot` (under
+Podman, `podman exec -it dmzbot dmzbot`). First launch guides you with
 arrow-key choices: choose AI access, sign in or paste a hidden API key, choose
 a model, and optionally connect a phone. Next time, the same command reuses your
 saved setup and opens DmzBot on this computer. Keep the terminal open; Ctrl-C stops
@@ -431,10 +434,10 @@ The web UI can also be installed from Safari or Chrome as a standalone phone
 app. See [Install the phone web app](docs/phone-web-app.md) for Home Screen
 installation and pairing.
 
-Run `dmzbot setup` to reconfigure without resetting bots or conversations;
+Run `pnpm dmz setup` to reconfigure without resetting bots or conversations;
 the saved model default applies only to new bots. Native setup confirms provider
 sign-in; API setup asks before a potentially billable test message. API keys
-from `dmzbot setup` and the server are saved as plaintext, not encrypted,
+from `pnpm dmz setup` and the server are saved as plaintext, not encrypted,
 in private `config.json` (`0600` on Unix). The packaged desktop app keeps your
 AI provider and service keys encrypted through the operating system instead;
 its `config.json` still holds OpenCode provider keys, keys given to one engine,
@@ -443,13 +446,13 @@ in the Vault, and `config.json` holds only a pointer to it).
 See the [short setup guide](docs/cli-onboarding.md) for account differences,
 phone choices, credential storage, and cancellation.
 
-For a server on a VPS or an always-on computer, run `npx dmzbot serve`
-with one way in: `--public-url` behind your own cloudflared, Caddy or nginx,
+For a server on a VPS or an always-on computer, run `pnpm dmz serve` from a
+checkout, or `docker compose exec dmz dmzbot serve` in the image, with one way in: `--public-url` behind your own cloudflared, Caddy or nginx,
 `--domain` for a certificate on your own domain, `--tailscale` for your
 tailnet, `--lan` for this network only, or `--tunnel` (after
-`npx dmzbot account login`) for a free DmzBot web address. It prints one
+`pnpm dmz account login`) for a free DmzBot web address. It prints one
 pairing link; paste it into the desktop app under **＋ → Connect to a
-server**. The short path for each install method (npx, Docker, a service) is
+server**. The short path for each install method (a checkout, Docker, Podman) is
 at the top of [docs/self-hosting.md](docs/self-hosting.md); a server from
 scratch is [docs/deploy-vps.md](docs/deploy-vps.md).
 
