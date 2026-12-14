@@ -2,6 +2,7 @@
 import { isIP } from "node:net";
 
 import { isPublicDomainAddress } from "./custom-domain.ts";
+import { serverFetch } from "./safe-fetch.ts";
 
 export interface McpAuthMetadata {
   issuer: string;
@@ -108,7 +109,7 @@ async function getJson(url: string, trustedOrigin: string, options: DiscoverOpti
   const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   try {
-    const response = await (options.fetch ?? fetch)(url, { headers: { accept: "application/json" }, redirect: "error", signal });
+    const response = await (options.fetch ?? serverFetch())(url, { headers: { accept: "application/json" }, redirect: "error", signal });
     if (!response.ok) {
       void response.body?.cancel().catch(() => {});
       return null;

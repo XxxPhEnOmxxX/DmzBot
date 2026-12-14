@@ -3,7 +3,7 @@ import { createServer, type IncomingHttpHeaders, type RequestListener, type Serv
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { createMcpUrlChecks, initializeAnswer, RECHECK_AFTER_ENGINE_MS, RECHECK_NOT_MCP_MS, type UrlAnswer } from "./mcp-url-checks.ts";
 
@@ -150,4 +150,22 @@ it("never follows a redirect, so a server's keys never reach another address", a
   const answer = await initializeAnswer({ type: "http", url: `${moved}/mcp`, headers: { "x-api-key": "key-value-1", authorization: "Bearer token-1" } }, { timeoutMs: 10_000 });
   expect(seen).toEqual([]);
   expect(answer).toEqual({ ok: false, status: 307 });
+});
+
+it("in server mode checks a server through the fixed blocks: one on this machine is never asked, and in local mode it is", async () => {
+  let asked = 0;
+  const url = await serve((_req, res) => {
+    asked += 1;
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "x", version: "1" } } }));
+  });
+  const server = { type: "http" as const, url: `${url}/mcp`, headers: {} };
+  vi.stubEnv("DMZ_MODE", "server");
+  try {
+    expect(await initializeAnswer(server, { timeoutMs: 5_000 })).toEqual({ ok: false });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+  expect(asked).toBe(0);
+  expect(await initializeAnswer(server, { timeoutMs: 5_000 })).toEqual({ ok: true });
+  expect(asked).toBeGreaterThan(0);
 });

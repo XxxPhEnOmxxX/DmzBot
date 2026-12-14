@@ -14,6 +14,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { offNotice } from "../mcp-health.ts";
 import { MAX_REMOTE_MCP_BYTES, McpHttpError, REMOTE_MCP_STARTUP_MS, RemoteMcpClient } from "../mcp-http.ts";
+import { serverFetch } from "../safe-fetch.ts";
 
 /** What an address that is no MCP endpoint answers MCP's initialize with. Not 404: a server that hides behind it until
  * signed in would be turned off by a check that sends no sign-in. */
@@ -30,7 +31,7 @@ export type UrlAnswer = { ok: true } | { ok: false; status?: number };
 
 /** A fetch that never follows a redirect: the server's headers, its keys among them, would go along to another address.
  * A redirect is then an answer like any other HTTP status, which keeps a server in. */
-export const withoutRedirects = (base: typeof fetch = fetch): typeof fetch => (input, init) => base(input, { ...init, redirect: "manual" });
+export const withoutRedirects = (base: typeof fetch = serverFetch()): typeof fetch => (input, init) => base(input, { ...init, redirect: "manual" });
 
 /** MCP's backwards-compatibility rule for an address that refuses the POST: a server of the older HTTP+SSE transport
  * answers a GET with an event stream ("sse"). A GET that is answered with anything else is a plain page ("not"); one that

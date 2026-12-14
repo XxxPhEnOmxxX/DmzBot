@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { cardOwner, McpOAuthError, McpOAuthManager, mcpCallbackOrigin, mcpOAuthRedirectUri, type McpSignInPhase, type McpSignInStatus, withMcpSignIn, withoutPendingSignIn } from "./mcp-oauth.ts";
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
@@ -923,5 +923,28 @@ describe("mcpCallbackOrigin", () => {
     expect(mcpCallbackOrigin("http://192.168.1.5:3000", [])).toBeNull();
     expect(mcpCallbackOrigin(null, ["http://me.example", "https://me.example/dmz", "https://user:pw@me.example", "not a url"])).toBeNull();
     expect(mcpCallbackOrigin(null, [])).toBeNull();
+  });
+});
+
+describe("MCP sign-in in server mode", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("goes through the fixed blocks: a server on this machine gets neither the first request nor a discovery or registration", async () => {
+    await setup();
+    vi.stubEnv("DMZ_MODE", "server");
+    const started = await manager.start("docs", mcp.url).catch((error: unknown) => error);
+    expect(started).not.toMatchObject({ phase: "waiting" });
+    expect(mcp.seenHeaders).toEqual([]);
+    expect(oauth.counts).toEqual({ register: 0, token: 0, refresh: 0, revoke: 0 });
+  });
+
+  it("never sends a refresh to a token endpoint the metadata put on this machine", async () => {
+    await setup({ expiresIn: 60 });
+    await approve(await manager.start("docs", mcp.url).then((started) => started));
+    for (let i = 0; i < 100 && manager.authState("docs", mcp.url) !== "signed-in"; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(manager.authState("docs", mcp.url)).toBe("signed-in");
+    vi.stubEnv("DMZ_MODE", "server");
+    await manager.accessToken("docs", mcp.url).catch(() => null);
+    expect(oauth.counts.refresh).toBe(0);
   });
 });
