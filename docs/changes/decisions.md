@@ -1042,6 +1042,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   5. **Classes:** `none`, `brokered-key`, `unbrokered-key`, `subscription-login` e `server-held-key`. Grok Build, Devin, Qwen, Hermes e ACP personalizado declaram `unbrokered-key`; a ponte do Codex, `subscription-login`.
   6. **Onde:** as máscaras dos 11 motores fora de `ENGINE_FOLDERS` ficam numa lista própria em `server/bot-box/sign-in-masks.ts`, aplicada só no modo servidor; a Q181 fica em `server/drivers/claude.ts`, só no modo servidor; `UNBROKERED_KEY_ENV` ganha os 10 nomes em `broker-env.ts`, nos dois modos (só relatório).
   7. **Divisão:** 12a (declaração por driver e recusa no modo servidor) e 12b (catraca e recusa na criação do processo), cada uma com o próprio commit e a própria revisão.
+  8. **Bearers cunhados (12b):** um nome de bearer aceito só passa com valor no formato cunhado (`^[0-9a-f]{48}$`); `ctx` ganha `mintedBearer?(value): boolean` e o `BotBox` ganha `trustTurnBearers(lookup)`, que a Tarefa 16 liga às capacidades internas do turno no `server/index.ts`, com um teste de ponta a ponta provando que um valor no formato, mas não cunhado, é recusado. Sem o `lookup`, vale só o formato.
 
 <a id="spec-e-plano-da-14-02"></a>
 
