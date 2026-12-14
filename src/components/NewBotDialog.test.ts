@@ -96,11 +96,9 @@ describe("bot draft dialog", () => {
     vi.stubGlobal("window", { ogb: {} });
     expect(render().html).not.toContain("Who can see it");
   });
-  it("asks who manages bots, not who has content.share, about the audience in server mode", () => {
+  it("never asks about the audience in server mode, which starts a bot with its maker", () => {
     vi.stubGlobal("window", {});
     fixture.permissions = ["bots.manage"];
-    expect(render().html).toContain("Who can see it");
-    fixture.permissions = ["content.share"];
     expect(render().html).not.toContain("Who can see it");
   });
   it.each([false, true])("closes after a successful creation when its caller fails (async=%s)", async asyncFailure => {

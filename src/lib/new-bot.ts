@@ -126,7 +126,8 @@ const failed = (action: Extract<Action, { type: "newBot" }>, dispatch: (action: 
  * with others opens on the Team side, in the chat they all read. */
 export async function makeNewBot(action: Extract<Action, { type: "newBot" }>, bots: readonly Bot[], dispatch: (action: Action) => void,
   showThreads: boolean, request: typeof api = api): Promise<void> {
-  const team = currentTeamPeople();
+  // A team's Cloud asks who the bot is for; in server mode it is its maker's.
+  const people = currentTeamPeople(), team = people?.perPerson ? null : people;
   let asked: { name: string; chosen: Placement; template?: NewBotDefaults; shared: boolean } | undefined;
   if (team && nameAsker) {
     dispatch({ type: "botCreationPending", on: false });

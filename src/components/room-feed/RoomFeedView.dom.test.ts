@@ -14,6 +14,8 @@ vi.mock("@/state/store-ref", () => ({ useStoreRef: () => ({ state: () => state }
 vi.mock("./use-room-threads", () => ({ useRoomThreads: () => ({ threads: fixture.threads, failed: false, retry: () => {} }) }));
 vi.mock("./use-room-work", () => ({ useRoomWorkStatuses: () => new Map() }));
 vi.mock("./FeedComposer", () => ({ FeedComposer: () => null }));
+const identity = vi.hoisted(() => ({ status: "local" }));
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity, currentIdentity: () => identity }));
 vi.mock("../RoomHeader", () => ({ RoomHeader: () => null }));
 vi.mock("../RoomBulletin", () => ({ RoomBulletin: () => null }));
 vi.mock("../RoomChiefAbsent", () => ({ RoomChiefAbsent: () => null }));
@@ -50,6 +52,16 @@ describe("a room's feed with few threads", () => {
     render([thread("t1", { closedAt: NOW - 600_000, closedBy: { id: "maus", name: "DmzBot" } } as Partial<GroupTask>)]);
     expect(document.querySelector("[data-feed-fold]")?.textContent).toBe("1 closed thread");
     expect(column().classList).not.toContain("justify-end");
+  });
+
+  it("says in server mode, as on a team, how work gets split into threads", () => {
+    render([]);
+    expect(document.querySelector("[data-feed-split-hint]")).toBeNull();
+    act(() => root?.unmount());
+    identity.status = "server";
+    render([]);
+    identity.status = "local";
+    expect(document.querySelector("[data-feed-split-hint]")).not.toBeNull();
   });
 
   it("keeps the empty room's hint at the foot, next to the composer it points to", () => {

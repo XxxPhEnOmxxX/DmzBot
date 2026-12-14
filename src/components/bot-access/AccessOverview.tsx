@@ -7,7 +7,7 @@ import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { type Bot } from "@/state/store";
-import { ownerOf, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
+import { ownerOf, useCloudTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
 import { BotAvatar } from "../Avatar";
 import { useTeamInviteLink } from "../InvitePeople";
 import { PersonFace } from "../TeamOwner";
@@ -40,7 +40,7 @@ const includes = (wanted: string, ...parts: Array<string | undefined>): boolean 
  * A person's stored level stays as it is; the page shows who is added and lets them be removed. */
 export function AccessOverview() {
   const allBots = useStoreSelector((s) => s.bots);
-  const team = useTeamPeople();
+  const team = useCloudTeamPeople();
   const teamName = useTeamName();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [listing, setListing] = useState<Listing>("bot");

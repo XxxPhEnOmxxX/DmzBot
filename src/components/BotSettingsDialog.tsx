@@ -33,6 +33,7 @@ import { sidePanelSectionBodyCls } from "./bot-panel/rows";
 import { HistoryRollbackDialog, useBotHistory, useBotOverview } from "./bot-settings/useBotOverview";
 import { useCan } from "@/lib/use-permission";
 import { ShareBotButton, useTeamName } from "./bot-access/ShareBotButton";
+import { usePerPerson } from "@/state/per-person";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 export function BotSettingsDialog({ bot, overlay = false }: {
@@ -53,11 +54,11 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const linkedSection = !collapsed && !state.botSettingsExpandRemembered ? section : null;
   const slackUrl = useSlackManagementUrl(bot.id);
   const ownerOrAdmin = useCan("bots.manage");
-  const teamName = useTeamName();
+  const teamName = useTeamName(), perPerson = usePerPerson();
   const showsVault = useShowsBotVault();
   const sections = BOT_SECTIONS
     .filter((entry) => entry.id !== "slack" || slackUrl !== null)
-    .filter((entry) => entry.id !== "visibility" || (!window.ogb && ownerOrAdmin === true && !teamName))
+    .filter((entry) => entry.id !== "visibility" || (!window.ogb && ownerOrAdmin === true && !teamName && !perPerson))
     .filter((entry) => entry.id !== "vault" || showsVault);
   // Connected apps load only once the person searches; their names find the Access section.
   const searchApps = useBotApps(bot, q !== "");

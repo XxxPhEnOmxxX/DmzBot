@@ -11,6 +11,7 @@ import { sameDrawnBots } from "@/lib/drawn-bots";
 import type { Bot, Group } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { usePerPerson } from "@/state/per-person";
 import { ChatErrorBanner, ChatNotice } from "../ChatErrorBanner";
 import { ChatBackdrop, GlassBar, GlassScrollFrame } from "../GlassScrollFrame";
 import { ManageMembersPanel } from "../ManageMembersPanel";
@@ -92,7 +93,7 @@ export function RoomFeedView({ group }: { group: Group }) {
   const [showArchived, setShowArchived] = useState(false);
   const { threads, failed, retry } = useRoomThreads(group, showArchived && hasArchived);
   const work = useRoomWorkStatuses(group.id, bots);
-  const team = useStoreSelector((state) => Boolean(state.config?.team));
+  const perPerson = usePerPerson(), onTeam = useStoreSelector((state) => Boolean(state.config?.team)), team = perPerson || onTeam;
   const actions = useMemo<FeedRowActions>(() => {
     const room = roomThreadRowActions(group.id, dispatch);
     const leave = (threadId: string) => { if (store.state().forkPanel?.threadId === threadId) dispatch({ type: "closeForkPanel" }); };

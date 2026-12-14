@@ -10,7 +10,7 @@ import { api, openThread, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { askingWhom, ownerChanged, ownerOf, pictureOf, refreshNeedsYou, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
+import { askingWhom, ownerChanged, ownerOf, personId, pictureOf, refreshNeedsYou, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
 import type { NeedsYouItem } from "../../shared/today";
 import { useInboxSupport } from "@/state/inbox";
 import { useHeldMenuMotion } from "./MenuMotion";
@@ -70,7 +70,7 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
   const pick = async (person: TeamPerson) => {
     setBusy(true);
     try {
-      const answer = await api<{ bot?: Bot }>(`/api/bots/${shown.botId}/reports-to`, { method: "PUT", body: JSON.stringify({ email: person.email }) });
+      const answer = await api<{ bot?: Bot }>(`/api/bots/${shown.botId}/reports-to`, { method: "PUT", body: JSON.stringify(team.perPerson ? { person: person.key } : { email: person.email }) });
       if (answer?.bot) dispatch({ type: "botPatched", bot: answer.bot });
       ownerChanged();
       onClose();
@@ -88,15 +88,15 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
       <div className={MENU_HEADING}>{t("lookedAfter.owner")}</div>
       <div className="flex max-h-[260px] flex-col gap-1 overflow-y-auto">
         {team.people.map((person) => (
-          <button key={person.email} type="button" role="menuitemradio" aria-checked={person.email === shown.current} disabled={busy}
+          <button key={person.email} type="button" role="menuitemradio" aria-checked={personId(person) === shown.current} disabled={busy}
             onClick={() => void pick(person)}
-            className={cn("flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink", person.email === shown.current ? "bg-menu-active" : "hover:bg-menu-hover")}>
+            className={cn("flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink", personId(person) === shown.current ? "bg-menu-active" : "hover:bg-menu-hover")}>
             <PersonFace person={person} size={20} />
             <span className="min-w-0 flex-1">
               <span className="block truncate">{person.you ? t("owner.you", { name: person.name }) : person.name}</span>
               <span className="block truncate text-[11px] text-ink-secondary">{person.email}</span>
             </span>
-            {person.email === shown.current && <Check size={14} className="shrink-0 text-accent" />}
+            {personId(person) === shown.current && <Check size={14} className="shrink-0 text-accent" />}
           </button>
         ))}
       </div>
@@ -113,7 +113,8 @@ export function ownerMenuLabel(bot: Bot, team: TeamPeople): string {
 }
 
 export function pickOwnerOf(bot: Bot, team: TeamPeople, at: { x: number; y: number }): void {
-  requestOwnerPick({ botId: bot.id, current: ownerOf(bot, team)?.email ?? null, x: at.x, y: at.y });
+  const owner = ownerOf(bot, team);
+  requestOwnerPick({ botId: bot.id, current: owner ? personId(owner) : null, x: at.x, y: at.y });
 }
 
 /** A tag or passed message is done once its person opens it, even in a shared chat someone else already read. */

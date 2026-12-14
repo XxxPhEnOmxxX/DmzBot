@@ -198,8 +198,10 @@ export function BotContextMenu({
     : visibleBotCount <= 1
       ? t("sidebar.bot.archiveBlockedLast")
       : undefined;
-  const user = userBotMenu(bot, team?.me?.email), ownEdit = Boolean(team) && user.duplicate;
-  const ownDelete = () => !team || !user.delete ? []
+  // What a team's User may copy and delete is the team's Cloud's rule; server mode has its own, unchanged here.
+  const cloud = team?.perPerson ? null : team;
+  const user = userBotMenu(bot, cloud?.me?.email), ownEdit = Boolean(cloud) && user.duplicate;
+  const ownDelete = () => !cloud || !user.delete ? []
     : user.delete === "shared" ? [item(<Trash2 size={16} />, t("common.delete"), undefined, { danger: true, disabled: true, hint: t("sidebar.bot.deleteSharedAdminOnly") })]
       : [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />];
   const chiefItem = () => item(

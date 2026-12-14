@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 vi.mock("react", async (original) => ({ ...await original<typeof import("react")>(), useEffect: (effect: () => void) => { effect(); } }));
 vi.mock("./api", () => ({ api: vi.fn() }));
+vi.mock("./per-person", () => ({ usePerPerson: () => false }));
 
 import { readSessionState } from "@/lib/session";
 import { setTeamChats, teamChats, useTeamChats } from "./team-chats";
