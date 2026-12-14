@@ -98,3 +98,7 @@ Leitura feita pelo orquestrador no worktree da 2026-12-13-04 (`bb77514811`); nen
 2026-12-14: “Confirmo”, ao resumo das decisões Q140 a Q161.
 
 Rodada complementar (Q162–Q179): “Sobre o grilling acima será todas recomendações” (2026-12-14).
+
+Spec e ADR 0014: “Aprovo tudo” (2026-12-14).
+
+Plano: “Aprovo sim.” (2026-12-14).
