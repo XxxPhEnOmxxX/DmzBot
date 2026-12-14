@@ -67,14 +67,17 @@ describe("one permission, one area", () => {
 
   it("keeps what a bot may reach apart from how it looks: bots.manage alone cannot set a folder or Full approval", async () => {
     const cookie = server.cookieFor(["bots.manage"]);
+    const { id } = (await server.answer("POST", "/api/bots", server.ownerCookie(), {}, { name: "Trusted" })).body.bot as { id: string };
     for (const body of [{ cwd: "/tmp" }, { approvalMode: "full" }, { computer: "local" }, { vpsAlias: "x" }]) {
-      const { status, body: answer } = await server.answer("PATCH", "/api/bots/nobody", cookie, {}, body);
+      const { status, body: answer } = await server.answer("PATCH", `/api/bots/${id}`, cookie, {}, body);
       expect([JSON.stringify(body), status, answer.permission]).toEqual([JSON.stringify(body), 403, "bots.trust"]);
+      // An id no bot has answers like a bot hidden from the person, whatever the change asks for.
+      const missing = await server.answer("PATCH", "/api/bots/nobody", cookie, {}, body);
+      expect([JSON.stringify(body), missing.status, missing.body.error]).toEqual([JSON.stringify(body), 404, "no such bot"]);
     }
-    const { status, body } = await server.answer("PATCH", "/api/bots/nobody", cookie, {}, { name: "New name" });
-    expect([status, body.permission]).not.toEqual([403, "bots.trust"]);
+    expect((await server.answer("PATCH", `/api/bots/${id}`, cookie, {}, { name: "New name" })).status).toBe(200);
     const trusted = server.cookieFor(["bots.manage", "bots.trust"]);
-    expect((await server.answer("PATCH", "/api/bots/nobody", trusted, {}, { cwd: "/tmp" })).body.permission).not.toBe("bots.trust");
+    expect((await server.answer("PATCH", `/api/bots/${id}`, trusted, {}, { cwd: "/tmp" })).body.permission).not.toBe("bots.trust");
   });
 
   it("keeps a program apart from an address: connectors.manage adds an MCP by address, not by command", async () => {
