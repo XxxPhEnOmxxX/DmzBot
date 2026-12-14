@@ -27,7 +27,7 @@ export function EmptyChat({ bot }: { bot: Bot }) {
         inputClassName="rounded bg-inset px-1.5 py-0.5 text-center text-[17px] font-semibold"
       />}
       <div className="max-w-[360px] text-[14px] text-ink-secondary">
-        {bot.description || t("chat.emptyPrompt")}
+        {bot.description || (bot.yourAccess === "view" ? null : t("chat.emptyPrompt"))}
       </div>
     </div>
   );

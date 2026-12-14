@@ -1,0 +1,87 @@
+// Whose a conversation nobody opened is, on a server: written on it as it starts, so a later owner does not get it.
+import { describe, expect, it } from "vitest";
+
+import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
+import { personKeyOf } from "../person-key.ts";
+import type { BotRecord, TaskRecord } from "../store.ts";
+import { createConversationPerson } from "./conversation-person.ts";
+
+const ANA = personKeyOf("user-ana"), BETO = personKeyOf("user-beto");
+
+function world() {
+  const starters = new Map<string, string>();
+  const bot = { id: "scout", threadId: "main", createdBy: ANA, tasks: [] as TaskRecord[] } as unknown as BotRecord;
+  const rooms = new Map([["hall", "r1"]]);
+  const persons = createConversationPerson({
+    starters: { get: (id) => starters.get(id), set: (id, person) => { if (!starters.has(id)) starters.set(id, person); } },
+    roomOf: (id) => rooms.get(id), botOf: (id) => (bot.tasks!.some((task) => task.threadId === id) ? bot : null),
+    markers: new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY]), nobody: CLOUD_NOBODY_KEY,
+  });
+  const open = (threadId: string, openedBy?: TaskRecord["openedBy"], copiedFrom?: string) => {
+    bot.tasks!.unshift({ threadId, ...(openedBy ? { openedBy } : {}) } as TaskRecord);
+    persons.started(bot, threadId, copiedFrom ? { copiedFrom } : {});
+  };
+  return { starters, bot, rooms, persons, open };
+}
+const by = (threadId?: string, parentThreadId?: string) => ({ botId: "fox", name: "Fox", at: 1, ...(threadId ? { threadId } : {}), ...(parentThreadId ? { parentThreadId } : {}) });
+
+describe("a conversation nobody opened", () => {
+  it("is the bot's owner's when it starts, and stays theirs when the bot changes hands", () => {
+    const { bot, persons, open } = world();
+    open("run");
+    bot.reportsTo = BETO;
+    open("later");
+    expect([persons.audienceOf("run"), persons.audienceOf("later")]).toEqual([`member:${ANA}`, `member:${BETO}`]);
+  });
+
+  it("is whoever made the bot's, for its first one, though someone else looks after it", () => {
+    const { bot, persons } = world();
+    bot.reportsTo = BETO;
+    bot.tasks!.push({ threadId: "main" } as TaskRecord);
+    persons.started(bot, "main", { first: true });
+    expect(persons.audienceOf("main")).toBe(`member:${ANA}`);
+  });
+
+  it("leaves one a person opened to that person", () => {
+    const { starters, persons, open } = world();
+    starters.set("his", BETO);
+    open("his");
+    expect(persons.audienceOf("his")).toBe(`member:${BETO}`);
+  });
+
+  it("follows the room or the conversation a bot opened it from, and is nobody's once that is gone", () => {
+    const { starters, rooms, persons, open } = world();
+    starters.set("chat", BETO);
+    open("chat");
+    open("lane", by("hall"));
+    open("side", by(undefined, "chat"));
+    expect([persons.audienceOf("lane"), persons.audienceOf("side")]).toEqual(["room:r1", `member:${BETO}`]);
+    rooms.delete("hall");
+    expect(persons.audienceOf("lane")).toBe(`member:${CLOUD_NOBODY_KEY}`);
+  });
+
+  it("is the owner's when a bot opened it from no conversation", () => {
+    const { persons, open } = world();
+    open("notices", by());
+    expect(persons.audienceOf("notices")).toBe(`member:${ANA}`);
+  });
+
+  it("is nobody's on a bot with no owner, until it has one", () => {
+    const { bot, persons, open } = world();
+    delete bot.createdBy;
+    open("run");
+    expect(persons.audienceOf("run")).toBe(`member:${CLOUD_NOBODY_KEY}`);
+    bot.reportsTo = BETO;
+    expect(persons.audienceOf("run")).toBe(`member:${BETO}`);
+  });
+
+  it("takes the person of the one it is copied from, a room's work staying out of the owner's", () => {
+    const { starters, persons, open } = world();
+    starters.set("chat", BETO);
+    open("chat");
+    open("copy", undefined, "chat");
+    open("lane", by("hall"));
+    open("lane copy", undefined, "lane");
+    expect([persons.audienceOf("copy"), persons.audienceOf("lane copy")]).toEqual([`member:${BETO}`, `member:${CLOUD_NOBODY_KEY}`]);
+  });
+});

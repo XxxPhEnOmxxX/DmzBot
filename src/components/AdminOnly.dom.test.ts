@@ -11,7 +11,7 @@ import { scriptFetch, settle } from "@/testing/identity-dom";
 
 const owner = vi.hoisted(() => ({ value: false as boolean | null }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => owner.value }));
-vi.mock("@/state/team-people", () => ({ useTeamPeople: () => null }));
+vi.mock("@/state/team-people", () => ({ useCloudTeamPeople: () => null }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root | null = null;

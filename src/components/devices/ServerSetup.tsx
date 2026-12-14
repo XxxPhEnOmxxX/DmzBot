@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { MakeHomeConfirm } from "../MakeHomeLine";
 import { SETTINGS_INPUT, SettingsField } from "../SettingsPrimitives";
-import { CommandRow } from "./PairCodePanel";
+import { CommandRow } from "./CommandRow";
 import { OTHER_SSH_HOST, SshHostCombobox } from "./SshHostCombobox";
 
 const BODY = "text-[13px] leading-[18px] text-ink-secondary";
@@ -33,7 +33,7 @@ const FAILURES: Record<string, readonly [LocaleKey, LocaleKey]> = {
   "ssh-other": ["serverSetup.fail.ssh", "serverSetup.next.ssh"],
   "ssh-dropped": ["serverSetup.fail.dropped", "serverSetup.next.dropped"],
   busy: ["serverSetup.fail.busy", "serverSetup.next.busy"],
-  newerMissing: ["serverSetup.fail.newerMissing", "serverSetup.next.newerMissing"],
+  unpublished: ["serverSetup.fail.unpublished", "serverSetup.next.unpublished"],
   "machine-os": ["serverSetup.fail.os", "serverSetup.next.byHand"],
   "machine-arch": ["serverSetup.fail.arch", "serverSetup.next.byHand"],
   "machine-musl": ["serverSetup.fail.musl", "serverSetup.next.byHand"],
@@ -44,7 +44,6 @@ const FAILURES: Record<string, readonly [LocaleKey, LocaleKey]> = {
   "machine-tools": ["serverSetup.fail.tools", "serverSetup.next.tools"],
   download: ["serverSetup.fail.download", "serverSetup.next.download"],
   checksum: ["serverSetup.fail.download", "serverSetup.next.download"],
-  package: ["serverSetup.fail.package", "serverSetup.next.package"],
   folder: ["serverSetup.fail.folder", "serverSetup.next.folder"],
   unpack: ["serverSetup.fail.folder", "serverSetup.next.folder"],
   port: ["serverSetup.fail.port", "serverSetup.next.port"],
@@ -60,6 +59,8 @@ const FAILURES: Record<string, readonly [LocaleKey, LocaleKey]> = {
 const GENERIC: readonly [LocaleKey, LocaleKey] = ["serverSetup.fail.generic", "serverSetup.next.retry"];
 /** Failures only the by-hand path gets past: the page offers it beside Try again. */
 const BY_HAND = new Set(["machine-os", "machine-arch", "machine-musl", "machine-systemd", "protected"]);
+/** Failures a new try would repeat exactly: the page shows the sentence and the next step, and no Try again. */
+const NO_RETRY = new Set(["unpublished"]);
 
 const hostOf = (target: string | undefined) => (target ?? "").replace(/^[^@]*@/, "");
 
@@ -243,7 +244,7 @@ export function ServerSetup({ advanced, manual, byHand, onByHand, onFinished }: 
         <span className="flex flex-wrap items-center gap-2">
           {view.status === "running" && <button type="button" data-setup-cancel="" className="ui-button" onClick={reset}>{t("common.cancel")}</button>}
           {view.status === "failed" && <>
-            <button type="button" data-setup-retry="" className="ui-button ui-button-primary" onClick={() => start(lastInput.current ?? { target: view.target ?? "" })}>{t("serverSetup.tryAgain")}</button>
+            {!(failure && NO_RETRY.has(failure.code)) && <button type="button" data-setup-retry="" className="ui-button ui-button-primary" onClick={() => start(lastInput.current ?? { target: view.target ?? "" })}>{t("serverSetup.tryAgain")}</button>}
             {failure && BY_HAND.has(failure.code) && <button type="button" className="ui-button" onClick={() => { reset(); onByHand(true); }}>{t("serverSetup.byHand")}</button>}
             <CopyDetails text={setupDetails(view, window.ogb?.app?.version ?? null)} />
             <button type="button" data-setup-back="" className="settings-quiet cursor-pointer" onClick={reset}>{t("serverSetup.change")}</button>

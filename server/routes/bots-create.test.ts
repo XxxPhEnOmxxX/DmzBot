@@ -8,6 +8,8 @@ import type { WireBot } from "../../shared/wire.ts";
 import { OwnedFile } from "../atomic.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
+import { privateUntilShared } from "../new-bot-sharing.ts";
+import { personKeyOf } from "../person-key.ts";
 import { BOTS_FILE } from "../registry-store.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { Store, type BotRecord } from "../store.ts";
@@ -20,8 +22,9 @@ beforeEach(() => {
   rmSync(DATA_DIR, { recursive: true, force: true });
 });
 
-function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"]; cfg?: Partial<AppConfig> } = {}) {
+function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"]; cfg?: Partial<AppConfig>; serverPeople?: BotCreateRouteDeps["serverPeople"] } = {}) {
   const store = new Store(() => sonnet);
+  if (options.serverPeople) store.newBotSharing = privateUntilShared;
   const asked: ModelSelection[] = [];
   const deps = {
     store,
@@ -42,10 +45,11 @@ function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"
     checkedModelSelection: (raw: unknown) => ({ ok: true, selection: raw as ModelSelection }),
     cloudOwnerSession: () => false,
     wireBot: (record: BotRecord) => record as unknown as WireBot,
+    serverPeople: options.serverPeople ?? null,
     ...(options.newBotComputer ? { newBotComputer: (selection: ModelSelection) => { asked.push(selection); return options.newBotComputer!(selection); } } : {}),
   } as unknown as BotCreateRouteDeps;
   const handler = createBotCreateRoutes(deps);
-  const post = async (body: Record<string, unknown>) => {
+  const post = async (body: Record<string, unknown>, auth = { kind: "loopback", scopes: ["admin"] } as RequestAuth) => {
     const sent: Array<{ status: number; body: any }> = [];
     const out = await handler({
       req: { headers: {} } as unknown as IncomingMessage,
@@ -53,7 +57,7 @@ function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"
       url: new URL("http://localhost/api/bots"),
       path: "/api/bots",
       method: "POST",
-      auth: { kind: "loopback", scopes: ["admin"] } as RequestAuth,
+      auth,
       json: ((_res: ServerResponse, status: number, response: unknown) => { sent.push({ status, body: response }); }) as RouteContext["json"],
       readBody: (async () => body) as RouteContext["readBody"],
     });
@@ -61,8 +65,8 @@ function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"
     expect(sent).toHaveLength(1);
     return sent[0]!;
   };
-  const create = async (body: Record<string, unknown>) => {
-    const sent = await post(body);
+  const create = async (body: Record<string, unknown>, auth?: RequestAuth) => {
+    const sent = await post(body, auth);
     expect(sent.status, JSON.stringify(sent.body)).toBe(201);
     return store.bot(sent.body.bot.id)!;
   };
@@ -79,6 +83,47 @@ it("Ipê validates before creation and publishes the chosen identity in the firs
   const avatarId = "estacao-ipe.lupi.neve";
   expect(await create({ settings: { avatarId, color: "green" } })).toMatchObject({ avatarId, color: "green" });
   expect([...frames.values()]).toEqual(["estacao-ipe.luma.original", "estacao-ipe.luma.escuta", avatarId]);
+});
+
+describe("who makes a bot on a server", () => {
+  const ANA = personKeyOf("ana"), MIA = personKeyOf("mia"), GONE = personKeyOf("gone");
+  const person = (userId: string, permissions: string[]) => ({
+    kind: "session", via: "cookie", scopes: ["client"], session: { id: `s-${userId}`, userId, identityPerson: true, email: `${userId}@acme.test` }, principal: { permissions: new Set(permissions) },
+  }) as unknown as RequestAuth;
+  const ana = person("ana", ["bots.create"]), mia = person("mia", ["bots.create", "bots.manage"]);
+  const server = () => fixture({ serverPeople: { isActive: (key) => key === ANA || key === MIA } });
+
+  it("a member with bots.create makes one that is theirs alone, named by their key and no address", async () => {
+    const bot = await server().create({ name: "Reports" }, ana);
+    expect(bot).toMatchObject({ createdBy: ANA, access: { everyone: "none", people: {} }, visibility: { people: [ANA] } });
+    expect(JSON.stringify(bot)).not.toContain("@acme.test");
+  });
+
+  it("a member cannot say who uses it, nor make one without bots.create", async () => {
+    const fx = server();
+    for (const body of [{ visibility: "everyone" }, { settings: { visibility: "everyone" } }, { access: { everyone: "chat", people: {} } }, { reportsTo: MIA }]) {
+      expect([body, (await fx.post({ name: "Reports", ...body }, ana)).status]).toEqual([body, 403]);
+    }
+    expect((await fx.post({ name: "Reports" }, person("ana", []))).status).toBe(403);
+    expect(fx.store.bots).toHaveLength(0);
+  });
+
+  it("whoever manages bots may say who uses theirs, by key, and keeps using it", async () => {
+    const fx = server();
+    expect(await fx.create({ name: "Shared", visibility: { people: [ANA] } }, mia)).toMatchObject({ createdBy: MIA, visibility: { people: [MIA, ANA] } });
+    expect((await fx.create({ name: "Open", visibility: "everyone" }, mia)).visibility ?? "everyone").toBe("everyone");
+    expect((await fx.create({ name: "Mine", visibility: "admins" }, mia)).visibility).toEqual({ people: [MIA] });
+    for (const people of [["ana@acme.test"], [GONE]]) expect((await fx.post({ name: "Nobody", visibility: { people } }, mia)).status).toBe(400);
+  });
+
+  it("local mode is as it was: everyone's bot, nobody's name on it, and no bot from a client session", async () => {
+    const fx = fixture();
+    const bot = await fx.create({ name: "Ada" });
+    expect([bot.createdBy, bot.access, bot.visibility]).toEqual([undefined, undefined, undefined]);
+    expect((await fx.create({ name: "Bea", visibility: { people: ["ana@acme.test"] } })).visibility).toEqual({ people: ["ana@acme.test"] });
+    const client = { kind: "session", via: "cookie", scopes: ["client"], session: { id: "s1", email: "ana@acme.test" } } as unknown as RequestAuth;
+    expect((await fx.post({ name: "Cy" }, client)).status).toBe(403);
+  });
 });
 
 describe("where a new bot works", () => {

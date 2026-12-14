@@ -86,11 +86,14 @@ export interface TeamSideView<B, G> {
   unread: Record<TeamSide, boolean>;
 }
 
+/** Server mode has people's own conversations and no sides. */
+const withSides = (team: TeamChats | null): TeamChats | null => (team?.perPerson ? null : team);
+
 /** What the sidebar lists on `side`. Off a team, everything, untouched. */
 export function teamSideView<B extends SideBot, G extends SideGroup>(bots: B[], groups: G[], team: TeamChats | null, side: TeamSide): TeamSideView<B, G> {
-  if (!team) return { switchable: false, bots, groups, unread: { me: false, team: false } };
+  if (!withSides(team)) return { switchable: false, bots, groups, unread: { me: false, team: false } };
   const shown = bots.filter((bot) => !bot.hidden);
-  const listed = (which: TeamSide) => shown.filter((bot) => botOnSide(bot, team, which));
+  const listed = (which: TeamSide) => shown.filter((bot) => botOnSide(bot, team!, which));
   const me = listed("me"), shared = listed("team");
   const switchable = me.length > 0 && shared.length + groups.length > 0;
   const unreadOn = (which: TeamSide) => shown.some((bot) => tasksOfSide(bot, which).some(marksUnread)) || (which === "team" && groups.some((group) => Boolean(group.unread)));
@@ -149,11 +152,11 @@ export function setTeamSide(side: TeamSide, team: TeamChats | null = teamChats()
 /** The team on screen and the side its sidebar shows. */
 export function useTeamSide(): { team: TeamChats | null; side: TeamSide } {
   useSyncExternalStore((listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; }, () => version, () => version);
-  const team = teamChats();
+  const team = withSides(teamChats());
   return { team, side: teamSide(team) };
 }
 
 /** The shared chat, when opening this bot should land on "Team": the side the sidebar shows. */
 export function teamThreadToOpen(bot: SideBot, team: TeamChats | null): string | null {
-  return team && teamSide(team) === "team" && teamsBot(bot) ? teamThreadOf(bot) : null;
+  return withSides(team) && teamSide(team) === "team" && teamsBot(bot) ? teamThreadOf(bot) : null;
 }

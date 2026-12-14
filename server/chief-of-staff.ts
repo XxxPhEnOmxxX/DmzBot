@@ -1,3 +1,4 @@
+import { isPersonKey } from "../shared/bot-access.ts";
 import { botOwner, nameFromEmail } from "../shared/bot-owner.ts";
 import { canManage, hasAuthority, inChargeOfEvery, linkedLayout, peerName, renderRoster, reachablePeers, type RosterMember, type TeamPrompt } from "./peer-roster.ts"; import { chiefLevel } from "./chief-level.ts";
 import type { TaskRecord } from "./store.ts"; import type { LinkedChiefView } from "./host/linked-roster.ts";
@@ -45,7 +46,7 @@ export function chiefOfStaffPrompt(
   const chiefSection = sectionKey(chief?.section);
   const sectionName = peerName(chiefSection) || "General";
   const owner = chief ? botOwner(chief) : null;
-  const person = owner ? peerName(nameFromEmail(owner)) || "your person" : null;
+  const person = owner ? (!isPersonKey(owner) && peerName(nameFromEmail(owner))) || "your person" : null;
   const reachable = reachablePeers(bots, chief ?? { id: chiefId, name: "" }, also);
   const team = chief ? reachable.filter((bot) => hasAuthority(chief, bot)) : reachable;
   const others = chief ? reachable.filter((bot) => !hasAuthority(chief, bot)) : [];

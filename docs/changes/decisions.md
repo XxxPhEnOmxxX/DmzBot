@@ -552,6 +552,33 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Validade:** até o merge do PR da 2026-12-13-04.
 - **Efeito:** cada tarefa do plano roda num subagente Sonnet 5.5 com esforço médio, uma de cada vez, no worktree da 04. O orquestrador revisa o commit de cada tarefa, devolve as correções ao mesmo subagente e só então abre a tarefa seguinte. O subagente não usa subagentes, não faz push nem mexe no PR; push, PR, label, Auto-fix e merge seguem com o orquestrador, pelo fluxo de `pull-requests.md`. Dúvidas fora do plano voltam ao usuário.
 
+<a id="trilhas-da-04"></a>
+
+## 2026-12-13 — Execução da 04 em trilhas paralelas, por sessões Sonnet
+
+- **Citação:** “Aprovo o plano e realize uma avaliação da possibilidade de paralelismo nas tarefas sem afetar o fluxo de desenvolvimento e evitando ao máximo conflitos” e, à avaliação com as duas trilhas, “Documente em um .md as orientações e o prompt para um agente orquestrar agentes em sessões separadas com o sonnet 5.5 a executar esse paralelismo essa mudança”.
+- **Escopo:** a execução da 2026-12-13-04.
+- **Validade:** até o merge do PR da 2026-12-13-04.
+- **Efeito:** substitui, no que conflita, a entrada “Execução da 04 por subagentes, com revisão a cada commit”. As tarefas rodam em sessões separadas com Sonnet 5.5 e esforço médio, em duas trilhas, servidor e interface, cada uma no seu worktree, com o inventário como análise só de leitura junto com a Tarefa 2 e os pontos de encontro do plano. O orquestrador continua revisando cada commit antes da tarefa seguinte da trilha. A branch `dev/2026-12-13-04-dados-por-pessoa-interface` é auxiliar e só local; o PR sai da branch da 04. As orientações e os prompts ficam em `.superpowers/sdd/2026-12-13-04-dados-por-pessoa/orquestracao.md`, fora do versionamento.
+
+<a id="inventario-da-04"></a>
+
+## 2026-12-13 — Dúvidas do inventário da 04
+
+- **Citação:** às sete dúvidas do inventário do interruptor, cada uma com a recomendação do orquestrador, “Sim, todas as recomendações, pode abrir a Tarefa 3”.
+- **Escopo:** a execução da 2026-12-13-04.
+- **Validade:** até o merge do PR da 2026-12-13-04; depois vale o que a spec fixou.
+- **Efeito:** a [spec](../contexts/servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md) ganha as decisões 8 a 14: casas dos motores e navegador por audiência; poderes de chefe do DmzBot próprio só com `bots.manage`; recado do bot a um colega e assistente que responde pela pessoa desligados, para a 14 e a 05; quem responde um cartão e quem para um turno numa sala; “Sobre você” por pessoa na interface; e o campo `here` em `GET /api/team/people`. A terceira trilha do plano não é aberta, porque as tarefas 7 e 9 tocam os mesmos arquivos das outras.
+
+<a id="orquestracao-temporaria-da-04"></a>
+
+## 2026-12-14 — Orquestração temporária da 04 pela sessão executora
+
+- **Citação:** “O orquestrador está sem limite agora assuma temporariamente como orquestrador revise e após revisar qualquer execução que precisar para dar serguimento a mudança utilize subagent sonnet 5.5 medium para executar as tarefas, e verificações de front end fica contigo”.
+- **Escopo:** a orquestração da 2026-12-13-04: a revisão da Tarefa 7 e a execução das tarefas restantes.
+- **Validade:** até o orquestrador retomar ou o merge do PR da 2026-12-13-04, o que vier antes.
+- **Efeito:** a sessão que terminou a Tarefa 7 passa a orquestrar. No lugar das sessões separadas das [trilhas da 04](#trilhas-da-04), cada tarefa roda num subagente Sonnet 5.5 com esforço médio, um por vez em cada worktree, com a revisão do orquestrador a cada commit. As conferências de interface são feitas pelo próprio orquestrador. Como a sessão terminou a Tarefa 7, a revisão dela tem também a leitura de um subagente independente, só de leitura. Dúvidas fora do plano continuam voltando ao usuário.
+
 <a id="ordem-depois-da-04"></a>
 
 ## 2026-12-14 — Ordem das mudanças abertas depois da 04
@@ -602,3 +629,261 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - **D8:** quem tem `usage.manage` recebe sempre o aviso de gasto, com o bot e o valor, sem a conversa (nem id, nem título), mesmo sem acesso ao bot.
   - **D9:** a regra do servidor que recusa `preset`, `toolScope` e seção na criação de bot por quem só tem `bots.create` continua. A tela de bot novo deixa de oferecer modelo, escopo de ferramentas e seção a quem não tem `bots.manage`. A seção volta com a estrutura da empresa, na 11.
+
+<a id="plano-da-05"></a>
+
+## 2026-12-14 — Plano da 05, execução por sessões e duas pendências da 04
+
+- **Pergunta:** a aprovação do plano e da ADR 0012 da 2026-12-13-05, com duas definições que a spec deixava abertas; a execução da 05 por sessões; e duas pendências da revisão da 2026-12-13-04.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-05 e 2026-12-13-04.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **05, plano e ADR:** o [plano](../contexts/provedores-e-ferramentas/plans/2026-12-13-autoridade-dos-agentes.md) está aprovado e a [ADR 0012](../architecture/decisions/0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) aceita; a 05 passa a `em andamento` e começa a executar depois do merge da 04.
+  - **05, `POST /api/testing/internal-capability`:** a linha é `public`, com o motivo de que a rota confere a chave de build de teste e responde 404 sem ela.
+  - **05, rotas internas:** as linhas `turn` ficam em `server/identity/internal-route-permissions.ts`, com uma linha `/api/internal/*` em `route-permissions.ts` que remete a ele.
+  - **05, execução:** uma sessão executora por tarefa no canvas, com revisão do orquestrador a cada commit, em três trilhas: servidor, em série e única dona de `server/index.ts`, `route-permissions.ts` e das catracas; caixa e rede, que entrega módulos ligados pela trilha do servidor; e interface. As sessões não usam subagentes nem fazem push; push, PR e merge ficam com o orquestrador. Vale até o merge do PR da 05.
+  - **04, Atividade para `audit.view`:** quem tem só `audit.view` continua sem ver na Atividade a troca de dono de um bot que não enxerga; a regra é anterior à 04 e volta a ser tratada na 05 ou na 11.
+  - **04, clique no aviso de gasto:** no modo servidor o aviso nasce sem conversa (D8); clicar nele leva ao bot, e não a uma conversa inexistente. Corrigido com teste na 04, antes da T13.
+
+<a id="folga-durante-a-04"></a>
+
+## 2026-12-14 — Correções 2026-12-14-03 e 04 e grilling da 06 durante o fim da 04
+
+- **Pergunta:** usar o Codex e o Claude Code #3, livres durante a T13 da 04, nas correções 2026-12-14-03 (testes que falham no Windows) e 2026-12-14-04 (instruções `npx dmzbot`), e adiantar o grilling da 2026-12-13-06, que a [ordem aprovada](#ordem-depois-da-04) previa para durante a 05.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-03, 2026-12-14-04 e o grilling da 2026-12-13-06.
+- **Validade:** até a entrega das duas correções e o fim do grilling da 06.
+- **Efeito:**
+  - a 2026-12-14-03 fica com o Codex e a 2026-12-14-04 com o Claude Code #3, cada uma no seu worktree e PR; a investigação é só de leitura e o plano curto de cada uma volta ao usuário antes de qualquer alteração;
+  - o grilling da 06 começa já, conduzido pelo orquestrador com o usuário; a execução da 06 continua depois da 05 e da 2026-12-14-02.
+
+<a id="npm-da-14-04"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-04 e o canal npm
+
+- **Pergunta:** o plano curto da correção 2026-12-14-04, a partir da investigação só de leitura (o pacote `dmzbot` não existe no npm, o nome está livre e o projeto nunca publicou), e o destino do que ficou fora dela.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-04 e as novas 2026-12-14-05, 06 e 07.
+- **Validade:** até a entrega dessas mudanças ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-04:** só documentação (`README.md`, `apps/docs`, `docs/`); `npx dmzbot` e `npm install -g dmzbot` dão lugar a `pnpm dmz` no código-fonte e a `docker compose exec dmz dmzbot` na imagem; os caminhos A e C do deploy em VPS (systemd com npm) ficam marcados como indisponíveis, apontando para o instalador e para o código-fonte; os roteiros históricos de verificação ficam; executada pelo Claude Code #3 na branch `dev/2026-12-14-04-instrucoes-npm`.
+  - **`npm-package.yml`:** fica como está, desativado e sem edição (2026-12-13-02).
+  - **2026-12-14-05 (correção, prioridade):** os mecanismos que instalam do npm passam a recusar o caminho npm enquanto não houver pacote próprio. O nome `dmzbot` não é reservado no npm agora.
+  - **2026-12-14-06 (ajuste):** as frases fixas da interface e o texto de uso do CLI com `npx dmzbot`.
+  - **2026-12-14-07 (correção):** os downloads de macOS, Ubuntu e Fedora prometidos no `README.md` e em `installation.mdx`.
+
+<a id="grilling-da-06"></a>
+
+## 2026-12-14 — Grilling da 06, rodadas 1 e 2
+
+- **Pergunta:** as rodadas 1 (Q1 a Q10) e 2 (Q11 a Q13) do grilling da 2026-12-13-06, adiantado pela [decisão da folga](#folga-durante-a-04).
+- **Citação:** à rodada 1, "Sim, todas as recomendações"; à rodada 2, "Q13 você mesmo escreve a Spec e o plano" e "Restante as recomendações".
+- **Escopo:** 2026-12-13-06.
+- **Validade:** até a entrega da 06 ou nova decisão do usuário.
+- **Efeito:** detalhes no [grilling da 06](../../.superpowers/sdd/2026-12-13-06-retirar-cloud/grilling.md); o resumo da 06 passa a incluir o workspace hospedado pelo portal e o cliente. A spec e o plano da 06 são escritos pelo orquestrador (Q13).
+
+<a id="plano-da-06"></a>
+
+## 2026-12-14 — Spec, plano e ADR 0013 da 06, plano curto da 2026-12-14-03 e a nova 2026-12-14-08
+
+- **Pergunta:** a aprovação da spec, do plano e da ADR 0013 da 2026-12-13-06, escritos pelo orquestrador (Q13 do grilling da 06); o plano curto da correção 2026-12-14-03, da investigação do Codex; e o destino das 18 falhas de `server/host` no Windows.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-06, 2026-12-14-03 e a nova 2026-12-14-08.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **06:** a [spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-cloud.md) e o [plano](../contexts/servidor-e-conversas/plans/2026-12-14-retirar-cloud.md) estão aprovados e a [ADR 0013](../architecture/decisions/0013-openmausbot-como-referencia.md) aceita, na branch da 06; a 06 passa a `em andamento` e executa depois da entrega da 05 e da 2026-12-14-02, por sessões em duas trilhas, com revisão do orquestrador a cada commit.
+  - **2026-12-14-03:** só testes (`server/themes/tool.test.ts`, `server/themes.tool.e2e.test.ts`, `server/drivers/codex-shared-home.test.ts` e, se compartilhada, uma sonda de capacidade de link em `server/testing/`); as asserções continuam inteiras no Linux; no Windows sem privilégio de link, junction nas pastas e os casos de link de arquivo condicionados a uma sonda real; produto, API e dados sem mudança; executada pelo Codex na branch `dev/2026-12-14-03-testes-windows`. O Modo de Desenvolvedor do Windows não é ligado.
+  - **2026-12-14-08 (correção, plataforma):** os 18 casos de `server/host` que falham com `EPERM` no Windows, numa mudança própria depois da 03.
+
+<a id="plano-da-14-05"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-05
+
+- **Pergunta:** o plano curto da correção 2026-12-14-05, da investigação só de leitura do orquestrador.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-05.
+- **Validade:** até a entrega da 05 desta data ou nova decisão do usuário.
+- **Efeito:**
+  - recusa do caminho npm, com teste que falha antes, em cinco pontos: o script de instalação do desktop por SSH (`electron/server-install-plan.mjs`) para antes de `npm view` e `npm install` com o código de falha `unpublished`, e a tela mostra o motivo e o caminho do instalador ou do código-fonte (frases novas em `en` e `pt-br`), enquanto uma instalação já presente continua sendo iniciada sem baixar; o plano de atualização da frota (`server/fleet.ts`) perde o passo npm e recusa; `server/service-cli.ts` recusa a cópia pelo npm; `server/update-check.ts` não sugere comando para o tipo `npm`; `deploy/update-npm.sh` recusa no início;
+  - a opção “Seu próprio servidor” não é escondida nesta correção;
+  - fora: documentação (2026-12-14-04), frases com `npx dmzbot` (2026-12-14-06) e `npm-package.yml`;
+  - executada pelo primeiro agente livre, na branch `dev/2026-12-14-05-recusar-npm`.
+
+<a id="plano-da-14-07"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-07 e registro da 2026-12-14-09
+
+- **Pergunta:** o plano curto da correção 2026-12-14-07, da investigação só de leitura do orquestrador, e o registro de uma correção para a conta e o túnel que a documentação ainda promete (achado da 2026-12-14-04).
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-07 e a nova 2026-12-14-09.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-07:** só documentação: as tabelas de download do `README.md` e de `apps/docs` `getting-started/installation.mdx` ficam só com o Windows, com a frase de que macOS e Linux não têm build publicado e rodam a partir do código-fonte; `docs/linux-desktop.md` passa a valer para builds a partir do código-fonte, sem os links de download; a descrição da página de instalação acompanha. `electron/package-install-command.mjs` e as menções ao My Cloud (06) ficam fora. Executada pelo primeiro agente livre, na branch `dev/2026-12-14-07-downloads`.
+  - **2026-12-14-09 (correção, Distribuição e operação):** registrada como aberta.
+
+<a id="defeito-1-da-04"></a>
+
+## 2026-12-14 — Defeito 1 da conferência da 2026-12-13-04: sem conversa de equipe no modo servidor
+
+- **Pergunta:** na conferência no app real (Tarefa 13), uma pessoa que recebeu "Pode conversar" leu, na conversa principal do bot, a mensagem de quem o criou. A ADR 0011 §2.1 dava à equipe a conversa que ninguém iniciou; a spec e a §3.4 dizem que não há compartilhamento de conversa.
+- **Citação:** "Sim, todas as recomendações", às perguntas Q1 a Q4 do orquestrador.
+- **Escopo:** 2026-12-13-04, ADR 0011.
+- **Validade:** permanente, até nova ADR.
+- **Efeito:**
+  - **Q1:** no modo servidor não há conversa de equipe; a conversa principal nasce privada de quem cria o bot. A ADR 0011 é emendada (itens 2.1 e 2.7); o modo local não muda.
+  - **Q2:** a conversa de uma rotina ou de um webhook nasce privada de quem é dono do bot quando ela começa, gravada na conversa, e não muda de mãos com a troca de dono.
+  - **Q3:** a conversa de equipe gravada antes é lida só pelo dono atual do bot, sem migração de dados; a ressalva da troca de dono fica na ADR.
+  - **Q4:** a correção entra na própria 2026-12-13-04, antes do merge, como Tarefa 12b do plano; o orquestrador escreveu a emenda, e o Claude Code #2 executa depois da Tarefa 13.
+
+<a id="plano-da-14-08"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-08 e registro da 2026-12-14-10
+
+- **Pergunta:** o plano curto da correção 2026-12-14-08, da investigação só de leitura do Codex, e o registro do achado sobre o catálogo do Netlify.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-08 e a nova 2026-12-14-10.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-08:** só testes, nos seis arquivos de `server/host`. Eles usam `server/testing/symlink-capability.ts` da 2026-12-14-03, que ganha uma sonda de link de pasta com alvo relativo. Os casos de pasta usam junction no Windows; os casos mistos são divididos; só as partes que dependem de link de arquivo ou de pasta relativo são puladas num Windows sem privilégio, com o motivo no nome. O Linux e um Windows com privilégio rodam tudo como hoje. O EPERM injetado não substitui a prova; o caso do link tardio no `orphan-sweep` usa um `lstat` falso estreito e prova que o `unlink` não foi chamado. Começa depois do merge da 2026-12-14-03, na branch `dev/2026-12-14-08-links-host-windows`, pelo primeiro agente livre, repetindo o vermelho antes de mexer.
+  - **2026-12-14-10 (correção, Provedores e ferramentas):** registrada como aberta.
+
+<a id="escopo-da-14-08"></a>
+
+## 2026-12-14 — Escopo da 2026-12-14-08 com dois testes do Electron
+
+- **Pergunta:** incluir na 2026-12-14-08 `electron/elevated-install.node-test.mjs` e `electron/lent-staged.node-test.mjs`, que falham com `EPERM` ao criar link simbólico num Windows sem privilégio, também na `main` (achado da 2026-12-14-05 em `pnpm test:electron`). `cloud-sync-engine` e `cloud-sync-scan` falham do mesmo jeito e saem com o desktop do Cloud na 2026-12-13-06.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-08.
+- **Validade:** até a entrega da 2026-12-14-08.
+- **Efeito:** a 2026-12-14-08 cobre os seis arquivos de `server/host` e esses dois do Electron, com a mesma técnica do [plano curto](#plano-da-14-08); a verificação no Windows acrescenta `node --test` dos dois arquivos. O roteiro manual `deploy/e2e/ssh-install.mjs`, que consulta o pacote `dmzbot` no npm e já não rodava, fica registrado no PR da 2026-12-14-05, sem mudança nova.
+
+<a id="planos-da-14-06-e-14-09"></a>
+
+## 2026-12-14 — Planos curtos da 2026-12-14-06 e da 2026-12-14-09 e registro da 2026-12-14-11
+
+- **Pergunta:** os planos curtos da 2026-12-14-06 e da 2026-12-14-09, da investigação só de leitura do Claude Code #3; e, depois de o usuário perguntar a utilidade do Tailscale na arquitetura da ADR 0005 e dizer "Quero remover o tailscale", o registro dessa remoção e o ajuste dos dois planos.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-06, 2026-12-14-09 e a nova 2026-12-14-11.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-06 (ajuste):** depois do merge da 2026-12-14-05. Saem da interface `npx dmzbot pair` e `pair --client` (`RemoteComputerSection`, `PlaceAddSheet`, `PairPage`) e os comandos `npm install -g dmzbot@…` e `npx dmzbot@… serve` do aviso de servidor desatualizado (`ServerList`, `DeviceDetails`, `devices-preview`); saem do CLI o rodapé do `--help` com npm, a frase do `service install` sob npx (`cli-usage.ts`), a dica de parear do `connect` (`headless/connect.ts`) e o aviso de `unstableInstallWarning` com `npm install -g` (`service-unit.ts`). Entram duas linhas copiáveis para parear (`pnpm dmz pair` e `docker compose exec dmz dmzbot pair`, rótulos em catálogo, um módulo só para as três telas); no aviso de desatualizado, `git pull && pnpm install` para o código-fonte e, nos outros tipos, uma frase de catálogo sem botão de copiar; o CLI cita `pnpm dmz` e a imagem; e um teste que falha se uma frase de interface ou do CLI voltar a mandar usar `npx dmzbot` ou `npm install -g dmzbot`. Ficam a detecção interna de `npx` (`cli-invocation.ts`, `environment.ts`, contrato com o desktop) e o `dmzbot` sem prefixo nos catálogos. O comando do Tailscale (`PairCodePanel`) fica fora, para a 2026-12-14-11.
+  - **2026-12-14-09 (correção):** só documentação. Saem `account login` e `logout`, `serve --tunnel`, `serve --relay`, o endereço DmzBot, a conta DmzBot e o serviço de contas de README, `apps/docs` (computers, self-hosting, deploy-vps, networking, analytics, ios-companion) e `docs` (analytics, cli-onboarding, phone-web-app, ios-companion); o "Path A" do `deploy-vps.mdx` vira um bloco com o próprio túnel do cloudflared e `--public-url`; o texto diz que, sem domínio nem proxy, resta a rede local; o Tailscale não é indicado como alternativa. As páginas do Cloud (`server-plan.mdx`, `connected-servers.mdx`) ficam para a 2026-12-13-06.
+  - **Ordem:** o Claude Code #3 executa a 2026-12-14-08, a 2026-12-14-09 e a 2026-12-14-06, com `/clear` entre elas.
+  - **2026-12-14-11 (remoção, Distribuição e operação):** registrada como aberta, depois da 2026-12-13-06, com grilling na hora dela.
+
+<a id="registro-da-14-12"></a>
+
+## 2026-12-14 — Registro da 2026-12-14-12
+
+- **Pergunta:** começar a Tarefa 14 da 2026-12-13-04, registrar como mudança `aberta` o limite de 50 mil conversas de `server/thread-starters.ts` e marcar a Tarefa 13 no plano.
+- **Citação:** "sim, pode começar a Tarefa 14 e registrar as pendências".
+- **Escopo:** a Tarefa 14 da 2026-12-13-04, a marca da Tarefa 13 e a nova 2026-12-14-12.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:** a 2026-12-14-12 fica aberta, com trilha proposta de correção. O limite é anterior à 2026-12-13-04, que só o documentou como risco aberto no charter de Servidor e conversas.
+
+<a id="backup-e-tabelas-da-04"></a>
+
+## 2026-12-14 — Backup fora do modo servidor e registro da 2026-12-14-13
+
+- **Pergunta:** a revisão da 2026-12-13-04 provou que quem tem `server.manage` exportava um backup e lia nele as mensagens privadas, o “Sobre você” e a memória de outra pessoa, e achou pelo código que as tabelas de dados de um bot são comuns a quem o usa. Desligar exportar e restaurar backup no modo servidor, dentro da 04, e registrar a separação das tabelas como mudança nova?
+- **Citação:** "sim, pode desligar o backup e registrar a mudança nova"; e, em seguida, "Inclusive não quero que backups sejam feitos via interface".
+- **Escopo:** 2026-12-13-04 e a nova 2026-12-14-13.
+- **Validade:** permanente para o backup no modo servidor; para a 2026-12-14-13, até a entrega ou nova decisão do usuário.
+- **Efeito:**
+  - **Backup:** `/api/workspace-backup/*` fica `off` no modo servidor, para qualquer pessoa. A página Importar e exportar sai das Configurações ali, porque o resto dela só lê o próprio computador. A permissão `server.manage` passa a se chamar “Configurações do servidor”. Prevalece sobre a spec da 2026-12-12-08, que incluía o backup nessa permissão. O backup do servidor é da infraestrutura, na 2026-12-12-09. O modo local não muda.
+  - **2026-12-14-13:** fica aberta, com trilha proposta de correção, a concluir antes da primeira instalação de cliente.
+
+<a id="plano-da-14-10"></a>
+
+## 2026-12-14 — Contrato e plano curto da 2026-12-14-10 e abertura do grilling da 2026-12-13-11
+
+- **Pergunta:** o que corre em paralelo com o fechamento da 2026-12-13-04 sem furar a [ordem](#ordem-depois-da-04). O orquestrador recomendou o contrato das pastas iniciais do catálogo do Netlify, que a 2026-12-14-10 esperava, para o #3 executar o plano curto, e abrir já o grilling da 2026-12-13-11.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-10 (contrato, plano curto e execução) e o grilling da 2026-12-13-11.
+- **Validade:** até a entrega da 2026-12-14-10 e o fim do grilling da 2026-12-13-11.
+- **Efeito:**
+  - **Contrato das pastas iniciais (`findNetlifySites`):** cada pasta inicial é lida pelo caminho real. Fica de fora a pasta inicial que for link simbólico ou junction, ou cujo caminho real seja a casa da pessoa ou esteja acima dela. No Windows a comparação ignora maiúsculas. Dentro da busca nada muda: links continuam sem ser seguidos.
+  - **Plano curto da 2026-12-14-10 (correção, Provedores e ferramentas):** só `server/host/netlify-sites.ts` e `server/host/netlify-sites.test.ts`. Testes vermelhos: uma pasta inicial que é link (junction no Windows, pela sonda de `server/testing/symlink-capability.ts`) para uma pasta com registro não lista o site; uma pasta inicial que é link para a casa não é lida; a casa escrita com outra caixa no Windows não é lida (a comparação é função pura com a plataforma como parâmetro, testada também no Linux); a pasta normal e a pasta dentro da casa continuam listadas; uma pasta que sumiu continua ignorada. Sem mudança de contrato, dado ou evento; `app-publisher.ts` e `published-apps.ts` chamam do mesmo jeito. Verificação: testes de `netlify-sites`, `app-publisher` e `published-apps`, `pnpm lint` e `pnpm typecheck`, no Windows e no CI. Branch `dev/2026-12-14-10-pastas-netlify` a partir da `main` local, PR, auto-fix, pronto e merge pela ADR 0006, depois da aprovação do Code Review. Não toca `server/index.ts` e fica fora do diff da 2026-12-13-04.
+  - **2026-12-13-11:** grilling aberto pelo orquestrador com o usuário, em paralelo com o fechamento da 2026-12-13-04; a execução segue a ordem aprovada.
+
+<a id="rotinas-da-04"></a>
+
+## 2026-12-14 — Rotinas por pessoa na 04 (achado B1 do Code Review)
+
+- **Pergunta:** o Code Review do PR #43 achou que, no modo servidor, a definição de uma rotina nascida na conversa privada de uma pessoa (nome, prompt e agenda) chega a quem usa o mesmo bot e a quem tem `bots.manage`, e que a execução abre na conversa privada do dono do bot, porque `server/host/team-routines.ts` liga o lar da rotina só com `CLOUD_TEAM`. Corrigir na 04 ou aceitar o risco até a 2026-12-13-10.
+- **Citação:** "Aprovo", à recomendação de corrigir na 04, antes do merge.
+- **Escopo:** 2026-12-13-04.
+- **Validade:** até o merge do PR #43.
+- **Efeito:** a 04 passa a ligar o lar e o opener da rotina pelo interruptor de dados por pessoa: a rotina nascida numa conversa privada é só de quem a criou, e a execução abre na conversa privada dessa pessoa. A 2026-12-13-10 fica com a autoridade de quem criou a rotina e as rotinas de sala. A correção passa por nova revisão do delta pelo Code Review.
+- **Complemento:** ao corrigir, o executor achou que só o lar e o opener mandariam o relatório da rotina da pessoa à conversa do dono do bot. Citação: "todas as recomendações. Sim,". A rotina com lar roda como quem a criou, abre a execução e manda o relatório só às conversas dessa pessoa; a ADR 0011, item 2.1, é emendada. A rotina sem lar, criada pela tela, continua do dono do bot, com nome, prompt e agenda visíveis a quem usa o bot e a quem tem `bots.manage`, como limite da 2026-12-13-10.
+
+<a id="plano-da-14-14"></a>
+
+## 2026-12-14 — Trilha e plano curto da 2026-12-14-14
+
+- **Pergunta:** a trilha da 2026-12-14-14 (achado N1 do Code Review do PR #44: no Windows, uma pasta inicial UNC escapa do filtro da casa em `findNetlifySites`) e o momento da rodada complementar do grilling da 2026-12-13-11, com as perguntas abertas do inventário.
+- **Citação:** "Prossiga com as recomendações propostas."
+- **Escopo:** 2026-12-14-14; rodada complementar da 2026-12-13-11.
+- **Validade:** até a entrega da 2026-12-14-14 e o fim da rodada complementar.
+- **Efeito:**
+  - **2026-12-14-14 (correção, Provedores e ferramentas):** no Windows, fica de fora a pasta inicial cujo caminho, dado ou real, seja UNC (`\\servidor\compartilhamento\…`, `\\?\UNC\…`) ou de dispositivo (`\\.\…`). O caminho longo com letra de drive (`\\?\C:\…`) continua decidido pelo caminho real, como na 2026-12-14-10. O Linux não muda. Escopo: `server/host/netlify-sites.ts` e o teste ao lado. Testes vermelhos: a função pura com a plataforma como parâmetro recusa `\\localhost\C$\Users\x`, `\\?\UNC\localhost\C$\x` e `\\.\C:\x` no win32 e não muda nada no posix; no Windows, uma pasta inicial `\\localhost\C$\…` que aponta para uma pasta com registro não lista o site, pulada com o motivo no nome se o compartilhamento administrativo não estiver acessível. Verificação: testes de `netlify-sites`, `app-publisher` e `published-apps`, `pnpm lint`, `pnpm typecheck` e a verificação do Windows do guia. Branch `dev/2026-12-14-14-pasta-unc` a partir da `main` local, PR, pronto e merge pela ADR 0006 depois da aprovação do Code Review. Fica fora: aceitar ou recusar cwd UNC em `server/bot-cwd.ts`.
+  - **2026-12-13-11:** a rodada complementar do grilling abre já, em paralelo com o fechamento da 2026-12-13-04.
+
+<a id="spec-da-13-11-e-limpeza"></a>
+
+## 2026-12-14 — Spec e ADR 0014 da 2026-12-13-11, inventários e limpeza de branches e worktrees
+
+- **Pergunta:** aprovar a spec e a ADR 0014 da 2026-12-13-11 (commit `21ae605ea7`); rodar `scripts/clean-branches.mjs` para apagar as dez branches remotas que ele aprovou; e apagar as sobras que o script não cobre, com backup antes. Antes, o usuário aprovou escrever a spec e a ADR já e despachar os inventários só de leitura da 2026-12-13-10 (#4) e da 2026-12-14-11 (#5) ("Aprovo, mas antes coloque realize uma verificação se há branches ou worktrees que não estão mais em uso para serem limpas").
+- **Citação:** "Aprovo tudo".
+- **Escopo:** 2026-12-13-11; as branches e worktrees listados abaixo.
+- **Validade:** a spec e a ADR, até nova decisão; a limpeza, só para os itens listados.
+- **Efeito:**
+  - **2026-12-13-11:** spec e ADR 0014 aprovadas. A ADR passa a `accepted` na Tarefa 1 do plano, que emenda o texto da ADR 0011 e os charters. O plano em arquivo foi escrito e espera aprovação.
+  - **Branches remotas apagadas pelo script:** `dev/2026-12-13-15-horario-locale`, `dev/2026-12-14-01-foco-do-select`, `dev/2026-12-14-03-testes-windows`, `dev/2026-12-14-04-instrucoes-npm`, `dev/2026-12-14-05-recusar-npm`, `dev/2026-12-14-06-frases-npx`, `dev/2026-12-14-07-downloads`, `dev/2026-12-14-08-links-host-windows`, `dev/2026-12-14-09-conta-e-tunel` e `dev/2026-12-14-10-pastas-netlify`. As branches locais e os worktrees delas ficam até a verificação do usuário.
+  - **Sobras apagadas, todas já na `main`:** as branches `claude/2026-12-12-08-autorizacao-auditoria-0e0f92`, `claude/2026-12-12-08-autorizacao-servidor-92d9c5`, `claude/2026-12-12-08-autorizacao-telas-60df52`, `claude/lucid-rhodes-52b98c`, `dev/2026-12-12-08-autorizacao-interface`, `dev/2026-12-13-09-corrida-multi-link` e `dev/2026-12-13-15-retirar-migracao-grok`, e os worktrees `2026-12-12-08-autorizacao-auditoria-0e0f92`, `-servidor-92d9c5`, `-telas-60df52`, `2026-12-12-08-autorizacao-interface-8ad86c` e `lucid-rhodes-52b98c`. As 44 alterações e os 6 arquivos novos sem commit do worktree `2026-12-12-08-autorizacao-interface-8ad86c`, um rascunho superado pela `main`, foram salvos antes no scratchpad do orquestrador (`backup-12-08-interface/`: `alteracoes.patch`, `novos/` e `base.txt`). A linha duplicada do índice no `lucid-rhodes-52b98c` já está na `main`.
+  - **Ficam:** `dev/2026-12-13-04-dados-por-pessoa-interface`, contida na branch da 04, até o merge dela; e o worktree temporário `tmp-13-04-ci-main`, do #2.
+
+<a id="trilhas-da-14-12-e-14-13"></a>
+
+## 2026-12-14 — Trilhas da 2026-12-14-12 e da 2026-12-14-13, planejamento da 14-13 e ordem
+
+- **Pergunta:** a trilha da 2026-12-14-12 (limite de 50.000 conversas em `server/thread-starters.ts`) e da 2026-12-14-13 (tabelas de dados do bot comuns a todas as conversas no modo servidor). Depois de a investigação só de leitura do orquestrador mostrar que separar as tabelas pela conversa muda o contrato da aba Dados, a 14-13 passou a feature. Seguiram o grilling, a spec e o plano dela e o plano curto da 14-12.
+- **Citação:** “sim, correção para as duas”; depois “Feature para a 14-13 e aprovo o plano da 14-12”; no grilling da 14-13, “Sim, aprovo a Q138 e confirmo o entendimento”, “Sim, aprovo a Q139 e a spec” e “Sim, aprovo o plano da 14-13”.
+- **Escopo:** 2026-12-14-12 e 2026-12-14-13.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-12 (correção, Servidor e conversas):** plano curto aprovado:
+    - tirar `MAX_ENTRIES` e o descarte de `server/thread-starters.ts`;
+    - criar `forget(threadId)` em `ThreadStarters`, chamado onde a conversa é excluída no servidor, com o mesmo formato de `thread-starters.json` (sem migração; a N-1 lê);
+    - testes vermelhos: depois de 50.001 conversas a primeira ainda tem a pessoa; `forget` remove e grava; excluir uma conversa no servidor remove a entrada;
+    - o risco que fica, para o charter: regravar o JSON inteiro a cada conversa nova (desempenho, não privacidade);
+    - branch `dev/2026-12-14-12-<slug>` a partir da `main` com a 04.
+  - **2026-12-14-13 (feature, Servidor e conversas, toca Interface e desktop):** caminho B. O contrato da aba Dados (`DATA_ROUTES` e `DataBroadcast`) leva a conversa, e o banco e a folha passam a ser por camada (`layerId`), sem migração. Grilling Q126 a Q139, spec e plano aprovados, com a emenda da ADR 0011 como Tarefa 1 do plano.
+  - **Ordem (Q137):** a 14-12 logo depois do merge da 2026-12-13-04; depois a 2026-12-13-05; a execução da 14-13 depois da 05 e antes da 2026-12-14-02 e da 2026-12-12-09.
+
+<a id="trilha-da-14-15"></a>
+
+## 2026-12-14 — Trilha da 2026-12-14-15 e limpeza da branch de interface da 04
+
+- **Pergunta:** a trilha da 2026-12-14-15, a rotina com lar cuja conversa de origem some e continua rodando sem que ninguém a veja (achado do executor na correção B1 da 2026-12-13-04), e a remoção do worktree e da branch `dev/2026-12-13-04-dados-por-pessoa-interface`, já contida na `main` depois do merge do PR #43 e sem nada sem commit.
+- **Citação:** "Autorizo".
+- **Escopo:** 2026-12-14-15; a branch e o worktree citados.
+- **Validade:** até a entrega da 2026-12-14-15.
+- **Efeito:**
+  - **2026-12-14-15 (correção, Servidor e conversas):** quando a conversa de origem de uma rotina com lar deixa de existir, a rotina pausa e passa a ser vista só por quem a criou, pelo `createdBy` que a 2026-12-13-05 traz. Executa depois da 05, como correção avulsa, com plano curto do orquestrador.
+  - **Limpeza:** worktree e branch `dev/2026-12-13-04-dados-por-pessoa-interface` removidos.
+
+<a id="paralelo-da-05"></a>
+
+## 2026-12-14 — Início da 2026-12-13-05 em paralelo com a 2026-12-14-12
+
+- **Pergunta:** abrir a 2026-12-13-05 antes do merge da 2026-12-14-12, que pela Q137 vinha antes, depois de uma análise de viabilidade da execução paralela.
+- **Citação:** "Realize uma análise da viabilidade da execução paralela e vamos prosseguir."
+- **Escopo:** 2026-12-13-05 e 2026-12-14-12.
+- **Validade:** até o merge da 2026-12-14-12.
+- **Efeito:**
+  - **Análise:** a 14-12 muda `server/thread-starters.ts`, uma linha de `server/index.ts` e `server/identity/per-person.e2e.test.ts`. A Tarefa 0 da 05 (base) e a Tarefa 1 (inventário só de leitura) não tocam código de produto. A trilha B da 05 (tarefas 18 e 19) só toca `src/`, e a trilha C (11 a 15) só módulos novos ou isolados; nenhuma das duas toca os arquivos da 14-12 nem os da 2026-12-14-14.
+  - **Regra:** a 05 começa já, pela Tarefa 0 sobre a `main` local com a 2026-12-13-04. A Tarefa 2, primeiro código em `server/index.ts`, só começa depois do merge da 14-12, com a `main` trazida de novo para a branch da 05. Assim a ordem da Q137 continua valendo para o código.
+  - **Trilhas:** a B abre depois do commit da Tarefa 0, a partir da branch da 05; a C abre depois da Tarefa 1, como no plano.
+  - **Memória da máquina:** no máximo dois executores rodando testes ao mesmo tempo, com `--maxWorkers=2`.

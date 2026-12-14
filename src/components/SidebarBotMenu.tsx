@@ -12,7 +12,7 @@ import { copyText } from "@/lib/copy-text";
 import { allThreadRows, BotDeleteMenuItem, closedThreadRows, useDeleteAllThreads } from "./BotMenuDelete";
 import { DemoteDefaultBotItem, HideDefaultBotItem } from "./DefaultBotControls";
 import { navigateThreadMenu } from "./BotProjects";
-import { useCan } from "@/lib/use-permission";
+import { useCan, useCanCustomizeNewBot } from "@/lib/use-permission";
 import { userBotMenu } from "@/lib/own-team-bot";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
@@ -108,6 +108,7 @@ export function BotContextMenu({
   );
   const showThreads = useShowThreads();
   const admin = useCan("bots.manage");
+  const canCustomizeNewBot = useCanCustomizeNewBot();
   const member = admin === false;
   const mayPause = useCan("server.manage");
   const mayMove = useMayMoveBots();
@@ -198,8 +199,11 @@ export function BotContextMenu({
     : visibleBotCount <= 1
       ? t("sidebar.bot.archiveBlockedLast")
       : undefined;
-  const user = userBotMenu(bot, team?.me?.email), ownEdit = Boolean(team) && user.duplicate;
-  const ownDelete = () => !team || !user.delete ? []
+  // Who can copy or delete a team bot in Cloud depends on its ownership and sharing.
+  const cloud = team?.perPerson ? null : team;
+  const user = userBotMenu(bot, cloud?.me?.email), ownEdit = Boolean(cloud) && user.duplicate;
+  const canDuplicate = canCustomizeNewBot && (!member || ownEdit);
+  const ownDelete = () => !cloud || !user.delete ? []
     : user.delete === "shared" ? [item(<Trash2 size={16} />, t("common.delete"), undefined, { danger: true, disabled: true, hint: t("sidebar.bot.deleteSharedAdminOnly") })]
       : [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />];
   const chiefItem = () => item(
@@ -378,7 +382,7 @@ export function BotContextMenu({
       pause,
       pauseAll,
       offersChief(bot, team) ? chiefItem() : null,
-      member && !ownEdit ? null : item(<Copy size={16} className="text-ink-secondary" />, t("sidebar.bot.duplicate"), () => dispatch({ type: "duplicateBot", botId: bot.id })),
+      canDuplicate ? item(<Copy size={16} className="text-ink-secondary" />, t("sidebar.bot.duplicate"), () => dispatch({ type: "duplicateBot", botId: bot.id })) : null,
       owner,
       ...moveToTeam.items(bot, item),
       ...flatMoves,
@@ -496,7 +500,7 @@ export function BotContextMenu({
           openForSettings();
           if (!store.state().settingsOpen) dispatch({ type: "toggleSettings", open: true });
         }),
-        (!member || ownEdit) && item(<Copy size={16} className="text-ink-secondary" />, t("sidebar.bot.duplicate"), () =>
+        canDuplicate && item(<Copy size={16} className="text-ink-secondary" />, t("sidebar.bot.duplicate"), () =>
           dispatch({ type: "duplicateBot", botId: bot.id }),
         ),
         pause,

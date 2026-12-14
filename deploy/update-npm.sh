@@ -1,5 +1,7 @@
 #!/bin/bash -p
 # Update the fixed-prefix npm installation used by the documented Linux VPS service.
+# Updating is refused (see the check after the options): DmzBot publishes no package on npm to update from. Only
+# --rollback, which restores what is already on the machine, still works.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
@@ -205,11 +207,15 @@ case "${1:-}" in
   --rollback) mode=rollback ;;
   -h|--help)
     printf '%s\n' 'Usage: sudo ./deploy/update-npm.sh [--rollback]' \
-      'Update the documented Linux npm service to stable, or recover an interrupted update.'
+      'Unavailable: DmzBot is not published on npm. --rollback still recovers an interrupted update.'
     exit 0 ;;
   *) die "Unknown option: $1. See --help." ;;
 esac
 [[ $# -le 1 ]] || die "Expected at most one option. See --help."
+# Before any other action: nothing is checked, made, fetched or stopped. The project publishes no `dmzbot` package on npm
+# (the name is free there, so anyone could register it), and this script would install whatever that name holds.
+[[ $mode == rollback ]] ||
+  die "This updater is unavailable: DmzBot isn't published on npm, so there is no package to update from. The service was not touched. Move the server to the installer or to a checkout of the code (see docs/deploy-vps.md); --rollback still recovers an interrupted update."
 [[ $(uname -s) == Linux && $EUID == 0 ]] || die "Run this updater from a Linux administrator shell."
 for tool in systemctl jq curl getent runuser flock mountpoint; do
   command -v "$tool" >/dev/null || die "Required command not found: $tool"

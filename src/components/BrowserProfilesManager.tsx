@@ -12,6 +12,7 @@ import { computerDeviceText } from "@/lib/computer-device";
 import { SignedInSites } from "./SignedInSites";
 import { Select } from "./Select";
 import { browserScope } from "@/lib/team-browser";
+import { usePerPerson } from "@/state/per-person";
 
 /** Security: the server owns session routing and erasure; this UI never handles cookies or partitions. */
 export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false }: {
@@ -21,6 +22,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
 }) {
   const state = useStoreSelector((s) => ({ config: s.config, bots: s.bots }), sameFields);
   const { dispatch, flushBotPatches } = useStoreActions();
+  const perPerson = usePerPerson();
   const settingsLook = useContext(SettingsLook);
   const profiles = state.config?.browserProfiles ?? [];
   const myChrome = state.config?.browserEngine?.myChrome === true;
@@ -245,7 +247,7 @@ export function BrowserProfilesManager({ bot, onProfileChanged, disabled = false
             {!myChrome && !selectedProfile?.attachedChrome && <p className="text-[11px] leading-relaxed text-ink-secondary">{t("settings.profiles.myChromeShare")}</p>}
           </>
             : (selected === "" || selectedProfile) && (
-              <SignedInSites key={`${currentBot.id}:${selected}`} target={{ bot: currentBot.id }} scope={browserScope(state.config?.team, bot?.threadId)} sharedBy={selected ? usersOf(selected) : [currentBot.name]} disabled={locked} />
+              <SignedInSites key={`${currentBot.id}:${selected}`} target={{ bot: currentBot.id }} scope={browserScope(perPerson || state.config?.team, bot?.threadId)} sharedBy={selected ? usersOf(selected) : [currentBot.name]} disabled={locked} />
             )}
         </div>
       )}

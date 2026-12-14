@@ -235,6 +235,14 @@ describe("live frames for a member", () => {
     for (const frame of hidden) expect(frameForMember(frame, ctx, seen()), JSON.stringify(frame)).toBeUndefined();
   });
 
+  it("lets a spend warning born without a conversation through to a member who cannot see its bot", () => {
+    const bob = new VisibleSet(bots, groups, BOB);
+    const frame = { kind: "notify", notification: { kind: "spend", botId: "hr", botName: "HR", threadId: "", title: "Limit", body: "$1" } };
+    expect(frameForMember(frame, context(bob), seen())).toEqual(frame);
+    const withConversation = { kind: "notify", notification: { kind: "spend", botId: "hr", botName: "HR", threadId: "t-hr", title: "Limit", body: "$1" } };
+    expect(frameForMember(withConversation, context(bob), seen())).toBeUndefined();
+  });
+
   it("passes visible frames through untouched and narrows the lists", () => {
     const bob = new VisibleSet(bots, groups, BOB);
     const ctx = context(bob);
@@ -399,7 +407,7 @@ describe("a Team Cloud's audiences", () => {
       messages: [{ text: "Kumquat" }], hasMore: true, pinnedMessageId: "m1", tasks: [{ threadId: "t-pub" }, { threadId: "t-pub-2", unread: true }] };
     const sent = memberBot(bot, admin) as Record<string, unknown>;
     // It also says what they may do (an admin edits every bot) and carries the bot's sharing.
-    expect(sent).toEqual({ id: "pub", threadId: "t-pub", mainThreadId: "t-pub", visibility: "everyone", vpsAlias: "box", unread: false, tasks: [{ threadId: "t-pub", title: "Shared chat", sharedChat: true }],
+    expect(sent).toEqual({ id: "pub", threadId: "t-pub", mainThreadId: "t-pub", visibility: "everyone", vpsAlias: "box", unread: false, tasks: [{ threadId: "t-pub" }],
       access: { everyone: "chat", people: {} }, yourAccess: "edit" });
     expect(JSON.stringify(memberBody({ bots: [bot], bot }, admin))).not.toContain("Kumquat");
     // A room keeps its audience floor for an admin.
@@ -421,24 +429,24 @@ describe("a Team Cloud's audiences", () => {
     expect(memberBot({ id: "pub", threadId: "t-pub", tasks: [{ threadId: "t-pub" }] }, admin)).not.toHaveProperty("onlyPeopleAdded");
   });
 
-  it("a main chat named as another person's private chat is replaced by a conversation the viewer reads, never sent", () => {
-    const admin = new VisibleSet(open, openGroups, BEN_ADMIN, undefined, { of: audienceOf, person: BEN_KEY });
-    const bot = { id: "pub", threadId: "t-pub-2", mainThreadId: "t-pub-2", tasks: [{ threadId: "t-pub-2" }, { threadId: "t-pub" }] };
-    const sent = memberBot(bot, admin) as Record<string, unknown>;
-    expect(sent).toEqual({ id: "pub", threadId: "t-pub", mainThreadId: "t-pub", tasks: [{ threadId: "t-pub", title: "Shared chat", sharedChat: true }], access: { everyone: "chat", people: {} }, yourAccess: "edit" });
-    expect(memberBot({ ...bot, threadId: "t-pub" }, admin)).toEqual({ id: "pub", threadId: "t-pub", mainThreadId: "t-pub", tasks: [{ threadId: "t-pub", title: "Shared chat", sharedChat: true }], access: { everyone: "chat", people: {} }, yourAccess: "edit" });
+  it("a main chat that is another person's is replaced by the viewer's own first one, and by none when they have none", () => {
+    const mine = (threadId: string) => threadId.startsWith("t-ben") ? `member:${BEN_KEY}` as const : audienceOf(threadId);
+    const withBens = [{ ...open[0]!, tasks: [...open[0]!.tasks!, ...["t-ben-1", "t-ben-2", "t-ben-run"].map((threadId) => ({ threadId }))] }, ...open.slice(1)];
+    const ben = new VisibleSet(withBens, openGroups, BEN_ADMIN, undefined, { of: mine, person: BEN_KEY });
+    const bens = [{ threadId: "t-ben-run", createdAt: 1, private: true, routineRunId: "run" }, { threadId: "t-ben-2", createdAt: 3, private: true }, { threadId: "t-ben-1", createdAt: 2, private: true }];
+    const bot = { id: "pub", threadId: "t-pub-2", mainThreadId: "t-pub-2", tasks: [{ threadId: "t-pub-2", createdAt: 1 }, { threadId: "t-pub", createdAt: 1 }, ...bens] };
+    const sent = memberBot(bot, ben) as { threadId?: string; mainThreadId?: string };
+    expect([sent.threadId, sent.mainThreadId]).toEqual(["t-ben-1", "t-ben-1"]);
+    expect(JSON.stringify(sent)).not.toContain("t-pub-2");
+    // A conversation others read (work a room's bot opened) is never taken as the person's main one.
+    const none = memberBot({ ...bot, tasks: bot.tasks.slice(0, 2) }, ben) as Record<string, unknown>;
+    expect([Object.hasOwn(none, "threadId"), Object.hasOwn(none, "mainThreadId"), none.tasks]).toEqual([false, false, [{ threadId: "t-pub", createdAt: 1 }]]);
   });
 
-  it("calls a team bot's main chat what it is on every person's copy, and nothing else", () => {
+  it("sends each conversation under its own title, none of them as shared", () => {
     const ada = new VisibleSet(open, openGroups, ADA, undefined, { of: audienceOf, person: ADA_KEY });
-    const bot = { id: "pub", threadId: "t-pub-2", mainThreadId: "t-pub", tasks: [{ threadId: "t-pub", title: "Rooms today: 12" }, { threadId: "t-pub-2", title: "New thread", private: true }] };
-    expect((memberBot(bot, ada) as { tasks: unknown[] }).tasks).toEqual([{ threadId: "t-pub", title: "Shared chat", sharedChat: true }, { threadId: "t-pub-2", title: "New thread", private: true }]);
-    const ownMain = { ...bot, threadId: "t-pub-2", mainThreadId: "t-pub-2" };
-    expect((memberBot(ownMain, ada) as { tasks: Array<{ title: string }> }).tasks[1]!.title, "a private chat is never the shared one").toBe("New thread");
-    const ownHelper = { ...bot, defaultBot: { person: "ada@x.test" } };
-    expect((memberBot(ownHelper, ada) as { tasks: Array<{ title: string }> }).tasks[0]!.title, "a member's own DmzBot shares nothing").toBe("Rooms today: 12");
-    const offTeam = new VisibleSet(open, openGroups, ADA);
-    expect((memberBot(bot, offTeam) as { tasks: Array<{ title: string }> }).tasks[0]!.title, "off a team nothing changes").toBe("Rooms today: 12");
+    const tasks = [{ threadId: "t-pub", title: "Rooms today: 12" }, { threadId: "t-pub-2", title: "Main", private: true }];
+    for (const mainThreadId of ["t-pub", "t-pub-2"]) expect((memberBot({ id: "pub", threadId: "t-pub-2", mainThreadId, tasks }, ada) as { tasks: unknown[] }).tasks).toEqual(tasks);
   });
 
   it("a live frame from another person's private chat never reaches an admin's stream", () => {
@@ -533,6 +541,38 @@ describe("a Team Cloud's audiences", () => {
     // The server itself, and anywhere that is not a team, sees it as before.
     expect(new VisibleSet(withMascot, rooms, SEES_EVERYTHING, undefined, { of: audienceOf, person: null }).bot("adas-maus")).toBe(true);
     expect(new VisibleSet(withMascot, rooms, BEN_ADMIN).bot("adas-maus")).toBe(true);
+  });
+
+  it("a server person's own DmzBot is theirs by their key, whatever their address", () => {
+    const own = { id: "adas-maus", threadId: "t-maus", defaultBot: { person: ADA_KEY }, visibility: "everyone" };
+    const set = (viewer: Viewer, person: string) => new VisibleSet([...open, own], openGroups, viewer, undefined, { of: audienceOf, person });
+    expect(set({ ...ADA, person: ADA_KEY } as Viewer, ADA_KEY).bot("adas-maus")).toBe(true);
+    expect(set({ kind: "member", person: ADA_KEY, email: "new@example.test" }, ADA_KEY).bot("adas-maus")).toBe(true);
+    expect(set({ kind: "member", person: BEN_KEY, email: "ada@example.test" }, BEN_KEY).bot("adas-maus")).toBe(false);
+    expect(set({ kind: "member", person: BEN_KEY }, BEN_KEY).bot("adas-maus")).toBe(false);
+  });
+
+  it("a server person's own DmzBot is never seen by whoever manages bots, its settings included", () => {
+    const own = { id: "adas-maus", threadId: "t-maus", defaultBot: { person: ADA_KEY }, visibility: "everyone", access: { everyone: "edit", people: { [BEN_KEY]: "edit" } } };
+    const rooms = [...openGroups, { id: "room-maus", threadId: "t-room-maus", memberIds: ["pub", "adas-maus"] }];
+    const set = (viewer: Viewer, person: string) => new VisibleSet([...open, own], rooms, viewer, undefined, { of: audienceOf, person });
+    const manager = set({ kind: "member", person: BEN_KEY, manages: true }, BEN_KEY);
+    expect([manager.bot("adas-maus"), manager.level("adas-maus"), manager.group("room-maus")]).toEqual([false, "none", false]);
+    expect(manager.bot("pub"), "every other bot is still configured by who manages bots").toBe(true);
+    const ada = set({ kind: "member", person: ADA_KEY, manages: true }, ADA_KEY);
+    expect([ada.bot("adas-maus"), ada.level("adas-maus")]).toEqual([true, "edit"]);
+  });
+
+  it("a deactivated person's own DmzBot is configured by whoever manages bots, with no conversation of it, and by no one else", () => {
+    const own = { id: "adas-maus", threadId: "t-maus", defaultBot: { person: ADA_KEY }, visibility: "everyone" };
+    let active = false;
+    const set = (viewer: Viewer, person: string) => new VisibleSet([...open, own], openGroups, viewer, undefined, { of: audienceOf, person, ownerActive: () => active });
+    const manager = () => set({ kind: "member", person: BEN_KEY, manages: true }, BEN_KEY);
+    const plain = () => set({ kind: "member", person: BEN_KEY }, BEN_KEY);
+    expect([manager().bot("adas-maus"), manager().level("adas-maus"), manager().thread("t-maus")]).toEqual([true, "edit", false]);
+    expect(plain().bot("adas-maus")).toBe(false);
+    active = true;
+    expect([manager().bot("adas-maus"), manager().level("adas-maus")], "reactivated, it is hers alone again").toEqual([false, "none"]);
   });
 
   it("a bot's reorder is no bot's route", () => {

@@ -6,7 +6,7 @@ import { ROUTE_PERMISSIONS } from "./route-permissions.ts";
 
 const person = (permissions: readonly Permission[], credential: "browser" | "token" = "browser"): Caller => ({ kind: "person", permissions: new Set(permissions), credential });
 const OWNER = person(PERMISSIONS);
-const MEMBER = person(["bots.create", "content.share", "rooms.create", "routines.create", "connections.own", "tokens.create"]);
+const MEMBER = person(["bots.create", "rooms.create", "routines.create", "connections.own", "tokens.create"]);
 const AUDITOR = person(["audit.view"]);
 const NOBODY = person([]);
 const STRANGER: Caller = { kind: "stranger" };
@@ -77,6 +77,25 @@ describe("each rule against each caller", () => {
   });
 });
 
+describe("access to a bot", () => {
+  it("is given only by who manages bots", () => {
+    expect(judgeRoute("PUT", "/api/bots/x/access", MEMBER)).toMatchObject({ allow: false, status: 403, permission: "bots.manage" });
+    expect(status("PUT", "/api/bots/x/access", person(["bots.manage"]))).toBe("allow");
+  });
+
+  it("lets the owner route judge who hands a bot on, and many at once only who manages bots", () => {
+    expect(status("PUT", "/api/bots/x/reports-to", NOBODY)).toBe("allow");
+    expect(judgeRoute("PUT", "/api/team/reports-to", person(["server.manage"]))).toMatchObject({ allow: false, status: 403, permission: "bots.manage" });
+    expect(status("PUT", "/api/team/reports-to", person(["bots.manage"]))).toBe("allow");
+  });
+
+  it("is never asked for, and no conversation is shared", () => {
+    for (const [method, path] of [["POST", "/api/bots/x/access-request"], ["GET", "/api/bots/x/tasks/y/share"], ["POST", "/api/bots/x/tasks/y/share"]] as const) {
+      expect([method, path, judgeRoute(method, path, OWNER)]).toEqual([method, path, { allow: false, status: 404, code: "server_mode" }]);
+    }
+  });
+});
+
 describe("what the table does not know", () => {
   it("refuses a route without a line, the owner's request included", () => {
     expect(judgeRoute("GET", "/api/made-up", OWNER)).toEqual({ allow: false, status: 403, code: "route_undeclared" });
@@ -110,6 +129,12 @@ describe("what the table does not know", () => {
     expect(findRoute("GET", "/api/bots")?.rule).toBe("base");
     expect(findRoute("GET", "/api/bots/x/bot-api")?.rule).toBe("base");
     expect(findRoute("POST", "/api/bots/x/bot-api")?.rule).toBe("webhooks.create");
+  });
+});
+
+describe("the backup of the whole server", () => {
+  it.each([["GET", "status"], ["POST", "export"], ["POST", "export-jobs"], ["GET", "export-jobs/x"], ["GET", "download/x"], ["POST", "upload"], ["POST", "preview"], ["POST", "restore"], ["POST", "client-state"]])("is off: %s %s", (method, path) => {
+    expect(findRoute(method, `/api/workspace-backup/${path}`)?.rule).toBe("off");
   });
 });
 

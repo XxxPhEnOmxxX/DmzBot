@@ -10,6 +10,8 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { ownTurnText } from "./testing/room-handoff-agent.ts";
+import { escapeAttribute } from "../src/lib/composer-attachments.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const HEIC = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypheic"), Buffer.from([0, 0, 0, 0]), Buffer.from("mif1heic"), Buffer.alloc(64)]);
@@ -36,7 +38,6 @@ const results = (turn: any) => turn.evidence.filter((entry: any) => entry.step).
   isError: Boolean(entry.response.error || entry.response.result?.isError),
   text: (entry.response.result?.content ?? []).map((part: any) => part.text).join("\n") || JSON.stringify(entry.response.error ?? null),
 }));
-const promptOf = (turn: any) => JSON.stringify(turn.prompt);
 const run = async (key: string, text: string, steps: unknown[]) => {
   plans[bot.id]!.script.push({ key, match: [key], steps, reply: `Done: ${key}`, timeoutMs: 20_000 });
   writeFileSync(planPath, JSON.stringify(plans));
@@ -88,7 +89,7 @@ it("a picture attached in the chat becomes the chat background in two calls, wit
     step({ action: "add_theme_asset" }, { capture: { file: 'url\\("([^"]+)"\\)' } }),
     step({ action: "set_theme", id: "background", theme: JSON.stringify({ name: "Background", css: '[data-look="chat-backdrop"] { background: url("{{file}}") center / cover; }' }) }),
   ]);
-  expect(promptOf(first), "the engine is told the attachment's path").toContain(`<attached-file path=\\"${path}\\"`);
+  expect(ownTurnText(first.prompt), "the engine is told the attachment's path").toContain(`<attached-file path="${escapeAttribute(path)}"`);
   const [added, worn] = results(first);
   expect(added).toMatchObject({ isError: false, text: expect.stringContaining('url("/api/theme-assets/background/beach-day.png")') });
   expect(worn.isError).toBe(false);

@@ -60,7 +60,7 @@ export function applyResultsInput(options: RoutineManagerOptions, routine: Routi
     routine.resultsThreadId = destination.threadId;
     return () => options.discardResultsThread?.(routine.botId, destination.threadId);
   }
-  if (typeof value !== "string" || !value.trim() || !options.isResultsThread?.(routine.botId, value.trim())) {
+  if (typeof value !== "string" || !value.trim() || !options.isResultsThread?.(routine.botId, value.trim(), routine)) {
     throw Object.assign(new Error("Choose a visible results thread belonging to this bot"), { status: 400 });
   }
   routine.resultsThreadId = value.trim();

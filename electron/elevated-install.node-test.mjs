@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { supportsFileSymlinks } from "../server/testing/symlink-capability.ts";
+
 import {
   ELEVATED_INSTALL_SCRIPT,
   PKEXEC,
@@ -120,11 +122,9 @@ test("nothing is run for a file or checksum that cannot be trusted", async () =>
   const f = fixture();
   try {
     const run = () => assert.fail("pkexec must not be started");
-    const link = join(f.dir, "link.deb");
-    symlinkSync(f.file, link);
     writeFileSync(join(f.dir, "not-a-deb.txt"), "x");
 
-    for (const file of [undefined, "", "relative.deb", join(f.dir, "gone.deb"), join(f.dir, "not-a-deb.txt"), f.cache, link]) {
+    for (const file of [undefined, "", "relative.deb", join(f.dir, "gone.deb"), join(f.dir, "not-a-deb.txt"), f.cache]) {
       const result = await installPackageElevated({ file, sha512: hex("deb bytes"), run });
       assert.equal(result.ok, false, String(file));
       assert.equal(result.reason, "unverifiable", String(file));
@@ -132,6 +132,20 @@ test("nothing is run for a file or checksum that cannot be trusted", async () =>
     const noSum = await installPackageElevated({ file: f.file, sha512: undefined, run });
     assert.equal(noSum.reason, "unverifiable");
     assert.match(noSum.detail, /checksum/);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("nothing is run for a link to the file (requires file symlinks)", { skip: !supportsFileSymlinks() && "requires file symlinks" }, async () => {
+  const f = fixture();
+  try {
+    const run = () => assert.fail("pkexec must not be started");
+    const link = join(f.dir, "link.deb");
+    symlinkSync(f.file, link, "file");
+    const result = await installPackageElevated({ file: link, sha512: hex("deb bytes"), run });
+    assert.equal(result.ok, false, link);
+    assert.equal(result.reason, "unverifiable", link);
   } finally {
     f.cleanup();
   }

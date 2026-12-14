@@ -6,8 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error the skill's helper is plain JavaScript with no types
 import { apiBase, publish } from "../../skills/publish-to-netlify/deploy.mjs";
 import { startFakeNetlify } from "../testing/fake-netlify.ts";
+import { linkTestDirectory, supportsFileSymlinks } from "../testing/symlink-capability.ts";
 import { TEAM_READER, VaultStore } from "../vault-store.ts";
-import { deleteNetlifySite, findNetlifySites, forgetSiteRecord, netlifyApiBase, parseSiteRecord, savedNetlifyToken, SCAN_LIMITS, SITE_FILE } from "./netlify-sites.ts";
+import { deleteNetlifySite, findNetlifySites, forgetSiteRecord, isHomeOrAbove, netlifyApiBase, parseSiteRecord, savedNetlifyToken, SCAN_LIMITS, SITE_FILE } from "./netlify-sites.ts";
+
+const itWithFileSymlinks = it.skipIf(!supportsFileSymlinks());
 
 const dirs: string[] = [];
 const scratch = () => { const dir = mkdtempSync(join(tmpdir(), "published-apps-sites-")); dirs.push(dir); return dir; };
@@ -80,16 +83,23 @@ describe("finding site records in a bot's folders", () => {
     expect((await find([root, root])).map((site) => site.siteId).sort()).toEqual(["deepest-allowed", "nested", "top"]);
   });
 
-  it("skips hidden folders, installed packages, links, and records that are malformed or too big", async () => {
+  it("skips hidden folders, installed packages, folder links, and records that are malformed or too big", async () => {
     const root = scratch(), elsewhere = scratch();
     put(join(root, ".git"), { ...RECORD, siteId: "hidden" });
     put(join(root, "node_modules", "pkg"), { ...RECORD, siteId: "package" });
     put(join(root, "broken"), "{ not json");
     put(join(root, "huge"), JSON.stringify({ ...RECORD, siteId: "huge", padding: "x".repeat(SCAN_LIMITS.recordBytes) }));
+    put(join(elsewhere, "theirs"), { ...RECORD, siteId: "someone-elses" });
+    linkTestDirectory(join(elsewhere, "theirs"), join(root, "linked-folder"));
+    put(join(root, "good"), { ...RECORD, siteId: "good" });
+    expect((await find([root])).map((site) => site.siteId)).toEqual(["good"]);
+  });
+
+  itWithFileSymlinks("skips a site record that is a link (requires file symlinks)", async () => {
+    const root = scratch(), elsewhere = scratch();
     const other = put(join(elsewhere, "theirs"), { ...RECORD, siteId: "someone-elses" });
     mkdirSync(join(root, "linked-file"));
-    symlinkSync(other, join(root, "linked-file", SITE_FILE));
-    symlinkSync(join(elsewhere, "theirs"), join(root, "linked-folder"));
+    symlinkSync(other, join(root, "linked-file", SITE_FILE), "file");
     put(join(root, "good"), { ...RECORD, siteId: "good" });
     expect((await find([root])).map((site) => site.siteId)).toEqual(["good"]);
   });
@@ -109,6 +119,87 @@ describe("finding site records in a bot's folders", () => {
     put(join(home, "data", "workspaces", "mira"), { ...RECORD, siteId: "in-workspace" });
     expect(await find([home, join(home, ".."), "/"], home)).toEqual([]);
     expect((await find([join(home, "data", "workspaces", "mira"), join(home, "missing")], home)).map((site) => site.siteId)).toEqual(["in-workspace"]);
+  });
+});
+
+describe("telling whether a folder is the person's home or above it", () => {
+  it("is true for the home itself and for any folder above it", () => {
+    expect(isHomeOrAbove("/home/ada", "/home/ada", "linux")).toBe(true);
+    expect(isHomeOrAbove("/home", "/home/ada", "linux")).toBe(true);
+    expect(isHomeOrAbove("/", "/home/ada", "linux")).toBe(true);
+    expect(isHomeOrAbove("C:\\Users", "C:\\Users\\Ada", "win32")).toBe(true);
+    expect(isHomeOrAbove("C:\\", "C:\\Users\\Ada", "win32")).toBe(true);
+  });
+
+  it("is false for a folder inside the home, beside it, or on another drive", () => {
+    expect(isHomeOrAbove("/home/ada/Documents", "/home/ada", "linux")).toBe(false);
+    expect(isHomeOrAbove("/home/ada2", "/home/ada", "linux")).toBe(false);
+    expect(isHomeOrAbove("/home/..ada", "/home/ada", "linux")).toBe(false);
+    expect(isHomeOrAbove("C:\\Users\\Ada\\Documents", "C:\\Users\\Ada", "win32")).toBe(false);
+    expect(isHomeOrAbove("C:\\Users\\Ada2", "C:\\Users\\Ada", "win32")).toBe(false);
+    expect(isHomeOrAbove("D:\\", "C:\\Users\\Ada", "win32")).toBe(false);
+  });
+
+  it("ignores letter case on Windows only", () => {
+    expect(isHomeOrAbove("c:\\users\\ADA", "C:\\Users\\Ada", "win32")).toBe(true);
+    expect(isHomeOrAbove("C:\\USERS", "c:\\users\\ada", "win32")).toBe(true);
+    expect(isHomeOrAbove("c:\\users\\ADA\\Documents", "C:\\Users\\Ada", "win32")).toBe(false);
+    expect(isHomeOrAbove("/home/ADA", "/home/ada", "linux")).toBe(false);
+    expect(isHomeOrAbove("/HOME", "/home/ada", "linux")).toBe(false);
+  });
+});
+
+describe("the folders a search starts from", () => {
+  const itOnWindows = it.skipIf(process.platform !== "win32");
+
+  it("does not list the site of a starting folder that is a link, however real the folder it points to", async () => {
+    const target = scratch(), parent = scratch();
+    put(join(target, "site"), { ...RECORD, siteId: "behind-a-link" });
+    put(target, { ...RECORD, siteId: "top-of-target" });
+    linkTestDirectory(target, join(parent, "start"));
+    put(join(parent, "plain"), { ...RECORD, siteId: "plain" });
+    expect((await find([join(parent, "start")])).map((site) => site.siteId)).toEqual([]);
+    expect((await find([join(parent, "start"), join(parent, "plain")])).map((site) => site.siteId)).toEqual(["plain"]);
+  });
+
+  it("does not read a starting folder that is a link to the person's home", async () => {
+    const home = scratch(), outside = scratch();
+    put(join(home, "Documents"), { ...RECORD, siteId: "in-home" });
+    linkTestDirectory(home, join(outside, "casa"));
+    expect(await find([join(outside, "casa")], home)).toEqual([]);
+  });
+
+  it("does not read a folder whose real path is the home or above it, reached through a link higher up", async () => {
+    const base = scratch(), outside = scratch(), home = join(base, "home");
+    put(join(home, "Documents"), { ...RECORD, siteId: "in-home" });
+    put(join(base, "elsewhere"), { ...RECORD, siteId: "beside-the-home" });
+    linkTestDirectory(base, join(outside, "up"));
+    expect(await find([join(outside, "up", "home"), join(outside, "up")], home)).toEqual([]);
+  });
+
+  it("keeps listing a plain folder, and a folder inside the home reached through a link higher up", async () => {
+    const base = scratch(), outside = scratch(), home = join(base, "home");
+    put(join(home, "data", "workspaces", "mira"), { ...RECORD, siteId: "in-workspace" });
+    put(join(base, "plain"), { ...RECORD, siteId: "plain" });
+    linkTestDirectory(base, join(outside, "up"));
+    const reached = join(outside, "up", "home", "data", "workspaces", "mira");
+    expect(await find([reached], home)).toEqual([expect.objectContaining({ siteId: "in-workspace", file: join(reached, SITE_FILE) })]);
+    expect((await find([join(base, "plain")], home)).map((site) => site.siteId)).toEqual(["plain"]);
+  });
+
+  it("ignores a starting folder that is gone or a link whose target is gone", async () => {
+    const root = scratch(), target = scratch();
+    linkTestDirectory(target, join(root, "dangling"));
+    rmSync(target, { recursive: true, force: true });
+    put(join(root, "good"), { ...RECORD, siteId: "good" });
+    expect((await find([join(root, "missing"), join(root, "dangling"), join(root, "good")])).map((site) => site.siteId)).toEqual(["good"]);
+  });
+
+  itOnWindows("does not read the home written in another letter case on Windows", async () => {
+    const home = scratch();
+    put(join(home, "Documents"), { ...RECORD, siteId: "in-home" });
+    expect(await find([home.toLowerCase(), home.toUpperCase()], home)).toEqual([]);
+    expect(await find([home], home.toUpperCase())).toEqual([]);
   });
 });
 

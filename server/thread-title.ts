@@ -1,9 +1,10 @@
 import { AUTHORITY } from "./provenance-label.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { Message } from "./store.ts";
+import { UNTITLED_TASK } from "./task-record.ts";
 import { toolResultPrefix } from "./tool-results.ts";
 
-export const UNTITLED_TASK = "New task";
+export { UNTITLED_TASK };
 
 const PASTE_WRAPPER_LINE = /^\s*<\/?pasted-text(?:\s+index="\d+")?\s*>\s*$/i;
 /** DmzBot's own note that opens a delivered line ([From <who> · <what> · <authority>], provenance-label.ts). */

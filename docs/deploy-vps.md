@@ -117,7 +117,7 @@ Needs the desktop app instead: dictation and controlling the server's own deskto
 ## Before you start
 
 1. **A server.** Any Linux VPS: Ubuntu 22.04 or 24.04, 2 CPUs and 4 GB of RAM is plenty. You need `sudo` or root. Hetzner, DigitalOcean, Lightsail, a Mac mini in a cupboard: all fine.
-2. **Node 24 or newer** for paths A and C (`node --version`). On Ubuntu:
+2. **Node 24 or newer, pnpm and a checkout of the repository** for paths A and C (`node --version`). DmzBot is not published on npm, so the `dmzbot` command is `pnpm dmz`, run in the checkout (`git clone https://github.com/XxxPhEnOmxxX/DmzBot`, then `pnpm install --frozen-lockfile`). On Ubuntu:
 
    ```sh
    curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash - && sudo apt-get install -y nodejs
@@ -142,7 +142,7 @@ sudo -iu dmzbot
 ```
 
 The login shell also changes into `/home/dmzbot`; run setup there, not from `/root`.
-Run the `npx` commands and engine sign-ins below in this account. Keep a separate
+Run the `pnpm dmz` commands and engine sign-ins below in this account. Keep a separate
 administrator shell for system packages and systemd. If you already signed in as
 root, sign in again as `dmzbot`; those accounts have different homes and credentials.
 
@@ -151,8 +151,8 @@ root, sign in again as `dmzbot`; those accounts have different homes and credent
 You already have HTTPS in front of the machine: Caddy or nginx on the same host, or a tunnel you run yourself (for example your own `cloudflared`). Point it at `127.0.0.1:8799` and tell the server the address it is reached at. DmzBot provides no address, tunnel or account for this.
 
 ```sh
-npx dmzbot setup          # once: choose AI access, connect, and choose a model
-npx dmzbot serve --public-url https://bots.example.com   # runs the server and prints the pairing link with a QR code
+pnpm dmz setup          # once: choose AI access, connect, and choose a model
+pnpm dmz serve --public-url https://bots.example.com   # runs the server and prints the pairing link with a QR code
 ```
 
 `setup` connects an AI provider. Use Codex's device-code option over SSH, or enter a hidden API key for a
@@ -196,7 +196,7 @@ The [installer](#quick-start-one-command-on-your-own-domain) does these steps fo
 
    Caddy requests the certificate on its own; give it a minute. Then `https://bots.example.com` shows a page asking for a pairing code. That is correct: nothing works until you pair.
 
-In this path, every `npx dmzbot …` command below is run inside the container instead:
+In this path, every `pnpm dmz …` command below is run as `docker compose exec dmz dmzbot …` instead:
 
 ```sh
 docker compose exec dmz dmzbot pair --label "My MacBook"
@@ -207,7 +207,7 @@ docker compose exec dmz dmzbot pair --label "My MacBook"
 From the administrator shell, install Tailscale on the server and sign in (`curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up`). Enable HTTPS certificates for your tailnet once at https://login.tailscale.com/admin/dns (HTTPS Certificates), then run this from the `dmzbot` shell:
 
 ```sh
-npx dmzbot serve --tailscale
+pnpm dmz serve --tailscale
 ```
 
 Tailscale terminates HTTPS with its own certificate and the pairing link uses the server's MagicDNS name (`https://bots.tail1234.ts.net`). `serve` runs `tailscale serve` in the foreground, so the share ends when it stops. Only devices on your tailnet can reach it, which is a very good property for a server that can run tools.
@@ -219,13 +219,13 @@ the image. For paths A and C, install Linux system libraries once from the
 administrator shell:
 
 ```sh
-sudo -H npx --yes dmzbot browser install --with-deps
+sudo -H pnpm dmz browser install --with-deps
 ```
 
 Then install the browser in the service account's home, from the `dmzbot` shell:
 
 ```sh
-npx --yes dmzbot browser install
+pnpm dmz browser install
 ```
 
 The administrator's browser download is in a different home; it does not install
@@ -239,7 +239,7 @@ gets its own isolated session whose logins persist across restarts.
 
 ## Install and sign the engines in
 
-The npm DmzBot package does not install model engine CLIs. For paths A and C,
+DmzBot does not install model engine CLIs. For paths A and C,
 install the engine you use in the service account, then sign it in. For example,
 from the `dmzbot` shell, for Claude:
 
@@ -263,7 +263,7 @@ restarting or upgrading. The systemd example below includes `~/.local/bin` in PA
 `serve` already printed a pairing block when it started in a terminal (a service prints none into its log). For another device later:
 
 ```sh
-npx dmzbot pair --label "Kitchen iPad"
+pnpm dmz pair --label "Kitchen iPad"
 ```
 
 ```
@@ -285,52 +285,16 @@ Worth knowing: a code works **once**, for **10 minutes** (`--ttl 24h` keeps it o
 Every paired device is a session:
 
 ```sh
-npx dmzbot devices               # id, device, scope, last seen, expires
-npx dmzbot devices revoke ID     # signs that device out and closes its stream at once
-npx dmzbot account status                # the address others use, and whether it answers as this server
+pnpm dmz devices               # id, device, scope, last seen, expires
+pnpm dmz devices revoke ID     # signs that device out and closes its stream at once
+pnpm dmz account status                # the address others use, and whether it answers as this server
 ```
 
 ## Keep it running
 
-`npx dmzbot serve` is a plain foreground process. `npx dmzbot service install --public-url https://bots.example.com` (or `--tailscale`) writes a unit like the one below for you, with a copy of the release it runs beside your data. To write it by hand for systemd (paths A and C),
-install a chosen release first, from the `dmzbot` shell. Replace `X.Y.Z` with the
-published version you want to run:
+`pnpm dmz serve` is a plain foreground process. **The hand-written systemd service of paths A and C is unavailable today:** it ran a `dmzbot` installed from npm, and the project does not publish that package. From a checkout, `pnpm dmz service install --public-url https://bots.example.com` (or `--tailscale` for path C) writes a systemd unit that runs the checkout and prints the `sudo` lines that install it; keep the checkout where it is. For a server that restarts on its own, use path B: the [one-command installer](#quick-start-one-command-on-your-own-domain) or Docker, which restarts on its own (`restart: unless-stopped`). A service is not a terminal, so `serve` writes no pairing code into the journal; mint one with `pnpm dmz pair` when you need it.
 
-```sh
-npm install --global --prefix "$HOME/.local" dmzbot@X.Y.Z
-```
-
-Stop the foreground server with Ctrl-C before enabling the service. From the
-administrator shell, save this as `/etc/systemd/system/dmzbot.service`:
-
-```ini
-# /etc/systemd/system/dmzbot.service
-[Unit]
-Description=DmzBot server
-After=network-online.target
-
-[Service]
-User=dmzbot
-WorkingDirectory=/home/dmzbot
-Environment=HOME=/home/dmzbot
-Environment=PATH=/home/dmzbot/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=/home/dmzbot/.local/bin/dmzbot serve --public-url https://bots.example.com
-Restart=always
-RestartPreventExitStatus=78
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```sh
-sudo systemctl daemon-reload && sudo systemctl enable --now dmzbot
-journalctl -u dmzbot -f            # the server's log
-```
-
-Use `--tailscale` instead of `--public-url` for path C. A service is not a terminal, so `serve` writes no pairing code into the journal; mint one with `npx dmzbot pair` when you need it. Docker (path B) restarts on its own (`restart: unless-stopped`).
-
-**A start that stops and asks for a choice (exit code 78).** The unit above does not start it again
+**A start that stops and asks for a choice (exit code 78).** The unit that `service install` writes does not start it again
 (`RestartPreventExitStatus=78`), and neither does the unit the Podman installer writes. Docker Compose has no setting
 that leaves one exit code alone: under `restart: unless-stopped` it starts the container again, waiting longer each
 time (up to a minute). Each of those starts changes nothing and ends with the same line. To answer it on path B:
@@ -340,10 +304,6 @@ docker compose stop dmz
 docker compose run --rm dmz dmzbot doctor --data --recover registry-keep-rows   # the choice the log line names
 docker compose up -d
 ```
-
-Adjust the account, home, and PATH if yours differ; Node 24 must be available on
-that PATH. The service runs the installed CLI directly, so a restart uses the
-same release without an npm install prompt or an implicit upgrade.
 
 ## Update
 
@@ -462,7 +422,7 @@ but its own once that one has been checked, as above. To see them:
 `docker volume ls --filter label=com.dmzbot.role=update-backup`; to remove one
 yourself: `docker volume rm <name>`.
 
-Without the runner (no systemd, an npm install, Podman) the app shows the
+Without the runner (no systemd, a checkout, Podman) the app shows the
 command to run on the server instead.
 
 ### Path B (Docker): one command, with a way back
@@ -591,56 +551,9 @@ published image with `./update.sh --replace-local-build`. Building needs about 6
 on a smaller server, add swap first or use the published image. Engines you install
 from **Settings → AI → Providers** live on the data volume and survive either way.
 
-### Paths A and C (npm with the service above)
+### Paths A and C (unavailable: npm service)
 
-From a trusted checkout on the Linux server, run this from the administrator shell:
-
-```sh
-sudo ./deploy/update-npm.sh
-```
-
-The script needs systemd with cgroup v2, curl, jq, and the
-[fixed-prefix unit above](#keep-it-running) with the default data directory and
-port. It stages the newer stable package as the service user before downtime,
-then stops the service, copies its data, and starts the new version. It checks
-the local service and verifies that an engine is still ready if one was ready
-before. A failed start or health check restores the previous package and data.
-The script prints the backup location. Keep the backup private because it can
-contain credentials.
-
-If the machine shuts down or the update is interrupted, the next run reports
-the unfinished update and the backup location. To restore the old version and
-the workspace from before the update, run
-`sudo ./deploy/update-npm.sh --rollback`. Data written by the failed version
-is saved alongside the backup. Update between runs to avoid interrupting work.
-
-#### Manual update
-
-For a custom unit, apply the same steps by hand. Take the stable version number from
-[`stable.json`](https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/channels/stable.json)
-(`"version"`), and note the one you run now (`dmzbot --version`). From
-the administrator shell, replacing `X.Y.Z`:
-
-```sh
-sudo systemctl stop dmzbot
-sudo -iu dmzbot sh -c 'umask 077; tar czf ~/dmzbot-before-update.tgz -C ~ .dmzbot && chmod 600 ~/dmzbot-before-update.tgz'
-sudo -iu dmzbot npm install --global --prefix /home/dmzbot/.local dmzbot@X.Y.Z
-sudo systemctl start dmzbot
-curl -sf http://127.0.0.1:8799/api/health && sudo -iu dmzbot dmzbot doctor
-```
-
-If the install fails, or the last line does not end with the server answering
-and an engine ready, go back (replace `OLD` with the version you noted):
-
-```sh
-sudo systemctl stop dmzbot
-sudo -iu dmzbot npm install --global --prefix /home/dmzbot/.local dmzbot@OLD
-sudo -iu dmzbot sh -c 'mv ~/.dmzbot ~/.dmzbot-failed-update && tar xzf ~/dmzbot-before-update.tgz -C ~'
-sudo systemctl start dmzbot
-```
-
-A service restart keeps the installed release. For foreground `npx` usage,
-start the version you want with `npx --yes dmzbot@X.Y.Z serve --public-url https://bots.example.com`.
+The fixed-prefix systemd service, `deploy/update-npm.sh` and the manual npm steps updated a `dmzbot` package from npm, and the project does not publish one, so they are unavailable today. For a checkout, update with `git pull && pnpm install --frozen-lockfile`, then restart the service or run `pnpm dmz serve` again. For a server that updates with a way back, use path B (above).
 
 ### How far behind a server may fall
 
@@ -756,7 +669,7 @@ Read this before putting anything else in front of the server.
 
 **A bot says the engine is not signed in.** Sign that engine in again on the server.
 
-**What does the server think it is?** `https://<address>/.well-known/dmzbot/environment` is public and shows its id, label, version and capabilities; `npx dmzbot account status` prints the same on the server.
+**What does the server think it is?** `https://<address>/.well-known/dmzbot/environment` is public and shows its id, label, version and capabilities; `pnpm dmz account status` prints the same on the server.
 
 **Something else.** `journalctl -u dmzbot --since -10m` (or `docker compose logs dmz --tail 100`) shows the server's startup lines. Paste them with your question in the community channel.
 
@@ -804,7 +717,7 @@ Load the profile:
 sudo apparmor_parser -r /etc/apparmor.d/dmzbot-chrome
 ```
 
-Add the following line under `[Service]` in the systemd unit above, again using
+Add the following line under `[Service]` in the systemd unit that `service install` writes, again using
 the exact installed version, then run `sudo systemctl daemon-reload` and
 `sudo systemctl restart dmzbot`:
 

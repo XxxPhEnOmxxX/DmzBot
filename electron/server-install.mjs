@@ -149,7 +149,7 @@ export function createServerInstall({ client, tunnels, environments, save, fetch
     if (kept) { emit({ type: "note", note: "kept" }); emit({ type: "detail", detail: "kept" }); }
     // A server that answers on the port but isn't this install's (the desktop app on that Mac, one started by hand) is
     // left alone: the install takes the next free port.
-    const installed = await script(target, installScript({ folder, version: kept ?? version, floor: there, platform: verdict.platform, port }), { sshPort, step: "install", signal, connected: true });
+    const installed = await script(target, installScript({ folder, version: kept ?? version, platform: verdict.platform, port }), { sshPort, step: "install", signal, connected: true });
     const remotePort = Number(installed.port);
     if (!validPort(remotePort)) throw new Stop("port");
     emit({ type: "step", step: "start" });

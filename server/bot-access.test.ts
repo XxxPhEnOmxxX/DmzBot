@@ -3,9 +3,12 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 
 import { accessFromVisibility, atLeast, sharedLevel, visibilityFromAccess } from "../shared/bot-access.ts";
-import { accessOf, memberBot, memberLevel, parseBotAccess, VisibleSet } from "./bot-visibility.ts";
+import { botOwner } from "../shared/bot-owner.ts";
+import { accessOf, memberBot, memberLevel, parseBotAccess, parseVisibility, peopleHere, storedVisibility, viewerSees, VisibleSet } from "./bot-visibility.ts";
+import { departmentHasExtraPeople } from "./department-access.ts";
 import { readBody } from "./harness/http.ts";
 import { createBotAccessGate, levelNeeded, relayedSendRefusal, setupCardRefusal } from "./host/bot-access-gate.ts";
+import { personKeyOf } from "./person-key.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { memberBotPatchViolation } from "./request-auth.ts";
 import { settledAccess } from "./routes/bot-access.ts";
@@ -35,24 +38,24 @@ describe("a member's level", () => {
   const bot = { visibility: { people: [BOB, CARA, DAN] }, access: { everyone: "none", people: { [BOB]: "view", [CARA]: "chat", [DAN]: "edit" } } };
 
   it("is the higher of everyone's and theirs, never below viewing a bot they see, and none for one they don't", () => {
-    expect(memberLevel(bot, BOB)).toBe("view");
-    expect(memberLevel(bot, CARA)).toBe("chat");
-    expect(memberLevel(bot, DAN)).toBe("edit");
-    expect(memberLevel(bot, "eve@acme.test")).toBe("none");
-    expect(memberLevel({ ...bot, visibility: "everyone", access: { everyone: "chat", people: { [BOB]: "view" } } }, BOB)).toBe("chat");
+    expect(memberLevel(bot, { email: BOB })).toBe("view");
+    expect(memberLevel(bot, { email: CARA })).toBe("chat");
+    expect(memberLevel(bot, { email: DAN })).toBe("edit");
+    expect(memberLevel(bot, { email: "eve@acme.test" })).toBe("none");
+    expect(memberLevel({ ...bot, visibility: "everyone", access: { everyone: "chat", people: { [BOB]: "view" } } }, { email: BOB })).toBe("chat");
     expect(sharedLevel({ everyone: "none", people: { "@acme.test": "view" } }, "zed@acme.test")).toBe("view");
   });
 
   it("is edit for the bot's owner, and chat for anyone a bot without sharing shows itself to", () => {
-    expect(memberLevel({ visibility: { people: [BOB] }, access: { everyone: "none", people: {} }, reportsTo: BOB }, BOB)).toBe("edit");
-    expect(memberLevel({ visibility: { people: [BOB] }, defaultBot: { person: BOB } }, BOB)).toBe("edit");
-    expect(memberLevel({ visibility: "everyone" }, CARA)).toBe("chat");
-    expect(memberLevel({ visibility: { people: [BOB] } }, BOB)).toBe("chat");
+    expect(memberLevel({ visibility: { people: [BOB] }, access: { everyone: "none", people: {} }, reportsTo: BOB }, { email: BOB })).toBe("edit");
+    expect(memberLevel({ visibility: { people: [BOB] }, defaultBot: { person: BOB } }, { email: BOB })).toBe("edit");
+    expect(memberLevel({ visibility: "everyone" }, { email: CARA })).toBe("chat");
+    expect(memberLevel({ visibility: { people: [BOB] } }, { email: BOB })).toBe("chat");
   });
 
   it("fails closed to viewing when the stored sharing is damaged", () => {
     expect(accessOf({ access: { everyone: "root" } })).toEqual({ everyone: "none", people: {} });
-    expect(memberLevel({ visibility: "everyone", access: "edit" }, BOB)).toBe("view");
+    expect(memberLevel({ visibility: "everyone", access: "edit" }, { email: BOB })).toBe("view");
   });
 
   it("reaches each copy of the bot: an editor gets its sharing, nobody else does", () => {
@@ -68,6 +71,64 @@ describe("a member's level", () => {
     const offTeam = new VisibleSet([{ id: "pay", threadId: "t-pay", visibility: "everyone" }], [], { kind: "member", email: BOB });
     expect(offTeam.level("pay")).toBe("chat");
     expect((memberBot({ id: "pay", threadId: "t-pay" }, offTeam) as { yourAccess?: unknown }).yourAccess).toBeUndefined();
+  });
+});
+
+describe("a person of server mode, by their key", () => {
+  const ANA = personKeyOf("Ana"), DIEGO = personKeyOf("Diego"), GONE = personKeyOf("Gone");
+  const ana = { email: "ana@acme.test", person: ANA };
+  const bot = { createdBy: DIEGO, visibility: { people: [DIEGO, ANA] }, access: { everyone: "none", people: { [ANA]: "view" } } };
+  const here = peopleHere((key) => key === ANA || key === DIEGO);
+
+  it("is read by the key as it is, capitals included, whatever their address is now", () => {
+    expect(storedVisibility(bot.visibility)).toEqual(bot.visibility);
+    expect(accessOf(bot)).toEqual(bot.access);
+    expect(accessFromVisibility({ people: [ANA] })).toEqual({ everyone: "none", people: { [ANA]: "chat" } });
+    expect(sharedLevel(bot.access as never, ANA)).toBe("view");
+    expect(botOwner(bot)).toBe(DIEGO);
+    expect(viewerSees({ kind: "member", ...ana }, bot.visibility)).toBe(true);
+    expect(memberLevel(bot, ana)).toBe("view");
+    expect(memberLevel(bot, { ...ana, email: "ana.souza@acme.test" })).toBe("view");
+    expect(memberLevel(bot, { email: "diego@acme.test", person: DIEGO })).toBe("edit");
+    expect(memberLevel(bot, { email: "gone@acme.test", person: GONE })).toBe("none");
+  });
+
+  it("gets nothing from an address in the list, and what an @domain entry gives", () => {
+    const listed = { visibility: { people: ["ana@acme.test"] }, access: { everyone: "none", people: { "ana@acme.test": "edit" } } };
+    expect(viewerSees({ kind: "member", ...ana }, listed.visibility)).toBe(false);
+    expect(memberLevel(listed, ana)).toBe("none");
+    const domain = { visibility: { people: ["@acme.test"] }, access: { everyone: "none", people: { "@acme.test": "chat" } } };
+    expect(memberLevel(domain, ana)).toBe("chat");
+    expect(memberLevel(domain, { email: "eve@else.test", person: GONE })).toBe("none");
+  });
+
+  it("decides what each person's view of the bots holds", () => {
+    const bots = [{ id: "pay", threadId: "t-pay", ...bot }];
+    const audiences = { of: () => undefined, person: null };
+    const as = (viewer: { email: string; person: string; manages?: true }) => new VisibleSet(bots, [], { kind: "member", ...viewer }, undefined, audiences);
+    expect(as(ana).level("pay")).toBe("view");
+    expect(as({ email: "diego@acme.test", person: DIEGO }).level("pay")).toBe("edit");
+    expect([as({ email: "gone@acme.test", person: GONE }).bot("pay"), as({ email: "gone@acme.test", person: GONE, manages: true }).level("pay")]).toEqual([false, "edit"]);
+  });
+
+  it("is not one more person on a bot that only its owner uses", () => {
+    expect(departmentHasExtraPeople({ createdBy: ANA, visibility: { people: [ANA] } })).toBe(false);
+    expect(departmentHasExtraPeople(bot)).toBe(true);
+  });
+
+  it("is named in a request by the key of someone active here or an @domain, never an address", () => {
+    expect(parseBotAccess({ everyone: "none", people: { [ANA]: "chat", "@Acme.test": "view" } }, here)).toEqual({ ok: true, access: { everyone: "none", people: { [ANA]: "chat", "@acme.test": "view" } } });
+    expect(parseVisibility({ people: [ANA, DIEGO] }, here)).toEqual({ ok: true, visibility: { people: [ANA, DIEGO] } });
+    for (const entry of [GONE, "ana@acme.test", "Ana"]) {
+      expect([entry, parseBotAccess({ everyone: "none", people: { [entry]: "chat" } }, here).ok]).toEqual([entry, false]);
+      expect([entry, parseVisibility({ people: [entry] }, here).ok]).toEqual([entry, false]);
+    }
+  });
+
+  it("is no entry of local mode, where a request names addresses", () => {
+    expect(parseVisibility({ people: [ANA] }).ok).toBe(false);
+    expect(parseBotAccess({ everyone: "none", people: { [ANA]: "chat" } }).ok).toBe(false);
+    expect(viewerSees({ kind: "member", email: "ana@acme.test" }, { people: ["ana@acme.test"] })).toBe(true);
   });
 });
 

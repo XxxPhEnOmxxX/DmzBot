@@ -3,11 +3,14 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { supportsFileSymlinks } from "../testing/symlink-capability.ts";
+
 // attachments.ts and workspace.ts read DATA_DIR at import time.
 // The form the code itself compares in: on Windows the temp folder is otherwise an 8.3 short name.
 const ROOT = realpathSync.native(mkdtempSync(join(tmpdir(), "dmz-handoff-files-")));
 /** A folder link as a bot without special rights can make one on Windows: a junction; an ordinary link elsewhere. */
 const linkFolder = (target: string, path: string) => symlinkSync(target, path, "junction");
+const itWithFileSymlinks = it.skipIf(!supportsFileSymlinks());
 const DATA = join(ROOT, "data");
 process.env.DMZ_DATA_DIR = DATA;
 const { ATTACHMENTS_DIR, deleteAttachment } = await import("../attachments.ts");
@@ -99,15 +102,24 @@ describe("sending", () => {
     const files = setup();
     const outside = join(ROOT, `outside-${serial}.pdf`);
     writeFileSync(outside, "private");
-    symlinkSync(outside, join(work, "innocent.pdf"));
     write("notes.txt", "fine");
     write("run.exe", "echo hi");
     const before = stored();
     await expect(files.stage(["notes.txt", outside], saver())).rejects.toMatchObject({ status: 403, message: expect.stringContaining(outside) });
-    await expect(files.stage(["notes.txt", "innocent.pdf"], saver())).rejects.toMatchObject({ message: expect.stringContaining("Nothing was sent") });
     await expect(files.stage(["run.exe"], saver())).rejects.toMatchObject({ status: 415 });
     await expect(files.stage(["missing.pdf"], saver())).rejects.toMatchObject({ status: 404, message: expect.stringContaining("no file was found there") });
     await expect(files.stage(Array.from({ length: HANDOFF_FILES_PER_MESSAGE + 1 }, (_, i) => write(`n${i}.txt`)), saver())).rejects.toMatchObject({ status: 400 });
+    expect(stored()).toEqual(before);
+  });
+
+  itWithFileSymlinks("refuses a link to a file outside the work folder and leaves nothing in the store (requires file symlinks)", async () => {
+    const files = setup();
+    const outside = join(ROOT, `outside-${serial}.pdf`);
+    writeFileSync(outside, "private");
+    symlinkSync(outside, join(work, "innocent.pdf"), "file");
+    write("notes.txt", "fine");
+    const before = stored();
+    await expect(files.stage(["notes.txt", "innocent.pdf"], saver())).rejects.toMatchObject({ message: expect.stringContaining("Nothing was sent") });
     expect(stored()).toEqual(before);
   });
 
@@ -575,16 +587,26 @@ describe("a bot's own inbox as a place to send from", () => {
     expect(stored()).toEqual(before);
   });
 
-  it("refuses a file reached through a link planted inside the inbox", async () => {
+  it("refuses a file reached through a folder link planted inside the inbox", async () => {
     const files = setup();
     const inbox = await received(files);
-    symlinkSync(SECRET, join(inbox, "ana", "a1", "leak.json"));
     linkFolder(DATA, join(inbox, "ana", "peek"));
-    rmSync(join(inbox, "ana", "a1", "report.pdf"));
-    symlinkSync(SECRET, join(inbox, "ana", "a1", "report.pdf"));
     const before = stored();
     for (const way of ways(files)) {
-      for (const path of ["inbox/ana/a1/leak.json", "inbox/ana/peek/secret.json", join(inbox, "ana", "peek", "secret.json"), "inbox/ana/a1/report.pdf"]) await expect(way(path), path).rejects.toBeTruthy();
+      for (const path of ["inbox/ana/peek/secret.json", join(inbox, "ana", "peek", "secret.json")]) await expect(way(path), path).rejects.toBeTruthy();
+    }
+    expect(stored()).toEqual(before);
+  });
+
+  itWithFileSymlinks("refuses a file that is a link planted inside the inbox (requires file symlinks)", async () => {
+    const files = setup();
+    const inbox = await received(files);
+    symlinkSync(SECRET, join(inbox, "ana", "a1", "leak.json"), "file");
+    rmSync(join(inbox, "ana", "a1", "report.pdf"));
+    symlinkSync(SECRET, join(inbox, "ana", "a1", "report.pdf"), "file");
+    const before = stored();
+    for (const way of ways(files)) {
+      for (const path of ["inbox/ana/a1/leak.json", "inbox/ana/a1/report.pdf"]) await expect(way(path), path).rejects.toBeTruthy();
     }
     expect(stored()).toEqual(before);
   });

@@ -88,7 +88,7 @@ export interface OwnSignInsInput {
 /** On a Team Cloud, a subscription Claude account becomes each person's own; anything else is returned as it is. */
 export function withOwnSignIns(instance: ProviderInstance, input: OwnSignInsInput, homes: EngineHomes = engineHomes): ProviderInstance {
   const place = homes.place();
-  if (!place || !claudeSubscriptionAccount(instance.driverKind, input.entry)) return instance;
+  if (!place || !homes.ownSignIns() || !claudeSubscriptionAccount(instance.driverKind, input.entry)) return instance;
   const cli = typeof (input.config as { cli?: unknown } | null)?.cli === "string" ? (input.config as { cli: string }).cli : "claude";
   const base = () => claudeAccountEnv(input.entry, input.env);
   const name = instance.displayName || "Claude";

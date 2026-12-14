@@ -1,13 +1,14 @@
 // Who sees what on this server (bot-visibility.ts): each session's viewer and its VisibleSet (cached until the next bot,
 // room or conversation change), the one check every request naming a bot, conversation, room, routine or file passes, and
-// the per-conversation filter a list uses. On a Team Cloud an admin is a viewer with a person too: every bot and room, but
-// only their own private chats (audience.ts).
+// the per-conversation filter a list uses. In server mode every signed-in person is a viewer by their own key, an admin
+// and the Owner too: bots.manage gives the settings of every bot and no conversation (ADR 0011).
 import { basename } from "node:path";
 
 import { baseBotId } from "../audience.ts";
 import { audienceEquals, audienceWithin, narrowestAudience, roomFeeds, routineRunVisible, routineVisible, SEES_EVERYTHING, VisibleSet, type PathSubject, type ThreadAudiences, type ThreadOwner, type Viewer } from "../bot-visibility.ts";
 import { audienceOf as botAudience, departmentHasExtraPeople, departmentLevel, departmentShares, inDepartment } from "../department-access.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { personKey } from "../person-key.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { heldRoutineOf, runOf } from "../routine-list.ts";
 import type { RoutineManager } from "../routines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
@@ -16,8 +17,8 @@ export interface VisibilityHostDeps {
   /** index.ts's store, made after this host. */
   store(): Pick<Store, "bots" | "groups" | "bot" | "group" | "botByThread" | "groupByThread" | "patchGroup">;
   routines(): Pick<RoutineManager, "listRoutines" | "listRuns"> | null;
-  /** A Team Cloud: an admin session is a person too. */
-  team: boolean;
+  /** Server mode: conversations, memory and bots are each person's (index.ts PER_PERSON). */
+  perPerson: boolean;
   audiencesFor(viewer: Viewer): ThreadAudiences | undefined;
   threadsReferencing(name: string): readonly string[];
 }
@@ -26,9 +27,10 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
   const store = { get bots() { return deps.store().bots; }, get groups() { return deps.store().groups; }, bot: (id: string) => deps.store().bot(id),
     group: (id: string) => deps.store().group(id), botByThread: (id: string) => deps.store().botByThread(id), groupByThread: (id: string) => deps.store().groupByThread(id) };
   function viewerFor(auth: RequestAuth): Viewer {
-    if (auth.kind === "loopback" || (auth.scopes.includes("admin") && !deps.team)) return SEES_EVERYTHING;
-    if (auth.scopes.includes("admin")) return { kind: "all", email: auth.session.email ?? "" };
-    return { kind: "member", ...(auth.session.email ? { email: auth.session.email } : {}) };
+    if (auth.kind === "loopback" || (!deps.perPerson && may(auth, "bots.manage"))) return SEES_EVERYTHING;
+    const email = auth.session.email ? { email: auth.session.email } : {};
+    if (!deps.perPerson) return { kind: "member", ...email };
+    return { kind: "member", ...email, person: personKey(auth.session), ...(may(auth, "bots.manage") ? { manages: true as const } : {}) };
   }
 
   const department = { audience: botAudience, level: departmentLevel, member: inDepartment, shares: departmentShares, extraPeople: departmentHasExtraPeople };
@@ -46,7 +48,9 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     return owner ?? undefined;
   }
   function visibleTo(viewer: Viewer): VisibleSet {
-    const key = viewer.kind === "all" ? (viewer.email === undefined ? "*" : `admin:${viewer.email.trim().toLowerCase()}`) : `member:${viewer.email?.trim().toLowerCase() ?? ""}`;
+    const address = viewer.email?.trim().toLowerCase() ?? "";
+    // A person's view is theirs: by their key, their address (what the bots' sharing lists) and whether they manage bots.
+    const key = viewer.kind === "all" ? (viewer.email === undefined ? "*" : `admin:${address}`) : `member:${viewer.person ?? ""}:${viewer.manages ? "manages:" : ""}${address}`;
     let set = visibleSets.get(key);
     if (!set) {
       set = new VisibleSet(store.bots, store.groups, viewer, threadOwner, deps.audiencesFor(viewer), department);
@@ -60,7 +64,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     threadOwners.clear();
     visibleSets.clear();
   }
-  /** Whether a list row about this conversation may go to this session: on a Team Cloud someone else's private chat never. */
+  /** Whether a list row about this conversation may go to this session: in server mode someone else's private chat never. */
   const threadShown = (auth: RequestAuth) => {
     const visible = visibleTo(viewerFor(auth));
     return (threadId: string) => !visible.hides(threadId);
@@ -76,7 +80,7 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     return threads;
   }
 
-  /** On a Team Cloud a file a routine carries is refused when only routines hidden from the viewer use it and no
+  /** In server mode a file a routine carries is refused when only routines hidden from the viewer use it and no
    * conversation they read does. */
   function routineFileShown(name: string, visible: VisibleSet): boolean {
     if (!visible.filtersThreads) return true;
@@ -84,14 +88,14 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     return !users.length || users.some((routine) => routineVisible(routine, visible)) || threadsUsingAttachment(name).some((threadId) => visible.thread(threadId));
   }
 
-  /** The one visibility check every member request naming a subject passes through (a team's admin's too). */
+  /** The one visibility check every member request naming a subject passes through (in server mode an admin's too). */
   function subjectVisible(subject: PathSubject, visible: VisibleSet): boolean {
     switch (subject.kind) {
       case "bot": {
-        // Security invariant: on a Team Cloud a bot hidden from the viewer and an id no bot has are refused here alike,
+        // Security invariant: in server mode a bot hidden from the viewer and an id no bot has are refused here alike,
         // before any route can answer them differently.
-        const bot = store.bot(subject.id) ?? (deps.team ? store.bot(baseBotId(subject.id)) : undefined);
-        return bot ? visible.bot(bot.id) : !deps.team;
+        const bot = store.bot(subject.id) ?? (deps.perPerson ? store.bot(baseBotId(subject.id)) : undefined);
+        return bot ? visible.bot(bot.id) : !deps.perPerson;
       }
       case "thread":
         return !threadOwner(subject.id) || visible.thread(subject.id);

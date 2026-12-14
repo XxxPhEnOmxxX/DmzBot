@@ -1,6 +1,5 @@
 import { MAIN_THREAD_TITLE } from "../shared/wire.ts";
-import { UNTITLED_THREAD } from "./task-record.ts";
-import { UNTITLED_TASK } from "./thread-title.ts";
+import { UNTITLED_TASK, UNTITLED_THREAD } from "./task-record.ts";
 
 interface MainThreadCandidate {
   threadId: string;

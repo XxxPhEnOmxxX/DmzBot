@@ -11,7 +11,7 @@ import { finishTeamWelcome, markTeamWelcomeShown, teamWelcomeView, WELCOME_USE_M
 import { useShowThreads } from "@/lib/thread-preferences";
 import { api, openBot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { useTeamPeople } from "@/state/team-people";
+import { useCloudTeamPeople } from "@/state/team-people";
 
 /**
  * An invited person's first screen in a team, once: the team by its name and who invited them, who else is in it, the bots shared with
@@ -25,7 +25,7 @@ export function TeamWelcome({ team, invitedBy }: { team: { id: string; name: str
   );
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
-  const people = useTeamPeople();
+  const people = useCloudTeamPeople();
   const myEmail = people?.people.find((person) => person.you)?.email;
   const myDepartments = useMemo(() => departmentsForEmail(departmentMeta, myEmail), [departmentMeta, myEmail]);
   const view = teamWelcomeView({ invitedBy, people: people?.people ?? [], bots });

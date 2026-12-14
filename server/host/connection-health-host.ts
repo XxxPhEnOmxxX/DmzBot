@@ -40,7 +40,7 @@ export interface ConnectionHealthHostDeps<B extends Bot = Bot> {
   bots(): readonly B[];
   /** The MCP servers a bot's turns start, by name. */
   botServers(bot: B): readonly string[];
-  /** The members the Admin paired here (team-people.json). */
+  /** The members the Admin paired here (host/team-owners.ts CloudRoster). */
   roster(): ReadonlyArray<{ email: string }>;
   personKey(email: string): string;
   /** The name a member goes by on the team, if they set one. */

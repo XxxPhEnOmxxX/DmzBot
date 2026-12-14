@@ -5,6 +5,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { personKeyOf } from "../person-key.ts";
 import { englishFollowup, FOLLOWUP_ENGLISH } from "../../shared/helper-followup.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -85,6 +86,20 @@ describe("DmzBot's follow-up", () => {
     const team = await fixture("ada@example.com");
     expect((await team.post({ ai: "own" }, session("bob@example.com", true))).status, "not even an admin").toBe(403);
     expect((await team.post({ ai: "own" }, session("Ada@Example.com"))).status).toBe(201);
+  });
+
+  it("is a server person's own, by their key: another person's and an admin's request is refused, and what they see is counted by key", async () => {
+    const ana = personKeyOf("ana"), diego = personKeyOf("diego");
+    const person = (id: string, scopes: string[]) => ({ kind: "session", via: "cookie", scopes, session: { id: `s-${id}`, userId: id, email: `${id}@acme.test`, identityPerson: true } }) as unknown as RequestAuth;
+    const own = await fixture(ana);
+    own.store.createBot({ name: "Hers", visibility: { people: [ana] } });
+    own.store.createBot({ name: "His", visibility: { people: [diego] } });
+    own.store.createBot({ name: "Everyone's", visibility: "everyone" });
+    expect((await own.post({ ai: "own" }, person("diego", ["admin", "client"]))).status, "not even an admin").toBe(403);
+    expect((await own.post({ ai: "own" }, OWNER)).status, "no session, no person").toBe(403);
+    expect((await own.post({ ai: "own" }, session("ana@acme.test"))).status, "an address is not a key").toBe(403);
+    const written = await own.post({ ai: "own" }, person("ana", ["client"]));
+    expect([written.status, (written.body.message?.helperFollowup as { bots: number } | undefined)?.bots]).toEqual([201, 2]);
   });
 
   it("tells a User on a team that the owner connects the AI, in what it stores and what the model reads", async () => {

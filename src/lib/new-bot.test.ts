@@ -81,6 +81,15 @@ describe("New bot", () => {
     expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: {} }]);
   });
 
+  it("ignores a department in a server member's quick creation, even if they read defaults", async () => {
+    fixture.denied = ["bots.manage"];
+    const { calls, request } = server({
+      defaults: { profile: { section: "From defaults", toolScope: { deny: ["mcp:mail:send"] } }, memory: {}, skills: [], routines: [] },
+    });
+    await newBot(request, { section: "Sales" });
+    expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: {} }]);
+  });
+
   it("makes a User's own bot on a team with one bare request: no defaults read, no department, nobody named to look after it", async () => {
     setTeamPeople({ ...team, admin: false });
     const { calls, request } = server();

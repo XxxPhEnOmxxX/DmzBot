@@ -1,18 +1,14 @@
 # Terminal setup
 
-Install [Node.js](https://nodejs.org/) 24 or newer, then choose either way to run DmzBot:
+DmzBot is not published on npm. Install [Node.js](https://nodejs.org/) 24 or newer and pnpm, then run the `dmzbot` command from a checkout of the repository:
 
 ```sh
-# Install once, then use the short command:
-npm install -g dmzbot
-dmzbot
+git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
+pnpm install --frozen-lockfile
+pnpm dmz
 ```
 
-Or, without a global install:
-
-```sh
-npx dmzbot
-```
+In the server image, the same command is `docker compose exec dmz dmzbot` (under Podman, `podman exec -it dmzbot dmzbot`).
 
 Use the same command next time. The first launch guides you through setup; later launches reuse your saved AI connection and phone-access choice. `dmzbot start` is the same as the bare command. If that workspace is already running, DmzBot opens it instead of starting a second server.
 
@@ -37,9 +33,8 @@ A phone cannot connect to this computer's `localhost` address. The harness also 
 
 Choose one connection method:
 
-- **Managed HTTPS address:** setup asks explicit permission for a public endpoint through Cloudflare and a possible connector download. Device pairing protects chat and settings; the pairing page and basic server identity remain publicly reachable. Sign in to a **DmzBot account** using an emailed code, or reuse this machine's saved account. This account is separate from ChatGPT, Claude, or an API-provider account. The connection stays active while DmzBot runs.
 - **Existing Tailscale:** both computer and phone must already be signed in to the same tailnet, with HTTPS certificates enabled. Setup asks before enabling HTTPS serving to that tailnet; it does not install or sign in to Tailscale for you.
-- **Existing HTTPS address (advanced):** supply the origin of a reverse proxy you already configured, such as `https://bots.example.com`. Do not paste a password, path, query, or pairing code. Entering an address does not create the proxy or open a LAN listener.
+- **Existing HTTPS address (advanced):** supply the origin of a reverse proxy or tunnel you already configured, such as your own `cloudflared` or Caddy, at `https://bots.example.com`. DmzBot provides no public address or account for this; without a domain or a proxy of your own, the server stays on your local network. Do not paste a password, path, query, or pairing code. Entering an address does not create the proxy or open a LAN listener.
 
 After the connection is ready:
 
@@ -48,11 +43,11 @@ After the connection is ready:
 
 Choose **Connect** on the phone. Scanning alone is not a successful pairing. The code is private, single-use, and works for 10 minutes. Guided phone pairing grants client access for chat and approvals, not settings or pairing administration.
 
-If the workspace starts but its HTTPS check fails, the local workspace remains usable and no phone code is created. Fix the connection and run `dmzbot pair` in another terminal to try again. A missing account, connector, or Tailscale prerequisite can prevent startup; follow the printed error, or use `dmzbot --local`. To add phone access after skipping it, stop the server, run `dmzbot setup`, then start it again.
+If the workspace starts but its HTTPS check fails, the local workspace remains usable and no phone code is created. Fix the connection and run `dmzbot pair` in another terminal to try again. A missing Tailscale prerequisite can prevent startup; follow the printed error, or use `dmzbot --local`. To add phone access after skipping it, stop the server, run `dmzbot setup`, then start it again.
 
 ## Commands
 
-The examples below assume a global install; prefix them with `npx` otherwise.
+The examples below write the command as `dmzbot`; from a checkout, write `pnpm dmz` instead.
 
 | Command | Use |
 | --- | --- |
@@ -64,9 +59,9 @@ The examples below assume a global install; prefix them with `npx` otherwise.
 | `dmzbot pair` | Create another phone invitation while the configured workspace and HTTPS connection are running. |
 | `dmzbot devices` | List paired devices; `dmzbot devices revoke ID` signs one out. |
 | `dmzbot serve` | Start without onboarding prompts or automatic browser opening; specify remote-access flags explicitly for a service. |
-| `dmzbot account login` | Sign in to a DmzBot account for `--tunnel`; this does not sign in to an AI provider or start the tunnel. |
+| `dmzbot account status` | Show the running server and the address others reach it at; this does not sign in to anything. |
 
-`start` accepts the same server options as `serve`, including `--port`, `--data-dir`, `--tailscale`, `--tunnel`, and `--public-url`. Keep using your custom data directory and port when starting or pairing:
+`start` accepts the same server options as `serve`, including `--port`, `--data-dir`, `--tailscale`, and `--public-url`. Keep using your custom data directory and port when starting or pairing:
 
 ```sh
 dmzbot setup --data-dir /path/to/dmz-data --port 8799
@@ -77,10 +72,10 @@ Setup needs an interactive terminal. Later starts can run without one once setup
 
 ## Credentials and cancellation
 
-API keys are hidden while typed or pasted. New API connections save their key in the data directory's `config.json` as **plaintext, not encrypted**, with owner-only permissions (`0600`) on Unix. Managed-access account credentials in `tunnel-account.json` are also plaintext with `0600` permissions on Unix. Keep these files and backups private. Native provider sign-in credentials are managed by the provider's own CLI.
+API keys are hidden while typed or pasted. New API connections save their key in the data directory's `config.json` as **plaintext, not encrypted**, with owner-only permissions (`0600`) on Unix. Keep this file and backups private. Native provider sign-in credentials are managed by the provider's own CLI.
 
 The packaged desktop app does not keep your AI provider and service keys there: it encrypts them with the operating system (Keychain on macOS, DPAPI on Windows, the system secret store on Linux, where a desktop without one gets only Electron's fixed-key obfuscation) in `credentials.bin` and moves keys it finds in `config.json` into that store at startup. Keys entered through this CLI setup, OpenCode provider keys, keys given to one engine (`environment` or `key`), and MCP header values stay plaintext in `config.json`, on desktop too. `mcp-oauth.json` is also plaintext.
 
-Ctrl-C during AI setup leaves unsaved DMZ changes unapplied. Installations and provider sign-ins already completed remain available. Ctrl-C during the later phone step keeps the AI setup you already saved, exits without starting a server, and does not undo an account sign-in already completed. Run `dmzbot setup` to continue; no destructive reset is needed.
+Ctrl-C during AI setup leaves unsaved DMZ changes unapplied. Installations and provider sign-ins already completed remain available. Ctrl-C during the later phone step keeps the AI setup you already saved, exits without starting a server. Run `dmzbot setup` to continue; no destructive reset is needed.
 
 For remote access and background deployment options, see [self-hosting](self-hosting.md) and [the VPS guide](deploy-vps.md).
