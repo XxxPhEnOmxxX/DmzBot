@@ -269,10 +269,15 @@ describe("a stream that comes back after who may use a bot changed", () => {
 
   it("starts over from a cursor taken at the change itself, and resumes from the first event after it", async () => {
     const bot = await common("Quiet");
+    const watching = await open(ana);
     await useBy(server, carla, bot, { everyone: "none", people: { [await keyOf(server, ana)]: "chat" } });
-    const first = await open(ana);
-    const same = await open(ana, first.cursor);
-    expect([same.cursor, same.resumed]).toEqual([first.cursor, false]);
+    await watching.stream.closed();
+    // The change sends the sections and then ends the stream, in one step: that frame's number is the change itself,
+    // whatever another turn sends before the next stream opens.
+    const last = watching.stream.events.at(-1)!;
+    expect(last.event).toBe("sections");
+    const same = await open(ana, `${watching.cursor.split(":")[0]}:${String(last.data.seq)}`);
+    expect(same.resumed).toBe(false);
     await tell(ana, bot, "the first line since");
     await told(same.stream, "the first line since");
     const later = await open(ana);
