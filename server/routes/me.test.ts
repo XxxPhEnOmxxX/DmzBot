@@ -70,3 +70,42 @@ describe("/api/me on a self-hosted server", () => {
     expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: signedIn(session("s1")) })).status).toBe(404);
   });
 });
+
+describe("/api/me in server mode", () => {
+  const person = (id: string, email: string): SessionRecord => ({ ...session(`s-${id}`, email), userId: id, identityPerson: true });
+  function setup() {
+    const about = new Map<string, string>();
+    const changed = vi.fn(), setName = vi.fn();
+    const profile = (record: SessionRecord) => ({ name: "", email: record.email ?? "", aboutMe: about.get(record.userId!) ?? "" });
+    const routes = createMeRoutes({
+      team: null, session: (auth) => (auth.kind === "session" ? auth.session : null), changed,
+      names: { store: { of: () => null, byKey: () => null, save: setName, lineNames: (fallback) => fallback }, shownAs: (record) => `${record.userId} of the account` },
+      welcome: { read: () => { throw new Error("no welcome off a team"); }, save: () => { throw new Error("no welcome off a team"); } },
+      profile, save: (record, patch) => { about.set(record.userId!, patch.aboutMe ?? ""); return profile(record); },
+      seed: () => { throw new Error("no seed in server mode"); }, seeded: () => [],
+    });
+    const call = (method: string, auth: RequestAuth, body?: unknown) => callRoute(routes, { method, path: "/api/me", auth, ...(body === undefined ? {} : { body }) });
+    return { call, changed, setName, about };
+  }
+  const ana = signedIn(person("ana", "ana@acme.test")), diego = signedIn(person("diego", "diego@acme.test"));
+
+  it("gives each person the account's name and address and their own About you, which only they change", async () => {
+    const { call, changed } = setup();
+    expect(await call("GET", ana)).toEqual({ status: 200, body: { name: "ana of the account", email: "ana@acme.test", aboutMe: "" } });
+    expect(await call("PUT", ana, { aboutMe: "Short answers." })).toEqual({ status: 200, body: { name: "ana of the account", email: "ana@acme.test", aboutMe: "Short answers." } });
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect((await call("GET", ana)).body.aboutMe).toBe("Short answers.");
+    expect((await call("GET", diego)).body.aboutMe).toBe("");
+  });
+
+  it("refuses any field but aboutMe whole, saving nothing, and a text that is too long or no text", async () => {
+    const { call, changed, setName, about } = setup();
+    for (const extra of [{ name: "Other" }, { displayName: "Other" }, { email: "other@acme.test" }, { avatarUrl: "" }, { fillEmpty: true }]) {
+      expect([extra, (await call("PUT", ana, extra)).status]).toEqual([extra, 400]);
+      expect([extra, (await call("PUT", ana, { aboutMe: "Kept?", ...extra })).status]).toEqual([extra, 400]);
+    }
+    for (const body of [{}, { aboutMe: 7 }, { aboutMe: "x".repeat(8_001) }, []]) expect((await call("PUT", ana, body)).status).toBe(400);
+    expect((await call("DELETE", ana)).status).toBe(405);
+    expect([about.size, changed.mock.calls.length, setName.mock.calls.length]).toEqual([0, 0, 0]);
+  });
+});

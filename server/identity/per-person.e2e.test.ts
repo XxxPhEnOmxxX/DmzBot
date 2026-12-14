@@ -513,6 +513,7 @@ describe("Ana, Diego and Carla on one server", () => {
       reports: ((await reading(ana, reportsChat.threadId)).body.messages as Line[]).map((line) => [line.id, line.text]),
       found: await hits(ana, "quarterly"),
       memory: memory.text,
+      aboutMe: (await server.answer("GET", "/api/me", ana.cookie)).body.aboutMe,
     };
   }
   let before: Awaited<ReturnType<typeof hers>>;
@@ -621,13 +622,28 @@ describe("Ana, Diego and Carla on one server", () => {
     expect((await server.answer("PUT", `${path}/reports-to`, diego.cookie, {}, { person: diego.key })).status).toBe(403);
   }, 60_000);
 
+  it("keeps each person's About you to them, with the name and address of their account", async () => {
+    const me = (who: Person, method = "GET", body: unknown = {}) => server.answer(method, "/api/me", who.cookie, {}, body);
+    expect(await me(ana)).toMatchObject({ status: 200, body: { name: "Ana", email: "ana@acme.test", aboutMe: "" } });
+    expect(await me(ana, "PUT", { aboutMe: "I close the month." })).toMatchObject({ status: 200, body: { name: "Ana", email: "ana@acme.test", aboutMe: "I close the month." } });
+    for (const extra of [{ name: "Carla" }, { displayName: "Carla" }, { email: "carla@acme.test" }, { avatarUrl: "" }]) {
+      expect([extra, (await me(ana, "PUT", { aboutMe: "Overwritten", ...extra })).status]).toEqual([extra, 400]);
+    }
+    expect((await me(ana)).body).toEqual({ name: "Ana", email: "ana@acme.test", aboutMe: "I close the month." });
+    for (const who of [diego, carla]) {
+      expect((await me(who)).body.aboutMe).toBe("");
+      expect(JSON.stringify((await server.answer("GET", "/api/config", who.cookie)).body)).not.toContain("I close the month.");
+    }
+    for (const who of [diego, carla]) expect(chats.get(who)!.stream.events.filter((event) => JSON.stringify(event.data).includes("I close the month."))).toEqual([]);
+  }, 60_000);
+
   it("keeps everything Ana has when her address changes", async () => {
     expect((await server.answer("PUT", `/api/bots/${shared.id}/memory/mine/file`, ana.cookie, {}, { text: "Ana prefers short answers." })).status).toBe(200);
     for (const threadId of [chats.get(ana)!.threadId, reportsChat.threadId]) {
       await expect.poll(async () => ((await reading(ana, threadId)).body.messages as (Line & { role?: string; kind?: string })[]).some((line) => line.role === "bot" && line.kind === "text"), { timeout: 30_000 }).toBe(true);
     }
     before = await hers();
-    expect(before).toMatchObject({ key: ana.key, memory: "Ana prefers short answers.", found: expect.arrayContaining([chats.get(ana)!.threadId]) });
+    expect(before).toMatchObject({ key: ana.key, memory: "Ana prefers short answers.", aboutMe: "I close the month.", found: expect.arrayContaining([chats.get(ana)!.threadId]) });
     expect(before.bots.map((one) => [one.id, one.person ?? one.reportsTo])).toEqual(expect.arrayContaining([[reports.id, ana.key], [expect.any(String), ana.key]]));
 
     expect((await server.answer("POST", "/api/identity/me/email", ana.cookie, {}, { email: MOVED })).body).toEqual({ status: "sent" });
