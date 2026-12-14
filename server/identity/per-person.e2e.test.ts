@@ -6,7 +6,13 @@ import { connect } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { nameFromEmail } from "../../shared/bot-owner.ts";
+import { ADMINISTRATIVE_PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { startIdentityServer, type EventStreamReader, type IdentityServer } from "../testing/identity-server.ts";
+import { startMailbox, type Mailbox } from "../testing/mailbox.ts";
+import { hashPassword } from "./password.ts";
+import { IDENTITY_SESSION_COOKIE } from "./server-mode.ts";
+import { createSession } from "./sessions.ts";
+import { activePerson } from "./test-fixtures.ts";
 
 type Bot = { id: string; threadId: string; tasks: { threadId: string; unread?: boolean; private?: boolean }[] };
 
@@ -452,4 +458,212 @@ describe("a question the bot forwards to the person who answers it", () => {
       for (const other of [ana, diego]) expect((await needs(other)).filter((item) => item.kind === "question")).toEqual([]);
     } finally { asked.close(); }
   }, 120_000);
+});
+
+// The journeys of the spec, in order, on one server: two members and an administrator with every administrative permission.
+describe("Ana, Diego and Carla on one server", () => {
+  type Person = { id: string; cookie: string; key: string };
+  type Listed = Bot & { name: string; yourAccess?: string; reportsTo?: string; createdBy?: string; defaultBot?: { person?: string } };
+  type Chat = { threadId: string; secret: string; stream: EventStreamReader; since: string };
+  const PASSWORD = `pw ${randomUUID()}`;
+  const MOVED = "ana.souza@acme.test";
+  let mailbox: Mailbox;
+  let server: IdentityServer;
+  let owner: string;
+  let ana: Person, diego: Person, carla: Person;
+  let shared: Listed, reports: Listed;
+  let reportsChat: { threadId: string };
+  const chats = new Map<Person, Chat>();
+
+  const bots = async (who: Person) => (await server.answer("GET", "/api/bots", who.cookie)).body.bots as Listed[];
+  const bot = async (who: Person, id: string) => (await bots(who)).find((one) => one.id === id);
+  const reading = (who: Person, threadId: string) => server.answer("GET", `/api/threads/${threadId}/messages`, who.cookie);
+  const hits = async (who: Person, words: string) =>
+    ((await server.answer("GET", `/api/search?q=${encodeURIComponent(words)}`, who.cookie)).body.hits as { threadId: string }[]).map((hit) => hit.threadId);
+  const open = async (who: Person, id: string, title: string) => {
+    const made = await server.answer("POST", `/api/bots/${id}/tasks`, who.cookie, {}, { title });
+    expect([made.status, made.body.error]).toEqual([201, undefined]);
+    return made.body.task as { threadId: string };
+  };
+  const others = (who: Person) => [...chats].filter(([one]) => one !== who).map(([, chat]) => chat);
+  const naming = (what: unknown, chat: Chat) => [chat.threadId, chat.secret].filter((text) => JSON.stringify(what).includes(text));
+
+  async function join(name: string, profileId: string): Promise<Person> {
+    const hash = await hashPassword(PASSWORD);
+    const { id, token } = server.database((db) => {
+      const person = activePerson(db, `${name.toLowerCase()}@acme.test`, profileId, hash);
+      db.prepare("UPDATE people SET name = ? WHERE id = ?").run(name, person.id);
+      const session = createSession(db, { person, deviceId: null, verified: true });
+      // As if they had just proved themselves again, which the sensitive routes ask for.
+      db.prepare("UPDATE sessions SET reauth_at = ? WHERE id = ?").run(Date.now(), session.id);
+      return { id: person.id, token: session.token };
+    });
+    const cookie = `${IDENTITY_SESSION_COOKIE}=${token}`;
+    return { id, cookie, key: await keyOf(server, cookie) };
+  }
+
+  /** Everything Ana has, as she reads it. */
+  async function hers() {
+    const listed = await bots(ana);
+    const { body: memory } = await server.answer("GET", `/api/bots/${shared.id}/memory/mine/file`, ana.cookie);
+    return {
+      key: await keyOf(server, ana.cookie),
+      bots: listed.map((one) => ({ id: one.id, yourAccess: one.yourAccess, reportsTo: one.reportsTo, person: one.defaultBot?.person, tasks: one.tasks.map((task) => task.threadId).sort() })),
+      lines: ((await reading(ana, chats.get(ana)!.threadId)).body.messages as Line[]).map((line) => [line.id, line.text]),
+      reports: ((await reading(ana, reportsChat.threadId)).body.messages as Line[]).map((line) => [line.id, line.text]),
+      found: await hits(ana, "quarterly"),
+      memory: memory.text,
+    };
+  }
+  let before: Awaited<ReturnType<typeof hers>>;
+
+  beforeAll(async () => {
+    mailbox = await startMailbox();
+    server = await startIdentityServer({ DMZ_SIGNIN_SMTP_URL: mailbox.url });
+    owner = server.ownerCookie();
+    [ana, diego, carla] = [await join("Ana", "member"), await join("Diego", "member"), await join("Carla", "admin")];
+    shared = (await server.answer("POST", "/api/bots", owner, {}, { name: "Finance", visibility: "everyone" })).body.bot as Listed;
+    for (const [who, word] of [[ana, "salary"], [diego, "bonus"], [carla, "audit"]] as const) {
+      const stream = server.stream(who.cookie);
+      const since = String((await stream.waitFor((event) => event.event === "hello")).data.cursor);
+      chats.set(who, { threadId: (await open(who, shared.id, "Alone")).threadId, secret: `the quarterly ${word} number`, stream, since });
+    }
+    for (const [who, chat] of chats) {
+      expect((await say(server, who.cookie, shared, chat.threadId, chat.secret)).status).toBeLessThan(300);
+      await told(chat.stream, chat.secret);
+    }
+    // Sent last: whoever reads it would have been sent the others' lines before it.
+    expect((await say(server, owner, shared, shared.threadId, "a word to everyone")).status).toBeLessThan(300);
+    for (const { stream } of chats.values()) await told(stream, "a word to everyone");
+  }, 180_000);
+  afterAll(async () => { await server?.stop(); await mailbox?.close(); });
+
+  it("gives Carla every administrative permission, and Ana and Diego none", async () => {
+    const held = async (who: Person) => ((await server.answer("GET", "/api/identity/me", who.cookie)).body as { permissions: string[] }).permissions;
+    expect(await held(carla)).toEqual(expect.arrayContaining([...ADMINISTRATIVE_PERMISSIONS]));
+    for (const who of [ana, diego]) expect((await held(who)).filter((one) => (ADMINISTRATIVE_PERMISSIONS as readonly string[]).includes(one))).toEqual([]);
+  });
+
+  it("sends nobody another's conversation with the same bot by stream, live or replayed", async () => {
+    for (const [who, chat] of chats) {
+      for (const other of others(who)) expect(chat.stream.events.filter((event) => naming(event.data, other).length)).toEqual([]);
+      const again = server.stream(who.cookie, `?since=${encodeURIComponent(chat.since)}`);
+      expect((await again.waitFor((event) => event.event === "hello")).data.resumed).toBe(true);
+      await told(again, "a word to everyone");
+      expect(again.events.filter((event) => naming(event.data, chat).length).length).toBeGreaterThan(0);
+      for (const other of others(who)) expect(again.events.filter((event) => naming(event.data, other).length)).toEqual([]);
+    }
+  }, 90_000);
+
+  it("gives nobody another's conversation by a route, and answers as if it did not exist", async () => {
+    for (const [who, chat] of chats) {
+      expect((await reading(who, chat.threadId)).status).toBe(200);
+      for (const other of others(who)) {
+        for (const path of [`/api/threads/${other.threadId}/messages`, `/api/threads/${other.threadId}/export`, `/api/threads/${other.threadId}/export?format=json`, `/api/threads/${other.threadId}/goals`]) {
+          const refused = await server.answer("GET", path, who.cookie);
+          expect([path, refused.status, refused.body.error]).toEqual([path, 404, "no such conversation"]);
+        }
+        const written = await say(server, who.cookie, shared, other.threadId, "let me in");
+        expect([written.status, written.body.error]).toEqual([404, "no such conversation"]);
+        for (const path of ["/api/bots", "/api/notifications", "/api/needs-you", "/api/today?since=0", "/api/inbox"]) {
+          const listed = await server.answer("GET", path, who.cookie);
+          expect([path, listed.status, naming(listed.body, other)]).toEqual([path, 200, []]);
+        }
+      }
+    }
+  }, 90_000);
+
+  it("finds in a search only the searcher's own conversation, though every one has the word", async () => {
+    for (const [who, chat] of chats) {
+      await expect.poll(() => hits(who, "quarterly"), { timeout: 30_000 }).toContain(chat.threadId);
+      expect(new Set(await hits(who, "quarterly"))).toEqual(new Set([chat.threadId]));
+      for (const other of others(who)) {
+        const inside = await server.answer("GET", `/api/search?q=quarterly&threadId=${other.threadId}`, who.cookie);
+        expect([inside.status, inside.body.error]).toEqual([404, "no such conversation"]);
+      }
+    }
+  }, 60_000);
+
+  it("lets Diego make a bot of his own, whose settings Carla reads and changes, and whose conversations she does not read", async () => {
+    const made = await server.answer("POST", "/api/bots", diego.cookie, {}, { name: "Reports" });
+    expect([made.status, made.body.error]).toEqual([201, undefined]);
+    reports = made.body.bot as Listed;
+    const private_ = await open(diego, reports.id, "Draft");
+    expect((await say(server, diego.cookie, reports, private_.threadId, "a draft nobody else reads")).status).toBeLessThan(300);
+
+    expect([Boolean(await bot(diego, reports.id)), Boolean(await bot(ana, reports.id))]).toEqual([true, false]);
+    expect((await server.answer("PATCH", `/api/bots/${reports.id}`, carla.cookie, {}, { title: "Monthly numbers" })).status).toBe(200);
+    const seen = await bot(carla, reports.id);
+    expect(seen).toMatchObject({ name: "Reports", title: "Monthly numbers", createdBy: diego.key, yourAccess: "edit" });
+    expect(seen!.tasks.map((task) => task.threadId)).not.toContain(private_.threadId);
+    expect(JSON.stringify(seen)).not.toContain("a draft nobody else reads");
+    for (const threadId of [private_.threadId, reports.threadId]) expect([threadId, (await reading(carla, threadId)).status]).toEqual([threadId, 404]);
+    expect((await say(server, carla.cookie, reports, private_.threadId, "let me in")).status).toBe(404);
+    expect(await hits(carla, "draft nobody")).toEqual([]);
+  }, 60_000);
+
+  it("gives Ana the use of it, then its ownership, by Carla's hand and not by Ana's", async () => {
+    const path = `/api/bots/${reports.id}`;
+    const access = { everyone: "none", people: { [ana.key]: "chat" } };
+    expect((await server.answer("PUT", `${path}/access`, diego.cookie, {}, access)).body).toMatchObject({ code: "permission", permission: "bots.manage" });
+    await useBy(server, carla.cookie, reports, access);
+    expect(await bot(ana, reports.id)).toMatchObject({ yourAccess: "chat" });
+    reportsChat = await open(ana, reports.id, "Mine");
+    expect((await say(server, ana.cookie, reports, reportsChat.threadId, "what do we have this month")).status).toBeLessThan(300);
+
+    expect((await server.answer("PUT", `${path}/reports-to`, ana.cookie, {}, { person: ana.key })).status).toBe(403);
+    expect((await server.answer("PUT", `${path}/reports-to`, carla.cookie, {}, { person: ana.key })).status).toBe(200);
+    expect(await bot(ana, reports.id)).toMatchObject({ yourAccess: "edit", reportsTo: ana.key });
+    // Owning the bot opens nobody's conversation with it: Diego's stays his, and Ana's is hers.
+    expect((await bot(ana, reports.id))!.tasks.map((task) => task.threadId)).toContain(reportsChat.threadId);
+    expect(await hits(ana, "draft nobody")).toEqual([]);
+    expect((await reading(diego, reportsChat.threadId)).status).toBe(404);
+    expect((await server.answer("PUT", `${path}/reports-to`, diego.cookie, {}, { person: diego.key })).status).toBe(403);
+  }, 60_000);
+
+  it("keeps everything Ana has when her address changes", async () => {
+    expect((await server.answer("PUT", `/api/bots/${shared.id}/memory/mine/file`, ana.cookie, {}, { text: "Ana prefers short answers." })).status).toBe(200);
+    for (const threadId of [chats.get(ana)!.threadId, reportsChat.threadId]) {
+      await expect.poll(async () => ((await reading(ana, threadId)).body.messages as (Line & { role?: string; kind?: string })[]).some((line) => line.role === "bot" && line.kind === "text"), { timeout: 30_000 }).toBe(true);
+    }
+    before = await hers();
+    expect(before).toMatchObject({ key: ana.key, memory: "Ana prefers short answers.", found: expect.arrayContaining([chats.get(ana)!.threadId]) });
+    expect(before.bots.map((one) => [one.id, one.person ?? one.reportsTo])).toEqual(expect.arrayContaining([[reports.id, ana.key], [expect.any(String), ana.key]]));
+
+    expect((await server.answer("POST", "/api/identity/me/email", ana.cookie, {}, { email: MOVED })).body).toEqual({ status: "sent" });
+    const link = () => /\/confirmar#([\w-]+)/.exec((mailbox.sent.findLast((mail) => mail.to === MOVED)?.data ?? "").replace(/=\r?\n/g, ""))?.[1];
+    await expect.poll(link, { timeout: 15_000 }).toBeTruthy();
+    expect((await server.answer("POST", "/api/identity/email/confirm", undefined, {}, { token: link() })).body).toEqual({ status: "done" });
+
+    const people = (await server.answer("GET", "/api/team/people", diego.cookie)).body.people as { key: string; email: string }[];
+    expect(people.filter((one) => one.key === ana.key).map((one) => one.email)).toEqual([MOVED]);
+    expect(await hers()).toEqual(before);
+    expect((await reading(diego, chats.get(ana)!.threadId)).status).toBe(404);
+  }, 90_000);
+
+  it("shuts Ana out when she is deactivated, losing and showing nothing of hers, and gives all of it back", async () => {
+    const own = before.bots.find((one) => one.person === ana.key)!;
+    const state = (value: "active" | "disabled") => server.answer("PATCH", `/api/identity/people/${ana.id}`, carla.cookie, {}, { state: value });
+    const signIn = () => server.answer("POST", "/api/identity/sign-in", undefined, {}, { email: MOVED, password: PASSWORD });
+    expect(await bot(carla, own.id)).toBeUndefined();
+
+    expect((await state("disabled")).status).toBe(200);
+    expect((await server.answer("GET", "/api/bots", ana.cookie)).status).toBe(401);
+    expect((await signIn()).cookies.filter((one) => one.startsWith(IDENTITY_SESSION_COOKIE))).toEqual([]);
+    expect(await bot(carla, reports.id)).toMatchObject({ reportsTo: ana.key });
+    // Her own DmzBot is there for who manages bots to configure while she is away, and still not to read.
+    expect(await bot(carla, own.id)).toMatchObject({ yourAccess: "edit" });
+    expect(await bot(diego, own.id)).toBeUndefined();
+    for (const who of [carla, diego]) {
+      for (const threadId of [chats.get(ana)!.threadId, reportsChat.threadId, ...own.tasks]) expect([threadId, (await reading(who, threadId)).status]).toEqual([threadId, 404]);
+      expect(await hits(who, "quarterly")).not.toContain(chats.get(ana)!.threadId);
+    }
+
+    expect((await state("active")).status).toBe(200);
+    const back = await signIn();
+    expect(back.body).toEqual({ status: "done" });
+    ana.cookie = back.cookies.find((one) => one.startsWith(`${IDENTITY_SESSION_COOKIE}=`))!;
+    expect(await hers()).toEqual(before);
+    expect(await bot(carla, own.id)).toBeUndefined();
+  }, 90_000);
 });
