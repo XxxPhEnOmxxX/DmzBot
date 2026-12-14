@@ -648,10 +648,37 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 <a id="grilling-da-06"></a>
 
-## 2026-12-14 — Grilling da 06, rodada 1
+## 2026-12-14 — Grilling da 06, rodadas 1 e 2
 
-- **Pergunta:** a rodada 1 (Q1 a Q10) do grilling da 2026-12-13-06, adiantado pela [decisão da folga](#folga-durante-a-04).
-- **Citação:** "Sim, todas as recomendações".
+- **Pergunta:** as rodadas 1 (Q1 a Q10) e 2 (Q11 a Q13) do grilling da 2026-12-13-06, adiantado pela [decisão da folga](#folga-durante-a-04).
+- **Citação:** à rodada 1, "Sim, todas as recomendações"; à rodada 2, "Q13 você mesmo escreve a Spec e o plano" e "Restante as recomendações".
 - **Escopo:** 2026-12-13-06.
 - **Validade:** até a entrega da 06 ou nova decisão do usuário.
-- **Efeito:** detalhes no [grilling da 06](../../.superpowers/sdd/2026-12-13-06-retirar-cloud/grilling.md); o resumo da 06 passa a incluir o workspace hospedado pelo portal e o cliente.
+- **Efeito:** detalhes no [grilling da 06](../../.superpowers/sdd/2026-12-13-06-retirar-cloud/grilling.md); o resumo da 06 passa a incluir o workspace hospedado pelo portal e o cliente. A spec e o plano da 06 são escritos pelo orquestrador (Q13).
+
+<a id="plano-da-06"></a>
+
+## 2026-12-14 — Spec, plano e ADR 0013 da 06, plano curto da 2026-12-14-03 e a nova 2026-12-14-08
+
+- **Pergunta:** a aprovação da spec, do plano e da ADR 0013 da 2026-12-13-06, escritos pelo orquestrador (Q13 do grilling da 06); o plano curto da correção 2026-12-14-03, da investigação do Codex; e o destino das 18 falhas de `server/host` no Windows.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-06, 2026-12-14-03 e a nova 2026-12-14-08.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **06:** a [spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-cloud.md) e o [plano](../contexts/servidor-e-conversas/plans/2026-12-14-retirar-cloud.md) estão aprovados e a [ADR 0013](../architecture/decisions/0013-openmausbot-como-referencia.md) aceita, na branch da 06; a 06 passa a `em andamento` e executa depois da entrega da 05 e da 2026-12-14-02, por sessões em duas trilhas, com revisão do orquestrador a cada commit.
+  - **2026-12-14-03:** só testes (`server/themes/tool.test.ts`, `server/themes.tool.e2e.test.ts`, `server/drivers/codex-shared-home.test.ts` e, se compartilhada, uma sonda de capacidade de link em `server/testing/`); as asserções continuam inteiras no Linux; no Windows sem privilégio de link, junction nas pastas e os casos de link de arquivo condicionados a uma sonda real; produto, API e dados sem mudança; executada pelo Codex na branch `dev/2026-12-14-03-testes-windows`. O Modo de Desenvolvedor do Windows não é ligado.
+  - **2026-12-14-08 (correção, plataforma):** os 18 casos de `server/host` que falham com `EPERM` no Windows, numa mudança própria depois da 03.
+
+<a id="plano-da-14-05"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-05
+
+- **Pergunta:** o plano curto da correção 2026-12-14-05, da investigação só de leitura do orquestrador.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-05.
+- **Validade:** até a entrega da 05 desta data ou nova decisão do usuário.
+- **Efeito:**
+  - recusa do caminho npm, com teste que falha antes, em cinco pontos: o script de instalação do desktop por SSH (`electron/server-install-plan.mjs`) para antes de `npm view` e `npm install` com o código de falha `unpublished`, e a tela mostra o motivo e o caminho do instalador ou do código-fonte (frases novas em `en` e `pt-br`), enquanto uma instalação já presente continua sendo iniciada sem baixar; o plano de atualização da frota (`server/fleet.ts`) perde o passo npm e recusa; `server/service-cli.ts` recusa a cópia pelo npm; `server/update-check.ts` não sugere comando para o tipo `npm`; `deploy/update-npm.sh` recusa no início;
+  - a opção “Seu próprio servidor” não é escondida nesta correção;
+  - fora: documentação (2026-12-14-04), frases com `npx dmzbot` (2026-12-14-06) e `npm-package.yml`;
+  - executada pelo primeiro agente livre, na branch `dev/2026-12-14-05-recusar-npm`.

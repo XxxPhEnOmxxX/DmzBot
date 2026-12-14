@@ -1,6 +1,6 @@
 # Grilling — retirar o código do Cloud e do workspace hospedado (2026-12-14)
 
-Pedido: a mudança 2026-12-13-06, registrada a partir da Q77 do [grilling da 08](../2026-12-12-08-autorizacao/grilling.md): “os `team-*` que só servem ao Cloud saem na 2026-12-13-06”. O grilling foi adiantado para o fim da 04 pela [decisão de 2026-12-14](../../../docs/changes/decisions.md#folga-durante-a-04). Mudanças relacionadas: 2026-12-09-10 (retirou as conexões com os serviços do OpenMausBot e passou a recusar o modo Cloud), 2026-12-10-07 (retirou a `enterprise/` e passou a recusar o workspace hospedado), 2026-12-13-04 (inventário do interruptor por pessoa, com os pontos marcados “Cloud (06)”), 2026-12-13-05 (desliga as rotas do Cloud no modo servidor, Q118), 2026-12-13-10, 11 e 12 (religam partes do antigo Team pela pessoa do `identity.db`). Na rodada 1 o usuário aceitou todas as recomendações.
+Pedido: a mudança 2026-12-13-06, registrada a partir da Q77 do [grilling da 08](../2026-12-12-08-autorizacao/grilling.md): “os `team-*` que só servem ao Cloud saem na 2026-12-13-06”. O grilling foi adiantado para o fim da 04 pela [decisão de 2026-12-14](../../../docs/changes/decisions.md#folga-durante-a-04). Mudanças relacionadas: 2026-12-09-10 (retirou as conexões com os serviços do OpenMausBot e passou a recusar o modo Cloud), 2026-12-10-07 (retirou a `enterprise/` e passou a recusar o workspace hospedado), 2026-12-13-04 (inventário do interruptor por pessoa, com os pontos marcados “Cloud (06)”), 2026-12-13-05 (desliga as rotas do Cloud no modo servidor, Q118), 2026-12-13-10, 11 e 12 (religam partes do antigo Team pela pessoa do `identity.db`). Na rodada 1 o usuário aceitou todas as recomendações; na rodada 2, todas menos a Q13, em que escolheu que o orquestrador escreva a spec e o plano.
 
 ## Fatos levantados
 
@@ -26,6 +26,9 @@ Na `dev/2026-12-13-04-dados-por-pessoa` em `35cfdaf987`, a base de que a 06 part
 | Q8 | Testes, fakes e fixtures do código retirado saem com ele; esta decisão é a aprovação da exclusão desses arquivos. As catracas acompanham: o tamanho do `index.ts` baixa, as entradas de `REMAINING` com motivo “06” somem e as linhas de rota do Cloud saem da tabela de permissões. |
 | Q9 | Uma mudança e um PR, com tarefas por área: módulos do servidor, `index.ts`, rotas e permissões, cliente, textos e documentação. |
 | Q10 | O DmzBot deixa de acompanhar o OpenMausBot por merge; o upstream fica como referência, com leitura e cópia pontual. |
+| Q11 | O critério da Q1 vale para o repositório inteiro: além de `server/`, `shared/` e `src/`, também `electron/`, `packages/` e o companion, `deploy/`, `scripts/` e `.github/workflows/`, pelo mesmo inventário. |
+| Q12 | O fluxo do desktop de entrar numa conta Cloud ou escolher um servidor Cloud, se existir, sai sem aviso na tela; o desktop fica com o servidor local e os servidores próprios. |
+| Q13 | **Escolha do usuário:** o orquestrador escreve a spec e o plano da 06 (a recomendação era o Claude Code #3, como na 05), durante a execução da 05, e os leva ao usuário. A execução segue o modelo da 04, uma sessão executora por tarefa com revisão do orquestrador a cada commit; o inventário (Q7) é a Tarefa 1; a remoção começa depois da entrega da 05 e da 2026-12-14-02. |
 
 ## Fora do escopo
 
@@ -35,4 +38,4 @@ Na `dev/2026-12-13-04-dados-por-pessoa` em `35cfdaf987`, a base de que a 06 part
 
 ## Confirmação
 
-Pendente.
+2026-12-14: “Sim, confirmo”, ao resumo do entendimento (critério, alcance no repositório inteiro, recusa na partida mantida, nenhum dado tocado, inventário antes de apagar, um PR, spec e plano pelo orquestrador, execução depois da 05 e da 2026-12-14-02, upstream só como referência).
