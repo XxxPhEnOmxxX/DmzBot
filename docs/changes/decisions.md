@@ -744,3 +744,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **2026-12-14-09 (correção):** só documentação. Saem `account login` e `logout`, `serve --tunnel`, `serve --relay`, o endereço DmzBot, a conta DmzBot e o serviço de contas de README, `apps/docs` (computers, self-hosting, deploy-vps, networking, analytics, ios-companion) e `docs` (analytics, cli-onboarding, phone-web-app, ios-companion); o "Path A" do `deploy-vps.mdx` vira um bloco com o próprio túnel do cloudflared e `--public-url`; o texto diz que, sem domínio nem proxy, resta a rede local; o Tailscale não é indicado como alternativa. As páginas do Cloud (`server-plan.mdx`, `connected-servers.mdx`) ficam para a 2026-12-13-06.
   - **Ordem:** o Claude Code #3 executa a 2026-12-14-08, a 2026-12-14-09 e a 2026-12-14-06, com `/clear` entre elas.
   - **2026-12-14-11 (remoção, Distribuição e operação):** registrada como aberta, depois da 2026-12-13-06, com grilling na hora dela.
+
+<a id="registro-da-14-12"></a>
+
+## 2026-12-14 — Registro da 2026-12-14-12
+
+- **Pergunta:** começar a Tarefa 14 da 2026-12-13-04, registrar como mudança `aberta` o limite de 50 mil conversas de `server/thread-starters.ts` e marcar a Tarefa 13 no plano.
+- **Citação:** "sim, pode começar a Tarefa 14 e registrar as pendências".
+- **Escopo:** a Tarefa 14 da 2026-12-13-04, a marca da Tarefa 13 e a nova 2026-12-14-12.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:** a 2026-12-14-12 fica aberta, com trilha proposta de correção. O limite é anterior à 2026-12-13-04, que só o documentou como risco aberto no charter de Servidor e conversas.
