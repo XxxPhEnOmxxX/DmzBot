@@ -43,7 +43,8 @@ Invariantes:
 - No modo servidor não há conversa de equipe:
   - a conversa principal é de quem criou o bot; a que alguém abre, de quem a abriu;
   - a que um bot abre a partir de uma sala ou de outra conversa é lida por quem lê a origem; se a origem não existe mais, ninguém a lê;
-  - a de uma rotina, de um webhook ou sem origem é de quem era dono do bot quando ela começou, e a troca de dono não a move; num bot sem dono, ninguém a lê;
+  - a rotina nascida numa conversa privada é só da pessoa dessa conversa, com as execuções e os relatórios dela (`server/routine-home.ts`, `server/automation-destinations.ts`);
+  - a de qualquer outra rotina, de um webhook ou sem origem é de quem era dono do bot quando ela começou, e a troca de dono não a move; num bot sem dono, ninguém a lê;
   - a de equipe gravada antes dessa regra é lida só pelo dono atual do bot.
 - Nenhuma permissão, nem o conjunto das administrativas, dá acesso à conversa privada de outra pessoa; a recusa é 404, igual à de uma conversa que não existe (`server/host/team-private.ts`). `bots.manage` vê e edita a configuração dos bots, não as conversas, e a prévia das instruções não leva o “Sobre você” de ninguém. O backup do workspace não existe no modo servidor, na API nem na tela: o arquivo levaria as conversas de todos.
 - Um turno lê a parte comum do bot e a própria audiência, e grava só na própria audiência. Seguem a audiência a camada de memória, a pasta de trabalho, o escopo de git, a casa do motor e o navegador (`server/host/cloud-team-host.ts`, `server/engine-homes/`). A consolidação de memória entre conversas fica desligada.
@@ -119,7 +120,7 @@ Dívida conhecida:
 
 Mudança 2026-12-12-19: o bot guarda `avatarId`, separado da cor e da foto. `server/bot-look.ts` escolhe o menos usado quando ninguém define um, e `server/new-bot-default-avatar.ts` guarda o padrão de novos bots. Um perfil antigo, sem `avatarId`, recebe sempre o mesmo personagem, pela tabela de `shared/ipe-avatar.ts`. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
-Mudança 2026-12-13-04, dados por pessoa no modo servidor: [ADR 0011](../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md), [spec](specs/2026-12-13-dados-por-pessoa.md), [plano](plans/2026-12-13-dados-por-pessoa.md) e [ledger](../../../.superpowers/sdd/2026-12-13-04-dados-por-pessoa/ledger.md). Ficaram para outras mudanças: rotinas da equipe (2026-12-13-10), unidades da empresa (2026-12-13-11), conexões e webhooks por pessoa (2026-12-13-12) e conexão entre bots de pessoas diferentes (2026-12-13-14).
+Mudança 2026-12-13-04, dados por pessoa no modo servidor: [ADR 0011](../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md), [spec](specs/2026-12-13-dados-por-pessoa.md), [plano](plans/2026-12-13-dados-por-pessoa.md) e [ledger](../../../.superpowers/sdd/2026-12-13-04-dados-por-pessoa/ledger.md). Ficaram para outras mudanças: a autoridade de quem criou a rotina, as rotinas de sala e as criadas pela tela sem conversa privada (2026-12-13-10), unidades da empresa (2026-12-13-11), conexões e webhooks por pessoa (2026-12-13-12) e conexão entre bots de pessoas diferentes (2026-12-13-14).
 
 Planos e specs herdados do upstream ficam em `docs/plans/` e `docs/specs/`.
 

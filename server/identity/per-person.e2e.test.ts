@@ -1,12 +1,15 @@
 // Each person's own data on the real server in server mode (ADR 0011): a private conversation stays off everyone else's
 // lists, searches, notifications and event stream, an admin's and the Owner's included.
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { nameFromEmail } from "../../shared/bot-owner.ts";
 import { ADMINISTRATIVE_PERMISSIONS } from "../../shared/identity/permissions.ts";
+import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type EventStreamReader, type IdentityServer } from "../testing/identity-server.ts";
 import { startMailbox, type Mailbox } from "../testing/mailbox.ts";
 import { hashPassword } from "./password.ts";
@@ -584,6 +587,103 @@ describe("a conversation nobody else is in", () => {
     expect([await readers(first), await readers(mira.threadId)]).toEqual([["ana"], ["ana"]]);
     expect(await readers(await run(beto))).toEqual(["beto"]);
   }, 180_000);
+});
+
+// A routine made in someone's private chat is that person's whole: its definition, its runs and what they report.
+describe("a routine made in a person's private chat on a server", () => {
+  type Listed = { id: string; name: string; prompt: string; sourceThreadId?: string; resultsThreadId?: string };
+  type Run = { id: string; routineId: string; status: string; threadId?: string };
+  const PROMPT = "Check the raise Ana asked for.", REPLY = "Ana's raise is approved.", NAME = "Raise watch";
+  let server: IdentityServer;
+  let plans: string;
+  let carla: string, diego: string, ana: string;
+  let ledger: Bot;
+  let hall: Room;
+  let chat: string, routineId: string;
+  let carlaStream: EventStreamReader, diegoStream: EventStreamReader;
+
+  const listed = async (cookie: string) => (await server.answer("GET", "/api/routines", cookie)).body as { routines: Listed[]; runs: Run[] };
+  const lines = async (cookie: string, threadId: string) => {
+    const read = await server.answer("GET", `/api/threads/${threadId}/messages`, cookie);
+    expect(read.status).toBe(200);
+    return read.body.messages as (Line & { automation?: { runId?: string } })[];
+  };
+  const everythingOf = async (cookie: string) => {
+    const { tasks } = await botFor(server, cookie, ledger.id);
+    return { threads: tasks.map((task) => task.threadId), text: JSON.stringify(await Promise.all(tasks.map((task) => lines(cookie, task.threadId)))) };
+  };
+  const runIt = async () => {
+    const started = await server.answer("POST", `/api/routines/${routineId}/run`, ana);
+    expect(started.status, JSON.stringify(started.body)).toBe(201);
+    const { id } = started.body.run as Run;
+    await expect.poll(async () => (await listed(ana)).runs.find((run) => run.id === id)?.status, { timeout: 60_000 }).toBe("completed");
+    return (await listed(ana)).runs.find((run) => run.id === id)!;
+  };
+
+  beforeAll(async () => {
+    plans = mkdtempSync(join(tmpdir(), "dmz-routine-plan-"));
+    const plan = join(plans, "room-plan.json");
+    server = await startIdentityServer({ FAKE_CLAUDE_ROOM_PLAN: plan });
+    [carla, diego, ana] = [server.cookieFor(["bots.manage", "rooms.create", "routines.create"]), server.cookieFor(["bots.create", "routines.create"]), server.cookieFor(["routines.create"])];
+    ledger = (await server.answer("POST", "/api/bots", diego, {}, { name: "Ledger" })).body.bot as Bot;
+    await useBy(server, carla, ledger, { everyone: "chat", people: {} });
+    hall = await roomOf(server, carla, ledger);
+    chat = ((await server.answer("POST", `/api/bots/${ledger.id}/tasks`, ana, {}, { title: "Ana alone" })).body.task as { threadId: string }).threadId;
+    [carlaStream, diegoStream] = [server.stream(carla), server.stream(diego)];
+    for (const stream of [carlaStream, diegoStream]) await stream.waitFor((event) => event.event === "hello");
+    writeFileSync(plan, JSON.stringify({ [ledger.id]: { turns: [
+      { steps: [{ tool: "create_trigger", arguments: { when: "schedule", name: NAME, instructions: PROMPT, schedule: { type: "cron", expression: "0 9 1 * *", timeZone: "UTC" } } }], reply: "It is scheduled." },
+      // The engine is also asked for the chat's title, which takes a turn of its own.
+      ...Array.from({ length: 4 }, () => ({ steps: [], reply: REPLY })),
+    ] } }));
+    expect((await say(server, ana, ledger, chat, "Watch my raise every month.")).status).toBeLessThan(300);
+    const card = async () => (await lines(ana, chat) as (Line & { card?: { answered?: string; routineRequest?: { resultId?: string } } })[]).find((line) => line.card?.routineRequest)?.card;
+    await vi.waitFor(async () => expect((await card())?.answered).toBe("allow"), { timeout: 60_000, interval: 100 });
+    routineId = (await card())!.routineRequest!.resultId!;
+    // Written after the routine was: once it arrives, the routine's frame would have too.
+    expect((await post(server, carla, hall, "a line in the hall")).status).toBeLessThan(300);
+    for (const stream of [carlaStream, diegoStream]) await told(stream, "a line in the hall");
+  }, 180_000);
+  afterAll(async () => { await server?.stop(); if (plans) await removeTempDir(plans); });
+
+  it("is listed to that person alone, and reaches no one else's stream", async () => {
+    expect((await listed(ana)).routines.find((routine) => routine.id === routineId)).toMatchObject({ name: NAME, sourceThreadId: chat });
+    for (const other of [carla, diego, server.ownerCookie()]) expect((await listed(other)).routines.map((routine) => routine.id)).not.toContain(routineId);
+    for (const stream of [carlaStream, diegoStream]) expect(stream.events.filter((event) => [routineId, NAME, PROMPT].some((text) => JSON.stringify(event.data).includes(text)))).toEqual([]);
+  }, 60_000);
+
+  it("is not another person's to change, run or delete, whoever manages bots and the bot's owner included", async () => {
+    for (const other of [carla, diego]) {
+      for (const [method, path, body] of [["PATCH", "", { prompt: "Tell me instead." }], ["POST", "/run", {}], ["DELETE", "", {}]] as const) {
+        expect([method, (await server.answer(method, `/api/routines/${routineId}${path}`, other, {}, body)).status]).toEqual([method, 404]);
+      }
+    }
+    expect((await listed(ana)).routines.find((routine) => routine.id === routineId)?.prompt).toBe(PROMPT);
+  }, 60_000);
+
+  it("runs in a private conversation of that person's and reports only into theirs, never the bot's owner's", async () => {
+    const before = await everythingOf(diego);
+    const run = await runIt();
+    for (const [cookie, status] of [[ana, 200], [diego, 404], [carla, 404]] as const) expect((await server.answer("GET", `/api/threads/${run.threadId}/messages`, cookie)).status).toBe(status);
+    await expect.poll(async () => (await lines(ana, chat)).filter((line) => line.automation?.runId === run.id).map((line) => line.text), { timeout: 30_000 }).toEqual([REPLY]);
+    for (const other of [diego, carla]) {
+      expect((await listed(other)).runs.map((one) => one.id)).not.toContain(run.id);
+      expect((await everythingOf(other)).text).not.toContain(REPLY);
+    }
+    expect((await everythingOf(diego)).threads).toEqual(before.threads);
+    // The scripted engine answers everyone with the same words, in the hall too: those are the hall's.
+    const elsewhere = (stream: EventStreamReader) => stream.events.map((event) => JSON.stringify(event.data)).filter((text) => !text.includes(hall.threadId));
+    for (const stream of [carlaStream, diegoStream]) for (const hers of [REPLY, run.id, run.threadId!, chat]) expect(elsewhere(stream).filter((text) => text.includes(hers))).toEqual([]);
+  }, 120_000);
+
+  it("stays that person's to edit, with the conversation it reports into", async () => {
+    const edit = (body: unknown) => server.answer("PATCH", `/api/routines/${routineId}`, ana, {}, body);
+    const kept = await edit({ name: "Raise watch, monthly", resultsThreadId: chat });
+    expect([kept.status, kept.body.error]).toEqual([200, undefined]);
+    expect((await edit({ resultsThreadId: ledger.threadId })).status, "the owner's own conversation").toBe(404);
+    expect((await edit({ resultsThreadId: null })).status).toBe(200);
+    expect((await listed(diego)).routines).toEqual([]);
+  }, 60_000);
 });
 
 // The journeys of the spec, in order, on one server: two members and an administrator with every administrative permission.

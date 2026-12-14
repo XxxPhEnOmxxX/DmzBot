@@ -88,6 +88,42 @@ describe("where an automation reports on a server", () => {
   });
 });
 
+describe("where a routine made in someone's private chat reports on a server", () => {
+  const ana = "p_ana", diego = "p_diego";
+  const made = { ...routine, resultsThreadId: undefined, sourceThreadId: "ana-chat" } as unknown as Routine;
+  /** The bot is Diego's; `people` is whose each conversation with it is. */
+  function server(people: Record<string, string>) {
+    const tasks = new Map(Object.keys(people).map((threadId) => [threadId, { threadId, title: "Chat" }]));
+    const opened: string[][] = [];
+    const store = { bot: () => ({ id: "bot" }), messagesFor: () => [], taskByThread: (_botId: string, threadId: string) => tasks.get(threadId),
+      createTask: (...args: unknown[]) => { const task = { threadId: "made", title: String(args[1]) }; tasks.set("made", task); (args[8] as ((task: unknown) => void) | undefined)?.(task); return task; } } as unknown as AutomationDestinationDeps["store"];
+    const home = (one?: Routine) => (one?.sourceThreadId ? ana : null);
+    return { opened, ...createAutomationDestinations({ store, mainThread: () => "main", runs: () => [], cloud: null,
+      ownersChat: (_botId, threadId, one) => people[threadId] === (home(one) ?? diego),
+      homes: { home, opened: (threadId, person) => { opened.push([threadId, person]); } } }) };
+  }
+
+  it("goes to the chat it was made in, never the bot's owner's", () => {
+    expect(server({ main: diego, "ana-chat": ana }).routine(made, false)).toEqual({ threadId: "ana-chat" });
+    expect(server({ main: diego, "ana-chat": ana }).routine(made, true)).toEqual({ threadId: "ana-chat" });
+    const ownersNow = { ...made, resultsThreadId: "main", lastReportedThreadId: "main" } as Routine;
+    expect(server({ main: diego, "ana-chat": ana }).routine(ownersNow, false)).toEqual({ threadId: "ana-chat" });
+  });
+
+  it("keeps another chat of theirs they chose, and opens one recorded as theirs when none is left", () => {
+    const people = { main: diego, "ana-chat": ana, "ana-other": ana };
+    expect(server(people).routine({ ...made, resultsThreadId: "ana-other" } as Routine, false)).toEqual({ threadId: "ana-other" });
+    const alone = server({ main: diego });
+    expect(alone.routine(made, false)).toEqual({ threadId: "made" });
+    expect(alone.opened).toEqual([["made", ana]]);
+    expect([server(people).isAvailable("bot", "ana-other", made), server(people).isAvailable("bot", "main", made), server(people).isAvailable("bot", "ana-other")]).toEqual([true, false, false]);
+  });
+
+  it("goes to the main chat when the bot is theirs", () => {
+    expect(server({ main: ana, "ana-chat": ana }).routine(made, false)).toEqual({ threadId: "main", main: true });
+  });
+});
+
 describe("where an outside event reports on a desktop or self-hosted home", () => {
   const event = { webhookId: "w", webhookName: "Hook", botId: "bot" };
 

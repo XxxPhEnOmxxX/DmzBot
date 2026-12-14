@@ -34,6 +34,7 @@ Mudança 2026-12-13-04 (feature). Grilling: [Q78 a Q102](../../../../.superpower
 - Acesso aos bots por pessoa, liberado só por `bots.manage`.
 - Dono do bot, troca de dono e perguntas encaminhadas ao dono.
 - Lista de pessoas, menções em salas e presença pela pessoa do `identity.db`.
+- Rotinas por pessoa: de quem é a rotina, quem a vê e altera, a conversa de cada execução e o destino do relatório.
 - Saída de `content.share` do catálogo e de `bots.create` do desconto.
 - Retirada de `server/team-people.ts` e absorção de `server/workspace-people.ts` em `server/identity/` (Q77).
 - Charters, `DESIGN.md` §17 e `docs/verification/identity.md`.
@@ -42,7 +43,7 @@ Mudança 2026-12-13-04 (feature). Grilling: [Q78 a Q102](../../../../.superpower
 - **Na 2026-12-13-12:** conexões pessoais, integrações e gatilhos de entrada por webhook. `connections.own` e `webhooks.create` continuam no desconto.
 - **Na 2026-12-13-05:** autoridade dos agentes, loopback e confiança `service`, que continuam vendo tudo, mais sandbox e limites.
 - **Na 2026-12-13-11:** estrutura da empresa, departamentos, mapa, memória por unidade e Lead.
-- **Na 2026-12-13-10:** rotinas da equipe.
+- **Na 2026-12-13-10:** a autoridade de quem criou a rotina e as rotinas de sala. Limite até lá: a rotina criada pela tela, sem conversa privada, é do dono do bot, e o nome, o prompt e a agenda dela aparecem a quem usa o bot e a quem tem `bots.manage`.
 - **Na 2026-12-13-14:** conexão entre bots de pessoas diferentes.
 - **Na 2026-12-13-06:** o código que só serve ao Cloud.
 - **Descartados pelo usuário:** compartilhar bot pelo dono, pedido de acesso e compartilhar conversa.
@@ -91,6 +92,13 @@ Também ligam:
 Ficam desligados:
 - **A consolidação de memória entre conversas** (`dreamConversations`), como no Team, porque juntaria conversas de pessoas diferentes na memória comum.
 - **A leitura de tudo pelo escopo `admin`:** `viewerFor` deixa de dar `SEES_EVERYTHING` a ele. O viewer de toda pessoa passa a ser o de membro, por chave, com os níveis do acesso. `bots.manage` acrescenta a todos os bots o nível de configuração, sem conversas. O loopback continua com `SEES_EVERYTHING` até a 05.
+
+### Rotinas
+
+- **De quem é:** a rotina nascida numa conversa privada, que reporta a uma conversa privada escolhida ou que é do DmzBot próprio de alguém é só dessa pessoa (`server/routine-home.ts`). A lista, o stream e as rotas respondem às demais, inclusive ao dono do bot e a quem tem `bots.manage`, como se ela não existisse. O turno de outra pessoa também não a vê nem a altera.
+- **Editar:** a pessoa altera a própria rotina com o nível conversar no bot.
+- **Execução e relatório:** a conversa de cada execução nasce privada da pessoa. O relatório vai à conversa dela que a rotina escolheu, senão à principal quando o bot é dela, senão àquela em que a rotina nasceu, senão a uma nova, dela.
+- **Sem conversa privada:** continua do dono do bot quando a execução começa.
 
 ### Acesso aos bots
 
@@ -202,7 +210,7 @@ Com `usePerPerson()`:
 
 - **Privacidade por padrão:**
   - uma conversa sem audiência resolvida não é mostrada a ninguém, exceto ao loopback;
-  - não há conversa de equipe: a conversa principal nasce privada de quem cria o bot, a de uma rotina ou de um webhook nasce privada de quem é dono do bot naquele momento, e a de equipe gravada antes é lida só pelo dono atual do bot (emenda de 2026-12-14 à ADR 0011, itens 2.1 e 2.7);
+  - não há conversa de equipe: a conversa principal nasce privada de quem cria o bot, a de uma rotina nascida numa conversa privada é da pessoa dessa conversa, a de outra rotina ou de um webhook nasce privada de quem é dono do bot naquele momento, e a de equipe gravada antes é lida só pelo dono atual do bot (emenda de 2026-12-14 à ADR 0011, itens 2.1 e 2.7);
   - a conversa que um bot abre a partir de uma sala é lida por quem lê essa sala, e a aberta a partir de outra conversa, por quem lê a conversa de origem; se a origem não existe mais, ninguém a lê; a conversa sem pessoa e sem origem de um bot sem dono não é lida por ninguém até o bot ter dono;
   - um ponto que ainda leia `CLOUD_TEAM` para estas regras é falha de privacidade e tem teste ponta a ponta;
   - a recusa de conversa alheia responde 404, como no Team, para não confirmar que ela existe.
@@ -221,6 +229,7 @@ Com `usePerPerson()`:
   - **Conversa alheia:** `team-private`, com a recusa por caminho, query, corpo e conversa selecionada.
   - **Dono:** troca pelo dono atual, por `bots.manage` e por terceiro (recusada); novo dono desativado (recusado); `owner.update`.
   - **Perguntas:** privada, de bot com dono e de dono desativado.
+  - **Rotinas:** a nascida numa conversa privada não chega a outra pessoa por lista, stream ou rota, roda na conversa da pessoa e só reporta às dela; a sem conversa privada continua do dono do bot.
   - **DmzBot próprio:** criado uma vez por pessoa, idempotente, nunca visível a outra.
   - **Acesso:** conversão de `visibility` com e-mail conhecido e desconhecido; só `bots.manage` muda o acesso.
   - **Memória:** a conversa privada grava só na camada da pessoa; outra pessoa não a lê; a consolidação fica desligada.

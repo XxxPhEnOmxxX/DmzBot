@@ -793,3 +793,14 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - **Backup:** `/api/workspace-backup/*` fica `off` no modo servidor, para qualquer pessoa. A página Importar e exportar sai das Configurações ali, porque o resto dela só lê o próprio computador. A permissão `server.manage` passa a se chamar “Configurações do servidor”. Prevalece sobre a spec da 2026-12-12-08, que incluía o backup nessa permissão. O backup do servidor é da infraestrutura, na 2026-12-12-09. O modo local não muda.
   - **2026-12-14-13:** fica aberta, com trilha proposta de correção, a concluir antes da primeira instalação de cliente.
+
+<a id="rotinas-da-04"></a>
+
+## 2026-12-14 — Rotinas por pessoa na 04 (achado B1 do Code Review)
+
+- **Pergunta:** o Code Review do PR #43 achou que, no modo servidor, a definição de uma rotina nascida na conversa privada de uma pessoa (nome, prompt e agenda) chega a quem usa o mesmo bot e a quem tem `bots.manage`, e que a execução abre na conversa privada do dono do bot, porque `server/host/team-routines.ts` liga o lar da rotina só com `CLOUD_TEAM`. Corrigir na 04 ou aceitar o risco até a 2026-12-13-10.
+- **Citação:** "Aprovo", à recomendação de corrigir na 04, antes do merge.
+- **Escopo:** 2026-12-13-04.
+- **Validade:** até o merge do PR #43.
+- **Efeito:** a 04 passa a ligar o lar e o opener da rotina pelo interruptor de dados por pessoa: a rotina nascida numa conversa privada é só de quem a criou, e a execução abre na conversa privada dessa pessoa. A 2026-12-13-10 fica com a autoridade de quem criou a rotina e as rotinas de sala. A correção passa por nova revisão do delta pelo Code Review.
+- **Complemento:** ao corrigir, o executor achou que só o lar e o opener mandariam o relatório da rotina da pessoa à conversa do dono do bot. Citação: "todas as recomendações. Sim,". A rotina com lar roda como quem a criou, abre a execução e manda o relatório só às conversas dessa pessoa; a ADR 0011, item 2.1, é emendada. A rotina sem lar, criada pela tela, continua do dono do bot, com nome, prompt e agenda visíveis a quem usa o bot e a quem tem `bots.manage`, como limite da 2026-12-13-10.
