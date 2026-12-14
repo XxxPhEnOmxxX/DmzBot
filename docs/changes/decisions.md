@@ -1307,3 +1307,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   3. **Navegador:** `EgressSetup` ganha `who(session) → { bot: string; person: string | null } | null`, injetado pela trilha A. `person` é a pessoa do turno que usa a sessão naquele momento, ou `null`. Sem `who` no modo servidor, a conexão é recusada.
   4. **Divisão entre tarefas:** a Tarefa 15 entrega `policy.ts`, `destinations-log.ts`, a chave `agentNetwork` em `config.ts`, `networkAllow` no esquema do bot, os gates com a decisão e a identidade injetadas (lidas a cada conexão nova) e os testes. A leitura de `config.json` e do registro do bot até os gates e a ligação do `personOf` e do `who` ficam em `server/index.ts`, na 16 ou na 17 (trilha A).
   5. **Risco aceito:** uma ferramenta dentro da caixa que ignora usuário e senha na URL do proxy fica sem rede no modo servidor (falha fechada). O e2e da Tarefa 20 confere `curl`, `git` e o `fetch` do Node; se um motor quebrar, volta como achado.
+
+<a id="contratos-da-tarefa-4-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 4 da 2026-12-13-05 (trilha A)
+
+- **Pergunta:** três premissas do plano que não fecham com o código, levantadas pelo executor antes dos testes: (1) `dmzbot serve` só dá o servidor como pronto quando `GET /api/health` devolve o `pid` do filho (`server/cli.ts:245`), que o loopback só recebe pela confiança `service`, e essa resposta hoje traz a versão; (2) `dmzbot doctor` (`server/headless/commands.ts:23`) só recorre a `health/engines` com 403, e o loopback anônimo passa a receber 401; (3) `server/cli.ts` e `server/phones/owner.ts` não estão na lista da tarefa, mas a dica “dmzbot pair” e os telefones do dono dependem de `loopbackTrust()`.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec da 05.
+- **Escopo:** 2026-12-13-05, Tarefa 4.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. No modo servidor, a resposta pública direta de `GET /api/health` (sem proxy) é `{ app: "dmzbot", pid }`, sem versão; pelo proxy continua `{ ok: true }`. Mora em `beforeGate` (`server/identity/service.ts`).
+  2. `commands.ts` aceita 401 além de 403 para recorrer a `health/engines` (uma linha, com teste em `doctor.test.ts`); no modo local, um 401 com `health/engines` também recusado devolve a recusa original. O plano listava o arquivo como só leitura; esta é a única mudança nele.
+  3. `server/cli.ts` não mostra a dica de pareamento no modo servidor, e `server/phones/owner.ts` trata `"none"` como trata `"service"`; os dois entram na lista da tarefa.
