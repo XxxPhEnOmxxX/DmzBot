@@ -1111,3 +1111,29 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   2. **Chamadas de fundo do Claude e do Codex:** na caixa só no modo servidor; o modo local e o Cloud não mudam.
   3. **Chrome sem caixa no modo servidor:** `BotBox.browserBox` lança `BoxRequiredError` quando a caixa falta; o launcher e o `ChromeEngine` tratam como partida recusada do navegador, sem derrubar o host; o `ChromeEngine` ganha a opção `browserBox`, que a Tarefa 16 liga no `server/index.ts`. Para a 13b, `server/browser/chrome/`, `server/browser/engines.ts`, `server/browser/backends.ts`, `server/browser-engine.ts`, `server/browser-runtime.ts` e `server/host/browser.ts` entram na posse da trilha C.
   4. **Agent-browser no modo servidor:** pendente do usuário.
+
+<a id="agent-browser-e-14-19"></a>
+
+## 2026-12-14 — Agent-browser no modo servidor, 2026-12-14-19 e confirmação da 2026-12-12-09
+
+- **Pergunta:** (1) agent-browser no modo servidor: numa caixa de navegador com o Chrome (1), como programa do servidor com só o Chrome na caixa (2), ou desligado no modo servidor, só com o motor `chrome` na caixa, e o (1) numa mudança futura (3); (2) a 2026-12-14-19: política de Actions no repositório (A), gatilho `pull_request` (B) ou retirar o workflow (C); (3) confirmar o entendimento da 2026-12-12-09.
+- **Citação:** "Prossiga com as recomendações".
+- **Escopo:** 2026-12-13-05 (Tarefa 13b), 2026-12-14-23, 2026-12-14-19 e 2026-12-12-09.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **Agent-browser (3):** no modo servidor só o motor `chrome` é oferecido, com o Chrome na caixa; o agent-browser fica desligado ali, com recusa clara se configurado. O modo local não muda. A spec da 05 recebe esta emenda no próximo intervalo entre tarefas da trilha A. O caminho (1) vira a 2026-12-14-23. Motivo: no caminho (2) o bot dirige um programa do servidor cujos comandos leem caminhos do servidor (por exemplo, enviar arquivo a uma página).
+  - **2026-12-14-19 (C):** vira remoção, com o [plano curto](#plano-da-14-19) aprovado por esta resposta.
+  - **2026-12-12-09:** entendimento confirmado (Q222 a Q238); o orquestrador escreve a spec e o plano para aprovação.
+
+<a id="plano-da-14-19"></a>
+
+### Plano curto da 2026-12-14-19 (remoção)
+
+- **Por quê:** o GitHub passou a bloquear `pull_request_target` em repositório público sem política de eventos (anotação da execução 49386550900; `GET /repos/.../actions/policies` vazio); o arquivo não mudou. No merge a linha da mudança está `entregue`, e `scripts/clean-branches.mjs` só apaga branch de mudança `verificada` (`clean-branches.mjs:309`), então o workflow nada apagaria. O modo padrão do script já limpa as branches remotas (`clean-branches.mjs:292`).
+- **Tarefas:**
+  1. Worktree `.claude/worktrees/2026-12-14-19-retirar-branch-cleanup` e branch `dev/2026-12-14-19-retirar-branch-cleanup` a partir da `main`; linha `em andamento`.
+  2. Remover `.github/workflows/branch-cleanup.yml` e o bloco que o testa em `scripts/clean-branches.test.ts` (`:368-377`); o modo `--remote <branch>` do script fica (uso manual), e o comentário de `scripts/clean-branches.mjs:3` deixa de citar o workflow.
+  3. `docs/ci.md:114`: a entrada “Branch cleanup” sai, e a limpeza é descrita como do agente, ao marcar uma mudança `verificada`.
+  4. Emendas, com data e link para esta entrada: ADR 0004 item 2 (a branch remota é apagada pelo script, rodado pelo agente ao verificar a mudança e no início de sessão, não por workflow; custo e permissões do `branch-cleanup.yml` saem) e ADR 0006 item 3 (sai a frase do `branch-cleanup.yml`).
+  5. `pnpm vitest run scripts/clean-branches.test.ts --maxWorkers=2`, `pnpm lint`; ledger curto e relatório; linha `entregue`; PR com `full-ci` pelo fluxo da ADR 0006; Code Review do #8.
+- **Efeito:** nenhuma configuração do repositório muda; nenhum workflow é disparado à mão. As três branches remotas pendentes (13-04, 14-14, 14-12) ficam até a verificação dessas mudanças.
