@@ -280,7 +280,6 @@ test("the install writes its own id once and keeps it across updates and repairs
 const startOf = (pid) => (existsSync(`/proc/${pid}/stat`)
   ? `proc ${readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\) /s, "").split(" ")[19]}\n`
   : execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", TZ: "UTC0" } }));
-const until = async (check) => { while (!check()) await new Promise((resolve) => setTimeout(resolve, 50)); };
 /** An install running in the background, its output read as it comes. */
 function background(box, text, env = {}) {
   const child = spawn("sh", ["-s"], { env: { ...box.env, ...env }, cwd: box.home, stdio: ["pipe", "pipe", "pipe"] });
