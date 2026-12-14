@@ -861,3 +861,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
     - branch `dev/2026-12-14-12-<slug>` a partir da `main` com a 04.
   - **2026-12-14-13 (feature, Servidor e conversas, toca Interface e desktop):** caminho B. O contrato da aba Dados (`DATA_ROUTES` e `DataBroadcast`) leva a conversa, e o banco e a folha passam a ser por camada (`layerId`), sem migração. Grilling Q126 a Q139, spec e plano aprovados, com a emenda da ADR 0011 como Tarefa 1 do plano.
   - **Ordem (Q137):** a 14-12 logo depois do merge da 2026-12-13-04; depois a 2026-12-13-05; a execução da 14-13 depois da 05 e antes da 2026-12-14-02 e da 2026-12-12-09.
+
+<a id="trilha-da-14-15"></a>
+
+## 2026-12-14 — Trilha da 2026-12-14-15 e limpeza da branch de interface da 04
+
+- **Pergunta:** a trilha da 2026-12-14-15, a rotina com lar cuja conversa de origem some e continua rodando sem que ninguém a veja (achado do executor na correção B1 da 2026-12-13-04), e a remoção do worktree e da branch `dev/2026-12-13-04-dados-por-pessoa-interface`, já contida na `main` depois do merge do PR #43 e sem nada sem commit.
+- **Citação:** "Autorizo".
+- **Escopo:** 2026-12-14-15; a branch e o worktree citados.
+- **Validade:** até a entrega da 2026-12-14-15.
+- **Efeito:**
+  - **2026-12-14-15 (correção, Servidor e conversas):** quando a conversa de origem de uma rotina com lar deixa de existir, a rotina pausa e passa a ser vista só por quem a criou, pelo `createdBy` que a 2026-12-13-05 traz. Executa depois da 05, como correção avulsa, com plano curto do orquestrador.
+  - **Limpeza:** worktree e branch `dev/2026-12-13-04-dados-por-pessoa-interface` removidos.
