@@ -1194,3 +1194,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-11; a Q246 também a 2026-12-13-06.
 - **Validade:** até a entrega da 2026-12-14-11.
 - **Efeito:** [grilling](../../.superpowers/sdd/2026-12-14-11-retirar-tailscale/grilling.md) com todas as recomendações. **Para a 2026-12-13-06 (Q246):** a Tarefa 1 dela inclui no inventário a retirada do handler `workspaces:tailscale-peers` com `electron/cloud-rail.mjs` e do uso dele no `PlaceAddSheet`, que passa a pedir o endereço; o plano da 13-06 recebe esta emenda antes da execução.
+
+<a id="token-classico-do-ghcr"></a>
+
+## 2026-12-14 — Token clássico do GHCR sem conta técnica (2026-12-12-09)
+
+- **Pergunta:** depois da pesquisa da Tarefa 0 da 2026-12-12-09 (o GHCR só aceita token clássico com `read:packages` para pacote privado fora do Actions), os prós e contras do token clássico e as alternativas: conta técnica com acesso só aos dois pacotes (recomendada), nenhuma credencial na VM, registro próprio ou imagens públicas.
+- **Citação:** "Vamos por enquanto utilizar token clássico sem conta técnica".
+- **Escopo:** 2026-12-12-09 (Q226).
+- **Validade:** até nova decisão do usuário ou a 2026-12-12-06.
+- **Efeito:** a credencial de cada VM é um token clássico da conta do usuário, só com `read:packages`, um por VM, com expiração definida e revogado ao desativar a VM; o restante da Q226 continua (arquivo só de root, `--password-stdin`, nunca em argumento nem em log). Risco aceito e registrado na spec: o escopo vale para todo pacote que a conta enxerga, sem restrição por IP. A spec e o grilling da 09 foram emendados.

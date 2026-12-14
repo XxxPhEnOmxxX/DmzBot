@@ -41,3 +41,7 @@ Cada pergunta foi posta com alternativas e recomendação. Resposta: “Q233 nã
 ## Confirmação
 
 2026-12-14: “Prossiga com as recomendações”, à confirmação do entendimento (só a VM no modo servidor; desktop na 2026-12-14-22; sem Authenticode; Podman só local; Local VM fora).
+
+## Emenda da Q226 (2026-12-14)
+
+Depois da pesquisa da Tarefa 0 (o GHCR só aceita token clássico com `read:packages`): “Vamos por enquanto utilizar token clássico sem conta técnica”. Um token clássico da conta do usuário por VM, só `read:packages`, com expiração; a conta técnica fica para depois.
