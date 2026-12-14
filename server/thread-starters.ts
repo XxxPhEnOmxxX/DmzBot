@@ -5,7 +5,6 @@ import { writeFileAtomic } from "./atomic.ts";
 
 const KEY = /^p_[\w-]{22}$/;
 const THREAD = /^[\w-]{1,128}$/;
-const MAX_ENTRIES = 50_000;
 
 export class ThreadStarters {
   private readonly starters = new Map<string, string>();
@@ -66,7 +65,15 @@ export class ThreadStarters {
   set(threadId: string, person: string | undefined): void {
     if (!person || !KEY.test(person) || !THREAD.test(threadId) || this.starters.has(threadId)) return;
     this.starters.set(threadId, person);
-    while (this.starters.size > MAX_ENTRIES) this.starters.delete(this.starters.keys().next().value!);
+    this.save();
+  }
+
+  /** A deleted conversation's person goes with it. */
+  forget(threadId: string): void {
+    if (this.starters.delete(threadId)) this.save();
+  }
+
+  private save(): void {
     try {
       writeFileAtomic(this.file, JSON.stringify(Object.fromEntries(this.starters)) + "\n", { mode: 0o600 });
     } catch (error) {

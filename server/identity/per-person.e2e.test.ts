@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { nameFromEmail } from "../../shared/bot-owner.ts";
@@ -128,6 +128,18 @@ describe("a private conversation on a server", () => {
     expect((await server.answer("PUT", "/api/bots/order", owner, {}, { botIds: [...before].reverse() })).status).toBe(200);
     expect(await order(owner)).toEqual([...before].reverse());
     expect([await order(diego), await order(ana)]).toEqual([before, before]);
+  }, 60_000);
+
+  it("forgets whose it was once it is deleted", async () => {
+    const starters = () => JSON.parse(readFileSync(join(dirname(server.dumpPath), "thread-starters.json"), "utf8")) as Record<string, string>;
+    const opened = await server.answer("POST", `/api/bots/${bot.id}/tasks`, ana, {}, { title: "Ana, briefly" });
+    const threadId = (opened.body.task as { threadId: string }).threadId;
+    expect(starters()[threadId]).toBe(await keyOf(server, ana));
+
+    expect((await server.answer("DELETE", `/api/bots/${bot.id}/tasks/${threadId}`, ana)).status).toBe(200);
+
+    expect(starters()).not.toHaveProperty(threadId);
+    expect(starters()[mine]).toBe(await keyOf(server, ana));
   }, 60_000);
 });
 
