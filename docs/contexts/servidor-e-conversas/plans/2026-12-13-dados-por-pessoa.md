@@ -326,20 +326,20 @@ Emenda de 2026-12-14 à ADR 0011, itens 2.1 e 2.7 ([decisão](../../../changes/d
 
 ### Tarefa 13: conferência na tela
 
-- [ ] **Galeria:** em Marinho e Marfim, larga (1440 px) e estreita (390 px), por teclado. Screenshots em `docs/pr-screenshots/2026-12-13-04-dados-por-pessoa/`.
-- [ ] **App real:** pela skill `verify-dmz`, com a fixture isolada em modo servidor e duas pessoas sintéticas. Ver as conversas privadas separadas, a troca de dono e a tela de acesso.
-- [ ] **Registro:** o que foi visto e o que não pôde ser visto vai ao ledger.
-- [ ] Commit `docs(interface): screenshots dos dados por pessoa (2026-12-13-04)`.
+- [x] **Galeria:** em Marinho e Marfim, larga (1440 px) e estreita (390 px), por teclado. Screenshots em `docs/pr-screenshots/2026-12-13-04-dados-por-pessoa/`.
+- [x] **App real:** pela skill `verify-dmz`, com a fixture isolada em modo servidor e duas pessoas sintéticas. Ver as conversas privadas separadas, a troca de dono e a tela de acesso.
+- [x] **Registro:** o que foi visto e o que não pôde ser visto vai ao ledger.
+- [x] Commit `docs(interface): screenshots dos dados por pessoa (2026-12-13-04)`.
 
 ### Tarefa 14: documentos
 
-- [ ] **Charters:**
+- [x] **Charters:**
   - Servidor e conversas: dados por pessoa, interruptor, audiência no modo servidor e “Trabalho vigente”;
   - Identidade e acesso: 18 permissões, desconto só com `connections.own` e `webhooks.create`, diretório de pessoas, fim de `team-people.ts`;
   - Interface e desktop: `usePerPerson()` e as superfícies.
-- [ ] **`docs/verification/identity.md`:** o roteiro de privacidade por pessoa.
-- [ ] **`docs/contexts/identidade-e-acesso/asvs-l2.md`:** os itens que estavam `parcial` até a 04.
-- [ ] Commit `docs(servidor): charters e roteiros dos dados por pessoa (2026-12-13-04)`.
+- [x] **`docs/verification/identity.md`:** o roteiro de privacidade por pessoa.
+- [x] **`docs/contexts/identidade-e-acesso/asvs-l2.md`:** os itens que estavam `parcial` até a 04.
+- [x] Commit `docs(servidor): charters e roteiros dos dados por pessoa (2026-12-13-04)`.
 
 ### Tarefa 15: fechamento (orquestrador)
 

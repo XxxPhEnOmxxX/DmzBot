@@ -9,7 +9,7 @@
   ADDRESS`, which prints a one-time link to `/configurar`. The page takes a name
   and password, then the mail server (from `DMZ_SIGNIN_SMTP_URL` or typed in),
   tests it, and ends with an emailed code.
-- Each person has one profile. A profile holds any of the 19 permissions of
+- Each person has one profile. A profile holds any of the 18 permissions of
   `shared/identity/permissions.ts`; Owner, Administrator and Member ship with the
   server, and the company makes its own (Settings → Profiles, `profiles.manage`).
   Whoever holds an administrative permission always signs in with a password and
@@ -21,6 +21,12 @@
   password and e-mail, sees their devices and makes script tokens, each with the
   everyday permissions it may use (Settings → Account). Sensitive actions ask for
   the password again, and the code where the person has one.
+- Conversations, memory and bots are each person's ([ADR 0011](../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md)).
+  No permission opens another person's conversation, and there is none everyone
+  reads: a bot's main one is whoever made it's, one a bot opens follows the room
+  or conversation it came from, and a routine's is the bot's owner's when it
+  starts. Whoever holds `bots.manage` decides who uses each bot and sees its
+  settings, not its conversations. Everyone has a DmzBot of their own.
 - A route that is not in `server/identity/route-permissions.ts` is refused to
   everyone. What a person cannot use does not show; the Audit page
   (`audit.view`) filters the access events by person, type and period; only server activity exports CSV.
@@ -48,7 +54,7 @@ audit verify` confirms the chain.
 The same server is covered in tests that boot it for real:
 
 ```sh
-pnpm exec vitest run server/identity/routes.e2e.test.ts server/identity/server-mode.e2e.test.ts server/identity/authorization.e2e.test.ts scripts/testing/browser-identity.e2e.test.ts
+pnpm exec vitest run server/identity/routes.e2e.test.ts server/identity/server-mode.e2e.test.ts server/identity/authorization.e2e.test.ts server/identity/per-person.e2e.test.ts scripts/testing/browser-identity.e2e.test.ts
 ```
 
 ## Profiles walk
@@ -75,6 +81,49 @@ profiles (for example Owner, Member and a company profile):
    ends.
 5. In Settings → Audit, filter by that person; the access events offer no export.
 
+## Per-person privacy walk
+
+`server/identity/per-person.e2e.test.ts` walks it on a real server: two members
+and an administrator with the eleven administrative permissions use the same
+bot, and each route, live or replayed stream and search gives a person their own
+conversations only. It also covers the bot's main conversation, the ones a bot
+opens from a room or from a chat, a routine's before and after the bot changes
+hands, the owner's questions, mentions and presence, a changed address, and a
+person turned off and back on. The rule itself is in `server/audience.test.ts`
+and `server/host/conversation-person.test.ts`, which also hold the cases the
+walk does not reach: a bot with no owner, and a conversation kept from before
+anybody was recorded on it.
+
+By hand, with the same server, on four people: Ana and Beto as Member, Caio as
+Member, and Gina with a profile that holds `bots.manage`. One browser profile
+each, so their sessions stay apart.
+
+1. Ana makes a bot and writes in its main conversation. Nobody but Ana and Gina
+   has the bot in the sidebar.
+2. Gina opens the bot: its settings show, its conversation is empty. Under "Who
+   can see it" she gives Beto "Can chat" and Caio "Can view".
+3. Beto gets the bot at once and opens it empty. He writes, and only his own
+   line is there; searching for a word of Ana's finds nothing. No conversation
+   is called "Shared chat", and no control offers to share one.
+4. Caio opens the bot: it says he can view it and not chat, and does not ask
+   for a first message.
+5. Copy the id of Ana's conversation from its menu, and open
+   `/api/threads/<id>/messages` in Beto's window: 404, the same as for an id no
+   conversation has.
+6. From the bot's menu, Gina makes Beto the owner. Ana keeps her conversation
+   and still edits the bot; Beto does not receive it. Server activity lists the
+   change.
+7. In a room with the bot, Ana and Beto both write and both read. Each person's
+   "About you" in Settings is their own.
+8. Ana changes her e-mail, then signs in again: conversations, memory and bots
+   are still hers.
+
+Check it in Midnight and Daylight, wide and at 390px. The owner picker, the
+access list, the mentions and the presence, with long names and every state, are
+in the gallery `people-preview.html`.
+
+## The fixture
+
 `server/identity/routes.e2e.test.ts` walks the HTTP routes with cookies, and
 `scripts/testing/browser-identity.e2e.test.ts` opens the served pages in a
 browser. `server/testing/identity-server.ts` is the fixture they share.
@@ -90,6 +139,11 @@ open the printed link. The pages are `/configurar`, `/convite`, `/redefinir`,
 `skin=daylight`, `lang=pt-BR` and `long=1` are accepted).
 
 ## Not proven here
+
+This machine's own callers (loopback, and the `service` trust a bot's shell has)
+still read every conversation until change 2026-12-13-05; the privacy walk is
+about people's sessions. A webhook's conversation is covered by the same rule as
+a routine's in unit tests, not end to end.
 
 The mail is a loopback mailbox: that a real mail host accepts the message, and
 that TLS to it holds, are not exercised (`server/identity/smtp-config.test.ts`
