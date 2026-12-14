@@ -55,7 +55,7 @@ const SERVER_ONLY_DMZ: ReadonlySet<string> = new Set([
   "DMZ_SIGNIN_EMAILS", "DMZ_SIGNIN_MEMBER_EMAILS", "DMZ_SIGNIN_SMTP_FROM",
   "DMZ_SIGNIN_SMTP_URL", "DMZ_SKILLS_DIR", "DMZ_SMOKE_BUNDLED_CUA", "DMZ_SMOKE_CUA", "DMZ_SMOKE_KEEP_OPEN",
   "DMZ_SMOKE_TEST", "DMZ_SSE_HEARTBEAT_MS", "DMZ_STATIC_DIR", "DMZ_SYNC_ROOT", "DMZ_TAILNET_ADDRESSES", "DMZ_TAILNET_CUSTOM_DOMAIN", "DMZ_TAILNET_NAME", "DMZ_TAILNET_SERVED", "DMZ_TEAM_AWAY_WINDOW_MS", "DMZ_TOOL_RESULTS_SWEEP",
-  "DMZ_TEAM_PRESENCE_GRACE_MS", "DMZ_TEST_COOKIE_KEY", "DMZ_TEST_INTERNAL_CAPABILITY_KEY", "DMZ_TEST_LOOPBACK_CLOUD", "DMZ_TEST_ORG_LIBRARY_KEY",
+  "DMZ_TEAM_PRESENCE_GRACE_MS", "DMZ_TEST_BOT_BOX_KEY", "DMZ_TEST_COOKIE_KEY", "DMZ_TEST_INTERNAL_CAPABILITY_KEY", "DMZ_TEST_LOOPBACK_CLOUD", "DMZ_TEST_ORG_LIBRARY_KEY",
   "DMZ_TEST_PLAN_USAGE_FILE", "DMZ_TEST_TAILNET_STAND_IN", "DMZ_THREAD_CACHE_MB", "DMZ_THREAD_LOG_CAP", "DMZ_THREAD_LOG_CUT", "DMZ_THREAD_LOG_SWEEP", "DMZ_TOOL_STALL_MS", "DMZ_TREG_KEY", "DMZ_TREG_URL", "DMZ_TTS_DEFAULT_VOICE",
   "DMZ_TTS_KEY", "DMZ_TUNNEL_ORIGIN_PORT", "DMZ_TUNNEL_SOCKET", "DMZ_TURNS_MAX_RUNNING", "DMZ_TURN_STALL_MS", "DMZ_UNATTENDED_TURN_MAX_DENIALS", "DMZ_UNATTENDED_TURN_MAX_MS", "DMZ_UNATTENDED_TURN_MAX_REQUESTS", "DMZ_UNDER_IMAGE_INIT", "DMZ_UPDATE_CHANNEL", "DMZ_UPDATE_INSTALL",
   "DMZ_USAGE_CAP_DAILY_TOKENS", "DMZ_USAGE_CAP_DAILY_USD", "DMZ_USAGE_CAP_MONTHLY_TOKENS", "DMZ_USAGE_CAP_MONTHLY_USD",
@@ -168,6 +168,12 @@ describe("the box's environment allow-list", () => {
     expect(undecided, "add each to BOX_ENV_DMZ_NAMES in env.ts if a bot's engine, hook or MCP proxy reads it, else to SERVER_ONLY_DMZ here").toEqual([]);
     expect([...BOX_ENV_DMZ_NAMES].filter((name) => SERVER_ONLY_DMZ.has(name))).toEqual([]);
     for (const name of SERVER_ONLY_DMZ) if (!name.endsWith("_")) expect(boxEnvironmentAllows(name), name).toBe(false);
+  });
+
+  it("the test build's box key (test-box-hook.ts) never reaches a bot's box, even vouched for", () => {
+    const env = { PATH: "/usr/bin", DMZ_TEST_BOT_BOX_KEY: "k".repeat(32) };
+    expect(boxEnvironment(env)).toEqual({ PATH: "/usr/bin" });
+    expect(boxEnvironment(env, new Set(), new Set(["DMZ_TEST_BOT_BOX_KEY"]))).toEqual({ PATH: "/usr/bin" });
   });
 
   it("returns a fresh object, never the caller's", () => {

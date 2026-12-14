@@ -11,8 +11,9 @@ import { under, type SignInMasks } from "./plan.ts";
 /** Folders in the server's HOME only the server reads: the edge's TLS certificate and ACME account. */
 export const SERVER_ONLY_HOME_FOLDERS = [".dmz-edge"] as const;
 
-/** An engine's sign-in files that ENGINE_FOLDERS does not name: `files` under `home`, a folder in the server's HOME. */
-export interface ServerModeSignIn { drivers: readonly string[]; home: string; files: readonly string[] }
+/** An engine's sign-in files that ENGINE_FOLDERS does not name: `files` under `home`, a folder in the server's HOME; with
+ * no `files`, the folder whole. */
+export interface ServerModeSignIn { drivers: readonly string[]; home: string; files?: readonly string[] }
 
 /** The sign-ins of the engines ENGINE_FOLDERS leaves out (the 2026-12-13-05 inventory, finding 3), where each engine's
  * CLI keeps them in HOME on Linux, as its driver reads them (server/drivers/acp/), with the files that keep a key beside
@@ -21,30 +22,47 @@ export const SERVER_MODE_SIGN_INS: readonly ServerModeSignIn[] = [
   { drivers: ["qwenAgent"], home: ".qwen", files: ["oauth_creds.json", "settings.json", ".env"] },
   { drivers: ["hermesAgent"], home: ".hermes", files: ["auth.json", ".env", "config.yaml"] },
   { drivers: ["clineAgent"], home: ".cline", files: ["data/settings/providers.json", "data/secrets.json"] },
-  { drivers: ["copilotAgent"], home: ".copilot", files: ["config.json"] },
-  { drivers: ["copilotAgent"], home: ".config/gh", files: ["hosts.yml"] },
+  // Copilot CLI's documentation (github/copilot-cli, container/README.md and the changelog) keeps the login in the system
+  // keychain and names no file for it in COPILOT_HOME; gh's manual (gh auth login) falls back to a plain text file it does
+  // not name. Both folders whole, then: Copilot is refused in server mode, and gh is no engine.
+  { drivers: ["copilotAgent"], home: ".copilot" },
+  { drivers: ["copilotAgent"], home: ".config/gh" },
   { drivers: ["commandCodeAgent"], home: ".commandcode", files: ["auth.json", "auth.staging.json", "auth.local.json"] },
   { drivers: ["minimaxCodeAgent"], home: ".minimax", files: ["auth.json", "auth-state.json", "credentials.enc"] },
   { drivers: ["qoderAgent"], home: ".qoder", files: [".auth/user"] },
   { drivers: ["kiroAgent"], home: ".local/share/kiro-cli", files: ["data.sqlite3", "data.sqlite3-wal"] },
   { drivers: ["devinAgent"], home: ".local/share/devin", files: ["credentials.toml"] },
   { drivers: ["devinAgent"], home: ".config/devin", files: ["credentials.toml"] },
-  { drivers: ["ompAgent"], home: ".omp/agent", files: ["auth.json", "models.yml"] },
+  // oh-my-pi's documentation (docs/providers.md, site docs/secrets): logins in the SQLite agent.db, a literal apiKey in models.yml.
+  { drivers: ["ompAgent"], home: ".omp/agent", files: ["agent.db", "agent.db-wal", "models.yml"] },
   { drivers: ["mistralVibeAgent"], home: ".vibe", files: [".env", "whoami_cache.json"] },
 ];
 
-/** Every sign-in file of `driver`'s engine at its default place in `home`: its ENGINE_FOLDERS files and its own above. */
+/** Claude's settings, whose env block and apiKeyHelper may keep a key: masked in server mode, in HOME and in the folder
+ * CLAUDE_CONFIG_DIR names, though they are no sign-in (they refuse no instance). */
+export const CLAUDE_SETTINGS_FILES = ["settings.json", "settings.local.json"] as const;
+
+/** The SERVER_MODE_SIGN_INS files at their places in `home`, and the folders it masks whole. */
+export function serverModeSignIns(home: string): { files: string[]; folders: string[] } {
+  return {
+    files: SERVER_MODE_SIGN_INS.flatMap((engine) => (engine.files ?? []).map((name) => join(home, engine.home, name))),
+    folders: SERVER_MODE_SIGN_INS.filter((engine) => !engine.files).map((engine) => join(home, engine.home)),
+  };
+}
+
+/** Every sign-in of `driver`'s engine at its default place in `home`: its ENGINE_FOLDERS files and its own above (a file,
+ * or a folder masked whole). */
 export function engineSignInFiles(driver: string, home: string): string[] {
   return [
     ...ENGINE_FOLDERS.filter((folder) => folder.drivers.includes(driver)).flatMap((folder) => folder.shared.map((name) => join(home, folder.home, name))),
-    ...SERVER_MODE_SIGN_INS.filter((engine) => engine.drivers.includes(driver)).flatMap((engine) => engine.files.map((name) => join(home, engine.home, name))),
+    ...SERVER_MODE_SIGN_INS.filter((engine) => engine.drivers.includes(driver)).flatMap((engine) => (engine.files ?? [""]).map((name) => join(home, engine.home, name))),
   ];
 }
 
 /** Whether `driver`'s engine has a sign-in file in `home`: an instance of it by key is refused in server mode, as its box
  * would show the file beside the key (Task 16 passes this as serverModeRefusalOf's loginFilePresent). */
-export function signInFilePresent(driver: string, home: string, fs: Pick<SignInFiles, "isFile"> = files): boolean {
-  return engineSignInFiles(driver, home).some((path) => fs.isFile(path));
+export function signInFilePresent(driver: string, home: string, fs: Pick<SignInFiles, "isFile" | "isDirectory"> = files): boolean {
+  return engineSignInFiles(driver, home).some((path) => fs.isFile(path) || fs.isDirectory(path));
 }
 
 export interface SignInFiles {
@@ -59,7 +77,7 @@ const files: SignInFiles = {
   isDirectory: (path) => { try { return statSync(path).isDirectory(); } catch { return false; } },
 };
 
-/** `serverMode` also masks every SERVER_MODE_SIGN_INS file, in every box. Only paths that exist now: bubblewrap makes a missing mount target, which in a read-write HOME would leave an empty
+/** `serverMode` also masks every SERVER_MODE_SIGN_INS file and folder, and Claude's settings, in every box. Only paths that exist now: bubblewrap makes a missing mount target, which in a read-write HOME would leave an empty
  * sign-in file on the server's own disk. Real paths, so a link into HOME is masked where it points; returned under HOME
  * as the box has it. */
 export function signInMasks(input: { home: string; dataDir: string; env: Record<string, string | undefined>; engine?: string | null; serverMode?: boolean }, fs: SignInFiles = files): SignInMasks {
@@ -68,7 +86,8 @@ export function signInMasks(input: { home: string; dataDir: string; env: Record<
   const lexical = (path: string) => under(resolve(path), resolve(input.home)) ? join(home, relative(resolve(input.home), resolve(path))) : resolve(path);
   const inHome = (path: string) => under(path, home) && !under(path, dataDir);
   const defaults = ENGINE_FOLDERS.flatMap((folder) => folder.shared.map((name) => join(home, folder.home, name)));
-  const outside = input.serverMode ? SERVER_MODE_SIGN_INS.flatMap((engine) => engine.files.map((name) => join(home, engine.home, name))) : [];
+  const serverMode = input.serverMode ? serverModeSignIns(home) : { files: [], folders: [] };
+  const outside = serverMode.files;
   const ownFiles = new Set<string>(), aliases = new Set<string>();
   for (const folder of ENGINE_FOLDERS) {
     if (!input.engine || !folder.drivers.includes(input.engine)) continue;
@@ -92,16 +111,29 @@ export function signInMasks(input: { home: string; dataDir: string; env: Record<
     aliases.add(alias);
     if (!ownFiles.has(real) && !masked.includes(real)) masked.push(real);
   }
-  const hidden = SERVER_ONLY_HOME_FOLDERS.map((name) => fs.realpath(join(home, name))).filter((path): path is string => path !== null && inHome(path) && fs.isDirectory(path));
+  const hidden = [...SERVER_ONLY_HOME_FOLDERS.map((name) => join(home, name)), ...serverMode.folders]
+    .map((path) => fs.realpath(path)).filter((path): path is string => path !== null && inHome(path) && fs.isDirectory(path));
+  // Claude's settings: in HOME as a masked file, and in a CLAUDE_CONFIG_DIR elsewhere wherever the box has that folder.
+  const elsewhere: string[] = [];
+  if (input.serverMode) {
+    const configDir = input.env.CLAUDE_CONFIG_DIR && isAbsolute(input.env.CLAUDE_CONFIG_DIR) ? resolve(input.env.CLAUDE_CONFIG_DIR) : null;
+    for (const path of [join(spawnHome, ".claude"), join(home, ".claude"), ...(configDir ? [configDir] : [])].flatMap((dir) => CLAUDE_SETTINGS_FILES.map((name) => join(dir, name)))) {
+      const real = fs.realpath(path);
+      if (!real || !fs.isFile(real)) continue;
+      if (inHome(real)) { aliases.add(lexical(path)); if (!masked.includes(real)) masked.push(real); continue; }
+      for (const target of new Set([resolve(path), real])) if (!elsewhere.includes(target)) elsewhere.push(target);
+    }
+  }
   // Security: every folder between HOME and a sign-in, and between HOME and each name it is reached by, is a mount point
   // too, so a bot cannot rename one away and leave the file at a path the next box does not mask.
   const folders = new Set<string>();
-  for (const file of [...own, ...masked, ...[...aliases].filter(inHome)]) {
+  for (const file of [...own, ...masked, ...hidden, ...[...aliases].filter(inHome)]) {
     for (let folder = dirname(file); folder !== home && under(folder, home); folder = dirname(folder)) if (fs.isDirectory(folder)) folders.add(folder);
   }
   const inBox = (path: string) => join(resolve(input.home), relative(home, path));
   return {
     folders: [...folders].sort((a, b) => a.split(sep).length - b.split(sep).length || a.localeCompare(b)).map(inBox),
     own: own.map(inBox), masked: masked.map(inBox), hidden: hidden.map(inBox),
+    ...(elsewhere.length ? { elsewhere } : {}),
   };
 }

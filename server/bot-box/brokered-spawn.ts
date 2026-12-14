@@ -9,7 +9,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isCredentialEnvName } from "../credential-declaration.ts";
 import { ENGINE_FOLDERS } from "../engine-homes/layout.ts";
 import { under, visibleInBox, type BoxPlan } from "./plan.ts";
-import { SERVER_MODE_SIGN_INS } from "./sign-in-masks.ts";
+import { CLAUDE_SETTINGS_FILES, serverModeSignIns } from "./sign-in-masks.ts";
 
 /** The server's own files in its data folder that no box may show: who may sign in and as whom, the settings with their
  * keys, the workspace's credentials and the external runtimes' tokens. */
@@ -61,9 +61,12 @@ export interface BrokeredSpawnContext {
   mintedBearer?(value: string): boolean;
 }
 
-export interface BrokeredSpawnFiles { isFile(path: string): boolean }
+export interface BrokeredSpawnFiles { isFile(path: string): boolean; isDirectory(path: string): boolean }
 
-const files: BrokeredSpawnFiles = { isFile: (path) => { try { return statSync(path).isFile(); } catch { return false; } } };
+const files: BrokeredSpawnFiles = {
+  isFile: (path) => { try { return statSync(path).isFile(); } catch { return false; } },
+  isDirectory: (path) => { try { return statSync(path).isDirectory(); } catch { return false; } },
+};
 
 /** Whether the box shows `path`: at its own place, or through a mount of a folder that holds it, placed elsewhere. */
 function shown(plan: BoxPlan, path: string): boolean {
@@ -72,8 +75,9 @@ function shown(plan: BoxPlan, path: string): boolean {
     && visibleInBox(plan, join(mount.target, relative(resolve(mount.source), path))) !== "none");
 }
 
-/** Every engine's sign-in files the spawn could reach: at their places in HOME, and in a folder its environment names. */
-function signInCandidates(home: string, env: Record<string, string>): string[] {
+/** Every engine's sign-in files the spawn could reach, at their places in HOME and in a folder its environment names, with
+ * Claude's settings (a key in their env block or apiKeyHelper); and the sign-in folders server mode masks whole. */
+function signInCandidates(home: string, env: Record<string, string>): { files: string[]; folders: string[] } {
   const paths = new Set<string>();
   for (const folder of ENGINE_FOLDERS) {
     const named = folder.env ? env[folder.env] : undefined;
@@ -81,8 +85,11 @@ function signInCandidates(home: string, env: Record<string, string>): string[] {
       for (const name of folder.shared) paths.add(join(base, name));
     }
   }
-  for (const engine of SERVER_MODE_SIGN_INS) for (const name of engine.files) paths.add(join(home, engine.home, name));
-  return [...paths];
+  const claude = env.CLAUDE_CONFIG_DIR && isAbsolute(env.CLAUDE_CONFIG_DIR) ? [resolve(env.CLAUDE_CONFIG_DIR)] : [];
+  for (const dir of [join(home, ".claude"), ...claude]) for (const name of CLAUDE_SETTINGS_FILES) paths.add(join(dir, name));
+  const outside = serverModeSignIns(home);
+  for (const path of outside.files) paths.add(path);
+  return { files: [...paths], folders: outside.folders };
 }
 
 /** Throws CredentialRefusedError when the process would hold a credential. Only in server mode, where every bot process
@@ -99,8 +106,12 @@ export function assertProcessPlanIsBrokered(spawn: { plan: BoxPlan; env: Record<
     throw new CredentialRefusedError("environment", name);
   }
   const home = resolve(ctx.home), dataDir = resolve(ctx.dataDir);
-  for (const path of signInCandidates(home, spawn.env)) {
+  const candidates = signInCandidates(home, spawn.env);
+  for (const path of candidates.files) {
     if (fs.isFile(path) && shown(spawn.plan, path)) throw new CredentialRefusedError("sign-in-file", under(path, home) ? relative(home, path) : path);
+  }
+  for (const path of candidates.folders) {
+    if (fs.isDirectory(path) && shown(spawn.plan, path)) throw new CredentialRefusedError("sign-in-file", relative(home, path));
   }
   for (const name of [...PROTECTED_SERVER_FILES, ...PROTECTED_SERVER_FOLDERS]) {
     if (shown(spawn.plan, join(dataDir, name))) throw new CredentialRefusedError("server-file", name);

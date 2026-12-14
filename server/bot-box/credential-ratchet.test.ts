@@ -18,7 +18,7 @@ import { BROKERED_PROVIDERS, UNBROKERED_KEY_ENV } from "./broker-env.ts";
 import { CredentialRefusedError, PROTECTED_SERVER_FILES, assertProcessPlanIsBrokered } from "./brokered-spawn.ts";
 import { spawnAllowEnv } from "./env.ts";
 import { planBox, under, visibleInBox, type BoxMutation, type BoxPlan, type BoxRequest } from "./plan.ts";
-import { SERVER_MODE_SIGN_INS, signInMasks } from "./sign-in-masks.ts";
+import { SERVER_MODE_SIGN_INS, signInFilePresent, signInMasks } from "./sign-in-masks.ts";
 
 // Under the checkout, as in sign-in-masks.test.ts: a box keeps /tmp its own, so a fixture HOME there is never the box's.
 const checkoutUnderTmp = ["/tmp", "/var/tmp", realpathSync(tmpdir())].some((base) => realpathSync(process.cwd()).startsWith(`${base}/`));
@@ -61,11 +61,14 @@ const instanceEnv = (kind: string): Record<string, string> => ({ ...INSTANCES[ki
 const minted = { DMZ_COMMS_TOKEN: hex(), DMZ_CONTROL_TOKEN: hex(), DMZ_CONNECTOR_TOKEN: hex(), DMZ_MCP_TOKEN_COMPUTER: hex() };
 const mintedBearer = (value: string) => Object.values(minted).includes(value);
 
+/** A file put in a sign-in folder the server mode masks whole. */
+const IN_FOLDER = "planted-credential";
+
 /** Every engine's sign-in files at their places in `home`: the ENGINE_FOLDERS ones and the server mode's own list. */
 function signInFiles(home: string): Array<{ drivers: readonly string[]; path: string }> {
   return [
     ...ENGINE_FOLDERS.flatMap((folder) => folder.shared.map((name) => ({ drivers: folder.drivers, path: join(home, folder.home, name) }))),
-    ...SERVER_MODE_SIGN_INS.flatMap((engine) => engine.files.map((name) => ({ drivers: engine.drivers, path: join(home, engine.home, name) }))),
+    ...SERVER_MODE_SIGN_INS.flatMap((engine) => (engine.files ?? [IN_FOLDER]).map((name) => ({ drivers: engine.drivers, path: join(home, engine.home, name) }))),
   ];
 }
 
@@ -277,11 +280,35 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
     if ("refused" in result) expect(result.refused.reason).toBe("server-file");
   });
 
+  it("Claude's settings.json and settings.local.json keep a key: server mode masks them in HOME and in the folder CLAUDE_CONFIG_DIR names, and they refuse no instance", () => {
+    const fixture = server("claude-settings", ["claudeAgent"]);
+    const accounts = [join(fixture.dataDir, "providers", "claude-endpoint"), join(root, "claude-account-outside-home")];
+    const settingsIn = (folder: string) => ["settings.json", "settings.local.json"].map((name) => join(folder, name));
+    const inHome = settingsIn(join(fixture.home, ".claude"));
+    for (const file of [...inHome, ...accounts.flatMap(settingsIn)]) put(file, JSON.stringify({ env: { ANTHROPIC_API_KEY: secret(`claude settings ${file}`) }, apiKeyHelper: "/usr/local/bin/acme-key" }));
+    for (const account of [undefined, ...accounts]) {
+      const files = [...inHome, ...(account ? settingsIn(account) : [])];
+      const request = fixture.request({ engine: "claudeAgent", env: account ? { CLAUDE_CONFIG_DIR: account } : {} });
+      const boxed = fixture.runner({ serverMode: true, lookup: true }).wrap(request);
+      for (const file of files) expect(shown(boxed.plan, file), `server mode, ${file}`).toBe(false);
+      expect(leaks(boxed, files)).toEqual([]);
+      const local = fixture.runner({ serverMode: false }).wrap(request);
+      for (const file of files) expect(shown(local.plan, file), `local mode, ${file}`).toBe(true);
+    }
+    // Only hidden: their presence refuses no Claude instance (Task 16's loginFilePresent).
+    expect(signInFilePresent("claudeAgent", fixture.home)).toBe(false);
+    // A plan that shows one anyway (a local plan, with no other sign-in in HOME) is refused at creation.
+    const bare = server("claude-settings-only", DRIVERS);
+    put(join(bare.home, ".claude", "settings.json"), "{}");
+    const local = bare.runner({ serverMode: false }).wrap(bare.request({ engine: "claudeAgent" }));
+    expect(() => assertProcessPlanIsBrokered({ plan: local.plan, env: {} }, { home: bare.home, dataDir: bare.dataDir })).toThrow(join(".claude", "settings.json"));
+  });
+
   it("local mode: no refusal, and the sign-ins outside ENGINE_FOLDERS stay as they were", () => {
     const local = signedIn.runner({ serverMode: false });
     const wrapped = local.wrap(signedIn.request({ env: { XAI_API_KEY: SERVER_ENV.XAI_API_KEY!, DMZ_PHONE_TOKEN: "phone" }, allowEnv: ["XAI_API_KEY"] }));
     expect(wrapped.env.XAI_API_KEY).toBe(SERVER_ENV.XAI_API_KEY);
-    const outside = SERVER_MODE_SIGN_INS.flatMap((engine) => engine.files.map((name) => join(signedIn.home, engine.home, name)));
+    const outside = SERVER_MODE_SIGN_INS.flatMap((engine) => (engine.files ?? [IN_FOLDER]).map((name) => join(signedIn.home, engine.home, name)));
     for (const file of outside) expect(visibleInBox(wrapped.plan, file), file).toBe("rw");
   });
 });

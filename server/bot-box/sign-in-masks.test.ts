@@ -218,7 +218,7 @@ const OUTSIDE_ENGINE_FOLDERS = ["qwenAgent", "hermesAgent", "clineAgent", "copil
 
 describe.skipIf(checkoutUnderTmp)("server mode masks the sign-ins of the engines outside ENGINE_FOLDERS in every box", () => {
   const home = join(root, "server-mode"), dataDir = join(home, ".dmzbot");
-  const files = SERVER_MODE_SIGN_INS.flatMap((engine) => engine.files.map((name) => ({ drivers: engine.drivers, path: join(home, engine.home, name) })));
+  const files = SERVER_MODE_SIGN_INS.flatMap((engine) => (engine.files ?? ["credential"]).map((name) => ({ drivers: engine.drivers, path: join(home, engine.home, name) })));
   for (const { path } of files) put(path, "{}");
   const cwd = join(dataDir, "task-workspaces", "bot-a", "thread-1");
   mkdirSync(cwd, { recursive: true });
@@ -234,6 +234,19 @@ describe.skipIf(checkoutUnderTmp)("server mode masks the sign-ins of the engines
     expect([...listed].sort()).toEqual([...OUTSIDE_ENGINE_FOLDERS].sort());
     for (const kind of listed) expect(kinds.has(kind), kind).toBe(true);
     for (const folder of ENGINE_FOLDERS) for (const kind of folder.drivers) expect(listed.has(kind), kind).toBe(false);
+  });
+
+  it("names what each CLI's documentation gives: omp's agent.db and models.yml; Copilot's and gh's folders whole, as theirs name no file", () => {
+    const entries = (driver: string) => SERVER_MODE_SIGN_INS.filter((engine) => engine.drivers.includes(driver));
+    expect(entries("ompAgent")).toEqual([{ drivers: ["ompAgent"], home: ".omp/agent", files: ["agent.db", "agent.db-wal", "models.yml"] }]);
+    expect(entries("copilotAgent")).toEqual([{ drivers: ["copilotAgent"], home: ".copilot" }, { drivers: ["copilotAgent"], home: ".config/gh" }]);
+  });
+
+  it("a folder masked whole is hidden with everything in it, and the folders above it are mount points, so it cannot be renamed away", () => {
+    const masks = signInMasks({ home, dataDir, env: { HOME: home }, engine: "claudeAgent", serverMode: true });
+    expect(masks.hidden).toEqual(expect.arrayContaining([join(home, ".copilot"), join(home, ".config", "gh")]));
+    expect(masks.folders).toContain(join(home, ".config"));
+    expect(signInMasks({ home, dataDir, env: { HOME: home }, engine: "claudeAgent" }).hidden).not.toContain(join(home, ".copilot"));
   });
 
   it("in server mode every one of them is masked, in any engine's box and in its own engine's too", () => {
