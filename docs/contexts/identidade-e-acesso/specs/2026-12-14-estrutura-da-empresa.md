@@ -77,6 +77,8 @@ Nenhum módulo fora de `server/identity/` abre o `identity.db`. Um módulo `serv
 
 **Contexto e padrões:** o arquivo de contexto do servidor (`section-contexts.json`) guarda, no modo servidor, as entradas pelo id da unidade. Cada unidade tem até 24 KB.
 
+**Emenda (Q276 da 2026-12-13-12, 2026-12-14):** no modo servidor, os padrões de bot novo da unidade não copiam `mcpServers` nem `toolScope`; o acesso a recursos externos vem da concessão à unidade, pelo catálogo da 2026-12-13-12.
+
 ### Regras
 
 **Função única** `managesBot(person, bot)`, em Identidade e acesso:
