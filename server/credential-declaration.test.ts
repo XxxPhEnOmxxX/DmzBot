@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
-import { CREDENTIAL_DECLARATIONS, declarationOf, serverModeRefusalOf, type CredentialDeclaration } from "./credential-declaration.ts";
+import { CREDENTIAL_DECLARATIONS, declarationOf, isCredentialEnvName, serverModeRefusalOf, type CredentialDeclaration } from "./credential-declaration.ts";
 
 const token = `dmz_t0_${"a".repeat(48)}`;
 const of = (driver: string, environment: Record<string, string> = {}, config?: unknown) => ({ driver, instanceId: `${driver}-test`, environment, ...(config === undefined ? {} : { config }) });
@@ -93,6 +93,25 @@ describe("the class of an instance (inventory part A, Q180 to Q187)", () => {
     }
     expect(declarationOf(of("openai-compat", { DMZ_OPENAI_API_KEY: "sk-test" }, { url: "https://api.openai.com/v1", apiKeyEnv: "DMZ_OPENAI_API_KEY" }))).toBe("server-held-key");
     expect(declarationOf(of("openai-compat", {}, { url: "http://127.0.0.1:11434/v1" }))).toBe("none");
+  });
+
+  it("a credential is known by its name in any case and by every usual suffix, and its value makes the instance one the broker does not cover", () => {
+    const credentials = ["openai_api_key", "Gitlab_Token", "GITLAB_PAT", "DB_PASSWD", "SERVICE_AUTH", "GITHUB_OAUTH", "R2_ACCESS_KEY_ID", "GCP_KEYFILE",
+      "SSH_KEY_FILE", "SSH_PRIVATE_KEY", "db_password", "claude_code_oauth_token"];
+    for (const name of credentials) {
+      expect(isCredentialEnvName(name), name).toBe(true);
+      expect(declarationOf(of("opencodeGo", { [name]: "value-test" })), name).not.toBe("none");
+    }
+    expect(declarationOf(of("opencodeGo", { openai_api_key: "sk-test" }))).toBe("unbrokered-key");
+    // The broker rewrites only the exact name the CLI reads: the same key in lower case stays raw, so it is not covered.
+    expect(declarationOf(of("claudeAgent", { anthropic_api_key: "sk-ant-test" }, { requireApiKey: true }))).toBe("unbrokered-key");
+    expect(declarationOf(of("openai-compat", { my_api_key: "sk-test" }, { url: "https://llm.acme.test/v1" }))).toBe("server-held-key");
+  });
+
+  it("a common setting is no credential", () => {
+    const settings = ["NODE_ENV", "LANG", "PATH", "HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "OPENAI_COMPAT", "DMZ_EXTRA_PATH", "GIT_AUTHOR_NAME", "CLAUDE_CODE_MAX_OUTPUT_TOKENS"];
+    for (const name of settings) expect(isCredentialEnvName(name), name).toBe(false);
+    expect(declarationOf(of("opencodeGo", Object.fromEntries(settings.map((name) => [name, "value-test"]))))).toBe("none");
   });
 
   it("a broker token is not a key, and a blank value is none", () => {

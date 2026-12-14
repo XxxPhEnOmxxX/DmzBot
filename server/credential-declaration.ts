@@ -60,16 +60,26 @@ const SUBSCRIPTION_ENV = new Set(["CLAUDE_CODE_OAUTH_TOKEN", "DMZBOT_CHATGPT_TOK
 /** Settings that switch an engine to a sign-in the broker does not cover, though their names are no key's. */
 const UNCOVERED_SWITCH_ENV = new Set(["AWS_PROFILE", "AWS_ACCESS_KEY_ID", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_APPLICATION_CREDENTIALS"]);
 const KEY_ENV = new Set([...UNBROKERED_KEY_ENV, ...BROKERED_PROVIDERS.map((provider) => provider.keyEnv)]);
-const KEY_NAME = /(?:KEY|TOKEN|SECRET|PASSWORD|CREDENTIALS?)$/;
+/** The usual endings of a credential's name, in upper case. PAT and AUTH only as a whole word, so PATH, OPENAI_COMPAT and
+ * GIT_AUTHOR_NAME are no credential. */
+const KEY_NAME = /(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|_KEY_ID|KEY_?FILE|(?:^|_)PAT|(?:^|_)O?AUTH)$/;
+
+/** Whether an environment name holds a credential, in any case: a process reads `openai_api_key` as readily as the
+ * upper-case name. The credential ratchet uses the same test. */
+export function isCredentialEnvName(name: string): boolean {
+  const upper = name.toUpperCase();
+  return SUBSCRIPTION_ENV.has(upper) || KEY_ENV.has(upper) || UNCOVERED_SWITCH_ENV.has(upper) || KEY_NAME.test(upper);
+}
 
 /** The worst class the instance's environment holds, for an engine whose CLI is proven to use the broker for `brokered`. */
 function environmentClass(env: Env, brokered: readonly string[]): CredentialDeclaration {
   let found: CredentialDeclaration = "none";
   for (const name of Object.keys(env)) {
     if (!has(env, name)) continue;
-    if (SUBSCRIPTION_ENV.has(name)) found = worst(found, "subscription-login");
+    if (SUBSCRIPTION_ENV.has(name.toUpperCase())) found = worst(found, "subscription-login");
+    // Exact name only: the broker rewrites the name the CLI reads, and the same key under another case stays raw.
     else if (brokered.includes(name)) found = worst(found, "brokered-key");
-    else if (KEY_ENV.has(name) || UNCOVERED_SWITCH_ENV.has(name) || KEY_NAME.test(name)) found = worst(found, "unbrokered-key");
+    else if (isCredentialEnvName(name)) found = worst(found, "unbrokered-key");
   }
   return found;
 }
@@ -131,7 +141,7 @@ export const CREDENTIAL_DECLARATIONS: Readonly<Record<string, DriverDeclaration>
   "openai-compat": {
     inServer: true,
     worst: "server-held-key",
-    base: (config, env) => (typeof config.apiKeyEnv === "string" || Object.keys(env).some((name) => KEY_NAME.test(name) && has(env, name)) ? "server-held-key" : "none"),
+    base: (config, env) => (typeof config.apiKeyEnv === "string" || Object.keys(env).some((name) => isCredentialEnvName(name) && has(env, name)) ? "server-held-key" : "none"),
   },
   antigravityAgent: always("subscription-login"),
   minimax: serverHeld,
