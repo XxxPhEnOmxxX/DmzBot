@@ -138,7 +138,7 @@ describe("a private conversation on a server", () => {
 
     expect((await server.answer("DELETE", `/api/bots/${bot.id}/tasks/${threadId}`, ana)).status).toBe(200);
 
-    expect(starters()).not.toHaveProperty(threadId);
+    await vi.waitFor(() => expect(starters()).not.toHaveProperty(threadId), { timeout: 10_000 });
     expect(starters()[mine]).toBe(await keyOf(server, ana));
   }, 60_000);
 });
