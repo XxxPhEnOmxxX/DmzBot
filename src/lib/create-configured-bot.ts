@@ -6,6 +6,7 @@ import { imageAttachmentFromFile } from "./composer-attachments";
 import type { BotVisibility } from "../../shared/wire";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 import { t } from "@/lib/i18n";
+import { serverDenies } from "./use-permission";
 
 export async function preparedBotTemplate(draft: BotCreationDraft) {
   const template = draft.export();
@@ -36,18 +37,20 @@ export async function createConfiguredBot(
   reportsTo?: string,
 ): Promise<{ bot: Bot; warnings: string[]; paused?: true }> {
   const template = await preparedBotTemplate(draft);
-  const { chiefOfStaff, managedSections, toolScope, modelSelection, avatarId: chosenAvatar, ...look } = template.profile;
+  const { chiefOfStaff, managedSections, toolScope, modelSelection, section, avatarId: chosenAvatar, ...look } = template.profile;
+  const canCustomize = !serverDenies("bots.manage");
+  const setToolScope = canCustomize && Object.hasOwn(template.profile, "toolScope");
   const avatarId = chosenAvatar && await supportsIpe() ? chosenAvatar : undefined;
-  const profile = { ...look, ...(avatarId ? { avatarId } : {}) };
+  const profile = { ...look, ...(canCustomize && section !== undefined ? { section } : {}), ...(avatarId ? { avatarId } : {}) };
   if (!profile.name?.trim()) throw new Error(t("newBot.nameRequired"));
-  const preset = draft.preset;
-  const chosenAi = modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
+  const preset = canCustomize ? draft.preset : undefined;
+  const chosenAi = canCustomize && modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
   const response = await request<{ bot: Bot; paused?: true }>("/api/bots", {
     method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
       description: profile.description, ...chosenAi, section: profile.section,
       useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}),
-      ...(avatarId || Object.hasOwn(template.profile, "toolScope") ? { settings: {
-        ...(Object.hasOwn(template.profile, "toolScope") ? { toolScope } : {}), ...(avatarId ? { avatarId } : {}) } } : {}),
+      ...(avatarId || setToolScope ? { settings: {
+        ...(setToolScope ? { toolScope } : {}), ...(avatarId ? { avatarId } : {}) } } : {}),
       ...(preset ? { preset: preset.id } : {}) }),
   });
   let bot = response.bot;

@@ -11,7 +11,7 @@ import { chosenPreset, presetDraftPatch, presetGroups, presetPictureFile, preset
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { useCan } from "@/lib/use-permission";
+import { useCan, useCanCustomizeNewBot } from "@/lib/use-permission";
 import { useIdentity } from "@/identity/use-identity";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { announceNewBot, reportsToFor, startingTemplate, type BotDefaultsAnswer } from "@/lib/new-bot";
@@ -76,7 +76,11 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const [chosenOwner, setChosenOwner] = useState<string | null>(null);
   const ownerOrAdmin = useCan("bots.manage"), perPerson = usePerPerson();
   const showThreads = useShowThreads();
-  const sections = useAdvancedMode() ? SECTIONS : SECTIONS.filter((section) => section !== "Model");
+  const canCustomizeNewBot = useCanCustomizeNewBot();
+  const canCustomize = defaultsMode || canCustomizeNewBot;
+  const showModel = useAdvancedMode() && canCustomize;
+  const sections = SECTIONS.filter((section) => section !== "Model" || showModel);
+  const shownSection = sections.includes(active) ? active : "Identity";
   const [everyone, setEveryone] = useState(false);
   const choosesVisibility = !team && !perPerson && !defaultsMode && typeof window !== "undefined" && !window.ogb && ownerOrAdmin === true;
   const dialog = useRef<HTMLDivElement>(null);
@@ -84,6 +88,13 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   closeRef.current = onClose;
   const [checkerModel, setCheckerModel] = useState<{ other: ModelSelection | null; start: ModelSelection } | undefined>(undefined);
   useEffect(() => {
+    if (!canCustomize) {
+      setDraft(new BotCreationDraft(EMPTY_BOT_DEFAULTS, () => render(value => value + 1)));
+      setCheckerModel(undefined);
+      setError("");
+      setReady(true);
+      return;
+    }
     let cancelled = false;
     const ready = defaultsMode || !readyBotId ? undefined : readyBot(readyBotId);
     void api<BotDefaultsAnswer & { checkerModelSelection?: ModelSelection | null }>(`/api/bot-defaults${ready?.checker ? "?checker=1" : ""}`)
@@ -99,7 +110,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
         setReady(true);
       }).catch(cause => { if (!cancelled) setError(String(cause)); });
     return () => { cancelled = true; };
-  }, [defaultsMode, readyBotId]);
+  }, [canCustomize, defaultsMode, readyBotId]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => () => draft.dispose(), [draft]);
   // Disabling the focused Create button drops focus to the page in Chromium.
@@ -137,7 +148,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
       else {
         const { bot, warnings, paused } = await createConfiguredBot(draft, undefined, undefined, undefined, visibility?.ok ? visibility.visibility : undefined,
           team ? reportsToFor(chosenOwner, draft.bot.section, parent.state.bots, team) ?? undefined : undefined);
-        announceNewBot(parent.dispatch, bot, warnings, { showThreads, source: draft.preset ? "preset" : draft.role ? "template" : "blank", role: draft.role, paused });
+        announceNewBot(parent.dispatch, bot, warnings, { showThreads, source: canCustomize && draft.preset ? "preset" : canCustomize && draft.role ? "template" : "blank", role: canCustomize ? draft.role : undefined, paused });
         try { await onCreated?.(bot); }
         catch (cause) { parent.dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }); }
       }
@@ -173,7 +184,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
         <button type="button" onClick={() => closeRef.current()} aria-label={t("common.close")}
           className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"><X size={18} className="pointer-events-none" /></button>
       </div>
-        {ready && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
+        {ready && canCustomize && checkerModel !== undefined && <CheckerModelLine bot={bot} {...checkerModel} instances={parent.state.instances} />}
         {team && !defaultsMode && teamName && <WhoCanUse team={teamName} department={bot.section?.trim() || undefined} everyone={everyone} disabled={saving} onChange={setEveryone} />}
         {choosesVisibility && (
           <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-[13px] text-ink-secondary" data-new-bot-visibility>
@@ -203,14 +214,14 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
         )}
       <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
         <nav aria-label={t("newBot.sections")} className="flex shrink-0 gap-1 overflow-x-auto border-b border-hairline/40 p-2 sm:w-40 sm:flex-col sm:border-b-0 sm:border-r">
-          {sections.map(label => <button key={label} type="button" onClick={() => setActive(label)} aria-current={active === label ? "page" : undefined}
-            className={cn("shrink-0 rounded-lg px-3 py-2 text-left text-[13px]", active === label ? "bg-control text-ink" : "text-ink-secondary hover:bg-control/50")}>{t(SECTION_KEYS[label])}</button>)}
+          {sections.map(label => <button key={label} type="button" onClick={() => setActive(label)} aria-current={shownSection === label ? "page" : undefined}
+            className={cn("shrink-0 rounded-lg px-3 py-2 text-left text-[13px]", shownSection === label ? "bg-control text-ink" : "text-ink-secondary hover:bg-control/50")}>{t(SECTION_KEYS[label])}</button>)}
         </nav>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto p-4 sm:p-5">
           {!ready && !error && <div role="status" className="flex items-center gap-2 text-[13px] text-ink-secondary"><Loader2 size={16} className="animate-spin" />{t("newBot.loading")}</div>}
           {ready && <fieldset disabled={saving} className="min-w-0">
             <BotEditorStore value={scopedStore}><BotEditorContext.Provider value={{ request: draft.request, draft: true, uploadAvatar: draft.uploadAvatar }}>
-              <DraftSection active={active} draft={draft} defaultsMode={defaultsMode}
+              <DraftSection active={shownSection} draft={draft} defaultsMode={defaultsMode} canCustomize={canCustomize}
                 owner={team && !defaultsMode ? { value: reportsToFor(chosenOwner, bot.section, parent.state.bots, team), choose: setChosenOwner } : undefined} />
             </BotEditorContext.Provider></BotEditorStore>
           </fieldset>}
@@ -252,7 +263,7 @@ function WhoCanUse({ team, department, everyone, disabled, onChange }: { team: s
   </label>;
 }
 
-function DraftSection({ active, draft, defaultsMode, owner }: { active: Section; draft: BotCreationDraft; defaultsMode: boolean;
+function DraftSection({ active, draft, defaultsMode, canCustomize, owner }: { active: Section; draft: BotCreationDraft; defaultsMode: boolean; canCustomize: boolean;
   owner?: { value: string | null; choose(email: string): void } }) {
   const bot = draft.bot;
   const { departmentMeta, sections, bots } = useStoreSelector(
@@ -264,10 +275,10 @@ function DraftSection({ active, draft, defaultsMode, owner }: { active: Section;
   const initialOrgSoulRef = useRef<string>(bot.soul ?? "");
   const inheritedSoulRef = useRef<string | null>(bot.soul?.trim() ? (bot.soul ?? "") : null);
   if (active === "Identity") return <div className="space-y-4">
-    <StartingRole draft={draft} defaultsMode={defaultsMode} />
+    {canCustomize && <StartingRole draft={draft} defaultsMode={defaultsMode} />}
     <IdentitySection bot={bot} patch={derived.patch}
       namePlaceholder={defaultsMode ? t("newBot.randomName") : undefined} />
-    <label className="block text-[13px] text-ink-secondary">{t("newBot.team")}
+    {canCustomize && <label className="block text-[13px] text-ink-secondary">{t("newBot.team")}
       <Select size="lg" className="mt-1.5 w-full" value={bot.section ?? ""} onChange={event => {
         const nextSection = event.target.value;
         const deptDefaults = !defaultsMode && nextSection ? departmentMeta.defaults?.[nextSection] : undefined;
@@ -290,7 +301,7 @@ function DraftSection({ active, draft, defaultsMode, owner }: { active: Section;
           {t("team.defaults.appliedHint", { department: bot.section })}
         </span>
       )}
-    </label>
+    </label>}
     {owner && team && <label className="block text-[13px] text-ink-secondary" data-new-bot-reports-to>{t("lookedAfter.owner")}
       <Select size="lg" className="mt-1.5 w-full" value={owner.value ?? ""} onChange={event => owner.choose(event.target.value)}>
         {team.people.map(person => <option key={person.email} value={person.email}>{person.you ? t("owner.you", { name: person.name }) : person.name}</option>)}
@@ -302,7 +313,7 @@ function DraftSection({ active, draft, defaultsMode, owner }: { active: Section;
   if (active === "Skills") return <SkillsSection bot={bot} />;
   if (active === "Memory") return <DraftMemory draft={draft} />;
   if (active === "Routines") return <DraftRoutines draft={draft} />;
-  if (active === "Access") return <AccessSection bot={bot} derived={derived} />;
+  if (active === "Access") return <AccessSection bot={bot} derived={derived} hideToolSelection={!canCustomize} />;
   if (active === "Model") return <ModelSection bot={bot} />;
   if (active === "Permissions") return <PermissionsSection bot={bot} derived={derived} />;
   return <VoiceSection bot={bot} derived={derived} />;
