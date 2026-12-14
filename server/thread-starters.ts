@@ -5,11 +5,11 @@ import { writeFileAtomic } from "./atomic.ts";
 
 const KEY = /^p_[\w-]{22}$/;
 const THREAD = /^[\w-]{1,128}$/;
-const MAX_ENTRIES = 50_000;
 
 export class ThreadStarters {
   private readonly starters = new Map<string, string>();
   private readonly file: string;
+  private pending: NodeJS.Immediate | null = null;
 
   constructor(file: string) {
     this.file = file;
@@ -51,7 +51,7 @@ export class ThreadStarters {
       this.starters.set(threadId, to);
       moved.push(threadId);
     }
-    if (moved.length) writeFileAtomic(this.file, JSON.stringify(Object.fromEntries(this.starters)) + "\n", { mode: 0o600 });
+    if (moved.length) this.write();
     return moved;
   }
 
@@ -59,16 +59,32 @@ export class ThreadStarters {
   handTo(threadId: string, person: string): void {
     if (!KEY.test(person) || !this.starters.has(threadId)) return;
     this.starters.set(threadId, person);
-    writeFileAtomic(this.file, JSON.stringify(Object.fromEntries(this.starters)) + "\n", { mode: 0o600 });
+    this.write();
   }
 
   /** Record once; a thread keeps the person it was first opened for. */
   set(threadId: string, person: string | undefined): void {
     if (!person || !KEY.test(person) || !THREAD.test(threadId) || this.starters.has(threadId)) return;
     this.starters.set(threadId, person);
-    while (this.starters.size > MAX_ENTRIES) this.starters.delete(this.starters.keys().next().value!);
+    this.save();
+  }
+
+  /** A deleted conversation's person goes with it. The file is saved once at the end of the tick, so a delete of many
+   * conversations writes it once; a lost save leaves only the entry of an id that is never reused. */
+  forget(threadId: string): void {
+    if (!this.starters.delete(threadId) || this.pending) return;
+    this.pending = setImmediate(() => this.save());
+  }
+
+  private write(): void {
+    if (this.pending) clearImmediate(this.pending);
+    this.pending = null;
+    writeFileAtomic(this.file, JSON.stringify(Object.fromEntries(this.starters)) + "\n", { mode: 0o600 });
+  }
+
+  private save(): void {
     try {
-      writeFileAtomic(this.file, JSON.stringify(Object.fromEntries(this.starters)) + "\n", { mode: 0o600 });
+      this.write();
     } catch (error) {
       console.warn(`thread starters: could not save ${this.file}: ${error instanceof Error ? error.message : String(error)}`);
     }

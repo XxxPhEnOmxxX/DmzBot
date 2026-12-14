@@ -59,7 +59,7 @@ Possuídos, em `~/.dmzbot` ou `DMZ_DATA_DIR` (`server/data-dir.ts`):
 - `messages.db` (SQLite): threads, mensagens, estado de thread, notificações, recibos de comando, lápides e arquivos de memória (`server/message-db.ts` e `server/message-db-*`).
 - `bots.json` e `groups.json` (`server/registry-store.ts`); `routines.json` (`server/routines.ts`).
 - `~/.dmzbot/events/`, um log NDJSON por thread, escrito pelo barramento (`server/harness/bus.ts`).
-- Por pessoa, no modo servidor, sempre pela chave e nunca pelo e-mail: `thread-starters.json` (de quem é cada conversa, até 50.000), `people/<chave>/` (“Sobre você” e anexos enviados), `bot-orders.json`, `room-reads.json` e as camadas de memória `workspaces/<bot>--member-<chave>` e `--room-<id>`.
+- Por pessoa, no modo servidor, sempre pela chave e nunca pelo e-mail: `thread-starters.json` (de quem é cada conversa, até ela ser excluída), `people/<chave>/` (“Sobre você” e anexos enviados), `bot-orders.json`, `room-reads.json` e as camadas de memória `workspaces/<bot>--member-<chave>` e `--room-<id>`.
 - `~/.dmzbot/attachments/` (`server/attachments.ts`), `~/.dmzbot/themes/` (`server/themes/`) e `data-format.json`.
 - `config.json` (`server/config.ts`); as entradas `instances` e `mcpServers` têm formato definido por [Provedores e ferramentas](../provedores-e-ferramentas/context.md).
 
@@ -70,7 +70,7 @@ Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TA
 Riscos abertos no modo servidor:
 
 - o loopback e a confiança `service`, que o shell de um bot usa, continuam lendo qualquer conversa; a 2026-12-13-05 os fecha;
-- passando de 50.000 conversas, `thread-starters.json` esquece a pessoa da mais antiga, e o dono atual do bot passa a lê-la (2026-12-14-12);
+- `thread-starters.json` é regravado inteiro a cada conversa nova: um custo de desempenho, não de privacidade; a exclusão de conversas grava uma vez por lote (2026-12-14-12);
 - as tabelas de dados de um bot (`server/data/`, um banco por bot) são comuns a quem o usa: uma planilha carregada numa conversa privada é lida por quem mais tem o bot (2026-12-14-13).
 
 ## Contratos e relações
