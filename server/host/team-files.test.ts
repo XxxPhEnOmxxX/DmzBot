@@ -4,8 +4,10 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { linkTestDirectory, supportsFileSymlinks } from "../testing/symlink-capability.ts";
 import { compareSnapshots, createTeamFiles, teamFileName, teamFilePath, TEAM_FILES_ACTIVITY, TEAM_FILES_DIR, TeamFilesError, type TeamFiles } from "./team-files.ts";
 
+const itWithFileSymlinks = it.skipIf(!supportsFileSymlinks());
 const MIRA = { person: "p_mira", admin: false }, BEN = { person: "p_ben", admin: false }, ADA = { person: "p_ada", admin: true };
 let dataDir = "", files: TeamFiles, clock = 1_000;
 const body = (text: string) => Readable.from([Buffer.from(text)]);
@@ -34,15 +36,20 @@ describe("paths", () => {
     expect(teamFileName("")).toBeNull();
   });
 
-  it("never follows a link a bot left in the folder", async () => {
+  it("never follows a folder link a bot left in the folder", async () => {
+    mkdirSync(join(dataDir, TEAM_FILES_DIR), { recursive: true });
+    linkTestDirectory(dataDir, join(dataDir, TEAM_FILES_DIR, "data"));
+    expect(await refused(() => files.list("data", ADA))).toEqual({ status: 400, code: "link" });
+    expect(await refused(() => files.upload("data", "x.txt", body("x"), 1, ADA))).toEqual({ status: 400, code: "link" });
+    expect(files.list("", ADA).entries.map((entry) => entry.name)).toEqual([]);
+  });
+
+  itWithFileSymlinks("never follows a file link a bot left in the folder (requires file symlinks)", async () => {
     const outside = join(dataDir, "config.json");
     writeFileSync(outside, "secret");
     mkdirSync(join(dataDir, TEAM_FILES_DIR), { recursive: true });
-    symlinkSync(outside, join(dataDir, TEAM_FILES_DIR, "config.json"));
-    symlinkSync(dataDir, join(dataDir, TEAM_FILES_DIR, "data"));
+    symlinkSync(outside, join(dataDir, TEAM_FILES_DIR, "config.json"), "file");
     expect(await refused(() => files.open("config.json"))).toEqual({ status: 400, code: "link" });
-    expect(await refused(() => files.list("data", ADA))).toEqual({ status: 400, code: "link" });
-    expect(await refused(() => files.upload("data", "x.txt", body("x"), 1, ADA))).toEqual({ status: 400, code: "link" });
     expect(files.list("", ADA).entries.map((entry) => entry.name)).toEqual([]);
   });
 });

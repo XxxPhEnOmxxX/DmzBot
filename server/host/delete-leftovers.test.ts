@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAttachmentReferences } from "../attachment-references.ts";
 import { rowsOfConversations } from "../testing/message-rows-fixture.ts";
+import { linkTestDirectory } from "../testing/symlink-capability.ts";
 import { createDeleteLeftovers, engineSessionFolders, instanceEnvironment, plainlyUnder, removeMemoryLayer, removeUnder, type DeleteLeftoversDeps } from "./delete-leftovers.ts";
 
 const SESSION = "11111111-1111-4111-8111-111111111111";
@@ -229,11 +230,11 @@ describe("a deleted conversation's engine sessions", () => {
     const elsewhere = put(join(outside, "projects", "-work", `${SESSION}.jsonl`));
     const history = put(join(outside, "history", SESSION, "a@v1"));
     mkdirSync(join(home, ".claude"), { recursive: true });
-    symlinkSync(join(outside, "projects"), join(home, ".claude", "projects"));
+    linkTestDirectory(join(outside, "projects"), join(home, ".claude", "projects"));
     mkdirSync(join(home, ".claude", "file-history"));
-    symlinkSync(join(outside, "history", SESSION), join(home, ".claude", "file-history", SESSION));
+    linkTestDirectory(join(outside, "history", SESSION), join(home, ".claude", "file-history", SESSION));
     mkdirSync(join(home, ".codex"), { recursive: true });
-    symlinkSync(join(outside, "projects"), join(home, ".codex", "sessions"));
+    linkTestDirectory(join(outside, "projects"), join(home, ".codex", "sessions"));
     await deleteThreads("t1");
     expect([existsSync(elsewhere), existsSync(history)]).toEqual([true, true]);
     expect(existsSync(join(home, ".claude", "file-history", SESSION))).toBe(false);
@@ -247,7 +248,7 @@ describe("a deleted conversation's engine sessions", () => {
     bots.push({ id: "scout", tasks: [{ threadId: "t1", resumeCursors: { claude: SESSION } }, { threadId: "t2" }] });
     const elsewhere = put(join(outside, "claude", "projects", "-work", `${SESSION}.jsonl`));
     mkdirSync(join(dataDir, "engine-homes", "team"), { recursive: true });
-    symlinkSync(join(outside, "claude"), join(dataDir, "engine-homes", "team", ".claude"));
+    linkTestDirectory(join(outside, "claude"), join(dataDir, "engine-homes", "team", ".claude"));
     await deleteThreads("t1");
     expect(existsSync(elsewhere)).toBe(true);
   });
@@ -296,9 +297,9 @@ describe("a deleted bot", () => {
     bots.push({ id: "scout", tasks: [{ threadId: "t1" }] });
     const checkpoint = put(join(outside, "checkpoints", "scout", "repo", "HEAD"));
     const layer = put(join(outside, "layer", "memory", "notes.md"));
-    symlinkSync(join(outside, "checkpoints"), join(dataDir, "checkpoints"));
+    linkTestDirectory(join(outside, "checkpoints"), join(dataDir, "checkpoints"));
     mkdirSync(join(dataDir, "workspaces"), { recursive: true });
-    symlinkSync(join(outside, "layer"), join(dataDir, "workspaces", `scout--member-${MEMBER}`));
+    linkTestDirectory(join(outside, "layer"), join(dataDir, "workspaces", `scout--member-${MEMBER}`));
     await deleteBot("scout");
     expect([existsSync(checkpoint), existsSync(layer)]).toEqual([true, true]);
     expect(existsSync(join(dataDir, "workspaces", `scout--member-${MEMBER}`))).toBe(false);
@@ -346,7 +347,7 @@ describe("the helpers", () => {
     const { dataDir, outside } = fixture();
     const inside = put(join(dataDir, "a", "b", "file"));
     const out = put(join(outside, "file"));
-    symlinkSync(outside, join(dataDir, "link"));
+    linkTestDirectory(outside, join(dataDir, "link"));
     expect(plainlyUnder(dataDir, inside)).toBe(true);
     expect(plainlyUnder(dataDir, dataDir)).toBe(false);
     expect(plainlyUnder(dataDir, out)).toBe(false);

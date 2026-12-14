@@ -5,6 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { spillDir } from "../mcp-gate-config.ts";
+import { linkTestDirectory, supportsRelativeDirectorySymlinks } from "../testing/symlink-capability.ts";
 import { createConversationFolderCleanup, deleteTimeCleanup, folderMentions, gateResultsName, hookResultsName, indexNames, plainFolderUnder, REMOVING_DIR, type FolderCleanupDeps, type LiveRecords } from "./conversation-folder-cleanup.ts";
 
 /** Hooks into the file calls the cleanup makes, to swap a folder for a link at the worst moment. */
@@ -38,6 +39,7 @@ function put(path: string, text = "x"): string {
 type Bots = Array<LiveRecords["bots"][number]>;
 type Groups = Array<LiveRecords["groups"][number]>;
 const posixOnly = process.platform !== "win32";
+const itWithRelativeDirectorySymlinks = it.skipIf(!supportsRelativeDirectorySymlinks());
 const gitAvailable = (() => { try { execFileSync("git", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
 function fixture(over: Partial<FolderCleanupDeps> = {}) {
@@ -208,7 +210,7 @@ describe("a folder something remaining still uses", () => {
   it("stays whole while a live folder leads into it through a link, or names it by its real path", async () => {
     const viaLink = fixture();
     const linked = viaLink.work("scout", "t1").fill();
-    symlinkSync(viaLink.folder("scout", "t1"), join(viaLink.outside, "alias"), "dir");
+    linkTestDirectory(viaLink.folder("scout", "t1"), join(viaLink.outside, "alias"));
     viaLink.bots.push({ id: "other", cwd: join(viaLink.outside, "alias") });
     await deleteAndWait(viaLink, "t1");
     for (const path of linked.gone) expect(existsSync(path)).toBe(true);
@@ -216,7 +218,7 @@ describe("a folder something remaining still uses", () => {
     const byRealPath = fixture();
     const named = byRealPath.work("scout", "t1").fill();
     // The data folder reached through a link (on macOS the temporary folder is one): the live cwd names its real path.
-    symlinkSync(byRealPath.dataDir, join(byRealPath.sandbox, "data-link"), "dir");
+    linkTestDirectory(byRealPath.dataDir, join(byRealPath.sandbox, "data-link"));
     const aliased = createConversationFolderCleanup({ dataDir: join(byRealPath.sandbox, "data-link"), records: () => ({ bots: [{ id: "other", cwd: realpathSync(byRealPath.folder("scout", "t1")) }], groups: [] }), drainAfterMs: false, pause: async () => {}, log: () => {}, warn: () => {} });
     aliased.conversationsGone(["t1"]);
     await aliased.idle();
@@ -283,25 +285,35 @@ describe("a folder something remaining still uses", () => {
     expect(failing.logs.join("\n")).toMatch(/the transcripts cannot be read/);
   });
 
-  it("stays whole while a link in the bot's other folders leads into it, relative or absolute", async () => {
-    for (const target of ["relative", "absolute"]) {
+  for (const target of ["absolute", "relative"] as const) {
+    const run = target === "relative" ? itWithRelativeDirectorySymlinks : it;
+    const suffix = target === "relative" ? " (requires relative directory symlinks)" : "";
+    run(`stays whole while a ${target} link in the bot's other folders leads into it${suffix}`, async () => {
       const f = fixture();
       const tree = f.work("scout", "t1").fill();
       mkdirSync(f.folder("scout", "t2"), { recursive: true });
-      symlinkSync(target === "relative" ? join("..", "t1", "app") : join(f.folder("scout", "t1"), "app"), join(f.folder("scout", "t2"), "app-link"), "dir");
+      const link = join(f.folder("scout", "t2"), "app-link");
+      if (target === "relative") symlinkSync(join("..", "t1", "app"), link, "dir");
+      else linkTestDirectory(join(f.folder("scout", "t1"), "app"), link);
       await deleteAndWait(f, "t1");
       for (const path of tree.gone) expect(existsSync(path), target).toBe(true);
       expect(f.logs.join("\n")).toMatch(/a link in the bot's other folders leads into it/);
-    }
-  });
+    });
+  }
 
-  it("is not held by a link of its own", async () => {
-    const f = fixture();
-    const tree = f.work("scout", "t1").fill();
-    symlinkSync(join("..", "app"), join(f.folder("scout", "t1"), "py", "app-link"), "dir");
-    await deleteAndWait(f, "t1");
-    for (const path of tree.gone) expect(existsSync(path)).toBe(false);
-  });
+  for (const target of ["absolute", "relative"] as const) {
+    const run = target === "relative" ? itWithRelativeDirectorySymlinks : it;
+    const suffix = target === "relative" ? " (requires relative directory symlinks)" : "";
+    run(`is not held by a ${target} link of its own${suffix}`, async () => {
+      const f = fixture();
+      const tree = f.work("scout", "t1").fill();
+      const link = join(f.folder("scout", "t1"), "py", "app-link");
+      if (target === "relative") symlinkSync(join("..", "app"), link, "dir");
+      else linkTestDirectory(join(f.folder("scout", "t1"), "app"), link);
+      await deleteAndWait(f, "t1");
+      for (const path of tree.gone) expect(existsSync(path)).toBe(false);
+    });
+  }
 
   it("stays whole while a process works inside it", async () => {
     const f = fixture({ processFolders: async () => [join(f.folder("scout", "t1"), "app")] });
@@ -351,14 +363,14 @@ describe("paths", () => {
     const victim = put(join(f.outside, "node_modules", "precious.js"));
     f.install(join(f.outside, "work"));
     mkdirSync(join(f.dataDir, "task-workspaces", "scout"), { recursive: true });
-    symlinkSync(join(f.outside, "work"), f.folder("scout", "t1"), "dir");
-    symlinkSync(join(f.outside, "work"), join(f.dataDir, "task-workspaces", "linked"), "dir");
+    linkTestDirectory(join(f.outside, "work"), f.folder("scout", "t1"));
+    linkTestDirectory(join(f.outside, "work"), join(f.dataDir, "task-workspaces", "linked"));
     mkdirSync(f.folder("scout", "t2"), { recursive: true });
     put(join(f.folder("scout", "t2"), "package.json"));
-    symlinkSync(join(f.outside, "node_modules"), join(f.folder("scout", "t2"), "node_modules"), "dir");
+    linkTestDirectory(join(f.outside, "node_modules"), join(f.folder("scout", "t2"), "node_modules"));
     // A link inside a real node_modules goes as a link, never what it points at.
     f.install(f.folder("scout", "t5"));
-    symlinkSync(join(f.outside, "node_modules"), join(f.folder("scout", "t5"), "node_modules", "escape"), "dir");
+    linkTestDirectory(join(f.outside, "node_modules"), join(f.folder("scout", "t5"), "node_modules", "escape"));
     f.cleanup.conversationsGone(["t1", "t2", "t5"]);
     f.cleanup.botGone("linked");
     await f.cleanup.idle();
@@ -373,7 +385,7 @@ describe("paths", () => {
     const f = fixture();
     const outsideTree = f.install(join(f.outside, "bot", "t1", "app"));
     mkdirSync(join(f.dataDir, "task-workspaces"), { recursive: true });
-    symlinkSync(join(f.outside, "bot"), join(f.dataDir, "task-workspaces", "scout"), "dir");
+    linkTestDirectory(join(f.outside, "bot"), join(f.dataDir, "task-workspaces", "scout"));
     f.cleanup.conversationsGone(["fork"], [f.folder("scout", "t1")]);
     await f.cleanup.idle();
     expect(existsSync(join(outsideTree, "left-pad", "index.js"))).toBe(true);
@@ -386,7 +398,7 @@ describe("paths", () => {
         // The tree's folder is swapped for a link to a folder outside holding an install of its own.
         const parent = dirname(path);
         renameSync(parent, join(f.sandbox, "moved-away"));
-        symlinkSync(join(f.outside, "app"), parent, "dir");
+        linkTestDirectory(join(f.outside, "app"), parent);
       },
     });
     const outsideTree = f.install(join(f.outside, "app"));
@@ -420,7 +432,7 @@ describe("paths", () => {
       beforeMove: (path) => {
         const parent = dirname(path);
         renameSync(parent, join(f.sandbox, "moved-away"));
-        symlinkSync(join(f.outside, "app"), parent, "dir");
+        linkTestDirectory(join(f.outside, "app"), parent);
       },
     });
     f.install(join(f.outside, "app"));
@@ -461,7 +473,7 @@ describe("paths", () => {
       if (!swapped && path.includes(REMOVING_DIR) && path.endsWith(join("left-pad", "lib"))) {
         swapped = true;
         renameSync(path, `${path}-x`);
-        symlinkSync(join(f.outside, "work"), path, "dir");
+        linkTestDirectory(join(f.outside, "work"), path);
       }
     };
     await deleteAndWait(f, "t1");
@@ -486,7 +498,7 @@ describe("paths", () => {
     const f = fixture();
     const tree = f.work("scout", "t1").fill();
     const kept = put(join(f.outside, "1700000000000-0123456789ab", "precious.txt"));
-    symlinkSync(f.outside, join(f.dataDir, REMOVING_DIR), "dir");
+    linkTestDirectory(f.outside, join(f.dataDir, REMOVING_DIR));
     await deleteAndWait(f, "t1");
     await f.cleanup.drain();
     for (const path of tree.gone) expect(existsSync(path)).toBe(true);
@@ -534,7 +546,7 @@ describe("paths", () => {
     const root = join(f.dataDir, "task-workspaces");
     mkdirSync(join(root, "scout", "t1"), { recursive: true });
     mkdirSync(join(f.outside, "t9"), { recursive: true });
-    symlinkSync(join(f.outside, "t9"), join(root, "scout", "t9"), "dir");
+    linkTestDirectory(join(f.outside, "t9"), join(root, "scout", "t9"));
     expect(plainFolderUnder(f.dataDir, root, join(root, "scout", "t1"))).toBe(true);
     expect(plainFolderUnder(f.dataDir, f.outside, join(f.outside, "t9"))).toBe(false); // root outside the data folder
     expect(plainFolderUnder(f.dataDir, root, join(f.dataDir, "other"))).toBe(false); // outside the root
@@ -547,7 +559,7 @@ describe("paths", () => {
     mkdirSync(join(f.dataDir, "other"), { recursive: true });
     expect(plainFolderUnder(f.dataDir, f.sandbox, join(f.dataDir, "other"))).toBe(false);
     expect(plainFolderUnder(f.dataDir, root, join(f.dataDir, "other"))).toBe(false);
-    symlinkSync(join(f.dataDir, "other"), join(root, "scout", "t8"), "dir");
+    linkTestDirectory(join(f.dataDir, "other"), join(root, "scout", "t8"));
     expect(plainFolderUnder(f.dataDir, root, join(root, "scout", "t8"))).toBe(false);
   });
 

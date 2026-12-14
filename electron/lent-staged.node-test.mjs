@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { linkTestDirectory } from "../server/testing/symlink-capability.ts";
 import { fakeCloud, sha } from "./fixtures/cloud-sync-fake-cloud.mjs";
 import { applyStaged, renameWithRetry } from "./lent-staged.mjs";
 
@@ -66,7 +67,7 @@ test("already there is done; a folder no longer lent with editing keeps the chan
 test("the live write's rules hold: never .git, never through a link, never a damaged download", async (t) => {
   const s = setup(t);
   mkdirSync(join(s.dir, "outside"));
-  symlinkSync(join(s.dir, "outside"), join(s.root, "link"));
+  linkTestDirectory(join(s.dir, "outside"), join(s.root, "link"));
   s.cloud.stage("pc-1", ".git/hooks/pre-commit", "#!/bin/sh");
   s.cloud.stage("pc-1", "link/x.md", "through a link");
   const damaged = s.cloud.stage("pc-1", "plan.md", "v2", sha("the plan"));
