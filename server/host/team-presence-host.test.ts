@@ -7,7 +7,6 @@ import type { Audience } from "../audience.ts";
 import type { Viewer } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../sessions.ts";
-import { createTeamPeople } from "../team-people.ts";
 import type { PresenceClock } from "../team-presence.ts";
 import { createTeamPresenceHost, type PresenceStream } from "./team-presence-host.ts";
 
@@ -27,6 +26,25 @@ function manualClock() {
   return { clock, advance };
 }
 
+type Role = "owner" | "admin" | "member";
+
+/** The roster as presence reads it: who is in it, and a word for each change. */
+function roster() {
+  const roles = new Map<string, Role>();
+  const listeners = new Set<(email: string, change: "joined" | "role" | "left") => void>();
+  const tell = (email: string, change: "joined" | "role" | "left") => { for (const listener of listeners) listener(email, change); };
+  return {
+    seen(email: string, role: Role): void {
+      const known = roles.get(email);
+      roles.set(email, role);
+      if (known !== role) tell(email, known ? "role" : "joined");
+    },
+    left(email: string): void { if (roles.delete(email)) tell(email, "left"); },
+    list: () => [...roles].map(([email, role]) => ({ email, role })),
+    onChange: (listener: (email: string, change: "joined" | "role" | "left") => void) => listeners.add(listener),
+  };
+}
+
 const session = (email: string, extra: Partial<SessionRecord> = {}): SessionRecord => ({ id: `s-${email}`, tokenHash: "x".repeat(64), label: "", scopes: ["client"], createdAt: 0, lastSeenAt: 0, expiresAt: Infinity,
   email, membershipAuthority: "team", teamRole: "member", ...extra });
 
@@ -35,7 +53,7 @@ const session = (email: string, extra: Partial<SessionRecord> = {}): SessionReco
 function setup(team = true) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-presence-"));
   dirs.push(dir);
-  const people = team ? createTeamPeople(dir) : null;
+  const people = team ? roster() : null;
   people?.seen(ADA, "member");
   people?.seen(BEN, "admin");
   const audiences: Record<string, Audience> = { shared: "team", "ada-private": "member:p_ada", "ada-own": "team", room: "room:g1", "room-own": "room:g2", hidden: "team" };

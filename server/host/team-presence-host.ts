@@ -13,16 +13,22 @@ import { PASS, type RouteHandler } from "../routes/table.ts";
 import type { SessionRecord } from "../sessions.ts";
 import type { EventWriter } from "../routes/event-feed.ts";
 import type { Store } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
+import type { TeamRole } from "../cloud-team.ts";
 import { createTeamPresence, realClock, type PresenceClock, type PresenceEvent } from "../team-presence.ts";
 
 export interface PresenceStream extends Pick<EventWriter, "send"> {
   person?: Pick<SessionRecord, "email" | "membershipAuthority" | "moveIn">;
 }
 
+/** What presence reads of the Cloud's roster. */
+export interface PresencePeople {
+  list(): ReadonlyArray<{ email: string; role: TeamRole }>;
+  onChange(listener: (email: string, change: "joined" | "role" | "left") => void): unknown;
+}
+
 export interface TeamPresenceHostDeps {
   /** Null off a team: then nothing here does anything. */
-  people: TeamPeople | null;
+  people: PresencePeople | null;
   /** A frame every team stream gets, replayed to one that reconnects (`team.people`). */
   broadcast(payload: Record<string, unknown>): void;
   audienceOf(threadId: string): Audience;

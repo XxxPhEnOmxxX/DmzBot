@@ -17,7 +17,7 @@ import { may, type RequestAuth } from "./request-auth.ts";
 export interface DepartmentBot { visibility?: unknown; section?: string; hidden?: boolean; defaultBot?: unknown }
 
 export interface DepartmentAccessSource {
-  /** Whether an address is an organization member (team-people.ts). */
+  /** Whether an address is an organization member (host/team-owners.ts CloudRoster). */
   member(email: string): boolean;
   /** Every department's saved people, as they are now (section-context.ts departmentPeopleNow). */
   people(): Record<string, readonly DepartmentPerson[]>;

@@ -42,6 +42,18 @@ describe("one permission, one area", () => {
     }
   }, 120_000);
 
+  it("lists the people to any signed-in person, and serves no picture", async () => {
+    const cookie = server.cookieFor([]);
+    const listed = await server.answer("GET", "/api/team/people", cookie);
+    expect(listed.status).toBe(200);
+    const people = listed.body.people as Array<Record<string, unknown>>;
+    expect(people.length).toBeGreaterThan(0);
+    expect(Object.keys(people[0]!).sort()).toEqual(["email", "key", "name"]);
+    expect(people[0]!.key).toMatch(/^p_[\w-]{22}$/);
+    const picture = await server.answer("GET", `/api/team/people/${String(people[0]!.key)}/picture`, cookie);
+    expect([picture.status, picture.body.code]).toEqual([404, "server_mode"]);
+  });
+
   it("keeps the owner's own pages out of a script token's reach, and answers a stranger 401", async () => {
     expect((await server.answer("GET", "/api/identity/people")).status).toBe(401);
     expect((await server.answer("GET", "/api/made-up", server.ownerCookie())).body.code).toBe("route_undeclared");

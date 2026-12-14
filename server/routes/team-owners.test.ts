@@ -1,6 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -9,7 +8,6 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../sessions.ts";
 import type { BotRecord } from "../store.ts";
-import { createTeamPeople } from "../team-people.ts";
 import { PASS } from "./table.ts";
 import { createTeamOwnerRoutes, TEAM_PEOPLE_PATH } from "./team-owners.ts";
 
@@ -24,13 +22,23 @@ const session = (over: Partial<SessionRecord> = {}): SessionRecord => ({
 const asSession = (record: SessionRecord): RequestAuth => ({ kind: "session", scopes: record.scopes, session: record, via: "cookie" }) as unknown as RequestAuth;
 const BOB_SESSION = asSession(session());
 
+type Role = "owner" | "member";
+
+/** The roster as these routes read it: Ada the owner and Bob, until one leaves. */
+function roster() {
+  const roles = new Map<string, Role>([[ADA, "owner"], [BOB, "member"]]);
+  return {
+    list: () => [...roles].map(([email, role]) => ({ email, role })),
+    has: (email: string) => roles.has(email),
+    left: (email: string) => { roles.delete(email); },
+  };
+}
+
 function world() {
   mkdirSync(ATTACHMENTS_DIR, { recursive: true });
   writeFileSync(join(ATTACHMENTS_DIR, "ada-1.png"), PNG);
   writeFileSync(join(ATTACHMENTS_DIR, "ada-2.png"), Buffer.concat([PNG, Buffer.from([0])]));
-  const people = createTeamPeople(mkdtempSync(join(tmpdir(), "dmz-team-pictures-")));
-  people.seen(ADA, "owner");
-  people.seen(BOB, "member");
+  const people = roster();
   const profiles: Record<string, { name?: string; avatarUrl?: string; aboutMe?: string }> = {
     [ADA]: { name: "Ada Lovelace", avatarUrl: "/api/attachments/ada-1.png", aboutMe: "Ada likes tea." },
     [BOB]: { name: "Bob" },
@@ -116,9 +124,7 @@ describe("teammates' pictures on a Team Cloud", () => {
 
 describe("who a bot reports to, in Settings → Activity", () => {
   it("records each owner change with who made it, before and after, and nothing when it stays the same", async () => {
-    const people = createTeamPeople(mkdtempSync(join(tmpdir(), "dmz-team-owner-audit-")));
-    people.seen(ADA, "owner");
-    people.seen(BOB, "member");
+    const people = roster();
     const bots = [{ id: "ledger", name: "Ledger", reportsTo: ADA }, { id: "payroll", name: "Payroll", reportsTo: ADA }] as unknown as BotRecord[];
     const store = {
       get bots() { return bots; },
@@ -137,3 +143,13 @@ describe("who a bot reports to, in Settings → Activity", () => {
   });
 });
 
+describe("the people a server-mode app can name", () => {
+  it("come from the directory, with key, name and address alone, whoever asks", async () => {
+    const directory = { active: () => [{ key: "p_ana", id: "1", name: "Ana", email: ADA }] };
+    const route = createTeamOwnerRoutes({ team: null, people: null, directory, store: {} as never, sees: () => true, publicBot: (bot) => bot });
+    const answers: Array<[number, unknown]> = [];
+    await route({ req: { headers: {} } as IncomingMessage, res: {} as ServerResponse, url: new URL(`http://x${TEAM_PEOPLE_PATH}`), path: TEAM_PEOPLE_PATH, method: "GET",
+      auth: asSession(session({ membershipAuthority: undefined, teamRole: undefined })), json: ((_res: ServerResponse, status: number, body: unknown) => { answers.push([status, body]); }) as never, readBody: (async () => ({})) as never });
+    expect(answers).toEqual([[200, { people: [{ key: "p_ana", name: "Ana", email: ADA }] }]]);
+  });
+});

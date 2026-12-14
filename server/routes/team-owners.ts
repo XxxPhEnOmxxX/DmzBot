@@ -5,6 +5,7 @@ import { userError } from "../user-errors.ts";
 // sets a whole department's at once, for an Admin.
 // Security: all but the last are client-scoped, so the checks here are the gate. A member's name and picture are shown
 // to the team's signed-in members and nobody else; nothing else of their profile (About you) is ever served here.
+// In server mode the listing is instead the directory's: each active person's key, name and address, to anyone signed in.
 import type { AdminActionRow } from "../admin-activity.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -14,11 +15,11 @@ import type { PersonPresence } from "../../shared/team-presence.ts";
 import { botOwner, nameFromEmail, ownerEmail } from "../../shared/bot-owner.ts";
 import { attachmentExists, attachmentExistsAsync, readAttachmentAsync } from "../attachments.ts";
 import { setReportsTo } from "../bot-owners.ts";
-import type { CloudTeam } from "../cloud-team.ts";
+import type { CloudTeam, TeamRole } from "../cloud-team.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export const TEAM_PEOPLE_PATH = "/api/team/people";
@@ -32,7 +33,9 @@ const bulkBody = z.object({ botIds: z.array(z.string().min(1).max(128)).min(1).m
 
 export interface TeamOwnerRouteDeps {
   team: CloudTeam | null;
-  people: TeamPeople | null;
+  people: { list(): ReadonlyArray<{ email: string; role: TeamRole }>; has(email: string): boolean } | null;
+  /** Server mode only. */
+  directory?: Pick<PeopleDirectory, "active"> | null;
   store: Pick<Store, "bots" | "bot" | "patchBot">;
   /** The name and picture of the member's team profile. */
   profileOf?(email: string): { name?: string; avatarUrl?: string };
@@ -77,6 +80,7 @@ export function createTeamOwnerRoutes(deps: TeamOwnerRouteDeps): RouteHandler {
     const picture = method === "GET" ? PICTURE.exec(path) : null;
     const bulk = method === "PUT" && path === TEAM_REPORTS_TO_PATH;
     if (!one && !listing && !picture && !bulk) return PASS;
+    if (listing && deps.directory) return json(res, 200, { people: deps.directory.active().map(({ key, name, email }) => ({ key, name, email })) });
     const { team, people } = deps;
     if (!team || !people) return picture ? json(res, 404, { error: "not found" }) : json(res, 400, userError("serverError.owner.teamOnly"));
     const admin = auth.scopes.includes("admin");

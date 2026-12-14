@@ -4,19 +4,26 @@ import { botOwner } from "../../shared/bot-owner.ts";
 import { createAskRouting, type AskViewer } from "../ask-routing.ts";
 import type { Audience } from "../audience.ts";
 import { setCreatedBy } from "../bot-owners.ts";
-import type { CloudTeam } from "../cloud-team.ts";
+import type { CloudTeam, TeamRole } from "../cloud-team.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SessionRegistry } from "../sessions.ts";
 import type { BotRecord, Store } from "../store.ts";
-import { createTeamPeople } from "../team-people.ts";
 
 export type { AskViewer } from "../ask-routing.ts";
 
+/** The Cloud's roster by address, as far as its branches still read it. No server builds one: CLOUD_TEAM is always null,
+ * and 2026-12-13-06 removes those branches. Server mode reads identity/people-directory.ts. */
+export interface CloudRoster {
+  has(email: string): boolean;
+  gone(email: string): boolean;
+  left(email: string): void;
+  list(): Array<{ email: string; role: TeamRole }>;
+  everyone(): Array<{ email: string; role: TeamRole; firstSeenAt: number; lastSeenAt: number; leftAt?: number }>;
+  onChange(listener: (email: string, change: "joined" | "role" | "left") => void): () => void;
+}
+
 export interface TeamOwnersDeps {
   team: CloudTeam | null;
-  dataDir: string;
-  sessions: Pick<SessionRegistry, "list" | "onSessionIssued">;
   store(): Pick<Store, "bots" | "bot" | "patchBot">;
   audienceOf(threadId: string): Audience;
   starters: { get(threadId: string): string | undefined; set(threadId: string, person: string): void };
@@ -26,13 +33,7 @@ const keyOf = (email: string) => personKey({ id: "", email });
 
 export function createTeamOwners(deps: TeamOwnersDeps) {
   const team = deps.team;
-  const people = team ? createTeamPeople(deps.dataDir) : null;
-  if (people) {
-    for (const session of deps.sessions.list()) if (session.email && session.teamRole) people.seen(session.email, session.teamRole);
-    deps.sessions.onSessionIssued((session) => {
-      if (session.membershipAuthority === "team" && session.email && session.teamRole) people.seen(session.email, session.teamRole);
-    });
-  }
+  const people = null as CloudRoster | null;
   const routing = createAskRouting({ team: Boolean(team), audienceOf: deps.audienceOf, bot: (botId) => deps.store().bot(botId) ?? undefined, personKeyOf: keyOf,
     gone: (email) => people?.gone(email) ?? false });
   /** Whose a session's asks are: its person's, and an Admin's too when nobody owns the bot. */

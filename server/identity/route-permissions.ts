@@ -212,7 +212,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/team-files/rename"),
   base(["GET"], "/api/team-map"),
   base(["GET"], "/api/team/people"),
-  base(["GET"], "/api/team/people/:id/picture"),
   base(["GET"], "/api/theme-assets/:id/:id"),
   base(ALL, "/api/themes"),
   base(ALL, "/api/themes/:id"),
@@ -346,6 +345,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("bots.create", "/api/share/import", ["POST"], "importing a bot package makes a bot"),
 
   // ── Gone in server mode ──────────────────────────────────────────────────────────────────────────────────────────────
+  off("/api/team/people/:id/picture", "identity.db keeps no picture: the app shows initials"),
   off("/api/auth/pair", "pairing codes are local mode"),
   off("/api/pair", "pairing codes are local mode"),
   off("/pair/extension", "the one-click pairing page is local mode"),

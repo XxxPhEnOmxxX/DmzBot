@@ -27,7 +27,6 @@ import type { RequestAuth } from "../request-auth.ts";
 import { PASS } from "../routes/table.ts";
 import type { PresenceAnswer } from "./brief.ts";
 import type { BotRecord, GroupRecord, Message, Store, StoreChange } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
 import { currentTimeZone } from "../time-zone.ts";
 import { loadMemory } from "../workspace.ts";
 import { messagePersonTarget, type MessagePersonBotsDeps } from "./message-person-bots.ts";
@@ -59,7 +58,7 @@ export interface TeamMessagesDeps {
   dataDir: string;
   store: Pick<Store, "bot" | "bots" | "botByThread" | "groupByThread" | "groupTaskByThread" | "taskByThread" | "tasks" | "createTask" | "appendMessage" | "patchTask" | "patchGroup"
     | "patchMessage" | "messagesFor" | "activePath" | "onChange">;
-  people: Pick<TeamPeople, "everyone"> | null;
+  people: { everyone(): ReadonlyArray<{ email: string; role: TeamRole; leftAt?: number }> } | null;
   /** The name a member chose on this team, by their person key; their address or nothing when they chose none. */
   personName(person: string): string | undefined;
   audienceOf(threadId: string): Audience;
