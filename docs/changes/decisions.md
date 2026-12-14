@@ -1042,3 +1042,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   5. **Classes:** `none`, `brokered-key`, `unbrokered-key`, `subscription-login` e `server-held-key`. Grok Build, Devin, Qwen, Hermes e ACP personalizado declaram `unbrokered-key`; a ponte do Codex, `subscription-login`.
   6. **Onde:** as máscaras dos 11 motores fora de `ENGINE_FOLDERS` ficam numa lista própria em `server/bot-box/sign-in-masks.ts`, aplicada só no modo servidor; a Q181 fica em `server/drivers/claude.ts`, só no modo servidor; `UNBROKERED_KEY_ENV` ganha os 10 nomes em `broker-env.ts`, nos dois modos (só relatório).
   7. **Divisão:** 12a (declaração por driver e recusa no modo servidor) e 12b (catraca e recusa na criação do processo), cada uma com o próprio commit e a própria revisão.
+
+<a id="spec-e-plano-da-14-02"></a>
+
+## 2026-12-14 — Spec e plano da 2026-12-14-02 aprovados
+
+- **Pergunta:** a [spec](../contexts/provedores-e-ferramentas/specs/2026-12-14-limites-por-pessoa.md) e o [plano](../contexts/provedores-e-ferramentas/plans/2026-12-14-limites-por-pessoa.md) dos limites de gasto e tokens por pessoa (commit `6aac3d015a`), escritos depois da confirmação do grilling, com três decisões do orquestrador: trabalhos laterais somam mas não são recusados pelo portão pessoal; o teto de DuckDB usa metade da RAM, ajustável por variável de ambiente; `GET /api/usage/me` responde 404 fora do modo servidor.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-02.
+- **Validade:** até a entrega da 2026-12-14-02.
+- **Efeito:** spec e plano aprovados como escritos. A execução começa pela Tarefa 0 depois do merge da 2026-12-13-05 e da 2026-12-14-13, uma tarefa por sessão, com revisão do orquestrador a cada commit. As Tarefas 6 (telas) e 7 (DuckDB) podem correr em paralelo às outras, se houver executor livre e memória.
