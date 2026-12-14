@@ -31,7 +31,6 @@ const STEP_BESIDE: Record<string, string> = {
   "serverSetup.fail.resolve": "serverSetup.next.* follows it",
   "serverSetup.fail.unreachable": "serverSetup.next.* follows it",
   "serverSetup.fail.ssh": "serverSetup.next.* follows it",
-  "serverSetup.fail.package": "serverSetup.next.* follows it",
   "serverSetup.fail.folder": "serverSetup.next.* follows it",
   "serverSetup.fail.tunnel": "serverSetup.next.* follows it",
 };

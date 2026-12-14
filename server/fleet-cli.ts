@@ -21,7 +21,6 @@ import {
   parseRegistry,
   resumePlan,
   suspendPlan,
-  upgradePlan,
   workspaceDataDir,
   workspaceHome,
   type FleetLayout,
@@ -392,7 +391,8 @@ export function planFleetAction(input: FleetInput, deps: FleetDeps): FleetStep[]
       return deletePlan({ registry, slug: input.slug, keepData: input.keepData, layout }).steps;
     }
     case "upgrade":
-      return upgradePlan({ registry: loadRegistry(layout, deps) });
+      // Nothing to install the new release from, and restarting the workspaces on the one they run would change nothing.
+      throw new Error("fleet upgrade can't install a new release: DmzBot isn't published on npm, so there is no package to upgrade from. Update the checkout or the image the workspaces run from, then restart them");
     case "list":
       return [];
   }

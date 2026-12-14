@@ -720,3 +720,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - **2026-12-14-08:** só testes, nos seis arquivos de `server/host`. Eles usam `server/testing/symlink-capability.ts` da 2026-12-14-03, que ganha uma sonda de link de pasta com alvo relativo. Os casos de pasta usam junction no Windows; os casos mistos são divididos; só as partes que dependem de link de arquivo ou de pasta relativo são puladas num Windows sem privilégio, com o motivo no nome. O Linux e um Windows com privilégio rodam tudo como hoje. O EPERM injetado não substitui a prova; o caso do link tardio no `orphan-sweep` usa um `lstat` falso estreito e prova que o `unlink` não foi chamado. Começa depois do merge da 2026-12-14-03, na branch `dev/2026-12-14-08-links-host-windows`, pelo primeiro agente livre, repetindo o vermelho antes de mexer.
   - **2026-12-14-10 (correção, Provedores e ferramentas):** registrada como aberta.
+
+<a id="escopo-da-14-08"></a>
+
+## 2026-12-14 — Escopo da 2026-12-14-08 com dois testes do Electron
+
+- **Pergunta:** incluir na 2026-12-14-08 `electron/elevated-install.node-test.mjs` e `electron/lent-staged.node-test.mjs`, que falham com `EPERM` ao criar link simbólico num Windows sem privilégio, também na `main` (achado da 2026-12-14-05 em `pnpm test:electron`). `cloud-sync-engine` e `cloud-sync-scan` falham do mesmo jeito e saem com o desktop do Cloud na 2026-12-13-06.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-08.
+- **Validade:** até a entrega da 2026-12-14-08.
+- **Efeito:** a 2026-12-14-08 cobre os seis arquivos de `server/host` e esses dois do Electron, com a mesma técnica do [plano curto](#plano-da-14-08); a verificação no Windows acrescenta `node --test` dos dois arquivos. O roteiro manual `deploy/e2e/ssh-install.mjs`, que consulta o pacote `dmzbot` no npm e já não rodava, fica registrado no PR da 2026-12-14-05, sem mudança nova.

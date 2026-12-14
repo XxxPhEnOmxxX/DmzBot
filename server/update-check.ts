@@ -40,8 +40,9 @@ export function updateChannel(env: NodeJS.ProcessEnv = process.env): UpdateChann
 }
 
 /**
- * As docs/self-hosting.md and deploy/podman/README.md give them. `version` is the one the channel names: an npm install
- * is pinned to it, and a Docker install passes it to deploy/update.sh unless that is the stable one update.sh takes anyway.
+ * As docs/self-hosting.md and deploy/podman/README.md give them. `version` is the one the channel names: a Docker install
+ * passes it to deploy/update.sh unless that is the stable one update.sh takes anyway. An `npm` install gets no command, like
+ * `unknown`: the project publishes no `dmzbot` package there to update from.
  */
 export function updateCommand(install: InstallKind, target?: { version: string; stable: boolean }, env: NodeJS.ProcessEnv = process.env): { command: string; restart: boolean } | undefined {
   const version = target && !target.stable ? ` --version ${target.version}` : "";
@@ -49,7 +50,6 @@ export function updateCommand(install: InstallKind, target?: { version: string; 
     case "docker": return { command: `git pull && ./update.sh${version}`, restart: false };
     case "podman-service": return { command: `${podmanServiceDir(env)}/update.sh${version}`, restart: false };
     case "podman": return { command: "git pull && cd deploy/podman && PODMAN_COMPOSE_PROVIDER=podman-compose podman compose --env-file .env -f compose.yaml up -d --build", restart: false };
-    case "npm": return { command: `npm install -g dmzbot@${target?.version ?? "latest"}`, restart: true };
     case "git": return { command: "git pull && pnpm install", restart: true };
     default: return undefined;
   }
