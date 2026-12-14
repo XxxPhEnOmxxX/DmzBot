@@ -19,7 +19,11 @@ vi.mock("node:fs", async (importOriginal) => {
   };
 });
 
+import { linkTestDirectory, supportsFileSymlinks } from "../testing/symlink-capability.ts";
 import { keepChatsOutOfCodexHistory, linkSharedCodexHome } from "./codex-shared-home.ts";
+
+const fileSymlinksAvailable = supportsFileSymlinks();
+const itWithFileSymlinks = it.skipIf(!fileSymlinksAvailable);
 
 let root: string;
 let shared: string;
@@ -48,10 +52,8 @@ afterEach(() => {
 
 describe("linkSharedCodexHome", () => {
   it("links the person's Codex home into the plan's, but never its sign-in, chats, local folders or SQLite journals", () => {
-    write(join(shared, "config.toml"), '[mcp_servers.notes]\ncommand = "notes"\n');
     write(join(shared, "skills", "review", "SKILL.md"));
     write(join(shared, "history.jsonl"));
-    write(join(shared, ".credentials.json"));
     write(join(shared, "state_5.sqlite"));
     write(join(shared, "state_5.sqlite-wal"));
     write(join(shared, "state_5.sqlite-shm"));
@@ -64,7 +66,7 @@ describe("linkSharedCodexHome", () => {
 
     expect(linkSharedCodexHome(shared, plan)).toBe(true);
 
-    for (const name of ["config.toml", "skills", ".credentials.json", "plugins", "mcp-oauth-locks"]) {
+    for (const name of ["skills", "plugins", "mcp-oauth-locks"]) {
       expect(linksTo(join(plan, name), join(shared, name)), name).toBe(true);
     }
     expect(readFileSync(join(plan, "skills", "review", "SKILL.md"), "utf8")).toBe("x");
@@ -77,7 +79,18 @@ describe("linkSharedCodexHome", () => {
     }
   });
 
-  it("leaves the person's own AGENTS.md out of the plan's home, and keeps their sign-in, config and skills linked", () => {
+  itWithFileSymlinks("shares configuration and provider credentials with the plan (requires file symlinks)", () => {
+    write(join(shared, "config.toml"), '[mcp_servers.notes]\ncommand = "notes"\n');
+    write(join(shared, ".credentials.json"));
+
+    expect(linkSharedCodexHome(shared, plan)).toBe(true);
+
+    for (const name of ["config.toml", ".credentials.json"]) {
+      expect(linksTo(join(plan, name), join(shared, name)), name).toBe(true);
+    }
+  });
+
+  itWithFileSymlinks("omits AGENTS.md while linking personal sign-in, config and skills (requires file symlinks)", () => {
     write(join(shared, "AGENTS.md"), "person's instructions");
     write(join(shared, "AGENTS.override.md"), "person's override");
     write(join(shared, "config.toml"));
@@ -91,11 +104,11 @@ describe("linkSharedCodexHome", () => {
     expect(readFileSync(join(shared, "AGENTS.md"), "utf8")).toBe("person's instructions");
   });
 
-  it("removes an AGENTS.md link from before, and leaves the person's file where it is", () => {
+  itWithFileSymlinks("removes a stale AGENTS.md link and preserves the target (requires file symlinks)", () => {
     write(join(shared, "AGENTS.md"), "person's instructions");
     write(join(shared, "config.toml"));
     mkdirSync(plan, { recursive: true });
-    symlinkSync(join(shared, "AGENTS.md"), join(plan, "AGENTS.md"));
+    symlinkSync(join(shared, "AGENTS.md"), join(plan, "AGENTS.md"), "file");
 
     linkSharedCodexHome(shared, plan, "own");
 
@@ -104,20 +117,30 @@ describe("linkSharedCodexHome", () => {
     expect(readFileSync(join(shared, "AGENTS.md"), "utf8")).toBe("person's instructions");
   });
 
-  it("removes links to the person's chats from before, and leaves the chats themselves where they are", () => {
-    write(join(shared, "sessions", "2026", "rollout-person.jsonl"), "person's chat");
+  it("removes stale chat directory links without touching their targets", () => {
+    const chat = join(shared, "sessions", "2026", "rollout-person.jsonl");
+    write(chat, "person's chat");
+    mkdirSync(plan, { recursive: true });
+    linkTestDirectory(join(shared, "sessions"), join(plan, "sessions"));
+    linkTestDirectory(join(root, "gone", "archived_sessions"), join(plan, "archived_sessions"));
+
+    linkSharedCodexHome(shared, plan);
+
+    for (const name of ["sessions", "archived_sessions"]) expect(() => lstatSync(join(plan, name)), name).toThrow();
+    expect(readFileSync(chat, "utf8")).toBe("person's chat");
+  });
+
+  itWithFileSymlinks("removes stale history and SQLite links but keeps config linked (requires file symlinks)", () => {
     write(join(shared, "history.jsonl"), "person's history");
     write(join(shared, "state_5.sqlite"), "person's chat list");
     write(join(shared, "config.toml"), "person's config");
     mkdirSync(plan, { recursive: true });
-    for (const name of ["sessions", "history.jsonl", "state_5.sqlite", "config.toml"]) symlinkSync(join(shared, name), join(plan, name));
-    symlinkSync(join(root, "gone", "archived_sessions"), join(plan, "archived_sessions"));
+    for (const name of ["history.jsonl", "state_5.sqlite", "config.toml"]) symlinkSync(join(shared, name), join(plan, name), "file");
 
     linkSharedCodexHome(shared, plan);
 
-    for (const name of ["sessions", "history.jsonl", "state_5.sqlite", "archived_sessions"]) expect(() => lstatSync(join(plan, name)), name).toThrow();
+    for (const name of ["history.jsonl", "state_5.sqlite"]) expect(() => lstatSync(join(plan, name)), name).toThrow();
     expect(linksTo(join(plan, "config.toml"), join(shared, "config.toml"))).toBe(true);
-    expect(readFileSync(join(shared, "sessions", "2026", "rollout-person.jsonl"), "utf8")).toBe("person's chat");
     expect(readFileSync(join(shared, "history.jsonl"), "utf8")).toBe("person's history");
     expect(readFileSync(join(shared, "state_5.sqlite"), "utf8")).toBe("person's chat list");
   });
@@ -126,7 +149,7 @@ describe("linkSharedCodexHome", () => {
     write(join(shared, "sessions", "2026", "rollout-person.jsonl"), "person's chat");
     write(join(shared, "mcp-oauth-locks"), "a file where a shared folder should be");
     mkdirSync(plan, { recursive: true });
-    symlinkSync(join(shared, "sessions"), join(plan, "sessions"));
+    linkTestDirectory(join(shared, "sessions"), join(plan, "sessions"));
 
     expect(linkSharedCodexHome(shared, plan)).toBe(false);
 
@@ -134,7 +157,7 @@ describe("linkSharedCodexHome", () => {
     expect(readFileSync(join(shared, "sessions", "2026", "rollout-person.jsonl"), "utf8")).toBe("person's chat");
   });
 
-  it("links the person's own login into a home that uses it, and says when it cannot", () => {
+  itWithFileSymlinks("links personal login and models and writes through the login link (requires file symlinks)", () => {
     write(join(shared, "auth.json"), "person's sign-in");
     write(join(shared, "models_cache.json"), "person's models");
     write(join(shared, "history.jsonl"));
@@ -145,7 +168,10 @@ describe("linkSharedCodexHome", () => {
     // A refreshed login written through the link is the person's own file.
     writeFileSync(join(plan, "auth.json"), "refreshed");
     expect(readFileSync(join(shared, "auth.json"), "utf8")).toBe("refreshed");
+  });
 
+  it("rejects a different login and accepts an unsigned-in home", () => {
+    write(join(shared, "auth.json"), "person's sign-in");
     const copied = join(root, "copied", "codex");
     write(join(copied, "auth.json"), "a login of its own");
     expect(linkSharedCodexHome(shared, copied, "person")).toBe(false);
@@ -170,12 +196,12 @@ describe("linkSharedCodexHome", () => {
     expect(readFileSync(join(shared, "config.toml"), "utf8")).toBe("person config");
   });
 
-  it("keeps the plan's own sign-in real and removes a link that stands in its place", () => {
+  itWithFileSymlinks("keeps the plan's real login and removes stale model and lock links (requires file symlinks)", () => {
     write(join(shared, "auth.json"), "person's sign-in");
     write(join(shared, "models_cache.json"), "person's models");
     write(join(plan, "auth.json"), "plan sign-in");
-    symlinkSync(join(shared, "models_cache.json"), join(plan, "models_cache.json"));
-    symlinkSync(join(shared, "auth.lock"), join(plan, "auth.lock"));
+    symlinkSync(join(shared, "models_cache.json"), join(plan, "models_cache.json"), "file");
+    symlinkSync(join(shared, "auth.lock"), join(plan, "auth.lock"), "file");
 
     linkSharedCodexHome(shared, plan);
 
@@ -221,7 +247,21 @@ describe("linkSharedCodexHome", () => {
     expect(console.error).toHaveBeenCalledTimes(1);
   });
 
-  it("changes nothing on a second run, and repoints a link the person's home moved away from", () => {
+  it("keeps the same directory links on a second run and repoints them after a move", () => {
+    write(join(shared, "skills", "review", "SKILL.md"), "before");
+    linkSharedCodexHome(shared, plan);
+    const first = snapshot();
+    linkSharedCodexHome(shared, plan);
+    expect(snapshot()).toEqual(first);
+
+    const moved = join(root, "elsewhere", ".codex");
+    write(join(moved, "skills", "review", "SKILL.md"), "moved");
+    linkSharedCodexHome(moved, plan);
+    expect(linksTo(join(plan, "skills"), join(moved, "skills"))).toBe(true);
+    expect(readFileSync(join(plan, "skills", "review", "SKILL.md"), "utf8")).toBe("moved");
+  });
+
+  itWithFileSymlinks("keeps and repoints the shared config link across runs (requires file symlinks)", () => {
     write(join(shared, "config.toml"));
     write(join(shared, "skills", "review", "SKILL.md"));
     linkSharedCodexHome(shared, plan);
@@ -252,26 +292,26 @@ describe("linkSharedCodexHome", () => {
 describe("keepChatsOutOfCodexHistory", () => {
   const data = () => join(root, "data");
   const mausHome = (instanceId: string) => join(data(), "providers", "codex-own", createHash("sha256").update(instanceId).digest("hex"), "codex");
-  const turnEnv = (extra: Record<string, string> = {}, teamCloud = false, managed: string[] = []) => {
+  const turn = (extra: Record<string, string> = {}, teamCloud = false, managed: string[] = []) => {
     const env: Record<string, string | undefined> = { HOME: join(root, "person"), ...extra };
-    keepChatsOutOfCodexHistory(env, "codex", data(), teamCloud, managed);
-    return env;
+    const placement = keepChatsOutOfCodexHistory(env, "codex", data(), teamCloud, managed);
+    return { env, placement };
   };
 
-  it("runs a turn on the person's own login in DmzBot's Codex home, with their login and setup linked in", () => {
+  itWithFileSymlinks("runs a personal turn in DmzBot's home with login and setup linked (requires file symlinks)", () => {
     write(join(shared, "auth.json"), "person's sign-in");
     write(join(shared, "config.toml"), 'model = "gpt-5"\n');
-    expect(turnEnv()).toMatchObject({ CODEX_HOME: mausHome("codex"), CODEX_SQLITE_HOME: mausHome("codex") });
+    expect(turn().env).toMatchObject({ CODEX_HOME: mausHome("codex"), CODEX_SQLITE_HOME: mausHome("codex") });
     expect(linksTo(join(mausHome("codex"), "auth.json"), join(shared, "auth.json"))).toBe(true);
     expect(linksTo(join(mausHome("codex"), "config.toml"), join(shared, "config.toml"))).toBe(true);
-    expect(turnEnv({ CODEX_HOME: shared, CODEX_SQLITE_HOME: join(root, "elsewhere") }).CODEX_SQLITE_HOME).toBe(mausHome("codex"));
+    expect(turn({ CODEX_HOME: shared, CODEX_SQLITE_HOME: join(root, "elsewhere") }).env.CODEX_SQLITE_HOME).toBe(mausHome("codex"));
   });
 
-  it("keeps the person's AGENTS.md out of DmzBot's Codex home for a turn on their own login", () => {
+  itWithFileSymlinks("omits personal AGENTS.md from an isolated turn home (requires file symlinks)", () => {
     write(join(shared, "auth.json"), "person's sign-in");
     write(join(shared, "AGENTS.md"), "person's instructions");
     write(join(shared, "config.toml"));
-    const env = turnEnv();
+    const { env } = turn();
     expect(env.CODEX_HOME).toBe(mausHome("codex"));
     expect(existsSync(join(mausHome("codex"), "AGENTS.md"))).toBe(false);
     expect(linksTo(join(mausHome("codex"), "auth.json"), join(shared, "auth.json"))).toBe(true);
@@ -281,34 +321,50 @@ describe("keepChatsOutOfCodexHistory", () => {
   it("keeps the person's home when the login may be in the keyring, cannot be linked, or the home is DmzBot's already", () => {
     write(join(shared, "auth.json"), "person's sign-in");
     write(join(shared, "config.toml"), 'cli_auth_credentials_store = "keyring"\n');
-    expect(turnEnv().CODEX_HOME).toBeUndefined();
+    const keyring = turn();
+    expect(keyring.placement).toBe("person");
+    expect(keyring.env.CODEX_HOME).toBeUndefined();
     write(join(shared, "config.toml"), "cli_auth_credentials_store = 'auto'\n");
-    expect(turnEnv().CODEX_HOME).toBeUndefined();
+    const auto = turn();
+    expect(auto.placement).toBe("person");
+    expect(auto.env.CODEX_HOME).toBeUndefined();
     // Only a top-level setting moves the login: one inside a table is about something else.
     write(join(shared, "config.toml"), '[profiles.work]\ncli_auth_credentials_store = "keyring"\n');
-    expect(turnEnv().CODEX_HOME).toBe(mausHome("codex"));
+    const profile = turn();
+    expect(profile.placement).toBe(fileSymlinksAvailable ? "isolated" : "unlinked");
+    expect(profile.env.CODEX_HOME).toBe(fileSymlinksAvailable ? mausHome("codex") : undefined);
 
-    expect(turnEnv({}, true).CODEX_HOME).toBeUndefined();
+    const cloud = turn({}, true);
+    expect(cloud.placement).toBe("person");
+    expect(cloud.env.CODEX_HOME).toBeUndefined();
     const engineHome = join(data(), "engine-homes", "team", ".codex");
     write(join(engineHome, "auth.json"));
-    expect(turnEnv({ CODEX_HOME: engineHome }).CODEX_HOME).toBe(engineHome);
+    expect(turn({ CODEX_HOME: engineHome })).toMatchObject({ placement: "person", env: { CODEX_HOME: engineHome } });
 
     rmSync(mausHome("codex"), { recursive: true });
     write(join(mausHome("codex"), "auth.json"), "a login of its own");
-    expect(turnEnv().CODEX_HOME).toBeUndefined();
+    const conflictingLogin = turn();
+    expect(conflictingLogin.placement).toBe("unlinked");
+    expect(conflictingLogin.env.CODEX_HOME).toBeUndefined();
   });
 
   it("keeps the person's home when it has no login file or a system-wide setting may put the login in the keyring", () => {
     write(join(shared, "config.toml"), 'model = "gpt-5"\n');
-    expect(turnEnv().CODEX_HOME).toBeUndefined();
+    const signedOut = turn();
+    expect(signedOut.placement).toBe("person");
+    expect(signedOut.env.CODEX_HOME).toBeUndefined();
     expect(existsSync(mausHome("codex"))).toBe(false);
 
     write(join(shared, "auth.json"), "person's sign-in");
     const managed = join(root, "etc", "codex", "requirements.toml");
     write(managed, 'cli_auth_credentials_store = "keyring"\n');
-    expect(turnEnv({}, false, [managed, join(root, "etc", "codex", "missing.toml")]).CODEX_HOME).toBeUndefined();
+    const managedKeyring = turn({}, false, [managed, join(root, "etc", "codex", "missing.toml")]);
+    expect(managedKeyring.placement).toBe("person");
+    expect(managedKeyring.env.CODEX_HOME).toBeUndefined();
     write(managed, 'allowed_sandbox_modes = ["read-only"]\n');
-    expect(turnEnv({}, false, [managed]).CODEX_HOME).toBe(mausHome("codex"));
+    const otherSetting = turn({}, false, [managed]);
+    expect(otherSetting.placement).toBe(fileSymlinksAvailable ? "isolated" : "unlinked");
+    expect(otherSetting.env.CODEX_HOME).toBe(fileSymlinksAvailable ? mausHome("codex") : undefined);
   });
 
   it("keeps the person's home, and the turn going, when Windows refuses the file link that would share their login", () => {
@@ -336,7 +392,7 @@ describe("keepChatsOutOfCodexHistory", () => {
     write(join(shared, "auth.json"), "person's sign-in");
     write(join(data(), "providers", "codex-own"), "a file where a folder should be");
     let env: Record<string, string | undefined> = {};
-    expect(() => { env = turnEnv(); }).not.toThrow();
+    expect(() => { ({ env } = turn()); }).not.toThrow();
     expect(env.CODEX_HOME).toBeUndefined();
     expect(env.CODEX_SQLITE_HOME).toBeUndefined();
   });
