@@ -68,15 +68,15 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 
 **Arquivo:** novo `.superpowers/sdd/2026-12-13-04-dados-por-pessoa/ledger.md`, com a seção “Inventário do interruptor”.
 
-- [ ] Listar, com `git grep -n`, cada uso de `CLOUD_TEAM`, `CLOUD_PERSONAL` e dos parâmetros `team:`/`deps.team` ligados a ele no servidor, e de `config.team`, `config?.team`, `useTeamName`, `useTeamPeople`, `useTeamSide` e `teamChats` no cliente, fora de testes.
-- [ ] Classificar cada um, com arquivo e linha, em:
+- [x] Listar, com `git grep -n`, cada uso de `CLOUD_TEAM`, `CLOUD_PERSONAL` e dos parâmetros `team:`/`deps.team` ligados a ele no servidor, e de `config.team`, `config?.team`, `useTeamName`, `useTeamPeople`, `useTeamSide` e `teamChats` no cliente, fora de testes.
+- [x] Classificar cada um, com arquivo e linha, em:
   - **liga** (vira `perPerson`), com a tarefa deste plano que o faz;
   - **Cloud** (fica com `CLOUD_TEAM` até a 06);
   - **outra mudança**, dizendo qual: 10, 11, 12, 05 ou 06.
 
   O critério são as seções “Audiência e memória”, “Acesso aos bots”, “Dono do bot”, “DmzBot próprio” e “Pessoas, menções e presença” da spec. Na dúvida, o item fica desligado e vai para a lista “dúvidas” do quadro.
-- [ ] Listar as entradas de `REMAINING` da catraca do escopo `admin` que citam a 2026-12-13-04, com a tarefa que resolve cada uma, ou com a mudança para onde o motivo passa.
-- [ ] Commit `docs(servidor): inventário do interruptor por pessoa (2026-12-13-04)`.
+- [x] Listar as entradas de `REMAINING` da catraca do escopo `admin` que citam a 2026-12-13-04, com a tarefa que resolve cada uma, ou com a mudança para onde o motivo passa.
+- [x] Commit `docs(servidor): inventário do interruptor por pessoa (2026-12-13-04)`.
 
 **Revisão do orquestrador:** a lista “dúvidas” vai ao usuário antes da Tarefa 4.
 
@@ -89,14 +89,14 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 - `personKey(session)`, que usa `personKeyOf(session.userId)` quando `session.identityPerson === true`, e senão continua como hoje;
 - `SessionRecord.identityPerson?: true`, gravado pelas três origens do principal em `server/identity/sessions.ts` (`ticket`, `session` e `scriptToken`).
 
-- [ ] **Testes vermelhos:**
+- [x] **Testes vermelhos:**
   - a mesma pessoa, antes e depois de trocar o e-mail, tem a mesma chave;
   - duas pessoas têm chaves diferentes;
   - a chave casa com `^p_[\w-]{22}$`;
   - uma sessão sem `identityPerson` continua com a chave do e-mail.
-- [ ] **Implementar.**
-- [ ] `pnpm vitest run server/person-key.test.ts server/identity`.
-- [ ] Commit `feat(identidade): chave estável da pessoa pelo id do identity.db (2026-12-13-04)`.
+- [x] **Implementar.**
+- [x] `pnpm vitest run server/person-key.test.ts server/identity`.
+- [x] Commit `feat(identidade): chave estável da pessoa pelo id do identity.db (2026-12-13-04)`.
 
 ### Tarefa 3: diretório de pessoas
 
