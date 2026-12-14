@@ -997,3 +997,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **Interface e Auditoria:** `origin-gone` entra no enum do servidor, em `AUTHORITY_PAUSES`, nos motivos da Auditoria (`agents.work-paused`) e no catálogo ("a conversa em que ela nasceu foi apagada").
   - **Testes vermelhos:** `routine-home.test.ts` (origem apagada → quem criou; sem `createdBy` → ninguém); `team-routines.test.ts`; e2e em `per-person.e2e.test.ts`: Ana apaga a conversa de origem, a rotina fica pausada, listada só a ela, 404 a Diego, Carla e ao dono, sem execução no tick; partida com uma órfã; exclusão em lote grava uma vez.
   - **Ordem:** depois do merge da 2026-12-13-05 e da 2026-12-14-16; branch `dev/2026-12-14-15-rotina-orfa`.
+
+<a id="contratos-da-tarefa-2-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 2 da 2026-12-13-05 (autoridade do turno)
+
+- **Pergunta:** quatro lacunas que a sessão da Tarefa 2 (trilha A) achou antes de fechar os testes.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec ("Autoridade do turno") e do princípio de negar quando falta informação.
+- **Escopo:** 2026-12-13-05, trilha A.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Configuração do bot:** `mayTurn` calcula pessoa ∩ dono, sem dependência nova. A configuração do bot são as cercas atuais de cada handler (decisão 4 da spec), e o caso "só a configuração falta" é provado na Tarefa 3, no portão: a cerca recusa mesmo com `mayTurn` aceitando.
+  2. **Mensagens de pessoas diferentes no mesmo turno** (fila juntada, sala, conversa compartilhada): se todas são da mesma pessoa, ela é quem pediu; se há mais de uma pessoa, ninguém, e só as rotas `chat` passam. Aberto o turno, quem pediu não muda: mensagem ou resposta de cartão de outra pessoa no meio do turno não troca nem apaga, e a continuação do mesmo pedido mantém a mesma pessoa.
+  3. **Objetivo (goal):** quem pediu é a pessoa que mandou a mensagem que iniciou o objetivo; objetivo iniciado por rotina segue o autor da rotina.
+  4. **Arquivos fora da lista:** `server/identity/people-directory.ts` ganha `permissionsOf(key)`, com teste, injetada como pede o detalhe 3 do plano. Rotinas e webhooks ainda não têm `createdBy` (Tarefa 10): a regra do autor fica pronta e testada em `turn-actor.ts`, e no `index.ts` o turno de rotina ou webhook fica sem pessoa até a Tarefa 10, dentro da branch.
