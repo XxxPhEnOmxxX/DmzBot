@@ -22,9 +22,8 @@ or the device is revoked.
 A plain `http://` link on your home network (such as `http://192.168.1.20:8799`)
 works only while the phone is on the same Wi-Fi as the computer; the pairing
 screen says so. To use it away from home, give the computer an HTTPS address
-(Tailscale or your own proxy), or use the DmzBot phone app, which can connect
-**Anywhere** through an end-to-end encrypted relay (start the server with
-`dmzbot serve --relay`).
+(Tailscale or your own proxy or tunnel with `--public-url`). Without a domain or
+a proxy of your own, the server stays on your local network.
 
 Your server must be running and reachable. This web app does not add offline
 chat, push notifications or native phone computer control.
