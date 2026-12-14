@@ -26,7 +26,8 @@ type Card = { teamMemoryRequest?: unknown; outsideWrite?: { kind: "memory" } | {
 
 export function personCardRefusal(auth: RequestAuth, card: Card | undefined, known: ReadonlyArray<string | undefined>, place: CardPlace): string | null {
   const self = auth.kind === "session" ? personKey(auth.session) : null;
-  const managesHere = may(auth, "bots.manage") && place.visible.thread(place.threadId);
+  const readsHere = place.visible.thread(place.threadId);
+  const managesHere = may(auth, "bots.manage") && readsHere;
   const write = card?.outsideWrite;
   if (write) {
     // Their own memory of the bot: a private chat's person decides, and nobody else.
@@ -36,7 +37,8 @@ export function personCardRefusal(auth: RequestAuth, card: Card | undefined, kno
   }
   if (card?.teamMemoryRequest) return managesHere ? null : "Only someone who manages bots and reads this conversation can review the bot's shared memory.";
   const people = known.map(namedPerson).filter((person): person is string => Boolean(person));
-  if (self && (people.includes(self) || self === place.asked)) return null;
+  // Answering never opens a conversation the person cannot read.
+  if (self && readsHere && (people.includes(self) || self === place.asked)) return null;
   if (place.asked) return "Only the person who started this conversation or sent this request, or the bot's owner, can answer this card.";
   return managesHere ? null : "Only the person who started this conversation or sent this request, or someone who manages bots and reads it, can answer this card.";
 }

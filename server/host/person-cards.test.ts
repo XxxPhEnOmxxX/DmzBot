@@ -46,6 +46,14 @@ describe("who answers a card on a server", () => {
     expect(refusal(manager, {}, [key("ana")], place({ asked: null, reads: false }))).toMatch(/manages bots/);
   });
 
+  it("is nobody who does not read the conversation, whether started it, asked, or owns the bot", () => {
+    const unread = place({ asked: key("diego"), reads: false });
+    expect(refusal(ana, {}, [key("ana")], unread)).toMatch(/owner/);
+    expect(refusal(ana, {}, [undefined, key("ana")], unread)).toMatch(/owner/);
+    expect(refusal(diego, {}, [], unread)).toMatch(/owner/);
+    expect(refusal(ana, {}, [key("ana")], place({ asked: null, reads: false }))).toMatch(/manages bots/);
+  });
+
   it("takes the marker of a conversation no person opened for nobody", () => {
     expect(refusal(manager, {}, [CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY], place({ asked: null }))).toBeNull();
     expect(refusal(ana, {}, [CLOUD_NOBODY_KEY, key("ana")])).toBeNull();

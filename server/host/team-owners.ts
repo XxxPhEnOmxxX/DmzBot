@@ -74,6 +74,7 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
       personOf: (chief: BotRecord) => { const owner = botOwner(chief); return owner ? keyOf(owner) : null; },
       startedBy: (threadId: string) => deps.starters.get(threadId),
       open: (threadId: string, person: string) => deps.starters.set(threadId, person),
+      ...(serverPeople ? { reads: (person: string, threadId: string) => { const found = serverPeople.active().find((one) => one.key === person); return Boolean(found && deps.sees(found, threadId)); } } : {}),
     } : undefined,
     /** Today's and Needs you's question: is this ask the session's person's? Undefined off a team. */
     asks: team ? (auth: RequestAuth, botId: string | undefined, threadId: string) => routing.asks(viewer(auth), botId, threadId) : undefined,

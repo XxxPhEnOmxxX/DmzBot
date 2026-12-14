@@ -49,12 +49,16 @@ describe("whose a bot's question is on a server", () => {
   });
 
   it("is for who manages bots when the owner is disabled or there is none, and the owner's again once they are back", () => {
-    const away = owners({ active: [DIEGO, MIA] });
-    for (const [host, bot] of [[away, "reports"], [owners(), "stray"], [owners(), "old"]] as const) {
+    const active = [ANA, DIEGO, MIA], host = owners({ active });
+    active.splice(0, active.length, DIEGO, MIA);
+    expect(["reports", host.routing.askedPerson("reports", "main")]).toEqual(["reports", null]);
+    expect(asked(host, "question", "reports", "main")).toEqual([false, false, true, false]);
+    active.splice(0, active.length, ANA, DIEGO, MIA);
+    expect(host.routing.askedPerson("reports", "main"), "the same instance, no cache").toBe(ANA);
+    for (const [host, bot] of [[owners(), "stray"], [owners(), "old"]] as const) {
       expect([bot, host.routing.askedPerson(bot, "main")]).toEqual([bot, null]);
       expect([bot, ...asked(host, "question", bot, "main")]).toEqual([bot, false, false, true, false]);
     }
-    expect(owners().routing.askedPerson("reports", "main")).toBe(ANA);
   });
 
   it("still reaches a local service, which sees everything", () => {
@@ -68,6 +72,11 @@ describe("whose a bot's question is on a server", () => {
     expect([routing.personOf({ id: "chief", reportsTo: ANA } as never), routing.personOf({ id: "chief" } as never)]).toEqual([ANA, null]);
     routing.open("notices", ANA);
     expect(opened).toEqual([["notices", ANA]]);
+  });
+
+  it("reads a conversation for a Chief's notice only as the person who would get it does", () => {
+    const routing = owners().noticeRouting!;
+    expect([routing.reads!(ANA, "launch"), routing.reads!(MIA, "launch"), routing.reads!(ANA, "main"), routing.reads!(personKeyOf("gone"), "launch")]).toEqual([true, false, false, false]);
   });
 
   it("is everyone's in local mode, with no Chief of their own and no list of people", () => {
