@@ -535,6 +535,15 @@ describe("a Team Cloud's audiences", () => {
     expect(new VisibleSet(withMascot, rooms, BEN_ADMIN).bot("adas-maus")).toBe(true);
   });
 
+  it("a server person's own DmzBot is theirs by their key, whatever their address", () => {
+    const own = { id: "adas-maus", threadId: "t-maus", defaultBot: { person: ADA_KEY }, visibility: "everyone" };
+    const set = (viewer: Viewer, person: string) => new VisibleSet([...open, own], openGroups, viewer, undefined, { of: audienceOf, person });
+    expect(set({ ...ADA, person: ADA_KEY } as Viewer, ADA_KEY).bot("adas-maus")).toBe(true);
+    expect(set({ kind: "member", person: ADA_KEY, email: "new@example.test" }, ADA_KEY).bot("adas-maus")).toBe(true);
+    expect(set({ kind: "member", person: BEN_KEY, email: "ada@example.test" }, BEN_KEY).bot("adas-maus")).toBe(false);
+    expect(set({ kind: "member", person: BEN_KEY }, BEN_KEY).bot("adas-maus")).toBe(false);
+  });
+
   it("a bot's reorder is no bot's route", () => {
     expect(pathSubject("/api/bots/order")).toBeNull();
     expect(pathSubject("/api/bots/order-1/tasks")).toEqual({ kind: "bot", id: "order-1" });

@@ -14,8 +14,8 @@ const key = (userId: string) => personKey({ id: "", userId, identityPerson: true
 const ana = person("ana"), diego = person("diego"), manager = person("mia", ["bots.manage"]), owner = person("otto", ["server.manage"], true);
 
 /** Where a card is: a conversation that is `privateTo` someone or nobody, read or not, with the rooms read besides. */
-const place = (options: { privateTo?: string; reads?: boolean; rooms?: readonly string[] } = {}) => ({
-  threadId: "here", privateTo: options.privateTo ?? null,
+const place = (options: { privateTo?: string; asked?: string | null; reads?: boolean; rooms?: readonly string[] } = {}) => ({
+  threadId: "here", privateTo: options.privateTo ?? null, asked: options.asked === undefined ? key("sue") : options.asked,
   visible: { thread: (id: string) => id === "here" && options.reads !== false, group: (id: string) => (options.rooms ?? []).includes(id) },
 });
 const refusal = (auth: RequestAuth, card: Parameters<typeof personCardRefusal>[1], known: ReadonlyArray<string | undefined>, where = place()) => personCardRefusal(auth, card, known, where);
@@ -28,13 +28,26 @@ describe("who answers a card on a server", () => {
     }
   });
 
-  it("is whoever manages bots when neither is known", () => {
-    expect(refusal(manager, {}, [undefined, undefined])).toBeNull();
-    for (const other of [ana, owner]) expect(refusal(other, {}, [undefined, undefined])).toMatch(/manages bots/);
+  it("is the bot's owner too, beside whoever started it or asked, and nobody in the owner's place", () => {
+    const diegos = place({ asked: key("diego") });
+    for (const known of [[key("ana")], []]) {
+      expect(refusal(diego, {}, known, diegos)).toBeNull();
+      for (const other of [manager, owner]) expect(refusal(other, {}, known, diegos)).toMatch(/owner/);
+    }
+    expect(refusal(ana, {}, [key("ana")], diegos)).toBeNull();
+    expect(refusal(ana, {}, [], diegos)).toMatch(/owner/);
+  });
+
+  it("is whoever manages bots and reads the conversation when the bot has no active owner, beside who started it", () => {
+    const ownerless = place({ asked: null });
+    for (const who of [ana, manager]) expect(refusal(who, {}, [key("ana")], ownerless)).toBeNull();
+    for (const other of [diego, owner]) expect(refusal(other, {}, [key("ana")], ownerless)).toMatch(/manages bots/);
+    expect(refusal(manager, {}, [undefined, undefined], ownerless)).toBeNull();
+    expect(refusal(manager, {}, [key("ana")], place({ asked: null, reads: false }))).toMatch(/manages bots/);
   });
 
   it("takes the marker of a conversation no person opened for nobody", () => {
-    expect(refusal(manager, {}, [CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY])).toBeNull();
+    expect(refusal(manager, {}, [CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY], place({ asked: null }))).toBeNull();
     expect(refusal(ana, {}, [CLOUD_NOBODY_KEY, key("ana")])).toBeNull();
     expect([namedPerson(CLOUD_NOBODY_KEY), namedPerson(CLOUD_OUTSIDE_KEY), namedPerson(undefined), namedPerson(key("ana"))]).toEqual([undefined, undefined, undefined, key("ana")]);
   });

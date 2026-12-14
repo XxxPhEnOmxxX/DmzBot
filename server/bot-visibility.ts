@@ -303,7 +303,8 @@ export class VisibleSet {
    * admin, the Owner included, sees it, whatever its stored sharing says; only a session-less local service does. */
   private someoneElsesOwn(bot: VisibilityBot): boolean {
     const person = this.audiences ? defaultBotPerson(bot) : "";
-    return Boolean(person) && this.viewer.email !== undefined && person !== this.viewer.email.trim().toLowerCase();
+    const self = (this.viewer.kind === "member" ? this.viewer.person : undefined) ?? this.viewer.email?.trim().toLowerCase();
+    return Boolean(person) && self !== undefined && person !== self;
   }
 
   group(id: string): boolean {

@@ -83,6 +83,12 @@ describe("access to a bot", () => {
     expect(status("PUT", "/api/bots/x/access", person(["bots.manage"]))).toBe("allow");
   });
 
+  it("lets the owner route judge who hands a bot on, and many at once only who manages bots", () => {
+    expect(status("PUT", "/api/bots/x/reports-to", NOBODY)).toBe("allow");
+    expect(judgeRoute("PUT", "/api/team/reports-to", person(["server.manage"]))).toMatchObject({ allow: false, status: 403, permission: "bots.manage" });
+    expect(status("PUT", "/api/team/reports-to", person(["bots.manage"]))).toBe("allow");
+  });
+
   it("is never asked for, and no conversation is shared", () => {
     for (const [method, path] of [["POST", "/api/bots/x/access-request"], ["GET", "/api/bots/x/tasks/y/share"], ["POST", "/api/bots/x/tasks/y/share"]] as const) {
       expect([method, path, judgeRoute(method, path, OWNER)]).toEqual([method, path, { allow: false, status: 404, code: "server_mode" }]);

@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+
+import { memberAudience, roomAudience, type Audience } from "../audience.ts";
+import { personKeyOf } from "../person-key.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import type { BotRecord } from "../store.ts";
+import { createTeamOwners } from "./team-owners.ts";
+
+const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego"), MIA = personKeyOf("mia");
+const person = (id: string, permissions: string[] = [], admin = false): RequestAuth => ({
+  kind: "session", via: "cookie", scopes: admin ? ["admin", "client"] : ["client"],
+  session: { id: `s-${id}`, userId: id, identityPerson: true }, principal: { permissions: new Set(permissions) },
+}) as unknown as RequestAuth;
+const ana = person("ana"), diego = person("diego"), mia = person("mia", ["bots.manage"]), otto = person("otto", ["server.manage"], true);
+const LOOPBACK = { kind: "loopback", trust: "service", scopes: ["admin", "client"] } as unknown as RequestAuth;
+
+const BOTS = [
+  { id: "reports", createdBy: ANA }, { id: "handed", createdBy: ANA, reportsTo: DIEGO }, { id: "stray" },
+  { id: "old", createdBy: "ana@acme.test" }, { id: "dmz", defaultBot: { person: DIEGO }, reportsTo: ANA },
+] as unknown as BotRecord[];
+const AUDIENCES: Record<string, Audience> = { "reports-diego": memberAudience(DIEGO), room: roomAudience("r1") };
+
+function owners(options: { active?: string[]; server?: boolean; opened?: Array<[string, string]> } = {}) {
+  const active = options.active ?? [ANA, DIEGO, MIA];
+  const names: Record<string, string> = { [ANA]: "Ana", [DIEGO]: "Diego", [MIA]: "Mia" };
+  const people = Object.entries(names).map(([key, name]) => ({ key, id: name.toLowerCase(), name, email: `${name.toLowerCase()}@acme.test` }));
+  return createTeamOwners({
+    team: null, store: () => ({ bots: BOTS, bot: (id: string) => BOTS.find((bot) => bot.id === id) ?? null, patchBot: () => null }) as never,
+    audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", starters: { get: () => undefined, set: (thread, key) => { options.opened?.push([thread, key]); } },
+    serverPeople: options.server === false ? null : { active: () => people.filter((one) => active.includes(one.key)), isActive: (key) => active.includes(key) },
+    sees: (one, threadId) => threadId === "launch" && one.key !== MIA,
+  });
+}
+const asked = (host: ReturnType<typeof owners>, kind: string, botId: string, threadId: string) =>
+  [ana, diego, mia, otto].map((auth) => host.routing.notificationReaches(host.viewer(auth), { kind, botId, threadId }));
+
+describe("whose a bot's question is on a server", () => {
+  it("is the person's in their private chat, whoever owns the bot", () => {
+    expect(owners().routing.askedPerson("reports", "reports-diego")).toBe(DIEGO);
+    expect(asked(owners(), "question", "reports", "reports-diego")).toEqual([false, true, false, false]);
+  });
+
+  it("is the owner's anywhere else: whom it was handed to before whoever made it, and a person's own DmzBot always theirs", () => {
+    const host = owners();
+    const places = [["reports", "main"], ["handed", "main"], ["reports", "room"], ["dmz", "main"]] as const;
+    expect(places.map(([bot, thread]) => host.routing.askedPerson(bot, thread))).toEqual([ANA, DIEGO, ANA, DIEGO]);
+    expect(asked(host, "approval", "reports", "main")).toEqual([true, false, false, false]);
+    expect(asked(host, "done", "reports", "main"), "what is no question reaches whoever sees it").toEqual([true, true, true, true]);
+  });
+
+  it("is for who manages bots when the owner is disabled or there is none, and the owner's again once they are back", () => {
+    const away = owners({ active: [DIEGO, MIA] });
+    for (const [host, bot] of [[away, "reports"], [owners(), "stray"], [owners(), "old"]] as const) {
+      expect([bot, host.routing.askedPerson(bot, "main")]).toEqual([bot, null]);
+      expect([bot, ...asked(host, "question", bot, "main")]).toEqual([bot, false, false, true, false]);
+    }
+    expect(owners().routing.askedPerson("reports", "main")).toBe(ANA);
+  });
+
+  it("still reaches a local service, which sees everything", () => {
+    const host = owners();
+    expect(host.routing.notificationReaches(host.viewer(LOOPBACK), { kind: "question", botId: "reports", threadId: "main" })).toBe(true);
+  });
+
+  it("reaches a Chief of Staff only of the same person, in a notices chat that is theirs", () => {
+    const opened: Array<[string, string]> = [];
+    const routing = owners({ opened }).noticeRouting!;
+    expect([routing.personOf({ id: "chief", reportsTo: ANA } as never), routing.personOf({ id: "chief" } as never)]).toEqual([ANA, null]);
+    routing.open("notices", ANA);
+    expect(opened).toEqual([["notices", ANA]]);
+  });
+
+  it("is everyone's in local mode, with no Chief of their own and no list of people", () => {
+    const host = owners({ server: false });
+    expect(asked(host, "question", "reports", "reports-diego")).toEqual([true, true, true, true]);
+    expect([host.noticeRouting, host.threadOwners]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("who a room's conversation may be given to on a server", () => {
+  it("is an active person who reads it, kept by key and name without an address", () => {
+    const { resolveThreadOwner, threadOwnerChoices } = owners().threadOwners!;
+    expect(threadOwnerChoices("launch").map((one) => one.key)).toEqual([ANA, DIEGO]);
+    expect(resolveThreadOwner({ id: "ana@acme.test", name: "Somebody", email: "ana@acme.test" })).toEqual({ id: ANA, name: "Ana" });
+    expect(resolveThreadOwner({ id: DIEGO })).toEqual({ id: DIEGO, name: "Diego" });
+    expect(resolveThreadOwner({ id: "nobody@acme.test", name: "Nobody" })).toBeNull();
+    expect(owners({ active: [DIEGO] }).threadOwners!.resolveThreadOwner({ id: ANA })).toBeNull();
+  });
+});

@@ -54,18 +54,23 @@ export function settledAccess(bot: BotRecord, next: BotAccess, member: (email: s
 export const serverEntries = (bot: BotRecord | null | undefined, people: Pick<PeopleDirectory, "isActive">) =>
   peopleHere((key) => people.isActive(key) || Boolean(bot && Object.hasOwn(accessOf(bot).people, key)));
 
+type AudienceDeps = Pick<BotAccessRouteDeps, "store" | "publicGroupState" | "broadcast" | "audienceChanged">;
+
+/** Who sees the bot just changed: its rooms and the sections follow, and every stream's view is worked out again. */
+export function announceAudience(deps: AudienceDeps, bot: Pick<BotRecord, "id">): void {
+  for (const group of deps.store.groups.filter((candidate) => candidate.memberIds.includes(bot.id))) {
+    deps.broadcast({ kind: "group", group: deps.publicGroupState(group) });
+  }
+  deps.broadcast({ kind: "sections", sections: deps.store.sections });
+  deps.audienceChanged();
+}
+
 /** Stores a bot's sharing with its visibility in the same write, and tells everyone whose view of it changed. */
-export function writeAccess(deps: Pick<BotAccessRouteDeps, "store" | "publicGroupState" | "broadcast" | "audienceChanged">, bot: BotRecord, access: BotAccess): BotRecord | null {
+export function writeAccess(deps: AudienceDeps, bot: BotRecord, access: BotAccess): BotRecord | null {
   const visibility = visibilityFromAccess(access, botOwner(bot));
   const audienceMoved = !sameAudience(bot.visibility, visibility);
   const updated = deps.store.patchBot(bot.id, { access, visibility });
-  if (updated && audienceMoved) {
-    for (const group of deps.store.groups.filter((candidate) => candidate.memberIds.includes(updated.id))) {
-      deps.broadcast({ kind: "group", group: deps.publicGroupState(group) });
-    }
-    deps.broadcast({ kind: "sections", sections: deps.store.sections });
-    deps.audienceChanged();
-  }
+  if (updated && audienceMoved) announceAudience(deps, updated);
   return updated;
 }
 

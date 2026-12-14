@@ -154,6 +154,41 @@ describe("a member's own bot on a server", () => {
     expect([await sees(ana), await sees(diego)]).toEqual([false, true]);
   }, 90_000);
 
+  it("is handed on by its owner or who manages bots, and the Activity says so by key", async () => {
+    const [anaKey, diegoKey] = [await keyOf(server, ana), await keyOf(server, diego)], path = `/api/bots/${bot.id}/reports-to`;
+    expect((await server.answer("PUT", path, ana, {}, { person: anaKey })).status).toBe(404);
+    await useBy(server, carla, bot, { everyone: "none", people: { [anaKey]: "chat" } });
+    expect((await server.answer("PUT", path, ana, {}, { person: anaKey })).body).toMatchObject({ errorKey: "serverError.owner.notAllowed" });
+    await useBy(server, carla, bot, { everyone: "none", people: {} });
+
+    const during = server.stream(ana);
+    await during.waitFor((event) => event.event === "hello");
+    const given = await server.answer("PUT", path, diego, {}, { person: anaKey });
+    expect([given.status, (given.body.bot as { reportsTo?: string }).reportsTo]).toEqual([200, anaKey]);
+    await during.waitFor((event) => event.event === "bot" && (event.data.bot as { id?: string } | undefined)?.id === bot.id, 30_000);
+    expect(await botFor(server, ana, bot.id)).toMatchObject({ yourAccess: "edit", reportsTo: anaKey });
+    expect(await botFor(server, diego, bot.id)).toMatchObject({ yourAccess: "edit" });
+    expect((await server.answer("PUT", path, diego, {}, { person: diegoKey })).status).toBe(403);
+    expect((await server.answer("PUT", path, carla, {}, { person: diegoKey })).status).toBe(200);
+
+    const activity = await server.answer("GET", "/api/admin-activity?what=all", server.cookieFor(["audit.view", "bots.manage"]));
+    const rows = (activity.body.entries as Array<Record<string, unknown>>).filter((row) => row.action === "owner.update");
+    expect(rows.map(({ before, after }) => [before, after])).toEqual([[{ owner: anaKey }, { owner: diegoKey }], [{ owner: diegoKey }, { owner: anaKey }]]);
+    expect(JSON.stringify(rows)).not.toContain("@");
+  }, 90_000);
+
+  it("is whoever's imported it, who sees it even when the import names someone else", async () => {
+    const importer = server.cookieFor(["server.manage"]), anaKey = await keyOf(server, ana);
+    const file = { format: "dmzbot.team", version: 2, team: { name: "Copy", members: [{ key: "helper", name: "Copy helper", appearance: { color: "blue" } }] } };
+    for (const query of ["", `?visibility=${encodeURIComponent(JSON.stringify({ people: [anaKey] }))}`]) {
+      const imported = await server.answer("POST", `/api/teams/import${query}`, importer, {}, file);
+      expect([imported.status, imported.body.error]).toEqual([201, undefined]);
+      const { id } = (imported.body.bots as Bot[])[0]!;
+      expect([query, await botFor(server, importer, id)]).toMatchObject([query, { createdBy: await keyOf(server, importer), yourAccess: "edit" }]);
+      expect([query, Boolean(await botFor(server, ana, id))]).toEqual([query, query !== ""]);
+    }
+  }, 60_000);
+
   it("is never asked for nor shared by a conversation, and is deleted only by who manages bots", async () => {
     for (const [method, path] of [["POST", `/api/bots/${bot.id}/access-request`], ["POST", `/api/bots/${bot.id}/tasks/${bot.threadId}/share`]] as const) {
       expect([path, (await server.answer(method, path, diego)).body.code]).toEqual([path, "server_mode"]);

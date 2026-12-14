@@ -328,6 +328,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("server.manage", "/api/bursts/*"),
   need("server.manage", "/api/inbox/*"),
   need("server.manage", "/api/team/*"),
+  need("bots.manage", "/api/team/reports-to", ["PUT"], "who owns many bots at once"),
   need("server.manage", "/api/threads/*"),
   need("server.manage", "/api/groups/*"),
   need("server.manage", "/api/tts/*"),

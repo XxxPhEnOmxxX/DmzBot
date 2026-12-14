@@ -1,17 +1,18 @@
-// Who a Team Cloud bot reports to, kept on its record: `reportsTo`, and `createdBy`, recorded once.
-import { visibilityFromAccess, type BotAccess } from "../shared/bot-access.ts";
+// Who a bot reports to, kept on its record: `reportsTo`, and `createdBy`, recorded once. A person's key in server mode, a
+// member's email on a Team Cloud.
+import { isPersonKey, visibilityFromAccess, type BotAccess } from "../shared/bot-access.ts";
 import { botOwner, chiefConflict, ownerEmail } from "../shared/bot-owner.ts";
-import { accessOf } from "./bot-visibility.ts";
+import { accessOf, isRestricted } from "./bot-visibility.ts";
 import type { BotRecord, Store } from "./store.ts";
 
 type Owners = Pick<Store, "bots" | "bot" | "patchBot">;
 
 /** `null` hands each bot back to whoever created it. Refused when a Chief would become the second one its new owner has. */
-export function setReportsTo(store: Owners, botIds: readonly string[], email: string | null):
+export function setReportsTo(store: Owners, botIds: readonly string[], person: string | null):
   { ok: true; bots: BotRecord[] } | { ok: false; reason: "unavailable" | "chief-conflict" } {
   const ids = [...new Set(botIds)];
   if (!ids.every((id) => store.bot(id))) return { ok: false, reason: "unavailable" };
-  const reportsTo = email === null ? undefined : ownerEmail(email);
+  const reportsTo = person === null ? undefined : ownerEmail(person);
   if (chiefConflict(store.bots.map((bot) => (ids.includes(bot.id) ? { ...bot, reportsTo } : bot)))) return { ok: false, reason: "chief-conflict" };
   for (const id of ids) {
     const bot = store.bot(id)!;
@@ -20,11 +21,12 @@ export function setReportsTo(store: Owners, botIds: readonly string[], email: st
   return { ok: true, bots: ids.map((id) => store.bot(id)!) };
 }
 
-/** A bot whose sharing was set keeps its visibility with its owner: the new one sees it, and whoever owned it before
- * can still edit it, as with a document handed on. */
+/** A bot not everyone sees keeps its visibility with its owner: the new one sees it, and whoever owned it before can
+ * still edit it, as with a document handed on. An address is never carried into a sharing that names people by key. */
 function handedOver(bot: BotRecord, next: string | null): Pick<BotRecord, "access" | "visibility"> | Record<string, never> {
-  if (bot.access === undefined) return {};
-  const before = botOwner(bot), shared = accessOf(bot);
+  if (bot.access === undefined && !isRestricted(bot.visibility)) return {};
+  const owner = botOwner(bot), shared = accessOf(bot);
+  const before = owner && next && isPersonKey(next) && !isPersonKey(owner) ? null : owner;
   const people: BotAccess["people"] = { ...shared.people, ...(before && before !== next ? { [before]: "edit" as const } : {}) };
   if (next) delete people[next];
   const access = { everyone: shared.everyone, people };

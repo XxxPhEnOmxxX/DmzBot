@@ -8,6 +8,7 @@ import type { ModelSelection } from "./contracts.ts";
 import { createDefaultBot } from "./default-bot.ts";
 import { memberDeleteRefusal, SHARED_BOT_DELETE_REFUSAL } from "./host/member-bots.ts";
 import { privateUntilShared, sharedAsMaker, sharedUnlessRestricted, teamCreator } from "./new-bot-sharing.ts";
+import { personKeyOf } from "./person-key.ts";
 import { memberBotCreateViolation, memberBotPatchViolation, requiredScope, type RequestAuth } from "./request-auth.ts";
 import { Store, type BotRecord } from "./store.ts";
 
@@ -40,6 +41,11 @@ describe("how a new bot is shared", () => {
     expect(teamCreator(session("team"))).toEqual({ createdBy: ADA });
     expect(teamCreator(session())).toEqual({});
     expect(teamCreator({ kind: "loopback" } as unknown as RequestAuth)).toEqual({});
+  });
+
+  it("on a server whoever makes a bot is recorded by their key, never by their address", () => {
+    const ana = { kind: "session", scopes: ["client"], session: { email: ADA, userId: "ana", identityPerson: true } } as unknown as RequestAuth;
+    expect(teamCreator(ana)).toEqual({ createdBy: personKeyOf("ana") });
   });
 
   it("off a team a new bot carries no sharing and everyone sees it", () => {

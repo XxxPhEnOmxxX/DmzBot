@@ -1,6 +1,6 @@
 // Who answers a bot's card in server mode (ADR 0011), accepting or refusing. An ordinary card is answered by whoever
-// started the conversation or sent the request and, when neither is known, by whoever manages bots; the admin scope
-// answers for no one. A card that saves into the bot's shared memory or a room's board is answered from the conversation
+// started the conversation or sent the request, and by the bot's owner; when no active person owns the bot, by whoever
+// manages bots and reads the conversation. The admin scope answers for no one. A card that saves into the bot's shared memory or a room's board is answered from the conversation
 // it is in, by someone who reads it: with no such person it stays unanswered and nothing is saved.
 import type { VisibleSet } from "../bot-visibility.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
@@ -17,15 +17,16 @@ export interface CardPlace {
   threadId: string;
   /** The person whose private chat it is, else null. */
   privateTo: string | null;
+  /** Whom a question here is for (ask-routing.ts): its private chat's person, else the bot's active owner, else null. */
+  asked: string | null;
   visible: Pick<VisibleSet, "thread" | "group">;
 }
 
 type Card = { teamMemoryRequest?: unknown; outsideWrite?: { kind: "memory" } | { kind: "room-bulletin"; roomId: string } } | Pick<NonNullable<Message["card"]>, "teamMemoryRequest" | "outsideWrite">;
 
 export function personCardRefusal(auth: RequestAuth, card: Card | undefined, known: ReadonlyArray<string | undefined>, place: CardPlace): string | null {
-  const manages = may(auth, "bots.manage");
   const self = auth.kind === "session" ? personKey(auth.session) : null;
-  const managesHere = manages && place.visible.thread(place.threadId);
+  const managesHere = may(auth, "bots.manage") && place.visible.thread(place.threadId);
   const write = card?.outsideWrite;
   if (write) {
     // Their own memory of the bot: a private chat's person decides, and nobody else.
@@ -35,6 +36,7 @@ export function personCardRefusal(auth: RequestAuth, card: Card | undefined, kno
   }
   if (card?.teamMemoryRequest) return managesHere ? null : "Only someone who manages bots and reads this conversation can review the bot's shared memory.";
   const people = known.map(namedPerson).filter((person): person is string => Boolean(person));
-  if (!people.length) return manages ? null : "Only someone who manages bots can answer this card.";
-  return self && people.includes(self) ? null : "Only the person who started this conversation or sent this request can answer this card.";
+  if (self && (people.includes(self) || self === place.asked)) return null;
+  if (place.asked) return "Only the person who started this conversation or sent this request, or the bot's owner, can answer this card.";
+  return managesHere ? null : "Only the person who started this conversation or sent this request, or someone who manages bots and reads it, can answer this card.";
 }

@@ -172,6 +172,8 @@ export const USER_ERROR = {
   "serverError.bot.missing": "no such bot",
   "serverError.owner.personal": "{bot} is {name}'s own DmzBot: it always reports to them.",
   "serverError.owner.change": "Only {team}'s admins, or the person {bot} reports to, can change who it reports to.",
+  "serverError.owner.notAllowed": "Only the bot's owner, or someone who manages bots, can change its owner. Ask one of them.",
+  "serverError.owner.inactive": "The new owner has to be an active person. Choose someone else.",
   "serverError.helper.ownerOnly": "Only the owner can answer this.",
   "serverError.helper.missing": "There is no such suggestion.",
   "serverError.notification.missing": "no such notification",

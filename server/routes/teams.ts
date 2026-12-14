@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accessFromVisibility, visibilityFromAccess } from "../../shared/bot-access.ts";
 import { MAX_TEAM_BACKUP_BYTES } from "../../shared/team-backup.ts";
 import type { BotVisibility, WireBot, WireGroup } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
@@ -180,7 +181,8 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         }
         const parsed = parseVisibility(value, serverPeople ? serverEntries(null, serverPeople) : undefined);
         if (!parsed.ok) return json(res, 400, { error: parsed.error });
-        importVisibility = parsed.visibility;
+        // As in bots-create.ts: in server mode a list that leaves out whoever imports the bots would hide them from them.
+        importVisibility = serverPeople ? visibilityFromAccess(accessFromVisibility(parsed.visibility), teamCreator(auth).createdBy ?? null) : parsed.visibility;
       }
       const body = await readBody(req, MAX_TEAM_BACKUP_BYTES);
       if (body?.format === "dmzbot.backup") {

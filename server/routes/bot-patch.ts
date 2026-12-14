@@ -19,6 +19,7 @@ import { accessFromVisibility, visibilityFromAccess } from "../../shared/bot-acc
 import { botOwner } from "../../shared/bot-owner.ts";
 import { parseVisibility } from "../bot-visibility.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
+import { personKey } from "../person-key.ts";
 import { serverEntries, settledAccess } from "./bot-access.ts";
 import type { BrowserLive } from "../browser-live.ts";
 import type { BrowserRuntime } from "../browser-runtime.ts";
@@ -139,7 +140,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
         const field = pairedDevice && ownerOrAdmin(auth) ? pairedDeviceBotPatchViolation(body)
-          : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.email), session?.membershipAuthority === "team");
+          : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team");
         if (field) {
           return json(res, 403, {
             error: pairedDevice
