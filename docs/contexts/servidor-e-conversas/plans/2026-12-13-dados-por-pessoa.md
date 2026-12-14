@@ -119,15 +119,15 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
   - `managersOfBots(): string[]`, com as chaves das pessoas ativas que têm `bots.manage` efetiva.
 - `GET /api/team/people` → `{ people: [{ key, name, email }] }` no modo servidor.
 
-- [ ] **Testes vermelhos:**
+- [x] **Testes vermelhos:**
   - o diretório só devolve pessoas `active`;
   - `byKey` acha pela chave da Tarefa 2;
   - `managersOfBots` respeita o perfil;
   - a rota devolve a lista a qualquer pessoa autenticada;
   - a foto responde 404 `server_mode`.
-- [ ] **Implementar.** O `requesterOf` usa a chave, e `owner` passa a ser “o perfil é Owner” no modo servidor.
-- [ ] **Catracas.**
-- [ ] Commit `feat(identidade): diretório de pessoas e fim do team-people (2026-12-13-04)`.
+- [x] **Implementar.** O `requesterOf` usa a chave, e `owner` passa a ser “o perfil é Owner” no modo servidor.
+- [x] **Catracas.**
+- [x] Commit `feat(identidade): diretório de pessoas e fim do team-people (2026-12-13-04)`.
 
 ### Tarefa 4: interruptor e visibilidade
 
