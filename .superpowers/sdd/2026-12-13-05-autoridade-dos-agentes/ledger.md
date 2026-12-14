@@ -9,8 +9,8 @@ Branches: `dev/2026-12-13-05-autoridade-dos-agentes` (trilha A, servidor), `-int
 | Tarefa | Trilha | Estado | Commit | Teste que falhou primeiro / revisão do orquestrador |
 | --- | --- | --- | --- | --- |
 | 0 base | A | revisada pelo orquestrador | `f8bb0d7484` e `2f1af5cc54` | Sem código. Ver “Base”. Revisão: aprovada; o merge só traz os documentos da 05, as âncoras estão todas presentes e a bateria passa. |
-| 1 inventário | A | feita, aguarda revisão | este commit | Sem código. Ver “Inventário”. |
-| 2 autoridade do turno | A | pendente; só depois do merge da 2026-12-14-12 | | |
+| 1 inventário | A | revisada pelo orquestrador | `886e849592` | Sem código. Ver “Inventário”. As dúvidas foram decididas nas Q180 a Q205 (`54ec18f187`). |
+| 2 autoridade do turno | A | feita, aguarda revisão | `7ec13c086c` (merge da `main`) e este commit | `turn-authority.test.ts` e `turn-actor.test.ts`, 24 falhas por asserção sobre um esqueleto que só nega, e `permissionsOf` em `people-directory.test.ts`. Ver “Tarefa 2”. |
 | 3 regra `turn`, tabela das rotas internas e catraca | A | pendente | | |
 | 4 fim da confiança `service` e do loopback | A | pendente | | |
 | 5 recusa por falta de permissão e grupo `agents` da Auditoria | A | pendente | | |
@@ -19,15 +19,15 @@ Branches: `dev/2026-12-13-05-autoridade-dos-agentes` (trilha A, servidor), `-int
 | 8 leitura de conversas pelo agente | A | pendente | | |
 | 9 runtime externo | A | pendente | | |
 | 10 rotinas e webhooks com autor | A | pendente | | |
-| 11 recusa de partida e gancho de build de teste | C | pendente | | |
+| 11 recusa de partida e gancho de build de teste | C | em andamento, na branch `-caixa` | | |
 | 12 declaração de credencial por driver e catraca das credenciais | C | pendente | | |
 | 13 todo processo de bot pela caixa | C | pendente | | |
 | 14 bloqueios fixos e busca única de URL | C | pendente | | |
 | 15 política de rede, registro de destinos e lista por bot | C | pendente | | |
 | 16 ligação da partida, das instâncias e do login por assinatura | A | pendente | | |
 | 17 rotas da rede, conectores `off` e Auditoria da rede | A | pendente | | |
-| 18 interface da rede dos agentes | B | pendente | | |
-| 19 interface da instância recusada, do item pausado, do aviso, da chave e galeria | B | pendente | | |
+| 18 interface da rede dos agentes | B | revisada pelo orquestrador; branch só local | `dcfbd5a4ff` | |
+| 19 interface da instância recusada, do item pausado, do aviso, da chave e galeria | B | revisada pelo orquestrador; branch só local | `ea45ca97ab` | |
 | 20 e2e do modo servidor e catraca final | A | pendente | | |
 | 21 conferência na tela | A | pendente | | |
 | 22 documentos | A | pendente | | |
@@ -61,6 +61,35 @@ Em 2026-12-14, no Windows.
 - **Catraca de tamanho:** `server/index.ts` tem limite de 14.915 linhas e está com 14.876, folga de 39.
 - **`REMAINING` do escopo `admin`:** 55 checagens em 33 arquivos. Citam a 05: duas das dez de `server/index.ts`, uma das duas de `server/routes/bot-messages.ts` e a de `server/routes/threads.ts`, as quatro da Tarefa 7.
 - **Bateria da Tarefa 0**, com `--maxWorkers=2`: saída 0; 43 arquivos aprovados e 1 pulado; 518 testes aprovados e 17 pulados. Os pulados não rodam no Windows: 10 de `server/bot-box/egress-gate.test.ts` (o arquivo inteiro), 6 de `server/bot-box/broker.test.ts` e 1 de `server/identity/db.test.ts`. Ficam para o CI.
+
+## Tarefa 2
+
+Em 2026-12-14, no Windows. Contratos decididos com o orquestrador em `docs/changes/decisions.md#contratos-da-tarefa-2-da-05`, na `main` local.
+
+- **Merge da `main` local:** `7ec13c086c`, com a `main` em `c161eba34a` (2026-12-14-12 entregue). Nenhum conflito. Em `server/index.ts` entrou só `threadStarters.forget`, na linha que já existia.
+- **Catraca de tamanho:** limite 14.915. Depois do merge, 14.876 linhas, folga 39; depois da tarefa, 14.886, folga 29. O limite não mudou.
+- **Quem pediu:** `server/host/turn-actor.ts` grava a origem uma vez, quando o turno começa, e `mintInternalCapability` põe a pessoa em `InternalCapability.actor`. O token não muda com ela.
+
+| Como o turno começou | Quem pediu |
+| --- | --- |
+| Linha de uma pessoa | quem a escreveu; mais de uma pessoa nas linhas que o abriram, ninguém |
+| Continuação do mesmo pedido | a mesma pessoa, mesmo que outra escreva ou responda o cartão |
+| Objetivo, em conversa ou sala | quem o iniciou |
+| Repasse | quem pediu no primeiro turno da cadeia; depois de um reinício, a pessoa salva em `handed-people.json` |
+| Conversa aberta por um bot | a pessoa salva na origem do pedido |
+| Rotina ou webhook | ninguém até a Tarefa 10; a regra do autor (`authorOrigin`) já está testada |
+| Outro caso | ninguém |
+
+- **O que pode:** `server/identity/turn-authority.ts` cruza pessoa e dono a cada chamada. A configuração do bot continua nas cercas de cada rota, com a prova na Tarefa 3. Nada chama `mayTurn` ainda.
+- **Fora da lista de arquivos do plano, com o ok do orquestrador:** `permissionsOf` em `server/identity/people-directory.ts`, com teste.
+- **Limite conhecido, que nega a mais:** a conversa aberta por um bot e o repasse depois de um reinício usam a pessoa de `acting-person.ts`, que fica vazia quando outra pessoa entrou no turno de origem antes do repasse.
+- **Para as próximas tarefas:** a capacidade criada por `POST /api/testing/internal-capability` num turno novo não tem quem pediu, e os e2e que precisarem de uma terão de partir de um turno de verdade ou registrar a pessoa nessa rota.
+- **Verificação**, com `--maxWorkers=2`:
+  - `pnpm lint` e `pnpm typecheck`, saída 0.
+  - Os três arquivos da tarefa: 37 testes aprovados. Com `people-directory.test.ts`, 44.
+  - Pessoas, `request-auth`, portão de rotas, as três catracas e dois e2e do modo local (`direct-coordination` e `chief-rooms`): 10 arquivos, 215 testes aprovados.
+  - `server/identity/per-person.e2e.test.ts`, em modo servidor: 41 aprovados, com um registro temporário, já removido, das origens gravadas. Ele mostrou a pessoa em conversas e salas, a pessoa da origem no repasse e ninguém em outros turnos.
+  - Nove mutações das regras que negam, em `turn-actor.ts`, `turn-authority.ts` e `late-tool-results.ts`: todas fizeram um teste falhar.
 
 ## Inventário
 
