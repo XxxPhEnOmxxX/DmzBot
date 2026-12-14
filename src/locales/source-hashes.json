@@ -897,7 +897,7 @@
       "connect.addressPlaceholder": "111f9cd88b147757813998cd3ab8b670e6388bcfbb1e434fc0880bc091994643",
       "connect.code": "1c5ea2f7ed52a91c82993d40cf16581ac6ccff5283e1840cad1a1857311d1121",
       "connect.codeFromServer": "ece498dba552d4c434b9f45119892e08c24b52b61f2eeba9b2547dd8051bfe20",
-      "connect.noCode": "4b420c2090c830340372488edfd178f7392971132d856e380e25bb2071e61b74",
+      "connect.noCode": "ee80c68905e096b833ed298551f6161bb196dd8ea23025da22ff8c060411af66",
       "connect.addAddress": "17d2f7fcf3bd58aeaba10622f8a1a238ac2308a9ff1ba806288c2db3ef42e1d8",
       "connect.found": "cd39070a662fd2b2f983eb0512e4d578f403406e1096b89e12a3783317b66cd2",
       "connect.found.https": "205ecf3f81bf7ebb338e0bc2860f9415f65552de7f438d4374c0ed2bba9c37fc",
@@ -4935,7 +4935,7 @@
       "remote.client.restartNote": "a2a0271f4a2bb0e76b5c3e3290a255f58d5f742ef625e5984c748f3024b8362a",
       "remote.client.connectionType": "a2cfeb2898b25bd562091fcf6c9bd4654c7e37a90f53e652655363d885e77fea",
       "remote.client.server.option": "509ee73650b18afd98b2a9fe65b565613effa8c714a7f3a753436decc16cdc13",
-      "remote.client.server.hint": "830c59d1276dda24ea7cb5998d9d689550c8a934cb55ef4079cc40a241a2843e",
+      "remote.client.server.hint": "3be8d2185d82b9955d945bf9ac9221e6911244bffbcbc9406947d09297b0e5ee",
       "remote.client.server.fullTitle": "3a6288bf75b9707b3eec3f16ebab870264e691e75f40905bca29be896f74c49f",
       "remote.client.server.clientTitle": "74f080ad654ff3e32155777fdab7cf37bdc9f0951b9a6035f9bcc23a745731df",
       "remote.client.server.clientNote": "11d2223e5ed6e6e6fe3b1eecb03afe054076808c351359aec1143fef44841cf4",
@@ -11218,7 +11218,7 @@
       "pair.fromLink": "dbb9850b1f41a907905761e472e2c434f19bbddbf827c23c60bf6bc4185aec7c",
       "pair.onPhone": "9c8f964d35b05e23080b3514dacb64ecc42f632176cb67ede78b4e753ab26c18",
       "pair.openInApp": "ff7dbdd926ad1a329c04712b66185eb8e0d6a097a1b9a40a98a8241abf30a49b",
-      "pair.noCode": "1b206510b50ba46a5ada2bb240bc4a8e0b24dfca793b7a3cc93d890c6332cc46",
+      "pair.noCode": "a6fd5004148bf938c2b1fe139af88b67b56778de3581bde42addd2e7d5875cd4",
       "pair.noCode.app": "c973d0d9eda08da3f7a84de1c49c1b0627ed7ad17bd94482cf1c6ad211dd8bec",
       "pair.noCode.reopen": "74d9970855122fbe9fc32603e6ea9c9a7afc3d15d1670c6aaac67e7270f45aeb",
       "pair.invitedByEmail": "9ca8c859198fcd02607a4bada9956c81ce6fe8e7aff293889902aeed0739710b",
@@ -13759,7 +13759,10 @@
       "identity.tokens.permissionsHelp": "00b201bb256b560a433546c0e72ddd95e4177b95f89395cd073808b5cffa9c49",
       "identity.tokens.chatOnly": "3c55bc60cd0bf72bebc075da24046a89fd26dcf4432f1aa25d4965115002827f",
       "serverSetup.fail.unpublished": "f3a9c4606a27880f3f3e122a1d77fa2027bc52632ff88fa3a38ec576eaceb070",
-      "serverSetup.next.unpublished": "529a74e3674a0c8200159fbaa9edd0998c3735c04a53f54f69f92aaf62590f81"
+      "serverSetup.next.unpublished": "529a74e3674a0c8200159fbaa9edd0998c3735c04a53f54f69f92aaf62590f81",
+      "servers.behind.fromSource": "e1c5d00fecc64af91bf6be273b70f7c62880e7900e5e65762fdcf8268d22b359",
+      "pair.command.checkout": "7534b5858087e3690a9ed0699f459941acafca4e0301b264a27b9cf9def0a18e",
+      "pair.command.image": "289c364d66862533aa0a440e318b99f23d68bac1f356ec289478d3ffa1690862"
     }
   }
 }

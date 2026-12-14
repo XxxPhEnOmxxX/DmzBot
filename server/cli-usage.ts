@@ -38,7 +38,7 @@ export const HEADLESS_USAGE = `Drive a running workspace (scripts, CI, other age
   progress goes to stderr (--quiet drops it). Exit: 0 done, 1 failed, 2 usage, 4 needs login, 5 not allowed,
   6 busy, 7 not found. dmzbot help VERB for the details.`;
 
-/** The usage text, its commands written the way this CLI was started (`npx dmzbot …`). */
+/** The usage text, its commands written the way this CLI was started (`pnpm dmz …`). */
 export function usage(prefix = "dmzbot"): string {
   return USAGE.split("\n").map((line) => line.replace(/^(\s+)dmzbot(?= )/, `$1${prefix}`)).join("\n");
 }
@@ -84,8 +84,7 @@ access  who may sign in with an emailed code at /pair: an address or
         Takes effect at once, no restart.
 service keep the server running across reboots: writes a systemd unit
         (Linux) or a launchd agent (macOS) for the same serve options and
-        prints the commands that install it. Run from npx, it first
-        installs a copy of this version next to your data for the service.
+        prints the commands that install it.
 browser install: the bots' browser engine (agent-browser, pinned) into the
         data dir, and Chrome for Testing into the user's browser cache.
         --with-deps also installs
@@ -121,6 +120,5 @@ Ways in (pick one; --lan can join any):
 
 ${HEADLESS_USAGE}
 
-Install once with \`npm install -g dmzbot\`, then type \`dmzbot\`.
-Or run without a global install: \`npx dmzbot\`. Node 24+ is required.
+Run it from a checkout with \`pnpm dmz\`, or in the Docker or Podman image with \`dmzbot\`. Node 24+ is required.
 `;

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { BotAvatar } from "@/components/Avatar";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
@@ -12,7 +12,7 @@ import { PlaceConnectionCheck } from "../RemoteAccessCheck";
 import { updateCommand } from "../ServerList";
 import { needOf, useBotsOn } from "./device-parts";
 import { DeviceMoveControls } from "./DeviceMoveBots";
-import { CommandRow } from "./PairCodePanel";
+import { CommandRow } from "./CommandRow";
 import { kindLabel, routeList } from "./device-words";
 
 export function actionLabel(action: DeviceAction, device?: Device): string {
@@ -130,7 +130,6 @@ export function DeviceDetails({ device, onAction, onRemoved, now, pairing, onPai
   const act = (chosen: Device, action: DeviceAction) => (action.type === "pair-again" ? onPairing(true) : onAction(chosen, action));
   const vps = vpsOf(device);
   const lend = lendsHere(device);
-  const [version] = useState(() => window.ogb?.app?.version ?? "");
   const pairForm = useRef<HTMLDivElement>(null);
   // Pair again keeps the device it is for in view: the row's own name sits right above its form.
   useEffect(() => { if (pairing) pairForm.current?.closest("[data-device-row]")?.scrollIntoView?.({ block: "start" }); }, [pairing]);
@@ -152,12 +151,15 @@ export function DeviceDetails({ device, onAction, onRemoved, now, pairing, onPai
         ? <PlaceConnectionCheck device={device} />
         : device.note === "unreachable" && !device.tailnetMismatch && <p data-device-unreachable="" className="text-[13px] leading-[18px] text-ink-secondary">{t("devicesPage.detail.unreachableLine", { name: device.name })}</p>}
       {extra?.controls}
-      {update?.type === "copy-update" && (
-        <div data-device-update="" className="flex flex-col gap-1.5">
-          <p className="text-[13px] leading-[18px] text-ink">{t("devicesPage.update.runPlain", { name: device.name, app: productName() })}</p>
-          <CommandRow label="" command={updateCommand(update.install, version)} />
-        </div>
-      )}
+      {update?.type === "copy-update" && (() => {
+        const command = updateCommand(update.install);
+        return (
+          <div data-device-update="" className="flex flex-col gap-1.5">
+            <p className="text-[13px] leading-[18px] text-ink">{command ? t("devicesPage.update.runPlain", { name: device.name, app: productName() }) : t("servers.behind.fromSource")}</p>
+            {command && <CommandRow label="" command={command} />}
+          </div>
+        );
+      })()}
       {device.usesThisComputer && !lend && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("servers.share.on", { name: device.name })}</p>}
       {lend && <LendComputerSwitch id={lend} look="setting" />}
       {!device.here && !pairing && <DeviceMoveControls device={device} />}

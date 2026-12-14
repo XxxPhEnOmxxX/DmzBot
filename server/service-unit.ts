@@ -113,7 +113,7 @@ export function launchdPlist(spec: ServiceSpec): string {
 export function unstableInstallWarning(script: string): string | null {
   const normalized = script.replace(/\\/g, "/");
   if (/\/_npx\//.test(normalized) || /\/\.npm\/_npx\//.test(normalized)) {
-    return `this command runs from an npx cache (${dirname(script)}), which npm may delete at any time. Install it permanently first (npm install -g dmzbot) and run \`dmzbot service install\` from that install.`;
+    return `this command runs from an npx cache (${dirname(script)}), which npm may delete at any time, and DmzBot isn't published on npm, so there is no permanent copy to install from it. Run it from a checkout of the code (\`pnpm dmz service install\`) or from the server installer.`;
   }
   return null;
 }
