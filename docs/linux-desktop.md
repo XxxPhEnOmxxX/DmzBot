@@ -1,8 +1,8 @@
 # Ubuntu Desktop
 
-DmzBot has an Ubuntu 24.04 LTS x86_64 desktop beta. The Electron package embeds the harness server, so
-installed builds do not require Node, pnpm, Swift, or a terminal at runtime. For giving a bot the same kind
-of Linux desktop on your own server instead of this machine, see [byo-vps.md](byo-vps.md).
+This guide covers the Ubuntu 24.04 LTS x86_64 desktop beta built from source. The Electron package embeds the
+harness server, so installed builds do not require Node, pnpm, Swift, or a terminal at runtime. For giving a bot
+the same kind of Linux desktop on your own server instead of this machine, see [byo-vps.md](byo-vps.md).
 
 ## What works
 
@@ -27,18 +27,6 @@ progress in [issue #29](https://github.com/XxxPhEnOmxxX/DmzBot/issues/29) and th
 CUA supply-chain work is tracked in [issue #113](https://github.com/XxxPhEnOmxxX/DmzBot/issues/113). Xorg is tracked in
 [issue #79](https://github.com/XxxPhEnOmxxX/DmzBot/issues/79), and guarded GNOME/Wayland support in
 [issue #109](https://github.com/XxxPhEnOmxxX/DmzBot/issues/109).
-
-## Download packages
-
-Choose one Ubuntu 24.04 x86_64 package from the latest release:
-
-- [Debian package (`DmzBot-amd64.deb`)](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-amd64.deb) — recommended; APT installs its desktop dependencies and configures the bundled bot browser's sandbox.
-- [Portable AppImage (`DmzBot.AppImage`)](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot.AppImage) — does not install system files.
-- [RPM package (`DmzBot-x86_64.rpm`)](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-x86_64.rpm) — for Fedora; see [below](#fedora-and-other-rpm-distributions).
-- [SHA-256 checksums](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/SHA256SUMS-ubuntu-x64.txt)
-
-Versioned packages and previous releases remain available on the
-[releases page](https://github.com/XxxPhEnOmxxX/DmzBot/releases).
 
 ## Build packages
 
@@ -66,10 +54,10 @@ The AppImage uses a static runtime and does not require the legacy `libfuse2` pa
 
 ## Install and run
 
-Install a downloaded Debian package with APT so its desktop dependencies are resolved:
+Install the Debian package you built with APT so it can resolve the desktop dependencies:
 
 ```sh
-sudo apt install ./DmzBot-amd64.deb
+sudo apt install ./release/DmzBot-*-amd64.deb
 ```
 
 Then open **DmzBot** from the GNOME application launcher. To remove it:
@@ -85,24 +73,16 @@ chmod +x release/DmzBot-*-x86_64.AppImage
 ./release/DmzBot-*-x86_64.AppImage
 ```
 
-For a downloaded release AppImage, use `DmzBot.AppImage` in place of the versioned path above.
-
 ### Fedora and other RPM distributions
 
-The `.rpm` is community-supported: every release builds and checks it, but it is not tested on Fedora the way the
-`.deb` is on Ubuntu. Install it with the package manager so its desktop dependencies are resolved:
+The RPM is community-supported. Install the package you built with DNF so it can resolve the desktop dependencies:
 
 ```sh
-cd ~/Downloads   # or wherever you saved the file
-sudo dnf install ./DmzBot-*.rpm
+sudo dnf install ./release/DmzBot-*-x86_64.rpm
 ```
 
-The glob matches both the stable-named download (`DmzBot-x86_64.rpm`) and the versioned one from the
-releases page (`DmzBot-<version>-x86_64.rpm`), so the command works no matter which asset you saved.
-
-Remove it with `sudo dnf remove dmzbot`. Updates are downloaded by the app, which then copies the `rpm` install
-command and opens a terminal for you to run it. Other RPM distributions (RHEL, openSUSE) and image-based Fedora
-editions such as Silverblue are untested; use the AppImage there.
+Remove it with `sudo dnf remove dmzbot`. Other RPM distributions (RHEL, openSUSE) and image-based Fedora
+editions such as Silverblue are untested. Use the AppImage built from source there.
 
 Recent Fedora releases run GNOME only on Wayland (no Xorg session to choose), so **This computer** stays unavailable
 there for now, as on Ubuntu's GNOME Wayland (see [Enable local control](#enable-local-control)). Chat, screen preview,
@@ -110,8 +90,8 @@ Cloud desktop and Private desktop still work.
 
 ### Arch Linux and EndeavourOS
 
-Arch-based distributions are not an official target. The release AppImage runs there, or you can build a native
-`.pacman` package yourself.
+Arch-based distributions are outside the official support targets. Use the AppImage built from source or
+build a native `.pacman` package.
 
 #### Native pacman package
 Releases and CI do not build this package and nothing tests it. Removing it cleans up the launcher and browser
@@ -129,8 +109,8 @@ A minimal Arch install lacks the FUSE helper and some desktop libraries the AppI
 
 ```sh
 sudo pacman -S --needed fuse3 gtk3 nss alsa-lib libcups mesa
-chmod +x DmzBot.AppImage
-./DmzBot.AppImage
+chmod +x release/DmzBot-*-x86_64.AppImage
+./release/DmzBot-*-x86_64.AppImage
 ```
 
 A full desktop install (for example EndeavourOS with KDE or GNOME) usually has all of these already, and
@@ -139,20 +119,8 @@ Linux image (fuse3 3.18, gtk3 3.24, mesa 26.2): the app opens to the welcome scr
 
 ### Updating
 
-The app checks for updates in the background and downloads them by itself. Nothing restarts until you click
-**Restart to update**.
-
-- **Debian package.** The click asks for your password once, in the system's own prompt, installs the update with
-  `apt-get` (so new dependencies are resolved) and reopens DmzBot. The downloaded file is copied to a
-  root-only folder and checked against the checksum in the update feed first; a file that does not match is
-  refused and nothing is installed. Closing the prompt leaves the update ready to try again. If the session cannot
-  show a prompt (SSH, no desktop, no `pkexec`), the app falls back to copying the `sudo apt-get install` command
-  and opening a terminal, and says why. Set `DMZ_UPDATE_INSTALL=terminal` to always use the terminal.
-- **AppImage.** The update replaces the AppImage when you restart; no password is needed.
-- **rpm and pacman packages** still use the terminal hand-off.
-- **A tree copied from a package built for another distribution** (an unpacked `.deb` on Arch, say) has no manager
-  that could install the update. The app says so and names the AppImage instead of copying a `sudo apt-get` command
-  this computer cannot run; install the AppImage once and it replaces itself on Restart from then on.
+Build the updated source revision using [Build packages](#build-packages). Install the new package or
+replace the AppImage with the newly built file.
 
 ### Bundled bot browser on Ubuntu 24.04
 
@@ -306,7 +274,7 @@ Cua's Hyprland plugin turned on. The plugin gives bots two seats of their own in
 keyboard. Every other Wayland desktop (GNOME, KDE, Sway, or Hyprland without the plugin) keeps the safety gate above.
 Support is experimental, like the plugin itself, which Omarchy leaves off by default and outside its normal installer.
 
-1. Install and start the AppImage as in [Arch Linux and EndeavourOS](#arch-linux-and-endeavouros-appimage).
+1. Build, install and start the [portable AppImage](#portable-appimage).
 2. Install Omarchy's Cua packages, `cua-driver-bin` and `cua-hyprland-plugin`, and turn the plugin on as
    [Cua's Omarchy guide](https://cua.ai/docs/cua-sdk/guides/omarchy) describes. In Omarchy's Lua configuration that is
    `hl.config({plugin = {cua = {enabled = true}}})`; in a legacy configuration, `plugin:cua:enabled = true`. Then run
@@ -399,8 +367,8 @@ open a new chooser. Cancelling or stopping sharing never causes an automatic sec
 Confirm the executable bit and architecture:
 
 ```sh
-chmod +x DmzBot-*-x86_64.AppImage
-file DmzBot-*-x86_64.AppImage
+chmod +x release/DmzBot-*-x86_64.AppImage
+file release/DmzBot-*-x86_64.AppImage
 ```
 
 Run it from a terminal once to collect the startup output. Do not install `libfuse2` just for this AppImage; the
@@ -409,7 +377,7 @@ package is built with the static runtime.
 If it prints `No suitable fusermount binary found on the $PATH` or `Cannot mount AppImage, please check your FUSE
 setup`, install the distribution's FUSE 3 package (`fuse3` on Ubuntu, Debian and Arch). If it then names a missing
 `lib*.so` file, install the desktop libraries listed under
-[Arch Linux and EndeavourOS](#arch-linux-and-endeavouros-appimage), or your distribution's packages for them.
+[Portable AppImage](#portable-appimage), or your distribution's packages for them.
 
 ### A phone on the same Wi-Fi cannot pair
 
