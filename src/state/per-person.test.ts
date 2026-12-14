@@ -110,7 +110,7 @@ describe("a bot's owner in server mode", () => {
     identity.state = server();
     expect(renderToStaticMarkup(createElement(Probe))).toBe("<p>undefined</p>");
     await load();
-    expect(renderToStaticMarkup(createElement(Probe))).toBe(`<p>${BIA_KEY.toLowerCase()}</p>`);
+    expect(renderToStaticMarkup(createElement(Probe))).toBe(`<p>${BIA_KEY}</p>`);
   });
 });
 

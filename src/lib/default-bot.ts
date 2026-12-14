@@ -25,19 +25,24 @@ function ask(): void {
  * or when it has none, undefined until known. */
 export function useViewerEmail(): string | null | undefined {
   const perPerson = usePerPerson(), team = useTeamPeople();
-  const session = useSyncExternalStore((listener) => {
+  const session = useSessionEmail();
+  return perPerson ? (team?.me ? personId(team.me) : undefined) : session;
+}
+
+/** The signed-in person's email on a shared server, null on this computer or when it has none, undefined until known.
+ * Departments name people by it, in server mode too. */
+export function useSessionEmail(): string | null | undefined {
+  return useSyncExternalStore((listener) => {
     listeners.add(listener);
     ask();
     return () => listeners.delete(listener);
   }, () => email, () => undefined);
-  if (!perPerson) return session;
-  return team?.me ? personId(team.me) : undefined;
 }
 
 /** Someone else's DmzBot on a Team Cloud: an Admin may open it, but it is never in their sidebar. */
 export function someoneElsesDefaultBot(bot: DefaultBotFields, viewer: string | null | undefined): boolean {
   const person = defaultBotPerson(bot);
-  return Boolean(bot.defaultBot && person && person !== (viewer ?? ""));
+  return Boolean(bot.defaultBot && person && person.toLowerCase() !== (viewer ?? "").toLowerCase());
 }
 
 /** DmzBot with its Show switch off, or someone else's. The switch is DmzBot's alone: a bot demoted while it was off
