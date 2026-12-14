@@ -21,7 +21,7 @@ Everything is under the server's home: its own folder (`.dmzbot`) and the engine
 | Install | Folder to copy | The server's own folder inside it |
 |---|---|---|
 | [Installer](/docs/self-hosting/deploy-vps#quick-start-one-command-on-your-own-domain) | `/opt/dmzbot/data` | `.dmzbot` |
-| npm service, user `dmzbot` | `/home/dmzbot` | `.dmzbot` |
+| npm service (unavailable today: the project publishes no npm package), user `dmzbot` | `/home/dmzbot` | `.dmzbot` |
 
 Most of it is ordinary files. Three are SQLite databases the server keeps open and writes all the time, in WAL mode: `messages.db`, `runtime.db` and `bursts.db`. Their newest changes sit in the `-wal` file beside each until SQLite folds them in. **Do not copy these files with `rsync` or `cp` while the server runs.** In our test, a plain copy of `messages.db` taken while the server ran was missing every message still in the WAL file. SQLite's own `VACUUM INTO` makes a complete, consistent copy while the server keeps writing.
 
@@ -41,7 +41,7 @@ Build B fresh, never from a disk snapshot or image of A. Both need `sqlite3` (3.
      cd /opt/dmzbot && sudo docker compose stop
      ```
 
-   - npm service: install the same `dmzbot@X.Y.Z` and the same systemd unit as on A, with the user `dmzbot` having the **same user id** as on A (`id -u dmzbot`), then `sudo systemctl disable --now dmzbot` and `sudo install -d -m 700 -o dmzbot -g dmzbot /home/dmzbot/.dmzbot`.
+   - npm service: unavailable today, because the project publishes no npm package. Use the Docker install.
 2. **On A, save the two scripts below** as `/usr/local/bin/dmzbot-db-copies` and `/usr/local/bin/dmzbot-standby-serve`, and `chmod 755` both. For the npm service, change the paths the comments name.
 
    ```sh
