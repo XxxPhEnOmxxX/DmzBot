@@ -70,8 +70,20 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
   }, [target, onClose]);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const opened = Boolean(target && team?.perPerson);
+  // The keyboard starts on the owner of now and goes back to what opened the picker. The bot's menu gives its focus back
+  // in the same commit, and effects clean up before they run, so that is who opened it here.
+  useEffect(() => {
+    if (!opened) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const options = menuRef.current;
+    (options?.querySelector<HTMLElement>("[aria-checked=true]") ?? options?.querySelector<HTMLElement>("[role=menuitemradio]"))?.focus();
+    return () => { if (opener?.isConnected && document.activeElement === document.body) opener.focus(); };
+  }, [opened]);
   if (!motion.shown || !shown || !team) return null;
   const pick = async (person: TeamPerson) => {
+    if (busy) return;
     setBusy(true);
     try {
       const answer = await api<{ bot?: Bot }>(`/api/bots/${shown.botId}/reports-to`, { method: "PUT", body: JSON.stringify(team.perPerson ? { person: person.key } : { email: person.email }) });
@@ -104,12 +116,12 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
   const top = Math.max(8, Math.min(shown.y, window.innerHeight - 320));
   const left = Math.max(8, Math.min(shown.x, window.innerWidth - 260));
   return createPortal(
-    <div data-owner-picker role="menu" aria-label={t("lookedAfter.owner")} style={{ top, left }} onKeyDown={team.perPerson ? onKeyDown : undefined}
+    <div ref={menuRef} data-owner-picker role="menu" aria-label={t("lookedAfter.owner")} style={{ top, left }} onKeyDown={team.perPerson ? onKeyDown : undefined}
       className={cn("fixed z-50 w-[248px] overflow-hidden", MENU_SHEET, motion.className)} {...motion.exitProps}>
       <div className={MENU_HEADING}>{t("lookedAfter.owner")}</div>
       <div className="flex max-h-[260px] flex-col gap-1 overflow-y-auto">
         {team.people.map((person) => (
-          <button key={person.email} type="button" role="menuitemradio" aria-checked={sameId(personId(person), shown.current ?? "")} disabled={busy}
+          <button key={person.email} type="button" role="menuitemradio" aria-checked={sameId(personId(person), shown.current ?? "")} aria-disabled={busy || undefined}
             onClick={() => void pick(person)}
             className={cn("flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink", team.perPerson && "focus-visible:inset-ring-2 focus-visible:inset-ring-focus", sameId(personId(person), shown.current ?? "") ? "bg-menu-active" : "hover:bg-menu-hover")}>
             <PersonFace person={person} size={20} />

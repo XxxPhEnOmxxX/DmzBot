@@ -3,7 +3,7 @@
 // does not, and the screens that are not part of this change stay as they were.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -179,4 +179,35 @@ it("moves owner options by arrow, Home and End keys without selecting them", () 
   expect(api).not.toHaveBeenCalled();
   act(() => { ada!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("opens the owner picker on the current owner and gives the keyboard back to what opened it", () => {
+  setTeamPeople(people());
+  const Opens = () => {
+    const [open, setOpen] = useState(false);
+    return createElement("div", null, createElement("button", { id: "opener", onClick: () => setOpen(true) }),
+      createElement(OwnerPicker, { target: open ? { botId: "scout", current: BIA_KEY, x: 10, y: 10 } : null, onClose: () => setOpen(false) }));
+  };
+  render(createElement(Opens));
+  const opener = document.querySelector<HTMLButtonElement>("#opener")!;
+  opener.focus();
+  act(() => opener.click());
+  expect(document.activeElement?.textContent).toContain("Bia");
+  expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+  act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  expect(document.querySelector("[data-owner-picker]")).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
+it("keeps the keyboard on the chosen owner while the server answers, and sends the choice once", async () => {
+  setTeamPeople(people());
+  api.mockClear();
+  render(createElement(OwnerPicker, { target: { botId: "scout", current: BIA_KEY, x: 10, y: 10 }, onClose: vi.fn() }));
+  const ada = document.querySelector<HTMLButtonElement>('[role="menuitemradio"]')!;
+  ada.focus();
+  await act(async () => ada.click());
+  await act(async () => ada.click());
+  expect(api).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(ada);
+  expect([ada.disabled, ada.getAttribute("aria-disabled")]).toEqual([false, "true"]);
 });

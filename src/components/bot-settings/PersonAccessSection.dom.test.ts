@@ -21,6 +21,14 @@ vi.mock("@/state/store", async (importOriginal) => ({
     return { bot: {} };
   }),
 }));
+// What reading the people again answers: a list, or a failure.
+const reading = vi.hoisted(() => ({ people: null as unknown[] | null }));
+vi.mock("@/state/api", async (original) => ({ ...await original<typeof import("@/state/api")>(), api: vi.fn(async (path: string) => {
+  if (path !== "/api/team/people") return {};
+  if (!reading.people) throw new Error("unavailable");
+  return { people: reading.people };
+}) }));
+vi.mock("@/lib/session", async (original) => ({ ...await original<typeof import("@/lib/session")>(), readSessionState: async () => ({ kind: "loopback" }) }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => false }));
 
 const { setTeamPeople, retryTeamPeople } = await import("@/state/team-people");
@@ -82,13 +90,66 @@ it("shows the saving state while the server answers, and the error when it refus
   const select = levelControl("Bia")!;
   await pickOption(select, "view");
   expect(host.querySelector("[data-person-access-status]")?.textContent).toBe("Saving…");
-  expect(select.disabled).toBe(true);
+  expect(select.getAttribute("aria-disabled")).toBe("true");
   await act(async () => server.hold?.());
   server.hold = null; server.fail = true;
   await settle();
   await pickOption(select, "edit");
   await settle();
   expect(host.querySelector("[role=alert]")?.textContent).toContain("boom");
+});
+
+it("keeps the keyboard on the person's level while it saves, and after it is saved or refused", async () => {
+  await draw(createElement(PersonAccessSection, { bot: bot() }));
+  const level = levelControl("Bia")!;
+  for (const refused of [false, true]) {
+    server.hold = () => {}; server.fail = refused;
+    await pickOption(level, refused ? "edit" : "view");
+    expect(document.activeElement, "saving").toBe(level);
+    // A browser takes the focus off a control that turns disabled; happy-dom does not.
+    expect(level.disabled, "saving").toBe(false);
+    await act(async () => level.click());
+    expect(document.querySelector("[data-select-menu]"), "no second change while one saves").toBeNull();
+    await act(async () => server.hold?.());
+    server.hold = null;
+    await settle();
+    expect(document.activeElement, refused ? "refused" : "saved").toBe(level);
+    expect(level.getAttribute("aria-disabled")).not.toBe("true");
+  }
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("boom");
+});
+
+it("announces saving, saved and a refusal", async () => {
+  await draw(createElement(PersonAccessSection, { bot: bot() }));
+  const status = host.querySelector("[data-person-access-status]")!;
+  expect([status.getAttribute("role"), status.getAttribute("aria-live"), status.textContent]).toEqual(["status", "polite", ""]);
+  await pickOption(levelControl("Bia")!, "chat");
+  await settle();
+  expect(host.querySelector("[data-person-access-status]"), "the same region, so its words are read").toBe(status);
+  expect(status.textContent).not.toBe("");
+});
+
+it("takes the keyboard to the people search once Try again reads them, or back to Try again", async () => {
+  reading.people = null;
+  await draw(createElement(PersonAccessSection, { bot: bot() }));
+  const retry = () => host.querySelector<HTMLButtonElement>("[data-person-access-failed] button")!;
+  try {
+    await act(async () => retryTeamPeople()); await settle();
+    expect(document.activeElement, "a failure nobody asked about takes nothing").toBe(document.body);
+    retry().focus();
+    await act(async () => retry().click()); await settle();
+    expect(document.activeElement, "failed again").toBe(retry());
+    for (const people of [[ADA, BIA], [ADA]]) {
+      reading.people = people;
+      await act(async () => retry().click()); await settle();
+      expect(document.activeElement, `${people.length} people`).toBe(host.querySelector("[data-person-access-search]"));
+      reading.people = null;
+      await act(async () => retryTeamPeople()); await settle();
+    }
+  } finally {
+    reading.people = [ADA, BIA];
+    await act(async () => retryTeamPeople()); await settle();
+  }
 });
 
 it("lists the people already added and filters by name", async () => {
