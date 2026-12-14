@@ -561,7 +561,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-04, 05, 06, 10, 11, 12, 13 e 14; 2026-12-12-06 e 09; 2026-12-11-06.
 - **Validade:** até a entrega dessas mudanças ou nova decisão do usuário.
 - **Efeito:**
-  - **Raia do servidor, uma mudança executando por vez** (todas tocam `server/index.ts`, as catracas e `route-permissions.ts`): 04, 05, 06, 11, 13, 10, 12 e 14.
+  - **Raia do servidor, uma mudança executando por vez** (todas tocam `server/index.ts`, as catracas e `route-permissions.ts`): 04, 05, 2026-12-14-02, 06, 11, 13, 10, 12 e 14. A 2026-12-14-02 entrou na ordem pela [Q103 do grilling da 05](#grilling-da-05).
   - **Planejamento sobreposto:** o grilling, a spec e o plano da próxima mudança correm durante a execução da atual. Isso vale para a 05 durante a 04; para a 06 e a 11, com a ADR do modelo da organização, durante a 05; e para a 13 durante a 06.
   - **Raia da distribuição, em paralelo com a do servidor a partir da entrega da 05:** a 2026-12-12-09, que absorve a 2026-12-11-06, e depois a 2026-12-12-06. A condição da ADR 0005 continua valendo: a 09 espera a 08, a 04 e a 05.
   - **Motivos:**
@@ -570,3 +570,32 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
     - a 06 logo depois da 05 tira o código do Cloud do caminho das seguintes;
     - a 13 antes da 12 e da 14 faz conectores, webhooks e mensagens entre bots nascerem marcados como conteúdo não confiável.
   - **Inventários só de leitura da 05 e da 13 já durante a 04:** feitos por agentes no checkout principal, sem tocar nos worktrees da 04. Ficam no scratchpad até o grilling de cada mudança.
+
+<a id="grilling-da-05"></a>
+
+## 2026-12-14 — Grilling da 05, rodada 1: autoridade do turno, broker obrigatório e limites por pessoa numa mudança própria
+
+- **Pergunta:** a rodada 1 do grilling da 2026-12-13-05 (Q103 a Q105, Q108 e Q110 a Q116).
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-05; 2026-12-14-02 (nova).
+- **Validade:** até a entrega da 05 ou nova decisão do usuário.
+- **Efeito:**
+  - os limites por pessoa saem da 05 para a 2026-12-14-02, executada logo depois da 05;
+  - o turno age com a interseção entre quem pediu, o dono do bot e a configuração do bot; quando falta a permissão, recusa;
+  - no modo servidor, o atalho do CLI e a chave que "age como o dono" ficam desligados;
+  - também no modo servidor: só chave de API pelo broker, instâncias sem cobertura do broker recusadas, teste-catraca das credenciais;
+  - webhooks e rotinas ganham `createdBy` e pausam com o autor;
+  - o modo servidor fica só em Linux com a caixa, pela Q62 da 07;
+  - detalhes no [grilling da 05](../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md).
+
+<a id="d8-d9-da-04"></a>
+
+## 2026-12-14 — Aviso de gasto e bot de membro na 04 (D8 e D9)
+
+- **Pergunta:** duas dúvidas da revisão da Tarefa 6 da 2026-12-13-04, que a spec não tratava.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-04.
+- **Validade:** até a entrega da 04.
+- **Efeito:**
+  - **D8:** quem tem `usage.manage` recebe sempre o aviso de gasto, com o bot e o valor, sem a conversa (nem id, nem título), mesmo sem acesso ao bot.
+  - **D9:** a regra do servidor que recusa `preset`, `toolScope` e seção na criação de bot por quem só tem `bots.create` continua. A tela de bot novo deixa de oferecer modelo, escopo de ferramentas e seção a quem não tem `bots.manage`. A seção volta com a estrutura da empresa, na 11.
