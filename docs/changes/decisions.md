@@ -1282,3 +1282,41 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-11 (revê a Q244 e a Q245 e a decisão 1 da spec) e o grilling da 2026-12-14-22.
 - **Validade:** até a entrega da 2026-12-14-11.
 - **Efeito:** a spec e o plano da 14-11 perdem a seção de compatibilidade e os testes dela; o código só remove o que existe. Fica a salvaguarda da origem local do preload (Tarefa 4). A emenda dos documentos e o grilling da 14-22 são feitos na sessão seguinte do orquestrador.
+
+<a id="05-sem-compatibilidade"></a>
+
+## 2026-12-14 — 2026-12-13-05 sem compatibilidade com dados antigos
+
+- **Pergunta:** nenhuma; aplicação da regra do usuário à 2026-12-13-05, como na [14-11](#14-11-sem-compatibilidade).
+- **Citação:** "O projeto não tem nenhuma instalação funcionando: não planeje migração nem compatibilidade com dados antigos."
+- **Escopo:** 2026-12-13-05 e as specs e planos novos.
+- **Validade:** enquanto não houver instalação funcionando.
+- **Efeito:** a Tarefa 15 da 05 executa sem o teste “a versão anterior lê `config.json` e o registro do bot com os campos novos”; os campos seguem aditivos e opcionais. A spec e o plano da 05 são emendados no próximo intervalo da trilha A, com as outras emendas pendentes.
+
+<a id="contratos-da-tarefa-15-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 15 da 2026-12-13-05 (trilha C)
+
+- **Pergunta:** o gate da caixa tem um `egress.sock` só para todas as caixas e não sabe de que bot nem de que pessoa vem cada conexão (`server/bot-box/box.ts:194-196` e `:421-424`, `egress-gate.ts:22`), então não há como aplicar a lista por bot nem gravar bot e pessoa no registro de destinos. Opções do executor: (A) credencial do processo no proxy; (B) um socket por caixa; (C) só a política do servidor, contra a spec.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec da 05.
+- **Escopo:** 2026-12-13-05, Tarefa 15, e a ligação nas tarefas 16 e 17.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Caixa, opção A:** no modo servidor o `BoxRunner` põe em `HTTP_PROXY` e `HTTPS_PROXY` `http://dmz:<token>@127.0.0.1:3128`, com o token de processo que o broker já cunha (`mintForProcess`, com `botId` e `threadId`). O gate lê `Proxy-Authorization` (Basic), resolve bot e conversa pelo `lookup` do broker e **recusa a conexão sem identidade válida**. Nunca repassa `Proxy-Authorization` ao destino (nem no HTTP simples nem no `CONNECT`) e nunca o grava em log nem no registro. A catraca das credenciais da Tarefa 12 aceita esse token no `HTTP_PROXY`, com teste. O modo local não muda: sem credencial no proxy e sem consulta à política.
+  2. **Pessoa:** vem da conversa por um resolvedor injetado (`personOf(threadId) → string | null`), que a trilha A liga ao `turn-actor` na 16 ou na 17. Um processo sem conversa (`threadId` nulo) grava `person: null` e continua sujeito à política do servidor e à lista do bot.
+  3. **Navegador:** `EgressSetup` ganha `who(session) → { bot: string; person: string | null } | null`, injetado pela trilha A. `person` é a pessoa do turno que usa a sessão naquele momento, ou `null`. Sem `who` no modo servidor, a conexão é recusada.
+  4. **Divisão entre tarefas:** a Tarefa 15 entrega `policy.ts`, `destinations-log.ts`, a chave `agentNetwork` em `config.ts`, `networkAllow` no esquema do bot, os gates com a decisão e a identidade injetadas (lidas a cada conexão nova) e os testes. A leitura de `config.json` e do registro do bot até os gates e a ligação do `personOf` e do `who` ficam em `server/index.ts`, na 16 ou na 17 (trilha A).
+  5. **Risco aceito:** uma ferramenta dentro da caixa que ignora usuário e senha na URL do proxy fica sem rede no modo servidor (falha fechada). O e2e da Tarefa 20 confere `curl`, `git` e o `fetch` do Node; se um motor quebrar, volta como achado.
+
+<a id="contratos-da-tarefa-4-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 4 da 2026-12-13-05 (trilha A)
+
+- **Pergunta:** três premissas do plano que não fecham com o código, levantadas pelo executor antes dos testes: (1) `dmzbot serve` só dá o servidor como pronto quando `GET /api/health` devolve o `pid` do filho (`server/cli.ts:245`), que o loopback só recebe pela confiança `service`, e essa resposta hoje traz a versão; (2) `dmzbot doctor` (`server/headless/commands.ts:23`) só recorre a `health/engines` com 403, e o loopback anônimo passa a receber 401; (3) `server/cli.ts` e `server/phones/owner.ts` não estão na lista da tarefa, mas a dica “dmzbot pair” e os telefones do dono dependem de `loopbackTrust()`.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec da 05.
+- **Escopo:** 2026-12-13-05, Tarefa 4.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. No modo servidor, a resposta pública direta de `GET /api/health` (sem proxy) é `{ app: "dmzbot", pid }`, sem versão; pelo proxy continua `{ ok: true }`. Mora em `beforeGate` (`server/identity/service.ts`).
+  2. `commands.ts` aceita 401 além de 403 para recorrer a `health/engines` (uma linha, com teste em `doctor.test.ts`); no modo local, um 401 com `health/engines` também recusado devolve a recusa original. O plano listava o arquivo como só leitura; esta é a única mudança nele.
+  3. `server/cli.ts` não mostra a dica de pareamento no modo servidor, e `server/phones/owner.ts` trata `"none"` como trata `"service"`; os dois entram na lista da tarefa.
