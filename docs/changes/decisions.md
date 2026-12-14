@@ -730,3 +730,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-08.
 - **Validade:** até a entrega da 2026-12-14-08.
 - **Efeito:** a 2026-12-14-08 cobre os seis arquivos de `server/host` e esses dois do Electron, com a mesma técnica do [plano curto](#plano-da-14-08); a verificação no Windows acrescenta `node --test` dos dois arquivos. O roteiro manual `deploy/e2e/ssh-install.mjs`, que consulta o pacote `dmzbot` no npm e já não rodava, fica registrado no PR da 2026-12-14-05, sem mudança nova.
+
+<a id="planos-da-14-06-e-14-09"></a>
+
+## 2026-12-14 — Planos curtos da 2026-12-14-06 e da 2026-12-14-09 e registro da 2026-12-14-11
+
+- **Pergunta:** os planos curtos da 2026-12-14-06 e da 2026-12-14-09, da investigação só de leitura do Claude Code #3; e, depois de o usuário perguntar a utilidade do Tailscale na arquitetura da ADR 0005 e dizer "Quero remover o tailscale", o registro dessa remoção e o ajuste dos dois planos.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-06, 2026-12-14-09 e a nova 2026-12-14-11.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-06 (ajuste):** depois do merge da 2026-12-14-05. Saem da interface `npx dmzbot pair` e `pair --client` (`RemoteComputerSection`, `PlaceAddSheet`, `PairPage`) e os comandos `npm install -g dmzbot@…` e `npx dmzbot@… serve` do aviso de servidor desatualizado (`ServerList`, `DeviceDetails`, `devices-preview`); saem do CLI o rodapé do `--help` com npm, a frase do `service install` sob npx (`cli-usage.ts`), a dica de parear do `connect` (`headless/connect.ts`) e o aviso de `unstableInstallWarning` com `npm install -g` (`service-unit.ts`). Entram duas linhas copiáveis para parear (`pnpm dmz pair` e `docker compose exec dmz dmzbot pair`, rótulos em catálogo, um módulo só para as três telas); no aviso de desatualizado, `git pull && pnpm install` para o código-fonte e, nos outros tipos, uma frase de catálogo sem botão de copiar; o CLI cita `pnpm dmz` e a imagem; e um teste que falha se uma frase de interface ou do CLI voltar a mandar usar `npx dmzbot` ou `npm install -g dmzbot`. Ficam a detecção interna de `npx` (`cli-invocation.ts`, `environment.ts`, contrato com o desktop) e o `dmzbot` sem prefixo nos catálogos. O comando do Tailscale (`PairCodePanel`) fica fora, para a 2026-12-14-11.
+  - **2026-12-14-09 (correção):** só documentação. Saem `account login` e `logout`, `serve --tunnel`, `serve --relay`, o endereço DmzBot, a conta DmzBot e o serviço de contas de README, `apps/docs` (computers, self-hosting, deploy-vps, networking, analytics, ios-companion) e `docs` (analytics, cli-onboarding, phone-web-app, ios-companion); o "Path A" do `deploy-vps.mdx` vira um bloco com o próprio túnel do cloudflared e `--public-url`; o texto diz que, sem domínio nem proxy, resta a rede local; o Tailscale não é indicado como alternativa. As páginas do Cloud (`server-plan.mdx`, `connected-servers.mdx`) ficam para a 2026-12-13-06.
+  - **Ordem:** o Claude Code #3 executa a 2026-12-14-08, a 2026-12-14-09 e a 2026-12-14-06, com `/clear` entre elas.
+  - **2026-12-14-11 (remoção, Distribuição e operação):** registrada como aberta, depois da 2026-12-13-06, com grilling na hora dela.
