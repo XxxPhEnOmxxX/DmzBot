@@ -1157,3 +1157,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-19.
 - **Validade:** até a entrega ou o descarte da 2026-12-14-19.
 - **Efeito:** o orquestrador confirmou a leitura (o modo de simulação marcava as três branches remotas como “seria apagada”) e rodou o script, que apagou as três (13-04, 14-12, 14-14). O PR #47 descreve a limpeza remota como passo do agente depois do merge (`pull-requests.md`, passo 8) e do gancho de início de sessão. O merge do PR #47 espera a reconfirmação da opção C ou a troca pela opção A.
+
+<a id="contratos-da-tarefa-14-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 14 da 2026-12-13-05 (trilha C)
+
+- **Pergunta:** quatro lacunas levantadas pela sessão da trilha C antes do código: a assinatura do `safeFetch`, quem passa a usá-lo, a porta de loopback dos bots no navegador e os bloqueios fixos no broker e no gate da caixa.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec da 05.
+- **Escopo:** 2026-12-13-05, Tarefa 14; a nova 2026-12-14-24.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. `safeFetch(url, init?: RequestInit & { maxRedirects? })`, compatível com `fetch`, conferindo cada salto e tirando credenciais ao trocar de origem; `isFixedBlock(address, own?)` com loopback, privado, link-local, metadados, reservado (198.18/15, IPv4 mapeado, NAT64, 6to4) e os endereços da própria máquina; a fábrica `createSafeFetch({ resolve, isBlocked })` para os testes; `serverFetch(env)` devolve `safeFetch` no modo servidor e `fetch` no local.
+  2. Usam `safeFetch` no modo servidor: o padrão do `RemoteMcpClient`, o de `withoutRedirects` em `mcp-url-checks`, o `fetchImpl` da Higgsfield **e o OAuth do MCP** (`mcp-oauth.ts`: descoberta e endpoints vindos dos metadados do servidor remoto, que são vetor direto de SSRF), que entra na posse da trilha C para a 14b. Um `fetch` passado explicitamente (o do broker) não muda. Ficam para a nova **2026-12-14-24** (correção, depois da 05): `mcp-public-url`, e-mail, vídeos e `connector-files` (e `remote-teammates`, se a 2026-12-14-11 ainda não o tiver retirado).
+  3. No modo servidor, `botPort`, `localNetwork` e `allow` não abrem nada no gate do navegador (`EgressRules.fixedBlocks`), e o preview do servidor de desenvolvimento do bot por `localhost` no navegador fica fechado ali.
+  4. `openCredentialBroker({ fixedBlocks, resolve })` resolve o host do grant, recusa com 403 `blocked_upstream` e fixa a conexão no endereço conferido; `openBoxEgressGate({ fixedBlocks })` ignora os conectores de rede e confere os bloqueios fixos antes de qualquer política (a da Tarefa 15 não os abre); `boxGateOptions(env)` puro e testado.
+  5. **Divisão:** 14a (bloqueios fixos nos três gates) e 14b (`safeFetch`, `serverFetch` e os pontos do item 2), cada uma com commit e revisão.
