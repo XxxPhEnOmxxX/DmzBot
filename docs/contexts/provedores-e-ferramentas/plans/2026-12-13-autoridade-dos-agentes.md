@@ -72,6 +72,23 @@ Arquivos quentes: **H1** `server/index.ts`, **H2** `server/identity/route-permis
 | 20 e2e e catraca final | não | não | sim | A |
 | 21 a 23 conferência, documentos e fechamento | não | não | não | A |
 
+## Emenda do inventário (Q180 a Q205)
+
+A Tarefa 1 (`886e849592`) levou ao usuário 24 dúvidas e 12 achados, decididos em 2026-12-14 (“Autorizo aceito”; [grilling](../../../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md#rodada-do-inventário-q180-a-q205-2026-12-14)). As tarefas abaixo passam a incluir o que segue, além do que já pedem; o resto do plano não muda. Também valem as decisões de contrato do orquestrador em `docs/changes/decisions.md` (`#contratos-da-trilha-b-da-05`, `#contratos-da-tarefa-19-da-05` e `#gancho-de-teste-da-05`).
+
+- **Tarefa 3 (tabela das rotas internas):** as linhas das rotas em dúvida seguem as Q188 a Q203. A linha `turn` aceita “qualquer uma destas” (Q188). A catraca trata por padrão de caminho as rotas montadas por prefixo (`x/`, `research/`, `meetings/`, `lent/mcp/`, `mcp-http/`, `threads/:id/close`) e trata à parte as entradas sem rota (`escalate`, `box-probe`, `computer-control`). Um teste prova que, por `mcp-http/:kind`, a rota de dentro confere a própria permissão (Q203).
+- **Tarefa 9 (runtime externo):** sem repasse, o runtime alcança só `assignment-status`; `GET /api/internal/agents` passa a ser recusado, como a spec já diz.
+- **Tarefa 12 (declaração e catraca das credenciais):**
+  - a `CredentialDeclaration` ganha a classe “chave que fica no servidor”, aceita, para os provedores por API (Q186); a catraca prova que essa chave nunca chega a processo de bot;
+  - as classificações das Q180 a Q185 e Q187 entram na declaração de cada driver; a classe é da instância inteira e a pior decide (Q184); o Devin é recusado como o Grok Build;
+  - no modo servidor, o `settings.json` do Claude não é copiado para o processo do bot (Q181);
+  - as máscaras de login cobrem os motores que hoje ficam fora de `ENGINE_FOLDERS` (qwen, hermes, cline, copilot, command code, minimax code, qoder, kiro, devin, omp e mistral vibe), e uma instância por chave com arquivo de login no HOME é recusada;
+  - `UNBROKERED_KEY_ENV` ganha `DEEPSEEK_API_KEY`, `COMMAND_CODE_API_KEY`, `KIRO_API_KEY`, `WINDSURF_API_KEY`, `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, `DMZBOT_CODEX_API_KEY`, `DMZBOT_COMPANY_API_KEY` e `DMZBOT_CHATGPT_TOKEN`;
+  - a catraca aceita o `env` declarado de um MCP por comando e os bearers do turno (`DMZ_COMMS_TOKEN`, `DMZ_CONTROL_TOKEN`), e recusa qualquer credencial de provedor ou do servidor (Q204).
+- **Tarefa 13 (todo processo de bot pela caixa):** entram também as chamadas de fundo do Claude e do Codex (resumos, revisão de aprovação) e o navegador do bot (o Chrome do `browserBox` e o `agent-browser`), sob a caixa e os bloqueios fixos (Q199). O teste não olha só o dono `bot`.
+- **Tarefa 14 (bloqueios fixos e busca única):** o broker confere o endereço gravado e não alcança loopback, rede privada nem metadados; o POST do MCP remoto (`server/mcp-http.ts`) confere cada redirecionamento pela busca única.
+- **Tarefa 16 (ligação):** a injeção de modelo local nos motores fica fora do modo servidor (Q187).
+
 ## Trilhas paralelas
 
 | Trilha | Worktree e branch | Tarefas, em ordem | Dona de |

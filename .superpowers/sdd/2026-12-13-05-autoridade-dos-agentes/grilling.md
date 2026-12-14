@@ -91,3 +91,41 @@ O usuário aceitou todas as recomendações ("Sim, todas as recomendações", 20
 2026-12-14: “Sim, confirmo e pode mandar pro Claude Code #3”.
 
 Ao [plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-13-autoridade-dos-agentes.md) e à [ADR 0012](../../../docs/architecture/decisions/0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), com as recomendações para `POST /api/testing/internal-capability` (`public`, com o motivo) e para as rotas internas num arquivo próprio (`internal-route-permissions.ts`), e à execução por sessões em três trilhas, respondeu em 2026-12-14: “Sim, todas as recomendações”.
+
+## Rodada do inventário (Q180 a Q205), 2026-12-14
+
+A Tarefa 1 do plano (inventário, `886e849592`, partes A a E e “Achados fora do esperado” no [ledger](ledger.md)) levantou 8 dúvidas de credencial, 16 de rota interna e 12 achados. O plano manda as dúvidas ao usuário antes das tarefas 3 e 12. Cada pergunta foi posta com alternativas e recomendação; a resposta foi “Autorizo aceito”: todas as recomendações.
+
+**Credenciais por motor no modo servidor**
+- **Q180** Claude pelo Bedrock (`~/.aws`): recusado, como chave que o broker não cobre.
+- **Q181** `settings.json` do Claude com `env` ou `apiKeyHelper`: no modo servidor o arquivo não é copiado; a instância segue só com a chave coberta.
+- **Q182** Codex com outro provedor no `config.toml`: recusado sempre.
+- **Q183** Gemini: aceito por chave comum, se a catraca das credenciais provar que só o token do broker chega ao processo; o modo Vertex é recusado.
+- **Q184** OpenCode, omp e Pi: a classe é da instância inteira, e a pior decide (uma chave não coberta ou um arquivo de login recusa a instância).
+- **Q185** Qwen, Hermes e ACP personalizado: recusados sempre.
+- **Q186** Provedores por API com chave (openai-compat, grok, mistral, cerebras, groq, greenference, modelgo, meta, minimax): nova classe “chave que fica no servidor”, aceita; a catraca prova que a chave nunca chega a processo de bot.
+- **Q187** Modelo local injetado em Claude e outros motores (loopback): fora do modo servidor; o Ollama como provedor por API, no processo do servidor, continua.
+
+**Permissão de cada rota interna** (`chat` = basta a capacidade viva; `off` = desligada no modo servidor)
+- **Q188** `trigger-requests`: “qualquer uma de” `routines.create` e `webhooks.create`, e a rota confere a exata pelo `kind`; `triggers` e `trigger-events` são `chat`.
+- **Q189** `app-settings`: ler e mudar pela área do campo; campos do próprio bot `bots.manage`; do perfil de quem pediu `chat`; aparência e o resto `server.manage`.
+- **Q190** `GET mcp-servers` e a ação `list`: `chat`; adicionar segue `connectors.manage`.
+- **Q191** `team-setup-requests`: a permissão de cada coisa criada (`bots.create`, `rooms.create`).
+- **Q192** `share`: publicar `publish.create`; importar `bots.create`; exportar `bots.manage`.
+- **Q193** Repasse e mensagens entre bots, salas e pessoas, e `bursts`: `chat`.
+- **Q194** `check-backs`: `chat`.
+- **Q195** `memory`, `memory/log`, `team-memory` e `skills/stage`: `bots.manage`; o “Sobre você” por pessoa da 04 segue `chat`.
+- **Q196** Editar ou apagar bot: a regra da rota HTTP equivalente (dono do bot ou `bots.manage`); conversa principal e pastas `chat`.
+- **Q197** Usar conector ligado, e-mail e dados, e pedir ou procurar conexão: `chat`; ligar segue `connectors.manage`.
+- **Q198** Pedir segredo e pedir login: `chat`; `fill-login`: `bots.trust`.
+- **Q199** Navegador do bot: `chat`, com o navegador sob a caixa e os bloqueios fixos (Tarefa 13).
+- **Q200** Skill Burger: `run` e `resume` `chat`; `edit` e `undo` `bots.manage`.
+- **Q201** Reuniões: `off`.
+- **Q202** Computador emprestado, MCP emprestado e celular: `off`.
+- **Q203** `mcp-http/:kind`: `chat`, com teste de que a rota de dentro confere a própria permissão.
+
+**Achados**
+- **Q204** MCP por comando: a catraca das credenciais aceita o `env` declarado do próprio MCP (configurado por quem tem `connectors.manage`) e os bearers do turno (`DMZ_COMMS_TOKEN`, `DMZ_CONTROL_TOKEN`), e recusa qualquer credencial de provedor ou do servidor.
+- **Q205** O plano é emendado com os achados: Tarefa 13 (chamadas de fundo do Claude e do Codex e o navegador pela caixa); Tarefa 12 (máscaras de login para os motores fora de `ENGINE_FOLDERS`, recusa da instância por chave com arquivo de login no HOME, `UNBROKERED_KEY_ENV` completa, Devin recusado como o Grok Build); Tarefa 14 (o broker confere o endereço e não alcança loopback; o MCP remoto confere cada redirecionamento); Tarefa 9 (o runtime externo sem repasse perde `GET agents`); catraca das rotas por padrão de caminho para as rotas montadas por prefixo e para as entradas sem rota (`escalate`, `box-probe`, `computer-control`).
+
+Confirmação: “Autorizo aceito” (2026-12-14).

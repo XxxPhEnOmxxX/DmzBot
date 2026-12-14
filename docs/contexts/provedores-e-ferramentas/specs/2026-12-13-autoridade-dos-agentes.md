@@ -379,3 +379,14 @@ Aprovadas pelo usuário em 2026-12-14, com a citação “Aprovo as recomendaç�
 11. Turno sem pessoa: conjunto vazio, só rotas `chat`, que exigem só capacidade viva.
 12. Runtime externo: `coordinate-bots` recusado sem repasse; com atribuição ativa, herda a origem.
 13. `bot.networkAllow` é editável por `bots.manage` ou `agents.network`.
+
+## Decisões do inventário (Q180 a Q205)
+
+Decididas em 2026-12-14 a partir da Tarefa 1 do plano; o texto completo está no [grilling](../../../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md#rodada-do-inventário-q180-a-q205-2026-12-14).
+
+1. Além das quatro classes de credencial, há uma quinta, **chave que fica no servidor**, para os provedores por API cuja chave nunca chega a processo de bot; ela é aceita (Q186).
+2. Ficam recusados no modo servidor: Claude pelo Bedrock, Codex com outro provedor no `config.toml`, Gemini no modo Vertex, Qwen, Hermes, ACP personalizado e Devin; a injeção de modelo local nos motores fica fora (Q180, Q182, Q183, Q185, Q187). A classe é da instância inteira, e a pior decide (Q184). O `settings.json` do Claude não é copiado (Q181).
+3. As rotas internas em dúvida declaram o que as Q188 a Q203 fixaram: uso de conversa, repasse, conectores ligados, navegador, Skill Burger rodando e o transporte `mcp-http` são `chat`; o que grava para todos (memória do bot e da equipe, skills, fluxo salvo) é `bots.manage`; `fill-login` é `bots.trust`; reuniões e os recursos emprestados de pessoa são `off`.
+4. A catraca das credenciais aceita o `env` declarado de um MCP por comando e os bearers do turno (Q204).
+5. Entram na 05 os achados do inventário: chamadas de fundo e navegador pela caixa; máscaras de login e lista de chaves não cobertas completas; broker e MCP remoto sob os bloqueios fixos; runtime externo sem `GET agents` (Q205).
+
