@@ -109,3 +109,23 @@ it("a version that isn't published for installing says so and points to the serv
   expect(pt).toMatch(/código-fonte/);
   expect(pt).not.toContain("Algo deu errado");
 });
+
+it("a version that isn't published offers no Try again, since it would fail the same way, but still lets the person go back", async () => {
+  const view = (code: string): InstallView => ({
+    status: "failed", target: "maus@203.0.113.7", name: "Hetzner box", notes: [], machine: { user: "maus", os: "Linux", arch: "x86_64" },
+    steps: { connect: "done", check: "done", install: "failed", start: "waiting", pair: "waiting" },
+    failure: { step: "install", code, detail: "dmzbot 0.1.193 isn't published on npm" },
+  });
+  mount(view("unpublished"));
+  await settle();
+  expect(host.querySelector("[data-setup-failure=unpublished]")).not.toBeNull();
+  expect(host.querySelector("[data-setup-retry]")).toBeNull();
+  expect(host.querySelector("[data-setup-back]")).not.toBeNull();
+  // Any other failure keeps it.
+  act(() => root.unmount());
+  host.replaceChildren();
+  root = createRoot(host);
+  mount(view("busy"));
+  await settle();
+  expect(host.querySelector("[data-setup-retry]")).not.toBeNull();
+});

@@ -59,6 +59,8 @@ const FAILURES: Record<string, readonly [LocaleKey, LocaleKey]> = {
 const GENERIC: readonly [LocaleKey, LocaleKey] = ["serverSetup.fail.generic", "serverSetup.next.retry"];
 /** Failures only the by-hand path gets past: the page offers it beside Try again. */
 const BY_HAND = new Set(["machine-os", "machine-arch", "machine-musl", "machine-systemd", "protected"]);
+/** Failures a new try would repeat exactly: the page shows the sentence and the next step, and no Try again. */
+const NO_RETRY = new Set(["unpublished"]);
 
 const hostOf = (target: string | undefined) => (target ?? "").replace(/^[^@]*@/, "");
 
@@ -242,7 +244,7 @@ export function ServerSetup({ advanced, manual, byHand, onByHand, onFinished }: 
         <span className="flex flex-wrap items-center gap-2">
           {view.status === "running" && <button type="button" data-setup-cancel="" className="ui-button" onClick={reset}>{t("common.cancel")}</button>}
           {view.status === "failed" && <>
-            <button type="button" data-setup-retry="" className="ui-button ui-button-primary" onClick={() => start(lastInput.current ?? { target: view.target ?? "" })}>{t("serverSetup.tryAgain")}</button>
+            {!(failure && NO_RETRY.has(failure.code)) && <button type="button" data-setup-retry="" className="ui-button ui-button-primary" onClick={() => start(lastInput.current ?? { target: view.target ?? "" })}>{t("serverSetup.tryAgain")}</button>}
             {failure && BY_HAND.has(failure.code) && <button type="button" className="ui-button" onClick={() => { reset(); onByHand(true); }}>{t("serverSetup.byHand")}</button>}
             <CopyDetails text={setupDetails(view, window.ogb?.app?.version ?? null)} />
             <button type="button" data-setup-back="" className="settings-quiet cursor-pointer" onClick={reset}>{t("serverSetup.change")}</button>
