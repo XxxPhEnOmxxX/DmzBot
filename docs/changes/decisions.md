@@ -873,3 +873,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - **2026-12-14-15 (correção, Servidor e conversas):** quando a conversa de origem de uma rotina com lar deixa de existir, a rotina pausa e passa a ser vista só por quem a criou, pelo `createdBy` que a 2026-12-13-05 traz. Executa depois da 05, como correção avulsa, com plano curto do orquestrador.
   - **Limpeza:** worktree e branch `dev/2026-12-13-04-dados-por-pessoa-interface` removidos.
+
+<a id="paralelo-da-05"></a>
+
+## 2026-12-14 — Início da 2026-12-13-05 em paralelo com a 2026-12-14-12
+
+- **Pergunta:** abrir a 2026-12-13-05 antes do merge da 2026-12-14-12, que pela Q137 vinha antes, depois de uma análise de viabilidade da execução paralela.
+- **Citação:** "Realize uma análise da viabilidade da execução paralela e vamos prosseguir."
+- **Escopo:** 2026-12-13-05 e 2026-12-14-12.
+- **Validade:** até o merge da 2026-12-14-12.
+- **Efeito:**
+  - **Análise:** a 14-12 muda `server/thread-starters.ts`, uma linha de `server/index.ts` e `server/identity/per-person.e2e.test.ts`. A Tarefa 0 da 05 (base) e a Tarefa 1 (inventário só de leitura) não tocam código de produto. A trilha B da 05 (tarefas 18 e 19) só toca `src/`, e a trilha C (11 a 15) só módulos novos ou isolados; nenhuma das duas toca os arquivos da 14-12 nem os da 2026-12-14-14.
+  - **Regra:** a 05 começa já, pela Tarefa 0 sobre a `main` local com a 2026-12-13-04. A Tarefa 2, primeiro código em `server/index.ts`, só começa depois do merge da 14-12, com a `main` trazida de novo para a branch da 05. Assim a ordem da Q137 continua valendo para o código.
+  - **Trilhas:** a B abre depois do commit da Tarefa 0, a partir da branch da 05; a C abre depois da Tarefa 1, como no plano.
+  - **Memória da máquina:** no máximo dois executores rodando testes ao mesmo tempo, com `--maxWorkers=2`.
