@@ -448,8 +448,8 @@ phone choices, credential storage, and cancellation.
 For a server on a VPS or an always-on computer, run `pnpm dmz serve` from a
 checkout, or `docker compose exec dmz dmzbot serve` in the image, with one way in: `--public-url` behind your own cloudflared, Caddy or nginx,
 `--domain` for a certificate on your own domain, `--tailscale` for your
-tailnet, `--lan` for this network only, or `--tunnel` (after
-`pnpm dmz account login`) for a free DmzBot web address. It prints one
+tailnet, or `--lan` for this network only. Without a domain or a proxy of
+your own, the server stays on your local network. It prints one
 pairing link; paste it into the desktop app under **＋ → Connect to a
 server**. The short path for each install method (a checkout, Docker, Podman) is
 at the top of [docs/self-hosting.md](docs/self-hosting.md); a server from
