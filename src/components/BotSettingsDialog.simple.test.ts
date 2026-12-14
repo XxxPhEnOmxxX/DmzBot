@@ -1028,13 +1028,14 @@ describe("the Bot settings page", () => {
   });
 
   it.each([
-    ["bots.manage", false],
+    ["bots.manage", true],
     ["content.share", false],
-  ] as const)("in server mode, has no Who can see it, whatever the person holds (%s): %s", (permission, offered) => {
+  ] as const)("in server mode, has no Who can see it, and Who uses it only with bots.manage (%s): %s", (permission, offered) => {
     fixture.permissions = [permission];
     fixture.storeState = { ...fixture.storeState, config: {} };
     openPopup = "access";
-    expect(sectionTitles(settingsPage(makeBot())).includes("Who can see it")).toBe(offered);
+    expect(sectionTitles(settingsPage(makeBot())).includes("Who can see it")).toBe(false);
+    expect(sectionTitles(settingsPage(makeBot())).includes("Who uses it")).toBe(offered);
     fixture.advanced = true;
     fresh();
     expect(has(dialog(makeBot()), "data-bot-settings-section", "visibility")).toBe(offered);

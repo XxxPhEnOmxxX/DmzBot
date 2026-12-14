@@ -76,6 +76,10 @@ const remoteClient = () => typeof window !== "undefined" && window.ogb?.remoteCl
  * `name`: the person's own choice, in place of a suggested one. */
 async function createNewBot(section: string | undefined, bots: readonly Bot[], team: TeamPeople | null, request: typeof api,
   { name, chosen, template: read }: { name?: string; chosen?: Placement; template?: NewBotDefaults } = {}) {
+  if (serverDenies("bots.manage")) {
+    const { bot, paused } = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
+    return { bot, warnings: [] as string[], startsOnAsk: false, ...(paused ? { paused } : {}) };
+  }
   if (team?.admin === false) {
     const made = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
     let bot = made.bot;

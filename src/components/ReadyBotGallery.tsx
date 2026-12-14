@@ -6,7 +6,7 @@ import { BotAvatar } from "./Avatar";
 import { NewBotDialog } from "./lazy-screens";
 import { READY_BOT_CATEGORIES, READY_BOTS, matchesReadyBot, readyBot, readyBotCopy, type ReadyBotCategory } from "@/lib/ready-bots";
 import { cn } from "@/lib/cn";
-import { serverDenies } from "@/lib/use-permission";
+import { serverDenies, useCanCustomizeNewBot } from "@/lib/use-permission";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { Bot } from "@/state/store";
@@ -31,14 +31,15 @@ export function ReadyBotGallery({ search, onDialog, onAdded }: {
   const [category, setCategory] = useState<ReadyBotCategory | null>(null);
   const store = useStoreRef();
   const [adding, setAdding] = useState<string | null>(null);
+  const canCustomizeNewBot = useCanCustomizeNewBot();
   const open = (id: string | null) => {
-    if (id !== null && stoppedAtBotLimit(store.state())) return;
+    if (id !== null && (serverDenies("bots.manage") || stoppedAtBotLimit(store.state()))) return;
     // A paired device may not read the host's New bot defaults that the review is filled from.
     if (id !== null && (window.ogb?.remoteClient?.active || serverDenies("server.manage"))) { store.dispatch({ type: "newBot", onCreated: onAdded }); return; }
     setAdding(id); onDialog(id !== null);
   };
   const visible = READY_BOTS.filter((bot) => (!category || bot.category === category) && matchesReadyBot(bot, search));
-  if (search.trim() && visible.length === 0) return null;
+  if (!canCustomizeNewBot || (search.trim() && visible.length === 0)) return null;
   return <section className="mb-8" aria-labelledby="ready-bots-title">
     <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
       <h3 id="ready-bots-title" className="text-[12px] font-medium text-ink-secondary">{t("readyBots.title")}</h3>

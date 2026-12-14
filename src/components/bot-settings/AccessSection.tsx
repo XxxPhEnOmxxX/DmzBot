@@ -630,10 +630,12 @@ export function AccessSection({
   bot,
   derived,
   parts,
+  hideToolSelection = false,
 }: {
   bot: Bot;
   derived: ReturnType<typeof useBotSettingsDerived>;
   parts?: readonly AccessPart[];
+  hideToolSelection?: boolean;
 }) {
   const { draft } = useBotEditor();
   const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances, webhooks: s.webhooks }), sameFields), dispatch = useStoreDispatch();
@@ -746,7 +748,7 @@ export function AccessSection({
       {shows("phone") && <PhoneAppsCard bot={bot} patch={patch} />}
       {shows("mcp") && <McpServersCard bot={bot} patch={patch} />}
       {!draft && shows("tools") && <ToolGroupsCard bot={bot} patch={patch} />}
-      {shows("tools") && <ToolSelectionCard key={bot.id} bot={bot} engineKind={derived.engine?.driverKind} />}
+      {!hideToolSelection && shows("tools") && <ToolSelectionCard key={bot.id} bot={bot} engineKind={derived.engine?.driverKind} />}
 
       {shows("browser") && <div className="rounded-xl bg-card p-4">
         <div className="flex items-center justify-between gap-4">

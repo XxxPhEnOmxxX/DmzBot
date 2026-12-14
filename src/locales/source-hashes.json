@@ -13764,7 +13764,20 @@
       "identity.tokens.chatOnly": "3c55bc60cd0bf72bebc075da24046a89fd26dcf4432f1aa25d4965115002827f",
       "serverError.owner.notAllowed": "d53240c59b839abc2249a79644037867494eaa676c4dace6fd664d0e8f153219",
       "serverError.owner.inactive": "f1c5faf429c140cfd195e662ba14d00348a3138cbe2cb7902a9b97c2cb0427ed",
-      "settings.profile.aboutMeLoadError": "51a2349d1511d20ee1e06ae0f14ddad198a0c7e9b571dd5fe51beeb60822c972"
+      "settings.profile.aboutMeLoadError": "51a2349d1511d20ee1e06ae0f14ddad198a0c7e9b571dd5fe51beeb60822c972",
+      "botSettings.personAccess.title": "0932a559613ceb225a34baa7febad0f601e4a111ad716a48d06698799a772619",
+      "botSettings.personAccess.subtitle": "d78dc95f8d956f76a394c77a79a219a87e905349634931ff3a052800a200af2d",
+      "botSettings.personAccess.onlyYou": "bfe9a2bd767aae1393699fc328ad083f4074b02f1bfc33011b3bcb090df7861a",
+      "botSettings.personAccess.search": "8a7e7f1bc5631e13086496f82dd85cdc001d3998c7417d4919a2d7720ba149ee",
+      "botSettings.personAccess.level.none": "9b1f0823459d06f7bda32494e10a52281a823bc6e9a323ebcf61bd4843132401",
+      "botSettings.personAccess.level.view": "151dc282a69ec2fedad943b4692e924680fc9f1a2e6d2150425ef7f37fbd4ca0",
+      "botSettings.personAccess.level.chat": "dabc9684c9bf57690863f8f9cd7864fa54491f78640d36aa0cd3e5282b4bf63c",
+      "botSettings.personAccess.level.edit": "5abe9e1fbc5ba74fd70dfe51ab57a7186900d538f505558c905fe036dcaeae5f",
+      "botSettings.personAccess.loading": "af6fe51da31decd77cd6ae29303c7cd0ae6f36ff2a31417b7175c04b24d89882",
+      "botSettings.personAccess.failed": "684c35aac8606c1b2369d1726ab066209eec4ed18bce33693556a4c1e19dcee8",
+      "botSettings.personAccess.retry": "d8b8392e2c542950ca64867168e4ef87d4ad606882d5898f826b51c6d553988f",
+      "botSettings.personAccess.saving": "23e39291d6135814ed7c936e278974544b0df5fbf0eb0427b6700979b7472a93",
+      "botSettings.personAccess.saved": "9da052ae024332b83b7d4114b5e35fddf5ebd598b102239dd96962d6dee9ee92"
     }
   }
 }
