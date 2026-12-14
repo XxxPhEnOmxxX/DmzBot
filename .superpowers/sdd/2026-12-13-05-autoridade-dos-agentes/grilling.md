@@ -1,6 +1,11 @@
 # Grilling — Autoridade e rede dos agentes no modo servidor (2026-12-13-05)
 
-Grilling conduzido pela sessão orquestradora durante a execução da 2026-12-13-04, como manda a [ordem aprovada](../../../docs/changes/decisions.md#ordem-depois-da-04). A numeração continua a do grilling da 08 e da 04 (a última usada foi Q102). As decisões Q1 a Q65 do [grilling da 07](../2026-12-12-07-iam-identidade/grilling.md) e Q66 a Q102 do [grilling da 08](../2026-12-12-08-autorizacao/grilling.md) continuam valendo.
+Pedido do usuário: “Sim, abre o grilling da 05”, conduzido pela sessão orquestradora durante a execução da 2026-12-13-04, como manda a [ordem aprovada](../../../docs/changes/decisions.md#ordem-depois-da-04). Mudanças relacionadas:
+- 2026-12-13-04 (dados por pessoa, da qual a 05 depende);
+- 2026-12-14-02 (limites por pessoa, aberta por este grilling);
+- 2026-12-13-06, 10, 13 e 14, e 2026-12-12-09, que dependem da 05.
+
+A numeração continua a do grilling da 08 e da 04 (a última usada foi Q102). As decisões Q1 a Q65 do [grilling da 07](../2026-12-12-07-iam-identidade/grilling.md) e Q66 a Q102 do [grilling da 08](../2026-12-12-08-autorizacao/grilling.md) continuam valendo. O usuário aceitou todas as recomendações das três rodadas.
 
 ## Fatos levantados
 
@@ -71,4 +76,16 @@ O usuário aceitou todas as recomendações ("Sim, todas as recomendações", 20
 | Q124 | O turno de quem não tem `bots.trust` roda em "perguntar", mesmo num bot em Full ou com aprovação automática. A pessoa vê os cartões das próprias ações e decide. As concessões lembradas do bot (comandos sempre permitidos) não valem para ela. Rotina e webhook seguem a mesma regra pela autoridade do autor. |
 | Q125 | Cada recusa por falta de permissão (Q105) vai para a Auditoria, com quem pediu, o bot, a permissão que faltou e a rota interna, sem o conteúdo da conversa. Recusas repetidas do mesmo turno para a mesma permissão viram uma linha só, com contagem. |
 
-O grilling terminou com a rodada 3. Seguem a spec e o plano, que o usuário aprova antes da execução. A execução espera o merge da 2026-12-13-04.
+## Fora do escopo
+
+- Limites por pessoa (gasto, tokens, turnos, upload, conexões) e orçamento por bot e por pessoa: vão para a 2026-12-14-02 (Q103).
+- O “assistente que responde pela pessoa”: mudança própria depois da 13 (Q111).
+- Marcar conteúdo de fora como não confiável e aprovar ação de risco que ele provoque: é da 2026-12-13-13.
+- Catálogo de gatilhos e de recursos: é da 12. Reativar as rotinas da equipe: é da 10.
+- Retirar o código do Cloud: é da 06. Na 05, as rotas do Cloud só ficam `off` no modo servidor (Q118).
+- Cobrir no broker os provedores sem endereço base e o login por assinatura: futuro, uma mudança por provedor (Q114, Q115).
+- Cota de disco: é da 2026-12-12-09 (Q72 da 08).
+
+## Confirmação
+
+2026-12-14: “Sim, confirmo e pode mandar pro Claude Code #3”.
