@@ -1,18 +1,14 @@
 # Terminal setup
 
-Install [Node.js](https://nodejs.org/) 24 or newer, then choose either way to run DmzBot:
+DmzBot is not published on npm. Install [Node.js](https://nodejs.org/) 24 or newer and pnpm, then run the `dmzbot` command from a checkout of the repository:
 
 ```sh
-# Install once, then use the short command:
-npm install -g dmzbot
-dmzbot
+git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
+pnpm install --frozen-lockfile
+pnpm dmz
 ```
 
-Or, without a global install:
-
-```sh
-npx dmzbot
-```
+In the server image, the same command is `docker compose exec dmz dmzbot` (under Podman, `podman exec -it dmzbot dmzbot`).
 
 Use the same command next time. The first launch guides you through setup; later launches reuse your saved AI connection and phone-access choice. `dmzbot start` is the same as the bare command. If that workspace is already running, DmzBot opens it instead of starting a second server.
 

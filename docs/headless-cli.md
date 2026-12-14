@@ -7,8 +7,11 @@ computer or one somewhere else, and it is built for scripts, CI and other
 agents: every command can print one JSON document, and the exit code says how
 things went.
 
+DmzBot is not published on npm. In the commands below, `dmzbot` is `pnpm dmz` run
+in a checkout of the repository (`pnpm install --frozen-lockfile` first), or
+`docker compose exec dmz dmzbot` in the server image.
+
 ```sh
-npm install -g dmzbot            # or use npx dmzbot …
 dmzbot serve --no-pair &         # a workspace with no screen (or use your desktop app)
 dmzbot engine set claude --key-env ANTHROPIC_API_KEY
 dmzbot team apply launch-room.yaml
@@ -550,7 +553,12 @@ an engine that can limit built-in tools.
 
 ```yaml
 # .github/workflows/rehearse.yml (a sketch)
-- run: npm install -g dmzbot @anthropic-ai/claude-code
+- uses: actions/checkout@v4
+  with: { repository: XxxPhEnOmxxX/DmzBot, path: dmzbot }
+- run: pnpm install --frozen-lockfile
+  working-directory: dmzbot
+- run: npm install -g @anthropic-ai/claude-code
+# below, `dmzbot` is `pnpm dmz` run from the dmzbot folder: the DmzBot package is not on npm
 - run: dmzbot serve --no-pair --data-dir "$RUNNER_TEMP/dmz" &
   env: { DMZ_ANTHROPIC_API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}" }   # the workspace's Claude key from the start
 - run: dmzbot doctor --wait 2m          # the server answers and an engine is ready
