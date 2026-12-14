@@ -1,6 +1,6 @@
 # Spec — Retirar o código do Cloud e do workspace hospedado
 
-Mudança 2026-12-13-06 (remoção). Grilling: [grilling.md](../../../../.superpowers/sdd/2026-12-13-06-retirar-cloud/grilling.md) (Q1 a Q13, confirmado em 2026-12-14). Antecedentes: [spec da 2026-12-09-10](../../integracoes-e-servicos/specs/2026-12-10-retirar-servicos-openmausbot.md), que passou a recusar o modo Cloud e deixou o código dele morto, e [spec da 2026-12-10-07](../../distribuicao-e-operacao/specs/2026-12-10-retirar-enterprise.md), que passou a recusar o workspace hospedado. Base: a `main` com a 2026-12-13-04, a 2026-12-13-05 e a 2026-12-14-02 entregues.
+Mudança 2026-12-13-06 (remoção). Grilling: [grilling.md](../../../../.superpowers/sdd/2026-12-13-06-retirar-cloud/grilling.md) (Q1 a Q13, confirmado em 2026-12-14). Antecedentes: [spec da 2026-12-09-10](../../integracoes-e-servicos/specs/2026-12-10-retirar-servicos-openmausbot.md), que passou a recusar o modo Cloud e deixou o código dele morto, e [spec da 2026-12-10-07](../../distribuicao-e-operacao/specs/2026-12-10-retirar-enterprise.md), que passou a recusar o workspace hospedado. Plano: [2026-12-14-retirar-cloud.md](../plans/2026-12-14-retirar-cloud.md). ADR: [0013](../../../architecture/decisions/0013-openmausbot-como-referencia.md) (Q10). Base: a `main` com a 2026-12-13-04, a 2026-12-13-05 e a 2026-12-14-02 entregues.
 
 ## Objetivo e experiência
 
