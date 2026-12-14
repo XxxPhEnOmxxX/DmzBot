@@ -102,7 +102,7 @@ Not proven in this repository's CI: it needs root, systemd, nftables and
 Caddy. The recipe for a disposable VPS (the same shape as the Hetzner launch
 record):
 
-1. Fresh Ubuntu 24.04 or newer, Caddy from apt, `npm install -g dmzbot`,
+1. Fresh Ubuntu 24.04 or newer, Caddy from apt, a checkout of the repository with `pnpm install --frozen-lockfile` (`dmzbot` is `pnpm dmz` there; DmzBot is not published on npm),
    Claude Code installed once as root, a wildcard DNS record at the server.
 2. `dmzbot fleet init --domain <domain>`; check `systemctl status
    dmzbot-fence` and `nft list table inet dmzbot`.

@@ -17,6 +17,8 @@ If this computer can already sign in to a Mac or Linux machine with SSH (a Mac m
 3. keeps it running as you: a systemd user unit on Linux, a LaunchAgent on macOS;
 4. connects through an SSH tunnel it keeps open, and pairs itself, so nothing on that machine is opened to the network.
 
+Today this does not work: the install step downloads the `dmzbot` package from npm, which the project does not publish. Use one of the other ways below.
+
 Running it again repairs the install. The server's row in **Devices** has **Update** (goes back to the old version if the new one doesn't start), **Uninstall** (your data stays) and **Reconnect**. On Linux, if the last screen asks for it, run `sudo loginctl enable-linger <you>` once on that machine so the server keeps running when neither you nor this app is signed in there. [Self-hosting in the repository](https://github.com/XxxPhEnOmxxX/DmzBot/blob/main/docs/self-hosting.md#from-the-desktop-app-with-no-terminal) lists every file it writes.
 
 ## On a server, with one command
@@ -33,21 +35,20 @@ Add `--check` to only check the server; it changes nothing. Run the command agai
 
 ## On your own computer, or by hand
 
-1. Run DmzBot on your personal macOS, Windows, or Ubuntu computer.
-2. Install and authenticate the agent CLIs you want to use separately; the npm DmzBot package does not include them. Use the same operating-system account for setup and the running server.
+1. Run DmzBot on your personal macOS, Windows, or Ubuntu computer. DmzBot is not published on npm: run these commands as `pnpm dmz` from a [checkout of the repository](/docs/getting-started/installation#build-from-source); in the server image the CLI is `docker compose exec dmz dmzbot`.
+2. Install and authenticate the agent CLIs you want to use separately; DmzBot does not include them. Use the same operating-system account for setup and the running server.
 3. Add optional third-party keys only for the services you need.
 4. Keep the harness on loopback.
 5. Use it from other devices by pairing them. `dmzbot serve` prints one pairing link for the way in you choose; paste it into the desktop app under **＋ → Connect to another computer**, open it in a browser, or scan its QR with a phone.
 
 | You have | Run |
 |---|---|
-| HTTPS in front already (cloudflared, Caddy, nginx) | `npx dmzbot serve --public-url https://bots.example.com` |
-| A domain name, ports 80 and 443 open | `npx dmzbot serve --domain bots.example.com` |
-| Tailscale | `npx dmzbot serve --tailscale` |
-| Only this network | `npx dmzbot serve --lan` |
-| Nothing at all | `npx dmzbot account login`, then `npx dmzbot serve --tunnel` |
+| HTTPS in front already (cloudflared, Caddy, nginx) | `pnpm dmz serve --public-url https://bots.example.com` |
+| A domain name, ports 80 and 443 open | `pnpm dmz serve --domain bots.example.com` |
+| Tailscale | `pnpm dmz serve --tailscale` |
+| Nothing at all: no domain and no proxy of your own | `pnpm dmz serve --lan`; the server stays on your local network |
 
-A code works once, for 10 minutes. `npx dmzbot pair` makes another, and `npx dmzbot devices` lists the paired devices. See [Deploy on a VPS](/docs/self-hosting/deploy-vps) for a server from scratch, and [Networking](/docs/self-hosting/networking).
+A code works once, for 10 minutes. `pnpm dmz pair` makes another, and `pnpm dmz devices` lists the paired devices. See [Deploy on a VPS](/docs/self-hosting/deploy-vps) for a server from scratch, and [Networking](/docs/self-hosting/networking).
 
 For a Linux service, the VPS guide covers [account setup](/docs/self-hosting/deploy-vps#before-you-start), [browser installation](/docs/self-hosting/deploy-vps#give-the-bots-a-browser-optional), and [unattended startup](/docs/self-hosting/deploy-vps#keep-it-running). Installing browser libraries as administrator still requires installing the browser in the service user's home. The service runs an installed, chosen release; upgrading it is an explicit step.
 
@@ -59,11 +60,9 @@ Self-hosting DmzBot does not self-host every service it talks to. A standalone s
 
 - Agent providers authenticate and bill through their own CLI or API.
 - Composio owns connected-app OAuth grants. DmzBot's connected-apps service serves only the desktop app and DmzBot's Clouds; a server you run yourself needs your own Composio project key, in **Settings → AI → Other services**.
-- The DmzBot account service (`accounts.dmzbot.example`) sends emailed sign-in codes unless you set your own mail server (`DMZ_SIGNIN_SMTP_URL`), reserves the `serve --tunnel` address, and signs a server in to DmzBot Relay for phones (`DMZ_PHONE_RELAY`).
-- Cloudflare carries path A's traffic: `serve --tunnel` is a Cloudflare tunnel.
 - GitHub answers update checks (the release list and the stable channel's file), and by default serves the model list, refreshed about hourly (`DMZ_DISABLE_MODEL_MANIFEST_FETCH=1` turns it off), and the announcements feed (`DMZ_DISABLE_ANNOUNCEMENTS=1`).
 - PostHog receives usage data from the web UI, on unless turned off under **Settings → Privacy** (or for every page of the server with `DMZ_TELEMETRY=0` or `DO_NOT_TRACK=1`), and the server's own daily check-in, one anonymous event a day (`DMZ_DAILY_CHECKIN=0` turns it off). `DMZ_OFF_THE_GRID=1` turns off everything DmzBot sends about the people using the server. [Privacy and usage data](/docs/security/analytics) lists what is sent.
-- The npm registry serves engine installs and a Codex version check; on an npm install, Google's `storage.googleapis.com` serves the bots' Chrome for Testing.
+- The npm registry serves engine installs and a Codex version check; on a checkout, Google's `storage.googleapis.com` serves the bots' Chrome for Testing.
 - DmzBot's own page publishing and sharing to the community go through DmzBot from a Cloud or the desktop app only; a standalone server does not offer them.
 - Boat owns managed cloud computers.
 - ElevenLabs or Fish Audio synthesizes speech when its hosted voice engine is enabled. On Windows and Linux, Fish Audio also turns what you say into text for Take turns calls and dictation.

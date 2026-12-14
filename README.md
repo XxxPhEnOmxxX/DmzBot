@@ -254,17 +254,16 @@ See [Run DmzBot from scripts and CI](docs/headless-cli.md).
 
 ## Quick start
 
-**Released builds ([latest release](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest)):** the harness server is embedded, so no separate server setup is required.
+The [latest release](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest) includes a Windows installer with the harness server embedded.
 
-| | Download | Install |
+| Platform | Download | Install |
 |---|---|---|
-| **macOS** (Apple silicon) | [DmzBot.dmg](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot.dmg) | Drag it to Applications, open it. Signed & notarized. |
-| **macOS** (Intel) | [DmzBot-intel.dmg](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-intel.dmg) | Same app, built for Intel Macs. Signed & notarized. |
-| **Windows** (x64) | [DmzBot-setup.exe](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-setup.exe) | Run it — one-click, per-user, no admin rights. The installer isn't code-signed yet, so SmartScreen shows "unknown publisher": **More info → Run anyway**. By default the app installs to `%LOCALAPPDATA%\Programs\DmzBot`, and every update goes back to the folder the installer recorded, so keep it where the installer put it: a copy moved by hand (for example from C: to D:) is left behind, and the next update lands in the recorded folder again. |
-| **Ubuntu 24.04** (x64) | [DmzBot-amd64.deb](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-amd64.deb) · [DmzBot.AppImage](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot.AppImage) | Install the `.deb` with APT (recommended), or make the AppImage executable and run it. Beta; GNOME is the supported desktop. |
-| **Fedora** (x64) | [DmzBot-x86_64.rpm](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-x86_64.rpm) | Install with `cd ~/Downloads && sudo dnf install ./DmzBot-*.rpm` (works for both the stable-named and the versioned download). Community-supported; Ubuntu is the tested Linux. |
+| **Windows** (x64) | [DmzBot-setup.exe](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-setup.exe) | Run the per-user installer. Administrator rights are not required. |
 
-See the [Ubuntu Desktop guide](docs/linux-desktop.md) for installation, capabilities, and troubleshooting.
+macOS and Linux do not have published desktop builds. Run DmzBot from source using **From source** below. For Linux packaging and troubleshooting, see the [Ubuntu Desktop guide](docs/linux-desktop.md).
+
+The installer is unsigned, so Windows SmartScreen may show “Unknown publisher.” Verify the download came from the DmzBot releases page before choosing **More info → Run anyway**. The app installs to `%LOCALAPPDATA%\Programs\DmzBot` by default. Keep it in the recorded install folder so subsequent installs update that copy.
+
 Any desktop build can also open the bots of another Windows, macOS, or Ubuntu computer over Tailscale; see [open one computer's bots from another computer](docs/desktop-companion.md).
 
 
@@ -405,14 +404,17 @@ every host DmzBot contacts.
 
 ## Run from a terminal or on a server
 
-With Node 24 or newer, install once and run:
+DmzBot is not published on npm. Run the `dmzbot` command from a checkout of this
+repository, with Node 24 or newer and pnpm, as `pnpm dmz`:
 
 ```sh
-npm install -g dmzbot
-dmzbot
+git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
+pnpm install --frozen-lockfile
+pnpm dmz
 ```
 
-Or use `npx dmzbot` without a global install. First launch guides you with
+In the server image, the same command is `docker compose exec dmz dmzbot` (under
+Podman, `podman exec -it dmzbot dmzbot`). First launch guides you with
 arrow-key choices: choose AI access, sign in or paste a hidden API key, choose
 a model, and optionally connect a phone. Next time, the same command reuses your
 saved setup and opens DmzBot on this computer. Keep the terminal open; Ctrl-C stops
@@ -431,10 +433,10 @@ The web UI can also be installed from Safari or Chrome as a standalone phone
 app. See [Install the phone web app](docs/phone-web-app.md) for Home Screen
 installation and pairing.
 
-Run `dmzbot setup` to reconfigure without resetting bots or conversations;
+Run `pnpm dmz setup` to reconfigure without resetting bots or conversations;
 the saved model default applies only to new bots. Native setup confirms provider
 sign-in; API setup asks before a potentially billable test message. API keys
-from `dmzbot setup` and the server are saved as plaintext, not encrypted,
+from `pnpm dmz setup` and the server are saved as plaintext, not encrypted,
 in private `config.json` (`0600` on Unix). The packaged desktop app keeps your
 AI provider and service keys encrypted through the operating system instead;
 its `config.json` still holds OpenCode provider keys, keys given to one engine,
@@ -443,13 +445,13 @@ in the Vault, and `config.json` holds only a pointer to it).
 See the [short setup guide](docs/cli-onboarding.md) for account differences,
 phone choices, credential storage, and cancellation.
 
-For a server on a VPS or an always-on computer, run `npx dmzbot serve`
-with one way in: `--public-url` behind your own cloudflared, Caddy or nginx,
+For a server on a VPS or an always-on computer, run `pnpm dmz serve` from a
+checkout, or `docker compose exec dmz dmzbot serve` in the image, with one way in: `--public-url` behind your own cloudflared, Caddy or nginx,
 `--domain` for a certificate on your own domain, `--tailscale` for your
-tailnet, `--lan` for this network only, or `--tunnel` (after
-`npx dmzbot account login`) for a free DmzBot web address. It prints one
+tailnet, or `--lan` for this network only. Without a domain or a proxy of
+your own, the server stays on your local network. It prints one
 pairing link; paste it into the desktop app under **＋ → Connect to a
-server**. The short path for each install method (npx, Docker, a service) is
+server**. The short path for each install method (a checkout, Docker, Podman) is
 at the top of [docs/self-hosting.md](docs/self-hosting.md); a server from
 scratch is [docs/deploy-vps.md](docs/deploy-vps.md).
 

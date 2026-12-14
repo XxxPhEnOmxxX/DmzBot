@@ -645,3 +645,139 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **05, execução:** uma sessão executora por tarefa no canvas, com revisão do orquestrador a cada commit, em três trilhas: servidor, em série e única dona de `server/index.ts`, `route-permissions.ts` e das catracas; caixa e rede, que entrega módulos ligados pela trilha do servidor; e interface. As sessões não usam subagentes nem fazem push; push, PR e merge ficam com o orquestrador. Vale até o merge do PR da 05.
   - **04, Atividade para `audit.view`:** quem tem só `audit.view` continua sem ver na Atividade a troca de dono de um bot que não enxerga; a regra é anterior à 04 e volta a ser tratada na 05 ou na 11.
   - **04, clique no aviso de gasto:** no modo servidor o aviso nasce sem conversa (D8); clicar nele leva ao bot, e não a uma conversa inexistente. Corrigido com teste na 04, antes da T13.
+
+<a id="folga-durante-a-04"></a>
+
+## 2026-12-14 — Correções 2026-12-14-03 e 04 e grilling da 06 durante o fim da 04
+
+- **Pergunta:** usar o Codex e o Claude Code #3, livres durante a T13 da 04, nas correções 2026-12-14-03 (testes que falham no Windows) e 2026-12-14-04 (instruções `npx dmzbot`), e adiantar o grilling da 2026-12-13-06, que a [ordem aprovada](#ordem-depois-da-04) previa para durante a 05.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-03, 2026-12-14-04 e o grilling da 2026-12-13-06.
+- **Validade:** até a entrega das duas correções e o fim do grilling da 06.
+- **Efeito:**
+  - a 2026-12-14-03 fica com o Codex e a 2026-12-14-04 com o Claude Code #3, cada uma no seu worktree e PR; a investigação é só de leitura e o plano curto de cada uma volta ao usuário antes de qualquer alteração;
+  - o grilling da 06 começa já, conduzido pelo orquestrador com o usuário; a execução da 06 continua depois da 05 e da 2026-12-14-02.
+
+<a id="npm-da-14-04"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-04 e o canal npm
+
+- **Pergunta:** o plano curto da correção 2026-12-14-04, a partir da investigação só de leitura (o pacote `dmzbot` não existe no npm, o nome está livre e o projeto nunca publicou), e o destino do que ficou fora dela.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-04 e as novas 2026-12-14-05, 06 e 07.
+- **Validade:** até a entrega dessas mudanças ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-04:** só documentação (`README.md`, `apps/docs`, `docs/`); `npx dmzbot` e `npm install -g dmzbot` dão lugar a `pnpm dmz` no código-fonte e a `docker compose exec dmz dmzbot` na imagem; os caminhos A e C do deploy em VPS (systemd com npm) ficam marcados como indisponíveis, apontando para o instalador e para o código-fonte; os roteiros históricos de verificação ficam; executada pelo Claude Code #3 na branch `dev/2026-12-14-04-instrucoes-npm`.
+  - **`npm-package.yml`:** fica como está, desativado e sem edição (2026-12-13-02).
+  - **2026-12-14-05 (correção, prioridade):** os mecanismos que instalam do npm passam a recusar o caminho npm enquanto não houver pacote próprio. O nome `dmzbot` não é reservado no npm agora.
+  - **2026-12-14-06 (ajuste):** as frases fixas da interface e o texto de uso do CLI com `npx dmzbot`.
+  - **2026-12-14-07 (correção):** os downloads de macOS, Ubuntu e Fedora prometidos no `README.md` e em `installation.mdx`.
+
+<a id="grilling-da-06"></a>
+
+## 2026-12-14 — Grilling da 06, rodadas 1 e 2
+
+- **Pergunta:** as rodadas 1 (Q1 a Q10) e 2 (Q11 a Q13) do grilling da 2026-12-13-06, adiantado pela [decisão da folga](#folga-durante-a-04).
+- **Citação:** à rodada 1, "Sim, todas as recomendações"; à rodada 2, "Q13 você mesmo escreve a Spec e o plano" e "Restante as recomendações".
+- **Escopo:** 2026-12-13-06.
+- **Validade:** até a entrega da 06 ou nova decisão do usuário.
+- **Efeito:** detalhes no [grilling da 06](../../.superpowers/sdd/2026-12-13-06-retirar-cloud/grilling.md); o resumo da 06 passa a incluir o workspace hospedado pelo portal e o cliente. A spec e o plano da 06 são escritos pelo orquestrador (Q13).
+
+<a id="plano-da-06"></a>
+
+## 2026-12-14 — Spec, plano e ADR 0013 da 06, plano curto da 2026-12-14-03 e a nova 2026-12-14-08
+
+- **Pergunta:** a aprovação da spec, do plano e da ADR 0013 da 2026-12-13-06, escritos pelo orquestrador (Q13 do grilling da 06); o plano curto da correção 2026-12-14-03, da investigação do Codex; e o destino das 18 falhas de `server/host` no Windows.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-06, 2026-12-14-03 e a nova 2026-12-14-08.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **06:** a [spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-cloud.md) e o [plano](../contexts/servidor-e-conversas/plans/2026-12-14-retirar-cloud.md) estão aprovados e a [ADR 0013](../architecture/decisions/0013-openmausbot-como-referencia.md) aceita, na branch da 06; a 06 passa a `em andamento` e executa depois da entrega da 05 e da 2026-12-14-02, por sessões em duas trilhas, com revisão do orquestrador a cada commit.
+  - **2026-12-14-03:** só testes (`server/themes/tool.test.ts`, `server/themes.tool.e2e.test.ts`, `server/drivers/codex-shared-home.test.ts` e, se compartilhada, uma sonda de capacidade de link em `server/testing/`); as asserções continuam inteiras no Linux; no Windows sem privilégio de link, junction nas pastas e os casos de link de arquivo condicionados a uma sonda real; produto, API e dados sem mudança; executada pelo Codex na branch `dev/2026-12-14-03-testes-windows`. O Modo de Desenvolvedor do Windows não é ligado.
+  - **2026-12-14-08 (correção, plataforma):** os 18 casos de `server/host` que falham com `EPERM` no Windows, numa mudança própria depois da 03.
+
+<a id="plano-da-14-05"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-05
+
+- **Pergunta:** o plano curto da correção 2026-12-14-05, da investigação só de leitura do orquestrador.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-05.
+- **Validade:** até a entrega da 05 desta data ou nova decisão do usuário.
+- **Efeito:**
+  - recusa do caminho npm, com teste que falha antes, em cinco pontos: o script de instalação do desktop por SSH (`electron/server-install-plan.mjs`) para antes de `npm view` e `npm install` com o código de falha `unpublished`, e a tela mostra o motivo e o caminho do instalador ou do código-fonte (frases novas em `en` e `pt-br`), enquanto uma instalação já presente continua sendo iniciada sem baixar; o plano de atualização da frota (`server/fleet.ts`) perde o passo npm e recusa; `server/service-cli.ts` recusa a cópia pelo npm; `server/update-check.ts` não sugere comando para o tipo `npm`; `deploy/update-npm.sh` recusa no início;
+  - a opção “Seu próprio servidor” não é escondida nesta correção;
+  - fora: documentação (2026-12-14-04), frases com `npx dmzbot` (2026-12-14-06) e `npm-package.yml`;
+  - executada pelo primeiro agente livre, na branch `dev/2026-12-14-05-recusar-npm`.
+
+<a id="plano-da-14-07"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-07 e registro da 2026-12-14-09
+
+- **Pergunta:** o plano curto da correção 2026-12-14-07, da investigação só de leitura do orquestrador, e o registro de uma correção para a conta e o túnel que a documentação ainda promete (achado da 2026-12-14-04).
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-07 e a nova 2026-12-14-09.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-07:** só documentação: as tabelas de download do `README.md` e de `apps/docs` `getting-started/installation.mdx` ficam só com o Windows, com a frase de que macOS e Linux não têm build publicado e rodam a partir do código-fonte; `docs/linux-desktop.md` passa a valer para builds a partir do código-fonte, sem os links de download; a descrição da página de instalação acompanha. `electron/package-install-command.mjs` e as menções ao My Cloud (06) ficam fora. Executada pelo primeiro agente livre, na branch `dev/2026-12-14-07-downloads`.
+  - **2026-12-14-09 (correção, Distribuição e operação):** registrada como aberta.
+
+<a id="defeito-1-da-04"></a>
+
+## 2026-12-14 — Defeito 1 da conferência da 2026-12-13-04: sem conversa de equipe no modo servidor
+
+- **Pergunta:** na conferência no app real (Tarefa 13), uma pessoa que recebeu "Pode conversar" leu, na conversa principal do bot, a mensagem de quem o criou. A ADR 0011 §2.1 dava à equipe a conversa que ninguém iniciou; a spec e a §3.4 dizem que não há compartilhamento de conversa.
+- **Citação:** "Sim, todas as recomendações", às perguntas Q1 a Q4 do orquestrador.
+- **Escopo:** 2026-12-13-04, ADR 0011.
+- **Validade:** permanente, até nova ADR.
+- **Efeito:**
+  - **Q1:** no modo servidor não há conversa de equipe; a conversa principal nasce privada de quem cria o bot. A ADR 0011 é emendada (itens 2.1 e 2.7); o modo local não muda.
+  - **Q2:** a conversa de uma rotina ou de um webhook nasce privada de quem é dono do bot quando ela começa, gravada na conversa, e não muda de mãos com a troca de dono.
+  - **Q3:** a conversa de equipe gravada antes é lida só pelo dono atual do bot, sem migração de dados; a ressalva da troca de dono fica na ADR.
+  - **Q4:** a correção entra na própria 2026-12-13-04, antes do merge, como Tarefa 12b do plano; o orquestrador escreveu a emenda, e o Claude Code #2 executa depois da Tarefa 13.
+
+<a id="plano-da-14-08"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-08 e registro da 2026-12-14-10
+
+- **Pergunta:** o plano curto da correção 2026-12-14-08, da investigação só de leitura do Codex, e o registro do achado sobre o catálogo do Netlify.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-08 e a nova 2026-12-14-10.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-08:** só testes, nos seis arquivos de `server/host`. Eles usam `server/testing/symlink-capability.ts` da 2026-12-14-03, que ganha uma sonda de link de pasta com alvo relativo. Os casos de pasta usam junction no Windows; os casos mistos são divididos; só as partes que dependem de link de arquivo ou de pasta relativo são puladas num Windows sem privilégio, com o motivo no nome. O Linux e um Windows com privilégio rodam tudo como hoje. O EPERM injetado não substitui a prova; o caso do link tardio no `orphan-sweep` usa um `lstat` falso estreito e prova que o `unlink` não foi chamado. Começa depois do merge da 2026-12-14-03, na branch `dev/2026-12-14-08-links-host-windows`, pelo primeiro agente livre, repetindo o vermelho antes de mexer.
+  - **2026-12-14-10 (correção, Provedores e ferramentas):** registrada como aberta.
+
+<a id="escopo-da-14-08"></a>
+
+## 2026-12-14 — Escopo da 2026-12-14-08 com dois testes do Electron
+
+- **Pergunta:** incluir na 2026-12-14-08 `electron/elevated-install.node-test.mjs` e `electron/lent-staged.node-test.mjs`, que falham com `EPERM` ao criar link simbólico num Windows sem privilégio, também na `main` (achado da 2026-12-14-05 em `pnpm test:electron`). `cloud-sync-engine` e `cloud-sync-scan` falham do mesmo jeito e saem com o desktop do Cloud na 2026-12-13-06.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-08.
+- **Validade:** até a entrega da 2026-12-14-08.
+- **Efeito:** a 2026-12-14-08 cobre os seis arquivos de `server/host` e esses dois do Electron, com a mesma técnica do [plano curto](#plano-da-14-08); a verificação no Windows acrescenta `node --test` dos dois arquivos. O roteiro manual `deploy/e2e/ssh-install.mjs`, que consulta o pacote `dmzbot` no npm e já não rodava, fica registrado no PR da 2026-12-14-05, sem mudança nova.
+
+<a id="planos-da-14-06-e-14-09"></a>
+
+## 2026-12-14 — Planos curtos da 2026-12-14-06 e da 2026-12-14-09 e registro da 2026-12-14-11
+
+- **Pergunta:** os planos curtos da 2026-12-14-06 e da 2026-12-14-09, da investigação só de leitura do Claude Code #3; e, depois de o usuário perguntar a utilidade do Tailscale na arquitetura da ADR 0005 e dizer "Quero remover o tailscale", o registro dessa remoção e o ajuste dos dois planos.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-06, 2026-12-14-09 e a nova 2026-12-14-11.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-06 (ajuste):** depois do merge da 2026-12-14-05. Saem da interface `npx dmzbot pair` e `pair --client` (`RemoteComputerSection`, `PlaceAddSheet`, `PairPage`) e os comandos `npm install -g dmzbot@…` e `npx dmzbot@… serve` do aviso de servidor desatualizado (`ServerList`, `DeviceDetails`, `devices-preview`); saem do CLI o rodapé do `--help` com npm, a frase do `service install` sob npx (`cli-usage.ts`), a dica de parear do `connect` (`headless/connect.ts`) e o aviso de `unstableInstallWarning` com `npm install -g` (`service-unit.ts`). Entram duas linhas copiáveis para parear (`pnpm dmz pair` e `docker compose exec dmz dmzbot pair`, rótulos em catálogo, um módulo só para as três telas); no aviso de desatualizado, `git pull && pnpm install` para o código-fonte e, nos outros tipos, uma frase de catálogo sem botão de copiar; o CLI cita `pnpm dmz` e a imagem; e um teste que falha se uma frase de interface ou do CLI voltar a mandar usar `npx dmzbot` ou `npm install -g dmzbot`. Ficam a detecção interna de `npx` (`cli-invocation.ts`, `environment.ts`, contrato com o desktop) e o `dmzbot` sem prefixo nos catálogos. O comando do Tailscale (`PairCodePanel`) fica fora, para a 2026-12-14-11.
+  - **2026-12-14-09 (correção):** só documentação. Saem `account login` e `logout`, `serve --tunnel`, `serve --relay`, o endereço DmzBot, a conta DmzBot e o serviço de contas de README, `apps/docs` (computers, self-hosting, deploy-vps, networking, analytics, ios-companion) e `docs` (analytics, cli-onboarding, phone-web-app, ios-companion); o "Path A" do `deploy-vps.mdx` vira um bloco com o próprio túnel do cloudflared e `--public-url`; o texto diz que, sem domínio nem proxy, resta a rede local; o Tailscale não é indicado como alternativa. As páginas do Cloud (`server-plan.mdx`, `connected-servers.mdx`) ficam para a 2026-12-13-06.
+  - **Ordem:** o Claude Code #3 executa a 2026-12-14-08, a 2026-12-14-09 e a 2026-12-14-06, com `/clear` entre elas.
+  - **2026-12-14-11 (remoção, Distribuição e operação):** registrada como aberta, depois da 2026-12-13-06, com grilling na hora dela.
+
+<a id="registro-da-14-12"></a>
+
+## 2026-12-14 — Registro da 2026-12-14-12
+
+- **Pergunta:** começar a Tarefa 14 da 2026-12-13-04, registrar como mudança `aberta` o limite de 50 mil conversas de `server/thread-starters.ts` e marcar a Tarefa 13 no plano.
+- **Citação:** "sim, pode começar a Tarefa 14 e registrar as pendências".
+- **Escopo:** a Tarefa 14 da 2026-12-13-04, a marca da Tarefa 13 e a nova 2026-12-14-12.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:** a 2026-12-14-12 fica aberta, com trilha proposta de correção. O limite é anterior à 2026-12-13-04, que só o documentou como risco aberto no charter de Servidor e conversas.
