@@ -7,6 +7,7 @@ import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } 
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { shipAboutDocs } from "../server/self-help.ts";
+import { RELEASE_BUILD_DEFINE } from "../server/bot-box/test-box-hook.ts";
 import { serverLocalePlugin } from "./server-locale-plugin.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -112,6 +113,8 @@ await build({
   outbase: server,
   outdir,
   ...MINIFY_OPTIONS,
+  // the release mark: the test build's fake box and broker (server/bot-box/test-box-hook.ts) are not in the bundle
+  define: RELEASE_BUILD_DEFINE,
   allowOverwrite: true,
   logLevel: "info",
   plugins: [yamlEsmPlugin, serverLocalePlugin],
