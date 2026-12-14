@@ -23,7 +23,10 @@ export interface TeamPeople { people: TeamPerson[]; me: TeamPerson | null; admin
 
 /** How a bot's owner and access name this person, ready to compare with `botOwner`: their key in server mode, else
  * their address. */
-export const personId = (person: { email: string; key?: string }): string => (person.key ?? person.email).toLowerCase();
+export const personId = (person: { email: string; key?: string }): string => person.key ?? person.email.toLowerCase();
+/** Whether two names (a key or an address) are the same person's. A key keeps its case; comparing without it keeps this
+ * working whether the shared helpers keep a key as it is or lowercase it. */
+export const sameId = (a: string, b: string): boolean => a === b || a.toLowerCase() === b.toLowerCase();
 
 let snapshot: TeamPeople | null = null;
 const listeners = new Set<() => void>();
@@ -72,7 +75,7 @@ export function pictureOf(person: Pick<TeamPerson, "email" | "pictureUrl">, team
 export function ownerOf(bot: { createdBy?: string; reportsTo?: string }, team: Pick<TeamPeople, "people" | "perPerson"> | null): TeamPerson | null {
   const owner = botOwner(bot);
   if (!owner) return null;
-  const known = team?.people.find((person) => personId(person) === owner);
+  const known = team?.people.find((person) => sameId(personId(person), owner));
   // A key names nobody by itself: someone who is no longer listed stays unnamed.
   return known ?? (team?.perPerson ? null : { email: owner, name: nameFromEmail(owner), role: "member" });
 }
@@ -82,14 +85,14 @@ export function departmentOwner(bots: ReadonlyArray<{ createdBy?: string; report
   if (!team || bots.length === 0) return null;
   const owners = bots.map((bot) => ownerOf(bot, team));
   const first = owners[0];
-  return first && owners.every((owner) => owner && personId(owner) === personId(first)) ? first : null;
+  return first && owners.every((owner) => owner && sameId(personId(owner), personId(first))) ? first : null;
 }
 
 /** A teammate's DmzBot named for its person ("DmzBot · Ada"); any other bot, and the viewer's own DmzBot, by its name. */
 export function teamBotName(bot: { name: string; defaultBot?: { person?: string } }, team: Pick<TeamPeople, "people" | "me" | "perPerson"> | null): string {
   const person = bot.defaultBot?.person?.trim().toLowerCase();
-  if (!person || !team || (team.me && personId(team.me) === person)) return bot.name;
-  const owner = team.people.find((candidate) => personId(candidate) === person);
+  if (!person || !team || (team.me && sameId(personId(team.me), person))) return bot.name;
+  const owner = team.people.find((candidate) => sameId(personId(candidate), person));
   if (!owner && team.perPerson) return bot.name;
   return `${bot.name} · ${owner?.name || nameFromEmail(person)}`;
 }
@@ -99,7 +102,7 @@ export function teamBotName(bot: { name: string; defaultBot?: { person?: string 
 export function schedulableBots<T extends { id: string; hidden?: boolean; yourAccess?: string; defaultBot?: { person?: string } }>(bots: readonly T[], team: Pick<TeamPeople, "me"> | null, keep?: string): T[] {
   const me = team?.me ? personId(team.me) : undefined;
   return bots.filter((bot) => bot.id === keep || (!bot.hidden && (!team || ((bot.yourAccess === undefined || bot.yourAccess === "chat" || bot.yourAccess === "edit")
-    && (!bot.defaultBot?.person || bot.defaultBot.person.trim().toLowerCase() === me)))));
+    && (!bot.defaultBot?.person || (me !== undefined && sameId(bot.defaultBot.person.trim(), me)))))));
 }
 
 /** Whether this person may rename a bot: anyone off a team; on one an admin, whoever can edit it, and a person their own
@@ -107,7 +110,7 @@ export function schedulableBots<T extends { id: string; hidden?: boolean; yourAc
 export function mayRename(bot: { yourAccess?: string; defaultBot?: { person?: string } | null }, team: Pick<TeamPeople, "admin" | "me"> | null): boolean {
   if (!team || team.admin || bot.yourAccess === "edit") return true;
   const person = bot.defaultBot?.person?.trim().toLowerCase();
-  return Boolean(person && team.me) && person === personId(team.me!);
+  return Boolean(person && team.me) && sameId(person!, personId(team.me!));
 }
 
 /** Whether the Chief of Staff choice is offered for a bot: always off a team; on one, to its admins, and never for a
@@ -117,7 +120,7 @@ export function offersChief(bot: { defaultBot?: unknown }, team: Pick<TeamPeople
 }
 
 export function mayChangeOwner(bot: { createdBy?: string; reportsTo?: string; defaultBot?: { person?: string } }, team: TeamPeople | null): boolean {
-  return Boolean(team && !bot.defaultBot?.person && (team.admin || (team.me && botOwner(bot) === personId(team.me))));
+  return Boolean(team && !bot.defaultBot?.person && (team.admin || (team.me && sameId(botOwner(bot) ?? "", personId(team.me)))));
 }
 
 /** Who a card in this conversation is asking: the bot's owner in a shared chat; nobody named in a private one, which is

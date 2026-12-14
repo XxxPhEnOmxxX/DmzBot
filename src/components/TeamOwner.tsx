@@ -10,7 +10,7 @@ import { api, openThread, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { askingWhom, ownerChanged, ownerOf, personId, pictureOf, refreshNeedsYou, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
+import { askingWhom, ownerChanged, ownerOf, personId, sameId, pictureOf, refreshNeedsYou, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
 import type { NeedsYouItem } from "../../shared/today";
 import { useInboxSupport } from "@/state/inbox";
 import { useHeldMenuMotion } from "./MenuMotion";
@@ -88,15 +88,15 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
       <div className={MENU_HEADING}>{t("lookedAfter.owner")}</div>
       <div className="flex max-h-[260px] flex-col gap-1 overflow-y-auto">
         {team.people.map((person) => (
-          <button key={person.email} type="button" role="menuitemradio" aria-checked={personId(person) === shown.current} disabled={busy}
+          <button key={person.email} type="button" role="menuitemradio" aria-checked={sameId(personId(person), shown.current ?? "")} disabled={busy}
             onClick={() => void pick(person)}
-            className={cn("flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink", personId(person) === shown.current ? "bg-menu-active" : "hover:bg-menu-hover")}>
+            className={cn("flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink", sameId(personId(person), shown.current ?? "") ? "bg-menu-active" : "hover:bg-menu-hover")}>
             <PersonFace person={person} size={20} />
             <span className="min-w-0 flex-1">
               <span className="block truncate">{person.you ? t("owner.you", { name: person.name }) : person.name}</span>
               <span className="block truncate text-[11px] text-ink-secondary">{person.email}</span>
             </span>
-            {personId(person) === shown.current && <Check size={14} className="shrink-0 text-accent" />}
+            {sameId(personId(person), shown.current ?? "") && <Check size={14} className="shrink-0 text-accent" />}
           </button>
         ))}
       </div>
