@@ -602,3 +602,19 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - **D8:** quem tem `usage.manage` recebe sempre o aviso de gasto, com o bot e o valor, sem a conversa (nem id, nem título), mesmo sem acesso ao bot.
   - **D9:** a regra do servidor que recusa `preset`, `toolScope` e seção na criação de bot por quem só tem `bots.create` continua. A tela de bot novo deixa de oferecer modelo, escopo de ferramentas e seção a quem não tem `bots.manage`. A seção volta com a estrutura da empresa, na 11.
+
+<a id="plano-da-05"></a>
+
+## 2026-12-14 — Plano da 05, execução por sessões e duas pendências da 04
+
+- **Pergunta:** a aprovação do plano e da ADR 0012 da 2026-12-13-05, com duas definições que a spec deixava abertas; a execução da 05 por sessões; e duas pendências da revisão da 2026-12-13-04.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-05 e 2026-12-13-04.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **05, plano e ADR:** o [plano](../contexts/provedores-e-ferramentas/plans/2026-12-13-autoridade-dos-agentes.md) está aprovado e a [ADR 0012](../architecture/decisions/0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) aceita; a 05 passa a `em andamento` e começa a executar depois do merge da 04.
+  - **05, `POST /api/testing/internal-capability`:** a linha é `public`, com o motivo de que a rota confere a chave de build de teste e responde 404 sem ela.
+  - **05, rotas internas:** as linhas `turn` ficam em `server/identity/internal-route-permissions.ts`, com uma linha `/api/internal/*` em `route-permissions.ts` que remete a ele.
+  - **05, execução:** uma sessão executora por tarefa no canvas, com revisão do orquestrador a cada commit, em três trilhas: servidor, em série e única dona de `server/index.ts`, `route-permissions.ts` e das catracas; caixa e rede, que entrega módulos ligados pela trilha do servidor; e interface. As sessões não usam subagentes nem fazem push; push, PR e merge ficam com o orquestrador. Vale até o merge do PR da 05.
+  - **04, Atividade para `audit.view`:** quem tem só `audit.view` continua sem ver na Atividade a troca de dono de um bot que não enxerga; a regra é anterior à 04 e volta a ser tratada na 05 ou na 11.
+  - **04, clique no aviso de gasto:** no modo servidor o aviso nasce sem conversa (D8); clicar nele leva ao bot, e não a uma conversa inexistente. Corrigido com teste na 04, antes da T13.
