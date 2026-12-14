@@ -551,3 +551,134 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** a execução da 2026-12-13-04.
 - **Validade:** até o merge do PR da 2026-12-13-04.
 - **Efeito:** cada tarefa do plano roda num subagente Sonnet 5.5 com esforço médio, uma de cada vez, no worktree da 04. O orquestrador revisa o commit de cada tarefa, devolve as correções ao mesmo subagente e só então abre a tarefa seguinte. O subagente não usa subagentes, não faz push nem mexe no PR; push, PR, label, Auto-fix e merge seguem com o orquestrador, pelo fluxo de `pull-requests.md`. Dúvidas fora do plano voltam ao usuário.
+
+<a id="ordem-depois-da-04"></a>
+
+## 2026-12-14 — Ordem das mudanças abertas depois da 04
+
+- **Pergunta:** a ordem de execução das mudanças abertas, pela eficiência do fluxo.
+- **Citação:** “Aprovo”, à proposta de duas raias com o planejamento da próxima mudança sobreposto à execução da atual.
+- **Escopo:** 2026-12-13-04, 05, 06, 10, 11, 12, 13 e 14; 2026-12-12-06 e 09; 2026-12-11-06.
+- **Validade:** até a entrega dessas mudanças ou nova decisão do usuário.
+- **Efeito:**
+  - **Raia do servidor, uma mudança executando por vez** (todas tocam `server/index.ts`, as catracas e `route-permissions.ts`): 04, 05, 2026-12-14-02, 06, 11, 13, 10, 12 e 14. A 2026-12-14-02 entrou na ordem pela [Q103 do grilling da 05](#grilling-da-05).
+  - **Planejamento sobreposto:** o grilling, a spec e o plano da próxima mudança correm durante a execução da atual. Isso vale para a 05 durante a 04; para a 06 e a 11, com a ADR do modelo da organização, durante a 05; e para a 13 durante a 06.
+  - **Raia da distribuição, em paralelo com a do servidor a partir da entrega da 05:** a 2026-12-12-09, que absorve a 2026-12-11-06, e depois a 2026-12-12-06. A condição da ADR 0005 continua valendo: a 09 espera a 08, a 04 e a 05.
+  - **Motivos:**
+    - a 05 destrava a 06, a 09, a 10 e a 14;
+    - a 11 destrava a 12 e a 14;
+    - a 06 logo depois da 05 tira o código do Cloud do caminho das seguintes;
+    - a 13 antes da 12 e da 14 faz conectores, webhooks e mensagens entre bots nascerem marcados como conteúdo não confiável.
+  - **Inventários só de leitura da 05 e da 13 já durante a 04:** feitos por agentes no checkout principal, sem tocar nos worktrees da 04. Ficam no scratchpad até o grilling de cada mudança.
+
+<a id="grilling-da-05"></a>
+
+## 2026-12-14 — Grilling da 05: autoridade do turno, broker obrigatório e limites por pessoa numa mudança própria
+
+- **Pergunta:** as três rodadas do grilling da 2026-12-13-05 (Q103 a Q105, Q108 e Q110 a Q125).
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-05; 2026-12-14-02 (nova).
+- **Validade:** até a entrega da 05 ou nova decisão do usuário.
+- **Efeito:**
+  - os limites por pessoa saem da 05 para a 2026-12-14-02, executada logo depois da 05;
+  - o turno age com a interseção entre quem pediu, o dono do bot e a configuração do bot; quando falta a permissão, recusa;
+  - no modo servidor, o atalho do CLI e a chave que "age como o dono" ficam desligados;
+  - também no modo servidor: só chave de API pelo broker, instâncias sem cobertura do broker recusadas, teste-catraca das credenciais;
+  - webhooks e rotinas ganham `createdBy` e pausam com o autor;
+  - o modo servidor fica só em Linux com a caixa, pela Q62 da 07;
+  - a autoridade mora no registro do turno, cada rota interna declara a permissão e uma catraca cobre as rotas novas;
+  - o turno de quem não tem `bots.trust` roda em "perguntar";
+  - as recusas vão para a Auditoria;
+  - detalhes no [grilling da 05](../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md).
+
+<a id="d8-d9-da-04"></a>
+
+## 2026-12-14 — Aviso de gasto e bot de membro na 04 (D8 e D9)
+
+- **Pergunta:** duas dúvidas da revisão da Tarefa 6 da 2026-12-13-04, que a spec não tratava.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-04.
+- **Validade:** até a entrega da 04.
+- **Efeito:**
+  - **D8:** quem tem `usage.manage` recebe sempre o aviso de gasto, com o bot e o valor, sem a conversa (nem id, nem título), mesmo sem acesso ao bot.
+  - **D9:** a regra do servidor que recusa `preset`, `toolScope` e seção na criação de bot por quem só tem `bots.create` continua. A tela de bot novo deixa de oferecer modelo, escopo de ferramentas e seção a quem não tem `bots.manage`. A seção volta com a estrutura da empresa, na 11.
+
+<a id="plano-da-05"></a>
+
+## 2026-12-14 — Plano da 05, execução por sessões e duas pendências da 04
+
+- **Pergunta:** a aprovação do plano e da ADR 0012 da 2026-12-13-05, com duas definições que a spec deixava abertas; a execução da 05 por sessões; e duas pendências da revisão da 2026-12-13-04.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-05 e 2026-12-13-04.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **05, plano e ADR:** o [plano](../contexts/provedores-e-ferramentas/plans/2026-12-13-autoridade-dos-agentes.md) está aprovado e a [ADR 0012](../architecture/decisions/0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) aceita; a 05 passa a `em andamento` e começa a executar depois do merge da 04.
+  - **05, `POST /api/testing/internal-capability`:** a linha é `public`, com o motivo de que a rota confere a chave de build de teste e responde 404 sem ela.
+  - **05, rotas internas:** as linhas `turn` ficam em `server/identity/internal-route-permissions.ts`, com uma linha `/api/internal/*` em `route-permissions.ts` que remete a ele.
+  - **05, execução:** uma sessão executora por tarefa no canvas, com revisão do orquestrador a cada commit, em três trilhas: servidor, em série e única dona de `server/index.ts`, `route-permissions.ts` e das catracas; caixa e rede, que entrega módulos ligados pela trilha do servidor; e interface. As sessões não usam subagentes nem fazem push; push, PR e merge ficam com o orquestrador. Vale até o merge do PR da 05.
+  - **04, Atividade para `audit.view`:** quem tem só `audit.view` continua sem ver na Atividade a troca de dono de um bot que não enxerga; a regra é anterior à 04 e volta a ser tratada na 05 ou na 11.
+  - **04, clique no aviso de gasto:** no modo servidor o aviso nasce sem conversa (D8); clicar nele leva ao bot, e não a uma conversa inexistente. Corrigido com teste na 04, antes da T13.
+
+<a id="folga-durante-a-04"></a>
+
+## 2026-12-14 — Correções 2026-12-14-03 e 04 e grilling da 06 durante o fim da 04
+
+- **Pergunta:** usar o Codex e o Claude Code #3, livres durante a T13 da 04, nas correções 2026-12-14-03 (testes que falham no Windows) e 2026-12-14-04 (instruções `npx dmzbot`), e adiantar o grilling da 2026-12-13-06, que a [ordem aprovada](#ordem-depois-da-04) previa para durante a 05.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-03, 2026-12-14-04 e o grilling da 2026-12-13-06.
+- **Validade:** até a entrega das duas correções e o fim do grilling da 06.
+- **Efeito:**
+  - a 2026-12-14-03 fica com o Codex e a 2026-12-14-04 com o Claude Code #3, cada uma no seu worktree e PR; a investigação é só de leitura e o plano curto de cada uma volta ao usuário antes de qualquer alteração;
+  - o grilling da 06 começa já, conduzido pelo orquestrador com o usuário; a execução da 06 continua depois da 05 e da 2026-12-14-02.
+
+<a id="npm-da-14-04"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-04 e o canal npm
+
+- **Pergunta:** o plano curto da correção 2026-12-14-04, a partir da investigação só de leitura (o pacote `dmzbot` não existe no npm, o nome está livre e o projeto nunca publicou), e o destino do que ficou fora dela.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-04 e as novas 2026-12-14-05, 06 e 07.
+- **Validade:** até a entrega dessas mudanças ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-04:** só documentação (`README.md`, `apps/docs`, `docs/`); `npx dmzbot` e `npm install -g dmzbot` dão lugar a `pnpm dmz` no código-fonte e a `docker compose exec dmz dmzbot` na imagem; os caminhos A e C do deploy em VPS (systemd com npm) ficam marcados como indisponíveis, apontando para o instalador e para o código-fonte; os roteiros históricos de verificação ficam; executada pelo Claude Code #3 na branch `dev/2026-12-14-04-instrucoes-npm`.
+  - **`npm-package.yml`:** fica como está, desativado e sem edição (2026-12-13-02).
+  - **2026-12-14-05 (correção, prioridade):** os mecanismos que instalam do npm passam a recusar o caminho npm enquanto não houver pacote próprio. O nome `dmzbot` não é reservado no npm agora.
+  - **2026-12-14-06 (ajuste):** as frases fixas da interface e o texto de uso do CLI com `npx dmzbot`.
+  - **2026-12-14-07 (correção):** os downloads de macOS, Ubuntu e Fedora prometidos no `README.md` e em `installation.mdx`.
+
+<a id="grilling-da-06"></a>
+
+## 2026-12-14 — Grilling da 06, rodadas 1 e 2
+
+- **Pergunta:** as rodadas 1 (Q1 a Q10) e 2 (Q11 a Q13) do grilling da 2026-12-13-06, adiantado pela [decisão da folga](#folga-durante-a-04).
+- **Citação:** à rodada 1, "Sim, todas as recomendações"; à rodada 2, "Q13 você mesmo escreve a Spec e o plano" e "Restante as recomendações".
+- **Escopo:** 2026-12-13-06.
+- **Validade:** até a entrega da 06 ou nova decisão do usuário.
+- **Efeito:** detalhes no [grilling da 06](../../.superpowers/sdd/2026-12-13-06-retirar-cloud/grilling.md); o resumo da 06 passa a incluir o workspace hospedado pelo portal e o cliente. A spec e o plano da 06 são escritos pelo orquestrador (Q13).
+
+<a id="plano-da-06"></a>
+
+## 2026-12-14 — Spec, plano e ADR 0013 da 06, plano curto da 2026-12-14-03 e a nova 2026-12-14-08
+
+- **Pergunta:** a aprovação da spec, do plano e da ADR 0013 da 2026-12-13-06, escritos pelo orquestrador (Q13 do grilling da 06); o plano curto da correção 2026-12-14-03, da investigação do Codex; e o destino das 18 falhas de `server/host` no Windows.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-06, 2026-12-14-03 e a nova 2026-12-14-08.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **06:** a [spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-cloud.md) e o [plano](../contexts/servidor-e-conversas/plans/2026-12-14-retirar-cloud.md) estão aprovados e a [ADR 0013](../architecture/decisions/0013-openmausbot-como-referencia.md) aceita, na branch da 06; a 06 passa a `em andamento` e executa depois da entrega da 05 e da 2026-12-14-02, por sessões em duas trilhas, com revisão do orquestrador a cada commit.
+  - **2026-12-14-03:** só testes (`server/themes/tool.test.ts`, `server/themes.tool.e2e.test.ts`, `server/drivers/codex-shared-home.test.ts` e, se compartilhada, uma sonda de capacidade de link em `server/testing/`); as asserções continuam inteiras no Linux; no Windows sem privilégio de link, junction nas pastas e os casos de link de arquivo condicionados a uma sonda real; produto, API e dados sem mudança; executada pelo Codex na branch `dev/2026-12-14-03-testes-windows`. O Modo de Desenvolvedor do Windows não é ligado.
+  - **2026-12-14-08 (correção, plataforma):** os 18 casos de `server/host` que falham com `EPERM` no Windows, numa mudança própria depois da 03.
+
+<a id="plano-da-14-05"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-05
+
+- **Pergunta:** o plano curto da correção 2026-12-14-05, da investigação só de leitura do orquestrador.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-05.
+- **Validade:** até a entrega da 05 desta data ou nova decisão do usuário.
+- **Efeito:**
+  - recusa do caminho npm, com teste que falha antes, em cinco pontos: o script de instalação do desktop por SSH (`electron/server-install-plan.mjs`) para antes de `npm view` e `npm install` com o código de falha `unpublished`, e a tela mostra o motivo e o caminho do instalador ou do código-fonte (frases novas em `en` e `pt-br`), enquanto uma instalação já presente continua sendo iniciada sem baixar; o plano de atualização da frota (`server/fleet.ts`) perde o passo npm e recusa; `server/service-cli.ts` recusa a cópia pelo npm; `server/update-check.ts` não sugere comando para o tipo `npm`; `deploy/update-npm.sh` recusa no início;
+  - a opção “Seu próprio servidor” não é escondida nesta correção;
+  - fora: documentação (2026-12-14-04), frases com `npx dmzbot` (2026-12-14-06) e `npm-package.yml`;
+  - executada pelo primeiro agente livre, na branch `dev/2026-12-14-05-recusar-npm`.
