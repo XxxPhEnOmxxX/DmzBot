@@ -1,6 +1,6 @@
 // Deletes the branches and worktrees of delivered changes, and only what passes every check here (ADR 0004). A check
 // that fails, errors or cannot tell keeps the item, and no option skips one. docs/changes/pull-requests.md says who
-// runs it: branch-cleanup.yml after a merge, the agent and Claude Code's session start for the rest.
+// runs it: the agent when a change is verified, and Claude Code's session start.
 //
 //   node scripts/clean-branches.mjs                     every remote branch, local branch and worktree
 //   node scripts/clean-branches.mjs --remote <branch>   one remote branch
