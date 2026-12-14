@@ -25,3 +25,15 @@ Resposta do usuário: “Aceito todas recomendações”.
 | Q275 | Execução na ordem aprovada (11 → 13 → 10 → 12); ADR e spec durante a 11. Nota no inventário da 06 já feita (ramos de equipe ficam). |
 | Q276 | No modo servidor, os padrões de bot novo da unidade não copiam `mcpServers` nem `toolScope`; o acesso vem da concessão à unidade. Emenda à spec da 11. |
 | Q277 | Página “Recursos da empresa”, aba “Recursos” no painel da unidade, “Minhas conexões” para a pessoa; a seção Acesso do bot mostra o concedido. |
+
+## Rodada 2 (2026-12-14)
+
+Resposta do usuário: “Q278 aceito”, com a observação “lembresse que o projeto está em desenvolvimento e não tem nenhuma instalação funcionando ainda”.
+
+| Q | Decisão |
+| --- | --- |
+| Q278 | O desconto `WAITING_FOR_PER_PERSON_DATA` (`permissions.ts`) sai na 12; o perfil Membro semeado continua sem `webhooks.create`; teste de que o Membro semeado não cria gatilho e de que o `mayTurn` de `trigger-requests` respeita o perfil de quem pede. |
+
+Pela observação, a spec não prevê migração nem compatibilidade com instalações existentes (Q271 fica: dados antigos do Cloud ignorados, sem leitura).
+
+A fronteira fica vazia; falta o usuário confirmar o entendimento.
