@@ -511,7 +511,7 @@ function ResearchCard({ bot, patch }: { bot: Bot; patch: (patch: { xResearch: bo
 
 /** On a Team Cloud: whether this bot may add and change the team's shared files, from any chat (an admin's to set). */
 function TeamFilesCard({ bot, patch }: { bot: Bot; patch: (patch: { teamFilesEdit: boolean }) => void }) {
-  const admin = useCan("content.share");
+  const admin = useCan("bots.manage");
   const on = bot.teamFilesEdit === true;
   return (
     <div className="flex items-center justify-between gap-4 rounded-xl bg-card p-4" data-testid="access-team-files">
