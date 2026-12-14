@@ -903,3 +903,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   4. **`PUT /api/agent-network`:** corpo `{ mode: "free" | "allowlist", destinations: string[] }`; resposta 200 com a política salva, no formato do `GET`; 400 com `serverError.agents.invalidDestination` e `errorParams.destination`.
   5. **`networkAllow` do bot:** a leitura do bot passa a trazer `networkAllow?: string[]`; a trilha A acrescenta o campo ao tipo do fio (`shared/`) na Tarefa 17, e a trilha B o declara só no estado do cliente. `PATCH /api/bots/:id` com `networkAllow: null` tira a lista ("vale o servidor"). Uma lista vazia nunca fecha o bot: a interface não a envia, e o servidor (Tarefa 17) trata `[]` como sem lista. O campo aparece só no modo servidor, para `bots.manage` ou `agents.network`, e salva por `PATCH` direto, com os estados salvando, salvo e recusa.
   6. **Página Segurança:** abre com `security.manage` ou `agents.network`. Quem só tem `agents.network` vê só a seção da rede; quem só tem `security.manage` não a vê.
+
+<a id="trilha-da-14-16"></a>
+
+## 2026-12-14 — Trilha da 2026-12-14-16
+
+- **Pergunta:** a trilha da 2026-12-14-16. No modo servidor, a conversa perde a pessoa e `serverThreadAudience` a entrega ao dono do bot em dois casos: `thread-starters.json` ilegível (o servidor começa com o mapa vazio) e gravação de conversa nova que falha antes de um reinício. Falha aberta anterior à 2026-12-14-12, achada no Code Review do PR #46.
+- **Citação:** "Confirmo".
+- **Escopo:** 2026-12-14-16.
+- **Validade:** até a entrega da 2026-12-14-16.
+- **Efeito:** correção que falha fechado, em Servidor e conversas:
+  - com `thread-starters.json` ilegível, o servidor recusa subir em modo servidor e diz o motivo;
+  - uma conversa sem pessoa fica só com quem tem `bots.manage`, em vez de ir ao dono do bot;
+  - executa depois da 2026-12-13-05, porque mexe na regra de audiência, com plano curto do orquestrador.
