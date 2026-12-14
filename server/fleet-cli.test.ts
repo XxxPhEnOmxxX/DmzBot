@@ -41,6 +41,19 @@ const registryFile = "/etc/dmzbot/fleet.json";
 const withRegistry = (workspaces = {}) => ({ [registryFile]: JSON.stringify({ ...emptyRegistry("agentada.cc"), workspaces }) });
 
 describe("dmzbot fleet", () => {
+
+  it("refuses to upgrade: the release comes from an npm package the project doesn't publish, and nothing is run or restarted", async () => {
+    const workspace: FleetWorkspace = { slug: "acme", host: "acme.agentada.cc", port: 8810, webhookPort: 8811, status: "running", createdAt: "" };
+    for (const [label, root, dryRun] of [["as root", true, false], ["as root with --dry-run", true, true], ["not root", false, false]] as const) {
+      const m = machine({ root, files: withRegistry({ acme: workspace }) });
+      const output = io();
+      expect(await runFleetCommand({ ...base, action: "upgrade", dryRun }, output.io, m.deps), label).toBe(2);
+      expect(output.err.join("\n"), label).toMatch(/fleet: .*upgrade.*isn't published/s);
+      expect(output.err.join("\n"), label).not.toMatch(/npm install/);
+      expect(m.calls, label).toEqual([]);
+      expect(output.out, label).toEqual([]);
+    }
+  });
   it("updates only managed OpenRouter models and rejects missing, malformed or redirected config", async () => {
     const workspace: FleetWorkspace = { slug: "acme", host: "acme.agentada.cc", port: 8810, webhookPort: 8811, status: "running", createdAt: "" };
     const path = "/var/lib/dmzbot/acme/.config/opencode/opencode.json";

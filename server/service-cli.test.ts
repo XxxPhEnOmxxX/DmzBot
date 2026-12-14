@@ -1,10 +1,14 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runServiceCommand, serviceServeArgs } from "./service-cli.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+
+// A service never copies the package with npm: any spawn is recorded here, and the test below expects none.
+const spawned = vi.hoisted(() => [] as unknown[][]);
+vi.mock("node:child_process", async (original) => ({ ...(await original<typeof import("node:child_process")>()), spawnSync: (...args: unknown[]) => { spawned.push(args); return { status: 0 }; } }));
 
 describe("dmzbot service", () => {
   let dir: string;
@@ -24,7 +28,7 @@ describe("dmzbot service", () => {
     expect(serviceServeArgs({ port: 1, dataDir: "/d", publicUrl: "https://bots.example.com", lan: true })).toEqual(["--port", "1", "--data-dir", "/d", "--public-url", "https://bots.example.com", "--lan"]);
   });
 
-  it("writes the unit next to the data and prints how to install it; under npx, runs a copy kept beside the data", () => {
+  it("writes the unit next to the data and prints how to install it", () => {
     const code = runServiceCommand({ action: "install", dataDir: dir, port: 8799, domain: "bots.example.com", script: "/usr/lib/node_modules/dmzbot/cli.js", node: "/usr/bin/node", platform: "linux", home: "/home/maus", user: "maus" }, io);
     expect(code).toBe(0);
     const unit = readFileSync(join(dir, "dmzbot.service"), "utf8");
@@ -32,21 +36,18 @@ describe("dmzbot service", () => {
     expect(unit).toContain("AmbientCapabilities=CAP_NET_BIND_SERVICE");
     expect(out.join("\n")).toContain("sudo systemctl enable --now dmzbot");
     expect(out.join("\n")).toContain("no setcap is needed");
+  });
 
-    out.length = 0;
+  it("under npx it refuses to copy the package with npm: nothing is spawned and no unit is written", () => {
     const npx = { action: "install" as const, dataDir: join(dir, "x"), port: 8799, publicUrl: "https://bots.example.com", script: "/home/maus/.npm/_npx/deadbeef/node_modules/dmzbot/dist-server/dmzbot.js", node: "/usr/bin/node", platform: "linux" as const, home: "/home/maus", user: "maus" };
-    const installs: string[] = [];
-    expect(runServiceCommand({ ...npx, installCopy: (prefix) => { installs.push(prefix); return false; } }, io)).toBe(1);
-    expect(err.join("\n")).toContain(`npm install --prefix ${join(dir, "x", "app", "latest")} dmzbot@latest`);
+    spawned.length = 0;
+    expect(runServiceCommand(npx, io)).toBe(1);
+    expect(spawned).toEqual([]);
+    expect(err.join("\n")).toMatch(/isn't published on npm/);
+    expect(err.join("\n")).not.toMatch(/npm install/);
     expect(existsSync(join(dir, "x", "dmzbot.service"))).toBe(false);
-    expect(runServiceCommand({ ...npx, installCopy: (prefix) => { installs.push(prefix); return true; }, exists: () => true }, io)).toBe(0);
-    const pinned = readFileSync(join(dir, "x", "dmzbot.service"), "utf8");
-    const script = join(dir, "x", "app", "latest", "node_modules", "dmzbot", "dist-server", "dmzbot.js");
-    expect(pinned).toContain(`ExecStart=/usr/bin/node ${/[\s"\\]/.test(script) ? `"${script.replace(/[\\"]/g, "\\$&")}"` : script} serve`);
-    expect(pinned).toContain("--public-url https://bots.example.com");
-    expect(pinned).not.toContain("--no-pair");
-    expect(pinned).toContain('Environment="DMZ_CLI_PREFIX=npx dmzbot"');
-    expect(installs).toEqual([join(dir, "x", "app", "latest"), join(dir, "x", "app", "latest")]);
+    expect(existsSync(join(dir, "x", "app"))).toBe(false);
+    expect(out).toEqual([]);
   });
 
   it("writes a launchd agent on macOS and explains uninstall on both", () => {

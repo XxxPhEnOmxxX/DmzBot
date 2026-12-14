@@ -310,12 +310,12 @@ export function preflightVerdict(facts) {
 /**
  * Node.js and the server package, side by side by version, then `current` pointed at that version. Safe to run again,
  * and one at a time: a second run while one is still going there (an earlier one whose ssh connection dropped) waits a
- * little, then stops with `busy`. A dropped connection doesn't stop it halfway. `floor`: the version there now, which
- * it never installs below.
+ * little, then stops with `busy`. A dropped connection doesn't stop it halfway. The package is never downloaded: the
+ * project publishes none on npm, so a version that isn't already in `app/` stops the run with `unpublished`, before
+ * Node.js or npm is touched. One that is there is started as it is.
  */
-export function installScript({ folder = DEFAULT_INSTALL_FOLDER, version, platform, port = DEFAULT_REMOTE_PORT, floor = null, lockWaitSeconds = 30 }) {
+export function installScript({ folder = DEFAULT_INSTALL_FOLDER, version, platform, port = DEFAULT_REMOTE_PORT, lockWaitSeconds = 30 }) {
   if (!VERSION.test(version ?? "")) throw new Error("version");
-  if (floor !== null && !VERSION.test(floor)) throw new Error("floor");
   const lockTries = Math.max(1, Math.ceil(Number(lockWaitSeconds) / 2) || 1);
   const sha = NODE_PIN.sha256[platform];
   if (!sha) throw new Error("platform");
@@ -325,7 +325,6 @@ export function installScript({ folder = DEFAULT_INSTALL_FOLDER, version, platfo
     ...SCRIPT_HEAD,
     rootLine(folder),
     `VERSION=${shellQuote(version)}`,
-    `FLOOR=${shellQuote(floor ?? "")}`,
     `NODE_DIR="$ROOT/node/${NODE_PIN.version}"`,
     // A hang-up (Cancel, or the connection dropping) doesn't stop a download halfway: it finishes, then the run stops
     // before switching `current`, so the next run does the switch, start, health check and rollback.
@@ -336,6 +335,9 @@ export function installScript({ folder = DEFAULT_INSTALL_FOLDER, version, platfo
     `takelock ${lockTries}`,
     // current and previous are links this script made; a real folder there (a copy) is never written into or pruned.
     "for L in current previous; do if [ -e \"$ROOT/$L\" ] && [ ! -L \"$ROOT/$L\" ]; then fail folder \"$ROOT/$L isn't a link the install made. Move it away, then try again\"; fi; done",
+    // The project publishes no `dmzbot` package on npm (the name is free there, so anyone could register it): a version
+    // not already on this machine is refused, before Node.js is downloaded and before npm is run, not even to look it up.
+    "if [ ! -f \"$ROOT/app/$VERSION/node_modules/dmzbot/dist-server/dmzbot.js\" ]; then fail unpublished \"dmzbot $VERSION isn't published on npm, so it can't be installed on this machine from here\"; fi",
     // Which install this is, whatever name reaches it: written once, kept across updates and repairs.
     "if ! grep -qx '[0-9a-f]\\{32\\}' \"$ROOT/install-id\" 2>/dev/null; then",
     "  I=$(od -An -tx1 -N16 /dev/urandom 2>/dev/null | tr -d ' \\n')",
@@ -352,32 +354,8 @@ export function installScript({ folder = DEFAULT_INSTALL_FOLDER, version, platfo
     `  rm -rf "$NODE_DIR"; mv "$T/${name}" "$NODE_DIR" && rm -rf "$T" || fail unpack "Couldn't unpack Node.js"`,
     "fi",
     "PATH=\"$NODE_DIR/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\"; export PATH",
-    // npm's cache stays in the install folder, never the person's own ~/.npm, and goes once the install is done.
-    "npm_config_cache=\"$ROOT/npm-cache\"; export npm_config_cache",
     ...PRUNE_FUNCTIONS,
-    "present() { [ -f \"$ROOT/app/$1/node_modules/dmzbot/dist-server/dmzbot.js\" ]; }",
-    // `atleast a b`: a is b or newer, by the same semver order as here.
-    `atleast() { node -e ${shellQuote(`process.exit((${compareVersions.toString()})(process.argv[1], process.argv[2]) >= 0 ? 0 : 1);`)} "$1" "$2"; }`,
-    // An app version not on npm yet (a release still publishing) installs the newest one there instead, never one older
-    // than the version there now: that one is repaired as it is, or the run stops when it can't be.
-    "if ! present \"$VERSION\" && ! npm view \"dmzbot@$VERSION\" version 2>/dev/null | grep -q .; then",
-    "  V=$(npm view dmzbot version 2>/dev/null)",
-    "  isversion \"$V\" || V=",
-    "  if [ -n \"$V\" ] && { [ -z \"$FLOOR\" ] || atleast \"$V\" \"$FLOOR\"; }; then VERSION=$V",
-    "  elif [ -n \"$FLOOR\" ] && present \"$FLOOR\"; then VERSION=$FLOOR",
-    "  elif [ -n \"$FLOOR\" ]; then fail newerMissing \"$FLOOR isn't on npm and an older version is never installed over it\"",
-    "  fi",
-    "fi",
-    "APP=\"$ROOT/app/$VERSION\"",
-    "if ! present \"$VERSION\"; then",
-    "  say step package",
-    // Room first: versions nothing points at go before the new one comes in.
-    "  prune \"$VERSION\"",
-    "  rm -rf \"$APP.partial\"; mkdir -p \"$APP.partial\"",
-    "  (trap '' HUP; exec npm install --prefix \"$APP.partial\" \"dmzbot@$VERSION\" --no-audit --no-fund --omit=dev --loglevel=error) >\"$ROOT/logs/install.log\" 2>&1 || fail package \"$(tail -n 4 \"$ROOT/logs/install.log\")\"",
-    "  rm -rf \"$APP\"; mv \"$APP.partial\" \"$APP\" || fail package \"Couldn't finish the install\"",
-    "fi",
-    // Nobody is there any more to start it and check it answers: leave app/$VERSION ready for the next run.
+    // Nobody is there any more to start it and check it answers: stop here, the next run does the switch.
     "if gone; then exit 3; fi",
     "if C=$(inapp \"$ROOT/current\") && [ \"$C\" != \"$VERSION\" ]; then ln -sfn \"app/$C\" \"$ROOT/previous\"; fi",
     "ln -sfn \"app/$VERSION\" \"$ROOT/current\"",

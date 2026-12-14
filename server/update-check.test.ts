@@ -100,7 +100,17 @@ describe("server update check", () => {
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch).toHaveBeenCalledWith(STABLE_CHANNEL_URL, expect.anything());
-    expect(await createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "npm", fetch })()).toMatchObject({ latest: "0.1.93", command: "npm install -g dmzbot@0.1.93", restart: true });
+    // An npm install is told the version and no command: the project publishes no package to install it from.
+    const npm = await createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "npm", fetch })();
+    expect(npm).toMatchObject({ latest: "0.1.93", available: true });
+    expect(npm).not.toHaveProperty("command");
+    expect(npm).not.toHaveProperty("restart");
+  });
+
+  it("suggests no command for an npm install, the same as for one it can't place", () => {
+    expect(updateCommand("npm")).toBeUndefined();
+    expect(updateCommand("npm", { version: "0.1.93", stable: false })).toBeUndefined();
+    expect(updateCommand("npm")).toEqual(updateCommand("unknown"));
   });
 
   it("offers nothing to a server that is already on the stable version or past it", async () => {
@@ -150,7 +160,9 @@ describe("server update check", () => {
     let now = 0;
     const fetch = github("v0.1.92", "0.1.92");
     const check = createUpdateChecker({ source: SOURCE, current: "0.1.92", install: "npm", fetch, now: () => now });
-    expect(await check()).toMatchObject({ available: false, latest: "0.1.92", command: "npm install -g dmzbot@0.1.92", restart: true });
+    const answer = await check();
+    expect(answer).toMatchObject({ available: false, latest: "0.1.92" });
+    expect(answer).not.toHaveProperty("command");
     now = 59 * 60_000;
     await check();
     expect(fetch).toHaveBeenCalledTimes(1);
