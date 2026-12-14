@@ -7,12 +7,14 @@
 //   The most specific line wins: a literal segment over `:name`, `:name` over `/*`, an exact path over a prefix.
 // - `rule`: who passes. A permission (or a list, any one of them) is the least that gets a person to the handler; the handler
 //   may ask for more by the resource or the field, never for less (ADR 0010, 3).
+//   `turn` is a bot's own routes: only a live turn's bearer passes, and internal-route-permissions.ts says what each one takes.
 // - `service`: the trust `service` reaches this route too (today's SERVICE_ALLOW, until 2026-12-13-05).
 // - `why`: set on a line that gives less than `CLIENT_ALLOW` gave a member, or that the spec singles out.
 import type { Permission } from "../../shared/identity/permissions.ts";
+import type { Method } from "./route-match.ts";
 
-export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-export type RouteRule = "public" | "account" | "base" | "service" | "off" | Permission | readonly Permission[];
+export type { Method };
+export type RouteRule = "public" | "account" | "base" | "service" | "turn" | "off" | Permission | readonly Permission[];
 export interface RouteEntry {
   methods: readonly Method[];
   path: string;
@@ -379,8 +381,10 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/desktop/*", "a lent computer, going away with Cloud"),
   off("/api/testing/*", "exists only in test builds"),
 
-  // ── The turn's own routes, for the shell of a bot (until 2026-12-13-05) ──────────────────────────────────────────────
-  row(ALL, "/api/internal/*", "service", { service: true }),
+  // ── A bot's turn, by its bearer (ADR 0012): the permission of each route is in internal-route-permissions.ts ─────────
+  row(ALL, "/api/internal/*", "turn"),
+
+  // ── The trust `service`, for the shell of a bot (until 2026-12-13-05) ────────────────────────────────────────────────
   row(["POST"], "/api/bots/:id/messages/guarded", "service", { service: true }),
   row(["GET"], "/api/bots/:id/requests/:id", "service", { service: true }),
   row(["POST"], "/api/bots/:id/requests/:id/interrupt", "service", { service: true }),

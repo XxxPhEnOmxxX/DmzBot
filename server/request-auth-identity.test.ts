@@ -30,11 +30,16 @@ const HOST = "dmz.example.test";
 const person = (role: "admin" | "member" = "admin") => activePerson(db, `${role}@example.test`, role);
 const signedIn = (role: "admin" | "member" = "admin") => createSession(db, { person: person(role), deviceId: null, verified: true }, Date.now()).token;
 
-function ask(path: string, headers: Record<string, string>, { method = "GET", identity = true }: { method?: string; identity?: boolean } = {}) {
-  const req = { method, url: path, headers: { host: HOST, "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https", ...headers }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage;
+const TURN_BEARER = "Bearer synthetic-turn-bearer";
+const PROXIED = { host: HOST, "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https" };
+const HERE = { host: "127.0.0.1:4100" };
+
+function ask(path: string, headers: Record<string, string>, { method = "GET", identity = true, from = PROXIED }: { method?: string; identity?: boolean; from?: Record<string, string> } = {}) {
+  const req = { method, url: path, headers: { ...from, ...headers }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage;
   const options: ResolveOptions = {
     sessions, cookieName: OLD_COOKIE, streamPath: "/api/events", url: new URL(path, `https://${HOST}`), loopbackTrust: "service",
     ...(identity ? { identity: createIdentityGate(db) } : {}),
+    turnBearer: (header) => header === TURN_BEARER,
   };
   return resolveRequestAuth(req, options);
 }
@@ -116,5 +121,59 @@ describe("server mode: who the gate lets in", () => {
     vi.stubEnv("DMZ_MODE", "server");
     const token = createSession(db, { person: activePerson(db, "boss@example.test", "owner"), deviceId: null, verified: true }, Date.now()).token;
     expect(ask("/api/made-up", cookie(token))).toMatchObject({ auth: null, status: 403, refusal: { code: "route_undeclared" } });
+  });
+});
+
+describe("server mode: who reaches a bot's internal routes", () => {
+  const path = "/api/internal/threads";
+  beforeEach(() => vi.stubEnv("DMZ_MODE", "server"));
+
+  it("takes a live turn's bearer, wherever the connection comes from", () => {
+    for (const from of [PROXIED, HERE]) {
+      expect(ask(path, { authorization: TURN_BEARER }, { method: "POST", from })).toMatchObject({ auth: { kind: "loopback", trust: "service" } });
+    }
+  });
+
+  it("answers 401 to this machine without a bearer, and to a bearer that is no live turn's", () => {
+    for (const from of [PROXIED, HERE]) {
+      for (const headers of [{}, { authorization: "Bearer made-up" }, { authorization: "Basic eDp5" }] as Record<string, string>[]) {
+        expect(ask(path, headers, { method: "POST", from })).toMatchObject({ auth: null, status: 401 });
+      }
+    }
+  });
+
+  it("answers 401 to a signed-in person, the owner too, by cookie or script token", async () => {
+    const owner = createSession(db, { person: activePerson(db, "boss@example.test", "owner"), deviceId: null, verified: true }, Date.now()).token;
+    expect(ask("/api/bots", cookie(owner)).auth).toMatchObject({ kind: "session" });
+    expect(ask(path, cookie(owner))).toMatchObject({ auth: null, status: 401 });
+    const { createHash } = await import("node:crypto");
+    const token = "dmzt_synthetic-token-for-the-test";
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, scopes, created_at, expires_at) VALUES ('t3', ?, 'ci', ?, 'dmzt_sy', 'client', 0, ?)")
+      .run(person().id, createHash("sha256").update(token).digest("hex"), Date.now() + 60_000);
+    expect(ask("/api/bots", { authorization: `Bearer ${token}` }).auth).toMatchObject({ kind: "session" });
+    expect(ask(path, { authorization: `Bearer ${token}` })).toMatchObject({ auth: null, status: 401 });
+  });
+
+  it("refuses a turn an internal route without a line (403), and one that is off (404)", () => {
+    expect(ask("/api/internal/made-up", { authorization: TURN_BEARER }, { method: "POST", from: HERE })).toMatchObject({ auth: null, status: 403, refusal: { code: "route_undeclared" } });
+    expect(ask("/api/internal/phone/claim", { authorization: TURN_BEARER }, { method: "POST", from: HERE })).toMatchObject({ auth: null, status: 404, refusal: { code: "server_mode" } });
+  });
+
+  it("opens no other route with a turn's bearer from outside this machine", () => {
+    expect(ask("/api/bots", { authorization: TURN_BEARER })).toMatchObject({ auth: null, status: 401 });
+  });
+
+  it("refuses every bearer when the server gives the gate no way to check one", () => {
+    const req = { method: "POST", url: path, headers: { ...HERE, authorization: TURN_BEARER }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage;
+    expect(resolveRequestAuth(req, { sessions, cookieName: OLD_COOKIE, streamPath: "/api/events", url: new URL(path, `https://${HOST}`), loopbackTrust: "service", identity: createIdentityGate(db) }))
+      .toMatchObject({ auth: null, status: 401 });
+  });
+});
+
+describe("local mode", () => {
+  it("never asks the table of internal routes: the handler checks the bearer, as before", () => {
+    for (const path of ["/api/internal/threads", "/api/internal/made-up", "/api/internal/phone/claim"]) {
+      expect(ask(path, {}, { method: "POST", identity: false, from: HERE })).toMatchObject({ auth: { kind: "loopback", trust: "service" } });
+    }
   });
 });

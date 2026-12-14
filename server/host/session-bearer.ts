@@ -24,3 +24,12 @@ export function sessionBearer(credentials: SessionCredentials, capability: Beare
   const slot = `${grants.botId} ${grants.kind}${grants.connectorsFor ? ` ${grants.connectorsFor}` : ""}`;
   return bearerForGrants(credentials, grants.threadId, slot, JSON.stringify({ ...grants, approval }));
 }
+
+/** What the server keeps behind a minted bearer. Security invariant: the bearer of the engine's hooks names nobody, so it
+ * carries none of the person's permissions. On Claude it sits in a file any program of the conversation can read; it opens
+ * the hook route alone. Whoever asked still tells one person's hooks bearer from another's (`sessionBearer`). */
+export function turnRecordOf<T extends { kind: string; actor?: string }>(capability: T): T {
+  if (capability.kind !== "hooks") return capability;
+  const { actor: _asked, ...record } = capability;
+  return record as T;
+}

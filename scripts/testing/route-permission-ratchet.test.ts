@@ -48,11 +48,20 @@ describe("the route-permission table", () => {
     for (const path of known) {
       for (const method of METHODS) {
         const entry = findRoute(method, path);
+        // A bot's internal routes: local mode's service trust reaches them, server mode asks for the turn's bearer instead.
+        if (entry?.rule === "turn") continue;
         const marked = entry !== null && (entry.service === true || entry.rule === "service");
         if (serviceAllowed(method, path) !== marked) wrong.push(`${method} ${path}: SERVICE_ALLOW ${serviceAllowed(method, path)}, table ${marked}`);
       }
     }
     expect(wrong).toEqual([]);
+  });
+
+  it("asks for a turn's bearer on every internal route, and on no other", () => {
+    for (const path of [...known, "/api/internal/made-up"]) {
+      for (const method of METHODS) expect([method, path, findRoute(method, path)?.rule === "turn"]).toEqual([method, path, path.startsWith("/api/internal/")]);
+    }
+    expect(ROUTE_PERMISSIONS.filter((entry) => entry.rule === "turn" && entry.service)).toEqual([]);
   });
 
   it("closes every pairing route of local mode", () => {

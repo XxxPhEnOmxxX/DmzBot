@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { SessionCredentials } from "../engine-prestart.ts";
-import { sessionBearer } from "./session-bearer.ts";
+import { sessionBearer, turnRecordOf } from "./session-bearer.ts";
 import { createTurnActors } from "./turn-actor.ts";
 
 const ANA = "p_aaaaaaaaaaaaaaaaaaaaaa";
@@ -57,5 +58,25 @@ describe("a conversation's bearer from turn to turn", () => {
     turn(BETO);
     expect(turn(ANA)).not.toBe(first);
     expect([...credentials.get("room")!.keys()]).toEqual(["bot agents"]);
+  });
+});
+
+describe("what the server keeps behind a bearer", () => {
+  it("names whoever asked, except behind the bearer of the engine's hooks", () => {
+    const capability = { botId: "bot", threadId: "room", kind: "agents", actor: ANA };
+    expect(turnRecordOf(capability)).toEqual(capability);
+    expect(turnRecordOf({ ...capability, kind: "hooks" })).toEqual({ botId: "bot", threadId: "room", kind: "hooks" });
+  });
+
+  it("is what the server writes down for every bearer it mints", () => {
+    // The hooks bearer opens one route, whose kind check answers first, so no request shows this from outside.
+    const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+    expect([...index.matchAll(/internalCapabilities\.set\(token, \{\s*([^\n]+?),\r?\n/g)].map((hit) => hit[1])).toEqual(["...turnRecordOf(capability)"]);
+    expect(index.split("internalCapabilities.set(").length - 1).toBe(1);
+  });
+
+  it("keeps the hooks bearers of two people apart all the same", () => {
+    const { turn } = room(true);
+    expect(turn(BETO, { kind: "hooks" })).not.toBe(turn(ANA, { kind: "hooks" }));
   });
 });

@@ -652,7 +652,7 @@ import { withScopeHint } from "./connector-scope-hint.ts"; import { accountsByAp
 import { connectorFileDeps, connectorFileScope, prepareConnectorFiles, withMissingFileHint } from "./connector-files.ts";
 import { createConnectorCards } from "./host/connector-cards.ts";
 import { createLoginMailCodes } from "./host/login-mail-codes.ts"; import { startEngineSessionSweep } from "./host/engine-session-sweep.ts"; import { createLateToolResults } from "./host/late-tool-results.ts"; import { internalBodyRefusal } from "./host/internal-body-ids.ts";
-import { onThreadMade, onThreadSeen, personAsks as personAskAt, sawThread } from "./thread-presence.ts"; import { createEnginePrestart, prestartClosed } from "./engine-prestart.ts"; import { sessionBearer } from "./host/session-bearer.ts"; import { createPreparedThreads } from "./prepared-threads.ts"; import { prestartAllowed } from "./drivers/session-idle.ts"; import { createWarmSummaryHost, HARNESS_IDLE_FRACTION } from "./host/warm-summary-host.ts";
+import { onThreadMade, onThreadSeen, personAsks as personAskAt, sawThread } from "./thread-presence.ts"; import { createEnginePrestart, prestartClosed } from "./engine-prestart.ts"; import { sessionBearer, turnRecordOf } from "./host/session-bearer.ts"; import { createInternalTurnGate } from "./host/internal-turn-gate.ts"; import { testingKey, testingTurnOrigin } from "./host/testing-turn.ts"; import { createPreparedThreads } from "./prepared-threads.ts"; import { prestartAllowed } from "./drivers/session-idle.ts"; import { createWarmSummaryHost, HARNESS_IDLE_FRACTION } from "./host/warm-summary-host.ts";
 
 const PORT = Number(process.env.DMZ_PORT || process.env.OGB_PORT || 8799);
 const WEBHOOK_PORT = Number(process.env.DMZ_WEBHOOK_PORT || PORT + 1);
@@ -1626,6 +1626,7 @@ const turnActors = createTurnActors({
   root: (workId) => { const node = coordinator.node(workId); return node && coordinator.node(node.rootId); },
 });
 const turnCallSignals = createTurnCallSignals(internalCapabilityIsActive);
+const internalTurnGate = createInternalTurnGate({ people: identity?.people ?? null, bot: (id) => store.bot(id) });
 const internalGenerationByProviderTurn = new ProviderTurnGenerationRegistry();
 const computerSelectionTurns = new Map<string, ComputerSelection<Parameters<typeof startTurn>[2], DirectTurnOutcome, Message, DataContext>>();
 // Standing bearer tokens for bots running outside this server (external-runtimes.json, mode 600): peer comms on one thread only; missing bindings fail closed.
@@ -1683,7 +1684,7 @@ function mintInternalCapability(minted: Omit<InternalCapability, "orphanExpiresA
   // Minted twice in one turn: keep that turn's record and its counters.
   if (internalCapabilities.get(token)?.generation !== capability.generation) {
     internalCapabilities.set(token, {
-      ...capability,
+      ...turnRecordOf(capability),
       ...(capability.kind === "connectors" ? { gmailDrafts: gmailDrafts.forTurn(capability.threadId, capability.generation, capability.roomHandoffId) } : {}),
       orphanExpiresAt: Date.now() + INTERNAL_CAPABILITY_ORPHAN_MS,
       turnStartedAt: Date.now(),
@@ -12522,6 +12523,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       companionMutationToken,
       features: { sharedComputers: lendingEnabled(), perBotLocalVm: !CLOUD_HOME && localVmMode(cfg) === "per-bot" },
       loopbackTrust: LOOPBACK.trust,
+      turnBearer: (header, m, p) => authorizedInternalCapability(header) !== null || (m === "POST" && p === "/api/internal/hook" && lateToolResults.holder(header) !== null),
       cliOwnerToken, trustLocalBrowser: LOOPBACK.localBrowsers, restricted: (session, m, p, u) => linkSessionRefusal(session, m, p) ?? (CLOUD_TEAM ? moveInRefusal(session, m, p, u) : null), scopeRefusal: (m, p) => liveScopeRefusal(cfg, m, p),
     });
     // The session term slides on use, so re-issue the cookie on every cookie request; handlers that clear it later overwrite this header.
@@ -12645,17 +12647,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       return json(res, applied.ok ? 200 : 400, { ...applied, report: orgLibrary.lastReport() });
     }
     if (method === "POST" && path === "/api/testing/internal-capability") {
-      const expected = process.env.DMZ_TEST_INTERNAL_CAPABILITY_KEY ?? "";
-      const actual = Array.isArray(req.headers["x-dmzbot-test-capability"])
-        ? ""
-        : String(req.headers["x-dmzbot-test-capability"] ?? "");
-      const expectedBytes = Buffer.from(expected);
-      const actualBytes = Buffer.from(actual);
-      if (
-        !expected ||
-        actualBytes.length !== expectedBytes.length ||
-        !timingSafeEqual(actualBytes, expectedBytes)
-      ) return json(res, 404, { error: "not found" });
+      const key = testingKey(process.env.DMZ_TEST_INTERNAL_CAPABILITY_KEY, req.headers["x-dmzbot-test-capability"]);
+      if (!key) return json(res, 404, { error: "not found" });
       const parsed = z.object({
         botId: z.string().regex(/^[\w-]{1,128}$/),
         threadId: z.string().regex(/^[\w-]{1,128}$/),
@@ -12682,6 +12675,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           level: owner?.group ? delegatedLevel.roomTurn(minted, threadId, undefined) : approvalModeForTurn(store.projectBotForTask(minted.id, threadId) ?? minted, false, threadId),
           ...(opener ? { opener } : {}), origin: requestWorkOrigin({ line: latestUser }),
         });
+        const asked = testingTurnOrigin(key, store.activePath(threadId)); if (asked) turnActors.registerTurnActor(threadId, generation, asked);
       }
       const { deliversSavedFiles, ...grants } = parsed.data;
       const token = mintInternalCapability({
@@ -12738,6 +12732,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       if (claimedThread !== null && claimedThread !== internalCapability.threadId) {
         return json(res, 403, { error: "the internal capability belongs to a different conversation" });
       }
+      const lacking = internalTurnGate.refusal(internalCapability, method, path); if (lacking) return json(res, 403, lacking);
       const readInternalBody = async () => {
         const body = await readBody(req);
         // Authorization at header time is not a lease: if the owning turn settled meanwhile, die before any side effect.

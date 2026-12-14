@@ -40,6 +40,12 @@ export const USER_ERROR = {
   "serverError.identity.invalid": "something in that request is not valid",
   "serverError.identity.origin": "forbidden: this request did not come from this server's own pages",
   "serverError.identity.signIn": "unauthorized: sign in to this server",
+  "serverError.agents.permission": "This action needs the permission {permission}",
+  "serverError.agents.outsidePolicy": "{destination} is outside the agents' internet access. Ask who manages the agents' network to allow it.",
+  "serverError.agents.invalidDestination": "{destination} is not a public internet destination. Use a name like api.example.com, *.example.com or a public address.",
+  "serverError.agents.unbrokeredKey": "On this server, this AI account's key would be within the bots' reach. Use an account whose key the server protects.",
+  "serverError.agents.subscriptionLogin": "Signing in with a subscription isn't available on this server. Use an API key instead.",
+  "serverError.agents.actsAsOwner": "A key that acts as the owner isn't available on this server. Its calls run like any other key's.",
   "serverError.auth.installationRemoved": "unauthorized: this copy of DmzBot was removed from this place; connect it again from the app",
   "serverError.auth.crossOrigin": "forbidden: cross-origin request",
   "serverError.auth.browserSessionBearer":

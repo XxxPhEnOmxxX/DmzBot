@@ -12,7 +12,8 @@ import { denyReason as companionDenial, isCompanionNotice } from "../companion/s
 import type { ServerTextParams } from "../shared/server-text.ts";
 import { userError, type UserError, type UserErrorKey } from "./user-errors.ts";
 import { IDENTITY_SESSION_COOKIE, readServerMode } from "./identity/server-mode.ts";
-import { judgeRoute, type Verdict } from "./identity/route-gate.ts";
+import { findRoute, judgeRoute } from "./identity/route-gate.ts";
+import { denyRoute } from "./identity/route-refusal.ts";
 import type { Principal } from "./identity/sessions.ts";
 import type { Permission } from "../shared/identity/permissions.ts";
 
@@ -795,6 +796,8 @@ export interface ResolveOptions {
   restricted?(session: SessionRecord, method: string, path: string, url: URL): string | null;
   /** The sentence a person reads when their session lacks the scope for this request; null keeps the bare refusal. */
   scopeRefusal?(method: string, path: string): string | null;
+  /** Server mode: whether an Authorization header is a live turn's bearer, for the internal routes of a bot. Absent: none is. */
+  turnBearer?(header: string | string[] | undefined, method: string, path: string): boolean;
 }
 
 const CLI_OWNER_HEADER = "x-dmzbot-cli-owner";
@@ -840,17 +843,6 @@ function secureTokenMatch(actual: string | undefined, expected: string): boolean
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-/** The refusal of the table of permissions, in the words a person reads. */
-function denyRoute(verdict: Extract<Verdict, { allow: false }>, method: string, path: string): RequestAuthResult {
-  const code = verdict.code ?? "permission";
-  if (code === "permission" && verdict.permission) {
-    const { error, errorKey, errorParams } = userError("serverError.identity.permission", { permission: verdict.permission });
-    return { auth: null, status: 403, error, errorKey, errorParams, refusal: { code, permission: verdict.permission } };
-  }
-  const error = `no route: ${method} ${path}`;
-  return { auth: null, status: verdict.status === 401 ? 403 : verdict.status, error, refusal: { code } };
-}
-
 export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions): RequestAuthResult {
   const method = req.method ?? "GET";
   const path = options.url.pathname;
@@ -862,6 +854,12 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   const identity = options.identity ?? installedIdentity;
   // Without the gate, server mode refuses every session credential rather than fall back to local mode's.
   const serverMode = Boolean(identity) || readServerMode(process.env);
+  // A bot's internal routes take the turn's bearer and nothing else: no session is looked at, nor where the request comes from.
+  if (serverMode && findRoute(method, path)?.rule === "turn") {
+    const verdict = judgeRoute(method, path, options.turnBearer?.(req.headers.authorization, method, path) ? { kind: "turn" } : { kind: "stranger" });
+    if (verdict.allow) return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };
+    return verdict.status === 401 ? deny(401, "unauthorized") : denyRoute(verdict, method, path);
+  }
   const cookies = parseCookies(headerValue(req.headers.cookie));
   const cookie = (serverMode ? cookies.get(IDENTITY_SESSION_COOKIE) : undefined) ?? cookies.get(options.cookieName);
   const ticket = path === options.streamPath ? options.url.searchParams.get("ticket") : null;

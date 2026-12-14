@@ -10,8 +10,9 @@ Branches: `dev/2026-12-13-05-autoridade-dos-agentes` (trilha A, servidor), `-int
 | --- | --- | --- | --- | --- |
 | 0 base | A | revisada pelo orquestrador | `f8bb0d7484` e `2f1af5cc54` | Sem código. Ver “Base”. Revisão: aprovada; o merge só traz os documentos da 05, as âncoras estão todas presentes e a bateria passa. |
 | 1 inventário | A | revisada pelo orquestrador | `886e849592` | Sem código. Ver “Inventário”. As dúvidas foram decididas nas Q180 a Q205 (`54ec18f187`). |
-| 2 autoridade do turno | A | revisada pelo orquestrador; correção do bearer feita, aguarda revisão | `7ec13c086c` (merge da `main`), `4a0d77346e` e este commit (bearer) | `turn-authority.test.ts` e `turn-actor.test.ts`, 24 falhas por asserção sobre um esqueleto que só nega, e `permissionsOf` em `people-directory.test.ts`. Ver “Tarefa 2”. Revisão: aprovada, com uma correção: o bearer de sessão servia a turnos de pessoas diferentes. Ver “Correção do bearer de sessão”. |
-| 3 regra `turn`, tabela das rotas internas e catraca | A | pendente | | |
+| 2 autoridade do turno | A | revisada e aprovada pelo orquestrador, com a correção do bearer | `7ec13c086c` (merge da `main`), `4a0d77346e` e este commit (bearer) | `turn-authority.test.ts` e `turn-actor.test.ts`, 24 falhas por asserção sobre um esqueleto que só nega, e `permissionsOf` em `people-directory.test.ts`. Ver “Tarefa 2”. Revisão: aprovada, com uma correção: o bearer de sessão servia a turnos de pessoas diferentes. Ver “Correção do bearer de sessão”. |
+| 3a regra `turn`, tabela das rotas internas e catracas | A | feita, aguarda revisão | este commit | `route-gate`, `request-auth-identity`, `internal-route-permissions`, `internal-turn-gate`, `testing-turn`, a catraca das rotas internas e `internal-routes.e2e`. Ver “Tarefa 3a”. |
+| 3b permissão exata pelo corpo | A | pendente | | Espera a revisão da 3a. |
 | 4 fim da confiança `service` e do loopback | A | pendente | | |
 | 5 recusa por falta de permissão e grupo `agents` da Auditoria | A | pendente | | |
 | 6 nível “perguntar” | A | pendente | | |
@@ -107,6 +108,37 @@ O bearer da conversa não levava em conta quem pediu o turno. Numa sala, o que o
   - Os dois arquivos da correção, `turn-actor`, `engine-prestart`, `managed-desktop-cleanup` e a catraca de tamanho: 102 testes aprovados.
   - `per-person.e2e`, `comms` e os e2e de motor aquecido: 84 aprovados e 1 falha, em `server/cache-keepwarm-waits.e2e.test.ts`. Ela também acontece sem esta correção: `server/testing/check-back-clock-hooks.mjs` procura um trecho com LF, e `server/host/check-backs.ts` está com CRLF neste checkout do Windows.
   - Quatro mutações, na regra e na ligação em `server/index.ts`: todas fizeram um teste falhar.
+
+## Tarefa 3a
+
+Em 2026-12-14, no Windows. A Tarefa 3 foi dividida em 3a e 3b; os contratos estão em `docs/changes/decisions.md#contratos-da-tarefa-3-da-05`, na `main` local.
+
+- **O portão:** no modo servidor, `/api/internal/*` só aceita o bearer de um turno vivo ou de um runtime externo registrado. Sessão de pessoa, token de script e a própria máquina recebem 401, e a origem da conexão não conta. Rota sem linha: 403 `route_undeclared`. Rota `off`: 404 `server_mode`. O bearer de ganchos de um turno encerrado só passa em `/api/internal/hook`.
+- **A tabela:** `server/identity/internal-route-permissions.ts`, uma linha por rota, pelas Q188 a Q203. `server/identity/route-match.ts` tem a comparação de caminhos, tirada do portão para servir às duas tabelas.
+- **A permissão:** `server/host/internal-turn-gate.ts` confere a linha com `mayTurn` depois das cercas de antes do corpo e responde 403 `agent_permission`. As rotas cuja permissão depende do corpo têm um campo `also`: até a 3b, o turno precisa de todas as permissões que o corpo poderia pedir.
+- **Bearer dos ganchos:** pelo código, a capacidade viva levava quem pediu, e `mayTurn` concederia as permissões dessa pessoa; só a cerca por tipo impedia. O registro agora não nomeia ninguém. O bearer continua diferente por pessoa, e o do turno encerrado já não tinha ninguém.
+- **Rota de teste:** `POST /api/testing/internal-capability` registra quem escreveu a última linha de pessoa da conversa, só com a chave que a rota já pedia e nunca com a marca `__DMZ_RELEASE_BUILD__`. A marca só passa a valer no bundle no ponto de encontro com a trilha C; até lá, só a chave protege.
+- **`mcp-http`:** pede bearer vivo, e a rota de dentro confere a própria permissão, provado no servidor real.
+- **Catraca de tamanho:** `server/index.ts` com 14.872 linhas, folga 43. O limite não mudou. `server/request-auth.ts` passaria de 1.000 linhas, e a resposta de recusa foi para `server/identity/route-refusal.ts`.
+- **Catraca do `service`:** vermelha esperada (`it.fails`) até a Tarefa 4, com as 15 linhas que ela fecha listadas em `scripts/testing/internal-route-ratchet.test.ts`.
+
+**Vermelhos conhecidos neste commit:**
+
+- `server/user-errors.test.ts`, um teste: as seis chaves `serverError.agents.*` só entram em `en.json` no ponto de encontro com a trilha B.
+- `server/identity/per-person.e2e.test.ts`, “a routine made in a person's private chat”: um Membro agenda uma rotina pelo bot, e até a 3b `trigger-requests` pede também `webhooks.create`. Com a linha relaxada, os quatro casos passaram.
+
+**Limites conhecidos:**
+
+- A catraca não vê uma ação nova sob um prefixo montado, como `x/`. O servidor a recusa, por não ter linha.
+- Nenhum pedido mostra de fora que o registro dos ganchos não nomeia ninguém, porque a cerca por tipo responde antes. A prova é de unidade, mais um teste que lê a ligação em `server/index.ts`.
+
+**Verificação**, com `--maxWorkers=2`:
+
+- `pnpm lint` e `pnpm typecheck`, saída 0.
+- **Falharam primeiro:** 139 testes em 8 arquivos, sobre esqueletos vazios; corrigidas as esperas do e2e e o leitor da catraca, 7 nesses dois arquivos. Os três testes do registro em `session-bearer.test.ts` vieram depois do código; a mutação da ligação prova o que a lê.
+- **Bateria final** (`server/identity` inteiro, `request-auth`, os módulos da tarefa, `mcp-http` e 10 catracas): 749 aprovados, 1 falha, 1 falha esperada e 6 pulados. A falha e o e2e que para no preparo são os vermelhos conhecidos.
+- **Modo local** (`comms`, visibilidade, cartões, dados, e-mail e Chief, mais o e2e do bearer): 45 aprovados e 23 pulados, com 2 dos 7 arquivos inteiros pulados.
+- **Mutações:** 20, todas mortas. A 17, da ligação do registro dos ganchos, sobreviveu ao e2e e ganhou um teste.
 
 ## Inventário
 

@@ -190,8 +190,8 @@ export function serverApiRoutes(): { path: string; from: string }[] {
   for (const file of readdirSync(server, { recursive: true, encoding: "utf8" })) {
     if (!/\.tsx?$/.test(file) || /\.test\.tsx?$/.test(file) || SKIP_DIRS.test(file)) continue;
     const name = relative(ROOT, join(server, file)).replace(/\\/g, "/");
-    // The table and the gate speak of routes; they are not routes.
-    if (/^server\/identity\/route-(?:permissions|gate)\.ts$/.test(name)) continue;
+    // The tables and the gate speak of routes; they are not routes.
+    if (/^server\/identity\/(?:route-(?:permissions|gate|match)|internal-route-permissions)\.ts$/.test(name)) continue;
     const text = withoutComments(readFileSync(join(server, file), "utf8"));
     for (const source of regexSources(text, name)) {
       for (const path of expand(parseRegex(source)).flatMap(cleanup)) if (!seen.has(path)) seen.set(path, name);

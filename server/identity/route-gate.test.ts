@@ -11,6 +11,7 @@ const AUDITOR = person(["audit.view"]);
 const NOBODY = person([]);
 const STRANGER: Caller = { kind: "stranger" };
 const SERVICE: Caller = { kind: "service" };
+const TURN: Caller = { kind: "turn" };
 
 const status = (method: string, path: string, caller: Caller) => {
   const verdict = judgeRoute(method, path, caller);
@@ -59,14 +60,35 @@ describe("each rule against each caller", () => {
   });
 
   it("opens `service` to the service trust alone, and to the routes it shares with signed-in people", () => {
-    expect(status("POST", "/api/internal/threads", SERVICE)).toBe("allow");
-    expect(status("POST", "/api/internal/threads", OWNER)).toBe(403);
-    expect(status("POST", "/api/internal/threads", STRANGER)).toBe(401);
+    expect(status("GET", "/api/health/engines", SERVICE)).toBe("allow");
+    expect(status("GET", "/api/health/engines", OWNER)).toBe(403);
+    expect(status("GET", "/api/health/engines", STRANGER)).toBe(401);
     expect(status("GET", "/api/bots", SERVICE)).toBe("allow");
     expect(status("GET", "/api/seats", SERVICE)).toBe("allow");
     expect(status("GET", "/api/seats", AUDITOR)).toBe(403);
     expect(status("GET", "/api/config", SERVICE)).toBe(403);
     expect(status("GET", "/api/identity/people", SERVICE)).toBe(403);
+  });
+
+  it("opens `turn` to a turn's bearer alone: never a person, nor this machine's own trust", () => {
+    expect(status("POST", "/api/internal/threads", TURN)).toBe("allow");
+    for (const caller of [OWNER, NOBODY, person(PERMISSIONS, "token"), SERVICE, STRANGER]) {
+      expect(judgeRoute("POST", "/api/internal/threads", caller)).toEqual({ allow: false, status: 401 });
+    }
+  });
+
+  it("refuses an internal route without a line to a turn too, and one that is off to everyone", () => {
+    expect(judgeRoute("POST", "/api/internal/made-up", TURN)).toEqual({ allow: false, status: 403, code: "route_undeclared" });
+    expect(judgeRoute("DELETE", "/api/internal/threads", TURN)).toEqual({ allow: false, status: 403, code: "route_undeclared" });
+    expect(judgeRoute("POST", "/api/internal/made-up", OWNER)).toEqual({ allow: false, status: 401 });
+    for (const caller of [TURN, OWNER, SERVICE, STRANGER]) {
+      expect(judgeRoute("POST", "/api/internal/phone/claim", caller)).toEqual({ allow: false, status: 404, code: "server_mode" });
+    }
+  });
+
+  it("gives a turn's bearer nothing outside the internal routes but what is public", () => {
+    expect(status("GET", "/api/health", TURN)).toBe("allow");
+    for (const path of ["/api/bots", "/api/seats", "/api/identity/me", "/api/identity/people", "/api/health/engines"]) expect([path, status("GET", path, TURN)]).toEqual([path, 401]);
   });
 
   it("answers 404 to everyone on an `off` route, with the reason", () => {
@@ -154,7 +176,7 @@ describe("the table", () => {
     for (const entry of ROUTE_PERMISSIONS) {
       const rules = Array.isArray(entry.rule) ? entry.rule : [entry.rule];
       for (const rule of rules) {
-        if (!["public", "account", "base", "service", "off"].includes(rule as string)) expect(PERMISSIONS as readonly string[], entry.path).toContain(rule);
+        if (!["public", "account", "base", "service", "turn", "off"].includes(rule as string)) expect(PERMISSIONS as readonly string[], entry.path).toContain(rule);
       }
     }
     for (const entry of ROUTE_PERMISSIONS.filter((one) => one.rule === "off")) expect(entry.why, entry.path).toBeTruthy();
