@@ -8,13 +8,13 @@ import { createSshTunnels } from "./ssh-tunnels.mjs";
 const LINUX = ["os=Linux", "arch=x86_64", "home=/home/maus", "user=maus", "libc=glibc", "disk_mb=50000", "node=none", "docker=no", "fetch=curl", "sha=sha256sum", "tar=yes", "systemd_user=yes", "linger=no", "tailscale=no", "installed=none", "port=none", "running=no"];
 
 /** An ssh client whose scripts answer by what they are: the connect check, the preflight, install, start. */
-function fakeClient({ connect = { code: 0, stderr: "" }, facts = LINUX, install = ["@@step node", "@@step package", "@@fact port=8799", "@@fact version=0.1.193", "@@done"], start = ["@@step wait", "@@fact linger=no", "@@done"], drop = {} } = {}) {
+function fakeClient({ connect = { code: 0, stderr: "" }, facts = LINUX, install = ["@@step node", "@@fact port=8799", "@@fact version=0.1.193", "@@done"], start = ["@@step wait", "@@fact linger=no", "@@done"], drop = {} } = {}) {
   const runs = [];
   return {
     runs,
     async run(target, script, { onLine } = {}) {
       runs.push({ target, script });
-      const kind = script.startsWith("printf '@@done") ? "connect" : /fact os/.test(script) ? "check" : /npm install/.test(script) ? "install" : /systemctl --user restart|launchctl bootstrap/.test(script) ? "start" : "other";
+      const kind = script.startsWith("printf '@@done") ? "connect" : /fact os/.test(script) ? "check" : /fail unpublished/.test(script) ? "install" : /systemctl --user restart|launchctl bootstrap/.test(script) ? "start" : "other";
       if (kind === "connect") { if (connect.code === 0) onLine?.("@@done"); return connect; }
       const lines = kind === "check" ? [...facts.map((fact) => `@@fact ${fact}`), "@@done"] : kind === "install" ? install : kind === "start" ? start : ["@@done"];
       // `drop[kind]`: ssh's stderr when the connection goes partway through that script.
@@ -157,11 +157,13 @@ test("failures name their step and what stopped them", async (t) => {
     assert.deepEqual([view.failure.step, view.failure.code], ["check", "machine-musl"]);
     assert.equal(client.runs.length, 2, "nothing installed");
   });
-  await t.test("npm fails", async () => {
-    const { install, settled } = setup({ client: fakeClient({ install: ["@@step package", "@@fail package npm ERR! network"] }) });
+  await t.test("the version isn't published: the install stops there, and nothing is started or paired", async () => {
+    const { install, client, settled } = setup({ client: fakeClient({ install: ["@@fail unpublished dmzbot 0.1.193 isn't published on npm, so it can't be installed on this machine from here"] }) });
     install.start({ target: "box" });
     const view = await settled();
-    assert.deepEqual([view.failure.step, view.failure.code, view.failure.detail], ["install", "package", "npm ERR! network"]);
+    assert.deepEqual([view.failure.step, view.failure.code], ["install", "unpublished"]);
+    assert.match(view.failure.detail, /isn't published/);
+    assert.equal(client.runs.some((run) => /systemctl --user restart|launchctl bootstrap/.test(run.script)), false, "nothing started");
   });
   await t.test("the tunnel doesn't come up, and its held tunnel is closed", async () => {
     const tunnels = fakeTunnels({ up: false });
@@ -242,9 +244,7 @@ test("tunnels: up once the server answers, down with a reason and opened again, 
 });
 
 const withFacts = (patch) => [...LINUX.filter((fact) => !Object.hasOwn(patch, fact.split("=")[0])), ...Object.entries(patch).map(([key, value]) => `${key}=${value}`)];
-const versionIn = (client) => /VERSION='([^']*)'/.exec(client.runs.find((run) => /npm install/.test(run.script)).script)[1];
-
-const floorIn = (client) => /FLOOR='([^']*)'/.exec(client.runs.find((run) => /npm install/.test(run.script)).script)[1];
+const versionIn = (client) => /VERSION='([^']*)'/.exec(client.runs.find((run) => /fail unpublished/.test(run.script)).script)[1];
 
 test("a server already newer than this app is kept, never downgraded, and the page says so", async () => {
   for (const newer of ["0.1.200", "3.0.0-beta.1"]) {
@@ -254,7 +254,6 @@ test("a server already newer than this app is kept, never downgraded, and the pa
     const view = await settled();
     assert.equal(view.status, "done", JSON.stringify(view.failure));
     assert.equal(versionIn(client), newer, "repaired at the version it runs, not this app's 0.1.193");
-    assert.equal(floorIn(client), newer, "and never below it");
     assert.equal(client.runs.some((run) => /systemctl --user restart/.test(run.script)), false, "running and current: left as it is");
     assert.ok(view.notes.includes("kept"));
     assert.equal(view.machine.installed, newer);
@@ -262,21 +261,20 @@ test("a server already newer than this app is kept, never downgraded, and the pa
   }
 });
 
-test("an older or unreadable version there is updated to this app's, never below what is there", async () => {
-  for (const [installed, floor] of [["0.1.99", "0.1.99"], ["0.1.193", "0.1.193"], ["0.1.193-rc.1", "0.1.193-rc.1"], ["none", ""], ["1.2", ""]]) {
+test("an older or unreadable version there is asked for this app's version", async () => {
+  for (const installed of ["0.1.99", "0.1.193", "0.1.193-rc.1", "none", "1.2"]) {
     const { install, client, settled } = setup({ client: fakeClient({ facts: withFacts({ installed }) }) });
     install.start({ target: "box" });
     const view = await settled();
     assert.equal(view.status, "done", installed);
     assert.equal(versionIn(client), "0.1.193", installed);
-    assert.equal(floorIn(client), floor, installed);
     assert.equal(view.notes.includes("kept"), false, installed);
   }
 });
 
 test("one install reached by another name is the entry already saved; template clones stay separate", async () => {
   const ID = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
-  const installing = (id) => ["@@step package", ...(id ? [`@@fact install_id=${id}`] : []), "@@fact port=8799", "@@fact version=0.1.193", "@@done"];
+  const installing = (id) => ["@@step node", ...(id ? [`@@fact install_id=${id}`] : []), "@@fact port=8799", "@@fact version=0.1.193", "@@done"];
   const key = installKey({ install_id: ID, user: "maus" });
   const saved0 = { id: "kept", name: "Box", origin: "http://127.0.0.1:47555", ssh: { target: "box", remotePort: 8799, localPort: 47_555, folder: ".dmzbot-server", install: key } };
   // Machines cloned from one template share the machine id, host keys, host name, user and folder: only the id each
@@ -327,8 +325,8 @@ test("one install reached by another name is the entry already saved; template c
   assert.equal(noId.saved[0].id, "kept");
 });
 
-test("another setup still running there, and a newer version it can't repair, each say so", async () => {
-  for (const [line, code] of [["@@fail busy Another setup is running there", "busy"], ["@@fail newerMissing 0.1.200 isn't on npm", "newerMissing"]]) {
+test("another setup still running there, and a version that isn't published, each say so", async () => {
+  for (const [line, code] of [["@@fail busy Another setup is running there", "busy"], ["@@fail unpublished dmzbot 0.1.193 isn't published on npm", "unpublished"]]) {
     const { install, settled } = setup({ client: fakeClient({ install: [line] }) });
     install.start({ target: "box" });
     const view = await settled();
