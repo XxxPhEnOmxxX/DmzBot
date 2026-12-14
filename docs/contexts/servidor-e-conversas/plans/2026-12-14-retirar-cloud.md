@@ -54,6 +54,7 @@
 
 - [ ] Listar com `git grep` cada uso de `CLOUD_HOME`, `CLOUD_TEAM`, `CLOUD_PERSONAL`, `HOSTED_WORKSPACE`, `cloudHomeConfigured`, `cloudHomeConfiguration`, `hostedWorkspaceConfigured` e `hostedWorkspaceConfiguration` fora de testes, e cada arquivo com `cloud`, `hosted`, `team-`, `lend` ou `lent` no nome em `server/`, `shared/`, `electron/`, `src/`, `companion/`, `packages/`, `deploy/`, `scripts/`, `.github/workflows/`, `docs/` e `apps/docs/`.
 - [ ] Classificar cada arquivo e cada uso pelo critério da Q1 em **sai**, **fica** (com o motivo: modo local, modo servidor, 10, 11 ou 12) ou **dúvida**, e dar a tarefa (3 a 11) que o retira. Para o que fica com nome do Cloud, dizer quem o alcança.
+- [ ] **Emenda da Q246** (grilling da 2026-12-14-11, aprovada em 2026-12-14): o handler `workspaces:tailscale-peers` sai junto com `cloud-rail.mjs`, e o `PlaceAddSheet` passa a pedir o endereço; o hook `use-tailscale-peers` e o teste dele saem se ficarem sem uso. Classificar como **sai**, com a tarefa que o retira. O restante do Tailscale fica para a 2026-12-14-11.
 - [ ] Listar as rotas da tabela de permissões que saem, as entradas de `REMAINING` com motivo “2026-12-13-06” ou só do Cloud, as chaves de catálogo que só o que sai usa e os pacotes do `package.json` que ficariam sem uso.
 - [ ] O orquestrador grava o quadro em `.superpowers/sdd/2026-12-13-06-retirar-cloud/ledger.md` e leva as dúvidas ao usuário. Nenhuma tarefa de exclusão começa antes das respostas.
 - [ ] Commit `docs(servidor): inventário da retirada do Cloud (2026-12-13-06)`.
