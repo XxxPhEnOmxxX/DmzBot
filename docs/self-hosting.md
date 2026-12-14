@@ -2146,8 +2146,7 @@ update an earlier run left unfinished.
 [Every step, the rollback and the exit codes](deploy-vps.md#update).
 
 The [fixed-prefix Linux npm service](deploy-vps.md#paths-a-and-c-unavailable-npm-service)
-is unavailable, because the project does not publish an npm package. The
-[manual steps](deploy-vps.md#manual-update) cover custom units. For a foreground run
+is unavailable, because the project does not publish an npm package. For a foreground run
 from a checkout, check out the tag of the release you want, then
 `pnpm install --frozen-lockfile && pnpm dmz serve`.
 
