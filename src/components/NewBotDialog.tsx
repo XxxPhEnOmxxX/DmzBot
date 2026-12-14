@@ -73,7 +73,7 @@ function NewBotEditor({ defaultsMode = false, onClose, onCreated, readyBotId }: 
   const team = useTeamPeople();
   const teamName = parent.state.config?.team?.name;
   const [chosenOwner, setChosenOwner] = useState<string | null>(null);
-  const ownerOrAdmin = useCan("content.share");
+  const ownerOrAdmin = useCan("bots.manage");
   const showThreads = useShowThreads();
   const sections = useAdvancedMode() ? SECTIONS : SECTIONS.filter((section) => section !== "Model");
   const [everyone, setEveryone] = useState(false);

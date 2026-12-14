@@ -54,7 +54,7 @@ const OPTIONS: Array<{ mode: VisibilityMode; key: "botSettings.visibility.everyo
 
 export function useChoosesVisibility(): boolean {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
-  const ownerOrAdmin = useCan("content.share");
+  const ownerOrAdmin = useCan("bots.manage");
   const teamName = useTeamName();
   return !window.ogb && ownerOrAdmin === true && Boolean(state.config) && !teamName;
 }
