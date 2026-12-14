@@ -1,6 +1,6 @@
 // Who may see a bot on a shared workspace: absent/"everyone", "admins", or { people: [...] } plus admins. Access control,
-// not an approval gate; the owner, a session-less local service and admin sessions see every bot (on a Team Cloud an
-// admin still sees only their own private chats, never another person's: audience.ts). A member sees a room
+// not an approval gate; a session-less local service and, in local mode, admin sessions see every bot. In server mode
+// bots.manage gives every bot's settings and no conversation (audience.ts, ADR 0011). A member sees a room
 // only when they can see every bot in it, and bots reach each other only with the same audience (sameAudience): a room
 // transcript or a delegation would otherwise carry a restricted bot's words to people who cannot see it.
 import { z } from "zod";
@@ -15,7 +15,7 @@ import { SHARED_CHAT_TITLE } from "../shared/wire.ts";
 
 export type { BotVisibility };
 
-/** A Team Cloud's audiences (audience.ts): each conversation's, and the viewing person's key. */
+/** Conversation audiences (audience.ts, server mode): each conversation's, and the viewing person's key. */
 export interface ThreadAudiences {
   of(threadId: string): Audience | undefined;
   person: string | null;
@@ -29,9 +29,9 @@ export interface ThreadAudiences {
 
 export type RoutineRef = { botId?: unknown; groupId?: unknown; name?: unknown; sourceThreadId?: unknown; resultsThreadId?: unknown };
 
-/** `all`: every bot and room. On a Team Cloud an admin session is `all` with its address, and still sees only the
- * conversations its person may (audience.ts): its own private chats, never another person's. */
-export type Viewer = { kind: "all"; email?: string } | { kind: "member"; email?: string };
+/** `all`: every bot and room. `person` and `manages` are server mode's: the signed-in person's key, and that they hold bots.manage, which gives the
+ * settings of every bot and no conversation. */
+export type Viewer = { kind: "all"; email?: string } | { kind: "member"; email?: string; person?: string; manages?: true };
 
 export const SEES_EVERYTHING: Viewer = { kind: "all" };
 
@@ -110,7 +110,7 @@ export function accessOf(bot: AccessBot): BotAccess {
   return parsed.ok ? parsed.access : { everyone: "none", people: {} };
 }
 
-/** What a Team Cloud member may do with the bot. Seeing it is still its visibility's to decide, which an access change
+/** What a member may do with the bot in server mode. Seeing it is still its visibility's to decide, which an access change
  * keeps in step; the owner can always edit; anyone who sees it can at least view it. */
 export function memberLevel(bot: AccessBot, email: string | undefined): BotAccessLevel {
   const address = email?.trim().toLowerCase() ?? "";
@@ -225,7 +225,7 @@ export class VisibleSet {
     this.viewer = viewer;
     this.audiences = audiences ?? null;
     this.department = department ?? null;
-    // On a Team Cloud nobody's view is everything, an admin's included: each conversation has its own audience.
+    // Where conversations have audiences nobody's view is everything, an admin's included: each conversation has its own audience.
     this.everything = this.audiences === null && (viewer.kind === "all" ||
       (!bots.some((bot) => isRestricted(bot.visibility)) && !groups.some((group) => isRestricted(group.audienceFloor))));
     this.ownerOf = ownerOf ?? ((threadId) => this.indexedOwner(threadId));
@@ -234,16 +234,17 @@ export class VisibleSet {
     for (const group of groups) this.groups.set(group.id, group);
   }
 
-  /** A non-admin session, even one that can see every bot: what only an admin reads still stays off its copy. */
+  /** A non-admin session, even one that can see every bot: what only an admin reads still stays off its copy. Whoever
+   * manages bots is not one: their copy carries each bot's settings whole. */
   get member(): boolean {
-    return this.viewer.kind === "member";
+    return this.viewer.kind === "member" && !this.viewer.manages;
   }
 
-  /** What this viewer may do with the bot: an admin edits every bot it sees; off a Team Cloud a member chats with every
-   * bot they see, as before levels; on one, the bot's sharing decides (memberLevel). */
+  /** What this viewer may do with the bot: whoever manages bots edits every bot it sees; without audiences a member
+   * chats with every bot they see, as before levels; with them, the bot's sharing decides (memberLevel). */
   level(id: string): BotAccessLevel {
     if (!this.bot(id)) return "none";
-    if (this.viewer.kind === "all") return "edit";
+    if (this.viewer.kind === "all" || this.viewer.manages) return "edit";
     const bot = this.audiences ? this.bots.get(id) : undefined;
     if (!bot) return "chat";
     return higherLevel(memberLevel(bot, this.viewer.email), this.department?.level(bot, this.viewer.email) ?? "none");
@@ -261,7 +262,14 @@ export class VisibleSet {
     return Boolean(bot && this.department?.extraPeople?.(bot));
   }
 
+  /** Whether the viewer sees the bot: its settings for whoever manages bots, else only what they read of it. */
   bot(id: string): boolean {
+    if (this.everything) return true;
+    return (this.viewer.kind === "member" && this.viewer.manages === true && this.bots.has(id)) || this.reads(id);
+  }
+
+  /** Whether the bot's and its rooms' conversations are open to the viewer, which managing bots does not change. */
+  private reads(id: string): boolean {
     if (this.everything) return true;
     let seen = this.botMemo.get(id);
     if (seen === undefined) {
@@ -272,7 +280,7 @@ export class VisibleSet {
     return seen;
   }
 
-  /** Security invariant: on a Team Cloud a person's own DmzBot exists for that person alone. No other member and no
+  /** Security invariant: in server mode a person's own DmzBot exists for that person alone. No other member and no
    * admin, the Owner included, sees it, whatever its stored sharing says; only a session-less local service does. */
   private someoneElsesOwn(bot: VisibilityBot): boolean {
     const person = this.audiences ? defaultBotPerson(bot) : "";
@@ -285,7 +293,7 @@ export class VisibleSet {
     const group = this.groups.get(id);
     if (!group) return false;
     const members = group.memberIds.filter((member) => this.bots.has(member));
-    const memberMatch = group.crossDepartment ? members.some((member) => this.bot(member)) : members.every((member) => this.bot(member));
+    const memberMatch = group.crossDepartment ? members.some((member) => this.reads(member)) : members.every((member) => this.reads(member));
     // "Everyone" with no bot everyone sees is a room for people alone; any other room without a bot it knows stays hidden.
     if (members.length === 0 ? group.defaultKind !== "team" || group.memberIds.length > 0 : !memberMatch) return false;
     // A department's own group is its people's: they see every bot in it, whatever the room's older floor says.
@@ -297,19 +305,19 @@ export class VisibleSet {
     return this.audiences?.ownTask ? this.audiences.ownTask(task) : task;
   }
 
-  /** Conversations have audiences of their own (a Team Cloud): a bot's tasks are then filtered one by one. */
+  /** Conversations have audiences of their own (server mode): a bot's tasks are then filtered one by one. */
   get filtersThreads(): boolean {
     return this.audiences !== null;
   }
 
-  /** An unknown thread is not visible to a member; on a Team Cloud another person's conversation is visible to nobody,
+  /** An unknown thread is not visible to a member; in server mode another person's conversation is visible to nobody,
    * an admin included. */
   thread(threadId: string): boolean {
     if (this.everything) return true;
     const owner = this.ownerOf(threadId);
     // An admin reads what no bot or room holds (a deleted conversation's records) unless it was someone else's.
     if (!owner) return this.viewer.kind === "all" && this.audienceShows(threadId);
-    const seen = owner.bot !== undefined ? this.bot(owner.bot) : this.group(owner.group);
+    const seen = owner.bot !== undefined ? this.reads(owner.bot) : this.group(owner.group);
     return seen && this.audienceShows(threadId);
   }
 
@@ -352,7 +360,7 @@ export class VisibleSet {
     return all.filter((section) => shown.has(key(section)));
   }
 
-  /** A routine that lives in someone's private chat is theirs alone on a Team Cloud: no other member and no admin. */
+  /** A routine that lives in someone's private chat is theirs alone in server mode: no other member and no admin. */
   routineShown(routine: RoutineRef): boolean {
     const home = this.audiences?.routineHome?.(routine) ?? null;
     return home === null || home === this.audiences!.person;
@@ -467,7 +475,7 @@ export interface FrameContext {
 
 /** No audience list (who else may see a bot is an admin's business), no teammate ids the member cannot see, and no
  * server alias: a member learns the default VPS alias only as configured-or-not, and a bot's own alias the same way.
- * On a Team Cloud an admin gets the bot whole but, like a member, only the conversations they may read. */
+ * In server mode whoever manages bots gets the bot whole but, like a member, only the conversations they may read. */
 export function memberBot<T extends object>(bot: T, visible: VisibleSet): T {
   if (visible.everything) return visible.member ? withoutServerAlias(bot) : bot;
   const shown = visible.filtersThreads ? withLevel(shownConversations(bot, visible), visible) : bot;
@@ -476,7 +484,7 @@ export function memberBot<T extends object>(bot: T, visible: VisibleSet): T {
   return rest as T;
 }
 
-/** On a Team Cloud each person's copy says what they may do with the bot; whoever can edit it also gets its sharing
+/** In server mode each person's copy says what they may do with the bot; whoever can edit it also gets its sharing
  * (an older bot's as its visibility meant it), and nobody else does. */
 function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
   const record = bot as T & AccessBot & { id?: unknown };
@@ -490,7 +498,7 @@ function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
 /** What only the bot's selected conversation carries, dropped when that conversation is someone else's. */
 const SELECTED_THREAD_FIELDS = ["messages", "hasMore", "activeLeafId", "pinnedMessageId", "rewound", "waitingForTeammates"] as const;
 
-/** On a Team Cloud a person is sent only their own conversations with a bot and the team's (an admin too). The bot's
+/** In server mode a person is sent only their own conversations with a bot and the team's (an admin too). The bot's
  * selected conversation and main chat are the server's one choice for everyone; when either is someone else's private
  * chat they get a team conversation they read instead (the other's id never goes out), without that conversation's
  * messages, and its unread mark counts only what they see. */
@@ -736,7 +744,7 @@ export function routineForViewer<T extends { sourceThreadId?: unknown; resultsTh
   return shown;
 }
 
-/** A run's prompt and output are its conversation's words: on a Team Cloud a run that went into someone's private chat
+/** A run's prompt and output are its conversation's words: in server mode a run that went into someone's private chat
  * is theirs alone. */
 export function routineRunVisible(run: { botId?: unknown; groupId?: unknown; threadId?: unknown; resultsThreadId?: unknown; sourceThreadId?: unknown }, visible: VisibleSet): boolean {
   if (!routineVisible(run, visible)) return false;

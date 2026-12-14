@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
+import { personKey } from "../person-key.ts";
 import { createPersonBotOrder } from "./person-bot-order.ts";
 
 const fleet = (...ids: string[]) => ids.map((id) => ({ id }));
@@ -40,4 +41,14 @@ it("orders a User's own list only, never an admin's, and sends each stream its o
   const frame = { kind: "bots.order", botIds: ["a", "b"] };
   expect(orders.streamFrame({ person: { id: "", email: "ada@acme.test" }, admin: false }, frame)).toEqual({ kind: "bots.order", botIds: ["b", "a"] });
   expect(orders.streamFrame({ person: { id: "", email: "ada@acme.test" }, admin: true }, frame)).toBeNull();
+});
+
+it("gives each person of a server their own order, the Owner and admins included", () => {
+  const orders = createPersonBotOrder(mkdtempSync(join(tmpdir(), "bot-orders-")), { perPerson: true });
+  const person = { id: "s", userId: "otto", identityPerson: true as const, email: "otto@acme.test" };
+  const otto = orders.personOf({ kind: "session", scopes: ["admin", "client"], session: person } as never)!;
+  expect(otto).toBe(personKey(person));
+  expect(orders.personOf({ kind: "loopback", scopes: ["admin", "client"] })).toBeNull();
+  orders.reorder(otto, fleet("a", "b"), ["b", "a"]);
+  expect(orders.streamFrame({ person, admin: true }, { kind: "bots.order", botIds: ["a", "b"] })).toEqual({ kind: "bots.order", botIds: ["b", "a"] });
 });

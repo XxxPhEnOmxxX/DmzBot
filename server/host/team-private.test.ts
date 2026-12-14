@@ -1,0 +1,55 @@
+import { mkdtempSync } from "node:fs";
+import type { IncomingMessage } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { describe, expect, it } from "vitest";
+
+import { readBody } from "../harness/http.ts";
+import { personKey } from "../person-key.ts";
+import { createCloudTeamHost } from "./cloud-team-host.ts";
+import { hiddenThreadRefusal, NO_SUCH_CONVERSATION } from "./team-private.ts";
+import { createVisibilityHost } from "./visibility-host.ts";
+
+const session = (userId: string) => ({ kind: "session", via: "cookie", scopes: ["client"], session: { id: userId, userId, identityPerson: true, email: `${userId}@acme.test` }, principal: { permissions: new Set() } }) as never;
+const key = (userId: string) => personKey({ id: "", userId, identityPerson: true });
+
+/** What Diego's request is refused with, when the bot's selected conversation is Ana's private one. */
+async function diegoAsks(perPerson: boolean, path: string, query = "", body?: unknown): Promise<string | null> {
+  const bot = { id: "helper", name: "Helper", threadId: "ana-chat", tasks: [{ threadId: "ana-chat" }, { threadId: "helper-main" }] };
+  const store = {
+    bots: [bot], groups: [],
+    bot: (id: string) => (id === bot.id ? bot : undefined), group: () => undefined,
+    botByThread: (id: string) => (bot.tasks.some((task) => task.threadId === id) ? bot : undefined), groupByThread: () => undefined,
+  };
+  const team = createCloudTeamHost({ team: null, perPerson, dataDir: mkdtempSync(join(tmpdir(), "dmz-private-")), store, starters: new Map([["ana-chat", key("ana")]]), markers: new Set<string>() });
+  const visibility = createVisibilityHost({ store: () => store as never, routines: () => null, perPerson, audiencesFor: (viewer) => team.audiencesFor(viewer), threadsReferencing: () => [] });
+  const req = new PassThrough() as PassThrough & IncomingMessage;
+  req.headers = { "content-type": "application/json" };
+  const refused = hiddenThreadRefusal(req, path, new URLSearchParams(query), visibility.visibleTo(visibility.viewerFor(session("diego"))), () => bot.threadId);
+  if (refused || body === undefined) return refused;
+  const read = readBody(req);
+  req.end(JSON.stringify(body));
+  return read.then(() => null, (error: Error) => error.message);
+}
+
+describe("someone else's private chat", () => {
+  it("is refused by path, by query, by body and as the selected conversation, like one that does not exist", async () => {
+    expect(await diegoAsks(true, "/api/bots/helper/tasks/ana-chat")).toBe(NO_SUCH_CONVERSATION);
+    expect(await diegoAsks(true, "/api/usage", "threadId=ana-chat")).toBe(NO_SUCH_CONVERSATION);
+    expect(await diegoAsks(true, "/api/routines", "", { sourceThreadId: "ana-chat" })).toBe(NO_SUCH_CONVERSATION);
+    expect(await diegoAsks(true, "/api/bots/helper/messages", "", { text: "hello" })).toBe(NO_SUCH_CONVERSATION);
+  });
+
+  it("is not the shared chat's business", async () => {
+    expect(await diegoAsks(true, "/api/bots/helper/messages", "", { text: "hello", threadId: "helper-main" })).toBeNull();
+    expect(await diegoAsks(true, "/api/bots/helper/tasks/helper-main")).toBeNull();
+  });
+
+  it("changes nothing in local mode", async () => {
+    expect(await diegoAsks(false, "/api/bots/helper/tasks/ana-chat")).toBeNull();
+    expect(await diegoAsks(false, "/api/usage", "threadId=ana-chat")).toBeNull();
+    expect(await diegoAsks(false, "/api/routines", "", { sourceThreadId: "ana-chat" })).toBeNull();
+    expect(await diegoAsks(false, "/api/bots/helper/messages", "", { text: "hello" })).toBeNull();
+  });
+});

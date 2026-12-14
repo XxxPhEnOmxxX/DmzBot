@@ -1,8 +1,8 @@
 // A Team Cloud's side of the audience rule (server/audience.ts, docs/team-cloud.md): which conversation is whose, which
 // memory layer a turn reads and writes, whose "About you" and profile a turn gets, who "you" is for a member session,
-// and what that session is told. On any server that is not a Team Cloud every answer here is the plain one (the bot's own
-// memory, the server's profile), so a My Cloud and a desktop behave exactly as before.
-import type { ThreadAudiences } from "../bot-visibility.ts";
+// and what that session is told. Off a Team Cloud every answer here is the plain one (the bot's own memory, the server's
+// profile), except which conversations are whose, which server mode decides here too (perPerson, ADR 0011).
+import type { ThreadAudiences, Viewer } from "../bot-visibility.ts";
 import { type Audience, baseBotId, layerAudience, layerId, mayRead, memberAudience, audienceMember, threadAudienceFrom } from "../audience.ts";
 import type { CloudTeam, TeamRole } from "../cloud-team.ts";
 import { createPeopleAbout, type PeopleAbout, type PersonProfilePatch, type SeedField } from "../people-about.ts";
@@ -17,6 +17,8 @@ import { provideGitAudience } from "../github/git-access.ts";
 
 export interface CloudTeamHostDeps {
   team: CloudTeam | null;
+  /** Server mode: each person's conversations are theirs alone, with no Cloud team. */
+  perPerson?: boolean;
   dataDir: string;
   store: { groupByThread(threadId: string): { id: string } | undefined; readonly bots?: StoreBotThreads & TeamBoxBots };
   starters: { get(threadId: string): string | undefined };
@@ -49,6 +51,8 @@ type MemberSession = { id: string; email?: string };
 
 export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   const team = deps.team;
+  /** Each conversation has an audience of its own. */
+  const separates = team !== null || deps.perPerson === true;
   const people: PeopleAbout = createPeopleAbout(deps.dataDir);
   const audienceOf = (threadId: string): Audience => (team ? deps.shares?.audienceOf(threadId) : null)
     ?? threadAudienceFrom({ room: deps.store.groupByThread(threadId)?.id, starter: deps.starters.get(threadId), markers: deps.markers });
@@ -128,9 +132,9 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
       people.write(person, planned.next);
       return planned.count;
     },
-    /** Whether a turn in `threadId` may read `other` (the read rule). Off a team: everything, as before. */
+    /** Whether a turn in `threadId` may read `other` (the read rule). In local mode: everything. */
     readableFrom(threadId: string): (other: string) => boolean {
-      if (!team) return () => true;
+      if (!separates) return () => true;
       const turn = audienceOf(threadId);
       return (other) => mayRead(audienceOf(other), turn);
     },
@@ -200,11 +204,13 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     },
     people,
     baseBotId,
-    /** How a session sees conversations on a team, a member's or an admin's: with each one's audience and the person's own
-     * key, so another person's private chat is never theirs to see. Only the server itself (no address) sees everything. */
-    audiencesFor(viewer: { kind: "all"; email?: string } | { kind: "member"; email?: string }): ThreadAudiences | undefined {
-      if (!team || (viewer.kind === "all" && viewer.email === undefined)) return undefined;
-      return { of: audienceOf, person: viewer.email ? personKey({ id: "", email: viewer.email }) : null, ...(deps.shares ? { readers: deps.shares.readers } : {}) };
+    /** How a session sees conversations, a member's or an admin's: with each one's audience and the person's own key, so
+     * another person's private chat is never theirs to see. Only the server itself (no person) sees everything. A server's
+     * person brings their key; a team's is their address's. Conversations are shared only on a team. */
+    audiencesFor(viewer: Viewer): ThreadAudiences | undefined {
+      if (!separates || (viewer.kind === "all" && viewer.email === undefined)) return undefined;
+      const person = (viewer.kind === "member" ? viewer.person : undefined) ?? (viewer.email ? personKey({ id: "", email: viewer.email }) : null);
+      return { of: audienceOf, person, ...(team && deps.shares ? { readers: deps.shares.readers } : {}) };
     },
     /** Whose browser a conversation's turns use: on a team its audience's (the member's, the group chat's or the team's),
      * the bot's own elsewhere. */
@@ -222,17 +228,17 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     sessionInfo(session: { teamRole?: TeamRole }): TeamSessionInfo | null {
       return team && session.teamRole ? { id: team.id, name: team.name, role: session.teamRole } : null;
     },
-    /** The person whose own conversation this is on a team; null for the team's, a room's, one shared with one person,
-     * and anywhere off a team. */
+    /** The person whose own conversation this is; null for the shared one, a room's, one shared with one person, and
+     * everywhere in local mode. */
     ownerOf(threadId: string): string | null {
-      return team ? ownPerson(audienceOf(threadId)) : null;
+      return separates ? ownPerson(audienceOf(threadId)) : null;
     },
-    /** The person a conversation is private to on a team (theirs alone, audience.ts); null for the team's, a room's and
-     * anywhere off a team. Security invariant: a conversation shared with one person answers its share key, which no
+    /** The person a conversation is private to (theirs alone, audience.ts); null for the shared one, a room's and
+     * everywhere in local mode. Security invariant: a conversation shared with one person answers its share key, which no
      * session holds, so whatever follows this alone (a routine's home, an ask's person) reaches nobody rather than either
      * of its two readers. */
     privateTo(threadId: string): string | null {
-      return team ? audienceMember(audienceOf(threadId)) : null;
+      return separates ? audienceMember(audienceOf(threadId)) : null;
     },
     memberAudience,
   };
