@@ -1,8 +1,11 @@
 // Each person's own data on the real server in server mode (ADR 0011): a private conversation stays off everyone else's
 // lists, searches, notifications and event stream, an admin's and the Owner's included.
 import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { connect } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { nameFromEmail } from "../../shared/bot-owner.ts";
 import { startIdentityServer, type EventStreamReader, type IdentityServer } from "../testing/identity-server.ts";
 
 type Bot = { id: string; threadId: string; tasks: { threadId: string; unread?: boolean; private?: boolean }[] };
@@ -298,5 +301,155 @@ describe("a run in a conversation several people read", () => {
     const interrupt = (cookie: string) => server.answer("POST", `/api/bots/${bot.id}/interrupt`, cookie, {}, { threadId: bot.threadId });
     expect((await interrupt(diego)).status).toBe(403);
     expect((await interrupt(ana)).status).toBeLessThan(300);
+  }, 120_000);
+});
+
+type Line = { id: string; text?: string; sender?: { name?: string; id?: string } };
+type Item = { kind: string; from?: string; text?: string; threadId?: string };
+
+describe("people, mentions and presence on a server", () => {
+  let server: IdentityServer;
+  let owner: string, ana: string, diego: string, eva: string, gil: string;
+  let open: { id: string; threadId: string }, closed: { id: string; threadId: string };
+  const emailOf = async (cookie: string) => ((await server.answer("GET", "/api/identity/me", cookie)).body.person as { email: string }).email;
+  const rename = (email: string, name: string) => server.database((db) => db.prepare("UPDATE people SET name = ? WHERE email = ?").run(name, email));
+  const room = async (name: string, access: "chat" | "none") => {
+    const bot = (await server.answer("POST", "/api/bots", owner, {}, { name: `${name} bot` })).body.bot as { id: string };
+    await useBy(server, owner, bot, { everyone: access, people: {} });
+    const made = await server.answer("POST", "/api/groups", owner, {}, { name, memberIds: [bot.id] });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    const group = made.body.group as { id: string; threadId: string };
+    return { id: group.id, threadId: group.threadId };
+  };
+  const post = (cookie: string, group: { id: string; threadId: string }, text: string) =>
+    server.answer("POST", `/api/groups/${group.id}/messages`, cookie, {}, { text, threadId: group.threadId, sendId: randomUUID() });
+  const lines = async (cookie: string, threadId: string) => (await server.answer("GET", `/api/threads/${threadId}/messages`, cookie)).body.messages as Line[];
+  const needs = async (cookie: string) => (await server.answer("GET", "/api/needs-you", cookie)).body.items as Item[];
+
+  beforeAll(async () => {
+    server = await startIdentityServer();
+    [owner, ana, diego, eva, gil] = [server.ownerCookie(), server.cookieFor([]), server.cookieFor([]), server.cookieFor([]), server.cookieFor([])];
+    rename(await emailOf(ana), "Ana Souza");
+    rename(await emailOf(diego), "Diego Lima");
+    open = await room("Front desk", "chat");
+    closed = await room("Back office", "none");
+  }, 120_000);
+  afterAll(async () => { await server?.stop(); });
+
+  it("names a line's sender by the account, by the part of the address before the @ when the account has no name, and by a new name at the next request", async () => {
+    expect((await post(ana, open, "hello from Ana")).status).toBeLessThan(300);
+    expect((await post(eva, open, "hello from Eva")).status).toBeLessThan(300);
+    // A line waits its turn while the room's bot answers an earlier one.
+    const sent = (text: string) => expect.poll(async () => (await lines(diego, open.threadId)).find((line) => line.text === text)?.sender?.name, { timeout: 60_000 });
+    await sent("hello from Ana").toBe("Ana Souza");
+    await sent("hello from Eva").toBe(nameFromEmail(await emailOf(eva)));
+    expect(nameFromEmail(await emailOf(eva))).not.toContain("@");
+    rename(await emailOf(ana), "Ana Lima");
+    expect((await post(ana, open, "hello again")).status).toBeLessThan(300);
+    await sent("hello again").toBe("Ana Lima");
+    rename(await emailOf(ana), "Ana Souza");
+  }, 90_000);
+
+  it("resolves @Diego in a room to Diego's key: his inbox hears it, nobody else's does, and it opens no conversation he cannot read", async () => {
+    expect((await post(ana, open, "@Diego have a look at this")).status).toBeLessThan(300);
+    await expect.poll(async () => (await needs(diego)).filter((item) => item.kind === "message").map((item) => item.from), { timeout: 30_000 }).toEqual(["Ana Souza"]);
+    expect((await needs(eva)).filter((item) => item.kind === "message")).toEqual([]);
+    expect((await needs(ana)).filter((item) => item.kind === "message")).toEqual([]);
+    // Told about a line of a room he cannot read, he still cannot open it.
+    expect((await server.answer("GET", `/api/threads/${closed.threadId}/messages`, diego)).status).toBe(404);
+    expect((await post(owner, closed, "@Diego a word about the back office")).status).toBeLessThan(300);
+    expect((await server.answer("GET", `/api/threads/${closed.threadId}/messages`, diego)).status).toBe(404);
+  }, 90_000);
+
+  it("leaves a deactivated person out of mentions, and gives them nothing when they return", async () => {
+    const email = await emailOf(gil);
+    rename(email, "Gil Prado");
+    server.database((db) => db.prepare("UPDATE people SET state = 'disabled' WHERE email = ?").run(email));
+    expect((await post(ana, open, "@Gil are you there?")).status).toBeLessThan(300);
+    await post(ana, open, "@Diego and again");
+    await expect.poll(async () => (await needs(diego)).filter((item) => item.kind === "message").length, { timeout: 30_000 }).toBeGreaterThan(1);
+    server.database((db) => db.prepare("UPDATE people SET state = 'active' WHERE email = ?").run(email));
+    expect((await needs(gil)).filter((item) => item.kind === "message")).toEqual([]);
+  }, 90_000);
+
+  it("counts a person here with an identity.db session, and lists who is, by key", async () => {
+    const watching = server.stream(diego);
+    await watching.waitFor((event) => event.event === "hello");
+    const here = server.stream(ana);
+    await here.waitFor((event) => event.event === "hello");
+    const [anaEmail, evaEmail] = [await emailOf(ana), await emailOf(eva)];
+    const people = async () => (await server.answer("GET", "/api/team/people", eva)).body.people as { key: string; email: string; here?: boolean }[];
+    const hereOf = async (email: string) => (await people()).find((one) => one.email === email)?.here;
+    await expect.poll(() => hereOf(anaEmail), { timeout: 30_000 }).toBe(true);
+    expect((await people()).every((one) => typeof one.here === "boolean")).toBe(true);
+    expect(await hereOf(evaEmail)).toBe(false);
+    here.close();
+    await expect.poll(() => hereOf(anaEmail), { timeout: 60_000 }).toBe(false);
+    watching.close();
+  }, 120_000);
+
+  it("shows who has a conversation open only to those who read it, and says nothing of one they do not", async () => {
+    const streams = { ana: server.stream(ana), diego: server.stream(diego), eva: server.stream(eva) };
+    for (const one of Object.values(streams)) await one.waitFor((event) => event.event === "hello");
+    const tab = (cookie: string, group: { threadId: string }) => server.answer("POST", "/api/presence/here", cookie, {}, { tab: "t1", threadId: group.threadId });
+    expect((await tab(ana, open)).status).toBe(200);
+    expect((await tab(diego, open)).status).toBe(200);
+    // A conversation a person cannot read is refused as one that does not exist; it is never taken as theirs to show.
+    expect((await tab(eva, closed)).status).toBe(404);
+    const anaEmail = await emailOf(ana), diegoEmail = await emailOf(diego);
+    const frame = (event: { event: string; data: Record<string, unknown> }) => event.event === "thread.presence" && event.data.threadId === open.threadId && (event.data.people as string[]).includes(diegoEmail) && (event.data.people as string[]).includes(anaEmail);
+    await streams.ana.waitFor(frame, 30_000);
+    await streams.diego.waitFor(frame, 30_000);
+    for (const one of Object.values(streams)) expect(one.events.filter((event) => event.event === "thread.presence" && event.data.threadId === closed.threadId)).toEqual([]);
+    for (const one of Object.values(streams)) one.close();
+  }, 120_000);
+});
+
+describe("a question the bot forwards to the person who answers it", () => {
+  let server: IdentityServer;
+  let owner: string, manager: string, ana: string, diego: string;
+  const needs = async (cookie: string) => (await server.answer("GET", "/api/needs-you", cookie)).body.items as { kind: string; threadId?: string }[];
+  const emailOf = async (cookie: string) => ((await server.answer("GET", "/api/identity/me", cookie)).body.person as { email: string }).email;
+
+  /** The bot of a room is asked something by Ana, and its turn, held open by the fake engine, puts a question to its person. */
+  async function ask(botOwner: string, question: string) {
+    const bot = (await server.answer("POST", "/api/bots", botOwner, {}, { name: "Helper" })).body.bot as { id: string };
+    await useBy(server, manager, bot, { everyone: "chat", people: {} });
+    const made = await server.answer("POST", "/api/groups", manager, {}, { name: "Room", memberIds: [bot.id] });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    const room = made.body.group as { id: string; threadId: string };
+    rmSync(server.dumpPath, { force: true });
+    expect((await server.answer("POST", `/api/groups/${room.id}/messages`, ana, {}, { text: "@Helper please ask", threadId: room.threadId, sendId: randomUUID() })).status).toBeLessThan(300);
+    await expect.poll(() => existsSync(server.dumpPath), { timeout: 30_000 }).toBe(true);
+    const launch = JSON.parse(readFileSync(server.dumpPath, "utf8")) as { askSocket: string };
+    const socket = connect(launch.askSocket);
+    socket.write(`${JSON.stringify({ t: "ask", kind: "question", id: randomUUID(), tool: "ask_user", input: { question } })}\n`);
+    return { room, close: () => socket.destroy() };
+  }
+
+  beforeAll(async () => {
+    server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang" });
+    [owner, manager, ana, diego] = [server.ownerCookie(), server.cookieFor(["bots.manage", "rooms.create"]), server.cookieFor([]), server.cookieFor([])];
+  }, 120_000);
+  afterAll(async () => { await server?.stop(); });
+
+  it("reaches its owner's Needs you and nobody else's, though others read the room", async () => {
+    const asked = await ask(owner, "Which account should I check?");
+    try {
+      await expect.poll(async () => (await needs(owner)).map((item) => [item.kind, item.threadId]), { timeout: 30_000 }).toContainEqual(["question", asked.room.threadId]);
+      for (const other of [ana, diego, manager]) expect((await needs(other)).filter((item) => item.kind === "question")).toEqual([]);
+    } finally { asked.close(); }
+  }, 120_000);
+
+  it("reaches who manages bots, and only them, when the owner is deactivated", async () => {
+    const fay = server.cookieFor(["bots.create"]);
+    const asked = await ask(fay, "Which account should I check, then?");
+    try {
+      await expect.poll(async () => (await needs(fay)).map((item) => item.kind), { timeout: 30_000 }).toContain("question");
+      const email = await emailOf(fay);
+      server.database((db) => db.prepare("UPDATE people SET state = 'disabled' WHERE email = ?").run(email));
+      await expect.poll(async () => (await needs(manager)).map((item) => item.threadId), { timeout: 30_000 }).toContain(asked.room.threadId);
+      for (const other of [ana, diego]) expect((await needs(other)).filter((item) => item.kind === "question")).toEqual([]);
+    } finally { asked.close(); }
   }, 120_000);
 });

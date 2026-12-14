@@ -146,13 +146,13 @@ describe("who a bot reports to, in Settings → Activity", () => {
 });
 
 describe("the people a server-mode app can name", () => {
-  it("come from the directory, with key, name and address alone, whoever asks", async () => {
+  it("come from the directory, with key, name, address and whether they are here, whoever asks", async () => {
     const directory = { active: () => [{ key: "p_ana", id: "1", name: "Ana", email: ADA }], isActive: () => true, nameOf: () => null };
     const route = createTeamOwnerRoutes({ team: null, people: null, directory, store: {} as never, sees: () => true, publicBot: (bot) => bot });
     const answers: Array<[number, unknown]> = [];
     await route({ req: { headers: {} } as IncomingMessage, res: {} as ServerResponse, url: new URL(`http://x${TEAM_PEOPLE_PATH}`), path: TEAM_PEOPLE_PATH, method: "GET",
       auth: asSession(session({ membershipAuthority: undefined, teamRole: undefined })), json: ((_res: ServerResponse, status: number, body: unknown) => { answers.push([status, body]); }) as never, readBody: (async () => ({})) as never });
-    expect(answers).toEqual([[200, { people: [{ key: "p_ana", name: "Ana", email: ADA }] }]]);
+    expect(answers).toEqual([[200, { people: [{ key: "p_ana", name: "Ana", email: ADA, here: false }] }]]);
   });
 });
 

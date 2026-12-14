@@ -20,22 +20,26 @@ export interface OwnDmzBotDeps {
 export function createOwnDmzBot(deps: OwnDmzBotDeps) {
   // The bot each person is known to have, so a later request costs a lookup and no read of the ledger.
   const known = new Map<string, string>();
+  // ensureDefaultBot runs whole before the next request is served, so two at once for the same person still make one.
+  function ensureForKey(person: string): BotRecord | null {
+    const remembered = known.get(person);
+    const present = remembered ? deps.store().bot(remembered) : undefined;
+    if (present) return present;
+    if (!deps.active(person)) return null;
+    const existing = deps.store().bots.find((bot) => bot.defaultBot && defaultBotPerson(bot) === person);
+    if (existing) { known.set(person, existing.id); return existing; }
+    // The one write a GET may make for this: the first request makes the person's DmzBot.
+    const made = withWritePurpose("own-dmzbot", () => { const bot = ensureDefaultBot(deps.store(), { dataDir: deps.dataDir, person, opened: (one) => void deps.claim(one) }); flushLaterSaves(); return bot; });
+    if (made) known.set(person, made.id);
+    return made;
+  }
   return {
-    /** The DmzBot of the person this request comes from, made if they have none yet. ensureDefaultBot runs whole
-     * before the next request is served, so two at once for the same person still make one. */
+    /** The DmzBot of the person this request comes from, made if they have none yet. */
     ensureFor(auth: RequestAuth): BotRecord | null {
       if (auth.kind !== "session" || !auth.session.identityPerson) return null;
-      const person = personKey(auth.session);
-      const remembered = known.get(person);
-      const present = remembered ? deps.store().bot(remembered) : undefined;
-      if (present) return present;
-      if (!deps.active(person)) return null;
-      const existing = deps.store().bots.find((bot) => bot.defaultBot && defaultBotPerson(bot) === person);
-      if (existing) { known.set(person, existing.id); return existing; }
-      // The one write a GET may make for this: the first request makes the person's DmzBot.
-      const made = withWritePurpose("own-dmzbot", () => { const bot = ensureDefaultBot(deps.store(), { dataDir: deps.dataDir, person, opened: (one) => void deps.claim(one) }); flushLaterSaves(); return bot; });
-      if (made) known.set(person, made.id);
-      return made;
+      return ensureForKey(personKey(auth.session));
     },
+    /** The same for a person named by their key (an inbox line about to reach someone who has not signed in yet). */
+    ensureForKey,
   };
 }

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { memberAudience } from "../audience.ts";
-import { ADA, CARL, key, BEN, CLEO, session, teamInbox } from "../testing/team-inbox-fixture.ts";
+import { personKeyOf } from "../person-key.ts";
+import { ADA, CARL, key, BEN, CLEO, serverSession, session, teamInbox } from "../testing/team-inbox-fixture.ts";
 import { ASSISTANT_HOURLY } from "./person-inbox.ts";
 import { botsElsewhere } from "./message-person-bots.ts";
 import { MESSAGE_PERSON_HOURLY } from "./team-messages.ts";
@@ -360,5 +361,37 @@ describe("what a bot is told", () => {
     expect(f.team.prompt("scout", "cleo-private", false)).toBe("");
     expect(f.audiences.get("ben-private")).toBe(memberAudience(key(BEN.email)));
     expect(CARL.leftAt).toBe(5);
+  });
+});
+
+describe("an inbox on a server (server mode)", () => {
+  it("hears a tag by the person's key, from a bot owned by that key, and tells it to nobody else", () => {
+    const f = fixture({ server: true });
+    f.said("room-thread", "@Ben the launch moved to Friday", CLEO);
+    const waiting = f.team.needsYou(serverSession(BEN.email));
+    expect(waiting).toEqual([expect.objectContaining({ kind: "message", from: "Cleo" })]);
+    expect(f.inboxOf(BEN).bot.id, "the bot their key owns").toBe("bens-chief");
+    expect(f.team.needsYou(serverSession(CLEO.email))).toEqual([]);
+    expect(f.team.needsYou(serverSession(ADA.email))).toEqual([]);
+    expect(f.team.mentionablePeople().map((person) => person.key).sort()).toEqual([ADA, BEN, CLEO].map((one) => personKeyOf(one.email)).sort());
+  });
+
+  it("names nobody who is deactivated: they are not mentionable and have no inbox", () => {
+    const f = fixture({ server: true });
+    f.said("room-thread", "@Carl are you there", CLEO);
+    expect(f.team.inbox.home(personKeyOf(CARL.email))).toBeNull();
+    expect(f.team.mentionablePeople().map((person) => person.key)).not.toContain(personKeyOf(CARL.email));
+    expect(f.notified).toEqual([]);
+  });
+
+  it("does not let a bot carry a message to a colleague, and holds no assistant", async () => {
+    const f = fixture({ server: true });
+    let answered: { status: number; body: unknown } | null = null;
+    await f.team.internal({ method: "POST", path: "/api/internal/people/message", res: {} as never, botId: "scout", threadId: "scout-main",
+      json: ((_res: unknown, status: number, body: unknown) => { answered = { status, body }; }) as never, readBody: async () => ({ to: "Ben", message: "Hi" }) });
+    expect(answered).toMatchObject({ status: 404 });
+    expect(f.team.prompt("scout", "scout-main", true)).toBe("");
+    expect(f.team.personFor("Ben", "room-thread")).toHaveProperty("error");
+    expect(f.team.ask("scout", "room-thread", { name: "Ben" }, "Which one?", "Pick")).toMatchObject({ status: 403 });
   });
 });

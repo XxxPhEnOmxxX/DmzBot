@@ -9,7 +9,8 @@ import type { Notification } from "../../shared/notification.ts";
 import { audienceMember, memberAudience, roomAudience, type Audience } from "../audience.ts";
 import { createPlaceInbox } from "../host/place-inbox.ts";
 import { createTeamMessages, type TeamMessagesDeps } from "../host/team-messages.ts";
-import { personKey } from "../person-key.ts";
+import { isPersonKey } from "../../shared/bot-access.ts";
+import { personKey, personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Message, StoreChange } from "../store.ts";
 
@@ -24,13 +25,18 @@ export const session = (email: string) => ({ kind: "session", scopes: ["client"]
 type Task = { threadId: string; title: string; archivedAt?: number; activity?: string; routineRunId?: string };
 type Bot = Partial<Omit<BotRecord, "tasks">> & { id: string; name: string; threadId: string; tasks: Task[] };
 
-export function teamInbox(options: { team?: boolean; place?: boolean; named?: TeamMessagesDeps["named"]; representative?: TeamMessagesDeps["inbox"]["representative"]; noChiefFor?: string[]; handed?: Record<string, string>; confined?: string[]; departmentMembers?: Record<string, ReadonlyArray<{ email: string }>>; viewOnly?: string[]; roomPeople?: string[] } = {}) {
+
+/** A session of a person of identity.db whose id is their address, as the server-mode fixture keys them. */
+export const serverSession = (email: string) => ({ kind: "session", scopes: ["client"], session: { id: email, userId: email, identityPerson: true, email } }) as unknown as RequestAuth;
+export function teamInbox(options: { server?: boolean; team?: boolean; place?: boolean; named?: TeamMessagesDeps["named"]; representative?: TeamMessagesDeps["inbox"]["representative"]; noChiefFor?: string[]; handed?: Record<string, string>; confined?: string[]; departmentMembers?: Record<string, ReadonlyArray<{ email: string }>>; viewOnly?: string[]; roomPeople?: string[] } = {}) {
+  /** `server`: server mode, with no Cloud team: people are the directory's, by the key of their account, and a bot's owner is that key. */
+  const k = (email: string) => (options.server ? personKeyOf(email) : key(email));
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-team-inbox-"));
   const listeners = new Set<(change: StoreChange) => void>();
   const emit = (change: StoreChange) => { for (const listener of listeners) listener(change); };
   const threads = new Map<string, Message[]>();
   const audiences = new Map<string, Audience>([
-    ["cleo-private", memberAudience(key(CLEO.email))], ["ben-private", memberAudience(key(BEN.email))], ["room-thread", roomAudience("room")],
+    ["cleo-private", memberAudience(k(CLEO.email))], ["ben-private", memberAudience(k(BEN.email))], ["room-thread", roomAudience("room")],
   ]);
   const starters = new Map<string, string>();
   const bots: Bot[] = [
@@ -42,6 +48,7 @@ export function teamInbox(options: { team?: boolean; place?: boolean; named?: Te
     { id: "reporter", name: "Reporter", title: "Writes the reports", color: "teal", threadId: "rep-main", reportsTo: BEN.email, activity: "working",
       tasks: [{ threadId: "rep-main", title: "Reporter" }, { threadId: "rep-q4", title: "Q4 report", activity: "working" }] },
   ].filter((bot) => !(options.noChiefFor ?? []).includes(bot.reportsTo ?? "") || !bot.chiefOfStaff) as Bot[];
+  if (options.server) for (const bot of bots) { if (bot.createdBy) bot.createdBy = k(bot.createdBy); if (bot.reportsTo) bot.reportsTo = k(bot.reportsTo); }
   const groups = [{ id: "room", name: "Launch", threadId: "room-thread", memberIds: ["scout"], tasks: [{ threadId: "room-thread", title: "Pricing page" }] }];
   const roomPeople = new Set((options.roomPeople ?? [CLEO.email, BEN.email]).map(key));
   let made = 0, ids = 0, clock = 0;
@@ -92,7 +99,8 @@ export function teamInbox(options: { team?: boolean; place?: boolean; named?: Te
   const audienceOf = (threadId: string): Audience => audiences.get(threadId) ?? (starters.has(threadId) ? memberAudience(starters.get(threadId)!) : "team");
   const changed: string[] = [];
   const make = () => createTeamMessages({
-    team: options.team === false ? null : { id: "team-acme", name: "Acme" },
+    team: options.team === false || options.server ? null : { id: "team-acme", name: "Acme" },
+    ...(options.server ? { directory: { everyone: () => people.map(({ email, name, leftAt }) => ({ key: k(email), id: email, email, name, state: leftAt ? "disabled" as const : "active" as const })) } } : {}),
     // A place that is no team's (this computer, or a Cloud of one person): its one inbox.
     ...(options.place ? { place: createPlaceInbox({ dataDir, store: store as never, openCards: () => [], live: () => false, viewer: () => ({ kind: "owner" }), sees: () => true,
       mayAnswer: () => true, guestOf: () => null, guestName: () => undefined, handedBy: () => null, send: (notification) => { notified.push(notification); }, now: tick }) } : {}),
@@ -103,7 +111,7 @@ export function teamInbox(options: { team?: boolean; place?: boolean; named?: Te
     confined: (threadId) => (options.confined ?? []).includes(threadId),
     ...(options.departmentMembers ? { departmentMembers: () => options.departmentMembers! } : {}),
     people: { everyone: () => people.map(({ email, role, leftAt }) => ({ email, role, firstSeenAt: 1, lastSeenAt: 1, ...(leftAt ? { leftAt } : {}) })) },
-    personName: (person) => people.find((one) => key(one.email) === person)?.name,
+    personName: (person) => people.find((one) => k(one.email) === person)?.name,
     audienceOf,
     starters: { get: (threadId) => starters.get(threadId), set: (threadId, person) => { starters.set(threadId, person); } },
     sees: (person) => ({
@@ -112,8 +120,8 @@ export function teamInbox(options: { team?: boolean; place?: boolean; named?: Te
       thread: (threadId) => {
         const audience = audienceOf(threadId);
         if (audience === "team") return true;
-        if (audience.startsWith("room:")) return person.role !== "member" || roomPeople.has(key(person.email));
-        return audience === memberAudience(key(person.email));
+        if (audience.startsWith("room:")) return person.role !== "member" || roomPeople.has(k(person.email));
+        return audience === memberAudience(k(person.email));
       },
     }),
     notify: (notification) => { notified.push(notification); },
@@ -122,7 +130,7 @@ export function teamInbox(options: { team?: boolean; place?: boolean; named?: Te
         const member = audienceMember(audienceOf(threadId));
         if (member) return member;
         const owner = botId ? botOwner(store.bot(botId) ?? {}) : null;
-        return owner ? key(owner) : null;
+        return owner ? (isPersonKey(owner) ? owner : k(owner)) : null;
       },
       continueTurn: (botId, threadId, text, from, relay) => { continued.push({ botId, threadId, text, from, relay }); },
       changed: (threadId) => { changed.push(threadId); },
@@ -134,8 +142,8 @@ export function teamInbox(options: { team?: boolean; place?: boolean; named?: Te
   let team = make();
   const lines = (threadId: string) => threads.get(threadId) ?? [];
   const said = (threadId: string, text: string, who: { email: string; name: string }, extra: Partial<Message> = {}) =>
-    store.appendMessage(threadId, { role: "user", kind: "text", text, sender: { name: who.name, id: key(who.email) }, ...extra });
-  const inboxOf = (who: { email: string }) => team.inbox.home(key(who.email))!;
+    store.appendMessage(threadId, { role: "user", kind: "text", text, sender: { name: who.name, id: k(who.email) }, ...extra });
+  const inboxOf = (who: { email: string }) => team.inbox.home(k(who.email))!;
   return {
     get team() { return team; },
     store, lines, notified, continued, changed, unread, said, bots, audiences, starters, dataDir, inboxOf,

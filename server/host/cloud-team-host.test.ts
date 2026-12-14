@@ -87,8 +87,8 @@ describe("server mode: memory and folders by audience", () => {
 
   it("gives each person their own profile, with the address of their claim", () => {
     const host = server();
-    host.saveMemberProfile({ id: "user-ana", userId: "user-ana", identityPerson: true, email: "Ana@acme.test" }, { name: "Ana", aboutMe: "Prefers short answers" });
-    expect(host.memberProfile({ id: "user-ana", userId: "user-ana", identityPerson: true, email: "ana@acme.test" })).toMatchObject({ name: "Ana", email: "ana@acme.test", aboutMe: "Prefers short answers" });
+    host.saveMemberProfile({ id: "user-ana", userId: "user-ana", identityPerson: true, email: "Ana@acme.test" }, { aboutMe: "Prefers short answers" });
+    expect(host.memberProfile({ id: "user-ana", userId: "user-ana", identityPerson: true, email: "ana@acme.test" })).toMatchObject({ email: "ana@acme.test", aboutMe: "Prefers short answers" });
     expect(host.memberProfile({ id: "user-diego", userId: "user-diego", identityPerson: true, email: "diego@acme.test" }).aboutMe).toBe("");
   });
 
@@ -98,8 +98,17 @@ describe("server mode: memory and folders by audience", () => {
     const session = { id: "user-ana", userId: "user-ana", identityPerson: true as const, email: "ana@acme.test" };
     expect(host.memberProfile(session).email).toBe("ana@acme.test");
     expect(existsSync(join(dataDir, "people"))).toBe(false);
-    expect(host.saveMemberProfile(session, { name: "Ana" })).toMatchObject({ name: "Ana", email: "ana@acme.test" });
-    expect(host.people.profile(ANA)).toEqual({ name: "Ana" });
+    expect(host.saveMemberProfile(session, { aboutMe: "Prefers short answers" })).toMatchObject({ email: "ana@acme.test", aboutMe: "Prefers short answers" });
+    expect(host.people.profile(ANA)).toEqual({});
+  });
+
+  it("takes the name of an identity.db session from the account: a save keeps About you and writes no name", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-host-"));
+    const host = createCloudTeamHost({ team: null, perPerson: true, dataDir, store: { groupByThread: () => undefined }, starters: new Map(), markers: new Set() });
+    const session = { id: "user-ana", userId: "user-ana", identityPerson: true as const, email: "ana@acme.test" };
+    expect(host.saveMemberProfile(session, { name: "Somebody Else", aboutMe: "Prefers short answers" })).toMatchObject({ name: "", aboutMe: "Prefers short answers" });
+    expect(host.people.profile(ANA)).toEqual({});
+    expect(host.seedMemberProfile(session, { name: "From my computer" }).profile.name).toBe("");
   });
 
   it("uses the conversation's browser, and the person's own with none named", () => {

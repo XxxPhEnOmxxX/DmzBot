@@ -30,6 +30,8 @@ export function createPeopleDirectory(db: DatabaseSync) {
     return found ? { key, id: found.id, name: found.name, email: found.email, state: found.state } : null;
   };
   return {
+    /** Everyone with an account, in any state: the inbox keeps a deactivated person's, and tells nobody else of it. */
+    everyone: (): Array<DirectoryPerson & { state: PersonState }> => rows().map(({ key, id, name, email, state }) => ({ key, id, name, email, state })),
     active: (): DirectoryPerson[] => activeRows().map(({ key, id, name, email }) => ({ key, id, name, email })),
     byKey,
     /** The person with this address, in any state, or null. */

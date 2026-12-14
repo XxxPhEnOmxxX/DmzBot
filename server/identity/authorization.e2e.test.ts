@@ -48,7 +48,7 @@ describe("one permission, one area", () => {
     expect(listed.status).toBe(200);
     const people = listed.body.people as Array<Record<string, unknown>>;
     expect(people.length).toBeGreaterThan(0);
-    expect(Object.keys(people[0]!).sort()).toEqual(["email", "key", "name"]);
+    expect(Object.keys(people[0]!).sort()).toEqual(["email", "here", "key", "name"]);
     expect(people[0]!.key).toMatch(/^p_[\w-]{22}$/);
     const picture = await server.answer("GET", `/api/team/people/${String(people[0]!.key)}/picture`, cookie);
     expect([picture.status, picture.body.code]).toEqual([404, "server_mode"]);

@@ -167,7 +167,9 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     /** Settings → Profile on a team: the signed-in person's own profile and nobody else's. The address is the claim's. */
     saveMemberProfile(session: MemberSession, patch: MemberProfilePatch): MemberProfile {
       const person = met(session) ?? personKey(session);
-      const { aboutMe, name, avatarUrl } = patch;
+      const { aboutMe, avatarUrl } = patch;
+      // Security invariant: the name of a person of identity.db is the account's (spec 2026-12-13-04, decision 13).
+      const name = session.identityPerson ? undefined : patch.name;
       if (name !== undefined || avatarUrl !== undefined) people.saveProfile(person, { ...(name !== undefined ? { name } : {}), ...(avatarUrl !== undefined ? { avatarUrl } : {}) });
       if (aboutMe !== undefined) people.write(person, aboutMe);
       return memberProfile(session);
@@ -181,6 +183,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
       const fill: PersonProfilePatch = {};
       const filled: SeedField[] = [];
       for (const field of ["name", "avatarUrl"] as const) {
+        if (field === "name" && session.identityPerson) continue;
         const offered = offer[field]?.trim();
         if (!offered || own[field] || seeded.includes(field)) continue;
         fill[field] = offered;
