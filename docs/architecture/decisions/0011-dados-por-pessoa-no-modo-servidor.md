@@ -35,7 +35,8 @@ Vale só no modo servidor (`DMZ_MODE=server`). O modo local não muda.
 
 1. Toda conversa tem uma audiência: a pessoa que a iniciou (privada) ou a sala em que acontece. Não há conversa de equipe:
    - a conversa principal de um bot nasce privada de quem o criou;
-   - a conversa que ninguém iniciou, como a de uma rotina ou de um webhook, nasce privada de quem é dono do bot quando ela começa;
+   - a conversa que um bot abre a partir de uma sala tem a audiência dessa sala, e a aberta a partir de outra conversa segue a audiência da origem; se a sala ou a conversa de origem não existir mais, ninguém a lê;
+   - a conversa que ninguém iniciou e que não vem de uma sala nem de outra conversa, como a de uma rotina ou de um webhook, nasce privada de quem é dono do bot quando ela começa; num bot ainda sem dono, ninguém a lê;
    - a pessoa fica gravada na conversa e não muda com a troca de dono.
 2. A conversa privada só é lida pela pessoa. **Nenhuma permissão dá acesso à conversa privada de outra pessoa**, nem o conjunto das permissões administrativas (Q8.4 da 07). A conversa de sala só é lida por quem está na sala.
 3. Um turno lê a parte comum do bot e a própria audiência, e grava só na própria audiência. Uma conversa privada nunca grava na memória comum do bot.
