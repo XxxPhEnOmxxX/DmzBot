@@ -6,7 +6,7 @@ icon: DatabaseBackup
 
 DmzBot keeps its application state in its data folder, including configuration, transcripts, message attachments, device pairing state, and the SQLite message store. Where that folder is:
 
-- The desktop app and an npm install: `~/.dmzbot` (`DMZ_DATA_DIR` names another). In the desktop app, workspaces you add are in `~/.dmzbot-profiles/` (`<that folder>-profiles` with `DMZ_DATA_DIR`); once this computer's bots have moved to My Cloud, This Mac's (or This PC's) is there too, as `default`, and `~/.dmzbot` keeps the copy from before the move.
+- The desktop app and a checkout: `~/.dmzbot` (`DMZ_DATA_DIR` names another). In the desktop app, workspaces you add are in `~/.dmzbot-profiles/` (`<that folder>-profiles` with `DMZ_DATA_DIR`); once this computer's bots have moved to My Cloud, This Mac's (or This PC's) is there too, as `default`, and `~/.dmzbot` keeps the copy from before the move.
 - The Docker image: `/data/.dmzbot` inside the container, on its `data` volume (named `deploy_data` with path B's `deploy/docker-compose.yml`, `dmzbot_data` with the repository's root `compose.yaml`).
 - A server set up with the installer: `/opt/dmzbot/data/.dmzbot` on the server, a folder rather than a volume.
 
