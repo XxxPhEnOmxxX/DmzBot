@@ -1,5 +1,7 @@
 // Each person's own DmzBot on the real server in server mode (ADR 0011): made on their first request, once, and never
 // seen or shared with anyone else, an admin and the Owner included.
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -101,4 +103,37 @@ describe("a person's own DmzBot on a server", () => {
     const back = server.database((db) => `${IDENTITY_SESSION_COOKIE}=${createSession(db, { person: { id, profileId: (db.prepare("SELECT profile_id AS p FROM people WHERE id = ?").get(id) as { p: string }).p }, deviceId: null, verified: true }).token}`);
     expect((await dmzBotsOf(server, back)).map((bot) => bot.id)).toEqual([anaBot.id]);
   });
+});
+
+// A DmzBot holds a Chief's powers only while its person manages bots right now: the engine is handed the tool switch.
+describe("a person's own DmzBot and a Chief's powers on a server", () => {
+  let server: IdentityServer;
+  beforeAll(async () => { server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang" }); }, 120_000);
+  afterAll(async () => { await server?.stop(); });
+
+  const toolSwitchOf = async (cookie: string) => {
+    rmSync(server.dumpPath, { force: true });
+    const [own] = await dmzBotsOf(server, cookie);
+    const sent = await server.answer("POST", `/api/bots/${own!.id}/messages`, cookie, {}, { text: "Stay active.", threadId: own!.threadId, sendId: randomUUID() });
+    expect(sent.status).toBeLessThan(300);
+    await expect.poll(() => existsSync(server.dumpPath), { timeout: 30_000 }).toBe(true);
+    const dump = JSON.parse(readFileSync(server.dumpPath, "utf8")) as { mcpConfig: { mcpServers: Record<string, { env: Record<string, string> }> } };
+    await server.answer("POST", `/api/bots/${own!.id}/interrupt`, cookie, {}, { threadId: own!.threadId });
+    const { DMZ_CHIEF_OF_STAFF, DMZ_CHIEF } = dump.mcpConfig.mcpServers.agents!.env;
+    return { DMZ_CHIEF_OF_STAFF, DMZ_CHIEF };
+  };
+
+  it("holds them for the person who manages bots, not for one who does not, and loses them with the permission", async () => {
+    const manager = server.cookieFor(["bots.manage"]);
+    const plain = server.cookieFor([]);
+    expect(await toolSwitchOf(plain)).toEqual({ DMZ_CHIEF_OF_STAFF: "0", DMZ_CHIEF: "0" });
+    expect(await toolSwitchOf(manager)).toEqual({ DMZ_CHIEF_OF_STAFF: "1", DMZ_CHIEF: "1" });
+
+    const id = server.profileOf(manager);
+    const listed = await server.answer("GET", "/api/identity/profiles", server.ownerCookie());
+    const profile = (listed.body.profiles as { id: string; name: string; updatedAt: number }[]).find((item) => item.id === id)!;
+    const saved = await server.answer("PATCH", `/api/identity/profiles/${id}`, server.ownerCookie(), {}, { name: profile.name, requiresCode: false, permissions: ["audit.view"], updatedAt: profile.updatedAt });
+    expect(saved.status).toBe(200);
+    expect(await toolSwitchOf(manager)).toEqual({ DMZ_CHIEF_OF_STAFF: "0", DMZ_CHIEF: "0" });
+  }, 180_000);
 });

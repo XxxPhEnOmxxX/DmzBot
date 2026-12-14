@@ -53,6 +53,8 @@ export interface IdentityServer {
   stream(cookie: string, query?: string): EventStreamReader;
   /** Runs `use` on the server's identity.db, for a change the API does not offer to a test (a new address, a state). */
   database<T>(use: (db: DatabaseSync) => T): T;
+  /** Where the fake engine writes the arguments of its latest turn (`FAKE_CLAUDE_DUMP`). */
+  dumpPath: string;
   output(): string;
   stop(): Promise<void>;
 }
@@ -217,6 +219,7 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
       const db = openIdentityDb(dataDir);
       try { return use(db); } finally { db.close(); }
     },
+    dumpPath: join(dataDir, "fake-claude-dump.json"),
     output: () => output,
     stop,
   };
