@@ -34,7 +34,8 @@ Branch: `dev/2026-12-13-04-dados-por-pessoa` (trilha A) e `dev/2026-12-13-04-dad
 | merge da `main` | A | `3e6d7660ea` | `main` local antes da T13, com a 2026-12-13-15, a 2026-12-14-01 e as decisões de 14/12. Conflitos só de documentação em `docs/changes/README.md` (linha da 04 desta branch, linha da 05 da `main`) e `decisions.md` (as duas listas de entradas mantidas). |
 | 13, foco | A | `8f8fd75cf2` | Defeitos 1 e 2 da galeria e a observação b. Vermelhos em `PersonAccessSection.dom.test.ts`, `Select.dom.test.ts` e `per-person-surfaces.dom.test.ts`; o caso do seletor nativo foi escrito depois do código e provado tirando a linha. |
 | 13, aviso e frase | A | `929b116410` | Defeitos 2 e 3 do app. Vermelhos: `notification-open.test.ts` (2) e `PersonAccessSection.dom.test.ts` (1). Aprovada pelo orquestrador: 43 testes rodados de novo. |
-| 13, linha do papel | A | `SHA_A` | Decisões do orquestrador de 2026-12-14. A linha do dono mostra “Dono” e a de quem tem `bots.manage`, “Gerencia bots”, sem controle de nível; `GET /api/team/people` manda `managesBots` só a quem gerencia bots. O seletor de dono mede a própria altura e cabe inteiro em 390 px. Vermelhos: `team-owners.test.ts` (1), `PersonAccessSection.dom.test.ts` (2) e `per-person-surfaces.dom.test.ts` (1). A troca de dono grava “editar” para o dono anterior (`handedOver`, `server/bot-owners.ts`), já provado em `team-owners.test.ts`; a spec passa a dizer isso. |
+| 13, linha do papel | A | `c3bf8a8832` | Decisões do orquestrador de 2026-12-14. A linha do dono mostra “Dono” e a de quem tem `bots.manage`, “Gerencia bots”, sem controle de nível; `GET /api/team/people` manda `managesBots` só a quem gerencia bots. O seletor de dono mede a própria altura e cabe inteiro em 390 px. Vermelhos: `team-owners.test.ts` (1), `PersonAccessSection.dom.test.ts` (2) e `per-person-surfaces.dom.test.ts` (1). A troca de dono grava “editar” para o dono anterior (`handedOver`, `server/bot-owners.ts`), já provado em `team-owners.test.ts`; a spec passa a dizer isso. |
+| 12b | A | `dfdc698dda` | Emenda da ADR 0011, itens 2.1 e 2.7. Vermelhos, sem o código de produto: 29 testes em 9 arquivos, `conversation-person.test.ts` sem carregar e os 3 casos de “a conversation nobody else is in” em `per-person.e2e.test.ts`. Dois achados antes do commit: a retomada do stream (“starts over instead of resuming”) falhava também com o produto, 3 de 3, porque o teste reabria o stream antes de a linha na fila da sala sair (a corrida de `45b96b254e`); corrigido só o teste, 10 de 10. A importação nova em `bot-visibility.ts` fechava um ciclo, e `check-work`, `cloud-lending-turns` e `lending-handoff-answers` não carregavam; `UNTITLED_TASK` passou para `task-record.ts`. Verde: 304 testes em 19 arquivos (tocados, e2e e catracas), 883 em 44 arquivos da raiz de `server/` que importam os módulos mudados, lint e typecheck. Em `server/{identity,host,routes}` e `server/store*`, antes do corte do ciclo, as outras 19 falhas, em 7 arquivos, vêm do `EPERM` ao criar link simbólico nesta máquina. |
 
 ## Inventário do interruptor
 
@@ -157,12 +158,13 @@ Marinho e Marfim, 1440 e 390 px, por teclado.
 Servidor descartável em modo servidor, motor falso, app servido pelo Vite de desenvolvimento. Pessoas `@acme.test`: Olívia (Owner), Gina (`bots.manage`), Ana e Beto (Membro) e Caio (só `usage.manage`).
 
 - **Conversas privadas:** a conversa privada da Ana com o bot dela não apareceu para Beto, nem depois de receber acesso, nem como novo dono. Gina e Olívia abriram o bot sem receber conversa da Ana.
+- **Conversa principal (12b):** roteiro do defeito 1 refeito depois da correção. Ana escreveu na principal do bot dela; Beto, com “Pode conversar”, abriu o bot vazio, começou a própria conversa e não achou a mensagem da Ana na busca. Gina, com `bots.manage`, e Caio, com “Pode ver”, também abrem o bot sem conversa, e o de Caio não pede uma primeira mensagem. Nenhuma das 11 fotos revistas no fechamento mostra “Conversa compartilhada”. As fotos do app foram refeitas; as duas `app-conversa-compartilhada-*` saíram, porque a tela não existe mais.
 - **Acesso ao bot:** Gina deu “Pode conversar” a Beto pelo teclado; o foco voltou, visível, ao nível dele, e o bot apareceu para Beto. Ana, sem `bots.manage`, não tem a seção.
 - **Troca de dono:** pelo menu do bot, por teclado. O seletor abre com o foco no dono atual, e o Esc devolve o foco ao menu do bot. Gina passou o bot a Beto, e Beto, já dono, devolveu a Ana. Beto continuou com “Pode editar”, que a spec dá ao novo dono, e Ana continuou vendo o bot enquanto não era dona.
 - **Bot novo sem `bots.manage`:** Ana cria sem modelo de bot, escopo ou seção, com a escolha de IA no compositor.
 - **Sobre você:** Ana e Beto salvaram textos diferentes e cada um leu o próprio depois de recarregar.
 - **Aviso de gasto:** gerado com limite mensal baixo. Pelo sino, Olívia vai para o bot e Caio, sem acesso, só marca como lido.
-- **Marfim e 390 px:** lista, conversa privada, dono, acesso, “Sobre você” e aviso de gasto, sem rolagem lateral. Em 390 px, o texto de ajuda do seletor de dono ficava cortado na borda de baixo (foto em `22d41cbc47`); corrigido em `SHA_A`, com as fotos `app-dono-seletor-gina-*-390.png` refeitas.
+- **Marfim e 390 px:** lista, conversa privada, dono, acesso, “Sobre você” e aviso de gasto, sem rolagem lateral. Em 390 px, o texto de ajuda do seletor de dono ficava cortado na borda de baixo (foto em `22d41cbc47`); corrigido em `c3bf8a8832`, com as fotos `app-dono-seletor-gina-*-390.png` refeitas.
 
 ### Defeitos
 
@@ -170,7 +172,7 @@ Servidor descartável em modo servidor, motor falso, app servido pelo Vite de de
 | --- | --- | --- |
 | galeria, 1 | o foco sumia ao escolher um nível de acesso | corrigido em `8f8fd75cf2` |
 | galeria, 2 | o foco sumia depois de “Tentar de novo” | corrigido em `8f8fd75cf2` |
-| app, 1 | Beto, com “Pode conversar”, leu na “Conversa compartilhada” (a principal do bot) a mensagem escrita por Ana, sem o nome dela | decidido: Tarefa 12b (emenda da ADR 0011, itens 2.1 e 2.7) |
+| app, 1 | Beto, com “Pode conversar”, leu na “Conversa compartilhada” (a principal do bot) a mensagem escrita por Ana, sem o nome dela | corrigido em `dfdc698dda` (Tarefa 12b, emenda da ADR 0011, itens 2.1 e 2.7) |
 | app, 2 | o clique na notificação do sistema do aviso de gasto dizia “Essa conversa não está mais aqui” | corrigido em `929b116410`, conferido no app com a notificação simulada na página |
 | app, 3 | quem gerencia bots e não é o dono lia “Só você usa este bot.” | corrigido em `929b116410` |
 
@@ -178,7 +180,7 @@ Servidor descartável em modo servidor, motor falso, app servido pelo Vite de de
 
 - **a (galeria):** conforme o `DESIGN.md` §17, por decisão do orquestrador; a linha de estado já era anunciada.
 - **b (galeria):** o seletor de dono aberto por Enter ou Espaço não levava o foco à opção atual. Corrigido em `8f8fd75cf2`.
-- **Linha de quem olha:** “Sem acesso” para quem é dono ou gerencia bots era falso. Corrigido em `SHA_A`, com as fotos de acesso refeitas na galeria e no app.
+- **Linha de quem olha:** “Sem acesso” para quem é dono ou gerencia bots era falso. Corrigido em `c3bf8a8832`, com as fotos de acesso refeitas na galeria e no app.
 - **Anteriores à 04, sem correção aqui:** avisos de gasto e recusa por limite em inglês (`server/spend.ts`, `shared/setting-fixes.ts`); “o seu perfil não inclui {permission}” com o nome técnico da permissão, em Gastos e em Endereço.
 
 ### O que não foi visto
