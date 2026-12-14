@@ -82,3 +82,30 @@ it("Make … my home on Ready asks first with the same question as Your computer
   expect(makeHome).toHaveBeenCalledWith("hetzner");
   expect(onFinished).toHaveBeenCalledWith("hetzner");
 });
+
+it("a version that isn't published for installing says so and points to the server installer or the source code, in both languages", async () => {
+  const failed = (): InstallView => ({
+    status: "failed", target: "maus@203.0.113.7", name: "Hetzner box", notes: [], machine: { user: "maus", os: "Linux", arch: "x86_64" },
+    steps: { connect: "done", check: "done", install: "failed", start: "waiting", pair: "waiting" },
+    failure: { step: "install", code: "unpublished", detail: "dmzbot 0.1.193 isn't published on npm, so it can't be installed on this machine from here" },
+  });
+  mount(failed());
+  await settle();
+  const line = host.querySelector("[data-setup-failure=unpublished] p")!;
+  expect(line.textContent).toContain("isn't published for installing on 203.0.113.7 from here.");
+  expect(line.textContent).toMatch(/server installer/);
+  expect(line.textContent).toMatch(/source code/);
+  expect(line.textContent).not.toContain("Something went wrong");
+  expect(line.textContent).not.toMatch(/npm/i);
+  act(() => root.unmount());
+  host.replaceChildren();
+  root = createRoot(host);
+  setLocale("pt-br");
+  mount(failed());
+  await settle();
+  const pt = host.querySelector("[data-setup-failure=unpublished] p")!.textContent ?? "";
+  expect(pt).toMatch(/não está publicado para instalar em 203\.0\.113\.7 a partir daqui\./);
+  expect(pt).toMatch(/instalador do servidor/);
+  expect(pt).toMatch(/código-fonte/);
+  expect(pt).not.toContain("Algo deu errado");
+});
