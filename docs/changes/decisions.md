@@ -648,10 +648,10 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 <a id="grilling-da-06"></a>
 
-## 2026-12-14 — Grilling da 06, rodada 1
+## 2026-12-14 — Grilling da 06, rodadas 1 e 2
 
-- **Pergunta:** a rodada 1 (Q1 a Q10) do grilling da 2026-12-13-06, adiantado pela [decisão da folga](#folga-durante-a-04).
-- **Citação:** "Sim, todas as recomendações".
+- **Pergunta:** as rodadas 1 (Q1 a Q10) e 2 (Q11 a Q13) do grilling da 2026-12-13-06, adiantado pela [decisão da folga](#folga-durante-a-04).
+- **Citação:** à rodada 1, "Sim, todas as recomendações"; à rodada 2, "Q13 você mesmo escreve a Spec e o plano" e "Restante as recomendações".
 - **Escopo:** 2026-12-13-06.
 - **Validade:** até a entrega da 06 ou nova decisão do usuário.
-- **Efeito:** detalhes no [grilling da 06](../../.superpowers/sdd/2026-12-13-06-retirar-cloud/grilling.md); o resumo da 06 passa a incluir o workspace hospedado pelo portal e o cliente.
+- **Efeito:** detalhes no [grilling da 06](../../.superpowers/sdd/2026-12-13-06-retirar-cloud/grilling.md); o resumo da 06 passa a incluir o workspace hospedado pelo portal e o cliente. A spec e o plano da 06 são escritos pelo orquestrador (Q13).
