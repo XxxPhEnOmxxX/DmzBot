@@ -6,8 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error the skill's helper is plain JavaScript with no types
 import { apiBase, publish } from "../../skills/publish-to-netlify/deploy.mjs";
 import { startFakeNetlify } from "../testing/fake-netlify.ts";
+import { linkTestDirectory, supportsFileSymlinks } from "../testing/symlink-capability.ts";
 import { TEAM_READER, VaultStore } from "../vault-store.ts";
 import { deleteNetlifySite, findNetlifySites, forgetSiteRecord, netlifyApiBase, parseSiteRecord, savedNetlifyToken, SCAN_LIMITS, SITE_FILE } from "./netlify-sites.ts";
+
+const itWithFileSymlinks = it.skipIf(!supportsFileSymlinks());
 
 const dirs: string[] = [];
 const scratch = () => { const dir = mkdtempSync(join(tmpdir(), "published-apps-sites-")); dirs.push(dir); return dir; };
@@ -80,16 +83,23 @@ describe("finding site records in a bot's folders", () => {
     expect((await find([root, root])).map((site) => site.siteId).sort()).toEqual(["deepest-allowed", "nested", "top"]);
   });
 
-  it("skips hidden folders, installed packages, links, and records that are malformed or too big", async () => {
+  it("skips hidden folders, installed packages, folder links, and records that are malformed or too big", async () => {
     const root = scratch(), elsewhere = scratch();
     put(join(root, ".git"), { ...RECORD, siteId: "hidden" });
     put(join(root, "node_modules", "pkg"), { ...RECORD, siteId: "package" });
     put(join(root, "broken"), "{ not json");
     put(join(root, "huge"), JSON.stringify({ ...RECORD, siteId: "huge", padding: "x".repeat(SCAN_LIMITS.recordBytes) }));
+    put(join(elsewhere, "theirs"), { ...RECORD, siteId: "someone-elses" });
+    linkTestDirectory(join(elsewhere, "theirs"), join(root, "linked-folder"));
+    put(join(root, "good"), { ...RECORD, siteId: "good" });
+    expect((await find([root])).map((site) => site.siteId)).toEqual(["good"]);
+  });
+
+  itWithFileSymlinks("skips a site record that is a link (requires file symlinks)", async () => {
+    const root = scratch(), elsewhere = scratch();
     const other = put(join(elsewhere, "theirs"), { ...RECORD, siteId: "someone-elses" });
     mkdirSync(join(root, "linked-file"));
-    symlinkSync(other, join(root, "linked-file", SITE_FILE));
-    symlinkSync(join(elsewhere, "theirs"), join(root, "linked-folder"));
+    symlinkSync(other, join(root, "linked-file", SITE_FILE), "file");
     put(join(root, "good"), { ...RECORD, siteId: "good" });
     expect((await find([root])).map((site) => site.siteId)).toEqual(["good"]);
   });
