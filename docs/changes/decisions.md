@@ -807,6 +807,32 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **Plano curto da 2026-12-14-10 (correção, Provedores e ferramentas):** só `server/host/netlify-sites.ts` e `server/host/netlify-sites.test.ts`. Testes vermelhos: uma pasta inicial que é link (junction no Windows, pela sonda de `server/testing/symlink-capability.ts`) para uma pasta com registro não lista o site; uma pasta inicial que é link para a casa não é lida; a casa escrita com outra caixa no Windows não é lida (a comparação é função pura com a plataforma como parâmetro, testada também no Linux); a pasta normal e a pasta dentro da casa continuam listadas; uma pasta que sumiu continua ignorada. Sem mudança de contrato, dado ou evento; `app-publisher.ts` e `published-apps.ts` chamam do mesmo jeito. Verificação: testes de `netlify-sites`, `app-publisher` e `published-apps`, `pnpm lint` e `pnpm typecheck`, no Windows e no CI. Branch `dev/2026-12-14-10-pastas-netlify` a partir da `main` local, PR, auto-fix, pronto e merge pela ADR 0006, depois da aprovação do Code Review. Não toca `server/index.ts` e fica fora do diff da 2026-12-13-04.
   - **2026-12-13-11:** grilling aberto pelo orquestrador com o usuário, em paralelo com o fechamento da 2026-12-13-04; a execução segue a ordem aprovada.
 
+<a id="plano-da-14-14"></a>
+
+## 2026-12-14 — Trilha e plano curto da 2026-12-14-14
+
+- **Pergunta:** a trilha da 2026-12-14-14 (achado N1 do Code Review do PR #44: no Windows, uma pasta inicial UNC escapa do filtro da casa em `findNetlifySites`) e o momento da rodada complementar do grilling da 2026-12-13-11, com as perguntas abertas do inventário.
+- **Citação:** "Prossiga com as recomendações propostas."
+- **Escopo:** 2026-12-14-14; rodada complementar da 2026-12-13-11.
+- **Validade:** até a entrega da 2026-12-14-14 e o fim da rodada complementar.
+- **Efeito:**
+  - **2026-12-14-14 (correção, Provedores e ferramentas):** no Windows, fica de fora a pasta inicial cujo caminho, dado ou real, seja UNC (`\\servidor\compartilhamento\…`, `\\?\UNC\…`) ou de dispositivo (`\\.\…`). O caminho longo com letra de drive (`\\?\C:\…`) continua decidido pelo caminho real, como na 2026-12-14-10. O Linux não muda. Escopo: `server/host/netlify-sites.ts` e o teste ao lado. Testes vermelhos: a função pura com a plataforma como parâmetro recusa `\\localhost\C$\Users\x`, `\\?\UNC\localhost\C$\x` e `\\.\C:\x` no win32 e não muda nada no posix; no Windows, uma pasta inicial `\\localhost\C$\…` que aponta para uma pasta com registro não lista o site, pulada com o motivo no nome se o compartilhamento administrativo não estiver acessível. Verificação: testes de `netlify-sites`, `app-publisher` e `published-apps`, `pnpm lint`, `pnpm typecheck` e a verificação do Windows do guia. Branch `dev/2026-12-14-14-pasta-unc` a partir da `main` local, PR, pronto e merge pela ADR 0006 depois da aprovação do Code Review. Fica fora: aceitar ou recusar cwd UNC em `server/bot-cwd.ts`.
+  - **2026-12-13-11:** a rodada complementar do grilling abre já, em paralelo com o fechamento da 2026-12-13-04.
+
+<a id="spec-da-13-11-e-limpeza"></a>
+
+## 2026-12-14 — Spec e ADR 0014 da 2026-12-13-11, inventários e limpeza de branches e worktrees
+
+- **Pergunta:** aprovar a spec e a ADR 0014 da 2026-12-13-11 (commit `21ae605ea7`); rodar `scripts/clean-branches.mjs` para apagar as dez branches remotas que ele aprovou; e apagar as sobras que o script não cobre, com backup antes. Antes, o usuário aprovou escrever a spec e a ADR já e despachar os inventários só de leitura da 2026-12-13-10 (#4) e da 2026-12-14-11 (#5) ("Aprovo, mas antes coloque realize uma verificação se há branches ou worktrees que não estão mais em uso para serem limpas").
+- **Citação:** "Aprovo tudo".
+- **Escopo:** 2026-12-13-11; as branches e worktrees listados abaixo.
+- **Validade:** a spec e a ADR, até nova decisão; a limpeza, só para os itens listados.
+- **Efeito:**
+  - **2026-12-13-11:** spec e ADR 0014 aprovadas. A ADR passa a `accepted` na Tarefa 1 do plano, que emenda o texto da ADR 0011 e os charters. O plano em arquivo foi escrito e espera aprovação.
+  - **Branches remotas apagadas pelo script:** `dev/2026-12-13-15-horario-locale`, `dev/2026-12-14-01-foco-do-select`, `dev/2026-12-14-03-testes-windows`, `dev/2026-12-14-04-instrucoes-npm`, `dev/2026-12-14-05-recusar-npm`, `dev/2026-12-14-06-frases-npx`, `dev/2026-12-14-07-downloads`, `dev/2026-12-14-08-links-host-windows`, `dev/2026-12-14-09-conta-e-tunel` e `dev/2026-12-14-10-pastas-netlify`. As branches locais e os worktrees delas ficam até a verificação do usuário.
+  - **Sobras apagadas, todas já na `main`:** as branches `claude/2026-12-12-08-autorizacao-auditoria-0e0f92`, `claude/2026-12-12-08-autorizacao-servidor-92d9c5`, `claude/2026-12-12-08-autorizacao-telas-60df52`, `claude/lucid-rhodes-52b98c`, `dev/2026-12-12-08-autorizacao-interface`, `dev/2026-12-13-09-corrida-multi-link` e `dev/2026-12-13-15-retirar-migracao-grok`, e os worktrees `2026-12-12-08-autorizacao-auditoria-0e0f92`, `-servidor-92d9c5`, `-telas-60df52`, `2026-12-12-08-autorizacao-interface-8ad86c` e `lucid-rhodes-52b98c`. As 44 alterações e os 6 arquivos novos sem commit do worktree `2026-12-12-08-autorizacao-interface-8ad86c`, um rascunho superado pela `main`, foram salvos antes no scratchpad do orquestrador (`backup-12-08-interface/`: `alteracoes.patch`, `novos/` e `base.txt`). A linha duplicada do índice no `lucid-rhodes-52b98c` já está na `main`.
+  - **Ficam:** `dev/2026-12-13-04-dados-por-pessoa-interface`, contida na branch da 04, até o merge dela; e o worktree temporário `tmp-13-04-ci-main`, do #2.
+
 <a id="rotinas-da-04"></a>
 
 ## 2026-12-14 — Rotinas por pessoa na 04 (achado B1 do Code Review)
