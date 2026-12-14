@@ -1262,3 +1262,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   1. **2026-12-14-21, opção A:** o @devs sai de `usageData.subtitle`, `offTheGrid.subtitle`, `registry-window.ts:47-49`, dos sinônimos (`settings-index.ts:119` e `:296`), de `docs/analytics.md`, de `analytics.mdx` e da mensagem de `mcp-config.ts:86`. A documentação diz o que vale hoje: nada é enviado; o interruptor de dados de uso governa os ícones de sites e o pedido de não telemetria às CLIs Gemini, Qwen e Kimi; o check-in é um interruptor que nesta versão não envia nada. O teste trava o @devs e qualquer texto de privacidade que diga que algo é enviado; o check-in continua citado. A frase do plano curto “sem @devs nem check-in” fica substituída por esta.
   2. **2026-12-14-17:** Q250 (teto de conexões só em `/api/events`, por pessoa), Q251 (fecha a mais antiga com motivo; a aba mostra “Aberto em outra janela” e religa ao ganhar o foco), Q252 (`usageCaps.resources` por perfil e pessoa, na tela da 2026-12-14-02, com Atividade), Q253 (dono isento de upload, teto de segurança de 50 conexões), Q254 (conexões com padrão seguro ajustável, perto de 10; upload sem limite até configurar), Q258 (bytes e arquivos por dia, opcionais, nas rotas de anexos, arquivos e `browser/upload`; recusa cedo pelo tamanho declarado e confere pelos bytes; a recusa diz quando volta), Q259 (no máximo 2 uploads simultâneos por pessoa em `browser/upload`), Q260 (depois da 2026-12-14-02, antes da 2026-12-13-06).
+
+<a id="spec-e-plano-da-14-17"></a>
+
+## 2026-12-14 — Spec e plano da 2026-12-14-17 aprovados
+
+- **Pergunta:** a [spec](../contexts/provedores-e-ferramentas/specs/2026-12-14-limites-de-recursos-por-pessoa.md) e o [plano](../contexts/provedores-e-ferramentas/plans/2026-12-14-limites-de-recursos-por-pessoa.md) da 2026-12-14-17 (conexões e upload por pessoa, sem turnos), com as decisões do orquestrador: `stream_replaced` e 4001, dia UTC, dois envios do navegador também para o dono, token de script conta para a pessoa dona.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-17.
+- **Validade:** até a entrega.
+- **Efeito:** spec e plano aprovados como escritos (commit `341974b3da`); executa depois da 2026-12-14-02 e antes da 2026-12-13-06.
