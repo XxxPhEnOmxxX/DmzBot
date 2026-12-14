@@ -1097,3 +1097,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   6. **`team-setup`:** criar bot = `bots.create`; editar = item 4; departamento novo = `bots.manage`, como `/api/sidebar-sections/*`.
   7. **Chaves de recusa:** as seis chaves `serverError.agents.*` entram agora com o texto exato da trilha B; `server/user-errors.test.ts` fica vermelho na branch da A até o ponto de encontro com a B, anotado no ledger.
   8. **Do executor, aceito:** o registro do bearer dos ganchos deixa de ter `actor` (o bearer continua diferente por pessoa); a rota de teste usa a marca `__DMZ_RELEASE_BUILD__` da trilha C e, até o ponto de encontro com a C, fica atrás do portão que as rotas `/api/testing` já têm, sem nunca registrar `actor` fora dele.
+
+<a id="contratos-da-tarefa-13-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 13 da 2026-12-13-05 (trilha C)
+
+- **Pergunta:** a sessão da trilha C achou, antes do código, que as chamadas de fundo do Claude e do Codex não pedem caixa, que o Chrome do agent-browser sobe sem caixa quando ela falta, que o Chrome do motor `chrome` não passa por `browserBox` em modo nenhum (o quadro C do inventário dizia que passava) e que o agent-browser não cabe na caixa sem mudar o contrato da 12b.
+- **Citação:** decisão do orquestrador nos itens 1 a 3; o item 4 vai ao usuário.
+- **Escopo:** 2026-12-13-05, Tarefa 13.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Divisão:** 13a (catraca que exige classificação de todo ponto de criação de processo em `server/`, testes de que todo processo de bot passa pela caixa no modo servidor e a correção das chamadas de fundo) e 13b (o navegador), cada uma com commit e revisão.
+  2. **Chamadas de fundo do Claude e do Codex:** na caixa só no modo servidor; o modo local e o Cloud não mudam.
+  3. **Chrome sem caixa no modo servidor:** `BotBox.browserBox` lança `BoxRequiredError` quando a caixa falta; o launcher e o `ChromeEngine` tratam como partida recusada do navegador, sem derrubar o host; o `ChromeEngine` ganha a opção `browserBox`, que a Tarefa 16 liga no `server/index.ts`. Para a 13b, `server/browser/chrome/`, `server/browser/engines.ts`, `server/browser/backends.ts`, `server/browser-engine.ts`, `server/browser-runtime.ts` e `server/host/browser.ts` entram na posse da trilha C.
+  4. **Agent-browser no modo servidor:** pendente do usuário.
