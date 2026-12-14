@@ -4,6 +4,8 @@ import type { BotVisibility, WireBot, WireGroup } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import { isBotPackage, parsePackageDocument, type PackageDocument } from "../bot-package.ts";
 import { parseVisibility } from "../bot-visibility.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
+import { serverEntries } from "./bot-access.ts";
 import { teamCreator } from "../new-bot-sharing.ts";
 import type { ModelSelection } from "../contracts.ts";
 import type { OrgLibrary } from "../org-library.ts";
@@ -29,6 +31,8 @@ export interface TeamRouteDeps {
   /** The exporting person's name, as a package's author: the server's profile's, or on a Team Cloud the person's own. */
   authorName(auth: RequestAuth): string | undefined;
   routines(): RoutineManager | null;
+  /** The people of server mode, whom an import names by key; null in local mode and on a Team Cloud. */
+  serverPeople?: Pick<PeopleDirectory, "isActive"> | null;
   orgLibrary(): Pick<OrgLibrary, "list" | "preview" | "add" | "offeredSkills" | "addOfferedSkill"> | null;
   broadcast(payload: Record<string, unknown>): void;
   publicBot(bot: BotRecord): WireBot;
@@ -50,7 +54,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
     const shown = deps.routineShown?.(auth);
     return shown ? all.filter(shown) : all;
   };
-  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps } = deps;
+  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople } = deps;
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
     const routines = deps.routines();
@@ -174,7 +178,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
           } catch {
           }
         }
-        const parsed = parseVisibility(value);
+        const parsed = parseVisibility(value, serverPeople ? serverEntries(null, serverPeople) : undefined);
         if (!parsed.ok) return json(res, 400, { error: parsed.error });
         importVisibility = parsed.visibility;
       }

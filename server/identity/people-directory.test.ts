@@ -44,6 +44,13 @@ describe("the people of this server, for the other contexts", () => {
     expect(directory.isActive(personKeyOf("nobody"))).toBe(false);
   });
 
+  it("finds the key of an address, whatever its person's state, and none for an address nobody here has", () => {
+    const directory = createPeopleDirectory(db);
+    disable(diego);
+    expect(directory.keyOfEmail(" Diego@Acme.test ")).toBe(personKeyOf(diego.id));
+    expect(directory.keyOfEmail("nobody@acme.test")).toBeNull();
+  });
+
   it("still names a disabled person, who is no longer active", () => {
     const directory = createPeopleDirectory(db);
     const key = personKeyOf(ana.id);

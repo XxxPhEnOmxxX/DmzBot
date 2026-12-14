@@ -15,7 +15,7 @@ const restricted = (asked: BotVisibility | undefined): NewBotSharing => (asked &
 /** Anywhere but a Team Cloud: everyone who can sign in, unless the request restricted it. */
 export const sharedUnlessRestricted: NewBotSharingRule = (asked) => restricted(asked);
 
-/** A Team Cloud: a bot is its owner's until they share it, as a document is. A request that says who sees it wins, and
+/** Server mode and a Team Cloud: a bot is its owner's until it is shared, as a document is. A request that says who sees it wins, and
  * is kept as it always was. */
 export const privateUntilShared: NewBotSharingRule = (asked, owner) => {
   if (asked) return restricted(asked);

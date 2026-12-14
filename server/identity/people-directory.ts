@@ -30,6 +30,11 @@ export function createPeopleDirectory(db: DatabaseSync) {
   return {
     active: (): DirectoryPerson[] => activeRows().map(({ key, id, name, email }) => ({ key, id, name, email })),
     byKey,
+    /** The person with this address, in any state, or null. */
+    keyOfEmail: (email: string): string | null => {
+      const address = email.trim().toLowerCase();
+      return rows().find((person) => person.email === address)?.key ?? null;
+    },
     isActive: (key: string): boolean => byKey(key)?.state === "active",
     /** A disabled person too: they still own their bots. */
     nameOf: (key: string): string | null => byKey(key)?.name ?? null,

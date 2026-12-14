@@ -27,7 +27,7 @@ const thread: RunMessage[] = [
   call("m2", "GMAIL_SEND_EMAIL", { recipient_email: "priya@example.com", subject: "Invoice" }),
 ];
 
-async function serve(extra: Partial<SkillBurgerRouteDeps> = {}, scopes: readonly string[] = ["admin"]) {
+async function serve(extra: Partial<SkillBurgerRouteDeps> = {}, scopes: readonly string[] = ["admin"], permissions?: readonly string[]) {
   const root = mkdtempSync(join(tmpdir(), "burger-routes-"));
   const bot = `route-burger-${Math.random().toString(36).slice(2, 10)}`;
   const routes = [createSkillBurgerRoutes({
@@ -40,7 +40,7 @@ async function serve(extra: Partial<SkillBurgerRouteDeps> = {}, scopes: readonly
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    const auth = { kind: scopes.includes("admin") ? "loopback" : "session", scopes } as unknown as RequestAuth;
+    const auth = { kind: !permissions && scopes.includes("admin") ? "loopback" : "session", scopes, ...(permissions ? { principal: { permissions: new Set(permissions) } } : {}) } as unknown as RequestAuth;
     if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth, json, readBody })) json(res, 404, {});
   });
   servers.push(server);
@@ -146,6 +146,14 @@ it.each(["unavailable", "not requested"])("does not apply an earlier run's decis
   expect(workflow.steps[1]).not.toHaveProperty("when");
 });
 
+
+it("in server mode lets whoever manages bots change anyone's burger, and no other permission", async () => {
+  const { api, bot } = await serve({ actorOf: () => "p_manager" }, ["client"], ["bots.manage"]);
+  const saved = await api("/api/skill-burgers", send("POST", { botId: bot, threadId: "t1", summary: "Send the invoice" }));
+  expect([saved.status, (await api("/api/skill-burgers")).body.skills[0].canChange]).toEqual([201, true]);
+  const other = await serve({ levelOf: () => "view" }, ["admin", "client"], ["server.manage"]);
+  expect((await other.api("/api/skill-burgers", send("POST", { botId: other.bot, threadId: "t1" }))).status).toBe(403);
+});
 
 it("lets a Team member who can chat with the bot add a burger for everyone, and only them or an admin change it", async () => {
   let access: "none" | "view" | "chat" | "edit" = "chat";

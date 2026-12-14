@@ -5,7 +5,11 @@ import { freshLook, NEW_BOT_FINISH } from "../bot-look.ts";
 import { LINK_PREFIX } from "../bot-link/protocol.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import { parseBotProfilePatch } from "../bot-profile.ts";
+import { accessFromVisibility, visibilityFromAccess } from "../../shared/bot-access.ts";
 import { parseVisibility } from "../bot-visibility.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
+import { personKey } from "../person-key.ts";
+import { serverEntries } from "./bot-access.ts";
 import type { createCloudRoutineAuthors } from "../cloud-lending.ts";
 import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -56,6 +60,8 @@ export interface BotCreateRouteDeps {
   wireBot(bot: BotRecord): WireBot;
   /** A Team Cloud: a new bot records who created it, and may name who it reports to. */
   team?: { name: string; people: { has(email: string): boolean } } | null;
+  /** The people of server mode: whoever makes a bot is its owner, by their key. Null in local mode and on a Team Cloud. */
+  serverPeople?: Pick<PeopleDirectory, "isActive"> | null;
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
   personaliseSetupCard?(bot: BotRecord): void;
   /** The Chief of Staff of a scope changed: these bots' flags did. */
@@ -145,7 +151,8 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
       if (auth.kind === "session" && !may(auth, "bots.manage")) {
-        if (!deps.team || auth.session.membershipAuthority !== "team" || !auth.session.email) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
+        const makes = deps.serverPeople ? may(auth, "bots.create") : Boolean(deps.team && auth.session.membershipAuthority === "team" && auth.session.email);
+        if (!makes) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
         const field = memberBotCreateViolation(body);
         if (field) return json(res, 403, { error: `forbidden: "${field}" is an admin's to set` });
         // The saved New bot defaults are an admin's choices, some of them an admin's alone to make.
@@ -215,7 +222,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           return json(res, 400, { error: "section must be at most 60 characters" });
         }
       }
-      const creator = auth.kind === "session" && auth.session.membershipAuthority === "team" ? auth.session.email : undefined;
+      const creator = auth.kind !== "session" ? undefined : deps.serverPeople ? personKey(auth.session) : auth.session.membershipAuthority === "team" ? auth.session.email : undefined;
       let reportsTo: string | undefined;
       if (body.reportsTo !== undefined && body.reportsTo !== null) {
         if (!deps.team) return json(res, 400, userError("serverError.owner.teamOnly"));
@@ -238,8 +245,10 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         return json(res, 409, { error: botLimitRefusal(MAX_WORKSPACE_BOTS) });
       }
       // Apply the audience before creation can announce the bot to members.
-      const created = body.visibility === undefined ? null : parseVisibility(body.visibility);
+      const created = body.visibility === undefined ? null : parseVisibility(body.visibility, deps.serverPeople ? serverEntries(null, deps.serverPeople) : undefined);
       if (created && !created.ok) return json(res, 400, { error: created.error });
+      // In server mode nobody reads every bot, so a list that leaves out whoever makes the bot would hide it from them.
+      const audience = created?.ok && deps.serverPeople ? visibilityFromAccess(accessFromVisibility(created.visibility), creator ?? null) : created?.ok ? created.visibility : undefined;
       // Checked again beside the synchronous write: an await above let another request take the same id.
       if (kept.id && "error" in keptBotIds(kept, store)) return json(res, 409, { error: "a bot with this id already exists here" });
       // A bot moved in from another computer keeps its own look; a new one named no look starts in a fresh one, and one named no finish starts Matte.
@@ -247,8 +256,8 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, modelSelection: selection,
         avatarId: settings.avatarId, toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody ?? look?.mascotBody,
         mascotMaterial: kept.id || settings.mascotMaterial !== undefined ? undefined : NEW_BOT_FINISH,
-        ...(deps.team && creator ? { createdBy: creator } : {}), ...(reportsTo ? { reportsTo } : {}),
-        ...(created?.ok ? { visibility: created.visibility } : {}) }, { ...(kept.id ? { ...kept, seedMessages: false } : {}), settle: (made) => {
+        ...((deps.team || deps.serverPeople) && creator ? { createdBy: creator } : {}), ...(reportsTo ? { reportsTo } : {}),
+        ...(audience ? { visibility: audience } : {}) }, { ...(kept.id ? { ...kept, seedMessages: false } : {}), settle: (made) => {
         const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, ...ordinary } = settings;
         store.patchBot(made.id, {
           // Store creation completed the workspace defaults (effort included): the rest of the template must not undo them.

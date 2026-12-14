@@ -104,7 +104,7 @@ export function setupCardRefusal(card: SetupCard | undefined, bot: { id: string;
 /** A message another app relays for a person (the guarded route's onBehalfOf) needs that person to be able to chat with
  * the bot; one that names nobody is anyone in the team, so it needs everyone to be able to. */
 export function relayedSendRefusal(bot: AccessBot & DepartmentBot & { name: string }, email: string | undefined, admin: boolean): string | null {
-  if (admin || atLeast(withDepartmentLevel(memberLevel(bot, email), bot, email), "chat")) return null;
+  if (admin || atLeast(withDepartmentLevel(memberLevel(bot, { email }), bot, email), "chat")) return null;
   return `${email ?? "Someone outside the people added"} can't chat with ${bot.name} here.`;
 }
 

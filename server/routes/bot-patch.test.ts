@@ -9,6 +9,7 @@ import type { WireBot } from "../../shared/wire.ts";
 import { VPS_BOT_ALIAS_CHANGE_ERROR, VPS_BOT_ALIAS_LIFECYCLE_ERROR, VPS_BOT_ALIAS_RESOURCES_ERROR } from "../cloud-backend.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import type { ModelSelection, ProviderInstance } from "../contracts.ts";
+import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { Store, type BotRecord } from "../store.ts";
 import * as vps from "../vps-computer.ts";
@@ -109,6 +110,36 @@ it("Ipê rejects invalid changes atomically and restores the exact image after r
   expect(restored.patchBotProfile(bot.id, { avatarCrop: saved.lastImageCrop })).toMatchObject(image);
   expect(restored.patchBotProfile(bot.id, { avatarUrl: "/api/attachments/next.jpg", avatarCrop: "rounded" })?.lastImageCrop).toBe("rounded");
   expect(restored.patchBotProfile(bot.id, { avatarUrl: undefined })?.lastImageCrop).toBeUndefined();
+});
+
+describe("PATCH /api/bots/:id who sees the bot", () => {
+  const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego"), GONE = personKeyOf("gone");
+  const person = (permissions: string[]) => ({ kind: "session", scopes: ["client"], session: { id: "s1" }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
+
+  it("on a server takes people by key, keeps the owner in, and moves the levels with it", async () => {
+    const { store, bot, patch } = fixture({ serverPeople: { isActive: (key) => key === ANA } });
+    store.patchBot(bot.id, { createdBy: DIEGO });
+    const manager = { auth: person(["bots.manage"]) };
+    expect((await patch(bot.id, { visibility: { people: [ANA] } }, manager)).status).toBe(200);
+    expect(store.bot(bot.id)).toMatchObject({ access: { everyone: "none", people: { [ANA]: "chat" } }, visibility: { people: [DIEGO, ANA] } });
+    for (const people of [["ana@acme.test"], [GONE]]) expect((await patch(bot.id, { visibility: { people } }, manager)).status).toBe(400);
+    expect((await patch(bot.id, { visibility: "admins" }, manager)).status).toBe(200);
+    expect(store.bot(bot.id)).toMatchObject({ access: { everyone: "none", people: {} }, visibility: { people: [DIEGO] } });
+  });
+
+  it("on a server is refused to the bot's own editor", async () => {
+    const { store, bot, patch } = fixture({ serverPeople: { isActive: () => true }, levelOf: () => "edit" });
+    expect((await patch(bot.id, { visibility: "everyone" }, { auth: person(["bots.create"]) })).status).toBe(403);
+    expect(store.bot(bot.id)!.access).toBeUndefined();
+  });
+
+  it("in local mode keeps addresses and writes no levels", async () => {
+    const { store, bot, patch } = fixture();
+    expect((await patch(bot.id, { visibility: { people: ["ana@acme.test"] } })).status).toBe(200);
+    expect(store.bot(bot.id)).toMatchObject({ visibility: { people: ["ana@acme.test"] } });
+    expect(store.bot(bot.id)!.access).toBeUndefined();
+    expect((await patch(bot.id, { visibility: { people: [ANA] } })).status).toBe(400);
+  });
 });
 
 describe("PATCH /api/bots/:id memory model", () => {

@@ -6,7 +6,7 @@ import { ROUTE_PERMISSIONS } from "./route-permissions.ts";
 
 const person = (permissions: readonly Permission[], credential: "browser" | "token" = "browser"): Caller => ({ kind: "person", permissions: new Set(permissions), credential });
 const OWNER = person(PERMISSIONS);
-const MEMBER = person(["bots.create", "content.share", "rooms.create", "routines.create", "connections.own", "tokens.create"]);
+const MEMBER = person(["bots.create", "rooms.create", "routines.create", "connections.own", "tokens.create"]);
 const AUDITOR = person(["audit.view"]);
 const NOBODY = person([]);
 const STRANGER: Caller = { kind: "stranger" };
@@ -73,6 +73,19 @@ describe("each rule against each caller", () => {
     for (const caller of [OWNER, MEMBER, STRANGER, SERVICE]) {
       expect(judgeRoute("POST", "/api/auth/pair", caller)).toEqual({ allow: false, status: 404, code: "server_mode" });
       expect(status("GET", "/api/cloud/plan", caller)).toBe(404);
+    }
+  });
+});
+
+describe("access to a bot", () => {
+  it("is given only by who manages bots", () => {
+    expect(judgeRoute("PUT", "/api/bots/x/access", MEMBER)).toMatchObject({ allow: false, status: 403, permission: "bots.manage" });
+    expect(status("PUT", "/api/bots/x/access", person(["bots.manage"]))).toBe("allow");
+  });
+
+  it("is never asked for, and no conversation is shared", () => {
+    for (const [method, path] of [["POST", "/api/bots/x/access-request"], ["GET", "/api/bots/x/tasks/y/share"], ["POST", "/api/bots/x/tasks/y/share"]] as const) {
+      expect([method, path, judgeRoute(method, path, OWNER)]).toEqual([method, path, { allow: false, status: 404, code: "server_mode" }]);
     }
   });
 });

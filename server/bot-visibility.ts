@@ -5,7 +5,7 @@
 // transcript or a delegation would otherwise carry a restricted bot's words to people who cannot see it.
 import { z } from "zod";
 
-import { accessFromVisibility, entryMatches, higherLevel, sharedLevel, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
+import { accessFromVisibility, entryMatches, higherLevel, isPersonKey, personEntry, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import { defaultBotPerson } from "../shared/default-bot.ts";
 import { filterDepartmentMeta, type DepartmentMetaSnapshot } from "../shared/departments.ts";
@@ -38,10 +38,19 @@ export const SEES_EVERYTHING: Viewer = { kind: "all" };
 export const MAX_VISIBILITY_PEOPLE = 500;
 const ENTRY = /^(?:[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+|@[^\s@,;<>"]+\.[^\s@,;<>"]+)$/;
 
+/** Whom a list may name, and how a refusal says it. */
+interface EntryRule { allows(entry: string): boolean; named: string }
+const ADDRESSES: EntryRule = { allows: (entry) => ENTRY.test(entry), named: "an email address or @domain" };
+const STORED: EntryRule = { allows: (entry) => isPersonKey(entry) || ENTRY.test(entry), named: ADDRESSES.named };
+/** What a request names in server mode: people by key, `known` saying which, and @domain entries; never an address. */
+export const peopleHere = (known: (key: string) => boolean): EntryRule => ({
+  allows: (entry) => (isPersonKey(entry) ? known(entry) : entry.startsWith("@") && ENTRY.test(entry)), named: "someone with an active account here or an @domain",
+});
+
 const peopleSchema = z.object({ people: z.array(z.string().max(320)).max(MAX_VISIBILITY_PEOPLE) }).strict();
 
 /** null and "everyone" are stored as "everyone" so every client's copy changes; an empty people list means admins only, never everyone. */
-export function parseVisibility(value: unknown):
+export function parseVisibility(value: unknown, rule: EntryRule = ADDRESSES):
   | { ok: true; visibility: BotVisibility }
   | { ok: false; error: string } {
   if (value === null || value === "everyone") return { ok: true, visibility: "everyone" };
@@ -52,9 +61,9 @@ export function parseVisibility(value: unknown):
   }
   const people: string[] = [];
   for (const raw of parsed.data.people) {
-    const entry = raw.trim().toLowerCase();
+    const entry = personEntry(raw);
     if (!entry) continue;
-    if (!ENTRY.test(entry)) return { ok: false, error: `"${raw.slice(0, 80)}" is not an email address or @domain` };
+    if (!rule.allows(entry)) return { ok: false, error: `"${raw.slice(0, 80)}" is not ${rule.named}` };
     if (!people.includes(entry)) people.push(entry);
   }
   return { ok: true, visibility: people.length ? { people } : "admins" };
@@ -64,7 +73,7 @@ export function parseVisibility(value: unknown):
 export function storedVisibility(value: unknown): BotVisibility {
   if (value === undefined || value === null || value === "everyone") return "everyone";
   if (value === "admins") return "admins";
-  const parsed = parseVisibility(value);
+  const parsed = parseVisibility(value, STORED);
   return parsed.ok ? parsed.visibility : "admins";
 }
 
@@ -72,13 +81,22 @@ export function isRestricted(value: unknown): boolean {
   return storedVisibility(value) !== "everyone";
 }
 
+export type NamedPerson = { email?: string; person?: string };
+
+/** Whether an entry names this person. Security: in server mode that is their key, or their address's @domain; an
+ * address in the list gives nothing, so whoever later takes it inherits no bot. */
+function names(entry: string, who: NamedPerson): boolean {
+  const email = who.email?.trim().toLowerCase() ?? "";
+  if (who.person !== undefined && !entry.startsWith("@")) return entry === who.person;
+  return email.includes("@") && entryMatches(entry, email);
+}
+
 export function viewerSees(viewer: Viewer, visibility: unknown): boolean {
   if (viewer.kind === "all") return true;
   const stored = storedVisibility(visibility);
   if (stored === "everyone") return true;
   if (stored === "admins") return false;
-  const email = viewer.email?.trim().toLowerCase();
-  return Boolean(email && email.includes("@") && stored.people.some((entry) => entryMatches(entry, email)));
+  return stored.people.some((entry) => names(entry, viewer));
 }
 
 const accessSchema = z.object({
@@ -86,14 +104,14 @@ const accessSchema = z.object({
   people: z.record(z.string().max(320), z.enum(["view", "chat", "edit"])),
 }).strict();
 
-/** A bot's sharing as a request sends it: every entry an address or @domain, at most MAX_VISIBILITY_PEOPLE of them. */
-export function parseBotAccess(value: unknown): { ok: true; access: BotAccess } | { ok: false; error: string } {
+/** A bot's sharing as a request sends it: every entry one `rule` allows, at most MAX_VISIBILITY_PEOPLE of them. */
+export function parseBotAccess(value: unknown, rule: EntryRule = ADDRESSES): { ok: true; access: BotAccess } | { ok: false; error: string } {
   const parsed = accessSchema.safeParse(value);
   if (!parsed.success) return { ok: false, error: 'access must be { "everyone": "none" | "view" | "chat" | "edit", "people": { email: "view" | "chat" | "edit" } }' };
   const people: Record<string, "view" | "chat" | "edit"> = {};
   for (const [raw, level] of Object.entries(parsed.data.people)) {
-    const entry = raw.trim().toLowerCase();
-    if (!ENTRY.test(entry)) return { ok: false, error: `"${raw.slice(0, 80)}" is not an email address` };
+    const entry = personEntry(raw);
+    if (!rule.allows(entry)) return { ok: false, error: `"${raw.slice(0, 80)}" is not ${rule.named}` };
     people[entry] = level;
   }
   if (Object.keys(people).length > MAX_VISIBILITY_PEOPLE) return { ok: false, error: `at most ${MAX_VISIBILITY_PEOPLE} people` };
@@ -106,17 +124,18 @@ export type AccessBot = OwnedBot & { visibility?: unknown; access?: unknown };
  * member who sees the bot no more than viewing it. */
 export function accessOf(bot: AccessBot): BotAccess {
   if (bot.access === undefined) return accessFromVisibility(storedVisibility(bot.visibility));
-  const parsed = parseBotAccess(bot.access);
+  const parsed = parseBotAccess(bot.access, STORED);
   return parsed.ok ? parsed.access : { everyone: "none", people: {} };
 }
 
 /** What a member may do with the bot in server mode. Seeing it is still its visibility's to decide, which an access change
  * keeps in step; the owner can always edit; anyone who sees it can at least view it. */
-export function memberLevel(bot: AccessBot, email: string | undefined): BotAccessLevel {
-  const address = email?.trim().toLowerCase() ?? "";
-  if (!viewerSees({ kind: "member", email: address }, bot.visibility)) return "none";
-  if (address && botOwner(bot) === address) return "edit";
-  return higherLevel(sharedLevel(accessOf(bot), address), "view");
+export function memberLevel(bot: AccessBot, who: NamedPerson): BotAccessLevel {
+  if (!viewerSees({ kind: "member", ...who }, bot.visibility)) return "none";
+  const self = who.person ?? who.email?.trim().toLowerCase();
+  if (self && botOwner(bot) === self) return "edit";
+  const access = accessOf(bot);
+  return Object.entries(access.people).filter(([entry]) => names(entry, who)).map(([, level]) => level).reduce<BotAccessLevel>(higherLevel, higherLevel(access.everyone, "view"));
 }
 
 export function sameAudience(a: unknown, b: unknown): boolean {
@@ -247,7 +266,7 @@ export class VisibleSet {
     if (this.viewer.kind === "all" || this.viewer.manages) return "edit";
     const bot = this.audiences ? this.bots.get(id) : undefined;
     if (!bot) return "chat";
-    return higherLevel(memberLevel(bot, this.viewer.email), this.department?.level(bot, this.viewer.email) ?? "none");
+    return higherLevel(memberLevel(bot, this.viewer), this.department?.level(bot, this.viewer.email) ?? "none");
   }
 
   /** The bot's department has people who see it: its shared chats are read by them. */

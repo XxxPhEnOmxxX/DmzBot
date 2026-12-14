@@ -11,6 +11,12 @@ const botFor = async (server: IdentityServer, cookie: string, id: string) =>
   ((await server.answer("GET", "/api/bots", cookie)).body.bots as Bot[]).find((bot) => bot.id === id)!;
 const say = (server: IdentityServer, cookie: string, bot: { id: string }, threadId: string, text: string) =>
   server.answer("POST", `/api/bots/${bot.id}/messages`, cookie, {}, { text, threadId, sendId: randomUUID() });
+const useBy = async (server: IdentityServer, owner: string, bot: { id: string }, access: unknown) =>
+  expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, access)).status).toBe(200);
+const keyOf = async (server: IdentityServer, cookie: string) => {
+  const { email } = (await server.answer("GET", "/api/identity/me", cookie)).body.person as { email: string };
+  return ((await server.answer("GET", "/api/team/people", cookie)).body.people as { key: string; email: string }[]).find((one) => one.email === email)!.key;
+};
 const told = (stream: EventStreamReader, text: string) => stream.waitFor((event) => event.event === "message" && JSON.stringify(event.data).includes(text), 30_000);
 
 describe("a private conversation on a server", () => {
@@ -28,7 +34,7 @@ describe("a private conversation on a server", () => {
     ana = server.cookieFor([]);
     diego = server.cookieFor([]);
     manager = server.cookieFor(["bots.manage"]);
-    bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Helper" })).body.bot as Bot;
+    bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Helper", visibility: "everyone" })).body.bot as Bot;
     const anaStream = server.stream(ana);
     diegoStream = server.stream(diego);
     anaCursor = String((await anaStream.waitFor((event) => event.event === "hello")).data.cursor);
@@ -93,13 +99,74 @@ describe("a private conversation on a server", () => {
   }, 60_000);
 
   it("keeps each person's own bot order, the Owner's included", async () => {
-    const second = (await server.answer("POST", "/api/bots", owner, {}, { name: "Second" })).body.bot as Bot;
+    const second = (await server.answer("POST", "/api/bots", owner, {}, { name: "Second", visibility: "everyone" })).body.bot as Bot;
     const order = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.bots as Bot[]).map((one) => one.id).filter((id) => id === bot.id || id === second.id);
     const before = await order(diego);
     expect((await server.answer("PUT", "/api/bots/order", owner, {}, { botIds: [...before].reverse() })).status).toBe(200);
     expect(await order(owner)).toEqual([...before].reverse());
     expect([await order(diego), await order(ana)]).toEqual([before, before]);
   }, 60_000);
+});
+
+describe("a member's own bot on a server", () => {
+  let server: IdentityServer;
+  let diego: string, ana: string, carla: string;
+  let bot: Bot;
+  const sees = async (cookie: string) => Boolean(await botFor(server, cookie, bot.id));
+
+  beforeAll(async () => {
+    server = await startIdentityServer();
+    diego = server.cookieFor(["bots.create"]);
+    ana = server.cookieFor([]);
+    carla = server.cookieFor(["bots.manage"]);
+    const made = await server.answer("POST", "/api/bots", diego, {}, { name: "Reports" });
+    expect([made.status, made.body.error]).toEqual([201, undefined]);
+    bot = made.body.bot as Bot;
+  }, 120_000);
+  afterAll(async () => { await server?.stop(); });
+
+  it("is seen by them and by who manages bots, and for anyone else does not exist", async () => {
+    expect([await sees(diego), await sees(carla), await sees(ana)]).toEqual([true, true, false]);
+    const hidden = await server.answer("GET", `/api/bots/${bot.id}/threads`, ana);
+    expect([hidden.status < 400, (await say(server, ana, bot, bot.threadId, "hello")).status]).toEqual([false, 404]);
+    expect((await server.answer("POST", "/api/bots", ana, {}, { name: "Mine" })).body).toMatchObject({ code: "permission", permission: "bots.create" });
+    expect(await botFor(server, diego, bot.id)).toMatchObject({ createdBy: await keyOf(server, diego), yourAccess: "edit" });
+  }, 60_000);
+
+  it("is given to someone else only by who manages bots, by their key, and each is told at once", async () => {
+    const anaKey = await keyOf(server, ana), path = `/api/bots/${bot.id}/access`;
+    const access = { everyone: "none", people: { [anaKey]: "chat" } };
+    expect((await server.answer("PUT", path, diego, {}, access)).body).toMatchObject({ code: "permission", permission: "bots.manage" });
+    expect((await server.answer("PATCH", `/api/bots/${bot.id}`, diego, {}, { visibility: "everyone" })).status).toBe(403);
+    expect((await server.answer("PUT", path, carla, {}, { everyone: "none", people: { "person2@example.test": "chat" } })).status).toBe(400);
+    expect(await sees(ana)).toBe(false);
+
+    const names = (event: { data: Record<string, unknown> }) => (event.data.bot as { id?: string } | undefined)?.id === bot.id;
+    const before = server.stream(ana);
+    await before.waitFor((event) => event.event === "hello");
+    await useBy(server, carla, bot, access);
+    await before.waitFor((event) => event.event === "bot" && names(event), 30_000);
+    expect(await botFor(server, ana, bot.id)).toMatchObject({ yourAccess: "chat" });
+    const during = server.stream(ana);
+    await during.waitFor((event) => event.event === "hello");
+    await useBy(server, carla, bot, { everyone: "none", people: {} });
+    await during.waitFor((event) => event.event === "bot.deleted" && event.data.botId === bot.id, 30_000);
+    expect([await sees(ana), await sees(diego)]).toEqual([false, true]);
+  }, 90_000);
+
+  it("is never asked for nor shared by a conversation, and is deleted only by who manages bots", async () => {
+    for (const [method, path] of [["POST", `/api/bots/${bot.id}/access-request`], ["POST", `/api/bots/${bot.id}/tasks/${bot.threadId}/share`]] as const) {
+      expect([path, (await server.answer(method, path, diego)).body.code]).toEqual([path, "server_mode"]);
+    }
+    expect((await server.answer("DELETE", `/api/bots/${bot.id}`, diego)).status).toBe(403);
+    expect((await server.answer("DELETE", `/api/bots/${bot.id}`, carla)).status).toBe(200);
+    expect(await sees(carla)).toBe(false);
+  }, 60_000);
+
+  it("leaves the server's look to who manages the server", async () => {
+    expect((await server.answer("GET", "/api/themes", server.cookieFor(["server.manage"]))).status).toBe(200);
+    expect((await server.answer("GET", "/api/themes", carla)).status).toBe(403);
+  });
 });
 
 describe("a run in a conversation several people read", () => {
@@ -109,7 +176,7 @@ describe("a run in a conversation several people read", () => {
 
   it("is stopped by whoever asked for it or manages bots, and another person's line waits", async () => {
     const owner = server.ownerCookie(), ana = server.cookieFor([]), diego = server.cookieFor([]);
-    const bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Helper" })).body.bot as Bot;
+    const bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Helper", visibility: "everyone" })).body.bot as Bot;
     expect((await say(server, ana, bot, bot.threadId, "take your time")).status).toBeLessThan(300);
     await expect.poll(async () => (await botFor(server, ana, bot.id) as Bot & { busy?: boolean }).busy, { timeout: 30_000 }).toBe(true);
     const stream = server.stream(diego);

@@ -92,7 +92,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["PATCH", "DELETE"], "/api/board/items/:id"),
   base(["GET"], "/api/bots", true),
   base(["GET", "PATCH"], "/api/bots/:id"),
-  base(["POST"], "/api/bots/:id/access-request"),
   base(["POST"], "/api/bots/:id/active-branch"),
   base(["POST"], "/api/bots/:id/always-allow"),
   base(["POST"], "/api/bots/:id/apps/:id/context"),
@@ -246,8 +245,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // ── Where the spec gives a member less than CLIENT_ALLOW did, or an everyday permission rules ────────────────────────
   need("bots.create", "/api/bots", ["POST"], "a member made a bot of their own on a Cloud; here only a profile with bots.create does"),
   need("bots.manage", "/api/bots/:id", ["DELETE"], "deleting a bot is configuring it"),
-  need("content.share", "/api/bots/:id/access", ["PUT"], "who may use a bot is sharing it"),
-  need("content.share", "/api/bots/:id/tasks/:id/share", ["GET", "POST"], "sharing a conversation"),
+  need("bots.manage", "/api/bots/:id/access", ["PUT"], "who may use a bot is for who manages bots to say, not for its owner"),
   need("rooms.create", "/api/groups", ["POST"], "a new room"),
   need("rooms.create", "/api/groups/default", ["POST"], "a new room"),
   need("rooms.create", "/api/groups/cross-department", ["POST"], "a new room"),
@@ -345,6 +343,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("bots.create", "/api/share/import", ["POST"], "importing a bot package makes a bot"),
 
   // ── Gone in server mode ──────────────────────────────────────────────────────────────────────────────────────────────
+  off("/api/bots/:id/access-request", "who manages bots gives access; nobody asks a bot's owner for it"),
+  off("/api/bots/:id/tasks/:id/share", "a person's conversation is theirs alone"),
   off("/api/team/people/:id/picture", "identity.db keeps no picture: the app shows initials"),
   off("/api/auth/pair", "pairing codes are local mode"),
   off("/api/pair", "pairing codes are local mode"),

@@ -169,7 +169,8 @@ describe("the event stream follows the permissions", () => {
     await usage.waitFor((e) => e.event === "hello");
     await audit.waitFor((e) => e.event === "hello");
     expect((await server.answer("PATCH", "/api/config", owner(), {}, { budgets: { monthlyUsd: 0.01 } })).status).toBe(200);
-    const created = await server.answer("POST", "/api/bots", owner(), {}, { name: "Teller" });
+    // Everyone's bot: the warning names a conversation of it, which only who reads that conversation is sent.
+    const created = await server.answer("POST", "/api/bots", owner(), {}, { name: "Teller", visibility: "everyone" });
     const bot = created.body.bot as { id: string; threadId: string };
     expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, owner(), {}, { text: "hello", threadId: bot.threadId, sendId: randomUUID() })).status).toBeLessThan(300);
     await usage.waitFor(isSpendWarning, 60_000);

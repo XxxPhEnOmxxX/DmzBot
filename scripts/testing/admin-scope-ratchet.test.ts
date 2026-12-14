@@ -10,7 +10,7 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/cli-pairing.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/cloud-owner.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/helper-followup.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
-  ["server/index.ts", 14, "Cloud owner, lending and per-person views that move with 2026-12-13-04"],
+  ["server/index.ts", 11, "Cloud owner, lending and per-person views that move with 2026-12-13-04"],
   ["server/live-access.ts", 1, "the Codex Live call is loopback-only (desktop)"],
   ["server/own-home.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/person-key.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
@@ -23,7 +23,6 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/host/brief.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
   ["server/host/first-hour-host.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
   ["server/host/helper-suggestion.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
-  ["server/host/member-bots.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
   ["server/host/person-names.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
   ["server/host/phones.ts", 5, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/host/team-owners.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
@@ -45,7 +44,6 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/routes/team-phone.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/threads.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
   ["server/routes/today.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
-  ["server/skill-burger/routes.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
 ];
 
 function sources(dir: string): string[] {
