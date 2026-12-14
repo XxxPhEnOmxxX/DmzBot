@@ -1652,7 +1652,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
         const ran = await runClaudeOnce({
           cli: cliToLaunch(config.cli, findCliCandidates(config.cli, env.PATH ?? "")[0]), executable, prompt,
           options: { ...backgroundCallOptions({ model, supports: (flag) => cliVersion !== null && claudeCliSupports(cliVersion, flag), isolated: backgroundIsolated(inheritsUserConfig(env), botBox.hardensServerReads()) }), cwd, env },
-          spawn: { botWork: true }, timeoutMs: timeoutMs ?? BACKGROUND_CALL_TIMEOUT_MS, signal, maxOutputBytes: 1_000_000,
+          // Server mode: in the box like the bot's turns (it reads the conversation and holds the instance's key); planBox binds `cwd`.
+          spawn: { botWork: true, ...(readServerMode(process.env) ? { box: { engine: DRIVER_KIND } } : {}) }, timeoutMs: timeoutMs ?? BACKGROUND_CALL_TIMEOUT_MS, signal, maxOutputBytes: 1_000_000,
           timedOut: "Claude review timed out", aborted: "Claude review aborted",
         });
         if (signal?.aborted) throw new Error("Claude review aborted");
