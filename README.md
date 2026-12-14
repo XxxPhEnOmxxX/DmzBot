@@ -254,17 +254,16 @@ See [Run DmzBot from scripts and CI](docs/headless-cli.md).
 
 ## Quick start
 
-**Released builds ([latest release](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest)):** the harness server is embedded, so no separate server setup is required.
+The [latest release](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest) includes a Windows installer with the harness server embedded.
 
-| | Download | Install |
+| Platform | Download | Install |
 |---|---|---|
-| **macOS** (Apple silicon) | [DmzBot.dmg](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot.dmg) | Drag it to Applications, open it. Signed & notarized. |
-| **macOS** (Intel) | [DmzBot-intel.dmg](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-intel.dmg) | Same app, built for Intel Macs. Signed & notarized. |
-| **Windows** (x64) | [DmzBot-setup.exe](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-setup.exe) | Run it — one-click, per-user, no admin rights. The installer isn't code-signed yet, so SmartScreen shows "unknown publisher": **More info → Run anyway**. By default the app installs to `%LOCALAPPDATA%\Programs\DmzBot`, and every update goes back to the folder the installer recorded, so keep it where the installer put it: a copy moved by hand (for example from C: to D:) is left behind, and the next update lands in the recorded folder again. |
-| **Ubuntu 24.04** (x64) | [DmzBot-amd64.deb](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-amd64.deb) · [DmzBot.AppImage](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot.AppImage) | Install the `.deb` with APT (recommended), or make the AppImage executable and run it. Beta; GNOME is the supported desktop. |
-| **Fedora** (x64) | [DmzBot-x86_64.rpm](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-x86_64.rpm) | Install with `cd ~/Downloads && sudo dnf install ./DmzBot-*.rpm` (works for both the stable-named and the versioned download). Community-supported; Ubuntu is the tested Linux. |
+| **Windows** (x64) | [DmzBot-setup.exe](https://github.com/XxxPhEnOmxxX/DmzBot/releases/latest/download/DmzBot-setup.exe) | Run the per-user installer. Administrator rights are not required. |
 
-See the [Ubuntu Desktop guide](docs/linux-desktop.md) for installation, capabilities, and troubleshooting.
+macOS and Linux do not have published desktop builds. Run DmzBot from source using **From source** below. For Linux packaging and troubleshooting, see the [Ubuntu Desktop guide](docs/linux-desktop.md).
+
+The installer is unsigned, so Windows SmartScreen may show “Unknown publisher.” Verify the download came from the DmzBot releases page before choosing **More info → Run anyway**. The app installs to `%LOCALAPPDATA%\Programs\DmzBot` by default. Keep it in the recorded install folder so subsequent installs update that copy.
+
 Any desktop build can also open the bots of another Windows, macOS, or Ubuntu computer over Tailscale; see [open one computer's bots from another computer](docs/desktop-companion.md).
 
 
