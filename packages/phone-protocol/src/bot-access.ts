@@ -8,7 +8,7 @@ export type GrantedLevel = Exclude<BotAccessLevel, "none">;
 export const GRANTED_LEVELS: readonly GrantedLevel[] = ["view", "chat", "edit"];
 
 /** A Team Cloud bot's sharing. `everyone` is what every member of the team may do ("none": only the people added);
- * `people` gives each added person a level by lowercased address. An `@domain` entry, which only an older list carries,
+ * `people` gives each added person a level by lowercased address, or in server mode by their key. An `@domain` entry
  * covers that domain's addresses. */
 export interface BotAccess {
   everyone: BotAccessLevel;
@@ -36,12 +36,21 @@ export const atLeast = (level: BotAccessLevel | undefined, wanted: BotAccessLeve
 export const higherLevel = (a: BotAccessLevel, b: BotAccessLevel): BotAccessLevel => (atLeast(a, b) ? a : b);
 export const isAccessLevel = (value: unknown): value is BotAccessLevel => (BOT_ACCESS_LEVELS as readonly unknown[]).includes(value);
 
+/** Server mode names a person by this key (server/person-key.ts), never by their address. Its case counts. */
+export const isPersonKey = (value: string): boolean => /^p_[\w-]{22}$/.test(value);
+
+/** One spelling for whoever an entry or an owner names: a key as it is, an address lowercased. */
+export function personEntry(raw: string): string {
+  const entry = raw.trim();
+  return isPersonKey(entry) ? entry : entry.toLowerCase();
+}
+
 /** A bot nobody set sharing for: what its older visibility setting meant. Everyone could chat with an everyone bot, the
  * listed people with a listed one, and only admins (who edit every bot) with an admins-only one. */
 export function accessFromVisibility(visibility: BotVisibility | undefined): BotAccess {
   if (visibility === undefined || visibility === "everyone") return { everyone: "chat", people: {} };
   if (visibility === "admins") return { everyone: "none", people: {} };
-  return { everyone: "none", people: Object.fromEntries(visibility.people.map((entry) => [entry.trim().toLowerCase(), "chat" as const])) };
+  return { everyone: "none", people: Object.fromEntries(visibility.people.map((entry) => [personEntry(entry), "chat" as const])) };
 }
 
 /** Who sees the bot at all: everyone when every member may at least view it, else its owner and the people added, else
@@ -56,9 +65,9 @@ export function entryMatches(entry: string, email: string): boolean {
   return entry.startsWith("@") ? email.endsWith(entry) && email.length > entry.length : entry === email;
 }
 
-/** What this address may do by the bot's sharing alone, before admins and the owner. */
+/** What this address, or this person's key, may do by the bot's sharing alone, before admins and the owner. */
 export function sharedLevel(access: BotAccess, email: string): BotAccessLevel {
-  const address = email.trim().toLowerCase();
+  const address = personEntry(email);
   let level = access.everyone;
   if (!address) return level;
   for (const [entry, granted] of Object.entries(access.people)) if (entryMatches(entry, address)) level = higherLevel(level, granted);

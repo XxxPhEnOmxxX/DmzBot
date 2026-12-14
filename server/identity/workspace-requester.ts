@@ -1,6 +1,8 @@
 // Who uses this server, and so whose lines and reactions are whose. A reaction's key is stored with it, so a key may
 // never change while the same person keeps using the server: it depends only on the request and the server's settings,
 // never on who else happens to be signed in or which links are open. Labels on other people's lines may come and go.
+import { may, type RequestAuth } from "../request-auth.ts";
+
 export interface WorkspacePeople {
   /** A team's Cloud, a hosted workspace's members, or an allow-list member: sharedMembership() in index.ts. */
   shared: boolean;
@@ -15,12 +17,18 @@ export function isMultiPersonWorkspace(people: WorkspacePeople): boolean {
   return people.shared || people.signIn || people.others;
 }
 
-/** Who a request comes from. `owner` is the server's own person on another device: the Cloud's owner, or on a server of
- * one's own an admin device or one shared to their own devices. */
+/** Who a request comes from. `owner` is the server's own person on another device: the Cloud's owner, in server mode who
+ * holds the Owner profile, or on a server of one's own an admin device or one shared to their own devices. */
 export type Requester =
   | { kind: "here" }
   | { kind: "service" }
   | { kind: "session"; key: string; name?: string; owner: boolean };
+
+/** A session's `owner` off the Cloud. Server mode asks the profile alone: every administrative permission is not it. */
+export function sessionOwnsServer(auth: RequestAuth & { kind: "session" }): boolean {
+  if (auth.principal) return auth.principal.profile.kind === "owner";
+  return may(auth, "server.manage") || auth.session.audience === "own";
+}
 
 /** The id the viewer's own lines carry for the person at this computer, who has no session: no sender id is ever this. */
 export const HERE_SPEAKER = "loopback";

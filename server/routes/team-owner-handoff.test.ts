@@ -1,10 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it } from "vitest";
 
-import { DATA_DIR } from "../config.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { Store } from "../store.ts";
-import { createTeamPeople } from "../team-people.ts";
 import { createTeamOwnerRoutes } from "./team-owners.ts";
 
 const BOB = "bob@acme.test", ADA = "ada@acme.test";
@@ -13,11 +11,16 @@ const auth: RequestAuth = { kind: "session", scopes: ["client"], via: "bearer", 
   email: BOB, teamRole: "member", membershipAuthority: "team", scopes: ["client"],
 } };
 
+/** The roster as these routes read it: Bob and Ada are both in the team. */
+const people = {
+  list: () => [{ email: BOB, role: "member" as const }, { email: ADA, role: "admin" as const }],
+  has: (email: string) => email === BOB || email === ADA,
+};
+
 describe("a handoff while the previous owner's request body is held", () => {
   it.each(["missing", "hidden"] as const)("returns 404 for a %s bot without reading an invalid body", async (availability) => {
     const store = new Store(() => ({ instanceId: "claude", model: "sonnet" }));
     const bot = store.createBot({ name: "Scout", createdBy: BOB });
-    const people = createTeamPeople(DATA_DIR);
     const route = createTeamOwnerRoutes({ team: { id: "acme", name: "Acme" } as never, people, store,
       sees: () => availability !== "hidden", publicBot: (record) => record });
     const path = `/api/bots/${availability === "missing" ? `${bot.id}-missing` : bot.id}/reports-to`;
@@ -36,9 +39,6 @@ describe("a handoff while the previous owner's request body is held", () => {
   it.each([["owner", 403], ["visibility", 404], ["personal", 409]] as const)("rechecks the bot's current %s after reading the body", async (change, expectedStatus) => {
     const store = new Store(() => ({ instanceId: "claude", model: "sonnet" }));
     const bot = store.createBot({ name: "Scout", createdBy: BOB });
-    const people = createTeamPeople(DATA_DIR);
-    people.seen(BOB, "member");
-    people.seen(ADA, "admin");
     let visible = true;
     let release!: (body: unknown) => void;
     let reading!: () => void;

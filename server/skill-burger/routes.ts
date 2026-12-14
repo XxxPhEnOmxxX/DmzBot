@@ -15,7 +15,7 @@ import { deskRecording } from "./desk-record.ts";
 import type { DeskSnapshot } from "./desk.ts";
 import { applyEdit, editUndo, insertFix } from "./edit.ts";
 import type { RunHistory } from "./history.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
 import { findWorkflowSkill, listWorkflowSkills, readWorkflowSkill, removeWorkflowSkill, renameWorkflowSkill, replaceWorkflowSkill, saveWorkflowSkill, saverOf } from "./store.ts";
 
@@ -125,7 +125,7 @@ function createDecisionCache(limit = 200) {
 
 export function createSkillBurgerRoutes(deps: SkillBurgerRouteDeps): RouteHandler {
   const decisionsFor = createDecisionCache();
-  const admin = (auth: RequestAuth) => auth.scopes.includes("admin");
+  const admin = (auth: RequestAuth) => may(auth, "bots.manage");
   const level = (auth: RequestAuth, botId: string) => (admin(auth) ? "edit" : deps.levelOf?.(auth, botId) ?? "none");
   /** Whoever can chat with the bot that made a run may add it for everyone. */
   const mayAdd = (auth: RequestAuth, botId: string) => level(auth, botId) === "chat" || level(auth, botId) === "edit";

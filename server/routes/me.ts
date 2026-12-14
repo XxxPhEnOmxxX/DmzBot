@@ -1,7 +1,10 @@
 // GET and PUT /api/me: a person's own profile on a Team Cloud (people-about.ts): the name and picture they go by and their
 // "About you", read into their own turns only, with the address of their verified sign-in. On a self-hosted server the one
-// profile (Settings → You and your bots → About you) is the owner's, and each signed-in person only chooses the name they go by here. Anywhere
-// else this answers 404.
+// profile (Settings → You and your bots → About you) is the owner's, and each signed-in person only chooses the name they go by here. In
+// server mode a person reads { name, email, aboutMe }, the name and address being their account's, and changes aboutMe
+// alone. Anywhere else this answers 404.
+import { z } from "zod";
+
 import { botAvatarUrlSchema } from "../../shared/bot-avatar.ts";
 import type { CloudTeam } from "../cloud-team.ts";
 import type { MemberProfile, MemberProfilePatch } from "../host/cloud-team-host.ts";
@@ -12,6 +15,9 @@ import type { RequestAuth } from "../request-auth.ts";
 import { WELCOME_HINT, type TeamWelcomeStore } from "../team-welcome.ts";
 import type { SessionRecord } from "../sessions.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+
+/** The same room over the limit as a Team Cloud's: what is kept is cut to ABOUT_ME_MAX (people-about.ts). */
+const ownAboutBody = z.object({ aboutMe: z.string().max(ABOUT_ME_MAX * 2) }).strict();
 
 export interface MeRouteDeps {
   team: CloudTeam | null;
@@ -25,13 +31,25 @@ export interface MeRouteDeps {
   seeded(session: SessionRecord): SeedField[];
   /** After a save: the person's own windows and phones show it. */
   changed(): void;
-  /** On a self-hosted server: the names people chose, and what each is called now (`shownAs`). Null anywhere else. */
+  /** On a self-hosted server: the names people chose, and what each is called now (`shownAs`, in server mode the account's
+   * name). Null anywhere else. */
   names?: { store: PersonNames; shownAs(session: SessionRecord): string } | null;
 }
 
 export function createMeRoutes(deps: MeRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path !== "/api/me" && path !== "/api/me/welcome") return PASS;
+    const own = !deps.team && path === "/api/me" ? deps.session(auth) : null;
+    if (own?.identityPerson) {
+      const answer = ({ email, aboutMe }: MemberProfile) => json(res, 200, { name: deps.names?.shownAs(own) ?? "", email, aboutMe });
+      if (method === "GET") return answer(deps.profile(own));
+      if (method !== "PUT") return json(res, 405, { error: "method not allowed" });
+      const given = ownAboutBody.safeParse(await readBody(req, 64 * 1024));
+      if (!given.success) return json(res, 400, { error: `send { aboutMe } alone: text of at most ${ABOUT_ME_MAX} characters. Your name and address are your account's.` });
+      const saved = deps.save(own, given.data);
+      deps.changed();
+      return answer(saved);
+    }
     if (!deps.team && deps.names && path === "/api/me") {
       const session = deps.session(auth);
       if (!session) return json(res, 404, { error: "This computer goes by the name in Settings → You and your bots → About you." });

@@ -13,7 +13,7 @@ vi.mock("@/state/store", async (original) => ({
   api: fixture.api,
 }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
-vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useTeamPeople: () => fixture.people }));
+vi.mock("@/state/team-people", async (original) => ({ ...await original<typeof import("@/state/team-people")>(), useCloudTeamPeople: () => fixture.people }));
 import { TeamWelcome } from "./TeamWelcome";
 import { teamPrivateChatsLineDue } from "./TeamPrivateChatsLine";
 import { finishTeamWelcome, markTeamWelcomeShown, parseTeamWelcome, resetTeamWelcome, invitedToTeam, teamWelcomeDue, teamWelcomeView, WELCOME_USE_MS } from "@/lib/team-welcome";

@@ -1,3 +1,4 @@
+import { personEntry } from "./bot-access.ts";
 import type { HelperFollowupField } from "./helper-followup.ts";
 import type { MascotColor } from "./wire.ts";
 
@@ -7,7 +8,8 @@ export const DEFAULT_BOT_NAME = "DmzBot";
 export const DEFAULT_BOT_COLOR: MascotColor = "chrome";
 
 export interface DefaultBotMark {
-  /** Team Cloud only: the lowercased email of the member this DmzBot belongs to. Absent: the place's own. */
+  /** The person this DmzBot belongs to: their key in server mode, a Team Cloud member's lowercased email. Absent: the
+   * place's own. */
   person?: string;
 }
 
@@ -26,11 +28,11 @@ export interface HelperIntroField extends HelperFollowupField {
   helperIntro?: true;
 }
 
-export const defaultBotPerson = (bot: DefaultBotFields): string => bot.defaultBot?.person?.trim().toLowerCase() ?? "";
+export const defaultBotPerson = (bot: DefaultBotFields): string => personEntry(bot.defaultBot?.person ?? "");
 
-/** The DmzBot a viewer sees as theirs: their own on a Team Cloud (by email), else the place's. */
-export function viewersDefaultBot<T extends DefaultBotFields>(bots: readonly T[], email?: string | null): T | undefined {
-  const person = email?.trim().toLowerCase() ?? "";
+/** The DmzBot a viewer sees as theirs: their own (by key in server mode, by email on a Team Cloud), else the place's. */
+export function viewersDefaultBot<T extends DefaultBotFields>(bots: readonly T[], viewer?: string | null): T | undefined {
+  const person = personEntry(viewer ?? "");
   return (person ? bots.find((bot) => bot.defaultBot && defaultBotPerson(bot) === person) : undefined)
     ?? bots.find((bot) => bot.defaultBot && !defaultBotPerson(bot));
 }

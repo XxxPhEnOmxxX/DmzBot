@@ -17,7 +17,7 @@ let close: () => void;
 beforeEach(() => { ({ db, close } = temporaryIdentity()); });
 afterEach(() => close());
 
-const EVERYDAY_OF_MEMBER: Permission[] = ["bots.create", "content.share", "rooms.create", "routines.create", "connections.own", "tokens.create"];
+const EVERYDAY_OF_MEMBER: Permission[] = ["bots.create", "rooms.create", "routines.create", "connections.own", "tokens.create"];
 const client = { origin: "203.0.113.7", deviceToken: "browser-token-for-the-test" };
 const profileWith = (name: string, permissions: Permission[], requiresCode = false) =>
   createProfile(db, "cli", { name, requiresCode, permissions }).id;
@@ -101,7 +101,7 @@ describe("scopes from permissions", () => {
     expect(scopesForPermissions(new Set(PERMISSIONS))).toEqual(["admin", "client"]);
     expect(scopesForPermissions(new Set(ADMINISTRATIVE_PERMISSIONS.slice(1)))).toEqual(["client"]);
     expect(scopesForPermissions(new Set())).toEqual(["client"]);
-    expect(effectivePermissions(new Set(["bots.create", "content.share"] as Permission[])).size).toBe(0);
+    expect([...effectivePermissions(new Set(["bots.create", "connections.own", "webhooks.create"] as Permission[]))]).toEqual(["bots.create"]);
   });
 });
 

@@ -115,7 +115,11 @@ const fileSchema = z.object({
   ended: z.array(endedSchema).optional().catch(undefined), removedInstallations: z.array(removedSchema).optional().catch(undefined),
 });
 
-export type SessionRecord = z.infer<typeof sessionSchema>;
+export type SessionRecord = z.infer<typeof sessionSchema> & {
+  /** Security: `userId` is a person's id in identity.db. Only that database's gate sets it: it is no part of the
+   * sessions file's schema, and no sign-in or pairing input carries it. */
+  identityPerson?: true;
+};
 
 /** What the UI may see: never the hash. */
 export interface PublicSession {

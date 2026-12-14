@@ -16,13 +16,13 @@ const input = (name: string, permissions: Permission[] = [], requiresCode = fals
 const give = (personId: string, profileId: string) => db.prepare("UPDATE people SET profile_id = ? WHERE id = ?").run(profileId, personId);
 
 describe("factory profiles", () => {
-  it("gives the Administrator all 19, the Member 6 of the 8 everyday ones, and the Owner everything without stored rows", () => {
-    expect(getProfile(db, "admin")!.permissions.size).toBe(19);
+  it("gives the Administrator all 18, the Member 5 of the 7 everyday ones, and the Owner everything without stored rows", () => {
+    expect(getProfile(db, "admin")!.permissions.size).toBe(18);
     const member = getProfile(db, "member")!;
-    expect([...member.permissions].sort()).toEqual(["bots.create", "connections.own", "content.share", "rooms.create", "routines.create", "tokens.create"]);
+    expect([...member.permissions].sort()).toEqual(["bots.create", "connections.own", "rooms.create", "routines.create", "tokens.create"]);
     expect(member.requiresCode).toBe(false);
     db.prepare("DELETE FROM profile_permissions WHERE profile_id = 'owner'").run();
-    expect(getProfile(db, "owner")!.permissions.size).toBe(19);
+    expect(getProfile(db, "owner")!.permissions.size).toBe(18);
     expect(getProfile(db, "owner")!.requiresCode).toBe(true);
     expect(getProfile(db, "admin")!.requiresCode).toBe(true);
   });
@@ -93,6 +93,15 @@ describe("changing", () => {
     expect([...getProfile(db, p.id)!.permissions]).toEqual(["rooms.create"]);
     changeProfile(db, "cli", p.id, { ...input("Fut", ["routines.create"]), updatedAt: 1000 }, 2000);
     expect(db.prepare("SELECT permission FROM profile_permissions WHERE profile_id = ? ORDER BY permission").all(p.id).map((r) => r.permission)).toEqual(["future.thing", "routines.create"]);
+  });
+
+  it("opens and saves a profile that still holds content.share, which gives nothing and stays stored", () => {
+    db.prepare("INSERT OR IGNORE INTO profile_permissions VALUES ('member', 'content.share')").run();
+    const before = getProfile(db, "member")!;
+    expect([...before.permissions] as string[]).not.toContain("content.share");
+    const saved = changeProfile(db, "cli", "member", { ...input("", ["bots.create"]), updatedAt: before.updatedAt }, before.updatedAt + 1);
+    expect([...saved.permissions]).toEqual(["bots.create"]);
+    expect(db.prepare("SELECT permission FROM profile_permissions WHERE profile_id = 'member' ORDER BY permission").all().map((r) => r.permission)).toEqual(["bots.create", "content.share"]);
   });
 
   it("names the profile in the audit: the name after the save, and the earlier one after a rename", () => {

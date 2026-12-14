@@ -4,6 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SignInRequestCardData } from "../../shared/wire";
+const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, currentIdentity: () => identity.state }));
+
 import { initialState, StoreContext, type AppState, type Bot, type Message } from "@/state/store";
 import { HandoffSuggestion } from "./HandoffSuggestion";
 import { SignInRequestCard } from "./SignInRequestCard";
@@ -123,6 +126,19 @@ describe("a step the bot handed to the person", () => {
       expect(offer).not.toHaveBeenCalled();
       expect(button("Use my sign-in from my own browser")).toBeUndefined();
     } finally {
+      delete (window as unknown as { ogb?: unknown }).ogb;
+    }
+  });
+
+  it("in server mode imports that sign-in into the conversation's own browser", async () => {
+    const offer = vi.fn(async () => ({ offered: true }));
+    (window as unknown as { ogb: unknown }).ogb = { browserCookies: { offer } };
+    identity.state = { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: [] } };
+    try {
+      await show([row("m1", handoff({ need: "sign_in", site: "github.com", url: "https://github.com/" }))], 0, { browserEngine: { cookieImport: true } });
+      expect(offer).toHaveBeenCalledWith({ botId: "scout", threadId: "t1", site: "github.com" });
+    } finally {
+      identity.state = { status: "local" };
       delete (window as unknown as { ogb?: unknown }).ogb;
     }
   });

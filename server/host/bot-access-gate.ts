@@ -1,4 +1,4 @@
-// Security: on a Team Cloud what a member may do with a bot is its level (shared/bot-access.ts): viewing reads, chatting
+// Security: in server mode what a member may do with a bot is its level (shared/bot-access.ts): viewing reads, chatting
 // writes, editing changes its setup. Seeing at all is the visibility gate's (404 for a bot they cannot see); this is the
 // second check every member request passes, on the bot its path names, the bot of the conversation it names, and every
 // bot of a room. Admins pass: they can edit every bot.
@@ -104,7 +104,7 @@ export function setupCardRefusal(card: SetupCard | undefined, bot: { id: string;
 /** A message another app relays for a person (the guarded route's onBehalfOf) needs that person to be able to chat with
  * the bot; one that names nobody is anyone in the team, so it needs everyone to be able to. */
 export function relayedSendRefusal(bot: AccessBot & DepartmentBot & { name: string }, email: string | undefined, admin: boolean): string | null {
-  if (admin || atLeast(withDepartmentLevel(memberLevel(bot, email), bot, email), "chat")) return null;
+  if (admin || atLeast(withDepartmentLevel(memberLevel(bot, { email }), bot, email), "chat")) return null;
   return `${email ?? "Someone outside the people added"} can't chat with ${bot.name} here.`;
 }
 

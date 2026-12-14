@@ -54,7 +54,7 @@ import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { profileInitials, profileLabel } from "@/lib/profile-name";
 import type { LocaleKey } from "@/locales";
-import { useTeamPeople } from "@/state/team-people";
+import { useCloudTeamPeople } from "@/state/team-people";
 import { useTeamInviteLink } from "./InvitePeople";
 import { FEEDBACK_URL, HELP_CENTER_URL, RELEASES_URL, appVersion, openExternalLink } from "@/lib/app-links";
 import { pageIsThisComputer } from "@/lib/companion-bridge";
@@ -586,7 +586,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const simple = account !== undefined;
   const [menuOpen, setMenuOpen] = useState(false);
   const advancedMode = useAdvancedMode(), skillBurger = useFeature("skillBurger");
-  const teamRole = useTeamPeople()?.me?.role, invite = useTeamInviteLink();
+  const teamRole = useCloudTeamPeople()?.me?.role, invite = useTeamInviteLink();
   const automationsNeedYou = useAutomationsNeedYou();
   const pairing = usePairingPlace();
   const phoneState = usePhonePlaceState(menuOpen && !pairing.server);

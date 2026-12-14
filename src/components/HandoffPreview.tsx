@@ -10,6 +10,7 @@ import { browserStreamAccess, createPreviewFramePainter, createPreviewStreamClie
 import { browserScope } from "@/lib/team-browser";
 import { api } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
+import { usePerPerson } from "@/state/per-person";
 
 /** What the card shows of the place while it waits: the live page, the newest frame, or that it is connecting. */
 export type PreviewPhase = "connecting" | "live" | "frame" | "none";
@@ -31,7 +32,7 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
 }) {
   const visible = usePageVisible();
   const streams = useStoreSelector((state) => state.config?.browserEngine?.engine === "chrome");
-  const team = useStoreSelector((state) => state.config?.team);
+  const perPerson = usePerPerson(), onTeam = useStoreSelector((state) => Boolean(state.config?.team)), team = perPerson || onTeam;
   const canvas = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<PreviewPhase>(still ? "frame" : "connecting");
   const [frame, setFrame] = useState<string | null>(still ?? null);

@@ -8,6 +8,8 @@ import type { LocaleKey } from "@/locales";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 import { AboutMeSettings } from "./AboutMeSettings";
 import { EveryBotRules } from "./EveryBotRules";
+import { useIdentity } from "@/identity/use-identity";
+import { usePerPerson } from "@/state/per-person";
 import { SETTINGS_INPUT, SettingsField } from "./SettingsPrimitives";
 import { profileInitials } from "@/lib/profile-name";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -154,7 +156,32 @@ function ProfilePhoto({ initials }: { initials: string }) {
   );
 }
 
+/** Settings → You and your bots → About you. In server mode the name and address are the account's, and only shown. */
 export function ProfileFields() {
+  return usePerPerson() ? <AccountProfileFields /> : <SavedProfileFields />;
+}
+
+function AccountProfileFields() {
+  const identity = useIdentity();
+  if (identity.status !== "server") return null;
+  const { name, email } = identity.me.person;
+  return (
+    <div className="flex flex-col gap-4">
+      <dl className="flex flex-col gap-3">
+        {[[t("settings.profile.name"), name], [t("phone.signIn.email"), email]].map(([label, value]) => (
+          <div key={label} className="flex min-w-0 flex-col gap-0.5">
+            <dt className="text-[12px] font-medium text-ink-secondary">{label}</dt>
+            <dd dir="auto" className="break-words text-[13px] leading-5 text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <AboutMeSettings />
+      <EveryBotRules />
+    </div>
+  );
+}
+
+function SavedProfileFields() {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
   const [name, setName] = useState(state.config?.profile?.name ?? "");
   const [email, setEmail] = useState(state.config?.profile?.email ?? "");

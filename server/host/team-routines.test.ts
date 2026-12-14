@@ -5,13 +5,13 @@ import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Routine } from "../routines.ts";
-import { createTeamRoutines, type TeamRoutinesDeps } from "./team-routines.ts";
+import { createTeamRoutines, NO_SUCH_TRIGGER, type TeamRoutinesDeps } from "./team-routines.ts";
 
 const BOB = "bob@acme.test", bob = personKey({ id: "", email: BOB });
 const OLIVE = "olive@acme.test", olive = personKey({ id: "", email: OLIVE });
 const session = (email: string) => ({ kind: "session", scopes: ["client"], session: { id: `s-${email}`, email } }) as unknown as RequestAuth;
 
-function fixture(team = true) {
+function fixture(team = true, perPerson = false) {
   const starters = new Map<string, string>([["bob-chat", bob], ["bob-old-results", bob]]);
   const tasks = [
     { threadId: "main", title: "Scout" },
@@ -22,10 +22,11 @@ function fixture(team = true) {
   const opened: Array<[string, string, string]> = [];
   const deps: TeamRoutinesDeps = {
     team,
+    perPerson,
     privateTo: (threadId) => starters.get(threadId) ?? null,
     task: (_botId, threadId) => tasks.find((task) => task.threadId === threadId),
     ownBot: (botId) => (botId === "bobs-dmzbot" ? bob : null),
-    routines: () => null,
+    routines: () => ({ listRoutines: () => [routine({ id: "bobs", sourceThreadId: "bob-chat" }), routine({ id: "anyones" })], update: () => null, removeForBot: () => false }) as never,
     authors: { forget: () => {}, wrote: (id, person) => { writers.set(id, person); }, writer: (id) => writers.get(id), remove: () => {} },
     withWriter: (_writer, work) => work(),
     tasks: () => tasks,
@@ -97,6 +98,21 @@ describe("createTeamRoutines", () => {
     const unsaid = { botId: "scout", name: "Kumquat" };
     expect(host.justMe({ kind: "loopback", scopes: ["admin"] } as unknown as RequestAuth, unsaid)).toBe(unsaid);
     expect(fixture(false).host.justMe(session(BOB), unsaid)).toBe(unsaid);
+  });
+
+  it("gives a server's routine its home and what follows from it, and nothing else of a team's", () => {
+    const { host } = fixture(false, true);
+    const private_ = routine({ sourceThreadId: "bob-chat" });
+    expect([host.home(private_), host.opener(private_), host.homeOf("bobs")]).toEqual([bob, bob, bob]);
+    expect([host.home(routine({})), host.opener(routine({})), host.homeOf("anyones"), host.homeOf("gone")], "one with no home stays the bot's owner's").toEqual([null, null, null, null]);
+    expect([host.inTurn(private_, "bob-chat"), host.inTurn(private_, "main"), host.inTurn(routine({}), "main")]).toEqual([true, false, true]);
+    const change = (routineId: string, threadId: string) => host.hiddenTrigger({ kind: "schedule", proposal: { routineId } }, threadId);
+    expect([change("bobs", "main"), change("bobs", "bob-chat"), change("anyones", "main")]).toEqual([NO_SUCH_TRIGGER, null, null]);
+    const unsaid = { botId: "scout", name: "Kumquat" };
+    expect(host.justMe(session(BOB), unsaid)).toBe(unsaid);
+    expect(host.reportsElsewhere(routine({ sourceThreadId: "bob-chat", resultsThreadId: "main" }))).toBe(false);
+    const local = fixture(false).host;
+    expect([local.home(private_), local.opener(private_), local.homeOf("bobs"), local.inTurn(private_, "main")]).toEqual([null, null, null, true]);
   });
 
   it("never falls back to the shared place when no private chat can be opened", () => {

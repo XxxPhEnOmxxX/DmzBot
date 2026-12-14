@@ -15,8 +15,12 @@ import { recoveryCapabilityError } from "../automatic-recovery.ts";
 import { checkBrowserProfileChange, settleBrowserChange } from "../bot-browser-profile.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import { parseBotProfilePatch } from "../bot-profile.ts";
-import { accessFromVisibility } from "../../shared/bot-access.ts";
+import { accessFromVisibility, visibilityFromAccess } from "../../shared/bot-access.ts";
+import { botOwner } from "../../shared/bot-owner.ts";
 import { parseVisibility } from "../bot-visibility.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
+import { personKey } from "../person-key.ts";
+import { serverEntries, settledAccess } from "./bot-access.ts";
 import type { BrowserLive } from "../browser-live.ts";
 import type { BrowserRuntime } from "../browser-runtime.ts";
 import type { CacheKeepWarm } from "../cache-keepwarm.ts";
@@ -89,6 +93,8 @@ export interface BotPatchRouteDeps {
   forgetTemporaryBrowser(botId: string): Promise<void>;
   /** What this session may do with the bot: off a Team Cloud a member chats with every bot they see. */
   levelOf(auth: RequestAuth, botId: string): "none" | "view" | "chat" | "edit";
+  /** The people of server mode, where a bot's visibility follows its sharing by key; null in local mode and on a Team Cloud. */
+  serverPeople?: Pick<PeopleDirectory, "isActive"> | null;
   /** A Team Cloud, where a bot's sharing follows its visibility. */
   team: boolean;
   /** The bot's conversations the main-thread resolver may pick: a Team Cloud keeps only team-visible ones. */
@@ -134,7 +140,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
         const field = pairedDevice && ownerOrAdmin(auth) ? pairedDeviceBotPatchViolation(body)
-          : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.email), session?.membershipAuthority === "team");
+          : memberBotPatchViolation(body, level === "none" ? "chat" : level, ownsDefaultBot(store.bot(m[1]), session?.identityPerson ? personKey(session) : session?.email), session?.membershipAuthority === "team");
         if (field) {
           return json(res, 403, {
             error: pairedDevice
@@ -700,9 +706,16 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.chiefOfStaff === false) patch.managedSections = [];
       // "everyone" (default), "admins" or { people: [...] }; members' PATCHes never get here.
       if (Object.hasOwn(body, "visibility")) {
-        const parsed = parseVisibility(body.visibility);
+        const shared = deps.serverPeople ? store.bot(m[1]) : null;
+        const parsed = parseVisibility(body.visibility, deps.serverPeople ? serverEntries(shared, deps.serverPeople) : undefined);
         if (!parsed.ok) return json(res, 400, { error: parsed.error });
         patch.visibility = parsed.visibility;
+        if (shared) {
+          const settled = settledAccess(shared, accessFromVisibility(parsed.visibility), () => true);
+          if (!settled.ok) return json(res, 400, { error: settled.error });
+          patch.access = settled.access;
+          patch.visibility = visibilityFromAccess(settled.access, botOwner(shared));
+        }
         if (deps.team) patch.access = accessFromVisibility(parsed.visibility);
       }
       if (body.alwaysAllow !== undefined) {

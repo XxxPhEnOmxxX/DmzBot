@@ -1,25 +1,31 @@
-import { userError } from "../user-errors.ts";
-// Who a Team Cloud bot reports to. GET /api/team/people lists the members a bot can report to, with each one's
+// Who a bot reports to, its owner. In server mode PUT /api/bots/<id>/reports-to {person} hands one bot on, for its owner
+// now or whoever manages bots, and PUT /api/team/reports-to {botIds, person} many at once, for whoever manages bots; the
+// person is a key, and must have an active account. The rest is a Team Cloud's. GET /api/team/people lists the members a bot can report to, with each one's
 // picture and, to a member, whether they are here now; GET /api/team/people/<person>/picture serves it. PUT /api/bots/<id>/reports-to {email} changes one bot's
 // owner: an Admin may, and so may the member who owns it now, to hand it over. PUT /api/team/reports-to {botIds, email}
 // sets a whole department's at once, for an Admin.
 // Security: all but the last are client-scoped, so the checks here are the gate. A member's name and picture are shown
 // to the team's signed-in members and nobody else; nothing else of their profile (About you) is ever served here.
+// In server mode the listing is instead the directory's: each active person's key, name, address and whether they are here, to anyone signed in, and to who
+// manages bots also which of them do.
 import type { AdminActionRow } from "../admin-activity.ts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { isPersonKey } from "../../shared/bot-access.ts";
 import { botAvatarUrlSchema } from "../../shared/bot-avatar.ts";
 import type { PersonPresence } from "../../shared/team-presence.ts";
 import { botOwner, nameFromEmail, ownerEmail } from "../../shared/bot-owner.ts";
 import { attachmentExists, attachmentExistsAsync, readAttachmentAsync } from "../attachments.ts";
 import { setReportsTo } from "../bot-owners.ts";
-import type { CloudTeam } from "../cloud-team.ts";
+import { sameAudience } from "../bot-visibility.ts";
+import type { CloudTeam, TeamRole } from "../cloud-team.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { personKey } from "../person-key.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
-import { PASS, type RouteHandler } from "./table.ts";
+import { userError } from "../user-errors.ts";
+import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export const TEAM_PEOPLE_PATH = "/api/team/people";
 export const TEAM_REPORTS_TO_PATH = "/api/team/reports-to";
@@ -29,10 +35,14 @@ const ATTACHMENT = "/api/attachments/";
 
 const ownerBody = z.object({ email: z.string().trim().min(3).max(254).nullable() }).strict();
 const bulkBody = z.object({ botIds: z.array(z.string().min(1).max(128)).min(1).max(200), email: z.string().trim().min(3).max(254).nullable() }).strict();
+const serverOwnerBody = z.object({ person: z.string().trim().min(1).max(254) }).strict();
+const serverBulkBody = serverOwnerBody.extend({ botIds: z.array(z.string().min(1).max(128)).min(1).max(200) }).strict();
 
 export interface TeamOwnerRouteDeps {
   team: CloudTeam | null;
-  people: TeamPeople | null;
+  people: { list(): ReadonlyArray<{ email: string; role: TeamRole }>; has(email: string): boolean } | null;
+  /** Server mode only. */
+  directory?: Pick<PeopleDirectory, "active" | "isActive" | "nameOf" | "managersOfBots"> | null;
   store: Pick<Store, "bots" | "bot" | "patchBot">;
   /** The name and picture of the member's team profile. */
   profileOf?(email: string): { name?: string; avatarUrl?: string };
@@ -41,6 +51,8 @@ export interface TeamOwnerRouteDeps {
   publicBot(bot: BotRecord): unknown;
   /** Settings → Activity: who a bot reports to decides who edits it. */
   record?(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
+  /** Server mode: who sees this bot changed with its owner. */
+  audienceMoved?(bot: BotRecord): void;
   /** Whether a member is here now (docs/team-cloud.md "Who is here"). */
   presence?(email: string): PersonPresence;
 }
@@ -71,12 +83,60 @@ export function createTeamOwnerRoutes(deps: TeamOwnerRouteDeps): RouteHandler {
   };
   const profileOf = (email: string) => deps.profileOf?.(email) ?? {};
   const nameOf = (email: string) => profileOf(email).name?.trim() || nameFromEmail(email);
-  return async ({ req, res, path, method, auth, json, readBody }) => {
+  /** A bot's owner as server mode knows one: an address an older version recorded names nobody. */
+  const serverOwner = (bot: BotRecord): string | null => { const owner = botOwner(bot); return owner && isPersonKey(owner) ? owner : null; };
+  const handOn = (auth: RequestAuth, directory: NonNullable<TeamOwnerRouteDeps["directory"]>, ids: string[], person: string):
+    { ok: true; bots: BotRecord[] } | { ok: false; status: number; body: Record<string, unknown> } => {
+    if (!directory.isActive(person)) return { ok: false, status: 400, body: userError("serverError.owner.inactive") };
+    const before = new Map(ids.map((id) => { const bot = deps.store.bot(id); return [id, bot && { owner: serverOwner(bot), visibility: bot.visibility }]; }));
+    const changed = setReportsTo(deps.store, ids, person);
+    if (!changed.ok) {
+      return changed.reason === "chief-conflict" ? { ok: false, status: 409, body: userError("serverError.owner.chiefConflict", { name: directory.nameOf(person) ?? "" }) }
+        : { ok: false, status: 404, body: userError("serverError.owner.unavailable") };
+    }
+    for (const bot of changed.bots) {
+      const was = before.get(bot.id)!;
+      recordOwner(auth, bot, was.owner);
+      if (!sameAudience(was.visibility, bot.visibility)) deps.audienceMoved?.(bot);
+    }
+    return changed;
+  };
+  const onServer = async ({ req, res, auth, json, readBody }: RouteContext, directory: NonNullable<TeamOwnerRouteDeps["directory"]>, botId: string | null) => {
+    const { store } = deps;
+    const manages = may(auth, "bots.manage");
+    if (botId === null) {
+      if (!manages) return json(res, 403, userError("serverError.owner.notAllowed"));
+      const parsed = serverBulkBody.safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, { error: "Send botIds and the key of a person." });
+      // Security invariant: a bot the caller cannot see is unavailable exactly as an id no bot has.
+      if (parsed.data.botIds.some((id) => !store.bot(id) || !deps.sees(auth, id))) return json(res, 404, userError("serverError.owner.unavailable"));
+      const changed = handOn(auth, directory, [...new Set(parsed.data.botIds)].filter((id) => !store.bot(id)?.defaultBot?.person), parsed.data.person);
+      return changed.ok ? json(res, 200, { bots: changed.bots.map((bot) => deps.publicBot(bot)) }) : json(res, changed.status, changed.body);
+    }
+    const body = await readBody(req);
+    const bot = store.bot(botId);
+    if (!bot || !deps.sees(auth, bot.id)) return json(res, 404, userError("serverError.bot.missing"));
+    const parsed = serverOwnerBody.safeParse(body);
+    if (!parsed.success) return json(res, 400, { error: "Send the key of the person who will own it." });
+    if (bot.defaultBot?.person) return json(res, 409, userError("serverError.owner.personal", { bot: bot.name, name: directory.nameOf(bot.defaultBot.person) ?? "" }));
+    const self = auth.kind === "session" ? personKey(auth.session) : null;
+    if (!manages && (self === null || serverOwner(bot) !== self)) return json(res, 403, userError("serverError.owner.notAllowed"));
+    const changed = handOn(auth, directory, [bot.id], parsed.data.person);
+    return changed.ok ? json(res, 200, { bot: deps.publicBot(changed.bots[0]!) }) : json(res, changed.status, changed.body);
+  };
+  return async (context) => {
+    const { req, res, path, method, auth, json, readBody } = context;
     const one = method === "PUT" ? ONE_BOT.exec(path) : null;
     const listing = method === "GET" && path === TEAM_PEOPLE_PATH;
     const picture = method === "GET" ? PICTURE.exec(path) : null;
     const bulk = method === "PUT" && path === TEAM_REPORTS_TO_PATH;
     if (!one && !listing && !picture && !bulk) return PASS;
+    if (listing && deps.directory) {
+      // A person's permissions are told only to who manages bots, whose access screen names them.
+      const managers = new Set(may(auth, "bots.manage") ? deps.directory.managersOfBots() : []);
+      return json(res, 200, { people: deps.directory.active().map(({ key, name, email }) => ({ key, name, email, here: deps.presence?.(key).here ?? false, ...(managers.has(key) ? { managesBots: true } : {}) })) });
+    }
+    if (deps.directory && (one || bulk)) return onServer(context, deps.directory, one?.[1] ?? null);
     const { team, people } = deps;
     if (!team || !people) return picture ? json(res, 404, { error: "not found" }) : json(res, 400, userError("serverError.owner.teamOnly"));
     const admin = auth.scopes.includes("admin");

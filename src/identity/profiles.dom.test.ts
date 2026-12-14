@@ -120,8 +120,8 @@ describe("the editor", () => {
     serve();
     await mount();
     await open("Financeiro");
-    expect(toggle("Server settings and backup").disabled).toBe(true);
-    expect(described(toggle("Server settings and backup"))).toContain("You don't have this permission");
+    expect(toggle("Server settings").disabled).toBe(true);
+    expect(described(toggle("Server settings"))).toContain("You don't have this permission");
     expect(host.textContent).toContain("You don't have this permission");
     expect(toggle("View audit").disabled).toBe(false);
   });

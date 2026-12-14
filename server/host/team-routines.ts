@@ -1,7 +1,8 @@
-// A Team Cloud's routines and the audience rule (docs/team-cloud.md "Routines"): the person whose private chat a routine
+// A Team Cloud's routines, and a server's (ADR 0011, item 2.1), and the audience rule: the person whose private chat a routine
 // lives in (routine-home.ts), whether a bot's turn may know of it, who its runs and results chats are opened as (its
 // person's for a private one, the team's for one of a shared place, whoever made it), what a person may point it at,
-// and what happens to a leaver's routines (team-member-left.ts). Off a team every answer here is the plain one.
+// and what happens to a leaver's routines (team-member-left.ts). A server has only the home and what follows from it; in
+// local mode every answer here is the plain one.
 import { basename } from "node:path";
 
 import { RESULTS_JUST_ME } from "../../shared/routines.ts";
@@ -21,6 +22,8 @@ export { NO_SUCH_TRIGGER };
 
 export interface TeamRoutinesDeps extends RoutineHomeDeps {
   team: boolean;
+  /** Server mode: a routine has a home, and nothing else of a team's here. */
+  perPerson?: boolean;
   /** index.ts's routines, made after this host. */
   routines(): Pick<RoutineManager, "listRoutines" | "update" | "removeForBot"> | null;
   authors: Pick<ReturnType<typeof createCloudRoutineAuthors>, "forget" | "wrote" | "writer" | "remove"> | null;
@@ -34,8 +37,8 @@ export interface TeamRoutinesDeps extends RoutineHomeDeps {
 }
 
 export function createTeamRoutines(deps: TeamRoutinesDeps) {
-  /** The person whose private chat a routine lives in on a Team Cloud; null anywhere else. */
-  const home = (routine: RoutinePlace): string | null => (deps.team ? routineHome(routine, deps) : null);
+  /** The person whose private chat a routine lives in on a Team Cloud and on a server; null anywhere else. */
+  const home = (routine: RoutinePlace): string | null => (deps.team || deps.perPerson ? routineHome(routine, deps) : null);
   /** A turn's bot tools reach a private routine only in its person's own conversations. */
   const inTurn = (routine: RoutinePlace, threadId: string): boolean => {
     const person = home(routine);
@@ -53,11 +56,17 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
   const field = (body: unknown, key: "botId" | "resultsThreadId" | "name" | "target"): unknown => (body && typeof body === "object" ? (body as Record<string, unknown>)[key] : undefined);
   return {
     home,
+    /** The home of the routine with this id. */
+    homeOf(id: string): string | null {
+      const routine = heldRoutineOf(deps.routines(), id);
+      return routine ? home(routine) : null;
+    },
     inTurn,
     /** On a team, who a routine's chats are opened as: its person for a private one; the team (nobody, or outside work)
-     * for one of a shared place, whoever made it, so everyone who reads that place reads its runs. Null off a team. */
+     * for one of a shared place, whoever made it, so everyone who reads that place reads its runs. On a server only a
+     * private one has an opener: another's chats are the bot's owner's (conversation-person.ts). Null in local mode. */
     opener(routine: RoutinePlace & { id: string }): string | null {
-      if (!deps.team) return null;
+      if (!deps.team) return home(routine);
       return home(routine) ?? (deps.authors?.writer(routine.id) === CLOUD_OUTSIDE_KEY ? CLOUD_OUTSIDE_KEY : CLOUD_NOBODY_KEY);
     },
     /** A routine's results follow where it lives: one reporting into a chat whose audience is not its own (a private

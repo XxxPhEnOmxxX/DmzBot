@@ -1,0 +1,58 @@
+// Whose each conversation is on a server (ADR 0011, items 2.1 and 2.7). One nobody opened is written down as it starts:
+// a bot's first one for whoever made the bot, any other (a routine's, a webhook's) for the bot's owner at that moment, so
+// a later owner does not get it. One a bot opened from a room or another conversation is not: it follows that one
+// (audience.ts serverThreadAudience).
+import { isPersonKey } from "../../shared/bot-access.ts";
+import { botOwner } from "../../shared/bot-owner.ts";
+import { type Audience, audienceMember, serverThreadAudience } from "../audience.ts";
+import type { BotRecord, TaskRecord } from "../store.ts";
+
+type Opened = Pick<BotRecord, "createdBy" | "reportsTo" | "defaultBot"> & { tasks?: ReadonlyArray<Pick<TaskRecord, "threadId" | "openedBy">> };
+
+/** How a conversation came to be: a bot's first one, or a copy of another. */
+export interface ThreadStart { first?: true; copiedFrom?: string }
+
+export interface ConversationPersonDeps {
+  /** The first person recorded on a conversation stays (thread-starters.ts). */
+  starters: { get(threadId: string): string | undefined; set?(threadId: string, person: string): unknown };
+  roomOf(threadId: string): string | undefined;
+  botOf(threadId: string): Opened | null | undefined;
+  /** Keys that name no person; `nobody` is the one a conversation nobody reads is private to. */
+  markers: ReadonlySet<string>;
+  nobody: string;
+}
+
+const personOf = (owner: string | null | undefined): string | null => (owner && isPersonKey(owner) ? owner : null);
+
+export function createConversationPerson(deps: ConversationPersonDeps) {
+  const sourceOf = (bot: Opened, threadId: string): string | undefined => {
+    const opened = bot.tasks?.find((task) => task.threadId === threadId)?.openedBy;
+    return opened?.threadId ?? opened?.parentThreadId;
+  };
+  const audienceOf = (threadId: string): Audience => serverThreadAudience(threadId, {
+    room: deps.roomOf, starter: deps.starters.get.bind(deps.starters), markers: deps.markers, nobody: deps.nobody,
+    conversation: (id) => {
+      const bot = deps.botOf(id);
+      if (!bot) return undefined;
+      const openedFrom = sourceOf(bot, id);
+      return { owner: botOwner(bot), ...(openedFrom === undefined ? {} : { openedFrom }) };
+    },
+  });
+  /** Whether this is the bot's owner's own conversation, as of now. */
+  const ownersChat = (bot: Opened, threadId: string): boolean => {
+    const owner = personOf(botOwner(bot));
+    return owner !== null && audienceMember(audienceOf(threadId)) === owner;
+  };
+  return {
+    audienceOf,
+    ownersChat,
+    /** Told of each conversation before anyone else is (store.ts threadStarted). Whoever was already recorded stays. */
+    started(bot: Opened, threadId: string, how: ThreadStart): void {
+      if (deps.starters.get(threadId) !== undefined || sourceOf(bot, threadId) !== undefined) return;
+      // Security: a copy of what only a room reads is nobody's, never the owner's.
+      const person = how.copiedFrom !== undefined ? audienceMember(audienceOf(how.copiedFrom)) ?? deps.nobody
+        : (how.first ? personOf(bot.createdBy) : null) ?? personOf(botOwner(bot));
+      if (person) deps.starters.set?.(threadId, person);
+    },
+  };
+}

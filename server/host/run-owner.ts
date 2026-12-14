@@ -1,11 +1,11 @@
-// Whoever asked owns the run, in a conversation more than one person reads on a Team Cloud (a bot's shared chats and the
+// Whoever asked owns the run, in a conversation more than one person reads (server mode, a Team Cloud: a bot's shared chats and the
 // conversations opened from them, a group chat). A line from anyone else (a teammate, an app, the API, another bot) never
 // steers the run, never stops it and never cuts it short to be answered first: it waits in the queue, which everyone
-// there sees, and runs after as its own turn. Only the asker, or an Owner or Admin, stops it. A run no person asked for (a
+// there sees, and runs after as its own turn. Only the asker, or whoever manages bots, stops it. A run no person asked for (a
 // bot's own work, an app's or the API's line) is nobody's: anyone who may chat there stops it, and a person's line waits
-// only until it ends. A private chat, a personal install and a My Cloud have one person, so nothing here applies there.
+// only until it ends. A private chat, local mode and a My Cloud have one person, so nothing here applies there.
 import type { ResolvedSender, WireTask } from "../../shared/wire.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { shownPersonName } from "../../shared/bot-owner.ts";
 import type { WorkOrigin } from "../peer-provenance.ts";
 import { serverLine } from "../server-lines.ts";
@@ -15,7 +15,7 @@ const PERSON = /^p_[\w-]{22}$/;
 /** The person whose own request a run answers, or null when no person asked for it. */
 export type RunAsker = { person: string; name: string } | null;
 
-/** Who acts: their person key when they are a signed-in person, and whether they are the team's Owner or an Admin. */
+/** Who acts: their person key when they are a signed-in person, and whether they manage bots. */
 export interface Actor {
   person?: string;
   admin: boolean;
@@ -24,7 +24,7 @@ export interface Actor {
 export type ArrivalDecision = "as-today" | "queue";
 
 export function runActorOf(auth: RequestAuth, personOf: (auth: RequestAuth & { kind: "session" }) => string): Actor {
-  return auth.kind === "session" ? { person: personOf(auth), admin: auth.scopes.includes("admin") } : { admin: false };
+  return auth.kind === "session" ? { person: personOf(auth), admin: may(auth, "bots.manage") } : { admin: false };
 }
 
 /** A new line `from` a person (absent: not a person's own line) in a conversation whose run `asker` owns. */
@@ -69,7 +69,7 @@ function linePerson(line: Line | undefined): RunAsker {
 }
 
 export interface RunOwnersDeps {
-  /** More than one person reads this conversation: a Team Cloud conversation that is not someone's private one. */
+  /** More than one person reads this conversation: in server mode and on a Team Cloud, one that is not someone's private one. */
   shared(threadId: string): boolean;
   /** The one-on-one conversation's running request (index.ts directRequestOwners). */
   directRequest(threadId: string): { messageId?: string; stopped?: boolean; automation?: unknown; origin?: WorkOrigin } | undefined;

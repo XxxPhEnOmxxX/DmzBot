@@ -12,7 +12,10 @@ export interface RestrictedCopyRequest {
 }
 
 /** A team's User, who gives a copy only what someone who can edit a bot may set: the server refuses the rest. */
-const teamUser = () => currentTeamPeople()?.admin === false;
+const teamUser = () => {
+  const team = currentTeamPeople();
+  return !team?.perPerson && team?.admin === false;
+};
 
 export function restrictedCopyRequest(source: RestrictedSource, user = teamUser()): RestrictedCopyRequest {
   if (user) return {};

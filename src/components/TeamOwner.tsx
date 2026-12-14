@@ -1,18 +1,20 @@
 // A team bot's owner on a Team Cloud: the picker that changes it (for an Admin, or its owner now), a teammate's face,
 // and this person's Needs you.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Bell, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { avatarMarks } from "@/lib/avatar-marks";
 import { t } from "@/lib/i18n";
+import { isTypeaheadKey, typeaheadMatch, typeaheadText, type Typeahead } from "@/lib/menu-keys";
 import { api, openThread, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { askingWhom, ownerChanged, ownerOf, pictureOf, refreshNeedsYou, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
+import { askingWhom, ownerChanged, ownerOf, personId, sameId, pictureOf, refreshNeedsYou, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
 import type { NeedsYouItem } from "../../shared/today";
 import { useInboxSupport } from "@/state/inbox";
+import { navigateThreadMenu } from "./BotProjects";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { useMenuPress } from "./menu-press";
 import { MENU_HEADING, MENU_SHEET } from "./menu-recipe";
@@ -41,14 +43,15 @@ const hueOf = (email: string) => HUES[[...email].reduce((sum, char) => sum + cha
 
 /** A teammate's picture, or their initial when they have none or it fails to load. */
 export function PersonFace({ person, size = 18 }: { person: TeamPerson; size?: number }) {
-  const picture = pictureOf(person, useTeamPeople());
+  const team = useTeamPeople();
+  const picture = pictureOf(person, team);
   const [failed, setFailed] = useState<string | null>(null);
   if (picture && failed !== picture) {
     return <img {...avatarMarks("person", "picture")} src={picture} alt="" aria-hidden="true" draggable={false} data-person-picture={person.email} onError={() => setFailed(picture)}
       style={{ width: size, height: size }} className="inline-block shrink-0 rounded-full bg-raised object-cover" />;
   }
   return <span {...avatarMarks("person", "initials")} aria-hidden="true" style={{ width: size, height: size, fontSize: Math.round(size * 0.55) }}
-    className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold leading-none text-white", hueOf(person.email))}>{initial(person)}</span>;
+    className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold leading-none", team?.perPerson ? "bg-control text-ink" : cn("text-white", hueOf(person.email)))}>{initial(person)}</span>;
 }
 
 /** Changes a bot's owner. */
@@ -58,6 +61,7 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
   const motion = useHeldMenuMotion(target);
   const shown = motion.value;
   const [busy, setBusy] = useState(false);
+  const typed = useRef<Typeahead | null>(null);
   useEffect(() => {
     if (!target) return;
     const onDown = (event: MouseEvent) => { if (!(event.target instanceof Element) || !event.target.closest("[data-owner-picker]")) onClose(); };
@@ -66,11 +70,26 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
   }, [target, onClose]);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const opened = Boolean(target && team?.perPerson);
+  // The keyboard starts on the owner of now and goes back to what opened the picker. The bot's menu gives its focus back
+  // in the same commit, and effects clean up before they run, so that is who opened it here.
+  useEffect(() => {
+    if (!opened) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const options = menuRef.current;
+    (options?.querySelector<HTMLElement>("[aria-checked=true]") ?? options?.querySelector<HTMLElement>("[role=menuitemradio]"))?.focus();
+    return () => { if (opener?.isConnected && document.activeElement === document.body) opener.focus(); };
+  }, [opened]);
+  // Its height depends on how many people there are and how the line under them wraps.
+  const [height, setHeight] = useState(0);
+  useLayoutEffect(() => { if (menuRef.current) setHeight(menuRef.current.offsetHeight); }, [shown, team?.people.length]);
   if (!motion.shown || !shown || !team) return null;
   const pick = async (person: TeamPerson) => {
+    if (busy) return;
     setBusy(true);
     try {
-      const answer = await api<{ bot?: Bot }>(`/api/bots/${shown.botId}/reports-to`, { method: "PUT", body: JSON.stringify({ email: person.email }) });
+      const answer = await api<{ bot?: Bot }>(`/api/bots/${shown.botId}/reports-to`, { method: "PUT", body: JSON.stringify(team.perPerson ? { person: person.key } : { email: person.email }) });
       if (answer?.bot) dispatch({ type: "botPatched", bot: answer.bot });
       ownerChanged();
       onClose();
@@ -80,23 +99,40 @@ export function OwnerPicker({ target, onClose }: { target: OwnerPickerTarget | n
       setBusy(false);
     }
   };
-  const top = Math.max(8, Math.min(shown.y, window.innerHeight - 320));
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
+      event.stopPropagation();
+      navigateThreadMenu(event);
+      return;
+    }
+    if (!isTypeaheadKey(event) || busy) return;
+    const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=menuitemradio]"));
+    const current = options.findIndex((option) => option === document.activeElement);
+    typed.current = typeaheadText(typed.current, event.key, Date.now());
+    const next = typeaheadMatch(team.people.map((person) => person.name), current, typed.current.text);
+    if (next !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      options[next]?.focus();
+    }
+  };
+  const top = Math.max(8, Math.min(shown.y, window.innerHeight - height - 8));
   const left = Math.max(8, Math.min(shown.x, window.innerWidth - 260));
   return createPortal(
-    <div data-owner-picker role="menu" aria-label={t("lookedAfter.owner")} style={{ top, left }}
+    <div ref={menuRef} data-owner-picker role="menu" aria-label={t("lookedAfter.owner")} style={{ top, left }} onKeyDown={team.perPerson ? onKeyDown : undefined}
       className={cn("fixed z-50 w-[248px] overflow-hidden", MENU_SHEET, motion.className)} {...motion.exitProps}>
       <div className={MENU_HEADING}>{t("lookedAfter.owner")}</div>
       <div className="flex max-h-[260px] flex-col gap-1 overflow-y-auto">
         {team.people.map((person) => (
-          <button key={person.email} type="button" role="menuitemradio" aria-checked={person.email === shown.current} disabled={busy}
+          <button key={person.email} type="button" role="menuitemradio" aria-checked={sameId(personId(person), shown.current ?? "")} aria-disabled={busy || undefined}
             onClick={() => void pick(person)}
-            className={cn("flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink", person.email === shown.current ? "bg-menu-active" : "hover:bg-menu-hover")}>
+            className={cn("flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[14px] leading-[18px] text-ink", team.perPerson && "focus-visible:inset-ring-2 focus-visible:inset-ring-focus", sameId(personId(person), shown.current ?? "") ? "bg-menu-active" : "hover:bg-menu-hover")}>
             <PersonFace person={person} size={20} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate">{person.you ? t("owner.you", { name: person.name }) : person.name}</span>
+              <span title={team.perPerson ? person.name : undefined} className="block truncate">{person.you ? t("owner.you", { name: person.name }) : person.name}</span>
               <span className="block truncate text-[11px] text-ink-secondary">{person.email}</span>
             </span>
-            {person.email === shown.current && <Check size={14} className="shrink-0 text-accent" />}
+            {sameId(personId(person), shown.current ?? "") && <Check size={14} className="shrink-0 text-accent" />}
           </button>
         ))}
       </div>
@@ -113,7 +149,8 @@ export function ownerMenuLabel(bot: Bot, team: TeamPeople): string {
 }
 
 export function pickOwnerOf(bot: Bot, team: TeamPeople, at: { x: number; y: number }): void {
-  requestOwnerPick({ botId: bot.id, current: ownerOf(bot, team)?.email ?? null, x: at.x, y: at.y });
+  const owner = ownerOf(bot, team);
+  requestOwnerPick({ botId: bot.id, current: owner ? personId(owner) : null, x: at.x, y: at.y });
 }
 
 /** A tag or passed message is done once its person opens it, even in a shared chat someone else already read. */

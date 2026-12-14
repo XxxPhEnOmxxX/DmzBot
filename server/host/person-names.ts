@@ -66,3 +66,18 @@ export function createPersonNames(dataDir: string): PersonNames {
     lineNames: (fallback) => (names.size ? (line) => byKey(line.sender?.id) ?? fallback : fallback),
   };
 }
+
+/** Server mode: names are the accounts' in identity.db, read again at each question and never kept here. A person
+ * without a name is called by the part of their address before the @ (the directory's rule), never by the address. */
+export function createDirectoryNames(directory: { nameOf(key: string): string | null }): {
+  of(session: Pick<SessionRecord, "id" | "email" | "userId" | "identityPerson">): string | null;
+  byKey(person: string | undefined): string | null;
+  lineNames(fallback: string): (line: Parameters<Extract<PersonName, Function>>[0]) => string;
+} {
+  const byKey = (person: string | undefined) => (person ? directory.nameOf(person) : null);
+  return {
+    of: (session) => byKey(personKey(session)),
+    byKey,
+    lineNames: (fallback) => (line) => byKey(line.sender?.id) ?? line.sender?.name ?? fallback,
+  };
+}

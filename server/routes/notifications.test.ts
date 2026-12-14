@@ -71,6 +71,13 @@ describe("notification routes", () => {
     expect(deps.markRead).toHaveBeenCalledTimes(1);
   });
 
+  it("lists a spend warning born without a conversation to who manages usage, whatever else they see", async () => {
+    const spend: NotificationLogEntry = { ...sample, id: "n9", kind: "spend", threadId: "", title: "Monthly spend limit reached", body: "$1.00 spent." };
+    const { base } = await serve([spend], () => () => false);
+    const listed = await (await fetch(`${base}/api/notifications`)).json() as { notifications: NotificationLogEntry[] };
+    expect(listed.notifications).toEqual([spend]);
+  });
+
   it("clears what the viewer's own list shows, all of it or what came before a time", async () => {
     const old = { ...sample, id: "n2", at: 10 };
     const hidden = { ...sample, id: "n3", threadId: "private" };

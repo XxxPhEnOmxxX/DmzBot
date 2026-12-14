@@ -1,14 +1,23 @@
 import { FIELD_EDGE } from "./SettingsPrimitives";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api, type ConfigStatus } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { saveTeamProfile } from "@/lib/own-profile";
+import { usePerPerson } from "@/state/per-person";
 import { createAboutMeDraft } from "./about-me-draft";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 const drafts = new WeakMap<object, { controller: ReturnType<typeof createAboutMeDraft>; team: { current: boolean } }>();
 
+/** A team's person's limit, and a server mode person's (server/people-about.ts). */
+const PERSON_ABOUT_MAX = 4_000;
+
+/** "About you": the person's own on a Team Cloud and in server mode, else this server's one profile. */
 export function AboutMeSettings() {
+  return usePerPerson() ? <OwnAboutMe /> : <ProfileAboutMe />;
+}
+
+function ProfileAboutMe() {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
   const confirmed = state.config?.profile?.aboutMe ?? "";
   const team = Boolean(state.config?.team);
@@ -24,7 +33,55 @@ export function AboutMeSettings() {
     drafts.set(dispatch, draft);
   }
   draft.team.current = team;
-  const controller = draft.controller;
+  return (
+    <AboutMeField controller={draft.controller} confirmed={confirmed} maxLength={team ? PERSON_ABOUT_MAX : 24_000}>
+      <LearnedFacts onChanged={(aboutMe) => { draft.controller.confirm(aboutMe); dispatch({ type: "profileSaved", profile: { aboutMe } }); }} />
+    </AboutMeField>
+  );
+}
+
+const ownDrafts = new WeakMap<object, ReturnType<typeof createAboutMeDraft>>();
+
+/** Server mode: read from and saved to the person's own /api/me. */
+function OwnAboutMe() {
+  const dispatch = useStoreDispatch();
+  let controller = ownDrafts.get(dispatch);
+  if (!controller) {
+    controller = createAboutMeDraft("", async (aboutMe) => {
+      await api("/api/me", { method: "PUT", body: JSON.stringify({ aboutMe }), timeoutMs: 10_000 });
+    });
+    ownDrafts.set(dispatch, controller);
+  }
+  const [read, setRead] = useState<{ aboutMe: string } | "loading" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setRead("loading");
+    void api<{ aboutMe?: string }>("/api/me", { timeoutMs: 10_000 }).then(
+      (answer) => { if (active) setRead({ aboutMe: answer.aboutMe ?? "" }); },
+      () => { if (active) setRead("failed"); },
+    );
+    return () => { active = false; };
+  }, [attempt]);
+
+  if (typeof read === "object") return <AboutMeField controller={controller} confirmed={read.aboutMe} maxLength={PERSON_ABOUT_MAX} />;
+  return (
+    <div className="flex flex-col items-start gap-1.5">
+      <div className="text-[13px] font-medium leading-[18px] text-ink">{t("settings.profile.aboutMe")}</div>
+      {read === "loading" ? <p role="status" className="text-[13px] leading-5 text-ink-secondary">{t("common.checking")}</p> : <>
+        <p role="alert" className="text-[13px] leading-5 text-danger">{t("settings.profile.aboutMeLoadError")}</p>
+        <button type="button" className="ui-button ui-button-md" onClick={() => setAttempt((count) => count + 1)}>{t("common.tryAgain")}</button>
+      </>}
+    </div>
+  );
+}
+
+function AboutMeField({ controller, confirmed, maxLength, children }: {
+  controller: ReturnType<typeof createAboutMeDraft>;
+  confirmed: string;
+  maxLength: number;
+  children?: ReactNode;
+}) {
   const { value, status } = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const { flush } = controller;
   useEffect(() => { controller.confirm(confirmed); }, [controller, confirmed]);
@@ -33,13 +90,13 @@ export function AboutMeSettings() {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor="profile-about-me" title={t("settings.profile.aboutMeHelp")} className="text-[13px] font-medium leading-[18px] text-ink">{t("settings.profile.aboutMe")}</label>
-      <textarea id="profile-about-me" value={value} rows={5} maxLength={team ? 4_000 : 24_000}
+      <textarea id="profile-about-me" value={value} rows={5} maxLength={maxLength}
         onChange={(event) => controller.edit(event.target.value)}
         onBlur={() => void flush()}
         placeholder={t("settings.profile.aboutMeHelp")}
         className={`min-h-[96px] w-full resize-none rounded-lg ${FIELD_EDGE} bg-app px-2 py-1.5 text-[13px] leading-5 text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus`}
       />
-      <LearnedFacts onChanged={(aboutMe) => { controller.confirm(aboutMe); dispatch({ type: "profileSaved", profile: { aboutMe } }); }} />
+      {children}
       <div className="text-[12px] leading-4 empty:hidden" role="status">
         {status === "saving" && <span className="text-ink-secondary">{t("settings.profile.saving")}</span>}
         {status === "saved" && <span className="text-success">{t("settings.profile.saved")}</span>}
