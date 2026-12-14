@@ -31,7 +31,7 @@ The first version includes:
 
 - QR-first pairing from desktop **Settings → Devices**, with the computer name
   confirmed on the iPhone before it connects.
-- Hosted HTTPS for the default QR after the desktop owner enables it, with
+- An HTTPS address of your own for the default QR when one is set, with
   dedicated Tailscale and trusted-local QR routes only after an explicit
   choice.
 - Nearby computers, a manual address, and a six-digit code under **Other ways
@@ -54,7 +54,7 @@ The first version includes:
 Alerts work while the app is open or for the short period it remains connected
 after moving to the background. Once iOS suspends or closes the app, new alerts
 cannot arrive. Closed-app push delivery, voice, and App Store release
-automation are not part of this version. The optional hosted transport connects
+automation are not part of this version. The optional HTTPS transport connects
 to the user's own computer; it is not a cloud transcript store and cannot wake
 a terminated iOS app.
 
@@ -62,7 +62,7 @@ The Mac must be running DmzBot and must not be asleep. Desktop
 **Settings → Devices → How your phone reaches this computer** offers an off-by-default **Keep this computer awake**
 switch that prevents system sleep while device access is on; the display may
 still turn off. A sleeping or powered-off computer cannot receive phone
-requests or run its local routines, including through the optional hosted
+requests or run its local routines, including through the optional HTTPS
 transport.
 
 ## Markdown
@@ -86,9 +86,9 @@ of this version.
 ```text
  iPhone (pairing trust in Keychain; credential plaintext only while editing)
        │                         │
-       │ trusted LAN/Tailscale   │ optional hosted HTTPS
+       │ trusted LAN/Tailscale   │ optional HTTPS of your own
        ▼                         ▼
- sidecar :8810          Cloudflare Tunnel (outbound connector)
+ sidecar :8810          your own proxy or tunnel (outbound connector)
                                  │
                                  ▼
                         guardian gateway 127.0.0.1:8812
@@ -197,33 +197,14 @@ none of it.
 Tailscale is optional. The direct path does not use a DmzBot-operated
 relay or create a cloud copy of local transcript data.
 
-### Optional hosted HTTPS
+### HTTPS of your own
 
-In desktop **Settings → Devices**, **Use your phone anywhere** accepts a
-passwordless email code and provisions one HTTPS address for that computer.
-This desktop sign-in is only for hosted HTTPS. The iPhone never signs in; it
-trusts the computer through the same pairing QR. Nearby, manual, and Tailscale
-connections continue to work without an account.
-
-The desktop runs an outbound connector to Cloudflare, so no inbound router
-configuration or Tailscale installation is required. The hosted address is
-included in a pairing invitation only after it is ready. The default setup
-waits for that HTTPS address instead of silently substituting Tailscale;
-Tailscale pairing remains an explicit choice in its own optional card.
-
-The address is held only while something needs it. The desktop creates it
-when you sign in, choose Retry, or start pairing (a few seconds under the
-"Creating secure remote access" spinner), keeps it while any phone or desktop
-is paired, and gives it back one to four hours after Devices shows
-nothing paired and no pairing open. The next pairing gets the same address
-back. If no HTTPS address is free, the panel says when to try again, and
-Wi-Fi or Tailscale pairing still works.
-
-Cloudflare terminates and proxies the encrypted connection to the connector.
-The DmzBot control plane stores account and installation metadata plus
-opaque tunnel/DNS identifiers in D1, but not bots, transcripts, approvals,
-screen frames, pairing tokens, or connector tokens. See `docs/ios-privacy.md`
-for data and deletion details.
+DmzBot provides no hosted address, tunnel or account for the phone. To reach the
+computer away from home without Tailscale, run your own reverse proxy or tunnel
+(for example your own `cloudflared`) and list its HTTPS address in
+`DMZ_COMPANION_EXTRA_URL`. The address is included in a pairing invitation. The
+iPhone never signs in; it trusts the computer through the same pairing QR.
+Nearby, manual, and Tailscale connections work without an account.
 
 The connector does not point at the reusable LAN port. Electron launches one
 private sidecar socket (or Windows pipe) and a guardian that owns both the
@@ -268,9 +249,8 @@ new hosted address—or its withdrawal—without another pairing ceremony. The
 route never reaches the harness and returns only the computer name plus a
 bounded list of connection origins.
 
-A DmzBot account is not required for nearby, manual, or Tailscale
-connections. Only the desktop owner signs in when enabling the optional hosted
-HTTPS route; the iPhone always uses the same QR trust flow.
+No DmzBot account is required for nearby, manual, Tailscale, or your own HTTPS
+connections; the iPhone always uses the same QR trust flow.
 
 ### Secure credential entry
 
@@ -286,7 +266,7 @@ private JWK inside its operating-system-encrypted credential document. Only the
 and pins that point with the connection; manual and older pairings remain fully
 usable for chat but cannot submit a credential until they scan a fresh QR.
 
-Credential submission is enabled only while the phone is using hosted HTTPS or
+Credential submission is enabled only while the phone is using HTTPS or
 a Tailscale route. Local and Bonjour chat pairing still work as before, but
 their cleartext HTTP transport would expose the reusable device token to anyone
 who could observe that Wi-Fi network, so the app directs the user to finish the
