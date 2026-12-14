@@ -226,7 +226,6 @@ function MenuSelect({ look, props }: { look: Look; props: Omit<SelectProps, "var
     };
     place();
     setPlaced(true);
-    list.focus({ preventScroll: true });
     // Only a scroll that moves the button: a transcript streaming beside it leaves the menu where it is.
     const onScroll = (event: Event) => {
       if (event.target instanceof Node && event.target.contains(trigger)) close(null);
@@ -238,6 +237,11 @@ function MenuSelect({ look, props }: { look: Look; props: Omit<SelectProps, "var
       window.removeEventListener("scroll", onScroll, true);
     };
   }, [open]);
+
+  // Not before it is placed: a browser does not focus a list that is still visibility:hidden.
+  useLayoutEffect(() => {
+    if (open && placed) listRef.current?.focus({ preventScroll: true });
+  }, [open, placed]);
 
   useLayoutEffect(() => {
     if (open && placed && active >= 0) document.getElementById(optionId(active))?.scrollIntoView?.({ block: "nearest" });

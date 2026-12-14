@@ -151,6 +151,29 @@ describe("Select with a mouse or trackpad", () => {
     expect(document.activeElement).toBe(trigger());
   });
 
+  it("moves focus into the menu once it shows, so the arrows move through the options", async () => {
+    // A browser does not focus an element under visibility:hidden; happy-dom does, so it gets that rule here.
+    const focus = HTMLElement.prototype.focus;
+    const hiddenRefusesFocus = vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+      if (getComputedStyle(this).visibility !== "hidden") focus.call(this, options);
+    });
+    try {
+      await mount(createElement(Controlled));
+      act(() => trigger().focus());
+      await key("ArrowDown");
+      expect(document.activeElement, "the open menu has focus").toBe(menu());
+      expect(active()).toBe("apple");
+      await key("ArrowDown");
+      expect(active()).toBe("banana");
+      expect(menu()!.getAttribute("aria-activedescendant")).toBe(menuOptions()[1]!.id);
+      await key("Escape");
+      expect(menu()).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+    } finally {
+      hiddenRefusesFocus.mockRestore();
+    }
+  });
+
   it("keeps Escape from closing the dialog around it", async () => {
     const closeDialog = vi.fn();
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") closeDialog(); };
