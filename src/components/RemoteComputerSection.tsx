@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { parseServerInput } from "../../electron/server-address.mjs";
 import { t } from "@/lib/i18n";
 import { Laptop, Loader2, Unplug } from "lucide-react";
+import { PairCommandLines } from "./devices/CommandRow";
 import { Select } from "./Select";
 import { Card } from "./SettingsPrimitives";
 
@@ -156,11 +157,11 @@ export function RemoteComputerSection({ hideWhenUnavailable = false, legacyOnly 
               {/* A chat-only link cannot pass the ownership check behind "Make … my home", so full access comes first. */}
               <div data-pair-access="full" className="flex flex-col gap-1">
                 <p className="text-[12px] font-medium text-ink">{t("remote.client.server.fullTitle")}</p>
-                <code className="select-all rounded-lg bg-inset px-3 py-2 text-[12px] text-ink">npx dmzbot pair</code>
+                <PairCommandLines access="full" />
               </div>
               <div data-pair-access="client" className="flex flex-col gap-1">
                 <p className="text-[12px] font-medium text-ink">{t("remote.client.server.clientTitle")}</p>
-                <code className="select-all rounded-lg bg-inset px-3 py-2 text-[12px] text-ink">npx dmzbot pair --client</code>
+                <PairCommandLines access="client" />
                 <p className="text-[12px] leading-relaxed text-ink-secondary">{t("remote.client.server.clientNote")}</p>
               </div>
               <label className="flex flex-col gap-1.5 text-[12px] text-ink-secondary">

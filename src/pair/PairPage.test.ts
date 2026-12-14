@@ -137,7 +137,9 @@ it("asks for the code first, with email sign-in as a link below, and says how to
   expect(html).toContain(en["pair.notEncrypted"].replace("'", "&#x27;"));
   expect(html).toContain(en["pair.fromLink"]);
   expect(html).toContain("dmzbot://pair?address=http%3A%2F%2F203.0.113.9%3A8799&amp;code=ABCD-EFGH-JK23");
-  expect(html).toContain("npx dmzbot pair");
+  expect(html).toContain(en["pair.noCode"]);
+  expect(html).toMatch(/From a checkout[\s\S]*?>pnpm dmz pair<\/code>[\s\S]*?In Docker or Podman[\s\S]*?>docker compose exec dmz dmzbot pair<\/code>/);
+  expect(html).not.toContain("npx");
   expect(html.indexOf("<form")).toBeLessThan(html.indexOf(en["pair.code"]));
 });
 
