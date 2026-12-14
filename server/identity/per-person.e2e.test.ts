@@ -771,6 +771,15 @@ describe("Ana, Diego and Carla on one server", () => {
     expect((await server.answer("DELETE", `/api/bots/${rota.id}`, carla.cookie)).status).toBe(200);
   }, 60_000);
 
+  it("gives nobody a backup, whatever they manage: it would carry everyone's conversations", async () => {
+    for (const cookie of [owner, carla.cookie]) {
+      expect((await server.answer("GET", "/api/workspace-backup/status", cookie)).status).toBe(404);
+      for (const path of ["export", "export-jobs", "upload", "preview", "restore"]) {
+        expect([path, (await server.answer("POST", `/api/workspace-backup/${path}`, cookie, {}, { password: "a long enough password" })).status]).toEqual([path, 404]);
+      }
+    }
+  }, 60_000);
+
   it("keeps everything Ana has when her address changes", async () => {
     expect((await server.answer("PUT", `/api/bots/${shared.id}/memory/mine/file`, ana.cookie, {}, { text: "Ana prefers short answers." })).status).toBe(200);
     for (const threadId of [chats.get(ana)!.threadId, reportsChat.threadId]) {

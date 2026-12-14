@@ -294,7 +294,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("usage.manage", "/api/seats", ["POST", "PUT", "PATCH", "DELETE"]),
   need(CONFIG_AREAS, "/api/config", ["POST", "PUT", "PATCH", "DELETE"], "each field asks for its own area's permission (route handler)"),
   need("server.manage", "/api/config/*"),
-  need("server.manage", "/api/workspace-backup/*"),
   need("server.manage", "/api/workspace/*"),
   need("server.manage", "/api/updates/*"),
   need("server.manage", "/api/diagnostics/*"),
@@ -346,6 +345,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // ── Gone in server mode ──────────────────────────────────────────────────────────────────────────────────────────────
   off("/api/bots/:id/access-request", "who manages bots gives access; nobody asks a bot's owner for it"),
   off("/api/bots/:id/tasks/:id/share", "a person's conversation is theirs alone"),
+  off("/api/workspace-backup/*", "a backup carries everyone's private conversations; the server's is made outside the app (2026-12-12-09)"),
   off("/api/team/people/:id/picture", "identity.db keeps no picture: the app shows initials"),
   off("/api/auth/pair", "pairing codes are local mode"),
   off("/api/pair", "pairing codes are local mode"),

@@ -115,7 +115,9 @@ each, so their sessions stay apart.
    change.
 7. In a room with the bot, Ana and Beto both write and both read. Each person's
    "About you" in Settings is their own.
-8. Ana changes her e-mail, then signs in again: conversations, memory and bots
+8. Signed in as the owner, Settings has no Import & export and a search for
+   "backup" does not offer it: in server mode a backup is made outside the app.
+9. Ana changes her e-mail, then signs in again: conversations, memory and bots
    are still hers.
 
 Check it in Midnight and Daylight, wide and at 390px. The owner picker, the

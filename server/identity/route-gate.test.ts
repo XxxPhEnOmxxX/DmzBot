@@ -132,6 +132,12 @@ describe("what the table does not know", () => {
   });
 });
 
+describe("the backup of the whole server", () => {
+  it.each([["GET", "status"], ["POST", "export"], ["POST", "export-jobs"], ["GET", "export-jobs/x"], ["GET", "download/x"], ["POST", "upload"], ["POST", "preview"], ["POST", "restore"], ["POST", "client-state"]])("is off: %s %s", (method, path) => {
+    expect(findRoute(method, `/api/workspace-backup/${path}`)?.rule).toBe("off");
+  });
+});
+
 describe("the table", () => {
   it("never repeats a method and path", () => {
     const seen = new Set<string>();

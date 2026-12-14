@@ -781,3 +781,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** a Tarefa 14 da 2026-12-13-04, a marca da Tarefa 13 e a nova 2026-12-14-12.
 - **Validade:** até a entrega de cada uma ou nova decisão do usuário.
 - **Efeito:** a 2026-12-14-12 fica aberta, com trilha proposta de correção. O limite é anterior à 2026-12-13-04, que só o documentou como risco aberto no charter de Servidor e conversas.
+
+<a id="backup-e-tabelas-da-04"></a>
+
+## 2026-12-14 — Backup fora do modo servidor e registro da 2026-12-14-13
+
+- **Pergunta:** a revisão da 2026-12-13-04 provou que quem tem `server.manage` exportava um backup e lia nele as mensagens privadas, o “Sobre você” e a memória de outra pessoa, e achou pelo código que as tabelas de dados de um bot são comuns a quem o usa. Desligar exportar e restaurar backup no modo servidor, dentro da 04, e registrar a separação das tabelas como mudança nova?
+- **Citação:** "sim, pode desligar o backup e registrar a mudança nova"; e, em seguida, "Inclusive não quero que backups sejam feitos via interface".
+- **Escopo:** 2026-12-13-04 e a nova 2026-12-14-13.
+- **Validade:** permanente para o backup no modo servidor; para a 2026-12-14-13, até a entrega ou nova decisão do usuário.
+- **Efeito:**
+  - **Backup:** `/api/workspace-backup/*` fica `off` no modo servidor, para qualquer pessoa. A página Importar e exportar sai das Configurações ali, porque o resto dela só lê o próprio computador. A permissão `server.manage` passa a se chamar “Configurações do servidor”. Prevalece sobre a spec da 2026-12-12-08, que incluía o backup nessa permissão. O backup do servidor é da infraestrutura, na 2026-12-12-09. O modo local não muda.
+  - **2026-12-14-13:** fica aberta, com trilha proposta de correção, a concluir antes da primeira instalação de cliente.

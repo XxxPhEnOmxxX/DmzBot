@@ -45,7 +45,7 @@ Invariantes:
   - a que um bot abre a partir de uma sala ou de outra conversa é lida por quem lê a origem; se a origem não existe mais, ninguém a lê;
   - a de uma rotina, de um webhook ou sem origem é de quem era dono do bot quando ela começou, e a troca de dono não a move; num bot sem dono, ninguém a lê;
   - a de equipe gravada antes dessa regra é lida só pelo dono atual do bot.
-- Nenhuma permissão, nem o conjunto das administrativas, dá acesso à conversa privada de outra pessoa; a recusa é 404, igual à de uma conversa que não existe (`server/host/team-private.ts`). `bots.manage` vê e edita a configuração dos bots, não as conversas.
+- Nenhuma permissão, nem o conjunto das administrativas, dá acesso à conversa privada de outra pessoa; a recusa é 404, igual à de uma conversa que não existe (`server/host/team-private.ts`). `bots.manage` vê e edita a configuração dos bots, não as conversas, e a prévia das instruções não leva o “Sobre você” de ninguém. O backup do workspace não existe no modo servidor, na API nem na tela: o arquivo levaria as conversas de todos.
 - Um turno lê a parte comum do bot e a própria audiência, e grava só na própria audiência. Seguem a audiência a camada de memória, a pasta de trabalho, o escopo de git, a casa do motor e o navegador (`server/host/cloud-team-host.ts`, `server/engine-homes/`). A consolidação de memória entre conversas fica desligada.
 - Só quem tem `bots.manage` muda o acesso a um bot. Trocam o dono o dono atual ou quem tem `bots.manage`, sempre para uma pessoa ativa, e a troca fica na Atividade (`owner.update`).
 - Nenhum módulo importa `server/index.ts`; rotas novas entram como módulo em `server/routes/`, e a ordem dos `bus.subscribe` continua em `server/index.ts` ([server/host/README.md](../../../server/host/README.md), [server/routes/README.md](../../../server/routes/README.md)).
@@ -69,7 +69,8 @@ Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TA
 Riscos abertos no modo servidor:
 
 - o loopback e a confiança `service`, que o shell de um bot usa, continuam lendo qualquer conversa; a 2026-12-13-05 os fecha;
-- passando de 50.000 conversas, `thread-starters.json` esquece a pessoa da mais antiga, e o dono atual do bot passa a lê-la (2026-12-14-12).
+- passando de 50.000 conversas, `thread-starters.json` esquece a pessoa da mais antiga, e o dono atual do bot passa a lê-la (2026-12-14-12);
+- as tabelas de dados de um bot (`server/data/`, um banco por bot) são comuns a quem o usa: uma planilha carregada numa conversa privada é lida por quem mais tem o bot (2026-12-14-13).
 
 ## Contratos e relações
 
