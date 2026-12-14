@@ -37,6 +37,8 @@ the server up for you: **Settings → Devices → Add a device → Your own serv
    against its pinned SHA-256), the `dmzbot` npm package at this app's
    version in `app/<version>`, and the data in `data/`. The server listens on
    `127.0.0.1:8799` there (the next free pair of ports if that's taken).
+   **Today this step cannot finish:** the project does not publish a `dmzbot`
+   package on npm, so use one of the by-hand paths below.
 4. **It keeps it running** as you, not root: a systemd *user* unit
    (`~/.config/systemd/user/dmzbot-server.service`) on Linux, a
    LaunchAgent (`~/Library/LaunchAgents/com.dmzbot.server.plist`) on
@@ -74,12 +76,14 @@ Alpine, a machine without a systemd user session, or Docker and a domain.
 
 ## Pick a way in
 
+DmzBot is not published on npm. Run these from a [checkout of the repository](#from-a-checkout-node); in the server image the CLI is `docker compose exec dmz dmzbot`.
+
 | You have | Run | Link it prints |
 |---|---|---|
-| HTTPS in front already (cloudflared, Caddy, nginx) | `npx dmzbot serve --public-url https://bots.example.com` | `https://bots.example.com/pair#code=…` |
-| A domain name, and ports 80 and 443 open | `npx dmzbot serve --domain bots.example.com` | `https://bots.example.com/pair#code=…` |
-| Tailscale on the server and your devices | `npx dmzbot serve --tailscale` | `https://<machine>.<tailnet>.ts.net/pair#code=…` |
-| Only this network (home or office) | `npx dmzbot serve --lan` | `http://192.168.1.20:8799/pair#code=…` |
+| HTTPS in front already (cloudflared, Caddy, nginx) | `pnpm dmz serve --public-url https://bots.example.com` | `https://bots.example.com/pair#code=…` |
+| A domain name, and ports 80 and 443 open | `pnpm dmz serve --domain bots.example.com` | `https://bots.example.com/pair#code=…` |
+| Tailscale on the server and your devices | `pnpm dmz serve --tailscale` | `https://<machine>.<tailnet>.ts.net/pair#code=…` |
+| Only this network (home or office) | `pnpm dmz serve --lan` | `http://192.168.1.20:8799/pair#code=…` |
 
 `--lan` can be added to any of the others. Plain `http://` is only for a
 private network: the desktop app accepts it on LAN addresses, Tailscale
@@ -88,13 +92,16 @@ refuses plain http on the open internet.
 
 ## Golden paths
 
-### With Node (npx or a global install)
+### From a checkout (Node)
 
-On any machine with Node 24 or newer:
+DmzBot is not published on npm. On any machine with Node 24 or newer and pnpm,
+run the `dmzbot` command from a checkout as `pnpm dmz`:
 
 ```sh
-npx dmzbot setup                                        # once: AI access and a default model
-npx dmzbot serve --public-url https://bots.example.com  # or --domain, --tailscale, --lan
+git clone https://github.com/XxxPhEnOmxxX/DmzBot && cd DmzBot
+pnpm install --frozen-lockfile
+pnpm dmz setup                                        # once: AI access and a default model
+pnpm dmz serve --public-url https://bots.example.com  # or --domain, --tailscale, --lan
 ```
 
 In a terminal, `serve` checks the address and prints one pairing block:
@@ -111,8 +118,8 @@ Link           https://bots.example.com/pair#code=7KQ2-M9XD-H4TP
   Phone         scan with your camera or the DmzBot app
 
   ▄▄▄▄▄▄▄ ▄ ▄▄ ▄▄▄▄▄▄▄   (QR of the link)
-For a phone (chat and approvals only)   npx dmzbot pair --phone
-New code later   npx dmzbot pair
+For a phone (chat and approvals only)   pnpm dmz pair --phone
+New code later   pnpm dmz pair
 Stop with Ctrl+C
 ```
 
@@ -127,8 +134,8 @@ hetzner-1** finishes. You can also type the address (`bots.example.com`,
 `192.168.1.20:8799`) and the pairing code in their own fields.
 
 `serve` with no way in mints no code. It lists the ways in instead. Every
-command the CLI prints starts the way you started it (`npx dmzbot`,
-`dmzbot`, `pnpm dmz`, or `docker compose exec dmz dmzbot`), so you
+command the CLI prints starts the way you started it (`pnpm dmz`,
+`dmzbot`, or `docker compose exec dmz dmzbot`), so you
 can paste it as is.
 
 ### Already have cloudflared, Caddy or nginx in front
@@ -139,13 +146,13 @@ and don't buffer the event stream ([details](#putting-a-proxy-in-front)).
 Then:
 
 ```sh
-npx dmzbot serve --public-url https://bots.example.com
+pnpm dmz serve --public-url https://bots.example.com
 ```
 
 Setting `DMZ_PUBLIC_URL=https://bots.example.com` in the environment works the
 same way. If the Reach line says
 `✗ https://bots.example.com doesn't reach this server`, the tunnel points
-somewhere else. Fix that, then run `npx dmzbot account status` to check again.
+somewhere else. Fix that, then run `pnpm dmz account status` to check again.
 
 ### Docker on your computer or home network
 
@@ -199,16 +206,16 @@ Caddy gets the certificate. See [Docker (with HTTPS on your own domain)](#docker
 ### Keep it running (a service)
 
 ```sh
-npx dmzbot service install --public-url https://bots.example.com   # the same way-in options as serve
+pnpm dmz service install --public-url https://bots.example.com   # the same way-in options as serve
 ```
 
 This writes a systemd unit (Linux) or a launchd agent (macOS) with the same
-options, and prints the `sudo` lines that install it. Run from npx, it first
-installs a copy of this exact version beside your data, because npm prunes
-its npx cache. The service log never shows a code. Get one with:
+options, and prints the `sudo` lines that install it. Run from a checkout, the
+unit points at that checkout, so keep it where it is. The service log never
+shows a code. Get one with:
 
 ```sh
-npx dmzbot pair
+pnpm dmz pair
 ```
 
 ### Podman (rootless, as a service)
@@ -246,7 +253,7 @@ prints the one line to run as an administrator; it never runs `sudo` itself:
 sudo loginctl enable-linger "$USER"
 ```
 
-The server uses the host's network, as `npx dmzbot serve` does. It
+The server uses the host's network, as `pnpm dmz serve` does. It
 listens on `127.0.0.1:8799` only, and a program on this machine counts as its
 owner ([Loopback trust](#loopback-trust-owner-or-service)). Nothing is
 forwarded into a container. `--local` and `--lan` decide only which
@@ -394,7 +401,7 @@ Runs fully on a server:
 - text-to-speech (with a key), the web UI (the server serves it itself)
 
 - a browser for bots, once the engine is installed on the server
-  (`npx dmzbot browser install`, or nothing to do in the Docker image,
+  (`pnpm dmz browser install`, or nothing to do in the Docker image,
   which ships it): each bot gets its own isolated, persistent session.
   Watching it live from the app is the next step (docs/plans/browser-engine.md).
   It reaches the public internet and the dev servers a bot starts itself,
@@ -407,18 +414,18 @@ Desktop-only for now (needs the Mac/Linux app):
 
 ## Ways in, in detail
 
-`npx dmzbot start` (or plain `npx dmzbot`) is the guided start. It
+`pnpm dmz start` (or plain `pnpm dmz`) is the guided start. It
 asks for AI access, an account or API key, and the default model, then opens
 the workspace in this machine's browser. `setup` only configures, and `serve`
 starts without questions from the saved configuration and the flags you give
 it (for services and scripts). The [setup guide](cli-onboarding.md) explains
-the choices. The npm package does not include engine CLIs (`claude`,
+the choices. DmzBot does not include engine CLIs (`claude`,
 `codex`, …); setup can install and sign in the supported ones. Run setup,
 engine sign-ins and the server as the same unprivileged user: engine
 credentials live in that user's home, not all under `.dmzbot`. For a
 Linux service, the [VPS guide](deploy-vps.md#before-you-start) covers the
 account, engines and browser libraries. After installing browser libraries
-as administrator, run `npx dmzbot browser install` as the service user
+as administrator, run `pnpm dmz browser install` as the service user
 too.
 
 - **`--public-url URL`**: you already have HTTPS in front. The address must
@@ -454,9 +461,9 @@ too.
   says so and stays on loopback. Plain http travels in clear, so use it only
   on a network you trust.
 
-Later: `npx dmzbot pair --label "Kitchen iPad"` for another device
+Later: `pnpm dmz pair --label "Kitchen iPad"` for another device
 (`--phone` for one that may chat but not change settings), and
-`npx dmzbot devices` to see or sign them out. `dmzbot serve` is a
+`pnpm dmz devices` to see or sign them out. `dmzbot serve` is a
 plain foreground process. For unattended use, run `service install` (above)
 or follow the [systemd example](deploy-vps.md#keep-it-running). Restarting a
 service never downloads a new release on its own.
@@ -467,11 +474,11 @@ DmzBot runs no service that your server connects to: no relay, no reserved web a
 connect-by-code flow. To reach a server from outside its network, use one of two ways, both set up on the server itself:
 
 - **Tailscale.** Install Tailscale on the server and on every device that should reach it, then
-  `npx dmzbot serve --tailscale`. The link is `https://<machine>.<tailnet>.ts.net/pair#code=…` and only your tailnet
+  `pnpm dmz serve --tailscale`. The link is `https://<machine>.<tailnet>.ts.net/pair#code=…` and only your tailnet
   reaches it.
-- **Your own domain.** Either let the server get its own certificate (`npx dmzbot serve --domain bots.example.com`, with
+- **Your own domain.** Either let the server get its own certificate (`pnpm dmz serve --domain bots.example.com`, with
   ports 80 and 443 open), or put HTTPS in front yourself (Caddy, nginx, or a tunnel such as your own `cloudflared`) and
-  run `npx dmzbot serve --public-url https://bots.example.com`.
+  run `pnpm dmz serve --public-url https://bots.example.com`.
 
 Either way every device still has to pair, and the loopback port stays closed to the internet. A phone reaches the
 server the same way a computer does: through the tailnet or through your domain. Nothing is sent to DmzBot to make
@@ -843,7 +850,7 @@ DMZ_DATA_DIR="$HOME/.dmzbot" DMZ_PORT=8799 \
 For something durable, let the CLI write the service for you:
 
 ```sh
-npx dmzbot service install --domain bots.example.com   # or --public-url, --tailscale, --lan
+pnpm dmz service install --domain bots.example.com   # or --public-url, --tailscale, --lan
 ```
 
 It renders a systemd unit (Linux) or a launchd agent (macOS) that runs the
@@ -851,11 +858,10 @@ same `dmzbot serve …` with your options, restarts it if it stops, and,
 for `--domain`, grants the unit the capability to bind ports 80 and 443
 without root. The file is written next to your data and the two commands
 that install and start it are printed (they need `sudo` on Linux).
-`dmzbot service uninstall` prints the reverse. Run from `npx`, it
-first installs a copy of the same version into `<data dir>/app/<version>`,
-because npm may prune its npx cache. The unit points at that copy. Not being
+`dmzbot service uninstall` prints the reverse. Run from a checkout, the unit
+points at that checkout, so keep it where it is. Not being
 a terminal, the service writes no pairing code into its log: run
-`npx dmzbot pair` when you need one.
+`pnpm dmz pair` when you need one.
 
 Engine CLIs read their logins from the service user's home: sign them in
 from Settings → AI → Providers (below), or as that user in a terminal, before you
@@ -975,8 +981,7 @@ Pair once, then use the server from any browser on any machine that can
 reach it. On the server:
 
 ```sh
-npx dmzbot pair                         # npm install
-pnpm dmz pair                                # from a checkout
+pnpm dmz pair                           # from a checkout
 docker compose exec dmz dmzbot pair     # Docker
 ```
 
@@ -986,7 +991,7 @@ address the server is reached at (`--public-url`, `--domain`,
 `--tailscale`, `--lan`, or `DMZ_PUBLIC_URL`). Open the link, or open `/pair`
 on that address and type the code. The browser gets a session cookie (30
 days, renewed on use up to 180 days from pairing, revocable) and the app
-loads. `npx dmzbot devices` lists the paired devices and
+loads. `pnpm dmz devices` lists the paired devices and
 `devices revoke ID` signs one out.
 
 From the **desktop app**, choose **＋ → Connect to another computer** and paste the
@@ -997,7 +1002,7 @@ field. The sheet looks the address up and names what it found, for example
 then plain http when the address is private. Plain http works only on a
 private network (LAN addresses, Tailscale's 100.64/10 and `*.ts.net`,
 `*.local`); a public http address is refused with what to do instead.
-Generate a fresh code for each device: `npx dmzbot pair --label "My
+Generate a fresh code for each device: `pnpm dmz pair --label "My
 desktop"` gives full access, and `--phone` gives chat and approvals only. A
 code already used by your phone cannot also pair your desktop.
 
@@ -1245,14 +1250,14 @@ DMZ_SIGNIN_MEMBER_EMAILS="freelancer@example.com"          # chat and approvals 
 ```
 
 Signed in as an admin? Settings → Remote access → **Who can sign in with an
-email** edits the same list in the browser, no command line needed. With the
-npm package, the same thing from the command line, with the server running
+email** edits the same list in the browser, no command line needed. The same
+thing from the command line, with the server running
 or not, no restart needed:
 
 ```sh
-npx dmzbot access add her@yourcompany.com
-npx dmzbot access add freelancer@example.com --chat-only
-npx dmzbot access list
+pnpm dmz access add her@yourcompany.com
+pnpm dmz access add freelancer@example.com --chat-only
+pnpm dmz access list
 ```
 
 An entry is an address or `@domain` (everyone at that domain). Admins get
@@ -1515,7 +1520,7 @@ on your private networks (Tailscale-aware) and issues its own per-device
 credentials, which are **not** `dmzbot devices` and are revoked from
 its own page at the `127.0.0.1:8811/#token=…` link it prints. It also serves phones over cleartext HTTP
 on port 8810, so do not expose it from a public server. It ships only in a
-git checkout: neither the npm package nor the Docker image contains it.
+git checkout: the Docker image does not contain it.
 
 ```sh
 node --experimental-strip-types companion/src/index.ts
@@ -2140,11 +2145,11 @@ is newer than the one it reports), and asks before it puts back data from an
 update an earlier run left unfinished.
 [Every step, the rollback and the exit codes](deploy-vps.md#update).
 
-For the [fixed-prefix Linux npm service](deploy-vps.md#paths-a-and-c-npm-with-the-service-above),
-run `sudo ./deploy/update-npm.sh` from a trusted checkout on the server. The
-[manual steps](deploy-vps.md#manual-update) cover custom units. For a foreground invocation,
-`npx --yes dmzbot@X.Y.Z serve` selects a particular published
-release; replace `X.Y.Z` with that version.
+The [fixed-prefix Linux npm service](deploy-vps.md#paths-a-and-c-unavailable-npm-service)
+is unavailable, because the project does not publish an npm package. The
+[manual steps](deploy-vps.md#manual-update) cover custom units. For a foreground run
+from a checkout, check out the tag of the release you want, then
+`pnpm install --frozen-lockfile && pnpm dmz serve`.
 
 The desktop and phone apps work with any server version that was the stable
 one within the last 90 days. An older server keeps running, but the app says
