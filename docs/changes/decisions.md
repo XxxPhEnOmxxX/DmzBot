@@ -887,3 +887,19 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **Regra:** a 05 começa já, pela Tarefa 0 sobre a `main` local com a 2026-12-13-04. A Tarefa 2, primeiro código em `server/index.ts`, só começa depois do merge da 14-12, com a `main` trazida de novo para a branch da 05. Assim a ordem da Q137 continua valendo para o código.
   - **Trilhas:** a B abre depois do commit da Tarefa 0, a partir da branch da 05; a C abre depois da Tarefa 1, como no plano.
   - **Memória da máquina:** no máximo dois executores rodando testes ao mesmo tempo, com `--maxWorkers=2`.
+
+<a id="contratos-da-trilha-b-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da rede dos agentes na 2026-12-13-05 (trilha B)
+
+- **Pergunta:** a sessão da Tarefa 18 (trilha B) parou antes dos testes por seis lacunas de contrato que a spec da 05 ("Interfaces e UX") não fixa. Decisão do orquestrador, dentro da spec aprovada e sem mudar escopo; a spec recebe estes detalhes no ponto de encontro das trilhas.
+- **Citação:** decisão do orquestrador, a pedido do executor; nenhuma decisão do usuário foi necessária, porque nada muda o comportamento aprovado.
+- **Escopo:** 2026-12-13-05, trilhas A e B.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Recusas:** `serverError.agents.permission` (`{permission}`), `serverError.agents.outsidePolicy` (`{destination}`), `serverError.agents.invalidDestination` (`{destination}`; cobre destino inválido e o fechado pelos bloqueios fixos), `serverError.agents.unbrokeredKey`, `serverError.agents.subscriptionLogin` e `serverError.agents.actsAsOwner`. O servidor manda `errorKey` e `errorParams`; `errorParams.permission` é o id da permissão (`publish.create`), e o cliente mostra o nome dela pelo catálogo, num helper em `src/lib`.
+  2. **`GET /api/agent-network/destinations`:** `?cursor=<opaco>&limit=<n>` (padrão 50, máximo 200); resposta `{ destinations, next? }`, com `next` vindo da `list()` da Tarefa 15.
+  3. **Destino alcançado:** `person` é a chave `p_` da pessoa ou `null`; `bot` é o id do bot. O cliente resolve os nomes pelas pessoas da equipe e pelos bots que já tem; o que não resolve aparece como "Alguém fora da lista" (pessoa) ou sem nome (bot).
+  4. **`PUT /api/agent-network`:** corpo `{ mode: "free" | "allowlist", destinations: string[] }`; resposta 200 com a política salva, no formato do `GET`; 400 com `serverError.agents.invalidDestination` e `errorParams.destination`.
+  5. **`networkAllow` do bot:** a leitura do bot passa a trazer `networkAllow?: string[]`; a trilha A acrescenta o campo ao tipo do fio (`shared/`) na Tarefa 17, e a trilha B o declara só no estado do cliente. `PATCH /api/bots/:id` com `networkAllow: null` tira a lista ("vale o servidor"). Uma lista vazia nunca fecha o bot: a interface não a envia, e o servidor (Tarefa 17) trata `[]` como sem lista. O campo aparece só no modo servidor, para `bots.manage` ou `agents.network`, e salva por `PATCH` direto, com os estados salvando, salvo e recusa.
+  6. **Página Segurança:** abre com `security.manage` ou `agents.network`. Quem só tem `agents.network` vê só a seção da rede; quem só tem `security.manage` não a vê.
