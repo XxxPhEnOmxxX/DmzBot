@@ -1172,3 +1172,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   3. No modo servidor, `botPort`, `localNetwork` e `allow` não abrem nada no gate do navegador (`EgressRules.fixedBlocks`), e o preview do servidor de desenvolvimento do bot por `localhost` no navegador fica fechado ali.
   4. `openCredentialBroker({ fixedBlocks, resolve })` resolve o host do grant, recusa com 403 `blocked_upstream` e fixa a conexão no endereço conferido; `openBoxEgressGate({ fixedBlocks })` ignora os conectores de rede e confere os bloqueios fixos antes de qualquer política (a da Tarefa 15 não os abre); `boxGateOptions(env)` puro e testado.
   5. **Divisão:** 14a (bloqueios fixos nos três gates) e 14b (`safeFetch`, `serverFetch` e os pontos do item 2), cada uma com commit e revisão.
+
+<a id="14-19-c-e-job-de-caixa-real"></a>
+
+## 2026-12-14 — 2026-12-14-19 reconfirmada e job de caixa real na 2026-12-13-05
+
+- **Pergunta:** (1) com a [premissa corrigida](#correcao-da-premissa-da-14-19), manter a opção C da 2026-12-14-19 e fazer o merge do PR #47 depois da nova aprovação do Code Review, ou trocar pela A; (2) aprovar na 05 uma tarefa nova da trilha C com um job de CI que rode de verdade os testes de caixa real, bloqueando o merge desde o início.
+- **Citação:** "Prossiga com as recomendações".
+- **Escopo:** 2026-12-14-19 e 2026-12-13-05.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **2026-12-14-19:** opção C mantida; o PR #47 vai a merge pela ADR 0006 depois da aprovação do Code Review.
+  - **Tarefa 13c da 05 (trilha C, depois da Tarefa 14 e antes da 15):** um job no `ci.yml`, em `ubuntu-24.04`, com o preparo do job `browser-driver` (`kernel.apparmor_restrict_unprivileged_userns=0`, `bubblewrap` e `socat`), que roda os `*.linux.test.ts` de caixa real da trilha C (`server-mode-box`, `command-line-paths`, `hardlink`, `retained-upload`, `self-check`, `sign-in-masks`, `tool-caches`, `credential-ratchet.linux`) e o `launch.linux` com `DMZ_CDP_E2E=1`; o job bloqueia o merge desde o início (entra no resumo do CI que o merge exige) e prova que os testes rodaram com caixa, não pularam. O `ci.yml` entra na posse da trilha C para essa tarefa; o que falhar ao rodar de verdade é corrigido na própria 05. O plano da 05 recebe esta emenda no próximo intervalo da trilha A.
