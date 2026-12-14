@@ -1,7 +1,6 @@
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import {
   currentUser, launchdPlist, sentinelCommand, sentinelLaunchdPlist, sentinelServicePlan, sentinelSystemdService, sentinelSystemdTimer,
@@ -28,8 +27,6 @@ export interface ServiceInstallInput {
   hasSentinel?: (script: string) => boolean;
   script: string;
   node: string;
-  /** Under npx: installs `dmzbot@version` into `prefix` and resolves whether npm succeeded. */
-  installCopy?: (prefix: string, version: string) => boolean;
   platform?: NodeJS.Platform;
   home?: string;
   user?: string;
@@ -66,12 +63,13 @@ export function runServiceCommand(input: ServiceInstallInput, io: ServiceIo): nu
     for (const line of plan.deactivate) io.log(`  ${line}`);
     return 0;
   }
-  let script = input.script;
-  if (unstableInstallWarning(script)) {
-    const pinned = pinnedCopy(input, io);
-    if (!pinned) return 1;
-    script = pinned;
+  // An npx cache is pruned by npm, and the service can't keep a copy of its own: the package it would copy from npm
+  // isn't published there.
+  if (unstableInstallWarning(input.script)) {
+    io.error(`this run comes from npx's cache, which npm prunes, and a service can't run from there. DmzBot isn't published on npm, so there is no copy to install for it: run the service from a checkout of the code (\`pnpm dmz service install\`) or from the server installer.`);
+    return 1;
   }
+  const script = input.script;
   const spec = {
     node: input.node,
     script,
@@ -81,7 +79,6 @@ export function runServiceCommand(input: ServiceInstallInput, io: ServiceIo): nu
     home,
     bindsLowPorts: Boolean(input.domain),
     ...(input.label ? { label: input.label } : {}),
-    ...(script !== input.script ? { cliPrefix: "npx dmzbot" } : {}),
   };
   const rendered = platform === "darwin" ? launchdPlist(spec) : systemdUnit(spec);
   mkdirSync(input.dataDir, { recursive: true, mode: 0o700 });
@@ -95,30 +92,6 @@ export function runServiceCommand(input: ServiceInstallInput, io: ServiceIo): nu
   io.log(`logs: ${platform === "darwin" ? `${input.dataDir}/logs/service.log` : "journalctl -u dmzbot -f"}`);
   io.log(`change options later by running \`${cliCommand("service install")}\` again with the new ones, then: ${platform === "darwin" ? plan.activate[1] : "sudo systemctl daemon-reload && sudo systemctl restart dmzbot"}`);
   return 0;
-}
-
-/** npm prunes its npx cache, so a service runs a copy of this exact version kept beside the data instead. */
-function pinnedCopy(input: ServiceInstallInput, io: ServiceIo): string | null {
-  let version: string | undefined;
-  try {
-    version = JSON.parse(readFileSync(join(dirname(input.script), "..", "package.json"), "utf8")).version;
-  } catch {
-    version = undefined;
-  }
-  const prefix = join(input.dataDir, "app", version ?? "latest");
-  const command = `npm install --prefix ${prefix} dmzbot@${version ?? "latest"}`;
-  io.log(`this run comes from npx's cache, which npm prunes: installing dmzbot ${version ?? ""} into ${prefix} for the service`.replace("  ", " "));
-  const installed = (input.installCopy ?? installWithNpm)(prefix, version ?? "latest");
-  const script = join(prefix, "node_modules", "dmzbot", "dist-server", "dmzbot.js");
-  if (installed && (input.exists ?? existsSync)(script)) return script;
-  io.error(`could not install that copy. Run this, then the same service install command again from it:\n  ${command}\n  node ${script} service install …`);
-  return null;
-}
-
-function installWithNpm(prefix: string, version: string): boolean {
-  mkdirSync(prefix, { recursive: true, mode: 0o700 });
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  return spawnSync(npm, ["install", "--prefix", prefix, `dmzbot@${version}`, "--no-audit", "--no-fund"], { stdio: "inherit", windowsHide: true }).status === 0;
 }
 
 function bundleHasSentinel(script: string): boolean {
