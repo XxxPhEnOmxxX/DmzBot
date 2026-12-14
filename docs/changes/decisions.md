@@ -1079,3 +1079,21 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **2026-12-12-09:** [grilling](../../.superpowers/sdd/2026-12-12-09-instalacao-por-empresa/grilling.md) com as recomendações, exceto a **Q233**: sem Authenticode por enquanto e sem mudança registrada. O desktop cliente sai para a **2026-12-14-22** (Q222), depois da 2026-12-13-06 e da 2026-12-14-11.
   - **Correções registradas:** 2026-12-14-19 (`Branch cleanup` em `startup_failure` desde 12/12), 2026-12-14-20 (sobras da 2026-12-09-10 nos catálogos) e 2026-12-14-21 (o @devs no texto de privacidade). O #3 diagnostica a 14-19 só lendo; a correção segue com plano curto para aprovação, porque muda workflow.
   - **2026-12-10-05:** não foi marcada `verificada`. O `AGENTS.md` define `verificada` como testada pelo usuário e diz que dispensa de teste não é teste aprovado; a linha segue `entregue`, com a nota de que a 2026-12-10-07 (verificada) a superou. O usuário decide se a marca depois de conferir que a pasta `enterprise/` não existe mais.
+
+<a id="contratos-da-tarefa-3-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 3 da 2026-12-13-05 (trilha A)
+
+- **Pergunta:** sete pontos levantados pela sessão da trilha A antes dos testes da Tarefa 3.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro das Q188 a Q203 e da spec da 05.
+- **Escopo:** 2026-12-13-05, Tarefa 3.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Divisão:** 3a (tabela, portão do turno, 403 `agent_permission`, catracas, linhas `off`, ganchos, rota de teste e `mcp-http`) e 3b (a permissão exata pelo corpo: `trigger-requests`, `app-settings`, `mcp-servers`, `share`, `team-setup`, `memory`, editar e apagar bot). Na 3a essas rotas ficam na permissão mais restrita até a 3b.
+  2. **Memória (Q195):** gravar na camada da própria pessoa que pediu e a ação “Sobre você” é `chat`; pasta comum do bot e camada de sala exigem `bots.manage`; memória da equipe e etapas de habilidade, `bots.manage` sempre.
+  3. **Apagar bot (Q196):** `bots.manage`, como `DELETE /api/bots/:id`; editar bot: dono do bot ou `bots.manage`.
+  4. **“Dono ou `bots.manage`” na interseção:** quem pediu e o dono do bot que roda o turno precisam, cada um, ser dono do bot alvo ou ter `bots.manage`; bot sem dono não edita nenhum; campos de confiança (`cwd`) exigem também `bots.trust`, como no `PATCH`.
+  5. **`app-settings` sem campo:** `places` e `about` = `chat`; `doctor`, `show_card`, temas e ação desconhecida = `server.manage`; `find` devolve só os campos que o turno pode ler.
+  6. **`team-setup`:** criar bot = `bots.create`; editar = item 4; departamento novo = `bots.manage`, como `/api/sidebar-sections/*`.
+  7. **Chaves de recusa:** as seis chaves `serverError.agents.*` entram agora com o texto exato da trilha B; `server/user-errors.test.ts` fica vermelho na branch da A até o ponto de encontro com a B, anotado no ledger.
+  8. **Do executor, aceito:** o registro do bearer dos ganchos deixa de ter `actor` (o bearer continua diferente por pessoa); a rota de teste usa a marca `__DMZ_RELEASE_BUILD__` da trilha C e, até o ponto de encontro com a C, fica atrás do portão que as rotas `/api/testing` já têm, sem nunca registrar `actor` fora dele.
