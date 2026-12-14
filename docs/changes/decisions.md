@@ -961,3 +961,38 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-05; 2026-12-14-12 (um job, uma vez).
 - **Validade:** a da 05, até o merge dela; a re-execução, só para esse job.
 - **Efeito:** todas as recomendações das Q180 a Q205, registradas no [grilling da 05](../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md), na seção "Decisões do inventário" da spec e na "Emenda do inventário" do plano (commit `54ec18f187` na branch da 05). A Tarefa 3 e a Tarefa 12 ficam liberadas pelas decisões; a 3 ainda espera a Tarefa 2, que espera o merge da 14-12. O #7 re-executa o job uma vez e, verde, faz o merge do PR #46; se falhar de novo, para e reporta.
+
+<a id="plano-da-14-16"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-16 (falha fechada), para aprovação
+
+- **Pergunta:** o plano curto da correção aprovada em [#trilha-da-14-16](#trilha-da-14-16), a partir do levantamento só de leitura do executor #6 (origin/main `748840fc1b`, 14-12 em `53f81a498c`).
+- **Citação:** aguarda aprovação do usuário.
+- **Escopo:** 2026-12-14-16, Servidor e conversas; toca Identidade e acesso (ADR 0011).
+- **Validade:** até a entrega da 2026-12-14-16.
+- **Efeito proposto:**
+  - **Fatos:** `ThreadStarters` (`server/thread-starters.ts:14-26`) cai no mesmo `catch` mudo para arquivo ausente, vazio, ilegível e JSON inválido, e a primeira gravação seguinte regrava o arquivo quase vazio, perdendo o original. `serverThreadAudience` (`server/audience.ts:129-132`) entrega ao dono do bot a conversa sem pessoa. Em operação normal toda conversa de bot recebe a pessoa ao nascer (`conversation-person.ts:50-56`); a conversa sem pessoa só aparece por dano (arquivo ilegível, gravação perdida antes de um reinício, cópia de dados mais velha).
+  - **Partida (só no modo servidor):** `ThreadStarters` distingue ausente (mapa vazio, primeira partida) de ilegível, no molde de `markerIn` (`server/data-format.ts:33-45`): qualquer erro de leitura que não seja `ENOENT`, conteúdo vazio, JSON inválido ou JSON que não é objeto. Ilegível encerra a partida antes da primeira gravação, com `DmzBot startup failed: thread-starters.json cannot be read …` e saída 1, no molde de `server/index.ts:763`, sem tocar no arquivo. A mensagem dá as duas saídas: restaurar de uma cópia, ou remover o arquivo aceitando que as conversas sem pessoa fiquem só com quem tem `bots.manage`. Entradas inválidas num objeto válido não recusam: são descartadas e contadas num aviso no log. Fora do modo servidor nada muda.
+  - **Audiência:** a conversa sem pessoa passa a uma chave marcadora nova, no molde de `CLOUD_NOBODY_KEY`, que reaproveita a camada isolada e a leitura isolada dos marcadores. `VisibleSet.audienceShows` mostra essa conversa a quem tem `bots.manage` **e** lê o bot (a regra de leitura do bot não muda). No DmzBot próprio de alguém continua valendo que ninguém mais vê. O dono sem `bots.manage` deixa de ver essas conversas; é o custo aceito da falha fechada.
+  - **Documentos:** emenda dos itens 2.1 e 2.7 da ADR 0011, do comentário de `audience.ts:116-119` e do charter de Servidor e conversas.
+  - **Testes vermelhos:** unidade de `ThreadStarters` (ausente vazio sem erro; vazio, NUL, JSON inválido, não objeto e ilegível recusam sem regravar; entradas inválidas avisam); linha nova em `server/identity/server-mode.e2e.test.ts` (arquivo ilegível → saída 1 e a frase) e o caso de que fora do modo servidor a partida segue; `server/audience.test.ts:66-69` muda para a chave marcadora; e2e em `per-person.e2e.test.ts`: conversa sem pessoa vista por quem tem `bots.manage` e lê o bot, e não pelo dono sem `bots.manage`, em lista, leitura, stream e notificação.
+  - **Fora:** retentativa da gravação que falha (o `save` continua só avisando, como decidido na 14-12).
+  - **Ordem:** depois do merge da 2026-12-13-05; branch `dev/2026-12-14-16-falha-fechada` a partir da `main` com a 05; antes da 2026-12-14-15, porque as duas mexem na audiência e nas rotinas e não correm juntas.
+
+<a id="plano-da-14-15"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-15 (rotina órfã), para aprovação
+
+- **Pergunta:** o plano curto da correção aprovada em [#trilha-da-14-15](#trilha-da-14-15), a partir do mesmo levantamento.
+- **Citação:** aguarda aprovação do usuário.
+- **Escopo:** 2026-12-14-15, Servidor e conversas; toca Interface e desktop.
+- **Validade:** até a entrega da 2026-12-14-15.
+- **Efeito proposto:**
+  - **Fatos:** com a conversa de origem apagada, `privateTo` devolve a chave de ninguém e `routineHome` (`server/routine-home.ts:29-31`) esconde a rotina de todos, inclusive de quem a criou; o agendador (`server/routines.ts:1002-1004`) não olha o lar e cada execução abre uma conversa que ninguém vê (`server/index.ts:8670-8673`). Hoje isso quase não acontece, porque o arquivo de pessoas por conversa não esquecia nada; a 2026-12-14-12 faz a conversa apagada ser esquecida, e o caso passa a ocorrer a cada exclusão da conversa de origem. Sem instalação no modo servidor, o intervalo até esta correção não afeta ninguém.
+  - **Gatilho:** a conversa de origem não existe mais no store (nenhum bot nem sala a tem), e não "a audiência da origem é ninguém", que também pega conversa viva aberta para ninguém.
+  - **Pausa:** no `thread.deleted` (`server/index.ts:4487-4500`), só com dados por pessoa, cada rotina com lar de pessoa cuja `sourceThreadId` é a conversa apagada pausa com o motivo novo `origin-gone` e também `enabled: false`, para a versão anterior não rodá-la; uma exclusão em lote grava `routines.json` uma vez. Na carga, a mesma regra pausa as órfãs que já existirem. Rotinas de bot apagado saem antes e não são pausadas.
+  - **Quem vê:** `routineHome` passa a receber `createdBy` e se a origem existe; com a origem apagada, o lar é quem criou (`createdBy`, da 2026-12-13-05). A Team Cloud não muda.
+  - **Reativar:** só quem criou vê, então só ela reativa; reativar limpa o motivo e mantém o autor. A próxima execução manda o resultado a uma conversa “· Results” nova de quem criou, nunca à do dono do bot. As conversas de execução já abertas para ninguém ficam como estão.
+  - **Interface e Auditoria:** `origin-gone` entra no enum do servidor, em `AUTHORITY_PAUSES`, nos motivos da Auditoria (`agents.work-paused`) e no catálogo ("a conversa em que ela nasceu foi apagada").
+  - **Testes vermelhos:** `routine-home.test.ts` (origem apagada → quem criou; sem `createdBy` → ninguém); `team-routines.test.ts`; e2e em `per-person.e2e.test.ts`: Ana apaga a conversa de origem, a rotina fica pausada, listada só a ela, 404 a Diego, Carla e ao dono, sem execução no tick; partida com uma órfã; exclusão em lote grava uma vez.
+  - **Ordem:** depois do merge da 2026-12-13-05 e da 2026-12-14-16; branch `dev/2026-12-14-15-rotina-orfa`.
