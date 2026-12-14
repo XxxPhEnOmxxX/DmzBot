@@ -682,3 +682,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a opção “Seu próprio servidor” não é escondida nesta correção;
   - fora: documentação (2026-12-14-04), frases com `npx dmzbot` (2026-12-14-06) e `npm-package.yml`;
   - executada pelo primeiro agente livre, na branch `dev/2026-12-14-05-recusar-npm`.
+
+<a id="plano-da-14-07"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-07 e registro da 2026-12-14-09
+
+- **Pergunta:** o plano curto da correção 2026-12-14-07, da investigação só de leitura do orquestrador, e o registro de uma correção para a conta e o túnel que a documentação ainda promete (achado da 2026-12-14-04).
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-07 e a nova 2026-12-14-09.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-07:** só documentação: as tabelas de download do `README.md` e de `apps/docs` `getting-started/installation.mdx` ficam só com o Windows, com a frase de que macOS e Linux não têm build publicado e rodam a partir do código-fonte; `docs/linux-desktop.md` passa a valer para builds a partir do código-fonte, sem os links de download; a descrição da página de instalação acompanha. `electron/package-install-command.mjs` e as menções ao My Cloud (06) ficam fora. Executada pelo primeiro agente livre, na branch `dev/2026-12-14-07-downloads`.
+  - **2026-12-14-09 (correção, Distribuição e operação):** registrada como aberta.
