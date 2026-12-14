@@ -21,6 +21,7 @@ import { formatPairingCode, PAIRING_INPUT_PROBLEM_KEY, readPairingInput } from "
 import { isPrivateHost } from "../../shared/private-host";
 import { serverFetch } from "../lib/relay-server";
 import { BrandSignature } from "../components/BrandSignature";
+import { PairCommandLines } from "../components/devices/CommandRow";
 
 const input = "mt-1 w-full rounded-md border border-hairline/40 bg-inset px-3 py-2 text-[14px] text-ink outline-none focus:border-accent-border";
 const button = "mt-5 w-full rounded-md bg-accent px-4 py-2 text-[14px] font-medium text-accent-ink disabled:opacity-50";
@@ -332,9 +333,10 @@ export function PairPage({ initialCode, initialEmail = null, reason, reasonKey }
               </p>
             ) : null}
             {hint === "command" ? (
-              <p className="mt-3 text-[13px] text-ink-secondary">
-                {t("pair.noCode")} <code className="select-all rounded bg-inset px-1.5 py-0.5 text-[12px] text-ink">npx dmzbot pair</code>
-              </p>
+              <div data-pair-no-code="" className="mt-3 flex flex-col gap-2 text-[13px] text-ink-secondary">
+                <p>{t("pair.noCode")}</p>
+                <PairCommandLines />
+              </div>
             ) : hint ? (
               <p className="mt-3 text-[13px] text-ink-secondary">{t(hint === "app" ? "pair.noCode.app" : "pair.noCode.reopen", { app: productName() })}</p>
             ) : null}

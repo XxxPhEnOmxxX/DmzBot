@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { MakeHomeConfirm } from "../MakeHomeLine";
 import { SETTINGS_INPUT, SettingsField } from "../SettingsPrimitives";
-import { CommandRow } from "./PairCodePanel";
+import { CommandRow } from "./CommandRow";
 import { OTHER_SSH_HOST, SshHostCombobox } from "./SshHostCombobox";
 
 const BODY = "text-[13px] leading-[18px] text-ink-secondary";

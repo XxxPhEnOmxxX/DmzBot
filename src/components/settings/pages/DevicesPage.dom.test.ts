@@ -1314,6 +1314,25 @@ describe("the top of the page", () => {
     act(() => probe.unmount());
   });
 
+  it.each([["docker", "git pull && ./update.sh"], ["source", "git pull && pnpm install"]])("a server behind this app and installed %s shows the command to run, with Copy", async (install, command) => {
+    environments.status.mockImplementation(async () => [{ id: "vps", state: "connected", since: NOW, version: "0.1.170", behind: true, install }]);
+    await render({ here: true });
+    await click("[data-device-node='place:vps']");
+    const update = $("[data-device-details='place:vps'] [data-device-update]")!;
+    expect(update.querySelector("[data-server-command]")?.textContent).toBe(command);
+  });
+
+  it.each(["npx", "global", null])("a server behind this app and installed %s says to update from the source or the image: no command, no Copy", async (install) => {
+    environments.status.mockImplementation(async () => [{ id: "vps", state: "connected", since: NOW, version: "0.1.170", behind: true, install }]);
+    await render({ here: true });
+    await click("[data-device-node='place:vps']");
+    const update = $("[data-device-details='place:vps'] [data-device-update]")!;
+    expect(update.querySelector("[data-server-command]")).toBeNull();
+    expect(update.querySelector("button")).toBeNull();
+    expect(update.textContent).toContain("git pull && pnpm install");
+    expect(update.textContent).not.toMatch(/\bnpx\b|\bnpm\b/);
+  });
+
   it("puts the rows that need the person first in each group, the rest in their own order", async () => {
     saved = [...saved, { id: "nas", kind: "remote", name: "Attic box", origin: "https://attic.example.com" }];
     environments.status.mockImplementation(async () => [
