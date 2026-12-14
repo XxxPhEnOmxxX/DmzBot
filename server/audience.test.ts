@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   audienceIncludes, audienceMember, audienceRoom, baseBotId, isLayerId, layerAudience, layerId, mayRead, memberAudience, parseAudience,
-  roomAudience, threadAudienceFrom, writesInto, type Audience,
+  roomAudience, serverThreadAudience, threadAudienceFrom, writesInto, type Audience, type ServerConversation,
 } from "./audience.ts";
 
 const ADA = "p_adaadaadaadaadaadaada1", BEN = "p_benbenbenbenbenbenben1";
@@ -48,6 +48,43 @@ describe("a conversation's audience", () => {
     expect(threadAudienceFrom({ room: null, starter: "p_nobodynobodynobodynob1", markers })).toBe("team");
     expect(threadAudienceFrom({ room: null, starter: "p_outsideoutsideoutside1", markers })).toBe("team");
     expect(threadAudienceFrom({ room: null, starter: "not a key!", markers })).toBe("team");
+  });
+});
+
+// ADR 0011, items 2.1 and 2.7: a server has no team conversation.
+describe("a conversation's audience on a server", () => {
+  const NOBODY = "p_nobodynobodynobodynob1", OUTSIDE = "p_outsideoutsideoutside1";
+  const audience = (threadId: string, at: { rooms?: Record<string, string>; starters?: Record<string, string>; bots?: Record<string, ServerConversation> }) =>
+    serverThreadAudience(threadId, {
+      room: (id) => at.rooms?.[id], starter: (id) => at.starters?.[id], markers: new Set([NOBODY, OUTSIDE]), nobody: NOBODY, conversation: (id) => at.bots?.[id],
+    });
+
+  it("is the room's in a room, and the person's for one they opened, whoever owns the bot", () => {
+    expect(audience("t", { rooms: { t: "r1" }, starters: { t: ADA } })).toBe("room:r1");
+    expect(audience("t", { starters: { t: ADA }, bots: { t: { owner: BEN } } })).toBe(`member:${ADA}`);
+  });
+  it("is the bot's owner's, as of now, for one kept from before anybody was recorded", () => {
+    expect(audience("t", { bots: { t: { owner: ADA } } })).toBe(`member:${ADA}`);
+    expect(audience("t", { bots: { t: { owner: BEN } } })).toBe(`member:${BEN}`);
+  });
+  it("is nobody's on a bot with no owner, or whose owner is kept by address", () => {
+    for (const owner of [null, "ada@acme.test"]) expect(audience("t", { bots: { t: { owner } } })).toBe(`member:${NOBODY}`);
+  });
+  it("is the room's for one a bot opened from a room, and for what that one opens", () => {
+    const at = { rooms: { hall: "r1" }, starters: { work: NOBODY }, bots: { work: { owner: ADA, openedFrom: "hall" }, deeper: { owner: BEN, openedFrom: "work" } } };
+    expect(audience("work", at)).toBe("room:r1");
+    expect(audience("deeper", at)).toBe("room:r1");
+  });
+  it("is the source's person's for one a bot opened from their conversation", () => {
+    expect(audience("work", { starters: { chat: ADA }, bots: { chat: { owner: BEN }, work: { owner: BEN, openedFrom: "chat" } } })).toBe(`member:${ADA}`);
+  });
+  it("is nobody's when the room or conversation it came from is gone, or they name each other", () => {
+    expect(audience("work", { bots: { work: { owner: ADA, openedFrom: "gone" } } })).toBe(`member:${NOBODY}`);
+    expect(audience("a", { bots: { a: { owner: ADA, openedFrom: "b" }, b: { owner: ADA, openedFrom: "a" } } })).toBe(`member:${NOBODY}`);
+  });
+  it("is nobody's for one opened for nobody, and for an id no conversation has", () => {
+    for (const marker of [NOBODY, OUTSIDE]) expect(audience("t", { starters: { t: marker }, bots: { t: { owner: ADA } } })).toBe(`member:${NOBODY}`);
+    expect(audience("unknown", {})).toBe(`member:${NOBODY}`);
   });
 });
 

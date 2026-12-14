@@ -91,8 +91,8 @@ describe("migration from schema 1", () => {
     expect(db.prepare("SELECT count(*) AS n FROM sessions").get()!.n).toBe(1);
     expect(db.prepare("SELECT permissions FROM script_tokens WHERE id = 't'").get()!.permissions).toBe("");
     expect(db.prepare("SELECT id, requires_code FROM profiles ORDER BY id").all().map((r) => [r.id, r.requires_code])).toEqual([["admin", 1], ["member", 1], ["owner", 1]]);
-    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'admin'").get()!.n).toBe(19);
-    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'member'").get()!.n).toBe(6);
+    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'admin'").get()!.n).toBe(18);
+    expect(db.prepare("SELECT count(*) AS n FROM profile_permissions WHERE profile_id = 'member'").get()!.n).toBe(5);
   });
 
   it("leaves the Member without the code when the server did not ask it of members", () => {

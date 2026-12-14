@@ -9,7 +9,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export type NotificationListing = ((entry: NotificationLogEntry) => boolean) & { reader?: string };
 
 /** Opening a conversation reads the notifications its opener's list shows, so every open app of theirs drops them too:
- * on a Team Cloud only the opener's. */
+ * in server mode only the opener's. */
 export function readThreadNotifications(threadId: string, broadcast: (payload: Record<string, unknown>, options?: { person?: string }) => void,
   listed: NotificationListing): void {
   const { reader } = listed;
@@ -25,8 +25,8 @@ export function readThreadNotifications(threadId: string, broadcast: (payload: R
   }
 }
 
-/** Whether a notification is in a request's own list. `shown`: on a Team Cloud another person's private chat's
- * notifications are theirs alone, an admin's list included. `reaches`: an ask only its person. `reader`: on a Team Cloud
+/** Whether a notification is in a request's own list. `shown`: in server mode another person's private chat's
+ * notifications are theirs alone, an admin's list included. `reaches`: an ask only its person. `reader`: in server mode
  * the person signed in, whose read marks are their own. */
 export function notificationListedFor(shown: (auth: RequestAuth) => (threadId: string) => boolean = () => () => true,
   reaches: (auth: RequestAuth, entry: NotificationLogEntry) => boolean = () => true,

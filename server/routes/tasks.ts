@@ -187,7 +187,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       const side = fork.side === undefined ? null : sideConversations.get(fork.side, { botId: bot.id, threadId: m[2], actor: sideActor(auth, actorKey) });
       if (fork.side !== undefined && !side) return json(res, 404, userError("serverError.sideQuestion.ended"));
       const anchorId = side?.anchorId ?? fork.messageId;
-      const task = store.forkTask(bot.id, m[2], anchorId, fork.branchLeafId);
+      const task = store.forkTask(bot.id, m[2], anchorId, fork.branchLeafId, (created) => { if (auth.kind === "session") threadStarters.set(created.threadId, actorKey(auth)); });
       if (!task) return json(res, 404, anchorId === undefined ? FORK_NO_TEXT : { error: "no such completed message in this conversation" });
       if (side) {
         // A side conversation becomes the fork's newest turns; a fork left half-written is removed, so a retry starts clean.
@@ -199,7 +199,6 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         }
         sideConversations.drop(side.id, side);
       }
-      if (auth.kind === "session") threadStarters.set(task.threadId, actorKey(auth));
       return json(res, 201, { bot: publicBot(store.bot(bot.id)!), task: wireTask(task, store.bot(bot.id)!.modelSelection) } satisfies TaskResponse);
     }
 

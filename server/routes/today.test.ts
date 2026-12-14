@@ -26,12 +26,12 @@ function setup() {
     sources: () => ({ bots: store.bots, groups: store.groups, routines: null, engines: [], parked: [] }),
     now: () => NOW,
   });
-  const call = async (method: string, target: string, scopes: RequestAuth["scopes"] = ["admin", "client"]) => {
+  const call = async (method: string, target: string, scopes: RequestAuth["scopes"] = ["admin", "client"], permissions?: string[]) => {
     const sent: { status?: number; body?: any } = {};
     const url = new URL(target, "http://127.0.0.1");
     const out = await route({
       req: {} as IncomingMessage, res: {} as ServerResponse, url, path: url.pathname, method,
-      auth: { kind: "loopback", scopes }, readBody: (async () => ({})) as RouteContext["readBody"],
+      auth: permissions ? { kind: "session", via: "cookie", scopes, session: { id: "s1" }, principal: { permissions: new Set(permissions) } } as unknown as RequestAuth : { kind: "loopback", scopes }, readBody: (async () => ({})) as RouteContext["readBody"],
       json: ((_res: ServerResponse, status: number, body: unknown) => { sent.status = status; sent.body = body; }) as RouteContext["json"],
     });
     return { out, ...sent };
@@ -64,5 +64,15 @@ describe("GET /api/today", () => {
     expect((await call("GET", `/api/today?since=${NOW - 3_600_000}`, ["client"])).body.needsYou.map((item: { kind: string }) => item.kind)).toEqual(["question"]);
     expect(requiredScope("GET", "/api/today")).toBe("client");
     expect(requiredScope("POST", "/api/today")).toBe("admin");
+  });
+
+  it("gives engine and app fixes in server mode to who holds the permission that fixes them, by the profile and not the scope", async () => {
+    const { call } = setup();
+    const kinds = async (permissions: string[], scopes: RequestAuth["scopes"] = ["client"]) =>
+      (await call("GET", `/api/today?since=${NOW - 3_600_000}`, scopes, permissions)).body.needsYou.map((item: { kind: string }) => item.kind);
+    expect(await kinds(["providers.manage"])).toEqual(["signed-out", "question"]);
+    expect(await kinds(["connectors.manage"])).toEqual(["signed-out", "question"]);
+    expect(await kinds(["bots.create"])).toEqual(["question"]);
+    expect(await kinds(["bots.create"], ["admin", "client"]), "the scope names nobody in server mode").toEqual(["question"]);
   });
 });

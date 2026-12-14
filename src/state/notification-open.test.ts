@@ -187,6 +187,32 @@ describe("following a notification", () => {
     await settle();
     expect(reads()).toEqual(["left-behind"]);
   });
+
+  describe("a spend alert that names no conversation", () => {
+    async function followSpendAlert(botId: string) {
+      const notification = { id: "n3", at: 3, read: false, kind: "spend", botId, botName: "Scout", threadId: "", title: "Monthly spend limit reached", body: "$1.00 of $1.00 spent this month." } as const;
+      stream().send({ kind: "notify", notification }, "run:3");
+      await settle();
+      FixtureNotification.shown.at(-1)!.onclick!();
+      await settle();
+      expect(state.notice, "no conversation is gone").toBeNull();
+      expect(sent()).toContain("/api/notifications/n3/read");
+      expect(state.notifications.find((entry) => entry.id === "n3")?.read).toBe(true);
+      expect(state.revealThread ?? null).toBeNull();
+    }
+
+    it("is read and opens the bot for who has it", async () => {
+      await threadsShown(true);
+      await followSpendAlert("scout");
+      expect(state.selectedId).toBe("scout");
+    });
+
+    it("is only read, staying where the person is, for who does not have the bot", async () => {
+      await threadsShown(true);
+      await followSpendAlert("not-mine");
+      expect(state.selectedId).toBe("other");
+    });
+  });
 });
 
 describe("opening a bot with threads hidden", () => {

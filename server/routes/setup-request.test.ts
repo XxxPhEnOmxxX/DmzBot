@@ -139,6 +139,17 @@ describe("the Set me up route", () => {
     expect(s.waiting()).toBeUndefined();
   });
 
+  it("on a server is cleared for someone else by who manages bots, not by who manages the server", async () => {
+    const signedIn = (permission: string, scopes: string[]) => ({ kind: "session", scopes, via: "cookie", session: { id: permission }, principal: { permissions: new Set([permission]) } }) as unknown as RequestAuth;
+    const s = setup();
+    s.as("member-a");
+    expect(await s.call("POST", { threadId: s.bot.threadId })).toMatchObject({ status: 200 });
+    s.as("otto", signedIn("server.manage", ["admin", "client"]));
+    expect(await s.call("DELETE", { threadId: s.bot.threadId })).toMatchObject({ status: 403 });
+    s.as("mia", signedIn("bots.manage", ["client"]));
+    expect(await s.call("DELETE", { threadId: s.bot.threadId })).toMatchObject({ status: 200 });
+  });
+
   it("refuses the press, in plain words, when the bot's AI cannot set it up", async () => {
     const s = setup(null, { canSetUp: false });
     expect(await s.call("POST", { threadId: s.bot.threadId })).toEqual({

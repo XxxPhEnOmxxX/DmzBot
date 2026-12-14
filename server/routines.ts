@@ -209,7 +209,7 @@ export interface RoutineManagerOptions {
   createTask: (botId: string, title: string, run?: RoutineRun) => { threadId: string } | null;
   joinConversation?: (run: RoutineRun) => string | null;
   createGoalTask?: (groupId: string, title: string) => { threadId: string } | null;
-  isResultsThread?: (botId: string, threadId: string) => boolean;
+  isResultsThread?: (botId: string, threadId: string, routine: Routine) => boolean;
   rememberReportedThread?: boolean;
   rememberEventReport?: (run: RoutineRun, threadId: string) => void;
   resolveResultsThread?: (routine: Routine, forceNew: boolean) => { threadId: string; main?: true; previous?: true } | undefined;

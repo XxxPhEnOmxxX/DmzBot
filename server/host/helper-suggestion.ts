@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
-import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
 
 export const SUGGESTION_FILE = "helper-suggestion.json";
@@ -78,12 +78,12 @@ export function createHelperSuggestion(deps: HelperSuggestionDeps) {
       save();
       return { posted: message.id };
     },
-    /** Not now on the card: only the owner or an admin, only on a card this suggested. Kept; the card says so. */
+    /** Not now on the card: only the owner or an admin (on a server, who manages it), only on a card this suggested. Kept; the card says so. */
     notNow(threadId: string, messageId: string, auth: RequestAuth, inboxes: readonly string[]): "kept" | "refused" | "unknown" {
       const offer = state.offers.find((one) => one.threadId === threadId && one.messageId === messageId);
       const row = offer ? deps.store.messagesFor(threadId).find((one) => one.id === messageId) : undefined;
       if (!offer || !row?.setupSuggestion) return "unknown";
-      if (!ownerOrAdmin(auth)) return "refused";
+      if (!may(auth, "server.manage")) return "refused";
       const known = [...new Set([...inboxes, ...state.offers.flatMap((one) => (one.inbox ? [one.inbox] : []))].map((one) => one.toLowerCase()))].slice(0, 20);
       state.notNow = { at: now(), inboxes: known };
       save();

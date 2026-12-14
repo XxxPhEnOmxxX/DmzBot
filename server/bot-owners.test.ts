@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { BotAccess } from "../shared/bot-access.ts";
-import { forgetMember } from "./bot-owners.ts";
+import { forgetMember, setReportsTo } from "./bot-owners.ts";
+import { memberLevel } from "./bot-visibility.ts";
+import { personKeyOf } from "./person-key.ts";
 import type { BotRecord } from "./store.ts";
 
 const BOB = "bob@acme.test";
@@ -14,6 +16,19 @@ function storeOf(bots: Array<Partial<BotRecord> & { id: string }>) {
     patchBot: (id: string, patch: Partial<BotRecord>) => { const bot = list.find((one) => one.id === id)!; Object.assign(bot, patch); return bot; },
   };
 }
+
+describe("setReportsTo", () => {
+  const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego"), MIA = personKeyOf("mia");
+
+  it("shows a bot made for named people alone to its new owner, and keeps it for who had it", () => {
+    const store = storeOf([{ id: "payroll", createdBy: ANA, visibility: { people: [ANA, MIA] } }, { id: "hidden", visibility: "admins" }, { id: "open", createdBy: ANA }]);
+    expect(setReportsTo(store, ["payroll", "hidden", "open"], DIEGO).ok).toBe(true);
+    const levels = (id: string) => [ANA, DIEGO, MIA].map((person) => memberLevel(store.bot(id)!, { person }));
+    expect(levels("payroll")).toEqual(["edit", "edit", "chat"]);
+    expect(levels("hidden")).toEqual(["none", "edit", "none"]);
+    expect([store.bot("open")!.access, store.bot("open")!.visibility, ...levels("open")]).toEqual([undefined, undefined, "chat", "edit", "chat"]);
+  });
+});
 
 describe("forgetMember", () => {
   it("takes a member who left off every bot's sharing and Looked after by, and their bots fall to the Admins", () => {

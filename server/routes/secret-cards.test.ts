@@ -37,6 +37,27 @@ describe("who may type a secret into a card", () => {
   });
 });
 
+describe("who may type a secret on a server, where a bot has an owner", () => {
+  const server = (owner: string | null, starter: string | null, person: string | null): SecretAnswerContext => ({ personalCloud: false, shared: true, owner, starter, person });
+
+  it("is whoever started the conversation and the bot's active owner, and nobody else, an admin included", () => {
+    expect(secretAnswerRefusal(MEMBER, server("p:otto", "p:ada", "p:ada"))).toBeNull();
+    expect(secretAnswerRefusal(MEMBER, server("p:otto", "p:ada", "p:otto"))).toBeNull();
+    expect(secretAnswerRefusal(MEMBER, server("p:otto", "p:ada", "p:bob"))).toBe("Only the person this conversation belongs to can enter this secret.");
+    expect(secretAnswerRefusal(ADMIN, server("p:otto", "p:ada", "p:boss"))).toBe("Only the person this conversation belongs to can enter this secret.");
+  });
+
+  it("is a private chat's person alone, when the context names no starter", () => {
+    expect(secretAnswerRefusal(MEMBER, server("p:ada", null, "p:ada"))).toBeNull();
+    expect(secretAnswerRefusal(MEMBER, server("p:ada", null, "p:otto"))).toBe("Only the person this conversation belongs to can enter this secret.");
+  });
+
+  it("is an admin only when no person is known", () => {
+    expect(secretAnswerRefusal(ADMIN, server(null, null, "p:boss"))).toBeNull();
+    expect(secretAnswerRefusal(MEMBER, server(null, null, "p:bob"))).toBe("Only a workspace admin can enter this secret.");
+  });
+});
+
 describe("POST /api/bots/<bot>/secret-cards/<card>/save", () => {
   const PATH = "/api/bots/atlas/secret-cards/card-1/save";
   function route(over: Partial<{ visible: boolean; context: SecretAnswerContext }> = {}) {

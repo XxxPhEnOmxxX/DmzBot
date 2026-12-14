@@ -46,7 +46,7 @@ describe("Your account", () => {
 
   it("leaves out what does not count without managing everyone's bots", async () => {
     scriptFetch(ROUTES);
-    await mount(createElement(IdentityAccount, { me: me(["bots.create", "rooms.create", "tokens.create"]), advanced: true }));
+    await mount(createElement(IdentityAccount, { me: me(["connections.own", "rooms.create", "tokens.create"]), advanced: true }));
     expect(names()).toEqual(["Create rooms"]);
   });
 

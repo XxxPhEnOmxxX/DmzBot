@@ -13,15 +13,16 @@ import { openBot, openThread, type AppState, type Bot } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 import { openInbox } from "@/state/inbox";
-import { retryTeamPeople, useTeamPeople, useTeamPeopleStatus, type TeamPerson } from "@/state/team-people";
+import { usePerPerson } from "@/state/per-person";
+import { personId, retryTeamPeople, sameId, useTeamPeople, useTeamPeopleStatus, type TeamPerson } from "@/state/team-people";
 import { PersonFace } from "./TeamOwner";
 import { HereDot } from "./TeamPresence";
 import { useTeamInviteLink } from "./InvitePeople";
 
-/** The bot that is this person's inbox: their own Chief, else their own DmzBot. */
-export function inboxBotOf(bots: readonly Bot[], email: string | undefined): Bot | undefined {
-  if (!email) return undefined;
-  const own = (bot: Bot) => !bot.hidden && botOwner(bot) === email;
+/** The bot that is this person's inbox: their own Chief, else their own DmzBot. `me`: how bots name them (personId). */
+export function inboxBotOf(bots: readonly Bot[], me: string | undefined): Bot | undefined {
+  if (!me) return undefined;
+  const own = (bot: Bot) => !bot.hidden && sameId(botOwner(bot) ?? "", me);
   return bots.find((bot) => bot.chiefOfStaff && own(bot)) ?? bots.find((bot) => Boolean(bot.defaultBot?.person) && own(bot));
 }
 
@@ -67,10 +68,10 @@ export function SidebarPeople({ compact, onOpened }: { compact: boolean; onOpene
   const team = useTeamPeople();
   const store = useStoreRef();
   const showThreads = useShowThreads();
-  const meEmail = team?.me?.email;
-  const { teamConfig, inbox } = useStoreSelector((state) => ({ teamConfig: state.config?.team, inbox: inboxBotOf(state.bots, meEmail) }), sameFields);
+  const me = team?.me ? personId(team.me) : undefined, perPerson = usePerPerson();
+  const { teamConfig, inbox } = useStoreSelector((state) => ({ teamConfig: state.config?.team, inbox: inboxBotOf(state.bots, me) }), sameFields);
   const invite = useTeamInviteLink();
-  if (!team) return teamConfig ? <PeopleStatusLine compact={compact} /> : null;
+  if (!team) return teamConfig || perPerson ? <PeopleStatusLine compact={compact} /> : null;
   const alone = team.people.length < 2;
   if (alone && !invite) return null;
   const presence = team.presence === true;

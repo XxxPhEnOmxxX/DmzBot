@@ -1,5 +1,7 @@
 // A Team Cloud bot's owner: the member it reports to. Its questions, approvals, failures and routine results reach that
-// member's inbox, and that member's Chief of Staff coordinates it. Off a team no bot carries these fields.
+// member's inbox, and that member's Chief of Staff coordinates it. In server mode the owner is a person's key; in local
+// mode no bot carries these fields.
+import { personEntry } from "./bot-access.ts";
 
 export interface OwnedBot {
   section?: string;
@@ -10,7 +12,7 @@ export interface OwnedBot {
   defaultBot?: { person?: string };
 }
 
-export const ownerEmail = (email: string): string => email.trim().toLowerCase();
+export const ownerEmail = (email: string): string => personEntry(email);
 
 /** Who the bot reports to: a member's own DmzBot its member, else `reportsTo`, else whoever created it; null for a bot
  * nobody owns, whose asks go to the Admins. */

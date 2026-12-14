@@ -31,7 +31,9 @@ type SelectProps = Omit<ComponentProps<"select">, "size"> & { variant?: keyof ty
 type Look = { box: string; width: string; wrapper: string; chevron: string; chevronSize: number; settings: boolean };
 
 /** The one dropdown. With a mouse or trackpad it opens the app's own menu; on a touch screen, the platform's picker.
- * Either way a real `<select>` holds the value, so `name`, `form`, refs and `onChange` work as on a native one. */
+ * Either way a real `<select>` holds the value, so `name`, `form`, refs and `onChange` work as on a native one.
+ * `aria-disabled` is for a moment that passes, such as a save: it looks and acts disabled and keeps the focus, which a
+ * browser takes off a disabled button. The platform's picker cannot refuse to open, so there it is disabled. */
 export function Select({ className, variant = "field", size = "md", ...props }: SelectProps) {
   // Settings has one select: the ghost one, 160 to 240 wide, so the selects in a card line up on their left edges.
   const settings = Boolean(useContext(SettingsLook));
@@ -42,7 +44,7 @@ export function Select({ className, variant = "field", size = "md", ...props }: 
     box: cn(VARIANTS[variant], ghost ? GHOST.select : SIZES[size].select),
     width: settings ? "w-auto min-w-full max-w-[min(240px,var(--settings-select-width,240px))]" : "w-full",
     wrapper: cn("relative inline-flex min-w-0", settings ? "min-w-[160px] max-w-[240px] [width:var(--settings-select-width,auto)]" : className),
-    chevron: cn("pointer-events-none absolute top-1/2 -translate-y-1/2 text-ink-secondary peer-disabled:opacity-50", ghost ? GHOST.chevron : SIZES[size].chevron),
+    chevron: cn("pointer-events-none absolute top-1/2 -translate-y-1/2 text-ink-secondary peer-disabled:opacity-50 peer-aria-disabled:opacity-50", ghost ? GHOST.chevron : SIZES[size].chevron),
     chevronSize: ghost ? 12 : 14,
     settings,
   };
@@ -54,7 +56,7 @@ function NativeSelect({ look, props }: { look: Look; props: Omit<SelectProps, "v
     <div data-settings-select={look.settings ? "" : undefined} className={look.wrapper}>
       {/* The platform draws the open list (white by default) while the options inherit the skin's ink, so they get the menu colour. */}
       <select
-        {...props} data-look="select"
+        {...props} disabled={props.disabled || isAriaDisabled(props)} data-look="select"
         className={cn(
           "peer min-w-0 cursor-pointer appearance-none truncate [color-scheme:var(--code-color-scheme)] [&_option]:bg-menu [&_option]:text-ink disabled:cursor-default disabled:opacity-50",
           look.width, look.box,
@@ -68,6 +70,7 @@ function NativeSelect({ look, props }: { look: Look; props: Omit<SelectProps, "v
 type Choice = { value: string; label: string; disabled: boolean; group: number; option: HTMLOptionElement };
 type Menu = { choices: Choice[]; groups: string[]; selected: number; container: Element; rtl: boolean };
 
+const isAriaDisabled = (props: { "aria-disabled"?: ComponentProps<"select">["aria-disabled"] }) => props["aria-disabled"] === true || props["aria-disabled"] === "true";
 const optionLabel = (option: HTMLOptionElement | undefined) => (option ? option.label || option.textContent || "" : "");
 const chosenOption = (select: HTMLSelectElement) => select.options[select.selectedIndex] as HTMLOptionElement | undefined;
 
@@ -134,6 +137,7 @@ const stop = (event: SyntheticEvent) => event.stopPropagation();
 function MenuSelect({ look, props }: { look: Look; props: Omit<SelectProps, "variant" | "size" | "className"> }) {
   const { id, ref, onFocus, ...native } = props;
   const { title, disabled, "aria-label": ariaLabel, "aria-labelledby": labelledBy, "aria-describedby": describedBy, "aria-invalid": invalid } = native;
+  const paused = isAriaDisabled(native);
   const listId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const selectRef = useRef<HTMLSelectElement | null>(null);
@@ -168,7 +172,7 @@ function MenuSelect({ look, props }: { look: Look; props: Omit<SelectProps, "var
 
   const openMenu = (start: "selected" | "first" | "last", key?: string) => {
     const select = selectRef.current, trigger = triggerRef.current;
-    if (!select || !trigger || select.disabled) return;
+    if (!select || !trigger || select.disabled || paused) return;
     const next = readMenu(select, trigger);
     const first = nextEnabled(next.choices, -1, 1);
     let at = start === "first" ? first : start === "last" ? nextEnabled(next.choices, next.choices.length, -1) : next.selected;
@@ -326,9 +330,9 @@ function MenuSelect({ look, props }: { look: Look; props: Omit<SelectProps, "var
     <div data-settings-select={look.settings ? "" : undefined} className={look.wrapper}>
       <button ref={triggerRef} type="button" id={id} title={title} disabled={disabled}
         aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
-        aria-label={ariaLabel} aria-labelledby={labelledBy} aria-describedby={describedBy} aria-invalid={invalid}
+        aria-label={ariaLabel} aria-labelledby={labelledBy} aria-describedby={describedBy} aria-invalid={invalid} aria-disabled={paused || undefined}
         data-look="select" data-select-trigger=""
-        className={cn("peer absolute inset-0 flex min-w-0 cursor-pointer items-center text-start disabled:cursor-default disabled:opacity-50", look.box)}
+        className={cn("peer absolute inset-0 flex min-w-0 cursor-pointer items-center text-start disabled:cursor-default disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50", look.box)}
         {...press.triggerProps} onKeyDown={onTriggerKey}>
         <span className="min-w-0 flex-1 truncate">{shown}</span>
       </button>

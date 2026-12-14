@@ -1,6 +1,6 @@
-// The engine homes of a Team Cloud at run time. A turn's spawns run inside its conversation (`within`, set around each
-// adapter's sendTurn and keep-warm ping), and procs.ts asks `forSpawn` for the home of that conversation's audience. Off a
-// Team Cloud nothing is started and every spawn keeps the server's HOME.
+// The engine homes of a Team Cloud, and of a server in server mode (ADR 0011), at run time. A turn's spawns run inside
+// its conversation (`within`, set around each adapter's sendTurn and keep-warm ping), and procs.ts asks `forSpawn` for the
+// home of that conversation's audience. Off both nothing is started and every spawn keeps the server's HOME.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -24,6 +24,9 @@ export interface EngineHomesSetup {
   /** Whether an audience is one person's own, whose home may keep their personal sign-ins (own-sign-ins.ts); by default a
    * member audience is. A conversation shared with someone is nobody's own. */
   ownAudience?(audience: Audience): boolean;
+  /** Server mode: every engine's sign-in is the server's, common to everyone, a personal plan's too; only the sessions are
+   * apart. Off, a personal plan's sign-in is each person's own (own-sign-ins.ts). */
+  commonSignIns?: boolean;
 }
 
 export class EngineHomes {
@@ -43,6 +46,11 @@ export class EngineHomes {
 
   active(): boolean {
     return this.#setup !== null;
+  }
+
+  /** Whether a personal plan's sign-in is each person's own here: on a Team Cloud, never where sign-ins are common. */
+  ownSignIns(): boolean {
+    return this.#setup !== null && this.#setup.commonSignIns !== true;
   }
 
   /** Runs `start` with what it spawns counted as this conversation's (and its bot's, when the caller names it). */
@@ -100,7 +108,7 @@ export class EngineHomes {
     this.migrate();
     const home = audienceHome(setup.dataDir, setup.audienceOf(threadId));
     mkdirSync(home, { recursive: true, mode: 0o700 });
-    const homed = homedSpawn(env, { dataDir: setup.dataDir, serverHome: setup.serverHome, home });
+    const homed = this.#homed(setup, env, home);
     for (const folder of homed.folders) mkdirSync(folder, { recursive: true, mode: 0o700 });
     const others = audienceHomes(setup.dataDir).filter((dir) => dir !== home);
     // A folder that could not be linked keeps copies of its sign-ins, bound file by file in a box, as before.
@@ -111,6 +119,11 @@ export class EngineHomes {
     syncSignIns(shared, (target) => others.map((dir) => join(dir, relative(home, target))));
     settleOwnSignIns(homed.personal, this.#own(setup, setup.audienceOf(threadId)));
     return { ...homed, shared, signInFolders: linked };
+  }
+
+  #homed(setup: EngineHomesSetup & { serverHome: string }, env: Record<string, string | undefined>, home: string): HomedSpawn {
+    const homed = homedSpawn(env, { dataDir: setup.dataDir, serverHome: setup.serverHome, home });
+    return setup.commonSignIns ? { ...homed, shared: [...homed.shared, ...homed.personal], personal: [] } : homed;
   }
 
   #own(setup: EngineHomesSetup, audience: Audience): boolean {
@@ -124,16 +137,16 @@ export class EngineHomes {
     if (!setup) return null;
     const home = audienceHome(setup.dataDir, memberAudience(person));
     mkdirSync(home, { recursive: true, mode: 0o700 });
-    const homed = homedSpawn(env, { dataDir: setup.dataDir, serverHome: setup.serverHome, home });
+    const homed = this.#homed(setup, env, home);
     for (const folder of homed.folders) mkdirSync(folder, { recursive: true, mode: 0o700 });
     return homed;
   }
 
   /** On a Team Cloud: whether this conversation is one person's own, and whether their personal sign-in for an engine
-   * started with `env` is in their home. Null elsewhere. */
+   * started with `env` is in their home. Null elsewhere, and where sign-ins are common. */
   ownSignIn(threadId: string, env: Record<string, string | undefined>): { own: boolean; signedIn: boolean } | null {
     const setup = this.#setup;
-    if (!setup) return null;
+    if (!setup || setup.commonSignIns) return null;
     const audience = setup.audienceOf(threadId), own = this.#own(setup, audience);
     const homed = homedSpawn(env, { dataDir: setup.dataDir, serverHome: setup.serverHome, home: audienceHome(setup.dataDir, audience) });
     return { own, signedIn: own && ownSignInIn(homed.personal) };

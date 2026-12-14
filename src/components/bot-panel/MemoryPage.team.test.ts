@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { Bot } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ team: true }));
+const fixture = vi.hoisted(() => ({ team: true, server: false }));
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => ({ status: fixture.server ? "server" : "local" }), currentIdentity: () => ({ status: "local" }) }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, config: fixture.team ? { team: { id: "t", name: "Acme" } } : {} }, dispatch: vi.fn() }) };
@@ -26,6 +27,7 @@ let root: Root;
 
 beforeEach(() => {
   fixture.team = true;
+  fixture.server = false;
   calls.length = 0;
   teamLines = [];
   Object.assign(files, { "MEMORY.md": "# Memory\n", "memory/food.md": "- Ada's favourite fruit is durian\n" });
@@ -59,6 +61,15 @@ afterEach(() => {
 const settle = () => act(async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0)); });
 
 const field = (scope: string) => host.querySelector<HTMLTextAreaElement>(`[data-memory-scope="${scope}"] textarea`);
+
+it("in server mode shows the person's own notes, with no team in the config", async () => {
+  fixture.team = false;
+  fixture.server = true;
+  await act(async () => root.render(createElement(MemoryPage, { bot, derived: {} as never })));
+  await settle();
+  expect(field("memory/food.md")?.value).toBe("- Ada's favourite fruit is durian\n");
+  expect(calls.every(([, path]) => path.includes("/memory/mine") || path.includes("/memory/team")), "never the bot's own notes file").toBe(true);
+});
 
 it("on a Team Cloud shows the person's own notes, topics included, as text they can change", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });

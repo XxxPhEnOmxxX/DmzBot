@@ -44,6 +44,11 @@ export function may(auth: RequestAuth, permission: Permission): boolean {
   return ownerOrAdmin(auth);
 }
 
+/** `may`, but in local mode exactly the scope check a surface has always made: a client-scoped loopback caller is no admin there. */
+export function mayOrAdminScope(auth: RequestAuth, permission: Permission): boolean {
+  return auth.kind === "session" && auth.principal ? auth.principal.permissions.has(permission) : auth.scopes.includes("admin");
+}
+
 export interface RequestAuthResult {
   auth: RequestAuth | null;
   status: 401 | 403 | 404;

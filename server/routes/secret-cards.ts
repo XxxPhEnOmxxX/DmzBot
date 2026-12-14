@@ -18,6 +18,8 @@ export interface SecretAnswerContext {
   shared: boolean;
   /** The person the conversation belongs to, when it names one. */
   owner: string | null;
+  /** On a server, who started a conversation that is not a private chat; they answer beside the bot's owner. */
+  starter?: string | null;
   /** The person this session is. */
   person: string | null;
 }
@@ -28,7 +30,8 @@ function codedSecretAnswerRefusal(auth: RequestAuth, context: SecretAnswerContex
   const admin = may(auth, "connectors.manage");
   if (context.personalCloud) return admin ? null : userError("serverError.secret.cloudOwnerOnly");
   if (!context.shared) return null;
-  if (context.owner) return context.owner === context.person ? null : userError("serverError.secret.conversationOwnerOnly");
+  const named = [context.owner, context.starter].filter((person): person is string => Boolean(person));
+  if (named.length) return context.person && named.includes(context.person) ? null : userError("serverError.secret.conversationOwnerOnly");
   return admin ? null : { error: "Only a workspace admin can enter this secret." };
 }
 

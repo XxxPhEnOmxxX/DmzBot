@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { HERE_SPEAKER, isMultiPersonWorkspace, speakerViewer, workspaceReactor, type Requester, type WorkspacePeople } from "./workspace-people.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { HERE_SPEAKER, isMultiPersonWorkspace, sessionOwnsServer, speakerViewer, workspaceReactor, type Requester, type WorkspacePeople } from "./workspace-requester.ts";
 
 const nobody: WorkspacePeople = { shared: false, signIn: false, others: false };
 const here: Requester = { kind: "here" };
@@ -51,5 +52,23 @@ describe("the id on the viewer's own lines", () => {
   it("is a keyed person's own key, and none for a bot's shell", () => {
     expect(speakerViewer(phone, false, false)).toBe("p_phone");
     expect(speakerViewer(service, true, true)).toBeNull();
+  });
+});
+
+describe("whether a session is the server's own person", () => {
+  const session = (scopes: string[], extra: { kind?: "owner" | "admin"; audience?: "own" } = {}) => ({
+    kind: "session", scopes, via: "cookie", session: { scopes, ...(extra.audience ? { audience: extra.audience } : {}) },
+    ...(extra.kind ? { principal: { personId: "ada", profile: { id: extra.kind, kind: extra.kind }, permissions: new Set(), credential: "browser" } } : {}),
+  }) as unknown as RequestAuth & { kind: "session" };
+
+  it("is the Owner profile in server mode, whatever else a session may do", () => {
+    expect(sessionOwnsServer(session(["client"], { kind: "owner" }))).toBe(true);
+    expect(sessionOwnsServer(session(["admin", "client"], { kind: "admin" }))).toBe(false);
+  });
+
+  it("is an admin device or one shared to their own devices in local mode, as before", () => {
+    expect(sessionOwnsServer(session(["admin", "client"]))).toBe(true);
+    expect(sessionOwnsServer(session(["client"], { audience: "own" }))).toBe(true);
+    expect(sessionOwnsServer(session(["client"]))).toBe(false);
   });
 });

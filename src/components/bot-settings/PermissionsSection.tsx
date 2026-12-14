@@ -1,5 +1,5 @@
 // LocalComputerAutoWarning remembers its bot, so a bot switch while it is up never applies the choice to the new bot.
-import { offersChief, useTeamPeople } from "@/state/team-people";
+import { offersChief, useCloudTeamPeople } from "@/state/team-people";
 import { useState } from "react";
 import { Crown } from "lucide-react";
 
@@ -31,7 +31,7 @@ export function PermissionsSection({
   parts?: readonly PermissionsPart[];
 }) {
   const { patch, engine, canCoordinate, approvalMode, trustedModesAvailable, sectionName, currentChief } = derived;
-  const team = useTeamPeople();
+  const team = useCloudTeamPeople();
   const teams = useStoreSelector((s) => ["", ...(s.sections ?? []), ...[...s.bots, ...s.groups].map(member => member.section?.trim() || "")], sameItems), dispatch = useStoreDispatch();
   const ownerOrAdmin = useCan("bots.trust");
   const { draft } = useBotEditor();

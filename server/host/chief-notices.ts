@@ -62,6 +62,8 @@ export interface ChiefNoticeDeps {
     personOf(chief: BotRecord): string | null;
     startedBy(threadId: string): string | undefined;
     open(threadId: string, person: string): void;
+    /** Server mode: whether this person reads the conversation. A notice names the room and quotes the chat, so it never goes to someone who cannot read it. */
+    reads?(person: string, threadId: string): boolean;
   };
 }
 
@@ -181,7 +183,9 @@ export function createChiefNotices(deps: ChiefNoticeDeps) {
   function reachesChief(chief: BotRecord, bot: BotRecord, threadId: string): boolean {
     const routing = deps.routing;
     if (deps.confined?.(threadId)) return false;
-    return routing ? routing.askedPerson(bot.id, threadId) === routing.personOf(chief) : deps.privateThread?.(threadId) !== true;
+    if (!routing) return deps.privateThread?.(threadId) !== true;
+    const person = routing.personOf(chief);
+    return routing.askedPerson(bot.id, threadId) === person && (!routing.reads || (person !== null && routing.reads(person, threadId)));
   }
 
   function incidentRefused(chief: BotRecord, incidentsThreadId: string, asks: ReadonlyArray<Message["peerAsk"]>, why: string): void {

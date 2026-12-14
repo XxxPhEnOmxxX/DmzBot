@@ -1,18 +1,19 @@
-// PUT /api/bots/<id>/access { everyone, people }: a Team Cloud bot's sharing, set whole (the app's Undo puts the previous
-// one back). Security: client-scoped, so this handler is the gate: only someone who can edit the bot changes it, a new
-// person must be a member of the team, and the bot's visibility follows in the same write so the rest of the server's
-// "who sees it" checks stay true.
+// PUT /api/bots/<id>/access { everyone, people }: who may use a bot, set whole (the app's Undo puts the previous one back).
+// In server mode `people` are keys, only who manages bots changes it, and a new person must have an active account. On a
+// Team Cloud they are addresses, whoever can edit the bot changes it, and a new person must be in the team. Security:
+// this handler is the Team Cloud's gate. The bot's visibility follows in the same write so the rest of the server's "who
+// sees it" checks stay true.
 import type { BotAccess } from "../../shared/bot-access.ts";
 import { sameAccess, visibilityFromAccess } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import type { WireBot } from "../../shared/wire.ts";
-import { accessOf, parseBotAccess, sameAudience } from "../bot-visibility.ts";
+import { accessOf, parseBotAccess, peopleHere, sameAudience } from "../bot-visibility.ts";
 import type { CloudTeam } from "../cloud-team.ts";
 import { refusalFor } from "../host/bot-access-gate.ts";
 import type { AdminActionRow } from "../admin-activity.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import type { PeopleDirectory } from "../identity/people-directory.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
 import { userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -20,7 +21,9 @@ const ONE_BOT = /^\/api\/bots\/([\w-]{1,128})\/access$/;
 
 export interface BotAccessRouteDeps {
   team: CloudTeam | null;
-  people: Pick<TeamPeople, "has"> | null;
+  people: { has(email: string): boolean } | null;
+  /** The people of server mode; null in local mode and on a Team Cloud. */
+  serverPeople: Pick<PeopleDirectory, "isActive"> | null;
   store: Pick<Store, "bot" | "patchBot" | "groups" | "sections">;
   levelOf(auth: RequestAuth, botId: string): string;
   wireBot(bot: BotRecord): WireBot;
@@ -47,18 +50,27 @@ export function settledAccess(bot: BotRecord, next: BotAccess, member: (email: s
   return { ok: true, access: { everyone: next.everyone, people } };
 }
 
+/** Whom a request may give this bot to in server mode: active people, and whoever it was already given to. */
+export const serverEntries = (bot: BotRecord | null | undefined, people: Pick<PeopleDirectory, "isActive">) =>
+  peopleHere((key) => people.isActive(key) || Boolean(bot && Object.hasOwn(accessOf(bot).people, key)));
+
+type AudienceDeps = Pick<BotAccessRouteDeps, "store" | "publicGroupState" | "broadcast" | "audienceChanged">;
+
+/** Who sees the bot just changed: its rooms and the sections follow, and every stream's view is worked out again. */
+export function announceAudience(deps: AudienceDeps, bot: Pick<BotRecord, "id">): void {
+  for (const group of deps.store.groups.filter((candidate) => candidate.memberIds.includes(bot.id))) {
+    deps.broadcast({ kind: "group", group: deps.publicGroupState(group) });
+  }
+  deps.broadcast({ kind: "sections", sections: deps.store.sections });
+  deps.audienceChanged();
+}
+
 /** Stores a bot's sharing with its visibility in the same write, and tells everyone whose view of it changed. */
-export function writeAccess(deps: Pick<BotAccessRouteDeps, "store" | "publicGroupState" | "broadcast" | "audienceChanged">, bot: BotRecord, access: BotAccess): BotRecord | null {
+export function writeAccess(deps: AudienceDeps, bot: BotRecord, access: BotAccess): BotRecord | null {
   const visibility = visibilityFromAccess(access, botOwner(bot));
   const audienceMoved = !sameAudience(bot.visibility, visibility);
   const updated = deps.store.patchBot(bot.id, { access, visibility });
-  if (updated && audienceMoved) {
-    for (const group of deps.store.groups.filter((candidate) => candidate.memberIds.includes(updated.id))) {
-      deps.broadcast({ kind: "group", group: deps.publicGroupState(group) });
-    }
-    deps.broadcast({ kind: "sections", sections: deps.store.sections });
-    deps.audienceChanged();
-  }
+  if (updated && audienceMoved) announceAudience(deps, updated);
   return updated;
 }
 
@@ -66,16 +78,19 @@ export function createBotAccessRoutes(deps: BotAccessRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     const one = method === "PUT" ? ONE_BOT.exec(path) : null;
     if (!one) return PASS;
-    const { team, people, store } = deps;
-    if (!team || !people) return json(res, 400, { error: "Only a team's bots are shared." });
+    const { team, people, serverPeople, store } = deps;
+    if (!serverPeople && (!team || !people)) return json(res, 400, { error: "Only a team's bots are shared." });
     const bot = store.bot(one[1]!);
     if (!bot) return json(res, 404, userError("serverError.bot.missing"));
-    if (deps.levelOf(auth, bot.id) !== "edit") return json(res, 403, refusalFor(bot.name, "edit"));
-    const parsed = parseBotAccess(await readBody(req));
-    if (!parsed.ok) return json(res, 400, { error: parsed.error });
+    if (serverPeople ? !may(auth, "bots.manage") : deps.levelOf(auth, bot.id) !== "edit") return json(res, 403, refusalFor(bot.name, "edit"));
+    // Security invariant: a person's own DmzBot is theirs alone; no sharing is written for it, by anyone.
+    if (serverPeople && bot.defaultBot?.person) return json(res, 409, { error: `${bot.name} is a person's own and is never shared.` });
+    const body = await readBody(req);
     const current = store.bot(bot.id);
     if (!current) return json(res, 404, userError("serverError.bot.missing"));
-    const settled = settledAccess(current, parsed.access, (email) => people.has(email));
+    const parsed = parseBotAccess(body, serverPeople ? serverEntries(current, serverPeople) : undefined);
+    if (!parsed.ok) return json(res, 400, { error: parsed.error });
+    const settled = settledAccess(current, parsed.access, (entry) => serverPeople !== null || people!.has(entry));
     if (!settled.ok) return json(res, 400, { error: settled.error });
     const before = accessOf(current);
     const updated = writeAccess(deps, current, settled.access);

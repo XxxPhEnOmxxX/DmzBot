@@ -4,8 +4,14 @@ import type { SessionRecord } from "./sessions.ts";
 
 const hashed = (basis: string) => `p_${createHash("sha256").update(basis).digest("base64url").slice(0, 22)}`;
 
+/** The key of a person of identity.db, from their id: a change of e-mail keeps it. */
+export function personKeyOf(personId: string): string {
+  return hashed(`person:${personId}`);
+}
+
 /** Hashed, so a message or a thread can carry it without handing other members a session id. */
-export function personKey(session: Pick<SessionRecord, "id" | "email">): string {
+export function personKey(session: Pick<SessionRecord, "id" | "email" | "userId" | "identityPerson">): string {
+  if (session.identityPerson && session.userId) return personKeyOf(session.userId);
   return hashed(session.email ? `email:${session.email.trim().toLowerCase()}` : `session:${session.id}`);
 }
 

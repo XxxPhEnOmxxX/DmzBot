@@ -99,6 +99,14 @@ describe("the hand-off line in a helper's main chat", () => {
     expect([...calls, ...archived.calls]).toEqual([]);
   });
 
+  it("writes nothing into a main chat that people who do not read the work read, as a server's owner's is", () => {
+    const { calls, deps } = fakeStore({ main: { title: "Main" }, work: { title: "Work" }, his: { title: "His" } });
+    const apart = { ...deps, sameReaders: (one: string, other: string) => [one, other].sort().join() === "his,main" };
+    expect(postHandedLine(apart, { botId: "sage", threadId: "work", from: MOCHI, text: "Beto's salary" })).toBeUndefined();
+    expect(calls).toEqual([]);
+    expect(postHandedLine(apart, { botId: "sage", threadId: "his", from: MOCHI, text: "Find three octopus facts" })).toBe("m1");
+  });
+
   it("finds no main chat while the one the person chose is archived, instead of falling back to another", () => {
     const archived = new Set(["chosen"]);
     expect(handedMainThread({ mainThreadChoice: "chosen" }, (id) => archived.has(id), () => "oldest")).toBeUndefined();

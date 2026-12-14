@@ -9,7 +9,7 @@ import { SAY_LONG_WAIT, waitedLong, waitedWords, waitNow } from "./long-waits.ts
 import type { ServerResponse } from "node:http";
 import { z } from "zod";
 
-import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
+import { atLeast, isPersonKey, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { nameFromEmail, ownerEmail } from "../../shared/bot-owner.ts";
 import type { Notification } from "../../shared/notification.ts";
 import { mentionablePeople, teammateMentions } from "../../shared/person-mention.ts";
@@ -22,12 +22,13 @@ import type { ResolvedSender } from "../../shared/wire.ts";
 import { audienceMember, type Audience } from "../audience.ts";
 import type { CloudTeam, TeamRole } from "../cloud-team.ts";
 import type { json as sendJson } from "../harness/http.ts";
+import type { DirectoryPerson } from "../identity/people-directory.ts";
+import type { PersonState } from "../../shared/identity/types.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { PASS } from "../routes/table.ts";
 import type { PresenceAnswer } from "./brief.ts";
 import type { BotRecord, GroupRecord, Message, Store, StoreChange } from "../store.ts";
-import type { TeamPeople } from "../team-people.ts";
 import { currentTimeZone } from "../time-zone.ts";
 import { loadMemory } from "../workspace.ts";
 import { messagePersonTarget, type MessagePersonBotsDeps } from "./message-person-bots.ts";
@@ -59,13 +60,16 @@ export interface TeamMessagesDeps {
   dataDir: string;
   store: Pick<Store, "bot" | "bots" | "botByThread" | "groupByThread" | "groupTaskByThread" | "taskByThread" | "tasks" | "createTask" | "appendMessage" | "patchTask" | "patchGroup"
     | "patchMessage" | "messagesFor" | "activePath" | "onChange">;
-  people: Pick<TeamPeople, "everyone"> | null;
+  people: { everyone(): ReadonlyArray<{ email: string; role: TeamRole; leftAt?: number }> } | null;
+  /** Server mode: the people of identity.db, in any state; only the active ones are teammates. Where it is given, the
+   * inbox and the tags work and message_person and the assistant that answers for a person do not. */
+  directory?: { everyone(): ReadonlyArray<DirectoryPerson & { state: PersonState }> } | null;
   /** The name a member chose on this team, by their person key; their address or nothing when they chose none. */
   personName(person: string): string | undefined;
   audienceOf(threadId: string): Audience;
   starters: { get(threadId: string): string | undefined; set(threadId: string, person: string): void };
   /** What one person may see, as their own session would. */
-  sees(person: { email: string; role: TeamRole }): { bot(botId: string): boolean; thread(threadId: string): boolean; level?(botId: string): BotAccessLevel };
+  sees(person: { email: string; role: TeamRole; key: string }): { bot(botId: string): boolean; thread(threadId: string): boolean; level?(botId: string): BotAccessLevel };
   /** Security invariant: a confined conversation's words reach nobody's inbox by naming them. */
   confined?(threadId: string): boolean;
   /** People assigned to each named department, so @Department mentions reach that department's people too. */
@@ -92,10 +96,14 @@ export interface MessagePersonContext {
   readBody: () => Promise<unknown>;
 }
 
-const keyOf = (email: string) => personKey({ id: "", email });
+/** The key a bot's owner names: a person's key as it is (server mode), or the key of an address (a Cloud team). */
+const keyOf = (owner: string) => (isPersonKey(owner) ? owner : personKey({ id: "", email: owner }));
 
 export function createTeamMessages(deps: TeamMessagesDeps) {
   const team = deps.team;
+  const directory = deps.directory ?? null;
+  /** Whether the inbox and the tags to people are on: a Cloud team's, or server mode's. */
+  const on = team !== null || directory !== null;
   const store = deps.store;
   const now = deps.now ?? Date.now;
 
@@ -103,7 +111,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     const chosen = deps.personName(key)?.trim();
     return chosen && chosen !== email ? chosen : nameFromEmail(email);
   };
-  const everyone = (): Person[] => (deps.people?.everyone() ?? []).map((one) => {
+  const everyone = (): Person[] => directory ? directory.everyone().map((one) => ({ email: one.email, role: "member" as const, key: one.key, name: one.name, left: one.state !== "active" })) : (deps.people?.everyone() ?? []).map((one) => {
     const key = keyOf(one.email);
     return { email: one.email, role: one.role, key, name: nameOf(one.email, key), left: one.leftAt !== undefined };
   });
@@ -120,7 +128,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
 
   const { representative, ...wiring } = deps.inbox;
   const inbox = createPersonInbox({
-    notes: (botId) => loadMemory(botId)?.text ?? "", ...wiring, ...(deps.confined ? { confined: deps.confined } : {}), team, dataDir: deps.dataDir, store, starters: deps.starters, audienceOf: deps.audienceOf, personKeyOf: keyOf,
+    notes: (botId) => loadMemory(botId)?.text ?? "", ...wiring, ...(deps.confined ? { confined: deps.confined } : {}), team, perPerson: directory !== null, dataDir: deps.dataDir, store, starters: deps.starters, audienceOf: deps.audienceOf, personKeyOf: keyOf,
     send: deps.notify, now, person: (key) => byKey(key),
     sees: (key, threadId) => { const one = byKey(key); return one ? deps.sees(one).thread(threadId) : false; },
     posts: (key, threadId) => { const one = byKey(key); return one ? postsIn(one, threadId) : false; },
@@ -399,7 +407,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     }
   }
 
-  const unsubscribe = team ? store.onChange((change: StoreChange) => {
+  const unsubscribe = on ? store.onChange((change: StoreChange) => {
     if (change.type === "message") {
       const line = change.message;
       if (line.role === "user" && line.kind === "text" && !line.peerAsk && line.sender?.id) personWrote(change.threadId, line);
@@ -410,13 +418,17 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
   }) : () => {};
 
   const arrivedOn = new Map<string, string>();
-  const sessionPerson = (auth: RequestAuth) => (auth.kind === "session" && auth.session.email ? byKey(keyOf(auth.session.email)) : undefined);
+  const sessionPerson = (auth: RequestAuth) => {
+    if (auth.kind !== "session") return undefined;
+    if (directory) return auth.session.identityPerson ? byKey(personKey(auth.session)) : undefined;
+    return auth.session.email ? byKey(keyOf(auth.session.email)) : undefined;
+  };
 
   /** A reply this inbox's own person wrote to one of its lines: it goes back where the line came from, and this inbox's
    * bot takes no turn. Null for any other line, which is sent as usual. */
   function replyIn(auth: RequestAuth, threadId: string, replyToId: string, text: string, line: { sendId?: string; sender?: ResolvedSender; reaction?: string }): { status: number; message?: Message; error?: string } | null {
     const me = sessionPerson(auth);
-    if (!team || !me || inbox.personOf(threadId) !== me.key) return null;
+    if (!on || !me || inbox.personOf(threadId) !== me.key) return null;
     const item = inbox.replyable(threadId, replyToId);
     if (!item) return null;
     const again = line.sendId ? store.messagesFor(threadId).find((message) => message.sendId === line.sendId) : undefined;
@@ -447,7 +459,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     async internal(ctx: MessagePersonContext): Promise<typeof PASS | void> {
       if (ctx.path !== MESSAGE_PERSON_PATH) return PASS;
       if (ctx.method !== "POST") return ctx.json(ctx.res, 405, { error: "method not allowed" });
-      if (!team && deps.place) {
+      if (!on && deps.place) {
         const body = placeBodySchema.safeParse(await ctx.readBody());
         if (!body.success) return ctx.json(ctx.res, 400, { error: `message_person needs message (up to ${MESSAGE_PERSON_MAX} characters).` });
         const to = body.data.to ?? "";
@@ -521,39 +533,39 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     },
     /** The viewer's inbox as its panel lists it; null for someone on a team without one. */
     view(auth: RequestAuth): InboxView | null {
-      if (!team && deps.place) return deps.place.view(auth);
+      if (!on && deps.place) return deps.place.view(auth);
       const me = sessionPerson(auth);
-      return team && me ? inbox.view(me.key) : null;
+      return on && me ? inbox.view(me.key) : null;
     },
     /** How many of the viewer's For you lines wait on them, the number the inbox shows; Activity is never counted. */
     count(auth: RequestAuth): number | null {
-      if (!team && deps.place) return deps.place.count(auth);
+      if (!on && deps.place) return deps.place.count(auth);
       const me = sessionPerson(auth);
-      const view = team && me ? inbox.view(me.key) : null;
+      const view = on && me ? inbox.view(me.key) : null;
       return view ? view.rows.filter(countsForYou).length : null;
     },
     /** The viewer is done with a line of news in their inbox. */
     markDone(auth: RequestAuth, id: string): ReturnType<PersonInbox["markDone"]> {
-      if (!team && deps.place) return deps.place.markDone(auth, id);
+      if (!on && deps.place) return deps.place.markDone(auth, id);
       const me = sessionPerson(auth);
-      return team && me ? inbox.markDone(me.key, id) : "unknown";
+      return on && me ? inbox.markDone(me.key, id) : "unknown";
     },
     /** The viewer read a line of their inbox, or marked it unread again. */
     markRead(auth: RequestAuth, id: string, read = true): boolean {
-      if (!team && deps.place) return deps.place.markRead(auth, id, read);
+      if (!on && deps.place) return deps.place.markRead(auth, id, read);
       const me = sessionPerson(auth);
-      return Boolean(team && me && inbox.markRead(me.key, id, read));
+      return Boolean(on && me && inbox.markRead(me.key, id, read));
     },
     /** The viewer read every line of their inbox; null for someone on a team without one. */
     markAllRead(auth: RequestAuth): number | null {
-      if (!team && deps.place) return deps.place.markAllRead(auth);
+      if (!on && deps.place) return deps.place.markAllRead(auth);
       const me = sessionPerson(auth);
-      return team && me ? inbox.markAllRead(me.key) : null;
+      return on && me ? inbox.markAllRead(me.key) : null;
     },
     /** This person's Needs you lines: the messages in their inbox they have not opened, newest first. */
     needsYou(auth: RequestAuth): NeedsYouItem[] {
       const me = sessionPerson(auth);
-      if (!team || !me) return [];
+      if (!on || !me) return [];
       return inbox.unseen(me.key).filter((item) => item.kind === "message" && now() - item.at < WAITING_MS).map((item) => ({
         kind: "message", id: item.id, at: item.at, botId: item.botId, threadId: item.threadId, messageId: item.id, from: item.from,
         ...(item.fromEmail ? { fromEmail: item.fromEmail } : {}), text: item.text,
@@ -561,14 +573,14 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     },
     /** The person opened this conversation: what waited there for them is seen. */
     seen(auth: RequestAuth, threadId: string): void {
-      if (!team) deps.place?.seen(auth, threadId);
+      if (!on) deps.place?.seen(auth, threadId);
       const me = sessionPerson(auth);
       if (me) inbox.seen(me.key, threadId);
     },
     /** The person opened the app: on their first arrival of the day, their inbox opens when something waits there. */
     arrived(auth: RequestAuth): PresenceAnswer {
       const me = sessionPerson(auth);
-      if (!team || !me) return { returned: false };
+      if (!on || !me) return { returned: false };
       const day = new Date(now()).toDateString();
       if (arrivedOn.get(me.key) === day) return { returned: false };
       arrivedOn.set(me.key, day);
@@ -577,7 +589,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
     },
     /** A notification about to go out: an ask, a failure or a routine's report routed to a person reaches their inbox. */
     route(notification: Notification, how: { routine?: boolean; summary?: boolean } = {}): Notification | null {
-      return !team && deps.place ? deps.place.route(notification, how) : inbox.route(notification, how);
+      return !on && deps.place ? deps.place.route(notification, how) : inbox.route(notification, how);
     },
     stop(): void {
       unsubscribe();
