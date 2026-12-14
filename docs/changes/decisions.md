@@ -578,3 +578,70 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** a orquestração da 2026-12-13-04: a revisão da Tarefa 7 e a execução das tarefas restantes.
 - **Validade:** até o orquestrador retomar ou o merge do PR da 2026-12-13-04, o que vier antes.
 - **Efeito:** a sessão que terminou a Tarefa 7 passa a orquestrar. No lugar das sessões separadas das [trilhas da 04](#trilhas-da-04), cada tarefa roda num subagente Sonnet 5.5 com esforço médio, um por vez em cada worktree, com a revisão do orquestrador a cada commit. As conferências de interface são feitas pelo próprio orquestrador. Como a sessão terminou a Tarefa 7, a revisão dela tem também a leitura de um subagente independente, só de leitura. Dúvidas fora do plano continuam voltando ao usuário.
+
+<a id="ordem-depois-da-04"></a>
+
+## 2026-12-14 — Ordem das mudanças abertas depois da 04
+
+- **Pergunta:** a ordem de execução das mudanças abertas, pela eficiência do fluxo.
+- **Citação:** “Aprovo”, à proposta de duas raias com o planejamento da próxima mudança sobreposto à execução da atual.
+- **Escopo:** 2026-12-13-04, 05, 06, 10, 11, 12, 13 e 14; 2026-12-12-06 e 09; 2026-12-11-06.
+- **Validade:** até a entrega dessas mudanças ou nova decisão do usuário.
+- **Efeito:**
+  - **Raia do servidor, uma mudança executando por vez** (todas tocam `server/index.ts`, as catracas e `route-permissions.ts`): 04, 05, 2026-12-14-02, 06, 11, 13, 10, 12 e 14. A 2026-12-14-02 entrou na ordem pela [Q103 do grilling da 05](#grilling-da-05).
+  - **Planejamento sobreposto:** o grilling, a spec e o plano da próxima mudança correm durante a execução da atual. Isso vale para a 05 durante a 04; para a 06 e a 11, com a ADR do modelo da organização, durante a 05; e para a 13 durante a 06.
+  - **Raia da distribuição, em paralelo com a do servidor a partir da entrega da 05:** a 2026-12-12-09, que absorve a 2026-12-11-06, e depois a 2026-12-12-06. A condição da ADR 0005 continua valendo: a 09 espera a 08, a 04 e a 05.
+  - **Motivos:**
+    - a 05 destrava a 06, a 09, a 10 e a 14;
+    - a 11 destrava a 12 e a 14;
+    - a 06 logo depois da 05 tira o código do Cloud do caminho das seguintes;
+    - a 13 antes da 12 e da 14 faz conectores, webhooks e mensagens entre bots nascerem marcados como conteúdo não confiável.
+  - **Inventários só de leitura da 05 e da 13 já durante a 04:** feitos por agentes no checkout principal, sem tocar nos worktrees da 04. Ficam no scratchpad até o grilling de cada mudança.
+
+<a id="grilling-da-05"></a>
+
+## 2026-12-14 — Grilling da 05: autoridade do turno, broker obrigatório e limites por pessoa numa mudança própria
+
+- **Pergunta:** as três rodadas do grilling da 2026-12-13-05 (Q103 a Q105, Q108 e Q110 a Q125).
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-05; 2026-12-14-02 (nova).
+- **Validade:** até a entrega da 05 ou nova decisão do usuário.
+- **Efeito:**
+  - os limites por pessoa saem da 05 para a 2026-12-14-02, executada logo depois da 05;
+  - o turno age com a interseção entre quem pediu, o dono do bot e a configuração do bot; quando falta a permissão, recusa;
+  - no modo servidor, o atalho do CLI e a chave que "age como o dono" ficam desligados;
+  - também no modo servidor: só chave de API pelo broker, instâncias sem cobertura do broker recusadas, teste-catraca das credenciais;
+  - webhooks e rotinas ganham `createdBy` e pausam com o autor;
+  - o modo servidor fica só em Linux com a caixa, pela Q62 da 07;
+  - a autoridade mora no registro do turno, cada rota interna declara a permissão e uma catraca cobre as rotas novas;
+  - o turno de quem não tem `bots.trust` roda em "perguntar";
+  - as recusas vão para a Auditoria;
+  - detalhes no [grilling da 05](../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md).
+
+<a id="d8-d9-da-04"></a>
+
+## 2026-12-14 — Aviso de gasto e bot de membro na 04 (D8 e D9)
+
+- **Pergunta:** duas dúvidas da revisão da Tarefa 6 da 2026-12-13-04, que a spec não tratava.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-04.
+- **Validade:** até a entrega da 04.
+- **Efeito:**
+  - **D8:** quem tem `usage.manage` recebe sempre o aviso de gasto, com o bot e o valor, sem a conversa (nem id, nem título), mesmo sem acesso ao bot.
+  - **D9:** a regra do servidor que recusa `preset`, `toolScope` e seção na criação de bot por quem só tem `bots.create` continua. A tela de bot novo deixa de oferecer modelo, escopo de ferramentas e seção a quem não tem `bots.manage`. A seção volta com a estrutura da empresa, na 11.
+
+<a id="plano-da-05"></a>
+
+## 2026-12-14 — Plano da 05, execução por sessões e duas pendências da 04
+
+- **Pergunta:** a aprovação do plano e da ADR 0012 da 2026-12-13-05, com duas definições que a spec deixava abertas; a execução da 05 por sessões; e duas pendências da revisão da 2026-12-13-04.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-05 e 2026-12-13-04.
+- **Validade:** até a entrega de cada uma ou nova decisão do usuário.
+- **Efeito:**
+  - **05, plano e ADR:** o [plano](../contexts/provedores-e-ferramentas/plans/2026-12-13-autoridade-dos-agentes.md) está aprovado e a [ADR 0012](../architecture/decisions/0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) aceita; a 05 passa a `em andamento` e começa a executar depois do merge da 04.
+  - **05, `POST /api/testing/internal-capability`:** a linha é `public`, com o motivo de que a rota confere a chave de build de teste e responde 404 sem ela.
+  - **05, rotas internas:** as linhas `turn` ficam em `server/identity/internal-route-permissions.ts`, com uma linha `/api/internal/*` em `route-permissions.ts` que remete a ele.
+  - **05, execução:** uma sessão executora por tarefa no canvas, com revisão do orquestrador a cada commit, em três trilhas: servidor, em série e única dona de `server/index.ts`, `route-permissions.ts` e das catracas; caixa e rede, que entrega módulos ligados pela trilha do servidor; e interface. As sessões não usam subagentes nem fazem push; push, PR e merge ficam com o orquestrador. Vale até o merge do PR da 05.
+  - **04, Atividade para `audit.view`:** quem tem só `audit.view` continua sem ver na Atividade a troca de dono de um bot que não enxerga; a regra é anterior à 04 e volta a ser tratada na 05 ou na 11.
+  - **04, clique no aviso de gasto:** no modo servidor o aviso nasce sem conversa (D8); clicar nele leva ao bot, e não a uma conversa inexistente. Corrigido com teste na 04, antes da T13.
