@@ -6,7 +6,7 @@ Pedido do usuário: “Feature para a 14-13 e aprovo o plano da 14-12”, depois
 - 2026-12-14-02 (limites por pessoa), que recebe o teto de bancos abertos;
 - 2026-12-12-09 (primeira instalação de cliente), antes da qual esta precisa estar entregue.
 
-A numeração continua a do grilling da 05 (a última usada foi Q125). O usuário aceitou todas as recomendações das duas rodadas.
+A numeração continua a do grilling da 05 (a última usada foi Q125). O usuário aceitou todas as recomendações das duas rodadas e da Q139, levantada ao escrever a spec.
 
 ## Fatos levantados
 
@@ -41,6 +41,7 @@ Leitura feita pelo orquestrador no worktree da 2026-12-13-04 (`dfde4c1d38`, PR #
 | Q136 | Verificação: e2e de privacidade com duas pessoas sintéticas e uma sala (planilha na conversa privada de A, invisível a B na aba, no turno, na página e na atualização), a fixture isolada (`verify-dmz`) em modo servidor e as fotos da aba em Marinho e Marfim; sem tela nova. |
 | Q137 | Ordem: 2026-12-14-12 logo depois do merge da 2026-12-13-04; depois a 2026-12-13-05; spec e plano da 2026-12-14-13 escritos durante a 05; execução depois da 05 e antes da 2026-12-14-02, e antes da 2026-12-12-09. |
 | Q138 | No modo servidor, export e carga de arquivos pela aba Dados e pelas ferramentas de dados usam só a pasta de trabalho da audiência da conversa; saem a `~/Downloads` do servidor, o `bot.cwd` e a pasta comum do bot. O modo local não muda. |
+| Q139 | As rotas `run`, `cancel`, `cards/:id`, `tables/:table/stats`, `tables/:table/histogram` e `export` da aba Dados, que hoje caem em `/api/bots/*` e exigem `bots.manage`, passam a `base` no portão de rotas: cada pedido confere a conversa antes de tudo e só alcança a camada dela. Levantada ao escrever a spec. |
 
 ## Fora do escopo
 
@@ -52,3 +53,5 @@ Leitura feita pelo orquestrador no worktree da 2026-12-13-04 (`dfde4c1d38`, PR #
 ## Confirmação
 
 2026-12-14: “Sim, aprovo a Q138 e confirmo o entendimento”.
+
+Q139 e spec: “Sim, aprovo a Q139 e a spec” (2026-12-14).
