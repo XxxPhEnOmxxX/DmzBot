@@ -5,8 +5,8 @@
 // says; it is read only as a small regular file (never through a link); and its addresses are shown only when they are
 // plain https ones, the account page only on Netlify's own host.
 import type { Dirent } from "node:fs";
-import { lstat, readdir, readFile, unlink } from "node:fs/promises";
-import { dirname, join, resolve, sep } from "node:path";
+import { lstat, readdir, readFile, realpath, unlink } from "node:fs/promises";
+import { dirname, join, posix, resolve, sep, win32 } from "node:path";
 import { z } from "zod";
 
 import type { VaultReader, VaultStore } from "../vault-store.ts";
@@ -85,14 +85,37 @@ export function parseSiteRecord(raw: string, file: string, modifiedAt: number, e
 
 export const within = (folder: string, root: string) => folder === root || folder.startsWith(root + sep);
 
+/** Whether `folder` is `home` or holds it. Windows paths ignore letter case; the platform is a parameter so both
+ * spellings are testable anywhere. */
+export function isHomeOrAbove(folder: string, home: string, platform: NodeJS.Platform = process.platform): boolean {
+  const path = platform === "win32" ? win32 : posix;
+  const down = path.relative(path.resolve(folder), path.resolve(home));
+  return down === "" || (down !== ".." && !down.startsWith(`..${path.sep}`) && !path.isAbsolute(down));
+}
+
+/** A starting folder is searched only when it is a real folder, not a link or junction, and not the person's home or
+ * above it, judged by the real path (a link higher up cannot hide the home). It is searched as given, so the records'
+ * paths stay inside the folders the caller named. */
+async function searchable(folder: string, realHome: string): Promise<boolean> {
+  try {
+    if ((await lstat(folder)).isSymbolicLink()) return false;
+    return !isHomeOrAbove(await realpath(folder), realHome);
+  } catch {
+    return false;
+  }
+}
+
 /** The site records under these folders: at most `SCAN_LIMITS` deep and wide, no hidden folders, nothing through a
- * link. A folder that holds the person's whole home (or more) is not searched: listing it would read far outside
- * anything a bot was given. */
+ * link, and no starting folder that is a link or that holds the person's whole home (or more): listing it would read
+ * far outside anything a bot was given. */
 export async function findNetlifySites(roots: readonly string[], options: { home: string; env: NodeJS.ProcessEnv }): Promise<NetlifySite[]> {
   const home = resolve(options.home);
+  const realHome = await realpath(home).catch(() => home);
   const sites: NetlifySite[] = [], seen = new Set<string>();
   let folders = 0;
-  const queue = [...new Set(roots.map((root) => resolve(root)))].filter((root) => !within(home, root)).map((folder) => ({ folder, depth: 0 }));
+  const starts = [...new Set(roots.map((root) => resolve(root)))];
+  const allowed = await Promise.all(starts.map((root) => searchable(root, realHome)));
+  const queue = starts.filter((_, at) => allowed[at]).map((folder) => ({ folder, depth: 0 }));
   for (let next = queue.shift(); next && folders < SCAN_LIMITS.folders && sites.length < SCAN_LIMITS.sites; next = queue.shift()) {
     if (seen.has(next.folder)) continue;
     seen.add(next.folder);
