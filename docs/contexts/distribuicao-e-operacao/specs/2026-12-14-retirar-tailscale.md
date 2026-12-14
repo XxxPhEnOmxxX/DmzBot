@@ -1,14 +1,14 @@
 # Spec — Retirar o Tailscale do produto (2026-12-14-11)
 
-Mudança [2026-12-14-11](../../../changes/README.md), remoção de Distribuição e operação; toca Interface e desktop, Servidor e conversas e Identidade e acesso. Decisões: o [grilling](../../../../.superpowers/sdd/2026-12-14-11-retirar-tailscale/grilling.md) (Q239 a Q249) e a [ADR 0005](../../../architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md), que resolve o acesso por HTTPS público, lista de IPs no Caddy e identidade. Base factual: o inventário só de leitura da mudança (scratch), com 254 arquivos que citam o Tailscale.
+Mudança [2026-12-14-11](../../../changes/README.md), remoção de Distribuição e operação; toca Interface e desktop, Servidor e conversas e Identidade e acesso. Decisões: o [grilling](../../../../.superpowers/sdd/2026-12-14-11-retirar-tailscale/grilling.md) (Q239 a Q249) e a [ADR 0005](../../../architecture/decisions/0005-identidade-e-acesso-e-cliente-servidor.md), que resolve o acesso por HTTPS público, lista de IPs no Caddy e identidade. Base factual: o inventário só de leitura da mudança (scratch), com 254 arquivos que citam o Tailscale. Emenda de 2026-12-14 ([sem compatibilidade](../../../changes/decisions.md#14-11-sem-compatibilidade)): o projeto não tem instalação funcionando, então o código só remove o que existe, sem ler, converter nem limpar dados antigos; revê a Q244, a Q245 e a decisão 1 desta spec.
 
 ## Objetivo e experiência
 
-O produto deixa de oferecer, configurar, detectar e aceitar o Tailscale. O que funciona sem ele continua: o link do celular pela Wi-Fi e por HTTPS, o compartilhamento pela rede de casa, o bot-link e o empréstimo de computador no modo local. Quem já usava o Tailscale com o DmzBot não fica travado: o servidor e o desktop sobem como no modo local, e um `tailscale serve` deixado pelo produto é desligado uma vez.
+O produto deixa de oferecer, configurar, detectar e aceitar o Tailscale. O que funciona sem ele continua: o link do celular pela Wi-Fi e por HTTPS, o compartilhamento pela rede de casa, o bot-link e o empréstimo de computador no modo local.
 
 **Personagens**
-- **Lia, que rodava `npx dmzbot serve --tailscale`:** na próxima versão, `--tailscale` é recusado com uma frase que diz o que usar no lugar; o servidor salvo com acesso `tailscale` sobe como local, com um aviso no log, e o `tailscale serve` que o produto tinha ligado é desligado.
-- **Caio, que usava o desktop como cliente pelo companion (`*.ts.net`):** o app sobe com o próprio servidor, como qualquer desktop; o pareamento antigo é apagado. O modo cliente `https:` vem na 2026-12-14-22.
+- **Lia, que roda `npx dmzbot serve --lan`:** nada muda; `--tailscale` some do uso e, se digitado, é um argumento desconhecido como qualquer outro.
+- **Caio, que quer usar o desktop como cliente de um servidor:** o modo cliente pelo companion sai; o modo cliente `https:` vem na 2026-12-14-22.
 - **Duda, que pareou o celular pela Wi-Fi:** nada muda; a opção do Tailscale some da tela de Dispositivos.
 
 ## Escopo
@@ -37,12 +37,12 @@ O produto deixa de oferecer, configurar, detectar e aceitar o Tailscale. O que f
 ### Servidor e CLI
 
 - `server/tailscale.ts` e `server/tailnet-listener.ts` saem; as funções que o `lan-share` usa (`hostAllowed`, `bareAddress`) vão para um módulo de rede local sem Tailscale. `server/lan-address.ts` deixa de separar endereços `tailscale`.
-- `cli.ts`, `cli-usage.ts`, `cli-reach.ts`, `cli-pairing.ts`, `cli-phone-setup.ts`, `service-cli.ts` e os textos de `headless/` perdem o Tailscale. `--tailscale` passa a ser recusado com a frase “O DmzBot não usa mais o Tailscale. Para acesso remoto, use HTTPS com um domínio; na rede de casa, use --lan.” (e a versão em inglês).
-- `config.ts`: `cliStartup.access` continua lendo `"tailscale"` e o trata como `"local"` (Q244); deixa de gravá-lo.
-- **Marca esquecida (Q244):** na partida, se existir `tailscale-serve.marker` na pasta de dados, o servidor tenta uma vez `tailscale serve --https=<porta> off` (só se a CLI existir), apaga a marca e registra o resultado no log. O desktop faz o mesmo com `tailnet-serve.marker`.
+- `cli.ts`, `cli-usage.ts`, `cli-reach.ts`, `cli-pairing.ts`, `cli-phone-setup.ts`, `service-cli.ts` e os textos de `headless/` perdem o Tailscale. `--tailscale` sai do parser e do uso; digitado, cai no `unknown argument` que o parser já dá a qualquer opção desconhecida.
+- `config.ts`: `cliStartup.access` perde o valor `"tailscale"` no tipo e na leitura.
+- **Marcas:** `tailscale-serve.marker`, `tailnet-serve.marker` e todo o código que as grava, lê ou limpa (`clearLeftoverTailscaleServe` e o equivalente do desktop) saem.
 - `index.ts`: sai `tailnetShare`; `publicUrl()` não cai mais na origem da tailnet; sai a mensagem do desktop `dmzbot:tailnet-share`.
 - `share-computer.ts`: `ShareAddress.kind` fica só `"lan"`.
-- `app-settings`: sai `remote.tailscale` do registro e dos cartões; o esquema do `phone-protocol` continua aceitando a chave na leitura e a ignora.
+- `app-settings`: sai `remote.tailscale` do registro, dos cartões e do esquema do `phone-protocol`.
 
 ### Rede privada (Q243)
 
@@ -52,13 +52,14 @@ O produto deixa de oferecer, configurar, detectar e aceitar o Tailscale. O que f
 ### Desktop
 
 - Saem `electron/tailnet.mjs` (o que for usado fora do Tailscale muda de lugar, respeitando `scripts/check-layer-imports.mjs`), `tailscale-check.mjs`, `tailnet-share.mjs`, `desktop-companion-client.mjs` e o que `main.mjs`, `preload.cjs`, `bridge-contract.json`, `companion.mjs`, `companion-settings.mjs`, `phone-link-routes.mjs`, `server-probe.mjs`, `place-reach.mjs` e `server-install-plan.mjs` têm do Tailscale.
-- **Dados (Q244):** `desktopCompanionRemote` no `credentials.bin` é ignorado e apagado na leitura, e o app sobe o próprio servidor; a rota `tailscale` do `companion-settings.json` é ignorada (a versão do arquivo sobe e a rota sai ao regravar).
+- **Dados:** `desktopCompanionRemote` sai do tipo e do código do `credentials.bin`; a rota `tailscale` sai do tipo do `companion-settings.json`, sem subir a versão do arquivo.
+- **Salvaguarda da origem local:** antes de `desktop-companion-client.mjs` sair, o `--dmz-local-origin` que ele gera muda de lugar, para o `preload.cjs` não tratar uma página remota como local.
 - `organization-entry.mjs` deixa de chamar `withoutDesktopCompanionAccess`.
 
 ### Companion do celular
 
 - `direct-routes.ts`, `listener.ts`, `endpoints.ts`, `mdns.ts`, `control.ts`, `index.ts` e os e2e: só a via Wi-Fi e as origens HTTPS.
-- **Contrato (Q245):** `pairing-link` continua aceitando o kind `tailnet` na leitura e não o emite; `routes: "local"` continua aceito e vale como só Wi-Fi.
+- **Contrato:** `pairing-link` perde o kind `tailnet`. `routes: "local"` (hoje “Wi-Fi e Tailscale”, `packages/phone-protocol/src/responses.ts`) passa a significar só Wi-Fi, sem leitura especial de dado antigo.
 
 ### Interface
 
@@ -72,44 +73,33 @@ O produto deixa de oferecer, configurar, detectar e aceitar o Tailscale. O que f
 - `scripts/doctor.mjs`: sai só a seção do Tailscale.
 - A frase de uso da rede local do macOS perde a menção ao Tailscale, se houver.
 
-## Compatibilidade
+## Dados antigos
 
-| Dado | Leitura na versão nova |
-| --- | --- |
-| `config.json` `cliStartup.access: "tailscale"` | vale como `"local"`, com aviso no log |
-| `tailscale-serve.marker`, `tailnet-serve.marker` | uma tentativa de `serve off`, marca apagada, resultado no log |
-| `credentials.bin` `desktopCompanionRemote` | ignorado e apagado; o app sobe o próprio servidor |
-| `companion-settings.json` rota `tailscale` | ignorada; sai ao regravar |
-| `devices.json` `routes: "local"` | só Wi-Fi |
-| link de pareamento com kind `tailnet` | aceito na leitura, sem uso |
-| lugares salvos `http://*.ts.net` ou `http://100.x` | recusados por `http:` fora de rede privada, com a frase de endereço inválido |
-| unidade de serviço com `serve --tailscale` | o `serve` recusa `--tailscale` com a frase acima; o operador reinstala o serviço |
-
-A volta de versão não perde dados: a versão anterior lê o que a nova grava, porque a nova só deixa de gravar campos.
+Nenhum. Sem instalação funcionando, nada lê, converte ou limpa dado salvo com o Tailscale: o código e os tipos só perdem os campos, valores e marcas. Um endereço `http://*.ts.net` ou `http://100.x` digitado cai na recusa de `http:` fora de rede privada da seção acima.
 
 ## Verificação
 
 | Decisão | Prova |
 | --- | --- |
 | Q239 | companion: Wi-Fi e HTTPS pareiam e respondem; nenhuma rota Tailscale existe |
-| Q240, Q244 | desktop com `desktopCompanionRemote` salvo sobe o próprio servidor e o dado sai do documento |
+| Q240 | desktop sem o modo cliente do companion; `desktopCompanionRemote` fora do código; uma página remota não recebe as chaves locais da ponte |
 | Q241 | `lan-share` funciona sem o módulo da tailnet; `/api/share/addresses` só com `lan` |
 | Q242, Q243 | `http://x.ts.net` e `http://100.64.0.1` recusados no servidor salvo, bot-link, colegas remotos, pareamento e MCP; `http://192.168.x` aceito |
-| Q244 | `cliStartup.access: "tailscale"` vira local com aviso; marca esquecida gera uma tentativa de `serve off` e some |
-| Q245 | `pairing-link` com kind `tailnet` lido; nenhum emitido |
+| Q244 (emendada) | `--tailscale` dá `unknown argument`; `cliStartup.access` sem `"tailscale"`; nenhum código de marca |
+| Q245 (emendada) | `pairing-link` sem o kind `tailnet`; `routes: "local"` documentado como só Wi-Fi |
 | Q247, Q248, Q249 | scripts removidos; `dev:doctor` sem a seção; notas antigas intactas |
-| todos | `git grep -i tailscale` só acha histórico permitido (notas de release, `docs/changes/`, ADRs, `.superpowers/`) e as leituras de compatibilidade, numa lista fixa testada |
+| todos | `git grep -i tailscale` só acha histórico permitido (notas de release, `docs/changes/`, ADRs, `.superpowers/`), numa lista fixa testada |
 
 **Critérios de aceite**
 1. Nenhuma tela, comando, rota ou texto vivo oferece o Tailscale.
-2. Quem usava o Tailscale sobe sem travar, e nenhum `tailscale serve` do produto fica ligado.
+2. Nenhum código lê, grava ou limpa campo, valor ou marca do Tailscale.
 3. Celular pela Wi-Fi, compartilhamento pela rede de casa, bot-link e empréstimo seguem funcionando no modo local.
 4. `http:` em `*.ts.net` e 100.64/10 é recusado em todos os pontos.
 5. A catraca de menções restantes passa.
 
 ## Decisões desta spec
 
-As do grilling (Q239 a Q249) e, do orquestrador:
-1. `--tailscale` é recusado com frase (não ignorado em silêncio), para quem tem serviço instalado saber o que mudou.
-2. Uma catraca (`scripts/testing/no-tailscale.test.ts`) lista os arquivos onde o termo ainda pode aparecer (compatibilidade e histórico) e falha com qualquer outro.
+As do grilling (Q239 a Q249, com a Q244 e a Q245 revistas pela emenda) e, do orquestrador:
+1. (Revista pela emenda.) `--tailscale` sai do parser, sem frase própria.
+2. Uma catraca (`scripts/testing/no-tailscale.test.ts`) lista os arquivos onde o termo ainda pode aparecer (só histórico) e falha com qualquer outro.
 3. As funções do `lan-share` vão para `server/lan-host.ts`.
