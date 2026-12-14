@@ -73,4 +73,16 @@ describe("the people of this server, for the other contexts", () => {
     disable(carla);
     expect(directory.managersOfBots()).not.toContain(personKeyOf(carla.id));
   });
+
+  it("answers for one person whether they manage bots now: active, and bots.manage in the profile as it is", () => {
+    const manager = createProfile(db, "cli", { name: "Bot keepers", permissions: ["bots.manage"], requiresCode: false });
+    const bia = add("bia@acme.test", manager.id);
+    const directory = createPeopleDirectory(db);
+    expect([bia, owner, carla, ana].map((person) => directory.canManageBots(personKeyOf(person.id)))).toEqual([true, true, true, false]);
+    expect(directory.canManageBots(personKeyOf("nobody"))).toBe(false);
+    db.prepare("DELETE FROM profile_permissions WHERE profile_id = ?").run(manager.id);
+    expect(directory.canManageBots(personKeyOf(bia.id)), "after losing the permission").toBe(false);
+    disable(owner);
+    expect(directory.canManageBots(personKeyOf(owner.id)), "a disabled person has none").toBe(false);
+  });
 });

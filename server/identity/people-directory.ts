@@ -22,6 +22,8 @@ export function createPeopleDirectory(db: DatabaseSync) {
       return { key: personKeyOf(id), id, name: String(row.name).trim() || nameFromEmail(email), email, profileId: row.profileId as string | null, state: row.state as PersonState };
     });
   const activeRows = () => rows().filter((person) => person.state === "active");
+  const manages = (person: { profileId: string | null }) =>
+    Boolean(person.profileId) && effectivePermissions(getProfile(db, person.profileId!)?.permissions ?? new Set()).has("bots.manage");
   /** Anyone with an account, invited and disabled people too: `state` says which, and only "active" is here now. */
   const byKey = (key: string): (DirectoryPerson & { state: PersonState }) | null => {
     const found = rows().find((person) => person.key === key);
@@ -39,9 +41,9 @@ export function createPeopleDirectory(db: DatabaseSync) {
     /** A disabled person too: they still own their bots. */
     nameOf: (key: string): string | null => byKey(key)?.name ?? null,
     /** The keys of the active people who may manage bots, the owner among them. */
-    managersOfBots: (): string[] => activeRows()
-      .filter((person) => person.profileId && effectivePermissions(getProfile(db, person.profileId)?.permissions ?? new Set()).has("bots.manage"))
-      .map((person) => person.key),
+    managersOfBots: (): string[] => activeRows().filter(manages).map((person) => person.key),
+    /** Whether this person is active and holds bots.manage in their profile as it is now. */
+    canManageBots: (key: string): boolean => activeRows().some((person) => person.key === key && manages(person)),
   };
 }
 

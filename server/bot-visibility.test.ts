@@ -552,6 +552,29 @@ describe("a Team Cloud's audiences", () => {
     expect(set({ kind: "member", person: BEN_KEY }, BEN_KEY).bot("adas-maus")).toBe(false);
   });
 
+  it("a server person's own DmzBot is never seen by whoever manages bots, its settings included", () => {
+    const own = { id: "adas-maus", threadId: "t-maus", defaultBot: { person: ADA_KEY }, visibility: "everyone", access: { everyone: "edit", people: { [BEN_KEY]: "edit" } } };
+    const rooms = [...openGroups, { id: "room-maus", threadId: "t-room-maus", memberIds: ["pub", "adas-maus"] }];
+    const set = (viewer: Viewer, person: string) => new VisibleSet([...open, own], rooms, viewer, undefined, { of: audienceOf, person });
+    const manager = set({ kind: "member", person: BEN_KEY, manages: true }, BEN_KEY);
+    expect([manager.bot("adas-maus"), manager.level("adas-maus"), manager.group("room-maus")]).toEqual([false, "none", false]);
+    expect(manager.bot("pub"), "every other bot is still configured by who manages bots").toBe(true);
+    const ada = set({ kind: "member", person: ADA_KEY, manages: true }, ADA_KEY);
+    expect([ada.bot("adas-maus"), ada.level("adas-maus")]).toEqual([true, "edit"]);
+  });
+
+  it("a deactivated person's own DmzBot is configured by whoever manages bots, with no conversation of it, and by no one else", () => {
+    const own = { id: "adas-maus", threadId: "t-maus", defaultBot: { person: ADA_KEY }, visibility: "everyone" };
+    let active = false;
+    const set = (viewer: Viewer, person: string) => new VisibleSet([...open, own], openGroups, viewer, undefined, { of: audienceOf, person, ownerActive: () => active });
+    const manager = () => set({ kind: "member", person: BEN_KEY, manages: true }, BEN_KEY);
+    const plain = () => set({ kind: "member", person: BEN_KEY }, BEN_KEY);
+    expect([manager().bot("adas-maus"), manager().level("adas-maus"), manager().thread("t-maus")]).toEqual([true, "edit", false]);
+    expect(plain().bot("adas-maus")).toBe(false);
+    active = true;
+    expect([manager().bot("adas-maus"), manager().level("adas-maus")], "reactivated, it is hers alone again").toEqual([false, "none"]);
+  });
+
   it("a bot's reorder is no bot's route", () => {
     expect(pathSubject("/api/bots/order")).toBeNull();
     expect(pathSubject("/api/bots/order-1/tasks")).toEqual({ kind: "bot", id: "order-1" });

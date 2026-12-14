@@ -19,6 +19,9 @@ export type { BotVisibility };
 export interface ThreadAudiences {
   of(threadId: string): Audience | undefined;
   person: string | null;
+  /** Whether this person is active in the directory now, read on each call: a deactivated person's own DmzBot is then
+   * configured, never read, by whoever manages bots. Absent: every person counts as active. */
+  ownerActive?(person: string): boolean;
   /** A bot's conversation as this person has read it: its unread mark and read line their own (host/room-reads.ts). */
   ownTask?<T extends { threadId: string; unread?: boolean; lastReadMessageId?: string }>(task: T): T;
   /** The person whose private chat a routine lives in (routine-home.ts), else null. */
@@ -284,7 +287,10 @@ export class VisibleSet {
   /** Whether the viewer sees the bot: its settings for whoever manages bots, else only what they read of it. */
   bot(id: string): boolean {
     if (this.everything) return true;
-    return (this.viewer.kind === "member" && this.viewer.manages === true && this.bots.has(id)) || this.reads(id);
+    const bot = this.bots.get(id);
+    const configurable = this.viewer.kind === "member" && this.viewer.manages === true && bot !== undefined;
+    // Whoever manages bots configures every bot, another person's own DmzBot only once that person is deactivated.
+    return (configurable && (!this.someoneElsesOwn(bot) || this.audiences?.ownerActive?.(defaultBotPerson(bot)) === false)) || this.reads(id);
   }
 
   /** Whether the bot's and its rooms' conversations are open to the viewer, which managing bots does not change. */

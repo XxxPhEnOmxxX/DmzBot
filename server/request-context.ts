@@ -2,13 +2,32 @@
 // write ask: identity.db and `server/atomic.ts`. Outside server mode nothing enters a request, so nothing is asked.
 import { AsyncLocalStorage } from "node:async_hooks";
 
-const requests = new AsyncLocalStorage<{ reads: boolean; route: string }>();
+const requests = new AsyncLocalStorage<{ reads: boolean; route: string; purpose?: WritePurpose }>();
 
 /** What a GET may write, each with why. */
 const ALLOWED: ReadonlyArray<{ write: RegExp; why: string }> = [
   { write: /^identity\.db UPDATE sessions SET last_used_at\b/, why: "using a session slides its term" },
   { write: /^identity\.db UPDATE script_tokens SET last_used_at\b/, why: "the list of tokens says when each was last used" },
 ];
+
+/** A closed set of named purposes. Only the code that owns one activates it, around the one call that writes. */
+export type WritePurpose = "own-dmzbot";
+
+/** What a GET may write inside a purpose, each with why. The identity.db stays refused there. */
+const PURPOSES: Readonly<Record<WritePurpose, ReadonlyArray<{ write: RegExp; why: string }>>> = {
+  "own-dmzbot": [
+    { write: /^a file$/, why: "a person's first request makes their own DmzBot (spec 2026-12-13-04, decision 7): once, idempotent, and from nothing the request carries" },
+  ],
+};
+
+/** Runs `work` with the purpose active, and only for its duration. */
+export function withWritePurpose<T>(purpose: WritePurpose, work: () => T): T {
+  const request = requests.getStore();
+  if (!request) return work();
+  const before = request.purpose;
+  request.purpose = purpose;
+  try { return work(); } finally { if (before === undefined) delete request.purpose; else request.purpose = before; }
+}
 
 const logged = new Set<string>();
 
@@ -25,6 +44,7 @@ export function enterRequest(method: string, path: string): void {
 export function noteWrite(what: string): void {
   const request = requests.getStore();
   if (!request?.reads || ALLOWED.some((allowed) => allowed.write.test(what))) return;
+  if (request.purpose && PURPOSES[request.purpose].some((allowed) => allowed.write.test(what))) return;
   const line = `GET wrote: ${request.route} -> ${what}`;
   if (process.env.DMZ_GET_WRITES === "throw") {
     console.error(line);

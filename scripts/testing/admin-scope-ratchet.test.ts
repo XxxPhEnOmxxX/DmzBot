@@ -9,7 +9,7 @@ const SERVER = join(import.meta.dirname, "..", "..", "server");
 const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/cli-pairing.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/cloud-owner.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/helper-followup.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
+  ["server/helper-followup.ts", 1, "the place's own DmzBot, which only local mode has; a server person never takes it"],
   ["server/index.ts", 10, "Cloud owner, lending and per-person views that move with 2026-12-13-04"],
   ["server/live-access.ts", 1, "the Codex Live call is loopback-only (desktop)"],
   ["server/own-home.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
@@ -22,7 +22,6 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/headless/token.ts", 1, "loopback or paired-device branch of local mode; a server-mode person never takes it"],
   ["server/host/brief.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
   ["server/host/first-hour-host.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
-  ["server/host/helper-suggestion.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
   ["server/host/person-names.ts", 1, "who sees whose data, or the Cloud's owner: per-person data is change 2026-12-13-04"],
   ["server/host/phones.ts", 5, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/app-settings.ts", 2, "the owner's own window (desktop), not a server-mode route"],

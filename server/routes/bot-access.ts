@@ -83,6 +83,8 @@ export function createBotAccessRoutes(deps: BotAccessRouteDeps): RouteHandler {
     const bot = store.bot(one[1]!);
     if (!bot) return json(res, 404, userError("serverError.bot.missing"));
     if (serverPeople ? !may(auth, "bots.manage") : deps.levelOf(auth, bot.id) !== "edit") return json(res, 403, refusalFor(bot.name, "edit"));
+    // Security invariant: a person's own DmzBot is theirs alone; no sharing is written for it, by anyone.
+    if (serverPeople && bot.defaultBot?.person) return json(res, 409, { error: `${bot.name} is a person's own and is never shared.` });
     const body = await readBody(req);
     const current = store.bot(bot.id);
     if (!current) return json(res, 404, userError("serverError.bot.missing"));

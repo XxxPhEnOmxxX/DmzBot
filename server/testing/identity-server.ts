@@ -3,6 +3,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import type { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +51,8 @@ export interface IdentityServer {
   profileOf(cookie: string): string;
   /** Opens the event stream of that person: every event read so far, and whether the server has closed it. */
   stream(cookie: string, query?: string): EventStreamReader;
+  /** Runs `use` on the server's identity.db, for a change the API does not offer to a test (a new address, a state). */
+  database<T>(use: (db: DatabaseSync) => T): T;
   output(): string;
   stop(): Promise<void>;
 }
@@ -209,6 +212,10 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
       } finally {
         db.close();
       }
+    },
+    database(use) {
+      const db = openIdentityDb(dataDir);
+      try { return use(db); } finally { db.close(); }
     },
     output: () => output,
     stop,
