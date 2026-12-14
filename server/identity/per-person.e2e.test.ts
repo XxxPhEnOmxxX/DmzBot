@@ -169,6 +169,84 @@ describe("a member's own bot on a server", () => {
   });
 });
 
+describe("a stream that comes back after who may use a bot changed", () => {
+  let server: IdentityServer;
+  let owner: string, ana: string, diego: string, carla: string;
+  beforeAll(async () => {
+    server = await startIdentityServer();
+    [owner, ana, diego, carla] = [server.ownerCookie(), server.cookieFor([]), server.cookieFor([]), server.cookieFor(["bots.manage"])];
+  }, 90_000);
+  afterAll(async () => { await server?.stop(); });
+
+  const common = async (name: string) => (await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body.bot as Bot;
+  const open = async (cookie: string, since?: string) => {
+    const stream = server.stream(cookie, since === undefined ? "" : `?since=${encodeURIComponent(since)}`);
+    const { cursor, resumed } = (await stream.waitFor((event) => event.event === "hello")).data as { cursor: string; resumed: boolean };
+    return { stream, cursor, resumed };
+  };
+  const tell = async (cookie: string, bot: Bot, text: string) => {
+    await expect.poll(async () => (await botFor(server, carla, bot.id) as Bot & { busy?: boolean }).busy === true, { timeout: 30_000 }).toBe(false);
+    expect((await say(server, cookie, bot, bot.threadId, text)).status).toBeLessThan(300);
+  };
+  const names = (stream: EventStreamReader, ...texts: string[]) => stream.events.filter((event) => texts.some((text) => JSON.stringify(event.data).includes(text)));
+
+  it("starts over instead of resuming: who keeps the bot misses nothing, and who lost it is sent nothing more of it", async () => {
+    const bot = await common("Shared"), other = await common("Other");
+    const hers = await open(ana), his = await open(diego);
+    await tell(ana, bot, "said before the change");
+    await told(hers.stream, "said before the change");
+    await told(his.stream, "said before the change");
+    await useBy(server, carla, bot, { everyone: "none", people: { [await keyOf(server, ana)]: "chat" } });
+    await Promise.all([hers.stream.closed(), his.stream.closed()]);
+    // With nobody connected the server skips whole bot frames, and refuses to resume for that alone.
+    await open(carla);
+    await tell(ana, bot, "said while away");
+
+    const back = await open(ana, hers.cursor), out = await open(diego, his.cursor);
+    expect([back.resumed, out.resumed]).toEqual([false, false]);
+    const read = await server.answer("GET", `/api/threads/${bot.threadId}/messages`, ana);
+    for (const text of ["said before the change", "said while away"]) expect(JSON.stringify(read.body)).toContain(text);
+    expect(await botFor(server, diego, bot.id)).toBeUndefined();
+    expect((await server.answer("GET", `/api/threads/${bot.threadId}/messages`, diego)).status).toBe(404);
+
+    await tell(ana, bot, "said after coming back");
+    await told(back.stream, "said after coming back");
+    // Sent after Ana's: once Diego reads it, hers would have reached them.
+    await tell(diego, other, "a line in the other bot");
+    await told(out.stream, "a line in the other bot");
+    expect(names(out.stream, bot.id, bot.threadId, "said ")).toEqual([]);
+
+    const again = await open(ana, back.cursor), outAgain = await open(diego, out.cursor);
+    expect([again.resumed, outAgain.resumed]).toEqual([true, true]);
+    await told(again.stream, "said after coming back");
+    await told(outAgain.stream, "a line in the other bot");
+    expect(names(outAgain.stream, bot.id, bot.threadId, "said ")).toEqual([]);
+  }, 180_000);
+
+  it("starts over from a cursor taken at the change itself, and resumes from the first event after it", async () => {
+    const bot = await common("Quiet");
+    await useBy(server, carla, bot, { everyone: "none", people: { [await keyOf(server, ana)]: "chat" } });
+    const first = await open(ana);
+    const same = await open(ana, first.cursor);
+    expect([same.cursor, same.resumed]).toEqual([first.cursor, false]);
+    await tell(ana, bot, "the first line since");
+    await told(same.stream, "the first line since");
+    const later = await open(ana);
+    expect((await open(ana, later.cursor)).resumed).toBe(true);
+  }, 120_000);
+
+  it("stays open when only the level changes, and tells the person their new level", async () => {
+    const bot = await common("Levels"), key = await keyOf(server, ana);
+    await useBy(server, carla, bot, { everyone: "none", people: { [key]: "chat" } });
+    const { stream } = await open(ana);
+    await useBy(server, carla, bot, { everyone: "none", people: { [key]: "view" } });
+    await stream.waitFor((event) => event.event === "bot" && (event.data.bot as { id?: string; yourAccess?: string }).id === bot.id && (event.data.bot as { yourAccess?: string }).yourAccess === "view", 30_000);
+    expect((await say(server, ana, bot, bot.threadId, "may I")).status).toBe(403);
+    await tell(owner, bot, "still listening");
+    await told(stream, "still listening");
+  }, 120_000);
+});
+
 describe("a run in a conversation several people read", () => {
   let server: IdentityServer;
   beforeAll(async () => { server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang" }); }, 90_000);
