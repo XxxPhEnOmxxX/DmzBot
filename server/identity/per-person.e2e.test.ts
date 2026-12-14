@@ -14,7 +14,8 @@ import { IDENTITY_SESSION_COOKIE } from "./server-mode.ts";
 import { createSession } from "./sessions.ts";
 import { activePerson } from "./test-fixtures.ts";
 
-type Bot = { id: string; threadId: string; tasks: { threadId: string; unread?: boolean; private?: boolean }[] };
+type Room = { id: string; threadId: string };
+type Bot = { id: string; threadId: string; mainThreadId?: string; tasks: { threadId: string; unread?: boolean; private?: boolean; title?: string; sharedChat?: boolean }[] };
 
 const botFor = async (server: IdentityServer, cookie: string, id: string) =>
   ((await server.answer("GET", "/api/bots", cookie)).body.bots as Bot[]).find((bot) => bot.id === id)!;
@@ -22,6 +23,14 @@ const say = (server: IdentityServer, cookie: string, bot: { id: string }, thread
   server.answer("POST", `/api/bots/${bot.id}/messages`, cookie, {}, { text, threadId, sendId: randomUUID() });
 const useBy = async (server: IdentityServer, owner: string, bot: { id: string }, access: unknown) =>
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, access)).status).toBe(200);
+/** A room everyone who may use the bot reads: what several people read on a server. */
+const roomOf = async (server: IdentityServer, owner: string, bot: { id: string }) => {
+  const made = await server.answer("POST", "/api/groups", owner, {}, { name: "Hall", memberIds: [bot.id] });
+  expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+  return made.body.group as Room;
+};
+const post = (server: IdentityServer, cookie: string, room: Room, text: string) =>
+  server.answer("POST", `/api/groups/${room.id}/messages`, cookie, {}, { text, threadId: room.threadId, sendId: randomUUID() });
 const keyOf = async (server: IdentityServer, cookie: string) => {
   const { email } = (await server.answer("GET", "/api/identity/me", cookie)).body.person as { email: string };
   return ((await server.answer("GET", "/api/team/people", cookie)).body.people as { key: string; email: string }[]).find((one) => one.email === email)!.key;
@@ -32,6 +41,7 @@ describe("a private conversation on a server", () => {
   let server: IdentityServer;
   let owner: string, ana: string, diego: string, manager: string;
   let bot: Bot;
+  let hall: Room;
   let mine: string;
   let diegoCursor: string, anaCursor: string;
   let diegoStream: EventStreamReader;
@@ -44,6 +54,7 @@ describe("a private conversation on a server", () => {
     diego = server.cookieFor([]);
     manager = server.cookieFor(["bots.manage"]);
     bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Helper", visibility: "everyone" })).body.bot as Bot;
+    hall = await roomOf(server, owner, bot);
     const anaStream = server.stream(ana);
     diegoStream = server.stream(diego);
     anaCursor = String((await anaStream.waitFor((event) => event.event === "hello")).data.cursor);
@@ -54,7 +65,7 @@ describe("a private conversation on a server", () => {
     expect((await say(server, ana, bot, mine, SECRET)).status).toBeLessThan(300);
     await told(anaStream, SECRET);
     // Sent after Ana's: once Diego reads it, hers would have reached them.
-    expect((await say(server, diego, bot, bot.threadId, "a line for everyone")).status).toBeLessThan(300);
+    expect((await post(server, diego, hall, "a line for everyone")).status).toBeLessThan(300);
     await told(diegoStream, "a line for everyone");
   }, 120_000);
   afterAll(async () => { await server?.stop(); });
@@ -100,10 +111,10 @@ describe("a private conversation on a server", () => {
     for (const other of [diego, manager, owner]) expect(await listed(other)).not.toContain(mine);
   }, 60_000);
 
-  it("keeps each person's own unread mark on the shared chat", async () => {
-    const unread = async (cookie: string) => (await botFor(server, cookie, bot.id)).tasks.find((task) => task.threadId === bot.threadId)?.unread === true;
+  it("keeps each person's own unread mark on a room", async () => {
+    const unread = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.groups as (Room & { unread?: boolean })[]).find((room) => room.id === hall.id)?.unread === true;
     await expect.poll(() => unread(ana), { timeout: 30_000 }).toBe(true);
-    expect((await server.answer("POST", `/api/bots/${bot.id}/read`, ana, {}, { threadId: bot.threadId })).status).toBeLessThan(300);
+    expect((await server.answer("POST", `/api/groups/${hall.id}/read`, ana, {}, { threadId: hall.threadId })).status).toBeLessThan(300);
     expect([await unread(ana), await unread(diego)]).toEqual([false, true]);
   }, 60_000);
 
@@ -222,16 +233,17 @@ describe("a stream that comes back after who may use a bot changed", () => {
   }, 90_000);
   afterAll(async () => { await server?.stop(); });
 
-  const common = async (name: string) => (await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body.bot as Bot;
+  /** A bot and the room where everyone who may use it reads what is said. */
+  const common = async (name: string) => {
+    const bot = (await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body.bot as Bot;
+    return { id: bot.id, hall: await roomOf(server, owner, bot) };
+  };
   const open = async (cookie: string, since?: string) => {
     const stream = server.stream(cookie, since === undefined ? "" : `?since=${encodeURIComponent(since)}`);
     const { cursor, resumed } = (await stream.waitFor((event) => event.event === "hello")).data as { cursor: string; resumed: boolean };
     return { stream, cursor, resumed };
   };
-  const tell = async (cookie: string, bot: Bot, text: string) => {
-    await expect.poll(async () => (await botFor(server, carla, bot.id) as Bot & { busy?: boolean }).busy === true, { timeout: 30_000 }).toBe(false);
-    expect((await say(server, cookie, bot, bot.threadId, text)).status).toBeLessThan(300);
-  };
+  const tell = async (cookie: string, bot: { hall: Room }, text: string) => expect((await post(server, cookie, bot.hall, text)).status).toBeLessThan(300);
   const names = (stream: EventStreamReader, ...texts: string[]) => stream.events.filter((event) => texts.some((text) => JSON.stringify(event.data).includes(text)));
 
   it("starts over instead of resuming: who keeps the bot misses nothing, and who lost it is sent nothing more of it", async () => {
@@ -245,26 +257,28 @@ describe("a stream that comes back after who may use a bot changed", () => {
     // With nobody connected the server skips whole bot frames, and refuses to resume for that alone.
     await open(carla);
     await tell(ana, bot, "said while away");
+    const read = async () => JSON.stringify((await server.answer("GET", `/api/threads/${bot.hall.threadId}/messages`, ana)).body);
+    // A line waits its turn while the room's bot answers an earlier one; until it is out, a new cursor is the change's own.
+    await expect.poll(read, { timeout: 30_000 }).toContain("said while away");
 
     const back = await open(ana, hers.cursor), out = await open(diego, his.cursor);
     expect([back.resumed, out.resumed]).toEqual([false, false]);
-    const read = await server.answer("GET", `/api/threads/${bot.threadId}/messages`, ana);
-    for (const text of ["said before the change", "said while away"]) expect(JSON.stringify(read.body)).toContain(text);
+    expect(await read()).toContain("said before the change");
     expect(await botFor(server, diego, bot.id)).toBeUndefined();
-    expect((await server.answer("GET", `/api/threads/${bot.threadId}/messages`, diego)).status).toBe(404);
+    expect((await server.answer("GET", `/api/threads/${bot.hall.threadId}/messages`, diego)).status).toBe(404);
 
     await tell(ana, bot, "said after coming back");
     await told(back.stream, "said after coming back");
     // Sent after Ana's: once Diego reads it, hers would have reached them.
     await tell(diego, other, "a line in the other bot");
     await told(out.stream, "a line in the other bot");
-    expect(names(out.stream, bot.id, bot.threadId, "said ")).toEqual([]);
+    expect(names(out.stream, bot.id, bot.hall.id, bot.hall.threadId, "said ")).toEqual([]);
 
     const again = await open(ana, back.cursor), outAgain = await open(diego, out.cursor);
     expect([again.resumed, outAgain.resumed]).toEqual([true, true]);
     await told(again.stream, "said after coming back");
     await told(outAgain.stream, "a line in the other bot");
-    expect(names(outAgain.stream, bot.id, bot.threadId, "said ")).toEqual([]);
+    expect(names(outAgain.stream, bot.id, bot.hall.id, bot.hall.threadId, "said ")).toEqual([]);
   }, 180_000);
 
   it("starts over from a cursor taken at the change itself, and resumes from the first event after it", async () => {
@@ -290,7 +304,7 @@ describe("a stream that comes back after who may use a bot changed", () => {
     const { stream } = await open(ana);
     await useBy(server, carla, bot, { everyone: "none", people: { [key]: "view" } });
     await stream.waitFor((event) => event.event === "bot" && (event.data.bot as { id?: string; yourAccess?: string }).id === bot.id && (event.data.bot as { yourAccess?: string }).yourAccess === "view", 30_000);
-    expect((await say(server, ana, bot, bot.threadId, "may I")).status).toBe(403);
+    expect((await post(server, ana, bot.hall, "may I")).status).toBe(403);
     await tell(owner, bot, "still listening");
     await told(stream, "still listening");
   }, 120_000);
@@ -301,15 +315,14 @@ describe("a run in a conversation several people read", () => {
   beforeAll(async () => { server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang" }); }, 90_000);
   afterAll(async () => { await server?.stop(); });
 
-  it("is stopped by whoever asked for it or manages bots, and another person's line waits", async () => {
+  it("is stopped by whoever asked for it or manages bots, not by another person who writes there", async () => {
     const owner = server.ownerCookie(), ana = server.cookieFor([]), diego = server.cookieFor([]);
     const bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Helper", visibility: "everyone" })).body.bot as Bot;
-    expect((await say(server, ana, bot, bot.threadId, "take your time")).status).toBeLessThan(300);
-    await expect.poll(async () => (await botFor(server, ana, bot.id) as Bot & { busy?: boolean }).busy, { timeout: 30_000 }).toBe(true);
-    const stream = server.stream(diego);
-    expect((await say(server, diego, bot, bot.threadId, "mine can wait")).status).toBeLessThan(300);
-    await stream.waitFor((event) => event.event === "bot.queued" && JSON.stringify(event.data).includes("mine can wait"), 30_000);
-    const interrupt = (cookie: string) => server.answer("POST", `/api/bots/${bot.id}/interrupt`, cookie, {}, { threadId: bot.threadId });
+    const hall = await roomOf(server, owner, bot);
+    expect((await post(server, ana, hall, "take your time")).status).toBeLessThan(300);
+    await expect.poll(() => existsSync(server.dumpPath), { timeout: 30_000 }).toBe(true);
+    expect((await post(server, diego, hall, "mine can wait")).status).toBeLessThan(300);
+    const interrupt = (cookie: string) => server.answer("POST", `/api/groups/${hall.id}/interrupt`, cookie, {}, { threadId: hall.threadId });
     expect((await interrupt(diego)).status).toBe(403);
     expect((await interrupt(ana)).status).toBeLessThan(300);
   }, 120_000);
@@ -465,6 +478,114 @@ describe("a question the bot forwards to the person who answers it", () => {
   }, 120_000);
 });
 
+// The server has no conversation everyone reads (ADR 0011, items 2.1 and 2.7).
+describe("a conversation nobody else is in", () => {
+  let server: IdentityServer;
+  let manager: string, ana: string, beto: string, eva: string;
+  let orbit: Bot, atlas: Bot;
+  const SECRET = "the salary Ana typed first";
+  const task = async (cookie: string, bot: { id: string }, threadId: string) => (await botFor(server, cookie, bot.id))?.tasks.find((one) => one.threadId === threadId);
+  const readers = async (threadId: string) => {
+    const found: string[] = [];
+    for (const [name, cookie] of Object.entries({ ana, beto, eva, manager })) if ((await server.answer("GET", `/api/threads/${threadId}/messages`, cookie)).status === 200) found.push(name);
+    return found;
+  };
+  const hand = async (bot: { id: string }, cookie: string) =>
+    expect((await server.answer("PUT", `/api/bots/${bot.id}/reports-to`, manager, {}, { person: await keyOf(server, cookie) })).status).toBe(200);
+
+  beforeAll(async () => {
+    server = await startIdentityServer({ FAKE_CLAUDE_MODE: "hang" });
+    [manager, ana, beto, eva] = [server.cookieFor(["bots.manage", "rooms.create", "routines.create"]), server.cookieFor(["bots.create"]), server.cookieFor(["bots.create"]), server.cookieFor([])];
+    orbit = (await server.answer("POST", "/api/bots", ana, {}, { name: "Orbit" })).body.bot as Bot;
+    atlas = (await server.answer("POST", "/api/bots", beto, {}, { name: "Atlas" })).body.bot as Bot;
+    for (const bot of [orbit, atlas]) await useBy(server, manager, bot, { everyone: "chat", people: {} });
+  }, 120_000);
+  afterAll(async () => { await server?.stop(); });
+
+  it("is the bot's main one: whoever made the bot reads it, and nobody else by a route, a stream or a search", async () => {
+    const stream = server.stream(beto);
+    await stream.waitFor((event) => event.event === "hello");
+    expect((await say(server, ana, orbit, orbit.threadId, SECRET)).status).toBeLessThan(300);
+    const hall = await roomOf(server, manager, orbit);
+    // Sent after Ana's: once Beto reads it, hers would have reached him.
+    expect((await post(server, beto, hall, "a line in the hall")).status).toBeLessThan(300);
+    await told(stream, "a line in the hall");
+    expect(stream.events.filter((event) => [orbit.threadId, SECRET].some((text) => JSON.stringify(event.data).includes(text)))).toEqual([]);
+    expect(await readers(orbit.threadId)).toEqual(["ana"]);
+    expect((await say(server, beto, orbit, orbit.threadId, "let me in")).status).toBe(404);
+    const hits = async (cookie: string) => ((await server.answer("GET", "/api/search?q=salary", cookie)).body.hits as { threadId: string }[]).map((hit) => hit.threadId);
+    await expect.poll(() => hits(ana), { timeout: 30_000 }).toContain(orbit.threadId);
+    for (const other of [beto, eva, manager]) expect(await hits(other)).toEqual([]);
+    expect(await botFor(server, ana, orbit.id)).toMatchObject({ mainThreadId: orbit.threadId, tasks: [{ threadId: orbit.threadId, private: true }] });
+    for (const other of [beto, eva, manager]) {
+      const seen = await botFor(server, other, orbit.id);
+      expect([seen.threadId, seen.mainThreadId, seen.tasks]).toEqual([undefined, undefined, []]);
+    }
+    for (const cookie of [ana, beto, eva, manager]) expect(JSON.stringify((await server.answer("GET", "/api/bots", cookie)).body)).not.toMatch(/Shared chat|sharedChat/);
+    stream.close();
+  }, 120_000);
+
+  it("is the room's when a bot opens it from a room, and its source's person's when from their chat, with nothing of it in the owner's", async () => {
+    const running = () => { try { return (JSON.parse(readFileSync(server.dumpPath, "utf8")) as { mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } }).mcpConfig.mcpServers.agents.env; } catch { return {}; } };
+    const runs = (bot: { id: string }) => expect.poll(() => running().DMZ_BOT_ID, { timeout: 30_000 }).toBe(bot.id);
+    const nova = (await server.answer("POST", "/api/bots", ana, {}, { name: "Nova" })).body.bot as Bot;
+    /** The turn this line starts is held open by the fake engine, and hands Atlas work through the real internal route. */
+    const handOn = async (start: () => Promise<{ status: number }>, message: string) => {
+      rmSync(server.dumpPath, { force: true });
+      expect((await start()).status).toBeLessThan(300);
+      await runs(nova);
+      const env = running();
+      const answered = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/coordinate-bots`, {
+        method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.DMZ_COMMS_TOKEN}` }, body: JSON.stringify({ botIds: [atlas.id], message, reply: "none" }) });
+      const body = await answered.json() as { receipts?: { threadId?: string }[] };
+      expect([answered.status, Boolean(body.receipts?.[0]?.threadId)], JSON.stringify(body)).toEqual([200, true]);
+      // Atlas's own turn writes its launch in the same place: let it before the next one is read.
+      await runs(atlas);
+      return body.receipts![0]!.threadId!;
+    };
+    await useBy(server, manager, nova, { everyone: "chat", people: {} });
+    const hall = await roomOf(server, manager, nova);
+    const fromRoom = await handOn(() => post(server, eva, hall, "@Nova pass this on"), "Count the chairs.");
+    expect(await readers(fromRoom)).toEqual(["ana", "beto", "eva", "manager"]);
+    expect((await task(beto, atlas, fromRoom))?.private).toBeUndefined();
+
+    const opened = await server.answer("POST", `/api/bots/${nova.id}/tasks`, eva, {}, { title: "Eva alone" });
+    const evas = (opened.body.task as { threadId: string }).threadId;
+    const fromChat = await handOn(() => say(server, eva, nova, evas, "pass this on too"), "Eva asked about her holiday.");
+    expect(fromChat).not.toBe(fromRoom);
+    expect(await readers(fromChat)).toEqual(["eva"]);
+    // Atlas is Beto's: neither piece of work leaves a line in his own conversation with it.
+    const betos = (await server.answer("GET", `/api/threads/${atlas.threadId}/messages`, beto)).body.messages as Line[];
+    expect(JSON.stringify(betos)).not.toMatch(/holiday|chairs/);
+
+    const gone = async () => (await server.answer("DELETE", `/api/groups/${hall.id}`, server.ownerCookie())).status;
+    for (const [path, threadId] of [[`/api/groups/${hall.id}`, hall.threadId], [`/api/bots/${atlas.id}`, fromRoom]]) await server.answer("POST", `${path}/interrupt`, manager, {}, { threadId });
+    await expect.poll(gone, { timeout: 30_000 }).toBeLessThan(300);
+    expect(await readers(fromRoom)).toEqual([]);
+  }, 180_000);
+
+  it("is the owner's when a routine starts it, and stays theirs when the bot changes hands", async () => {
+    const mira = (await server.answer("POST", "/api/bots", ana, {}, { name: "Mira" })).body.bot as Bot;
+    await useBy(server, manager, mira, { everyone: "chat", people: {} });
+    const made = await server.answer("POST", "/api/routines", manager, {}, { name: "Morning", prompt: "Summarise the morning.", botId: mira.id, enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    const run = async (owner: string) => {
+      const known = new Set((await botFor(server, owner, mira.id)).tasks.map((one) => one.threadId));
+      const started = await server.answer("POST", `/api/routines/${(made.body.routine as { id: string }).id}/run`, manager);
+      expect(started.status, JSON.stringify(started.body)).toBeLessThan(300);
+      const fresh = async () => (await botFor(server, owner, mira.id)).tasks.map((one) => one.threadId).filter((id) => !known.has(id));
+      await expect.poll(async () => (await fresh()).length, { timeout: 30_000 }).toBeGreaterThan(0);
+      return (await fresh())[0]!;
+    };
+    const first = await run(ana);
+    expect(await readers(first)).toEqual(["ana"]);
+    expect((await server.answer("POST", `/api/bots/${mira.id}/interrupt`, ana, {}, { threadId: first })).status).toBeLessThan(300);
+    await hand(mira, beto);
+    expect([await readers(first), await readers(mira.threadId)]).toEqual([["ana"], ["ana"]]);
+    expect(await readers(await run(beto))).toEqual(["beto"]);
+  }, 180_000);
+});
+
 // The journeys of the spec, in order, on one server: two members and an administrator with every administrative permission.
 describe("Ana, Diego and Carla on one server", () => {
   type Person = { id: string; cookie: string; key: string };
@@ -539,7 +660,7 @@ describe("Ana, Diego and Carla on one server", () => {
       await told(chat.stream, chat.secret);
     }
     // Sent last: whoever reads it would have been sent the others' lines before it.
-    expect((await say(server, owner, shared, shared.threadId, "a word to everyone")).status).toBeLessThan(300);
+    expect((await post(server, owner, await roomOf(server, owner, shared), "a word to everyone")).status).toBeLessThan(300);
     for (const { stream } of chats.values()) await told(stream, "a word to everyone");
   }, 180_000);
   afterAll(async () => { await server?.stop(); await mailbox?.close(); });

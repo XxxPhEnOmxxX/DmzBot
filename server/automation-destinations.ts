@@ -8,6 +8,9 @@ import { threadTitleFrom, type Message, type Store, type TaskRecord } from "./st
 export interface AutomationDestinationDeps {
   store: Pick<Store, "bot" | "createTask" | "messagesFor" | "taskByThread">;
   mainThread(botId: string): string | undefined;
+  /** Server mode: whether this is the bot's owner's own conversation now. A report carries what the owner's run read, so
+   * it goes to no other, the one of whoever owned the bot before included. */
+  ownersChat?(botId: string, threadId: string): boolean;
   runs(): readonly Pick<RoutineRun, "webhookId" | "routineId" | "botId" | "resultsThreadId" | "report">[];
   /** Only on a Cloud home. */
   cloud: {
@@ -40,19 +43,21 @@ export function isOwnResultsChat(routineName: string, task: Pick<TaskRecord, "ti
 
 export function createAutomationDestinations(deps: AutomationDestinationDeps) {
   const { store, cloud } = deps;
+  const reaches = (botId: string, task: TaskRecord | null | undefined | ""): task is TaskRecord =>
+    available(task) && deps.ownersChat?.(botId, task.threadId) !== false;
   const chatOfItsOwn = (botId: string, name: string, person?: string) => {
     return store.createTask(botId, `${name} · Results`, false, undefined, undefined, undefined, undefined, undefined,
       person ? (created) => cloud?.opened(created.threadId, person) : undefined)?.threadId;
   };
   function isAvailable(botId: string, threadId: string): boolean {
     const bot = store.bot(botId);
-    return Boolean(bot && !bot.hidden && available(store.taskByThread(botId, threadId)));
+    return Boolean(bot && !bot.hidden && reaches(botId, store.taskByThread(botId, threadId)));
   }
   return {
     isAvailable,
     postThread(trigger: { botId: string; resultsThreadId?: string }, forceNew: boolean): string | undefined {
       const previous = trigger.resultsThreadId ? store.taskByThread(trigger.botId, trigger.resultsThreadId) : undefined;
-      return !forceNew && available(previous) ? previous.threadId : store.createTask(trigger.botId, "Updates", false)?.threadId;
+      return !forceNew && reaches(trigger.botId, previous) ? previous.threadId : store.createTask(trigger.botId, "Updates", false)?.threadId;
     },
     canChooseEventThread(botId: string, threadId: string): boolean {
       return !cloud && isAvailable(botId, threadId);
@@ -65,14 +70,14 @@ export function createAutomationDestinations(deps: AutomationDestinationDeps) {
       const main = bot && !bot.hidden ? deps.mainThread(bot.id) : undefined;
       const mainAllowed = main && (!cloud || opener === cloud.owner);
       const personal = !cloud || (cloud.personal && opener === cloud.owner);
-      if (available(chosen) && (personal || !(mainAllowed && legacyResultsThread(routine.name, chosen)))) return { threadId: chosen.threadId };
+      if (reaches(routine.botId, chosen) && (personal || !(mainAllowed && legacyResultsThread(routine.name, chosen)))) return { threadId: chosen.threadId };
       if (personal && !forceNew && !routine.resultsThreadId && bot && !bot.hidden) {
         const id = routine.lastReportedThreadId ?? lastPostedThread(deps.runs(), routine.id, bot.id);
         const task = id ? store.taskByThread(bot.id, id) : undefined;
-        if (available(task)) return { threadId: task.threadId, previous: true };
+        if (reaches(bot.id, task)) return { threadId: task.threadId, previous: true };
       }
       if (mainAllowed) return { threadId: main, main: true };
-      const threadId = cloud ? chatOfItsOwn(routine.botId, routine.name, opener!) : undefined;
+      const threadId = cloud || (deps.ownersChat && bot && !bot.hidden) ? chatOfItsOwn(routine.botId, routine.name, opener) : undefined;
       return threadId ? { threadId } : undefined;
     },
     event({ webhookId, webhookName, botId }: { webhookId: string; webhookName: string; botId: string; eventSource?: "app" | "wait"; waitSetBy?: "owner" | "person" }): string | undefined {
@@ -81,7 +86,7 @@ export function createAutomationDestinations(deps: AutomationDestinationDeps) {
       const history = deps.runs().filter((run) => run.webhookId === webhookId && run.botId === botId);
       const earlier = (!cloud ? lastPostedThread(history, webhookId, botId) : undefined) ?? history.find((run) => run.resultsThreadId)?.resultsThreadId;
       const kept = earlier ? store.taskByThread(botId, earlier) : undefined;
-      const lines = available(kept) ? store.messagesFor(kept.threadId) : undefined;
+      const lines = reaches(botId, kept) ? store.messagesFor(kept.threadId) : undefined;
       const stillItsOwn = kept && lines && (cloud ? lines.length === 0 || lines.some(cloud.reportFromOthers) : legacyResultsThread(webhookName, kept) || lines.some((line) => line.automation?.routineId === webhookId));
       return stillItsOwn ? kept.threadId : chatOfItsOwn(botId, webhookName, cloud?.owner);
     },

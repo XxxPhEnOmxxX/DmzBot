@@ -6,6 +6,7 @@ import { mainThread } from "./main-thread.ts";
 import type { BotRecord, TaskRecord } from "./store.ts";
 
 export const UNTITLED_THREAD = "New thread";
+export const UNTITLED_TASK = "New task";
 const TASK_TITLE_MAX = 80;
 
 export function threadTitleFrom(title?: string): string {

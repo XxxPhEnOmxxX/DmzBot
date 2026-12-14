@@ -4,6 +4,7 @@
 // profile), except which conversations are whose, which server mode decides here too (perPerson, ADR 0011).
 import type { ThreadAudiences, Viewer } from "../bot-visibility.ts";
 import { type Audience, baseBotId, layerAudience, layerId, mayRead, memberAudience, audienceMember, threadAudienceFrom } from "../audience.ts";
+import { CLOUD_NOBODY_KEY } from "../cloud-sharing.ts";
 import type { CloudTeam, TeamRole } from "../cloud-team.ts";
 import { createPeopleAbout, type PeopleAbout, type PersonProfilePatch, type SeedField } from "../people-about.ts";
 import { personKey } from "../person-key.ts";
@@ -11,6 +12,7 @@ import type { SessionRecord } from "../sessions.ts";
 import { ensureWorkspace, loadMemory, workspaceDir } from "../workspace.ts";
 import type { EngineHomes } from "../engine-homes/engine-homes.ts";
 import { storeThreads, type StoreBotThreads } from "../engine-homes/migrate.ts";
+import { createConversationPerson, type ConversationPersonDeps, type ThreadStart } from "./conversation-person.ts";
 import type { ConversationShares } from "./conversation-shares.ts";
 import { createTeamBoxScope, type TeamBoxBots, type TeamBoxScopeDeps } from "./team-box-scope.ts";
 import type { BoxAudienceScope } from "../bot-box/box.ts";
@@ -21,10 +23,12 @@ export interface CloudTeamHostDeps {
   /** Server mode: each person's conversations are theirs alone, with no Cloud team. */
   perPerson?: boolean;
   dataDir: string;
-  store: { groupByThread(threadId: string): { id: string } | undefined; readonly bots?: StoreBotThreads & TeamBoxBots };
-  starters: { get(threadId: string): string | undefined };
+  store: { groupByThread(threadId: string): { id: string } | undefined; botByThread?: ConversationPersonDeps["botOf"]; readonly bots?: StoreBotThreads & TeamBoxBots };
+  starters: ConversationPersonDeps["starters"];
   /** Keys that name no person (nobody, outside). */
   markers: ReadonlySet<string>;
+  /** The marker a server's conversation nobody reads is private to. */
+  nobody?: string;
   /** Conversations their people shared (host/conversation-shares.ts). */
   shares?: Pick<ConversationShares, "audienceOf" | "readers" | "isShareKey">;
   language?: () => string | undefined;
@@ -58,12 +62,14 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   /** Each conversation has an audience of its own. */
   const separates = team !== null || deps.perPerson === true;
   const people: PeopleAbout = createPeopleAbout(deps.dataDir);
-  const audienceOf = (threadId: string): Audience => (team ? deps.shares?.audienceOf(threadId) : null)
+  const nobody = deps.nobody ?? CLOUD_NOBODY_KEY;
+  const server = !team && deps.perPerson ? createConversationPerson({ starters: deps.starters, markers: deps.markers, nobody, roomOf: (threadId) => deps.store.groupByThread(threadId)?.id, botOf: (threadId) => deps.store.botByThread?.(threadId) }) : null;
+  const audienceOf = (threadId: string): Audience => server ? server.audienceOf(threadId) : (team ? deps.shares?.audienceOf(threadId) : null)
     ?? threadAudienceFrom({ room: deps.store.groupByThread(threadId)?.id, starter: deps.starters.get(threadId), markers: deps.markers });
-  /** The person an audience is private to; a conversation shared with one person is nobody's own. */
+  /** The person an audience is private to; a conversation shared with one person, or that nobody reads, is nobody's own. */
   const ownPerson = (audience: Audience): string | null => {
     const person = audienceMember(audience);
-    return person && !deps.shares?.isShareKey(person) ? person : null;
+    return person && person !== nobody && !deps.shares?.isShareKey(person) ? person : null;
   };
   if (separates) deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []), ownAudience: (audience) => ownPerson(audience) !== null, commonSignIns: team === null });
   if (separates) deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [], ...(team && deps.teamFiles ? { teamFiles: deps.teamFiles } : {}) }));
@@ -141,6 +147,8 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     readableFrom(threadId: string): (other: string) => boolean {
       if (!separates) return () => true;
       const turn = audienceOf(threadId);
+      // Two conversations nobody reads share no reader, so one's turn never reads the other.
+      if (server && audienceMember(turn) === nobody) return (other) => other === threadId;
       return (other) => mayRead(audienceOf(other), turn);
     },
     /** The team's notes, read-only, for a turn that writes elsewhere (a room's or a member's layer), and that the box
@@ -249,6 +257,14 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
       return separates ? audienceMember(audienceOf(threadId)) : null;
     },
     memberAudience,
+    /** Server mode: told of each conversation as it starts (host/conversation-person.ts); nothing anywhere else. */
+    threadStarted(bot: Parameters<NonNullable<typeof server>["started"]>[0], threadId: string, how: ThreadStart): void {
+      server?.started(bot, threadId, how);
+    },
+    /** Whether this conversation is the bot's owner's own, as of now; every one is outside server mode. */
+    ownersChat(bot: Parameters<NonNullable<typeof server>["ownersChat"]>[0], threadId: string): boolean {
+      return server ? server.ownersChat(bot, threadId) : true;
+    },
     /** What the memory upkeep may read across conversations: nothing when each conversation has its own audience, since
      * one dream would carry a person's words into everyone's memory. */
     dreamSources<T>(read: () => T[]): T[] {

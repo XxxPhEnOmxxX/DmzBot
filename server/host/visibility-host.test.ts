@@ -30,12 +30,15 @@ const loopback: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
 const keyOf = (auth: RequestAuth) => (auth.kind === "session" ? personKey(auth.session) : "");
 
 const bots = [
-  { id: "helper", name: "Helper", threadId: "helper-main", tasks: [{ threadId: "helper-main" }, { threadId: "ana-chat" }, { threadId: "diego-chat" }, { threadId: "gone-chat" }] },
+  { id: "helper", name: "Helper", createdBy: "", threadId: "helper-main", tasks: [{ threadId: "helper-main" }, { threadId: "ana-chat" }, { threadId: "diego-chat" }, { threadId: "gone-chat" }] },
   { id: "locked", name: "Locked", threadId: "locked-main", visibility: "admins", tasks: [{ threadId: "locked-main" }] },
 ];
 const groups = [{ id: "launch", threadId: "launch-chat", memberIds: ["locked"], audienceFloor: "admins" }];
 // "gone" is a person who has since been deactivated: their private chat stays theirs.
 const starters = new Map([["ana-chat", keyOf(ana)], ["diego-chat", keyOf(diego)], ["gone-chat", personKey({ id: "", userId: "gone", identityPerson: true })]]);
+
+// Opened before anybody was recorded on it: the owner's alone.
+bots[0]!.createdBy = keyOf(diego);
 
 function host(perPerson: boolean) {
   const store = {
@@ -45,7 +48,7 @@ function host(perPerson: boolean) {
     botByThread: (id: string) => bots.find((bot) => bot.tasks.some((task) => task.threadId === id)),
     groupByThread: (id: string) => groups.find((group) => group.threadId === id),
   };
-  const team = createCloudTeamHost({ team: null, perPerson, dataDir: mkdtempSync(join(tmpdir(), "dmz-visibility-")), store, starters, markers: new Set<string>() });
+  const team = createCloudTeamHost({ team: null, perPerson, dataDir: mkdtempSync(join(tmpdir(), "dmz-visibility-")), store, starters, markers: new Set<string>(), nobody: "nobody" });
   return createVisibilityHost({
     store: () => store as never, routines: () => null, perPerson,
     audiencesFor: (viewer) => team.audiencesFor(viewer),
@@ -61,8 +64,8 @@ const reads = (visibility: ReturnType<typeof host>, auth: RequestAuth) => {
 describe("server mode", () => {
   const server = host(true);
 
-  it("shows a person the shared chat and their own private one", () => {
-    expect(reads(server, ana)).toEqual(["helper-main", "ana-chat"]);
+  it("shows a person their own private chat alone, and the bot's owner the one nobody is recorded on", () => {
+    expect(reads(server, ana)).toEqual(["ana-chat"]);
     expect(reads(server, diego)).toEqual(["helper-main", "diego-chat"]);
   });
 
@@ -72,19 +75,19 @@ describe("server mode", () => {
     expect(visible.group("launch")).toBe(false);
     // The settings are whole: who sees the bot and its server, which a member's copy leaves out.
     expect(memberBot({ ...bots[1]!, vpsAlias: "box" }, visible)).toMatchObject({ visibility: "admins", vpsAlias: "box", tasks: [] });
-    expect(reads(server, manager)).toEqual(["helper-main"]);
+    expect(reads(server, manager)).toEqual([]);
   });
 
   it("shows whoever holds every permission, the Owner included, nobody else's private chat", () => {
     expect(server.viewerFor(everyPermission)).toMatchObject({ kind: "member", person: keyOf(everyPermission) });
-    expect(reads(server, everyPermission)).toEqual(["helper-main"]);
+    expect(reads(server, everyPermission)).toEqual([]);
     expect(server.visibleTo(server.viewerFor(everyPermission)).bot("locked")).toBe(true);
   });
 
   it("gives the admin scope without bots.manage no bot it was not given", () => {
     const visible = server.visibleTo(server.viewerFor(adminWithoutBots));
     expect([visible.bot("locked"), visible.level("helper")]).toEqual([false, "chat"]);
-    expect(reads(server, adminWithoutBots)).toEqual(["helper-main"]);
+    expect(reads(server, adminWithoutBots)).toEqual([]);
   });
 
   it("keeps a deactivated person's private chat from everyone else", () => {

@@ -55,16 +55,36 @@ describe("server mode: memory and folders by audience", () => {
   const ANA = personKeyOf("user-ana"), DIEGO = personKeyOf("user-diego");
   const server = () => createCloudTeamHost({
     team: null, perPerson: true, dataDir: mkdtempSync(join(tmpdir(), "dmz-server-host-")),
-    store: { groupByThread: (threadId) => (threadId === "room-chat" ? { id: "launch" } : undefined) },
-    starters: new Map([["ana-chat", ANA], ["diego-chat", DIEGO], ["main-chat", "nobody"]]), markers: new Set(["nobody"]),
+    store: { groupByThread: (threadId) => (threadId === "room-chat" ? { id: "launch" } : undefined), botByThread: (threadId) => (threadId === "room-work" || threadId === "orphan" || threadId === "old-main" ? scout : null) },
+    starters: new Map([["ana-chat", ANA], ["diego-chat", DIEGO], ["room-work", "nobody"]]), markers: new Set(["nobody"]), nobody: "nobody",
   });
+  const scout = { id: "scout", createdBy: ANA, tasks: [{ threadId: "room-work", openedBy: { botId: "fox", name: "Fox", at: 1, threadId: "room-chat" } }, { threadId: "orphan", openedBy: { botId: "fox", name: "Fox", at: 1, threadId: "gone" } }, { threadId: "old-main" }] };
 
   it("writes a private conversation's turn in that person's layer alone, and the room's in the room's", () => {
     const host = server();
     expect(host.layer("scout", "ana-chat")).toBe(`scout--member-${ANA}`);
     expect(host.layer("scout", "diego-chat")).toBe(`scout--member-${DIEGO}`);
     expect(host.layer("scout", "room-chat")).toBe("scout--room-launch");
-    expect(host.layer("scout", "main-chat")).toBe("scout");
+    expect(host.layer("scout", "room-work"), "work a bot opened from the room").toBe("scout--room-launch");
+    expect(host.layer("scout", "old-main"), "one kept from before: the owner's").toBe(`scout--member-${ANA}`);
+  });
+
+  it("gives work opened from a room nobody's notes, About you or sign-ins, the bot's owner's included", () => {
+    const host = server();
+    host.people.write(ANA, "Ana likes tea");
+    for (const thread of ["room-work", "orphan"]) {
+      expect([thread, host.ownerOf(thread), host.ownTurn(thread), host.profileFor(thread, undefined)]).toEqual([thread, null, false, undefined]);
+      expect(host.memoryIds("scout", thread)).not.toContain(`scout--member-${ANA}`);
+    }
+    expect([host.privateTo("room-work"), host.readableFrom("room-work")("room-chat"), host.readableFrom("room-work")("ana-chat")]).toEqual([null, true, false]);
+    // One whose source is gone is private to nobody, and reads no other conversation, not even another such one.
+    expect([host.privateTo("orphan"), host.readableFrom("orphan")("orphan"), host.readableFrom("orphan")("no-such-chat"), host.readableFrom("orphan")("old-main")]).toEqual(["nobody", true, false, false]);
+  });
+
+  it("says which of a bot's conversations are its owner's, as of now", () => {
+    const host = server();
+    expect(["old-main", "diego-chat", "room-work"].map((thread) => host.ownersChat(scout, thread))).toEqual([true, false, false]);
+    expect(host.ownersChat({ ...scout, reportsTo: DIEGO } as typeof scout, "diego-chat")).toBe(true);
   });
 
   it("does not hand Ana's memory to a turn in Diego's conversation", () => {
@@ -75,14 +95,14 @@ describe("server mode: memory and folders by audience", () => {
     expect(host.readableFrom("ana-chat")("ana-chat")).toBe(true);
   });
 
-  it("keeps each person's About you to them, and none for the room's or the main conversation", () => {
+  it("keeps each person's About you to them, and none for the room's", () => {
     const host = server();
     expect(host.learnAbout(`scout--member-${ANA}`, () => ({ next: "Ana likes tea", count: 1 }))).toBe(1);
     expect(host.learnAbout("scout--room-launch", () => ({ next: "x", count: 1 }))).toBe(0);
     expect(host.learnAbout("scout", () => ({ next: "x", count: 1 }))).toBe(0);
     expect(host.profileFor("ana-chat", { aboutMe: "the server's" })?.aboutMe).toBe("Ana likes tea");
     expect(host.profileFor("diego-chat", { aboutMe: "the server's" })?.aboutMe).toBe("");
-    expect(host.profileFor("main-chat", { aboutMe: "the server's" })).toBeUndefined();
+    expect(host.profileFor("room-chat", { aboutMe: "the server's" })).toBeUndefined();
   });
 
   it("gives each person their own profile, with the address of their claim", () => {
@@ -122,7 +142,7 @@ describe("server mode: memory and folders by audience", () => {
   it("says the shared folder is the server's, never a team's", () => {
     const host = server();
     expect(host.sharedNotesPrompt("scout", "ana-chat")).toContain("the server's notes and skills");
-    expect(host.sharedNotesPrompt("scout", "main-chat")).toBe("");
+    expect(host.sharedNotesPrompt("scout", "old-main")).toContain("the server's notes and skills");
   });
 });
 

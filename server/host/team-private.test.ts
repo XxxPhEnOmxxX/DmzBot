@@ -16,13 +16,13 @@ const key = (userId: string) => personKey({ id: "", userId, identityPerson: true
 
 /** What Diego's request is refused with, when the bot's selected conversation is Ana's private one. */
 async function diegoAsks(perPerson: boolean, path: string, query = "", body?: unknown): Promise<string | null> {
-  const bot = { id: "helper", name: "Helper", threadId: "ana-chat", tasks: [{ threadId: "ana-chat" }, { threadId: "helper-main" }] };
+  const bot = { id: "helper", name: "Helper", threadId: "ana-chat", tasks: [{ threadId: "ana-chat" }, { threadId: "diego-chat" }] };
   const store = {
     bots: [bot], groups: [],
     bot: (id: string) => (id === bot.id ? bot : undefined), group: () => undefined,
     botByThread: (id: string) => (bot.tasks.some((task) => task.threadId === id) ? bot : undefined), groupByThread: () => undefined,
   };
-  const team = createCloudTeamHost({ team: null, perPerson, dataDir: mkdtempSync(join(tmpdir(), "dmz-private-")), store, starters: new Map([["ana-chat", key("ana")]]), markers: new Set<string>() });
+  const team = createCloudTeamHost({ team: null, perPerson, dataDir: mkdtempSync(join(tmpdir(), "dmz-private-")), store, starters: new Map([["ana-chat", key("ana")], ["diego-chat", key("diego")]]), markers: new Set<string>() });
   const visibility = createVisibilityHost({ store: () => store as never, routines: () => null, perPerson, audiencesFor: (viewer) => team.audiencesFor(viewer), threadsReferencing: () => [] });
   const req = new PassThrough() as PassThrough & IncomingMessage;
   req.headers = { "content-type": "application/json" };
@@ -41,9 +41,16 @@ describe("someone else's private chat", () => {
     expect(await diegoAsks(true, "/api/bots/helper/messages", "", { text: "hello" })).toBe(NO_SUCH_CONVERSATION);
   });
 
-  it("is not the shared chat's business", async () => {
-    expect(await diegoAsks(true, "/api/bots/helper/messages", "", { text: "hello", threadId: "helper-main" })).toBeNull();
-    expect(await diegoAsks(true, "/api/bots/helper/tasks/helper-main")).toBeNull();
+  it("is refused by every route that falls back to the selected conversation", async () => {
+    for (const route of ["messages", "messages/m1/edit", "queue/q1", "queue/q1/steer", "compact", "start-fresh", "skill-review", "context", "active-branch", "respond", "always-allow", "interrupt", "read", "cards/m1"]) {
+      expect(await diegoAsks(true, `/api/bots/helper/${route}`, "", {}), route).toBe(NO_SUCH_CONVERSATION);
+    }
+    expect(await diegoAsks(true, "/api/live/session", "", { botId: "helper" })).toBe(NO_SUCH_CONVERSATION);
+  });
+
+  it("leaves a person's own chat alone", async () => {
+    expect(await diegoAsks(true, "/api/bots/helper/messages", "", { text: "hello", threadId: "diego-chat" })).toBeNull();
+    expect(await diegoAsks(true, "/api/bots/helper/tasks/diego-chat")).toBeNull();
   });
 
   it("changes nothing in local mode", async () => {

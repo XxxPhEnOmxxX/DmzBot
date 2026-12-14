@@ -203,6 +203,7 @@ Com `usePerPerson()`:
 - **Privacidade por padrão:**
   - uma conversa sem audiência resolvida não é mostrada a ninguém, exceto ao loopback;
   - não há conversa de equipe: a conversa principal nasce privada de quem cria o bot, a de uma rotina ou de um webhook nasce privada de quem é dono do bot naquele momento, e a de equipe gravada antes é lida só pelo dono atual do bot (emenda de 2026-12-14 à ADR 0011, itens 2.1 e 2.7);
+  - a conversa que um bot abre a partir de uma sala é lida por quem lê essa sala, e a aberta a partir de outra conversa, por quem lê a conversa de origem; se a origem não existe mais, ninguém a lê; a conversa sem pessoa e sem origem de um bot sem dono não é lida por ninguém até o bot ter dono;
   - um ponto que ainda leia `CLOUD_TEAM` para estas regras é falha de privacidade e tem teste ponta a ponta;
   - a recusa de conversa alheia responde 404, como no Team, para não confirmar que ela existe.
 - **Admin sem leitura de conversas.** Investigar abuso passa pela Auditoria e pela Atividade do servidor.

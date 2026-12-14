@@ -11,7 +11,7 @@ import { defaultBotPerson } from "../shared/default-bot.ts";
 import { filterDepartmentMeta, type DepartmentMetaSnapshot } from "../shared/departments.ts";
 import type { BotVisibility } from "../shared/wire.ts";
 import { audienceIncludes, type Audience } from "./audience.ts";
-import { SHARED_CHAT_TITLE } from "../shared/wire.ts";
+import { mainThread } from "./main-thread.ts";
 
 export type { BotVisibility };
 
@@ -524,10 +524,10 @@ function withLevel<T extends object>(bot: T, visible: VisibleSet): T {
 /** What only the bot's selected conversation carries, dropped when that conversation is someone else's. */
 const SELECTED_THREAD_FIELDS = ["messages", "hasMore", "activeLeafId", "pinnedMessageId", "rewound", "waitingForTeammates"] as const;
 
-/** In server mode a person is sent only their own conversations with a bot and the team's (an admin too). The bot's
- * selected conversation and main chat are the server's one choice for everyone; when either is someone else's private
- * chat they get a team conversation they read instead (the other's id never goes out), without that conversation's
- * messages, and its unread mark counts only what they see. */
+/** In server mode a person is sent only their own conversations with a bot (an admin too) and the ones of rooms they read.
+ * The bot's selected conversation and main chat are the server's one choice for everyone; when either is someone else's
+ * they get their own first one instead, or none when they have none (the other's id never goes out), without that
+ * conversation's messages, and its unread mark counts only what they see. */
 function shownConversations<T extends object>(bot: T, visible: VisibleSet): T {
   const record = bot as T & Record<string, unknown>;
   let out: Record<string, unknown> = record;
@@ -538,7 +538,7 @@ function shownConversations<T extends object>(bot: T, visible: VisibleSet): T {
     out = { ...record, tasks: kept };
     if (typeof record.unread === "boolean") out.unread = kept.some((task) => isTask(task) && task.unread === true && !task.routineRunId && task.archivedAt === undefined);
   }
-  const main = typeof record.mainThreadId === "string" && visible.thread(record.mainThreadId) ? record.mainThreadId : teamConversation(kept);
+  const main = typeof record.mainThreadId === "string" && visible.thread(record.mainThreadId) ? record.mainThreadId : ownMainThread(kept);
   if (typeof record.mainThreadId === "string" && record.mainThreadId !== main) {
     out = { ...out };
     if (main) out.mainThreadId = main; else delete out.mainThreadId;
@@ -549,21 +549,12 @@ function shownConversations<T extends object>(bot: T, visible: VisibleSet): T {
     if (main) next.threadId = main; else delete next.threadId;
     out = next;
   }
-  return namedSharedChat(out) as T;
+  return out as T;
 }
 
-/** A team bot's main chat goes by what it is, so nobody takes it for one of their own. A member's own DmzBot has none. */
-function namedSharedChat(bot: Record<string, unknown>): Record<string, unknown> {
-  const main = bot.mainThreadId, tasks = bot.tasks;
-  if (typeof main !== "string" || !Array.isArray(tasks) || (bot.defaultBot as { person?: unknown } | undefined)?.person) return bot;
-  return { ...bot, tasks: tasks.map((task: { threadId?: unknown; private?: unknown } | null) => (task?.threadId === main && task.private !== true ? { ...task, title: SHARED_CHAT_TITLE, sharedChat: true } : task)) };
-}
-
-function teamConversation(tasks: readonly unknown[]): string | undefined {
-  const shared = tasks.filter((task): task is { threadId: string; archivedAt?: unknown } =>
-    Boolean(task) && typeof (task as { threadId?: unknown }).threadId === "string" &&
-    (task as { private?: unknown }).private !== true && !(task as { routineRunId?: unknown }).routineRunId);
-  return (shared.find((task) => task.archivedAt === undefined) ?? shared[0])?.threadId;
+/** The person's own main conversation with a bot whose main one is someone else's. */
+function ownMainThread(tasks: readonly unknown[]): string | undefined {
+  return mainThread((tasks as ReadonlyArray<Parameters<typeof mainThread>[0][number] & { private?: unknown }>).filter((task) => task?.private === true));
 }
 
 /** The SSH alias of the server a bot's VPS computer lives on: an admin's, like the default alias in config. */

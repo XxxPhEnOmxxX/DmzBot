@@ -1,7 +1,9 @@
-// The audience rule of a Team Cloud (docs/team-cloud.md). Everything stored carries an audience: `team` (everyone),
+// The audience rule of a server (ADR 0011) and of a Team Cloud (docs/team-cloud.md). Everything stored carries an audience: `team` (everyone),
 // `room:<id>` (whoever sees the room) or `member:<person>` (that person only: an Admin is no exception). A turn reads
 // only inputs whose audience includes everyone who will see its answer, and writes only into its own audience. On a My
 // Cloud one person uses everything, so every audience there is the team's and nothing here changes what that Cloud does.
+import { isPersonKey } from "../shared/bot-access.ts";
+
 export type Audience = "team" | `room:${string}` | `member:${string}`;
 
 export const TEAM_AUDIENCE: Audience = "team";
@@ -92,4 +94,45 @@ export function threadAudienceFrom(input: { room: string | null | undefined; sta
   const starter = input.starter;
   if (!starter || !ID.test(starter) || input.markers.has(starter)) return "team";
   return memberAudience(starter);
+}
+
+/** A bot's conversation, as a server's audience rule reads it. */
+export interface ServerConversation {
+  /** Who the bot reports to now; null for a bot nobody owns. */
+  owner: string | null;
+  /** The room or conversation a bot opened this one from. */
+  openedFrom?: string;
+}
+
+export interface ServerConversations {
+  room(threadId: string): string | null | undefined;
+  starter(threadId: string): string | undefined;
+  markers: ReadonlySet<string>;
+  nobody: string;
+  /** undefined when no bot has this conversation. */
+  conversation(threadId: string): ServerConversation | undefined;
+}
+
+/** A conversation's audience on a server, where the team has none (ADR 0011, items 2.1 and 2.7): a room's is the room's;
+ * one a person opened or was recorded on is theirs; one a bot opened from a room or another conversation has that one's;
+ * any other, kept from before anybody was recorded, is the bot's owner's, as of now. Security invariant: what resolves to
+ * none of these (its source is gone, the bot has no owner, no bot has it) is private to nobody, never to everyone. */
+export function serverThreadAudience(threadId: string, at: ServerConversations): Audience {
+  const followed = new Set<string>();
+  for (let id = threadId; !followed.has(id);) {
+    const room = at.room(id);
+    if (room) return roomAudience(room);
+    const starter = at.starter(id);
+    if (starter && ID.test(starter) && !at.markers.has(starter)) return memberAudience(starter);
+    const conversation = at.conversation(id);
+    if (!conversation) break;
+    if (conversation.openedFrom === undefined) {
+      const { owner } = conversation;
+      // One marked as nobody's was opened for nobody, which the owner is not.
+      return starter === undefined && owner !== null && isPersonKey(owner) ? memberAudience(owner) : memberAudience(at.nobody);
+    }
+    followed.add(id);
+    id = conversation.openedFrom;
+  }
+  return memberAudience(at.nobody);
 }

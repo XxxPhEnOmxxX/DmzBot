@@ -61,6 +61,33 @@ describe("where an automation reports on a Cloud", () => {
   });
 });
 
+describe("where an automation reports on a server", () => {
+  const event = { webhookId: "w", webhookName: "Hook", botId: "bot" };
+  function server(mine: string[], main: string | undefined, earlier: ReturnType<AutomationDestinationDeps["runs"]> = []) {
+    const tasks = new Map(["person-chat", "hook-chat", "main"].map((threadId) => [threadId, { threadId, title: threadId === "hook-chat" ? "Hook · Results" : "Chat" }]));
+    let made = 0;
+    const store = { bot: () => ({ id: "bot" }), messagesFor: () => [], taskByThread: (_botId: string, threadId: string) => tasks.get(threadId),
+      createTask: (_botId: string, title: string) => { const task = { threadId: `made-${++made}`, title }; tasks.set(task.threadId, task); return task; } } as unknown as AutomationDestinationDeps["store"];
+    return createAutomationDestinations({ store, mainThread: () => main, runs: () => earlier, cloud: null, ownersChat: (_botId, threadId) => mine.includes(threadId) });
+  }
+
+  it("keeps the chat the routine chose while it is the owner's, and leaves it for their main one when it is someone else's", () => {
+    expect(server(["person-chat", "main"], "main").routine(routine, false)).toEqual({ threadId: "person-chat" });
+    expect(server(["main"], "main").routine(routine, false)).toEqual({ threadId: "main", main: true });
+    expect([server(["main"], "main").isAvailable("bot", "person-chat"), server(["person-chat"], "main").isAvailable("bot", "person-chat")]).toEqual([false, true]);
+  });
+
+  it("opens the owner one when they have none with the bot yet", () => {
+    expect(server([], undefined).routine(routine, false)).toEqual({ threadId: "made-1" });
+  });
+
+  it("takes an event off the chat of whoever owned the bot before", () => {
+    const earlier = [{ routineId: "w", webhookId: "w", botId: "bot", resultsThreadId: "hook-chat" }];
+    expect(server(["hook-chat"], "main", earlier).event(event)).toBe("hook-chat");
+    expect(server(["main"], "main", earlier).event(event)).toBe("made-1");
+  });
+});
+
 describe("where an outside event reports on a desktop or self-hosted home", () => {
   const event = { webhookId: "w", webhookName: "Hook", botId: "bot" };
 

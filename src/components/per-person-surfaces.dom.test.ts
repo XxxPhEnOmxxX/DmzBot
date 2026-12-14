@@ -24,6 +24,7 @@ import { restrictedCopyRequest } from "@/lib/bot-duplicate";
 import { AdminOnly } from "./AdminOnly";
 import { AskToChat } from "./bot-access/AskToChat";
 import { HeaderShare } from "./bot-access/HeaderShare";
+import { EmptyChat } from "./ChatEmptyState";
 import { useTeamInviteLink } from "./InvitePeople";
 import { ResultsDestination } from "./routines/ResultsDestination";
 import { BotContextMenu } from "./Sidebar";
@@ -220,4 +221,12 @@ it("keeps the keyboard on the chosen owner while the server answers, and sends t
   expect(api).toHaveBeenCalledOnce();
   expect(document.activeElement).toBe(ada);
   expect([ada.disabled, ada.getAttribute("aria-disabled")]).toEqual([false, "true"]);
+});
+
+describe("a bot this person has no conversation with", () => {
+  it("asks for a first message only of whoever may write one", () => {
+    expect(render(createElement(EmptyChat, { bot: bot({ yourAccess: "chat" }) }))).toContain("Send a message to start the conversation");
+    expect(render(createElement(EmptyChat, { bot: bot({ yourAccess: "view" }) }))).not.toContain("Send a message");
+    expect(render(createElement(EmptyChat, { bot: bot({ yourAccess: "view", description: "Counts chairs." }) }))).toContain("Counts chairs.");
+  });
 });
