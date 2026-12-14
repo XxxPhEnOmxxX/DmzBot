@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BotBox, runningBoxes, BoxRunner, BOX_EGRESS_PORT, flyApiPrivate, writeSeccompFile } from "./box.ts";
+import { BotBox, BoxRequiredError, runningBoxes, BoxRunner, BOX_EGRESS_PORT, flyApiPrivate, writeSeccompFile } from "./box.ts";
 import { keyringDenied, KEYRING_PROBES, processStart, seesProcess } from "./box-probe.ts";
 import { procHidepid } from "./hidepid.ts";
 import { boxUploadsDir, visibleInBox } from "./plan.ts";
@@ -406,6 +406,23 @@ describe("the box a bot's Chrome runs in", () => {
 
   it("is no box off a Cloud home, which is what Windows gets", () => {
     expect(new BotBox().browserBox(9, []), "no box off a Cloud home").toBeNull();
+  });
+
+  it("is refused, not skipped, on a server mode whose box is required and could not start: that Chrome does not start", async () => {
+    const box = new BotBox();
+    boxes.push(box);
+    const dataDir = join(temp(), ".dmzbot");
+    await box.start({ dataDir, home: dirname(dataDir), port: 0, denyEnv: new Set(), log: () => {}, env: { DMZ_MODE: "server", DMZ_BOT_BOX: "required" }, detect: () => ({ box: "off", reason: "no-bwrap", tools: null }) });
+    expect(() => box.browserBox(5, [])).toThrow(BoxRequiredError);
+    expect(() => box.browserBox(5, [])).toThrow(/requires the bots' sandbox/);
+  });
+
+  it("is still no box where nobody required one and none started", async () => {
+    const box = new BotBox();
+    boxes.push(box);
+    const dataDir = join(temp(), ".dmzbot");
+    await box.start({ dataDir, home: dirname(dataDir), port: 0, denyEnv: new Set(), log: () => {}, env: {}, detect: () => ({ box: "off", reason: "no-bwrap", tools: null }) });
+    expect(box.browserBox(5, [])).toBeNull();
   });
 
   // On, the box's gates listen on unix sockets, which Windows refuses at a file path; the box runs only on a Linux Cloud

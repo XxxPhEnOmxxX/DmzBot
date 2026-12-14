@@ -1,11 +1,13 @@
 // Where a profile's browser runs. Everything above the CDP connection (tools, control, viewers) is the same on every
 // backend; a backend only decides how that connection is made and what the browser it reaches can do.
+import { dirname } from "node:path";
+
 import { CdpBrowser, type BrowserOptions } from "./cdp/browser.ts";
 import { loopbackPage, openOwnPage } from "./chrome/calibrate.ts";
 import type { Identity } from "./cdp/identity.ts";
 import { webSocketTransport } from "./cdp/transport.ts";
 import { fitPage, pageLimit, type BrowserMode, type HostKind, type ScreenSpec } from "./chrome/flags.ts";
-import { ChromeLaunchError, launchChrome, type ChromeProcess, type LaunchOptions } from "./chrome/launch.ts";
+import { CHROME_SECCOMP_FD, ChromeLaunchError, launchChrome, type ChromeBox, type ChromeProcess, type LaunchOptions } from "./chrome/launch.ts";
 import { clearSingleton, staleSingletonLock, type ProcessRegistry } from "./chrome/processes.ts";
 import { languageList } from "./chrome/wrapper.ts";
 import type { DesktopDisplay } from "./desktop/displays.ts";
@@ -99,6 +101,10 @@ export interface LocalBackendOptions {
   display?: (key: string) => Promise<DesktopDisplay | null>;
   /** Chrome could not start on its display, so it was started headless instead; `reason` is what Chrome said. */
   displayFailed?: (reason: string) => void;
+  /** Server mode: the bot box each Chrome runs in, with its binary's folder read-only and its downloads writable. A
+   * BoxRequiredError from it refuses the start: no Chrome runs. A boxed Chrome runs headless, as the box keeps its own
+   * /tmp, without a private display's socket. */
+  box?: ChromeBox;
 }
 
 /** Chrome did not start on its private display. */
@@ -146,6 +152,7 @@ export class LocalBackend implements Backend {
   async #open(request: OpenRequest, platform: NodeJS.Platform, onDisplay: boolean): Promise<OpenedBrowser> {
     const options = this.#options;
     const binary = await options.binary();
+    const box = options.box?.(CHROME_SECCOMP_FD, [dirname(binary.path)]) ?? null;
     const { dir, record, created } = ensureProfile(options.dataDir, request.key, { acceptLanguages: options.acceptLanguages?.() ?? "en-US,en" });
     const binaryVersion = versionOf(binary.identity.product);
     const refusal = downgradeRefusal(record, binaryVersion);
@@ -153,7 +160,7 @@ export class LocalBackend implements Backend {
     if (staleSingletonLock(dir)) clearSingleton(dir);
     markCleanExit(dir);
     if (request.fresh) forgetOpenTabs(dir);
-    const display = onDisplay ? (await options.display?.(request.key)) ?? null : null;
+    const display = onDisplay && !box ? (await options.display?.(request.key)) ?? null : null;
     const mode = display ? "window" : request.mode;
     const headless = mode === "headless";
     const locale = options.locale?.() ?? null;
@@ -178,6 +185,7 @@ export class LocalBackend implements Backend {
       sandboxHelper: options.sandboxHelper ?? null,
       profileMarker: profileHash(workspaceId(options.dataDir), request.key),
       registry: options.registry ?? null,
+      ...(box ? { box, boxWritable: [request.downloadDir] } : {}),
       ...(options.handshakeTimeoutMs === undefined ? {} : { handshakeTimeoutMs: options.handshakeTimeoutMs }),
       ...(display ? { env: { ...process.env, ...display.env }, fillScreen: display.size, wrap: display.wrap } : {}),
     }).catch(async (error: unknown) => {

@@ -495,8 +495,12 @@ export class BotBox {
 
   /** The box a bot's Chrome runs in: the system read-only, private /tmp and /run, the host's network (the browser's own
    * gate filters it), `ro` paths, and nothing of HOME or the data folder; the launcher binds the one profile it starts
-   * Chrome on. bubblewrap's options before `--`; null when turns are not boxed here. */
+   * Chrome on. bubblewrap's options before `--`; null when turns are not boxed here. Security: in server mode, where the
+   * box is required and refusing, it throws BoxRequiredError, and that Chrome must not start. */
   browserBox(seccompFd: number, ro: readonly string[]): { bwrap: string; options: string[]; seccomp: string | null } | null {
+    if (this.started && readServerMode(this.started.env ?? process.env) && (this.checkRefusal || this.refusing())) {
+      throw new BoxRequiredError(this.checkRefusal ? "self-check-failed" : this.detection.reason);
+    }
     if (!this.runner || !this.detection.tools) return null;
     const setup = { ...this.runner.setup, engineRoots: [] };
     const seccomp = this.seccompFile && !setup.mutate?.has("no-seccomp") ? this.seccompFile : null;

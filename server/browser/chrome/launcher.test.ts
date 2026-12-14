@@ -17,6 +17,7 @@ import { removeTempDir } from "../../testing/cleanup.ts";
 import type { ChromeIdentity } from "./identity.ts";
 import { chromeForTestingExecutable, chromeForTestingPin, type installChromeForTesting } from "./install.ts";
 import { BrowserHostError, hostSetupOf } from "./host-setup.ts";
+import { BoxRequiredError } from "../../bot-box/box.ts";
 import { ChromeLaunchError } from "./launch.ts";
 import { ChromeLauncher, runsLauncher } from "./launcher.ts";
 import { chromeHost } from "./resolve.ts";
@@ -490,5 +491,33 @@ describe("the Chrome launcher", () => {
     }
     await chrome.ready(headless(machine.batch));
     expect(readFileSync(machine.batch, "utf8")).toContain(`"--user-agent=${identity("155").userAgent}"`);
+  });
+});
+
+describe("the launchers in server mode", () => {
+  it("leaves agent-browser's launcher inert: no Chrome prepared for it, nothing added to its environment", async () => {
+    const machine = mac({ env: { DMZ_MODE: "server" } });
+    const calibrate = vi.fn(async () => identity("155"));
+    const value = launcher(machine, { calibrate });
+    const plan = value.plan();
+    expect(plan).toMatchObject({ kind: "legacy" });
+    expect(plan.kind === "legacy" ? plan.reason : "").toMatch(/agent-browser is off in server mode/);
+    expect(value.env()).toEqual({});
+    value.start();
+    await value.prepare();
+    expect(calibrate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Chrome engine's own launcher, which writes no launcher for agent-browser", () => {
+    const machine = mac({ env: { DMZ_MODE: "server" } });
+    expect(launcher(machine, { wrapper: false }).plan().kind).not.toBe("legacy");
+  });
+
+  it("reads a Chrome's identity in the box too: a box required and missing refuses it before any Chrome starts", async () => {
+    const machine = mac({ env: { DMZ_MODE: "server" } });
+    const asked: number[] = [];
+    const value = launcher(machine, { wrapper: false, calibrate: undefined, chromeBox: (fd) => { asked.push(fd); throw new BoxRequiredError("no-bwrap"); } });
+    await expect(value.binary()).rejects.toThrow(/requires the bots' sandbox/);
+    expect(asked).toHaveLength(1);
   });
 });

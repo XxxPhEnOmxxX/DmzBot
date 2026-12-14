@@ -3,7 +3,7 @@
 // halves. The ratchet reads every place in server/ that creates a process and fails on one nobody classified, on a count
 // that moved, and on a bot's spawn that no longer asks for the box. The behaviour cases run the real spawnCli, and the
 // Claude and Codex background calls, against a box.wrap that records what it was asked and changes nothing.
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,10 +30,15 @@ const CREATORS: ReadonlyArray<{ module: RegExp; names: readonly string[] }> = [
 /** How a process-creating call is held:
  * - `bot`: a bot's work, created by spawnCli or execCliBoxed asking for the box (owner "bot" or `box`), so box.wrap makes it;
  * - `in-box`: started by a process that already runs in a box (an engine's MCP proxies, the box's own bridge and probe);
- * - `browser`: the bot's browser, which Task 13b brings under the box (decisions.md#contratos-da-tarefa-13-da-05);
- * - `server`: the server's own program, or a person's action that is not a bot's work (sign-in, install, a version). */
-type Held = "bot" | "in-box" | "browser" | "server";
-interface Site { calls: Readonly<Record<string, number>>; held: Held; why: string }
+ * - `chrome-box`: the Chrome engine's Chrome, which in server mode starts only inside BotBox.browserBox and is refused
+ *   without it (decisions.md#contratos-da-tarefa-13-da-05);
+ * - `off-in-server-mode`: agent-browser, which server mode never starts (decisions.md#agent-browser-e-14-19);
+ * - `server`: the server's own program, or a person's action that is not a bot's work (sign-in, install, a version).
+ * `chrome-box` and `off-in-server-mode` name the test that proves them by behaviour. */
+type Held = "bot" | "in-box" | "chrome-box" | "off-in-server-mode" | "server";
+interface Site { calls: Readonly<Record<string, number>>; held: Held; why: string; proof?: string }
+const PROVED: readonly Held[] = ["chrome-box", "off-in-server-mode"];
+const AGENT_BROWSER_OFF = "server/browser/agent-browser-server-mode.test.ts";
 
 const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/bot-box/box-bridge.ts": [{ calls: { spawn: 1 }, held: "in-box", why: "the bridge to the gates, run inside the box" }],
@@ -44,21 +49,21 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/browser/chrome/host-setup.ts": [{ calls: { execFile: 1 }, held: "server", why: "reads the host's Chrome setup" }],
   "server/browser/chrome/install.ts": [{ calls: { execFile: 1 }, held: "server", why: "unpacks a Chrome download" }],
   "server/browser/chrome/launch.ts": [
-    { calls: { spawn: 1, spawnBotWork: 1 }, held: "browser", why: "the Chrome engine's own Chrome" },
+    { calls: { spawn: 1, spawnBotWork: 1 }, held: "chrome-box", why: "the Chrome engine's Chrome, and the one that reads a binary's identity", proof: "server/browser/chrome/launch.test.ts" },
     { calls: { execFile: 1 }, held: "server", why: "taskkill on Windows" },
   ],
   "server/browser/chrome/launcher.ts": [{ calls: { execFile: 1 }, held: "server", why: "asks a Chrome its version" }],
   "server/browser/chrome/processes.ts": [{ calls: { execFile: 1 }, held: "server", why: "lists the host's processes" }],
   "server/browser/chrome/resolve.ts": [{ calls: { spawnSync: 2 }, held: "server", why: "finds the installed Chrome (registry, osascript)" }],
-  "server/browser/chrome/sidecar.ts": [{ calls: { execFile: 1, spawnBotWork: 1 }, held: "browser", why: "agent-browser's `open`" }],
+  "server/browser/chrome/sidecar.ts": [{ calls: { execFile: 1, spawnBotWork: 1 }, held: "off-in-server-mode", why: "agent-browser's `open`", proof: AGENT_BROWSER_OFF }],
   "server/browser/chrome/wrapper.ts": [{ calls: { execFile: 1 }, held: "server", why: "builds the Windows launcher" }],
   "server/browser/cookies/sources.ts": [{ calls: { spawn: 1 }, held: "server", why: "a helper program by absolute path that reads a person's cookie key" }],
   "server/browser/desktop/displays.ts": [{ calls: { spawn: 1, spawnBotWork: 1 }, held: "server", why: "Xvnc, the server's virtual screen" }],
   "server/browser/desktop/policy.ts": [{ calls: { execFileSync: 1 }, held: "server", why: "tries bubblewrap" }],
   "server/browser/display.ts": [{ calls: { execFile: 1 }, held: "server", why: "reads the host's screens" }],
-  "server/browser-engine.ts": [{ calls: { execFile: 1, spawn: 3, spawnBotWork: 3 }, held: "browser", why: "agent-browser's commands, version and install" }],
+  "server/browser-engine.ts": [{ calls: { execFile: 1, spawn: 3, spawnBotWork: 3 }, held: "off-in-server-mode", why: "agent-browser's commands, version and install", proof: AGENT_BROWSER_OFF }],
   "server/browser-processes.ts": [{ calls: { execFile: 1 }, held: "server", why: "lists the host's processes" }],
-  "server/browser-runtime.ts": [{ calls: { spawnCli: 1 }, held: "browser", why: "agent-browser's MCP server" }],
+  "server/browser-runtime.ts": [{ calls: { spawnCli: 1 }, held: "off-in-server-mode", why: "agent-browser's MCP server", proof: AGENT_BROWSER_OFF }],
   "server/caddy.ts": [{ calls: { spawn: 1, spawnSync: 1 }, held: "server", why: "the server's web front" }],
   "server/checkpoints.ts": [{ calls: { execFile: 1, execFileInGroup: 1 }, held: "server", why: "the server's git over a bot's folder" }],
   "server/cli-probe.ts": [{ calls: { execCli: 1 }, held: "server", why: "an engine's --version" }],
@@ -249,6 +254,23 @@ describe("the ratchet of process creation in server/", () => {
       const other = entries.filter((entry) => entry.held !== "bot").flatMap((entry) => Object.keys(entry.calls));
       expect(bot.filter((name) => other.includes(name)), file).toEqual([]);
     }
+  });
+
+  it("a browser's site that is not the server's own names the test that proves it, and that test names the site", () => {
+    const unproved: string[] = [];
+    for (const [file, entries] of Object.entries(SITES)) {
+      for (const entry of entries.filter((item) => PROVED.includes(item.held))) {
+        const proof = entry.proof ? join(ROOT, entry.proof) : null;
+        if (!proof || !existsSync(proof) || !readFileSync(proof, "utf8").includes(file)) unproved.push(`${file} (${entry.held})`);
+      }
+    }
+    expect(unproved).toEqual([]);
+  });
+
+  it("no browser site is left for later: agent-browser's are off in server mode and the Chrome engine's are boxed", () => {
+    const held = (file: string) => SITES[file]?.map((entry) => entry.held) ?? [];
+    for (const file of ["server/browser-engine.ts", "server/browser-runtime.ts", "server/browser/chrome/sidecar.ts"]) expect(held(file), file).toEqual(["off-in-server-mode"]);
+    expect(held("server/browser/chrome/launch.ts")).toContain("chrome-box");
   });
 
   it("each kind of bot process the spec names is held as a bot's work", () => {

@@ -1,3 +1,4 @@
+import { assertAgentBrowserAllowed } from "./browser/config.ts";
 import { killCliTree, spawnCli } from "./procs.ts";
 import { scrubHeldSecrets } from "../shared/redact.ts";
 import { DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, OBSERVE_PAGE_SCRIPT, parsePageState, aroundBrowserRefusal, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, verifiedBrowserNavigation, type PageState } from "./browser-tool-shape.ts";
@@ -156,9 +157,8 @@ class BrowserClient {
     this.maxPending = maxPending;
     this.onClose = onClose;
     this.onRequestTimeout = onRequestTimeout;
-    this.child = spawnCli(spec.command, spec.args, {
-      env: browserRuntimeEnv(spec.env), stdio: ["pipe", "pipe", "pipe"], shell: false, botWork: true,
-    });
+    assertAgentBrowserAllowed();
+    this.child = spawnCli(spec.command, spec.args, { env: browserRuntimeEnv(spec.env), stdio: ["pipe", "pipe", "pipe"], shell: false, botWork: true });
     this.child.stderr.resume();
     this.child.stdout.on("data", (chunk: Buffer) => this.read(chunk));
     this.child.stdin.on("error", () => { void this.stop(new TransportError("Browser connection closed.")); });

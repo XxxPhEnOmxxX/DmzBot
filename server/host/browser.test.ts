@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT, browserEngineStatus, clearBrowserSessionState, closeBrowserSession, runningBrowserSessionNames } from "../browser-engine.ts";
 import { CHROME_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
@@ -14,6 +14,9 @@ import { browserEgress } from "../browser/egress/registry.ts";
 import { REDDIT_REFUSAL } from "../browser/egress/reddit.ts";
 import type { Audience } from "../audience.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
+import { BoxRequiredError } from "../bot-box/box.ts";
+import { profileDir } from "../browser/chrome/profile.ts";
+import { AGENT_BROWSER_OFF_KEY } from "../browser/config.ts";
 import type { Store } from "../store.ts";
 import { TurnResources, type TurnOwner } from "../turn-resources.ts";
 import { BrowserRuntime } from "../browser-runtime.ts";
@@ -942,5 +945,89 @@ describe("a Team Cloud's boxed browsers and the files a turn uploads", () => {
     const plain = setup(undefined, { cloudHome: true }).host;
     expect(await plain.uploadPaths([{ file, name: null }], session, { command: "agent-browser", env: {} }), "unboxed, the file is given as it is").toEqual([file]);
     rmSync(work, { recursive: true, force: true });
+  });
+});
+
+describe("the bots' browser host in server mode", () => {
+  const BOX = { bwrap: "/usr/bin/bwrap", options: ["--unshare-pid"], seccomp: null };
+  beforeEach(async () => {
+    const actual = await vi.importActual<typeof import("../browser-engine.ts")>("../browser-engine.ts");
+    vi.mocked(browserEngineStatus).mockImplementation(actual.browserEngineStatus);
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+
+  it("runs a bot's browser on the Chrome engine though config.json asks for agent-browser, and says agent-browser is refused", async () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { host } = setup("agent-browser", { server: true });
+    const browser = (await host.browserIntegration("scout", undefined))!;
+    expect(browser.spec.command).toBe("dmz-cdp");
+    expect(host.browserSystemPrompt(undefined)).toBe(CHROME_BROWSER_SYSTEM_PROMPT);
+    const summary = host.engineSummary({ kind: "unavailable", reason: "agent-browser is off in server mode", myChrome: false });
+    expect(summary).toMatchObject({ engine: "chrome", agentBrowserRefused: { asked: ["config", "my-chrome"], key: AGENT_BROWSER_OFF_KEY } });
+    expect(warn.mock.calls.flat().join("\n")).toMatch(/agent-browser is off in server mode/);
+  });
+
+  it("gives a My Chrome profile no browser: that is agent-browser, refused here", async () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    vi.stubEnv("DMZ_AGENT_BROWSER_PATH", process.execPath);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { host, cfg } = setup("chrome", { server: true });
+    (cfg as unknown as { browserProfiles: Array<Record<string, unknown>> }).browserProfiles[1]!.cdpUrl = "9222";
+    expect(host.usesMyChrome("mine")).toBe(true);
+    expect(await host.browserIntegration("scout", "mine")).toBeNull();
+  });
+
+  it("starts with a browser box the server cannot give (required and missing), and refuses only the browsers", async () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    const refused = () => { throw new BoxRequiredError("no-bwrap"); };
+    expect(() => setup("chrome", { server: true, browserBox: refused })).not.toThrow();
+  });
+
+  it("starts the Chrome engine's Chrome through the server's browser box: a box required and missing answers the bot's call with why", async () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    const work = mkdtempSync(join(tmpdir(), "dmz-host-chrome-box-"));
+    const chrome = join(work, "chrome");
+    writeFileSync(chrome, "", { mode: 0o755 });
+    vi.stubEnv("DMZ_CHROME_PATH", chrome);
+    try {
+      const asked: number[] = [];
+      const { host } = setup("chrome", { server: true, browserBox: (fd) => { asked.push(fd); throw new BoxRequiredError("no-bwrap"); } });
+      const browser = (await host.browserIntegration("scout", undefined, turn))!;
+      const result = await host.browserRuntime.agentRpc(browser.session, browser.spec, "tools/call", { name: "agent_browser_navigate", arguments: { url: "https://example.test/" } }) as { isError?: boolean; content: Array<{ text: string }> };
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toMatch(/requires the bots' sandbox/);
+      expect(asked.length).toBeGreaterThan(0);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves the Chrome engine's Chrome out of the box outside server mode, as it was on a Team Cloud", async () => {
+    const work = realpathSync(mkdtempSync(join(tmpdir(), "dmz-host-upload-")));
+    const file = join(work, "report.txt");
+    writeFileSync(file, "report");
+    try {
+      const { host } = setup("chrome", { cloudHome: true, browserBox: () => BOX });
+      const [given] = await host.uploadPaths([{ file, name: null }], "bot-scout", { command: "dmz-cdp", args: ["bot:scout"], env: {} });
+      expect(given!.startsWith(join(DATA_DIR, "browser-uploads"))).toBe(true);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it("puts a bot's uploads for a boxed Chrome in its profile's own folder", async () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    const work = realpathSync(mkdtempSync(join(tmpdir(), "dmz-host-upload-")));
+    const file = join(work, "report.txt");
+    writeFileSync(file, "report");
+    try {
+      const { host } = setup("chrome", { server: true, browserBox: () => BOX });
+      const [given] = await host.uploadPaths([{ file, name: null }], "bot-scout", { command: "dmz-cdp", args: ["bot:scout"], env: {} });
+      expect(given!.startsWith(join(profileDir(DATA_DIR, "bot:scout"), "dmz-uploads"))).toBe(true);
+      expect(readFileSync(given!, "utf8")).toBe("report");
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
   });
 });

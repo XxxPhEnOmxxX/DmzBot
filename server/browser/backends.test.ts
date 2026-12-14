@@ -5,7 +5,8 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { LocalBackend } from "./backends.ts";
-import { ChromeLaunchError, type ChromeProcess, type LaunchOptions } from "./chrome/launch.ts";
+import { BoxRequiredError } from "../bot-box/box.ts";
+import { CHROME_SECCOMP_FD, ChromeLaunchError, type ChromeProcess, type LaunchOptions } from "./chrome/launch.ts";
 import { ProcessRegistry } from "./chrome/processes.ts";
 import { browserRoot, profileDir } from "./chrome/profile.ts";
 import type { DesktopDisplay } from "./desktop/displays.ts";
@@ -155,6 +156,73 @@ describe("a local browser on a private display", () => {
     expect(failures).toHaveLength(1);
     expect(failures[0]).toContain("Chrome did not start");
     expect(failures[0]).toContain("No usable sandbox!");
+    await opened.close();
+  });
+});
+
+describe("a local browser in the bot box (server mode)", () => {
+  const BOX = { bwrap: "/usr/bin/bwrap", options: ["--unshare-user", "--die-with-parent"], seccomp: null };
+
+  function boxed(box: (fd: number, ro: readonly string[]) => typeof BOX | null, display = true) {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-backends-test-"));
+    folders.push(dataDir);
+    const launches: LaunchOptions[] = [];
+    const asked: Array<{ fd: number; ro: readonly string[] }> = [];
+    const displays: string[] = [];
+    const local = new LocalBackend({
+      dataDir,
+      host: "container",
+      platform: "linux",
+      binary: async () => ({ path: "/srv/dmz/.dmzbot/browser/chrome-for-testing/155/chrome-linux64/chrome", identity: { ...FAKE_IDENTITY } }),
+      screen: async () => ({ width: 1920, height: 1080, deviceScaleFactor: 1 }),
+      egressPort: async () => 41_000,
+      box: (fd, ro) => { asked.push({ fd, ro }); return box(fd, ro); },
+      ...(display ? { display: async (key: string) => { displays.push(key); return null; } } : {}),
+      launch: async (options) => {
+        launches.push(options);
+        const chrome = new FakeChrome();
+        const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => chrome.onClose(() => resolve({ code: 0, signal: null })));
+        return {
+          pid: 1, argv: [], transport: chrome, version: { product: "Chrome/153.0.8010.12", userAgent: "", protocolVersion: "1.3", revision: "" },
+          exited, output: () => "", close: async () => { chrome.exit(); return exited; }, kill: async () => { chrome.exit(); return exited; },
+        } satisfies ChromeProcess;
+      },
+    });
+    const downloadDir = join(dataDir, "downloads");
+    const open = () => local.open({ key: "bot:a", mode: "headless", fresh: false, viewport: { width: 1000, height: 700 }, downloadDir });
+    return { open, launches, asked, displays, downloadDir };
+  }
+
+  it("starts Chrome in the box the server gives, with its binary's folder read-only and its downloads writable", async () => {
+    const { open, launches, asked, downloadDir } = boxed(() => BOX);
+    const opened = await open();
+    expect(asked).toEqual([{ fd: CHROME_SECCOMP_FD, ro: ["/srv/dmz/.dmzbot/browser/chrome-for-testing/155/chrome-linux64"] }]);
+    expect(launches).toHaveLength(1);
+    expect(launches[0]!.box).toEqual(BOX);
+    expect(launches[0]!.boxWritable).toEqual([downloadDir]);
+    await opened.close();
+  });
+
+  it("keeps a boxed Chrome off a private display: the box has its own /tmp, without the display's socket", async () => {
+    const { open, launches, displays } = boxed(() => BOX);
+    const opened = await open();
+    expect(displays).toEqual([]);
+    expect(launches[0]!.mode).toBe("headless");
+    expect(launches[0]!.wrap ?? null).toBeNull();
+    await opened.close();
+  });
+
+  it("does not start Chrome at all when the box is required and missing: the start is refused with why", async () => {
+    const { open, launches } = boxed(() => { throw new BoxRequiredError("no-bwrap"); });
+    await expect(open()).rejects.toThrow(BoxRequiredError);
+    expect(launches).toEqual([]);
+  });
+
+  it("starts Chrome as before where the box gives none (local mode, a server not boxing its bots)", async () => {
+    const { open, launches, displays } = boxed(() => null);
+    const opened = await open();
+    expect(launches[0]!.box ?? null).toBeNull();
+    expect(displays).toEqual(["bot:a"]);
     await opened.close();
   });
 });
