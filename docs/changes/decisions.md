@@ -630,3 +630,28 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - a 2026-12-14-03 fica com o Codex e a 2026-12-14-04 com o Claude Code #3, cada uma no seu worktree e PR; a investigação é só de leitura e o plano curto de cada uma volta ao usuário antes de qualquer alteração;
   - o grilling da 06 começa já, conduzido pelo orquestrador com o usuário; a execução da 06 continua depois da 05 e da 2026-12-14-02.
+
+<a id="npm-da-14-04"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-04 e o canal npm
+
+- **Pergunta:** o plano curto da correção 2026-12-14-04, a partir da investigação só de leitura (o pacote `dmzbot` não existe no npm, o nome está livre e o projeto nunca publicou), e o destino do que ficou fora dela.
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-14-04 e as novas 2026-12-14-05, 06 e 07.
+- **Validade:** até a entrega dessas mudanças ou nova decisão do usuário.
+- **Efeito:**
+  - **2026-12-14-04:** só documentação (`README.md`, `apps/docs`, `docs/`); `npx dmzbot` e `npm install -g dmzbot` dão lugar a `pnpm dmz` no código-fonte e a `docker compose exec dmz dmzbot` na imagem; os caminhos A e C do deploy em VPS (systemd com npm) ficam marcados como indisponíveis, apontando para o instalador e para o código-fonte; os roteiros históricos de verificação ficam; executada pelo Claude Code #3 na branch `dev/2026-12-14-04-instrucoes-npm`.
+  - **`npm-package.yml`:** fica como está, desativado e sem edição (2026-12-13-02).
+  - **2026-12-14-05 (correção, prioridade):** os mecanismos que instalam do npm passam a recusar o caminho npm enquanto não houver pacote próprio. O nome `dmzbot` não é reservado no npm agora.
+  - **2026-12-14-06 (ajuste):** as frases fixas da interface e o texto de uso do CLI com `npx dmzbot`.
+  - **2026-12-14-07 (correção):** os downloads de macOS, Ubuntu e Fedora prometidos no `README.md` e em `installation.mdx`.
+
+<a id="grilling-da-06"></a>
+
+## 2026-12-14 — Grilling da 06, rodada 1
+
+- **Pergunta:** a rodada 1 (Q1 a Q10) do grilling da 2026-12-13-06, adiantado pela [decisão da folga](#folga-durante-a-04).
+- **Citação:** "Sim, todas as recomendações".
+- **Escopo:** 2026-12-13-06.
+- **Validade:** até a entrega da 06 ou nova decisão do usuário.
+- **Efeito:** detalhes no [grilling da 06](../../.superpowers/sdd/2026-12-13-06-retirar-cloud/grilling.md); o resumo da 06 passa a incluir o workspace hospedado pelo portal e o cliente.
