@@ -1137,3 +1137,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   4. Emendas, com data e link para esta entrada: ADR 0004 item 2 (a branch remota é apagada pelo script, rodado pelo agente ao verificar a mudança e no início de sessão, não por workflow; custo e permissões do `branch-cleanup.yml` saem) e ADR 0006 item 3 (sai a frase do `branch-cleanup.yml`).
   5. `pnpm vitest run scripts/clean-branches.test.ts --maxWorkers=2`, `pnpm lint`; ledger curto e relatório; linha `entregue`; PR com `full-ci` pelo fluxo da ADR 0006; Code Review do #8.
 - **Efeito:** nenhuma configuração do repositório muda; nenhum workflow é disparado à mão. As três branches remotas pendentes (13-04, 14-14, 14-12) ficam até a verificação dessas mudanças.
+
+<a id="spec-e-plano-da-12-09"></a>
+
+## 2026-12-14 — Spec e plano da 2026-12-12-09 aprovados
+
+- **Pergunta:** a [spec](../contexts/distribuicao-e-operacao/specs/2026-12-14-instalacao-por-empresa.md) e o [plano](../contexts/distribuicao-e-operacao/plans/2026-12-14-instalacao-por-empresa.md) da instalação por empresa numa VM (commit `5b85163b13`), com as decisões do orquestrador: `/opt/dmzbot/install.env`, `deploy/caddy/Caddyfile.template`, pacote de provisionamento assinado como asset da release, `shellApi` em `{ min: 1, minSecure: 1 }`, comando de revogar sessões no restore e registro do operador pelo `sshd` e `auditd`.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-12-09 (e a 2026-12-11-06, absorvida).
+- **Validade:** até a entrega da 2026-12-12-09.
+- **Efeito:** spec e plano aprovados como escritos. A execução começa pela Tarefa 0 depois da entrega da 2026-12-13-05, na raia da distribuição. As versões e checksums das dependências da tabela da spec, fixados na Tarefa 0, voltam ao usuário para aprovação antes de qualquer uso (ADR 0005). Instalar o app do Renovate, tornar o repositório privado e publicar a release seguem atos do usuário.
