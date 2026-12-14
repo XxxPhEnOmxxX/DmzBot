@@ -903,3 +903,257 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   4. **`PUT /api/agent-network`:** corpo `{ mode: "free" | "allowlist", destinations: string[] }`; resposta 200 com a política salva, no formato do `GET`; 400 com `serverError.agents.invalidDestination` e `errorParams.destination`.
   5. **`networkAllow` do bot:** a leitura do bot passa a trazer `networkAllow?: string[]`; a trilha A acrescenta o campo ao tipo do fio (`shared/`) na Tarefa 17, e a trilha B o declara só no estado do cliente. `PATCH /api/bots/:id` com `networkAllow: null` tira a lista ("vale o servidor"). Uma lista vazia nunca fecha o bot: a interface não a envia, e o servidor (Tarefa 17) trata `[]` como sem lista. O campo aparece só no modo servidor, para `bots.manage` ou `agents.network`, e salva por `PATCH` direto, com os estados salvando, salvo e recusa.
   6. **Página Segurança:** abre com `security.manage` ou `agents.network`. Quem só tem `agents.network` vê só a seção da rede; quem só tem `security.manage` não a vê.
+
+<a id="trilha-da-14-16"></a>
+
+## 2026-12-14 — Trilha da 2026-12-14-16
+
+- **Pergunta:** a trilha da 2026-12-14-16. No modo servidor, a conversa perde a pessoa e `serverThreadAudience` a entrega ao dono do bot em dois casos: `thread-starters.json` ilegível (o servidor começa com o mapa vazio) e gravação de conversa nova que falha antes de um reinício. Falha aberta anterior à 2026-12-14-12, achada no Code Review do PR #46.
+- **Citação:** "Confirmo".
+- **Escopo:** 2026-12-14-16.
+- **Validade:** até a entrega da 2026-12-14-16.
+- **Efeito:** correção que falha fechado, em Servidor e conversas:
+  - com `thread-starters.json` ilegível, o servidor recusa subir em modo servidor e diz o motivo;
+  - uma conversa sem pessoa fica só com quem tem `bots.manage`, em vez de ir ao dono do bot;
+  - executa depois da 2026-12-13-05, porque mexe na regra de audiência, com plano curto do orquestrador.
+
+<a id="contratos-da-tarefa-19-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 19 da 2026-12-13-05 (trilha B)
+
+- **Pergunta:** a sessão da Tarefa 19 parou antes dos testes por quatro lacunas de contrato que a spec, o plano e [#contratos-da-trilha-b-da-05](#contratos-da-trilha-b-da-05) não fixam. Decisão do orquestrador, conferida contra as seções "Recusa por falta de permissão", "Rotinas e webhooks" e "Interfaces e UX" da spec; nada muda o comportamento aprovado.
+- **Citação:** decisão do orquestrador, a pedido do executor.
+- **Escopo:** 2026-12-13-05, trilhas A e B.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Aviso na conversa (`runtime.notice`):** chave `chat.notice.agentPermission`, en "This action needs the {permission} permission.", params `{ permission: "<id>" }`. O cliente diz o nome da permissão pelo catálogo; id desconhecido aparece como veio. A trilha A acrescenta a chave a `CHAT_NOTICE` e emite o aviso com ela (Tarefa 5).
+  2. **Auditoria "Agentes":** `actor` é a chave `p_` de quem pediu ou mudou, ou `system` sem pessoa; o bot vai em `details.bot` (id) e `details.botName` (nome da época); nunca conteúdo, e-mail, chave nem caminho de URL.
+     - `agents.denied`: `{ bot, botName, permission, route (padrão), count }`;
+     - `agents.network-changed`: `{ scope: "server" | "bot", mode?, added?, removed?, bot?, botName? }`;
+     - `agents.network-denied`: `{ bot, botName, host, port, count }`;
+     - `agents.work-paused`: `actor` `system` ou quem causou; `{ kind: "routine" | "webhook", name, bot, botName, reason }`;
+     - `agents.work-resumed`: `actor` `system`; `{ kind, name, bot, botName }`;
+     - `agents.work-taken`: `actor` quem assumiu, `target` o autor anterior quando houver; `{ kind, name, bot, botName }`.
+     A trilha B usa uma lista local com os seis ids, unida a `AUDIT_GROUPS` sem duplicar, e o filtro manda `type=agents`; a lista local sai no ponto de encontro, quando a trilha A puser o grupo em `shared/`.
+  3. **Item pausado:** `pausedReason?` e `createdBy?` em rotinas e webhooks; item com `pausedReason` é pausado qualquer que seja `enabled`, com o motivo em texto. "Reativar e assumir" é o `PATCH` de hoje (`/api/routines/:id` `{ enabled: true }`; `/api/webhooks/:id` `{ enabled: true, verificationPending: false }`); o servidor (trilha A, Tarefa 10) limpa `pausedReason` e grava `createdBy` = quem reativou, e responde o item salvo; 403 mostra a recusa do servidor. O botão só aparece com a permissão da área e poder editar o bot; sem isso, o motivo e "Quem pode editar este bot pode reativar e assumir". "Retomar tudo" não reativa item pausado por autoridade.
+  4. **Instância recusada:** `serverModeRefusal?: "unbrokered-key" | "subscription-login"` no topo da leitura da instância. Em Configurações → IA a linha mostra o motivo no lugar de "Pronto"; "Configurar" do login por assinatura fica desabilitado com o motivo; "Gerenciar" da chave não coberta continua, para remover a chave. No seletor de modelo do bot, os modelos da instância recusada aparecem desabilitados, com o motivo visível.
+
+<a id="gancho-de-teste-da-05"></a>
+
+## 2026-12-14 — Gancho de build de teste da caixa na 2026-12-13-05 (Tarefa 11)
+
+- **Pergunta:** a spec da 05 diz que um build de release recusa o gancho da caixa e do broker falsos e não o lê, e o plano mandou seguir o molde de `DMZ_TEST_INTERNAL_CAPABILITY_KEY`. A sessão da Tarefa 11 achou que esse molde não recusa nada em release: só compara uma chave, e o bundle do servidor não tem marca de build.
+- **Citação:** decisão do orquestrador, a pedido do executor, para cumprir o texto da spec.
+- **Escopo:** 2026-12-13-05, Tarefa 11 (trilha C).
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  - o gancho exige as duas coisas: build sem a marca de release e uma chave de alta entropia no ambiente (`DMZ_TEST_BOT_BOX_KEY`, pelo menos 32 caracteres de `[A-Za-z0-9_-]`). Na partida não há um segundo valor com que comparar, então não há comparação em tempo constante; a chave só garante que ninguém liga o gancho sem querer. Com o gancho ativo, a partida avisa no log, em destaque, que a caixa e o broker são falsos, de teste;
+  - a marca de release é uma constante que o esbuild substitui em `scripts/bundle-server.mjs`; no bundle o ramo do gancho some, e o release não lê a variável. A trilha C passa a ser dona só dessa linha do script;
+  - quem roda o servidor pela fonte, sem bundle (`pnpm dmz serve`, documentado em `apps/docs/.../self-hosting/index.mdx`, e `pnpm dev:server`), só é protegido pela chave, que só os lançadores de teste definem. Sobem pelo bundle: o desktop, a imagem Docker (servidor e cloud-home), o Podman e o pacote npm;
+  - **Complemento (Tarefa 11):** `detect.ts` não muda na Tarefa 11. Pôr `required` em `boxWanted` já nela recusaria os processos de bot dos e2e do modo servidor antes da ligação (9 falhas em 4 arquivos neste Windows). A condição 3 fica toda em `serverModeBoxRefusal`, e a Tarefa 11 entrega `serverModeBoxEnv(env)`, que devolve o ambiente com `DMZ_BOT_BOX=required` quando o modo servidor não o define. A Tarefa 16 aplica esse ambiente à caixa junto com o gancho, no mesmo commit; com o gancho ativo, a caixa sobe sem `required` (bots fora da caixa, como avisa a linha do log), e os e2e passam a usar o gancho ali;
+  - a sessão confere quais artefatos de release (desktop, imagem Docker, pacote Linux, servidor empacotado) sobem pelo bundle e reporta os que não sobem; a prova em release fica com o `test:packaged-server` do CI.
+
+<a id="inventario-da-05"></a>
+
+## 2026-12-14 — Decisões do inventário da 2026-12-13-05 (Q180 a Q205) e re-execução de um job da 2026-12-14-12
+
+- **Pergunta:** as 24 dúvidas e os 12 achados da Tarefa 1 da 05 (credencial por motor, permissão de cada rota interna, MCP por comando e ampliação das tarefas 9, 12, 13 e 14), postos com alternativas e recomendação; e a re-execução do job "Package + smoke" da execução 49378536106 do PR #46, que falhou na partida do openbox, fora da mudança.
+- **Citação:** "Autorizo aceito".
+- **Escopo:** 2026-12-13-05; 2026-12-14-12 (um job, uma vez).
+- **Validade:** a da 05, até o merge dela; a re-execução, só para esse job.
+- **Efeito:** todas as recomendações das Q180 a Q205, registradas no [grilling da 05](../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md), na seção "Decisões do inventário" da spec e na "Emenda do inventário" do plano (commit `54ec18f187` na branch da 05). A Tarefa 3 e a Tarefa 12 ficam liberadas pelas decisões; a 3 ainda espera a Tarefa 2, que espera o merge da 14-12. O #7 re-executa o job uma vez e, verde, faz o merge do PR #46; se falhar de novo, para e reporta.
+
+<a id="plano-da-14-16"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-16 (falha fechada), para aprovação
+
+- **Pergunta:** o plano curto da correção aprovada em [#trilha-da-14-16](#trilha-da-14-16), a partir do levantamento só de leitura do executor #6 (origin/main `748840fc1b`, 14-12 em `53f81a498c`).
+- **Citação:** aguarda aprovação do usuário.
+- **Escopo:** 2026-12-14-16, Servidor e conversas; toca Identidade e acesso (ADR 0011).
+- **Validade:** até a entrega da 2026-12-14-16.
+- **Efeito proposto:**
+  - **Fatos:** `ThreadStarters` (`server/thread-starters.ts:14-26`) cai no mesmo `catch` mudo para arquivo ausente, vazio, ilegível e JSON inválido, e a primeira gravação seguinte regrava o arquivo quase vazio, perdendo o original. `serverThreadAudience` (`server/audience.ts:129-132`) entrega ao dono do bot a conversa sem pessoa. Em operação normal toda conversa de bot recebe a pessoa ao nascer (`conversation-person.ts:50-56`); a conversa sem pessoa só aparece por dano (arquivo ilegível, gravação perdida antes de um reinício, cópia de dados mais velha).
+  - **Partida (só no modo servidor):** `ThreadStarters` distingue ausente (mapa vazio, primeira partida) de ilegível, no molde de `markerIn` (`server/data-format.ts:33-45`): qualquer erro de leitura que não seja `ENOENT`, conteúdo vazio, JSON inválido ou JSON que não é objeto. Ilegível encerra a partida antes da primeira gravação, com `DmzBot startup failed: thread-starters.json cannot be read …` e saída 1, no molde de `server/index.ts:763`, sem tocar no arquivo. A mensagem dá as duas saídas: restaurar de uma cópia, ou remover o arquivo aceitando que as conversas sem pessoa fiquem só com quem tem `bots.manage`. Entradas inválidas num objeto válido não recusam: são descartadas e contadas num aviso no log. Fora do modo servidor nada muda.
+  - **Audiência:** a conversa sem pessoa passa a uma chave marcadora nova, no molde de `CLOUD_NOBODY_KEY`, que reaproveita a camada isolada e a leitura isolada dos marcadores. `VisibleSet.audienceShows` mostra essa conversa a quem tem `bots.manage` **e** lê o bot (a regra de leitura do bot não muda). No DmzBot próprio de alguém continua valendo que ninguém mais vê. O dono sem `bots.manage` deixa de ver essas conversas; é o custo aceito da falha fechada.
+  - **Documentos:** emenda dos itens 2.1 e 2.7 da ADR 0011, do comentário de `audience.ts:116-119` e do charter de Servidor e conversas.
+  - **Testes vermelhos:** unidade de `ThreadStarters` (ausente vazio sem erro; vazio, NUL, JSON inválido, não objeto e ilegível recusam sem regravar; entradas inválidas avisam); linha nova em `server/identity/server-mode.e2e.test.ts` (arquivo ilegível → saída 1 e a frase) e o caso de que fora do modo servidor a partida segue; `server/audience.test.ts:66-69` muda para a chave marcadora; e2e em `per-person.e2e.test.ts`: conversa sem pessoa vista por quem tem `bots.manage` e lê o bot, e não pelo dono sem `bots.manage`, em lista, leitura, stream e notificação.
+  - **Fora:** retentativa da gravação que falha (o `save` continua só avisando, como decidido na 14-12).
+  - **Ordem:** depois do merge da 2026-12-13-05; branch `dev/2026-12-14-16-falha-fechada` a partir da `main` com a 05; antes da 2026-12-14-15, porque as duas mexem na audiência e nas rotinas e não correm juntas.
+
+<a id="plano-da-14-15"></a>
+
+## 2026-12-14 — Plano curto da 2026-12-14-15 (rotina órfã), para aprovação
+
+- **Pergunta:** o plano curto da correção aprovada em [#trilha-da-14-15](#trilha-da-14-15), a partir do mesmo levantamento.
+- **Citação:** aguarda aprovação do usuário.
+- **Escopo:** 2026-12-14-15, Servidor e conversas; toca Interface e desktop.
+- **Validade:** até a entrega da 2026-12-14-15.
+- **Efeito proposto:**
+  - **Fatos:** com a conversa de origem apagada, `privateTo` devolve a chave de ninguém e `routineHome` (`server/routine-home.ts:29-31`) esconde a rotina de todos, inclusive de quem a criou; o agendador (`server/routines.ts:1002-1004`) não olha o lar e cada execução abre uma conversa que ninguém vê (`server/index.ts:8670-8673`). Hoje isso quase não acontece, porque o arquivo de pessoas por conversa não esquecia nada; a 2026-12-14-12 faz a conversa apagada ser esquecida, e o caso passa a ocorrer a cada exclusão da conversa de origem. Sem instalação no modo servidor, o intervalo até esta correção não afeta ninguém.
+  - **Gatilho:** a conversa de origem não existe mais no store (nenhum bot nem sala a tem), e não "a audiência da origem é ninguém", que também pega conversa viva aberta para ninguém.
+  - **Pausa:** no `thread.deleted` (`server/index.ts:4487-4500`), só com dados por pessoa, cada rotina com lar de pessoa cuja `sourceThreadId` é a conversa apagada pausa com o motivo novo `origin-gone` e também `enabled: false`, para a versão anterior não rodá-la; uma exclusão em lote grava `routines.json` uma vez. Na carga, a mesma regra pausa as órfãs que já existirem. Rotinas de bot apagado saem antes e não são pausadas.
+  - **Quem vê:** `routineHome` passa a receber `createdBy` e se a origem existe; com a origem apagada, o lar é quem criou (`createdBy`, da 2026-12-13-05). A Team Cloud não muda.
+  - **Reativar:** só quem criou vê, então só ela reativa; reativar limpa o motivo e mantém o autor. A próxima execução manda o resultado a uma conversa “· Results” nova de quem criou, nunca à do dono do bot. As conversas de execução já abertas para ninguém ficam como estão.
+  - **Interface e Auditoria:** `origin-gone` entra no enum do servidor, em `AUTHORITY_PAUSES`, nos motivos da Auditoria (`agents.work-paused`) e no catálogo ("a conversa em que ela nasceu foi apagada").
+  - **Testes vermelhos:** `routine-home.test.ts` (origem apagada → quem criou; sem `createdBy` → ninguém); `team-routines.test.ts`; e2e em `per-person.e2e.test.ts`: Ana apaga a conversa de origem, a rotina fica pausada, listada só a ela, 404 a Diego, Carla e ao dono, sem execução no tick; partida com uma órfã; exclusão em lote grava uma vez.
+  - **Ordem:** depois do merge da 2026-12-13-05 e da 2026-12-14-16; branch `dev/2026-12-14-15-rotina-orfa`.
+
+<a id="contratos-da-tarefa-2-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 2 da 2026-12-13-05 (autoridade do turno)
+
+- **Pergunta:** quatro lacunas que a sessão da Tarefa 2 (trilha A) achou antes de fechar os testes.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec ("Autoridade do turno") e do princípio de negar quando falta informação.
+- **Escopo:** 2026-12-13-05, trilha A.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Configuração do bot:** `mayTurn` calcula pessoa ∩ dono, sem dependência nova. A configuração do bot são as cercas atuais de cada handler (decisão 4 da spec), e o caso "só a configuração falta" é provado na Tarefa 3, no portão: a cerca recusa mesmo com `mayTurn` aceitando.
+  2. **Mensagens de pessoas diferentes no mesmo turno** (fila juntada, sala, conversa compartilhada): se todas são da mesma pessoa, ela é quem pediu; se há mais de uma pessoa, ninguém, e só as rotas `chat` passam. Aberto o turno, quem pediu não muda: mensagem ou resposta de cartão de outra pessoa no meio do turno não troca nem apaga, e a continuação do mesmo pedido mantém a mesma pessoa.
+  3. **Objetivo (goal):** quem pediu é a pessoa que mandou a mensagem que iniciou o objetivo; objetivo iniciado por rotina segue o autor da rotina.
+  4. **Arquivos fora da lista:** `server/identity/people-directory.ts` ganha `permissionsOf(key)`, com teste, injetada como pede o detalhe 3 do plano. Rotinas e webhooks ainda não têm `createdBy` (Tarefa 10): a regra do autor fica pronta e testada em `turn-actor.ts`, e no `index.ts` o turno de rotina ou webhook fica sem pessoa até a Tarefa 10, dentro da branch.
+
+<a id="planos-da-14-15-e-14-16-e-q221"></a>
+
+## 2026-12-14 — Planos curtos da 2026-12-14-16 e da 2026-12-14-15, Q221 e rodada 1 da 2026-12-14-02
+
+- **Pergunta:** as decisões abertas listadas ao usuário com alternativas e recomendação: P1 a P6 (plano curto da 14-16), P7 a P12 (plano curto da 14-15), Q221 (rotina privada cujo autor é desativado, na Tarefa 10 da 05) e Q206 a Q220 (grilling da 14-02).
+- **Citação:** "Q208 C. As decisões pendentes restantes serão todas as recomendações".
+- **Escopo:** 2026-12-14-16, 2026-12-14-15, 2026-12-13-05 (Tarefa 10), 2026-12-14-02 e a nova 2026-12-14-17.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **2026-12-14-16:** [plano curto](#plano-da-14-16) aprovado como escrito (P1 a P6, todas A).
+  - **2026-12-14-15:** [plano curto](#plano-da-14-15) aprovado como escrito (P7 a P12, todas A).
+  - **Q221 (A), para a Tarefa 10 da 05:** uma rotina com lar (nascida numa conversa privada) cujo autor é desativado ou perde a permissão pausa e continua vista só pelo autor; quem tem `bots.manage` recebe só um aviso sem conteúdo ("uma rotina privada de <pessoa> foi pausada") e não a assume; ela volta sozinha quando o autor volta a poder. Rotinas e webhooks sem lar seguem a regra da spec da 05 (aviso e assunção por `bots.manage`). A spec da 05 recebe esta emenda na Tarefa 10.
+  - **2026-12-14-02:** [grilling](../../.superpowers/sdd/2026-12-14-02-limites-por-pessoa/grilling.md) com as Q206 a Q220 recomendadas, exceto a **Q208 (C)**: só gasto e tokens nesta mudança. Turnos, upload e conexões simultâneas por pessoa vão para a nova **2026-12-14-17** (feature, aberta), que leva as respostas das Q218 e Q219. Sem o teto de turnos em paralelo por pessoa, o excesso de gasto da Q220 fica limitado só pelas conversas paralelas por bot e pelos tetos de bot e servidor até a 2026-12-14-17.
+
+<a id="contratos-da-tarefa-12-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 12 da 2026-12-13-05 (trilha C)
+
+- **Pergunta:** três lacunas de assinatura, a lista de bearers aceitos pela catraca e a divisão da Tarefa 12, levantadas pela sessão da trilha C antes de escrever código.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro das Q180 a Q205 e da emenda do plano.
+- **Escopo:** 2026-12-13-05, trilhas C e A (Tarefa 16).
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. `declarationOf(instance: { driver; instanceId; config?; environment? })`: o modo que decide a classe está na configuração da instância. Sem `config` e `environment`, vale a pior classe que o driver admite (falha fechada). A Tarefa 16 passa a configuração da instância. `serverModeRefusalOf` recebe o mesmo objeto.
+  2. `serverModeRefusalOf(instance, ctx?: { loginFilePresent?(driver): boolean })`, com o leitor do HOME injetado pela Tarefa 16; sem `ctx`, não olha o disco. A garantia dura continua na criação do processo (arquivo de login legível no plano = recusa).
+  3. `assertProcessPlanIsBrokered(spawn: { plan; env }, ctx: { home; dataDir; configuredEnv? })`, lançando `CredentialRefusedError`, só no modo servidor, no ponto por onde todo processo com caixa passa (`BotBox.wrap` ou logo depois do `wrap` em `procs.ts`).
+  4. **Bearers aceitos (Q204):** as capacidades do turno, `DMZ_COMMS_TOKEN`, `DMZ_CONTROL_TOKEN`, `DMZ_MCP_TOKEN_*` e `DMZ_CONNECTOR_TOKEN`, e o `env` declarado de um MCP por comando. Recusados: `DMZ_PHONE_TOKEN` (celular `off`, Q202) e `DMZ_CODEX_AUTH_SECRET`/`SOCKET` (ponte do Codex recusada).
+  5. **Classes:** `none`, `brokered-key`, `unbrokered-key`, `subscription-login` e `server-held-key`. Grok Build, Devin, Qwen, Hermes e ACP personalizado declaram `unbrokered-key`; a ponte do Codex, `subscription-login`.
+  6. **Onde:** as máscaras dos 11 motores fora de `ENGINE_FOLDERS` ficam numa lista própria em `server/bot-box/sign-in-masks.ts`, aplicada só no modo servidor; a Q181 fica em `server/drivers/claude.ts`, só no modo servidor; `UNBROKERED_KEY_ENV` ganha os 10 nomes em `broker-env.ts`, nos dois modos (só relatório).
+  7. **Divisão:** 12a (declaração por driver e recusa no modo servidor) e 12b (catraca e recusa na criação do processo), cada uma com o próprio commit e a própria revisão.
+  8. **Bearers cunhados (12b):** um nome de bearer aceito só passa com valor no formato cunhado (`^[0-9a-f]{48}$`); `ctx` ganha `mintedBearer?(value): boolean` e o `BotBox` ganha `trustTurnBearers(lookup)`, que a Tarefa 16 liga às capacidades internas do turno no `server/index.ts`, com um teste de ponta a ponta provando que um valor no formato, mas não cunhado, é recusado. Sem o `lookup`, vale só o formato.
+
+<a id="spec-e-plano-da-14-02"></a>
+
+## 2026-12-14 — Spec e plano da 2026-12-14-02 aprovados
+
+- **Pergunta:** a [spec](../contexts/provedores-e-ferramentas/specs/2026-12-14-limites-por-pessoa.md) e o [plano](../contexts/provedores-e-ferramentas/plans/2026-12-14-limites-por-pessoa.md) dos limites de gasto e tokens por pessoa (commit `6aac3d015a`), escritos depois da confirmação do grilling, com três decisões do orquestrador: trabalhos laterais somam mas não são recusados pelo portão pessoal; o teto de DuckDB usa metade da RAM, ajustável por variável de ambiente; `GET /api/usage/me` responde 404 fora do modo servidor.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-02.
+- **Validade:** até a entrega da 2026-12-14-02.
+- **Efeito:** spec e plano aprovados como escritos. A execução começa pela Tarefa 0 depois do merge da 2026-12-13-05 e da 2026-12-14-13, uma tarefa por sessão, com revisão do orquestrador a cada commit. As Tarefas 6 (telas) e 7 (DuckDB) podem correr em paralelo às outras, se houver executor livre e memória.
+
+<a id="trilha-da-14-18-e-roteiro"></a>
+
+## 2026-12-14 — Trilha da 2026-12-14-18, roteiro de verificação e grilling da 2026-12-12-09
+
+- **Pergunta:** registrar a 2026-12-14-18 (mensagens anteriores em inglês, saída da 2026-12-14-02 pela Q214) como correção; pôr um executor livre, só lendo, para montar o roteiro de verificação das mudanças entregues; e abrir o grilling da 2026-12-12-09 antes da entrega da 05.
+- **Citação:** "Pode".
+- **Escopo:** 2026-12-14-18; as mudanças `entregue`; 2026-12-12-09.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **2026-12-14-18:** correção, Provedores e ferramentas, depois da 2026-12-14-02, com plano curto do orquestrador.
+  - **Roteiro:** o #6 monta, sem editar o repositório, o roteiro de verificação de cada mudança `entregue` (o que conferir e como), entregue ao orquestrador para o usuário.
+  - **2026-12-12-09:** o grilling começa antes da entrega da 05, a partir do inventário pronto; a execução continua depois da entrega da 05.
+
+<a id="grilling-da-12-09-e-roteiro"></a>
+
+## 2026-12-14 — Rodada 1 da 2026-12-12-09 e o roteiro de verificação
+
+- **Pergunta:** as Q222 a Q238 da 2026-12-12-09, com alternativas e recomendação; e, do roteiro de verificação das 54 mudanças entregues, registrar três correções achadas, pôr um executor no `Branch cleanup` e marcar a 2026-12-10-05 como verificada por superação.
+- **Citação:** "Q233 não vamos ter por enquanto. As decisões restante prossiga com todas as recomendações".
+- **Escopo:** 2026-12-12-09, a nova 2026-12-14-22, as novas 2026-12-14-19, 2026-12-14-20 e 2026-12-14-21, e a 2026-12-10-05.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **2026-12-12-09:** [grilling](../../.superpowers/sdd/2026-12-12-09-instalacao-por-empresa/grilling.md) com as recomendações, exceto a **Q233**: sem Authenticode por enquanto e sem mudança registrada. O desktop cliente sai para a **2026-12-14-22** (Q222), depois da 2026-12-13-06 e da 2026-12-14-11.
+  - **Correções registradas:** 2026-12-14-19 (`Branch cleanup` em `startup_failure` desde 12/12), 2026-12-14-20 (sobras da 2026-12-09-10 nos catálogos) e 2026-12-14-21 (o @devs no texto de privacidade). O #3 diagnostica a 14-19 só lendo; a correção segue com plano curto para aprovação, porque muda workflow.
+  - **2026-12-10-05:** não foi marcada `verificada`. O `AGENTS.md` define `verificada` como testada pelo usuário e diz que dispensa de teste não é teste aprovado; a linha segue `entregue`, com a nota de que a 2026-12-10-07 (verificada) a superou. O usuário decide se a marca depois de conferir que a pasta `enterprise/` não existe mais.
+
+<a id="contratos-da-tarefa-3-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 3 da 2026-12-13-05 (trilha A)
+
+- **Pergunta:** sete pontos levantados pela sessão da trilha A antes dos testes da Tarefa 3.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro das Q188 a Q203 e da spec da 05.
+- **Escopo:** 2026-12-13-05, Tarefa 3.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Divisão:** 3a (tabela, portão do turno, 403 `agent_permission`, catracas, linhas `off`, ganchos, rota de teste e `mcp-http`) e 3b (a permissão exata pelo corpo: `trigger-requests`, `app-settings`, `mcp-servers`, `share`, `team-setup`, `memory`, editar e apagar bot). Na 3a essas rotas ficam na permissão mais restrita até a 3b.
+  2. **Memória (Q195):** gravar na camada da própria pessoa que pediu e a ação “Sobre você” é `chat`; pasta comum do bot e camada de sala exigem `bots.manage`; memória da equipe e etapas de habilidade, `bots.manage` sempre.
+  3. **Apagar bot (Q196):** `bots.manage`, como `DELETE /api/bots/:id`; editar bot: dono do bot ou `bots.manage`.
+  4. **“Dono ou `bots.manage`” na interseção:** quem pediu e o dono do bot que roda o turno precisam, cada um, ser dono do bot alvo ou ter `bots.manage`; bot sem dono não edita nenhum; campos de confiança (`cwd`) exigem também `bots.trust`, como no `PATCH`.
+  5. **`app-settings` sem campo:** `places` e `about` = `chat`; `doctor`, `show_card`, temas e ação desconhecida = `server.manage`; `find` devolve só os campos que o turno pode ler.
+  6. **`team-setup`:** criar bot = `bots.create`; editar = item 4; departamento novo = `bots.manage`, como `/api/sidebar-sections/*`.
+  7. **Chaves de recusa:** as seis chaves `serverError.agents.*` entram agora com o texto exato da trilha B; `server/user-errors.test.ts` fica vermelho na branch da A até o ponto de encontro com a B, anotado no ledger.
+  8. **Do executor, aceito:** o registro do bearer dos ganchos deixa de ter `actor` (o bearer continua diferente por pessoa); a rota de teste usa a marca `__DMZ_RELEASE_BUILD__` da trilha C e, até o ponto de encontro com a C, fica atrás do portão que as rotas `/api/testing` já têm, sem nunca registrar `actor` fora dele.
+
+<a id="contratos-da-tarefa-13-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 13 da 2026-12-13-05 (trilha C)
+
+- **Pergunta:** a sessão da trilha C achou, antes do código, que as chamadas de fundo do Claude e do Codex não pedem caixa, que o Chrome do agent-browser sobe sem caixa quando ela falta, que o Chrome do motor `chrome` não passa por `browserBox` em modo nenhum (o quadro C do inventário dizia que passava) e que o agent-browser não cabe na caixa sem mudar o contrato da 12b.
+- **Citação:** decisão do orquestrador nos itens 1 a 3; o item 4 vai ao usuário.
+- **Escopo:** 2026-12-13-05, Tarefa 13.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Divisão:** 13a (catraca que exige classificação de todo ponto de criação de processo em `server/`, testes de que todo processo de bot passa pela caixa no modo servidor e a correção das chamadas de fundo) e 13b (o navegador), cada uma com commit e revisão.
+  2. **Chamadas de fundo do Claude e do Codex:** na caixa só no modo servidor; o modo local e o Cloud não mudam.
+  3. **Chrome sem caixa no modo servidor:** `BotBox.browserBox` lança `BoxRequiredError` quando a caixa falta; o launcher e o `ChromeEngine` tratam como partida recusada do navegador, sem derrubar o host; o `ChromeEngine` ganha a opção `browserBox`, que a Tarefa 16 liga no `server/index.ts`. Para a 13b, `server/browser/chrome/`, `server/browser/engines.ts`, `server/browser/backends.ts`, `server/browser-engine.ts`, `server/browser-runtime.ts` e `server/host/browser.ts` entram na posse da trilha C.
+  4. **Agent-browser no modo servidor:** pendente do usuário.
+
+<a id="agent-browser-e-14-19"></a>
+
+## 2026-12-14 — Agent-browser no modo servidor, 2026-12-14-19 e confirmação da 2026-12-12-09
+
+- **Pergunta:** (1) agent-browser no modo servidor: numa caixa de navegador com o Chrome (1), como programa do servidor com só o Chrome na caixa (2), ou desligado no modo servidor, só com o motor `chrome` na caixa, e o (1) numa mudança futura (3); (2) a 2026-12-14-19: política de Actions no repositório (A), gatilho `pull_request` (B) ou retirar o workflow (C); (3) confirmar o entendimento da 2026-12-12-09.
+- **Citação:** "Prossiga com as recomendações".
+- **Escopo:** 2026-12-13-05 (Tarefa 13b), 2026-12-14-23, 2026-12-14-19 e 2026-12-12-09.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **Agent-browser (3):** no modo servidor só o motor `chrome` é oferecido, com o Chrome na caixa; o agent-browser fica desligado ali, com recusa clara se configurado. O modo local não muda. A spec da 05 recebe esta emenda no próximo intervalo entre tarefas da trilha A. O caminho (1) vira a 2026-12-14-23. Motivo: no caminho (2) o bot dirige um programa do servidor cujos comandos leem caminhos do servidor (por exemplo, enviar arquivo a uma página).
+  - **2026-12-14-19 (C):** vira remoção, com o [plano curto](#plano-da-14-19) aprovado por esta resposta.
+  - **2026-12-12-09:** entendimento confirmado (Q222 a Q238); o orquestrador escreve a spec e o plano para aprovação.
+
+<a id="plano-da-14-19"></a>
+
+### Plano curto da 2026-12-14-19 (remoção)
+
+- **Por quê:** o GitHub passou a bloquear `pull_request_target` em repositório público sem política de eventos (anotação da execução 49386550900; `GET /repos/.../actions/policies` vazio); o arquivo não mudou. No merge a linha da mudança está `entregue`, e `scripts/clean-branches.mjs` só apaga branch de mudança `verificada` (`clean-branches.mjs:309`), então o workflow nada apagaria. O modo padrão do script já limpa as branches remotas (`clean-branches.mjs:292`).
+- **Tarefas:**
+  1. Worktree `.claude/worktrees/2026-12-14-19-retirar-branch-cleanup` e branch `dev/2026-12-14-19-retirar-branch-cleanup` a partir da `main`; linha `em andamento`.
+  2. Remover `.github/workflows/branch-cleanup.yml` e o bloco que o testa em `scripts/clean-branches.test.ts` (`:368-377`); o modo `--remote <branch>` do script fica (uso manual), e o comentário de `scripts/clean-branches.mjs:3` deixa de citar o workflow.
+  3. `docs/ci.md:114`: a entrada “Branch cleanup” sai, e a limpeza é descrita como do agente, ao marcar uma mudança `verificada`.
+  4. Emendas, com data e link para esta entrada: ADR 0004 item 2 (a branch remota é apagada pelo script, rodado pelo agente ao verificar a mudança e no início de sessão, não por workflow; custo e permissões do `branch-cleanup.yml` saem) e ADR 0006 item 3 (sai a frase do `branch-cleanup.yml`).
+  5. `pnpm vitest run scripts/clean-branches.test.ts --maxWorkers=2`, `pnpm lint`; ledger curto e relatório; linha `entregue`; PR com `full-ci` pelo fluxo da ADR 0006; Code Review do #8.
+- **Efeito:** nenhuma configuração do repositório muda; nenhum workflow é disparado à mão. As três branches remotas pendentes (13-04, 14-14, 14-12) ficam até a verificação dessas mudanças.
+
+<a id="spec-e-plano-da-12-09"></a>
+
+## 2026-12-14 — Spec e plano da 2026-12-12-09 aprovados
+
+- **Pergunta:** a [spec](../contexts/distribuicao-e-operacao/specs/2026-12-14-instalacao-por-empresa.md) e o [plano](../contexts/distribuicao-e-operacao/plans/2026-12-14-instalacao-por-empresa.md) da instalação por empresa numa VM (commit `5b85163b13`), com as decisões do orquestrador: `/opt/dmzbot/install.env`, `deploy/caddy/Caddyfile.template`, pacote de provisionamento assinado como asset da release, `shellApi` em `{ min: 1, minSecure: 1 }`, comando de revogar sessões no restore e registro do operador pelo `sshd` e `auditd`.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-12-09 (e a 2026-12-11-06, absorvida).
+- **Validade:** até a entrega da 2026-12-12-09.
+- **Efeito:** spec e plano aprovados como escritos. A execução começa pela Tarefa 0 depois da entrega da 2026-12-13-05, na raia da distribuição. As versões e checksums das dependências da tabela da spec, fixados na Tarefa 0, voltam ao usuário para aprovação antes de qualquer uso (ADR 0005). Instalar o app do Renovate, tornar o repositório privado e publicar a release seguem atos do usuário.
+
+<a id="correcao-da-premissa-da-14-19"></a>
+
+## 2026-12-14 — Correção da premissa da 2026-12-14-19
+
+- **Pergunta:** o executor da 2026-12-14-19 apontou que a premissa do [plano curto](#plano-da-14-19) estava errada: `scripts/clean-branches.mjs` exige `verificada` só para a branch local e o worktree (`:309`); a varredura remota (`:292`) apaga a branch de um PR com merge, sem exigir `verificada`. O workflow, se rodasse, teria apagado a branch remota a cada merge.
+- **Citação:** pendente da reconfirmação do usuário, porque a escolha da opção C se apoiou nessa premissa.
+- **Escopo:** 2026-12-14-19.
+- **Validade:** até a entrega ou o descarte da 2026-12-14-19.
+- **Efeito:** o orquestrador confirmou a leitura (o modo de simulação marcava as três branches remotas como “seria apagada”) e rodou o script, que apagou as três (13-04, 14-12, 14-14). O PR #47 descreve a limpeza remota como passo do agente depois do merge (`pull-requests.md`, passo 8) e do gancho de início de sessão. O merge do PR #47 espera a reconfirmação da opção C ou a troca pela opção A.

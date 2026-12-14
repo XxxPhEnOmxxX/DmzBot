@@ -6,6 +6,7 @@
 | Data | 2026-12-12 |
 | Escopo | plataforma |
 | Altera | [ADR 0003](0003-merge-automatico-e-grilling-no-planejamento.md), item 1: marcar pronto deixa de autorizar um workflow a fazer o merge. Os itens 2 a 5 da 0003 continuam, com o merge feito pelo agente |
+| Emenda | 2026-12-14: o `branch-cleanup.yml` sai (item 3), [decisão](../../changes/decisions.md#plano-da-14-19) e [correção da premissa](../../changes/decisions.md#correcao-da-premissa-da-14-19) |
 
 ## Contexto e problema
 
@@ -19,7 +20,7 @@ Pela ADR 0003, marcar o PR pronto autorizava o `auto-merge.yml`, que fazia o mer
    - a linha da mudança está `entregue` na branch, com o link do PR, e o ledger e o relatório estão commitados (feature e remoção);
    - não há comentário de revisão aberto, e as falhas anteriores à mudança estão classificadas no PR.
 2. **Se algum requisito falta**, ou o GitHub recusa o merge, o agente não faz o merge e diz o que falta. Com o CI vermelho, o merge continua só a pedido do usuário.
-3. **Nenhum workflow faz o merge.** O `auto-merge.yml`, o `scripts/auto-merge.mjs` e o teste deles saem. O `branch-cleanup.yml` apaga a branch remota depois de qualquer merge, porque o merge do agente roda com o token do usuário e dispara `pull_request_target`.
+3. **Nenhum workflow faz o merge.** O `auto-merge.yml`, o `scripts/auto-merge.mjs` e o teste deles saem. Emenda de 2026-12-14 ([decisão](../../changes/decisions.md#plano-da-14-19)): o `branch-cleanup.yml` também saiu, e a branch remota é apagada pelo `scripts/clean-branches.mjs`, rodado pelo agente (ADR 0004). Antes, o `branch-cleanup.yml` a apagava depois de qualquer merge, porque o merge do agente roda com o token do usuário e dispara `pull_request_target`.
 4. **Marcar pronto** passa a só pedir a execução completa do CI. A regra de marcar pronto uma vez, com o gate local verde e a `main` na branch, continua.
 
 ## Alternativas

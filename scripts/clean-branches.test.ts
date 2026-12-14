@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { parse } from "yaml";
 import { cleanBranches, gitRunner, isInside, registryState, runningProcesses } from "./clean-branches.mjs";
 
 const REPO = "dmz/bot";
@@ -357,25 +356,9 @@ describe("helpers", () => {
 
 describe("the script and what runs it", () => {
   const source = readFileSync(new URL("./clean-branches.mjs", import.meta.url), "utf8");
-  const workflow = (name: string) => parse(readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8"));
-  const credentials = { GIT_CONFIG_COUNT: 1, GIT_CONFIG_KEY_0: "credential.https://github.com.helper", GIT_CONFIG_VALUE_0: "!gh auth git-credential" };
 
   it("never forces git", () => {
     expect(source).not.toMatch(/"-D"|"--force"|"-f"|--delete/);
-  });
-
-  it("cleans after a manual merge with main's script, never the pull request's code", () => {
-    const { on, permissions, jobs } = workflow("branch-cleanup.yml");
-    expect(on).toEqual({ pull_request_target: { types: ["closed"] } });
-    expect(permissions).toEqual({});
-    expect(jobs.clean.permissions).toEqual({ contents: "write", "pull-requests": "read" });
-    for (const part of ["pull_request.merged == true", "pull_request.base.ref == 'main'", "startsWith(github.event.pull_request.head.ref, 'dev/')", "pull_request.head.repo.full_name == github.repository"])
-      expect(jobs.clean.if).toContain(part);
-    const [checkout, run] = jobs.clean.steps;
-    expect(jobs.clean.steps).toHaveLength(2);
-    expect(checkout.with).toMatchObject({ ref: "main", "fetch-depth": 0, "persist-credentials": false });
-    expect(run.run).toBe('node scripts/clean-branches.mjs --remote "$HEAD_BRANCH"');
-    expect(run.env).toMatchObject({ HEAD_BRANCH: "${{ github.event.pull_request.head.ref }}", ...credentials });
   });
 
   it("cleans in the background when a Claude Code session starts", () => {
