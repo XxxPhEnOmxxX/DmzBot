@@ -70,7 +70,7 @@ Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TA
 Riscos abertos no modo servidor:
 
 - o loopback e a confiança `service`, que o shell de um bot usa, continuam lendo qualquer conversa; a 2026-12-13-05 os fecha;
-- `thread-starters.json` é regravado inteiro a cada conversa nova e a cada exclusão de conversa, e cresce com o número de conversas: um custo de desempenho, não de privacidade (2026-12-14-12);
+- `thread-starters.json` é regravado inteiro a cada conversa nova: um custo de desempenho, não de privacidade; a exclusão de conversas grava uma vez por lote (2026-12-14-12);
 - as tabelas de dados de um bot (`server/data/`, um banco por bot) são comuns a quem o usa: uma planilha carregada numa conversa privada é lida por quem mais tem o bot (2026-12-14-13).
 
 ## Contratos e relações
