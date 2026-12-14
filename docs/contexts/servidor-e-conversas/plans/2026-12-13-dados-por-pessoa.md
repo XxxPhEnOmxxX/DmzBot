@@ -282,14 +282,14 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 - **saem do modo servidor:** `VisibilitySection`, `ShareBotButton`, `HeaderShare`, `AskToChat`, os itens de compartilhar conversa, `TeamSideSwitch` e os cabeçalhos de conversa compartilhada;
 - textos neutros, sem o nome da equipe.
 
-- [ ] **Testes vermelhos** de componente e de estado:
+- [x] **Testes vermelhos** de componente e de estado:
   - cada superfície aparece com `usePerPerson()` e some sem ele;
   - o modo local segue como hoje;
   - a lista de conversas não tem abas;
   - o item de trocar dono só aparece para o dono e para `bots.manage`.
-- [ ] **Implementar.**
-- [ ] **Catálogos.**
-- [ ] Commit `feat(interface): dono, conversas privadas, menções e presença no modo servidor (2026-12-13-04)`.
+- [x] **Implementar.**
+- [x] **Catálogos.**
+- [x] Commit `feat(interface): dono, conversas privadas, menções e presença no modo servidor (2026-12-13-04)`.
 
 ### Tarefa 12: tela de acesso ao bot e galeria
 
@@ -299,15 +299,15 @@ Sem código de produto. Produz o quadro que as tarefas seguintes seguem.
 - `DESIGN.md` §17;
 - `src/locales/{en,pt-br}.json`.
 
-- [ ] **Testes vermelhos:**
+- [x] **Testes vermelhos:**
   - a seção só aparece com `can("bots.manage")`;
   - os estados carregando, vazio (“Só você usa este bot.”), erro com “Tentar de novo”, salvando e salvo;
   - o nível de cada pessoa é um controle com nome.
-- [ ] **Implementar,** seguindo `DESIGN.md` com Impeccable.
-- [ ] **Galeria:** seletor de dono, tela de acesso, lista sem abas, menções e presença, com `?skin=` e nomes longos.
-- [ ] **`DESIGN.md` §17:** a tela de acesso ao bot e a regra de que a pessoa não vê controle de compartilhamento.
-- [ ] **Catálogos.**
-- [ ] Commit `feat(interface): acesso aos bots para quem gerencia bots (2026-12-13-04)`.
+- [x] **Implementar,** seguindo `DESIGN.md` com Impeccable.
+- [x] **Galeria:** seletor de dono, tela de acesso, lista sem abas, menções e presença, com `?skin=` e nomes longos.
+- [x] **`DESIGN.md` §17:** a tela de acesso ao bot e a regra de que a pessoa não vê controle de compartilhamento.
+- [x] **Catálogos.**
+- [x] Commit `feat(interface): acesso aos bots para quem gerencia bots (2026-12-13-04)`.
 
 ### Tarefa 13: conferência na tela
 
