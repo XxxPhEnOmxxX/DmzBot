@@ -1250,3 +1250,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-12-09 e 2026-12-14-21.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** a emenda da cota de disco entra na spec e no plano da 09 como escritos (commit `52e5ec50d2`); a 14-21 executa agora pelo plano curto, com o #6, e vai a merge pela ADR 0006 depois do Code Review.
+
+<a id="14-21-opcao-a-e-14-17-rodada-1"></a>
+
+## 2026-12-14 — 2026-12-14-21 pela opção A (premissa do check-in corrigida) e rodada 1 da 2026-12-14-17
+
+- **Pergunta:** (1) o #6 parou a 2026-12-14-21 antes do teste vermelho: a premissa do [plano curto](#plano-da-14-21) de que “o check-in diário não existe mais” é falsa. O interruptor “Check-in diário” existe em Configurações → Privacidade (`PrivacyRows.tsx`, `privacy.dailyCheckin`, `DMZ_DAILY_CHECKIN`, `server/daily-checkin.ts`) e só não envia nada porque `ANALYTICS_TARGET` é `null`. Opções: (A) só o @devs, com textos verdadeiros e o check-in citado porque existe; (B) também tirar o interruptor da tela; (C) remoção completa do check-in, como mudança própria. E se o @devs dos sinônimos de busca (`settings-index.ts:119`) e da mensagem de `server/host/mcp-config.ts:86` entra. (2) As perguntas Q250 a Q254 e Q258 a Q260 do [grilling da 2026-12-14-17](../../.superpowers/sdd/2026-12-14-17-limites-de-recursos-por-pessoa/grilling.md), já sem turnos.
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-21 e 2026-12-14-17.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  1. **2026-12-14-21, opção A:** o @devs sai de `usageData.subtitle`, `offTheGrid.subtitle`, `registry-window.ts:47-49`, dos sinônimos (`settings-index.ts:119` e `:296`), de `docs/analytics.md`, de `analytics.mdx` e da mensagem de `mcp-config.ts:86`. A documentação diz o que vale hoje: nada é enviado; o interruptor de dados de uso governa os ícones de sites e o pedido de não telemetria às CLIs Gemini, Qwen e Kimi; o check-in é um interruptor que nesta versão não envia nada. O teste trava o @devs e qualquer texto de privacidade que diga que algo é enviado; o check-in continua citado. A frase do plano curto “sem @devs nem check-in” fica substituída por esta.
+  2. **2026-12-14-17:** Q250 (teto de conexões só em `/api/events`, por pessoa), Q251 (fecha a mais antiga com motivo; a aba mostra “Aberto em outra janela” e religa ao ganhar o foco), Q252 (`usageCaps.resources` por perfil e pessoa, na tela da 2026-12-14-02, com Atividade), Q253 (dono isento de upload, teto de segurança de 50 conexões), Q254 (conexões com padrão seguro ajustável, perto de 10; upload sem limite até configurar), Q258 (bytes e arquivos por dia, opcionais, nas rotas de anexos, arquivos e `browser/upload`; recusa cedo pelo tamanho declarado e confere pelos bytes; a recusa diz quando volta), Q259 (no máximo 2 uploads simultâneos por pessoa em `browser/upload`), Q260 (depois da 2026-12-14-02, antes da 2026-12-13-06).

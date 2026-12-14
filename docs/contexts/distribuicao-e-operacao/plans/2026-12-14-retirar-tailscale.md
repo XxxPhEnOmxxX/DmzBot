@@ -50,6 +50,7 @@
 
 **Arquivos:** `electron/tailnet.mjs`, `tailscale-check.mjs`, `tailnet-share.mjs`, `desktop-companion-client.mjs` (saem); `main.mjs`, `preload.cjs`, `bridge-contract.json`, `companion.mjs`, `companion-settings.mjs`, `phone-link-routes.mjs`, `server-probe.mjs`, `place-reach.mjs`, `server-install-plan.mjs`, `organization-entry.mjs`, `keep-awake.mjs`, `launch-probes.mjs`; testes `node --test`.
 
+- [ ] **Antes de apagar `desktop-companion-client.mjs`** (achado do inventário da 2026-12-14-22): ele gera o `--dmz-local-origin`, sem o qual o `preload.cjs` (`:65-66`) trata qualquer página como local. O argumento muda de lugar antes, com teste de que uma página remota não recebe as chaves locais da ponte. Os usos de `desktopRemoteAccess` em `main.mjs` vão ao ledger, com `arquivo:linha`, como roteiro para a 2026-12-14-22.
 - [ ] **Testes vermelhos:** `desktopCompanionRemote` salvo é apagado e o app sobe o próprio servidor; `companion-settings.json` com rota `tailscale` lido sem ela e regravado sem ela; marca `tailnet-serve.marker` com uma tentativa de `serve off`; contrato da ponte sem as chaves do Tailscale; diagnósticos sem os estados do Tailscale.
 - [ ] Implementar. Commit `refactor(desktop): desktop sem Tailscale e sem o modo cliente do companion (2026-12-14-11)`.
 
