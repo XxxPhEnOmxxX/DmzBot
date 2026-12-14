@@ -761,6 +761,14 @@ describe("Ana, Diego and Carla on one server", () => {
       expect(JSON.stringify((await server.answer("GET", "/api/config", who.cookie)).body)).not.toContain("I close the month.");
     }
     for (const who of [diego, carla]) expect(chats.get(who)!.stream.events.filter((event) => JSON.stringify(event.data).includes("I close the month."))).toEqual([]);
+    // A new bot's main conversation is its maker's: whoever manages bots reads the bot's instructions, never their About you.
+    const rota = (await server.answer("POST", "/api/bots", diego.cookie, {}, { name: "Rota" })).body.bot as Listed;
+    expect((await me(diego, "PUT", { aboutMe: "I run the on-call rota." })).status).toBe(200);
+    const prompt = await server.answer("GET", `/api/bots/${rota.id}/system-prompt`, carla.cookie);
+    expect(prompt.status).toBe(200);
+    expect(JSON.stringify(prompt.body)).not.toContain("I run the on-call rota.");
+    expect((await me(diego, "PUT", { aboutMe: "" })).status).toBe(200);
+    expect((await server.answer("DELETE", `/api/bots/${rota.id}`, carla.cookie)).status).toBe(200);
   }, 60_000);
 
   it("keeps everything Ana has when her address changes", async () => {

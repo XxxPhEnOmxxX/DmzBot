@@ -2919,7 +2919,7 @@ function previewSystemPrompt(bot: BotRecord) {
   });
   const privateWorkspace = instance && supportsWorkspaceFiles(instance.driverKind);
   const built = buildSystemPrompt(persona, bot.soul ?? "", [
-    { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(teamHost.profileFor(SEPARATES ? botMainThread(bot.id) ?? "" : bot.threadId, cfg.profile)) },
+    { id: "user-profile", label: "About the user", text: userProfileSystemPrompt(SEPARATES ? undefined : cfg.profile) }, // each person's own goes to their turns alone
     {
       id: "setup",
       label: "Setup",
