@@ -652,7 +652,7 @@ import { withScopeHint } from "./connector-scope-hint.ts"; import { accountsByAp
 import { connectorFileDeps, connectorFileScope, prepareConnectorFiles, withMissingFileHint } from "./connector-files.ts";
 import { createConnectorCards } from "./host/connector-cards.ts";
 import { createLoginMailCodes } from "./host/login-mail-codes.ts"; import { startEngineSessionSweep } from "./host/engine-session-sweep.ts"; import { createLateToolResults } from "./host/late-tool-results.ts"; import { internalBodyRefusal } from "./host/internal-body-ids.ts";
-import { onThreadMade, onThreadSeen, personAsks as personAskAt, sawThread } from "./thread-presence.ts"; import { bearerForGrants, createEnginePrestart, prestartClosed } from "./engine-prestart.ts"; import { createPreparedThreads } from "./prepared-threads.ts"; import { prestartAllowed } from "./drivers/session-idle.ts"; import { createWarmSummaryHost, HARNESS_IDLE_FRACTION } from "./host/warm-summary-host.ts";
+import { onThreadMade, onThreadSeen, personAsks as personAskAt, sawThread } from "./thread-presence.ts"; import { createEnginePrestart, prestartClosed } from "./engine-prestart.ts"; import { sessionBearer } from "./host/session-bearer.ts"; import { createPreparedThreads } from "./prepared-threads.ts"; import { prestartAllowed } from "./drivers/session-idle.ts"; import { createWarmSummaryHost, HARNESS_IDLE_FRACTION } from "./host/warm-summary-host.ts";
 
 const PORT = Number(process.env.DMZ_PORT || process.env.OGB_PORT || 8799);
 const WEBHOOK_PORT = Number(process.env.DMZ_WEBHOOK_PORT || PORT + 1);
@@ -1663,7 +1663,7 @@ function beginInternalCapabilityGeneration(threadId: string, generation = random
   return generation;
 }
 
-// The bearer is part of the engine's launch contract, so it stays stable per bot, thread and grants; the record behind it is per turn and honoured only during one.
+// The bearer is part of the engine's launch contract, so it stays stable per bot, thread, grants and (server mode) whoever asked; the record behind it is per turn and honoured only during one.
 // Security invariant: a turn's depth, the hand-off it runs for and whether it may author skills are read from that record on every call, never
 // from the engine, so a person's message and a teammate's report keep one bearer.
 const sessionCredentials = new Map<string, Map<string, { grants: string; token: string }>>();
@@ -1672,27 +1672,18 @@ const enginePrestart = createEnginePrestart({ adapter: (id) => registry.get(id)?
   folder: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId), instance = bot && registry.get(bot.modelSelection.instanceId); if (!bot || !instance || !supportsWorkspaceFiles(instance.driverKind)) return null; ensureWorkspace(botId, appLanguage()); return ensureTaskWorkspaceWithSkills(botId, threadId, skillsHost.turnImports(bot, threadId, instance)) ?? null; },
   refused: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId); try { assertWithinBudget(cfg, DATA_DIR); } catch { return true; } return !bot || Boolean(bot.approvalGrant) || providerInstancesChanging.has(bot.modelSelection.instanceId) || limitTakeover.stillSignedOut(bot.modelSelection.instanceId) || botAtThreadCapacity(botId, threadId) || Boolean(botHolds.text(botId, threadLanguage(threadId)) ?? starterCaps.pausedText(botId, threadLanguage(threadId), threadId)) || prestartClosed(bot, store.taskByThread(botId, threadId), registry.lastSnapshot(bot.modelSelection.instanceId)); }, desktop: () => DESKTOP_MANAGED, botOf: (threadId) => store.botByThread(threadId)?.id ?? null, cursor: (botId, threadId, instanceId) => { const task = store.taskByThread(botId, threadId); return task?.lastInstanceId === instanceId ? task.resumeCursors[instanceId] : undefined; } }); onThreadMade(enginePrestart.threadMade); onThreadSeen(enginePrestart.threadSeen); const preparedThreads = createPreparedThreads({ file: join(DATA_DIR, "prepared-threads.json"), blank: (threadId) => store.messagesFor(threadId).length === 0, busy: (botId, threadId) => threadBusy(botId, threadId), remove: (botId, threadIds) => { taskRoutes.deleteTasks(botId, threadIds); } });
 
-function sessionGrants({ generation: _turn, depth: _depth, roomHandoffId: _handoff, skillAuthoring: _skills, actor: _actor, ...grants }: Omit<InternalCapability, "orphanExpiresAt">): string {
-  const thread = botForThread(grants.botId, grants.threadId);
-  return JSON.stringify({ ...grants, approval: thread ? approvalModeFor(thread) : null });
-}
-
-function sessionBearer(capability: Omit<InternalCapability, "orphanExpiresAt">): string {
-  return bearerForGrants(sessionCredentials, capability.threadId, `${capability.botId} ${capability.kind}${capability.connectorsFor ? ` ${capability.connectorsFor}` : ""}`, sessionGrants(capability));
-}
-
-function mintInternalCapability(capability: Omit<InternalCapability, "orphanExpiresAt" | "turnStartedAt" | "actor">, { perTurn = false } = {}): string {
-  if (activeInternalGenerationByThread.get(capability.threadId) !== capability.generation) {
+function mintInternalCapability(minted: Omit<InternalCapability, "orphanExpiresAt" | "turnStartedAt" | "actor">, { perTurn = false } = {}): string {
+  if (activeInternalGenerationByThread.get(minted.threadId) !== minted.generation) {
     throw new Error("cannot mint an integration capability for an inactive turn");
   }
+  const actor = turnActors.turnActorOf(minted.threadId, minted.generation), thread = botForThread(minted.botId, minted.threadId);
+  const capability = { ...minted, ...(actor ? { actor } : {}) };
   // perTurn: an engine whose own process bridges into a machine that can stop between turns needs a fresh start, which a new bearer forces.
-  const token = perTurn ? randomBytes(24).toString("hex") : sessionBearer(capability);
+  const token = perTurn ? randomBytes(24).toString("hex") : sessionBearer(sessionCredentials, capability, thread ? approvalModeFor(thread) : null);
   // Minted twice in one turn: keep that turn's record and its counters.
   if (internalCapabilities.get(token)?.generation !== capability.generation) {
-    const actor = turnActors.turnActorOf(capability.threadId, capability.generation);
     internalCapabilities.set(token, {
       ...capability,
-      ...(actor ? { actor } : {}),
       ...(capability.kind === "connectors" ? { gmailDrafts: gmailDrafts.forTurn(capability.threadId, capability.generation, capability.roomHandoffId) } : {}),
       orphanExpiresAt: Date.now() + INTERNAL_CAPABILITY_ORPHAN_MS,
       turnStartedAt: Date.now(),

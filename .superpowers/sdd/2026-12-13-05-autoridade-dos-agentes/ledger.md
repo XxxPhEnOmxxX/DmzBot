@@ -10,7 +10,7 @@ Branches: `dev/2026-12-13-05-autoridade-dos-agentes` (trilha A, servidor), `-int
 | --- | --- | --- | --- | --- |
 | 0 base | A | revisada pelo orquestrador | `f8bb0d7484` e `2f1af5cc54` | Sem código. Ver “Base”. Revisão: aprovada; o merge só traz os documentos da 05, as âncoras estão todas presentes e a bateria passa. |
 | 1 inventário | A | revisada pelo orquestrador | `886e849592` | Sem código. Ver “Inventário”. As dúvidas foram decididas nas Q180 a Q205 (`54ec18f187`). |
-| 2 autoridade do turno | A | feita, aguarda revisão | `7ec13c086c` (merge da `main`) e este commit | `turn-authority.test.ts` e `turn-actor.test.ts`, 24 falhas por asserção sobre um esqueleto que só nega, e `permissionsOf` em `people-directory.test.ts`. Ver “Tarefa 2”. |
+| 2 autoridade do turno | A | revisada pelo orquestrador; correção do bearer feita, aguarda revisão | `7ec13c086c` (merge da `main`), `4a0d77346e` e este commit (bearer) | `turn-authority.test.ts` e `turn-actor.test.ts`, 24 falhas por asserção sobre um esqueleto que só nega, e `permissionsOf` em `people-directory.test.ts`. Ver “Tarefa 2”. Revisão: aprovada, com uma correção: o bearer de sessão servia a turnos de pessoas diferentes. Ver “Correção do bearer de sessão”. |
 | 3 regra `turn`, tabela das rotas internas e catraca | A | pendente | | |
 | 4 fim da confiança `service` e do loopback | A | pendente | | |
 | 5 recusa por falta de permissão e grupo `agents` da Auditoria | A | pendente | | |
@@ -68,7 +68,7 @@ Em 2026-12-14, no Windows. Contratos decididos com o orquestrador em `docs/chang
 
 - **Merge da `main` local:** `7ec13c086c`, com a `main` em `c161eba34a` (2026-12-14-12 entregue). Nenhum conflito. Em `server/index.ts` entrou só `threadStarters.forget`, na linha que já existia.
 - **Catraca de tamanho:** limite 14.915. Depois do merge, 14.876 linhas, folga 39; depois da tarefa, 14.886, folga 29. O limite não mudou.
-- **Quem pediu:** `server/host/turn-actor.ts` grava a origem uma vez, quando o turno começa, e `mintInternalCapability` põe a pessoa em `InternalCapability.actor`. O token não muda com ela.
+- **Quem pediu:** `server/host/turn-actor.ts` grava a origem uma vez, quando o turno começa, e `mintInternalCapability` põe a pessoa em `InternalCapability.actor`. O bearer muda com ela: ver “Correção do bearer de sessão”.
 
 | Como o turno começou | Quem pediu |
 | --- | --- |
@@ -90,6 +90,23 @@ Em 2026-12-14, no Windows. Contratos decididos com o orquestrador em `docs/chang
   - Pessoas, `request-auth`, portão de rotas, as três catracas e dois e2e do modo local (`direct-coordination` e `chief-rooms`): 10 arquivos, 215 testes aprovados.
   - `server/identity/per-person.e2e.test.ts`, em modo servidor: 41 aprovados, com um registro temporário, já removido, das origens gravadas. Ele mostrou a pessoa em conversas e salas, a pessoa da origem no repasse e ninguém em outros turnos.
   - Nove mutações das regras que negam, em `turn-actor.ts`, `turn-authority.ts` e `late-tool-results.ts`: todas fizeram um teste falhar.
+
+### Correção do bearer de sessão
+
+O bearer da conversa não levava em conta quem pediu o turno. Numa sala, o que o turno de uma pessoa deixou rodando chamava com o mesmo bearer durante o turno de outra e recebia as permissões dela.
+
+- **Regra:** `server/host/session-bearer.ts`, tirado de `server/index.ts`, põe quem pediu no que o bearer concede. Turnos de pessoas diferentes têm bearers diferentes, e um turno sem ninguém não usa o de uma pessoa. No modo local ninguém é gravado, e o bearer não muda.
+- **O bearer antigo é recusado com 401**, em vez de valer sem ninguém: o registro dele acabou com o turno, e o turno novo grava outro. Se a pessoa volta a pedir depois de outra, recebe um bearer novo, e o que o primeiro turno dela deixou rodando continua recusado. A única exceção já existia: por 60 segundos, o bearer dos ganchos de um turno encerrado ainda salva a saída das ferramentas daquele turno, sem ninguém como quem pediu.
+- **Custo:** o motor reinicia quando quem pediu muda entre dois turnos seguidos da mesma conversa: duas pessoas alternando numa sala ou conversa compartilhada, uma pessoa seguida de um turno sem ninguém (rotina, webhook ou fila com mais de uma pessoa), e a volta. A conversa é retomada pela sessão. Turnos seguidos da mesma pessoa, e os repasses feitos para ela, mantêm o motor. Os motores ACP sem `restartOnMcpChange` mantêm o processo e reabrem a sessão.
+- **Motor iniciado antes da primeira mensagem:** copia o último lançamento do bot, que pode ter sido de outra pessoa. O primeiro turno então não o aproveita e inicia outro. O bearer feito para ele não vale até um turno daquela mesma pessoa o gravar.
+- **Resíduo:** no Claude, o bearer dos ganchos fica num arquivo da conversa, regravado a cada turno, e um processo que ficou rodando pode lê-lo. Ele só abre `/api/internal/hook`.
+- **Catraca de tamanho:** `server/index.ts` com 14.877 linhas, folga 38. O limite não mudou.
+- **Falharam primeiro:** três testes de `session-bearer.test.ts` e o de `session-bearer.e2e.test.ts`, em que o bearer do turno de uma pessoa respondeu 200 durante o turno da outra.
+- **Verificação**, com `--maxWorkers=2`:
+  - `pnpm lint` e `pnpm typecheck`, saída 0.
+  - Os dois arquivos da correção, `turn-actor`, `engine-prestart`, `managed-desktop-cleanup` e a catraca de tamanho: 102 testes aprovados.
+  - `per-person.e2e`, `comms` e os e2e de motor aquecido: 84 aprovados e 1 falha, em `server/cache-keepwarm-waits.e2e.test.ts`. Ela também acontece sem esta correção: `server/testing/check-back-clock-hooks.mjs` procura um trecho com LF, e `server/host/check-backs.ts` está com CRLF neste checkout do Windows.
+  - Quatro mutações, na regra e na ligação em `server/index.ts`: todas fizeram um teste falhar.
 
 ## Inventário
 
