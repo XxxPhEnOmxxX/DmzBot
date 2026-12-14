@@ -1052,3 +1052,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-02.
 - **Validade:** até a entrega da 2026-12-14-02.
 - **Efeito:** spec e plano aprovados como escritos. A execução começa pela Tarefa 0 depois do merge da 2026-12-13-05 e da 2026-12-14-13, uma tarefa por sessão, com revisão do orquestrador a cada commit. As Tarefas 6 (telas) e 7 (DuckDB) podem correr em paralelo às outras, se houver executor livre e memória.
+
+<a id="trilha-da-14-18-e-roteiro"></a>
+
+## 2026-12-14 — Trilha da 2026-12-14-18, roteiro de verificação e grilling da 2026-12-12-09
+
+- **Pergunta:** registrar a 2026-12-14-18 (mensagens anteriores em inglês, saída da 2026-12-14-02 pela Q214) como correção; pôr um executor livre, só lendo, para montar o roteiro de verificação das mudanças entregues; e abrir o grilling da 2026-12-12-09 antes da entrega da 05.
+- **Citação:** "Pode".
+- **Escopo:** 2026-12-14-18; as mudanças `entregue`; 2026-12-12-09.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **2026-12-14-18:** correção, Provedores e ferramentas, depois da 2026-12-14-02, com plano curto do orquestrador.
+  - **Roteiro:** o #6 monta, sem editar o repositório, o roteiro de verificação de cada mudança `entregue` (o que conferir e como), entregue ao orquestrador para o usuário.
+  - **2026-12-12-09:** o grilling começa antes da entrega da 05, a partir do inventário pronto; a execução continua depois da entrega da 05.
