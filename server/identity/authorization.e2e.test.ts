@@ -152,7 +152,11 @@ describe("the event stream follows the permissions", () => {
     await whole.waitFor((e) => e.event === "hello");
     expect((await setLanguage("pt-br")).status).toBe(200);
     const [theirs, owners] = await Promise.all([areas.waitFor(isConfig), whole.waitFor(isConfig)]);
-    expect(theirs.data).toEqual(owners.data);
+    // All but "you": the profile is each person's own (ADR 0011), never the Owner's shown to someone else.
+    const { profile: theirProfile, ...theirSettings } = theirs.data, { profile: ownersProfile, ...ownersSettings } = owners.data;
+    expect(theirSettings).toEqual(ownersSettings);
+    expect(theirProfile).toMatchObject({ email: expect.stringMatching(/^person\d+@example\.test$/) });
+    expect(ownersProfile).toMatchObject({ email: "owner@example.test" });
     await setLanguage("en");
   }, 60_000);
 

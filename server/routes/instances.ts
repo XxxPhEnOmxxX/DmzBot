@@ -169,7 +169,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   const claudeUpdatesInFlight = new Set<string>();
   return async (ctx) => {
     const { req, res, url, path, method, auth, json, readBody } = ctx;
-    const claudeSignIn = () => claudeSignInForRequest(req, auth, deps.env ?? process.env, (deps.teamHomes ?? (() => engineHomes.active()))());
+    const claudeSignIn = () => claudeSignInForRequest(req, auth, deps.env ?? process.env, (deps.teamHomes ?? (() => engineHomes.ownSignIns()))());
     if (method === "GET" && path === "/api/instances/hidden") {
       const hidden = Object.entries(persistableInstanceConfigs(cfg)).filter(([, entry]) => entry.hidden === true);
       return json(res, 200, { instances: hidden.map(([instanceId, entry]) => ({ instanceId, driverKind: entry.driver, displayName: entry.displayName ?? BUILT_IN_DRIVERS.find((driver) => driver.driverKind === entry.driver)?.metadata.displayName ?? instanceId })) });

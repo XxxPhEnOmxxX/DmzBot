@@ -65,7 +65,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     const person = audienceMember(audience);
     return person && !deps.shares?.isShareKey(person) ? person : null;
   };
-  if (separates) deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []), ownAudience: (audience) => ownPerson(audience) !== null });
+  if (separates) deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []), ownAudience: (audience) => ownPerson(audience) !== null, commonSignIns: team === null });
   if (separates) deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [], ...(team && deps.teamFiles ? { teamFiles: deps.teamFiles } : {}) }));
   // A bot's git uses the GitHub sign-in of the member whose own conversation it is, and nobody's elsewhere.
   if (separates) provideGitAudience((threadId) => ownPerson(audienceOf(threadId)));
@@ -89,13 +89,14 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     deps.serverProfile!.clear();
     return true;
   };
-  /** A person seen with a verified claim: their address is kept for the turns that name them. */
+  /** A person seen with a verified claim: on a team their address is kept for the turns that name them. A server keeps
+   * none: it is the account's, in identity.db, and no person's data names them by it (ADR 0011). */
   const met = (session: MemberSession): string | null => {
     const email = claimed(session);
     if (!separates || !email) return null;
     adoptServerProfile(email);
     const person = personKey(session);
-    if (people.profile(person).email !== email) people.saveProfile(person, { email });
+    if (team && people.profile(person).email !== email) people.saveProfile(person, { email });
     return person;
   };
   const personName = (person: string | null | undefined): string | undefined => {

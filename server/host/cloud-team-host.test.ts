@@ -92,6 +92,16 @@ describe("server mode: memory and folders by audience", () => {
     expect(host.memberProfile({ id: "user-diego", userId: "user-diego", identityPerson: true, email: "diego@acme.test" }).aboutMe).toBe("");
   });
 
+  it("keeps no address: reading a profile saves nothing, and a saved one leaves the address to the account", () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-host-"));
+    const host = createCloudTeamHost({ team: null, perPerson: true, dataDir, store: { groupByThread: () => undefined }, starters: new Map(), markers: new Set() });
+    const session = { id: "user-ana", userId: "user-ana", identityPerson: true as const, email: "ana@acme.test" };
+    expect(host.memberProfile(session).email).toBe("ana@acme.test");
+    expect(existsSync(join(dataDir, "people"))).toBe(false);
+    expect(host.saveMemberProfile(session, { name: "Ana" })).toMatchObject({ name: "Ana", email: "ana@acme.test" });
+    expect(host.people.profile(ANA)).toEqual({ name: "Ana" });
+  });
+
   it("uses the conversation's browser, and the person's own with none named", () => {
     const host = server();
     expect(host.browserAudience("ana-chat")).toBe(`member:${ANA}`);
@@ -122,7 +132,11 @@ describe("server mode: folders, git and the consolidation follow the audience", 
   it("starts the engines' homes, scopes the box and resolves git by the conversation's person", () => {
     const { engineHomes, box } = build(true);
     expect(engineHomes.start).toHaveBeenCalledTimes(1);
+    // The provider's sign-in stays the server's, common to everyone; on a team a personal plan's is each person's own.
+    expect(engineHomes.start).toHaveBeenCalledWith(expect.objectContaining({ commonSignIns: true }));
+    expect(build(false, { id: "t1", name: "Acme" }).engineHomes.start).toHaveBeenCalledWith(expect.objectContaining({ commonSignIns: false }));
     expect(box.scopeAudiences).toHaveBeenCalledTimes(1);
+    build(true);
     expect(gitAudience("ana-chat")).toBe(ANA);
     expect(gitAudience("main-chat")).toBeNull();
   });

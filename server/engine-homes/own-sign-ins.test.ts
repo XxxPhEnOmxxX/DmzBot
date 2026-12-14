@@ -222,6 +222,50 @@ describe("a Claude subscription sign-in on a Team Cloud is each person's own", (
   });
 });
 
+describe("a server whose provider sign-in is common to everyone (server mode)", () => {
+  const server = () => ({ ...setup(), commonSignIns: true });
+  const serversOwn = () => join(home, ".claude", ".credentials.json");
+
+  it("keeps each audience's engine home apart, with the server's Claude sign-in in every one", () => {
+    const homes = new EngineHomes();
+    homes.start(server());
+    put(serversOwn(), credentials("common"));
+    const forBob = homes.within("t-bob", () => homes.forSpawn({ HOME: home }))!;
+    const forRoom = homes.within("t-room", () => homes.forSpawn({ HOME: home }))!;
+    expect(forBob.home).not.toBe(forRoom.home);
+    for (const homed of [forBob, forRoom]) {
+      const target = join(homed.home, ".claude", ".credentials.json");
+      expect(token(target)).toBe("common");
+      expect(homed.shared).toContainEqual({ source: serversOwn(), target });
+      expect(homed.personal).toEqual([]);
+    }
+  });
+
+  it("runs the shared chat, a room and a person's chat on it, and leaves the server's sign-in where it is", async () => {
+    const homes = new EngineHomes();
+    homes.start(server());
+    put(serversOwn(), credentials("common"));
+    const { instance, sent } = fakeClaude("claude-common");
+    const wrapped = wrap(instance, homes);
+    await ready();
+    for (const threadId of ["t-main", "t-room", "t-bob"]) await expect(wrapped.adapter.sendTurn({ threadId, text: "hi" } as never)).resolves.toEqual({ turnId: "x" });
+    expect(sent).toEqual(["t-main", "t-room", "t-bob"]);
+    expect(await wrapped.generateText!("title this")).toBe("a title");
+    expect(ownClaudeAccount("claude-common")).toBeUndefined();
+    expect(homes.ownSignIn("t-bob", { HOME: home })).toBeNull();
+    expect(token(serversOwn())).toBe("common");
+  });
+
+  it("says whose sign-ins the homes hold: each person's on a team, nobody's own on a server or with no homes", () => {
+    const homes = new EngineHomes();
+    expect(homes.ownSignIns()).toBe(false);
+    homes.start(setup());
+    expect(homes.ownSignIns()).toBe(true);
+    homes.start(server());
+    expect([homes.active(), homes.ownSignIns()]).toEqual([true, false]);
+  });
+});
+
 describe("a team's subscription sign-in from before", () => {
   const activity = (rows: object[]) => put(join(dataDir, "admin-activity", "2026-11.ndjson"), rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
 
