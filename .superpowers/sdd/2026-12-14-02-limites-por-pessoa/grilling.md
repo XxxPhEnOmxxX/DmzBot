@@ -36,3 +36,7 @@ Cada pergunta foi posta com alternativas e recomendação. Resposta: “Q208 C. 
 - Cota de disco: 2026-12-12-09.
 - Mensagens anteriores em inglês de gasto, limite e upload: correção própria (Q214).
 - Gasto do broker por pessoa: o broker não mede gasto (ADR 0012).
+
+## Confirmação
+
+2026-12-14: “Confirmo” (o entendimento: só gasto e tokens, quem paga pelo `actor` da 05, padrão por perfil e exceção por pessoa no `config.json`, dono isento, a pessoa vê o próprio consumo, e o teto de DuckDB pela memória).
