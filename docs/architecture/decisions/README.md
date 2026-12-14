@@ -15,4 +15,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A `0008`, aceita em 2026-12-12, deixa a interface só com `en` e `pt-br` e substitui a decisão “Mudança 01 descartada”.
 - A [0009](0009-release-manual-em-rascunho.md), aceita em 2026-12-13, monta a release por disparo manual e em rascunho e só publica a imagem do servidor com o repositório privado.
 - A `0010`, aceita em 2026-12-13, complementa a `0005`: portão de permissões por tabela central, que nega toda rota sem regra, e a autorização dividida em três entregas.
-- A [0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), proposta em 2026-12-14, complementa a `0010` e a `0011`: autoridade do turno pela interseção, nenhum loopback confiável, modo servidor só em Linux com caixa e broker, e política de rede dos agentes.
+- A [0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), aceita em 2026-12-14, complementa a `0010` e a `0011`: autoridade do turno pela interseção, nenhum loopback confiável, modo servidor só em Linux com caixa e broker, e política de rede dos agentes.

@@ -89,3 +89,5 @@ O usuário aceitou todas as recomendações ("Sim, todas as recomendações", 20
 ## Confirmação
 
 2026-12-14: “Sim, confirmo e pode mandar pro Claude Code #3”.
+
+Ao [plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-13-autoridade-dos-agentes.md) e à [ADR 0012](../../../docs/architecture/decisions/0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), com as recomendações para `POST /api/testing/internal-capability` (`public`, com o motivo) e para as rotas internas num arquivo próprio (`internal-route-permissions.ts`), e à execução por sessões em três trilhas, respondeu em 2026-12-14: “Sim, todas as recomendações”.

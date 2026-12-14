@@ -198,7 +198,7 @@ Sem código de produto. É a primeira tarefa de produto (decisão 7 da revisão)
 - `server/cli-pairing.ts` e `server/cli-service-trust.e2e.test.ts`: a rota de pareamento continua `off` no modo servidor;
 - `deploy/update.sh`, `deploy/update-npm.sh`, `deploy/e2e/run.sh`, `.github/workflows/docker.yml` e `server/headless/commands.ts`: só leitura, para provar que seguem chamando `health/engines` sem credencial; nenhum muda.
 
-**Nota sobre `POST /api/testing/internal-capability`:** a spec diz que a rota “continua só em build de teste” e que a tabela do modo servidor não tem `service`, mas não diz que regra a linha tem. A rota confere sozinha a chave `DMZ_TEST_INTERNAL_CAPABILITY_KEY` (`timingSafeEqual`) e responde 404 sem ela. Esta tarefa a registra como `public`, com o `why` “confere a chave de build de teste e responde 404 sem ela”, e um teste prova o 404 sem chave. Está na lista de dúvidas do relatório; se o usuário escolher outra regra, só esta linha muda.
+**Nota sobre `POST /api/testing/internal-capability`:** a spec diz que a rota “continua só em build de teste” e que a tabela do modo servidor não tem `service`, mas não diz que regra a linha tem. A rota confere sozinha a chave `DMZ_TEST_INTERNAL_CAPABILITY_KEY` (`timingSafeEqual`) e responde 404 sem ela. Esta tarefa a registra como `public`, com o `why` “confere a chave de build de teste e responde 404 sem ela”, e um teste prova o 404 sem chave. Aprovado pelo usuário em 2026-12-14, junto com o plano.
 
 - [ ] **Testes vermelhos (modo servidor):**
   - uma requisição de loopback sem sessão e sem bearer só alcança as rotas `public`; cada rota não pública responde 401;
