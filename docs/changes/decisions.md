@@ -1066,3 +1066,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **2026-12-14-18:** correção, Provedores e ferramentas, depois da 2026-12-14-02, com plano curto do orquestrador.
   - **Roteiro:** o #6 monta, sem editar o repositório, o roteiro de verificação de cada mudança `entregue` (o que conferir e como), entregue ao orquestrador para o usuário.
   - **2026-12-12-09:** o grilling começa antes da entrega da 05, a partir do inventário pronto; a execução continua depois da entrega da 05.
+
+<a id="grilling-da-12-09-e-roteiro"></a>
+
+## 2026-12-14 — Rodada 1 da 2026-12-12-09 e o roteiro de verificação
+
+- **Pergunta:** as Q222 a Q238 da 2026-12-12-09, com alternativas e recomendação; e, do roteiro de verificação das 54 mudanças entregues, registrar três correções achadas, pôr um executor no `Branch cleanup` e marcar a 2026-12-10-05 como verificada por superação.
+- **Citação:** "Q233 não vamos ter por enquanto. As decisões restante prossiga com todas as recomendações".
+- **Escopo:** 2026-12-12-09, a nova 2026-12-14-22, as novas 2026-12-14-19, 2026-12-14-20 e 2026-12-14-21, e a 2026-12-10-05.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **2026-12-12-09:** [grilling](../../.superpowers/sdd/2026-12-12-09-instalacao-por-empresa/grilling.md) com as recomendações, exceto a **Q233**: sem Authenticode por enquanto e sem mudança registrada. O desktop cliente sai para a **2026-12-14-22** (Q222), depois da 2026-12-13-06 e da 2026-12-14-11.
+  - **Correções registradas:** 2026-12-14-19 (`Branch cleanup` em `startup_failure` desde 12/12), 2026-12-14-20 (sobras da 2026-12-09-10 nos catálogos) e 2026-12-14-21 (o @devs no texto de privacidade). O #3 diagnostica a 14-19 só lendo; a correção segue com plano curto para aprovação, porque muda workflow.
+  - **2026-12-10-05:** não foi marcada `verificada`. O `AGENTS.md` define `verificada` como testada pelo usuário e diz que dispensa de teste não é teste aprovado; a linha segue `entregue`, com a nota de que a 2026-12-10-07 (verificada) a superou. O usuário decide se a marca depois de conferir que a pasta `enterprise/` não existe mais.
