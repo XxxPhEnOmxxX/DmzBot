@@ -1282,3 +1282,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-11 (revê a Q244 e a Q245 e a decisão 1 da spec) e o grilling da 2026-12-14-22.
 - **Validade:** até a entrega da 2026-12-14-11.
 - **Efeito:** a spec e o plano da 14-11 perdem a seção de compatibilidade e os testes dela; o código só remove o que existe. Fica a salvaguarda da origem local do preload (Tarefa 4). A emenda dos documentos e o grilling da 14-22 são feitos na sessão seguinte do orquestrador.
+
+<a id="05-sem-compatibilidade"></a>
+
+## 2026-12-14 — 2026-12-13-05 sem compatibilidade com dados antigos
+
+- **Pergunta:** nenhuma; aplicação da regra do usuário à 2026-12-13-05, como na [14-11](#14-11-sem-compatibilidade).
+- **Citação:** "O projeto não tem nenhuma instalação funcionando: não planeje migração nem compatibilidade com dados antigos."
+- **Escopo:** 2026-12-13-05 e as specs e planos novos.
+- **Validade:** enquanto não houver instalação funcionando.
+- **Efeito:** a Tarefa 15 da 05 executa sem o teste “a versão anterior lê `config.json` e o registro do bot com os campos novos”; os campos seguem aditivos e opcionais. A spec e o plano da 05 são emendados no próximo intervalo da trilha A, com as outras emendas pendentes.
