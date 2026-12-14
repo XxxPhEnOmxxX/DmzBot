@@ -48,7 +48,7 @@ If the workspace starts but its HTTPS check fails, the local workspace remains u
 
 ## Commands
 
-The examples below assume a global install; prefix them with `npx` otherwise.
+The examples below write the command as `dmzbot`; from a checkout, write `pnpm dmz` instead.
 
 | Command | Use |
 | --- | --- |
