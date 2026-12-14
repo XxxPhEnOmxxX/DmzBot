@@ -2,8 +2,7 @@ import { groupDisplayName } from "@/lib/group-name";
 import { OrganizationIdentity } from "./OrganizationIdentity";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
-import { useCan, useCanCustomizeNewBot } from "@/lib/use-permission";
-import { usePerPerson } from "@/state/per-person";
+import { useNewBotMenus } from "@/lib/use-permission";
 import { Archive, Check, ChevronRight, ClipboardCopy, Crown, FolderInput, FolderPlus, LayoutTemplate, Loader2, MessageSquarePlus, MoreHorizontal, Network, Pencil, Phone, Pin, Plus, Search, SquarePen, TextQuote, Trash2, Users, X } from "lucide-react";
 import { botPendingQueued, botRoutineRuns, sameBotRowProps, sidebarState } from "./sidebar-state"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
 import { api, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, openThread, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
@@ -923,11 +922,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const [teamMenu, setTeamMenu] = useState<{ name: string; x: number; y: number } | null>(null);
   const [teamSettings, setTeamSettings] = useState<string | null>(null);
   const teamSettingsAllowed = useOwnerOrAdmin(), canManageDepartment = useDepartmentManageCheck(), canOpenDepartment = useDepartmentOpenCheck();
-  const perPerson = usePerPerson();
-  const canCreateBot = useCan("bots.create");
-  const canCustomizeNewBot = useCanCustomizeNewBot();
-  const showNewBot = perPerson ? canCreateBot === true : teamSettingsAllowed !== false || Boolean(state.config?.team);
-  const showTemplateLibrary = perPerson ? canCustomizeNewBot : teamSettingsAllowed !== false;
+  const { showNewBot, showTemplateLibrary, canCustomizeNewBot } = useNewBotMenus(teamSettingsAllowed, Boolean(state.config?.team));
   const teamMotion = useHeldMenuMotion(teamMenu);
   const teamMenuReturn = useRef<HTMLElement | null>(null);
   const closeTeamMenu = () => {

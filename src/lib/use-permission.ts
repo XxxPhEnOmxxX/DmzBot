@@ -25,6 +25,17 @@ export function useCanCustomizeNewBot(): boolean {
   return !perPerson || managesBots === true;
 }
 
+export function useNewBotMenus(teamSettingsAllowed: boolean | null, hasTeam: boolean) {
+  const perPerson = usePerPerson();
+  const canCreateBot = useCan("bots.create");
+  const canCustomizeNewBot = useCanCustomizeNewBot();
+  return {
+    showNewBot: perPerson ? canCreateBot === true : teamSettingsAllowed !== false || hasTeam,
+    showTemplateLibrary: perPerson ? canCustomizeNewBot : teamSettingsAllowed !== false,
+    canCustomizeNewBot,
+  };
+}
+
 /** For code outside React: whether server mode is known to refuse this person. The local mode never does here. */
 export function serverDenies(permission: Permission): boolean {
   const identity = currentIdentity();
