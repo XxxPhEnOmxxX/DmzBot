@@ -947,7 +947,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-05, Tarefa 11 (trilha C).
 - **Validade:** até o merge da 05.
 - **Efeito:**
-  - o gancho exige as duas coisas: build sem a marca de release e uma chave de alta entropia (`DMZ_TEST_BOT_BOX_KEY`, pelo menos 32 caracteres, comparada em tempo constante);
+  - o gancho exige as duas coisas: build sem a marca de release e uma chave de alta entropia no ambiente (`DMZ_TEST_BOT_BOX_KEY`, pelo menos 32 caracteres de `[A-Za-z0-9_-]`). Na partida não há um segundo valor com que comparar, então não há comparação em tempo constante; a chave só garante que ninguém liga o gancho sem querer. Com o gancho ativo, a partida avisa no log, em destaque, que a caixa e o broker são falsos, de teste;
   - a marca de release é uma constante que o esbuild substitui em `scripts/bundle-server.mjs`; no bundle o ramo do gancho some, e o release não lê a variável. A trilha C passa a ser dona só dessa linha do script;
-  - quem roda o servidor pela fonte, sem bundle, continua precisando da chave, que só os lançadores de teste definem;
+  - quem roda o servidor pela fonte, sem bundle (`pnpm dmz serve`, documentado em `apps/docs/.../self-hosting/index.mdx`, e `pnpm dev:server`), só é protegido pela chave, que só os lançadores de teste definem. Sobem pelo bundle: o desktop, a imagem Docker (servidor e cloud-home), o Podman e o pacote npm;
   - a sessão confere quais artefatos de release (desktop, imagem Docker, pacote Linux, servidor empacotado) sobem pelo bundle e reporta os que não sobem; a prova em release fica com o `test:packaged-server` do CI.
