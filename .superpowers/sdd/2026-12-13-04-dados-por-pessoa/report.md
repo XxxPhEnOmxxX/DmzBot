@@ -22,9 +22,10 @@ Gate local em 2026-12-14, no Windows, com a árvore que virou `f1edd99bf9`:
 - `pnpm lint`, `pnpm typecheck` e `pnpm i18n:check`: saída 0.
 - 141 arquivos de teste (os alterados na branch, as catracas, as configurações, as traduções e o backup): 1.881 aprovados, 5 falhas, 7 pulados e 3 `todo`.
 - As 5 falhas são de `server/workspace-backup.test.ts`, que a branch não altera: `EPERM: operation not permitted, symlink`, porque este Windows não cria link simbólico sem privilégio. O usuário aceitou o commit nessa condição.
+- Verificação do Windows pedida pelo `full-ci`: `pnpm test:packaged-server`, saída 0, em `94cffe3c84`.
 - Fora desse conjunto, `server/index-10.test.ts` tem 1 falha, com e sem a correção de `edca7a66de`: o teste espera a saudação em inglês e a recebe em português nesta máquina.
 
-Gate canônico: pendente. O PR ainda não existe; o link do `CI`, o commit testado e o resultado de cada job entram aqui quando ele rodar.
+Gate canônico: o `CI` do [PR #43](https://github.com/XxxPhEnOmxxX/DmzBot/pull/43), com `full-ci`. O link da execução, o commit testado e o resultado de cada job ficam no corpo do PR, porque gravá-los aqui criaria um commit que aquela execução não testou.
 
 ## Conferência
 

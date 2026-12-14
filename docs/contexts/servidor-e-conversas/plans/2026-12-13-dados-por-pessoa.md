@@ -345,7 +345,7 @@ Emenda de 2026-12-14 à ADR 0011, itens 2.1 e 2.7 ([decisão](../../../changes/d
 
 - [x] **Revisão** do diff inteiro da branch contra a spec.
 - [x] **Ledger e relatório:** `ledger.md` com as revisões por tarefa, e `report.md` no formato de `docs/contexts/_templates/report.md`.
-- [ ] **Registro:** a linha da 04 `entregue`, com o link do PR, o plano e o relatório.
+- [x] **Registro:** a linha da 04 `entregue`, com o link do PR, o plano e o relatório.
 - [x] **Branch atualizada:** `git merge main` (a `main` local, com o registro) e `git merge origin/main`. Depois, o gate local: `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check` e os testes focados de todas as tarefas.
 - [ ] **GitHub:**
   1. push da branch;

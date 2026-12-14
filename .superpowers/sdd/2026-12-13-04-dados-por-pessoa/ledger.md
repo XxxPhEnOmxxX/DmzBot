@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-13-dados-por-pessoa.md) · [Grilling](grilling.md) · [ADR 0011](../../../docs/architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md) · [Trilhas](../../../docs/changes/decisions.md#trilhas-da-04)
 
-Branch: `dev/2026-12-13-04-dados-por-pessoa` (trilha A) e `dev/2026-12-13-04-dados-por-pessoa-interface` (trilha B, só local) · PR: ainda não aberto · CI: —
+Branch: `dev/2026-12-13-04-dados-por-pessoa` (trilha A) e `dev/2026-12-13-04-dados-por-pessoa-interface` (trilha B, só local) · PR: [#43](https://github.com/XxxPhEnOmxxX/DmzBot/pull/43) · CI: resultado no PR
 
 | Tarefa | Trilha | Commit | Teste que falhou primeiro / revisão do orquestrador |
 | --- | --- | --- | --- |
