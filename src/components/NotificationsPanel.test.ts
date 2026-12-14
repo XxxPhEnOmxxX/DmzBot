@@ -2,6 +2,7 @@ import { Children, createElement, isValidElement, type ReactElement, type ReactN
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initialState, StoreContext, type Bot } from "@/state/store";
+import type { NotificationLogEntry } from "../../shared/notification";
 import { ALL_BOTS, filterNotifications, notificationBots, notificationBotForAvatar, notificationThreadName, NotificationsPanel, postNotificationRead } from "./NotificationsPanel";
 
 const state = {
@@ -12,8 +13,8 @@ const state = {
 describe("a row in the bell", () => {
   const scout: Bot = { id: "scout", threadId: "main", name: "Scout", title: "", description: "", notifications: true, color: "green", unread: false, modelSelection: { instanceId: "fake", model: "m" }, messages: [],
     tasks: [{ threadId: "main", title: "Main", createdAt: 1 }, { threadId: "work", title: "@CoS · work", createdAt: 2 }] };
-  const entry = (threadId: string) => ({ id: threadId, at: 1, read: true, kind: "done" as const, botId: "scout", botName: "Scout", threadId, title: "Scout finished", body: "Done" });
-  function click(threadId: string) {
+  const entry = (threadId: string): NotificationLogEntry => ({ id: "n1", at: 1, read: true, kind: "done", botId: "scout", botName: "Scout", threadId, title: "Scout finished", body: "Done" });
+  function click(notification: NotificationLogEntry, { bots = [scout], pinned = false } = {}) {
     const dispatch = vi.fn();
     const rows: ReactElement<{ onOpen: () => void }>[] = [];
     const walk = (node: ReactNode) => Children.forEach(node, (child) => {
@@ -21,21 +22,41 @@ describe("a row in the bell", () => {
       if (child.props.onOpen) rows.push(child as ReactElement<{ onOpen: () => void }>);
       walk(child.props.children);
     });
-    const state = { ...initialState, bots: [scout], notifications: [entry(threadId)] };
+    const state = { ...initialState, bots, notifications: [notification], notificationsOpen: true, notificationsPinned: pinned };
     function Capture() { walk(NotificationsPanel()); return null; }
     renderToStaticMarkup(createElement(StoreContext.Provider, { value: { state, dispatch } as never }, createElement(Capture)));
     rows[0]!.props.onOpen();
     return dispatch.mock.calls.map(([action]) => action);
   }
 
-  it("lands on a thread another bot opened, and reveals its row in the sidebar", () => {
-    const actions = click("work");
+  it.each(["done", "spend"] as const)("opens and reveals the thread of a %s notification", (kind) => {
+    const actions = click({ ...entry("work"), kind });
     expect(actions).toContainEqual({ type: "switchTask", botId: "scout", threadId: "work" });
     expect(actions).toContainEqual({ type: "revealThread", threadId: "work" });
   });
 
   it("says so when that thread is gone, never landing silently on another chat", () => {
-    expect(click("deleted")).toContainEqual({ type: "notice", notice: { kind: "thread-gone", botName: "Scout" } });
+    expect(click(entry("deleted"))).toContainEqual({ type: "notice", notice: { kind: "thread-gone", botName: "Scout" } });
+  });
+
+  describe("a spend alert without a thread", () => {
+    const spend = { ...entry(""), kind: "spend", title: "Monthly spend limit reached", read: false } as const;
+    const read = { type: "notificationRead", id: "n1" };
+    const close = { type: "toggleNotifications", open: false };
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("marks it read and selects the visible bot without revealing an empty thread", () => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+      vi.stubGlobal("fetch", fetchMock);
+      expect(click(spend)).toEqual([read, { type: "select", id: "scout" }, close]);
+      expect(fetchMock).toHaveBeenCalledWith("/api/notifications/n1/read", expect.objectContaining({ method: "POST" }));
+    });
+
+    it.each([false, true])("only marks it read and respects the pin when the bot is unavailable (pinned: %s)", (pinned) => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }));
+      expect(click(spend, { bots: [], pinned })).toEqual(pinned ? [read] : [read, close]);
+    });
   });
 });
 
@@ -57,6 +78,14 @@ describe("notificationThreadName", () => {
     expect(notificationThreadName({ botId: "b1", threadId: "g-task" }, state)).toBe("Skill rollout");
     expect(notificationThreadName({ botId: "b1", threadId: "g-main" }, state)).toBe("Mantis-email & co.");
   });
+  it("does not match empty thread ids on rooms or bots", () => {
+    const entry = { botId: "b1", threadId: "" };
+    const groups = [{ threadId: "", name: "Room" }];
+    const bots = [{ id: "b1", threadId: "", tasks: [{ threadId: "", title: "Bot task" }] }];
+    expect(notificationThreadName(entry, { bots: [], groups })).toBeNull();
+    expect(notificationThreadName(entry, { bots, groups: [] })).toBeNull();
+  });
+
   it("returns null for an unknown thread", () => {
     expect(notificationThreadName({ botId: "b1", threadId: "gone" }, state)).toBeNull();
   });

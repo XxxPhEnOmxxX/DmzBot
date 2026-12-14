@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, AtSign, Bell, CheckCircle2, CircleHelp, HandHelping, Info, KeyRound, LogIn, Newspaper, Pin, RotateCcw, Trash2, Wallet, X, type LucideIcon } from "lucide-react";
-import { api, openThread, type Action } from "@/state/store";
+import { api, openBot, openThread, type Action } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
@@ -45,6 +45,7 @@ export function notificationBotForAvatar<T extends { id: string }>(entry: { botI
 
 /** Null for an unknown or deleted thread, so the row falls back to the stored title. */
 export function notificationThreadName(entry: { botId: string; threadId: string }, state: ThreadLookupState): string | null {
+  if (!entry.threadId) return null;
   const group = state.groups.find(
     (candidate) => candidate.threadId === entry.threadId || (candidate.tasks ?? []).some((task) => task.threadId === entry.threadId),
   );
@@ -168,7 +169,13 @@ export function NotificationsPanel() {
       dispatch({ type: "notificationRead", id: entry.id });
       void postNotificationRead(`/api/notifications/${entry.id}/read`, dispatch);
     }
-    openThread(dispatch, { botId: entry.botId, threadId: entry.threadId }, store.state(), showThreads);
+    const current = store.state();
+    if (entry.kind === "spend" && !entry.threadId) {
+      const bot = current.bots.find((candidate) => candidate.id === entry.botId);
+      if (bot) openBot(dispatch, bot, showThreads);
+    } else {
+      openThread(dispatch, { botId: entry.botId, threadId: entry.threadId }, current, showThreads);
+    }
     if (!state.notificationsPinned) dispatch({ type: "toggleNotifications", open: false });
   };
 
