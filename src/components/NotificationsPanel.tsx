@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, AtSign, Bell, CheckCircle2, CircleHelp, HandHelping, Info, KeyRound, LogIn, Newspaper, Pin, RotateCcw, Trash2, Wallet, X, type LucideIcon } from "lucide-react";
-import { api, openBot, openThread, type Action } from "@/state/store";
+import { markNotificationRead, openNotification, postNotificationRead } from "@/state/notification-click";
 import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
@@ -109,22 +109,6 @@ export function NotificationRail() {
   );
 }
 
-/** Marks entries read on the server; if that fails, reloads the feed so the UI shows what the server has. */
-export async function postNotificationRead(path: string, dispatch: (action: Action) => void): Promise<void> {
-  try {
-    await api(path, { method: "POST" });
-    return;
-  } catch {
-    // The resync below shows what the server kept.
-  }
-  try {
-    const { notifications } = await api<{ notifications?: unknown }>("/api/notifications");
-    if (Array.isArray(notifications)) dispatch({ type: "notificationsHydrated", notifications });
-  } catch {
-    // Offline: the next hydration corrects the badge.
-  }
-}
-
 export function NotificationsPanel() {
   const state = useStoreSelector((s) => ({
     notifications: s.notifications,
@@ -165,17 +149,8 @@ export function NotificationsPanel() {
   }, []);
 
   const openRow = (entry: NotificationLogEntry) => {
-    if (!entry.read) {
-      dispatch({ type: "notificationRead", id: entry.id });
-      void postNotificationRead(`/api/notifications/${entry.id}/read`, dispatch);
-    }
-    const current = store.state();
-    if (entry.kind === "spend" && !entry.threadId) {
-      const bot = current.bots.find((candidate) => candidate.id === entry.botId);
-      if (bot) openBot(dispatch, bot, showThreads);
-    } else {
-      openThread(dispatch, { botId: entry.botId, threadId: entry.threadId }, current, showThreads);
-    }
+    if (!entry.read) markNotificationRead(dispatch, entry.id);
+    openNotification(dispatch, entry, store.state(), showThreads);
     if (!state.notificationsPinned) dispatch({ type: "toggleNotifications", open: false });
   };
 
