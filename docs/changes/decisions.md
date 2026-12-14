@@ -1320,3 +1320,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   1. No modo servidor, a resposta pública direta de `GET /api/health` (sem proxy) é `{ app: "dmzbot", pid }`, sem versão; pelo proxy continua `{ ok: true }`. Mora em `beforeGate` (`server/identity/service.ts`).
   2. `commands.ts` aceita 401 além de 403 para recorrer a `health/engines` (uma linha, com teste em `doctor.test.ts`); no modo local, um 401 com `health/engines` também recusado devolve a recusa original. O plano listava o arquivo como só leitura; esta é a única mudança nele.
   3. `server/cli.ts` não mostra a dica de pareamento no modo servidor, e `server/phones/owner.ts` trata `"none"` como trata `"service"`; os dois entram na lista da tarefa.
+
+<a id="14-26-rodada-1-e-pausa"></a>
+
+## 2026-12-14 — Rodada 1 da 2026-12-14-26 e pausa das mudanças em execução
+
+- **Pergunta:** as perguntas Q295 a Q299 do [grilling da 2026-12-14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md) (trilha, destino do desktop, a 05 em andamento, desenvolvimento só no modo servidor, mudanças na espera).
+- **Citação:** "Todas recomendações, então podemos dar uma pausa em todas as mudanças que estão em execução para forcarmos nessa remoção, que pode até facilitar a execução das proximas mudanças".
+- **Escopo:** 2026-12-14-26; pausa da 2026-12-13-05 (trilhas A e C) e da 2026-12-14-21; a rodada 1 da 2026-12-14-22 fica suspensa.
+- **Validade:** até a rodada do grilling da 14-26 que decidir a retomada de cada mudança.
+- **Efeito:** as recomendações valem, com a Q297 trocada pela pausa. Os executores param onde estão, sem commit, descarte nem stash; o estado de cada worktree fica na nota do canvas. O PR da 14-21 não recebe push nem merge. O inventário da 14-26 continua.
