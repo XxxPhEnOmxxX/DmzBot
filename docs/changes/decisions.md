@@ -1292,3 +1292,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-05 e as specs e planos novos.
 - **Validade:** enquanto não houver instalação funcionando.
 - **Efeito:** a Tarefa 15 da 05 executa sem o teste “a versão anterior lê `config.json` e o registro do bot com os campos novos”; os campos seguem aditivos e opcionais. A spec e o plano da 05 são emendados no próximo intervalo da trilha A, com as outras emendas pendentes.
+
+<a id="contratos-da-tarefa-15-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 15 da 2026-12-13-05 (trilha C)
+
+- **Pergunta:** o gate da caixa tem um `egress.sock` só para todas as caixas e não sabe de que bot nem de que pessoa vem cada conexão (`server/bot-box/box.ts:194-196` e `:421-424`, `egress-gate.ts:22`), então não há como aplicar a lista por bot nem gravar bot e pessoa no registro de destinos. Opções do executor: (A) credencial do processo no proxy; (B) um socket por caixa; (C) só a política do servidor, contra a spec.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec da 05.
+- **Escopo:** 2026-12-13-05, Tarefa 15, e a ligação nas tarefas 16 e 17.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Caixa, opção A:** no modo servidor o `BoxRunner` põe em `HTTP_PROXY` e `HTTPS_PROXY` `http://dmz:<token>@127.0.0.1:3128`, com o token de processo que o broker já cunha (`mintForProcess`, com `botId` e `threadId`). O gate lê `Proxy-Authorization` (Basic), resolve bot e conversa pelo `lookup` do broker e **recusa a conexão sem identidade válida**. Nunca repassa `Proxy-Authorization` ao destino (nem no HTTP simples nem no `CONNECT`) e nunca o grava em log nem no registro. A catraca das credenciais da Tarefa 12 aceita esse token no `HTTP_PROXY`, com teste. O modo local não muda: sem credencial no proxy e sem consulta à política.
+  2. **Pessoa:** vem da conversa por um resolvedor injetado (`personOf(threadId) → string | null`), que a trilha A liga ao `turn-actor` na 16 ou na 17. Um processo sem conversa (`threadId` nulo) grava `person: null` e continua sujeito à política do servidor e à lista do bot.
+  3. **Navegador:** `EgressSetup` ganha `who(session) → { bot: string; person: string | null } | null`, injetado pela trilha A. `person` é a pessoa do turno que usa a sessão naquele momento, ou `null`. Sem `who` no modo servidor, a conexão é recusada.
+  4. **Divisão entre tarefas:** a Tarefa 15 entrega `policy.ts`, `destinations-log.ts`, a chave `agentNetwork` em `config.ts`, `networkAllow` no esquema do bot, os gates com a decisão e a identidade injetadas (lidas a cada conexão nova) e os testes. A leitura de `config.json` e do registro do bot até os gates e a ligação do `personOf` e do `who` ficam em `server/index.ts`, na 16 ou na 17 (trilha A).
+  5. **Risco aceito:** uma ferramenta dentro da caixa que ignora usuário e senha na URL do proxy fica sem rede no modo servidor (falha fechada). O e2e da Tarefa 20 confere `curl`, `git` e o `fetch` do Node; se um motor quebrar, volta como achado.
