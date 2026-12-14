@@ -551,3 +551,22 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** a execução da 2026-12-13-04.
 - **Validade:** até o merge do PR da 2026-12-13-04.
 - **Efeito:** cada tarefa do plano roda num subagente Sonnet 5.5 com esforço médio, uma de cada vez, no worktree da 04. O orquestrador revisa o commit de cada tarefa, devolve as correções ao mesmo subagente e só então abre a tarefa seguinte. O subagente não usa subagentes, não faz push nem mexe no PR; push, PR, label, Auto-fix e merge seguem com o orquestrador, pelo fluxo de `pull-requests.md`. Dúvidas fora do plano voltam ao usuário.
+
+<a id="ordem-depois-da-04"></a>
+
+## 2026-12-14 — Ordem das mudanças abertas depois da 04
+
+- **Pergunta:** a ordem de execução das mudanças abertas, pela eficiência do fluxo.
+- **Citação:** “Aprovo”, à proposta de duas raias com o planejamento da próxima mudança sobreposto à execução da atual.
+- **Escopo:** 2026-12-13-04, 05, 06, 10, 11, 12, 13 e 14; 2026-12-12-06 e 09; 2026-12-11-06.
+- **Validade:** até a entrega dessas mudanças ou nova decisão do usuário.
+- **Efeito:**
+  - **Raia do servidor, uma mudança executando por vez** (todas tocam `server/index.ts`, as catracas e `route-permissions.ts`): 04, 05, 06, 11, 13, 10, 12 e 14.
+  - **Planejamento sobreposto:** o grilling, a spec e o plano da próxima mudança correm durante a execução da atual. Isso vale para a 05 durante a 04; para a 06 e a 11, com a ADR do modelo da organização, durante a 05; e para a 13 durante a 06.
+  - **Raia da distribuição, em paralelo com a do servidor a partir da entrega da 05:** a 2026-12-12-09, que absorve a 2026-12-11-06, e depois a 2026-12-12-06. A condição da ADR 0005 continua valendo: a 09 espera a 08, a 04 e a 05.
+  - **Motivos:**
+    - a 05 destrava a 06, a 09, a 10 e a 14;
+    - a 11 destrava a 12 e a 14;
+    - a 06 logo depois da 05 tira o código do Cloud do caminho das seguintes;
+    - a 13 antes da 12 e da 14 faz conectores, webhooks e mensagens entre bots nascerem marcados como conteúdo não confiável.
+  - **Inventários só de leitura da 05 e da 13 já durante a 04:** feitos por agentes no checkout principal, sem tocar nos worktrees da 04. Ficam no scratchpad até o grilling de cada mudança.
