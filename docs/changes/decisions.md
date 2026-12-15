@@ -1831,3 +1831,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** o CI de todos os PRs.
 - **Validade:** enquanto o desenvolvimento rodar na VM; ao voltar a ter uma máquina Windows de desenvolvimento, rever.
 - **Efeito:** variável `CI_WINDOWS=on` em 2026-12-15. Os jobs de Windows (shards, servidor empacotado, CUA, identidade e driver do navegador) rodam no CI quando a mudança os seleciona, e o pedido `verify Windows locally` deixa de aparecer; o rótulo `windows` passa a valer. docs/ci.md já descreve o interruptor; não muda.
+
+<a id="browser-identity-windows-vermelho"></a>
+
+## 2026-12-15 — O job `browser identity (windows-latest)` vermelho não trava o merge até a 2026-12-15-10
+
+- **Pergunta:** com `CI_WINDOWS=on` ([#windows-no-ci](#windows-no-ci)), o job `browser identity (windows-latest)` falha sempre, antes de qualquer mudança: o Chrome baixado pelo agent-browser sai logo ("Chrome exited early (exit code: 1) without writing DevToolsActivePort") e caem 2 testes de `browser-identity.e2e` e 1 de `browser-passkey.e2e`, também no retry e em PRs que não tocam o navegador (#60, #62). Não se sabe ainda se é só do runner ou também de um Windows real. (A) registrar uma correção e, até ela, permitir o merge de PRs em que esse é o único job vermelho; (B) segurar os merges até a correção; (C) decidir caso a caso.
+- **Citação:** "Correção nova + merge com esse job vermelho (Recomendado)".
+- **Escopo:** o merge de todos os PRs (ADR 0006); a 2026-12-15-10.
+- **Validade:** até o merge da 2026-12-15-10.
+- **Efeito:** registrada a correção 2026-12-15-10. Até o merge dela, um PR pode ser mergeado com `browser identity (windows-latest)` vermelho se: for o único job vermelho; as falhas forem as 3 conhecidas (mesma mensagem do Chrome); o PR não tocar o navegador, o agent-browser nem esses testes; e o corpo do PR trouxer a classificação. Exceção ao "CI verde" da ADR 0006 só nesses termos.
