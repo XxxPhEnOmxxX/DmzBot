@@ -11,7 +11,7 @@ function deferred<T>() {
 
 function fixture(send?: (input: SendTurnInput, turnId: string) => Promise<{ turnId: string }>, gate?: EngineMemory) {
   const listeners = new Set<RuntimeEventListener>(), sent: Array<{ threadId: string; turnId: string }> = [], inputs: SendTurnInput[] = [];
-  const memory = gate ?? new EngineMemory({ enabled: true, host: "cloud", tickMs: 5,
+  const memory = gate ?? new EngineMemory({ enabled: true, tickMs: 5,
     read: () => ({ totalBytes: 16 * 1024 ** 3, availableBytes: 15 * 1024 ** 3, swapFreeBytes: 0, oomKills: 0, fullStall10: 0 }), groups: () => new Map(), log: () => {} });
   const emit = (item: Partial<RuntimeEvent>) => {
     for (const listener of listeners) listener({ eventId: "fixture", createdAt: "", provider: "opencodeGo", ...item } as RuntimeEvent);
@@ -37,7 +37,7 @@ const input = (threadId: string): SendTurnInput => ({ threadId, text: "fixture" 
 describe("memory admission follows a logical turn", () => {
   it("releases its predecessor's reservation before a successor seeks real memory beside another turn", async () => {
     let availableBytes = 4 * 1024 ** 3;
-    const memory = new EngineMemory({ enabled: true, host: "cloud", tickMs: 60_000,
+    const memory = new EngineMemory({ enabled: true, tickMs: 60_000,
       read: () => ({ totalBytes: 4 * 1024 ** 3, availableBytes, swapFreeBytes: 0, oomKills: 0, fullStall10: 0 }),
       groups: () => new Map(), log: () => {} });
     const f = fixture(async (turn, turnId) => { await turn.engineAdmission!("process"); return { turnId }; }, memory);

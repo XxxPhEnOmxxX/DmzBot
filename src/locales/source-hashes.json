@@ -10860,8 +10860,6 @@
       "chat.notice.memoryReclaimedOnly": "372682a64cd7fba3068f964515e656e3b50cd503e5e659c17025e089f4f64c1e",
       "chat.notice.memoryReclaimedOnlyDetail": "487e0b08eaf9e7ba14a99cf9f46b7465d5a9fa1dc606d668d4b9eca16baccf4d",
       "chat.notice.outOfProcesses": "7dd799040935793afd9a12757698c404c5b9d9a83d9a749dda145d05607a5a85",
-      "chat.notice.cloudBusyStart": "6527443654885b972eadaaab2d27d31e2d6376f53209f967e35ea225e898013f",
-      "chat.notice.cloudOutOfCpu": "9ace19c7c64d5f83b31ac29a4bff62cef4cf767c33b1f4ca5d632fd18edea221",
       "server.personFirst.stoppedSeconds": "9ccef9cb0269e710e1fb314a11834a4033b48d66cb54ca6b38e8c7a2fdcb9a8a",
       "server.runOwner.onlyAskerStops": "832c893848422bf9040e17b415756f5466d3988354b4e661cb73511be36ff56e",
       "server.runOwner.notYourQueued": "18216333edfdf5e36266b29f5fb8f41152345ab4700f69fe64a0f609743fe25d",

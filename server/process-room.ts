@@ -218,7 +218,7 @@ export function turnsSetting(value: string | undefined): TurnsSetting {
   return text && /^\d+$/.test(text) ? Number(text) : "auto";
 }
 
-export type GateHost = "cloud" | "server" | null;
+export type GateHost = "server" | null;
 
 /** Where turns wait for room. A self-hosted Linux server in a container that was given a memory
  * or pids limit, which is where a turn too many ends in a killed engine or a refused spawn. Any self-hosted server whose
