@@ -63,7 +63,7 @@ function fixture(options: Options = {}) {
   const config = createMcpConfig({
     cfg, sessions: { isLive: () => true }, mcpOAuth,
     teamConnections: { personMcp: () => options.personal ?? [], people: {} as TeamConnectionsHost["people"] },
-    cloudHome: null, fallbackPublicUrl: null,
+    fallbackPublicUrl: null,
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
     mcpServerResponse: () => ({ servers: listMcpServers(cfg.mcpServers) }),
     mcpPolicyRefusal: (name) => options.refuse?.(name),

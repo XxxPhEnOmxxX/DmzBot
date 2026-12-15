@@ -5,7 +5,7 @@ import { speechReady } from "../tts/index.ts";
 import { availableTools } from "./agents-catalog.ts";
 import type { CatalogProfile } from "./agents-catalog-profile.ts";
 
-const PROFILE: CatalogProfile = { skillAuthoring: false, sharedComputers: false, voiceNotes: false, cloudHome: false, chief: false, botId: "bot" };
+const PROFILE: CatalogProfile = { skillAuthoring: false, sharedComputers: false, voiceNotes: false, chief: false, botId: "bot" };
 const voiceTools = (profile: Partial<CatalogProfile>) => availableTools({ ...PROFILE, ...profile }).map((tool) => tool.name).filter((name) => name === "generate_speech" || name === "send_voice_note");
 
 it("offers generate_speech whenever a voice can speak, and send_voice_note only with the bot's voice notes", () => {

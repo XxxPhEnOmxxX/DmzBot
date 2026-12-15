@@ -20,7 +20,6 @@ const names = (env: Record<string, string>) => listed(env).map((tool) => tool.na
 /** The catalog's every tool, across the profiles that between them mount all of it. */
 const EVERY_TOOL = new Set([
   ...names(FULLEST),
-  ...names({ ...FULLEST, DMZ_TEAM_PEOPLE: "0", DMZ_CLOUD_HOME: "1" }),
   ...names({ ...FULLEST, DMZ_BOT_ID: WATCHER_OPTIONS_CARD_BOT_ID }),
 ]);
 const buckets: Array<[string, ReadonlySet<string>]> = [

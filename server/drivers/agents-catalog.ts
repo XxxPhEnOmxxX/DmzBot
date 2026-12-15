@@ -885,10 +885,6 @@ const WATCHER_TOOL_NAMES = new Set(["create_options_card"]);
 const LOCAL_VM_TOOL_NAMES = new Set(["vm_exec"]);
 /** Refused in a room's thread (routes/waits.ts), and list_waits, since a room holds no wait. */
 const ROOM_REFUSED_TOOL_NAMES = new Set([...WAIT_TOOL_NAMES, ...CHECK_BACK_TOOL_NAMES, "burst", "rename_thread", "set_main_thread", "chat_folders"]);
-const CLOUD_HOME_SURFACE = {
-  type: "string", enum: ["auto", "cloud", "browser"],
-  description: "auto = suitable configured computer, cloud = the bot's cloud computer, browser = built-in browser. Omit to list. This server runs in the cloud: the user's own computer and a Local VM are not places here.",
-};
 /** A server with no container runtime cannot give a bot a Local VM, so that surface is left out of the list. */
 const NO_LOCAL_VM_SURFACE = {
   type: "string", enum: ["auto", "cloud", "local", "browser"],
@@ -897,17 +893,13 @@ const NO_LOCAL_VM_SURFACE = {
 
 export function availableTools(profile: CatalogProfile) {
   const tools = withoutToolsOff(catalogTools(profile), profile.toolsOff ?? []);
-  const placed = profile.cloudHome
+  // A model shown a tool it cannot use spends turns finding out: with no container runtime there is
+  // no Local VM to run a command in, and no Local VM to pick as a place either.
+  const placed = profile.localVm === false
     ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)).map(tool => tool.name === "select_computer"
-      ? { ...tool, inputSchema: { ...tool.inputSchema, properties: { surface: CLOUD_HOME_SURFACE } } }
+      ? { ...tool, inputSchema: { ...tool.inputSchema, properties: { surface: NO_LOCAL_VM_SURFACE } } }
       : tool)
-    // A model shown a tool it cannot use spends turns finding out: with no container runtime there is
-    // no Local VM to run a command in, and no Local VM to pick as a place either.
-    : profile.localVm === false
-      ? tools.filter(tool => !LOCAL_VM_TOOL_NAMES.has(tool.name)).map(tool => tool.name === "select_computer"
-        ? { ...tool, inputSchema: { ...tool.inputSchema, properties: { surface: NO_LOCAL_VM_SURFACE } } }
-        : tool)
-      : tools;
+    : tools;
   return placed.map((tool) => ({ ...tool, inputSchema: advertisedSchema(tool.inputSchema, tool.description) }));
 }
 
@@ -933,7 +925,7 @@ function catalogTools(profile: CatalogProfile) {
   const SHAREABLE_TOOLS = (profile.sharedComputers
     ? AUTHORING_TOOLS
     : AUTHORING_TOOLS.filter((tool) => !SHARED_COMPUTER_TOOL_NAMES.has(tool.name)))
-    .filter((tool) => (profile.sharedComputers && profile.cloudHome && profile.team !== true) || !COMPUTER_ASK_TOOL_NAMES.has(tool.name));
+    .filter((tool) => !COMPUTER_ASK_TOOL_NAMES.has(tool.name));
   const VOICE_READY_TOOLS = SHAREABLE_TOOLS.filter((tool) => tool.name === "send_voice_note" ? profile.voiceNotes : !SPEECH_TOOL_NAMES.has(tool.name) || profile.speech === true);
   const RESEARCH_READY_TOOLS = VOICE_READY_TOOLS.filter((tool) => !RESEARCH_TOOL_NAMES.has(tool.name) ||
     (profile.xResearch === true && (profile.research === true || X_TOOL_NAMES.has(tool.name))));

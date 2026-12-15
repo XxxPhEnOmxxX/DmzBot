@@ -102,10 +102,10 @@ export function parseAutoconfig(xml: string, domain: string): MailCandidates {
   return out;
 }
 
-export const liveDiscoverDeps = (allowed: (url: URL) => Promise<boolean>): DiscoverDeps => ({
+export const liveDiscoverDeps = (): DiscoverDeps => ({
   async fetchText(address) {
     const url = new URL(address);
-    if (url.protocol !== "https:" || !await allowed(url).catch(() => false)) return null;
+    if (url.protocol !== "https:") return null;
     try {
       const answer = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(FETCH_MS), headers: { accept: "text/xml,application/xml" } });
       if (!answer.ok) return null;

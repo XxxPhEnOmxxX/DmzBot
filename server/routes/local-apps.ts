@@ -19,8 +19,6 @@ export interface LocalAppsRouteDeps {
   };
   /** The same filter the GET /api/bots listing applies to this caller. */
   visibleFor(auth: RequestAuth): { everything: boolean; thread(threadId: string): boolean };
-  /** On a Cloud home, a guest changes only conversations it started. */
-  threadRefusal?(auth: RequestAuth, threadId: string): string | null;
   /** False once a session has ended: a folder app's files stop answering it. */
   live?(auth: RequestAuth): boolean;
 }
@@ -53,7 +51,7 @@ export function createLocalAppsRoutes(deps: LocalAppsRouteDeps): RouteHandler {
    * may not change. */
   const mayChange = (auth: RequestAuth, record: LocalAppRecord): string | null => {
     if (!auth.scopes.includes("admin") && record.owner !== ownerOf(auth)) return "Only whoever saved this app can change it.";
-    return chatHas(record.threadId) ? deps.threadRefusal?.(auth, record.threadId) ?? null : null;
+    return null;
   };
   const shown = (auth: RequestAuth, record: LocalAppRecord): LocalApp => ({ ...apps.view(record), canChange: mayChange(auth, record) === null });
 
@@ -70,8 +68,6 @@ export function createLocalAppsRoutes(deps: LocalAppsRouteDeps): RouteHandler {
       const { botId, threadId, messageId } = body.data;
       if (store.groupByThread(threadId)) return json(res, 409, { error: "A page in a room can't be saved as an app." });
       if (!store.bot(botId) || !store.taskByThread(botId, threadId) || !deps.visibleFor(auth).thread(threadId)) return json(res, 404, { error: "no such conversation" });
-      const refused = deps.threadRefusal?.(auth, threadId);
-      if (refused) return json(res, 403, { error: refused });
       const saved = apps.save({ botId, threadId, messageId, owner: ownerOf(auth) });
       if (!saved.ok) return json(res, saved.status, { error: saved.error });
       return json(res, saved.created ? 201 : 200, { app: shown(auth, saved.app) });

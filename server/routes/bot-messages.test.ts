@@ -448,13 +448,6 @@ describe("running a request again where several people write", () => {
     expect((await edit(asked(store, threadId).id, { threadId, text: "Draft the launch post" })).body).toEqual({ error: "Only Priya or an admin can run this request again.", code: "retry_not_yours" });
   });
 
-  it("leaves a private chat to whoever started it", async () => {
-    const { store, threadId, state, edit } = await fixture({ ...team({ person: PRIYA, admin: false }, false), cloudThreadRefusal: () => "On this Cloud you can only change conversations you started." });
-    const request = asked(store, threadId);
-    expect(await edit(request.id, { threadId, text: request.text })).toEqual({ status: 403, body: { error: "On this Cloud you can only change conversations you started." } });
-    expect(state.started).toEqual([]);
-  });
-
   it("changes nothing in a private chat or on a personal install", async () => {
     for (const over of [team({ person: TOM, admin: false }, false), {}]) {
       const { store, threadId, edit } = await fixture(over);

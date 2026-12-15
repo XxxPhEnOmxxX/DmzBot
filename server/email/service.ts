@@ -2,11 +2,9 @@
 // what the app shows of them, and a guard over where they connect. Shared by the Apps card, the card in a chat and a
 // move from the person's computer.
 import { EMAIL_SLUG, type EmailAccountView, type EmailConnectAnswer, type EmailConnectRequest, type EmailOutgoingAnswer, type EmailOutgoingFields, type EmailSignInHint, type EmailStatus, type EmailTestAnswer } from "../../shared/email.ts";
-import { boxRefusal } from "../bot-box/egress-gate.ts";
-import { resolveTarget } from "../browser/egress/gate.ts";
 import { secretForms } from "../vault-store.ts";
 import { HELD_SECRET_MASK } from "../redact.ts";
-import { EmailError, LASTING_SENDING_FAULTS, openGuard, pinned, sendingError, sendMessage, SendingError, testMailbox, testSending, type EmailGuard, type SendingFault } from "./client.ts";
+import { EmailError, LASTING_SENDING_FAULTS, openGuard, sendingError, sendMessage, SendingError, testMailbox, testSending, type EmailGuard, type SendingFault } from "./client.ts";
 import { discoverMailServers, liveDiscoverDeps, smtpBeside, type DiscoverDeps, type MailCandidates } from "./discover.ts";
 import { EmailStore, MAX_EMAIL_ACCOUNTS, parseEmailAccount, type EmailAccount, type EmailServer } from "./store.ts";
 
@@ -19,8 +17,6 @@ const SIGN_IN_MS = 60_000;
 
 export interface EmailServiceDeps {
   dataDir: string;
-  /** A Cloud home: only public addresses, as a bot's own way out. */
-  publicOnly: boolean;
   /** Why mailboxes can't be connected here; none where they can. */
   refusal?: string | null;
   /** Test seams. */
@@ -29,14 +25,6 @@ export interface EmailServiceDeps {
   test?: { mailbox: typeof testMailbox; sending: typeof testSending; send?: typeof sendMessage };
   now?(): number;
 }
-
-/** The Cloud's rule for where mail goes: refused for anything but the public internet, and connected to the address checked. */
-const publicGuard: EmailGuard = async ({ host, port }) => {
-  const addresses = await resolveTarget(host);
-  if (!addresses.length) throw new EmailError("network", "The mail server's name could not be found.");
-  if (await boxRefusal({ host, port }, addresses)) throw new EmailError("refused", "My Cloud can only reach mail servers on the public internet.");
-  return pinned(host, addresses[0]!.address);
-};
 
 /** Why this mailbox can't send, in one sentence; none while it can. */
 export const sendingProblem = (account: EmailAccount): string | undefined => account.sendingProblem ?? (account.smtp ? undefined : "No outgoing server is set for sending.");
@@ -101,14 +89,9 @@ export function createEmailService(deps: EmailServiceDeps) {
   const store = new EmailStore(deps.dataDir);
   /** Masks every saved password, in every form it might be written, in whatever a bot or a transcript can read. */
   const scrub = (text: string) => store.secretValues().flatMap(secretForms).reduce((safe, form) => (safe.includes(form) ? safe.split(form).join(HELD_SECRET_MASK) : safe), text);
-  const guard = deps.guard ?? (deps.publicOnly ? publicGuard : openGuard);
+  const guard = deps.guard ?? openGuard;
   const live = { mailbox: testMailbox, sending: testSending, send: sendMessage, ...deps.test };
-  const allowed = async (url: URL) => {
-    if (!deps.publicOnly) return true;
-    await publicGuard({ host: url.hostname, port: 443 });
-    return true;
-  };
-  const discover = deps.discover ?? liveDiscoverDeps(allowed);
+  const discover = deps.discover ?? liveDiscoverDeps();
   const now = deps.now ?? Date.now;
 
   const status = (): EmailStatus => (deps.refusal

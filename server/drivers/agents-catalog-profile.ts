@@ -18,7 +18,6 @@ export interface CatalogProfile {
   /** As xResearch, and research works for that credential (the person's treg key, or a plan whose relay has research
    * on): research_search, research_endpoint and research_call are mounted too. Absent means off. */
   research?: boolean;
-  cloudHome: boolean;
   memoryEnabled?: boolean;
   /** The section's Chief of Staff; the server refuses Chief-only tools to every other bot. */
   chief: boolean;
@@ -59,7 +58,6 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     speech: env.DMZ_SPEECH === "1",
     xResearch: env.DMZ_X_RESEARCH === "1",
     research: env.DMZ_RESEARCH === "1",
-    cloudHome: env.DMZ_CLOUD_HOME === "1",
     memoryEnabled: env.DMZ_MEMORY_ENABLED !== "0",
     chief: env.DMZ_CHIEF_OF_STAFF === "1",
     teammateSkills: env.DMZ_TEAMMATE_SKILLS !== "0",

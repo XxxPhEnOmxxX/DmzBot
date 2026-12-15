@@ -60,9 +60,6 @@ function profiles(): Record<string, Record<string, string>> {
       }
     }
   }
-  for (const name of ["skills+shared+voice", "skills+shared+voice+non-chief"]) {
-    all[`${name}+cloud-home`] = { ...all[name]!, DMZ_CLOUD_HOME: "1" };
-  }
   all["skills+shared+voice+x"] = { ...all["skills+shared+voice"]!, DMZ_X_RESEARCH: "1", DMZ_RESEARCH: "1" };
   all["skills+shared+voice+x+team"] = { ...all["skills+shared+voice+x"]!, DMZ_TEAM_PEOPLE: "1" };
   all["skills+shared+voice+x+team+images"] = { ...all["skills+shared+voice+x+team"]!, DMZ_IMAGE_GENERATION: "1" };
@@ -107,8 +104,6 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+voice+non-chief": 22750,
   "skills+shared+non-chief": 22035,
   "skills+shared+voice+non-chief": 22790,
-  "skills+shared+voice+cloud-home": 23311,
-  "skills+shared+voice+non-chief+cloud-home": 22806,
   "skills+shared+voice+x": 23356,
   "skills+shared+voice+x+team": 23356,
   "default+legacy-switches": 18218,
@@ -282,7 +277,7 @@ describe("agents proxy tools/list golden with the tool bridge on", () => {
     }
     // So a bot that is not a Chief is not told the Chief-only tools exist.
     const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.DMZ_CHIEF_OF_STAFF === "0");
-    expect(nonChief).toHaveLength(10);
+    expect(nonChief).toHaveLength(9);
     for (const name of nonChief) {
       for (const tool of CHIEF_ONLY_TOOLS) expect(wires[name], `${name}: ${tool}`).not.toContain(tool);
       const chiefTwin = name.startsWith("non-chief") ? name.replace("non-chief", "default") : name.replace("+non-chief", "");

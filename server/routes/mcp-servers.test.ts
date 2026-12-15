@@ -38,7 +38,6 @@ async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof cr
   const sessions = { isLive: () => true };
   const config = createMcpConfig({
     cfg, sessions, mcpOAuth, teamConnections,
-    cloudHome: null,
     fallbackPublicUrl: null,
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
     mcpServerResponse,
@@ -52,7 +51,6 @@ async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof cr
   });
   const route = createMcpServerRoutes({
     cfg, bot: (id) => options.bots?.find((bot) => bot.id === id) ?? null, sessions, mcpOAuth, teamConnections,
-    cloudHome: null,
     ownsVault: () => options.ownsVault ?? true,
     fallbackPublicUrl: null,
     mcpServerResponse,

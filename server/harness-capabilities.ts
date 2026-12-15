@@ -13,7 +13,6 @@ const ENVELOPE: CatalogProfile = {
   voiceNotes: true,
   speech: true,
   computerSelection: true,
-  cloudHome: false,
   localVm: true,
   chief: true,
   botId: "",

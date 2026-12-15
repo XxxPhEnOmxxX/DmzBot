@@ -282,10 +282,10 @@ describe("who may change a department's people and brief", () => {
 describe("a department's own group opens for its people", () => {
   const opened: string[] = [];
   const routes = () => createGroupRoutes({
-    store: { sections: ["Sales", "Support"] } as never, cloudHome: false,
+    store: { sections: ["Sales", "Support"] } as never,
     // Leo sees a Sales bot shared with him personally, so Sales is among his sections.
     visibleFor: () => ({ everything: false, sections: (all: readonly string[]) => [...all] }) as never,
-    actorKey: () => "", threadStarters: { set: () => {} }, createChannel: () => { throw new Error("unused"); }, publicGroupState: (group) => group as never,
+    createChannel: () => { throw new Error("unused"); }, publicGroupState: (group) => group as never,
     mayOpenDepartment: mayOpenDepartmentGroup,
     ensureDefaultGroup: (target) => { opened.push(target.kind === "department" ? target.section : "team"); return { error: "stop here", status: 418 }; },
   });
