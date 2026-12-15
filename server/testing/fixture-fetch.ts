@@ -34,10 +34,20 @@ export type FixtureCaller = { cookie: string } | null;
 /** `as` overrides whose request it is; `signal` gives it up, as it would a `fetch`. */
 export type FixtureApi = (method: string, path: string, body?: unknown, options?: { as?: FixtureCaller; signal?: AbortSignal }) => Promise<FixtureAnswer>;
 
+/** What the company's reverse proxy hands the server with a request from `caller`: the public host, origin and scheme,
+ * and the person's session cookie, or none for `null`. */
+export function proxyHeaders(caller: FixtureCaller): Record<string, string> {
+  const publicUrl = new URL(FIXTURE_PUBLIC_URL);
+  return {
+    host: publicUrl.host, origin: publicUrl.origin, "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.7",
+    "sec-fetch-site": "same-origin",
+    ...(caller ? { cookie: caller.cookie } : {}),
+  };
+}
+
 /** `api(method, path, body, { as })` against the server listening at `url`, as `person` unless `as` says otherwise. */
 export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
   const { hostname, port } = new URL(url);
-  const publicUrl = new URL(FIXTURE_PUBLIC_URL);
   return (method, path, body, options = {}) => new Promise<FixtureAnswer>((resolve, reject) => {
     const caller = options.as === undefined ? person : options.as;
     const text = body === undefined ? undefined : JSON.stringify(body);
@@ -45,9 +55,7 @@ export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
       host: hostname, port: Number(port), method, path, timeout: 30_000,
       ...(options.signal ? { signal: options.signal } : {}),
       headers: {
-        host: publicUrl.host, origin: publicUrl.origin, "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.7",
-        "sec-fetch-site": "same-origin",
-        ...(caller ? { cookie: caller.cookie } : {}),
+        ...proxyHeaders(caller),
         ...(text === undefined ? {} : { "content-type": "application/json", "content-length": String(Buffer.byteLength(text)) }),
       },
     }, (res) => {
