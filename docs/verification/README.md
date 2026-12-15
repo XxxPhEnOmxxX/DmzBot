@@ -78,26 +78,34 @@ starts the fixture in server mode and its Vite preview behind the same proxy,
 as the owner. The handle keeps the owner's cookie and token, so `ui flag` and
 `ui wait-settle` go as that person.
 
-**With `pnpm dev`.** Run the development server as a company's:
+**With `pnpm dev`.** Run the development server as a company's, on a data
+folder of its own:
 
 ```sh
+export DMZ_DATA_DIR="$(mktemp -d)"
 pnpm dev:server --server-mode
 pnpm dev:seed
 pnpm dev
 ```
 
+Give all three the same `DMZ_DATA_DIR` (one shell, or the same value in
+each). Server mode converts the data folder it opens, and that folder does
+not go back to local mode. So `pnpm dev:server --server-mode` and
+`pnpm dev:seed` refuse to run without `DMZ_DATA_DIR`, and never touch
+`.dmzbot` in the home folder.
+
 `pnpm dev:seed` signs the owner (`owner@acme.test`) and one everyday person
-(`ana@acme.test`) into the dev data folder's `identity.db` (`DMZ_DATA_DIR`,
-else `.dmzbot` in the home folder, the folder `pnpm dev:server` uses). It
-writes their sessions beside it, in `dev-session.json`. Vite's proxy
+(`ana@acme.test`) into that folder's `identity.db`. It writes their sessions
+beside it, in `dev-session.json`. Vite's proxy
 (`scripts/dev-proxy.ts`) then hands every `/api` request over with the
 public host, origin and scheme, and the owner's cookie. `DMZ_DEV_AS=member pnpm dev`
 signs you in as the person instead. The browser keeps no cookie, and the
 server relaxes no rule.
 
-Once `pnpm dev:seed` has run, `pnpm dev` uses this server-mode proxy even when
-the server runs in local mode. To go back, delete `dev-session.json` from the
-dev data folder.
+Only `pnpm dev` (`vite serve`) reads `dev-session.json`; a build never does.
+Once `pnpm dev:seed` has run, `pnpm dev` with that `DMZ_DATA_DIR` uses this
+server-mode proxy even when the server runs in local mode. To go back, delete
+`dev-session.json` from that folder.
 
 ## Drive
 

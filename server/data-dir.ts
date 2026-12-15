@@ -54,3 +54,14 @@ export function defaultDataDir(env: Env = process.env, under: () => string = dat
   }
   return join(base, ".dmzbot");
 }
+
+/**
+ * The data folder of `pnpm dev:server --server-mode` and `pnpm dev:seed`: DMZ_DATA_DIR, and nothing else.
+ * Server mode converts the folder it opens for good, so these never fall back to the person's own `.dmzbot`; `command`
+ * names the one refusing.
+ */
+export function devServerModeDataDir(env: Env, command: string): string {
+  const dir = env.DMZ_DATA_DIR?.trim();
+  if (dir) return dir;
+  throw new Error(`${command} needs DMZ_DATA_DIR set to a data folder of its own, such as a temp folder: server mode converts the folder it opens, and the default ~/.dmzbot would not go back to local mode. Give pnpm dev:server --server-mode, pnpm dev:seed and pnpm dev the same DMZ_DATA_DIR.`);
+}
