@@ -11,7 +11,6 @@ vi.mock("@/state/store", () => ({
     if (path === "/api/auth/session") return f.session;
     if (path === "/api/announcements") return { cards: f.cards, updatedAt: "2026-11-11T00:00:00Z" };
     if (path === "/api/config" && init?.method === "PUT") return { ...(f.state.config as object), onboarding: JSON.parse(String(init.body)).onboarding };
-    if (path === "/api/me/welcome") return { welcome: {} };
     return f.state.config;
   }),
 }));

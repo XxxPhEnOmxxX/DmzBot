@@ -56,11 +56,10 @@ describe("/api/me on a self-hosted server", () => {
     expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: grace })).body.displayName).toBe("");
   });
 
-  it("has nothing for the owner's own computer, which goes by the profile, nor any welcome off a team", async () => {
+  it("has nothing for the owner's own computer, which goes by the profile", async () => {
     const routes = setup();
     expect((await callRoute(routes, { method: "GET", path: "/api/me", auth: owner })).status).toBe(404);
     expect((await callRoute(routes, { method: "PUT", path: "/api/me", auth: owner, body: { displayName: "Ada" } })).status).toBe(404);
-    expect((await callRoute(routes, { method: "PUT", path: "/api/me/welcome", auth: signedIn(session("s1")), body: { welcomed: true } })).status).toBe(404);
   });
 
   it("answers 404 where no names are kept, such as a Cloud home", async () => {

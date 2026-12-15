@@ -26,8 +26,8 @@ export interface MeRouteDeps {
 
 export function createMeRoutes(deps: MeRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
-    if (path !== "/api/me" && path !== "/api/me/welcome") return PASS;
-    const own = path === "/api/me" ? deps.session(auth) : null;
+    if (path !== "/api/me") return PASS;
+    const own = deps.session(auth);
     if (own?.identityPerson) {
       const answer = ({ email, aboutMe }: MemberProfile) => json(res, 200, { name: deps.names?.shownAs(own) ?? "", email, aboutMe });
       if (method === "GET") return answer(deps.profile(own));
@@ -38,7 +38,7 @@ export function createMeRoutes(deps: MeRouteDeps): RouteHandler {
       deps.changed();
       return answer(saved);
     }
-    if (deps.names && path === "/api/me") {
+    if (deps.names) {
       const session = deps.session(auth);
       if (!session) return json(res, 404, { error: "This computer goes by the name in Settings → You and your bots → About you." });
       const { store, shownAs } = deps.names;

@@ -174,7 +174,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/local-apps/:id/app"),
   base(["GET", "PUT"], "/api/me"),
   base(["GET", "PUT"], "/api/me/away-emails"),
-  base(["PUT"], "/api/me/welcome"),
   base(["GET"], "/api/needs-you"),
   base(["GET"], "/api/notifications"),
   base(["POST"], "/api/notifications/:id/read"),
