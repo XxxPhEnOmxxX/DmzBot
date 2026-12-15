@@ -1934,3 +1934,87 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - se o caso falhar, o executor para e o orquestrador leva ao usuário a correção proposta (sem o `.exe`, o lançador fica `failed` e o bot usa o navegador do motor, sem as flags de identidade);
   - se passar, a mudança fica só de teste, e a janela de console em headed é registrada como risco;
   - a branch sai depois do merge da 2026-12-15-10; o Code Review é do mesmo revisor do PR #64.
+
+<a id="tabela-da-13-06"></a>
+
+## 2026-12-15 — 2026-12-13-06: o que a retirada do Cloud deixou sem uso (tabela da T7 e itens da trilha B)
+
+- **Pergunta:** a T7 (trilha A) e a T9 (trilha B) deixaram módulos sem chamador ou desligados, e três retiradas feitas fora do quadro (NC-5 do Code Review). Para cada um: retirar, deixar como está ou religar no modo servidor numa mudança própria. A tabela completa está no ledger da 13-06 (seção da T7 e "Trilha B: para a tabela do usuário").
+- **Citação:** "Alguma dessas há a necessidade de religar ?" e, à proposta de religar só a limpeza ao apagar a conversa com as duas varreduras seguras, "SIm".
+- **Escopo:** 2026-12-13-06; 2026-12-14-26 (itens 3 e 14); novas 2026-12-15-12 e 2026-12-15-13.
+- **Validade:** até a entrega da 2026-12-13-06 e das mudanças novas.
+- **Efeito:**
+  - **retirar na 13-06:** 1 (`idle-reclaim`, `orphan-sweep`), 4 (`server/trial-credit.ts`), 5 e 6 (`perf/diagnose-walk.ts`, `perf/storage-history.ts`), 7 (`routes/browser-sign-in-backups.ts`, com o cliente na trilha B), 9 (`first-hour*`; o `value-ledger` fica), 10 (`no-ai-notice`, `team-ai-owner`), 11 (`share-notice`), 12 (`team-welcome`), 13 (`team-templates`) e 17 (os estados de time do movimento de bot, na trilha A, e `electron/team-move.mjs` e `team-move-main.mjs`, na trilha B; a linha `/api/team-move-in/*` e o 404 saem na junção);
+  - **retirar com a 2026-12-14-26:** 3 (`computer-asks`, `ask_for_computer`) e 14 (`home-sites`);
+  - **confirmadas** as retiradas 16a (`host/no-terminal.ts`), 16b (`host/access-requests.ts`) e 16c (`routine-script-place.ts`);
+  - **fica como está:** 15 (a checagem de fundo da saúde das conexões nunca rodou no modo servidor; decide-se com a 12);
+  - **religar:** só o item 2 com as varreduras `tool-results-sweep` e `engine-session-sweep` do item 8, na correção nova 2026-12-15-12, porque apagar uma conversa deixa no disco dados dela; o teto dos logs (`thread-log-sweep`) fica fora; os módulos dos itens 2 e 8 não saem na 13-06;
+  - **trilha B:** como recomendado pelo executor; na 13-06 saem os itens nomeados (o ramo do time de `ShareBotButton`/`useTeamName`, `HeaderShare`, `AskToChat`, `TeamBotStarter`, a tela de arquivos do Cloud, o ramo do time dos modelos, de `setupSteps`/`introChips`, de `settings-context`, de `AppNotices` e do `App.tsx`, as regras de CSS e `[data-team-side]`); `ShareBotDialog`, `VisibilitySection` e `AccessOverview` ficam; a varredura dos demais `config.team` e `cloudHome` de `src/` vira a remoção nova 2026-12-15-13;
+  - sem migração nem compatibilidade: não há instalação em uso.
+
+<a id="achados-da-15-07"></a>
+
+## 2026-12-15 — Achados da 2026-12-15-07: restos do serviço gerenciado e a chave da Composio no app instalado
+
+- **Pergunta:** a 2026-12-15-07 reescreve só a página de apps conectados. O executor e o Code Review acharam, fora do escopo: a interface e outras páginas ainda apontam para o serviço gerenciado ou para um rótulo que não existe; o modo `managed` ficou como código morto; e o app instalado apaga a chave pessoal da Composio na partida.
+- **Citação:** "Não quero registrar mais mudanças agora, realmente é obrigátorio fazer isso agora ?"
+- **Escopo:** os dois achados; as chamadas do X de `server/included-services.ts` (`DMZ_CLOUD_X_URL`/`TOKEN`) ficam com a 2026-12-13-06 (T10), que retira o que só serve ao Cloud.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** os dois achados não entram no registro agora: ficam anotados aqui como candidatos (restos do serviço gerenciado na interface, nas páginas `self-hosted-composio.mdx`, `troubleshooting/connected-apps.mdx` e `github-sign-in.mdx` e no código morto do modo `managed`; e a chave pessoal da Composio apagada na partida do app instalado por `secureComposioConfig()`), para registro quando o usuário pedir. A página da 15-07 deixa de prometer guarda segura da chave.
+
+<a id="versao-de-teste"></a>
+
+## 2026-12-15 — Versão de teste do modo servidor, aberta na internet antes da 2026-12-12-09
+
+- **Pergunta:** o usuário precisa de uma versão funcional hoje para a equipe interna testar. O instalador documentado não funciona no modo servidor (sem imagem publicada, compose no modo local, primeiro admin por `dmzbot pair`), e a ADR 0005 §5 proíbe expor uma instalação na internet antes da 2026-12-12-09 (WAF, limite por IP, backup, imagens assinadas).
+- **Citação:** "Precisa subir hoje"; "E não vamos focar agora no client windows, vamos deixar ele por ultimo"; à pergunta de quem acessa, "Qualquer pessoa".
+- **Escopo:** a instalação de teste, na mesma VM do desenvolvimento; a ordem do roadmap (o cliente Windows por último).
+- **Validade:** até a 2026-12-12-09 ou até o usuário encerrar o teste.
+- **Efeito:**
+  - exceção à ADR 0005 §5 só para esta instalação: aberta na internet, com a proteção da aplicação (senha, código por e-mail, bloqueio após dez senhas erradas em quinze minutos), HSTS e TLS;
+  - instalada pelo código-fonte num commit fixo da `main`, como serviço de um usuário de sistema próprio, com pasta de dados, pasta temporária e porta próprias, limite de memória e CPU, e a caixa dos bots obrigatória;
+  - e-mail de login por uma caixa local (os códigos são lidos e repassados pelo dono), sem entrega real, até a troca por um SMTP com domínio verificado;
+  - uma atualização pode exigir recriar a pasta de dados, porque a 2026-12-14-26 retira o que a instalação de hoje usa; sem migração nem compatibilidade;
+  - fora do teste por ora: limites por pessoa (2026-12-14-02, 2026-12-14-17), agent-browser (2026-12-14-23), rotinas com a autoridade de quem as criou (2026-12-13-10) e o controle de computador, que ainda não foi provado no modo servidor; o cliente Windows fica por último.
+
+<a id="versao-de-teste-sem-caixa"></a>
+
+## 2026-12-15 — Versão de teste sem a caixa dos bots, para a assinatura do Claude conversar
+
+- **Pergunta:** no modo servidor, um bot só parte quando a caixa dele não mostra credencial além da do broker (ADR 0012 §3, `server/bot-box/brokered-spawn.ts`); o login por assinatura grava `.claude/.credentials.json`, e o bot recusa. A assinatura passa pelo broker só com a 2026-12-14-27. O usuário não tem chave de API agora e quer conversar com os bots hoje.
+- **Citação:** "Não tenho api key agora"; à proposta de desligar a caixa só nesta instalação e registrar a exceção, "Prossiga".
+- **Escopo:** só a instalação de [`#versao-de-teste`](#versao-de-teste); o produto e a ADR 0012 não mudam.
+- **Validade:** até a 2026-12-14-27 entrar ou até haver uma chave de API; aí a caixa volta como obrigatória e a instalação é refeita.
+- **Efeito:**
+  - exceção à ADR 0012 §3 nesta instalação: a caixa dos bots fica desligada, e o processo de cada bot roda com o usuário do serviço, vendo a pasta de dados, as sessões e as chaves;
+  - o acesso continua aberto (decisão de `#versao-de-teste`), sem dados nem chaves reais da empresa nesse ambiente;
+  - a exceção estreita do AppArmor para o Chrome da caixa pode ficar carregada, para a caixa voltar sem refazê-la.
+
+<a id="emendas-e14-a-e16-da-12-09"></a>
+
+## 2026-12-15 — Emendas E14 a E16 do plano da 2026-12-12-09 e a execução em duas trilhas
+
+- **Pergunta:** a versão de teste (`#versao-de-teste`) mostrou fatos que o plano aprovado da 2026-12-12-09 não cobre; a 12-09 é a única mudança grande fora da raia do servidor, e o passo 4a.8 da 2026-12-14-26 espera o merge dela.
+- **Citação:** "Precisamos definir o roadmap de execuções das mudanças essenciais pois preciso já subir uma versão funcional desse sistema para iniciar os testes".
+- **Escopo:** o plano da 2026-12-12-09; a ordem de execução dela.
+- **Efeito:**
+  - **E14:** as Tarefas 6 ou 8 provam o navegador dos bots, dentro da caixa, numa VM Ubuntu 24.04 com `kernel.apparmor_restrict_unprivileged_userns=1`; a solução entra em `deploy/box/prepare-host.sh` e na documentação da Tarefa 9. Num host com `bwrap-userns-restrict`, a transição no perfil `unpriv_bwrap` sozinha não basta, porque o perfil `bwrap` volta a empilhá-lo.
+  - **E15:** a documentação do modo servidor ensina os motores só pela tela do app ou por um prefixo de root sob `/usr`, nunca `~/.local`, porque com a caixa o servidor não roda programas da HOME do serviço.
+  - **E16:** o healthcheck afirma cada lado (`GET /api/health` direto e atrás do proxy); nenhum script usa `HEAD` nessa rota; o e2e da Tarefa 8 usa uma caixa de e-mail local em loopback; o autoteste da caixa dá 34 de 34 no contêiner.
+  - A publicação das imagens com o repositório público (E13) é decisão do usuário e fica pendente; até ela, a Tarefa 4 não começa.
+  - Duas trilhas sem arquivo em comum: a trilha A (Tarefas 0, 2, 4, os arquivos novos da 7 e a 9 em rascunho; o healthcheck do `Dockerfile` e o smoke do `docker.yml`, depois do merge da 2026-12-13-06) e a trilha B (Tarefas 1, 3, 5, 6 sem o `Dockerfile`, a ligação da 7 no `install.sh` e a 8). A Tarefa 5 espera a 4; a 8 junta as duas; as Tarefas 10 e 11 esperam a VM 24.04, a release de teste, o token e a chave `age` do usuário.
+  - **Ajuste da divisão:** o job `tenant stack` do `docker.yml` (E6) fica com a trilha B, no mesmo commit do `DMZ_MODE=server` no compose; a trilha A fica com o `publish`, a imagem do Caddy e o smoke. Entre a Tarefa 1 e a 6, o `install.sh --email` recusa com mensagem, sem fallback.
+
+<a id="plano-da-15-09"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-15-09: retirar o catálogo de modelos embutido
+
+- **Pergunta:** a 2026-12-15-09 pede decidir entre ligar e retirar o catálogo embutido (`server/model-catalog/`, o snapshot do models.dev e `scripts/build-model-catalog.mjs`).
+- **Citação:** "O desenvolvimento desse projeto deve ser algo rápido e eficiente e com qualidade".
+- **Escopo:** a 2026-12-15-09.
+- **Efeito:**
+  - retirar, como a 2026-12-15-06 fez com o `ModelCatalogStore`: nenhum código do produto importa `server/model-catalog/`, o snapshot não entra no pacote e nenhum script ou workflow chama o build; ligar seria desenhar a tela de provedores da 2026-12-14-27 antes do grilling dela;
+  - apagar `server/model-catalog/`, `scripts/build-model-catalog.{mjs,test.mjs}` e `third_party/models-dev/`; editar `.gitattributes`, `electron-builder.yml`, `third_party/openmausbot/NOTICE` (sai o parágrafo do models.dev, que o instalador não leva) e `docs/contexts/provedores-e-ferramentas/context.md`;
+  - um teste trava a volta: nada fora de `docs` cita `server/model-catalog` nem `models-dev.snapshot`;
+  - os presets e as regras do Codex ficam no histórico (4854a985) para a 2026-12-14-27, se ela quiser um catálogo;
+  - o único conflito novo com a 2026-12-13-06 é uma linha vizinha em `.gitattributes`; a 15-09 pode entrar antes ou depois dela. Code Review pelo #10.
