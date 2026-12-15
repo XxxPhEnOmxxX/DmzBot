@@ -965,10 +965,10 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 <a id="plano-da-14-16"></a>
 
-## 2026-12-14 — Plano curto da 2026-12-14-16 (falha fechada), para aprovação
+## 2026-12-14 — Plano curto da 2026-12-14-16 (falha fechada), aprovado em 15/12
 
 - **Pergunta:** o plano curto da correção aprovada em [#trilha-da-14-16](#trilha-da-14-16), a partir do levantamento só de leitura do executor #6 (origin/main `748840fc1b`, 14-12 em `53f81a498c`).
-- **Citação:** aguarda aprovação do usuário.
+- **Citação:** "Aprovo o plano da 14-16" (15/12; os fatos são conferidos contra a `main` atual antes do código, e mudança de comportamento volta ao usuário).
 - **Escopo:** 2026-12-14-16, Servidor e conversas; toca Identidade e acesso (ADR 0011).
 - **Validade:** até a entrega da 2026-12-14-16.
 - **Efeito proposto:**
