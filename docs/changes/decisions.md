@@ -1677,3 +1677,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-15-01; o item C, todas as mudanças em execução.
 - **Validade:** até a entrega da 2026-12-15-01; depois, o que ela escrever na ADR 0006 e no `AGENTS.md`.
 - **Efeito:** a 15-01 fica `em andamento` e vai ao #6 depois do merge da 2026-12-14-33. Até o merge dela, valem as regras de hoje: commit novo invalida a aprovação, e re-executar workflow é a pedido. Distribuição inicial do Code Review: #10 com o passo 1 da 2026-12-14-26 e a 2026-12-14-24; #8 com a 2026-12-14-33 e a 2026-12-13-06.
+
+<a id="d-t2a-da-13-06"></a>
+
+## 2026-12-15 — D-T2a da 2026-12-13-06: a lista de tokens de `cloud-secrets.ts` fica
+
+- **Pergunta:** o inventário da 13-06 (ledger, §2.1) marca `server/cloud-secrets.ts` e `server/cloud-secrets-boot.ts` como "sai" na Tarefa 2, mas `server/index.ts:731-732` sempre usa `CLOUD_HOME_SECRET_KEYS` para tirar do `process.env` os tokens dos serviços incluídos (`INCLUDED_TOKEN_ENV`, entre eles o do Boat, que fica), protegendo os processos filhos. (A) `cloud-secrets.ts` fica parcial, só com a lista e a limpeza do ambiente; saem o ramo do descritor (`takeCloudSecrets`, `CLOUD_SECRETS_FD_ENV`) e `cloud-secrets-boot.ts`; (B) a lista vai para `included-services.ts`; (C) adiar para a Tarefa 4 ou 7.
+- **Citação:** "Fica só a lista (Recomendado)".
+- **Escopo:** 2026-12-13-06, Tarefa 2.
+- **Validade:** até a entrega da 13-06.
+- **Efeito:** opção A, sem renomear nada: na Tarefa 2 saem o ramo do descritor e `cloud-secrets-boot.ts` (`CLOUD_ENV` passa a ser o `process.env`), e `cloud-secrets.ts` fica com `CLOUD_HOME_SECRET_KEYS` e o que a limpeza do ambiente ainda usa; o quadro do ledger da 13-06 é corrigido para "fica (parcial)". Os testes de módulos da Tarefa 4 que importam `cloud-home-start.ts` e `cloud-clock-keeper.ts` perdem só esses casos e imports no mesmo commit, sem apagar arquivo de teste.
