@@ -594,7 +594,7 @@ import { createSkillShareRoutes } from "./routes/skill-share.ts";
 import { createTeamContextRoutes } from "./routes/team-context.ts";
 import { createAppSuggestions } from "./host/app-suggestions.ts"; import { createAppFindRoute, createAppSuggestionRoutes } from "./routes/app-suggestions.ts"; import { appPickAvailable } from "./decider/app-picks.ts"; import { managedConnectorUnavailableReason } from "../shared/connector-availability.ts"; import { createDeciderRoutes } from "./routes/decider.ts"; import { createCloudSendRoutes } from "./routes/cloud-send.ts"; import { claudeCodeSkillInputs } from "./setup-import.ts"; import { createCloudConnectionsHost } from "./cloud-connections-host.ts";
 import { createUpdateCheckRoutes, updateRouteDeps } from "./routes/update-check.ts"; import { createSeatsRoutes } from "./routes/seats.ts"; import { createTimeZoneRoutes } from "./routes/time-zone.ts";
-import { createDataQuota, createDataQuotaRoutes, diskFullRefusal } from "./data-quota.ts"; import { listenEdgeSocket } from "./edge-socket.ts";
+import { createDataQuota, createDataQuotaRoutes, diskFullRefusal } from "./data-quota.ts"; import { listenEdgeSocket } from "./edge-socket.ts"; import { testDiskReading } from "./data-quota-test-hook.ts";
 import { createBrowserSiteRoutes } from "./routes/browser-sites.ts";
 import { createInternalSignInRoutes } from "./routes/sign-in.ts";
 import { createInternalMcpRoutes } from "./routes/internal-mcp.ts";
@@ -762,7 +762,7 @@ if (HOSTED_WORKSPACE) {
 }
 const SERVER_MODE = readServerMode(process.env), SERVER_MODE_REFUSAL = serverModeRefusal(process.env);
 // The data folder's own volume (DATA_QUOTA_GB, deploy/install.sh): admins are warned at 80 %, uploads refused at 95 %.
-const dataQuota = SERVER_MODE ? createDataQuota({ dataDir: DATA_DIR, onRise: (status) => broadcast({ kind: "notify", notification: logNotification(buildDiskNotification(status, personLanguages.forPlace())) }, { permission: "server.manage" }) }) : null; ROUTES.push(createDataQuotaRoutes({ quota: dataQuota }));
+const dataQuota = SERVER_MODE ? createDataQuota({ dataDir: DATA_DIR, ...testDiskReading(process.env), onRise: (status) => broadcast({ kind: "notify", notification: logNotification(buildDiskNotification(status, personLanguages.forPlace())) }, { permission: "server.manage" }) }) : null; ROUTES.push(createDataQuotaRoutes({ quota: dataQuota }));
 if (SERVER_MODE_REFUSAL) { console.error(`DmzBot startup failed: ${SERVER_MODE_REFUSAL}`); process.exit(1); }
 // Server mode's identity answers for sessions in place of the local registry (server/identity/service.ts).
 const identity = SERVER_MODE ? createServerIdentity({ dataDir: DATA_DIR, env: process.env, environmentId: ENVIRONMENT_ID, notify: (reason) => broadcast({ kind: "identity", type: "identity", reason }) }) : null;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createDataQuota, createDataQuotaRoutes, diskFullRefusal, diskLevel, isUploadRoute, REFUSE_AT, WARN_AT } from "./data-quota.ts";
+import { createDataQuota, createDataQuotaRoutes, diskFullRefusal, diskLevel, isUploadRoute, REFRESH_MS, REFUSE_AT, WARN_AT } from "./data-quota.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { PASS } from "./routes/table.ts";
 
@@ -102,6 +102,28 @@ describe("createDataQuota", () => {
     await quota.refresh();
     expect(log).toHaveBeenCalledTimes(2);
     expect(quota.status()).toMatchObject({ level: "full", usedPercent: 96, totalBytes: 100 * GB, freeBytes: 4 * GB });
+  });
+
+  it("reads again every refreshMs once started, REFRESH_MS when not given", async () => {
+    vi.useFakeTimers();
+    try {
+      const read = vi.fn(async () => volume(100 * GB, 10 * GB));
+      const quota = createDataQuota({ dataDir: "/data", read, log: () => {}, refreshMs: 200 });
+      quota.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(read).toHaveBeenCalledTimes(6);
+      quota.stop();
+      const slow = vi.fn(async () => volume(100 * GB, 10 * GB));
+      const plain = createDataQuota({ dataDir: "/data", read: slow, log: () => {} });
+      plain.start();
+      await vi.advanceTimersByTimeAsync(REFRESH_MS - 1);
+      expect(slow).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(slow).toHaveBeenCalledTimes(2);
+      plain.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

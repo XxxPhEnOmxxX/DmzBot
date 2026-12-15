@@ -54,7 +54,7 @@ export interface DataQuota {
   refresh(): Promise<void>;
   refusesUpload(method: string, path: string): boolean;
   status(): DataQuotaStatus | null;
-  /** Reads now and then every REFRESH_MS; the timer does not keep the process alive. */
+  /** Reads now and then every refreshMs (REFRESH_MS); the timer does not keep the process alive. */
   start(): void;
   stop(): void;
 }
@@ -64,6 +64,8 @@ export interface DataQuotaOptions {
   read?: (dir: string) => Promise<VolumeReading>;
   log?: (line: string) => void;
   now?: () => number;
+  /** How often the volume is read again once started; REFRESH_MS when absent (a test's hook reads faster). */
+  refreshMs?: number;
   /** Each time the level rises (ok to warn, warn to full, ok to full), once: the admins' warning. */
   onRise?: (status: DataQuotaStatus) => void;
 }
@@ -97,7 +99,7 @@ export function createDataQuota(options: DataQuotaOptions): DataQuota {
     start() {
       if (timer) return;
       void refresh();
-      timer = setInterval(() => void refresh(), REFRESH_MS);
+      timer = setInterval(() => void refresh(), options.refreshMs ?? REFRESH_MS);
       timer.unref();
     },
     stop() {
