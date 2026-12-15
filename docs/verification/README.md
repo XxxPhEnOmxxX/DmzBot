@@ -39,6 +39,66 @@ pnpm control:dmz doctor --url http://127.0.0.1:PORT
 Mutating commands refuse silent port discovery. This prevents a verification
 recipe from sending messages to the user's running app by accident.
 
+## Server mode
+
+DmzBot is moving to server mode only (2026-12-14-26). A new check runs its
+fixture in server mode, where no request is trusted for coming from this
+machine: every one goes as a person. `scripts/testing/fixture-mode-ratchet.test.ts`
+lists the test files that still start a server in local mode, and that list
+only goes down.
+
+**In a test.** The launchers take `serverMode`:
+`launchVerificationServer(..., { serverMode: true })` (its last parameter),
+`launchRestartableServer({ serverMode: true })` and
+`useIndexServer({ serverMode: true })`. In server mode the fixture:
+
+- runs with `DMZ_MODE=server`, the public address `https://dmz.example.test`
+  (nothing resolves it) and a sign-in mail server nobody listens on. The
+  parent shell never picks the mode;
+- seeds its owner straight into the fixture's `identity.db`
+  (`server/testing/server-fixture.ts`, synthetic `@acme.test` people; there is
+  no sign-in route for tests). `seedIdentity` adds more people, each with a
+  session and a script token of their own;
+- hands back `auth`: the owner's session `cookie`, script `token`, and `env`
+  (`DMZBOT_URL` and `DMZBOT_TOKEN`) for the headless verbs;
+- hands back `api(method, path, body, { as, signal })` from
+  `server/testing/fixture-fetch.ts`. It sends the request as the company's
+  reverse proxy would (public host, origin and scheme) with the owner's cookie,
+  or `as` another person's, or `as: null` for nobody's. Plain `fetch` cannot
+  do this, because it drops the `Host` header.
+
+A request without a credential gets 401. The everyday verbs (`new-bot`,
+`send`, `wait`, `messages`) run with `auth.env`. A script token never holds an
+administrative permission, so configuration changes go through `api()` with
+the session: `PATCH /api/config` with the token gets 403.
+`scripts/control-dmz.test.ts` shows each of these.
+
+**In the renderer.** `node --experimental-strip-types scripts/control-dmz.ts ui launch --server-mode`
+starts the fixture in server mode and its Vite preview behind the same proxy,
+as the owner. The handle keeps the owner's cookie and token, so `ui flag` and
+`ui wait-settle` go as that person.
+
+**With `pnpm dev`.** Run the development server as a company's:
+
+```sh
+pnpm dev:server --server-mode
+pnpm dev:seed
+pnpm dev
+```
+
+`pnpm dev:seed` signs the owner (`owner@acme.test`) and one everyday person
+(`ana@acme.test`) into the dev data folder's `identity.db` (`DMZ_DATA_DIR`,
+else `.dmzbot` in the home folder, the folder `pnpm dev:server` uses). It
+writes their sessions beside it, in `dev-session.json`. Vite's proxy
+(`scripts/dev-proxy.ts`) then hands every `/api` request over with the
+public host, origin and scheme, and the owner's cookie. `DMZ_DEV_AS=member pnpm dev`
+signs you in as the person instead. The browser keeps no cookie, and the
+server relaxes no rule.
+
+Once `pnpm dev:seed` has run, `pnpm dev` uses this server-mode proxy even when
+the server runs in local mode. To go back, delete `dev-session.json` from the
+dev data folder.
+
 ## Drive
 
 Use only mapped, tested commands:

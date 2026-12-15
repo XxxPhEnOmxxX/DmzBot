@@ -10,13 +10,10 @@ import { fileURLToPath } from "node:url";
 
 import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
 import { openIdentityDb } from "../identity/db.ts";
-import { createPerson } from "../identity/people.ts";
-import { createProfile } from "../identity/profiles.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
-import { IDENTITY_SESSION_COOKIE } from "../identity/server-mode.ts";
-import { createSession } from "../identity/sessions.ts";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
 import { freePortBlock } from "./ports.ts";
+import { seedIdentity } from "./server-fixture.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PUBLIC_URL = "https://dmz.example.test";
@@ -190,31 +187,12 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     stream,
     profileOf: (cookie) => profiles.get(cookie) ?? "",
     cookieFor(permissions) {
-      const db = openIdentityDb(dataDir);
-      try {
-        const n = ++people;
-        const profile = createProfile(db, "cli", { name: `Fixture ${n}`, permissions: [...permissions], requiresCode: false });
-        const person = createPerson(db, { email: `person${n}@example.test`, profileId: profile.id, state: "active" }, "cli");
-        const cookie = `${IDENTITY_SESSION_COOKIE}=${createSession(db, { person, deviceId: null, verified: true }).token}`;
-        profiles.set(cookie, profile.id);
-        return cookie;
-      } finally {
-        db.close();
-      }
+      const n = ++people;
+      const [seeded] = seedIdentity({ dataDir, people: [{ permissions, profileName: `Fixture ${n}`, email: `person${n}@example.test` }] });
+      profiles.set(seeded!.cookie, seeded!.profileId);
+      return seeded!.cookie;
     },
-    ownerCookie() {
-      const db = openIdentityDb(dataDir);
-      try {
-        const known = db.prepare("SELECT id, profile_id AS profileId FROM people WHERE email = ?").get("owner@example.test") as { id: string; profileId: string } | undefined;
-        const person = known ?? createPerson(db, { email: "owner@example.test", profileId: "owner", state: "active" }, "cli");
-        const session = createSession(db, { person, deviceId: null, verified: true });
-        // As if the owner had just proved themselves again, which the sensitive routes ask for.
-        db.prepare("UPDATE sessions SET reauth_at = ? WHERE id = ?").run(Date.now(), session.id);
-        return `${IDENTITY_SESSION_COOKIE}=${session.token}`;
-      } finally {
-        db.close();
-      }
-    },
+    ownerCookie: () => seedIdentity({ dataDir, people: [{ profile: "owner", email: "owner@example.test" }] })[0]!.cookie,
     database(use) {
       const db = openIdentityDb(dataDir);
       try { return use(db); } finally { db.close(); }

@@ -6,16 +6,12 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import type { WireBot } from "../shared/wire.ts";
 
 it("deletes the memory journal and memory index with the bot", async () => {
-  const fixture = await launchVerificationServer();
-  const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env });
   const api = async <T = unknown>(path: string, method = "GET", body?: unknown, status = 200): Promise<T> => {
-    const response = await fetch(fixture.info.url + path, {
-      method,
-      headers: { "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    expect(response.status, `${method} ${path}`).toBe(status);
-    return response.json() as Promise<T>;
+    const response = await fixture.api!(method, path, body);
+    expect(response.status, `${method} ${path} ${JSON.stringify(response.body)}`).toBe(status);
+    return response.body as T;
   };
   const memoryRows = (botId: string) => {
     const db = new DatabaseSync(join(fixture.info.dataDir, "messages.db"), { readOnly: true });

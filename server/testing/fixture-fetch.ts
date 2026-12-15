@@ -1,0 +1,68 @@
+// A server-mode fixture from the outside: the environment its launchers add, and a test's request as the company's
+// reverse proxy hands it over, with the public host, origin and scheme and one seeded person's session cookie. `fetch`
+// cannot make that request: undici drops the Host header (experiment of Q313).
+import { request } from "node:http";
+
+import { TEST_BOX_HOOK_ENV } from "../bot-box/test-box-hook.ts";
+
+/** The address a server-mode fixture believes it is served at. Nothing resolves it. */
+export const FIXTURE_PUBLIC_URL = "https://dmz.example.test";
+
+/** What every launcher adds in server mode. The mode is the launcher's: nothing the parent shell sets picks it, and the
+ * sign-in mail goes to a port nobody listens on. The test build's fake box (server/bot-box/test-box-hook.ts) stays off
+ * unless the caller hands in a well-formed key; this sets none. */
+export function serverModeEnvironment(parentEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const key = parentEnv[TEST_BOX_HOOK_ENV] ?? "";
+  return {
+    DMZ_MODE: "server",
+    DMZ_PUBLIC_URL: FIXTURE_PUBLIC_URL,
+    DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9",
+    DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@acme.test>",
+    ...(/^[A-Za-z0-9_-]{32,}$/.test(key) ? { [TEST_BOX_HOOK_ENV]: key } : {}),
+  };
+}
+
+export interface FixtureAnswer {
+  status: number;
+  /** The JSON body, the text when it is not JSON, or `{}` when there is none. */
+  body: any;
+}
+
+/** Whose session a request carries: a seeded person (or anything with its cookie), or `null` for nobody's. */
+export type FixtureCaller = { cookie: string } | null;
+
+/** `as` overrides whose request it is; `signal` gives it up, as it would a `fetch`. */
+export type FixtureApi = (method: string, path: string, body?: unknown, options?: { as?: FixtureCaller; signal?: AbortSignal }) => Promise<FixtureAnswer>;
+
+/** `api(method, path, body, { as })` against the server listening at `url`, as `person` unless `as` says otherwise. */
+export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
+  const { hostname, port } = new URL(url);
+  const publicUrl = new URL(FIXTURE_PUBLIC_URL);
+  return (method, path, body, options = {}) => new Promise<FixtureAnswer>((resolve, reject) => {
+    const caller = options.as === undefined ? person : options.as;
+    const text = body === undefined ? undefined : JSON.stringify(body);
+    const req = request({
+      host: hostname, port: Number(port), method, path, timeout: 30_000,
+      ...(options.signal ? { signal: options.signal } : {}),
+      headers: {
+        host: publicUrl.host, origin: publicUrl.origin, "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.7",
+        "sec-fetch-site": "same-origin",
+        ...(caller ? { cookie: caller.cookie } : {}),
+        ...(text === undefined ? {} : { "content-type": "application/json", "content-length": String(Buffer.byteLength(text)) }),
+      },
+    }, (res) => {
+      let raw = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk: string) => (raw += chunk));
+      res.on("end", () => {
+        let parsed: unknown = raw ? raw : {};
+        try { parsed = JSON.parse(raw); } catch { /* not JSON: the text, or {} */ }
+        resolve({ status: res.statusCode ?? 0, body: parsed });
+      });
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error(`${method} ${path} did not answer`)));
+    req.on("error", reject);
+    req.end(text);
+  });
+}

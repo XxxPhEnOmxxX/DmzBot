@@ -5,7 +5,9 @@ import type { Connect, Plugin } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { devProxy, readDevSession } from "./scripts/dev-proxy.ts";
 import { DurationSequencer } from "./scripts/testing/duration-sequencer.ts";
+import { defaultDataDir } from "./server/data-dir.ts";
 import { hostE2eOnly, portableE2eFiles } from "./scripts/testing/host-e2e.ts";
 import { hostTimeout } from "./server/testing/host-timeout.ts";
 
@@ -118,15 +120,12 @@ export default defineConfig({
       ignored: ["**/release/**", "**/build/**", "**/dist/**", "**/electron/resources/**"],
     },
     // the harness server owns every provider process; the app only ever
-    // talks to /api — clients hold no transports
-    proxy: {
-      "/api": {
-        ws: true,
-        target: `http://127.0.0.1:${process.env.DMZ_PORT || process.env.OGB_PORT || 8799}`,
-      },
-      "/.well-known/dmzbot/environment": {
-        target: `http://127.0.0.1:${process.env.DMZ_PORT || process.env.OGB_PORT || 8799}`,
-      },
-    },
+    // talks to /api — clients hold no transports. With the session pnpm dev:seed
+    // left in the dev data folder, as a server-mode server's reverse proxy
+    // (scripts/dev-proxy.ts); vitest never reads that folder.
+    proxy: devProxy(
+      `http://127.0.0.1:${process.env.DMZ_PORT || process.env.OGB_PORT || 8799}`,
+      process.env.VITEST === undefined ? readDevSession(defaultDataDir(), process.env) : null,
+    ),
   },
 });
