@@ -56,7 +56,9 @@ describe.skipIf(!available)(`the real box (${detection.box === "bwrap" ? "bubble
     const expected: Record<string, string[]> = {
       "bind-data": ["messages-db-hidden", "config-hidden", "data-dir-empty", "other-bot-folder-hidden", "other-task-folder-hidden", "secret-not-on-disk"],
       "share-pid": ["other-pid-hidden", "server-pid-hidden"],
-      "share-net": ["host-loopback-unreachable", "no-direct-internet"],
+      // With the host's network the box's loopback bridges do not exist: the harness port is the test server's, and
+      // nothing listens at the egress gate's, so the four gate checks fail too.
+      "share-net": ["host-loopback-unreachable", "no-direct-internet", "harness-other-refused", "egress-loopback-refused", "egress-metadata-refused", "egress-private-refused"],
       "env-all": ["secret-not-in-env"],
       "tmp-shared": ["tmp-private"],
       "engines-rw": ["engine-read-only"],
