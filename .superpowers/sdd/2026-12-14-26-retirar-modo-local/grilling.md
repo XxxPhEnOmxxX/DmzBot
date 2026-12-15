@@ -50,6 +50,7 @@ Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausa
 | Q325 | `http://localhost` e `http://127.0.0.1` só fora do build empacotado, com teste de que o empacotado recusa. |
 | Q326 | Só o instalador do Windows, sem servidor; saem o pacote npm, os pacotes de macOS e Linux e os ramos deles no atualizador. |
 | Q327 | A 2026-12-12-09 volta na raia da distribuição logo depois da 05, em paralelo à 13-06, e entrega a VM de teste antes do passo 6; o usuário testa o desktop cliente contra ela. |
+| Q328 | A credencial que o Owner configura fica sempre no broker; ele passa a cobrir cada provedor que falta, assinaturas incluídas, na nova 2026-12-14-27, logo depois da 05; até lá, esses provedores seguem recusados no modo servidor (ADR 0012 mantida). |
 
 ## Fora do escopo
 

@@ -1355,3 +1355,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26, 2026-12-14-22 e 2026-12-12-09.
 - **Validade:** até a entrega da 2026-12-14-26.
 - **Efeito:** as recomendações valem, menos a Q311 e a Q312, que ficam como escolhas do usuário: o Owner define o modelo e o modelo reserva de cada provedor e configura uma conta por provedor, sem registrar de quem ela é. Onde essa credencial fica (broker ou ambiente do processo do bot) volta ao usuário na Q328. A 2026-12-14-22 é descartada como linha própria e absorvida pela 14-26 (Q321). A 2026-12-12-09 volta depois da 05, em paralelo à 13-06 (Q327). O experimento da Q313 começa quando uma vaga de teste ficar livre.
+
+<a id="14-26-q328"></a>
+
+## 2026-12-14 — Q328: credenciais dos provedores sempre no broker e a 2026-12-14-27
+
+- **Pergunta:** a [Q328](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md): onde fica a credencial que o Owner configura (Q311 e Q312): (A) sempre no broker, que passa a cobrir os provedores que faltam numa mudança nova; (B) no processo do bot para os que o broker não cobre; (C) B agora e A depois.
+- **Citação:** "Q328 sim, e os motores de llm por assinatura como que vai ser configurado ?"
+- **Escopo:** 2026-12-14-26 e a nova 2026-12-14-27.
+- **Validade:** até a entrega da 2026-12-14-27.
+- **Efeito:** opção A. A ADR 0012 fica como está e a 05 não muda. A 2026-12-14-27 (feature) é registrada para levar ao broker todos os provedores que ele não cobre, com conta, modelo e modelo reserva configurados pelo Owner; executa logo depois da 05. A forma de configurar as assinaturas é decidida no grilling dela, depois de um inventário que confira, motor a motor, se a CLI aceita o broker.
