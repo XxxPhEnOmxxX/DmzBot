@@ -91,7 +91,7 @@ it.each([
   flushSync(() => openBotRow(dispatch, state.bots[0]!, false, current));
   expect(state.focusMessage).toBeNull();
   await vi.waitFor(() => expect(requests).toHaveBeenCalledWith(url, expect.objectContaining({ method: "POST" })));
-  if (moved) flushSync(() => dispatch({ type: "showFiles" }));
+  if (moved) flushSync(() => dispatch({ type: "showPublishedApps" }));
 
   response.resolve(Response.json({ bot: destination }));
   await vi.waitFor(() => expect(state.bots[0]).toMatchObject({ threadId, messages: destination.messages, switchingTo: undefined }));
