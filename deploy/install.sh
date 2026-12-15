@@ -64,13 +64,15 @@ settings() {
   # The per-IP limits (2026-12-16): tight on the identity's public writes, wide against floods on the rest.
   EDGE_LIMIT_DEFAULTS="EDGE_AUTH_RATE_EVENTS=30 EDGE_AUTH_RATE_WINDOW=1m EDGE_PAGE_RATE_EVENTS=1200 EDGE_PAGE_RATE_WINDOW=1m"
   EDGE_CHANGED=no
-  # The host's daily backup (deploy/backup.sh, 2026-12-12-09 Task 7): the age public key it is encrypted to, and the
-  # command that copies it off this server, both in install.env. The command comes from a file of root's alone: it may
-  # hold a credential, and an argument shows in ps.
+  # The host's daily backup (deploy/backup.sh, 2026-12-12-09 Task 7): the age public key it is encrypted to, in
+  # install.env, and the command that copies it off this server. The command comes from a file of root's alone and is
+  # kept as root's own script, COPY_SCRIPT, which backup.sh runs by its path: it may hold a credential, and neither an
+  # argument of the installer nor sh -c in backup.sh may put it in ps. install.env names the script.
   AGE_RECIPIENT=""
   COPY_COMMAND=""
   COPY_COMMAND_FILE=""
   COPY_COMMAND_GIVEN=""
+  COPY_SCRIPT_NAME=backup-copy.sh
   BACKUP_DIR=/var/backups/dmzbot
   # The record of the operator's access (Q64): how long the journal, which holds sshd's log, is kept, and its most room.
   ACCESS_RETENTION=180day
@@ -119,8 +121,9 @@ usage() {
   say "                     smtps://user:PASSWORD@smtp.example.com:465; with --smtp-from ADDR, the address they come from"
   say "  --allowed-ips LIST only these addresses reach DmzBot, like \"203.0.113.7 198.51.100.0/24\"; \"\" lets everyone in"
   say "  --age-recipient KEY the age public key the daily backup is encrypted to (age1…; the private key stays elsewhere)"
-  say "  --backup-copy-command-file FILE  a file (chmod 600) holding the one-line command that copies each backup off"
-  say "                     this server; it gets the backup's path last. \"\" stops copying"
+  say "  --backup-copy-command-file FILE  a file (chmod 600) holding the commands that copy each backup off this server,"
+  say "                     kept as a script that gets the backup's path as \$1; a credential goes in a file they name,"
+  say "                     like rclone's --config, never on their command line. \"\" stops copying"
   say "  --install-docker   install Docker with Docker's official script when it is missing, without asking"
   say "  --dir PATH         where the install lives (default /opt/dmzbot)"
 }
@@ -243,11 +246,6 @@ check_backup_options() {
         fail "$AGE_RECIPIENT is not an age public key: give the one age-keygen prints as \"Public key: age1…\"."
       fi
       ;;
-  esac
-  case "$COPY_COMMAND" in
-    *"
-"*) fail "The copy command must be one line. Put a longer one in a script and give its path." ;;
-    *\"*\'* | *\'*\"*) fail "The copy command may hold single quotes or double quotes, not both: install.env keeps it inside the other kind. Put it in a script and give its path." ;;
   esac
 }
 
@@ -944,14 +942,16 @@ write_params() {
   for limit in $EDGE_LIMIT_DEFAULTS; do
     [ -n "$(param_value "${limit%%=*}")" ] || set_param "${limit%%=*}" "${limit#*=}"
   done
-  # deploy/backup.sh reads KEY=value with the value in one pair of quotes, and no escapes: the kind the command lacks.
   set_param AGE_RECIPIENT "$AGE_RECIPIENT"
+  # The copy command as it was written, byte for byte, in root's own script; install.env names it.
   if [ -n "$COPY_COMMAND_GIVEN" ]; then
-    case "$COPY_COMMAND" in
-      "") unset_param BACKUP_COPY_COMMAND ;;
-      *\'*) set_param BACKUP_COPY_COMMAND "\"$COPY_COMMAND\"" ;;
-      *) set_param BACKUP_COPY_COMMAND "'$COPY_COMMAND'" ;;
-    esac
+    if [ -n "$COPY_COMMAND_FILE" ]; then
+      write_file "$INSTALL_DIR/$COPY_SCRIPT_NAME" 700 <"$COPY_COMMAND_FILE"
+      set_param BACKUP_COPY_SCRIPT "$INSTALL_DIR/$COPY_SCRIPT_NAME"
+    else
+      unset_param BACKUP_COPY_SCRIPT
+      rm -f "$INSTALL_DIR/$COPY_SCRIPT_NAME"
+    fi
   fi
 }
 

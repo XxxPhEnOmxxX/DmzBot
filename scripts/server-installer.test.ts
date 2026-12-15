@@ -999,33 +999,36 @@ describe("the host's daily backup (2026-12-12-09, Task 7)", () => {
     return join(dir, "copy-command");
   };
 
-  it("writes AGE_RECIPIENT and BACKUP_COPY_COMMAND to install.env as backup.sh reads them, and keeps them on a later run", () => {
-    // Quotes of one kind and a backslash, kept as they are: install.env holds it inside the other kind.
-    const copy = String.raw`rclone copyto --config /root/rclone.conf "$0" remote:dmzbot\backups`;
-    const result = run([...INSTALL, "--backup-copy-command-file", commandFile(`${copy}\n`)]);
+  // #10's NC (2026-12-15 22:30): backup.sh ran the command with sh -c, which put it, a credential included, in ps every
+  // day. It is kept instead as root's own script beside backup.sh, which runs it by its path; install.env names the path.
+  it("keeps the copy command as root's own script beside backup.sh, byte for byte, and only its path in install.env", () => {
+    // Two lines, both kinds of quote and a backslash: nothing is read back out of install.env, so all of it is kept.
+    const copy = String.raw`set -e
+rclone copyto --config /root/rclone.conf "$1" 'remote:dmzbot\backups'
+`;
+    const result = run([...INSTALL, "--backup-copy-command-file", commandFile(copy)]);
     expect(result.status, result.all).toBe(0);
+    const script = join(result.install, "backup-copy.sh");
+    expect(readFileSync(script, "utf8")).toBe(copy);
+    expect(statSync(script).mode & 0o777).toBe(0o700);
     expect(statSync(join(result.install, "install.env")).mode & 0o777).toBe(0o600);
     expect(backupReads(result.install, "AGE_RECIPIENT")).toBe(AGE);
-    expect(backupReads(result.install, "BACKUP_COPY_COMMAND")).toBe(copy);
-    // Never in the output: a copy command may name where the backups go.
+    expect(backupReads(result.install, "BACKUP_COPY_SCRIPT")).toBe(script);
+    expect(readFileSync(join(result.install, "install.env"), "utf8")).not.toContain("rclone");
+    // Never in the output nor in an argument: a copy command may name where the backups go, or hold a credential.
     expect(result.all).not.toContain("rclone");
+    expect(result.calls.join("\n")).not.toContain("rclone");
 
     const again = run(["--domain", "bots.example.com"], {}, { dir: result.dir });
     expect(again.status, again.all).toBe(0);
     expect(backupReads(result.install, "AGE_RECIPIENT")).toBe(AGE);
-    expect(backupReads(result.install, "BACKUP_COPY_COMMAND")).toBe(copy);
+    expect(backupReads(result.install, "BACKUP_COPY_SCRIPT")).toBe(script);
+    expect(readFileSync(script, "utf8")).toBe(copy);
 
     const cleared = run(["--backup-copy-command-file", ""], {}, { dir: result.dir });
     expect(cleared.status, cleared.all).toBe(0);
-    expect(readFileSync(join(result.install, "install.env"), "utf8")).not.toContain("BACKUP_COPY_COMMAND");
-  });
-
-  // #10's B3: a command that begins and ends with the same quote keeps its own, for backup.sh strips one pair only.
-  it("keeps a command that begins and ends with single quotes whole, as backup.sh reads it", () => {
-    const copy = "'/usr/local/bin/copy backup' --to 'offsite'";
-    const result = run([...INSTALL, "--backup-copy-command-file", commandFile(copy)]);
-    expect(result.status, result.all).toBe(0);
-    expect(backupReads(result.install, "BACKUP_COPY_COMMAND")).toBe(copy);
+    expect(readFileSync(join(result.install, "install.env"), "utf8")).not.toContain("BACKUP_COPY");
+    expect(existsSync(script)).toBe(false);
   });
 
   it("reads the copy command only from a file others cannot read, and no longer takes it as an argument", () => {
@@ -1059,7 +1062,7 @@ describe("the host's daily backup (2026-12-12-09, Task 7)", () => {
     expect(refused.docker).not.toContain("docker compose up -d --remove-orphans");
   });
 
-  it("needs the backup's age public key on the first install, and refuses one that is not, or a copy command it cannot keep, before anything else", () => {
+  it("needs the backup's age public key on the first install, and refuses one that is not, before anything else", () => {
     const first = run(["--domain", "bots.example.com", "--acme-email", "ops@example.com"]);
     expect(first.status).toBe(1);
     expect(first.stderr).toContain("Say which age public key the daily backup is encrypted to (age-keygen prints it; keep the private key off this server), like this:");
@@ -1068,8 +1071,6 @@ describe("the host's daily backup (2026-12-12-09, Task 7)", () => {
       // A private key given by mistake is never written back, not even in the refusal.
       [["--age-recipient", "AGE-SECRET-KEY-1QQQ"], "That is an age private key, which must never be on this server. Give the public key age-keygen printed beside it (age1…), and keep the private key elsewhere."],
       [["--age-recipient", `${AGE} x`], `${AGE} x is not an age public key: give the one age-keygen prints as "Public key: age1…".`],
-      [["--backup-copy-command-file", commandFile("cp \"$0\" '/mnt/x'")], "The copy command may hold single quotes or double quotes, not both"],
-      [["--backup-copy-command-file", commandFile("cp \"$0\" /mnt/x\nrm -rf /")], "The copy command must be one line"],
     ]) {
       const refused = run([...INSTALL, ...args]);
       expect(refused.status, args.join(" ")).toBe(1);

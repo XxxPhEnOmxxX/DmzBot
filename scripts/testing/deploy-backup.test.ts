@@ -1,6 +1,7 @@
 // Every key, address and recipient here is made up for the test.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -81,7 +82,8 @@ function put(path: string, content: string) {
 
 /** An installed VM: its data folder with three SQLite databases (one beside its WAL), a `.db` that is not SQLite and
  * other files, and install.env as the installer leaves it. */
-function vm(params: Record<string, string> = {}) {
+/** A made-up VM. With copyScript, the installer's backup-copy.sh beside install.env (0700), named by BACKUP_COPY_SCRIPT. */
+function vm(params: Record<string, string> = {}, copyScript?: string) {
   const root = mkdtempSync(join(tmpdir(), "dmz-backup-"));
   dirs.push(root);
   const install = join(root, "opt");
@@ -103,7 +105,12 @@ function vm(params: Record<string, string> = {}) {
   put(join(data, "marker"), "before");
   // The data folder is a filesystem of its own on the VM (the disk quota), with ext4's lost+found at its root.
   mkdirSync(join(data, "lost+found"));
-  const env = { AGE_RECIPIENT: RECIPIENT, ...params };
+  const script = join(install, "backup-copy.sh");
+  if (copyScript !== undefined) {
+    put(script, copyScript);
+    chmodSync(script, 0o700);
+  }
+  const env = { AGE_RECIPIENT: RECIPIENT, ...(copyScript === undefined ? {} : { BACKUP_COPY_SCRIPT: script }), ...params };
   put(join(install, "install.env"), `DOMAIN=dmz.example.test\n${Object.entries(env).map(([key, value]) => `${key}=${value}`).join("\n")}\n`);
   chmodSync(join(install, "install.env"), 0o600);
   const log = join(root, "log");
@@ -115,7 +122,7 @@ function vm(params: Record<string, string> = {}) {
     return { code: result.status, out: `${result.stdout}${result.stderr}` };
   };
   return {
-    root, install, data, backups, key,
+    root, install, data, backups, key, script,
     backup: (extra: Record<string, string> = {}) => run(BACKUP, [], extra),
     restore: (args: string[], extra: Record<string, string> = {}, input?: string, cwd?: string) => run(RESTORE, args, extra, input, cwd),
     log: () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
@@ -168,18 +175,50 @@ describe.skipIf(!posix)("deploy/backup.sh", () => {
     expect(inode("weekly", "2026-W48")).toBe(inode("daily", "2026-11-29"));
   });
 
-  it("hands the encrypted file to BACKUP_COPY_COMMAND, and keeps it here when the copy fails, without printing the command", () => {
-    const machine = vm({ BACKUP_COPY_COMMAND: "'copy-off --token not-a-real-secret remote:dmz'" });
+  it("hands the encrypted file to the copy script as $1, and keeps it here when the copy fails, without printing the script", () => {
+    const machine = vm({}, 'copy-off --token not-a-real-secret remote:dmz "$1"\n');
     const file = join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age");
     expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15" }).code).toBe(0);
     expect(machine.log()).toContain(`copy-off --token not-a-real-secret remote:dmz ${file}`);
 
     const failed = machine.backup({ DMZ_BACKUP_DAY: "2026-12-16", FAKE_COPY_EXIT: "3" });
     expect(failed.code).not.toBe(0);
-    expect(failed.out).toContain("BACKUP_COPY_COMMAND");
+    expect(failed.out).toContain(`The copy off this host (${machine.script}`);
     expect(failed.out).toContain("exit 3");
     expect(failed.out).not.toContain("not-a-real-secret");
     expect(daily(machine)).toEqual(["dmzbot-2026-12-15.tar.age", "dmzbot-2026-12-16.tar.age"]);
+  });
+
+  // #10's NC (2026-12-15 22:30): with sh -c, the whole command, and a credential in it, was in sh's argv, which any
+  // user of the VM reads in ps or /proc/PID/cmdline. Run by its path, only the path shows.
+  it.runIf(process.platform === "linux")("runs the copy script by its path, so no command line on the VM holds what it says", () => {
+    const seen = join(tmpdir(), `dmz-cmdlines-${process.pid}`);
+    dirs.push(seen);
+    // Every process of the VM is read: a mark made now, which no other command line can hold by chance.
+    const secret = `fake-credential-${randomUUID()}`;
+    const machine = vm({}, `: ${secret}
+for f in /proc/[0-9]*/cmdline; do tr '\\0' ' ' < "$f" 2>/dev/null; echo; done > "$SEEN"
+copy-off "$1"
+`);
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15", SEEN: seen }).code).toBe(0);
+    const lines = readFileSync(seen, "utf8");
+    // Yes or no, never the command lines themselves: a failure must not print every process of the machine.
+    expect(lines.includes(secret), "a command line on the VM holds the copy script's text").toBe(false);
+    expect(lines.includes(`sh ${machine.script} ${join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age")}`), "sh SCRIPT FILE ran").toBe(true);
+  });
+
+  it.each([
+    ["the copy script can be read by others", (machine: ReturnType<typeof vm>) => chmodSync(machine.script, 0o744), "backup-copy.sh must belong to"],
+    ["the copy script can be changed by its group", (machine: ReturnType<typeof vm>) => chmodSync(machine.script, 0o770), "backup-copy.sh must belong to"],
+    ["the copy script is not there", (machine: ReturnType<typeof vm>) => rmSync(machine.script), "which is not a file"],
+  ])("runs nothing when %s", (_, change, named) => {
+    const machine = vm({}, 'copy-off "$1"\n');
+    change(machine);
+    const result = machine.backup();
+    expect(result.code).toBe(1);
+    expect(result.out).toContain(named);
+    expect(machine.log()).toEqual([]);
+    expect(daily(machine)).toEqual([]);
   });
 
   it.each([
