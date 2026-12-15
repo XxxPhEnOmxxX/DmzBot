@@ -61,7 +61,6 @@ it("the server holds its own bot for a move, lets it go when the move stops, and
   mkdirSync(join(garage.dataDir, "workspaces", scout.id), { recursive: true });
   writeFileSync(join(garage.dataDir, "workspaces", scout.id, "notes.md"), "12345");
   expect((await garage.as("GET", `/api/bot-moves/${scout.id}/size`)).body).toMatchObject({ v: 1, bytes: 5, files: 1, cap: 200_000, overCap: false });
-  expect((await move(garage.as, scout.id, { state: "moving", team: LAPTOP })).status, "a server takes only the place states").toBe(400);
   expect((await move(garage.as, scout.id, { state: "place-moving", team: garageTeam })).body, "never to itself").toMatchObject({ error: "A bot does not move to the place it is in." });
   const held = await move(garage.as, scout.id, { state: "place-moving", team: LAPTOP, lapse: true });
   expect(held, JSON.stringify(held.body)).toMatchObject({ status: 200, body: { movedTo: { team: LAPTOP, state: "moving", lapseAt: expect.any(Number) } } });
@@ -71,7 +70,6 @@ it("the server holds its own bot for a move, lets it go when the move stops, and
   expect(live(await botOn(garage.as, scout.id))).toBe(true);
   // This computer answers the same states, from the app's own main process.
   const local = await make(fx.local, "Pip");
-  expect((await move(fx.local, local.id, { state: "moving", team: garageTeam })).status, "the older state never takes a server's id").toBe(400);
   expect((await move(fx.local, local.id, { state: "place-moving", team: garageTeam, lapse: true })).body.movedTo, "a computer's hold never lapses").not.toHaveProperty("lapseAt");
   expect((await fx.local("DELETE", `/api/bot-moves/${local.id}`)).status).toBe(200);
 }, hostTimeout(60_000));

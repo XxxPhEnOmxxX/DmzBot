@@ -11,7 +11,8 @@ import { WaitManager } from "./waits.ts";
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
-const ACME = { id: "team-acme", name: "Acme" };
+const OFFICE = { id: `${SERVER_TEAM_PREFIX}s0a1b2c3d`, name: "Office server" };
+const ANNEX = { id: `${SERVER_TEAM_PREFIX}s9e8d7c6b`, name: "Annex server" };
 
 function waitsFor(settled: string[][]) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-bot-moves-"));
@@ -29,14 +30,12 @@ function setup({ busy = false, waits = null as WaitManager | null } = {}) {
   ];
   const hooks = [{ id: "hook", botId: "scout", enabled: true }];
   const events = [{ id: "mail", botId: "scout", enabled: true }];
-  const removed: string[] = [];
   const moves = createBotMoves({
     store: {
       bot: (id) => (bots.get(id) as unknown as BotRecord) ?? null,
       patchBot: (id, patch) => { const bot = bots.get(id)!; Object.assign(bot, patch); return bot as unknown as BotRecord; },
     },
-    routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never,
-      removeForBot: (botId: string) => { removed.push(botId); for (let i = routines.length - 1; i >= 0; i--) if (routines[i]!.botId === botId) routines.splice(i, 1); } }),
+    routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never }),
     webhooks: () => ({ list: () => hooks as never, update: (id: string, patch: unknown) => Object.assign(hooks.find((hook) => hook.id === id)!, patch as object) as never }),
     appEvents: () => ({ list: () => events as never, update: async (id: string, patch: unknown) => Object.assign(events.find((event) => event.id === id)!, patch as object) as never }),
     waits: () => waits,
@@ -44,60 +43,60 @@ function setup({ busy = false, waits = null as WaitManager | null } = {}) {
     now: () => 1_000,
     selfKind: "computer",
   });
-  return { moves, bots, routines, hooks, events, removed };
+  return { moves, bots, routines, hooks, events };
 }
 const on = (list: Array<{ id: string; enabled: boolean }>) => Object.fromEntries(list.map((entry) => [entry.id, entry.enabled]));
 
-describe("this computer holding a bot while it moves into a team", () => {
+describe("this computer holding a bot while it moves to another place", () => {
   it("takes no turns and switches off its automations, keeping which were on; holding it again changes nothing", async () => {
     const { moves, bots, routines, hooks, events } = setup();
-    expect(await moves.hold("scout", ACME)).toEqual({ movedTo: { team: ACME, state: "moving", at: 1_000, held: ["routine:brief", "webhook:hook", "app-event:mail"] } });
+    expect(await moves.hold("scout", OFFICE)).toEqual({ movedTo: { team: OFFICE, state: "moving", at: 1_000, held: ["routine:brief", "webhook:hook", "app-event:mail"] } });
     expect([on(routines), on(hooks), on(events)]).toEqual([{ brief: false, weekly: false, pips: true }, { hook: false }, { mail: false }]);
-    expect(() => assertBotHere(bots.get("scout") as never)).toThrow("Scout is moving to Acme. It's ready there in a moment.");
+    expect(() => assertBotHere(bots.get("scout") as never)).toThrow("Scout is moving to Office server. It's ready there in a moment.");
     expect(() => assertBotHere(bots.get("pip") as never)).not.toThrow();
-    expect((await moves.hold("scout", ACME) as { movedTo: { held: string[] } }).movedTo.held).toEqual(["routine:brief", "webhook:hook", "app-event:mail"]);
-    expect(await moves.hold("scout", { id: "team-beta", name: "Beta" })).toEqual({ refused: "Scout is moving to Acme. It's ready there in a moment." });
+    expect((await moves.hold("scout", OFFICE) as { movedTo: { held: string[] } }).movedTo.held).toEqual(["routine:brief", "webhook:hook", "app-event:mail"]);
+    expect(await moves.hold("scout", ANNEX)).toEqual({ refused: "Scout is moving to Office server. It's ready there in a moment." });
   });
 
   it("waits while the bot is answering, and refuses a bot that is gone", async () => {
-    expect(await setup({ busy: true }).moves.hold("scout", ACME)).toEqual({ busy: "Scout" });
-    expect(await setup().moves.hold("nobody", ACME)).toEqual({ refused: "This bot is no longer here." });
+    expect(await setup({ busy: true }).moves.hold("scout", OFFICE)).toEqual({ busy: "Scout" });
+    expect(await setup().moves.hold("nobody", OFFICE)).toEqual({ refused: "This bot is no longer here." });
   });
 
   it("lets the bot go on as it was when the move stops: what it switched off comes back on, nothing else", async () => {
     const { moves, bots, routines, hooks, events } = setup();
-    await moves.hold("scout", ACME);
+    await moves.hold("scout", OFFICE);
     expect(await moves.release("scout")).toEqual({ released: true });
     expect([on(routines), on(hooks), on(events)]).toEqual([{ brief: true, weekly: false, pips: true }, { hook: true }, { mail: true }]);
     expect(bots.get("scout")!.movedTo).toBeUndefined();
     expect(() => assertBotHere(bots.get("scout") as never)).not.toThrow();
   });
 
-  it("keeps the bot as the line that opens it in the team once it arrived: archived, its routines gone, never let go of after", async () => {
-    const { moves, bots, routines, removed } = setup();
-    await moves.hold("scout", ACME);
-    expect(moves.moved("scout", { id: "team-beta", name: "Beta" })).toEqual({ refused: "This bot is not moving to that team." });
-    expect(moves.moved("scout", ACME)).toMatchObject({ movedTo: { team: ACME, state: "moved" } });
+  it("keeps the bot as the line that opens it there once it arrived: archived, its routines here, off, never let go of after", async () => {
+    const { moves, bots, routines } = setup();
+    await moves.hold("scout", OFFICE);
+    expect(moves.moved("scout", ANNEX)).toEqual({ refused: "This bot is not moving to that team." });
+    expect(moves.moved("scout", OFFICE)).toMatchObject({ movedTo: { team: OFFICE, state: "moved" } });
     expect(bots.get("scout")).toMatchObject({ hidden: true, movedTo: { state: "moved" } });
-    expect([removed, routines.map((routine) => routine.id)]).toEqual([["scout"], ["pips"]]);
-    expect(botMoveRefusal(bots.get("scout") as never)).toBe("Scout lives in Acme now.");
-    expect(await moves.release("scout")).toEqual({ refused: "Scout lives in Acme now." });
-    expect(moves.moved("scout", ACME)).toMatchObject({ movedTo: { state: "moved" } });
-    expect(removed, "once").toEqual(["scout"]);
-    expect(moves.moved("pip", ACME)).toEqual({ refused: "This bot is not moving to that team." });
+    expect(on(routines)).toEqual({ brief: false, weekly: false, pips: true });
+    expect(botMoveRefusal(bots.get("scout") as never)).toBe("Scout lives in Office server now.");
+    expect(await moves.release("scout")).toEqual({ refused: "Scout lives in Office server now." });
+    expect(moves.moved("scout", OFFICE)).toMatchObject({ movedTo: { state: "moved" } });
+    expect(on(routines), "still off").toEqual({ brief: false, weekly: false, pips: true });
+    expect(moves.moved("pip", OFFICE)).toEqual({ refused: "This bot is not moving to that team." });
   });
 
-  it("cancels the moving bot's waits, card and all, so none fires for a bot that lives in the team; other bots keep theirs", async () => {
+  it("cancels the moving bot's waits, card and all, so none fires for a bot that lives there; other bots keep theirs", async () => {
     const settled: string[][] = [];
     const waits = waitsFor(settled);
     const made = (botId: string, label: string) => waits.create({ botId, threadId: `t-${botId}`, label, condition: { kind: "file_exists", path: `/${label}` }, followUp: "Tell them." });
     await made("scout", "the report"); await made("pip", "the build");
     const { moves } = setup({ waits });
-    await moves.hold("scout", ACME);
+    await moves.hold("scout", OFFICE);
     expect(waits.all().map((wait) => wait.botId)).toEqual(["pip"]);
     expect(settled).toEqual([["the report", "cancelled"]]);
     await made("scout", "the invoice");
-    moves.moved("scout", ACME);
+    moves.moved("scout", OFFICE);
     expect(waits.all().map((wait) => wait.botId)).toEqual(["pip"]);
     expect(settled).toEqual([["the report", "cancelled"], ["the invoice", "cancelled"]]);
   });
@@ -109,21 +108,20 @@ describe("a bot moving from this computer to a server of the person's own", () =
     const bots = new Map<string, Record<string, unknown>>([["scout", { id: "scout", name: "Scout" }], ["pip", { id: "pip", name: "Pip" }], ["maus", { id: "maus", name: "Maus", defaultBot: { v: 1 } }]]);
     const groups = [{ id: "both", memberIds: ["scout", "pip"], dm: false }, { id: "alone", memberIds: ["scout", "maus"], dm: false }];
     const routines = [{ id: "brief", botId: "scout", enabled: true }];
-    const removed: string[] = [];
     const moves = createBotMoves({
       store: { bot: (id) => (bots.get(id) as unknown as BotRecord) ?? null, patchBot: (id, patch) => Object.assign(bots.get(id)!, patch) as unknown as BotRecord, groups,
         patchGroup: (id, patch) => Object.assign(groups.find((group) => group.id === id)!, patch) },
-      routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never, removeForBot: (botId: string) => { removed.push(botId); } }),
+      routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never }),
       webhooks: () => null, appEvents: () => null, waits: () => null, busy: () => false, selfKind: "computer",
     });
-    return { moves, bots, groups, routines, removed };
+    return { moves, bots, groups, routines };
   }
 
   it("keeps its routines here, off, leaves a room some of whose bots stay, and keeps a room all of whose bots left", async () => {
-    const { moves, bots, groups, routines, removed } = here();
+    const { moves, bots, groups, routines } = here();
     await moves.hold("scout", GARAGE);
     moves.moved("scout", GARAGE);
-    expect(removed, "that server ending brings it back with them").toEqual([]);
+    expect(routines.length, "that server ending brings it back with them").toBe(1);
     expect(routines[0]!.enabled).toBe(false);
     expect(bots.get("scout")).toMatchObject({ hidden: true, movedTo: { state: "moved" } });
     expect(groups.find((group) => group.id === "both")!.memberIds, "the room goes on here without it").toEqual(["pip"]);
@@ -144,12 +142,6 @@ describe("a bot moving from this computer to a server of the person's own", () =
     expect(bots.get("pip")).toMatchObject({ hidden: true, movedTo: { state: "moved" } });
   });
 
-  it("a bot that went into a team never comes back this way", async () => {
-    const { moves } = here();
-    await moves.hold("pip", ACME);
-    moves.moved("pip", ACME);
-    expect("refused" in moves.back("pip", ACME)).toBe(true);
-  });
 });
 
 it("a bot that lives in another of the person's places takes no turn here, and says where it lives", () => {
@@ -178,12 +170,10 @@ describe("a bot coming back from a server of the person's own to this computer, 
     const routines = [{ id: "brief", name: "Morning brief", botId: "scout", enabled: false }, { id: "weekly", name: "Weekly", botId: "scout", enabled: false }];
     const hooks = [{ id: "orders", name: "Orders", botId: "scout", enabled: false }];
     const events = [{ id: "mail", name: "New mail", botId: "scout", enabled: false }];
-    const removed: string[] = [];
     const deps = {
       store: { bot: (id: string) => (bots.get(id) as unknown as BotRecord) ?? null, patchBot: (id: string, patch: object) => Object.assign(bots.get(id)!, patch) as unknown as BotRecord,
         get bots() { return [...bots.values()] as unknown as BotRecord[]; } },
-      routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never,
-        removeForBot: (botId: string) => { removed.push(botId); } }),
+      routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never }),
       webhooks: () => ({ list: () => hooks as never, update: (id: string, patch: unknown) => Object.assign(hooks.find((hook) => hook.id === id)!, patch as object) as never }),
       appEvents: () => ({ list: () => events as never, update: async (id: string, patch: unknown) => Object.assign(events.find((event) => event.id === id)!, patch as object) as never }),
       waits: () => null, busy: () => busy, now: () => clock, selfKind: computer ? "computer" as const : "server" as const,
@@ -192,7 +182,7 @@ describe("a bot coming back from a server of the person's own to this computer, 
       stays: () => ({ logins: 2, secrets: 1, onePassword: true, connections: ["linear"] }),
     };
     const moves = createBotMoves(deps);
-    return { moves, bots, routines, hooks, events, removed, dir, tick: (ms: number) => { clock += ms; }, again: () => createBotMoves(deps) };
+    return { moves, bots, routines, hooks, events, dir, tick: (ms: number) => { clock += ms; }, again: () => createBotMoves(deps) };
   }
   const scoutOf = (bots: Map<string, Record<string, unknown>>) => bots.get("scout") as Record<string, any>;
   const live = (bot: Record<string, any>) => !bot.movedTo && bot.hidden !== true && botMoveRefusal(bot as never) === null;
@@ -279,7 +269,7 @@ describe("a bot coming back from a server of the person's own to this computer, 
     expect(held).toMatchObject({ movedTo: { team: LAPTOP, state: "moving", held: ["routine:brief", "webhook:orders"], lapseAt: 40 * MINUTE } });
     expect(cloud.moves.moved("scout", LAPTOP)).toEqual({ movedTo: { team: LAPTOP, state: "moved", at: 10 * MINUTE, held: ["routine:brief", "webhook:orders"] },
       stays: { logins: 2, secrets: 1, onePassword: true, connections: ["linear"] } });
-    expect([cloud.removed, cloud.routines.map((routine) => routine.enabled)], "kept, off").toEqual([[], [false, false]]);
+    expect(cloud.routines.map((routine) => routine.enabled), "kept, off").toEqual([false, false]);
     expect(cloud.moves.back("scout", LAPTOP), "a computer's line comes back if the person wants it").toEqual({ released: true });
 
     const again = place({ computer: false });
@@ -304,7 +294,7 @@ describe("a bot coming back from a server of the person's own to this computer, 
     expect(cloud.moves.moved("scout", LAPTOP), "the switch after a lapse finds no hold").toEqual({ refused: "This bot is not moving to that team." });
 
     const plain = place({ computer: false, scout: "live" });
-    await plain.moves.hold("scout", ACME);
+    await plain.moves.hold("scout", LAPTOP);
     plain.tick(10 * 60 * MINUTE);
     expect(await plain.moves.sweep(), "a hold that did not ask to lapse holds").toEqual([]);
 

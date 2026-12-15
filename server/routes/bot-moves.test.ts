@@ -1,11 +1,10 @@
-// POST /api/bot-moves/:bot on each kind of place: the place states a move with a server of the person's own asks with,
-// who may ask them, and what a place that does not know them answers.
+// POST /api/bot-moves/:bot on each kind of place: the place states a move between the person's own places asks with,
+// and who may ask them.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { z } from "zod";
 
 import { arrivalMark, createBotMoves, NOT_ONE_OWNER } from "../bot-moves.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -29,12 +28,10 @@ function fixture(selfKind: "computer" | "server", { takesMove = true } = {}) {
   const open = { takesMove };
   const bots = new Map<string, Record<string, any>>([["scout", { id: "scout", name: "Scout", threadId: "t-scout" }]]);
   const routines = [{ id: "brief", name: "Morning brief", botId: "scout", enabled: true }];
-  const removed: string[] = [];
   const store = { bot: (id: string) => (bots.get(id) as unknown as BotRecord) ?? null, patchBot: (id: string, patch: object) => Object.assign(bots.get(id)!, patch) as unknown as BotRecord,
     get bots() { return [...bots.values()] as unknown as BotRecord[]; } };
   const moves = createBotMoves({
-    store, routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never,
-      removeForBot: (botId: string) => { removed.push(botId); } }),
+    store, routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never }),
     webhooks: () => null, appEvents: () => null, waits: () => null, busy: () => false, selfKind, takesMove: () => open.takesMove,
   });
   const handler = createBotMoveRoutes({ moves, enabled: true, owner: (auth) => (auth as { owner?: boolean }).owner === true, dataDir, store });
@@ -49,51 +46,21 @@ function fixture(selfKind: "computer" | "server", { takesMove = true } = {}) {
     return sent[0]!;
   };
   const post = (state: string, team: object, more: object = {}, auth = OWNER) => ask("POST", "/api/bot-moves/scout", { v: 1, state, team, ...more }, auth);
-  return { ask, post, bots, routines, removed, open, dataDir, scout: () => bots.get("scout")! };
+  return { ask, post, bots, routines, open, dataDir, scout: () => bots.get("scout")! };
 }
 const live = (bot: Record<string, any>) => !bot.movedTo && bot.hidden !== true;
 
-// The states a server without `botMove` knows: what it parses a move's request with.
-const withoutPlaceStates = (() => {
-  const team = z.object({ id: z.string().regex(/^[\w-]{1,128}$/u), name: z.string().trim().min(1).max(80) });
-  return z.discriminatedUnion("state", [
-    z.object({ v: z.literal(1), state: z.literal("moving"), team, lapse: z.boolean().optional() }),
-    z.object({ v: z.literal(1), state: z.literal("returning"), team }),
-    z.object({ v: z.literal(1), state: z.literal("moved"), team }),
-    z.object({ v: z.literal(1), state: z.literal("arrived"), team, on: z.array(z.string()).max(2_000) }),
-    z.object({ v: z.literal(1), state: z.literal("back"), team }),
-  ]);
-})();
 const PLACE_BODIES = [
   { v: 1, state: "place-moving", team: GARAGE, lapse: true }, { v: 1, state: "place-returning", team: GARAGE }, { v: 1, state: "place-moved", team: GARAGE },
   { v: 1, state: "place-arrived", team: GARAGE, on: [] }, { v: 1, state: "repoint", team: GARAGE, from: MAC_MINI.id },
 ];
 
-describe("a move with a server of the person's own asks with states of its own", () => {
-  it("a server without them answers 400 to every one, so it never takes a server's id for a team's and removes the bot's routines", () => {
-    for (const body of PLACE_BODIES) expect([body.state, withoutPlaceStates.safeParse(body).success]).toEqual([body.state, false]);
-    // What such a server would do with the older shape, which is why no move to a server ever sends it.
-    expect(withoutPlaceStates.safeParse({ v: 1, state: "moved", team: GARAGE }).success).toBe(true);
-  });
-
-  it("the older states never take a server's id, on any kind of place: 400, nothing held, no routine removed", async () => {
-    for (const kind of ["computer", "server"] as const) {
-      const fx = fixture(kind);
-      for (const body of [{ state: "moving" }, { state: "moving", lapse: true }, { state: "returning" }, { state: "moved" }, { state: "arrived", on: [] }]) {
-        const { state, ...more } = body;
-        expect([kind, state, (await fx.post(state, GARAGE, more)).status]).toEqual([kind, state, 400]);
-      }
-      expect([live(fx.scout()), fx.routines[0]!.enabled, fx.removed]).toEqual([true, true, []]);
-    }
-  });
-
-  it("a held bot asked to switch the older way stays held with its routines: the switch to a server is the place state only", async () => {
+describe("a move between the person's own places asks with states of its own", () => {
+  it("a held bot is switched by place-moved and keeps its routines here, off", async () => {
     const fx = fixture("computer");
     expect((await fx.post("place-moving", GARAGE)).body).toMatchObject({ movedTo: { team: GARAGE, state: "moving", held: ["routine:brief"] } });
-    expect((await fx.post("moved", GARAGE)).status).toBe(400);
-    expect(fx.scout().movedTo.state).toBe("moving");
     expect((await fx.post("place-moved", GARAGE)).body).toMatchObject({ movedTo: { team: GARAGE, state: "moved" } });
-    expect([fx.removed, fx.routines.length, fx.routines[0]!.enabled], "kept here, off").toEqual([[], 1, false]);
+    expect([fx.routines.length, fx.routines[0]!.enabled], "kept here, off").toEqual([1, false]);
   });
 
   it("the place states go only between places of the person's own: a team's id is 400", async () => {
@@ -103,23 +70,15 @@ describe("a move with a server of the person's own asks with states of its own",
     expect((await fx.post("repoint", ACME, { from: GARAGE.id })).status).toBe(400);
     expect((await fx.post("repoint", GARAGE, { from: ACME.id })).status).toBe(400);
     expect((await fx.post("repoint", GARAGE)).status, "names the place the line names now").toBe(400);
-    expect(fx.removed).toEqual([]);
+    expect(live(fx.scout())).toBe(true);
   });
 
-  it("a server takes only the place states; a computer keeps the ones it had", async () => {
+  it("a server holds a bot leaving it with a lapsing hold, says so, and lets go of it", async () => {
     const garage = fixture("server");
-    for (const state of ["moving", "returning", "moved"]) expect((await garage.post(state, LAPTOP)).status).toBe(400);
-    expect((await garage.post("arrived", LAPTOP, { on: [] })).status).toBe(400);
-    expect(live(garage.scout())).toBe(true);
     expect((await garage.post("place-moving", LAPTOP, { lapse: true })).body).toMatchObject({ movedTo: { team: LAPTOP, state: "moving", lapseAt: expect.any(Number) } });
     expect((await garage.ask("GET", "/api/bot-moves/scout")).body).toMatchObject({ v: 1, holding: true });
     expect((await garage.ask("DELETE", "/api/bot-moves/scout")).body).toEqual({ v: 1, released: true });
     expect(live(garage.scout())).toBe(true);
-
-    const laptop = fixture("computer", { takesMove: false });
-    expect((await laptop.post("moving", ACME, {}, ADMIN)).status).toBe(200);
-    expect((await laptop.post("moved", ACME, {}, ADMIN)).status).toBe(200);
-    expect(laptop.removed, "into a team, as before").toEqual(["scout"]);
   });
 
   it("a bot arrives on a server held, is made live by place-arrived, and the computer's line of it comes back by `back`", async () => {
@@ -195,7 +154,7 @@ describe("who may ask, and when", () => {
     await fx.post("place-moved", GARAGE);
     expect((await fx.post("repoint", MAC_MINI, { from: GARAGE.id })).body).toMatchObject({ v: 1, movedTo: { team: MAC_MINI, state: "moved", held: ["routine:brief"] } });
     expect((await fx.post("repoint", LAPTOP, { from: GARAGE.id })).status, "a pointer that arrives late").toBe(409);
-    expect([fx.scout().movedTo.team, fx.scout().hidden, fx.removed]).toEqual([MAC_MINI, true, []]);
+    expect([fx.scout().movedTo.team, fx.scout().hidden, fx.routines[0]!.enabled]).toEqual([MAC_MINI, true, false]);
   });
 });
 

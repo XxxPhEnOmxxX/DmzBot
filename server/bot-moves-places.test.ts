@@ -36,12 +36,10 @@ function place(kind: Kind, { scout = "none" as "live" | "none", takesMove = true
   const routines = [{ id: "brief", name: "Morning brief", botId: "scout", enabled: scout === "live" }];
   const hooks = [{ id: "orders", name: "Orders", botId: "scout", enabled: false }];
   const events = [{ id: "mail", name: "New mail", botId: "scout", enabled: false }];
-  const removed: string[] = [];
   const deps = {
     store: { bot: (id: string) => (bots.get(id) as unknown as BotRecord) ?? null, patchBot: (id: string, patch: object) => Object.assign(bots.get(id)!, patch) as unknown as BotRecord,
       get bots() { return [...bots.values()] as unknown as BotRecord[]; } },
-    routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never,
-      removeForBot: (botId: string) => { removed.push(botId); } }),
+    routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never }),
     webhooks: () => ({ list: () => hooks as never, update: (id: string, patch: unknown) => Object.assign(hooks.find((hook) => hook.id === id)!, patch as object) as never }),
     appEvents: () => ({ list: () => events as never, update: async (id: string, patch: unknown) => Object.assign(events.find((event) => event.id === id)!, patch as object) as never }),
     waits: () => null, busy: () => false, now: () => clock, selfKind: kind === "office" ? "server" as const : kind, takesMove: () => open.takesMove,
@@ -51,7 +49,7 @@ function place(kind: Kind, { scout = "none" as "live" | "none", takesMove = true
   };
   /** The move makes the bot here, held from its first write (POST /api/bots `arriving`). */
   const arrive = (from: { id: string; name: string }) => { bots.set("scout", { id: "scout", name: "Scout", hidden: true, mcpServers: ["notes", "shell"], movedTo: arrivalMark(from, clock) }); };
-  return { kind, moves: createBotMoves(deps), bots, routines, hooks, events, removed, open, arrive, tick: (ms: number) => { clock += ms; }, again: () => createBotMoves(deps) };
+  return { kind, moves: createBotMoves(deps), bots, routines, hooks, events, open, arrive, tick: (ms: number) => { clock += ms; }, again: () => createBotMoves(deps) };
 }
 type Place = ReturnType<typeof place>;
 const scoutOf = (at: Place) => at.bots.get("scout");
@@ -70,7 +68,7 @@ describe("a server of the person's own as a place a bot moves to and from", () =
     const laptop = place("computer", { scout: "live" });
     expect(await laptop.moves.hold("scout", TEAMS.server)).toMatchObject({ movedTo: { team: TEAMS.server, state: "moving", held: ["routine:brief"] } });
     expect(laptop.moves.moved("scout", TEAMS.server)).toMatchObject({ movedTo: { team: TEAMS.server, state: "moved" } });
-    expect([laptop.removed, laptop.routines[0]!.enabled], "kept, off").toEqual([[], false]);
+    expect([laptop.routines.length, laptop.routines[0]!.enabled], "kept, off").toEqual([1, false]);
     expect(botMoveRefusal(scoutOf(laptop) as never)).toBe("Scout lives in Garage server now.");
     expect(laptop.moves.back("scout", TEAMS.office)).toMatchObject({ refused: expect.any(String) });
     expect(laptop.moves.back("scout", TEAMS.server)).toEqual({ released: true });
@@ -152,7 +150,7 @@ describe("pointing a line at where its bot lives now", () => {
     expect(laptop.moves.repoint("scout", TEAMS.server.id, TEAMS.office)).toEqual({ movedTo: { ...before, team: TEAMS.office } });
     expect(scoutOf(laptop)).toMatchObject({ hidden: true, movedTo: { team: TEAMS.office, state: "moved", held: ["routine:brief"] } });
     expect(laptop.moves.repoint("scout", TEAMS.server.id, TEAMS.office), "asked again").toEqual({ movedTo: { ...before, team: TEAMS.office } });
-    expect([live(laptop), laptop.routines[0]!.enabled, laptop.removed], "still only a line").toEqual([false, false, []]);
+    expect([live(laptop), laptop.routines[0]!.enabled], "still only a line").toEqual([false, false]);
     expect(await laptop.moves.hold("scout", TEAMS.office, { back: true })).toMatchObject({ movedTo: { team: TEAMS.office, back: true } });
   });
 
@@ -164,7 +162,7 @@ describe("pointing a line at where its bot lives now", () => {
     expect(scoutOf(laptop)!.movedTo.team).toEqual(HOME);
   });
 
-  it("only a line that says where the bot lives: never a live bot, a hold, a bot coming back, a bot that went into a team, or a place that is no place of the person's", async () => {
+  it("only a line that says where the bot lives: never a live bot, a hold, a bot coming back, or a place that is no place of the person's", async () => {
     const liveHere = place("computer", { scout: "live" });
     expect(liveHere.moves.repoint("scout", TEAMS.server.id, TEAMS.office)).toEqual({ refused: "Scout is not a line that says where it lives." });
     expect(live(liveHere)).toBe(true);
@@ -179,11 +177,6 @@ describe("pointing a line at where its bot lives now", () => {
     await coming.moves.hold("scout", TEAMS.server, { back: true });
     expect(coming.moves.repoint("scout", TEAMS.server.id, TEAMS.office), "a bot coming back").toEqual({ refused: "Scout is not a line that says where it lives." });
     expect(scoutOf(coming)!.movedTo).toMatchObject({ team: TEAMS.server, back: true });
-
-    const inTeam = place("office", { scout: "live" });
-    await inTeam.moves.hold("scout", ACME);
-    inTeam.moves.moved("scout", ACME);
-    expect(inTeam.moves.repoint("scout", ACME.id, TEAMS.server), "its routines are gone from here: it never comes back by a pointer").toEqual({ refused: "A line is pointed only at another place of your own." });
 
     const line = await left();
     expect(line.moves.repoint("scout", TEAMS.server.id, ACME), "never into a team").toEqual({ refused: "A line is pointed only at another place of your own." });
@@ -251,7 +244,6 @@ it("the invariant, three places: one live copy at every point of any sequence of
       if (journal.phase === "repoint") expect(live(places[journal.to]), `${said()} after ${event}`).toBe(true);
       // Past the first switch nothing brings it back to the place it left.
       if (journal.phase === "switch2" && journal.sourceFirst) expect(live(places[journal.from]), `${said()} after ${event}`).toBe(false);
-      for (const kind of KINDS) expect(places[kind].removed, `${said()}: a place of the person's own keeps the bot's routines`).toEqual([]);
     };
     for (let event = 0; event < 60; event++) {
       const roll = next();

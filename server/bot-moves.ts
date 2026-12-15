@@ -1,9 +1,8 @@
-// The server's side of moving one of its bots to another home: into one of its person's teams (electron/team-move.mjs
-// runs the move), or between the person's own places, their computers and servers only they sign in to. While the bot
-// goes it takes no turns here and its automations are off, and which ones were on is kept, so they come back on if the
-// move stops. Once it lives there the bot stays here archived, as the line that opens it there. Its routines are gone
-// from here when it went into a team; a bot that went to a place of the person's own keeps them here switched off, and
-// comes back as it was if that place ends.
+// The server's side of moving one of its bots to another home between the person's own places, their computers and
+// servers only they sign in to (electron/place-move.mjs runs the move). While the bot goes it takes no turns here and its
+// automations are off, and which ones were on is kept, so they come back on if the move stops. Once it lives there the
+// bot stays here archived, as the line that opens it there, with its routines here switched off, and it comes back as it
+// was if that place ends.
 //
 // A bot coming back to a place it left is held there too ("returning"): its line stays hidden and takes no turns, but a
 // move compares it, so what it has here is brought up to date rather than made again beside it, and the newer side wins.
@@ -36,7 +35,7 @@ import type { WaitManager } from "./waits.ts";
 import type { WebhookManager } from "./webhooks.ts";
 
 /** The "team" a bot moving to one of the person's computers goes to: `computer-<installation>`, as several computers
- * share one place. A team's own id is the Admin's UUID, never this shape. */
+ * share one place. */
 export const COMPUTER_TEAM_PREFIX = "computer-";
 /** The "team" a bot moving to a server of the person's own goes to: `place-` and that server's place key
  * (shared/place-ids.ts), `s` and the 8 hex the bot link knows it by. */
@@ -53,7 +52,7 @@ export const HOLD_LAPSE_MS = 30 * 60_000;
 export interface BotMovesDeps {
   store: { bot(id: string): BotRecord | null | undefined; patchBot(id: string, patch: Partial<BotRecord>): BotRecord | null;
     bots?: readonly BotRecord[]; groups?: ReadonlyArray<Pick<GroupRecord, "id" | "memberIds" | "dm">>; patchGroup?(id: string, patch: { memberIds: string[] }): unknown };
-  routines(): Pick<RoutineManager, "listRoutines" | "update" | "removeForBot"> | null;
+  routines(): Pick<RoutineManager, "listRoutines" | "update"> | null;
   webhooks(): Pick<WebhookManager, "list" | "update"> | null;
   appEvents(): Pick<AppTriggerManager, "list" | "update"> | null;
   waits(): Pick<WaitManager, "all" | "cancel"> | null;
@@ -283,15 +282,14 @@ export function createBotMoves(deps: BotMovesDeps) {
       set(botId, undefined);
       return { released: true };
     },
-    /** The bot lives in the team now: archived here as the line that opens it there, its routines and waits gone from here.
-     * One that went to a place of the person's own keeps its routines here, off; leaving for a computer, the answer says
-     * what this place keeps of the person's. */
+    /** The bot lives in that place now: archived here as the line that opens it there, its routines kept here, off, and
+     * its waits gone; leaving for a computer, the answer says what this place keeps of the person's. */
     moved(botId: string, team: Team): { movedTo: Held; stays?: StaysOnCloud } | { refused: string } {
       const bot = deps.store.bot(botId);
       const held = movedOf(bot);
       if (!bot || !held || held.back || held.team.id !== team.id || lapsed(held)) return { refused: "This bot is not moving to that team." };
       if (held.state !== "moved") {
-        if (personalTeam(team.id)) leaveRooms(botId); else deps.routines()?.removeForBot(botId);
+        leaveRooms(botId);
         cancelWaits(botId);
         const { lapseAt: _lapse, ...kept } = held;
         set(botId, { ...kept, state: "moved", at: now() }, { hidden: true });
@@ -332,8 +330,8 @@ export function createBotMoves(deps: BotMovesDeps) {
       return { released: true };
     },
     /** The bot went on from the place this line names (`from`) to another of the person's: the line names that one now,
-     * and is otherwise as it was. Only a line that says where the bot lives; never a hold, a bot coming back, or a bot
-     * that went into a team. Asked again, the same answer; asked late, after the line was pointed on, refused. */
+     * and is otherwise as it was. Only a line that says where the bot lives; never a hold or a bot coming back. Asked
+     * again, the same answer; asked late, after the line was pointed on, refused. */
     repoint(botId: string, from: string, team: Team): { movedTo: Held } | { refused: string } {
       const bot = deps.store.bot(botId);
       const held = movedOf(bot);
