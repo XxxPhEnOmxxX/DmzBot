@@ -10019,6 +10019,7 @@
   "serverError.pair.codeWrong": "O código de pareamento está errado ou expirou. Crie um novo no servidor.",
   "serverError.pair.tooMany": "Códigos errados demais. Tente de novo às {time}.",
   "serverError.pair.linkExpired": "Este link de login expirou ou já foi usado.",
+  "serverError.disk.full": "O disco deste servidor está quase cheio, então ele não aceita arquivos novos agora. Um admin pode liberar espaço apagando arquivos ou conversas.",
   "serverError.email.invalid": "Digite um e-mail válido.",
   "serverError.email.codeFormat": "Digite o código de 8 dígitos que veio no e-mail.",
   "serverError.email.tooMany": "Muitas tentativas. Espere um minuto e peça um novo código.",

@@ -8,6 +8,7 @@ import { statfs } from "node:fs/promises";
 import { createRouteTable, type Method } from "./identity/route-match.ts";
 import { may as mayDo, type RequestAuth } from "./request-auth.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
+import { userError, type UserError } from "./user-errors.ts";
 
 export const WARN_AT = 0.8;
 export const REFUSE_AT = 0.95;
@@ -43,7 +44,10 @@ export function isUploadRoute(method: string, path: string): boolean {
   return method !== "GET" && UPLOADS.find(method, path) !== null;
 }
 
-export const DISK_FULL_ERROR = "This server's disk is almost full, so it takes no new files now. An admin can make room by deleting files or chats.";
+/** What a refused upload answers: a sentence the app shows in the person's language (serverError.disk.full). */
+export function diskFullRefusal(): UserError & { code: "disk_full" } {
+  return { ...userError("serverError.disk.full"), code: "disk_full" };
+}
 
 export interface DataQuota {
   refresh(): Promise<void>;

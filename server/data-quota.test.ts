@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createDataQuota, createDataQuotaRoutes, diskLevel, isUploadRoute, REFUSE_AT, WARN_AT } from "./data-quota.ts";
+import { createDataQuota, createDataQuotaRoutes, diskFullRefusal, diskLevel, isUploadRoute, REFUSE_AT, WARN_AT } from "./data-quota.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { PASS } from "./routes/table.ts";
 
@@ -49,6 +49,16 @@ describe("isUploadRoute", () => {
     ["POST", "/api/threads/t1/messages"],
   ])("%s %s is not", (method, path) => {
     expect(isUploadRoute(method, path)).toBe(false);
+  });
+});
+
+describe("diskFullRefusal", () => {
+  it("is a translated sentence the app shows in the person's language, with its own code", () => {
+    expect(diskFullRefusal()).toEqual({
+      error: "This server's disk is almost full, so it takes no new files now. An admin can make room by deleting files or chats.",
+      errorKey: "serverError.disk.full",
+      code: "disk_full",
+    });
   });
 });
 
