@@ -324,6 +324,8 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
       [["--domain", "bots.example.com", "--owner-email", "owner at example.com"], "owner at example.com is not an e-mail address"],
       [["--domain", "bots.example.com", "code;rm"], "Unexpected argument code;rm"],
       [["--domain", "bots.example.com", "--dir", "relative"], "--dir needs a full path"],
+      // The backup's unit runs `$INSTALL_DIR/backup.sh --dir $INSTALL_DIR`: a space would split it (#10's suggestion 2).
+      [["--domain", "bots.example.com", "--dir", "/opt/dmz bot"], "--dir may hold only letters, digits, / . _ and -."],
       [["--frobnicate"], "Unknown option --frobnicate"],
       // The bots always run in the sandbox (2026-12-12-09, Q62).
       [["--domain", "bots.example.com", "--no-sandbox"], "The installer no longer takes --no-sandbox"],
@@ -333,6 +335,13 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
       expect(result.status).toBe(1);
       expect(result.calls).toEqual([]);
     }
+  });
+
+  it("refuses an install folder with a space from DMZ_INSTALL_DIR too, before anything runs", () => {
+    const result = run([...INSTALL], { env: { DMZ_INSTALL_DIR: "/opt/dmz bot" } });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("--dir may hold only letters, digits, / . _ and -.");
+    expect(result.calls).toEqual([]);
   });
 
   it("installs only as root, and only once every check passes", () => {
@@ -938,6 +947,14 @@ describe("the host's daily backup (2026-12-12-09, Task 7)", () => {
     const cleared = run(["--backup-copy-command-file", ""], {}, { dir: result.dir });
     expect(cleared.status, cleared.all).toBe(0);
     expect(readFileSync(join(result.install, "install.env"), "utf8")).not.toContain("BACKUP_COPY_COMMAND");
+  });
+
+  // #10's B3: a command that begins and ends with the same quote keeps its own, for backup.sh strips one pair only.
+  it("keeps a command that begins and ends with single quotes whole, as backup.sh reads it", () => {
+    const copy = "'/usr/local/bin/copy backup' --to 'offsite'";
+    const result = run([...INSTALL, "--backup-copy-command-file", commandFile(copy)]);
+    expect(result.status, result.all).toBe(0);
+    expect(backupReads(result.install, "BACKUP_COPY_COMMAND")).toBe(copy);
   });
 
   it("reads the copy command only from a file others cannot read, and no longer takes it as an argument", () => {
