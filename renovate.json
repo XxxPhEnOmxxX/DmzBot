@@ -2,7 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", "docker:pinDigests", "helpers:pinGitHubActionDigests"],
   "enabledManagers": ["dockerfile", "gomod", "github-actions"],
-  "dockerfile": { "includePaths": ["deploy/caddy/**"] },
+  "dockerfile": { "includePaths": ["Dockerfile", "deploy/caddy/**"] },
   "gomod": { "includePaths": ["deploy/caddy/**"] },
   "postUpdateOptions": ["gomodTidy"],
   "packageRules": [
