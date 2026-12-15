@@ -14,7 +14,7 @@ Mudança 2026-12-14-26 (remoção). [Spec](../specs/2026-12-14-retirar-modo-loca
 
 ## Restrições globais
 
-- **Ordem:** começa depois do merge da 2026-12-13-05 e da 2026-12-13-06 (Q329), salvo o passo 2, que começa logo depois do merge da 05, em paralelo com a 13-06 (Q337). Antes da primeira tarefa de cada passo, `git ls-files` confere o que a 13-06 já levou, e a lista “fica (modo local, 14-26)” do ledger dela entra no ledger desta mudança.
+- **Ordem:** começa depois do merge da 2026-12-13-05 e da 2026-12-13-06 (Q329), salvo o passo 2, que começa logo depois do merge da 05, em paralelo com a 13-06 (Q337). Na divisão com a 13-06, a fixture, `scripts/control-dmz*` (inclusive `control-dmz.ts:225-234`) e `scripts/testing/preview-fixture.ts` são do passo 2; o mapa de conflitos fica no scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-conflitos-1306-x-passo2.md`. Antes da primeira tarefa de cada passo, `git ls-files` confere o que a 13-06 já levou, e a lista “fica (modo local, 14-26)” do ledger dela entra no ledger desta mudança.
 - **Git:** um PR por passo, na ordem 1, 2, 3, 4a, 4b, 6a, 5, 6b, 7; o passo 3 tem quatro PRs.
   - Branch `dev/2026-12-14-26-p<passo>-<slug>`, saída da `main` depois do merge do passo anterior. O passo 1 pode correr junto com o 2, porque os arquivos são outros.
   - Commits `tipo(contexto): resumo (2026-12-14-26)`, autoria Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria.
@@ -78,6 +78,7 @@ Ordem e arquivos: M1 §2.1 e §2.2, com os ajustes de EXP (“O que muda na prop
 
 ### Tarefa 2.3: verbos e MCP
 - **Arquivos:** `scripts/control-dmz.ts` (`runControlDmz`) e `scripts/mcp-server.ts`.
+- **Limite:** `scripts/mcp-server.ts` está no teto da catraca de tamanho (1295 linhas); a 2.3 não o faz crescer.
 - **Mudança:**
   - os verbos do dia a dia recebem `DMZBOT_TOKEN` do handle;
   - os administrativos (`ui flag`, bot com `instance`, configurações) chamam `api()` com a sessão;
@@ -88,7 +89,7 @@ Ordem e arquivos: M1 §2.1 e §2.2, com os ajustes de EXP (“O que muda na prop
 - **Commit:** `test(servidor): verbos da fixture com token e sessão (2026-12-14-26)`.
 
 ### Tarefa 2.4: catraca da fixture
-- **Arquivo:** novo `scripts/testing/fixture-mode-ratchet.test.ts`.
+- **Arquivo:** novo `scripts/testing/fixture-mode-ratchet.test.ts`. A lista inicial não conta `server/cloud-home.test.ts`, que sai na 13-06 (falso positivo do mapa de conflitos).
 - **Mudança:** lista congelada, gerada por script e não à mão, dos arquivos de teste que sobem servidor sem `serverMode`. O teste falha se um arquivo novo entrar na lista ou se um que migrou continuar nela.
 - **Antes de fixar a lista:** conferir os cerca de 19 arquivos de `scripts/` e `src/` que o M1 §3.1 dá como prováveis falsos positivos.
 - **Commit:** `test(servidor): catraca dos testes ainda no modo local (2026-12-14-26)`.
@@ -114,7 +115,7 @@ Ordem e arquivos: M1 §2.1 e §2.2, com os ajustes de EXP (“O que muda na prop
 - **Commit:** `docs(servidor): verificação no modo servidor (2026-12-14-26)`.
 
 ### Tarefa 2.7: três pilotos
-- **Arquivos:** `server/bot-setup.e2e.test.ts`, `server/delete-bot-memory.e2e.test.ts` (os de EXP) e um teste por `useIndexServer` fora de `index*.test.ts`.
+- **Arquivos:** `server/bot-setup.e2e.test.ts`, `server/delete-bot-memory.e2e.test.ts` (os de EXP) e um e2e por `launchRestartableServer` que a 13-06 não toque, escolhido e registrado no ledger (fora dos `index*.test.ts`, que são o lote L1, não há teste por `useIndexServer`).
 - **Mudança:** passam ao modo servidor; a catraca cai em três.
 - **Commit:** `test(servidor): três pilotos no modo servidor (2026-12-14-26)`.
 

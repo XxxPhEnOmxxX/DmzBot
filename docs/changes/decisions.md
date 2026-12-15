@@ -1623,3 +1623,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-28, 2026-12-14-35 e 2026-12-12-09.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** o plano da 14-28 registra Q375 e Q376 em “Decisões da revisão” e vai ao usuário para aprovação. A 14-35 fica `aberta`. Os achados de `deploy-vps.mdx` (canal stable, lista de releases, `--email`) são insumo da Tarefa 9 da 2026-12-12-09.
+
+<a id="mapa-de-conflitos-13-06-e-passo-2"></a>
+
+## 2026-12-15 — Mapa de conflitos entre a 13-06 e o passo 2 da 14-26
+
+- **Pergunta:** nenhuma ao usuário; leitura aprovada pelo usuário (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-conflitos-1306-x-passo2.md`).
+- **Citação:** decisão do orquestrador.
+- **Escopo:** 2026-12-13-06, 2026-12-14-26 e 2026-12-14-17.
+- **Validade:** até a entrega da 13-06 e do passo 2.
+- **Efeito:**
+  1. A linha da 13-06 e a Tarefa 0 dela deixam de pedir a 2026-12-14-02, e a linha da 14-17 deixa de dizer “antes da 13-06”: a Q301 pôs a ordem 05 → 13-06 → 14-26 e só depois a 14-02. Era divergência documental que travaria a Tarefa 0.
+  2. Divisão de arquivos: fixture, `scripts/control-dmz*` e `preview-fixture.ts` são do passo 2; a 13-06 não cria teste novo que suba servidor.
+  3. Passo 2: `mcp-server.ts` não cresce (teto da catraca); `fixture-mode-ratchet` não conta `cloud-home.test.ts`; o terceiro piloto da 2.7 passa a um e2e por `launchRestartableServer`, porque não há teste por `useIndexServer` fora do lote L1.
+  4. 13-06: a Tarefa 11 leva também quatro receitas de verificação que citam arquivos removidos; a Tarefa 12 espera o merge do passo 2 e não roda junto com a verificação real da 2.5.
