@@ -10,7 +10,8 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
 | --- | --- | --- |
 | 2.1 | `1a9e5257cb` | Ver “Tarefa 2.1” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos. |
 | 2.2 | `db402113e9` | Ver “Tarefa 2.2” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos. |
-| 2.2, correção | este commit | Ver “Correção da 2.2: prazos do lançador” abaixo. |
+| 2.2, correção | `dc436128da` | Ver “Correção da 2.2: prazos do lançador” abaixo. |
+| 2.3 | este commit | Ver “Tarefa 2.3” abaixo. |
 
 ### Conferência antes da 2.1
 
@@ -92,3 +93,21 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
 - **Correção:** `FixtureApi` aceita `signal` nas opções, e `fixtureApi` o repassa a `node:http` `request`. `asOwner` passa o mesmo sinal que o ramo local passa ao `fetch`.
 - **Vermelho:** um caso novo em `scripts/control-dmz.test.ts` faz um pedido com `fixtureApi` a um servidor que nunca responde, com `AbortSignal.timeout(200)`. Antes da correção: `Error: Test timed out in 10000ms`.
 - **Verde:** `scripts/control-dmz.test.ts` 15 de 15 (o pedido desiste em menos de 5 s), `pnpm lint` exit 0 e `pnpm typecheck` exit 0.
+
+### Tarefa 2.3: verbos e MCP
+
+- **Medição antes de mudar** (sonda temporária, fora do commit): com o `auth.env` do handle da 2.2 (`DMZBOT_URL` e `DMZBOT_TOKEN`), `runControlDmz` já faz `new-bot`, `send`, `wait`, `messages`, `set-model --instance` e `models` no modo servidor. O cliente headless de produção já envia `Authorization: Bearer` a partir de `DMZBOT_TOKEN` (`server/headless/client.ts:64,126-129`). Nenhum verbo manda `instance` na criação de bot (`create_bot` em `scripts/mcp-server.ts:745-768` só manda `modelSelection` quando pedido).
+- **Arquivos:**
+  - `scripts/testing/control-dmz-ui.ts`: o `UiHandle` ganha `cookie?`, a sessão do dono no modo servidor. Com ele, `ui flag` faz o `PATCH /api/config` pela sessão e pelo proxy (`fixtureApi` de `server/testing/fixture-fetch.ts`). Sem ele, nada muda;
+  - `scripts/control-dmz.test.ts`: dois casos no modo servidor.
+  - `scripts/control-dmz.ts`, `scripts/mcp-server.ts` (1295 linhas, igual) e o cliente headless de produção não mudaram.
+- **Vermelho:** `pnpm exec vitest run scripts/control-dmz.test.ts --maxWorkers=2` → 1 falhou e 16 passaram. O `ui flag` com o handle do modo servidor falhou com `Error: PATCH /api/config: {"error":"unauthorized: sign in to this server",...}`. No mesmo caso, o `PATCH /api/config` com o token do dono dá 403, o motivo de a configuração ir pela sessão.
+- **Verde:**
+  - `scripts/control-dmz.test.ts`, 17 de 17;
+  - `pnpm lint` exit 0 e `pnpm typecheck` exit 0;
+  - com `--maxWorkers=2 --no-file-parallelism`, `scripts/testing/control-dmz-ui.e2e.test.ts` e `file-size-ratchet` passam. O e2e de `ui` se pula: não há binário do agent-browser nesta máquina (e `DMZ_UI_E2E` não está ligado), como já era.
+- **Desvios:**
+  1. O caso dos verbos do dia a dia (`new-bot`, `send`, `wait`, `messages` com o token) não ficou vermelho: passou antes de qualquer mudança, porque o token já chega pelo `auth.env` que a 2.2 pôs no handle. Ficou como teste de regressão.
+  2. Os arquivos do plano para a 2.3 (`runControlDmz` e `scripts/mcp-server.ts`) não precisaram mudar. O `ui flag` mora em `scripts/testing/control-dmz-ui.ts`, e foi esse o arquivo tocado.
+  3. O `cookie` do handle é escrito por quem monta o handle. O teste escreve o `ui.json` na pasta de dados da fixture. `ui launch` (`launchUi`) ainda sobe a fixture no modo local e não grava o cookie: ligar o modo servidor nele não está no plano da 2.3, e a decisão fica com o orquestrador.
+  4. "Bot com `instance`" e outras configurações não têm verbo: um teste que precise deles usa `api()` do handle, que vai com a sessão desde a 2.2.

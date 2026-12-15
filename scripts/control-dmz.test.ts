@@ -3,11 +3,12 @@
 // could send it to OpenAI.
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "./control-dmz.ts";
+import { launchVerificationServer, runControlDmz, verificationServerEnvironment, type VerificationServer } from "./control-dmz.ts";
 import { fixtureApi } from "../server/testing/fixture-fetch.ts";
 
 const childEnv = (parentEnv: NodeJS.ProcessEnv) => verificationServerEnvironment(parentEnv, join(tmpdir(), "dmz-fixture-env"), 9100);
@@ -69,6 +70,30 @@ describe("a fixture in server mode", () => {
       expect([401, 403]).toContain((await server.api!("GET", "/api/config", undefined, { as: null })).status);
       // The plan's 403 came from the Q313 experiment; today every request without a session is a 401 "sign in".
       expect([401, 403]).toContain((await server.api!("POST", "/api/bots", { name: "x" }, { as: null })).status);
+    });
+
+    it("drives the everyday verbs with the handle's token", async () => {
+      const env = server.auth!.env;
+      const created = await runControlDmz(["new-bot", "--name", "Token Verb Bot"], { env }) as { bot: { id: string } };
+      const botId = created.bot.id;
+      expect(await runControlDmz(["send", "--bot", botId, "--text", "hello from the token"], { env })).toMatchObject({ success: true, botId });
+      expect(await runControlDmz(["wait", "--bot", botId, "--timeout", "60"], { env })).toMatchObject({ status: "settled" });
+      expect(JSON.stringify(await runControlDmz(["messages", "--bot", botId], { env }))).toContain("hello from the token");
+    }, 120_000);
+
+    it("sets a feature flag through the owner's session, which the token may not", async () => {
+      const asToken = await fetch(`${server.info.url}/api/config`, {
+        method: "PATCH", headers: { authorization: `Bearer ${server.auth!.token}`, "content-type": "application/json" },
+        body: JSON.stringify({ features: { showToolCalls: true } }),
+      });
+      expect(asToken.status).toBe(403);
+      const handlePath = join(server.info.dataDir, "ui.json");
+      writeFileSync(handlePath, JSON.stringify({
+        url: server.info.url, previewUrl: server.info.url, session: "unused", binary: "unused", home: server.info.dataDir,
+        botId: "unused", logPath: server.info.logPath, chrome: null, cookie: server.auth!.cookie,
+      }));
+      const flagged = await runControlDmz(["ui", "flag", "--ui", handlePath, "--set", "features.showToolCalls=true"]);
+      expect(flagged).toMatchObject({ ok: true, features: { showToolCalls: true } });
     });
 
     it("lets the seeded owner in through api()", async () => {

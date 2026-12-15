@@ -22,6 +22,7 @@ import {
   resolveAgentBrowserBinary,
 } from "../../server/browser-engine.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
+import { fixtureApi as sessionApi } from "../../server/testing/fixture-fetch.ts";
 import { credentialStoreFlags } from "../../server/browser/egress/gate.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -67,6 +68,8 @@ export interface UiHandle {
   logPath: string;
   /** Chrome the session launched with; null when agent-browser located a browser itself. */
   chrome: string | null;
+  /** Server mode: the fixture owner's session cookie. A script token may not change the configuration. */
+  cookie?: string;
 }
 
 type SessionEnv = Pick<UiHandle, "home" | "session" | "chrome">;
@@ -317,6 +320,14 @@ async function waitSettle(handle: UiHandle, timeoutSeconds: number): Promise<Rec
   return { ok: true, status: "settled", bots, renderer, browser, wait };
 }
 
+/** In server mode the change goes as the owner's session, through the reverse proxy the fixture expects. */
+async function patchConfig(handle: UiHandle, patch: unknown): Promise<Record<string, unknown>> {
+  if (!handle.cookie) return await fixtureApi(handle.url)("PATCH", "/api/config", patch) as Record<string, unknown>;
+  const answer = await sessionApi(handle.url, { cookie: handle.cookie })("PATCH", "/api/config", patch);
+  if (answer.status < 200 || answer.status >= 300) throw new ControlDmzError(`PATCH /api/config: ${answer.status} ${JSON.stringify(answer.body)}`);
+  return answer.body as Record<string, unknown>;
+}
+
 /** The `ui` verbs other than launch. Every one takes the explicit handle. */
 export async function runControlDmzUi(args: string[]): Promise<unknown> {
   const [verb = "help", ...rest] = args;
@@ -387,7 +398,7 @@ export async function runControlDmzUi(args: string[]): Promise<unknown> {
     const handle = loadHandle(values.ui, verb);
     const patch = parseFlagPatch(values.set);
     if (values["dry-run"] === true) return { ok: true, dryRun: true, url: handle.url, method: "PATCH", path: "/api/config", patch };
-    const config = await fixtureApi(handle.url)("PATCH", "/api/config", patch) as Record<string, unknown>;
+    const config = await patchConfig(handle, patch);
     return { ok: true, patch, features: config.features ?? null };
   }
 
