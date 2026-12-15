@@ -1761,3 +1761,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **Decisões Q1 a Q7:** como recomendadas acima.
   - **Worktrees:** a alteração não commitada da 12-08 já está na `main` (o campo `permission` de `sse-replay.ts` e o caso "the event stream follows the permissions"); foi guardada como patch no scratch local e descartada. A mídia e os scripts locais da 12-19 (108 arquivos) foram copiados para o scratch do checkout principal. Os dois worktrees saem pelo `clean-branches`.
   - **Achados registrados:** 2026-12-15-04, 2026-12-15-05 e 2026-12-15-06.
+
+<a id="paralelo-15-12-tarde"></a>
+
+## 2026-12-15 — Trilha B da 2026-12-13-06, 2026-12-15-06 (retirar) e 2026-12-15-04 em paralelo
+
+- **Pergunta:** o que mais disparar em paralelo, com as vagas de teste tomadas: (1) a trilha B da 2026-12-13-06 (Tarefas 8 e 9, desktop e cliente), que o plano dela já prevê em worktree próprio; (2) a 2026-12-15-06 como retirada do `ModelCatalogStore`, com plano curto e execução pequenos; (3) a 2026-12-15-04, uma linha em `apps/docs`.
+- **Citação:** "13-06 trilha B (Recomendado),15-06: retirar o código morto,15-04: texto da página".
+- **Escopo:** 2026-12-13-06 (trilha B), 2026-12-15-06 e 2026-12-15-04.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** a trilha B abre `dev/2026-12-13-06-retirar-cloud-cliente` a partir da branch da A, como no plano, e cada tarefa passa pela revisão do orquestrador. Na 15-06 e na 15-04, o usuário decidiu o destino e aprovou a execução; o executor escreve o plano curto e o orquestrador o confere contra essa decisão antes de liberar o código. Se o levantamento achar algo além (um uso vivo do `ModelCatalogStore`, ou outra página com a mesma afirmação), a questão volta ao usuário. As três pedem vaga antes de rodar testes.
