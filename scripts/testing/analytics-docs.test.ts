@@ -185,7 +185,8 @@ describe("docs/analytics.md", () => {
     const PLATFORM = /\b(macOS|Mac|Ubuntu|Linux)\b/;
     const SHIPPED = /\b(packages?|packaged|installers?|builds?|AppImage)\b|\.(deb|dmg)\b/i;
     const SIGNED = /\b(code-)?signed\b(?!\s+(in|out)\b)/i;
-    const NONE = /\b(not|no|never|without)\b/i;
+    const NEGATED =
+      /\b(not|no|never|without)\s+([\w-]+\s+){0,4}?((code-)?signed|packages?|packaged|installers?|builds?|AppImage|\S*\.(deb|dmg))\b/gi;
     const claims = (page: string) => {
       const found: string[] = [];
       let heading = "", fenced = false;
@@ -194,8 +195,9 @@ describe("docs/analytics.md", () => {
         if (fenced) continue;
         if (line.startsWith("## ")) heading = line;
         for (const sentence of line.replace(/\]\([^)]*\)/g, "]").split(/(?<=[.!?;])\s+/)) {
-          const promised = PLATFORM.test(`${heading} ${sentence}`) && SHIPPED.test(sentence);
-          if ((promised || SIGNED.test(sentence)) && !NONE.test(sentence)) found.push(`${page}: ${sentence.trim()}`);
+          const claim = sentence.replace(NEGATED, "");
+          const promised = PLATFORM.test(`${heading} ${sentence}`) && SHIPPED.test(claim);
+          if (promised || SIGNED.test(claim)) found.push(`${page}: ${sentence.trim()}`);
         }
       }
       return found;
