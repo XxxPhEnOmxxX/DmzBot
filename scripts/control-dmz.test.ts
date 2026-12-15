@@ -1,11 +1,14 @@
 // What crosses from the launching shell into a fixture server: only what a
 // test scripted on purpose. A real OpenAI key must never reach a fixture that
 // could send it to OpenAI.
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "./control-dmz.ts";
+import { fixtureApi } from "../server/testing/fixture-fetch.ts";
 
 const childEnv = (parentEnv: NodeJS.ProcessEnv) => verificationServerEnvironment(parentEnv, join(tmpdir(), "dmz-fixture-env"), 9100);
 
@@ -40,6 +43,21 @@ describe("a fixture in server mode", () => {
     expect(boxed(BOX_KEY).DMZ_TEST_BOT_BOX_KEY).toBe(BOX_KEY);
     expect(boxed("1")).not.toHaveProperty("DMZ_TEST_BOT_BOX_KEY");
   });
+
+  it("gives up on a request when the launcher's deadline passes, as fetch does in local mode", async () => {
+    const stuck = createServer(() => { /* never answers */ });
+    stuck.listen(0, "127.0.0.1");
+    await once(stuck, "listening");
+    try {
+      const { port } = stuck.address() as { port: number };
+      const started = Date.now();
+      await expect(fixtureApi(`http://127.0.0.1:${port}`, null)("GET", "/api/bots", undefined, { signal: AbortSignal.timeout(200) })).rejects.toThrow();
+      expect(Date.now() - started).toBeLessThan(5_000);
+    } finally {
+      stuck.closeAllConnections();
+      stuck.close();
+    }
+  }, 10_000);
 
   describe("launched", () => {
     let server: VerificationServer;

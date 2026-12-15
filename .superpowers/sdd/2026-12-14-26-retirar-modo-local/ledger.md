@@ -9,7 +9,8 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
 | Tarefa | Commit | Vermelho / verde / desvios |
 | --- | --- | --- |
 | 2.1 | `1a9e5257cb` | Ver “Tarefa 2.1” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos. |
-| 2.2 | este commit | Ver “Tarefa 2.2” abaixo. |
+| 2.2 | `db402113e9` | Ver “Tarefa 2.2” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos. |
+| 2.2, correção | este commit | Ver “Correção da 2.2: prazos do lançador” abaixo. |
 
 ### Conferência antes da 2.1
 
@@ -80,7 +81,14 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
   - Fumaça temporária, fora do commit: `useIndexServer({ serverMode: true })` e `launchRestartableServer({ serverMode: true })` sobem. O dono recebe 200 em `GET /api/config`, também depois de `stop`/`start`, e o pedido sem cookie recebe 401.
 - **Catraca de tamanho:** nenhum arquivo listado cresceu. `scripts/control-dmz.ts` tem 612 linhas (o piso da lista é 1.000), e `index-fixture.ts` é fixture, que a catraca não conta.
 - **Desvios:**
-  1. O plano espera 403 no `POST /api/bots` sem credencial; hoje dá 401. Medido nesta base: `{"error":"unauthorized: sign in to this server"}` no `GET /api/config` e no `POST /api/bots`, tanto direto quanto pelo proxy. O 403 veio do experimento da Q313, numa base anterior. Chegar ao 403 pediria mudar `request-auth.ts`, que está fora do escopo. O teste aceita 401 ou 403 nos dois, e a decisão fica com o orquestrador.
+  1. **Divergência do plano aceita pelo orquestrador:** o plano espera 403 no `POST /api/bots` sem credencial; hoje dá 401, que é o certo. Medido nesta base: `{"error":"unauthorized: sign in to this server"}` no `GET /api/config` e no `POST /api/bots`, tanto direto quanto pelo proxy. O 403 veio do experimento da Q313, numa base anterior. Chegar ao 403 pediria mudar `request-auth.ts`, que está fora do escopo. O teste aceita 401 ou 403 nos dois, e a decisão fica com o orquestrador.
   2. No modo servidor, o primeiro pedido do dono cria o DmzBot próprio dele (ADR 0011), ao lado do bot inicial. O lançador já exigia "exatamente um bot inicial", então agora descarta, nessa contagem, os bots com `defaultBot.person`. No modo local nenhum bot tem esse campo, e nada muda.
   3. O caso do dono confere `GET /api/config` 200, como o plano manda. Tirei um `POST /api/bots` do dono que eu tinha posto no rascunho do teste, porque uma criação responde 201 e não 200.
   4. Além do plano, o teste confere o ambiente (o pai não decide o modo; a chave do gancho atravessa só bem formada), sem subir servidor. A mensagem de erro do lançador agora traz o status da lista do bot inicial.
+
+### Correção da 2.2: prazos do lançador
+
+- **Problema** (achado na revisão da 2.2): no modo servidor, o `asOwner` de `scripts/control-dmz.ts` não repassava o `AbortSignal` para `owner.api`. Os prazos do lançador (o timeout da lista e o `renameTimeout`) deixavam de valer, e um servidor travado ficava pendurado até o timeout do vitest.
+- **Correção:** `FixtureApi` aceita `signal` nas opções, e `fixtureApi` o repassa a `node:http` `request`. `asOwner` passa o mesmo sinal que o ramo local passa ao `fetch`.
+- **Vermelho:** um caso novo em `scripts/control-dmz.test.ts` faz um pedido com `fixtureApi` a um servidor que nunca responde, com `AbortSignal.timeout(200)`. Antes da correção: `Error: Test timed out in 10000ms`.
+- **Verde:** `scripts/control-dmz.test.ts` 15 de 15 (o pedido desiste em menos de 5 s), `pnpm lint` exit 0 e `pnpm typecheck` exit 0.

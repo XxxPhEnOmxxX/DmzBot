@@ -487,7 +487,7 @@ export async function launchVerificationServer(
   }
   const asOwner = async (method: string, path: string, body: unknown, signal: AbortSignal): Promise<{ ok: boolean; status: number; json: unknown }> => {
     if (owner) {
-      const answer = await owner.api(method, path, body);
+      const answer = await owner.api(method, path, body, { signal });
       return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, json: answer.body };
     }
     const response = await fetch(`${url}${path}`, {

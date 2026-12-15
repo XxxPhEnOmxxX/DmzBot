@@ -31,7 +31,8 @@ export interface FixtureAnswer {
 /** Whose session a request carries: a seeded person (or anything with its cookie), or `null` for nobody's. */
 export type FixtureCaller = { cookie: string } | null;
 
-export type FixtureApi = (method: string, path: string, body?: unknown, options?: { as?: FixtureCaller }) => Promise<FixtureAnswer>;
+/** `as` overrides whose request it is; `signal` gives it up, as it would a `fetch`. */
+export type FixtureApi = (method: string, path: string, body?: unknown, options?: { as?: FixtureCaller; signal?: AbortSignal }) => Promise<FixtureAnswer>;
 
 /** `api(method, path, body, { as })` against the server listening at `url`, as `person` unless `as` says otherwise. */
 export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
@@ -42,6 +43,7 @@ export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
     const text = body === undefined ? undefined : JSON.stringify(body);
     const req = request({
       host: hostname, port: Number(port), method, path, timeout: 30_000,
+      ...(options.signal ? { signal: options.signal } : {}),
       headers: {
         host: publicUrl.host, origin: publicUrl.origin, "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.7",
         "sec-fetch-site": "same-origin",
