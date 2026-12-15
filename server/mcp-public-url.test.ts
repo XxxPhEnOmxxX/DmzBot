@@ -1,3 +1,4 @@
+import { BlockList } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 
 import { publicMcpUrl, type HostLookup } from "./mcp-public-url.ts";
@@ -6,6 +7,7 @@ const table: Record<string, string[]> = {
   "mcp.example.com": ["34.117.59.81", "2606:4700:4700::1111"],
   "intranet.example.com": ["10.1.2.3"],
   "mixed.example.com": ["34.117.59.81", "127.0.0.1"],
+  "self.acme.test": ["34.120.0.9"],
   "empty.example.com": [],
 };
 const lookup: HostLookup = vi.fn(async (host: string) => {
@@ -51,5 +53,13 @@ describe("publicMcpUrl", () => {
     vi.mocked(lookup).mockClear();
     for (const url of ["https://printer.local/mcp", "https://192.168.1.5/mcp", "https://34.117.59.81/mcp", "http://mcp.example.com/mcp"]) await publicMcpUrl(url, lookup);
     expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it("keeps an address of this machine's own behind the person's yes, by the fixed blocks' one list", async () => {
+    const own = new BlockList();
+    own.addAddress("34.120.0.9");
+    await expect(publicMcpUrl("https://34.120.0.9/mcp", lookup, own)).resolves.toBe(false);
+    await expect(publicMcpUrl("https://self.acme.test/mcp", lookup, own)).resolves.toBe(false);
+    await expect(publicMcpUrl("https://mcp.example.com/mcp", lookup, own)).resolves.toBe(true);
   });
 });
