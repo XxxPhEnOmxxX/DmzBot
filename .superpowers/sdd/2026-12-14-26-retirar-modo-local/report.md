@@ -110,3 +110,13 @@ Todos aceitos pelo orquestrador.
 ### O que vem no passo 3
 
 Migração dos testes em lotes, PRs 3a a 3d. A 3a leva o lote L1, os 16 `server/index*.test.ts` por `useIndexServer`, sozinha. A 3b e a 3c levam os lotes L2 a L8, e a 3d leva L9, L10 e a virada: o padrão dos pontos de entrada passa a `serverMode: true`, e os que ficam no modo local passam a `serverMode: false` explícito. Em cada arquivo, `api()` entra no lugar do `fetch` cru, os que pareiam ou usam `DMZ_DESKTOP_PARENT` passam a usar a pessoa da fixture, e a catraca desce no mesmo commit. Os equivalentes que faltam (Q318: pareamento para sessão, `DMZ_LOOPBACK_TRUST=service` e o token de mutação do desktop) viram testes do modo servidor no lote em que o teste local é tocado.
+
+### Nota: PR 2b ([#59](https://github.com/XxxPhEnOmxxX/DmzBot/pull/59))
+
+Depois do merge do PR #58, um PR pequeno fechou o risco que o Code Review do #10 apontou. É um desvio da estrutura de PRs do plano, decidido pelo orquestrador ([ledger, Passo 2b](ledger.md#passo-2b--desenvolvimento-no-modo-servidor-sem-risco-à-pasta-real-pr-2b)).
+- `pnpm dev:server --server-mode` e `pnpm dev:seed` recusam rodar sem `DMZ_DATA_DIR`, para não converter `~/.dmzbot`, que não volta ao modo local.
+- O `vite.config.ts` só lê `dev-session.json` no `vite serve`.
+- As verificações abertas da 2.5 (`ui launch --server-mode` com o agent-browser e `pnpm dev:desktop`) ficam com o orquestrador, para decidir no fim do passo 3.
+- A catraca por chamada vai no primeiro commit do passo 3.
+
+Vermelho antes da implementação (3 falharam); depois, 14 de 14, mais `verification-docs` e `file-size-ratchet`, com lint e typecheck exit 0.
