@@ -5,8 +5,8 @@
 | Estado | accepted |
 | Data | 2026-12-12 |
 | Escopo | plataforma |
-| Altera | [ADR 0003](0003-merge-automatico-e-grilling-no-planejamento.md), item 1: marcar pronto deixa de autorizar um workflow a fazer o merge. Os itens 2 a 5 da 0003 continuam, com o merge feito pelo agente |
-| Emenda | 2026-12-14: o `branch-cleanup.yml` sai (item 3), [decisão](../../changes/decisions.md#plano-da-14-19) e [correção da premissa](../../changes/decisions.md#correcao-da-premissa-da-14-19); 2026-12-15: a aprovação do Code Review pelo diff da mudança e a fila de merge do orquestrador (itens 1, 5 e 6 e as alternativas), [decisão](../../changes/decisions.md#plano-da-15-01) |
+| Altera | [ADR 0003](0003-merge-automatico-e-grilling-no-planejamento.md), item 1: marcar pronto deixa de autorizar um workflow a fazer o merge. Os itens 2 a 5 da 0003 continuam, com o merge feito pelo agente; [ADR 0002](0002-pr-por-mudanca-com-ci.md), item 1 (re-executar workflow): a re-execução única do item 7 deixa de exigir pedido |
+| Emenda | 2026-12-14: o `branch-cleanup.yml` sai (item 3), [decisão](../../changes/decisions.md#plano-da-14-19) e [correção da premissa](../../changes/decisions.md#correcao-da-premissa-da-14-19); 2026-12-15: a aprovação do Code Review pelo diff da mudança, a fila de merge do orquestrador e a re-execução única (itens 1, 5, 6 e 7 e as alternativas), [decisão](../../changes/decisions.md#plano-da-15-01) |
 
 ## Contexto e problema
 
@@ -25,6 +25,7 @@ Pela ADR 0003, marcar o PR pronto autorizava o `auto-merge.yml`, que fazia o mer
 4. **Marcar pronto** passa a só pedir a execução completa do CI. A regra de marcar pronto uma vez, com o gate local verde e a `main` na branch, continua.
 5. **A aprovação vale para o diff da mudança.** Emenda de 2026-12-15 ([decisão](../../changes/decisions.md#plano-da-15-01)): a aprovação do Code Review vale para `git diff origin/main...HEAD`. Um merge da `main` sem resolução manual (`git show --remerge-diff <merge>` vazio) não muda esse diff: mantém a aprovação e só pede o CI verde de novo. Outro commit, ou um merge com resolução manual, volta ao mesmo revisor, só no que mudou. Antes da emenda, a aprovação do Code Review não era requisito desta ADR, e qualquer commit novo a invalidava.
 6. **Fila de merge do orquestrador.** Emenda de 2026-12-15 ([decisão](../../changes/decisions.md#plano-da-15-01)): o orquestrador mantém a fila dos PRs aprovados e faz um merge por vez. O próximo da fila traz a `main` nova e só sai com todos os requisitos do item 1 cumpridos.
+7. **Re-execução única.** Emenda de 2026-12-15 ([decisão](../../changes/decisions.md#plano-da-15-01)): com o CI vermelho só em testes que a mudança não toca (nem o arquivo de teste nem o módulo que ele cobre), o agente roda `gh run rerun <id> --failed` uma vez, sem pedido, e registra no PR. Se o mesmo teste falha de novo, o agente para e leva ao orquestrador; a entrada em `scripts/testing/ci-retry-list.json` é uma correção à parte, só de teste. Teste tocado pela mudança nunca é re-executado, e disparar workflow novo continua a pedido. Altera o item 1 da [ADR 0002](0002-pr-por-mudanca-com-ci.md), que exigia pedido explícito para re-executar workflow.
 
 ## Alternativas
 

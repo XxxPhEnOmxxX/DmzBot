@@ -89,7 +89,7 @@ Com o plano aprovado, são liberados: push da branch, abrir o PR em rascunho, ap
 
 Auto-fix é obrigatório: ligue-o ao abrir o PR, antes de marcá-lo pronto. Em CI vermelho, conflito ou revisão, corrija com teste e empurre até ficar verde; falha anterior à mudança só se classifica.
 
-Re-execução única: com o CI vermelho só em testes que a mudança não toca (nem o arquivo de teste nem o módulo que ele cobre), o agente roda `gh run rerun <id> --failed` uma vez, sem pedido, e registra no PR. Se o mesmo teste falha de novo, pare e leve ao orquestrador; a entrada em `scripts/testing/ci-retry-list.json` é correção à parte, só de teste. Teste tocado pela mudança nunca é re-executado.
+Re-execução única: com o CI vermelho só em testes que a mudança não toca (nem o arquivo de teste nem o módulo que ele cobre), o agente roda `gh run rerun <id> --failed` uma vez, sem pedido, e registra no PR. Se o mesmo teste falha de novo, pare e leve ao orquestrador; a entrada em `scripts/testing/ci-retry-list.json` é correção à parte, só de teste. Teste tocado pela mudança nunca é re-executado (ADR 0006, item 7).
 
 Limpeza automática: `scripts/clean-branches.mjs` apaga, sem pedido, só as branches e os worktrees aprovados em todas as suas validações (ADR 0004). Rode-o ao publicar uma mudança `verificada` e nunca o contorne: o que ele mantém, fica, com o motivo informado.
 
