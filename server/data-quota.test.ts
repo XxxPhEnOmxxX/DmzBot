@@ -105,6 +105,23 @@ describe("createDataQuota", () => {
   });
 });
 
+describe("rising levels", () => {
+  it("tells each rise once (ok to warn, warn to full), never a level held or a fall", async () => {
+    let used = 50 * GB;
+    const rose = vi.fn();
+    const quota = createDataQuota({ dataDir: "/data", read: async () => volume(100 * GB, used), log: () => {}, onRise: rose });
+    for (const next of [50, 81, 85, 96, 97, 90, 96, 70, 82]) { used = next * GB; await quota.refresh(); }
+    expect(rose.mock.calls.map(([status]) => [status.level, status.usedPercent])).toEqual([["warn", 81], ["full", 96], ["full", 96], ["warn", 82]]);
+  });
+
+  it("tells a first reading already above the warning", async () => {
+    const rose = vi.fn();
+    const quota = createDataQuota({ dataDir: "/data", read: async () => volume(100 * GB, 96 * GB), log: () => {}, onRise: rose });
+    await quota.refresh();
+    expect(rose).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("GET /api/server/disk", () => {
   const admin = { kind: "session", session: {}, permissions: ["server.manage"] } as unknown as RequestAuth;
   const member = { kind: "session", session: {}, permissions: [] } as unknown as RequestAuth;

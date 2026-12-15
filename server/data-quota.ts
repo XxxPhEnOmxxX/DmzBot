@@ -16,6 +16,7 @@ export const REFUSE_AT = 0.95;
 export const REFRESH_MS = 30_000;
 
 export type DiskLevel = "ok" | "warn" | "full";
+const LEVEL_RANK: Record<DiskLevel, number> = { ok: 0, warn: 1, full: 2 };
 export interface VolumeReading { bsize: number; blocks: number; bavail: number }
 export interface DataQuotaStatus { level: DiskLevel; usedPercent: number; totalBytes: number; freeBytes: number; at: number }
 
@@ -63,6 +64,8 @@ export interface DataQuotaOptions {
   read?: (dir: string) => Promise<VolumeReading>;
   log?: (line: string) => void;
   now?: () => number;
+  /** Each time the level rises (ok to warn, warn to full, ok to full), once: the admins' warning. */
+  onRise?: (status: DataQuotaStatus) => void;
 }
 
 export function createDataQuota(options: DataQuotaOptions): DataQuota {
@@ -82,7 +85,9 @@ export function createDataQuota(options: DataQuotaOptions): DataQuota {
         ? `data disk: ${next.usedPercent} % used`
         : `data disk: ${next.usedPercent} % used, ${next.level === "full" ? "uploads are refused" : "admins are warned"}`);
     }
+    const rose = LEVEL_RANK[next.level] > LEVEL_RANK[last?.level ?? "ok"];
     last = next;
+    if (rose) options.onRise?.(next);
   }
 
   return {
