@@ -11,7 +11,8 @@ Branch `dev/2026-12-14-26-p1-adrs`, worktree `.claude/worktrees/2026-12-14-26-p1
 | Tarefa | Estado | Commit |
 | --- | --- | --- |
 | 1.1 emendas das ADRs | feita; aguarda revisão do orquestrador | `bd40fc0669` |
-| 1.2 charters | feita; aguarda revisão do orquestrador | `bd939d4746` |
+| 1.2 charters | feita; revisada pelo orquestrador (conforme) | `bd939d4746` |
+| 1.2b charters sem o que a 05 já fechou | feita; aguarda revisão do orquestrador | `bb7eed0c10` |
 
 ### O que saiu
 
@@ -68,7 +69,8 @@ A 13-06 não está na `main`: o ledger dela ainda não pode ser a fonte. Entra n
 
 ### Desvios e dúvidas
 
-1. **Estado do charter depois da 2026-12-13-05 reduzida.** Dois riscos abertos ainda dizem que “a 2026-12-13-05 fecha” o loopback e a confiança `service` (Servidor e conversas, “Riscos abertos”; Identidade e acesso, “Riscos abertos”), e o charter de Identidade ainda lista a regra `service` na tabela de rotas. A 05 reduzida entregou a Tarefa 4 (fim da confiança `service` e do loopback no modo servidor) e a regra `turn`; os charters dela (Tarefa 22) passaram à 2026-12-14-28 (Q329). O charter de Provedores e ferramentas também não menciona a caixa, o broker nem a rede dos agentes. **Deixei como estava**: é divergência da 05, não da retirada do modo local, e consertar mexeria no que a 14-28 documenta. Decisão do orquestrador: manter até a 14-28, ou corrigir essas linhas agora.
+1. **Divergência documental herdada da 05, corrigida no passo 1 por decisão do orquestrador (`bb7eed0c10`).** Conferida no código da `main`, não no plano: `resolveLoopbackTrust` devolve `none` no modo servidor, a tabela de rotas tem a regra `turn` e nenhuma regra `service`. Corrigidos: os Riscos abertos de Servidor e de Identidade (o loopback e `service` já não valem no modo servidor), a regra `service` da tabela de rotas de Identidade (vira `turn`) e o texto do risco de `bots.trust`. Fica aberto, como risco, o achado `#turno-com-trust-service` (o auth do turno ainda sai com `trust: "service"` em `request-auth.ts`), que fecha no passo 4a.1. **Não** corrigi, por não estar fechado no código: o sandbox obrigatório. `serverModeBoxRefusal` existe em `server/bot-box/server-mode-box.ts`, mas nada fora dos testes o chama; por isso o risco de `bots.trust` ficou, apontando para a 14-28. O charter de Provedores não foi tocado (caixa, broker e rede: Tarefa 22 da 05, passou à 14-28, Q329). Texto original desta dúvida:
+    Dois riscos abertos ainda dizem que “a 2026-12-13-05 fecha” o loopback e a confiança `service` (Servidor e conversas, “Riscos abertos”; Identidade e acesso, “Riscos abertos”), e o charter de Identidade ainda lista a regra `service` na tabela de rotas. A 05 reduzida entregou a Tarefa 4 (fim da confiança `service` e do loopback no modo servidor) e a regra `turn`; os charters dela (Tarefa 22) passaram à 2026-12-14-28 (Q329). O charter de Provedores e ferramentas também não menciona a caixa, o broker nem a rede dos agentes. **Deixei como estava**: é divergência da 05, não da retirada do modo local, e consertar mexeria no que a 14-28 documenta. Decisão do orquestrador: manter até a 14-28, ou corrigir essas linhas agora.
 2. **Trechos não listados pela ADR 0016.** A ADR 0012 ainda diz, na abertura da decisão e no item 2.3, “o modo local não muda” e “`SERVICE_ALLOW` e a confiança `service` existem só no modo local”. A ADR 0016 só lista o §3.2 da 0012. Respeitei a lista; a nota do topo da 0012 diz que as demais menções descrevem o que valia antes.
 3. **Formato da nota.** O plano pede “uma nota no topo”. Usei uma citação logo abaixo do título (antes da tabela de campos), sem criar linha nova na tabela, que nas ADRs 0004, 0006 e 0011 já registra emendas posteriores com outro formato.
 4. **Este ledger num terceiro commit.** O plano prevê dois commits; o ledger vai em `docs(plataforma): ledger do passo 1 (2026-12-14-26)`, separado, para o orquestrador soltar ou juntar.
