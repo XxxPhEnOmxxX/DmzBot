@@ -5,7 +5,7 @@
 | Tarefa | Estado |
 | --- | --- |
 | 0 | pendente (depois do merge da 2026-12-13-05) |
-| 1 | inventário feito sobre a `main` local `bb272d3814`, antes do merge da 05 (autorizado pelo usuário em 2026-12-14); dúvidas D1 a D8 levadas ao usuário |
+| 1 | inventário feito sobre a `main` local `bb272d3814`, antes do merge da 05 (autorizado pelo usuário em 2026-12-14); dúvidas D1 a D8 respondidas: Q341 a Q348 do grilling (todas pela recomendação) |
 | 2 a 13 | pendentes; nenhuma exclusão antes das respostas |
 
 ## Tarefa 1: inventário
