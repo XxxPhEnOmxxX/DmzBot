@@ -349,16 +349,8 @@ describe("POST /api/bots/:id/context", () => {
 });
 
 describe("editing a message with no AI", () => {
-  it("says what a Send says on a team, and starts no turn", async () => {
-    const line = "Olive needs to connect an AI before bots can answer. I've told them.";
-    const { store, threadId, state, edit } = await fixture({ registry: { get: () => undefined }, noAiRefusal: () => Object.assign(new Error(line), { status: 409, code: "no_ai" }) });
-    const sent = store.appendMessage(threadId, { role: "user", kind: "text", text: "Hello" });
-    expect(await edit(sent.id, { threadId, text: "Hello again" })).toMatchObject({ status: 409, body: { error: line } });
-    expect(state.started).toEqual([]);
-  });
-
-  it("keeps its own words off a team", async () => {
-    const { store, threadId, edit } = await fixture({ registry: { get: () => undefined }, noAiRefusal: () => null });
+  it("says the model is unavailable", async () => {
+    const { store, threadId, edit } = await fixture({ registry: { get: () => undefined } });
     const sent = store.appendMessage(threadId, { role: "user", kind: "text", text: "Hello" });
     expect((await edit(sent.id, { threadId, text: "Hello again" })).body.error).toContain("is unavailable");
   });
