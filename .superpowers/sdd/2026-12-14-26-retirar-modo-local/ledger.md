@@ -4,6 +4,8 @@
 
 Uma seção por passo. Cada passo é um PR, na ordem 1, 2, 3, 4a, 4b, 6a, 5, 6b, 7.
 
+Passo 1: Branch `dev/2026-12-14-26-p1-adrs` · PR: [#54](https://github.com/XxxPhEnOmxxX/DmzBot/pull/54) · CI: a execução completa depois do pronto, com o resultado no corpo do PR
+
 ## Passo 1 — ADRs e charters (PR 1, só documentação)
 
 Branch `dev/2026-12-14-26-p1-adrs`, worktree `.claude/worktrees/2026-12-14-26-p1-adrs`, saída da `main` local em `bfd394477a` (a 2026-12-13-05 mergeada, PR #50). Corre junto com o passo 2, em outros arquivos. Sem push, sem PR.
