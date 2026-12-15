@@ -1791,3 +1791,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-24.
 - **Validade:** até a entrega da 14-24.
 - **Efeito:** a lista única desembrulha `::ffff:0:0:0/96` em `embeddedIPv4`, como o NAT64 e o 6to4, com casos vermelhos em `policy.test.ts` e `mcp-public-url.test.ts`; o commit volta ao mesmo revisor, junto do `fec0`.
+
+<a id="escopo-da-15-04-e-novas"></a>
+
+## 2026-12-15 — 15-04 só na distribuição; três correções novas registradas
+
+- **Pergunta:** (1) ao conferir contra o código, o executor da 2026-12-15-04 achou que `connected-apps/index.mdx` descreve um serviço gerenciado de apps conectados que a 2026-12-09-10 retirou (`2c582bcbf6`; só um log em `electron/main.mjs:2634-2637`), e que a nota de que o controle local no Ubuntu está "temporariamente desligado" (`features/index.mdx:51`, `local-computer.mdx:25`) diverge do código, que o liga no Linux como beta opt-in (`electron/cua-linux-runtime.cjs`; Wayland ainda desligado), sem verificação numa máquina Linux. (A) a 15-04 fica na distribuição e as duas viram correções novas; (B) ampliar a 15-04; (C) só "signed" e "packaged" ao pé da letra. (2) No levantamento da 2026-12-15-06, o catálogo de modelos embutido inteiro (presets, snapshot do models.dev, `trim.ts`, `scripts/build-model-catalog.mjs` e `catalogEntries`) não tem leitor no produto: registrar como mudança nova?
+- **Citação:** "A: só a distribuição (Recomendado)"; "Registrar como aberta (Recomendado)".
+- **Escopo:** 2026-12-15-04, 2026-12-15-07, 2026-12-15-08 e 2026-12-15-09. Substitui o escopo de [#escopo-da-15-04](#escopo-da-15-04) quanto a `connected-apps`.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** a 15-04 cobre `features/index.mdx:45` e `:51` (sem "Cloud" e sem a frase da trava), `local-computer.mdx:11` e `:25` (sem "packaged"); `connected-apps` sai da 15-04. Registradas, `aberta`: 2026-12-15-07 (a página `connected-apps` sem o serviço gerenciado nem o Cloud), 2026-12-15-08 (o estado real do controle local no Linux nas páginas, a conferir numa máquina Linux) e 2026-12-15-09 (o catálogo de modelos embutido sem leitor: retirar ou ligar).
