@@ -773,3 +773,26 @@ Executor: Claude Code #4, 2026-12-15, no worktree da trilha A.
 - Um por vez, com `--maxWorkers=1`, os que sobem servidor: `hosted-workspace-refused` (4), `cloud-home-refused` (2), `cli.test` (34 e 1 pulado), `request-auth.e2e` (3) e `full-access-workflows.e2e` (1), todos verdes.
 - Nenhum dos 112 testes que leem `server/index.ts` procura um texto que sumiu.
 - Testes ainda não rodados nesta trilha que ligam `DMZ_CLOUD_*`, `DMZ_ADMIN_*` ou `DMZ_HOSTED_MODEL*` (26 arquivos, de `bot-box/*` a `workspace-backup-team-private`) ficam como proposta ao orquestrador. Foi por um deles que a falha do `dcae30dbcf` escapou na T4.
+
+**Nota de merge (orquestrador, revisão da T6):** `server/request-auth.ts` (`resolveLoopbackTrust`, que perdeu `hostedWorkspace` na T6) também é tocado pelo passo 4a da 2026-12-14-26. Atenção a ele no merge.
+
+## Testes que ligam o Cloud ou o hospedado, rodados antes da T7
+
+Autorizado pelo orquestrador depois da T6. Executor: Claude Code #4, 2026-12-15. São os arquivos de teste que citam `DMZ_CLOUD_ROLE`, `DMZ_CLOUD_MACHINE_ID`, `DMZ_CLOUD_ADMIN_URL`, `DMZ_CLOUD_BOOTSTRAP_SECRET`, `DMZ_ADMIN_*` ou `DMZ_HOSTED_MODEL*`: 27 arquivos. Quatro já tinham rodado nesta trilha (`cloud-home.test`, `cloud-home-refused`, `hosted-workspace-refused` e `retired-modes`), e os outros 23 rodaram em `aa7a0edf87`, em lotes de até 5 com `--maxWorkers=2`; `cli-probe-env` e `parallel-threads.e2e` rodaram sozinhos, com `--maxWorkers=1`. Cada falha foi rodada também na base `ed66706f15`.
+
+| Arquivo | Resultado em `aa7a0edf87` | Base `ed66706f15` | Causa |
+| --- | --- | --- | --- |
+| `bot-box/box`, `detect`, `env` e `tool-caches` | verdes (58 passaram, 16 pulados) | — | — |
+| `cache-sweep/sweeper.linux` (pulado no Windows), `cache-sweep/sweeper`, `cloud-send-attachments` e `config` | verdes (277 passaram, 25 pulados) | — | — |
+| `fleet-agent`, `fleet-cli-filesystem`, `fleet-cli` (pulado) e `fleet` | verdes (31 passaram, 26 pulados) | — | — |
+| `registry-c1-backups`, `workspace-backup-team-private` e `src/components/keys/key-catalog` | verdes | — | — |
+| `drivers/own-mcp-http` | verde | — | — |
+| `cli-probe-env` | verde (2) | — | — |
+| `parallel-threads.e2e` | verde (5 passaram, 2 pulados) | — | — |
+| `drivers/chat-mcp-tools` | 3 falhas: EPERM ao criar symlink | as mesmas 3 | **anterior**: ambiente desta máquina (EPERM de symlink, já aceito) |
+| `drivers/codex-turns-4` | 2 falhas: “signs each added ChatGPT account in on Cloud home / on hosted enterprise with Codex's device code”, com ENOENT no `lstat` de `.dmzbot/providers/chatgpt-plan/<hash>` | as mesmas 2, e também em `3fff4151a2`, antes da T2 | **anterior à trilha**. Os dois casos ligam o Cloud home e o hospedado; a T7 pode tirá-los com os outros ramos. |
+| `drivers/chat-mcp-browser-args` | 1 falha: o caso que espera silêncio com `DMZ_CLOUD_ROLE=home` e `DMZ_CLOUD_MACHINE_ID` | verde | **trilha, T4** (`de3076a0c3` tirou `cloudHomeConfigured` de `loopbackNavigationHint`). Corrigido: saem as duas linhas do Cloud. |
+| `drivers/codex-turns-6` | 1 falha: a variante “My Cloud” do caso sem login | verde | **trilha, T4** (`de3076a0c3` tirou o ramo do Cloud home do Codex e a frase “Sign-ins don't copy over when you move to My Cloud.”). Corrigido: o `it.each` vira o caso “this computer”. |
+| `plan-usage` | 1 falha: “reads each Cloud ChatGPT account's limits from its own Codex home” | verde | **trilha, T4** (`de3076a0c3` tirou `cloudHomeConfigured` de `chatgptAccountSignsInByDevice`). Corrigido: o caso, só do Cloud, sai, com o import de `chatgptAccountHome` que só ele usava. |
+
+Depois da correção, os três arquivos corrigidos passam: 86 testes passaram e 1 foi pulado.
