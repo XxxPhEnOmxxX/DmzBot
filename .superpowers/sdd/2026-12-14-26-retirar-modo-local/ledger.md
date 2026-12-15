@@ -331,3 +331,81 @@ Branch: `dev/2026-12-14-26-p2b-dev-seguro`, saída da `origin/main` `6e7a90baf3`
     - o config lê a sessão no `serve` e não no `build`;
   - `pnpm lint` e `pnpm typecheck` exit 0.
 - **Não mudou:** o `pnpm dev:server` sem `--server-mode`, que continua no `defaultDataDir()` e no modo local. A spec já fala da pasta de dados de dev sem fixar `~/.dmzbot`, então não mudou.
+
+## Passo 3 — PR 3a: lote L1 e ajudantes da fixture
+
+Branch: `dev/2026-12-14-26-passo-3a`, saída da `main` local `ded471ef` (merge do PR #68 da 13-06) e avançada até `c40ce72b` (`decisions.md#preparo-3b-3c-da-14-26`).
+
+**Escopo** (orquestrador; `decisions.md#preparo-3b-3c-da-14-26`):
+- o lote L1, os 16 `server/index*.test.ts` que sobem servidor por `useIndexServer`, sozinho, porque troca a fixture compartilhada (`server/testing/index-fixture.ts`);
+- em commits próprios e com teste:
+  - os ajudantes da fixture que trocam o pareamento pela sessão de uma pessoa semeada;
+  - o SSE no modo servidor (`openSse`), que 10 arquivos do L1 e 27 de L5 a L7 usam.
+
+### Arquivos do lote L1
+
+Conferidos com `git ls-files server/index*.test.ts`: 16 arquivos, 14.397 linhas, todos chamam `useIndexServer` e nenhum foi tocado pela 13-06.
+
+| Arquivo | Linhas | `fetch` cru | Pareia | Capability de teste | SSE |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `server/index.test.ts` | 948 | 11 | 2 | 2 | — |
+| `server/index-2.test.ts` | 917 | 9 | — | 16 | — |
+| `server/index-3.test.ts` | 906 | 4 | — | — | 1 |
+| `server/index-4.test.ts` | 910 | 5 | — | 2 | 1 |
+| `server/index-5.test.ts` | 898 | 33 | — | — | 5 |
+| `server/index-6.test.ts` | 927 | 5 | — | 2 | 5 |
+| `server/index-7.test.ts` | 945 | 9 | — | 9 | 1 |
+| `server/index-8.test.ts` | 916 | 5 | — | — | 1 |
+| `server/index-9.test.ts` | 951 | 10 | 10 | 2 | — |
+| `server/index-10.test.ts` | 921 | 1 | — | 2 | — |
+| `server/index-11.test.ts` | 930 | 6 | 5 | — | — |
+| `server/index-12.test.ts` | 931 | 12 | — | 7 | 2 |
+| `server/index-13.test.ts` | 921 | 24 | 4 | 21 | 2 |
+| `server/index-14.test.ts` | 525 | 3 | — | 4 | 1 |
+| `server/index-15.test.ts` | 965 | 20 | — | 17 | — |
+| `server/index-16.test.ts` | 870 | 47 | 6 | — | 13 |
+
+Nenhum usa `DMZ_DESKTOP_PARENT` (M1 §3.3 conta 0 no L1). Nenhum está entre os 35 do M1 §3.2.
+
+### Vermelho visto antes
+
+Só com `useIndexServer({ serverMode: true })`, sem outra mudança, um arquivo por vez (`--maxWorkers=2 --no-file-parallelism`), em `c40ce72b`: **126 testes falharam e 233 passaram**.
+- O `index-15` não subiu no prazo da fixture, com o stderr vazio; os outros 15 subiram.
+- As causas, por ordem de quantidade:
+  1. `fetch` cru sem sessão: 401;
+  2. `openSse` sem sessão: `SSE connect failed: 401`;
+  3. rotas internas com capability de teste numa conversa em que nenhuma pessoa escreveu: o turno não tem ator, e a permissão (`bots.create`, `routines`…) dá 403;
+  4. pareamento: 404 `server_mode`;
+  5. rotas que o modo servidor desliga (`/api/fleet`, Local VM e a visão do desktop por arrendamento): 404;
+  6. asserções que só valiam para o dono implícito ou para o modo local, como a forma de `/api/health`, 404 × 403 numa rota desconhecida e o perfil do usuário.
+
+### Ajudantes da fixture (commits próprios, antes do L1)
+
+1. **SSE no modo servidor:**
+   - `openSse` ganha um terceiro argumento, `{ as }`, com quem lê o stream: uma pessoa semeada, ou qualquer coisa com o cookie dela;
+   - com ele, o pedido sai por `node:http` com os mesmos cabeçalhos do proxy de `fixtureApi`: host, origem e esquema públicos, e o cookie da pessoa;
+   - sem ele, nada muda;
+   - os cabeçalhos do proxy saem de um lugar só em `fixture-fetch.ts`.
+2. **Pessoa da fixture no lugar do pareamento:**
+   - `seedFixturePerson(dataDir, url, pessoa)` em `server-fixture.ts` devolve a pessoa semeada, com cookie e token, e o `api` dela pelo proxy. `seedOwner` passa a usá-la;
+   - em `index-fixture.ts`, `asPerson(pessoa)` faz o mesmo para o servidor do arquivo. É o substituto de `asPairedPerson` e do par `POST /api/auth/pairing` + `POST /api/auth/pair`: o escopo `client` do pareamento vira o perfil `member`, e o `admin` vira o perfil `admin`.
+
+### Invariantes de segurança tocadas pelo L1 (Q318)
+
+| Invariante | Onde no L1 | No modo servidor |
+| --- | --- | --- |
+| **pareamento → sessão** | `index` (mensagem de quem pareou), `index-9` (OAuth de MCP só na sessão de administrador que começou), `index-13` e `index-16` (membro pareado com `client`), `index-11` (celular pareado e VM local) | a pessoa semeada com o perfil certo, pela sessão: o mesmo teste, com a mesma asserção sobre quem pode e quem não pode. O caso da renovação de instalação (`index-9`) só existe para o pareamento e não migra |
+| **autoridade de loopback** (Host fora de loopback recusado) | `index`: "rejects non-loopback authorities…" | não migra: o loopback sai no passo 4 (M1 §4.7). No modo servidor, a origem de fora já é recusada por `foreignChange` (`server/identity/http-guard.ts`), coberta pela identidade |
+| **sem credencial, nada** | as asserções 401/403 de quem chega sem nada | ficam, com `{ as: null }`, que manda o pedido pelo proxy sem cookie |
+| **capability presa ao portador e ao bot** | `index-2` (sala do Chief presa ao portador; corpo lento com o bot apagado), `index-7` e `index-12` | ficam; o turno ganha o ator pela linha que o dono escreveu, que é o caminho real |
+| **só o dono/administrador** | `index-13` (conectar um app pelo cartão é do administrador, e o membro só alcança a autorização), `index-16` (anexos privados e imagens só da mensagem certa) | ficam, com o membro e o administrador semeados |
+| **navegador remoto com cookie** | `index-16`: vídeo acima do limite numa sessão de navegador remoto | a sessão da pessoa semeada pelo proxy |
+
+### Não migram (bloco próprio com `serverMode: false`, `decisions.md#preparo-3b-3c-da-14-26`, arquivos mistos)
+
+Lista preliminar, conferida caso a caso no commit do lote:
+- `index`:
+  - a autoridade de loopback;
+  - a tela da frota (`/api/fleet` sai no passo 4, M1 §4.2).
+- `index-9`: a renovação da instalação por pareamento.
+- `index-11`: os casos da VM local (contêiner local, que sai no passo 4, M1 §4.2) e o celular pareado que pede a VM local.
