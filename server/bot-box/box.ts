@@ -21,7 +21,7 @@ import { assertProcessPlanIsBrokered } from "./brokered-spawn.ts";
 import { readServerMode } from "../identity/server-mode.ts";
 import { boxWanted, detectBox, podmanContainer, serverImage, type BoxDetection, type BoxKind } from "./detect.ts";
 import { BOX_WARN_ONLY_CHECKS, mustPassFailures, type BotSandboxReason, type BotSandboxStatus } from "../../shared/bot-sandbox.ts";
-import { openBoxEgressGate, type BoxEgressGate, type EgressGateOptions } from "./egress-gate.ts";
+import { openBoxEgressGate, type BoxAgentNetwork, type BoxEgressGate, type EgressGateOptions } from "./egress-gate.ts";
 import { networkRoute } from "../network-route.ts";
 import { boxEnvironment } from "./env.ts";
 import { openHarnessGate, type HarnessGate } from "./harness-gate.ts";
@@ -63,11 +63,18 @@ export interface WrappedSpawn {
 export type BoxAudienceScope = (input: { threadId: string; botId: string | null; sharedProcess: boolean }) => BoxAudience | null;
 
 /** What the box runtime offers the broker's callers: mint a conversation-bound grant (an MCP server's headers). */
-/** How the box's egress gate and broker are opened: in server mode under the fixed blocks, with the network connectors
- * left out of the egress gate; in local mode the connectors route the sites their admins listed. */
-export function boxGateOptions(env: Record<string, string | undefined>): { egress: Pick<EgressGateOptions, "fixedBlocks" | "upstream">; broker: Pick<CredentialBrokerOptions, "fixedBlocks"> } {
+/** How the box's egress gate and broker are opened: in server mode under the fixed blocks and the agents' network policy,
+ * which knows each process by its broker token, with the network connectors left out of the egress gate; in local mode
+ * the connectors route the sites their admins listed. */
+export function boxGateOptions(
+  env: Record<string, string | undefined>,
+  network: Required<Pick<EgressGateOptions, "identify" | "agentNetwork">>,
+): { egress: Pick<EgressGateOptions, "fixedBlocks" | "upstream" | "identify" | "agentNetwork">; broker: Pick<CredentialBrokerOptions, "fixedBlocks"> } {
   const serverMode = readServerMode(env);
-  return { egress: serverMode ? { fixedBlocks: true } : { fixedBlocks: false, upstream: networkRoute }, broker: { fixedBlocks: serverMode } };
+  return {
+    egress: serverMode ? { fixedBlocks: true, identify: network.identify, agentNetwork: network.agentNetwork } : { fixedBlocks: false, upstream: networkRoute },
+    broker: { fixedBlocks: serverMode },
+  };
 }
 
 export interface BoxBroker {
@@ -206,6 +213,11 @@ export class BoxRunner {
     if (process.versions.electron && usesNodeBridge(this.options.bridge, bridges, relay)) env.ELECTRON_RUN_AS_NODE = "1";
     const inner = bridgedCommand(this.options.bridge, bridges, request.command, request.args, relay);
     const brokered = this.broker(env, plan, request);
+    // Server mode: the proxy address names the process by its broker token, so the egress gate knows its bot.
+    if (this.options.serverMode && plan.net === "isolated" && brokered.token) {
+      const proxy = `http://dmz:${brokered.token}@127.0.0.1:${this.options.egressPort ?? BOX_EGRESS_PORT}`;
+      for (const name of BOX_PROXY_ENV) brokered.env[name] = proxy;
+    }
     try {
       if (this.options.serverMode) {
         assertProcessPlanIsBrokered({ plan, env: brokered.env }, {
@@ -236,9 +248,14 @@ export class BoxRunner {
     const threadId = request.botThreads ? null : ids?.threadId ?? null;
     const minted = broker.mintForProcess({ botId: plan.botId, threadId, grants: {} });
     const rewrite = brokerRewrite(env, minted.token, broker.port);
-    broker.revoke(minted.token);
     const github = boxGithubGit(request.botThreads ? null : this.conversation(request).threadId, [request.cwd, request.conversationFolder].filter((folder): folder is string => Boolean(folder)));
-    if (!Object.keys(rewrite.grants).length && !github) return { env, token: null, release: () => {}, unbrokered: rewrite.unbrokered };
+    if (!Object.keys(rewrite.grants).length && !github) {
+      // Server mode: a process with no key keeps the token, which grants nothing and only names it to the egress gate.
+      if (this.options.serverMode) return { env, token: minted.token, release: () => broker.revoke(minted.token), unbrokered: rewrite.unbrokered };
+      broker.revoke(minted.token);
+      return { env, token: null, release: () => {}, unbrokered: rewrite.unbrokered };
+    }
+    broker.revoke(minted.token);
     const granted = broker.mintForProcess({ botId: plan.botId, threadId, grants: { ...rewrite.grants, ...(github ? { [GITHUB_GRANT]: github.grant } : {}) } });
     const again = brokerRewrite(env, granted.token, broker.port);
     const out = github ? { ...again.env, ...github.env({ port: broker.port, token: granted.token }) } : again.env;
@@ -366,6 +383,7 @@ export class BotBox {
   private started: StartOptions | null = null;
   private audiences: BoxAudienceScope | null = null;
   private turnBearers: TurnBearerLookup | null = null;
+  private agentNetwork: BoxAgentNetwork | null = null;
   /** DMZ_BOT_BOX=required, and the server image (DMZ_SERVER_IMAGE=1): what start() was told. */
   private required = false;
   private shown = false;
@@ -420,7 +438,7 @@ export class BotBox {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const egressSocket = join(dir, "egress.sock"), harnessSocket = join(dir, "harness.sock"), brokerSocket = join(dir, "broker.sock");
     for (const socket of [egressSocket, harnessSocket, brokerSocket]) rmSync(socket, { force: true });
-    const gates = boxGateOptions(env);
+    const gates = boxGateOptions(env, { identify: (token) => this.credentials?.identify(token) ?? null, agentNetwork: () => this.agentNetwork });
     this.egress = await openBoxEgressGate({ socketPath: egressSocket, ...gates.egress });
     this.harness = await openHarnessGate({ socketPath: harnessSocket, port: options.port });
     this.credentials = await openCredentialBroker({ socketPath: brokerSocket, ...gates.broker });
@@ -521,6 +539,10 @@ export class BotBox {
   /** Server mode: a turn's bearer in a spawn passes only as the server minted it; null leaves the minted format alone. Kept
    * for a box started later. */
   trustTurnBearers(lookup: TurnBearerLookup | null): void { this.turnBearers = lookup; this.runner?.trustTurnBearers(lookup); }
+
+  /** Server mode: the agents' network policy and who asked each conversation (server/index.ts, tasks 16 and 17), read at
+   * each new connection; until it is given, the egress gate refuses every connection. */
+  governNetwork(network: BoxAgentNetwork | null): void { this.agentNetwork = network; }
 
   /** On a Team Cloud: the audience rule for every box (server/host/team-box-scope.ts). Kept for a box started later. */
   scopeAudiences(scope: BoxAudienceScope | null): void { this.audiences = scope; this.runner?.scopeAudiences(scope); }

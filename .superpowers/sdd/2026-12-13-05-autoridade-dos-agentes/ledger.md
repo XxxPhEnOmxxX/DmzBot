@@ -387,3 +387,8 @@ Ficam:
 10. **Runtime externo.** `externalRuntimeMayCall` (`server/index.ts:1628`) também permite `GET /api/internal/agents`, além do repasse e do `assignment-status`. Toca a Tarefa 9.
 11. **Entradas sem rota.** `POST /api/internal/escalate` está na cerca (`server/host/outside-fence.ts:13`) sem rota que a trate. `GET /api/internal/box-probe` é só do autoteste da caixa. `POST computer-control` está na cerca e responde sempre 405. A catraca das rotas precisa tratá-las à parte.
 12. **Rotas montadas por prefixo.** `x/`, `research/`, `meetings/`, `lent/mcp/`, `mcp-http/` e `threads/:id/close` não aparecem por inteiro num `git grep`. A catraca precisa tratá-las por padrão de caminho.
+
+## Trilha C — Tarefa 15
+
+- **Item fora:** o teste “a versão anterior lê `config.json` e o registro do bot com os campos novos” não foi escrito, por decisão do usuário ([#05-sem-compatibilidade](../../../docs/changes/decisions.md#05-sem-compatibilidade)): o projeto não tem instalação funcionando. `agentNetwork` e `networkAllow` continuam aditivos e opcionais.
+- **Identidade nos gates:** como em [#contratos-da-tarefa-15-da-05](../../../docs/changes/decisions.md#contratos-da-tarefa-15-da-05). A caixa reconhece cada processo pelo token do broker no `Proxy-Authorization`, e o navegador pela sessão, via `who`. A ligação ao `server/index.ts` fica para as tarefas 16 e 17.

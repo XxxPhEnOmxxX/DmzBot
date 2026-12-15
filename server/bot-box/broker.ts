@@ -107,6 +107,9 @@ export interface CredentialBroker {
   revokeThread(threadId: string): void;
   /** Why a token is refused for `grant`, or the grant. */
   lookup(token: string, grant: string): { ok: true; grant: BrokerGrant; botId: string | null; threadId: string | null } | { ok: false; status: 401 | 403; error: "unknown_token" | "expired_token" | "not_granted" };
+  /** The bot and conversation of a live token, grant or not, or null: how the box's egress gate tells which process
+   * connects in server mode (the token is in its Proxy-Authorization). */
+  identify(token: string): { botId: string | null; threadId: string | null } | null;
   stats(): { tokens: number; forwarded: number; refused: number };
   close(): Promise<void>;
 }
@@ -172,6 +175,13 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
     const found = Object.hasOwn(stored.grants, grant) ? stored.grants[grant] : undefined;
     if (!found) { stats.refused += 1; return { ok: false, status: 403, error: "not_granted" }; }
     return { ok: true, grant: found, botId: stored.botId, threadId: stored.threadId };
+  };
+  const identify: CredentialBroker["identify"] = (token) => {
+    if (!TOKEN.test(token)) return null;
+    const hash = hashToken(token);
+    const stored = tokens.get(hash.toString("hex"));
+    if (!stored || !timingSafeEqual(stored.hash, hash) || stored.expiresAt <= now()) return null;
+    return { botId: stored.botId, threadId: stored.threadId };
   };
   const requestFn = options.request;
   const resolve = options.resolve ?? resolveTarget;
@@ -272,6 +282,7 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
           stats.tokens = tokens.size;
         },
         lookup,
+        identify,
         stats: () => { sweep(); stats.tokens = tokens.size; return { ...stats }; },
         close: () => new Promise<void>((closed) => { for (const socket of sockets) socket.destroy(); server.close(() => closed()); }),
       });

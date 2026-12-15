@@ -8,6 +8,7 @@ import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../../browse
 import { BrowserEgress, OwnListeners, staticOwnPorts, UNSHARED_NOTICE } from "./registry.ts";
 import type { ListenerOwnership } from "./ownership.ts";
 import { refusalFor } from "./policy.ts";
+import type { AgentNetwork, AgentNetworkSource } from "../../agent-network/policy.ts";
 
 const noScans = { streamPorts: () => [], devToolsPorts: () => [] };
 
@@ -285,6 +286,77 @@ describe("one gate per browser session", () => {
         expect(await socksCode(otherPort, "www.instagram.com", 443), `${host}: its own way`).toBe(4);
         expect(offered, `${host} sent a connection to the person's computer`).toEqual([]);
       } finally { await other.close(); }
+    }
+  });
+});
+
+describe("the agents' network policy in a bot's browser (server mode)", () => {
+  const ownership = { botOwned: async () => false } as unknown as ListenerOwnership;
+  const PUBLIC = [{ address: "203.0.113.7", family: 4 }];
+  const socksCode = (gatePort: number, host: string, port: number) => new Promise<number>((resolve) => {
+    const name = Buffer.from(host);
+    const socket = connect(gatePort, "127.0.0.1", () => socket.write(Buffer.concat([Buffer.from([5, 1, 0, 5, 1, 0, 3, name.length]), name, Buffer.from([port >> 8, port & 0xff])])));
+    let received = Buffer.alloc(0);
+    socket.on("error", () => {});
+    socket.on("data", (chunk: Buffer) => { received = Buffer.concat([received, chunk]); if (received.length >= 12) { socket.destroy(); resolve(received[3]!); } });
+    socket.on("close", () => resolve(received[3] ?? -1));
+  });
+
+  function egress(setup: { serverMode: boolean; who?: (session: string) => { bot: string; person: string | null } | null; policy?: AgentNetwork | null; botAllow?: Record<string, string[]> }) {
+    const denied: unknown[] = [], asked: string[] = [];
+    const source: AgentNetworkSource | null = setup.policy === null ? null : {
+      policy: () => { asked.push("policy"); return setup.policy ?? { mode: "free", destinations: [] }; },
+      botAllow: (bot) => setup.botAllow?.[bot], record: () => {}, denied: (entry) => denied.push(entry),
+    };
+    const value = new BrowserEgress();
+    value.configure({
+      host: "server", serverMode: setup.serverMode, config: () => ({}), listeners: new OwnListeners("server", { env: {}, ...noScans }), ownership,
+      resolve: async () => PUBLIC, ...(setup.who ? { who: setup.who } : {}), agentNetwork: () => source,
+    });
+    return { value, denied, asked };
+  }
+
+  it("refuses a connection outside the policy or the bot's list, with the bot and who asked, and says so on the page-health line", async () => {
+    const { value, denied } = egress({ serverMode: true, who: () => ({ bot: "bot-a", person: "p_ana" }), policy: { mode: "allowlist", destinations: ["api.exemplo.com"] }, botAllow: { "bot-a": ["*.cdn.exemplo.com"] } });
+    try {
+      const port = await value.open("session-a");
+      expect(await socksCode(port, "elsewhere.test", 443)).toBe(2);
+      expect(await socksCode(port, "api.exemplo.com", 443)).toBe(2);
+      expect(denied).toEqual([
+        { host: "elsewhere.test", port: 443, bot: "bot-a", person: "p_ana", reason: "outside-policy" },
+        { host: "api.exemplo.com", port: 443, bot: "bot-a", person: "p_ana", reason: "outside-bot-list" },
+      ]);
+      expect(value.takeNotice("session-a")).toMatch(/"elsewhere\.test:443" \(blocked: outside the agents' internet access policy\).*"api\.exemplo\.com:443" \(blocked: outside this bot's own list of sites\)/);
+    } finally {
+      await value.close();
+    }
+  });
+
+  it("refuses every connection of a session it cannot tell the bot of, or while it has no policy to read", async () => {
+    for (const setup of [{ serverMode: true }, { serverMode: true, who: () => null }, { serverMode: true, who: () => ({ bot: "bot-a", person: null }), policy: null }]) {
+      const { value } = egress(setup);
+      try {
+        expect(await socksCode(await value.open("session-a"), "api.exemplo.com", 443), JSON.stringify(Object.keys(setup))).toBe(2);
+      } finally {
+        await value.close();
+      }
+    }
+  });
+
+  it("local mode never consults the policy: a destination its own rules allow goes on to connect", async () => {
+    let asked = 0;
+    const value = new BrowserEgress();
+    value.configure({
+      host: "server", serverMode: false, config: () => ({}), listeners: new OwnListeners("server", { env: {}, ...noScans }),
+      ownership: { botOwned: async () => true } as unknown as ListenerOwnership, resolve: async () => [{ address: "127.0.0.2", family: 4 }],
+      who: () => { asked += 1; return null; }, agentNetwork: () => { asked += 1; return null; },
+    });
+    try {
+      // A bot's own port on loopback, which local mode allows: nothing listens there, so the gate answers connection-refused.
+      expect(await socksCode(await value.open("session-a"), "dev.exemplo.com", 1)).toBe(5);
+      expect(asked).toBe(0);
+    } finally {
+      await value.close();
     }
   });
 });

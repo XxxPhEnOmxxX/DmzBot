@@ -178,6 +178,16 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
     expect(leaks(step, signedIn.files)).toEqual([]);
   });
 
+  it("accepts the process's broker token in the proxy address, which tells the egress gate who connects (decisions.md#contratos-da-tarefa-15-da-05)", () => {
+    const step = attempt(signedIn.runner({ serverMode: true, lookup: true }), signedIn.request({}));
+    expect(step).toHaveProperty("wrapped");
+    if (!("wrapped" in step)) return;
+    for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"]) {
+      expect(step.wrapped.env[name], name).toMatch(new RegExp(`^http://dmz:dmz_t0_[0-9a-f]{48}@127\\.0\\.0\\.1:${BOX_EGRESS_PORT}$`));
+    }
+    expect(leaks(step.wrapped, signedIn.files)).toEqual([]);
+  });
+
   it("the turn's bearers pass only as the values minted for the turn, never another value under their names", () => {
     const run = (env: Record<string, string>, lookup: boolean) => attempt(signedIn.runner({ serverMode: true, lookup }), signedIn.request({ env }));
     const providerKey = SERVER_ENV.ANTHROPIC_API_KEY!;

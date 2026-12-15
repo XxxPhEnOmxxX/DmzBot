@@ -573,11 +573,61 @@ describe("the self-check's kernel-keyring call", () => {
 });
 
 describe("the box's gates in server mode", () => {
-  it("turns the fixed blocks on in the egress gate and the broker, and takes the network connectors out of the egress gate", () => {
-    expect(boxGateOptions({ DMZ_MODE: "server" })).toEqual({ egress: { fixedBlocks: true }, broker: { fixedBlocks: true } });
+  const network = { identify: () => null, agentNetwork: () => null };
+
+  it("turns the fixed blocks on in the egress gate and the broker, takes the network connectors out of the egress gate, and puts the agents' network in", () => {
+    expect(boxGateOptions({ DMZ_MODE: "server" }, network)).toEqual({ egress: { fixedBlocks: true, identify: network.identify, agentNetwork: network.agentNetwork }, broker: { fixedBlocks: true } });
   });
 
-  it("leaves local mode as it is: the network connectors route their sites, and no fixed blocks are added", () => {
-    expect(boxGateOptions({})).toEqual({ egress: { fixedBlocks: false, upstream: networkRoute }, broker: { fixedBlocks: false } });
+  it("leaves local mode as it is: the network connectors route their sites, no fixed blocks, and no agents' network policy", () => {
+    expect(boxGateOptions({}, network)).toEqual({ egress: { fixedBlocks: false, upstream: networkRoute }, broker: { fixedBlocks: false } });
+  });
+});
+
+describe("BoxRunner.wrap: the process's token in the proxy address", () => {
+  const setup = { dataDir: "/data/.dmzbot", home: "/data", codeRoots: ["/app"], engineRoots: [], bridges: [{ name: "egress", port: BOX_EGRESS_PORT, socket: "/data/.dmzbot/box/egress.sock" }, { name: "broker", port: 8798, socket: "/data/.dmzbot/box/broker.sock" }] };
+  function broker() {
+    const live = new Map<string, { botId: string | null; threadId: string | null; grants: string[] }>();
+    let n = 0;
+    return {
+      live,
+      port: 8798,
+      mintForProcess: (input: { botId?: string | null; threadId?: string | null; grants: Record<string, unknown> }) => {
+        const token = `dmz_t0_${(++n).toString(16).padStart(48, "0")}`;
+        live.set(token, { botId: input.botId ?? null, threadId: input.threadId ?? null, grants: Object.keys(input.grants) });
+        return { token };
+      },
+      revoke: (token: string) => { live.delete(token); },
+    };
+  }
+  const PROXY_NAMES = ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"];
+
+  it("server mode: every proxy variable carries dmz:<the process's token>, the token says its bot and conversation, and it ends with the process", () => {
+    const minted = broker();
+    const runner = new BoxRunner({ bwrap: "/usr/bin/bwrap", bridge, setup, denyEnv: new Set(), broker: minted, serverMode: true });
+    const wrapped = runner.wrap({ command: "/usr/bin/sh", args: ["-c", "curl https://api.exemplo.com"], cwd: "/data/.dmzbot/task-workspaces/b1/t1", env: { PATH: "/usr/bin", HOME: "/data" } });
+    const token = /^http:\/\/dmz:(dmz_t0_[0-9a-f]{48})@127\.0\.0\.1:(\d+)$/.exec(wrapped.env.HTTP_PROXY ?? "");
+    expect(token, wrapped.env.HTTP_PROXY).not.toBeNull();
+    expect(Number(token![2])).toBe(BOX_EGRESS_PORT);
+    for (const name of PROXY_NAMES) expect(wrapped.env[name]).toBe(wrapped.env.HTTP_PROXY);
+    expect(wrapped.token).toBe(token![1]);
+    expect(minted.live.get(token![1])).toEqual({ botId: "b1", threadId: "t1", grants: [] });
+    wrapped.release();
+    expect(minted.live.has(token![1])).toBe(false);
+  });
+
+  it("server mode: a process with keys uses the same token for its keys and for the proxy", () => {
+    const minted = broker();
+    const runner = new BoxRunner({ bwrap: "/usr/bin/bwrap", bridge, setup, denyEnv: new Set(), broker: minted, serverMode: true });
+    const wrapped = runner.wrap({ command: "/usr/local/bin/claude", args: [], cwd: "/data/.dmzbot/task-workspaces/b1/t1", engine: "claudeAgent", env: { PATH: "/usr/bin", HOME: "/data", ANTHROPIC_API_KEY: "sk-ant-fixture" }, allowEnv: ["ANTHROPIC_API_KEY"] });
+    expect(wrapped.env.ANTHROPIC_API_KEY).toMatch(/^dmz_t0_/);
+    expect(wrapped.env.HTTP_PROXY).toBe(`http://dmz:${wrapped.env.ANTHROPIC_API_KEY}@127.0.0.1:${BOX_EGRESS_PORT}`);
+  });
+
+  it("local mode: the proxy address carries no credential", () => {
+    const runner = new BoxRunner({ bwrap: "/usr/bin/bwrap", bridge, setup, denyEnv: new Set(), broker: broker() });
+    const wrapped = runner.wrap({ command: "/usr/bin/sh", args: ["-c", "true"], cwd: "/data/.dmzbot/task-workspaces/b1/t1", env: { PATH: "/usr/bin", HOME: "/data" } });
+    for (const name of PROXY_NAMES) expect(wrapped.env[name]).toBe(`http://127.0.0.1:${BOX_EGRESS_PORT}`);
+    expect(wrapped.token).toBeNull();
   });
 });
