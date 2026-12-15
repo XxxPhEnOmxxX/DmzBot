@@ -913,3 +913,30 @@ O plano e o ledger não o cobriam. `server/included-services.ts:44` lê `DMZ_CLO
   - `scripts/prepare-cloudflared.mjs` fica: o desktop o usa (`package.json`, `after-pack.mjs` e os workflows);
   - a fixture de `scripts/testing/deploy-update.test.ts:58` ainda tem o campo `cloudHomeImage` no manifesto do canal: conferir na T10 se o manifesto real ainda o lê;
   - o ponto "Hosted or shared workspaces" do modelo de ameaças (T6) e os charters ficam para a T11 depois da junção.
+
+## Retiradas da tabela da T7 (`decisions.md#tabela-da-13-06`)
+
+Executor: Claude Code #4, 2026-12-15, trilha A. O usuário decidiu a tabela; cada item saiu num commit próprio, com typecheck verde. As linhas da tabela de arquivos acima (100, 147, 163 e 179) ficam como estavam: valem as notas abaixo.
+
+| Item | Commit | O que saiu | Testes |
+|---|---|---|---|
+| 1 | `3fb5230184` | `host/idle-reclaim.ts`, `host/orphan-sweep.ts` e os três testes; a lista do `workspace-backup.ts` fica só com `.removing`; a entrada de `every-bot-process.test.ts` | 15 arquivos, 204 |
+| 4, 5 e 6 | `2ae3b70188` | `server/trial-credit.ts` e o teste, `perf/diagnose-walk.ts` e `perf/storage-history.ts`. O caso que cobre `TRIAL_CREDIT_REFUSED` e `trialCreditKind` (ainda usados por `today.ts` e pelo chat) vai para `shared/trial-credit.test.ts` | 24 arquivos, 203 |
+| 7 | `9650a6ecc8` | `routes/browser-sign-in-backups.ts` (não tinha teste), a criação e o export em `host/browser.ts` e o registro no `index.ts` | 7 arquivos, 82 |
+| 9 | `cad2f0f8c6` | `first-hour*` (host, módulo, palavras e testes), os ganchos no `index.ts` e a entrada `REMAINING` da catraca de admin; o `value-ledger` fica | 13 arquivos, 146; `src/locales` 18 |
+| 10 e 11 | `dc431df817` | `host/no-ai-notice.ts`, `host/team-ai-owner.ts`, `host/share-notice.ts` e os testes; os deps `noAiRefusal` (`routes/bot-messages.ts`) e `shared` (`routes/bot-access.ts`); as 6 chaves `server.noAi.*` dos locales (`i18n:check` válido) | 77 |
+| 13 | `e97b910028` | `server/team-templates.ts`, o tipo e os ramos `library` de `routes/share.ts` e `host/share.ts`; as ações `list_team_library`, `add_to_team_library` e `import_from_team_library` da ferramenta `share` e o campo `slug`; as linhas de `internal-body-needs`. Goldens do catálogo regravados; a linha de base `default+hosting` de `agents-bridge-wire` baixa para 19321, como o teste pede | 23 arquivos, 461 |
+| 12 | `8109ef37ad` | `server/team-welcome.ts` e o teste; o comentário de `request-auth.ts`. A regra de `PUT /api/me/welcome` fica: o cliente ainda pede o caminho e `routes/me.ts` responde 404 | 5 arquivos, 98 |
+| 17 (servidor) | `3010a46fa6` | os estados `moving`, `returning`, `moved` e `arrived` e o esquema `team` de `routes/bot-moves.ts`; o ramo de time de `moved()` (`removeForBot`). `back` fica: só traz de volta a linha de um lugar da pessoa | 9 arquivos, 89; e2e de lugares e `cloud-send`, 14 |
+
+**Ficam para a junção (item 17):** a linha `/api/team-move-in/*` da tabela de rotas e o texto do 404 de `routes/bot-moves.ts` ("Bots move into a team from My Cloud."), que saem com o cliente.
+
+**Testes de ausência:** nenhum. Os casos que só provavam o que saiu foram retirados: o 400 dos estados antigos na rota e no e2e de lugares, a compatibilidade com um servidor sem os estados de lugar, a ida a um time e a volta recusada de um time.
+
+**Achados sem mudança (para o orquestrador):**
+- `browser-sites.ts`: `signInBackups`, `restoreSignIns`, `backupSignIns` e o tipo `SignInBackup` ficaram sem chamador desde o item 7;
+- `routes/bot-messages.ts:149,557`: o `teamAiOwnerName?` não tem mais produtor (item 10); só `helper-followup.test` o usa;
+- o `value-ledger` (item 9 manda ficar) não tem mais produtor: só `proactive.ts` importa o tipo;
+- `host/conversation-folder-cleanup.ts` (itens 2 e 8, fica para a 2026-12-15-12) ainda cita o `idle-reclaim` nos comentários e tem a opção `ownThread`, que só ele usava;
+- `electron/bot-move-main.mjs` (a ida ao My Cloud, 14-26) ainda manda `moving`, `moved` e `back` com `my-cloud`. Os dois primeiros agora são 400. O `back` já era recusado desde `939a606988`. O arquivo importa `createTeamMove` de `electron/team-move.mjs`, que a decisão manda retirar na trilha B;
+- `hold()` ainda recusa o bot padrão com "everyone on a team gets their own".
