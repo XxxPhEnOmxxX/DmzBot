@@ -53,6 +53,17 @@ describe.runIf(process.platform !== "win32")("the Compose healthcheck, through C
     expect(healthcheck(readFileSync(join(ROOT, "deploy", "install.sh"), "utf8"))).toBe(command);
   });
 
+  it("update.sh asks the same way: its question passes on the server, and fails elsewhere", () => {
+    const text = readFileSync(join(ROOT, "deploy", "update.sh"), "utf8");
+    const line = text.split("\n").find((row) => row.includes("answers() {") && row.includes("--unix-socket"));
+    const [, inside, check] = line?.match(/sh -c '([^']*)' 2>\/dev\/null \| (grep [^;]*);/) ?? [];
+    expect(inside && check, line).toBeTruthy();
+    const asks = (at: string) => spawnSync("sh", ["-c", `sh -c "$INSIDE" | ${check}`], { encoding: "utf8", timeout: 20_000, env: { ...process.env, INSIDE: inside!, DMZ_TUNNEL_SOCKET: at } }).status;
+    expect(asks(socket)).toBe(0);
+    expect(asks(other)).not.toBe(0);
+    expect(asks(join(folder, "missing.sock"))).not.toBe(0);
+  });
+
   it("passes on the server in server mode, and fails on any other answer or no socket", () => {
     expect(runs(command, socket)).toBe(0);
     expect(runs(command, other)).not.toBe(0);

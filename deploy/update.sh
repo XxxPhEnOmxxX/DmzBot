@@ -470,7 +470,14 @@ stop_server() {
   [ -z "$cid" ] || [ "$(inspect '{{.State.Running}}' "$cid")" = false ]
 }
 
-answers() { compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 "http://127.0.0.1:${DMZ_PORT:-8799}/api/health"' 2>/dev/null | grep -q dmzbot; }
+# The server's health as Caddy reaches it: through the edge socket (DMZ_TUNNEL_SOCKET), where the server in server mode
+# answers {"ok":true} and nothing else (2026-12-12-09, Q235), so an answer proves that way in as well. A rootless Podman
+# install has no edge socket, and keeps its question until it leaves (E4).
+if [ -n "$UNIT" ]; then
+  answers() { compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 "http://127.0.0.1:${DMZ_PORT:-8799}/api/health"' 2>/dev/null | grep -q dmzbot; }
+else
+  answers() { compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 --unix-socket "${DMZ_TUNNEL_SOCKET:-/run/dmzbot/http.sock}" "http://localhost/api/health"' 2>/dev/null | grep -qxF '{"ok":true}'; }
+fi
 reported_version() {
   compose exec -T "$SERVICE" sh -c 'curl -sf --max-time 5 "http://127.0.0.1:${DMZ_PORT:-8799}/.well-known/dmzbot/environment"' 2>/dev/null | json_top version
 }

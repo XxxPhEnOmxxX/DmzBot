@@ -95,6 +95,8 @@ services:
     shm_size: 512m
     volumes:
       - ./data:/data
+      # The edge socket, as the installer's compose.yaml has it: update.sh asks the server's health there (Q235).
+      - edge:/run/dmzbot
     ports:
       - "80:80"
       - "443:443"
@@ -102,8 +104,10 @@ services:
       DMZ_PORT: "8799"
       DMZ_WEBHOOK_PORT: "8800"
       DMZ_PUBLIC_URL: https://${DOMAIN}
+      DMZ_TUNNEL_SOCKET: /run/dmzbot/http.sock
+      DMZ_MODE: server
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot"]
+      test: ["CMD-SHELL", "curl -sf --max-time 4 --unix-socket /run/dmzbot/http.sock http://localhost/api/health | grep -qxF '{\"ok\":true}'"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -120,6 +124,8 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./caddy/data:/data
       - ./caddy/config:/config
+volumes:
+  edge:
 COMPOSE
   owner=$(docker run --rm --network none --entrypoint id "$REPO:v$FROM" -u)
   mkdir -m 700 "$DIR/data" && chown "$owner:$owner" "$DIR/data"

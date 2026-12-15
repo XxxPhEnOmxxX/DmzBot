@@ -78,7 +78,7 @@ function install(target: Record<string, unknown> = {}, extra: Record<string, unk
   chmodSync(join(root, "bin", "docker"), 0o755);
   const next = { ...NEW, ...target };
   // A version that never answers is waited for; two seconds of that is enough here.
-  const wait = next.behaviour === "silent" ? { DMZ_UPDATE_WAIT_S: "2" } : {};
+  const wait = ["silent", "no-edge", "edge-other"].includes(next.behaviour ?? "") ? { DMZ_UPDATE_WAIT_S: "2" } : {};
   writeFileSync(join(fake, "state.json"), JSON.stringify({
     serial: 1, composeReadsPin: true, defaultImage: `${REPO}:latest`, dataVolume: "deploy_data", images: [OLD, next],
     containers: { dmz: { id: "dmz-1", image: OLD.id, status: "running", restarts: 0 }, caddy: { id: "caddy-1", status: "running" } },
@@ -229,6 +229,28 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(again.said).toEqual(["Downloading 0.1.151…", "This server already runs 0.1.151. Nothing to do."]);
     expect(box.calls().slice(calls).some((call) => /^(compose (stop|up)|run|volume (create|rm))/.test(call))).toBe(false);
     expect(box.env()).toBe(`${ENV}DMZ_IMAGE=${NEW.refs[0]}\n`);
+  });
+
+  // Q235 (2026-12-12-09): the server's health is asked as Caddy reaches it, through the edge socket, and only
+  // {"ok":true} counts; a version that answers only on its own machine has lost the way in.
+  it("asks the new version's health through Caddy's socket, and takes nothing but {\"ok\":true}", () => {
+    const box = install();
+    expect(box.run().status).toBe(0);
+    const asked = box.calls().filter((call) => call.includes("/api/health\""));
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((call) => call.includes('--unix-socket "${DMZ_TUNNEL_SOCKET:-/run/dmzbot/http.sock}" "http://localhost/api/health"'))).toBe(true);
+  });
+
+  it.each([["its edge socket is not there", "no-edge"], ["its edge socket answers something else", "edge-other"]])("rolls back a version when %s", (_, behaviour) => {
+    const box = install({ behaviour });
+    const failed = box.run();
+    expect(failed.status).toBe(1);
+    expect(failed.said.slice(-3)).toEqual([
+      "The update to 0.1.151 did not work: it did not answer within 2 seconds.",
+      "Putting back the version and the data from before the update…",
+      "Your server runs 0.1.150 again, with its data as it was before the update.",
+    ]);
+    expect(box.env()).toBe(ROLLED_BACK);
   });
 
   it("puts back the old image, its settings and the data when the new version never answers", () => {

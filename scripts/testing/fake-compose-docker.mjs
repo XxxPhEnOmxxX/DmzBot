@@ -101,6 +101,12 @@ function compose(rest) {
     if (serving.behaviour === "silent") fail("", 7);
     // A version with the count (`counts`) answers how many engines can start a bot; an older one has no such route.
     if (line.includes("/api/health/engines")) return serving.counts ? out(JSON.stringify({ app: "dmzbot", engines: serving.engine ? 1 : 0 })) : fail("", 22);
+    // Through Caddy's socket the server in server mode says {"ok":true} alone; `no-edge`: its socket is not there;
+    // `edge-other`: something there answers what the server tells its own machine.
+    if (line.includes("--unix-socket") && line.includes("/api/health")) {
+      if (serving.behaviour === "no-edge") return fail("", 7);
+      return out(serving.behaviour === "edge-other" ? '{"app":"dmzbot"}' : '{"ok":true}');
+    }
     if (line.includes("/api/health")) return out('{"app":"dmzbot"}');
     if (line.includes("/environment")) return out(JSON.stringify({ environmentId: "e", version: serving.serves ?? serving.version }));
   }
