@@ -66,7 +66,6 @@ describe.skipIf(!available)(`the real box (${detection.box === "bwrap" ? "bubble
       const result = await runBoxSelfCheck({ ...options(), mutate: new Set([mutation as never]) });
       expect(result.error, mutation).toBeUndefined();
       for (const id of checks) expect(result.failed, `${mutation} should fail ${id}`).toContain(id);
-      // share-net drops the two isolated-network checks instead of failing them; everything else holds.
       const other = result.failed.filter((id) => !checks.includes(id) && id !== NESTED);
       expect(other, `${mutation} broke more than it should`).toEqual([]);
     }
