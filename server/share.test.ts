@@ -11,7 +11,6 @@ import { readShareFolder } from "../shared/share-folder.ts";
 import { createShareToolRoute, importSource, type ShareToolContext } from "./routes/share.ts";
 import { GithubTemplateError } from "./share-github.ts";
 import { createCommunityPublisher, type CommunityResult } from "./share-publish.ts";
-import { pagesHomeSignature } from "./pages/access.ts";
 import type { ExportablePackageSkill } from "./package-export.ts";
 import { createShareHost, creditName, readFolderFromDisk } from "./share.ts";
 import type { Routine } from "./routines.ts";
@@ -184,20 +183,6 @@ describe("publishing", () => {
     expect(sent!.init.redirect).toBe("error");
     expect((sent!.init.headers as Record<string, string>).authorization).toBe("Bearer dmz_pd_token");
     expect(JSON.parse(String(sent!.init.body))).toEqual({ slug: "helper", files: { "bot.md": "x", "avatars/helper.png": { base64: "iVBORw0K" } } });
-  });
-
-  it("signs a Cloud home's submission over the community label, and shows the Admin's own sentence when it refuses", async () => {
-    const home = { kind: "home" as const, url: "https://admin.example.com/api/cloud/pages/token", machineId: "cm-home", secret: "s".repeat(43) };
-    let headers: Record<string, string> = {}, body = "";
-    let answer = Response.json({ error: "slug_taken", message: "Someone else already shares a template by that name." }, { status: 409 });
-    const publisher = createCommunityPublisher({ repository: COMMUNITY, access: () => home, now: () => 1_792_670_400_000,
-      fetch: (async (_url: string, init: RequestInit) => { headers = init.headers as Record<string, string>; body = String(init.body); return answer; }) as typeof fetch });
-    expect(await publisher.submit({ slug: "a", files: { "bot.md": "x" } })).toEqual({ ok: false, reason: "failed", message: "Someone else already shares a template by that name." });
-    const expected = pagesHomeSignature(home.secret, home.machineId, headers["x-dmz-cloud-timestamp"]!, headers["x-dmz-cloud-nonce"]!, body, "dmz-community-v1");
-    expect(headers["x-dmz-cloud-signature"]).toBe(`v1=${expected}`);
-    expect(expected).not.toBe(pagesHomeSignature(home.secret, home.machineId, headers["x-dmz-cloud-timestamp"]!, headers["x-dmz-cloud-nonce"]!, body));
-    answer = Response.json({ prUrl: "https://github.com/example/community-templates/pull/2", link: "https://github.com/example/community-templates/tree/b/teams/a", updated: true });
-    expect(await publisher.submit({ slug: "a", files: { "bot.md": "x" } })).toMatchObject({ ok: true, prUrl: "https://github.com/example/community-templates/pull/2" });
   });
 
   it("sends a folder the Admin's checks accept: BotMRR v2 frontmatter, skills named as their folders, pictures as base64, paused routines, under the caps", async () => {

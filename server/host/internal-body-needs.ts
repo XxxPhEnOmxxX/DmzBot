@@ -30,8 +30,8 @@ type Rule = (body: Body, turn: BodyTurn) => readonly BodyNeed[];
 
 const SHARE = new Map<unknown, Permission>([
   ["publish", "publish.create"], ["publish_to_repo", "publish.create"],
-  ["import", "bots.create"], ["list_team_library", "bots.create"], ["import_from_team_library", "bots.create"],
-  ["export", "bots.manage"], ["add_to_team_library", "server.manage"],
+  ["import", "bots.create"],
+  ["export", "bots.manage"],
 ]);
 
 const asBody = (value: unknown): Body => (value && typeof value === "object" && !Array.isArray(value) ? value as Body : {});

@@ -60,9 +60,6 @@ function profiles(): Record<string, Record<string, string>> {
       }
     }
   }
-  for (const name of ["skills+shared+voice", "skills+shared+voice+non-chief"]) {
-    all[`${name}+cloud-home`] = { ...all[name]!, DMZ_CLOUD_HOME: "1" };
-  }
   all["skills+shared+voice+x"] = { ...all["skills+shared+voice"]!, DMZ_X_RESEARCH: "1", DMZ_RESEARCH: "1" };
   all["skills+shared+voice+x+team"] = { ...all["skills+shared+voice+x"]!, DMZ_TEAM_PEOPLE: "1" };
   all["skills+shared+voice+x+team+images"] = { ...all["skills+shared+voice+x+team"]!, DMZ_IMAGE_GENERATION: "1" };
@@ -75,8 +72,6 @@ function profiles(): Record<string, Record<string, string>> {
   all["default+hosting"] = { ...all.default!, DMZ_APP_HOSTING: "1" };
   all["skills+shared+voice+x+team+images+hosting+video"] = { ...all["skills+shared+voice+x+team+images+hosting"]!, DMZ_VIDEO_GENERATION: "1" };
   all["default+video"] = { ...all.default!, DMZ_VIDEO_GENERATION: "1" };
-  all["skills+shared+voice+x+team+board"] = { ...all["skills+shared+voice+x+team"]!, DMZ_TEAM_BOARD: "1" };
-  all["default+room+board"] = { ...all["default+room"]!, DMZ_TEAM_PEOPLE: "1", DMZ_TEAM_BOARD: "1" };
   all["default+tools-off"] = { ...all.default!, DMZ_TOOLS_OFF: "pages,meetings" };
   all["skills+teammates-off"] = { ...all.skills!, DMZ_TEAMMATE_SKILLS: "0" };
   return all;
@@ -109,8 +104,6 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+voice+non-chief": 22750,
   "skills+shared+non-chief": 22035,
   "skills+shared+voice+non-chief": 22790,
-  "skills+shared+voice+cloud-home": 23311,
-  "skills+shared+voice+non-chief+cloud-home": 22806,
   "skills+shared+voice+x": 23356,
   "skills+shared+voice+x+team": 23356,
   "default+legacy-switches": 18218,
@@ -122,12 +115,10 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+voice+x+team+images": 23384,
   "default+images": 18246,
   "skills+shared+voice+x+team+images+hosting": 24647,
-  "default+hosting": 19865,
+  "default+hosting": 19321,
   "skills+shared+voice+x+team+images+hosting+video": 24663,
   "default+video": 18349,
   "default+tools-off": 16419,
-  "skills+shared+voice+x+team+board": 23393,
-  "default+room+board": 16987,
   "skills+teammates-off": 22112,
 };
 
@@ -286,7 +277,7 @@ describe("agents proxy tools/list golden with the tool bridge on", () => {
     }
     // So a bot that is not a Chief is not told the Chief-only tools exist.
     const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.DMZ_CHIEF_OF_STAFF === "0");
-    expect(nonChief).toHaveLength(10);
+    expect(nonChief).toHaveLength(9);
     for (const name of nonChief) {
       for (const tool of CHIEF_ONLY_TOOLS) expect(wires[name], `${name}: ${tool}`).not.toContain(tool);
       const chiefTwin = name.startsWith("non-chief") ? name.replace("non-chief", "default") : name.replace("+non-chief", "");

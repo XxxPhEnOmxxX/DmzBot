@@ -21,7 +21,6 @@ export interface SettingsContext {
   home: boolean;
   /** a DmzBot Cloud's page, personal or a team's */
   cloud: boolean;
-  team: boolean;
   /** this app drives another computer (paired-client mode) */
   client: boolean;
   admin: boolean;
@@ -54,8 +53,8 @@ export interface SettingsPage {
 
 const notClient = (ctx: SettingsContext) => !ctx.client;
 const browserAdmin = (ctx: SettingsContext) => !ctx.desktop && ctx.admin;
-/** What only an admin can use: a team's member isn't offered it at all (the installation's AI, desktops, spending, data). */
-const adminPage = (ctx: SettingsContext) => !ctx.client && !(ctx.team && !ctx.admin);
+/** What only an admin can use (the installation's AI, desktops, spending, data); in the local mode everyone here is one. */
+const adminPage = (ctx: SettingsContext) => !ctx.client;
 /** What a permission opens: in server mode a page follows it, and everywhere else the old rule `local` stands. */
 const byPermission = (permission: Permission, local: (ctx: SettingsContext) => boolean) =>
   (ctx: SettingsContext) => ctx.identity === true ? !ctx.client && ctx.can(permission) : local(ctx);
@@ -92,7 +91,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "data", owner: "place", labelKey: "settings.page.data", icon: Archive, when: advancedOnly(byPermission("server.manage", adminPage)),
     synonyms: ["data", "storage", "attachments", "activity", "audit"] },
   { id: "people", owner: "place", labelKey: "settings.section.people", icon: Users,
-    when: (ctx) => ctx.identity === true ? !ctx.client && ctx.can("people.manage") : !ctx.client && ctx.admin && (ctx.team || (!ctx.desktop && !ctx.cloud)),
+    when: (ctx) => ctx.identity === true ? !ctx.client && ctx.can("people.manage") : !ctx.client && ctx.admin && !ctx.desktop && !ctx.cloud,
     synonyms: ["people", "members", "invite", "roles", "bot access", "sharing", "team"] },
   { id: "security", owner: "place", labelKey: "identity.security.page", icon: ShieldCheck,
     when: (ctx) => ctx.identity === true && ctx.can("security.manage") && !ctx.client,
@@ -191,7 +190,7 @@ export function resolveSettingsTarget(requested: AppSettingsSection, ctx: Settin
 
 /** A context with every page showing (Advanced mode), for tests and previews to narrow down. */
 export const fullContext = (over: Partial<SettingsContext> = {}): SettingsContext => ({
-  desktop: true, here: true, home: true, cloud: false, team: false, client: false, admin: true, places: false,
+  desktop: true, here: true, home: true, cloud: false, client: false, admin: true, places: false,
   organization: false, environments: true, installations: false, skills: false, advanced: true, savedSteps: true,
   can: () => over.admin ?? true, ...over,
 });
@@ -224,7 +223,6 @@ const hereOnly = (ctx: SettingsContext) => ctx.here;
 
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "add-device", page: "devices", anchor: "add", labelKey: "devicesPage.add", when: (ctx) => ctx.identity !== true, topFor: ["add a device", "add device", "new device"], synonyms: ["add a computer", "add a server", "add a phone", "connect a device"] },
-  { id: "office-network", page: "devices", anchor: "office-network", labelKey: "officeNetwork.title", when: (ctx) => ctx.team && ctx.can("connectors.manage") && !ctx.client, synonyms: ["office network", "connector", "office", "intranet", "internal sites"] },
   { id: "private-network", page: "devices", anchor: "network", labelKey: "devicesPage.network.title", when: hereOnly, synonyms: ["tailscale", "tailnet", "private network", "vpn"] },
   { id: "pair", page: "devices", anchor: "phones", labelKey: "devicesPage.addGroup.phone", when: (ctx) => ctx.identity !== true, sectionKey: "devicesPage.group.phonesTablets", topFor: ["phone", "pair", "pairing", "qr", "iphone", "android", "this server", "pair a device", "connect your phone"],
     synonyms: ["code", "mobile", "tablet", "companion", "get the phone app"] },

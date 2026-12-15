@@ -22,7 +22,7 @@ export const removedSchema = z.object({
   except: z.array(z.string().min(3).max(254)).max(EXCEPT_MAX).optional(),
 });
 
-/** An address as a Team Cloud member's claim reads it (cloud-team.ts parseMemberClaim). */
+/** An address as a team session keeps it: trimmed and in lower case. */
 export const personEmail = (email: string | undefined): string | undefined => (email ? email.trim().toLowerCase() : undefined);
 
 /** Why each ended session ended, by its token's digest. */

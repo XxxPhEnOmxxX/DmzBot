@@ -20,7 +20,6 @@ import { writeFileAtomic } from "../atomic.ts";
 import { audienceMember, type Audience } from "../audience.ts";
 import { isRestricted } from "../bot-visibility.ts";
 import { isPersonKey } from "../../shared/bot-access.ts";
-import type { CloudTeam } from "../cloud-team.ts";
 import { peerStatus, peerStatusWords } from "../peer-roster.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { BotRecord, Message, Store, StoreChange } from "../store.ts";
@@ -94,7 +93,6 @@ export interface Delivery {
 export interface PersonInboxDeps {
   /** Security invariant: an inbox is a person's own chat with their Chief at its own level, so what a confined conversation says never lands there. */
   confined?(threadId: string): boolean;
-  team: CloudTeam | null;
   /** Server mode: no Cloud team, and the inbox works as a team's does. */
   perPerson?: boolean;
   dataDir: string;
@@ -135,8 +133,8 @@ function reasoned(wire: InboxItem, reason: InboxItem["reason"]): InboxItem {
 }
 
 export function createPersonInbox(deps: PersonInboxDeps) {
-  const { team, store } = deps;
-  const on = Boolean(team) || deps.perPerson === true;
+  const { store } = deps;
+  const on = deps.perPerson === true;
   const now = deps.now ?? Date.now;
   const file = join(deps.dataDir, PERSON_INBOX_FILE);
   let homes: Record<string, { botId: string; threadId: string }> = {};
@@ -354,7 +352,7 @@ export function createPersonInbox(deps: PersonInboxDeps) {
     let answer: string | null = null;
     try {
       answer = person ? await deps.representative!.answer({
-        person: { key: person.key, name: person.name }, bot: { id: bot.id }, team: team?.name ?? "", asker: item.from, question: delivery.text, shared: shared(item.person, bot),
+        person: { key: person.key, name: person.name }, bot: { id: bot.id }, team: "", asker: item.from, question: delivery.text, shared: shared(item.person, bot),
       }) : null;
     } catch (error) {
       console.warn(`person inbox: the assistant could not answer: ${error instanceof Error ? error.message : String(error)}`);

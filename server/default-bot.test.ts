@@ -20,7 +20,7 @@ const placeDmzBots = (store: Store) => store.bots.filter((bot) => bot.defaultBot
 const intros = (store: Store, bot: BotRecord) => (bot.tasks ?? []).flatMap((task) => store.messagesFor(task.threadId)).filter((message) => message.helperIntro);
 const boot = (store: Store) => ensureDefaultBot(store, { dataDir: DATA_DIR });
 /** Who the daily brief comes from, as the server picks it. */
-const briefChief = (store: Store) => createBrief({ store, dataDir: DATA_DIR, hosted: false, watching: () => true, mainThread: (id) => store.bot(id)?.threadId,
+const briefChief = (store: Store) => createBrief({ store, dataDir: DATA_DIR, watching: () => true, mainThread: (id) => store.bot(id)?.threadId,
   threadBusy: () => false, notify: () => {}, runs: () => [], needsYou: () => [], engineName: () => "Claude", hostTimeZone: () => "UTC", language: () => undefined, session: () => null,
   address: () => undefined, failRun: () => {}, keep: () => {}, items: () => null }).chief();
 /** A new install from before DmzBot was marked: its first bot was DmzBot in silver, made its Chief. */
@@ -48,10 +48,10 @@ describe("DmzBot, every person's helper", () => {
     expect(intros(again, maus)).toHaveLength(1);
   });
 
-  it("leaves a Team Cloud member's DmzBot uncrowned: only its person's own requests reach a bot everyone sees, and it manages none", () => {
+  it("leaves a person's own DmzBot uncrowned: only its person's own requests reach a bot everyone sees, and it manages none", () => {
     const store = new Store(selection);
     store.seedIfEmpty({ defaultBot: false });
-    const own = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "ada@acme.test", team: "Acme" })!;
+    const own = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "ada@acme.test" })!;
     expect(own.chiefOfStaff).toBeFalsy();
     const fox = store.createBot({ name: "Fox", reportsTo: "ada@acme.test" } as never);
     expect(canReach(own, fox)).toBe(false);
@@ -265,20 +265,18 @@ describe("DmzBot, every person's helper", () => {
     expect(placeDmzBots(store).map((bot) => bot.id)).toEqual([first.id]);
   });
 
-  it("gives each Team Cloud member their own private DmzBot, and the team no DmzBot of its own", () => {
+  it("gives each person their own private DmzBot, and the place no DmzBot of its own", () => {
     const store = new Store(selection);
     store.seedIfEmpty({ defaultBot: false });
     expect(store.bots).toHaveLength(1);
     expect(store.bots[0]).toMatchObject({ chiefOfStaff: true });
     expect(store.bots[0]?.defaultBot).toBeUndefined();
-    const ada = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "Ada@Example.com", team: "Acme" })!;
-    const bea = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "bea@example.com", team: "Acme" })!;
-    expect(ensureDefaultBot(store, { dataDir: DATA_DIR, person: "ada@example.com", team: "Acme" })?.id).toBe(ada.id);
+    const ada = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "Ada@Example.com" })!;
+    const bea = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "bea@example.com" })!;
+    expect(ensureDefaultBot(store, { dataDir: DATA_DIR, person: "ada@example.com" })?.id).toBe(ada.id);
     expect(ada).toMatchObject({ name: "DmzBot", defaultBot: { person: "ada@example.com" }, visibility: { people: ["ada@example.com"] } });
     expect(bea).toMatchObject({ defaultBot: { person: "bea@example.com" }, visibility: { people: ["bea@example.com"] } });
     expect(ada.chiefOfStaff).toBeFalsy();
-    expect(intros(store, ada)[0]?.text).toContain("On Acme, I'm here for you and look after your own bots.");
-    expect(intros(store, ada)[0]?.text).not.toContain("keep an eye on your day");
     expect(store.bots).toHaveLength(3);
   });
 
@@ -293,8 +291,8 @@ describe("DmzBot, every person's helper", () => {
   it("holds a Chief's tools, never more than its member: a User's DmzBot holds none", () => {
     const store = new Store(selection);
     const place = boot(store)!;
-    const member = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "user@example.com", team: "Acme" })!;
-    const admin = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "admin@example.com", team: "Acme" })!;
+    const member = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "user@example.com" })!;
+    const admin = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "admin@example.com" })!;
     const tools = (bot: BotRecord) => availableTools(catalogProfileFromEnv({ DMZ_CHIEF_OF_STAFF: chiefLevel(bot) ? "1" : "0", DMZ_BOT_ID: bot.id })).map((tool) => tool.name);
     expect(tools(place)).toEqual(expect.arrayContaining(["create_bot", "propose_team_setup", "retry_thread", "manage_room"]));
     expect([chiefLevel(member), chiefLevel(admin)]).toEqual([false, false]);

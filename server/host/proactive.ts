@@ -66,12 +66,8 @@ export interface ProactiveDeps {
   };
   registry: { get(instanceId: string): { driverKind: string; adapter: ProviderAdapter } | null | undefined };
   dataDir: string;
-  /** A hosted team workspace or a Team Cloud. */
-  team: boolean;
   /** This computer's bots moved to My Cloud: nothing here is changed. */
   frozen?: () => boolean;
-  /** Any Cloud (a Cloud home included): the add-a-key suggestion is never shown there. */
-  cloud?: boolean;
   routines(): RoutineManager | null;
   /** The model a routine's next run works on when it is not the bot's own (a continued conversation's, or the routine's own). */
   routineModel?: (routine: Routine) => ModelSelection | undefined;
@@ -166,7 +162,7 @@ export function createProactive(deps: ProactiveDeps) {
   const watching = (): boolean => briefRoutine() !== undefined;
 
   const brief = createBrief({
-    store, dataDir: deps.dataDir, hosted: deps.team, watching, mainThread: deps.mainThread, threadBusy: deps.threadBusy, runs,
+    store, dataDir: deps.dataDir, watching, mainThread: deps.mainThread, threadBusy: deps.threadBusy, runs,
     needsYou: deps.needsYou, engineName: deps.engineName, hostTimeZone: deps.hostTimeZone, language: () => cfg.language,
     notify: (bot, threadId, detail) => deps.notify(briefNotification(bot, threadId, detail)),
     // The brief reads back what its routine's checks found, from the same accounts.
@@ -185,7 +181,7 @@ export function createProactive(deps: ProactiveDeps) {
   });
   const inbox = deps.helpers ? createInboxTriage({ ...deps.helpers, config: () => cfg }) : undefined;
   const suggestion = createHelperSuggestion({
-    store, dataDir: deps.dataDir, cloud: deps.cloud !== false || deps.team, owner, mainThread: deps.mainThread, threadBusy: deps.threadBusy,
+    store, dataDir: deps.dataDir, owner, mainThread: deps.mainThread, threadBusy: deps.threadBusy,
     // Set up and on, or switched off on purpose: either way there is nothing to suggest.
     settled: () => deciderEnabled(cfg) || cfg.decider?.enabled === false || cfg.decider?.provider === "off",
   });
@@ -203,7 +199,7 @@ export function createProactive(deps: ProactiveDeps) {
     },
   });
   /** One brief, the main agent's: a briefing routine of any other bot finds nothing to do. */
-  const readsNothing = (routine: Routine): boolean => deps.team || (routine.deliver === "brief" && routine.botId !== owner()?.id);
+  const readsNothing = (routine: Routine): boolean => routine.deliver === "brief" && routine.botId !== owner()?.id;
   const routineChecks: RoutineChecks = {
     check: (routine, context) => (readsNothing(routine) ? Promise.resolve({}) : checks.check(routine, context)),
     sleepReads: (routine) => (readsNothing(routine) ? "nothing" : checks.sleepReads(routine)),
@@ -275,7 +271,7 @@ export function createProactive(deps: ProactiveDeps) {
   function ensureWatch(): Routine | null {
     const manager = deps.routines();
     const bot = owner();
-    if (deps.team || deps.frozen?.() || !manager || !bot) return null;
+    if (deps.frozen?.() || !manager || !bot) return null;
     try {
       handOver(manager, bot);
     } catch (error) {
@@ -322,7 +318,7 @@ export function createProactive(deps: ProactiveDeps) {
     /** A routine run's turn ended: a briefing run's answer becomes the brief's rows. */
     runSettled: (run: RoutineRun, turnId: string | undefined): void => void brief.consume(run, turnId).catch((error: unknown) => console.warn("brief: a run's answer was not kept", error)),
     start(): void {
-      if (timer || deps.team) return;
+      if (timer) return;
       timer = setInterval(() => {
         brief.tick();
         try { ensureWatch(); } catch (error) { console.warn("watch: not made yet", error); }

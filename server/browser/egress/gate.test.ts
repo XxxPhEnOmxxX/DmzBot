@@ -603,7 +603,7 @@ describe("egress gate with the person's own computer as the way out", () => {
     const refusals: Array<[GateTarget, string]> = [];
     const opened = await openGate({
       refuseName: (target) => (target.host.endsWith("reddit.com") ? "reddit" : null),
-      decide: (target, addresses) => refusalFor(target, addresses, { host: "cloud", ownPort: (port) => port === 8799, botPort: async () => false, localNetwork: false, allowed: () => false }, ownAddresses(interfaces())),
+      decide: (target, addresses) => refusalFor(target, addresses, { host: "server", ownPort: (port) => port === 8799, botPort: async () => false, localNetwork: false, allowed: () => false }, ownAddresses(interfaces())),
       onRefusal: (target, reason) => refusals.push([target, reason]),
       upstream: () => way,
       own: () => ownAddresses(interfaces()),

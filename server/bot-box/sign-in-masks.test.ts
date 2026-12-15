@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { edgeCertificateStorage } from "../cloud-home-start.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { chatgptAccountHome } from "../drivers/codex-account-home.ts";
 import { linkSharedCodexHome } from "../drivers/codex-shared-home.ts";
@@ -35,7 +34,7 @@ function volume(name: string) {
     muse: join(home, ".config", "muse", "auth.json"),
   };
   for (const file of Object.values(signIns)) put(file, `{"token":"${file}"}`);
-  const edge = join(edgeCertificateStorage(home), "certificates", "site.key");
+  const edge = join(home, ".dmz-edge", "caddy", "certificates", "site.key");
   const botFiles = [join(home, ".gitconfig"), join(home, ".ssh", "id_ed25519"), join(home, ".local", "bin", "tool"), join(home, ".claude", "skills", "mine", "SKILL.md")];
   for (const file of [edge, ...botFiles]) put(file);
   const cwd = join(dataDir, "task-workspaces", "bot-a", "thread-1");

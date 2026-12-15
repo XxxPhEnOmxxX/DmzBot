@@ -111,7 +111,6 @@ describe("a conversation marked unread while it is open", () => {
   });
 
   it.each([
-    ["Files", { activeView: "files" }],
     ["Routines", { activeView: "routines" }],
     ["a blank new conversation", { newChat: { session: 1, botId: "bot", held: [] } }],
   ])("is read as before once the person comes back from %s", (_where, away) => {
@@ -128,7 +127,7 @@ describe("a conversation marked unread while it is open", () => {
     mark(state);
     expect(shownChatHeldUnread(state)).toBe(true);
     expect(shownChatHeldUnread(open(11))).toBe(false);
-    expect(shownChatHeldUnread({ ...state, activeView: "files" } as unknown as AppState)).toBe(false);
+    expect(shownChatHeldUnread({ ...state, activeView: "published-apps" } as unknown as AppState)).toBe(false);
     act({ type: "select", id: "bot" }, state);
     expect(shownChatHeldUnread(state)).toBe(false);
   });

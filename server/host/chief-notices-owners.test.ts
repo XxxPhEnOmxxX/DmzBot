@@ -78,7 +78,7 @@ describe("a server Chief's notices, wired through the bot owners", () => {
       appendMessage: () => undefined, messagesFor: () => [], activePath: () => [],
     };
     const owners = createTeamOwners({
-      team: null, store: () => store as never, audienceOf: () => "team", starters: { get: (id) => starters.get(id), set: (id, key) => { starters.set(id, key); } },
+      store: () => store as never, audienceOf: () => "team", starters: { get: (id) => starters.get(id), set: (id, key) => { starters.set(id, key); } },
       serverPeople: { active: () => [ana], isActive: () => true }, sees: (_person, threadId) => reads(threadId),
     });
     const notified: unknown[] = [];

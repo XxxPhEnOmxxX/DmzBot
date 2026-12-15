@@ -15,12 +15,11 @@ import type { SessionRecord } from "../sessions.ts";
 import type { PassedFile } from "../host/handoff-files.ts";
 import { readBody } from "../harness/http.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { createDialer, WAKES_PER_HOUR } from "./dial.ts";
+import { createDialer } from "./dial.ts";
 import { createBotLink, SPOOL_KEEP_MS, type BotLink } from "./link.ts";
 import { createBotLinkRoutes as routesOf, linkSessionRefusal } from "../routes/bot-link.ts";
 import { createLinkedRooms, type LinkedRooms } from "../host/bot-link-rooms.ts";
 import { createRoomTranscript } from "../host/room-transcript.ts";
-import { CLOUD_IDLE_AWAKE_MS, createCloudPower, type CloudPower } from "../cloud-power.ts";
 import { EXCHANGE_BYTES, LINK_EXPIRES_MS, PAIR_PATH, STATE_PATH, SYNC_PATH, linkedId, peerKey, type Frame } from "./protocol.ts";
 
 /** How a place addresses a bot of another: by that place's key and the bot's id there. */
@@ -95,8 +94,6 @@ function place(label: string, bots: Bot[], version?: number) {
   };
   let coordinator!: Coordinator, link!: BotLink, dialer!: ReturnType<typeof createDialer>, ticker: NodeJS.Timeout | undefined, http: Server | undefined;
   let openedCount = 0, port = 0, generation = 0, skew = 0, minted = 0, directoryChanges = 0;
-  /** A Cloud home's power (cloud-power.ts), as its server consults it before each route; none unless a test sets one. */
-  let power: CloudPower | null = null;
   /** Each exchange this place answered: whether it came marked background. */
   const syncs: Array<{ background: boolean }> = [];
   const sockets = new Set<import("node:net").Socket>();
@@ -147,7 +144,7 @@ function place(label: string, bots: Bot[], version?: number) {
 
   async function listen(at = 0): Promise<string> {
     const routes = routesOf({
-      link, dialer, environmentId: `${label}-environment`, seenMs: 900, power: () => power, ...(version ? { level: version } : {}),
+      link, dialer, environmentId: `${label}-environment`, seenMs: 900, ...(version ? { level: version } : {}),
       local: (who) => who.kind === "loopback", owner: (who) => who.kind === "session" && who.session.id === "owner-session",
       issue: () => { const token = `link-token-${++minted}-0123456789`; issued.set(token, `link-session-${minted}`); return { token, sessionId: issued.get(token)! }; },
       revoke: (sessionId) => { for (const [token, id] of issued) if (id === sessionId) issued.delete(token); },
@@ -157,10 +154,7 @@ function place(label: string, bots: Bot[], version?: number) {
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       requests.push(`${req.method} ${url.pathname}${url.searchParams.has("probe") ? "?probe" : ""}`);
       if (url.pathname === SYNC_PATH) syncs.push({ background: req.headers["x-dmz-background"] === "1" });
-      // As server/index.ts does: every request is seen first, and a signed-in one is someone using the home unless it is background.
       const who = auth(req);
-      power?.arrived(url.pathname, req.headers);
-      if (power && who.kind === "session") power.request(url.pathname, req.headers, res);
       const fails = failing.findIndex((one) => one.match.test(requests.at(-1)!));
       if (fails >= 0) { const status = failing.splice(fails, 1)[0]!.status; req.resume(); json(res, status, { error: "try again" }); return; }
       void routes({ req, res, url, path: url.pathname, method: req.method ?? "GET", auth: who, json: json as never, readBody: readBody as never })
@@ -180,7 +174,6 @@ function place(label: string, bots: Bot[], version?: number) {
   async function shutdown() {
     if (ticker) clearInterval(ticker);
     dialer.close();
-    power?.close();
     await unplug();
     link.close();
     try { coordinator.close(); } catch { /* already closed */ }
@@ -225,7 +218,7 @@ function place(label: string, bots: Bot[], version?: number) {
     },
     said: (groupId: string) => (words.get(groups.find((one) => one.id === groupId)!.threadId) ?? []).map((line) => (line.kind === "text" ? `${line.from?.name ?? "Sam"}: ${line.text}` : `(${line.tool?.name})`)),
     get link() { return link; }, get dialer() { return dialer; }, get coordinator() { return coordinator; }, get port() { return port; },
-    syncs, usePower(next: CloudPower) { power = next; },
+    syncs,
     engine(next: Run) { run = next; },
     /** Time passes for this place's link. */
     later(ms: number) { skew += ms; },
@@ -1489,161 +1482,3 @@ describe("the link between a computer and its Cloud", () => {
   });
 });
 
-describe("a Cloud that sleeps", () => {
-  /** The Cloud home's power on a clock of the test's own, with nothing running there. */
-  function sleepyHome(cloud: ReturnType<typeof place>) {
-    let clock = 1_800_000_000_000;
-    const power = createCloudPower({ dataDir: cloud.dir, now: () => clock, broadcast: () => {}, probes: {
-      turn: () => false, run: () => false, handoff: () => false, liveCall: () => false, computer: () => false, maintenance: () => false, nextDueAt: () => null } });
-    cloud.usePower(power);
-    /** Time passes in the home's 5-second ticks; a single larger step (`jump`) is a suspend it may not notice. */
-    const pass = (ms: number) => { for (let left = ms; left > 0; left -= 5_000) { clock += Math.min(5_000, left); power.tick(); } };
-    return { power, pass, jump: (ms: number) => { clock += ms; } };
-  }
-  /** The home agrees to sleep, and the computer's end hears it on its next exchange and from the app. */
-  async function asleep(computer: ReturnType<typeof place>, cloudOrigin: string, home: ReturnType<typeof sleepyHome>) {
-    home.pass(CLOUD_IDLE_AWAKE_MS + 60_000);
-    expect(home.power.prepareSleep()).toMatchObject({ ok: true });
-    await until(() => computer.dialer.state().asleep && !computer.link.online(), "the computer's end parks");
-    expect((await computer.fetch("PUT", STATE_PATH, { cloud: "asleep", origin: cloudOrigin, heardAt: Date.now() })).body).toMatchObject({ asleep: true });
-  }
-
-  it("suspended too briefly for the home to notice: the hand-off's own exchange wakes it, is answered, and the result comes back", async () => {
-    const { computer, cloud, cloudOrigin } = await two();
-    const home = sleepyHome(cloud);
-    await asleep(computer, cloudOrigin, home);
-    const before = cloud.syncs.length;
-    // The machine was suspended and is started again by the hand-off's request: 12 s, under the home's resume mark.
-    home.jump(12_000);
-    const { receipts } = await computer.handOff("local-writer", call(["Analyst"], "Count the orders"));
-    expect(receipts[0]!.detail).toContain("My Cloud was asleep and is waking up for this now");
-    expect(receipts[0]!.detail).toContain("tell the person My Cloud is waking up for it");
-    expect(receipts[0]!.detail).not.toContain("offline");
-    await until(() => computer.results.length === 1, "the result comes back");
-    expect(computer.results[0]!.result).toBe("cloud-analyst did: Count the orders");
-    expect(cloud.syncs[before]).toEqual({ background: false });
-    expect(home.power.sleeping()).toBe(false);
-  });
-
-  it("the app still says asleep after the Cloud answered work: the result is not held, and only a newer asleep parks the link", async () => {
-    const { computer, cloud, cloudOrigin } = await two();
-    // The person woke the Cloud themselves; the Admin's word has not caught up.
-    const heard = Date.now();
-    expect((await computer.fetch("PUT", STATE_PATH, { cloud: "asleep", origin: cloudOrigin, heardAt: heard })).body).toMatchObject({ asleep: true, online: false });
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    cloud.engine(async (node) => { await gate; return { ok: true, text: `${node.botId} did: ${node.text}` }; });
-    const { receipts } = await computer.handOff("local-writer", call(["Analyst"], "Count the orders"));
-    expect(receipts[0]!.detail).toContain("waking up for this now");
-    expect(computer.link.agents().find((bot) => bot.name === "Analyst")!.statusText).toContain("waking up now");
-    await until(() => cloud.runs.length === 1, "the work starts on the Cloud");
-    // Main says it again each minute while this computer's end disagrees: the same old word parks nothing.
-    expect((await computer.fetch("PUT", STATE_PATH, { cloud: "asleep", origin: cloudOrigin, heardAt: heard })).body).toMatchObject({ asleep: false, online: true });
-    release();
-    await until(() => computer.results.length === 1, "the result comes back while the app still says asleep");
-    expect((await computer.fetch("PUT", STATE_PATH, { cloud: "asleep", origin: cloudOrigin, heardAt: Date.now() + 60_000 })).body).toMatchObject({ asleep: true, online: false });
-  });
-
-  it("a routine's hand-off is not work a person waits on: it does not wake the Cloud past the Admin's word, and the bot is told it waits", async () => {
-    const { computer, cloud, cloudOrigin } = await two();
-    const home = sleepyHome(cloud);
-    await asleep(computer, cloudOrigin, home);
-    const before = cloud.syncs.length;
-    home.jump(12_000);
-    const { receipts } = await computer.handOff("local-writer", call(["Analyst"], "Count the orders"), undefined, undefined, true);
-    expect(receipts[0]!.detail, "never promised as delivered when it is back: it may be given up").toContain("My Cloud can't be reached now (asleep, off or not connected), and work no person waits on does not wake it, so this waits until it can be reached for another reason, at most 6 hours, and is not sent if it can't be by then");
-    expect(receipts[0]!.detail).not.toContain("waking");
-    // Work no person waits on never wakes it: not one exchange while it sleeps.
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(cloud.syncs.length).toBe(before);
-    expect(computer.dialer.state().asleep).toBe(true);
-    expect(home.power.sleeping()).toBe(true);
-    expect(computer.results).toEqual([]);
-  });
-
-  it("a person's hand-off while the Cloud was already woken as often as an hour allows is told when it goes by itself", async () => {
-    const { computer, cloud } = await two();
-    await computer.dialer.stop();
-    computer.link.setOnline(CLOUD, false);
-    computer.link.wakeLater(CLOUD, 10 * 60_000);
-    const { receipts } = await computer.handOff("local-writer", call(["Analyst"], "Count the orders"));
-    expect(receipts[0]!.detail).toContain("My Cloud was woken for work several times in the last hour already, so this waits and is sent by itself when it may be woken again, in about 10 minutes");
-    computer.link.wakeLater(CLOUD, 0);
-    expect(cloud.runs).toEqual([]);
-  });
-
-  it("a person's hand-off past the hour's wakes is told the wait, wakes nothing now, and goes by itself once the oldest wake is an hour old, using one wake", async () => {
-    const { computer, cloud, cloudOrigin } = await two();
-    /** The app's word that the Cloud sleeps, heard after its last answer: the computer's end parks. */
-    const park = async () => {
-      // Said again until it holds: a word heard before the Cloud's last answer to a person's work parks nothing.
-      await until(() => computer.dialer.state().asleep || (void computer.fetch("PUT", STATE_PATH, { cloud: "asleep", origin: cloudOrigin, heardAt: Date.now() + 60 * 60_000 * (parkedLater ? 1 : 0) }), false), "the computer's end parks");
-    };
-    let parkedLater = false;
-    for (let wake = 1; wake <= WAKES_PER_HOUR; wake += 1) {
-      await park();
-      const { receipts } = await computer.handOff("local-writer", call(["Analyst"], `Job ${wake}`));
-      expect(receipts[0]!.detail, `wake ${wake}`).toContain("waking up for this now");
-      await until(() => computer.results.length === wake, `the result of job ${wake}`);
-    }
-    await park();
-    const before = cloud.syncs.length;
-    const { receipts } = await computer.handOff("local-writer", call(["Analyst"], "Job 4"));
-    expect(receipts[0]!.detail).toContain("was woken for work several times in the last hour already, so this waits and is sent by itself");
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(cloud.syncs.length, "nothing wakes it now").toBe(before);
-    computer.later(60 * 60_000);
-    parkedLater = true;
-    await until(() => computer.results.length === WAKES_PER_HOUR + 1, "it goes by itself once the oldest wake is an hour old");
-    expect(cloud.syncs.slice(before).some((one) => !one.background), "as a wake, a person's").toBe(true);
-    await park();
-    const settled = cloud.syncs.length;
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    expect(cloud.syncs.length, "nothing waits, so nothing more is sent: no loop").toBe(settled);
-  });
-
-  it("the only computer linked to the Cloud expires after thirty days: as before, no work there is cancelled with words of a turn-off", async () => {
-    const { computer, cloud } = await two();
-    cloud.engine(() => new Promise(() => {}));
-    await computer.handOff("local-writer", call(["Analyst"], "Count the orders"));
-    await until(() => cloud.runs.length === 1, "the Cloud runs it");
-    const reasons: string[] = [];
-    const original = cloud.coordinator.cancelDirect.bind(cloud.coordinator);
-    cloud.coordinator.cancelDirect = ((root: string, why?: string) => { reasons.push(why ?? ""); return original(root, why); }) as typeof cloud.coordinator.cancelDirect;
-    await computer.dialer.stop();
-    await until(() => !cloud.link.online(), "the computer goes quiet");
-    cloud.later(LINK_EXPIRES_MS + 60_000);
-    cloud.link.tidy();
-    expect(cloud.link.on()).toBe(false);
-    expect(reasons).toEqual([]);
-  });
-
-  it("a routine's hand-off to a sleeping Cloud waits for it to be awake for another reason, and is given up with a plain line after the bound, never sent", async () => {
-    const { computer, cloud, cloudOrigin } = await two({ backgroundWaitMs: 600 });
-    const home = sleepyHome(cloud);
-    await asleep(computer, cloudOrigin, home);
-    const before = cloud.syncs.length;
-    await computer.handOff("local-writer", call(["Analyst"], "Count the orders"), undefined, undefined, true);
-    await until(() => computer.results.length === 1, "given up after the bound");
-    expect(computer.results[0]!.result).toContain("could not be reached for");
-    expect(cloud.syncs.length, "nothing was ever sent to the sleeping Cloud").toBe(before);
-    expect(cloud.runs).toEqual([]);
-  });
-
-  it("background link traffic never wakes a sleeping Cloud or keeps one awake", async () => {
-    const { computer, cloud, cloudOrigin } = await two();
-    const home = sleepyHome(cloud);
-    const from = cloud.syncs.length;
-    await until(() => cloud.syncs.length >= from + 2, "two idle exchanges");
-    expect(cloud.syncs.slice(from).every((one) => one.background)).toBe(true);
-    expect(home.power.report().lastActivityAt).toBeNull();
-    await asleep(computer, cloudOrigin, home);
-    const asked = cloud.requests.length;
-    computer.bots.push({ id: "late-bot", name: "Late" });
-    computer.link.botsChanged();
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-    expect(cloud.requests.length).toBe(asked);
-    expect(home.power.sleeping()).toBe(true);
-    expect(computer.link.agents().find((bot) => bot.name === "Analyst")!.statusText).toContain("offline now");
-  });
-});

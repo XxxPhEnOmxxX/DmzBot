@@ -13,14 +13,13 @@ import { CORE_TOOLS, OWN_SWITCH_TOOLS, serverTurnedOff, TOOL_GROUP_MEMBERS, tool
 const FULLEST = {
   DMZ_BOT_ID: "bot-full", DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_SHARED_COMPUTERS_ENABLED: "1", DMZ_VOICE_NOTES: "1", DMZ_SPEECH: "1", DMZ_CHIEF_OF_STAFF: "1",
   DMZ_COMPUTER_SELECTION: "1", DMZ_X_RESEARCH: "1", DMZ_RESEARCH: "1", DMZ_TEAM_PEOPLE: "1", DMZ_IMAGE_GENERATION: "1", DMZ_VIDEO_GENERATION: "1", DMZ_APP_HOSTING: "1",
-  DMZ_MEETINGS: "1", DMZ_CHIEF: "1", DMZ_TEAM_BOARD: "1",
+  DMZ_MEETINGS: "1", DMZ_CHIEF: "1",
 };
 const listed = (env: Record<string, string>) => availableTools(catalogProfileFromEnv(env));
 const names = (env: Record<string, string>) => listed(env).map((tool) => tool.name);
 /** The catalog's every tool, across the profiles that between them mount all of it. */
 const EVERY_TOOL = new Set([
   ...names(FULLEST),
-  ...names({ ...FULLEST, DMZ_TEAM_PEOPLE: "0", DMZ_CLOUD_HOME: "1" }),
   ...names({ ...FULLEST, DMZ_BOT_ID: WATCHER_OPTIONS_CARD_BOT_ID }),
 ]);
 const buckets: Array<[string, ReadonlySet<string>]> = [

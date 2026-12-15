@@ -79,7 +79,7 @@ function place(label: string, kind: PlaceKind, id = `${label}-environment`) {
   };
   async function listen(fetchImpl?: typeof fetch, at = 0): Promise<string> {
     const routes = createBotLinkRoutes({
-      link, dialer, dialers, commands: grants, environmentId: id, kind, seenMs: 900, power: () => null, single: () => single,
+      link, dialer, dialers, commands: grants, environmentId: id, kind, seenMs: 900, single: () => single,
       local: (who) => who.kind === "loopback", owner: (who) => who.kind === "session" && who.scopes.includes("admin") && who.session.id !== "unknown",
       issue: (_auth, _label, computerId, invite) => {
         const token = `${invite ? "invite" : "link"}-${label}-${++minted}-0123456789`;

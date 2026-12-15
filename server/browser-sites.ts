@@ -213,9 +213,8 @@ function rewriteSavedState(directory: string, session: string, key: string, site
   removeSignInsBackups(directory, session);
 }
 
-/** A session's saved sign-ins (its newest restore file) and when they last changed, for the Cloud's browser sandbox to carry
- * over (server/cloud-browser/sign-ins.ts): null when it has none, "unreadable" when the file is there but cannot be read
- * (a save under way, or another key), so the sandbox never opens signed out by mistake. */
+/** A session's saved sign-ins (its newest restore file) and when they last changed: null when it has none, "unreadable"
+ * when the file is there but cannot be read (a save under way, or another key), so nothing is kept as signed out by mistake. */
 export function readSignIns(directory: string, session: string, key: string): { state: SavedState; modified: number } | null | "unreadable" {
   for (const base of stateBases(session)) {
     const path = [".json.enc", ".json"].map((suffix) => join(directory, base + suffix)).filter(existsSync)
@@ -225,17 +224,6 @@ export function readSignIns(directory: string, session: string, key: string): { 
     catch { return "unreadable"; }
   }
   return null;
-}
-
-/** The sandbox's cookies written back as the session's saved cookies (its storage kept), so a browser that opens in the
- * home sees the sign-ins made in the sandbox. Returns when the file changed. */
-export function writeSignIns(directory: string, session: string, key: string, cookies: unknown[]): number {
-  const current = readSignIns(directory, session, key);
-  const origins = current && current !== "unreadable" ? current.state.origins : [];
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const path = join(directory, `${stateBases(session)[0]}.json.enc`);
-  writeState(path, { cookies: cookies.filter(isCookie), origins }, key);
-  return modified(path);
 }
 
 // What a session in the Cloud's browser sandbox writes back is what its Chrome reports, so the home keeps the copy it had
@@ -274,8 +262,8 @@ function pruneSignInBackups(directory: string, session: string, now: number): vo
   });
 }
 
-/** The home's copy of the session's sign-ins kept as a backup now (a session in the browser sandbox opening). Returns its
- * id, or null when there is nothing readable to keep. */
+/** The session's sign-ins kept as a backup now (before a restore replaces them). Returns its id, or null when there is
+ * nothing readable to keep. */
 export function backupSignIns(directory: string, session: string, key: string, now = Date.now()): string | null {
   const current = readSignIns(directory, session, key);
   if (!current || current === "unreadable") return null;

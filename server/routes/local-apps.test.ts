@@ -43,7 +43,6 @@ async function fixture(seen: (person: string, threadId: string) => boolean = () 
       ? { everything: options.everything === true, thread: (threadId) => seen(auth.session.id, threadId) }
       : { everything: true, thread: () => true },
     live: (auth) => auth.kind !== "session" || (options.live?.(auth.session.id) ?? true),
-    threadRefusal: (auth, threadId) => (auth.kind === "session" && auth.session.id === "guest" && threadId === bot.threadId ? "Guests change only their own conversations." : null),
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -209,11 +208,6 @@ describe("local apps", () => {
     annSees = false;
     expect((await call("GET", `/api/local-apps/${id}/app`, undefined, "ann")).status).toBe(404);
     expect((await call("GET", "/api/local-apps")).body.apps).toHaveLength(1);
-  });
-
-  it("a guest can't save from a conversation they may not change", async () => {
-    const { page, save } = await fixture();
-    expect((await save(page(), "guest")).status).toBe(403);
   });
 
   it("carries the abilities the page declared into the app's manifest, and its newest version's after", async () => {

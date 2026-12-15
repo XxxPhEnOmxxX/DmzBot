@@ -15,9 +15,6 @@ const local = (headers: Record<string, string> = {}, remoteAddress = "127.0.0.1"
 describe("how a viewer signs Claude in", () => {
   it("is the terminal only for the desktop app at a computer that is no Cloud", () => {
     expect(claudeSignInFor(desktop, {}, false)).toBe("terminal");
-    expect(claudeSignInFor(desktop, { DMZ_CLOUD_ROLE: "home" }, false)).toBe("in-app");
-    expect(claudeSignInFor(desktop, { DMZ_CLOUD_ROLE: "team" }, false)).toBe("in-app");
-    expect(claudeSignInFor(desktop, { DMZ_CLOUD_MACHINE_ID: "m-1" }, false), "any Cloud home setting").toBe("in-app");
     expect(claudeSignInFor(desktop, {}, true), "a Team Cloud").toBe("in-app");
     expect(claudeSignInFor(desktop, { DMZ_CLAUDE_SIGN_IN: "in-app" }, false), "the two steps, tried at this computer").toBe("in-app");
     expect(claudeSignInFor(desktop, { DMZ_CLAUDE_SIGN_IN: "terminal" }, false)).toBe("terminal");

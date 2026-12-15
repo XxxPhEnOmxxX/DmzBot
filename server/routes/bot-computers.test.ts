@@ -8,11 +8,11 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import type { BotComputersPayload } from "../../shared/bot-computers.ts";
 import * as boat from "../boat.ts";
 import { boatHealth } from "../boat-health.ts";
-import { teamRoleScopes, type TeamRole } from "../cloud-team.ts";
+import type { TeamRole } from "../cloud-team.ts";
 import { createComputerFrames } from "../computer-frames.ts";
 import * as container from "../container-computer.ts";
 import { requiredScope, resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
-import { SessionRegistry } from "../sessions.ts";
+import { SessionRegistry, type Scope } from "../sessions.ts";
 import { resolveSurface } from "../surface.ts";
 import type { BotRecord, TaskRecord } from "../store.ts";
 import { teamComputerOwner } from "../team-computers.ts";
@@ -20,6 +20,9 @@ import * as vps from "../vps-computer.ts";
 import { BOT_COMPUTERS_PATH, botComputerRows, createBotComputersRoute, type BotComputersHost, type BotComputersRouteDeps } from "./bot-computers.ts";
 import { createComputerRoutes, type ComputerRouteDeps } from "./computers.ts";
 import { PASS, type RouteContext } from "./table.ts";
+
+/** A team session's scopes: owners and admins get the admin scope, a member only the client scope. */
+const teamRoleScopes = (role: TeamRole): Scope[] => (role === "member" ? ["client"] : ["admin", "client"]);
 
 const seams = vi.hoisted(() => {
   const calls: string[] = [];
@@ -66,7 +69,7 @@ const surfacePlan: BotComputersHost["surfacePlan"] = (b, threadId) => {
 function fixture(bots: BotRecord[], over: Partial<BotComputersHost> = {}) {
   const host: BotComputersHost = {
     surfacePlan, visibleFor: () => ({ bot: () => true, thread: () => true }),
-    engineCapabilities: () => ({ computerMcp: true, localComputerMcp: true }), cloudHome: false, thisComputerConnected: () => true, ...over,
+    engineCapabilities: () => ({ computerMcp: true, localComputerMcp: true }), thisComputerConnected: () => true, ...over,
   };
   const frames = createComputerFrames({
     listMachines: vi.fn(async () => { throw new Error("listing looks at the provider"); }),
@@ -162,8 +165,6 @@ describe("GET /api/computers/bots", () => {
     expect(rows.find((row) => row.botId === "vee")).toMatchObject({ kind: "auto", autoKind: "vps", vps: { alias: "hetz" }, state: "unknown" });
     expect(rows.find((row) => row.botId === "web")).toMatchObject({ kind: "auto", autoKind: "browser" });
     expect(rows.find((row) => row.threadId === "pool-t0")).toMatchObject({ kind: "vm", computerId: "vm:pool:2", state: "ready", stateAt: 900 });
-    expect(botComputerRows(fixture(bots, { cloudHome: true }).deps, { bot: () => true, thread: () => true })
-      .find((row) => row.botId === "web")).toMatchObject({ autoKind: "browser" });
   });
 
   it("reads a cloud desktop from the map's last listing, and one that stopped answering as unreachable", async () => {

@@ -65,8 +65,8 @@ describe("mcp-servers", () => {
 describe("share", () => {
   it.each([
     ["publish", ["publish.create"]], ["publish_to_repo", ["publish.create"]],
-    ["import", ["bots.create"]], ["list_team_library", ["bots.create"]], ["import_from_team_library", ["bots.create"]],
-    ["export", ["bots.manage"]], ["add_to_team_library", ["server.manage"]], ["made-up", ["bots.manage"]], ["constructor", ["bots.manage"]], [undefined, ["bots.manage"]],
+    ["import", ["bots.create"]],
+    ["export", ["bots.manage"]], ["made-up", ["bots.manage"]], ["constructor", ["bots.manage"]], [undefined, ["bots.manage"]],
   ])("%s asks for %j", (action, permissions) => {
     expect(asked("share", { action })).toEqual(permissions);
   });

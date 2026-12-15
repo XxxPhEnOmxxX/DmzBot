@@ -229,18 +229,6 @@ describe("the panel's top", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("adds the round Share button that opens who has access after the ⋯ menu on a team, with × still last", async () => {
-    fixture.config = { team: { name: "Acme" } };
-    render(null);
-    await settle();
-    const top = [...host.querySelectorAll("button")].slice(0, 4);
-    expect(top.map((button) => button.getAttribute("aria-label") ?? button.getAttribute("title"))).toEqual(["Bot settings", "More", "Share", "Close settings"]);
-    expect(top[1]).toBe(moreButton());
-    expect(top[2]!.hasAttribute("data-share-bot-button")).toBe(true);
-    expect(top[3]!.hasAttribute("data-panel-close")).toBe(true);
-    expect(top[3]!.className).toContain("ms-auto");
-  });
-
   it("opens Bot settings from the header's gear on any tab, hides the gear on that page, with Back to Activity", async () => {
     render(null);
     await settle();
@@ -381,7 +369,7 @@ describe("the chat header's pill", () => {
     document.body.append(header);
     const headerRoot = createRoot(header);
     const onToggle = vi.fn();
-    flushSync(() => headerRoot.render(createElement(ChatHeadPill, { bot: withTasks, state: "idle", privacy: null, onToggle, ...props })));
+    flushSync(() => headerRoot.render(createElement(ChatHeadPill, { bot: withTasks, state: "idle", onToggle, ...props })));
     return { header, onToggle, done: () => { flushSync(() => headerRoot.unmount()); header.remove(); } };
   };
 
@@ -434,11 +422,10 @@ describe("the chat header's pill", () => {
     }
   });
 
-  it("has no dot when the other conversations are quiet, and says who can read a team chat", () => {
-    const quiet = pill({ bot: { ...withTasks, tasks: withTasks.tasks!.map((task) => ({ ...task, unread: false })) }, privacy: { kind: "private" } });
+  it("has no dot when the other conversations are quiet", () => {
+    const quiet = pill({ bot: { ...withTasks, tasks: withTasks.tasks!.map((task) => ({ ...task, unread: false })) } });
     try {
       expect(quiet.header.querySelector("[data-chathead-elsewhere]")).toBeNull();
-      expect(quiet.header.querySelector('[data-chathead-privacy="private"]')!.textContent).toBe("Private · only you");
     } finally {
       quiet.done();
     }

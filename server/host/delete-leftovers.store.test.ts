@@ -9,8 +9,7 @@ import * as mdb from "../message-db.ts";
 import { Store } from "../store.ts";
 import { createAttachmentReferences } from "../attachment-references.ts";
 import { createConversationFolderCleanup, deleteTimeCleanup } from "./conversation-folder-cleanup.ts";
-import { createDeleteLeftovers, engineSessionFolders, type DeleteLeftoversDeps } from "./delete-leftovers.ts";
-import { memoryLayerRecords } from "./team-member-left.ts";
+import { createDeleteLeftovers, engineSessionFolders, memoryLayerRecords, type DeleteLeftoversDeps } from "./delete-leftovers.ts";
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 const SESSION = "11111111-1111-4111-8111-111111111111";

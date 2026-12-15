@@ -99,15 +99,14 @@ export function movedToPlace(bot: { movedTo?: { state: string; team: { id: strin
   return key ? { key, name: bot.movedTo!.team.name } : null;
 }
 
-/** This computer's key as a place of a move, and My Cloud's. */
+/** This computer's key as a place of a move. */
 export const HERE = "computer";
-const MY_CLOUD = "cloud";
 
-/** The key of the place a bot of this page lives on now, once it moved to a server of the person's own or to My Cloud;
- * null for any other bot. */
+/** The key of the place a bot of this page lives on now, once it moved to a server of the person's own; null for any
+ * other bot. */
 export function livesOnKey(bot: { movedTo?: { state: string; team: { id: string; name: string } } | null }): string | null {
   if (bot.movedTo?.state !== "moved") return null;
-  return bot.movedTo.team.id === "my-cloud" ? MY_CLOUD : movedToPlace(bot)?.key ?? null;
+  return movedToPlace(bot)?.key ?? null;
 }
 
 /** Whether this bot is one a move carries alone: never the helper every place has, the Chief of Staff, or a bot that

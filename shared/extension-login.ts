@@ -32,7 +32,7 @@ export interface ExtensionLoginStarted {
 export interface ExtensionLoginCollect { verifier: string }
 
 export type ExtensionLoginErrorCode =
-  | "extension_login_bad_request" | "extension_login_not_extension" | "extension_login_hosted" | "extension_login_not_desktop"
+  | "extension_login_bad_request" | "extension_login_not_extension" | "extension_login_not_desktop"
   | "extension_login_service_loopback" | "extension_login_remote" | "extension_login_too_many" | "extension_login_desktop_only"
   | "extension_login_gone" | "extension_login_failed" | "extension_login_denied" | "extension_login_expired"
   | "extension_login_wrong_installation" | "extension_login_desktop_away" | "extension_login_renew_waiting"

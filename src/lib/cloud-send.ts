@@ -1,9 +1,8 @@
 // What either page says about the one-time move to My Cloud (electron/one-home.mjs), and what arrived, in words.
 import type { BotMoveView, CloudSendCounts } from "../../electron/cloud-send.mjs";
 import type { OneHomeCounts, OneHomeNotCarried, OneHomeStayed, OneHomeView } from "../../electron/one-home.mjs";
-import type { TeamMoveRefusal, TeamMoveRefusalCode, TeamMoveView } from "../../electron/team-move.mjs";
 import type { LocaleKey } from "@/locales";
-import { activeLocale, t, tFromServer } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import { serverErrorText } from "@/lib/server-error";
 
 const counted = (count: number, one: LocaleKey, many: LocaleKey) => t(count === 1 ? one : many, { count });
@@ -14,7 +13,6 @@ export const listOf = (parts: string[]) => new Intl.ListFormat(activeLocale(), {
 const BRIDGE_REFUSALS: Readonly<Record<string, LocaleKey>> = {
   "Turn the switch to keep this computer's bots here.": "cloudAccount.keepHere.unclicked",
   "Choose Try again to move.": "cloudSend.move.unclicked",
-  "Choose Move to move the bot.": "teamMove.unclicked",
   "Choose which bots move.": "cloudSend.choose.unclicked",
 };
 
@@ -163,8 +161,6 @@ function ownMoveLine(move: OneHomeView, place: string, page: "local" | "cloud"):
   return line("sending", chats ? t("cloudSend.move.copyChatsNamed", { place, done: chats.done, total: chats.total }) : t("cloudSend.move.copyNamed", { place }));
 }
 
-/** The "team" a bot that moved from this computer to My Cloud is held for (electron/bot-move-main.mjs). */
-export const MY_CLOUD_TEAM = "my-cloud";
 /** How many of the choice the list shows at a time, however many bots there are. */
 export const CHOOSER_PAGE = 200;
 /** The bots whose names hold every word of `query`. */
@@ -181,23 +177,4 @@ export function botMoveLine(move: BotMoveView): { kind: "sending" | "failed" | "
   if (move.phase === "done") return { kind: "done", text: t(many ? "cloudSend.botMove.doneMany" : "cloudSend.botMove.done", params) };
   if (move.phase === "failed") return { kind: "failed", text: t(many ? "cloudSend.botMove.failedMany" : "cloudSend.botMove.failed", params) };
   return { kind: "sending", text: t(many ? "cloudSend.botMove.movingMany" : "cloudSend.botMove.moving", params) };
-}
-
-/** A bot moving from My Cloud into a team, on My Cloud's page: on its way, failed (it is still here, unchanged), or done. */
-export function teamMoveLine(move: TeamMoveView): { kind: "sending" | "failed" | "done"; text: string } {
-  const names = { bot: move.bot.name, team: move.team.name };
-  if (move.phase === "done") return { kind: "done", text: t("teamMove.done", names) };
-  if (move.phase === "failed") return { kind: "failed", text: t("teamMove.failed", names) };
-  return { kind: "sending", text: t("teamMove.moving", names) };
-}
-
-const TEAM_MOVE_REFUSALS: Record<TeamMoveRefusalCode, LocaleKey> = {
-  notInTeam: "teamMove.refused.notInTeam",
-  notABot: "teamMove.refused.notABot",
-  movingElsewhere: "teamMove.refused.movingElsewhere",
-};
-
-export function teamMoveRefusalText(refused: TeamMoveRefusal): string {
-  const params = Object.fromEntries(Object.entries(Object(refused.params)).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-  return Object.hasOwn(TEAM_MOVE_REFUSALS, refused.code) ? tFromServer(TEAM_MOVE_REFUSALS[refused.code as TeamMoveRefusalCode], refused.message, params) : refused.message;
 }

@@ -1,5 +1,4 @@
-# DmzBot harness server — hosted/self-hosted tenant image, and the
-# DMZ Cloud Pro home machine (docs/cloud-pro.md).
+# DmzBot harness server — the self-hosted server image.
 #
 # Build the renderer + the self-contained server bundle, then ship only those
 # artifacts on a slim Node runtime. The runtime stage holds what changes
@@ -13,7 +12,6 @@
 #
 #   docker build -t dmzbot .
 #   docker build --build-arg ENGINES="@anthropic-ai/claude-code @openai/codex" -t dmzbot .
-#   docker build --target cloud-home -t dmz-cloud-home .
 #   docker buildx build --platform linux/arm64 -t dmzbot .   # Raspberry Pi 4/5, ARM servers
 #
 # HOME is the /data volume, so engine CLI logins (~/.claude, ~/.codex, ...) and DmzBot's own state (~/.dmzbot) persist across container
@@ -24,25 +22,8 @@
 # brings its own, tini, as its entrypoint: a container platform runs an image
 # with no `--init`, and Node as PID 1 waits only for its own children, so the
 # rest stay as zombies until the container's pids limit refuses every spawn.
-# The compose files' `init: true` on top of it is harmless. The Cloud home
-# image has the same entrypoint: a host that starts it with a plain
-# `docker run` gives it no init, and under Fly's own init tini collects as a
-# subreaper. Chrome keeps its shared memory out of a small /dev/shm by itself
-# (server/browser/chrome/shm.ts).
-
-FROM caddy:2.10.2 AS edge
-# Official Caddy carries a privileged-port file capability. The Cloud home's
-# edge uses the unprivileged 8080, and a plain copy to a fresh inode drops the
-# capability (and the build user's ownership).
-RUN cp /usr/bin/caddy /caddy
-
-# The Cloudflare tunnel's connector, for a Cloud home on a server with no
-# inbound port: the release pinned in scripts/prepare-cloudflared.mjs, checked
-# against its digest and run once on the image's own CPU before it is copied.
-FROM node:24-bookworm-slim AS tunnel
-COPY scripts/prepare-cloudflared.mjs /stage/prepare-cloudflared.mjs
-RUN node /stage/prepare-cloudflared.mjs --current --root /stage \
- && cp /stage/dist-native/cloudflared/linux-*/cloudflared /cloudflared
+# The compose files' `init: true` on top of it is harmless. Chrome keeps its
+# shared memory out of a small /dev/shm by itself (server/browser/chrome/shm.ts).
 
 # The JavaScript build is the same for every CPU, so it runs once on the build
 # host's own; only the Data engine's native tree below follows the image's CPU.
@@ -62,7 +43,7 @@ COPY apps/docs/package.json ./apps/docs/package.json
 COPY scripts/install-git-hooks.mjs ./scripts/install-git-hooks.mjs
 RUN pnpm install --frozen-lockfile
 COPY . .
-# The Cloud home runs these as root, so nobody else may write them. The web app's
+# Nobody but root may write the built files. The web app's
 # build needs more heap than Node gives itself on a 4 GB server, where it ran out
 # of memory: a fixed limit, which such a server meets with swap (docs/deploy-vps.md).
 RUN pnpm build:server && NODE_OPTIONS=--max-old-space-size=6144 pnpm exec vite build && chmod -R go-w dist dist-server skills
@@ -137,103 +118,6 @@ ENV AGENT_BROWSER_EXECUTABLE_PATH=/opt/dmzbot-browser/chrome \
     NODE_ENV=production
 WORKDIR /app
 
-FROM runtime AS cloud-home
-# Tools bots reach for in their shell on a My Cloud: Python, pdftotext and
-# unzip (about 28 MB unpacked), and the bot box (server/bot-box): bubblewrap
-# runs every bot turn in its own namespaces, socat bridges a box's loopback
-# ports to the server's gates. Their own layer, so the Chrome layers beneath
-# stay cached. pnpm, so a bot's shell can install what its project asks for.
-# Xvnc (TigerVNC, run unmodified as its own process), for browserEngine.cloudDisplay: the bots' Chrome shows its window
-# on a private display that the browser panel shows as a remote desktop (server/browser/desktop). It only runs while a
-# browser does, and that Chrome alone starts under bubblewrap with Chrome's lock-down policy in its policy folders.
-# uv and uvx, so a connector someone runs with uvx comes along when they move here
-# (server/cloud-connections.ts) as an npx one does: about 32 MB, on every user's
-# PATH and out of the volume. What it downloads lives in the volume's cache.
-# ffmpeg, which the video-studio skill cuts, mixes, captions and checks videos with.
-ARG UV_VERSION=0.13.4
-ARG TARGETARCH
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 poppler-utils unzip bubblewrap socat tigervnc-standalone-server ffmpeg \
-  && rm -rf /var/lib/apt/lists/* \
-  && HOME=/tmp/dmz-build-home npm install -g pnpm@10.33.0 --no-audit --no-fund \
-  && uv_arch=x86_64 && if [ "$TARGETARCH" = arm64 ]; then uv_arch=aarch64; fi \
-  && mkdir -p /tmp/uv-install \
-  && curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-${uv_arch}-unknown-linux-gnu.tar.gz" | tar -xz -C /tmp/uv-install --strip-components=1 \
-  && install -m 0755 /tmp/uv-install/uv /tmp/uv-install/uvx /usr/local/bin/ \
-  && bwrap --version && socat -V | head -1 && test -x /usr/bin/Xvnc && { Xvnc -version 2>&1 | head -1; } && HOME=/tmp/dmz-build-home pnpm --version && uv --version | grep -qF "uv ${UV_VERSION}" \
-  && rm -rf /tmp/dmz-build-home /tmp/uv-install /tmp/node-compile-cache
-# Caddy is pinned, so it sits beneath the engines, which change more often.
-COPY --from=edge /caddy /usr/local/bin/caddy
-COPY --from=tunnel /cloudflared /usr/local/bin/cloudflared
-# cloudflared's own user: its token rides its environment, which dmzbot can't read.
-RUN useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin dmz-tunnel
-# Engine CLIs baked into the image (space-separated npm packages). The publish
-# job passes each one's current version, or names only and today's date as
-# ENGINES_CACHE_TAG when it cannot look them up. Build-time CLI caches must
-# not end up in the image or a customer's volume. npm can leave out an engine's
-# platform package when its download fails and still succeed, and a Cloud's
-# /usr/local is read-only, so nobody can repair it there: each engine CLI must
-# start, else the install runs once more, else the build fails.
-ARG CLOUD_HOME_ENGINES="@anthropic-ai/claude-code @openai/codex"
-ARG ENGINES_CACHE_TAG=""
-RUN echo "engines: ${CLOUD_HOME_ENGINES:-none} ${ENGINES_CACHE_TAG}" \
-  && engines_start() { \
-       for package in $CLOUD_HOME_ENGINES; do \
-         case "$package" in \
-           @anthropic-ai/claude-code|@anthropic-ai/claude-code@*) cli=claude ;; \
-           @openai/codex|@openai/codex@*) cli=codex ;; \
-           *) continue ;; \
-         esac; \
-         HOME=/tmp/dmz-build-home "$cli" --version || { echo "$package installed, but $cli does not start" >&2; return 1; }; \
-       done; \
-     } \
-  && if [ -n "$CLOUD_HOME_ENGINES" ]; then \
-       HOME=/tmp/dmz-build-home npm install -g --no-audit --no-fund $CLOUD_HOME_ENGINES \
-       && { engines_start || { HOME=/tmp/dmz-build-home npm install -g --no-audit --no-fund $CLOUD_HOME_ENGINES && engines_start; }; }; \
-     fi \
-  && rm -rf /tmp/dmz-build-home /tmp/node-compile-cache
-COPY deploy/fly/Caddyfile deploy/fly/Caddyfile.tls deploy/fly/Caddyfile.tunnel deploy/fly/edge-routes.caddy /app/cloud/
-# The root supervisor runs /app's code and hands the server its secrets, so
-# no file there may be one `dmzbot` can change: unlike the server image's, these
-# copies stay root's. Only the /data volume is dmzbot's; the launcher refuses to
-# start otherwise (codeTrustProblem), and this check refuses to build.
-# DuckDB and resvg change on a version bump, not per commit: beneath the app files.
-COPY --from=build /src/dist-native/duckdb/target ./duckdb
-COPY --from=build /src/dist-server ./dist-server
-COPY --from=build /src/dist ./dist
-# The bundled skills (server/skill-library.ts reads ./skills from /app).
-COPY --from=build /src/skills ./skills
-RUN export HOME=/tmp/dmz-build-home \
- && chmod go-w /app/cloud /app/cloud/Caddyfile /app/cloud/Caddyfile.tls /app/cloud/Caddyfile.tunnel /app/cloud/edge-routes.caddy \
- && caddy version \
- && cloudflared version \
- && DMZ_CLOUD_PUBLIC_HOST=validate.fly.dev caddy validate --config /app/cloud/Caddyfile --adapter caddyfile \
- && DMZ_CLOUD_PUBLIC_HOST=validate.example.com DMZ_CLOUD_EDGE_STORAGE=/tmp/dmz-build-home/edge caddy validate --config /app/cloud/Caddyfile.tls --adapter caddyfile \
- && DMZ_CLOUD_PUBLIC_HOST=validate.example.com DMZ_CLOUD_EDGE_STORAGE=/tmp/dmz-build-home/edge DMZ_CLOUD_EDGE_CERT_ISSUERS="$(DMZ_CLOUD_EDGE_ACME_EMAIL=validate@example.com node --input-type=module -e 'import { edgeCertIssuers } from "/app/dist-server/cloud-home-start.js"; process.stdout.write(edgeCertIssuers(process.env));')" caddy validate --config /app/cloud/Caddyfile.tls --adapter caddyfile \
- && DMZ_CLOUD_PUBLIC_HOST=validate.example.com caddy validate --config /app/cloud/Caddyfile.tunnel --adapter caddyfile \
- && test -f /app/dist-server/cloud-home-start.js \
- && untrusted="$(find /app /usr/local/bin/caddy /usr/local/bin/cloudflared \( ! -user root -o ! -type l -perm /022 \) -print)" \
- && if [ -n "$untrusted" ]; then echo "not root's, or writable by others:" >&2; echo "$untrusted" >&2; exit 1; fi \
- && rm -rf /tmp/dmz-build-home
-ENV HOME=/data
-VOLUME ["/data"]
-EXPOSE 8080
-# Fly uses the checks in fly.toml; this one serves a plain `docker run`.
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=5 \
-  CMD curl -sf http://127.0.0.1:8080/api/health | grep -q dmzbot || exit 1
-# Starts as root: hands a fresh volume to `dmzbot`, runs the server and the edge
-# as `dmzbot`, and hands the server its secrets over a pipe, never an
-# environment `dmzbot` could read (server/cloud-home-start.ts). It runs only
-# root's code from the image, never anything on the volume.
-USER root
-# tini is PID 1 where the host gives the container no init, and collects the
-# orphans of everything beneath it: the server's, the edge's and the bots'.
-# It passes signals on to the supervisor and exits with its code. -s: under
-# Fly's init, or `docker run --init`, it is not PID 1 and collects as a
-# subreaper instead of warning.
-ENTRYPOINT ["/usr/bin/tini", "-s", "--"]
-CMD ["node", "/app/dist-server/cloud-home-start.js"]
-
 # The self-hosted server, last so a plain `docker build .` builds it.
 FROM runtime AS server
 # Tools bots reach for in their shell on a self-hosted server, all from Debian bookworm: jq for JSON, ripgrep and fd to
@@ -246,7 +130,7 @@ RUN apt-get update \
   && ln -s /usr/bin/fdfind /usr/local/bin/fd \
   && jq --version && rg --version | head -1 && fd --version && sqlite3 --version | cut -d' ' -f1 \
   && zstd --version && unzip -v | head -1 && file --version | head -1
-# The bots' sandbox (server/bot-box), as on a Cloud: bubblewrap runs each bot's
+# The bots' sandbox (server/bot-box): bubblewrap runs each bot's
 # engine and commands in their own namespaces, socat bridges a box's loopback
 # ports to the server's gates. Their own layer, so the Chrome layers beneath
 # stay cached. perl is Debian's own perl-base: the box's self-check makes its

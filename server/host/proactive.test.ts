@@ -18,7 +18,7 @@ afterEach(() => {
 
 type Services = Record<string, { connected: boolean; pending?: boolean; accounts?: Array<{ id: string; status: string }> }>;
 
-function setup(options: { team?: boolean; driver?: string; configured?: () => boolean; cloud?: boolean; services?: Services; connectedServices?: () => Promise<Services>; connectionChanges?: () => number; connectionStartedAt?: () => number | null } = {}) {
+function setup(options: { driver?: string; configured?: () => boolean; services?: Services; connectedServices?: () => Promise<Services>; connectionChanges?: () => number; connectionStartedAt?: () => number | null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-proactive-"));
   dirs.push(dir);
   const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }));
@@ -34,12 +34,11 @@ function setup(options: { team?: boolean; driver?: string; configured?: () => bo
   };
   let routines: RoutineManager | null = null;
   const make = () => createProactive({
-    store, cfg: {} as AppConfig, dataDir: dir, team: options.team ?? false, routines: () => routines,
+    store, cfg: {} as AppConfig, dataDir: dir, routines: () => routines,
     composio: { configured: options.configured ?? (() => true), connectedServices: options.connectedServices ?? (async () => options.services ?? { gmail: { connected: true }, googlecalendar: { connected: true } }), relayMcp: relay, ...(options.connectionChanges ? { connectionChanges: options.connectionChanges } : {}), ...(options.connectionStartedAt ? { connectionStartedAt: options.connectionStartedAt } : {}) },
     registry: { get: () => ({ driverKind: options.driver ?? "claudeAgent", adapter: {} as never }) },
     mainThread: (botId) => store.bot(botId)?.threadId, threadBusy: () => false, notify: () => {}, engineName: () => "Claude", needsYou: () => [],
     hostTimeZone: () => "UTC", decide: () => {}, stale: () => false, release: () => {}, owned: () => {},
-    ...(options.cloud !== undefined ? { cloud: options.cloud } : {}),
   });
   const proactive = make();
   routines = new RoutineManager({ file: join(dir, "routines.json"), botState: () => "ready", createTask: () => ({ threadId: "t" }), startTurn: async () => {}, checks: proactive.checks });
@@ -71,11 +70,6 @@ describe("the Chief's default watch", () => {
     expect(s.routines().listRoutines().map((routine) => routine.name)).toEqual([WATCH_NAME]);
   });
 
-  it("is never made on a hosted team workspace or a Team Cloud", () => {
-    const s = setup({ team: true });
-    expect(s.proactive.ensureWatch()).toBeNull();
-    expect(s.routines().listRoutines()).toEqual([]);
-  });
 
   it("is not made twice when one arrived with the Chief", () => {
     const s = setup();
@@ -225,11 +219,7 @@ describe("a sleeping Cloud's wake for the watch", () => {
     expect(s.proactive.checks.sleepReads!(watch)).toBe("connected");
   });
 
-  it("is never asked for a routine whose checks read nothing: a team's, or another bot's brief", async () => {
-    const team = setup({ team: true });
-    const routine = team.routines().create({ name: "Brief", prompt: "Watch.", botId: team.chief.id, schedule: { type: "interval", everyMinutes: 15, anchorAt: Date.now() + 60_000 },
-      checks: ["mail", "runs"], deliver: "brief" });
-    expect(team.proactive.checks.sleepReads!(routine)).toBe("nothing");
+  it("is never asked for a routine whose checks read nothing: another bot's brief", async () => {
     const s = setup();
     const other = s.store.createBot({ name: "Scout" });
     const scout = s.routines().create({ name: "Scout brief", prompt: "Watch.", botId: other.id, schedule: { type: "interval", everyMinutes: 15, anchorAt: Date.now() + 60_000 },
@@ -239,22 +229,17 @@ describe("a sleeping Cloud's wake for the watch", () => {
 });
 
 describe("the suggestion to add a helper-model key", () => {
-  const suggested = async (options: { cloud?: boolean; team?: boolean }) => {
-    const s = setup(options);
+  const suggested = async () => {
+    const s = setup();
     const watch = s.proactive.ensureWatch() ?? { id: "none", botId: s.chief.id, deliver: "brief", checks: ["mail"] } as never;
     await s.proactive.checks.check(watch, { manual: true });
     return s.store.messagesFor(s.store.bot(s.chief.id)!.threadId).filter((message) => message.setupSuggestion);
   };
 
   it("is posted once on a desktop with Gmail connected and no helper model", async () => {
-    expect(await suggested({ cloud: false })).toHaveLength(1);
+    expect(await suggested()).toHaveLength(1);
   });
 
-  it("is never posted on Cloud, nor on a hosted team workspace or a Team Cloud", async () => {
-    expect(await suggested({ cloud: true })).toEqual([]);
-    expect(await suggested({ cloud: false, team: true })).toEqual([]);
-    expect(await suggested({})).toEqual([]);
-  });
 });
 
 describe("the account a routine's checks read", () => {

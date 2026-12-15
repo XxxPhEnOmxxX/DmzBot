@@ -25,14 +25,13 @@ import {
 } from "./agents-bridge.ts";
 
 const flag = (on: boolean) => (on ? "1" : "0");
-const profile = (options: { chief?: boolean; skills?: boolean; shared?: boolean; voice?: boolean; cloudHome?: boolean; memory?: boolean; images?: boolean; botId?: string } = {}): CatalogProfile =>
+const profile = (options: { chief?: boolean; skills?: boolean; shared?: boolean; voice?: boolean; memory?: boolean; images?: boolean; botId?: string } = {}): CatalogProfile =>
   catalogProfileFromEnv({
     DMZ_BOT_ID: options.botId ?? "bot-bridge",
     DMZ_CHIEF_OF_STAFF: flag(options.chief ?? false),
     DMZ_SKILL_AUTHORING_ENABLED: flag(options.skills ?? false),
     DMZ_SHARED_COMPUTERS_ENABLED: flag(options.shared ?? false),
     DMZ_VOICE_NOTES: flag(options.voice ?? false),
-    DMZ_CLOUD_HOME: flag(options.cloudHome ?? false),
     DMZ_MEMORY_ENABLED: flag(options.memory ?? true),
     // A person's own request, which may pick its computer.
     DMZ_COMPUTER_SELECTION: "1",
@@ -43,8 +42,8 @@ const profile = (options: { chief?: boolean; skills?: boolean; shared?: boolean;
  * matrix does, plus the two the matrix leaves out: memory off and Watcher. */
 function everyProfile(): Array<{ name: string; profile: CatalogProfile }> {
   const all: Array<{ name: string; profile: CatalogProfile }> = [];
-  for (const chief of [true, false]) for (const skills of [false, true]) for (const shared of [false, true]) for (const voice of [false, true]) for (const cloudHome of [false, true]) {
-    all.push({ name: JSON.stringify({ chief, skills, shared, voice, cloudHome }), profile: profile({ chief, skills, shared, voice, cloudHome }) });
+  for (const chief of [true, false]) for (const skills of [false, true]) for (const shared of [false, true]) for (const voice of [false, true]) {
+    all.push({ name: JSON.stringify({ chief, skills, shared, voice }), profile: profile({ chief, skills, shared, voice }) });
   }
   all.push({ name: "memory off", profile: profile({ memory: false }) });
   all.push({ name: "images", profile: profile({ ...FULL_CHIEF, images: true }) });
@@ -142,7 +141,7 @@ describe("what a bridged turn is listed", () => {
     expect(bridgeFor().listed.find((tool) => tool.name === "memory_update")!.description)
       .toContain("supersede, not append, a changed fact or instruction");
     // A role and the other features change only what sits behind use_tool.
-    for (const options of [{ chief: true }, { skills: true }, { shared: true }, { cloudHome: true }]) {
+    for (const options of [{ chief: true }, { skills: true }, { shared: true }]) {
       expect(names(bridgeFor(options).listed).filter((tool) => tool !== "skill_manage"), JSON.stringify(options)).toEqual(names(bridgeFor().listed));
     }
   });
@@ -356,8 +355,6 @@ describe("find_tool", () => {
       const matches = answer.isError ? [] : (JSON.parse(answer.text) as FindPayload).matches;
       for (const match of matches) expect(allowed.has(match.name), `${query} → ${match.name}`).toBe(true);
     }
-    // and a Cloud home, which has no Local VM, cannot find its shell
-    expect(names((await found(bridgeFor({ cloudHome: true }), "run a shell command in the VM")).matches)).not.toContain("vm_exec");
     expect(names((await found(bridgeFor(), "run a shell command in the VM")).matches)).toContain("vm_exec");
   });
 

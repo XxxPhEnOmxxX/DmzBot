@@ -2,14 +2,12 @@
 // what they read. A disposable home and a made-up key. The server's fetch is a stub that notes where it would have gone,
 // so nothing leaves this machine, and a caller who gets through ends at the stub's 503. A shared company workspace has its
 // own case in hosted-access.test.ts.
-import { randomBytes } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
-import { cloudPairingSignature } from "./cloud-home.ts";
 import { LIVE_AZURE_REFUSAL } from "./live-access.ts";
 import { LIVE_NEEDS_AZURE, LIVE_NEEDS_KEY } from "./live-call.ts";
 import { LIVE_KEY_NEEDS_ENDPOINT } from "./live-config.ts";
@@ -22,7 +20,6 @@ const HOST = "dmz-t-0123456789ab.fly.dev";
 const REMOTE = { host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" };
 const ENDPOINT = "https://fixture.openai.azure.com";
 const SESSIONS = `${ENDPOINT}/openai/v1/live/sessions`;
-const secret = randomBytes(32).toString("base64url");
 const REFUSED = { status: 403, body: { error: LIVE_AZURE_REFUSAL } };
 const THROUGH = { status: 502, body: { error: "Azure OpenAI had a problem starting the call. Try again in a moment." } };
 
@@ -88,16 +85,6 @@ async function boot(env: NodeJS.ProcessEnv, config: Record<string, unknown> = {}
     expect(paired.status, JSON.stringify(paired.body)).toBe(200);
     return { ...REMOTE, authorization: `Bearer ${paired.body.token as string}` };
   };
-  /** A pairing the Admin signs, for a Cloud's owner or a team's member. */
-  const signedSession = async (claim: Record<string, unknown> = {}): Promise<Headers> => {
-    const body = JSON.stringify({ label: "DmzBot app (Cloud)", ttlSeconds: 300, ...claim });
-    const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
-    const response = await fetch(`${base}/api/cloud/pairing`, { method: "POST", headers: {
-      ...REMOTE, "content-type": "application/json", "x-dmz-cloud-timestamp": timestamp, "x-dmz-cloud-nonce": nonce, "x-dmz-cloud-signature": `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`,
-    }, body });
-    const granted = await response.json() as { code: string };
-    return redeem(granted.code);
-  };
   const newBot = async (headers: Headers = {}) => {
     const created = await call("POST", "/api/bots", { name: "Ada", modelSelection: { instanceId: "claude", model: "claude-fake" } }, headers);
     expect(created.status, JSON.stringify(created.body)).toBe(201);
@@ -109,7 +96,7 @@ async function boot(env: NodeJS.ProcessEnv, config: Record<string, unknown> = {}
   const liveSessions = () => sent().map(({ url }) => url);
   const savedLive = () => JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8")).live as Record<string, unknown>;
   const start = (botId: string, headers: Headers = {}) => call("POST", "/api/live/session", { botId, sdp: "v=0\r\n", client: "web" }, headers);
-  return { call, redeem, signedSession, newBot, liveSessions, sent, savedLive, start };
+  return { call, redeem, newBot, liveSessions, sent, savedLive, start };
 }
 
 it("on a self-hosted server: the owner and their devices get through; a chat-only device is refused, and from then on a local request is not taken for the owner", async () => {

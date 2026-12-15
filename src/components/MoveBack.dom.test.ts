@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ADVANCED_MODE_KEY } from "@/lib/interface-mode";
 import { resetPlaceMovesForTest, usePlaceMoves, type PlaceMoveFacts, type PlaceMoveState, type PlaceMoveView } from "@/lib/place-move";
 import { backLines } from "./MoveBack";
-import { MovedToMyCloudRow } from "./MoveToMyCloud";
 import { MovedToPlaceRows } from "./MoveToPlace";
 import { RowMoveNote } from "./MoveTo";
 /** Each move's quiet line, as a row draws it when it has no second line of its own. */
@@ -17,7 +16,6 @@ let container: HTMLDivElement, root: Root;
 const MINI = { key: "s0a1b2c3d", name: "Mac mini" };
 const CLOUD = { key: "cloud", name: "My Cloud" };
 const onMini = (id: string, name: string) => ({ id, name, threadId: `t-${id}`, hidden: true, movedTo: { state: "moved", team: { id: `place-${MINI.key}`, name: MINI.name } } });
-const onCloud = (id: string, name: string) => ({ id, name, threadId: `t-${id}`, hidden: true, movedTo: { state: "moved", team: { id: "my-cloud", name: "My Cloud" } } });
 const state: { now: PlaceMoveState; facts: PlaceMoveFacts | null } = { now: { on: true, places: [], sources: [], moves: [] }, facts: null };
 const page = {
   state: vi.fn(async () => state.now), facts: vi.fn(async () => state.facts), start: vi.fn(async () => ({ started: true })),
@@ -74,32 +72,12 @@ it.each([false, true])("advanced %s: a bot on a server has Move to this computer
   expect(q("[data-move-back-confirm]")).toBeNull();
 });
 
-it.each([false, true])("advanced %s: each bot on My Cloud has its own row, and right-click opens its Move to", async (on) => {
-  advanced(on);
-  await show(createElement(MovedToMyCloudRow, { bots: [onCloud("ada", "Ada"), onCloud("bo", "Bo")] as never }));
-  expect(all("[data-moved-to-my-cloud]").map((row) => row.textContent)).toEqual(["Ada lives on My Cloud", "Bo lives on My Cloud"]);
-  const row = all("[data-moved-to-my-cloud]")[1]!.parentElement!;
-  await act(async () => { row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 30 })); });
-  await click(q("[data-move-to-open]"));
-  await click(q("[data-move-to=computer]"));
-  expect(page.facts).toHaveBeenCalledWith("bo", "computer");
-  expect(document.body.textContent).toContain("Move Bo to this computer?");
-  await click(button("Cancel"));
-  await act(async () => { row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 30 })); });
-  expect(q("[data-moved-row-menu]")).toBeTruthy();
-  await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
-  expect(q("[data-moved-row-menu]")).toBeNull();
-  await click(q("[data-moved-to-my-cloud]"));
-  expect(cloudPage.openMyCloud).toHaveBeenCalled();
-});
-
 it("with the switch off the moved rows are drawn as before: no menu, nothing to right-click", async () => {
   state.now = { on: false, places: [], moves: [] };
   for (const mode of [false, true]) {
     advanced(mode);
-    await show(createElement("div", null, createElement(MovedToPlaceRows, { bots: [onMini("rover", "Rover")] as never }), createElement(MovedToMyCloudRow, { bots: [onCloud("ada", "Ada")] as never })));
+    await show(createElement(MovedToPlaceRows, { bots: [onMini("rover", "Rover")] as never }));
     expect(q("[data-moved-to-place]")!.textContent).toBe("Rover lives on Mac mini");
-    expect(q("[data-moved-to-my-cloud]")!.textContent).toBe("Ada lives on My Cloud");
     expect(q("[data-moved-row-actions]")).toBeNull();
     const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
     q("[data-moved-to-place]")!.dispatchEvent(event);

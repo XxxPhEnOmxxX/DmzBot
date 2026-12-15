@@ -71,7 +71,7 @@ describe("the account menu", () => {
 });
 
 describe("the setup chips", () => {
-  const facts = { aiReady: true, ownBots: 0, onCloud: false, team: false, remote: false };
+  const facts = { aiReady: true, ownBots: 0, onCloud: false, remote: false };
 
   it("offer the phone in the local mode only", () => {
     expect(setupSteps(facts)).toContain("phone");

@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ bots: [] as Array<{ id: string; name: string }> }));
-import { BotMoveLine, MoveChooser, MovedToMyCloudRow, useMoveToMyCloud } from "./MoveToMyCloud";
+import { BotMoveLine, MoveChooser, useMoveToMyCloud } from "./MoveToMyCloud";
 
 let container: HTMLDivElement, root: Root;
 const page = { botChoices: vi.fn(async () => ({ bots: fixture.bots })), moveBots: vi.fn(async () => ({ available: true, moving: [] })), moveEverything: vi.fn(async () => ({ available: true, moving: [] })), botMoveState: vi.fn(async () => ({ available: true, moving: ["moving-one"] })),
@@ -222,15 +222,6 @@ it("a bot's menu leaves it out for the helper, a bot on its way, and when My Clo
   root = createRoot(container);
   await menu({ id: "ada", name: "Ada" });
   expect(q("[data-item]")).toBeNull();
-});
-
-it("however many bots moved, the sidebar keeps one row, which opens My Cloud; a bot moved into a team is not on it", async () => {
-  const moved = (id: string, team = "my-cloud") => ({ id, name: id, movedTo: { state: "moved", team: { id: team, name: team } } });
-  await act(async () => root.render(createElement(MovedToMyCloudRow, { bots: [moved("a"), moved("b"), moved("c", "team-acme")] as never })));
-  const row = q("[data-moved-to-my-cloud]");
-  expect(row!.textContent).toBe("2 bots live on My Cloud");
-  await click(row);
-  expect(page.openMyCloud).toHaveBeenCalled();
 });
 
 it("the line says how the move goes, and Try again and Open My Cloud reach main", async () => {

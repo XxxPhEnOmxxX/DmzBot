@@ -25,7 +25,7 @@ const standup: CalendarEvent = {
   attendees: [{ email: "me@x.test", self: true, organizer: true }, { email: "ada@x.test", name: "Ada", self: false, organizer: false }],
 };
 
-function setup(options: { hosted?: boolean; needsYou?: NeedsYouItem[]; language?: string; ideas?: string[]; session?: ReadSession } = {}) {
+function setup(options: { needsYou?: NeedsYouItem[]; language?: string; ideas?: string[]; session?: ReadSession } = {}) {
   let watching = true;
   const dir = mkdtempSync(join(tmpdir(), "dmz-brief-"));
   dirs.push(dir);
@@ -40,7 +40,7 @@ function setup(options: { hosted?: boolean; needsYou?: NeedsYouItem[]; language?
   const runs: RoutineRun[] = [];
   let busy = false;
   const make = () => createBrief({
-    store, dataDir: dir, now: () => now, hosted: options.hosted ?? false, watching: () => watching, mainThread: () => store.bot(chief.id)!.threadId, threadBusy: () => busy,
+    store, dataDir: dir, now: () => now, watching: () => watching, mainThread: () => store.bot(chief.id)!.threadId, threadBusy: () => busy,
     notify: (_bot, _thread, detail) => notified.push(detail), runs: () => runs, needsYou: () => options.needsYou ?? [], engineName: () => "Claude",
     hostTimeZone: () => "UTC", language: () => options.language, session: () => options.session ?? null, address: () => "me@x.test",
     failRun: (id, why) => failed.push([id, why]), keep: (key) => kept.push(key), items: (key) => items.get(key) ?? null,
@@ -371,11 +371,6 @@ describe("the brief", () => {
     expect(await s.brief.active("desktop")).toMatchObject({ returned: true, open: { threadId: s.thread() } });
   });
 
-  it("is never there on a hosted team workspace or a Team Cloud", async () => {
-    const s = setup({ hosted: true });
-    expect(await s.brief.active("desktop", "UTC")).toEqual({ returned: false });
-    expect(s.card()).toBeUndefined();
-  });
 
   it("names Outlook in read trouble and press records for Outlook emails", async () => {
     const s = setup();

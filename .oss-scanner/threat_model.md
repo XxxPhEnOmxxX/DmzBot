@@ -15,7 +15,7 @@ real agent CLI (Claude Code, Codex, Gemini, OpenCode, ACP agents), Grok Build
 server drives over ACP), or an API-key chat-completions provider. Engines run as child
 processes with the person's own OS privileges.
 
-The same TypeScript **harness server** (`server/`) runs in four places:
+The same TypeScript **harness server** (`server/`) runs in three places:
 
 - **Desktop app** (`electron/`, macOS, Windows, Linux). The app starts the
   server on `127.0.0.1` and shows the web UI (`src/`, React) in its window.
@@ -24,9 +24,6 @@ The same TypeScript **harness server** (`server/`) runs in four places:
 - **Hosted or shared workspaces.** Several people sign in to one server
   (email sign-in, members, `dmzbot fleet`). Members and roles live in
   `server/sessions.ts` and `server/request-auth.ts`.
-- **DmzBot Cloud home.** Each customer gets one Fly app with one machine
-  (the `cloud-home` stage of the root `Dockerfile`, plus `deploy/fly/`). Caddy
-  terminates TLS, and the server stays on loopback.
 
 Bots have tools:
 
@@ -276,7 +273,7 @@ These are deliberate product decisions. Do not report them.
   - `electron/` (preload, the companion origin gateway, the managed tunnel);
   - `shared/redact.ts`, `server/config.ts`, `server/login-*.ts`;
   - `server/webhook*.ts`;
-  - `server/cloud-*.ts` and `deploy/fly/Caddyfile`;
+  - `server/cloud-*.ts`;
   - `cloudflare/`.
 - **Less:**
   - `src/` (the web UI): in scope for script injection and for CSRF against

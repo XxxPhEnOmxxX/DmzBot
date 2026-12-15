@@ -80,7 +80,7 @@ it("routes only an enrolled connector's listed sites, and tells bots which sites
 it("lets only the team's owner or an admin list, add and remove connectors, and shows the install command once", async () => {
   const { store } = fresh();
   const links = new NetworkLinks({ connectors: () => store.list() });
-  const { routes } = createNetworkConnectorRoutes({ on: () => true, store, links, upgrades: createUpgrades(), script: async () => "", origin: () => "https://acme.cloud.example", power: () => null, actor: () => "owner@acme.test" });
+  const { routes } = createNetworkConnectorRoutes({ on: () => true, store, links, upgrades: createUpgrades(), script: async () => "", origin: () => "https://acme.cloud.example", actor: () => "owner@acme.test" });
   const call = async (method: string, path: string, body: unknown, admin: boolean) => {
     let answer: { status: number; body: any } | null = null;
     const ctx = {

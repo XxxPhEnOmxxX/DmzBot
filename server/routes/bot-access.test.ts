@@ -23,8 +23,8 @@ function fixture(extra: Partial<BotAccessRouteDeps> = {}) {
   const rows: unknown[] = [];
   let moved = 0;
   const route = createBotAccessRoutes({
-    team: null, people: null, serverPeople: { isActive: (key) => key === ANA || key === DIEGO }, store,
-    levelOf: () => "edit", wireBot: (record) => record as unknown as WireBot, publicGroupState: (group) => group, broadcast: () => {},
+    serverPeople: { isActive: (key) => key === ANA || key === DIEGO }, store,
+    wireBot: (record) => record as unknown as WireBot, publicGroupState: (group) => group, broadcast: () => {},
     audienceChanged: () => { moved += 1; }, record: (_auth, row) => rows.push(row), ...extra,
   });
   const put = (body: unknown, auth = manager) => callRoute(route, { method: "PUT", path: `/api/bots/${bot.id}/access`, body, auth });

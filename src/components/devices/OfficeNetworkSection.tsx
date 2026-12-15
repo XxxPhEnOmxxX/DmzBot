@@ -14,9 +14,9 @@ const REFRESH_MS = 10_000;
 
 /** A Team Cloud's network connectors, for its owner and admins: a small program inside the office carries bots to the
  * sites listed here, and only those. */
-export function OfficeNetworkSection() {
+export function OfficeNetworkSection({ team }: { team: boolean }) {
   const { ctx } = useSettingsShell();
-  const shown = ctx.team && ctx.can("connectors.manage") && !ctx.client;
+  const shown = team && ctx.can("connectors.manage") && !ctx.client;
   const [connectors, setConnectors] = useState<Connector[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");

@@ -23,7 +23,7 @@ async function listen(overrides: Partial<CliLoginDeps> = {}) {
       exchange: vi.fn(() => ({ ok: true as const, token: "dmz_sess_minted", session: { id: "s1", label: "t", scopes: ["admin", "client"], createdAt: now, lastSeenAt: now, expiresAt: now + 1 } as never })),
       revoke: vi.fn((id: string) => { revoked.push(id); return true; }),
     },
-    refusal: () => null, loopbackRefusal: () => null, environment: () => ({ environmentId: "env" }), changed: vi.fn(),
+    loopbackRefusal: () => null, environment: () => ({ environmentId: "env" }), changed: vi.fn(),
     now: () => now, ...overrides,
   };
   const login = createCliLogin(deps);
@@ -67,10 +67,10 @@ describe("the terminal sign-in route", () => {
 
   it("says why when the session cannot be made, and revokes one the terminal never collects", async () => {
     const failing = await listen();
-    vi.mocked(failing.deps.sessions.openPairing).mockImplementationOnce(() => { throw Object.assign(new Error("Only an admin session can sign in to this Cloud."), { code: "cloud_personal" }); });
+    vi.mocked(failing.deps.sessions.openPairing).mockImplementationOnce(() => { throw new Error("The session could not be made here."); });
     const refused = await failing.ask();
-    expect(await failing.call("POST", `/api/auth/cli-login/${refused.body.id}/allow`, {})).toMatchObject({ status: 403, body: { error: "Only an admin session can sign in to this Cloud." } });
-    expect(await refused.poll()).toMatchObject({ status: 403, body: { state: "failed", error: "Only an admin session can sign in to this Cloud." } });
+    expect(await failing.call("POST", `/api/auth/cli-login/${refused.body.id}/allow`, {})).toMatchObject({ status: 403, body: { error: "The session could not be made here." } });
+    expect(await refused.poll()).toMatchObject({ status: 403, body: { state: "failed", error: "The session could not be made here." } });
 
     const forgotten = await failing.ask();
     expect((await failing.call("POST", `/api/auth/cli-login/${forgotten.body.id}/allow`, {})).status).toBe(200);

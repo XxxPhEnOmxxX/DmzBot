@@ -175,7 +175,7 @@ export function createComputerSharing(options: {
   declineOwn(env: Workspace, identity: Identity): void;
   forget(env: Workspace): void;
   cloudState(env: Workspace | null | undefined): CloudLendingState;
-  /** The folders lent to My Cloud, for Files' copies of them (electron/lent-folders.mjs). */
+  /** The folders lent to My Cloud, for Files' copies of them. */
   lentToCloud(env: Workspace | null | undefined): { lendingId: string; folders: Array<{ id: string; path: string; name: string; write: boolean }>; protectedPaths: string[]; paused?: true } | { off: true };
   /** Another account takes over: lending to this account's Clouds stops, and goes on if it comes back. */
   leaveAccount(accountId: string | null): void;

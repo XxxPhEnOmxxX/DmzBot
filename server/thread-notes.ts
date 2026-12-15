@@ -142,11 +142,11 @@ const SCOPE_RULES =
 export function threadNotesPrompt(
   botId: string,
   threadId: string,
-  opts: { scoped: boolean; enabled?: boolean; managedWrites?: boolean; fileTools?: boolean; writesRefused?: boolean },
+  opts: { scoped: boolean; enabled?: boolean; managedWrites?: boolean; fileTools?: boolean },
 ): string {
   if (opts.enabled === false) return "";
   const notes = loadedThreadNotes(readThreadNotes(botId, threadId));
-  const canWrite = opts.scoped && !opts.writesRefused && (opts.managedWrites || opts.fileTools !== false);
+  const canWrite = opts.scoped && (opts.managedWrites || opts.fileTools !== false);
   if (!notes.text && !canWrite) return "";
   const rules = !canWrite ? "" : opts.managedWrites
     ? SCOPE_RULES

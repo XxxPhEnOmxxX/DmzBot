@@ -32,11 +32,10 @@ export function setupAction(step: SetupStep): Action {
 
 /** What is left to set up, under DmzBot's intro on a new install (Advanced mode). */
 export function HelperSetup() {
-  const { aiReady, ownBots, onCloud, team } = useStoreSelector((s) => ({
+  const { aiReady, ownBots, onCloud } = useStoreSelector((s) => ({
     aiReady: s.instances.some(engineReady),
     ownBots: s.bots.filter((bot) => !bot.hidden && !bot.defaultBot).length,
     onCloud: s.config?.cloudHome === true,
-    team: Boolean(s.config?.team),
   }), sameFields);
   const dispatch = useStoreDispatch();
   const { server } = usePairingPlace();
@@ -45,7 +44,6 @@ export function HelperSetup() {
     aiReady,
     ownBots,
     onCloud,
-    team,
     remote: typeof window !== "undefined" && window.ogb?.remoteClient?.active === true,
   });
   if (!steps.length) return null;

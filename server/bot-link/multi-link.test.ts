@@ -88,7 +88,7 @@ function place(label: string, bots: Bot[], kind?: PlaceKind, version?: number) {
   const asked: string[] = [], requests: string[] = [];
   async function listen(): Promise<string> {
     const routes = createBotLinkRoutes({
-      link, dialer, dialers, environmentId: `${label}-environment`, ...(kind ? { kind } : {}), seenMs: 900, power: () => null, single: () => single, ...(version ? { level: version } : {}),
+      link, dialer, dialers, environmentId: `${label}-environment`, ...(kind ? { kind } : {}), seenMs: 900, single: () => single, ...(version ? { level: version } : {}),
       local: (who) => who.kind === "loopback", owner: (who) => who.kind === "session" && who.session.id === "owner-session",
       issue: () => { const token = `link-token-${label}-${++minted}-0123456789`; issued.set(token, `link-session-${minted}`); return { token, sessionId: issued.get(token)! }; },
       revoke: (sessionId) => { for (const [token, id] of issued) if (id === sessionId) issued.delete(token); },
@@ -651,10 +651,8 @@ describe("limits on several links", () => {
   it("says it takes several links only where one person's own place does", () => {
     const base = { environmentId: "e", desktopManaged: false };
     expect(environmentDescriptor({ ...base, botLink: true }).capabilities.botLink).toBe(3);
-    expect(environmentDescriptor({ ...base, cloudHome: true, botLink: true }).capabilities.botLink).toBe(3);
     expect(environmentDescriptor({ ...base, botLink: false }).capabilities).not.toHaveProperty("botLink");
     expect(environmentDescriptor(base).capabilities).not.toHaveProperty("botLink");
-    expect(environmentDescriptor({ ...base, cloudHome: true, cloudTeam: true, botLink: true }).capabilities).not.toHaveProperty("botLink");
   });
 });
 

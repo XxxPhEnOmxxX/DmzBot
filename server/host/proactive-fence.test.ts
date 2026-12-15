@@ -29,7 +29,7 @@ function fencedFor(botModel: ModelSelection, routineModel?: (routine: Routine) =
   const store = new Store(() => botModel);
   const chief = store.createBot({ name: "Chief" });
   createProactive({
-    store, cfg: {} as AppConfig, dataDir: dir, team: false, routines: () => null,
+    store, cfg: {} as AppConfig, dataDir: dir, routines: () => null,
     composio: { configured: () => true, connectedServices: async () => ({}), relayMcp: async () => ({ status: 200, bytes: new Uint8Array() }) },
     registry: { get: (instanceId) => ({ driverKind: DRIVERS[instanceId] ?? "", adapter: {} as never }) },
     mainThread: (botId) => store.bot(botId)?.threadId, threadBusy: () => false, notify: () => {}, engineName: () => "Claude", needsYou: () => [],

@@ -18,11 +18,11 @@ const temp = () => { const dir = mkdtempSync(join(tmpdir(), "dmz-connections-hos
 const LINEAR = "https://mcp.linear.app/sse";
 const signIn = (access: string, refresh: string): McpOAuthRecord => ({ url: LINEAR, state: "signed-in", clientId: "client", tokenEndpoint: "https://linear.app/token", tokens: { access, refresh, expiresAt: 10 } });
 
-function host(cloudHome: boolean) {
+function host(ownHome: boolean) {
   const dir = temp();
   const config = { mcpServers: { linear: { type: "http", url: LINEAR, headers: {}, enabled: true }, dodo: { command: "npx", args: ["dodo"], env: {}, enabled: true } } } as unknown as AppConfig;
   const mcpOAuth = new McpOAuthManager({ file: join(dir, "mcp-oauth.json") });
-  const connections = createCloudConnectionsHost({ cloudHome: cloudHome ? { publicOrigin: "https://dmz-u-1.fly.dev" } : null, config: () => config,
+  const connections = createCloudConnectionsHost({ ...(ownHome ? { ownHome: () => true } : {}), config: () => config,
     environmentId: "env-desktop-1", mcpOAuth, engines: async () => ["claude", "openrouter"] });
   async function call(method: string, path: string, body?: unknown, type = "application/json") {
     let status = 0, answered: unknown = null;
@@ -44,7 +44,7 @@ describe("a move's routes and private port", () => {
     expect(listed.status).toBe(200);
     expect(listed.body).toMatchObject({ computer: { environmentId: "env-desktop-1", label: expect.any(String) }, engines: ["claude", "openrouter"], commands: expect.any(Array),
       connections: [{ id: "mcp:linear", kind: "mcp" }, { id: "mcp:dodo", kind: "mcp", launcher: "npx" }] });
-    // Only a Cloud home takes connections.
+    // Only a server of one person's own takes connections.
     expect((await call("PUT", "/api/cloud-connections/mcp/linear/sign-in", signIn("a", "r"))).status).toBe(404);
     expect((await call("GET", "/api/cloud-send")).out).toBe(PASS);
   });
@@ -80,13 +80,5 @@ describe("a move's routes and private port", () => {
     expect(mcpOAuth.authState("linear", LINEAR)).toBe("signed-in");
     expect(await connections.handoff({ kind: "connection-release", id: "mcp:linear", digest })).toEqual({ ok: true, release: { released: true } });
     expect(mcpOAuth.authState("linear", LINEAR)).toBe("none");
-  });
-
-  it("tells a bot on My Cloud, and only there", () => {
-    const desktop = host(false), cloud = host(true);
-    cloud.mcpOAuth.markNeedsSignIn("linear", LINEAR);
-    desktop.mcpOAuth.markNeedsSignIn("linear", LINEAR);
-    expect(cloud.connections.prompt({})).toContain("linear (sign in here: https://dmz-u-1.fly.dev/?connect=mcp%3Alinear)");
-    expect(desktop.connections.prompt({})).toBe("");
   });
 });

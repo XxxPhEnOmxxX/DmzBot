@@ -16,7 +16,6 @@ import { heldRoutineOf } from "../routine-list.ts";
 import type { Routine, RoutineManager } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 import { NO_SUCH_TRIGGER } from "../trigger-tools.ts";
-import type { TeamMemberLeftDeps } from "./team-member-left.ts";
 
 export { NO_SUCH_TRIGGER };
 
@@ -115,7 +114,7 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
         writer: deps.authors?.writer(routine.id), files: (routine.attachments ?? []).map((file) => basename(file.path)) })),
       deleteRoutine: (id: string) => { const routine = heldRoutineOf(deps.routines(), id); if (routine) { deps.routines()!.removeForBot(routine.botId, id); deps.authors?.remove(id); } },
       handRoutine: hand,
-    } satisfies Pick<TeamMemberLeftDeps, "routines" | "deleteRoutine" | "handRoutine">,
+    },
   };
 }
 

@@ -1,13 +1,13 @@
 import { useSyncExternalStore, type ReactNode } from "react";
-import { Download, FolderDown, Github, Globe, Library, Upload } from "lucide-react";
+import { Download, FolderDown, Github, Globe, Upload } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { ShareTemplateDialog } from "./lazy-screens";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
-import { useRepoPublishOffered, useTeamTemplatesOwner } from "./TemplateCard";
+import { useRepoPublishOffered } from "./TemplateCard";
 
-export type PublishAction = "community" | "repo" | "team" | "save" | "download";
+export type PublishAction = "community" | "repo" | "save" | "download";
 interface PublishRequest { botId: string; name: string; action: PublishAction }
 
 export const PUBLISH_ITEM = "publish";
@@ -32,7 +32,6 @@ export interface PublishChoice { key: PublishAction; label: string; icon: ReactN
 /** A bot's Publish choices here, in order: each makes its template at once and runs on it, no chat message. None for
  * a bot this person may only look at, who can't ask it to share itself either. */
 export function usePublishChoices(): (bot: Pick<Bot, "id" | "name" | "yourAccess">) => PublishChoice[] {
-  const team = useTeamTemplatesOwner();
   const repo = useRepoPublishOffered();
   return (bot) => {
     if (bot.yourAccess === "view") return [];
@@ -40,7 +39,6 @@ export function usePublishChoices(): (bot: Pick<Bot, "id" | "name" | "yourAccess
     const choices: Array<Omit<PublishChoice, "onSelect">> = [
       { key: "community", label: t("template.publishToCommunity"), icon: <Globe size={16} /> },
       ...(repo ? [{ key: "repo" as const, label: t("template.publishToRepo"), icon: <Github size={16} /> }] : []),
-      ...(team ? [{ key: "team" as const, label: t("template.addToTeam", { team }), icon: <Library size={16} /> }] : []),
       ...(desktop ? [{ key: "save" as const, label: t("template.saveFolder"), icon: <FolderDown size={16} /> }] : []),
       { key: "download", label: t("template.download"), icon: <Download size={16} /> },
     ];

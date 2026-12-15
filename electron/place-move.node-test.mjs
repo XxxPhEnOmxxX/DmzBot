@@ -70,7 +70,7 @@ function world({ bot = { ...ROVER }, size = { bytes: 100, files: 3, conversation
       return json(200, { v: 1, released: true });
     }
     if (route === `/api/bot-moves/${ROVER.id}` && body.state === "place-returning") {
-      if (!thereMoves) return json(404, { error: "Bots move into a team from My Cloud." });
+      if (!thereMoves) return json(404, { error: "Bots don't move to or from this place." });
       if (flags.shared) return json(409, { error: "Other people can sign in here.", shared: true });
       if (!w.there.bot) return json(409, { error: "This bot is no longer here." });
       if (!w.there.movedTo) return json(409, { error: "Rover is already here.", here: true });

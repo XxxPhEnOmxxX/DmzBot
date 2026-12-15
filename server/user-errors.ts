@@ -286,7 +286,6 @@ export const USER_ERROR = {
   "serverError.postiz.keyAlone": "Paste the Postiz API key alone.",
   "serverError.postiz.addressAsText": "Send the Postiz address as text.",
   "serverError.secret.localService": "A local service cannot enter a secret. Enter it in DmzBot.",
-  "serverError.secret.cloudOwnerOnly": "Only the owner of this Cloud can enter this secret.",
   "serverError.card.cloudOwnerOnly": "Only the owner of this Cloud can answer this card. Chats started by other people always ask the owner first, whatever the bot's access level.",
   "serverError.secret.conversationOwnerOnly": "Only the person this conversation belongs to can enter this secret.",
   "serverError.secret.credentialSavingFromPhone": "this credential is currently being saved from a phone",

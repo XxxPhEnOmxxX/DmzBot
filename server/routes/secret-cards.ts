@@ -12,9 +12,7 @@ import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 /** Whose a conversation is, for who may type a secret into its card. */
 export interface SecretAnswerContext {
-  /** A Cloud only its owner answers: any other session is a guest. */
-  personalCloud: boolean;
-  /** Other people sign in here too (a Team Cloud, or a server with members). */
+  /** Other people sign in here too (a server with members). */
   shared: boolean;
   /** The person the conversation belongs to, when it names one. */
   owner: string | null;
@@ -28,7 +26,6 @@ export interface SecretAnswerContext {
 function codedSecretAnswerRefusal(auth: RequestAuth, context: SecretAnswerContext): { error: string } | null {
   if (auth.kind === "loopback") return auth.trust === "service" ? userError("serverError.secret.localService") : null;
   const admin = may(auth, "connectors.manage");
-  if (context.personalCloud) return admin ? null : userError("serverError.secret.cloudOwnerOnly");
   if (!context.shared) return null;
   const named = [context.owner, context.starter].filter((person): person is string => Boolean(person));
   if (named.length) return context.person && named.includes(context.person) ? null : userError("serverError.secret.conversationOwnerOnly");
