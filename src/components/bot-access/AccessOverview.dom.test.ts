@@ -22,7 +22,6 @@ vi.mock("../Avatar", () => ({ BotAvatar: () => null }));
 
 const { setTeamPeople } = await import("@/state/team-people");
 const { AccessOverview } = await import("./AccessOverview");
-const { AskToChat } = await import("./AskToChat");
 
 const ADA = { email: "ada@acme.test", name: "Ada", role: "admin" };
 const BOB = { email: "bob@acme.test", name: "Bob", role: "member" };
@@ -207,20 +206,4 @@ it("offers the team's admins Invite people while nobody but admins is on the tea
   setTeamPeople({ people: [{ ...ADA, you: true }, BOB], me: { ...ADA, you: true }, admin: true, needsYou: [] });
   await settle();
   expect(document.querySelector("[data-access-invite]"), "once people are there, the list is the page").toBeNull();
-});
-
-it("asks the bot's owner by name, then says it asked", async () => {
-  server.answer = { asked: [{ email: CARA.email, name: "Cara" }] };
-  render(createElement(AskToChat, { bot: payroll }));
-  const button = host.querySelector<HTMLButtonElement>("[data-ask-to-chat]")!;
-  expect(button.textContent).toBe("Ask Cara to chat");
-  button.click();
-  await settle();
-  expect(server.calls).toEqual([{ path: "/api/bots/payroll/access-request", body: {} }]);
-  expect(host.querySelector('[data-ask-to-chat="asked"]')!.textContent).toBe("Asked Cara");
-});
-
-it("asks the admins when nobody on the team owns the bot", () => {
-  render(createElement(AskToChat, { bot: bot({ id: "orphan", createdBy: "gone@acme.test" }) }));
-  expect(host.querySelector("[data-ask-to-chat]")!.textContent).toBe("Ask an admin to chat");
 });

@@ -531,19 +531,6 @@ describe("switch on: one list", () => {
     expect(q('[data-sidebar-bot-row="cloud:scout"] [data-bot-place-badge]')!.getAttribute("data-bot-place-badge")).toBe("cloud");
   });
 
-  it("a bot moved to My Cloud keeps today's row unless My Cloud's rows already list it", async () => {
-    window.ogb = { placesTogether: page } as never;
-    const moved = bot("old", { hidden: true, movedTo: { team: { id: "my-cloud", name: "My Cloud" }, state: "moved", at: 1 } } as Partial<Bot>);
-    answer = async () => said({ other: { home: "cloud", state: "signin", bots: [] } });
-    await render([...OWN, moved]);
-    expect(q("[data-moved-to-my-cloud]")).not.toBeNull();
-    answer = async () => said({ other: { home: "cloud", state: "ready", bots: [row("old")] } });
-    await act(async () => changed());
-    await act(async () => { await Promise.resolve(); });
-    expect(q("[data-moved-to-my-cloud]")).toBeNull();
-    expect(q('[data-sidebar-bot-row="cloud:old"]')).not.toBeNull();
-  });
-
   it("a place that never answers leaves this place's list whole, and the first answer adds its rows without a wait", async () => {
     window.ogb = { placesTogether: page } as never;
     let release!: (value: PlacesTogetherState) => void;

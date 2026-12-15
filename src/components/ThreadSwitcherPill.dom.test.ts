@@ -24,7 +24,7 @@ const onToggle = vi.fn();
 /** Simple mode's header pill, with the app's Ctrl+Tab keys listening as they do in the app. */
 function Header({ bot }: { bot: Bot }) {
   useThreadCycleKeys();
-  return createElement(ChatHeadPill, { bot, state: "idle", privacy: null, onToggle, switcher: true });
+  return createElement(ChatHeadPill, { bot, state: "idle", onToggle, switcher: true });
 }
 const render = (bot: Bot, settingsOpen = false) => {
   store.state = { settingsOpen, pendingQueued: {}, bots: [bot], selectedId: bot.id, activeView: "chat", shortcutsOpen: false, newChat: null };

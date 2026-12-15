@@ -5,7 +5,22 @@ import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { useCloudTeamPeople } from "@/state/team-people";
 import { Select } from "../Select";
-import { sharedChatAudience, sharedDepartmentName } from "../TeamPrivateChatsLine";
+
+/** The department name to show in a shared chat's audience label, only when the bot is shared via its department. */
+function sharedDepartmentName(bot?: { departmentShared?: boolean; section?: string } | null): string | undefined {
+  return bot?.departmentShared ? bot.section?.trim() || undefined : undefined;
+}
+
+/** Who can read a team bot's shared chats; `department` the department whose people share the bot, and `plusPeople`
+ * whether individual people outside that department were also added. */
+function sharedChatAudience(team: string, onlyPeopleAdded?: boolean, department?: string, plusPeople?: boolean): string {
+  if (onlyPeopleAdded && department) {
+    return plusPeople
+      ? t("team.sharedHeaderDepartmentAndPeople", { department })
+      : t("team.sharedHeaderDepartment", { department });
+  }
+  return onlyPeopleAdded ? t("team.sharedHeaderPeople") : t("team.sharedHeader", { team });
+}
 
 /** What of the app's state says where a routine's form was opened. */
 export interface RoutinePlace {
@@ -38,7 +53,7 @@ export function RoutineAudience({ team, bot, value, madeIn }: { team?: { name: s
   if (!team || !bot) return null;
   const mine = onlyMine(bot, value, madeIn), Icon = mine ? Lock : Users;
   return <p role="note" data-routine-audience={mine ? "me" : "shared"} className="mt-2 flex items-center gap-1 text-[12px] leading-4 text-ink-secondary">
-    <Icon size={12} aria-hidden="true" className="shrink-0" /><span>{mine ? t("team.privateHeader") : sharedChatAudience(team.name, bot.onlyPeopleAdded, undefined, sharedDepartmentName(bot), bot.departmentPlusPeople)}</span>
+    <Icon size={12} aria-hidden="true" className="shrink-0" /><span>{mine ? t("team.privateHeader") : sharedChatAudience(team.name, bot.onlyPeopleAdded, sharedDepartmentName(bot), bot.departmentPlusPeople)}</span>
   </p>;
 }
 

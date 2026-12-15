@@ -33,7 +33,7 @@ const request = { cache: "no-store", redirect: "error" };
  *   now?(): number,
  * }} deps `fetch`: this window's own requests, with its sign-ins. `servers()`: the servers this computer's link to holds
  * and asks now (own-server-links.mjs `ready`). `cloudOf(id)`: what that server said last of its link to My Cloud, with
- * the Cloud's identity there (server-cloud-links.mjs `status`). `cloud()`: My Cloud as the person has it now. `awake()`:
+ * the Cloud's identity there. `cloud()`: My Cloud as the person has it now. `awake()`:
  * the Admin said just now that My Cloud is awake (its word on sleep lags, and any request would wake it). `cloudId()`: My
  * Cloud's identity as this computer's own link to it holds it, null while there is none.
  */

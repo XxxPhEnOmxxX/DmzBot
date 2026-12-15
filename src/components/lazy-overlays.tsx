@@ -10,4 +10,3 @@ export const LazyDmzBotWelcome = lazyScreen("DmzBotWelcome", async () => (await 
 export const LazyGuidedTour = lazyScreen("GuidedTour", async () => (await import("./onboarding/GuidedTour")).GuidedTour);
 export const LazyFirstConversationTour = lazyScreen("FirstConversationTour", async () => (await import("./onboarding/FirstConversationTour")).FirstConversationTour);
 export const LazyPublishTemplateHost = lazyScreen("PublishTemplateHost", async () => (await import("./publish-template")).PublishTemplateHost);
-export const LazyConversationShareDialogs = lazyScreen("ConversationShareDialogs", async () => (await import("./conversation-share/ConversationShareDialogs")).ConversationShareDialogs);

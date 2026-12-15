@@ -8,7 +8,7 @@ vi.mock("@/state/store", () => ({ api: vi.fn() }));
 import { track } from "@/lib/analytics";
 import {
   announcementConditions, announcementPlan, announcementPlatform, announcementSurface, cardSeen, hintsWith, lastSponsorDay, launchAnnouncement, markLaunchAnnouncement,
-  pickAnnouncement, providersRestricted, rememberCardSeen, rememberSponsorDay, reportAnnouncement, seenKey, SPONSOR_CARDS_FOR_TEAM_MEMBERS, SPONSOR_REST_DAYS,
+  pickAnnouncement, providersRestricted, rememberCardSeen, rememberSponsorDay, reportAnnouncement, seenKey, SPONSOR_REST_DAYS,
   sponsorDayKey, type PickContext, type SeenRecord,
 } from "./announcements";
 
@@ -31,7 +31,7 @@ const facts = (extra: Partial<AnnouncementFacts> = {}): AnnouncementFacts => ({
   nowMs: NOW, version: "0.1.160", platform: "mac", surface: "desktop", plan: "none", people: "existing", locale: "en",
   conditions: { no_api_key: false, one_bot_only: false, no_routine: false }, ...extra,
 });
-const seen = (extra: Partial<SeenRecord> = {}): SeenRecord => ({ record: record(), desktop: [], team: false, ...extra });
+const seen = (extra: Partial<SeenRecord> = {}): SeenRecord => ({ record: record(), desktop: [], ...extra });
 const context = (extra: Partial<PickContext> = {}): PickContext => ({ facts: facts(), seen: seen(), branded: false, sponsors: true, admin: true, ...extra });
 const pick = (cards: AnnouncementCard[], extra: Partial<PickContext> = {}) => { const due = pickAnnouncement(cards, context(extra)); return due && due !== "wait" ? due.id : due; };
 
@@ -54,7 +54,6 @@ describe("which card is due", () => {
     expect(pick(cards, { seen: seen({ desktop: [seenKey("card-b")] }) })).toBeNull();
     storage.clear();
     expect(pick(cards, { seen: seen({ record: record([seenKey("card-a")]) }) })).toBe("card-b");
-    expect(pick(cards, { seen: seen({ record: record([seenKey("card-a")]), team: true }) }), "a Team Cloud's record is the team's, not the person's").toBe("card-a");
   });
 
   it("at most one remote card in a launch: the one it showed, until it is closed", () => {
@@ -81,7 +80,6 @@ describe("which card is due", () => {
     storage.clear();
     expect(pick(cards, { seen: seen({ desktop: [sponsorDayKey("2026-11-29")] }) })).toBe("product");
     expect(pick(cards, { seen: seen({ record: record([sponsorDayKey("2026-11-20")]) }) }), `${SPONSOR_REST_DAYS} days on`).toBe("sponsor-one");
-    expect(SPONSOR_CARDS_FOR_TEAM_MEMBERS).toBe(false);
   });
 
   it("a card that opens an admin's place skips someone who cannot change settings here", () => {
@@ -105,13 +103,6 @@ describe("remembering", () => {
     expect(desktop.seen).toHaveBeenCalledWith(seenKey("card-a"));
     expect(save).toHaveBeenCalledWith([seenKey("card-a")]);
     expect(cardSeen(seen(), "card-a")).toBe(true);
-  });
-
-  it("never in a Team Cloud's record, which is the whole team's", () => {
-    const save = vi.fn();
-    rememberCardSeen(seen({ team: true }), "card-a", { liveIds: new Set(["card-a"]), save });
-    expect(save).not.toHaveBeenCalled();
-    expect(storage.get(seenKey("card-a"))).toBe("1");
   });
 
   it("the day a sponsor's card showed, replacing the last one", () => {
@@ -149,10 +140,9 @@ describe("what the page knows", () => {
     expect(announcementSurface(true, false)).toBe("desktop");
     expect(announcementSurface(false, true)).toBe("cloud");
     expect(announcementSurface(false, false)).toBe("server");
-    expect(announcementPlan("cloud", true)).toBe("team");
-    expect(announcementPlan("cloud", false)).toBe("cloud");
-    expect(announcementPlan("server", false)).toBeUndefined();
-    expect(announcementPlan("desktop", false)).toBeUndefined();
+    expect(announcementPlan("cloud")).toBe("cloud");
+    expect(announcementPlan("server")).toBeUndefined();
+    expect(announcementPlan("desktop")).toBeUndefined();
   });
 
   it("the conditions a tip may ask for", () => {

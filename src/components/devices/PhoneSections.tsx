@@ -8,7 +8,6 @@ import { api } from "@/state/api";
 import { ComputerNameRow } from "../ComputerNameRow";
 import { pairingBlockedReason } from "../ServerPairingCard";
 import { SettingsGroup, SettingsLinkRow, SettingsMark, SettingsRows } from "../SettingsPrimitives";
-import { TeamPhoneCard } from "../TeamPhoneCard";
 import { useOtherPlaces, type OtherPlace } from "../settings/settings-context";
 import { useSettingsShell } from "../settings/settings-shell";
 import { Detail } from "./DeviceDetails";
@@ -35,12 +34,8 @@ export function OtherPlacesSection({ devices }: { devices: readonly Device[] }) 
   );
 }
 
-/** What a Cloud's or server's Phones and tablets says before its rows: a team member's own phone card, or why this
- * session or place makes no codes. */
-export function ServerPhoneNotes({ session, pairingCodes, team, teamBlocked }: {
-  session: SessionState | null; pairingCodes: boolean | null; team: string | null; teamBlocked: string | null;
-}) {
-  if (team && session?.kind === "session" && session.team) return <div data-team-phone=""><TeamPhoneCard team={team} blocked={teamBlocked} /></div>;
+/** What a server's Phones and tablets says before its rows: why this session or place makes no codes. */
+export function ServerPhoneNotes({ session, pairingCodes }: { session: SessionState | null; pairingCodes: boolean | null }) {
   if (pairingBlockedReason(session) === "chat-only") {
     return <p data-server-pairing-chat-only="" className="px-4 text-[12px] leading-4 text-ink-secondary">{t(pairingCodes === false ? "remote.serverPairing.portalChatOnly" : "remote.serverPairing.chatOnly")}</p>;
   }

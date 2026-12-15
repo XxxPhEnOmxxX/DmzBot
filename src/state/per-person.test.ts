@@ -15,7 +15,6 @@ import { api } from "./api";
 import { usePerPerson } from "./per-person";
 import { openOwnTeamChat, ownChatOf, setTeamChats, teamChats, useTeamChats } from "./team-chats";
 import { currentTeamPeople, departmentOwner, mayChangeOwner, mayRename, ownerOf, schedulableBots, setTeamPeople, teamBotName, useTeamPeopleLoader } from "./team-people";
-import { teamSideView, teamThreadToOpen } from "./team-side";
 
 const BIA_KEY = "p_BiaAbCdEfGhIjKlMnOpQrS", ADA_KEY = "p_AdaZyXwVuTsRqPoNmLkJiH";
 const PEOPLE = [{ key: ADA_KEY, name: "Ada", email: "ada@acme.test" }, { key: BIA_KEY, name: "Bia", email: "bia@acme.test" }];
@@ -125,17 +124,6 @@ describe("conversations in server mode", () => {
     const open = vi.fn();
     expect(openOwnTeamChat(vi.fn(), bot, open)).toBe(true);
     expect(open).toHaveBeenCalledWith("new");
-  });
-
-  it("have no Just me and Team sides", () => {
-    identity.state = server();
-    useTeamChats({});
-    const shared = { id: "fox", threadId: "t", yourAccess: "chat", tasks: [{ threadId: "t", sharedChat: true }] };
-    const view = teamSideView([shared], [{ id: "room" }], teamChats(), "me");
-    expect(view.switchable).toBe(false);
-    expect(view.bots).toEqual([shared]);
-    expect(view.groups).toEqual([{ id: "room" }]);
-    expect(teamThreadToOpen(shared, teamChats())).toBeNull();
   });
 
   it("are left alone in the local mode off a team", () => {

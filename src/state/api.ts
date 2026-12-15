@@ -1,6 +1,4 @@
-// The renderer's JSON request helper. A Cloud home that went to sleep is never woken by a background poll
-// (src/lib/cloud-power.ts), and a page out of sight sends none at all.
-import { asleepAnswer, BACKGROUND_HEADER, cloudAsleep, markCloudAsleep, markCloudAwake, pageHidden, pageShown } from "../lib/cloud-power";
+// The renderer's JSON request helper. A page out of sight sends no background poll at all.
 import { lacksAdminScope } from "../lib/admin-scope";
 import { isBotLimitRefusal, isBotPausedRefusal, showBotLimit } from "../lib/bot-limit";
 import { noteRefusedRequest } from "../lib/session-ended";
@@ -23,17 +21,15 @@ type ApiInit = RequestInit & { timeoutMs?: number; background?: boolean };
 /** Background reads waiting for a hidden page to show again, one per path: a poll that ticks while hidden asks once. */
 const heldReads = new Map<string, Promise<unknown>>();
 
-/** `background`: a poll nobody asked for just now. It never wakes a Cloud home that went to sleep (it is refused here
- * instead, src/lib/cloud-power.ts) and the home doesn't count it as someone using it. Anything else wakes it. While the
- * page is hidden (a background tab, a minimized window) a background request waits until it shows again, so a page out of
- * sight never reaches a Cloud home on its own: a Cloud home asleep is woken by any request that reaches it. */
+/** Background requests (polls nobody asked for just now) carry this header; the place proxy passes it on to the place it
+ * asks (server/places/place-proxy.ts). */
+const BACKGROUND_HEADER = "x-dmz-background";
+
+/** `background`: a poll nobody asked for just now. While the page is hidden (a background tab, a minimized window) a
+ * background request waits until it shows again. */
 export async function api<T = any>(path: string, init?: ApiInit): Promise<T> {
   const { timeoutMs, signal, background, headers, ...rest } = init ?? {};
   if (background && pageHidden()) return heldUntilShown<T>(path, init!);
-  if (cloudAsleep()) {
-    if (background) throw new ApiError("My Cloud is asleep", 503, { error: "asleep" });
-    markCloudAwake();
-  }
   const sent = new Headers(headers ?? { "content-type": "application/json" });
   if (background) sent.set(BACKGROUND_HEADER, "1");
   // A write, or whatever made the server refuse, may have changed who is signed in or what they may do: no session
@@ -50,7 +46,6 @@ export async function api<T = any>(path: string, init?: ApiInit): Promise<T> {
         : AbortSignal.timeout(timeoutMs),
   }).finally(() => { if (writes) forgetSharedSession(); });
   if (res.status === 401 || res.status === 403) forgetSharedSession();
-  if (asleepAnswer(res)) markCloudAsleep();
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     const error = body?.error;
@@ -64,8 +59,26 @@ export async function api<T = any>(path: string, init?: ApiInit): Promise<T> {
   return body;
 }
 
-/** A background request from a hidden page, sent once it shows again (src/lib/cloud-power.ts `pageShown`), by then refused if
- * the Cloud home fell asleep meanwhile. Reads of one path without a signal of their own share one request. */
+/** The page is out of sight: a background tab, a minimized or hidden window. */
+function pageHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
+
+/** Resolves once the page shows again (at once when it isn't hidden); rejects if `signal` aborts first. */
+function pageShown(signal?: AbortSignal): Promise<void> {
+  if (!pageHidden()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const done = () => { document.removeEventListener("visibilitychange", check); signal?.removeEventListener("abort", abort); };
+    const check = () => { if (!pageHidden()) { done(); resolve(); } };
+    const abort = () => { done(); reject(signal?.reason ?? new DOMException("The request was aborted.", "AbortError")); };
+    if (signal?.aborted) { abort(); return; }
+    document.addEventListener("visibilitychange", check);
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+/** A background request from a hidden page, sent once it shows again. Reads of one path without a signal of their own
+ * share one request. */
 function heldUntilShown<T>(path: string, init: ApiInit): Promise<T> {
   const shared = (init.method ?? "GET").toUpperCase() === "GET" && !init.signal;
   const waiting = shared ? heldReads.get(path) : undefined;

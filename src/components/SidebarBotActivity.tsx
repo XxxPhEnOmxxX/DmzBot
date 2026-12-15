@@ -14,7 +14,6 @@ import { MainThreadMark, rowSelectedSurface } from "./SidebarRowMarkers";
 import { handoffStatusText } from "./HandoffStatusChip";
 import { BotAvatar, type BotAvatarProps } from "./Avatar";
 import { threadRowCloser } from "@/lib/room-thread-close";
-import type { WorkStatus } from "@/lib/room-work";
 
 export function sidebarBotActivityTasks(bot: Bot, queued: Record<string, unknown[]>, archivedApprovals = false): Array<Task & { queued: boolean }> {
   const tasks = bot.tasks ?? [{
@@ -149,14 +148,13 @@ export function hasCrossBotRunningWork(bots: Bot[], queued: Record<string, unkno
     || groups.some((group) => sidebarGroupActivityTasks(group, bots, queued).some(taskHasRunningWork));
 }
 
-/** `work`: where the thread's piece of work stands, said in place of a bare "Unread". */
-export function attentionRowStatus(task: AttentionThread["task"], work?: WorkStatus | null): { active: boolean; Icon: LucideIcon; colorClass: string; label: string } {
+export function attentionRowStatus(task: AttentionThread["task"]): { active: boolean; Icon: LucideIcon; colorClass: string; label: string } {
   const waiting = task.activity === "waiting-on-you";
   const teammateWait = !waiting && task.waitingForTeammates === true;
   const working = !waiting && !teammateWait && (task.busy || task.activity === "working");
   const active = waiting || teammateWait || working || task.queued || task.unread === true;
   const handoff = task.handoff && (waiting ? task.handoff.state === "waiting" : true) ? handoffStatusText(task.handoff) : undefined;
-  const label = handoff ?? (waiting ? t("task.waiting") : working ? t("chat.activity.working") : teammateWait ? t("task.waitingOnTeammate") : task.queued ? t("task.queued") : work?.label ?? t("task.unread"));
+  const label = handoff ?? (waiting ? t("task.waiting") : working ? t("chat.activity.working") : teammateWait ? t("task.waitingOnTeammate") : task.queued ? t("task.queued") : t("task.unread"));
   const Icon = waiting ? CircleAlert : working ? Loader2 : teammateWait || task.queued ? Clock3 : BellDot;
   const colorClass = cn(working && "animate-spin text-success", (waiting || teammateWait) && "text-warning");
   return { active, Icon, colorClass, label };
@@ -235,10 +233,8 @@ export function threadRowDetail(name: string, task: AttentionThread["task"], sta
   return [name, task.owner ? t("room.thread.owner", { name: task.owner.name }) : "", status].filter(Boolean).join(" · ");
 }
 
-export function AttentionThreadRows({ entries, onJump, inset = false, unreadDot = false, current, faces, work }: {
+export function AttentionThreadRows({ entries, onJump, inset = false, unreadDot = false, current, faces }: {
   entries: AttentionThread[]; onJump: (entry: AttentionThread) => void; inset?: boolean;
-  /** Each work thread's status, by thread (use-room-work.ts). */
-  work?: ReadonlyMap<string, WorkStatus>;
   /** Lead each row with its bot's picture; without them the status icon leads the row. */
   faces?: readonly BotFace[];
   /** Mark an unread conversation with a dot and a heavier title, the way the Inbox's own rows are marked. */
@@ -248,7 +244,7 @@ export function AttentionThreadRows({ entries, onJump, inset = false, unreadDot 
 }) {
   return <>
     {entries.map((entry) => {
-      const { Icon, colorClass, label: status } = attentionRowStatus(entry.task, work?.get(entry.task.threadId));
+      const { Icon, colorClass, label: status } = attentionRowStatus(entry.task);
       const name = attentionOwnerName(entry);
       const label = t("attention.item", { title: entry.task.title, name, status });
       const unread = unreadDot && entry.task.unread === true;
