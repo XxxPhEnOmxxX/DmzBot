@@ -8,11 +8,11 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import type { BotComputersPayload } from "../../shared/bot-computers.ts";
 import * as boat from "../boat.ts";
 import { boatHealth } from "../boat-health.ts";
-import { teamRoleScopes, type TeamRole } from "../cloud-team.ts";
+import type { TeamRole } from "../cloud-team.ts";
 import { createComputerFrames } from "../computer-frames.ts";
 import * as container from "../container-computer.ts";
 import { requiredScope, resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
-import { SessionRegistry } from "../sessions.ts";
+import { SessionRegistry, type Scope } from "../sessions.ts";
 import { resolveSurface } from "../surface.ts";
 import type { BotRecord, TaskRecord } from "../store.ts";
 import { teamComputerOwner } from "../team-computers.ts";
@@ -20,6 +20,9 @@ import * as vps from "../vps-computer.ts";
 import { BOT_COMPUTERS_PATH, botComputerRows, createBotComputersRoute, type BotComputersHost, type BotComputersRouteDeps } from "./bot-computers.ts";
 import { createComputerRoutes, type ComputerRouteDeps } from "./computers.ts";
 import { PASS, type RouteContext } from "./table.ts";
+
+/** A team session's scopes: owners and admins get the admin scope, a member only the client scope. */
+const teamRoleScopes = (role: TeamRole): Scope[] => (role === "member" ? ["client"] : ["admin", "client"]);
 
 const seams = vi.hoisted(() => {
   const calls: string[] = [];

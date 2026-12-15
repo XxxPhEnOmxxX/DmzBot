@@ -42,7 +42,7 @@ describe("server mode", () => {
   });
 
   it("covers every way of remote access local mode has", () => {
-    expect(remoteAccessPaths(false).filter((path) => findRoute("POST", path)?.rule !== "off")).toEqual([]);
+    expect(remoteAccessPaths().filter((path) => findRoute("POST", path)?.rule !== "off")).toEqual([]);
   });
 
   it("tells the CLI why there is no pairing code", () => {

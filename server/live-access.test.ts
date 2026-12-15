@@ -5,10 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { teamRoleScopes, type TeamRole } from "./cloud-team.ts";
+import type { TeamRole } from "./cloud-team.ts";
 import { azureLiveCallRefusal, elevenLabsLiveCallRefusal, fishLiveCallRefusal, geminiLiveCallRefusal, LIVE_AZURE_REFUSAL, LIVE_ELEVENLABS_REFUSAL, LIVE_FISH_REFUSAL, LIVE_GEMINI_REFUSAL, liveScopeRefusal } from "./live-access.ts";
 import { requiredScope, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "./request-auth.ts";
 import { SessionRegistry, type Scope, type SessionRecord } from "./sessions.ts";
+
+/** A team session's scopes: owners and admins get the admin scope, a member only the client scope. */
+const teamRoleScopes = (role: TeamRole): Scope[] => (role === "member" ? ["client"] : ["admin", "client"]);
 
 const LIVE = "/api/live/session";
 const COOKIE = "dmz_session_test";

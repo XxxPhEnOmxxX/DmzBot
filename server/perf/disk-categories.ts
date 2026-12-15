@@ -228,7 +228,7 @@ const HOME_FOLDERS: Readonly<Record<string, StorageCategory>> = {
 /** HOME, first level, files. */
 const HOME_FILES: Readonly<Record<string, StorageCategory>> = {
   ".claude.json": "engine_state", ".claude.json.backup": "engine_state",
-  // cloud-home.ts CLOUD_HOME_MARKER and the dotfiles a fresh volume may hold (cloud-home.ts ADOPTABLE).
+  // The marker a DMZ Cloud home left on its volume, and the dotfiles a fresh volume may hold.
   ".dmz-cloud-home.json": "settings", ".bashrc": "settings", ".profile": "settings", ".bash_logout": "settings", ".gitconfig": "settings",
   ".npmrc": "settings",
 };
