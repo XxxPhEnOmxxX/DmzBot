@@ -641,6 +641,41 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(box.journal()).toBe(false);
   });
 
+  // 2026-12-12-09, NC-1 of Task 1: the data folder is a file system of DATA_QUOTA_GB. A restore that first copied the
+  // copy into a folder inside the data needed room for both, and failed from about half the quota on.
+  it("puts the data back over the data, so a rollback fits a data folder at about 70 % of its quota", () => {
+    const box = install({ behaviour: "silent" }, { quotaKb: 1000 });
+    writeFileSync(join(box.data, "attachments.bin"), "x".repeat(700 * 1024));
+    const before = tree(box.data);
+    const back = box.run();
+    expect(back.status, back.stdout).toBe(1);
+    expect(back.said.at(-1)).toBe("Your server runs 0.1.150 again, with its data as it was before the update.");
+    expect(tree(box.data)).toEqual({ ...before, "started-by.txt": "0.1.150\n0.1.150\n" });
+    expect(tree(box.backup())).toEqual(before);
+  });
+
+  it("when putting the data back stops partway: keeps the whole copy outside the quota, leaves the server stopped, and names --rollback", () => {
+    const box = install({ behaviour: "silent" });
+    writeFileSync(join(box.data, "attachments.bin"), "x".repeat(700 * 1024));
+    const before = tree(box.data);
+    // The copy does not fit once the data is gone (a disk that filled meanwhile): it stops partway.
+    box.setState({ quotaKb: 500 });
+    const failed = box.run();
+    expect(failed.status).toBe(2);
+    expect(failed.stdout).toContain(`Putting the data back from the Docker volume ${box.copies()[0]} stopped partway`);
+    expect(failed.said.at(-1)).toBe("Once the cause is fixed, ./update.sh --rollback puts the whole copy back again.");
+    expect(failed.stdout).not.toContain("To run the server on the data as it is");
+    expect(tree(box.backup())).toEqual(before);
+    expect(box.state().containers.dmz.status).toBe("exited");
+    expect(box.journal()).toBe(true);
+
+    box.setState({ quotaKb: 1000 });
+    const again = box.run(["--rollback", "--yes"]);
+    expect(again.status, again.stdout).toBe(0);
+    expect(again.said.at(-1)).toBe("Your server runs 0.1.150 again, with its data as it was before the update.");
+    expect(tree(box.data)).toEqual({ ...before, "started-by.txt": "0.1.150\n0.1.150\n" });
+  });
+
   it("names no version itself without a channel: it refuses and changes nothing", () => {
     const box = install();
     // A closed local proxy: were a default channel ever looked up, nothing would leave this machine.
@@ -724,7 +759,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(stopped.said.slice(-2)).toEqual(["Interrupted.", "Nothing was changed."]);
     expect(box.journal()).toBe(true);
     expect(tree(box.data)).toEqual(since);
-    expect(box.calls().some((call) => call.includes(".dmz-restore"))).toBe(false);
+    expect(box.calls().some((call) => call.includes("cp -a /from/. /to/"))).toBe(false);
   });
 
   it("keeps the server as it is when an earlier update is left unfinished and the owner says keep", () => {

@@ -6,7 +6,7 @@
 // call a small bash client sends it over loopback TCP (see `client` below): a test that runs update.sh many times then
 // starts no Node process per call, which was most of its time.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -162,6 +162,27 @@ function imageInspect(format, ref) {
 }
 
 /** `run … -v a:/from:ro -v b:/to --entrypoint <cmd> <image> <args>`: the command really runs, on the volumes' folders. */
+/** What put_back's helper alone runs: the copy put back into the data folder. */
+const RESTORE = "cp -a /from/. /to/";
+
+/** `quotaKb`: the data volume is a file system of that size (2026-12-12-09, DATA_QUOTA_GB). A `cp` into it fails as on a
+ * full disk once the folder holds more than that, by the files' own sizes. Only the data volume has the quota; the
+ * copies an update keeps live in Docker's own volumes, outside it. */
+function quota(target) {
+  if (!state.quotaKb || target !== volume(state.dataVolume ?? "deploy_data")) return process.env;
+  const bin = join(dir, "quota-bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "cp"), [
+    "#!/bin/sh",
+    '/bin/cp "$@" || exit $?',
+    'used=$(find "$FAKE_QUOTA_DIR" -type f -exec cat {} + | wc -c)',
+    'if [ "$used" -gt $((FAKE_QUOTA_KB * 1024)) ]; then echo "cp: error writing: No space left on device" >&2; exit 1; fi',
+    "",
+  ].join("\n"));
+  chmodSync(join(bin, "cp"), 0o755);
+  return { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_QUOTA_DIR: target, FAKE_QUOTA_KB: String(state.quotaKb) };
+}
+
 function run(rest) {
   const mounts = {};
   rest.forEach((arg, at) => {
@@ -173,14 +194,14 @@ function run(rest) {
   const tail = rest.slice(rest.indexOf("--entrypoint") + 3);
   const script = entry === "sh" ? tail[1] : "";
   if (state.failCopy && entry === "cp") fail("cp: error writing '/to/messages.db': No space left on device");
-  // A restore that fails while it copies into its own folder, before the data is touched (a full disk, a killed helper).
-  if (state.failRestore && script.includes(".dmz-restore")) fail("cp: cannot create regular file '/to/.dmz-restore/messages.db': No space left on device");
+  // A restore that fails before the data is touched: its helper never starts (the old image is gone).
+  if (state.failRestore && script.includes(RESTORE)) fail("Unable to find image locally: the old version's image is gone");
   if (Object.values(mounts).some((folder) => !folder.startsWith(join(dir, "volumes")))) fail("fake docker: a mount outside the fixture", 64);
   const inFolders = (text) => text.replace(/\/(from|to)(?=[/\s.]|$)/g, (_, name) => mounts[`/${name}`] ?? join(dir, "volumes", "unmounted"));
   // Every /from and /to must become a fixture folder: a script that names one any other way would reach the real disk.
   if (tail.map(inFolders).some((arg) => /(^|[^\w.-])\/(from|to)\b/.test(arg))) fail("fake docker: a container path the fixture cannot map", 64);
   if (script.startsWith("du -sk")) return out(`${state.dataKb ?? 1024}\n${state.freeKb ?? 50_000_000}`);
-  const done = spawnSync(entry, tail.map(inFolders), { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+  const done = spawnSync(entry, tail.map(inFolders), { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", env: quota(mounts["/to"]) });
   stdout.push(done.stdout ?? "");
   stderr.push(done.stderr ?? "");
   if (done.status !== 0) fail(`helper exited ${done.status}`, done.status ?? 1);

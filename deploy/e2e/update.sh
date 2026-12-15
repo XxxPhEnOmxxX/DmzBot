@@ -233,7 +233,7 @@ grep -q "Neither was changed" "$OUT/7-failed-restore.txt" || fail "no plain acco
 [ -f "$DIR/.update/journal" ] || fail "the failed restore dropped the journal"
 [ -z "$(cd "$DIR" && docker compose ps -q --status running dmz)" ] || fail "a server was started on data that was not put back"
 docker pull -q "$REPO:v$FROM" >/dev/null || fail "could not pull $FROM again"
-in_data 'grep -qx damaged /d/.dmzbot/e2e-sentinel.txt && test ! -e /d/.dmz-restore && test ! -e /d/.dmz-replaced' || fail "the failed restore changed the data"
+in_data 'grep -qx damaged /d/.dmzbot/e2e-sentinel.txt' || fail "the failed restore changed the data"
 snapshot=$(copy) || fail "expected one copy of the data"
 manifest "$snapshot" >"$OUT/7-copy.txt"
 diff "$OUT/7-data-before.txt" "$OUT/7-copy.txt" >/dev/null || fail "the failed restore changed the copy"

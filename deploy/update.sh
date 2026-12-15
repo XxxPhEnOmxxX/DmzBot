@@ -337,7 +337,8 @@ helper() { # image, then `-v` mounts as source:target[:ro], then `--` and the sh
   docker run --rm --network none --user 0:0 --label com.dmzbot.role=update-helper "${mounts[@]}" --entrypoint sh "$image" -c "$1"
 }
 # `same A B` succeeds when the two folders hold the same entries and every file has the same checksum.
-VERIFY='manifest() { (cd "$1" && find . -print | LC_ALL=C sort && find . -type f -exec sha256sum {} + | LC_ALL=C sort); }
+# lost+found belongs to the data's file system (DATA_QUOTA_GB), never to the server's data: a restore leaves it in place.
+VERIFY='manifest() { (cd "$1" && find . -path ./lost+found -prune -o -print | LC_ALL=C sort && find . -path ./lost+found -prune -o -type f -exec sha256sum {} + | LC_ALL=C sort); }
 same() {
   a=$(manifest "$1" | sha256sum) && b=$(manifest "$2" | sha256sum) || return 1
   if [ "$a" != "$b" ]; then echo "the copy differs from the original"; return 1; fi
@@ -377,19 +378,20 @@ drop_older_copies() {
     [ "$volume" = "$J_backup" ] || docker volume rm -f "$volume" >>"$LOG" 2>&1
   done
 }
-# Puts the copy back. The copy goes into a new folder in the data first and is checked there; only then are the data's
-# entries swapped for it, by renames on one filesystem. A restore that fails before the swap leaves the data as it was.
+# Puts the copy back over the data, with the server stopped. The data folder is a file system of DATA_QUOTA_GB
+# (2026-12-12-09), with no room for the copy beside the data, so the copy is not staged in it: the copy, which lives
+# outside the quota, is read whole first; then the data's entries are deleted (the file system's lost+found stays), the
+# copy goes in, and the result is checked against it. What the newer version wrote since the update is dropped: that is
+# the rollback, the data and the version from before. Once the data has been touched the helper exits PARTLY_PUT_BACK:
+# the copy is still whole, and a rollback run again puts all of it back. Any other failure leaves the data as it was.
+PARTLY_PUT_BACK=7
 put_back() { # backup data image
   helper "$3" "$1:/from:ro" "$2:/to" -- "$VERIFY"'set -u
-stage=/to/.dmz-restore
-old=/to/.dmz-replaced
-rm -rf "$stage" "$old"
-mkdir "$stage" || exit 1
-if ! cp -a /from/. "$stage"/ || ! same /from "$stage"; then rm -rf "$stage"; exit 1; fi
-mkdir "$old" || exit 1
-find /to -mindepth 1 -maxdepth 1 ! -name .dmz-restore ! -name .dmz-replaced -exec mv {} "$old"/ \; || exit 1
-find "$stage" -mindepth 1 -maxdepth 1 -exec mv {} /to/ \; || exit 1
-rmdir "$stage" && rm -rf "$old"'
+[ -n "$(ls -A /from/)" ] || { echo "the copy of the data is empty"; exit 1; }
+find /from -type f -exec cat {} + >/dev/null || { echo "the copy of the data cannot be read whole"; exit 1; }
+find /to -mindepth 1 -maxdepth 1 ! -name lost+found -exec rm -rf {} + || exit 7
+cp -a /from/. /to/ || exit 7
+same /from /to || exit 7'
 }
 room_for_copy() { # data backup image → 0 when there is room where the copy goes, or when it cannot be measured
   local sizes used free
@@ -608,11 +610,20 @@ roll_back() { # why, exit code when the old version is back
     exit 2
   fi
   # The settings go back with the data, never before it: an old version is not started on data a newer one left.
-  if ! put_back "$J_backup" "$J_data" "$helper_image" >>"$LOG" 2>&1; then
-    say "The data could not be put back from the $STORE volume $J_backup (see $LOG). Neither was changed: the data is as $(new_name) left it, and the volume still holds the copy. The server is stopped."
-    say "Once the cause is fixed (often disk space), ./update.sh --rollback tries again. To run the server on the data as it is instead: $START_HINT (that starts $(new_name) again)."
-    exit 2
-  fi
+  put_back "$J_backup" "$J_data" "$helper_image" >>"$LOG" 2>&1
+  case $? in
+    0) ;;
+    "$PARTLY_PUT_BACK")
+      say "Putting the data back from the $STORE volume $J_backup stopped partway (see $LOG). The volume still holds the whole copy, unchanged; the data folder holds only part of it, so the server is stopped."
+      say "Once the cause is fixed, ./update.sh --rollback puts the whole copy back again."
+      exit 2
+      ;;
+    *)
+      say "The data could not be put back from the $STORE volume $J_backup (see $LOG). Neither was changed: the data is as $(new_name) left it, and the volume still holds the copy. The server is stopped."
+      say "Once the cause is fixed, ./update.sh --rollback tries again. To run the server on the data as it is instead: $START_HINT (that starts $(new_name) again)."
+      exit 2
+      ;;
+  esac
   restore_env
   stop_unsandboxed_rollback
   pin_previous
