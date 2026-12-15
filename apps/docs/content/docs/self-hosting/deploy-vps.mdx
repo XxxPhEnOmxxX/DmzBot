@@ -15,16 +15,17 @@ Each company gets its own VM, and DmzBot runs there in **server mode**:
 There is no pairing and no other way in, and you never install by piping a script from the internet into `sudo sh`.
 
 <Callout title="What protects the install">
-  - A Caddy edge built for DmzBot: a web application firewall (Coraza with the OWASP Core Rule Set), a limit on attempts per address, HSTS, and an optional list of allowed addresses.
-  - Images published by this project and signed, and checked on the VM before they run.
+  - A Caddy edge built for DmzBot: a web application firewall (Coraza with the OWASP Core Rule Set), a limit on attempts per address, HSTS, and an optional list of allowed addresses. {/* PENDENTE 12-09 (Tarefas 2 e 3): a imagem do Caddy está pronta (Tarefa 2); o Caddyfile que a usa, com WAF, limite, HSTS e lista, é da Tarefa 3. */}
+  - Images published by this project and signed, and checked on the VM before they run. {/* PENDENTE 12-09 (Tarefas 4 e 5): a assinatura no publish e a conferência no install.sh e no update.sh. */}
   - The bots, each in its box.
-  - An encrypted backup every day.
+  - An encrypted backup every day. {/* PENDENTE 12-09 (Tarefa 7, ligação no install.sh): o timer diário que roda o backup.sh. */}
 </Callout>
 
 ## What you need
 
 - **A VM for the company.**
-  - Ubuntu 24.04 on x86-64, with at least 2 CPU cores, 3.5 GB of memory and 20 GB free.
+  - Ubuntu 24.04 on x86-64, with at least 2 CPU cores and 3.5 GB of memory.
+  - Free disk for the data: at least 35 GB for the smallest data size (10 GB), or three times the data's size plus 5 GB. See [The data's own disk space](#the-datas-own-disk-space).
   - Ports 80 and 443 free, and root on the VM.
   - The installer checks all of this before it changes anything. When Docker or its Compose plugin is missing, `--install-docker` installs them.
 - **A domain name** for the company, such as `dmz.acme.example`, with an `A` record that points at the VM. On Cloudflare, set the record to **DNS only**: the edge gets its own certificate and must see each visitor's real address.
@@ -215,7 +216,7 @@ The workspace export in **Settings** is a different thing: it moves one workspac
 
 ## Update
 
-{/* PENDENTE 12-09 (Tarefas 3, 5 e 8): o update.sh no modo servidor, a conferência da assinatura antes de parar a versão atual e a leitura do install.env. */}
+{/* PENDENTE 12-09 (Tarefas 3, 5 e 8, e Tarefa 1 da trilha B): o update.sh no modo servidor, a conferência da assinatura antes de parar a versão atual e a leitura do install.env; e a volta que hoje falha com os dados acima de cerca de metade da cota (NC-1 da revisão da Tarefa 1 da trilha B, em correção pelo #9). */}
 
 ```sh
 sudo /opt/dmzbot/update.sh
@@ -242,6 +243,8 @@ Use `docker exec` only to run DmzBot's own commands, such as `dmzbot owner creat
 ## Troubleshooting
 
 **The page never loads, or shows a certificate error.** Caddy could not get a certificate. Check that the name resolves to the VM, that the record is **DNS only**, and that ports 80 and 443 are open. For the reason, run `cd /opt/dmzbot && sudo docker compose logs caddy`.
+
+{/* PENDENTE 12-09 (Tarefa 3): a lista de endereços e o install.env que a guarda nascem na Tarefa 3. */}
 
 **Everyone gets `403`.** The list of allowed addresses does not include the addresses people come from. Check the list in `/opt/dmzbot/install.env`.
 
