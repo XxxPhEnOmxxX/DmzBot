@@ -20,7 +20,7 @@ Mudança 2026-12-14-26 (remoção). [Spec](../specs/2026-12-14-retirar-modo-loca
   - Commits `tipo(contexto): resumo (2026-12-14-26)`, autoria Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria.
   - `gh` sempre com `--repo XxxPhEnOmxxX/DmzBot`.
   - Merge pela ADR 0006, com o APROVADO do #8.
-- **Máquina:** no máximo dois executores rodando testes ao mesmo tempo, com `--maxWorkers=2`; um servidor por vez por executor; sem subagentes. A suíte inteira roda no GitHub Actions; na máquina, os testes focados do que foi tocado.
+- **Máquina:** no máximo três executores rodando testes ao mesmo tempo ([decisions.md#tres-executores-com-testes](../../../changes/decisions.md#tres-executores-com-testes)), com `--maxWorkers=2`; um servidor por vez por executor; sem subagentes. A suíte inteira roda no GitHub Actions; na máquina, os testes focados do que foi tocado.
 - **Sem:** dependência nova, migração, leitura de dado antigo, serviço real, segredo real. Dados sintéticos `@acme.test`, motor falso, portas temporárias.
 - **Ledger:** `.superpowers/sdd/2026-12-14-26-retirar-modo-local/ledger.md`, uma seção por passo, com:
   - o que saiu (lista conferida com `git ls-files`);

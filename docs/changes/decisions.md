@@ -1657,3 +1657,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-27.
 - **Validade:** até a entrega.
 - **Efeito:** spec aprovada e ADR 0017 `accepted`. O plano é escrito depois do experimento E1 (login do ChatGPT), que roda na VM de teste da 2026-12-12-09 com a conta do usuário, depois de ele confirmar a conta.
+
+<a id="tres-executores-com-testes"></a>
+
+## 2026-12-15 — Até três executores rodando testes ao mesmo tempo
+
+- **Pergunta:** a fila de execução estava presa às duas vagas de teste (a regra de memória da máquina de [#paralelo-da-05](#paralelo-da-05)); o usuário decidiu subir o limite.
+- **Citação:** "Vamos aumentar o limite para 3".
+- **Escopo:** todas as mudanças em execução e as próximas.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:** no máximo três executores rodando testes ao mesmo tempo, cada um com `--maxWorkers=2` e um servidor por vez. Os planos da 2026-12-14-26 e da 2026-12-14-28 passam a dizer três; a divisão do passo 3b da 14-26 em dois lotes não muda.
