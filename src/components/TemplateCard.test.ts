@@ -216,40 +216,6 @@ describe("a template's chat card", () => {
   });
 });
 
-describe("a template's chat card on a Team Cloud", () => {
-  const menuItems = async (container: HTMLElement) => {
-    container.querySelector<HTMLElement>("[aria-label='More']")!.click();
-    await vi.waitFor(() => expect(document.querySelectorAll("[role=menuitem]").length).toBeGreaterThan(0));
-    return [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
-  };
-
-  it("offers Add to the team's templates and Your GitHub repo… to its owner or an admin", async () => {
-    place.state = { config: { team: { id: "t1", name: "Acme" } } };
-    place.admin = true;
-    api.mockResolvedValueOnce({ template: { slug: "quill", name: "Quill", scope: "bot", tagline: "", addedAt: 1 }, replaced: false });
-    const { container, unmount } = render(draft);
-    try {
-      const items = await menuItems(container);
-      expect(items.map((item) => item.textContent?.trim())).toEqual(expect.arrayContaining(["Add to Acme's templates", "Your GitHub repo…"]));
-      items.find((item) => item.textContent?.trim() === "Add to Acme's templates")!.click();
-      await vi.waitFor(() => expect(container.textContent).toContain("Added to Acme's templates"));
-      expect(api).toHaveBeenCalledWith("/api/share/tpl1/library", { method: "POST", body: "{}" });
-    } finally { unmount(); }
-  });
-
-  it("leaves the team's templates and its repositories out for a member", async () => {
-    place.state = { config: { team: { id: "t1", name: "Acme" } } };
-    place.admin = false;
-    const { container, unmount } = render(draft);
-    try {
-      const items = (await menuItems(container)).map((item) => item.textContent?.trim());
-      expect(items).toContain("Delete");
-      expect(items).not.toContain("Your GitHub repo…");
-      expect(items).not.toContain("Add to Acme's templates");
-    } finally { unmount(); }
-  });
-});
-
 describe("a template's details", () => {
   const details: TemplateDetails = {
     scope: "department", name: "Sales desk", tagline: "Leads in, replies out.", summary: "A small sales team.",

@@ -2,7 +2,7 @@
 // what it brings (the Details sheet, also Import's preview), and the card's actions.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUpRight, Check, ChevronDown, Copy, FolderDown, Github, Library, Loader2, MoreHorizontal, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Copy, FolderDown, Github, Loader2, MoreHorizontal, RefreshCw, Trash2, Upload } from "lucide-react";
 
 import { TEMPLATE_UPDATE_MESSAGE, type TemplateAvatar, type TemplateCard, type TemplateDetails, type TemplateRepoPublish } from "../../shared/share-card";
 import { botBodyId } from "../../shared/bot-body";
@@ -11,9 +11,8 @@ import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { addToTeamTemplates, askBot, countsLine, creditShown, deleteTemplate, downloadTemplate, githubConnection, publishTemplate, publishToRepo, saveTemplateFolder, scrubbedLine, templateDetails } from "@/lib/template-share";
+import { askBot, countsLine, creditShown, deleteTemplate, downloadTemplate, githubConnection, publishTemplate, publishToRepo, saveTemplateFolder, scrubbedLine, templateDetails } from "@/lib/template-share";
 import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useCan } from "@/lib/use-permission";
 import { useIdentity } from "@/identity/use-identity";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
@@ -102,11 +101,10 @@ function useOwnProfileName(): string | null {
 /** What the card's buttons do. The card shown is the latest the server answered, until the message brings a newer one. */
 export function useTemplateActions(initial: TemplateCard) {
   const [card, setCard] = useState(initial);
-  const [busy, setBusy] = useState<"publish" | "save" | "download" | "delete" | "team" | null>(null);
+  const [busy, setBusy] = useState<"publish" | "save" | "download" | "delete" | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState<string | null>(null);
   const [downloaded, setDownloaded] = useState<string | null>(null);
-  const [teamNote, setTeamNote] = useState<string | null>(null);
   const profileName = useOwnProfileName();
   const [typed, setAuthor] = useState<string | null>(null);
   const author = typed ?? card.author ?? profileName ?? "";
@@ -124,15 +122,9 @@ export function useTemplateActions(initial: TemplateCard) {
     }
   };
   return {
-    card, busy, error, saved, downloaded, teamNote, author, setAuthor,
+    card, busy, error, saved, downloaded, author, setAuthor,
     /** Whether `author` is settled: the profile's name, which Published by starts with, is read once. */
     authorKnown: typed !== null || card.author !== undefined || profileName !== null,
-    /** Adds it to the Team Cloud's own templates, replacing one of the same name there. */
-    addToTeam: (team: string) => run("team", async () => {
-      setTeamNote(null);
-      const added = await addToTeamTemplates(card.id);
-      setTeamNote(t(added.replaced ? "template.replacedInTeam" : "template.addedToTeam", { team }));
-    }),
     publish: () => run("publish", async () => {
       setCard((current) => ({ ...current, status: "publishing", error: undefined }));
       try {
@@ -220,7 +212,7 @@ function PublishedByField({ actions }: { actions: TemplateActions }) {
 
 /** One line under the buttons: why Publish isn't offered, the publish error, the last action's error, or where the folder went. */
 export function TemplateNotes({ actions }: { actions: TemplateActions }) {
-  const { card, error, saved, downloaded, teamNote } = actions;
+  const { card, error, saved, downloaded } = actions;
   return <>
     {card.fallback && <p className="mt-1.5 text-[12px] text-ink-secondary">{t(card.fallback === "sign_in" ? "template.signInToPublish" : "template.publishUnavailable")}</p>}
     {card.secret && card.status !== "gone" && card.status !== "published" && !card.fallback && <p role="alert" data-template-secret className="mt-1.5 text-[12px] text-danger">{t("template.secretFound")}</p>}
@@ -228,15 +220,7 @@ export function TemplateNotes({ actions }: { actions: TemplateActions }) {
     {error && <p role="alert" dir="auto" className="mt-1.5 text-[12px] text-danger">{error}</p>}
     {saved && <p role="status" dir="auto" className="mt-1.5 truncate text-[12px] text-ink-secondary" title={saved}>{t("template.savedTo", { path: saved })}</p>}
     {downloaded && <p role="status" dir="auto" className="mt-1.5 truncate text-[12px] text-ink-secondary" title={downloaded}>{t("template.downloaded", { file: downloaded })}</p>}
-    {teamNote && <p role="status" dir="auto" className="mt-1.5 text-[12px] text-ink-secondary">{teamNote}</p>}
   </>;
-}
-
-/** On a Team Cloud, its name when the person is its owner or an admin, who add templates to its library; else null. */
-export function useTeamTemplatesOwner(): string | null {
-  const team = useStoreSelector((state) => state.config?.team?.name);
-  const admin = useOwnerOrAdmin();
-  return team && admin === true ? team : null;
 }
 
 /** In server mode every Share route asks for bots.manage. */
@@ -245,13 +229,11 @@ function useShareRefused(): boolean {
   return useCan("bots.manage") !== true && server;
 }
 
-/** Publishing to one's own repository goes through Share's routes, which a Team Cloud keeps for its owner and admins. */
+/** Publishing to one's own repository goes through Share's routes, which server mode keeps for bots.manage. */
 export function useRepoPublishOffered(): boolean {
-  const onTeam = useStoreSelector((state) => Boolean(state.config?.team));
-  const admin = useOwnerOrAdmin();
   const server = useIdentity().status === "server";
   const share = useCan("bots.manage") === true;
-  return server ? share : !onTeam || admin === true;
+  return server ? share : true;
 }
 
 /** The template card a bot posts in its chat. `botId` and `threadId` are this chat's, for Update; a group chat leaves them out. */
@@ -260,13 +242,11 @@ export function TemplateChatCard({ message, botId, threadId }: { message: Messag
   const actions = useTemplateActions(message.template!);
   const [details, setDetails] = useState(false);
   const [repo, setRepo] = useState(false);
-  const team = useTeamTemplatesOwner();
   const repoOffered = useRepoPublishOffered();
   const shareRefused = useShareRefused();
   const { card } = actions;
   const overflow: SidebarMenuItem[] = card.status === "gone" ? [] : [
     ...(botId ? [{ key: "update", label: t("template.update"), icon: <RefreshCw size={16} />, onSelect: () => askBot(dispatch, botId, threadId, TEMPLATE_UPDATE_MESSAGE) }] : []),
-    ...(team ? [{ key: "team", label: t("template.addToTeam", { team }), icon: <Library size={16} />, onSelect: () => void actions.addToTeam(team) }] : []),
     ...(repoOffered ? [{ key: "repo", label: t("template.publishToRepo"), icon: <Github size={16} />, onSelect: () => setRepo(true) }] : []),
     ...(card.fallback ? [] : [{ key: "save", label: t("template.saveFolder"), icon: <FolderDown size={16} />, onSelect: () => void actions.save() }]),
     { key: "delete", label: t("template.delete"), icon: <Trash2 size={16} />, separatorBefore: true, onSelect: () => void actions.remove() },

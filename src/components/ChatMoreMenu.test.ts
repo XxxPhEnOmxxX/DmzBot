@@ -288,14 +288,6 @@ describe("Publish's choices", () => {
   const choices = () => menuOf(createElement(ChatMoreMenu, { bot })).items.find((item) => item.key === "publish")!.submenu!.map((item) => item.key);
   afterAll(() => { (window as { ogb?: unknown }).ogb = undefined; });
 
-  it("offers the team's templates to its admins only, and the repository to no member", () => {
-    fixture.team = true;
-    fixture.ownerOrAdmin = true;
-    expect(choices()).toEqual(["publish:community", "publish:repo", "publish:team", "publish:download"]);
-    fixture.ownerOrAdmin = false;
-    expect(choices()).toEqual(["publish:community", "publish:download"]);
-  });
-
   it("offers Save folder… on the desktop, not to a remote client", () => {
     (window as { ogb?: unknown }).ogb = { pickFolder: vi.fn() };
     expect(choices()).toEqual(["publish:community", "publish:repo", "publish:save", "publish:download"]);
