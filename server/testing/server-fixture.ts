@@ -11,6 +11,7 @@ import { createScriptTokens } from "../identity/script-tokens.ts";
 import { IDENTITY_SESSION_COOKIE } from "../identity/server-mode.ts";
 import { createSession } from "../identity/sessions.ts";
 import { identityContext, recordingMail } from "../identity/test-fixtures.ts";
+import { fixtureApi, type FixtureApi } from "./fixture-fetch.ts";
 
 export interface SeedPerson {
   /** A profile already on the server ("owner", "admin", "member"); without it, a new profile holding exactly `permissions`. */
@@ -51,6 +52,19 @@ function seedPerson(db: DatabaseSync, input: SeedPerson): SeededPerson {
   );
   if (made.status !== "done") throw new Error(`the fixture's token was refused: ${made.status}`);
   return { person, profileId: person.profileId ?? profileId, sessionId: session.id, cookie: `${IDENTITY_SESSION_COOKIE}=${session.token}`, token: made.token };
+}
+
+/** What a launcher hands a test in server mode: the owner's cookie and token, the environment the `control-dmz` verbs
+ * read, and requests through the reverse proxy as the owner. */
+export interface FixtureOwner {
+  auth: { cookie: string; token: string; env: { DMZBOT_URL: string; DMZBOT_TOKEN: string } };
+  api: FixtureApi;
+}
+
+/** Seeds the owner of the server-mode fixture that keeps `dataDir` and listens at `url`. */
+export function seedOwner(dataDir: string, url: string): FixtureOwner {
+  const [owner] = seedIdentity({ dataDir, people: [{ profile: "owner" }] });
+  return { auth: { cookie: owner!.cookie, token: owner!.token, env: { DMZBOT_URL: url, DMZBOT_TOKEN: owner!.token } }, api: fixtureApi(url, owner!) };
 }
 
 /** Writes `people` into the identity.db of `dataDir`, in order. */

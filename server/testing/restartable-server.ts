@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
 import { freePortBlock } from "./ports.ts";
+import { seedOwner, type FixtureOwner } from "./server-fixture.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -21,13 +22,17 @@ export interface RestartableServer {
   planPath: string;
   /** The webhook receiver's base URL. */
   hooksUrl: string;
+  /** Server mode only: the owner, seeded at the first start; identity.db keeps them across restarts. */
+  auth?: FixtureOwner["auth"];
+  /** Server mode only: a request through the reverse proxy, as the owner unless `as` names someone else. */
+  api?: FixtureOwner["api"];
   stop(): Promise<void>;
   start(): Promise<void>;
   /** Stop and delete the temporary home. */
   close(): Promise<void>;
 }
 
-export async function launchRestartableServer(options: { scripted?: boolean; dataDirRoot?: string } = {}): Promise<RestartableServer> {
+export async function launchRestartableServer(options: { scripted?: boolean; dataDirRoot?: string; serverMode?: boolean } = {}): Promise<RestartableServer> {
   const port = await freePortBlock([0, 1]);
   // Native browser daemons use UNIX sockets, and a macOS temp home can exceed their path limit.
   const dataDir = mkdtempSync(join(options.dataDirRoot ?? tmpdir(), "dmz-restartable-"));
@@ -46,7 +51,7 @@ export async function launchRestartableServer(options: { scripted?: boolean; dat
   let child: ChildProcess | undefined;
 
   const start = async () => {
-    const env = verificationServerEnvironment(process.env, dataDir, port);
+    const env = verificationServerEnvironment(process.env, dataDir, port, { serverMode: options.serverMode });
     const log = openSync(logPath, "a", 0o600);
     child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
     closeSync(log);
@@ -66,8 +71,17 @@ export async function launchRestartableServer(options: { scripted?: boolean; dat
     child = undefined;
   };
   await start();
+  let owner: FixtureOwner | undefined;
+  try {
+    if (options.serverMode) owner = seedOwner(dataDir, url);
+  } catch (error) {
+    await stop();
+    await removeTempDir(dataDir);
+    throw error;
+  }
   return {
     url, port, dataDir, logPath, planPath, hooksUrl: `http://127.0.0.1:${port + 1}`,
+    ...owner,
     start, stop,
     close: async () => { await stop(); await removeTempDir(dataDir); },
   };

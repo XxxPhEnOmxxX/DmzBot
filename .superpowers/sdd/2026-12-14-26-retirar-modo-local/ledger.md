@@ -8,7 +8,8 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
 
 | Tarefa | Commit | Vermelho / verde / desvios |
 | --- | --- | --- |
-| 2.1 | este commit | Ver “Tarefa 2.1” abaixo. |
+| 2.1 | `1a9e5257cb` | Ver “Tarefa 2.1” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos. |
+| 2.2 | este commit | Ver “Tarefa 2.2” abaixo. |
 
 ### Conferência antes da 2.1
 
@@ -46,3 +47,40 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
   3. Por usar a semente, `cookieFor` agora dá a cada pessoa uma sessão reautenticada e um token. Antes só o dono tinha a sessão reautenticada, e ninguém tinha token. A API não muda, e nenhum dos oito dependia do comportamento antigo.
   4. Sem e-mail informado, a semente usa endereços `@acme.test`. Já `identity-server.ts` mantém `owner@example.test` e `person<n>@example.test`, que `identity/authorization.e2e.test.ts:168` e `identity/per-person.e2e.test.ts:176` conferem.
 - **Invariantes de segurança:** nenhum teste saiu.
+
+### Tarefa 2.2: pontos de entrada com `serverMode`
+
+- **Arquivos:**
+  - novo `server/testing/fixture-fetch.ts`, com dois auxiliares:
+    - `fixtureApi(url, pessoa)` devolve `api(method, path, body, { as })` em `node:http`. Reescreve `host`, `origin` e `x-forwarded-proto` para `https://dmz.example.test` e leva o cookie da pessoa; `{ as: null }` manda o pedido sem cookie de ninguém;
+    - `serverModeEnvironment(pai)` monta o ambiente do modo servidor, comum aos três pontos de entrada.
+  - `server/testing/server-fixture.ts`: `seedOwner(dataDir, url)` semeia o dono e devolve `{ auth: { cookie, token, env: { DMZBOT_URL, DMZBOT_TOKEN } }, api }`. Os três pontos de entrada usam essa forma.
+  - `scripts/control-dmz.ts`:
+    - `verificationServerEnvironment(..., { serverMode })` e `launchVerificationServer(..., { serverMode })` (último parâmetro);
+    - o handle ganha `auth` e `api`, só no modo servidor;
+    - a lista e a renomeação do bot inicial passam pelo dono no modo servidor.
+  - `server/testing/restartable-server.ts`: `launchRestartableServer({ serverMode })` semeia o dono no primeiro `start`, e o `identity.db` o guarda nos reinícios.
+  - `server/testing/index-fixture.ts`: `useIndexServer({ serverMode })` semeia o dono, exporta `owner`, e `api()` passa a ir como ele.
+  - `request-auth.ts`, `server/index.ts` e a tabela de rotas não foram tocados.
+- **Com `serverMode`:**
+  - o ambiente recebe `DMZ_MODE=server`, `DMZ_PUBLIC_URL=https://dmz.example.test`, `DMZ_SIGNIN_SMTP_URL=smtp://127.0.0.1:9` e `DMZ_SIGNIN_SMTP_FROM`, e fica sem `DMZ_DEV_TRUST_LOCAL_BROWSER`;
+  - o pai não decide o modo: `DMZ_MODE` e `DMZ_PUBLIC_URL` vindos dele não atravessam, nem com nem sem `serverMode`;
+  - `DMZ_TEST_BOT_BOX_KEY` (`TEST_BOX_HOOK_ENV` da 05) atravessa só se o chamador passar uma chave bem formada (32 ou mais caracteres em base64url ou hex). O lançador nunca a cria.
+- **Vermelho** (antes da implementação): `pnpm exec vitest run scripts/control-dmz.test.ts --maxWorkers=2` → 3 falharam, 11 passaram.
+  - ambiente: `expected { …(24) } to match object { DMZ_MODE: 'server', …(2) }`;
+  - sem credencial: `expected [ 401, 403 ] to include 200`. Sem modo servidor, a fixture deixa qualquer um entrar;
+  - dono: `TypeError: server.api is not a function`.
+- **Verde:**
+  - `pnpm lint` (exit 0) e `pnpm typecheck` (exit 0);
+  - com `--maxWorkers=2 --no-file-parallelism` (um servidor por vez): 7 arquivos, 40 testes verdes e 1 pulado. O pulado é o `skipIf(win32)` que já existia em `index-14`. Os arquivos são:
+    - `scripts/control-dmz.test.ts`, 14 de 14: os 11 antigos e os 3 novos (ambiente; sem credencial, recusa direta e pelo proxy; `api()` do dono, `GET /api/config` 200, e `auth.env`);
+    - `server/testing/server-fixture.test.ts`;
+    - regressão do modo local, um arquivo por ponto de entrada: `tool-permission-audit.e2e` e `skills-library-config.e2e` (`launchVerificationServer`), `transcript-fence-export.e2e` (`launchRestartableServer`) e `index-14` (`useIndexServer`);
+    - `scripts/testing/file-size-ratchet.test.ts`.
+  - Fumaça temporária, fora do commit: `useIndexServer({ serverMode: true })` e `launchRestartableServer({ serverMode: true })` sobem. O dono recebe 200 em `GET /api/config`, também depois de `stop`/`start`, e o pedido sem cookie recebe 401.
+- **Catraca de tamanho:** nenhum arquivo listado cresceu. `scripts/control-dmz.ts` tem 612 linhas (o piso da lista é 1.000), e `index-fixture.ts` é fixture, que a catraca não conta.
+- **Desvios:**
+  1. O plano espera 403 no `POST /api/bots` sem credencial; hoje dá 401. Medido nesta base: `{"error":"unauthorized: sign in to this server"}` no `GET /api/config` e no `POST /api/bots`, tanto direto quanto pelo proxy. O 403 veio do experimento da Q313, numa base anterior. Chegar ao 403 pediria mudar `request-auth.ts`, que está fora do escopo. O teste aceita 401 ou 403 nos dois, e a decisão fica com o orquestrador.
+  2. No modo servidor, o primeiro pedido do dono cria o DmzBot próprio dele (ADR 0011), ao lado do bot inicial. O lançador já exigia "exatamente um bot inicial", então agora descarta, nessa contagem, os bots com `defaultBot.person`. No modo local nenhum bot tem esse campo, e nada muda.
+  3. O caso do dono confere `GET /api/config` 200, como o plano manda. Tirei um `POST /api/bots` do dono que eu tinha posto no rascunho do teste, porque uma criação responde 201 e não 200.
+  4. Além do plano, o teste confere o ambiente (o pai não decide o modo; a chave do gancho atravessa só bem formada), sem subir servidor. A mensagem de erro do lançador agora traz o status da lista do bot inicial.

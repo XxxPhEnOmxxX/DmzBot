@@ -3,9 +3,9 @@
 // could send it to OpenAI.
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { verificationServerEnvironment } from "./control-dmz.ts";
+import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "./control-dmz.ts";
 
 const childEnv = (parentEnv: NodeJS.ProcessEnv) => verificationServerEnvironment(parentEnv, join(tmpdir(), "dmz-fixture-env"), 9100);
 
@@ -22,6 +22,41 @@ describe("a fixture driven from a real browser", () => {
 
   it("checks every narrowed save of bots.json against the whole serialization", () => {
     expect(childEnv({}).DMZ_BOTS_SAVE_CHECK).toBe("1");
+  });
+});
+
+describe("a fixture in server mode", () => {
+  const BOX_KEY = "k".repeat(32);
+
+  it("is chosen by the launcher, never by the parent shell, and leaves the test box hook to the caller", () => {
+    const local = childEnv({ DMZ_MODE: "server", DMZ_PUBLIC_URL: "https://elsewhere.example.test" });
+    expect(local).not.toHaveProperty("DMZ_MODE");
+    expect(local).not.toHaveProperty("DMZ_PUBLIC_URL");
+    const server = verificationServerEnvironment({ DMZ_MODE: "local", DMZ_DEV_TRUST_LOCAL_BROWSER: "1" }, join(tmpdir(), "dmz-fixture-env"), 9100, { serverMode: true });
+    expect(server).toMatchObject({ DMZ_MODE: "server", DMZ_PUBLIC_URL: "https://dmz.example.test", DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9" });
+    expect(server).not.toHaveProperty("DMZ_DEV_TRUST_LOCAL_BROWSER");
+    expect(server).not.toHaveProperty("DMZ_TEST_BOT_BOX_KEY");
+    const boxed = (key: string) => verificationServerEnvironment({ DMZ_TEST_BOT_BOX_KEY: key }, join(tmpdir(), "dmz-fixture-env"), 9100, { serverMode: true });
+    expect(boxed(BOX_KEY).DMZ_TEST_BOT_BOX_KEY).toBe(BOX_KEY);
+    expect(boxed("1")).not.toHaveProperty("DMZ_TEST_BOT_BOX_KEY");
+  });
+
+  describe("launched", () => {
+    let server: VerificationServer;
+    beforeAll(async () => { server = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }); }, 120_000);
+    afterAll(async () => { await server?.close(); });
+
+    it("refuses a request without a credential, straight to it or through the proxy", async () => {
+      expect([401, 403]).toContain((await fetch(`${server.info.url}/api/config`)).status);
+      expect([401, 403]).toContain((await server.api!("GET", "/api/config", undefined, { as: null })).status);
+      // The plan's 403 came from the Q313 experiment; today every request without a session is a 401 "sign in".
+      expect([401, 403]).toContain((await server.api!("POST", "/api/bots", { name: "x" }, { as: null })).status);
+    });
+
+    it("lets the seeded owner in through api()", async () => {
+      expect((await server.api!("GET", "/api/config")).status).toBe(200);
+      expect(server.auth!.env).toEqual({ DMZBOT_URL: server.info.url, DMZBOT_TOKEN: server.auth!.token });
+    });
   });
 });
 

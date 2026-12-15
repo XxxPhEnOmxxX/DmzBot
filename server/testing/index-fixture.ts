@@ -15,6 +15,8 @@ import { Aes256Gcm, CipherSuite, DhkemP256HkdfSha256, HkdfSha256 } from "@hpke/c
 import { afterAll, beforeAll, expect,  } from "vitest";
 import { z } from "zod";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
+import { serverModeEnvironment } from "./fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./server-fixture.ts";
 import { PHONE_SECRET_INFO, phoneSecretAAD, type PhoneSecretContext } from "../phone-secret.ts";
 import { workerPort } from "./worker-port.ts";
 
@@ -166,6 +168,8 @@ export let fakeDockerLog: string;
 export let fakeSshLog: string;
 export let fakeSshUnavailable: string;
 export let stderr = "";
+/** Server mode only (`useIndexServer({ serverMode: true })`): the seeded owner, whom `api()` then goes as. */
+export let owner: FixtureOwner | undefined;
 export const connectorLinkRequests: Array<{ toolkit: string; alias?: string }> = [];
 export const connectorSessionAuthConfigs: Array<Record<string, string> | undefined> = [];
 export const connectorAuthConfigEdits: Array<{ id: string; body: unknown }> = [];
@@ -231,6 +235,7 @@ export const waitForIsolatedServer = async (
 };
 
 export const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
+  if (owner) return owner.api(method, path, body);
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: body ? { "content-type": "application/json" } : undefined,
@@ -401,7 +406,7 @@ export const statusWithHeaders = (headers: Record<string, string>): Promise<numb
  * adopts every new section. When this suite was one file, an early test (a team-goal lead in index.test.ts) moved the
  * Chief role to a bot it then deleted, and every later test ran with no Chief. Each file starts that way too, unless it
  * asks for the starter as it comes (`starterChief`), as index.test.ts does since that test is its own. */
-export function useIndexServer(options: { starterChief?: boolean } = {}): void {
+export function useIndexServer(options: { starterChief?: boolean; serverMode?: boolean } = {}): void {
   beforeAll(async () => {
     home = mkdtempSync(join(tmpdir(), "dmz-api-test-"));
     writeFileSync(join(home, "fake-agent-browser"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -1303,6 +1308,7 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
         // the real CLI runs Manual for these even when asked for auto
         FAKE_CLAUDE_AUTO_UNAVAILABLE_MODELS: "claude-haiku-4-5",
         DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
+        ...(options.serverMode ? serverModeEnvironment(process.env) : {}),
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -1336,6 +1342,7 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
       }
       throw new Error(`server exited ${child.exitCode ?? child.signalCode}. stderr:\n${stderr}`);
     }
+    if (options.serverMode) owner = seedOwner(join(home, ".dmzbot"), BASE);
     if (!options.starterChief) {
       for (const bot of (await api("GET", "/api/bots?messages=0")).body.bots as Array<{ id: string; chiefOfStaff?: boolean }>) {
         if (bot.chiefOfStaff) expect((await api("PATCH", `/api/bots/${bot.id}`, { chiefOfStaff: false })).status).toBe(200);
@@ -1345,6 +1352,7 @@ export function useIndexServer(options: { starterChief?: boolean } = {}): void {
 
   afterAll(async () => {
     boatStub?.close();
+    owner = undefined;
     await waitForExit(child, { signal: "SIGTERM" });
     await removeTempDir(home);
   });
