@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -133,8 +134,64 @@ describe("container images", () => {
     // A container platform runs the image with no --init: the image is its own.
     expect(last(server, "ENTRYPOINT")).toBe('["/usr/bin/tini", "-s", "--"]');
     expect(chain("runtime").find(step => step.op === "RUN" && step.args.includes("apt-get install"))!.args).toMatch(/ tini /);
-    expect(last(server, "HEALTHCHECK")).toContain("http://127.0.0.1:8799/api/health");
     expect(last(chain("runtime"), "ENV")).toMatch(/^AGENT_BROWSER_EXECUTABLE_PATH=\/opt\/dmzbot-browser\/chrome .*NODE_ENV=production$/);
+  });
+
+  // 2026-12-12-09 (Q235, E16, Task 6): the container is healthy when the server answers its edge as Caddy reaches it,
+  // through the socket, with {"ok":true} and nothing else; over loopback it says something else. Node asks: no new
+  // package in the image, and never HEAD.
+  describe("the server's health check", () => {
+    const healthcheck = () => chain("server").filter(step => step.op === "HEALTHCHECK").at(-1)!.args;
+    const command = () => /\bCMD (.*)$/s.exec(healthcheck())![1]!;
+
+    it("asks the edge's socket with node, never curl and never HEAD", () => {
+      expect(healthcheck()).toMatch(/^--interval=30s --timeout=5s --start-period=20s --retries=3\s+CMD node -e '/);
+      expect(command()).toContain("/run/dmzbot/http.sock");
+      expect(command()).toContain("process.env.DMZ_TUNNEL_SOCKET");
+      expect(command()).not.toMatch(/\bcurl\b|\bwget\b|HEAD|127\.0\.0\.1|8799/);
+    });
+
+    type Answer = { status: number; body: string } | "hang" | "none";
+    async function check(answer: Answer) {
+      const root = mkdtempSync(join(tmpdir(), "dmz-healthcheck-"));
+      temporaryDirectories.push(root);
+      const socket = join(root, "http.sock");
+      const seen: string[] = [];
+      const server = createServer((req, res) => {
+        seen.push(`${req.method} ${req.url}`);
+        if (answer === "hang" || answer === "none") return;
+        res.writeHead(answer.status, { "content-type": "application/json" }).end(answer.body);
+      });
+      if (answer !== "none") await new Promise<void>((done) => server.listen(socket, done));
+      try {
+        const started = Date.now();
+        const child = spawn("sh", ["-c", command()], { env: { PATH: process.env.PATH!, DMZ_TUNNEL_SOCKET: socket }, stdio: "ignore" });
+        const status = await new Promise<number | null>((done) => child.on("exit", done));
+        return { status, seen, seconds: (Date.now() - started) / 1000 };
+      } finally {
+        server.closeAllConnections();
+        if (answer !== "none") await new Promise((done) => server.close(done));
+      }
+    }
+
+    it.skipIf(process.platform === "win32")("is healthy only when the edge's socket answers GET /api/health with exactly {\"ok\":true}", async () => {
+      const healthy = await check({ status: 200, body: '{"ok":true}' });
+      expect(healthy.status).toBe(0);
+      expect(healthy.seen).toEqual(["GET /api/health"]);
+      for (const answer of [
+        { status: 200, body: '{"app":"dmzbot","pid":7}' },
+        { status: 200, body: '{"ok":true}x' },
+        { status: 200, body: '{"ok":false}' },
+        { status: 503, body: '{"ok":true}' },
+        "none",
+      ] as Answer[]) expect((await check(answer)).status, JSON.stringify(answer)).toBe(1);
+    });
+
+    it.skipIf(process.platform === "win32")("gives up on a server that never answers before Docker's own timeout", async () => {
+      const hung = await check("hang");
+      expect(hung.status).toBe(1);
+      expect(hung.seconds).toBeLessThan(5);
+    });
   });
 
   it("never runs a build step with HOME on the volume, so nothing lands in what a fresh volume starts with", () => {
