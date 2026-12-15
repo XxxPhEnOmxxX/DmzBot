@@ -11,7 +11,6 @@ import { FakeBackend } from "../browser/testing/fake-chrome.ts";
 import { SCRIPT_TOOL } from "../browser/script-tool.ts";
 import { TOOL_LIST } from "../browser/tools.ts";
 import { browserEgress } from "../browser/egress/registry.ts";
-import { REDDIT_REFUSAL } from "../browser/egress/reddit.ts";
 import type { Audience } from "../audience.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import { BoxRequiredError } from "../bot-box/box.ts";
@@ -72,7 +71,6 @@ function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = fal
     activeInternalGenerationByThread: new Map([[turn.threadId, turn.generation]]),
     mintInternalCapability: (capability) => { minted.push(capability); return "capability-token"; },
     DESKTOP_MANAGED: !cloudHome && !server,
-    CLOUD_HOME: cloudHome ? { machineId: "m-1" } : null,
     HOSTED_WORKSPACE: hosted,
     PORT: 4100,
     device,
@@ -97,7 +95,6 @@ describe("the bots' browser host and the engine memory guard", () => {
       activeInternalGenerationByThread: new Map(),
       mintInternalCapability: () => "capability-token",
       DESKTOP_MANAGED: false,
-      CLOUD_HOME: { machineId: "m-1" },
       PORT: 4100,
       engineMemory: { useBrowsers: (browsers) => { told.push(browsers); } },
     });
@@ -516,7 +513,6 @@ describe("My Chrome on My Cloud, through the person's lent Chrome", () => {
     const failed = { isError: true, content: [{ type: "text", text: "Element not found" }] };
     engine.mockResolvedValue(failed);
     expect(await call(builtIn, GUEST), "neither the someone-else nor the not-lent answer, and no guidance after").toEqual(failed);
-    expect(await call(builtIn, GUEST, { name: "agent_browser_open", arguments: { url: "https://www.reddit.com/" } }), "the Cloud's egress rule still applies").toEqual({ isError: true, content: [{ type: "text", text: REDDIT_REFUSAL }] });
     expect(engine).toHaveBeenCalledOnce();
   });
 
@@ -607,13 +603,7 @@ describe("configured My Chrome targets", () => {
 });
 
 describe("how long an unused browser stays open", () => {
-  it("is three minutes on a Cloud home and ten on a desktop, unless config.json sets it (0 for never, on a desktop only)", () => {
-    const cloud = setup(undefined, { cloudHome: true });
-    expect(cloud.host.browserIdleMs()).toBe(3 * 60_000);
-    cloud.cfg.browserEngine = { idleTimeoutMinutes: 20 };
-    expect(cloud.host.browserIdleMs()).toBe(20 * 60_000);
-    cloud.cfg.browserEngine = { idleTimeoutMinutes: 0 };
-    expect(cloud.host.browserIdleMs(), "a Cloud home keeps closing unused browsers").toBe(3 * 60_000);
+  it("is ten minutes on a desktop, unless config.json sets it (0 for never)", () => {
     const desktop = setup(undefined);
     expect(desktop.host.browserIdleMs()).toBe(10 * 60_000);
     desktop.cfg.browserEngine = { idleTimeoutMinutes: 0 };
@@ -675,15 +665,6 @@ describe("a deleted bot's browser", () => {
   const deleted = { type: "dmzbot:browser-bot-deleted" as const, requestId: "00000000-0000-4000-8000-000000000000", botId: "gone" };
   const closed = () => vi.mocked(closeBrowserSession).mock.calls.map(([binary, env]) => `${binary} ${env.AGENT_BROWSER_SESSION}`);
 
-  it("on a Cloud home, is closed and its sign-ins erased with the image's agent-browser", async () => {
-    engines();
-    const { host } = setup(undefined, { cloudHome: true });
-    expect(await host.eraseDeletedBrowser(deleted)).toBe(true);
-    expect(vi.mocked(clearBrowserSessionState).mock.calls.map(([binary, session]) => `${binary} ${session}`)).toEqual([`${PATH_ENGINE} bot-gone`]);
-    vi.mocked(clearBrowserSessionState).mockResolvedValue(false);
-    expect(await host.eraseDeletedBrowser(deleted)).toBe(false);
-  });
-
   it("elsewhere, is erased only with the agent-browser DmzBot installed, and otherwise just closed", async () => {
     engines();
     const { host } = setup(undefined);
@@ -695,19 +676,8 @@ describe("a deleted bot's browser", () => {
     expect(vi.mocked(clearBrowserSessionState).mock.calls.map(([binary, session]) => `${binary} ${session}`)).toEqual([`${MANAGED_ENGINE} bot-gone`]);
   });
 
-  it("on a Cloud home, is closed by the minute's sweep even after this run used it, and nobody else's browser is", async () => {
-    engines();
-    daemons(["bot-gone", "default", "work-own"]);
-    const { host } = setup(undefined, { cloudHome: true });
-    host.usedBrowserSessions.set("bot-gone", { command: PATH_ENGINE, env: {} });
-    host.browserSweep.start();
-    await vi.waitFor(() => expect(closed()).toContain(`${PATH_ENGINE} bot-gone`));
-    expect(closed()).toEqual([`${PATH_ENGINE} bot-gone`]);
-    await host.browserSweep.closeAll();
-  });
-
-  it("on a Team Cloud, is erased for every audience it had: each member's, each group chat's and the team's", async () => {
-    engines();
+  it("is erased for every audience it had: each member's, each group chat's and the team's", async () => {
+    engines({ managed: true });
     forgetAudiences();
     const { host } = setup(undefined, { cloudHome: true, audienceOf: teamAudiences });
     host.currentBrowserSession("gone", undefined, "member:p_ada");
@@ -719,19 +689,6 @@ describe("a deleted bot's browser", () => {
     const again = setup(undefined, { cloudHome: true, audienceOf: teamAudiences });
     expect(await again.host.eraseDeletedBrowser({ ...deleted, type: "dmzbot:browser-profile-deleted", botId: undefined, partitionId: "p-work" })).toBe(true);
     expect(vi.mocked(clearBrowserSessionState).mock.calls.map(([, session]) => session)).toEqual(["p-work", `p-work${ADA}`, `p-work${ROOM}`]);
-  });
-
-  it("on a Team Cloud, keeps each member's browser of a live bot open between turns, and closes a deleted bot's", async () => {
-    engines();
-    forgetAudiences();
-    daemons([`bot-scout${ADA}`, `bot-gone${ADA}`]);
-    const { host } = setup(undefined, { cloudHome: true, audienceOf: teamAudiences });
-    host.currentBrowserSession("scout", undefined, "member:p_ada");
-    for (const session of [`bot-scout${ADA}`, `bot-gone${ADA}`]) host.usedBrowserSessions.set(session, { command: PATH_ENGINE, env: {} });
-    host.browserSweep.start();
-    await vi.waitFor(() => expect(closed()).toContain(`${PATH_ENGINE} bot-gone${ADA}`));
-    expect(closed()).toEqual([`${PATH_ENGINE} bot-gone${ADA}`]);
-    await host.browserSweep.closeAll();
   });
 
   afterEach(() => forgetAudiences());

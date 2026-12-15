@@ -645,9 +645,9 @@ Executor: Claude Code #4, 2026-12-15, no worktree da trilha A. Dois commits, cad
 **Pendências nomeadas:**
 - **T9 (cliente):** os campos de `configStatus` `cloudStarter` (falso) e `pausedBots` (`[]`) e os componentes que os leem (`AwakeBotsPicker`, `ThreadConcurrencySettings`, `Composer`, `BotsPage`, `config-status`); as chaves de locale de Starter; os códigos `planTurns` de `shared/room-wait.ts`; o cartão `smallPlan` do burst; o campo `included` da bot-api (o `index.ts` não passa mais a dep).
 - **T7 (constantes):** o `cloudHome` do burst; `if (CLOUD_HOME) readMemoryOnlyFromRegularFiles()`; o `links: CLOUD_HOME ? deviceLinks : null`; o parâmetro `synced` de `cloudHomePrompt`; o tipo `GateHost` `"cloud"` e o que só ele alcança (`busy-start.ts` `cloud`, avisos `chat.notice.cloudBusyStart`/`cloudOutOfCpu`, `EngineMemory` com `host: "cloud"` nos testes); `asleep`/`wokeAt` da saúde das conexões; `paused: () => false` em bots-create; `lentPlatform: () => undefined`; a dep opcional `ready` do lent-mcp; o parâmetro `writesRefused` de `thread-notes.ts`/`workspace.ts`; o `ownerLine` dos check-backs; `wokeAt` e `accept(power?)` em `shared-computers`, `device-links` e `network-connectors`.
-- **Sem uso em produção depois da T4, não estão no quadro** (ficam com os testes até a decisão do orquestrador): `computer-asks.ts` (era de `host/computer-asks-host.ts`), `trial-credit.ts` (era do crédito do Cloud), `perf/diagnose-walk.ts` e `perf/storage-history.ts` (eram de `cloud-diagnose.ts`).
+- **Sem uso em produção depois da T4, não estão no quadro** (ficam com os testes; **decisão do usuário até a T7**, como a limpeza de pastas, por decisão do orquestrador): `computer-asks.ts` (era de `host/computer-asks-host.ts`), `trial-credit.ts` (era do crédito do Cloud), `perf/diagnose-walk.ts` e `perf/storage-history.ts` (eram de `cloud-diagnose.ts`).
 - **Comentários:** o cabeçalho de `memory-order.e2e.test.ts` ainda diz “Starter-sized”; `perf/disk-categories.ts:231` cita a sincronização.
-- **Catálogo (T9/T10):** 25 chaves `server.*` ficaram sem uso na T4 (`server.moves.connectorStayed*`, `server.runs.lentComputerUnconfirmed`, `server.memory.starter`, `server.planTurns.still`, `server.botPaused`, `server.starter.*`, `server.queued.capacityStarter`, `server.lendingLift.*`, `server.routines.held.*`). Já havia 18 sem uso na base `a8f292ad67` (`server.board.*`, `server.share.*`, `server.teamSlack.*`). `src/locales/server-lines.test.ts` (“the server uses each one”) já falhava na base e continua falhando até as chaves saírem.
+- **Catálogo:** 25 chaves `server.*` ficaram sem uso na T4 (`server.moves.connectorStayed*`, `server.runs.lentComputerUnconfirmed`, `server.memory.starter`, `server.planTurns.still`, `server.botPaused`, `server.starter.*`, `server.queued.capacityStarter`, `server.lendingLift.*`, `server.routines.held.*`), e 18 já estavam sem uso na base `a8f292ad67` (`server.board.*`, `server.share.*`, `server.teamSlack.*`). Por decisão do orquestrador, as 43 saíram de `en.json`, `pt-br.json` e `source-hashes.json` em `6b32ce0f5c`, e `src/locales/server-lines.test.ts` ficou verde. O `6b32ce0f5c` quebrou a compilação de `chat-notices.test.ts`, que pedia `server.routines.held.planCancelled` por nome; o caso saiu em `a0068943b2`. As chaves do cliente ficam para a T9/T10.
 
 **Catracas:**
 - `REMAINING`: saem `cloud-owner.ts` e `routes/cloud-sync.ts`; `index.ts` vai de 9 para 8 (dono do Cloud de 6 para 5); `routes/shared-computers.ts` vai de 2 para 1.
@@ -659,10 +659,54 @@ Executor: Claude Code #4, 2026-12-15, no worktree da trilha A. Dois commits, cad
 - **Catracas** (`admin-scope`, `file-size`, `get-side-effect`, `identity-public-route`, `index-route`, `internal-route`, `layer-import`, `route-permission`, `store-read`, `tighten-ratchets`, `upstream-ref` e `bot-box/credential`): verdes depois dos acertos acima.
 - **Testes tocados e testes dos módulos de produção alterados** (54 arquivos sem e2e, em duas rodadas, com os dois arquivos corrigidos de novo na 2ª): 1.775 passaram, somando as rodadas. Falharam:
   - 6 por `EPERM` ao criar link simbólico (`cloud-lending.test.ts` 1, `drivers/chat-mcp-tools.test.ts` 3, `share.test.ts` 1, `pages/published-pages.test.ts` 1). A máquina não cria links: `fs.symlinkSync` puro dá `EPERM`. As de `chat-mcp-tools` já estavam registradas na T3.
-  - `src/locales/server-lines.test.ts` (catálogo, acima).
+  - `src/locales/server-lines.test.ts` (catálogo, acima; verde desde `6b32ce0f5c`).
   - Os dois casos de Cloud de `claude-sign-in-viewer` e `codex-account-home` falharam na 1ª rodada, foram corrigidos e passaram na 2ª.
 - **E2E, um por vez:**
   - `memory-order.e2e` 2/2;
   - `parallel-threads.e2e` 5 passaram e 2 foram pulados;
   - `live-azure-access.e2e` 9/9;
   - `network-connectors.e2e`: 2 passaram e 1 falhou, duas vezes (`expected 3221226505 to be 1`, o programa do conector encerrado à força pelo Windows, `0xC0000409`). Com os dois arquivos que a T4 mudou nesse teste voltados à base `a8f292ad67`, falha igual: **anterior à mudança**.
+
+## Tarefa 5: execução
+
+Executor: Claude Code #4, 2026-12-15, no worktree da trilha A.
+
+**Histórico local corrigido (autorizado pelo orquestrador, só neste caso).** Por engano, um commit de teste (`17be6f8cdb`) levou junto as deleções da T5 que estavam no stage, sem as edições que as acompanham, e não compilava. Ele não tinha sido publicado. Foi desfeito com `git reset --soft HEAD~1` e refeito em dois commits:
+- `a0068943b2`, só o caso de `chat-notices.test.ts`, com `pnpm typecheck` verde nele sozinho;
+- o commit da T5.
+
+**Saem:**
+- **As 11 linhas T5 do quadro:** `cloud-browser/` inteiro (`index`, `companion`, `door`, `rails`, `remote`, `runner`, `guards`, `sign-ins`, `sync`, com `testing/fake-computer.ts` e os testes `cloud-browser`, `hardening`, `download-disk-failure` e `runner`), `browser-remote.ts` (e o teste dele) e `browser-plan.ts`. Sai também `host/browser-cloud-sandbox.test.ts` (§2.4).
+- **Motor remoto (§1):**
+  - `browser-runtime.ts` perde a opção `remote` e os ramos dela: a chamada de ferramenta, o plano, `relayTool` e `checkEngine`.
+  - `browser-steps.ts` perde `useRemote`, `planned`, `plannedReads`, `plan`, `endPlan`, as fitas (`tapes`/`taped`) e a leitura e a captura remotas. `Probe` fica só com `{ port, connected }`.
+  - `browser-relay.ts` perde `untrip`, que só a leitura remota usava.
+- **`host/browser.ts`:**
+  - saem a dependência `CLOUD_HOME` e a `cloudBrowser`, com `remoteOf`, `sandboxInUse`, `BOT_SESSION`, as guardas da caixa (`addressGuard`, `localSchemeRefusal`, `refusedOpens`) e `cloudBrowserUrl`/`cloudBrowserRefusal`;
+  - saem também as notas da caixa, o envio de arquivos para ela, `remoteLoginInput` e o `cloudUrl` de `browserSessionSpec`;
+  - saem `cloudBrowserBusy`, `cloudBrowserReport` e `cloudBrowserSweep`;
+  - `cleanupEngine` passa a usar só o agent-browser que o DmzBot instalou;
+  - o host do Chrome, o da saída e o do aviso de passkey perdem o valor `"cloud"`.
+- **`index.ts`:** a dependência `cloudBrowser` e o `CLOUD_HOME` do `createBrowserHost`, `cloudBrowserBusy` no `busy` dos computadores e as opções `{ opening, params }` da segunda chamada a `browserIntegration` no roteador. A chamada fica, para o comportamento de hoje não mudar.
+- **`browser-lifecycle-cleanup.ts`:** a opção `cloudHome` de `browserIdleMs` e `CLOUD_HOME_BROWSER_IDLE_MINUTES` (detalhe 2).
+
+**Testes que perderam casos:**
+- `browser-runtime.test.ts`, 2 casos: o do motor remoto e o da ação planejada.
+- `browser-steps.test.ts`: a fixture `remote` e 5 casos do motor remoto e do plano.
+- `browser-lifecycle-cleanup.test.ts`: as 3 linhas de `cloudHome`.
+- `host/browser.test.ts`:
+  - a fixture perde `CLOUD_HOME` (a opção `cloudHome` dela passa a dizer só “fora do desktop”);
+  - saem a linha de Reddit “the Cloud's egress rule still applies”, as linhas de 3 minutos do caso de tempo ocioso e três casos só do Cloud (o agent-browser da imagem e o fechamento de sessões alheias pelo prefixo `bot-`);
+  - o caso do apagamento por público passa a usar o agent-browser instalado pelo DmzBot (`engines({ managed: true })`) em vez do PATH da imagem do Cloud, e perde “on a Team Cloud” do título. O que ele prova (cada público do bot apagado) é do modo servidor.
+
+**Pendências e dúvidas para o orquestrador** (nada disto foi tirado):
+- As rotas de backup de login (`routes/browser-sign-in-backups.ts`, `signInBackupRoutes`) ficam. Só a caixa do navegador do Cloud criava backups, e agora só uma restauração cria um. O cliente ainda as chama.
+- `RuntimeRouter` (`browser/engines.ts`) com `vet` e `failedCall`, e `BrowserRuntime.closeIfLaunchChanged`: sem chamador de produção. Ficam no motor do navegador, que permanece.
+- O tipo `EgressHost` `"cloud"` e a recusa do Reddit (`browser/egress/reddit.ts`, `registry.ts`), o `HostKind`/passkey `"cloud"` e `cloudDisplayWanted` não são mais alcançados com o valor `"cloud"`. Ficam para a T7, com o resto dos tipos.
+- Os comentários que citam a caixa: `boat.ts:636` e `browser-sites.ts:217`.
+
+**Gate (2026-12-15)**, com `--maxWorkers=2`:
+- `pnpm lint` e `pnpm typecheck` verdes.
+- As 12 catracas, `server-lines.test.ts`, `chat-notices.test.ts`, `browser-lifecycle-cleanup.test.ts`, `browser-runtime.test.ts`, `browser-steps.test.ts`, `browser-relay.test.ts` e `host/browser.test.ts`: 19 arquivos, 284 testes passaram e 3 foram pulados.
+- `file-size` e `upstream-ref` só ficam verdes com as deleções no stage, porque leem `git ls-files`.
+- Nenhum e2e tocado.
