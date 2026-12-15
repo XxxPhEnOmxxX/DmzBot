@@ -958,28 +958,27 @@ Itens de `src/` fora do quadro que servem só ao Cloud ou ficaram sem uso. A T9 
 
 ### Tabela da 13-06: execução da trilha B
 
-[Decisão](../../../docs/changes/decisions.md#tabela-da-13-06). Commits depois de `e949a59c`, um por bloco, cada um com `tsc -b`, `pnpm lint` e `pnpm typecheck` verdes.
+[Decisão](../../../docs/changes/decisions.md#tabela-da-13-06). Commits depois de `e949a59c`, um por bloco. A branch foi reescrita depois da NC-7 e da NC-8 ([decisão](../../../docs/changes/decisions.md#nc-7-e-nc-8-da-13-06)); a ponta antiga está em `refs/backup/13-06-b-antes-nc7` (`9c5dea54`).
 
 | Commit | O que sai |
 | --- | --- |
 | `63d4a08c` | O botão de `ShareBotButton`, `HeaderShare`, `AskToChat` com `access-card.ts` (tipos do cliente de `access-requests`, item 16b), `TeamBotStarter`, a aba de acesso de `TeamSettingsDialog`, o tipo de acesso de `team-bulk-settings` e o `!teamName` de `VisibilitySection`. |
 | `01f02c3d` | A tela de arquivos do Cloud: `FilesView`, `OpenFilesButton`, `showFiles`, `filesSuggest`, a entrada de `crash-area` e `lazy-screens`, e o item Files do menu do perfil. |
 | `9ed81e43` | Os modelos do time: `useTeamTemplatesOwner` e o item do `TemplateCard`, os botões do time em `ShareTemplateDialog`, `TeamTemplateList` em `ImportDialog`, `PublishAction` `"team"` e as funções de time de `template-share.ts`. |
-| `48980e54` | O `team` de `setupSteps`/`introChips` (`default-bot.ts`, `HelperSetup`, `SimpleHelperIntro`) e de `SettingsContext`. Com ele saem os portões `ctx.team` de `settings-index` (`adminPage`, People, a entrada `office-network`), `AccountPages`, `BotsPage`, `StoragePage`/`StorageView` (o bot privado) e `settings-places`. `OfficeNetworkSection` recebe `team` por prop (`DevicesPage` lê `config.team`), porque o `config.team` dele é da 2026-12-15-13. |
-| `a1d3d57b` | `shared/settings-places.ts` gerado de novo a partir de `settings-places.ts`. Fica num commit à parte porque `shared/` não é da trilha B (ver o relatório). |
-| `e8b99471` | O ramo do time de `AppNotices` (`branded`, `sponsorsHere`, `grokDue`, `writer`) e de `use-announcements`. Também saem `TEAM_NEWS_NOTICE` (da fila `NOTICES`), `TeamNewsPopup`, `team-news.ts`, `SPONSOR_CARDS_FOR_TEAM_MEMBERS`, o `team` de `SeenRecord`, `RecordWriter` e `HistoryFacts`, o parâmetro `team` de `announcementPlan` e a escrita em `/api/me/welcome`. |
-| `a88bc2ed` | O `team` de `useConnectLink` com `teamAdminSection` (`?connect=bots` e `?connect=vault` caem nos apps, como qualquer outro id), o `const team` e o ramo `MemberApps` do `App.tsx`, `[data-team-side]` do `use-bot-list-drawer` e o CSS de `CloudEngineSignIn`/`CloudSetup`/`CloudIntent` (`.step-open`, `.progress-fill`, `cloud-intent`). `.check-in` fica: `CopyFeedbackIcon` o usa. |
-| `a2ecac8b` | Correção do `48980e54`: o grupo “Bot access” das Pessoas (`AccessOverview`) e a entrada de busca `bot-access` voltam. O portão agora é `config.team`, lido no `PeoplePage`, porque `AccessOverview` fica para a 2026-12-13-12. |
+| `70ce8156` | O ramo do time de `AppNotices` (`branded`, `sponsorsHere`, `grokDue`, `writer`) e de `use-announcements`. Também saem `TEAM_NEWS_NOTICE` (da fila `NOTICES`), `TeamNewsPopup`, `team-news.ts`, `SPONSOR_CARDS_FOR_TEAM_MEMBERS`, o `team` de `SeenRecord`, `RecordWriter` e `HistoryFacts`, o parâmetro `team` de `announcementPlan` e a escrita em `/api/me/welcome`. Saem também as 16 chaves `teamNews.*` dos catálogos, que só `TeamNewsPopup` lia. |
+| `88d24c30` | O `team` de `setupSteps`/`introChips` (`default-bot.ts`, `HelperSetup`, `SimpleHelperIntro`) e de `SettingsContext`. Com ele saem os portões `ctx.team` de `settings-index` (`adminPage`, People, a entrada `office-network`), `AccountPages`, `BotsPage`, `StoragePage`/`StorageView` (o bot privado) e `settings-places`. `OfficeNetworkSection` recebe `team` por prop (`DevicesPage` lê `config.team`), porque o `config.team` dele é da 2026-12-15-13. No mesmo commit, `shared/settings-places.ts` gerado de novo (exigido por `settings-places.test`) e `StoragePage` fora da lista da catraca `per-person-surfaces.dom.test`. |
+| `1818a61a` | O `team` de `useConnectLink` com `teamAdminSection` (`?connect=bots` e `?connect=vault` caem nos apps, como qualquer outro id), o `const team` e o ramo `MemberApps` do `App.tsx`, `[data-team-side]` do `use-bot-list-drawer` e o CSS de `CloudEngineSignIn`/`CloudSetup`/`CloudIntent` (`.step-open`, `.progress-fill`, `cloud-intent`). `.check-in` fica: `CopyFeedbackIcon` o usa. |
+| `89105367` | Correção do `88d24c30`: o grupo “Bot access” das Pessoas (`AccessOverview`) e a entrada de busca `bot-access` voltam. O portão agora é `config.team`, lido no `PeoplePage`, porque `AccessOverview` fica para a 2026-12-13-12. |
 
 **Ficam:** `ShareBotDialog`, `VisibilitySection`, `AccessOverview` (e `useTeamName`/`UndoToast`, que só ele e `AppGrantPrompt` leem), o portão de `TeamFilesPage` no `App.tsx`, `MemberApps` (ainda lido por `lazy-views` e `github-sign-in-preview.tsx`) e `OfficeNetworkSection`. Os demais `config.team` e `cloudHome` são da 2026-12-15-13.
 
-**Para a T10:** as chaves de locale que só o código retirado lia. Estão nas famílias `files.*`, `template.addToTeam*`, `botAccess.*` (só parte dela: `ShareBotDialog` e `AccessOverview` ainda leem muitas), as da aba de acesso de `TeamSettingsDialog` e `teamNews.*`. As `teamMove.*` ainda aparecem em `native-text.cjs` e `sent-keys.test`. Também o tipo `accessRequest` e a razão `inbox-reason` de `packages/phone-protocol`.
+**Para a T10:** as chaves de locale que só o código retirado lia. Estão nas famílias `files.*`, `template.addToTeam*`, `botAccess.*` (só parte dela: `ShareBotDialog` e `AccessOverview` ainda leem muitas), e as da aba de acesso de `TeamSettingsDialog`. As `teamNews.*` já saíram na trilha B (`70ce8156`). As `teamMove.*` ainda aparecem em `native-text.cjs` e `sent-keys.test`. Também o tipo `accessRequest` e a razão `inbox-reason` de `packages/phone-protocol`.
 
 **Testes:** saíram só os casos que cobriam o que saiu. Casos com as duas partes perderam as linhas do time e foram renomeados. Fixtures ajustadas:
 - `ShareBotDialog.dom.test` passa a abrir o diálogo por um `Opener` próprio, no lugar de `ShareBotButton`.
 - `OfficeNetworkSection.dom.test` passa `team` por prop.
 - Os testes que montavam `SettingsContext`, `SeenRecord`, `RecordWriter` e `HistoryFacts` perdem o campo `team`.
-- Lista completa: `git log -p e949a59c..a2ecac8b -- '*.test.*'`.
+- Lista completa: `git log -p e949a59c..89105367 -- '*.test.*'`.
 
 **Itens 7 e 17 (b):**
 - **7:** não há cliente de `/api/bots/<id>/browser-sign-ins/{backups,restore}` em `src/`, `electron/`, `companion/` ou `packages/`, nem no histórico (`git log -S browser-sign-ins`). A nota da T5 (“o cliente ainda as chama”) não confere, e não há o que tirar na B.
@@ -989,6 +988,7 @@ Itens de `src/` fora do quadro que servem só ao Cloud ou ficaram sem uso. A T9 
 - `tsc -b`, `pnpm lint` e `pnpm typecheck` verdes depois de cada commit. `generate-locale --check` também verde.
 - `vitest related` do bloco 1 (`63d4a08c`): 8430 testes passaram em 776 arquivos.
 - `vitest related` dos blocos 2 a 6 (`01f02c3d..a2ecac8b`): 8714 testes passaram, 1 foi pulado e 1 falhou, em 792 arquivos.
-  - A falha era a catraca de `per-person-surfaces.dom.test`: `StoragePage` não lê mais as pessoas do time. Saiu da lista em `cd1c4ea1`, que passa (25/25).
+  - A falha era a catraca de `per-person-surfaces.dom.test`: `StoragePage` não lê mais as pessoas do time. Ela saiu da lista no mesmo commit que tira a leitura (`88d24c30`), e a catraca passa (25/25).
 - Nas duas rodadas, `pdf-viewer.dom.test.ts` não carregou (“Denied ID … pdf.worker”). A falha vem do `node_modules` em link simbólico do worktree temporário onde as rodadas correram. No worktree da branch o arquivo passa (2/2).
+- **Depois da reescrita (NC-7 e NC-8), commit a commit de `63d4a08c` a `a9b88083`:** `pnpm typecheck`, `pnpm lint` e `generate-locale --check` verdes em todos. `per-person-surfaces.dom.test`, `server/app-settings/places.test` e `settings-places.test` passam em todos (34 testes até `70ce8156`, 33 a partir de `88d24c30`). Os testes que cada commit muda também passam: 241, 410, 54, 124, 286 e 19 testes nos seis commits de código que mudam testes.
 - **Falha anterior, fora do escopo:** `SettingsModal.keys.dom.test.ts`, no caso “lists it by name and section and lands on its row, focused (Advanced: false)”. Já falha em `70837e02`, a base da trilha, antes da T8.
