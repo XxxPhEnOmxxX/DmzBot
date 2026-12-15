@@ -1,7 +1,7 @@
-// A bot coming back from one of the person's places to another: from My Cloud to this computer, or to My Cloud again
-// after it went from there (server/bot-moves.ts holds it on both sides). This keeps what the arriving side says about it
-// afterwards (which routines are on, what stayed off here and why), who may write a move into this computer, and what the
-// Cloud keeps of the person's when one of its bots leaves for a computer.
+// A bot coming back from one of the person's places to another: to this computer, or to a place again after it went
+// from there (server/bot-moves.ts holds it on both sides). This keeps what the arriving side says about it afterwards
+// (which routines are on, what stayed off here and why), who may write a move into this computer, and what a place
+// keeps of the person's when one of its bots leaves for a computer.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,7 +17,7 @@ export interface MovedAutomation { id: string; name: string }
 /** What the arriving side did when a bot came back, kept so the person can be told it afterwards. */
 export interface ArrivedFacts {
   v: 1;
-  /** Where it came from: My Cloud, or one of the person's computers. */
+  /** Where it came from: one of the person's computers or servers. */
   from: { id: string; name: string };
   /** When the hold that brought it began, so a second ask for the same arrival answers the same. */
   hold: number;
@@ -31,7 +31,7 @@ export interface ArrivedFacts {
   offHere: { webhooks: MovedAutomation[]; appEvents: MovedAutomation[]; mcpServers: string[] };
 }
 
-/** What My Cloud keeps of the person's when one of its bots goes to a computer: nothing of it is sent or changed. Counts and
+/** What a place keeps of the person's when one of its bots goes to a computer: nothing of it is sent or changed. Counts and
  * names only, never a value. */
 export interface StaysOnCloud { logins: number; secrets: number; onePassword: boolean; connections: string[] }
 
@@ -60,7 +60,7 @@ export type Arrivals = ReturnType<typeof arrivalsFile>;
 
 /** The app's own main process on this computer, asking its own server: the desktop's capability (request-auth.ts), from
  * no browser page and no paired phone, on a server the desktop runs and nobody else signs in to. Security: this is the
- * only caller besides My Cloud's owner that may write a move into a server; a renderer, a bot's shell, the network and a
+ * only caller besides the server's owner that may write a move into a server; a renderer, a bot's shell, the network and a
  * shared or hosted workspace never are. */
 export function desktopMainMover(auth: RequestAuth, place: { desktopManaged: boolean; managed: boolean }): boolean {
   return place.desktopManaged && !place.managed && auth.kind === "loopback" && auth.desktopMain === true && auth.trust !== "service"
@@ -77,7 +77,7 @@ export function mcpServersHere(cfg: AppConfig, botId: string): { all: string[]; 
   return { all, command: all.filter((name) => "command" in servers[name]!) };
 }
 
-/** What My Cloud keeps when this bot leaves it for a computer: the person's logins, secrets and 1Password, and the
+/** What a place keeps when this bot leaves it for a computer: the person's logins, secrets and 1Password, and the
  * connections the bot uses here, which a computer has only once the person connects them there. */
 export function staysOnCloud(bot: Pick<BotRecord, "mcpServers" | "connectorTools"> | null | undefined, held: {
   logins: number; secrets: number; onePassword: boolean; mcpServers: readonly string[];

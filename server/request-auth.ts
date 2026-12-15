@@ -581,9 +581,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET"], path: /^\/api\/board$/ },
   { methods: ["POST"], path: /^\/api\/board\/items$/ },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/board\/items\/[\w-]+$/ },
-  // Slack for Clouds: the Admin calls these with the member's own session, and the handler answers each as that member
-  // alone, on a personal Cloud its owner alone (routes/team-slack.ts); off a Cloud they answer 404
-  { methods: ["GET"], path: /^\/api\/slack\/team\/bots$/ },
   // Skill Burgers: the routes check who may change which (a bot's own: its editors; every chat: an admin).
   { methods: ["GET", "POST"], path: /^\/api\/skill-burgers$/ },
   // A name is lowercase letters, digits and single hyphens (shared/skill-md.ts). This path is still percent-encoded while
@@ -592,7 +589,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET", "PATCH", "DELETE"], path: SKILL_BURGER_NAME_PATH },
   { methods: ["POST"], path: SKILL_BURGER_PATHS_PATH },
   { methods: ["POST"], path: /^\/api\/skill-burger-summary$/ },
-  { methods: ["POST"], path: /^\/api\/slack\/team\/messages(?:\/[0-9a-f-]{36}\/stop)?$/ },
   // GitHub sign-in: a Team Cloud member's own only; anywhere else the handler takes the owner or an admin alone and never
   // answers with a token (routes/github-sign-in.ts)
   { methods: ["GET"], path: /^\/api\/github\/sign-in$/ },

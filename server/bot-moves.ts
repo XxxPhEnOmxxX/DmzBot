@@ -1,9 +1,9 @@
-// The server's side of moving one of its bots to another home: from My Cloud into one of its person's teams
-// (electron/team-move.mjs runs the move), from this computer to My Cloud (electron/bot-move-main.mjs), or from My Cloud to
-// one of the person's computers. While the bot goes it takes no turns here and its automations are off, and which ones were
-// on is kept, so they come back on if the move stops. Once it lives there the bot stays here archived, as the line that
-// opens it there. Its routines are gone from here when it went into a team; a bot that went to a place of the person's
-// own (My Cloud, or one of their computers) keeps them here switched off, and comes back as it was if My Cloud ends.
+// The server's side of moving one of its bots to another home: into one of its person's teams (electron/team-move.mjs
+// runs the move), or between the person's own places, their computers and servers only they sign in to. While the bot
+// goes it takes no turns here and its automations are off, and which ones were on is kept, so they come back on if the
+// move stops. Once it lives there the bot stays here archived, as the line that opens it there. Its routines are gone
+// from here when it went into a team; a bot that went to a place of the person's own keeps them here switched off, and
+// comes back as it was if that place ends.
 //
 // A bot coming back to a place it left is held there too ("returning"): its line stays hidden and takes no turns, but a
 // move compares it, so what it has here is brought up to date rather than made again beside it, and the newer side wins.
@@ -35,8 +35,8 @@ import type { BotRecord, GroupRecord } from "./store.ts";
 import type { WaitManager } from "./waits.ts";
 import type { WebhookManager } from "./webhooks.ts";
 
-/** The "team" a bot moving from My Cloud to one of the person's computers goes to: `computer-<installation>`, as several
- * computers share one Cloud. A team's own id is the Admin's UUID, never this shape. */
+/** The "team" a bot moving to one of the person's computers goes to: `computer-<installation>`, as several computers
+ * share one place. A team's own id is the Admin's UUID, never this shape. */
 export const COMPUTER_TEAM_PREFIX = "computer-";
 /** The "team" a bot moving to a server of the person's own goes to: `place-` and that server's place key
  * (shared/place-ids.ts), `s` and the 8 hex the bot link knows it by. */
@@ -71,7 +71,7 @@ export interface BotMovesDeps {
   mcp?(botId: string): { all: string[]; command: string[] };
   /** Where what each arrival did is kept (move-back.ts arrivalsFile). */
   arrivals?: Arrivals;
-  /** What My Cloud keeps of the person's when this bot leaves it for a computer. */
+  /** What this place keeps of the person's when this bot leaves it for a computer. */
   stays?(botId: string): StaysOnCloud;
   /** How often lapsing holds are looked at; none: only when sweep() is called. */
   lapseCheckMs?: number;
@@ -284,8 +284,8 @@ export function createBotMoves(deps: BotMovesDeps) {
       return { released: true };
     },
     /** The bot lives in the team now: archived here as the line that opens it there, its routines and waits gone from here.
-     * One that went to a place of the person's own keeps its routines here, off; leaving My Cloud for a computer, the
-     * answer says what My Cloud keeps of the person's. */
+     * One that went to a place of the person's own keeps its routines here, off; leaving for a computer, the answer says
+     * what this place keeps of the person's. */
     moved(botId: string, team: Team): { movedTo: Held; stays?: StaysOnCloud } | { refused: string } {
       const bot = deps.store.bot(botId);
       const held = movedOf(bot);
@@ -318,7 +318,7 @@ export function createBotMoves(deps: BotMovesDeps) {
       set(botId, undefined, { hidden: held.archived ?? false });
       return { arrived: facts };
     },
-    /** My Cloud ended: a bot that moved there is here again as it was when it went, its automations left off. Only a line
+    /** The place it went to ended: a bot that moved there is here again as it was when it went, its automations left off. Only a line
      * that names the place that ended (`team`): one that went on elsewhere since lives there. */
     back(botId: string, team: Team): { released: true } | { refused: string } {
       const bot = deps.store.bot(botId);
