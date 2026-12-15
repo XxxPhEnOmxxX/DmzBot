@@ -1062,10 +1062,7 @@
               "export",
               "publish",
               "publish_to_repo",
-              "add_to_team_library",
-              "import",
-              "list_team_library",
-              "import_from_team_library"
+              "import"
             ]
           },
           "department": {
@@ -1075,9 +1072,6 @@
             "type": "string"
           },
           "path": {
-            "type": "string"
-          },
-          "slug": {
             "type": "string"
           },
           "repo": {

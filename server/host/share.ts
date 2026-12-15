@@ -30,7 +30,7 @@ export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups
   publicBot(bot: BotRecord): WireBot;
   publicGroup(group: GroupRecord): WireGroup;
   broadcast(payload: Record<string, unknown>): void;
-  /** A request's person in server mode, and how the team's library names them. */
+  /** A request's person in server mode. */
   personOf(auth: RequestAuth): string | null;
   who(auth: RequestAuth): string | undefined;
   github: ShareGithubAccessDeps;
@@ -64,15 +64,13 @@ export function createShareWiring(deps: ShareWiringDeps) {
     patch: (threadId, messageId, text, template) => deps.patchMessage(threadId, messageId, { text, template }),
   });
   const view = { publicBot: deps.publicBot, publicGroup: deps.publicGroup, broadcast: deps.broadcast };
-  // No team library of templates: it came with a Team Cloud.
-  const library = null;
   const github = createShareGithubAccess(deps.github);
   const routes = createShareRoutes({
-    host, localFolders: deps.localFolders, ...view, library, github, personOf: deps.personOf, who: deps.who,
+    host, localFolders: deps.localFolders, ...view, github, personOf: deps.personOf, who: deps.who,
     bots: (auth) => { const shown = deps.visibleBot?.(auth); return shown ? deps.bots().filter((bot) => shown(bot.id)) : deps.bots(); },
     routines: (auth) => { const shown = deps.visibleRoutine?.(auth); return shown ? deps.routines().filter(shown) : deps.routines(); },
     importDeps: async (auth) => ({ ...await deps.importDeps(), ...(auth ? teamCreator(auth) : {}) }),
   });
-  const tool = createShareToolRoute({ host, localFolders: deps.localFolders, ...view, library, github, bots: deps.bots, routines: deps.routines, importDeps: () => deps.importDeps() });
+  const tool = createShareToolRoute({ host, localFolders: deps.localFolders, ...view, github, bots: deps.bots, routines: deps.routines, importDeps: () => deps.importDeps() });
   return { host, routes, tool };
 }
