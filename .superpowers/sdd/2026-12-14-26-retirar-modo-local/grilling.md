@@ -61,6 +61,16 @@ Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausa
 | Q338 | Cada verificação na VM da 2026-12-12-09 usa uma release de teste publicada pelo fluxo de rascunho da ADR 0009, sem canal novo; a VM tem domínio real com certificado válido; a 12-09 ganha a tarefa “VM de teste” com o que o usuário providencia. |
 | Q339 | O destino de “Baixar o app” é decidido no passo 6b.5, com o mockup da tela. |
 | Q340 | O passo 4a.8 (lista de e-mails e `access add`) só entra depois do merge da 2026-12-12-09; se ela atrasar, o 4a.8 passa ao 4b, para a `main` ficar verde. |
+| Q351 | O resumo da manhã (dispensar linha, abrir o resumo do dia pela presença) passa a pedir `server.manage` no 4b.4. |
+| Q352 | O login do GitHub do servidor passa a pedir `server.manage` no 4b.4; vira `connections.own` quando a 2026-12-13-12 trouxer o login por pessoa. |
+| Q353 | A 2026-12-14-30 vira feature (sinal opcional no contrato do bot), com grilling no passo 7. |
+| Q354 | O 4b.4 aplica a Q119 e a Q113 às checagens `admin` da Tarefa 7 da 05; a Tarefa 7 sai da 2026-12-14-28. |
+| Q355 | O código da chave “age como o dono” sai no 4b.4; o campo gravado é ignorado. |
+| Q356 | As trilhas A (servidor) e C (caixa e CI) da 2026-12-14-28 começam depois do merge do 4b, em paralelo com o 6a, o 5 e o 6b; a trilha B (telas) e a documentação esperam o passo 7. Revê a Q329 só nisso. |
+| Q357 | Entre a 2026-12-14-28 e a 2026-12-14-27, as instâncias por assinatura ficam recusadas no servidor (falha fechada). |
+| Q358 | A 2026-12-14-28 é verificada pelo usuário na VM da 2026-12-12-09, com release de teste (Q338). |
+| Q359 | Mudar um app salvo por outra pessoa (`local-apps.ts:55`) pede `bots.manage`, ainda barrado pela conversa de onde o app saiu. |
+| Q360 | O cartão de configuração de equipe pede `bots.manage`, e também `bots.trust` quando toca campo de confiança; o cartão de MCP fica em `connectors.manage`. Revê a Q119 só no cartão de equipe. |
 
 ## Fora do escopo
 

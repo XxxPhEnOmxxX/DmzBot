@@ -1563,3 +1563,87 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-05 e 2026-12-14-33.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** Q349 (A): em `self-check.linux.test.ts`, a expectativa de `share-net` passa a listar as seis, com um comentário que diz por que as quatro dos gates reprovam; nada deixa de ser checado; desvio registrado no ledger da 05. Q350: a 14-33 fica `aberta` e começa já, com o #6. Uma mudança que religar as atualizações atualiza essas páginas junto.
+
+<a id="q353-trilha-da-14-30"></a>
+
+## 2026-12-15 — Q353: a 2026-12-14-30 vira feature
+
+- **Pergunta:** a proposta do executor ([scratch local](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/proposta-2026-12-14-30.md), fora do Git) recomenda acrescentar ao contrato do bot um sinal opcional (`settingsOnly`) para quem gerencia sem ler as conversas, em vez de mudar `yourAccess`, que também alimenta os portões do servidor. Isso toca `shared/` e expõe à interface um dado do servidor. Trilha: (A) feature; (B) ajuste; (C) correção sem mexer no contrato, com a regra duplicada no cliente.
+- **Citação:** "Opção recomendada".
+- **Escopo:** 2026-12-14-30.
+- **Validade:** até a entrega.
+- **Efeito:** a 2026-12-14-30 passa a feature, com a opção B da proposta como ponto de partida. Grilling curto, spec e plano em arquivo quando a 2026-12-14-26 chegar ao passo 7; a conferência do executor sobre tarefas e rotinas criadas por quem gerencia sem ler entra no mesmo grilling, salvo se mostrar divergência do prometido, que vira correção à parte.
+
+<a id="q351-a-q358"></a>
+
+## 2026-12-15 — Q351, Q352 e Q354 a Q358: permissões do 4b.4 e ordem da 14-28
+
+- **Pergunta:** Q351 e Q352 (resumo da manhã e login do GitHub do servidor com `server.manage`), da tabela do 4b.4; Q354 a Q358, do insumo para replanejar a 2026-12-14-28 (Tarefa 7 da 05 no 4b.4; retirar “age como o dono”; trilhas A e C da 14-28 depois do 4b; assinaturas recusadas até a 14-27; verificação da 14-28 na VM da 12-09).
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-26 e 2026-12-14-28.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** respostas no [grilling da 14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). O plano da 14-26 ganha no 4b.4 as permissões, a Tarefa 7 da 05 e a retirada de “age como o dono”, e no 4a.8 `share-computer.ts` e `lan-share.ts`; a catraca `admin` espera a segunda passada da tabela. A ADR 0016 §4.3 registra o começo das trilhas A e C da 14-28 depois do 4b (Q356). O plano da 14-28 é escrito pelo orquestrador com o insumo do executor antes do merge do 4b.
+
+<a id="plano-da-14-34"></a>
+
+## 2026-12-15 — Correção 2026-12-14-34 registrada, com plano curto aprovado
+
+- **Pergunta:** registrar a correção do achado da conferência do executor ([scratch local](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/conferencia-4.5-2026-12-14-30.md), fora do Git), com o plano curto: testes vermelhos primeiro no e2e por pessoa (quem gerencia sem ler recebe 404 em `POST /api/bots/:id/tasks` e em `POST /api/groups` com o bot); o servidor recusa com o mesmo 404 das mensagens, pela mesma regra de leitura, sem contrato nem interface novos; gate, PR e Code Review do #8.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-34 e 2026-12-13-10.
+- **Validade:** até a entrega da 2026-12-14-34.
+- **Efeito:** a 14-34 fica `aberta` e começa depois do merge da 2026-12-13-05, na primeira vaga de teste. A rotina apontada para um bot que quem a cria não lê não tem promessa escrita: é insumo da 2026-12-13-10 (quem cria rotina). A 2026-12-14-30 (feature) esconde na interface o que esta correção recusa no servidor.
+
+<a id="q359-e-q360"></a>
+
+## 2026-12-15 — Q359 e Q360: últimas permissões do 4b.4
+
+- **Pergunta:** da segunda passada da tabela do 4b.4: Q359, quem muda um app salvo por outra pessoa; Q360, quem aprova o cartão de configuração de equipe (a Q119 da 05 tinha posto `connectors.manage`, mas o cartão atualiza e apaga bots).
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-26 e 2026-12-14-28.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** Q359 `bots.manage`; Q360 `bots.manage`, e também `bots.trust` nos campos de confiança, com o cartão de MCP em `connectors.manage`. Decisões do orquestrador no mesmo plano: o campo `scopes` fica no fio, calculado das permissões, até o passo 7.3, que o tira junto com os leitores do cliente; `token create` é reescrito no passo 5.1 sobre `POST /api/identity/me/tokens`. O plano da 2026-12-14-28 registra que a Q119 mudou no cartão de equipe.
+
+<a id="14-27-q361-a-q369"></a>
+
+## 2026-12-15 — 14-27: Q361 a Q369, primeira rodada do grilling
+
+- **Pergunta:** primeira rodada do grilling da 2026-12-14-27 (escopo, credencial a cada requisição, quem renova, Qwen/Hermes/Kimi/ACP, modelo interno, modelo reserva, uma conta por instância, onde a credencial fica, termos de uso).
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-27.
+- **Validade:** até a entrega.
+- **Efeito:** respostas no [grilling da 14-27](../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md). Segunda rodada (Q370 a Q374, "Todas recomendações"): login do Claude por `claude setup-token`; login do ChatGPT decidido por experimento; três experimentos com conta real aprovados em princípio, na VM de teste; Grok Build condicionado ao experimento; verificação com falsos no CI.
+
+<a id="q375-a-q377"></a>
+
+## 2026-12-15 — Q375 a Q377: PRs e `local-inject` da 14-28; correção 2026-12-14-35
+
+- **Pergunta:** Q375, dois PRs na 2026-12-14-28 (P1 trilhas A e C, P2 telas, documentos e fechamento); Q376, retirar `server/drivers/local-inject.ts` na trilha C em vez de desligá-lo por constante; Q377, registrar a correção 2026-12-14-35 com a varredura da documentação do usuário (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/varredura-documentacao.md`), com o plano curto: estender `PRIVACY_PASSAGES` e `analytics-docs` aos trechos que eles travam, vermelho, reescrita com o que o código faz, tabela de hosts do `analytics.md` completa, gate, PR e Code Review do #8; executa o #9 depois do merge da 2026-12-14-33.
+- **Citação:** "Sim".
+- **Escopo:** 2026-12-14-28, 2026-12-14-35 e 2026-12-12-09.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** o plano da 14-28 registra Q375 e Q376 em “Decisões da revisão” e vai ao usuário para aprovação. A 14-35 fica `aberta`. Os achados de `deploy-vps.mdx` (canal stable, lista de releases, `--email`) são insumo da Tarefa 9 da 2026-12-12-09.
+
+<a id="mapa-de-conflitos-13-06-e-passo-2"></a>
+
+## 2026-12-15 — Mapa de conflitos entre a 13-06 e o passo 2 da 14-26
+
+- **Pergunta:** nenhuma ao usuário; leitura aprovada pelo usuário (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-conflitos-1306-x-passo2.md`).
+- **Citação:** decisão do orquestrador.
+- **Escopo:** 2026-12-13-06, 2026-12-14-26 e 2026-12-14-17.
+- **Validade:** até a entrega da 13-06 e do passo 2.
+- **Efeito:**
+  1. A linha da 13-06 e a Tarefa 0 dela deixam de pedir a 2026-12-14-02, e a linha da 14-17 deixa de dizer “antes da 13-06”: a Q301 pôs a ordem 05 → 13-06 → 14-26 e só depois a 14-02. Era divergência documental que travaria a Tarefa 0.
+  2. Divisão de arquivos: fixture, `scripts/control-dmz*` e `preview-fixture.ts` são do passo 2; a 13-06 não cria teste novo que suba servidor.
+  3. Passo 2: `mcp-server.ts` não cresce (teto da catraca); `fixture-mode-ratchet` não conta `cloud-home.test.ts`; o terceiro piloto da 2.7 passa a um e2e por `launchRestartableServer`, porque não há teste por `useIndexServer` fora do lote L1.
+  4. 13-06: a Tarefa 11 leva também quatro receitas de verificação que citam arquivos removidos; a Tarefa 12 espera o merge do passo 2 e não roda junto com a verificação real da 2.5.
+
+<a id="plano-da-14-28-aprovado"></a>
+
+## 2026-12-15 — Plano da 14-28 aprovado e nova execução dos jobs que falharam na 05
+
+- **Pergunta:** aprovar o [plano da 2026-12-14-28](../contexts/provedores-e-ferramentas/plans/2026-12-15-resto-da-autoridade-dos-agentes.md) (commit `06fb0e7ff9`), e pedir a nova execução só dos jobs que falharam na execução `49452300177` do PR #50 da 2026-12-13-05 (vermelho único em `server/cloud-browser/cloud-browser.test.ts`, teste de prazo do Cloud, classificado como instável e anterior à mudança).
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-28 e 2026-12-13-05.
+- **Validade:** o plano até a entrega da 14-28; a nova execução só para essa execução.
+- **Efeito:** o plano da 14-28 está aprovado como escrito; as trilhas A e C começam depois do merge do 4b da 2026-12-14-26 (Q356). O #2 roda `gh run rerun 49452300177 --failed`. Se o teste falhar de novo, ele para e reporta; o teste sai com a 2026-12-13-06, e nenhuma correção própria é aberta para ele.
