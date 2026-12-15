@@ -64,7 +64,6 @@ export function localDesktopTarget(target: LocalVmTarget, deps: {
 export function desktopViewerTargets(deps: {
   bots: () => ReadonlyArray<{ id: string; cloudBackend?: string; hidden?: boolean }>;
   bot: (id: string) => { id: string; cloudBackend?: string; hidden?: boolean } | undefined | null;
-  cloudHome: boolean;
   localVmMode: () => "shared" | "per-bot" | "pool";
   localVmMaxInstances: () => number;
   status: (target: LocalVmTarget) => Promise<ContainerComputerStatus>;
@@ -101,7 +100,7 @@ export function desktopViewerTargets(deps: {
     },
     targetBotId: (id) => (id.startsWith("local/bot-") ? perBotVmOwner(id)?.id : undefined),
     authorize: (id, auth) => {
-      if (deps.cloudHome || deps.localVmMode() !== "per-bot") return false;
+      if (deps.localVmMode() !== "per-bot") return false;
       if (auth.kind !== "session" || !auth.session.email?.trim()) return false;
       const bot = perBotVmOwner(id);
       if (!bot || bot.hidden) return false;
@@ -113,20 +112,20 @@ export function desktopViewerTargets(deps: {
 
 export function memberPerBotControlAllowed(
   auth: RequestAuth,
-  ctx: { cloudHome: boolean; mode: "shared" | "per-bot" | "pool"; cloudBackend?: string; hidden?: boolean; level?: BotAccessLevel; teamComputer: boolean; place?: string },
+  ctx: { mode: "shared" | "per-bot" | "pool"; cloudBackend?: string; hidden?: boolean; level?: BotAccessLevel; teamComputer: boolean; place?: string },
 ): boolean {
   if (may(auth, "bots.trust")) return true;
   const hasLevel = ctx.level === undefined || ctx.level === "chat" || ctx.level === "edit";
-  return !ctx.cloudHome && ctx.mode === "per-bot" && auth.kind === "session" && Boolean(auth.session.email?.trim())
+  return ctx.mode === "per-bot" && auth.kind === "session" && Boolean(auth.session.email?.trim())
     && !ctx.hidden && hasLevel && ctx.cloudBackend !== "vps" && !ctx.teamComputer && ctx.place !== "cloud" && ctx.place !== "local";
 }
 
 export function memberPerBotViewerCloseAllowed(
   auth: RequestAuth,
-  ctx: { cloudHome: boolean; mode: "shared" | "per-bot" | "pool"; cloudBackend?: string; hidden?: boolean; level?: BotAccessLevel },
+  ctx: { mode: "shared" | "per-bot" | "pool"; cloudBackend?: string; hidden?: boolean; level?: BotAccessLevel },
 ): boolean {
   if (may(auth, "bots.trust")) return true;
   const hasLevel = ctx.level === undefined || ctx.level === "chat" || ctx.level === "edit";
-  return !ctx.cloudHome && ctx.mode === "per-bot" && auth.kind === "session" && Boolean(auth.session.email?.trim())
+  return ctx.mode === "per-bot" && auth.kind === "session" && Boolean(auth.session.email?.trim())
     && !ctx.hidden && hasLevel && ctx.cloudBackend !== "vps";
 }

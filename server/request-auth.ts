@@ -113,8 +113,6 @@ export function ownerOrAdmin(auth: RequestAuth): boolean {
 export function resolveLoopbackTrust(input: {
   env?: NodeJS.ProcessEnv;
   desktopManaged: boolean;
-  /** A Cloud home's network traffic arrives through its edge proxy, so bare loopback is a bot's shell: always `service`. */
-  cloudHome?: boolean;
   /** This server runs from TypeScript source rather than a build. */
   fromSource?: boolean;
 }): { trust: LoopbackTrust; reason: string; warning?: string; localBrowsers: boolean } {
@@ -128,9 +126,6 @@ function loopbackTrust(input: Parameters<typeof resolveLoopbackTrust>[0]): { tru
   const raw = (input.env ?? process.env).DMZ_LOOPBACK_TRUST;
   const requested = raw?.trim().toLowerCase();
   if (readServerMode(input.env ?? process.env)) return { trust: "none", reason: "server mode" };
-  if (input.cloudHome) {
-    return { trust: "service", reason: "DmzBot Cloud home", ...(raw !== undefined && requested !== "service" ? { warning: "DMZ_LOOPBACK_TRUST is ignored on a DmzBot Cloud home: a local request is always a service" } : {}) };
-  }
   if (input.desktopManaged) {
     return { trust: "owner", reason: "desktop app", ...(raw !== undefined ? { warning: "DMZ_LOOPBACK_TRUST is ignored in the desktop app" } : {}) };
   }

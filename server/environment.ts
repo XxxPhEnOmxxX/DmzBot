@@ -127,7 +127,7 @@ export function serverInstall(env: NodeJS.ProcessEnv = process.env, script = pro
  * /api/auth/session answer, never in the description anyone may read before pairing. */
 export const OWNER_LENDING = Object.freeze({ sharedComputers: true, lendingDetails: true, commandTimeouts: true, longCommands: true, fileEdits: true, lentMcp: true, mcpCaller: true } as const);
 
-export function environmentDescriptor(input: { environmentId: string; desktopManaged: boolean; emailSignIn?: boolean; sharedComputers?: boolean; cloudHome?: boolean; cloudTeam?: boolean; ownHome?: boolean; botLink?: boolean; label?: string; emailApp?: boolean; hostedApp?: boolean;
+export function environmentDescriptor(input: { environmentId: string; desktopManaged: boolean; emailSignIn?: boolean; sharedComputers?: boolean; cloudTeam?: boolean; ownHome?: boolean; botLink?: boolean; label?: string; emailApp?: boolean; hostedApp?: boolean;
   /** DmzBot's browser link opens here: a place that lends the person's Chrome, never a team Cloud or a hosted workspace. */
   link?: boolean;
   /** DmzBot may sign in through this desktop app: it is one, and it trusts some extension ID (DMZ_EXTENSION_IDS). */
@@ -144,14 +144,10 @@ export function environmentDescriptor(input: { environmentId: string; desktopMan
       // Never advertise a protocol this server would refuse.
       // lendingDetails: a lent computer may say its platform, and this server remembers what was lent to it.
       ...(input.sharedComputers === true ? { sharedComputers: true as const, lendingDetails: true as const, commandTimeouts: true as const, longCommands: true as const, fileEdits: true as const } : {}),
-      ...(input.sharedComputers === true && input.cloudHome === true ? { deviceLink: true as const } : {}),
       ...(input.sharedComputers === true && input.cloudTeam !== true ? { lentMcp: true as const, mcpCaller: true as const } : {}),
-      ...(input.sharedComputers === true && input.cloudHome === true && input.cloudTeam !== true ? { myChromeLink: true as const, computerAsks: true as const } : {}),
-      ...(input.cloudHome === true ? { cloudHome: true as const, move: 1 as const } : {}),
-      ...(input.ownHome === true && input.cloudHome !== true ? { move: 1 as const, botMove: 1 as const } : {}),
-      ...(input.botLink === true && input.cloudTeam !== true ? { botLink: 3 as const, ...(input.cloudHome === true ? { botLinkInvite: 1 as const } : !input.desktopManaged ? { botLinkDial: 1 as const } : {}), ...(!input.desktopManaged ? { botLinkCommands: 1 as const } : {}) } : {}),
-      ...((input.cloudHome === true && input.cloudTeam !== true) || input.desktopManaged ? { moveBack: 1 as const } : {}),
-      ...(input.cloudHome === true && input.cloudTeam === true ? { cloudTeam: true as const } : {}),
+      ...(input.ownHome === true ? { move: 1 as const, botMove: 1 as const } : {}),
+      ...(input.botLink === true && input.cloudTeam !== true ? { botLink: 3 as const, ...(!input.desktopManaged ? { botLinkDial: 1 as const } : {}), ...(!input.desktopManaged ? { botLinkCommands: 1 as const } : {}) } : {}),
+      ...(input.desktopManaged ? { moveBack: 1 as const } : {}),
       selfUpdate: input.desktopManaged ? "desktop-managed" : "operator",
       ...(input.desktopManaged ? {} : { install: serverInstall() }),
       emailSignIn: input.emailSignIn === true,

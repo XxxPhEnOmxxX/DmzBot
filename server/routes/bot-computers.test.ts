@@ -66,7 +66,7 @@ const surfacePlan: BotComputersHost["surfacePlan"] = (b, threadId) => {
 function fixture(bots: BotRecord[], over: Partial<BotComputersHost> = {}) {
   const host: BotComputersHost = {
     surfacePlan, visibleFor: () => ({ bot: () => true, thread: () => true }),
-    engineCapabilities: () => ({ computerMcp: true, localComputerMcp: true }), cloudHome: false, thisComputerConnected: () => true, ...over,
+    engineCapabilities: () => ({ computerMcp: true, localComputerMcp: true }), thisComputerConnected: () => true, ...over,
   };
   const frames = createComputerFrames({
     listMachines: vi.fn(async () => { throw new Error("listing looks at the provider"); }),
@@ -162,8 +162,6 @@ describe("GET /api/computers/bots", () => {
     expect(rows.find((row) => row.botId === "vee")).toMatchObject({ kind: "auto", autoKind: "vps", vps: { alias: "hetz" }, state: "unknown" });
     expect(rows.find((row) => row.botId === "web")).toMatchObject({ kind: "auto", autoKind: "browser" });
     expect(rows.find((row) => row.threadId === "pool-t0")).toMatchObject({ kind: "vm", computerId: "vm:pool:2", state: "ready", stateAt: 900 });
-    expect(botComputerRows(fixture(bots, { cloudHome: true }).deps, { bot: () => true, thread: () => true })
-      .find((row) => row.botId === "web")).toMatchObject({ autoKind: "browser" });
   });
 
   it("reads a cloud desktop from the map's last listing, and one that stopped answering as unreachable", async () => {

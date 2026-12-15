@@ -1,6 +1,5 @@
 // One builder for every turn's system prompt, so what a bot receives and the "what the model sees" preview are the same bytes.
 import { soulSystemPrompt } from "./bot-folder.ts";
-import { lentComputersLine, theirComputer } from "./lent-computers.ts";
 import { agentsToolBridged } from "./drivers/agents-bridge.ts";
 import { teammateAvailabilityPrompt, type RosterMember } from "./peer-roster.ts";
 import type { ConnectorToolGrant } from "../shared/wire.ts";
@@ -189,62 +188,6 @@ export function savedSecretsPrompt(secrets: ReadonlyArray<{ name: string; refOnl
 export function computerPrompt(kind: ComputerPromptKind | null, options: { signIn?: boolean } = {}): string {
   if (!kind) return "";
   return options.signIn === false ? COMPUTER_PARAGRAPH[kind] : COMPUTER_PARAGRAPH[kind] + SIGN_IN_PROMPT;
-}
-
-export const CLOUD_HOME_PLACE = "the user's My Cloud, their always-on DmzBot in the cloud, not on their own computer";
-
-/** The AIs a Cloud's bots run on run on the Cloud itself: a sign-in or install anywhere else never reaches them. */
-export const CLOUD_ENGINES_HERE = " The AIs bots run on (Claude, Codex, Cursor and the rest) run here, on My Cloud, not on their computer or their cloud computer."
-  + " If one needs installing or signing in, tell them to choose it in the model picker: its card does that here, with a sign-in link they open on any device."
-  + " Never tell them to run an AI's install or sign-in command on their own computer, and never run one on their cloud computer yourself: neither signs in the AIs here."
-  + " When an AI's Google sign-in ends on a 127.0.0.1 or localhost page that can't be reached, that is the expected last step, not a failed sign-in: tell them to copy that page's full address and paste it in the \"Paste its address here\" field on the AI's card, then press Send redirect."
-  + " When Google's Antigravity page shows a code after the sign-in, that is the last step too: tell them to paste the code in the \"Code from the Antigravity page\" field on the AI's card, then press Send code.";
-
-/** My Cloud's disk is its owner's: what a task already has in its folder is used again, not fetched a second time. */
-export const CLOUD_REUSE_INSTALLS = " Reuse, and update if needed, what is already installed or cloned in your working folder instead of installing or cloning it again, unless the person asks for a fresh copy.";
-
-/** Work on a Cloud disk lives only there: code with a remote goes up as a branch, never over anyone's main line. */
-export const CLOUD_PUSH_CODE_WORK = " When a project in your working folder has a git remote the person works in and you can push to it, commit your work and push it to one branch of your own, reusing that branch, instead of leaving it only on this disk: never force-push, never push to the default branch, and never commit secrets, .env files or installed packages such as node_modules.";
-
-/** Which of their computers are online and which one they are typing on: it changes between turns, so it rides the volatile half,
- * and a computer going to sleep or a message sent from another device never relaunches the engine with a new cached prefix. */
-export function cloudComputersNowPart(sharedComputerTools: boolean, lent: Parameters<typeof lentComputersLine>[0]): PromptPart {
-  return { id: "computers-now", label: "Their computers now", text: sharedComputerTools ? lentComputersLine(lent) : "" };
-}
-
-/** `asks`: the person's own Cloud, whose bots ask them to turn on what their computer doesn't give now (ask_for_computer). */
-export function cloudHomePrompt(sharedComputerTools: boolean, synced: ReadonlyArray<{ computerName: string; pcPath: string; cloudPath: string }> = [],
-  lent: ReadonlyArray<{ name: string; platform: "darwin" | "win32" | "linux" | null; online?: boolean; lent?: boolean; lastSeenAt?: number; typing?: boolean }> = [], asks = false): string {
-  const { theirs, device } = theirComputer(lent);
-  const unavailable = asks
-    ? ` If it isn't online, or doesn't lend what you need (its apps and screen, its files, running commands), call ask_for_computer with what you want to do and why: it shows them one card with a one-tap Turn on, and you carry on once it's on. Don't explain the fix yourself, and never do it on their cloud computer or in the built-in browser instead unless they ask you to.`
-    : ` If none is online, say so in one sentence: use its say field when it has one (it names the computer and when it was last online), otherwise ask them to open DmzBot on that ${device}, signed in to DmzBot Cloud: it shares that ${device} with you by itself.`;
-  return ` You run on ${CLOUD_HOME_PLACE}.` + (sharedComputerTools
-    ? ` If they ask for something on ${theirs}, check list_shared_computers: a computer they share with the Cloud is reachable through shared_computer, within the folders and apps it allows.${unavailable}${device === "computer" ? " Call it their computer: never assume it is a Mac." : ` It is a ${device}: call it that, never a Mac unless it is one.`}`
-      + ` While that ${device} is away, each folder it lends that the Cloud keeps a copy of still works from that copy: list_shared_computers lists them under away_computers (copy null means a folder only on the ${device}), every read says how fresh the copy is, and a write to a folder lent with editing is saved here and reaches the ${device} when it's on (tell them so in a few words). A file or folder that isn't in the copy is only on the ${device}: say you'll get it when it's on.`
-    : ` You cannot see or use ${theirs}, its screen or its files from here. If they ask for something on it, say so in one sentence.`)
-    + offTheirNetwork(sharedComputerTools, theirs)
-    + (asks ? " For work that doesn't need their own computer, use what works here:" : " Offer what works here:")
-    + " the built-in browser and their cloud computer, a desktop in the cloud. Call it their cloud computer, as the app does. Never ask them to set up this computer or a Local VM; neither exists here."
-    + CLOUD_ENGINES_HERE
-    + CLOUD_REUSE_INSTALLS
-    + CLOUD_PUSH_CODE_WORK
-    + syncedFoldersPrompt(synced);
-}
-
-function offTheirNetwork(sharedComputerTools: boolean, theirs: string): string {
-  const facts = " This Cloud is not on their network: a Tailscale name or address (100.x.x.x, *.ts.net), a home or office LAN address, or an SSH host that works from their own computer does not work from here, even when your memory or notes give the address.";
-  if (!sharedComputerTools) return `${facts} If they ask for something that needs one, say so in one sentence.`;
-  return `${facts} To reach one, run the command (ssh too) on ${theirs} with shared_computer's run_command, and never from a shell here. It runs there without their SSH agent, so a key that needs the agent fails on sign-in: if it does, say so in one sentence instead of trying other keys.`;
-}
-
-function syncedFoldersPrompt(synced: ReadonlyArray<{ computerName: string; pcPath: string; cloudPath: string }>): string {
-  if (!synced.length) return "";
-  // eslint-disable-next-line no-control-regex
-  const clean = (value: string, max: number) => value.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, " ").slice(0, max);
-  const shown = synced.slice(0, 20).map((folder) => `${clean(folder.pcPath, 300)} on ${clean(folder.computerName, 80)} → ${clean(folder.cloudPath, 300)}`).join("; ");
-  return ` Folders the person shares from their computer, as read-only copies kept up to date here: ${shown}${synced.length > 20 ? `; and ${synced.length - 20} more` : ""}.`
-    + " A path on that computer inside one of these means its copy here. Read from these copies, never change or delete files in them directly: to change a file in a folder lent with editing, use shared_computer edit_file for a passage or write_file for a whole file, which reaches their computer; save other work in your own working folder; the person gets it on their computer in Documents › DmzBot.";
 }
 
 /** Composio runs app tools on its own servers; DmzBot uploads a local file a tool takes (server/connector-files.ts). */

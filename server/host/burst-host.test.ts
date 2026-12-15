@@ -15,7 +15,7 @@ function host(over: Partial<BurstHostDeps> = {}) {
   const announced: Notification[] = [];
   const bot = { id: "bot", name: "Researcher", color: "blue", notifications: true, modelSelection: { instanceId: "i", model: "big" } };
   const made = createBurstHost({
-    dataDir: ":memory:", cloudHome: true, maxParallel: () => undefined, hasRoom: () => true,
+    dataDir: ":memory:", maxParallel: () => undefined, hasRoom: () => true,
     store: {
       bot: () => bot, taskByThread: () => undefined,
       createTask: () => ({ threadId: `t-${messages.size}` }) as never,
@@ -34,19 +34,20 @@ function host(over: Partial<BurstHostDeps> = {}) {
 const propose = (made: BurstHost, items: readonly string[]) => made.propose({ botId: "bot", threadId: "parent", task: "Research", instructions: "Do it.", items, model: { instanceId: "i", model: "fast" }, modelName: "fast" });
 
 describe("burst host", () => {
-  it("cuts the list to the Starter limit on the server and draws one card", () => {
+  it("draws one card for the list on the server", () => {
     const { made, messages } = host();
     const card = propose(made, Array.from({ length: 20 }, (_, i) => `Item ${i}`)) as BurstCardData;
-    expect(card).toMatchObject({ total: 10, requested: 20, parallel: 2, taskLimit: 10, smallPlan: true });
+    expect(card).toMatchObject({ total: 20, parallel: 10 });
+    expect(card.smallPlan).toBeUndefined();
     expect([...messages.values()]).toHaveLength(1);
-    expect(messages.get("m-0")).toMatchObject({ kind: "burst", role: "bot", burst: { total: 10 }, text: "Burst ready: 10 tasks. Press Run on its card to start." });
+    expect(messages.get("m-0")).toMatchObject({ kind: "burst", role: "bot", burst: { total: 20 }, text: "Burst ready: 20 tasks. Press Run on its card to start." });
     made.cancel(card.burstId);
     expect([...messages.values()]).toHaveLength(1);
     expect(messages.get("m-0")).toMatchObject({ burst: { phase: "cancelled" }, text: "Burst cancelled." });
   });
 
   it("gives an open-source install its own number with no plan check", () => {
-    const { made } = host({ cloudHome: false, maxParallel: () => 7 });
+    const { made } = host({ maxParallel: () => 7 });
     expect(propose(made, ["a", "b"])).toMatchObject({ parallel: 2, total: 2 });
     const big = propose(made, Array.from({ length: 30 }, (_, i) => `Item ${i}`)) as BurstCardData;
     expect(big).toMatchObject({ parallel: 7, total: 30, requested: 30 });

@@ -8,7 +8,7 @@ import { createPerfDiagnosticsRoutes, STORAGE_PATH } from "../routes/perf-diagno
 import type { RouteContext } from "../routes/table.ts";
 import { STORAGE_CATEGORIES } from "./disk-categories.ts";
 import { MAX_BOTS, nodeWalkFs, SAVED_FILE_MAX_BYTES, type WalkFs } from "./disk-walk.ts";
-import { cloudStorage, createPerfHost } from "./perf-host.ts";
+import { createPerfHost } from "./perf-host.ts";
 import { createDiskUsage, readSavedPass, readSavedProgress, savedFileText, STORAGE_HEALTH_MAX_BYTES, storageHealth, type DiskUsageOptions, type StorageReport } from "./disk-usage.ts";
 
 const START = 1_800_000_000_000;
@@ -281,17 +281,13 @@ describe("storage sampler", () => {
     expect(readSavedProgress("{", roots, START)).toBeNull();
   });
 
-  it("walks only on a Cloud home: the desktop app and a self-hosted server measure nothing", () => {
-    expect(cloudStorage(null, "/home/ada", () => true)).toEqual({});
-    expect(cloudStorage(undefined, "/home/ada", () => true)).toEqual({});
-    expect(cloudStorage({ adminOrigin: "https://admin.test" }, "/data", () => true).storage?.home).toBe("/data");
+  it("walks only when given a storage sampler, which the server never gives: the desktop app and a self-hosted server measure nothing", () => {
     const store = { onChange: () => () => {}, botByThread: () => null };
     const bus = { subscribe: () => () => {} };
     const { home } = volume();
-    expect(createPerfHost({ dataDir: home, timer: false, wholeMachine: false, bus, store, ...cloudStorage(null, home, () => true) }).storage()).toBeNull();
-    expect(createPerfHost({ dataDir: home, timer: false, wholeMachine: true, bus, store, ...cloudStorage({}, home, () => true) }).storage()).toMatchObject({ v: 1, at: null });
+    expect(createPerfHost({ dataDir: home, timer: false, bus, store }).storage()).toBeNull();
+    expect(createPerfHost({ dataDir: home, timer: false, bus, store, storage: { home, knownBot: () => true } }).storage()).toMatchObject({ v: 1, at: null });
     const index = readFileSync(join(import.meta.dirname, "..", "index.ts"), "utf8");
-    expect(index.match(/\.\.\.cloudStorage\(CLOUD_HOME, homedir\(\), /g)).toHaveLength(1);
     expect(index).not.toMatch(/storage: \{ home:/);
   });
 

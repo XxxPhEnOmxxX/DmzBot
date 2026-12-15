@@ -75,8 +75,6 @@ export interface TaskRouteDeps {
   threadRead?(auth: RequestAuth, threadId: string): void;
   /** The model, and level where it is not the bot's, of a thread a person opens on `bot` (host/own-threads.ts). */
   newThreadStart(bot: BotRecord): { modelSelection?: ModelSelection; approvalMode?: NewThreadLevel };
-  /** A conversation's model changed (host/no-terminal.ts); `routinesFollow`: the bot's own model changed with it. */
-  modelSwitched?(botId: string, threadId: string, before: ModelSelection, after: ModelSelection, routinesFollow: boolean): void;
 }
 
 /** `deleteTasks`: the same deletion for the server's own use (a person leaving a Team Cloud, host/team-member-left.ts). */
@@ -427,7 +425,6 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         ? store.switchTaskModel(m[1], m[2], patch.modelSelection, body.updateBotDefault === true, body.resetApprovalToAsk === true,
           patch, ownsBotModel)!
         : store.patchTask(m[1], m[2], patch)!;
-      if (patch.modelSelection) deps.modelSwitched?.(m[1], m[2], current.modelSelection, patch.modelSelection, body.updateBotDefault === true);
       return json(res, 200, { task: wireTask(task, store.bot(m[1])!.modelSelection), bot: publicBot(store.bot(m[1])!) } satisfies TaskResponse);
     }
     if (m && method === "DELETE") {

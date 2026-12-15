@@ -52,8 +52,6 @@ export const X_MESSAGES = {
   keyChanged: "The research key changed while this request ran, so it stopped before using the old one. Try again.",
   badKey: "Sign in to DmzBot Cloud again in Settings to use X research.",
   ownBadKey: "treg rejected your key. Check it in Settings → AI → Other services.",
-  /** A Cloud home's relay token is the Admin's to replace; the person has no sign-in to redo there. */
-  homeBadKey: "X research isn't connected on this Cloud right now. It comes with your plan, so there is nothing to sign in to: try again later, and tell DmzBot support if it keeps happening.",
   noPlan: "X research comes with DmzBot Cloud plans, and this account's plan isn't active.",
   rateLimited: "X research is busy right now. Try again in a moment.",
   badRequest: "That X research request was refused. Check the query, handle or post link.",

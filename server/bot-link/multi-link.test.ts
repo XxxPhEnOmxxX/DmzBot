@@ -651,10 +651,9 @@ describe("limits on several links", () => {
   it("says it takes several links only where one person's own place does", () => {
     const base = { environmentId: "e", desktopManaged: false };
     expect(environmentDescriptor({ ...base, botLink: true }).capabilities.botLink).toBe(3);
-    expect(environmentDescriptor({ ...base, cloudHome: true, botLink: true }).capabilities.botLink).toBe(3);
     expect(environmentDescriptor({ ...base, botLink: false }).capabilities).not.toHaveProperty("botLink");
     expect(environmentDescriptor(base).capabilities).not.toHaveProperty("botLink");
-    expect(environmentDescriptor({ ...base, cloudHome: true, cloudTeam: true, botLink: true }).capabilities).not.toHaveProperty("botLink");
+    expect(environmentDescriptor({ ...base, cloudTeam: true, botLink: true }).capabilities).not.toHaveProperty("botLink");
   });
 });
 

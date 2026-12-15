@@ -40,7 +40,7 @@ async function seeded() {
     { engine: "ada@example.test", name: "Ada's Claude", driver: "claude", window: "5-hour", usedPercent: 100, resetsAt: START + 7_200_000, blocked: true, held: true },
   ] };
   const perf = createPerfHost({
-    dataDir: dir, timer: false, now: () => clock, sampler, wholeMachine: false, limits: () => limits, log: (line) => logged.push(line),
+    dataDir: dir, timer: false, now: () => clock, sampler, limits: () => limits, log: (line) => logged.push(line),
     bus: { subscribe: (listener) => { busListeners.add(listener); return () => busListeners.delete(listener); } },
     store: { onChange: (listener) => { storeListeners.add(listener); return () => storeListeners.delete(listener); },
       botByThread: (threadId) => ({ id: threadId === "thread_ok" ? "bot_ok" : "ada@example.test" }) },
@@ -130,7 +130,7 @@ describe("the storage report carries no names from the disk", () => {
     const bus = { subscribe: () => () => {} };
     const disk = createDiskUsage({ roots: [{ path: home, scope: "home" }, { path: data, scope: "data" }], volume: home, timer: false, firstPassAfterMs: 0, now: () => START,
       knownBot: (id) => id === "bot_ok" });
-    const perf = createPerfHost({ dataDir: data, timer: false, now: () => START, wholeMachine: true, bus, store, disk });
+    const perf = createPerfHost({ dataDir: data, timer: false, now: () => START, bus, store, disk });
     expect(perf.storage()).toMatchObject({ v: 1, at: null });
     for (let index = 0; index < 1_000 && (disk.running() || disk.report().at === null); index++) await disk.tick();
     const storage = perf.storage();
@@ -183,7 +183,7 @@ describe("the launch record carries no content", () => {
     dirs.push(dir);
     const logged: string[] = [];
     const perf = createPerfHost({
-      dataDir: dir, timer: false, now: () => START + 5_000, wholeMachine: false, log: (line) => logged.push(line),
+      dataDir: dir, timer: false, now: () => START + 5_000, log: (line) => logged.push(line),
       bus: { subscribe: () => () => {} }, store: { onChange: () => () => {}, botByThread: () => null },
       launches: { launchId: "launch-0001", counts: () => ({ bots: 3, threads: 7 }),
         server: () => ({ startedAt: START + 400, listeningAt: START + 700, children: poisoned("main").children, net: poisoned("main").net }) },

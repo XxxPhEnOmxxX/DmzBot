@@ -56,14 +56,10 @@ afterEach(() => { for (const one of harnessed) { one.manager.close(); one.store.
 
 describe("burst plan limits", () => {
   it("run on the machine's own compute with no plan on an open-source install, 10 at once unless config says otherwise", () => {
-    expect(burstLimits({ cloudHome: false, maxParallel: undefined })).toMatchObject({ parallel: 10, smallPlan: false });
-    expect(burstLimits({ cloudHome: false, maxParallel: 4 })).toMatchObject({ parallel: 4, smallPlan: false });
+    expect(burstLimits({ maxParallel: undefined })).toMatchObject({ parallel: 10, smallPlan: false });
+    expect(burstLimits({ maxParallel: 4 })).toMatchObject({ parallel: 4, smallPlan: false });
   });
 
-  it("hold a Cloud to the smallest row", () => {
-    expect(burstLimits({ cloudHome: true, maxParallel: undefined })).toEqual(SMALL);
-    expect(burstLimits({ cloudHome: true, maxParallel: 99 })).toEqual(SMALL);
-  });
 });
 
 describe("a burst", () => {

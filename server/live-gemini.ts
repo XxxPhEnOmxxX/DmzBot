@@ -75,7 +75,6 @@ export interface CreateGeminiSessionInput {
   voice: string;
   bot: LiveBot;
   history: LiveHistoryMessage[];
-  cloudHome: boolean;
   historyLimits?: Partial<LiveHistoryLimits>;
   /** The session only hears (`geminiHearingSetup`). */
   verbatim?: boolean;
@@ -90,7 +89,6 @@ export async function createGeminiLiveSession(input: CreateGeminiSessionInput): 
   if (!key) throw new LiveSessionError("Add a Gemini API key in Settings → AI → Other services to use Live calls.", 409);
   const now = (input.now ?? Date.now)();
   const setup = input.verbatim ? geminiHearingSetup(input.endpoint.model) : geminiLiveSetup(input.endpoint.model, fishInstructions(input.bot, input.history, {
-    cloudHome: input.cloudHome,
     historyLimits: input.historyLimits,
     provider: "gemini",
   }), input.voice);

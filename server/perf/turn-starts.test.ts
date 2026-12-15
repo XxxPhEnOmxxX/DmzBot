@@ -38,7 +38,7 @@ describe("one line per ACP engine turn on how its start went", () => {
     const dir = mkdtempSync(join(tmpdir(), "turn-starts-"));
     try {
       const perf = createPerfHost({
-        dataDir: dir, timer: false, wholeMachine: false, log: () => {},
+        dataDir: dir, timer: false, log: () => {},
         bus: { subscribe: () => () => {} }, store: { onChange: () => () => {}, botByThread: () => null },
       });
       const text = perf.text();

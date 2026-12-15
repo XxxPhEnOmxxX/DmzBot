@@ -23,7 +23,6 @@ export interface BotComputersHost {
   surfacePlan(bot: BotRecord, threadId?: string): Pick<SurfacePlan, "computer" | "browser">;
   visibleFor(auth: RequestAuth): { bot(botId: string): boolean; thread(threadId: string): boolean };
   engineCapabilities(bot: BotRecord): { computerMcp?: boolean; localComputerMcp?: boolean } | undefined;
-  cloudHome: boolean;
   /** The desktop app handed this server its computer's driver. */
   thisComputerConnected(): boolean;
   /** Made ahead of a blank chat's first message and still empty (server/prepared-threads.ts): not a chat yet. */
@@ -126,8 +125,8 @@ export function botComputerRows(deps: BotComputersRouteDeps, visible: ReturnType
   const autoKind = (bot: BotRecord, threadId: string | undefined, browser: boolean): Exclude<BotComputerKind, "auto"> | null => {
     const caps = host.engineCapabilities(bot);
     const vps = bot.cloudBackend === "vps";
-    const vmMaybe = !host.cloudHome && caps?.computerMcp === true && deps.localVmSeen.has(deps.localVmTargetForStatus(bot.id, threadId).key);
-    const local = !host.cloudHome && shouldMountLocalComputer({ requested: undefined, hostPlatform: deps.platform ?? process.platform,
+    const vmMaybe = caps?.computerMcp === true && deps.localVmSeen.has(deps.localVmTargetForStatus(bot.id, threadId).key);
+    const local = shouldMountLocalComputer({ requested: undefined, hostPlatform: deps.platform ?? process.platform,
       providerSupportsLocal: caps?.localComputerMcp === true }) && thisComputer();
     if (vmMaybe || (vps && local)) return null;
     if (local) return "local";
