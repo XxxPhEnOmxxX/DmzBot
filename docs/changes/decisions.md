@@ -2112,3 +2112,22 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **Ajudantes novos da fixture** (pareamento → sessão) e o SSE no modo servidor entram no 3a, que já é o único PR que troca a fixture compartilhada; 3b e 3c não criam ajudante sem passar pelo orquestrador.
   - **Divisão do 3b:** executor A com o L2 e executor B com o L3 e o L4, em paralelo, em branches auxiliares locais; a `STILL_LOCAL` da catraca se regenera na junção.
   - **`runtime-roots.e2e`** vai no commit do L5.
+
+<a id="plano-da-14-18"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-14-18 e a ordem com a 2026-12-14-02
+
+- **Pergunta:** o plano curto só de leitura da 2026-12-14-18 (mensagens de gasto, limite, upload e perfis em inglês fixo ou com nome técnico) deixou oito pontos; o registro diz que ela executa depois da 2026-12-14-02, que está parada atrás da 2026-12-14-13.
+- **Citação:** decisão do orquestrador, dentro de [`#trilha-da-14-18-e-roteiro`](#trilha-da-14-18-e-roteiro) ("com plano curto do orquestrador") e de [`#paralelo-15-12-noite`](#paralelo-15-12-noite), em que o usuário mandou a 14-18 ao próximo executor livre.
+- **Escopo:** 2026-12-14-18 e 2026-12-14-02.
+- **Validade:** até a entrega da 2026-12-14-18.
+- **Efeito:**
+  - **Ordem:** a 14-18 vai antes da 14-02. A 14-02 parte da `main` com as mensagens e os formatos por idioma prontos, e as frases novas dela (Q214) seguem o mesmo padrão; `personRefusal` usa `capAmount` e `capResets` com o idioma.
+  - **Padrão:** sem mecanismo novo. Linhas do servidor por `serverLine` (`spendAlertText` com o idioma do app, como os avisos de teto), recusas HTTP por `userError`/`userErrorFields` com chaves `serverError.*`, linha de turno falho por `failedTurnTool(…, { text })` com `chat.notice.spendLimit`, num ajudante único fora do `server/index.ts`; `capAmount` e `capResets` recebem o idioma por `byLanguage`; `buildSpendNotification` não muda (a 2026-12-12-09 trilha B acrescenta outra função ao lado).
+  - **Inglês:** as frases em inglês ficam como estão, exceto o trecho com "admin" ou "owner", para não conflitar com os testes que o lote 3c da 2026-12-14-26 migra; o formato `en` de valores e datas não muda.
+  - **Quem decide:** as frases nomeiam a permissão pela tela de perfis: "quem tem Consumo e limites" / "someone with Usage and limits".
+  - **Moeda e datas em pt-BR:** `Intl` com USD ("US$ 12,50") e datas pt-BR.
+  - **Atalho `spend-limit`:** reconhecido só por `nameCode`, sem compatibilidade com a linha antiga em inglês (não há instalação em uso).
+  - **`{permission}`:** o cliente troca um id conhecido de `PERMISSIONS` por `permission.<id>.name` em `serverErrorText`.
+  - **Entram** as recusas 400 e 404 de `server/routes/usage-caps.ts`; **ficam fora** a Bot API, as recusas de permissão fora de gasto, limite, upload e perfis, os formatos en-US de outros módulos e as frases de disco da 2026-12-12-09 trilha B.
+  - Testes vermelhos primeiro, como no plano; o `source-hashes.json` se regenera com `--record-hashes` se conflitar com a 12-09. Code Review pelo #10.
