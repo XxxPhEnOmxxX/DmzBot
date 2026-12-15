@@ -2096,3 +2096,19 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** as 12 `entregue` do registro neste momento: 2026-12-13-06, 2026-12-14-16, 2026-12-14-24, 2026-12-14-35, 2026-12-15-01, 2026-12-15-02, 2026-12-15-03, 2026-12-15-04, 2026-12-15-06, 2026-12-15-07, 2026-12-15-09 e 2026-12-15-10.
 - **Validade:** só para essas mudanças.
 - **Efeito:** passam a `verificada` por delegação do usuário, **sem teste no ambiente funcional**: dispensa de teste não é teste aprovado (AGENTS.md). O `clean-branches` lê o registro da `origin/main`, então a marcação vale depois do próximo merge de PR que leve esta entrada.
+
+<a id="preparo-3b-3c-da-14-26"></a>
+
+## 2026-12-15 — Pontos do preparo dos PRs 3b e 3c da 2026-12-14-26
+
+- **Pergunta:** os preparos só de leitura dos lotes L2 a L4 (`preparo-3b.md` §7) e L5 a L8 (`preparo-3c.md` §8), refeitos sobre a `main` sem o Cloud, deixaram pontos para o orquestrador.
+- **Citação:** decisão do orquestrador, dentro do plano aprovado (Passo 3) e do critério de M1 §3.2 ("não migra quem testa um módulo que sai").
+- **Escopo:** 2026-12-14-26, passo 3.
+- **Efeito:**
+  - **Boat** (`cloud-computer-*.e2e` e `hosted-desktop.e2e` no L2/L4, `openai-boat.e2e` no L5): o Boat fica (Q341 a Q348), então migram no lote. Se o Boat não subir no modo servidor, o arquivo passa a `serverMode: false` explícito com o motivo, e o achado vem ao orquestrador; não se esconde a falha.
+  - **Candidatos a não migrar** (`cli-service-trust.e2e`, `bot-link-servers.e2e`, a parte local de `cli.test`, `host-lazy-claim.e2e`, `hosted-workspace-refused`, `speech-generation.e2e`, `self-hosted-speaker-labels.e2e`): vale o critério de M1 §3.2, aplicado pelo executor arquivo a arquivo; quem testa módulo que sai nos passos 4 a 6 não migra e entra no ledger com o passo que o leva; o resto migra.
+  - **Arquivos mistos** (`request-auth.e2e`, `headless/connect-existing-file.e2e`): a parte que vale no modo servidor migra no lote; a parte local fica num bloco próprio com `serverMode: false` até o passo que a retira (4 ou 5).
+  - **Equivalentes da Q318:** cada um ganha um e2e no modo servidor, além dos testes de unidade de `request-auth-identity.test.ts`: pareamento e `service` no L2, o token do desktop no L3.
+  - **Ajudantes novos da fixture** (pareamento → sessão) e o SSE no modo servidor entram no 3a, que já é o único PR que troca a fixture compartilhada; 3b e 3c não criam ajudante sem passar pelo orquestrador.
+  - **Divisão do 3b:** executor A com o L2 e executor B com o L3 e o L4, em paralelo, em branches auxiliares locais; a `STILL_LOCAL` da catraca se regenera na junção.
+  - **`runtime-roots.e2e`** vai no commit do L5.
