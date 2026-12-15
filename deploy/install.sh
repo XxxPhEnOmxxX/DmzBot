@@ -60,9 +60,11 @@ settings() {
   EDGE_LIMIT_DEFAULTS="EDGE_AUTH_RATE_EVENTS=30 EDGE_AUTH_RATE_WINDOW=1m EDGE_PAGE_RATE_EVENTS=1200 EDGE_PAGE_RATE_WINDOW=1m"
   EDGE_CHANGED=no
   # The host's daily backup (deploy/backup.sh, 2026-12-12-09 Task 7): the age public key it is encrypted to, and the
-  # command that copies it off this server, both in install.env.
+  # command that copies it off this server, both in install.env. The command comes from a file of root's alone: it may
+  # hold a credential, and an argument shows in ps.
   AGE_RECIPIENT=""
   COPY_COMMAND=""
+  COPY_COMMAND_FILE=""
   COPY_COMMAND_GIVEN=""
   BACKUP_DIR=/var/backups/dmzbot
   # The record of the operator's access (Q64): how long the journal, which holds sshd's log, is kept, and its most room.
@@ -110,7 +112,8 @@ usage() {
   say "  --owner-email ADDR the server's first owner, who gets a one-time sign-in link here (first install only)"
   say "  --allowed-ips LIST only these addresses reach DmzBot, like \"203.0.113.7 198.51.100.0/24\"; \"\" lets everyone in"
   say "  --age-recipient KEY the age public key the daily backup is encrypted to (age1…; the private key stays elsewhere)"
-  say "  --backup-copy-command CMD  copies each backup off this server; it gets the file's path last; \"\" stops copying"
+  say "  --backup-copy-command-file FILE  a file (chmod 600) holding the one-line command that copies each backup off"
+  say "                     this server; it gets the backup's path last. \"\" stops copying"
   say "  --install-docker   install Docker with Docker's official script when it is missing, without asking"
   say "  --dir PATH         where the install lives (default /opt/dmzbot)"
 }
@@ -123,7 +126,7 @@ parse() {
       --install-docker) INSTALL_DOCKER=1 ;;
       # The bots always run in the sandbox (2026-12-12-09, Q62); compose.box.yaml is always applied.
       --no-sandbox) fail "The installer no longer takes --no-sandbox: a DmzBot server always runs its bots in the sandbox." ;;
-      --domain | --owner-email | --dir | --acme-email | --allowed-ips | --age-recipient | --backup-copy-command)
+      --domain | --owner-email | --dir | --acme-email | --allowed-ips | --age-recipient | --backup-copy-command-file)
         [ $# -ge 2 ] || fail "$1 needs a value. $(usage)"
         case "$1" in
           --domain) DOMAIN=$2 ;;
@@ -132,7 +135,7 @@ parse() {
           --acme-email) ACME_EMAIL=$2 ;;
           --allowed-ips) ALLOWED_IPS=$2 ALLOWED_IPS_GIVEN=1 ;;
           --age-recipient) AGE_RECIPIENT=$2 ;;
-          --backup-copy-command) COPY_COMMAND=$2 COPY_COMMAND_GIVEN=1 ;;
+          --backup-copy-command-file) COPY_COMMAND_FILE=$2 COPY_COMMAND_GIVEN=1 ;;
         esac
         shift
         ;;
@@ -141,7 +144,7 @@ parse() {
       --acme-email=*) ACME_EMAIL=${1#--acme-email=} ;;
       --allowed-ips=*) ALLOWED_IPS=${1#--allowed-ips=} ALLOWED_IPS_GIVEN=1 ;;
       --age-recipient=*) AGE_RECIPIENT=${1#--age-recipient=} ;;
-      --backup-copy-command=*) COPY_COMMAND=${1#--backup-copy-command=} COPY_COMMAND_GIVEN=1 ;;
+      --backup-copy-command-file=*) COPY_COMMAND_FILE=${1#--backup-copy-command-file=} COPY_COMMAND_GIVEN=1 ;;
       --dir=*) INSTALL_DIR=${1#--dir=} ;;
       -h | --help)
         usage
@@ -172,8 +175,22 @@ parse() {
   esac
 }
 
+# The copy command, from its file: refused, without a word of what it says, when others on this server can read it.
+read_copy_command() {
+  [ -n "$COPY_COMMAND_FILE" ] || return 0
+  [ -f "$COPY_COMMAND_FILE" ] || fail "$COPY_COMMAND_FILE is not a file. Write the copy command in a file, chmod 600 it, and give its path."
+  mode=$(stat -c '%a' "$COPY_COMMAND_FILE" 2>/dev/null || stat -f '%Lp' "$COPY_COMMAND_FILE" 2>/dev/null || true)
+  case "$mode" in "" | *[!0-7]*) fail "The mode of $COPY_COMMAND_FILE could not be read." ;; esac
+  if [ $((0$mode & 077)) -ne 0 ]; then
+    fail "$COPY_COMMAND_FILE can be read by others on this server, and a copy command may hold a credential. Run: chmod 600 $COPY_COMMAND_FILE  and then run this again."
+  fi
+  COPY_COMMAND=$(cat "$COPY_COMMAND_FILE")
+  [ -n "$COPY_COMMAND" ] || fail "$COPY_COMMAND_FILE is empty: write the copy command in it, or give --backup-copy-command-file \"\" to stop copying."
+}
+
 # The backup's options, before anything runs. A private key given by mistake is never written back, not even here.
 check_backup_options() {
+  read_copy_command
   case "$AGE_RECIPIENT" in
     "") ;;
     AGE-SECRET-KEY-*) fail "That is an age private key, which must never be on this server. Give the public key age-keygen printed beside it (age1…), and keep the private key elsewhere." ;;

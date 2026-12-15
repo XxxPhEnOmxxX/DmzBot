@@ -92,7 +92,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 
 ### Provisionamento
 
-- `install.sh --domain … --acme-email … --ghcr-token-file … --age-recipient … --owner-email … [--allowed-ips …] [--smtp-url-file … --smtp-from …] [--backup-copy-command …]`.
+- `install.sh --domain … --acme-email … --ghcr-token-file … --age-recipient … --owner-email … [--allowed-ips …] [--smtp-url-file … --smtp-from …] [--backup-copy-command-file …]`. O comando de cópia do backup vem de um arquivo de modo 600, como o SMTP, porque pode levar credencial e um argumento aparece no `ps`.
 - Confere a VM (Docker, CPU, memória, disco, 80 e 443 livres), grava o arquivo de parâmetros, faz o login no GHCR, verifica e baixa as imagens, prepara a caixa, sobe, espera a saúde e confere o HTTPS.
 - **Primeiro dono (Q236, M1):** roda `dmzbot owner create --email <--owner-email>` pelo `docker compose exec` e mostra o link só no terminal (nunca em log), com validade de 1 hora. É o único caminho para o primeiro admin: não há `--email`, `access add`, `dmzbot pair` nem lista `DMZ_SIGNIN_EMAILS` (ADR 0016 §1.3, E2).
 - **SMTP:** com os parâmetros, grava `DMZ_SIGNIN_SMTP_URL` no `.env` (600) a partir de arquivo, nunca de argumento; sem eles, a Olga configura em `/configurar`.
@@ -143,7 +143,7 @@ As versões e checksums são fixados na Tarefa 0 e listados no ledger; nenhuma e
 
 ## Segurança e operação
 
-- Nenhum segredo (token do GHCR, SMTP, chave privada do `age`, link do dono) passa por argumento de processo, log ou commit.
+- Nenhum segredo (token do GHCR, SMTP, comando de cópia do backup, chave privada do `age`, link do dono) passa por argumento de processo, log ou commit.
 - A verificação de assinatura não tem fallback: sem cosign ou com assinatura que não confere, o script para e mostra o motivo.
 - O `update.sh` mantém a volta (dados e imagem anteriores) e passa a verificar a assinatura da imagem nova antes de parar a atual.
 - A VM real com domínio é o portão antes do primeiro cliente (Q238), e a ADR 0005 §5 continua: nenhuma instalação vai à internet antes da 07, da 08 e desta.

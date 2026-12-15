@@ -910,10 +910,19 @@ describe("the host's daily backup (2026-12-12-09, Task 7)", () => {
     expect(result.stdout).toContain("The data is backed up every day, encrypted, to /var/backups/dmzbot");
   });
 
+  /** The copy command in a file of root's alone (0600): a command may hold a credential, and an argument shows in ps. */
+  const commandFile = (text: string, mode = 0o600) => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-copy-command-"));
+    dirs.push(dir);
+    writeFileSync(join(dir, "copy-command"), text, { mode });
+    chmodSync(join(dir, "copy-command"), mode);
+    return join(dir, "copy-command");
+  };
+
   it("writes AGE_RECIPIENT and BACKUP_COPY_COMMAND to install.env as backup.sh reads them, and keeps them on a later run", () => {
     // Quotes of one kind and a backslash, kept as they are: install.env holds it inside the other kind.
     const copy = String.raw`rclone copyto --config /root/rclone.conf "$0" remote:dmzbot\backups`;
-    const result = run([...INSTALL, "--backup-copy-command", copy]);
+    const result = run([...INSTALL, "--backup-copy-command-file", commandFile(`${copy}\n`)]);
     expect(result.status, result.all).toBe(0);
     expect(statSync(join(result.install, "install.env")).mode & 0o777).toBe(0o600);
     expect(backupReads(result.install, "AGE_RECIPIENT")).toBe(AGE);
@@ -926,9 +935,28 @@ describe("the host's daily backup (2026-12-12-09, Task 7)", () => {
     expect(backupReads(result.install, "AGE_RECIPIENT")).toBe(AGE);
     expect(backupReads(result.install, "BACKUP_COPY_COMMAND")).toBe(copy);
 
-    const cleared = run(["--backup-copy-command", ""], {}, { dir: result.dir });
+    const cleared = run(["--backup-copy-command-file", ""], {}, { dir: result.dir });
     expect(cleared.status, cleared.all).toBe(0);
     expect(readFileSync(join(result.install, "install.env"), "utf8")).not.toContain("BACKUP_COPY_COMMAND");
+  });
+
+  it("reads the copy command only from a file others cannot read, and no longer takes it as an argument", () => {
+    const open = commandFile("rclone copyto \"$0\" remote:x", 0o644);
+    const refused = run([...INSTALL, "--backup-copy-command-file", open]);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain(`${open} can be read by others on this server, and a copy command may hold a credential. Run: chmod 600 ${open}  and then run this again.`);
+    expect(refused.all).not.toContain("rclone");
+    expect(refused.calls).toEqual([]);
+    for (const [args, why] of [
+      [["--backup-copy-command-file", "/nonexistent/copy-command"], "/nonexistent/copy-command is not a file."],
+      [["--backup-copy-command-file", commandFile("")], "is empty: write the copy command in it"],
+      [["--backup-copy-command", "rclone copyto \"$0\" remote:x"], "Unknown option --backup-copy-command"],
+    ] as const) {
+      const result = run([...INSTALL, ...args]);
+      expect(result.status, args.join(" ")).toBe(1);
+      expect(result.stderr, args.join(" ")).toContain(why);
+      expect(result.calls, args.join(" ")).toEqual([]);
+    }
   });
 
   it("installs age when it is missing, and stops before starting anything when it cannot", () => {
@@ -952,8 +980,9 @@ describe("the host's daily backup (2026-12-12-09, Task 7)", () => {
       // A private key given by mistake is never written back, not even in the refusal.
       [["--age-recipient", "AGE-SECRET-KEY-1QQQ"], "That is an age private key, which must never be on this server. Give the public key age-keygen printed beside it (age1…), and keep the private key elsewhere."],
       [["--age-recipient", `${AGE} x`], `${AGE} x is not an age public key: give the one age-keygen prints as "Public key: age1…".`],
-      [["--backup-copy-command", "cp \"$0\" '/mnt/x'"], "The copy command may hold single quotes or double quotes, not both"],
-    ] as const) {
+      [["--backup-copy-command-file", commandFile("cp \"$0\" '/mnt/x'")], "The copy command may hold single quotes or double quotes, not both"],
+      [["--backup-copy-command-file", commandFile("cp \"$0\" /mnt/x\nrm -rf /")], "The copy command must be one line"],
+    ]) {
       const refused = run([...INSTALL, ...args]);
       expect(refused.status, args.join(" ")).toBe(1);
       expect(refused.stderr, args.join(" ")).toContain(why);
