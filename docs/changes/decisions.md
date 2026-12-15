@@ -1553,3 +1553,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   1. `tool-caches`: o teste cria a pasta (só teste).
   2. `self-check`: não se enfraquece o teste. A mutação existe para provar que cada checagem consegue reprovar uma caixa fraca; esperar nada deixaria sem prova as duas checagens de rede isolada. Corrige-se o `self-check`: as duas checagens rodam sempre (`isolatedNet` deixa de depender da mutação, que só existe em teste; a partida real já roda com rede isolada), e o comentário contraditório do teste sai. Se o CI mostrar que a rede compartilhada quebra outras checagens, o executor para e a escolha volta ao usuário.
   3. Desvio aceito, registrado no ledger da 05.
+
+<a id="q349-e-q350"></a>
+
+## 2026-12-15 — Q349 e Q350: mutação de rede compartilhada e correção 2026-12-14-33
+
+- **Pergunta:** Q349: com as duas checagens de rede isolada rodando sempre ([#job-bot-box-da-05](#job-bot-box-da-05)), a mutação `share-net` as reprova, e reprova também `harness-other-refused`, `egress-loopback-refused`, `egress-metadata-refused` e `egress-private-refused`, porque a caixa perde as próprias pontes. (A) o teste espera as seis; (B) o probe pula as checagens dos gates na mutação. Q350: registrar a correção 2026-12-14-33 (linha do GitHub em `docs/analytics.md` e `self-hosting/index.mdx:63` contra `UPDATE_SOURCE` `none`; `api.github.com` na importação de skills), com plano curto: alinhar as duas páginas, teste vermelho e verde se couber amarrar o texto a `UPDATE_SOURCE` (senão, motivo no PR), gate, PR e Code Review do #8; executa o #6.
+- **Citação:** "Prossiga com as recomendações".
+- **Escopo:** 2026-12-13-05 e 2026-12-14-33.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** Q349 (A): em `self-check.linux.test.ts`, a expectativa de `share-net` passa a listar as seis, com um comentário que diz por que as quatro dos gates reprovam; nada deixa de ser checado; desvio registrado no ledger da 05. Q350: a 14-33 fica `aberta` e começa já, com o #6. Uma mudança que religar as atualizações atualiza essas páginas junto.
