@@ -1389,3 +1389,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   2. A **2026-12-14-28** (feature) recebe o resto: tarefas 5 a 10, 16, 17 e 20 a 23, mais as telas da trilha B (commits `dcfbd5a4ff` e `ea45ca97ab` na branch `dev/2026-12-13-05-autoridade-dos-agentes-interface`), replanejadas sem o modo local depois da 14-26. As decisões de contrato já tomadas (#contratos-da-tarefa-15-da-05 e outras) valem para ela.
   3. Ordem: 05 → 13-06 → 14-26 → 14-28 → 14-27 (o inventário da 14-27 também espera a 14-26). A 12-09 segue em paralelo, na raia da distribuição.
   4. Com isso, o modo servidor fica sem a caixa obrigatória até a 14-28, o que deixa a 14-26 ser desenvolvida no Windows. Não há instalação exposta.
+
+<a id="ligacao-minima-da-rede-na-05"></a>
+
+## 2026-12-14 — Tarefa 15 da 2026-12-13-05 aprovada e ligação mínima da rede na 05 reduzida
+
+- **Pergunta:** nenhuma ao usuário; ajuste do orquestrador à [Q329](#q329-divisao-da-05), dentro do plano aprovado da 05.
+- **Citação:** decisão do orquestrador na revisão do commit `3968a03ec1`.
+- **Escopo:** 2026-12-13-05 (escopo reduzido) e 2026-12-14-28.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. A Tarefa 15 (`3968a03ec1`) está aprovada pelo orquestrador; o Code Review do #8 vem no PR da 05.
+  2. Sem a ligação das tarefas 16 e 17, o gate da caixa e o do navegador recusam toda conexão no modo servidor (`no-policy` e `no-identity`), o que seria regressão em relação à `main`. A 05 reduzida ganha a **ligação mínima da rede** em `server/index.ts`, trecho das tarefas 16 e 17 já aprovado: `botBox.governNetwork({ source, personOf })` e `browserEgress.configure({ who, agentNetwork })`, com a política de `config.json` (Livre por padrão), a lista `networkAllow` do bot, o registro de destinos (`openDestinationsLog` na pasta de dados, com `prune`) e a pessoa pelo `turn-actor`. Ficam para a 2026-12-14-28: as rotas `GET`/`PUT /api/agent-network` e `GET /api/agent-network/destinations`, o `denied` para a Auditoria, `networkAllow` no fio e o resto das tarefas 16 e 17.
+  3. Risco levado à 14-28: no modo Livre o registro grava uma linha por conexão e `list()` relê até 90 dias a cada página; medir e, se pesar, agregar.
