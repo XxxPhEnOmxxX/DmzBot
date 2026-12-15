@@ -12,7 +12,6 @@ vi.mock("@/state/api", async (original) => ({ ...(await original<typeof import("
 vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => vi.fn(), useStoreSelector: (select: (value: typeof state) => unknown) => select(state) }));
 vi.mock("@/state/store-ref", () => ({ useStoreRef: () => ({ state: () => state }) }));
 vi.mock("./use-room-threads", () => ({ useRoomThreads: () => ({ threads: fixture.threads, failed: false, retry: () => {} }) }));
-vi.mock("./use-room-work", () => ({ useRoomWorkStatuses: () => new Map() }));
 vi.mock("./FeedComposer", () => ({ FeedComposer: () => null }));
 const identity = vi.hoisted(() => ({ status: "local" }));
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity, currentIdentity: () => identity }));

@@ -396,8 +396,7 @@ export function DevicesPage() {
   const state = ctx.here ? c.state : null;
   const phoneNotes: ReactNode = server ? null : ctx.here ? <>
     {phoneBlocked && <p role="status" data-phone-policy="" className="px-4 text-[12px] leading-4 text-ink-secondary">{phoneBlocked}</p>}
-  </> : <ServerPhoneNotes session={access.session} pairingCodes={access.pairingCodes} team={config?.team?.name ?? null}
-    teamBlocked={policy ? t("policy.teamRemoteBlocked", { organization: policy }) : null} />;
+  </> : <ServerPhoneNotes session={access.session} pairingCodes={access.pairingCodes} />;
   const error = failure ?? (ctx.here ? c.error ?? state?.error ?? null : null);
   const noticeLine = notice && <DevicesNotice text={notice.text} onDismiss={() => setNotice(null)} />;
   const mapShown = deviceMapShown();

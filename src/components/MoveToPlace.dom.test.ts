@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ADVANCED_MODE_KEY } from "@/lib/interface-mode";
 import { resetPlaceMovesForTest, usePlaceMoves, type PlaceMoveFacts, type PlaceMoveState, type PlaceMoveView } from "@/lib/place-move";
-import { MovedBotRows } from "./MoveToTeam";
 import { MovedToPlaceRows, confirmLines, useMoveToPlace } from "./MoveToPlace";
 import { RowMoveNote } from "./MoveTo";
 /** Each move's quiet line, as a row draws it when it has no second line of its own. */
@@ -158,6 +157,4 @@ it("a bot that moved to a server leaves a row that says where it lives and opens
   expect(all("[data-moved-to-place]").map((row) => row.textContent)).toEqual(["Rover lives on Mac mini"]);
   await click(q("[data-moved-to-place]"));
   expect(page.open).toHaveBeenCalledWith("s0a1b2c3d");
-  await act(async () => root.render(createElement(MovedBotRows, { bots: [...bots, { id: "e", name: "Tess", movedTo: { state: "moved", team: { id: "team-acme", name: "Acme" } } }] as never })));
-  expect(all("[data-moved-bot]").map((row) => row.dataset.movedBot), "said once: the team rows leave it to this one").toEqual(["e"]);
 });

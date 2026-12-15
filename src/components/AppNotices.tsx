@@ -8,8 +8,6 @@ import { track } from "@/lib/analytics";
 import { announcementConditions, announcementPlan, announcementPlatform, announcementSurface, markLaunchAnnouncement, pickAnnouncement, providersRestricted, rememberCardSeen, rememberSponsorDay,
   reportAnnouncement, SPONSOR_CARDS_FOR_TEAM_MEMBERS, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
-import { jobRoutine, useCloudIntent } from "@/lib/cloud-intent";
-import { CLOUD_INTENT_GIVEN, cloudSetupStage } from "@/lib/cloud-setup";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
 import { ANNOUNCEMENT_NOTICE, dismissNotice, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice, nextNotice, noticeSeen, TOGETHER_NOTICE, SIMPLE_MODE_NOTICE, STAR_NOTICE, TWO_PLACES_NOTICE, usedBefore, TEAM_NEWS_NOTICE, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { rememberNoticeSeen } from "@/lib/announcement-history";
@@ -22,12 +20,11 @@ import { promotionsEnabled } from "@/lib/feature-flags";
 import { useSimpleModePromptSeen } from "@/lib/simple-mode-prompt";
 import { askServerSetup } from "@/lib/server-setup-request";
 import { reportWhatsNew, serverSetupHere, togetherSlideDue, whatsNewCarousel, type WhatsNewAction, type WhatsNewSlide } from "@/lib/whats-new";
-import { cloudSignInDue, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
+import { welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { useUpdaterState } from "@/lib/updater";
 import { activeLocale, t } from "@/lib/i18n";
 import { AnnouncementCard, announcementPlaceAction } from "./AnnouncementCard";
-import { engineReady } from "./EngineLibrary";
 import { useMoveQuiet } from "./CloudSendStrip";
 import { GrokMovePopup, reportGrokMovePopup, type GrokMovePopupAction } from "./GrokMovePopup";
 import { GrokMoveDialog } from "./lazy-screens";
@@ -58,16 +55,12 @@ const FIRST_MESSAGES_MS = 6_000;
 
 export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { quiet?: boolean; viewer?: WelcomeViewer | null; now?: () => number }) {
   const {
-    config, connected, routines, liveCall, enginesKnown, hasReadyEngine,
+    config, liveCall,
     existing, firstChat, firstChatQuietNow,
     no_api_key, one_bot_only, no_routine,
   } = useStoreSelector((s) => ({
     config: s.config,
-    connected: s.connected,
-    routines: s.routines,
     liveCall: Boolean(s.liveCall && s.liveCall.status !== "ended"),
-    enginesKnown: s.instances.length > 0,
-    hasReadyEngine: s.instances.some(engineReady),
     existing: usedBefore(s.bots),
     firstChat: firstReplyPending(s),
     firstChatQuietNow: firstChatQuiet(s),
@@ -89,7 +82,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const [grokOpen, setGrokOpen] = useState(false);
   const [grokLanded, setGrokLanded] = useState(false);
   const updater = useUpdaterState();
-  const intent = useCloudIntent();
   const moving = useMoveQuiet(now);
   const dmzBot = useDmzBotWelcomeDue(viewer);
   // Bots in two places: this computer's page only, where main knows what lives here.
@@ -141,13 +133,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const whatsNewOwed = whatsNewState !== "none";
   const whatsNewBlocked = useOtherDialogOpen(whatsNewOwed, true) || liveCall;
 
-  const setupRecord = record && (intent.pending || intent.sent) ? { ...record, hintsSeen: [...record.hintsSeen, CLOUD_INTENT_GIVEN] } : record;
-  const setupHere = ["waiting", "shown"].includes(cloudSetupStage({ viewer, connected, enginesKnown,
-    engineReady: hasReadyEngine, onboarding: setupRecord, planned: Boolean(jobRoutine(routines, intent.sent)) }));
-  const waits = useStoreSelector((s) =>
-    cornerPopupWaits(s, updater, { quiet, idle: true, viewer, duringFirstChat: true })
-    || cloudSignInDue(viewer, s, engineReady)
-  ) || setupHere;
+  const waits = useStoreSelector((s) => cornerPopupWaits(s, updater, { quiet, idle: true, viewer, duringFirstChat: true }));
   // Promotions never land on a new install's first chat: they wait for its first reply, and the full-screen What's new popup
   // also for a launch after the one whose welcome just finished. Account and billing notices keep their own rules.
   // Unknown (null) until the bots have loaded, so nothing lower in the queue flashes up before them.

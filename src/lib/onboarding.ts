@@ -47,11 +47,6 @@ export function welcomeViewer(session: unknown): WelcomeViewer {
   };
 }
 
-/** Whose setup a Cloud's welcome and setup list are: whoever can change the Cloud, and on a team its Owner alone. */
-export function setsUpCloud(viewer: WelcomeViewer | null): boolean {
-  return Boolean(viewer?.cloudHome && viewer.canSave && (viewer.teamRole === undefined || viewer.teamRole === "owner"));
-}
-
 export function welcomeDue(
   config: { onboarding?: OnboardingStatus } | null | undefined,
   options: { remoteClient: boolean; legacyDone: boolean; hosted?: boolean; canSave?: boolean; cloudHome?: boolean },
@@ -257,14 +252,6 @@ export function noEnginesDue(state: { connected: boolean; instances: ReadonlyArr
   if (!state.connected) worked.clear();
   const earlier = state.instances.filter((instance) => workedEarlier(instance, worked));
   return state.connected && state.instances.length > 0 && !state.instances.some(engineMaybeThere) && earlier.length === 0;
-}
-
-export function cloudSignInDue<Instance>(
-  viewer: WelcomeViewer | null,
-  state: { connected: boolean; instances: readonly Instance[] },
-  ready: (instance: Instance) => boolean,
-): boolean {
-  return Boolean(viewer?.cloudHome && viewer.canSave) && state.connected && state.instances.length > 0 && !state.instances.some(ready);
 }
 
 

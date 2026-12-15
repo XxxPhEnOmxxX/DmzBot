@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bug, Copy, Cpu, Download, Gauge, GraduationCap, ListChecks, MessagesSquare, Monitor, MoreHorizontal, RotateCcw, Search, SquarePen, Star, UserPlus, UserRound, Users } from "lucide-react";
+import { Bug, Copy, Cpu, Download, Gauge, GraduationCap, ListChecks, MessagesSquare, Monitor, MoreHorizontal, RotateCcw, Search, SquarePen, Star, UserRound } from "lucide-react";
 import { currentTaskBot, openBotThread, visibleMessages, type Bot } from "@/state/store";
 import { skillReviewEnabled } from "@/lib/feature-flags";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -25,9 +25,6 @@ import { isArchived, mainThreadFirst, orderedThreadList, threadRowActions } from
 import { openBotSettings } from "./bot-panel/panel-link";
 import { ShareBotButton, useTeamName } from "./bot-access/ShareBotButton";
 import { UsageBars } from "./EngineUsage";
-import { useConversationSide } from "./TeamSideSwitch";
-import { tasksOfSide } from "@/state/team-side";
-import { openConversationDialog, shareChoices } from "./conversation-share/conversation-share";
 import { PUBLISH_ITEM, usePublishItem } from "./publish-template";
 import { api } from "@/state/api";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -57,22 +54,14 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   const contextAction = useContextAction();
   const atFreshStart = messages.at(-1)?.compaction?.fresh === true;
   const transcript = () => conversationTranscript({ threadId: bot.threadId, hasMore: bot.hasMore, activeLeafId: bot.activeLeafId, title: bot.name, messages, botName: bot.name, isGroup: false });
-  const side = useConversationSide(profile);
-  const threads = showThreads ? [] : mainThreadFirst(orderedThreadList((side ? tasksOfSide(profile, side) : profile.tasks ?? []).filter((task) => !task.routineRunId)), profile.mainThreadId);
+  const threads = showThreads ? [] : mainThreadFirst(orderedThreadList((profile.tasks ?? []).filter((task) => !task.routineRunId)), profile.mainThreadId);
   const openTask = profile.tasks?.find((task) => task.threadId === bot.threadId);
-  const sharing = shareChoices(profile, openTask, Boolean(useTeamName()));
   const ownerOrAdmin = useOwnerOrAdmin();
   const canSetMain = ownerOrAdmin === true && !remoteClient && openTask !== undefined
     && !openTask.routineRunId && !openTask.private && !openTask.openedBy && !isArchived(openTask);
   const isMain = bot.threadId === profile.mainThreadId;
   const publish = usePublishItem(profile);
-  const shareItems: SidebarMenuItem[] = [
-    ...(publish ? [publish] : []),
-    ...(sharing.team ? [{ key: "share-team", label: t("conversationShare.withTeam"), icon: <Users size={16} />,
-      onSelect: () => openConversationDialog({ kind: "team", botId: profile.id, threadId: bot.threadId }) }] : []),
-    ...(sharing.person ? [{ key: "share-person", label: t("conversationShare.withPerson"), icon: <UserPlus size={16} />,
-      onSelect: () => openConversationDialog({ kind: "person", botId: profile.id, threadId: bot.threadId }) }] : []),
-  ].map((item, index) => (index === 0 ? { ...item, separatorBefore: true } : item));
+  const shareItems: SidebarMenuItem[] = publish ? [{ ...publish, separatorBefore: true }] : [];
   const selection = profile.modelSelection;
   const modelName = phoneHeader && selection
     ? state.instances.find((candidate) => candidate.instanceId === selection.instanceId)?.models.options.find((option) => option.id === selection.model)?.label ?? selection.model
@@ -114,7 +103,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => requestChatFind(bot.threadId),
     },
     ...phoneScreen,
-    ...(showThreads || side === "team" ? [] : [{
+    ...(showThreads ? [] : [{
       key: "new-thread",
       heading: t("task.list"),
       separatorBefore: true,
@@ -126,7 +115,6 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
     // With one thread there is nothing to switch to.
     ...(threads.length < 2 ? [] : [{
       key: "threads",
-      ...(side === "team" ? { heading: t("task.list"), separatorBefore: true } : {}),
       label: t("task.switch"),
       icon: <MessagesSquare size={16} />,
       value: String(threads.length),

@@ -27,15 +27,13 @@ import { FeedComposer } from "./FeedComposer";
 import { useHiddenMark } from "./unread-offscreen";
 import { RoomFeedRow, type FeedRowActions, type FeedRowData } from "./RoomFeedRow";
 import { useRoomThreads, type FeedThread } from "./use-room-threads";
-import { useRoomWorkStatuses } from "./use-room-work";
-import type { WorkStatus } from "@/lib/room-work";
 
 /** How near the foot the feed counts as being read there, so a new thread keeps it at the foot. */
 const FOOT_PX = 48;
 /** Only the person scrolling takes the feed off its foot; a row opening beside it or a window resize never does. */
 const INTENT_MS = 1_000;
 
-function toRow(group: Group, { task, summary }: FeedThread, bots: readonly Bot[], work: WorkStatus | undefined): FeedRowData {
+function toRow(group: Group, { task, summary }: FeedThread, bots: readonly Bot[]): FeedRowData {
   const { waiting, unread } = roomThreadAttention(group, task, bots);
   return {
     threadId: task.threadId,
@@ -47,8 +45,7 @@ function toRow(group: Group, { task, summary }: FeedThread, bots: readonly Bot[]
     lastReplyAt: summary.lastReplyAt,
     repliers: summary.repliers,
     latest: summary.latest,
-    // A piece of work waiting on someone else does not wait on the viewer.
-    mark: waiting && !work?.someoneElse ? "waiting" : unread ? "unread" : null,
+    mark: waiting ? "waiting" : unread ? "unread" : null,
     working: roomThreadWorking(group, task.threadId),
     workingBotId: roomThreadSpeakerId(group, task.threadId),
     title: task.title,
@@ -57,7 +54,6 @@ function toRow(group: Group, { task, summary }: FeedThread, bots: readonly Bot[]
     archived: isArchived(task),
     closedBy: threadRowCloser(task),
     owner: task.owner,
-    work,
   };
 }
 
@@ -92,7 +88,6 @@ export function RoomFeedView({ group }: { group: Group }) {
   const deletable = (group.tasks?.length ?? 1) > 1;
   const [showArchived, setShowArchived] = useState(false);
   const { threads, failed, retry } = useRoomThreads(group, showArchived && hasArchived);
-  const work = useRoomWorkStatuses(group.id, bots);
   const perPerson = usePerPerson(), onTeam = useStoreSelector((state) => Boolean(state.config?.team)), team = perPerson || onTeam;
   const actions = useMemo<FeedRowActions>(() => {
     const room = roomThreadRowActions(group.id, dispatch);
@@ -117,11 +112,11 @@ export function RoomFeedView({ group }: { group: Group }) {
 
   const rows = useMemo(() => {
     if (!threads) return null;
-    const listed = threads.map((thread) => toRow(group, thread, bots, work.get(thread.task.threadId)));
+    const listed = threads.map((thread) => toRow(group, thread, bots));
     if (!pending || (pending.threadId && listed.some((row) => row.threadId === pending.threadId))) return listed;
     return [...listed, { threadId: pending.threadId ?? "", speaker: { person: {} }, text: pending.text, at: pending.at, replies: 0, lastReplyAt: null,
       repliers: [], mark: null, working: false, workingBotId: null } satisfies FeedRowData];
-  }, [threads, pending, group, bots, work]);
+  }, [threads, pending, group, bots]);
   const items = useMemo(() => rows && foldClosedRuns(rows, (row) => folds(row, openThread), unfolded), [rows, openThread, unfolded]);
   const unfold = useCallback((threadIds: readonly string[]) => {
     // The fold stays where the person pressed it, and what it shows opens under it.

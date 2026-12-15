@@ -837,6 +837,81 @@ Executor: Claude Code #3, 2026-12-15, no worktree da trilha B (branch só local)
   - **T9:** `src/components/MoveToTeam.test.ts` não carrega (importa `team-move-main.mjs`), e `src/lib/cloud-send.test.ts`, no caso `teamMove.unclicked`, procura no preload a frase “Choose Move to move the bot.”, que saiu.
   - **Anterior:** `server/browser/cookies/cookies.test.ts`, no caso do Safari, também falha na `main`. A VM roda como root, que lê o arquivo mesmo com a permissão negada.
 - Um por vez, com `--maxWorkers=2`, os e2e que importam os arquivos mudados: `bot-link-servers`, `own-home`, `place-move-back`, `place-move`, `places-elsewhere`, `shared-computers` e `two-places`, todos verdes (53 testes).
-- **Fica para o CI:** `pnpm check:electron` não roda na VM, porque falta `libatk-1.0.so.0` ao binário do Electron. Como evidência, `node --check` passou nos 489 módulos de `electron/`. O que só se verifica no Windows também fica para o CI.
+- `pnpm check:electron` verde na VM (ele só faz `node --check`: 489 módulos de `electron/`). **Fica para o CI** só o que exige o binário do Electron (na VM falta `libatk-1.0.so.0`) ou o Windows.
 
 **Fora da trilha B:** `server/windows-hide.test.ts:101` ainda cita `electron/cloud-sync-mark.mjs`, que saiu aqui. A referência é da trilha A (decisão do orquestrador).
+
+### Tarefa 9: execução
+
+Executor: Claude Code #3, 2026-12-15, no worktree da trilha B (branch só local), sobre `6e5ca4e6`.
+
+**Critério:** saem as linhas T9 do §2.3, os pontos “Cloud (06)” do quadro da 04 (os usos de `config.team` em App, AppNotices, Sidebar, SidebarFooterNav, DmzBotWelcome, HelperIntro, HelperSetup, SetupOffer, TemplateCard, WelcomeFlow, devices e settings), a busca de `use-room-work.ts` e o que só ela mostra (Q348) e, pelo detalhe 3, os ramos que dependem só de `config.team`, `config.cloudHome` ou `viewer.cloudHome`, valores que o cliente já não recebe. Um ramo que também serve `usePerPerson()` (modo servidor) ou o dono local (`useOwnerOrAdmin()`) fica, sem a parte do Cloud. Ficam `use-tailscale-peers.ts` e a lista de pares do `PlaceAddSheet` (Q346), e também o que as Tarefas 10, 11 e 12 vão religar: `MemberApps` e `TeamFilesPage` (12), `TeamMapPage` (11) e `RoutineCalendarPage` (10). `src/locales/` não foi tocado.
+
+**Saem, 51 arquivos:**
+- Configuração e boas-vindas do Cloud: `CloudAsleepStrip`, `CloudEngineSignIn`, `CloudIntent`, `CloudOwner`, `CloudSetup`, `CloudSetupSteps`, `CloudTimeZone` e `cloud-welcome/` inteira (`BringMyCloud`, `CloudWelcome`, `WelcomeBring`, `WelcomeKeeper`, `WelcomeSteps`, `parts`).
+- Do time no Cloud: `MoveToTeam`, `TeamPrivateChatsLine`, `TeamSideSwitch`, `TeamWelcome`, `conversation-share/` inteira (`ConversationShareDialogs`, `ShareRowItems`, `conversation-share.ts`) e `state/team-side`.
+- `lib/`: `cloud-files`, `cloud-intent`, `cloud-plan`, `cloud-power`, `cloud-setup`, `cloud-welcome` e `team-welcome`.
+- Q348: `room-feed/use-room-work.ts` e `lib/room-work.ts`.
+- Os testes de cada um que tinha teste, e `SidebarFooterNav.files.test.ts`.
+
+**Ramos que saem de arquivos que ficam (96 arquivos mudados):**
+- `App.tsx`, `AppNotices.tsx` e `lazy-{views,overlays}`: saem as telas acima. Ficam o parâmetro `team` de `useConnectLink`, o portão de `TeamFilesPage`, `MemberApps` e `CloudSendStrip`.
+- O sono do Cloud: `api.ts` perde o tratamento de `asleep` e passa a ter `pageHidden`/`pageShown`. O cabeçalho `x-dmz-background` fica, porque `server/places/place-proxy.ts` o repassa ao lugar (14-26). `live-events.ts` perde a fase `asleep` e o quadro de sono, e `LiveConnectionStrip` perde o estado `asleep`. Em `store.tsx`, a nova tentativa dos dados periféricos fica sem `cloud-power`.
+- Compartilhar conversa no time: saem os ramos de `ChatMoreMenu`, `ChatHeadPill` (a prop `privacy`), `ChatView`, `message-menu` (salvar no time e `threadId`), `SidebarThreadRow`, `Composer`, `bot-panel/Conversations` e `bot-panel/pages`, e também de `RoomHeader`, `ThreadPanelHeading` e `ForkPanel`. `ResultsDestination` passa a ter os dois ajudantes que lia de `conversation-share.ts`.
+- O lado “Só eu / Time”: saem `setTeamSide` (`new-bot.ts`), `teamThreadToOpen` (`thread-navigation.ts`), `ownChatStarted` (`team-chats.ts`) e `cloudOwnerOf` (`session.ts`), e da `Sidebar` saem `useCloudOwner`, `TeamSideSwitch` e `MovedBotRows`.
+- Q348: `RoomFeedView`, `RoomFeedRow`, `SidebarBotActivity`, `inbox/FinishedThreads`, `InboxActive` e `InboxPanel` perdem o estado da obra (`work`).
+- A tela de arquivos do Cloud: `FilesView` fica só com o cabeçalho e “Unavailable”, e as linhas de arquivos saem de `SidebarFooterNav`, `SidebarPhoneBar` e `SidebarProfileMenu`.
+- `usage-meter.ts` fica só com `NEAR_LIMIT_PERCENT`, `MeterBand` e `meterBand`. `PublishedPageCard` lê o rótulo do plano do serviço de páginas num `PLAN_LABEL` local.
+- `config.team`: `DmzBotWelcome` (`teamQuiet`), `HelperIntro`, `WelcomeFlow`, `SetupOffer` (o ramo `TeamBotStarter`), `TeamMapPage` (`onTeamMap`), `devices/PairCodePanel` (o cartão do telefone do membro), `PhoneSections` e `DevicesPage`.
+- `config.cloudHome`: `onboarding.ts` (`setsUpCloud`, `cloudSignInDue`), `place.ts` (`placeOffered`), `ComputerPanel`, `PlaceChip`, `WorksOnGrid`, `AccessSection` e `HomeScreen` (`CloudSetupSteps`).
+- `CloudSendStrip` perde `TeamMoveLine`, e `cloud-send.ts` perde os ajudantes de `teamMove`. `SidebarBotMenu` perde `useMoveToTeam`.
+- `own-team-bot.ts` lê `accessFromVisibility` de `shared/bot-access`.
+- `MY_CLOUD_TEAM` (aviso do orquestrador, depois do `939a606988` da trilha A): sai de `cloud-send.ts`, com o que só ele usava, a saber `MovedToMyCloudRow` (`MoveToMyCloud.tsx`, `Sidebar`), `useListedOnMyCloud` e `listedOnMyCloud` (`place-rows.ts`) e o ramo do My Cloud em `homeOf` (`lives-on.ts`, `LivesOn.tsx`) e em `livesOnKey` (`place-move.ts`).
+
+**Correção da T8, em commit à parte (`6e5ca4e6`, fora do parecer da T8, que o #8 aprovou em `ed795fa7`; vai à revisão com a T9):** `electron/bot-move-main.mjs` perde `back(account)`, a volta com `team: MY_CLOUD`, e `one-home-main.mjs` perde a chamada em `kick`. `bot-move-main.node-test` perde as asserções da volta, e dois títulos encurtam (“bots already on their way are not moved twice”, “a bot that came back from My Cloud on a move of its own is no longer this move's”).
+
+**Usos de `my-cloud` que ficam (levantamento do #4, classificado pelo §2.2/§2.3):**
+
+| Item | Fica para | Motivo |
+| --- | --- | --- |
+| `electron/bot-move-main.mjs:10,215` (ida com `MY_CLOUD`) | 14-26 | mudança de casa: `team-move.mjs`, `one-home-main.mjs` e `MoveToMyCloud.tsx` são “fica” (§2.2, §2.3 e §7) |
+| `electron/cloud-send.mjs:40` (`CHAT_REASONS`) | 14-26 | `cloud-send.mjs` é “fica” (§2.2) |
+| `electron/one-home-main.mjs:380` e `preload.cjs:656` (`cloud-send:open-my-cloud`) | 14-26 | `one-home-main.mjs` e `cloud-send-main.mjs` são “fica” (§2.2) |
+| `electron/places-together.mjs:523` e `.d.mts:21`, `place-move-main.mjs:79,88` | 14-26 | o lugar `my-cloud` nasce de `cloudAccount`, cujos ramos vão à 14-26 (D7); `place-move-main` não está no quadro |
+| `electron/menu.mjs:97` (`back-to-my-cloud`) | 14-26 | menu da janela de casa (`home-window.mjs`, §7) |
+| `MoveToMyCloud.tsx` (sem `MovedToMyCloudRow`) e `MoveTo.tsx:32` | 14-26 | “fica (modo local, 14-26)” (§2.3, linha de `MoveToMyCloud.tsx`) |
+| `LivesOn.tsx`, `lib/lives-on.ts`, `place-rows.ts`, `place-list.ts`, `place-models.ts`, `place-switches.ts`, `place-view.ts` e `PlaceGroups.tsx` | 14-26 | lêem o lugar `my-cloud` que `places-together` ainda dá (D7); só os ramos de `MY_CLOUD_TEAM` saíram |
+| as prévias `lives-on-preview.tsx`, `move-preview.tsx` e `places-preview.tsx` | 14-26 | acompanham os componentes acima |
+| os testes de `electron/` (`cloud-lending`, `cloud-send`, `cloud-sync-main`, `computer-asks`, `lend-automatically`, `use-my-mac`, `menu.test.mjs`) e de `src/` | 14-26 | cobrem o que fica |
+| `server/daily-checkin.ts:17`, `shared/place-view.test.ts` | trilha A e T10 | fora de `electron/` e `src/` |
+
+**Ficam, como dúvida, sem retirar nem mexer:**
+- `TeamSettingsDialog.tsx`, `lib/team-bulk-settings` e `lazy-screens.tsx`: é o “Set for all” do departamento (`onSetForAll` na `Sidebar`, com `teamSettingsAllowed` = `useOwnerOrAdmin()`), que abre no modo local. Recomendação: fica.
+- `bot-access/` (detalhe 3): `ShareBotButton`, `HeaderShare` e `AskToChat` servem só ao Cloud com `config.team` ou às pessoas do Cloud, então o detalhe 3 os tiraria, mas não estão no quadro. A retirada leva junto `useTeamName`, lido também por `AccessOverview` (12), `BotSettingsDialog`, `ChatMoreMenu`, `VisibilitySection` e `TeamSettingsDialog`. `ShareBotDialog` fica (`AccessOverview`, 12), e `VisibilitySection` fica (modo local), talvez sem o `!teamName`.
+- `TeamBotStarter.tsx`: sem referência depois da saída do ramo de `SetupOffer`.
+- `FilesView`, `OpenFilesButton`, a ação `showFiles` e `filesSuggest`: nada mais abre a tela.
+- A família dos modelos do time (`useTeamTemplatesOwner` em `TemplateCard`, `ShareTemplateDialog`, `ImportDialog` e `publish-template`, mais `addToTeamTemplates`). Tirar de `TemplateCard` quebrava o caso “Team member repo” de `TemplateCard.test`, então voltei o arquivo ao `HEAD`.
+- `TeamPhoneCard`: `ServerPairingCard` ainda o usa.
+- O `team` de `setupSteps`/`introChips` (`default-bot.ts` e os testes, `HelperSetup`) e o de `settings-context` (predicados de `settings-index` e o teste).
+- O encanamento de time de `AppNotices` (`team-news`, anúncios) e a seção de admin do time em `useConnectLink` (`App.tsx`).
+- Os demais usos de `cloudHome` em `src/`, fora do escopo da T9; os comentários de `CloudIntent` e `CloudEngineSignIn` em `styles.css`; `[data-team-side]` em `hooks/use-bot-list-drawer`; e as props de dono que ficaram opcionais (14-26).
+
+**Testes que perderam casos ou mudaram de título** (cobriam só o que saiu; nenhum caso novo):
+- Perderam casos: `ChatHeadPill`, `ChatMoreMenu` (a `describe` de compartilhar no time), `ChatView.team` (2 casos, 3 execuções), `CloudSendStrip`, `ComputerPanel.browser` (“lists neither on My Cloud”), `DmzBotWelcome.gate`, `MoveBack.dom`, `MoveToMyCloud.dom`, `PlaceChip`, `RoomHeader`, `SetupOffer` (a `describe` “a team bot's first open”), `MemoryPage.team` (a memória do time), `RoomFeedRow.dom` (2), `ThreadPanelHeading.dom`, `send-key` (2), `DevicesPage.dom`, `live-events` (a `describe` do sono e `asleep` no `each`), `place`, `session`, `usage-meter` (o cartão, Upgrade, o teste grátis, as palavras e o uso incluído), `api-background` (3) e `per-person`. Pelo estado “bot guardado como movido para o My Cloud”, que a trilha A tirou do servidor (`939a606988`): `LivesOn.dom` (“a bot that moved to My Cloud lives there”), `MoveToMenu.dom` (2 casos, 4 execuções: a linha de cada bot no My Cloud e a volta pela linha do My Cloud) e `Sidebar.one-list.dom` (“a bot moved to My Cloud keeps today's row…”).
+- Mudaram de título: `ChatHeadPill`, `HomeScreen` (sem “with its step”), `LiveConnectionStrip` (2, sem o Cloud dormindo), `PanelShell.dom` (sem “says who can read a team chat”), `finished.dom` (sem “where its work stands”), `lives-on` (“is this page's place”), `onboarding` (3 casos do Cloud viram “never shows the welcome flow there, and shows it anywhere else”) `api-background` (a `describe` vira “api() and background requests”) e `MoveToMenu.dom` (“the bots on My Cloud share one row, with no menu; a bot on a server has its own row” vira “a bot on a server has its own row, with no menu”, e sai a asserção da linha do My Cloud).
+
+**Gate (2026-12-15, na VM Linux):**
+- `pnpm lint` verde. `pnpm typecheck` (`tsc -b`, servidor e `phone-protocol`) verde. `pnpm check:electron` verde (`node --check`, 489 módulos).
+- Correção da T8: os 9 `node-test` de `electron/` que importam `bot-move-main` ou `one-home-main`, com `--test-concurrency=2`: 168 de 168 passaram.
+- Vitest, sempre com `--maxWorkers=2`:
+  - `src/` inteiro, numa rodada que começou antes das últimas edições: 1341 arquivos, 14149 testes passaram e 12 falharam. Das falhas, 10 eram casos que cobriam o que saiu e saíram depois (lista acima); `room-work.test` e `use-room-work.dom.test` foram apagados durante a rodada. A falha de `place-chat-live` vinha de eu ter tirado o `x-dmz-background` do `api.ts`; voltou. Fica `native-keys` (abaixo).
+  - De novo, os 36 arquivos de teste mudados ou que tinham falhado: 540 de 540 passaram.
+  - `vitest related` sobre os módulos mudados: 900 arquivos, 9419 testes passaram e 8 falharam, em `LivesOn.dom`, `MoveToMenu.dom` e `Sidebar.one-list.dom`, todos do bot guardado como movido para o My Cloud. Depois da retirada desses casos, os três passaram (63 de 63).
+  - As 11 catracas de `scripts/testing` que leem `src/`: 10 verdes e `analytics-docs` vermelha (abaixo).
+- **Fica para o CI:** o que exige o binário do Electron (na VM falta `libatk-1.0.so.0`) ou o Windows.
+
+**Fora da trilha B (para quem é dono):**
+- `src/locales/native-keys.test.ts` falha: 10 chaves `native.files.*`, `native.teamMove.*` e `native.teamLink.*` ficaram sem uso desde a T8. O catálogo é da T10.
+- `scripts/testing/analytics-docs.test.ts` falha: `docs/analytics.md` ainda tem as linhas de `cloud_setup_started`, `cloud_intent_submitted`, `cloud_intent_skipped`, `cloud_welcome_step` e `cloud_welcome_ended` (e “or a new Cloud's welcome” em `connect_ai`), eventos que o cliente não envia mais. A documentação é da T11.
+- T10: `scripts/testing/cloud-welcome-preview.tsx` (sai na T10) importa `src/lib/cloud-welcome`, que saiu. `scripts/testing/lend-automatically-preview.tsx` (fica, 14-26, e é montada por `scripts/verify-lend-automatically.ts`) importa `CLOUD_SETUP_HIDDEN` e `CLOUD_WELCOME_DONE` de `src/lib/cloud-setup`, que saiu. Ela só usava as duas marcas para esconder telas do Cloud que já não existem: basta tirar o import e as duas marcas da linha 69.
+- Trilha A: as linhas `/api/board*` da base de permissões de rotas podem sair, porque o cliente não as chama mais.

@@ -13,9 +13,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api, type Bot, type Message } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { teamsBot } from "@/state/team-side";
 import { moveChoiceFocus, returnFocusToComposer } from "./AskCard";
-import { TeamBotStarter } from "./TeamBotStarter";
 
 const blank = (bot: Pick<Bot, "soul" | "description">): boolean => !bot.soul?.trim() && !bot.description?.trim();
 const LETTERS = "ABCDEFGH";
@@ -35,7 +33,6 @@ export function SetupOffer({ botId, threadId, message, transcript }: { botId: st
   const state = useStoreSelector((s) => ({
     bot: s.bots.find((candidate) => candidate.id === botId),
     instances: s.instances,
-    team: s.config?.team?.name,
   }), sameFields);
   const dispatch = useStoreDispatch();
   const [busy, setBusy] = useState(false);
@@ -64,7 +61,6 @@ export function SetupOffer({ botId, threadId, message, transcript }: { botId: st
   }, [rewriting, stamp]);
   const bot = state.bot;
   if (closed || message.setupOffer !== true || !bot) return null;
-  if (state.team && teamsBot(bot)) return <TeamBotStarter bot={bot} team={state.team} threadId={threadId} transcript={transcript} />;
   const selection = bot.tasks?.find((task) => task.threadId === threadId)?.modelSelection ?? bot.modelSelection;
   const capable = state.instances.find((instance) => instance.instanceId === selection?.instanceId)?.capabilities?.agentsMcp === true;
   // The first line written here settles the card; it is the card's answer when it set the bot up.
