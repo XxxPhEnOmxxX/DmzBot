@@ -874,7 +874,7 @@ Executor: Claude Code #3, 2026-12-15, no worktree da trilha B (branch só local)
 
 | Item | Fica para | Motivo |
 | --- | --- | --- |
-| `electron/bot-move-main.mjs:10,215` (ida com `MY_CLOUD`) | 14-26 | mudança de casa: `team-move.mjs`, `one-home-main.mjs` e `MoveToMyCloud.tsx` são “fica” (§2.2, §2.3 e §7) |
+| `electron/bot-move-main.mjs:10,215` (ida com `MY_CLOUD`) | 14-26 | mudança de casa: `team-move.mjs`, `one-home-main.mjs` e `MoveToMyCloud.tsx` são “fica” (§2.2, §2.3 e §7). **Sem destino no servidor desde `939a606988`** (`personalTeam` não aceita mais `my-cloud`); o cliente só a oferece com `cloudAccount`, que é sempre nulo ([decisão](../../../docs/changes/decisions.md#t9-vermelhos-e-duvidas)) |
 | `electron/cloud-send.mjs:40` (`CHAT_REASONS`) | 14-26 | `cloud-send.mjs` é “fica” (§2.2) |
 | `electron/one-home-main.mjs:380` e `preload.cjs:656` (`cloud-send:open-my-cloud`) | 14-26 | `one-home-main.mjs` e `cloud-send-main.mjs` são “fica” (§2.2) |
 | `electron/places-together.mjs:523` e `.d.mts:21`, `place-move-main.mjs:79,88` | 14-26 | o lugar `my-cloud` nasce de `cloudAccount`, cujos ramos vão à 14-26 (D7); `place-move-main` não está no quadro |
@@ -915,3 +915,43 @@ Executor: Claude Code #3, 2026-12-15, no worktree da trilha B (branch só local)
 - `scripts/testing/analytics-docs.test.ts` falha: `docs/analytics.md` ainda tem as linhas de `cloud_setup_started`, `cloud_intent_submitted`, `cloud_intent_skipped`, `cloud_welcome_step` e `cloud_welcome_ended` (e “or a new Cloud's welcome” em `connect_ai`), eventos que o cliente não envia mais. A documentação é da T11.
 - T10: `scripts/testing/cloud-welcome-preview.tsx` (sai na T10) importa `src/lib/cloud-welcome`, que saiu. `scripts/testing/lend-automatically-preview.tsx` (fica, 14-26, e é montada por `scripts/verify-lend-automatically.ts`) importa `CLOUD_SETUP_HIDDEN` e `CLOUD_WELCOME_DONE` de `src/lib/cloud-setup`, que saiu. Ela só usava as duas marcas para esconder telas do Cloud que já não existem: basta tirar o import e as duas marcas da linha 69.
 - Trilha A: as linhas `/api/board*` da base de permissões de rotas podem sair, porque o cliente não as chama mais.
+
+### Depois da T9: os vermelhos de outras tarefas
+
+Por [decisão do orquestrador](../../../docs/changes/decisions.md#t9-vermelhos-e-duvidas), saem na trilha B, num commit à parte depois de `fdf4554b`, e **deixam de ser da T10 e da T11**:
+- **Do catálogo (era da T10):** as 10 chaves `native.files.{newFromCloud,nameNotSupported,gitProtected,changeDamaged}`, `native.teamMove.{sessionLabel,homeNoAnswer,openTeam}` e `native.teamLink.{otherTitle,otherDetail,signIn}`, que ficaram sem uso com a T8. Saem de `en.json`, `pt-br.json` e `source-hashes.json`. `node scripts/generate-locale.mjs --check` passa sem regravar os hashes.
+- **Da documentação (era da T11):** os eventos `cloud_setup_started`, `cloud_intent_submitted`, `cloud_intent_skipped`, `cloud_welcome_step` e `cloud_welcome_ended`, e o “or a new Cloud's welcome” de `connect_ai`. Saem de `docs/analytics.md` e também de `apps/docs/content/docs/security/analytics.mdx`, que `analytics-docs.test.ts` (“is the page the docs site shows”) exige igual.
+
+**Continuam para a T10** (`scripts/` não é da trilha B):
+- `scripts/testing/cloud-welcome-preview.tsx` (sai na T10) importa `src/lib/cloud-welcome`, que saiu na T9.
+- `scripts/testing/lend-automatically-preview.tsx` (fica, 14-26; montada por `scripts/verify-lend-automatically.ts`) importa `CLOUD_SETUP_HIDDEN` e `CLOUD_WELCOME_DONE` de `src/lib/cloud-setup`, que saiu na T9. As duas marcas só escondiam telas do Cloud que já não existem: basta tirar o import e as duas marcas da linha 69.
+
+**Gate (VM Linux):**
+- `src/locales/` inteiro e `analytics-docs`: 19 arquivos, 66 testes passaram.
+- Os demais testes do Vitest que leem o catálogo ou as docs: 41 arquivos, 837 de 837.
+- Os `node-test` de `electron/` que leem o catálogo ou `native-text`: 343 de 343. `menu.test.mjs` (Vitest): 35 de 35.
+- `pnpm lint` e `pnpm typecheck` verdes.
+
+## Trilha B: para a tabela do usuário
+
+Itens de `src/` fora do quadro que servem só ao Cloud ou ficaram sem uso. A T9 não os mudou ([decisão](../../../docs/changes/decisions.md#t9-vermelhos-e-duvidas)). Recomendação do executor por item: **retirar** (só serve ao Cloud, sem caminho no modo local nem no modo servidor), **fica** (serve ao modo local ou ao modo servidor) ou **religar** (uma tarefa posterior o reaproveita). `TeamSettingsDialog` (o “Set for all” do departamento, aberto pelo dono local) e `TeamPhoneCard` (usado por `ServerPairingCard`) ficam, por decisão do orquestrador.
+
+| Item | O que é | Quem usa | Recomendação |
+| --- | --- | --- | --- |
+| `bot-access/ShareBotButton.tsx` (`ShareBotButton`, `useTeamName`) | botão “Share” de um bot num time e o hook que lê `config.team.name` | `ShareBotButton` em `AppGrantPrompt`, `BotSettingsDialog`, `ChatMoreMenu`, `TeamSettingsDialog`, `AccessOverview` e `VisibilitySection`; `useTeamName` nesses mesmos e em `HeaderShare` | **retirar o ramo do time.** Sem `config.team`, `useTeamName` é sempre nulo e o botão nunca aparece. Sai o botão; `useTeamName` sai com os ramos `teamName` dos que o leem (`AccessOverview` é da 12: religar ali) |
+| `bot-access/HeaderShare.tsx` | marca de quem lê o bot, no cabeçalho do chat de um time | `ChatView` | **retirar:** volta `null` sem `useTeamName` |
+| `bot-access/AskToChat.tsx` | “Ask Ada to chat” de um bot do time que a pessoa só vê | `NewConversationInstead` | **retirar:** lê `useCloudTeamPeople()`, que só tem valor num Team Cloud (`perPerson` falso) |
+| `bot-access/ShareBotDialog.tsx` | diálogo de acesso de um bot | `ShareBotButton`, `AccessOverview` | **fica** (religar na 12, com `AccessOverview`) |
+| `bot-settings/VisibilitySection.tsx` | visibilidade do bot nas configurações | `BotSettingsDialog` | **fica** (modo local), sem o ramo `!teamName` se `useTeamName` sair |
+| `TeamBotStarter.tsx` | sugestões do primeiro uso de um bot do time | ninguém, desde a T9 (o ramo de `SetupOffer` saiu) | **retirar** |
+| `FilesView.tsx`, `OpenFilesButton.tsx`, a ação `showFiles` e `filesSuggest` (`store.tsx`), `"FilesView"` em `crash-area.ts` e `lazy-screens.tsx` | a tela de arquivos do Cloud, reduzida na T9 ao cabeçalho e “Unavailable” | `App.tsx` ainda a monta; nada a abre (`OpenFilesButton` sem uso, as linhas da barra lateral saíram) | **retirar**, salvo se a 12 (`TeamFilesPage`) a reaproveitar |
+| Modelos do time: `useTeamTemplatesOwner` (`TemplateCard`), `ShareTemplateDialog`, `ImportDialog`, `publish-template`; `addToTeamTemplates` (`lib/template-share.ts`) | publicar e importar modelos para o time do Cloud | os quatro componentes; `TemplateCard.test` tem o caso “Team member repo” | **retirar o ramo do time** (lê `config.team.name`); ajustar o caso de `TemplateCard.test` |
+| `team` de `setupSteps`/`introChips` (`lib/default-bot.ts`, `HelperSetup.tsx`) | passos e sugestões do DmzBot para um membro de time | `HelperSetup` (`Boolean(config.team)`) e os testes de `default-bot` | **retirar o ramo do time** |
+| `team` de `settings/settings-context.ts` | predicados do índice de configurações num time | `settings-index` e o teste dele | **retirar o ramo do time** |
+| `AppNotices.tsx`: `team` em `branded`, `sponsorsHere`, `grokDue` e no `writer` (`team-news`, anúncios) | avisos que mudam num time | `App.tsx` | **retirar o ramo do time**; `use-announcements.ts` também lê `config.team` |
+| `App.tsx`: `useConnectLink(dispatch, Boolean(config?.team))` e `const team = config?.team` | seção de admin do time no link de conexão | `App.tsx` | **retirar o ramo do time**; o portão de `TeamFilesPage` fica para a 12 (religar) |
+| Os demais `config.team` de `src/` (41 arquivos fora dos testes, entre eles `Sidebar`, `SidebarPeople`, `Composer`, `NewBotDialog`, `InvitePeople`, `DepartmentPeopleDialog`, `AccessSection`, `ResultsDestination`, `RoomFeedView`, `settings-place`, `use-memory-doc`, `browser-logins`, `VaultSettings`, `PluginsPanel`, `McpServersPanel`) | ramos de “membro de um time” | cada componente | **retirar** os que dependem só de `config.team` (detalhe 3), numa varredura própria; **religar** os de `MemberApps`, `TeamFilesPage` (12), `TeamMapPage` (11) e `RoutineCalendarPage` (10) |
+| Os demais `cloudHome` de `src/` (66 arquivos fora dos testes) | ramos de “esta página é um Cloud home” | cada componente | **retirar** os que dependem só de `config.cloudHome` ou `viewer.cloudHome`; os de `MoveToMyCloud`, `HomeScreen`, `CloudSendStrip` e lugares ficam para a 14-26 |
+| Comentários de `CloudIntent` e `CloudEngineSignIn` em `styles.css` | regras de estilo das telas que saíram | — | **retirar** (as regras, se só elas as usavam) |
+| `[data-team-side]` em `hooks/use-bot-list-drawer` | seletor do “Só eu / Time” que saiu | `use-bot-list-drawer` | **retirar** |
+| Props de dono que ficaram opcionais | sobras das assinaturas mudadas na T9 | os componentes da T9 | **fica**, para a 14-26 |
