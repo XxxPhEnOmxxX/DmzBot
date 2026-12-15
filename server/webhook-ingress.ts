@@ -5,6 +5,7 @@ import { z } from "zod";
 import { parseJson, type JsonValue } from "./schema.ts";
 import type { WebhookManager } from "./webhooks.ts";
 import { IDLE_HTTP_SERVER } from "./due-timer.ts";
+import { openEdgeSocket } from "./edge-socket.ts";
 
 export const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
 const statusErrorSchema = z.object({ status: z.number().int().optional() });
@@ -230,6 +231,8 @@ export async function listenWebhookIngress(
     socketServer = createServer(IDLE_HTTP_SERVER, receive);
     try {
       await listenOn(socketServer, options.socketPath);
+      // Open to every user: the VM's Caddy runs as its own.
+      openEdgeSocket(options.socketPath);
     } catch (error) {
       server.close();
       throw error;

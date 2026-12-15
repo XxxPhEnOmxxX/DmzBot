@@ -418,6 +418,12 @@ describe("container images", () => {
   // Caddy in the server's network (network_mode: service:dmz) stayed in the old, dead one whenever the server's
   // container restarted alone, and HTTPS was refused while both looked healthy. It reaches the server over sockets in
   // a volume both mount instead, and the Caddyfile names the paths the server listens on.
+  it("adds no mount with the bots' sandbox: its settings never reach the edge sockets", () => {
+    const box = parse(readFileSync(new URL("../deploy/box/compose.box.yaml", import.meta.url), "utf8"));
+    for (const [name, service] of Object.entries(box.services as Record<string, Record<string, unknown>>)) expect(service.volumes, name).toBeUndefined();
+    expect(box.volumes).toBeUndefined();
+  });
+
   it("runs Caddy in its own container, reaching the server's sockets, never in the server's network", () => {
     for (const [file, caddyfile] of [["../compose.yaml", "../deploy/local/Caddyfile"], ["../deploy/docker-compose.yml", "../deploy/Caddyfile"]]) {
       const { services, volumes } = parse(readFileSync(new URL(file, import.meta.url), "utf8"));
@@ -427,6 +433,9 @@ describe("container images", () => {
       expect(services.dmz.volumes, file).toContain("edge:/run/dmzbot");
       expect(services.caddy.volumes, file).toContain("edge:/run/dmzbot");
       expect(volumes.edge.driver_opts.type, file).toBe("tmpfs");
+      // The sockets are open to every user (server/edge-socket.ts), so only the server and Caddy may mount their volume.
+      const mounting = Object.entries(services as Record<string, { volumes?: string[] }>).filter(([, service]) => service.volumes?.some((volume) => volume.startsWith("edge:"))).map(([name]) => name);
+      expect(mounting.sort(), file).toEqual(["caddy", "dmz"]);
       const { DMZ_TUNNEL_SOCKET: api, DMZ_WEBHOOK_SOCKET: hooks } = services.dmz.environment;
       expect([api, hooks], file).toEqual(["/run/dmzbot/http.sock", "/run/dmzbot/hooks.sock"]);
       // The local Caddyfile proxies the API twice: once for the trusted TLS terminator, once for everyone else.

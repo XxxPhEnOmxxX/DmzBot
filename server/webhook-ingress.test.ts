@@ -312,9 +312,12 @@ describe("advertised base URL", () => {
     const socketPath = join(dir, "hooks.sock");
     // A server killed with -9 never unlinks its socket: the next one must still listen there.
     writeFileSync(socketPath, "left behind");
-    const receiver = await listenWebhookIngress(manager, { port: 0, socketPath });
+    // The VM's Caddy runs as its own user (2026-12-12-09): the socket is open to every user, whatever the umask.
+    const umask = process.umask(0o077);
+    const receiver = await listenWebhookIngress(manager, { port: 0, socketPath }).finally(() => process.umask(umask));
     try {
       expect(statSync(socketPath).isSocket()).toBe(true);
+      expect(statSync(socketPath).mode & 0o777).toBe(0o666);
       const viaSocket = (path: string, method = "GET") => new Promise<{ status: number; body: string }>((resolve, reject) => {
         const sent = request({ socketPath, path, method, headers: { host: "bots.example.com", "content-type": "application/json", "idempotency-key": "via-socket" } }, (response) => {
           let body = "";
