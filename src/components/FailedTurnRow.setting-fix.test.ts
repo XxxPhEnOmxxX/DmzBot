@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo, Message } from "@/state/store";
 import { failedTurnTool } from "../../shared/failed-turn";
-import { SPEND_LIMIT_REFUSAL } from "../../shared/setting-fixes";
 import { setLocale } from "@/lib/i18n";
 
 const fixture = vi.hoisted(() => {
@@ -32,7 +31,9 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 const { FailedTurnRow } = await import("./ChatView");
 
 const CREDITS = "Your OpenRouter account is out of credits. Add credits with OpenRouter, then run it again.";
-const SPEND = `${SPEND_LIMIT_REFUSAL} of $5.00 — an admin can raise it under Settings → Spending`;
+const SPEND_WORDS = "this workspace has reached its monthly spend limit of $5.00 — someone with Usage and limits can raise it under Settings → Spending";
+// The row the server stores for its own spend-cap refusal: the English, and the notice's key beside it.
+const spendRow = (words = SPEND_WORDS) => failedTurnTool(words, { text: { key: "chat.notice.spendLimit", params: { limit: "$5.00" } } });
 const show = (tool: NonNullable<Message["tool"]>, room = false) =>
   renderToStaticMarkup(createElement(FailedTurnRow, { tool, engine: undefined, onRetry: vi.fn(), botId: "scout", threadId: room ? undefined : "t-scout" }));
 const buttons = (html: string) => (html.match(/<button[^>]*>[\s\S]*?<\/button>/g) ?? []).map((button) => button.replace(/<[^>]+>/g, ""));
@@ -59,14 +60,21 @@ describe("a failed turn one setting fixes", () => {
     expect(show(failedTurnTool(CREDITS))).not.toContain("data-failed-turn-fix");
   });
 
+  it("knows the spend-cap refusal by its notice key, in any language, and never by its English words", () => {
+    expect(buttons(show(spendRow("o limite mensal de gastos de US$ 5,00 foi atingido")))).toEqual(["Open Spending"]);
+    expect(show(failedTurnTool(SPEND_WORDS))).not.toContain("Open Spending");
+    setLocale("pt-br");
+    expect(show(spendRow())).toContain("O limite mensal de gastos de $5.00 foi atingido.");
+  });
+
   it("opens Spending for an admin in Advanced mode, and says the way in plain words to anyone else", () => {
-    expect(buttons(show(failedTurnTool(SPEND)))).toEqual(["Open Spending"]);
+    expect(buttons(show(spendRow()))).toEqual(["Open Spending"]);
     fixture.advanced = false;
-    const simple = show(failedTurnTool(SPEND));
+    const simple = show(spendRow());
     expect(buttons(simple)).toEqual([]);
     expect(simple).toContain("Turn on Advanced mode at the bottom of Settings, then raise the spend limit in Settings → Spending.");
     fixture.admin = false;
-    const member = show(failedTurnTool(SPEND));
+    const member = show(spendRow());
     expect(buttons(member)).toEqual([]);
     expect(member).toContain("Ask the owner to raise the spend limit.");
   });

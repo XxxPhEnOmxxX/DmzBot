@@ -13692,7 +13692,13 @@
       "serverError.agents.unbrokeredKey": "256a59c47e992833df5cb7bd315bda539a31bf2b01ebd116bf722461f6666162",
       "serverError.agents.subscriptionLogin": "010ff7df6e9724a00424078ccb862c2a327f24d8a98761c2b6fccb747157ff4c",
       "serverError.agents.actsAsOwner": "9f4a1d033ffc69c00383e49181604cf6375a294939549cf87bc30bdba29870e3",
-      "serverError.browser.agentBrowserServerMode": "4bb06c1060f861bd37b30d5ea359acf4f17f9fd4f98c2d8fd6d036daba714653"
+      "serverError.browser.agentBrowserServerMode": "4bb06c1060f861bd37b30d5ea359acf4f17f9fd4f98c2d8fd6d036daba714653",
+      "server.spend.warnTitle": "d1afdda7cb2fe9259a3d2fc2dde5eb5b9bd966c87a4eca5f23f8840486210e1e",
+      "server.spend.warnBody": "0aa9667a4d85f9634c038a44546b2bbec10094e6d5584ddf1f05eca096a3e1a3",
+      "server.spend.capTitle": "ecaeb35933507176705387f6d36e9a402035b6645f9f402f197c791118617757",
+      "server.spend.capBody": "36a0c477277d577651141643f3a80492dd2f1a764371888784dbb53874ad68bf",
+      "chat.notice.spendLimit": "964af90496022a5cba8ed580b2df67536facaf6692bef0f5a9dc10a76b384c28",
+      "serverError.spend.limitReached": "964af90496022a5cba8ed580b2df67536facaf6692bef0f5a9dc10a76b384c28"
     }
   }
 }

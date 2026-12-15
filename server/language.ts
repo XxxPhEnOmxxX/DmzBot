@@ -21,3 +21,14 @@ export function intlLocale(language: string | undefined): string {
     return "en-US";
   }
 }
+
+/** The locale a line's amounts and dates are written in, by the language it is in: English keeps US formats. */
+export const lineLocale = (language: string | undefined): string => byLanguage({ en: "en-US", "pt-br": "pt-BR" }, language);
+
+/** Dollars as a reader of `language` writes them: "$12.50" in English, "US$ 12,50" in Portuguese. */
+export function usdText(usd: number, digits: number, language: string | undefined): string {
+  const locale = lineLocale(language);
+  return locale === "en-US"
+    ? `$${usd.toFixed(digits)}`
+    : new Intl.NumberFormat(locale, { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(usd);
+}

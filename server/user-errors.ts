@@ -83,6 +83,7 @@ export const USER_ERROR = {
   "serverError.sideQuestion.failed": "Couldn't get an answer. Try again.",
   "serverError.sideQuestion.ended": "This side conversation has ended. Close it and ask again.",
   "serverError.sideQuestion.full": "This side conversation is full. Turn it into a fork to keep going.",
+  "serverError.spend.limitReached": "this workspace has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending",
   "serverError.sideQuestion.busy": "Wait for the answer before you ask again.",
   "serverError.emailDraft.notHere": "That draft is not in this conversation.",
   "serverError.draftBlock.notHere": "That draft is not in this conversation.",

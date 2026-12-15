@@ -8,6 +8,7 @@ import { failedTurnTool } from "../../shared/failed-turn.ts";
 import type { HostTurnResult } from "../coordinator.ts";
 import { GROUP_GOAL_WAIT_MAX_MS, runGoalRun, type GoalRunEnd, type GoalStepOutcome, type GoalStepResult } from "../group-goal-run.ts";
 import { OUTSIDE, workOrigin, type WorkOrigin } from "../peer-provenance.ts";
+import { startFailureText } from "../start-failure-text.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import type { GoalCards, LiveGoalRun } from "./goal-cards.ts";
 import type { GoalTurns } from "./goal-turns.ts";
@@ -136,7 +137,7 @@ export function createOneOnOneGoals(deps: OneOnOneGoalDeps) {
             continue;
           }
           if (code === "spend_cap") {
-            store.appendMessage(threadId, { role: "bot", kind: "activity", tool: failedTurnTool(message) });
+            store.appendMessage(threadId, { role: "bot", kind: "activity", tool: failedTurnTool(message, { text: startFailureText(error) }) });
             outcome = "spend_capped";
           } else {
             outcome = "dispatch_failed";
