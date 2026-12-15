@@ -53,6 +53,9 @@ export interface IdentityServer {
   /** Where the fake engine writes the arguments of its latest turn (`FAKE_CLAUDE_DUMP`). */
   dumpPath: string;
   output(): string;
+  /** Stops the server, runs `change` on its data folder, and starts it again on the same folder and port: what a
+   * restart after damage leaves. Open streams end; sessions stay. */
+  restart(change?: (dataDir: string) => void): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -79,10 +82,14 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9", DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@example.test>",
     ...extraEnv,
   };
-  const child: ChildProcess = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
-  child.stdout!.on("data", (chunk) => (output += chunk));
-  child.stderr!.on("data", (chunk) => (output += chunk));
+  const launch = () => {
+    const started: ChildProcess = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+    started.stdout!.on("data", (chunk) => (output += chunk));
+    started.stderr!.on("data", (chunk) => (output += chunk));
+    return started;
+  };
+  let child = launch();
 
   const answer = (method: string, path: string, cookie?: string, extra: Record<string, string> = {}, sent: unknown = {}) => new Promise<{ status: number; body: Record<string, unknown>; cookies: string[] }>((resolve, reject) => {
     const req = request({
@@ -172,13 +179,16 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     await removeTempDir(dataDir);
   };
 
-  const deadline = Date.now() + 90_000;
-  for (;;) {
-    if (child.exitCode !== null) throw new Error(`server exited:\n${output}`);
-    if (await call("GET", "/api/health").catch(() => 0) === 200) break;
-    if (Date.now() > deadline) { await stop(); throw new Error(`server did not answer:\n${output}`); }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  const answering = async () => {
+    const deadline = Date.now() + 90_000;
+    for (;;) {
+      if (child.exitCode !== null) throw new Error(`server exited:\n${output}`);
+      if (await call("GET", "/api/health").catch(() => 0) === 200) return;
+      if (Date.now() > deadline) { await stop(); throw new Error(`server did not answer:\n${output}`); }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  await answering();
 
   let people = 0;
   return {
@@ -199,6 +209,13 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     },
     dumpPath: join(dataDir, "fake-claude-dump.json"),
     output: () => output,
+    async restart(change) {
+      for (const open of streams.splice(0)) open.close();
+      await waitForExit(child, { signal: "SIGTERM" });
+      change?.(dataDir);
+      child = launch();
+      await answering();
+    },
     stop,
   };
 }

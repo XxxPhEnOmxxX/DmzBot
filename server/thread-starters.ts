@@ -10,19 +10,38 @@ export class ThreadStarters {
   private readonly starters = new Map<string, string>();
   private readonly file: string;
   private pending: NodeJS.Immediate | null = null;
+  /** Why the file could not be read; null when it was read or is not there yet. */
+  private readonly unreadable: string | null = null;
 
   constructor(file: string) {
     this.file = file;
     let raw: unknown;
     try {
-      raw = JSON.parse(readFileSync(file, "utf8"));
-    } catch {
+      // A byte-order mark is what some editors put in front of JSON.
+      raw = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "ENOENT") this.unreadable = code ?? "not JSON";
       return;
     }
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      this.unreadable = "not a JSON object";
+      return;
+    }
+    let dropped = 0;
     for (const [threadId, person] of Object.entries(raw)) {
       if (THREAD.test(threadId) && typeof person === "string" && KEY.test(person)) this.starters.set(threadId, person);
+      else dropped++;
     }
+    if (dropped) console.warn(`thread starters: dropped ${dropped} unreadable entries of ${file}`);
+  }
+
+  /** Security invariant: in server mode a file that cannot be read stops the start, before anything rewrites it. Starting
+   * without it would leave every conversation without its person (ADR 0011, item 2.7). */
+  refusal(): string | null {
+    if (this.unreadable === null) return null;
+    return `thread-starters.json cannot be read (${this.unreadable}): ${this.file}. Restore it from a backup and start again, `
+      + "or remove it to start without it: a conversation then left with no person is read only by whoever has bots.manage and reads the bot.";
   }
 
   get(threadId: string): string | undefined {
