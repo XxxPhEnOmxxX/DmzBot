@@ -53,8 +53,8 @@ settings() {
   ACME_EMAIL=""
   ALLOWED_IPS=""
   ALLOWED_IPS_GIVEN=""
-  EDGE_RATE_EVENTS_DEFAULT=20
-  EDGE_RATE_WINDOW_DEFAULT=1m
+  # The per-IP limits (2026-12-16): tight on the identity's public writes, wide against floods on the rest.
+  EDGE_LIMIT_DEFAULTS="EDGE_AUTH_RATE_EVENTS=30 EDGE_AUTH_RATE_WINDOW=1m EDGE_PAGE_RATE_EVENTS=1200 EDGE_PAGE_RATE_WINDOW=1m"
   EDGE_CHANGED=no
   # The host's daily backup (deploy/backup.sh, 2026-12-12-09 Task 7): the age public key it is encrypted to, and the
   # command that copies it off this server, both in install.env.
@@ -875,8 +875,9 @@ write_params() {
   if [ -n "$ALLOWED_IPS_GIVEN" ]; then
     if [ -n "$ALLOWED_IPS" ]; then set_param ALLOWED_IPS "\"$ALLOWED_IPS\""; else unset_param ALLOWED_IPS; fi
   fi
-  [ -n "$(param_value EDGE_RATE_EVENTS)" ] || set_param EDGE_RATE_EVENTS "$EDGE_RATE_EVENTS_DEFAULT"
-  [ -n "$(param_value EDGE_RATE_WINDOW)" ] || set_param EDGE_RATE_WINDOW "$EDGE_RATE_WINDOW_DEFAULT"
+  for limit in $EDGE_LIMIT_DEFAULTS; do
+    [ -n "$(param_value "${limit%%=*}")" ] || set_param "${limit%%=*}" "${limit#*=}"
+  done
   # deploy/backup.sh reads KEY=value with the value in one pair of quotes, and no escapes: the kind the command lacks.
   set_param AGE_RECIPIENT "$AGE_RECIPIENT"
   if [ -n "$COPY_COMMAND_GIVEN" ]; then

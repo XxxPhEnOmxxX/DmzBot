@@ -7,8 +7,11 @@
 # read line by line and never sourced, so a value cannot run anything. Each value the template takes is checked before
 # it is written in, so none can add Caddyfile of its own.
 
-CADDYFILE_RATE_EVENTS_DEFAULT=20
-CADDYFILE_RATE_WINDOW_DEFAULT=1m
+# The per-IP limits (2026-12-16, the orchestrator's decision): tight on the identity's public writes, wide on the rest.
+CADDYFILE_AUTH_RATE_EVENTS_DEFAULT=30
+CADDYFILE_AUTH_RATE_WINDOW_DEFAULT=1m
+CADDYFILE_PAGE_RATE_EVENTS_DEFAULT=1200
+CADDYFILE_PAGE_RATE_WINDOW_DEFAULT=1m
 
 # install_env_value FILE KEY: the value of KEY in FILE, without its quotes; nothing when FILE does not set it.
 install_env_value() {
@@ -27,10 +30,14 @@ caddyfile_write() {
   cf_domain=$(install_env_value "$2" DOMAIN)
   cf_email=$(install_env_value "$2" ACME_EMAIL)
   cf_ips=$(install_env_value "$2" ALLOWED_IPS)
-  cf_events=$(install_env_value "$2" EDGE_RATE_EVENTS)
-  cf_window=$(install_env_value "$2" EDGE_RATE_WINDOW)
-  cf_events=${cf_events:-$CADDYFILE_RATE_EVENTS_DEFAULT}
-  cf_window=${cf_window:-$CADDYFILE_RATE_WINDOW_DEFAULT}
+  cf_auth_events=$(install_env_value "$2" EDGE_AUTH_RATE_EVENTS)
+  cf_auth_window=$(install_env_value "$2" EDGE_AUTH_RATE_WINDOW)
+  cf_page_events=$(install_env_value "$2" EDGE_PAGE_RATE_EVENTS)
+  cf_page_window=$(install_env_value "$2" EDGE_PAGE_RATE_WINDOW)
+  cf_auth_events=${cf_auth_events:-$CADDYFILE_AUTH_RATE_EVENTS_DEFAULT}
+  cf_auth_window=${cf_auth_window:-$CADDYFILE_AUTH_RATE_WINDOW_DEFAULT}
+  cf_page_events=${cf_page_events:-$CADDYFILE_PAGE_RATE_EVENTS_DEFAULT}
+  cf_page_window=${cf_page_window:-$CADDYFILE_PAGE_RATE_WINDOW_DEFAULT}
   [ -n "$cf_domain" ] || { echo "install.env has no DOMAIN." >&2; return 1; }
   [ -n "$cf_email" ] || { echo "install.env has no ACME_EMAIL." >&2; return 1; }
   printf '%s' "$cf_domain" | grep -Eqx '[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*' ||
@@ -41,12 +48,16 @@ caddyfile_write() {
     printf '%s' "$cf_ips" | grep -Eqx '[0-9A-Fa-f.:]+(/[0-9]{1,3})?( [0-9A-Fa-f.:]+(/[0-9]{1,3})?)*' ||
       { echo "ALLOWED_IPS in install.env is not a list of addresses like 203.0.113.7 198.51.100.0/24." >&2; return 1; }
   fi
-  printf '%s' "$cf_events" | grep -Eqx '[1-9][0-9]{0,8}' ||
-    { echo "EDGE_RATE_EVENTS in install.env is not a whole number above 0." >&2; return 1; }
-  printf '%s' "$cf_window" | grep -Eqx '[1-9][0-9]{0,5}(ms|s|m|h)' ||
-    { echo "EDGE_RATE_WINDOW in install.env is not a time like 1m or 30s." >&2; return 1; }
+  for cf_limit in "EDGE_AUTH_RATE_EVENTS $cf_auth_events" "EDGE_PAGE_RATE_EVENTS $cf_page_events"; do
+    printf '%s' "${cf_limit#* }" | grep -Eqx '[1-9][0-9]{0,8}' ||
+      { echo "${cf_limit%% *} in install.env is not a whole number above 0." >&2; return 1; }
+  done
+  for cf_limit in "EDGE_AUTH_RATE_WINDOW $cf_auth_window" "EDGE_PAGE_RATE_WINDOW $cf_page_window"; do
+    printf '%s' "${cf_limit#* }" | grep -Eqx '[1-9][0-9]{0,5}(ms|s|m|h)' ||
+      { echo "${cf_limit%% *} in install.env is not a time like 1m or 30s." >&2; return 1; }
+  done
   # The values are checked above: none holds a quote, a brace, a backslash, an ampersand or a line break.
-  awk -v heading=1 -v domain="$cf_domain" -v email="$cf_email" -v ips="$cf_ips" -v events="$cf_events" -v window="$cf_window" '
+  awk -v heading=1 -v domain="$cf_domain" -v email="$cf_email" -v ips="$cf_ips" -v auth_events="$cf_auth_events" -v auth_window="$cf_auth_window" -v page_events="$cf_page_events" -v page_window="$cf_page_window" '
     # The heading of the template is about the template: the file written gets its own.
     NR == 1 {
       print "# Written by DmzBot\047s installer (deploy/install.sh) from Caddyfile.template and install.env, and written again"
@@ -64,8 +75,10 @@ caddyfile_write() {
       gsub(/\{\$DOMAIN\}/, domain)
       gsub(/\{\$ACME_EMAIL\}/, email)
       gsub(/\{\$ALLOWED_IPS\}/, ips)
-      gsub(/\{\$EDGE_RATE_EVENTS\}/, events)
-      gsub(/\{\$EDGE_RATE_WINDOW\}/, window)
+      gsub(/\{\$EDGE_AUTH_RATE_EVENTS\}/, auth_events)
+      gsub(/\{\$EDGE_AUTH_RATE_WINDOW\}/, auth_window)
+      gsub(/\{\$EDGE_PAGE_RATE_EVENTS\}/, page_events)
+      gsub(/\{\$EDGE_PAGE_RATE_WINDOW\}/, page_window)
       if ($0 ~ /\{\$[A-Za-z_]+\}/) { print "The Caddyfile template names a value install.env does not give: " $0 > "/dev/stderr"; exit 1 }
       print
     }

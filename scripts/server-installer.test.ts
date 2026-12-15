@@ -765,7 +765,7 @@ describe("the edge's parameters and Caddyfile (install.env, 2026-12-12-09)", () 
   it("writes install.env for root alone and the Caddyfile from the repository's template, with the edge's defaults", () => {
     const result = run([...INSTALL]);
     expect(result.status, result.all).toBe(0);
-    expect(params(result.install)).toBe(`DOMAIN=bots.example.com\nACME_EMAIL=ops@example.com\nEDGE_RATE_EVENTS=20\nEDGE_RATE_WINDOW=1m\nAGE_RECIPIENT=${AGE}\n`);
+    expect(params(result.install)).toBe(`DOMAIN=bots.example.com\nACME_EMAIL=ops@example.com\nEDGE_AUTH_RATE_EVENTS=30\nEDGE_AUTH_RATE_WINDOW=1m\nEDGE_PAGE_RATE_EVENTS=1200\nEDGE_PAGE_RATE_WINDOW=1m\nAGE_RECIPIENT=${AGE}\n`);
     expect(statSync(join(result.install, "install.env")).mode & 0o777).toBe(0o600);
     for (const path of ["deploy/lib/caddyfile.sh", "deploy/caddy/Caddyfile.template"]) {
       expect(result.calls.some((call) => call.startsWith("curl ") && call.includes(`${SOURCE}/${path} -o `)), path).toBe(true);
@@ -790,10 +790,10 @@ describe("the edge's parameters and Caddyfile (install.env, 2026-12-12-09)", () 
     expect(first.status, first.all).toBe(0);
     expect(params(first.install)).toContain('ALLOWED_IPS="203.0.113.7 198.51.100.0/24"\n');
     expect(caddyfile(first.install)).toContain("@blocked not remote_ip 203.0.113.7 198.51.100.0/24\n");
-    writeFileSync(join(first.install, "install.env"), params(first.install).replace("EDGE_RATE_EVENTS=20", "EDGE_RATE_EVENTS=50"));
+    writeFileSync(join(first.install, "install.env"), params(first.install).replace("EDGE_AUTH_RATE_EVENTS=30", "EDGE_AUTH_RATE_EVENTS=50"));
     const again = run([], {}, { dir: first.dir });
     expect(again.status, again.all).toBe(0);
-    expect(params(first.install)).toContain("EDGE_RATE_EVENTS=50\n");
+    expect(params(first.install)).toContain("EDGE_AUTH_RATE_EVENTS=50\n");
     expect(params(first.install)).toContain("ACME_EMAIL=ops@example.com\n");
     expect(caddyfile(first.install)).toContain("\t\t\t\tevents 50\n");
     expect(again.docker).toContain("docker compose restart caddy");

@@ -48,32 +48,28 @@
 		respond @blocked 403
 		# only with ALLOWED_IPS: end
 
-		# Per IP, on what is reached without a session: sign-in and the rest of /api/identity/, the hooks, and the pages.
-		# The server also limits sign-in per account.
+		# Per IP, and a company behind one NAT address is one IP for everyone in it. The tight limit is only on the identity's
+		# public writes, what someone without a session can try again and again: sign-in and its code, recovery, unlock,
+		# accepting an invite and the setup links (server/identity/route-permissions.ts, PUBLIC_IDENTITY_POSTS). The server
+		# also limits sign-in per account. Every other request but the app's files has only a wide limit against floods:
+		# GET /api/identity/me and the pages come with every load of the app.
 		rate_limit {
-			zone identity {
+			zone identity_writes {
 				match {
-					path /api/identity/*
+					method POST
+					path /api/identity/sign-in /api/identity/sign-in/code /api/identity/sign-in/code/resend /api/identity/links/check /api/identity/invites/accept /api/identity/recovery /api/identity/recovery/complete /api/identity/unlock /api/identity/email/confirm /api/identity/setup /api/identity/setup/smtp /api/identity/setup/code
 				}
 				key {remote_host}
-				events {$EDGE_RATE_EVENTS}
-				window {$EDGE_RATE_WINDOW}
+				events {$EDGE_AUTH_RATE_EVENTS}
+				window {$EDGE_AUTH_RATE_WINDOW}
 			}
-			zone hooks {
+			zone flood {
 				match {
-					path /hooks/*
+					not path /assets/*
 				}
 				key {remote_host}
-				events {$EDGE_RATE_EVENTS}
-				window {$EDGE_RATE_WINDOW}
-			}
-			zone pages {
-				match {
-					not path /api/* /hooks/* /assets/*
-				}
-				key {remote_host}
-				events {$EDGE_RATE_EVENTS}
-				window {$EDGE_RATE_WINDOW}
+				events {$EDGE_PAGE_RATE_EVENTS}
+				window {$EDGE_PAGE_RATE_WINDOW}
 			}
 		}
 

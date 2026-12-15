@@ -101,9 +101,9 @@ jobs:
           set -euo pipefail
           docker rm -f dmz >/dev/null
           # The VM's own Caddy, with the WAF and the per-IP limit, on the Caddyfile the installer writes from the one
-          # template (2026-12-12-09, Task 3). The limit is raised here: this step asks the same pages many times.
+          # template (2026-12-12-09, Task 3). The wide limit is raised here: this step asks the same pages many times.
           docker build -q -t dmzbot-caddy:ci deploy/caddy
-          printf 'DOMAIN=localhost\nACME_EMAIL=ci@example.com\nEDGE_RATE_EVENTS=100000\nEDGE_RATE_WINDOW=1m\n' > deploy/install.env
+          printf 'DOMAIN=localhost\nACME_EMAIL=ci@example.com\nEDGE_PAGE_RATE_EVENTS=100000\n' > deploy/install.env
           . deploy/lib/caddyfile.sh && caddyfile_write deploy/caddy/Caddyfile.template deploy/install.env deploy/Caddyfile
           printf 'DOMAIN=localhost\nENGINES=\nDMZ_IMAGE=dmzbot:ci\nCADDY_IMAGE=dmzbot-caddy:ci\n' > deploy/.env
           docker compose -f deploy/docker-compose.yml up -d --no-build

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { PUBLIC_IDENTITY_POSTS } from "../../server/identity/route-permissions.ts";
+
 // The edge of a company's VM (2026-12-12-09, Tarefa 3): one Caddyfile template, written into the server's Caddyfile from
 // the install's parameters by one function that deploy/install.sh and deploy/update.sh share.
 const ROOT = join(import.meta.dirname, "..", "..");
@@ -16,7 +18,9 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const PARAMS = "DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example\nEDGE_RATE_EVENTS=20\nEDGE_RATE_WINDOW=1m\n";
+const PARAMS = "DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example\nEDGE_AUTH_RATE_EVENTS=30\nEDGE_AUTH_RATE_WINDOW=1m\nEDGE_PAGE_RATE_EVENTS=1200\nEDGE_PAGE_RATE_WINDOW=1m\n";
+/** The two zones of the per-IP limit, as written: the identity's public writes, then the wide one against floods. */
+const zones = (text: string) => [...text.matchAll(/zone (\w+) \{([\s\S]*?)\n\t{3}\}/g)].map((m) => [m[1]!, lines(m[2]!)] as const);
 
 /** Runs caddyfile_write on a parameters file of `params`: the Caddyfile it wrote, or its refusal. */
 function render(params: string) {
@@ -66,15 +70,18 @@ describe("the Caddyfile template", () => {
     expect(template.lastIndexOf("{$ALLOWED_IPS}")).toBeLessThan(end);
   });
 
-  it("limits each IP on sign-in, the hooks and the pages, by the parameters", () => {
+  // The orchestrator's decision on the edge limit (2026-12-16): 20 a minute per IP on sign-in and the pages stops a company
+  // behind one NAT address. The tight limit is for the identity's public writes alone; everything else has a wide one.
+  it("limits each IP tightly only on the identity's public writes, and widely on the rest, by the parameters", () => {
     const limit = template.slice(template.indexOf("rate_limit {"), template.indexOf("# The WAF"));
-    for (const zone of ["identity", "hooks", "pages"]) expect(limit).toContain(`zone ${zone} {`);
-    expect(limit).toContain("path /api/identity/*");
-    expect(limit).toContain("path /hooks/*");
-    expect(limit).toContain("not path /api/* /hooks/* /assets/*");
-    expect(limit.match(/key \{remote_host\}/g)).toHaveLength(3);
-    expect(limit.match(/events \{\$EDGE_RATE_EVENTS\}/g)).toHaveLength(3);
-    expect(limit.match(/window \{\$EDGE_RATE_WINDOW\}/g)).toHaveLength(3);
+    const [writes, flood, ...more] = zones(limit);
+    expect(more).toEqual([]);
+    expect(writes![0]).toBe("identity_writes");
+    expect(writes![1]).toEqual(["match {", "method POST", `path ${PUBLIC_IDENTITY_POSTS.join(" ")}`, "}", "key {remote_host}", "events {$EDGE_AUTH_RATE_EVENTS}", "window {$EDGE_AUTH_RATE_WINDOW}"]);
+    expect(flood![0]).toBe("flood");
+    expect(flood![1]).toEqual(["match {", "not path /assets/*", "}", "key {remote_host}", "events {$EDGE_PAGE_RATE_EVENTS}", "window {$EDGE_PAGE_RATE_WINDOW}"]);
+    // GET /api/identity/me opens every load of the app: it is under the wide limit only.
+    expect(PUBLIC_IDENTITY_POSTS).not.toContain("/api/identity/me");
   });
 
   it("runs the WAF by route (Q54): off on the stream, the app's files and the health probe; detection only on the signed-in API; blocking elsewhere", () => {
@@ -99,7 +106,7 @@ describe("the Caddyfile template", () => {
 
   it("names no value of its own: every one comes from the parameters", () => {
     const names = [...new Set([...template.matchAll(/\{\$(\w+)\}/g)].map((m) => m[1]))].sort();
-    expect(names).toEqual(["ACME_EMAIL", "ALLOWED_IPS", "DOMAIN", "EDGE_RATE_EVENTS", "EDGE_RATE_WINDOW"]);
+    expect(names).toEqual(["ACME_EMAIL", "ALLOWED_IPS", "DOMAIN", "EDGE_AUTH_RATE_EVENTS", "EDGE_AUTH_RATE_WINDOW", "EDGE_PAGE_RATE_EVENTS", "EDGE_PAGE_RATE_WINDOW"]);
   });
 });
 
@@ -118,8 +125,7 @@ describe.runIf(posix)("caddyfile_write (deploy/lib/caddyfile.sh)", () => {
     expect(text.split("\n").findIndex((line) => line === "{")).toBeGreaterThan(0);
     expect(lines(text)).toContain("email ops@acme.example");
     expect(lines(text)).toContain("dmz.acme.example {");
-    expect(text.match(/events 20\n/g)).toHaveLength(3);
-    expect(text.match(/window 1m\n/g)).toHaveLength(3);
+    expect(zones(text).map(([zone, body]) => [zone, body.slice(-2)])).toEqual([["identity_writes", ["events 30", "window 1m"]], ["flood", ["events 1200", "window 1m"]]]);
     expect(result.left).toEqual(["Caddyfile", "install.env"]);
   });
 
@@ -141,8 +147,9 @@ describe.runIf(posix)("caddyfile_write (deploy/lib/caddyfile.sh)", () => {
   it("takes the edge limit's defaults when install.env has none", () => {
     const result = render("DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example\n");
     expect(result.status, result.stderr).toBe(0);
-    expect(result.caddyfile!.match(/events 20\n/g)).toHaveLength(3);
-    expect(result.caddyfile!.match(/window 1m\n/g)).toHaveLength(3);
+    expect(zones(result.caddyfile!).map(([zone, body]) => [zone, body.slice(-2)])).toEqual([["identity_writes", ["events 30", "window 1m"]], ["flood", ["events 1200", "window 1m"]]]);
+    const own = render("DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example\nEDGE_AUTH_RATE_EVENTS=60\nEDGE_AUTH_RATE_WINDOW=30s\nEDGE_PAGE_RATE_EVENTS=5000\nEDGE_PAGE_RATE_WINDOW=2m\n");
+    expect(zones(own.caddyfile!).map(([zone, body]) => [zone, body.slice(-2)])).toEqual([["identity_writes", ["events 60", "window 30s"]], ["flood", ["events 5000", "window 2m"]]]);
   });
 
   it("refuses a value that could write Caddyfile of its own, and writes nothing", () => {
@@ -152,8 +159,10 @@ describe.runIf(posix)("caddyfile_write (deploy/lib/caddyfile.sh)", () => {
       ["DOMAIN=dmz.acme.example {\nACME_EMAIL=ops@acme.example\n", "DOMAIN in install.env is not a name like dmz.example.com."],
       ["DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example }\n", "ACME_EMAIL in install.env is not an e-mail address."],
       [`${PARAMS}ALLOWED_IPS=203.0.113.7 } respond 200\n`, "ALLOWED_IPS in install.env is not a list of addresses like 203.0.113.7 198.51.100.0/24."],
-      ["DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example\nEDGE_RATE_EVENTS=lots\n", "EDGE_RATE_EVENTS in install.env is not a whole number above 0."],
-      ["DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example\nEDGE_RATE_WINDOW=1 m\n", "EDGE_RATE_WINDOW in install.env is not a time like 1m or 30s."],
+      ["DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example\nEDGE_AUTH_RATE_EVENTS=lots\n", "EDGE_AUTH_RATE_EVENTS in install.env is not a whole number above 0."],
+      ["DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example\nEDGE_PAGE_RATE_EVENTS=0\n", "EDGE_PAGE_RATE_EVENTS in install.env is not a whole number above 0."],
+      ["DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example\nEDGE_AUTH_RATE_WINDOW=1 m\n", "EDGE_AUTH_RATE_WINDOW in install.env is not a time like 1m or 30s."],
+      ["DOMAIN=dmz.acme.example\nACME_EMAIL=ops@acme.example\nEDGE_PAGE_RATE_WINDOW=}\n", "EDGE_PAGE_RATE_WINDOW in install.env is not a time like 1m or 30s."],
     ] as const) {
       const result = render(params);
       expect(result.status, params).not.toBe(0);

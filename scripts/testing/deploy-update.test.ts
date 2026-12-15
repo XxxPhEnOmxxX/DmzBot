@@ -541,7 +541,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
 
   // An install the installer made (2026-12-12-09, Q225): its Caddyfile is written again from install.env at each update,
   // with the installer's own template and function, so the domain and the list of addresses survive it.
-  const installerInstall = (params = 'DOMAIN=bots.example.test\nACME_EMAIL=ops@example.test\nALLOWED_IPS="203.0.113.7 198.51.100.0/24"\nEDGE_RATE_EVENTS=20\nEDGE_RATE_WINDOW=1m\n') => {
+  const installerInstall = (params = 'DOMAIN=bots.example.test\nACME_EMAIL=ops@example.test\nALLOWED_IPS="203.0.113.7 198.51.100.0/24"\nEDGE_AUTH_RATE_EVENTS=30\nEDGE_AUTH_RATE_WINDOW=1m\nEDGE_PAGE_RATE_EVENTS=1200\nEDGE_PAGE_RATE_WINDOW=1m\n') => {
     const box = install();
     rmSync(join(box.deploy, "docker-compose.yml"));
     writeFileSync(join(box.deploy, "compose.yaml"), "# Written by DmzBot's installer (deploy/install.sh), and written again each time it runs.\nname: dmzbot\nservices: {}\n");
