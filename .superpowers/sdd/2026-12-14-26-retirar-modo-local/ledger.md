@@ -268,8 +268,8 @@ Branch: `dev/2026-12-14-26-p2-fixture`, saída da `main` local `bfd394477a`, com
   1. O `ui launch --server-mode` de ponta a ponta (abrir o navegador do agent-browser, `wait-settle` com sessão viva), porque o binário não existe aqui. Provados à parte: `prepareUiFixture` no modo servidor, a prévia real do Vite com `devProxy` e o `ui flag` pela sessão (2.3).
   2. `pnpm dev:desktop` com `ELECTRON_START_URL`: não rodei. O `electron .` completo abre o app com o perfil desta máquina e o servidor próprio dele, e não havia isolamento combinado para isso. A decisão fica com o orquestrador.
 - **Pendências (anotadas na revisão do orquestrador):**
-  1. `ui launch --server-mode` com o agent-browser, de ponta a ponta: provar quando houver o binário.
-  2. `pnpm dev:desktop` com `ELECTRON_START_URL`: **não** rodar com o perfil desta máquina. Fica para a 2.7 ou para quando houver isolamento.
+  1. `ui launch --server-mode` com o agent-browser, de ponta a ponta: provar quando houver o binário. **Dono:** decide o orquestrador no fim do passo 3 (PR 2b).
+  2. `pnpm dev:desktop` com `ELECTRON_START_URL`: **não** rodar com o perfil desta máquina. Fica para quando houver isolamento. **Dono:** decide o orquestrador no fim do passo 3 (PR 2b).
 - **Efeito a conhecer:** depois de um `pnpm dev:seed`, o `pnpm dev` usa o proxy do modo servidor mesmo com o servidor no modo local. Para voltar, apague `dev-session.json` da pasta de dev. Está também no texto de verificação da 2.6 (`docs/verification/README.md`, “Server mode”).
 - **Desvios:**
   1. `scripts/dev-proxy.ts` é um arquivo novo fora da lista do plano: o `vite.config.ts` também é a configuração do vitest, e a função de cabeçalhos ficou num módulo leve e testável, sem os módulos do servidor.
@@ -305,3 +305,29 @@ Branch: `dev/2026-12-14-26-p2-fixture`, saída da `main` local `bfd394477a`, com
   - `pnpm lint` e `pnpm typecheck` exit 0.
 - **`docker.yml` (EXP item 6, no commit `ci(servidor)` seguinte):** no passo da caixa real, os quatro `docker run` (`dmz-stock`, `dmz-required`, `dmz-box`, `dmz-checkfail`) ganham `-e DMZ_MODE=server -e DMZ_PUBLIC_URL=https://dmz.example.test`, e o passo, uma linha de comentário. `healthy()` e `engines()` continuam em `/api/health` e `/api/health/engines`, públicos no modo servidor segundo o experimento. Não provado aqui: Linux, Docker e a imagem real; fica para o CI do PR com `full-ci`. `ci-workflow.test.ts` passa com a mudança.
 - **O PR do passo 2 não foi aberto:** espera a revisão do orquestrador.
+
+## Passo 2b — desenvolvimento no modo servidor sem risco à pasta real (PR 2b)
+
+Branch: `dev/2026-12-14-26-p2b-dev-seguro`, saída da `origin/main` `6e7a90baf3` (merge do PR #58).
+
+- **Desvio da estrutura de PRs do plano** (decisão do orquestrador): um PR pequeno entre o passo 2 e o passo 3. O passo 3 espera o merge da 2026-12-13-06 (plano, Ordem, Q329), e o risco apontado pelo Code Review do #10 no PR #58 não espera. Entram três dos quatro opcionais do #10. A catraca por chamada (opcional 2) fica para o primeiro commit do passo 3, porque a `STILL_LOCAL` conflita com a 13-06.
+- **Risco:** sem `DMZ_DATA_DIR`, `pnpm dev:server --server-mode` e `pnpm dev:seed` usavam `~/.dmzbot`, que o modo servidor converte e que não volta ao modo local.
+- **Arquivos:**
+  - `server/data-dir.ts`: nova `devServerModeDataDir(env, comando)`, que devolve `DMZ_DATA_DIR` ou recusa com a mensagem (nomeia `DMZ_DATA_DIR`, diz que `~/.dmzbot` não voltaria ao modo local e pede o mesmo `DMZ_DATA_DIR` nos três comandos);
+  - `server/dev-server.ts`: com `--server-mode`, recusa antes de importar o servidor (sai com 1). Sem a opção, nada muda;
+  - `scripts/dev-seed.ts`: recusa do mesmo modo (`exitCode` 1) e não cai mais no `defaultDataDir()`;
+  - `vite.config.ts`: a configuração passa a função de `command` e lê `dev-session.json` só com `command === "serve"` (e fora do vitest, como antes); um build nunca lê;
+  - `docs/verification/README.md`, “Server mode”: o exemplo usa um `DMZ_DATA_DIR` temporário, diz que os três comandos levam o mesmo valor e por quê, e que só o `vite serve` lê a sessão;
+  - neste ledger: as duas verificações abertas da 2.5 ganham dono, “decide o orquestrador no fim do passo 3”.
+- **Vermelho**, na vaga de teste, com `--maxWorkers=2 --no-file-parallelism`, `scripts/dev-seed.test.ts` e `scripts/dev-proxy.test.ts`: 3 falharam e 11 passaram.
+  - `vite.config.ts` carregado pelo `loadConfigFromFile` do Vite como `build`, com uma sessão na pasta: `expected '__Host-dmz_session=dmzs_owner' to be null`;
+  - `server/dev-server.ts --server-mode` sem `DMZ_DATA_DIR`: `expected null to be 1`. Sem a recusa, o servidor subiu e foi morto no prazo de 20 s;
+  - `scripts/dev-seed.ts` sem `DMZ_DATA_DIR`: `expected +0 to be 1`, porque semeou a pasta padrão.
+  - **Segurança do vermelho:** os filhos rodam numa home temporária (`HOME` e `USERPROFILE`), com `VITEST` mantido no ambiente, que faz o `defaultDataDir` recusar a home real. O servidor do vermelho subiu nessa home, na porta 19731, que ficou livre depois.
+- **Verde:**
+  - os mesmos arquivos, 14 de 14:
+    - os dois comandos recusam sem `DMZ_DATA_DIR`, com a mensagem e sem criar `.dmzbot` na home;
+    - o `dev:seed` com `DMZ_DATA_DIR` semeia essa pasta;
+    - o config lê a sessão no `serve` e não no `build`;
+  - `pnpm lint` e `pnpm typecheck` exit 0.
+- **Não mudou:** o `pnpm dev:server` sem `--server-mode`, que continua no `defaultDataDir()` e no modo local. A spec já fala da pasta de dados de dev sem fixar `~/.dmzbot`, então não mudou.
