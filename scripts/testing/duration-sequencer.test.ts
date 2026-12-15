@@ -7,15 +7,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseSequencer, type TestSequencerConstructor, type TestSpecification, type Vitest } from "vitest/node";
-import viteConfig from "../../vite.config.ts";
 import { VITEST_SHARDS } from "../ci-scope.mjs";
 import { DurationSequencer, NODE_TESTS_SECONDS, SHARD_WEIGHTS_FILE, loadPlatformShardWeights, loadShardWeights, planShards, weightKey } from "./duration-sequencer.ts";
 import { isPortableE2e } from "./host-e2e.ts";
+import { vitestConfig } from "./vitest-config.ts";
 import { buildWeights, mergePlatformWeights, parseVitestLog, RUNNER_PLATFORMS } from "./update-shard-weights.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const WEIGHTS = loadShardWeights(ROOT);
-const FILES = globSync(viteConfig.test?.include ?? [], { cwd: ROOT, exclude: (file) => /(^|[\\/])node_modules$/.test(file) })
+const TEST_CONFIG = await vitestConfig();
+const FILES = globSync(TEST_CONFIG.include ?? [], { cwd: ROOT, exclude: (file) => /(^|[\\/])node_modules$/.test(file) })
   .map((file) => file.split(path.sep).join("/"))
   .sort();
 const specs = (files: readonly string[]) => files.map((file) => ({ moduleId: path.join(ROOT, file) }) as TestSpecification);
@@ -45,7 +46,7 @@ afterEach(() => {
 
 describe("vitest shard balance", () => {
   it("is the sequencer the suite runs with", () => {
-    expect(viteConfig.test?.sequence?.sequencer ?? BaseSequencer).toBe(DurationSequencer);
+    expect(TEST_CONFIG.sequence?.sequencer ?? BaseSequencer).toBe(DurationSequencer);
   });
 
   it.each(CI_PLATFORMS)("gives no $os shard much more recorded time than the others", ({ platform, count, files }) => {

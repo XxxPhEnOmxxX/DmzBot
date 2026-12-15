@@ -5,6 +5,8 @@ import { once } from "node:events";
 import { createServer, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadConfigFromFile, type ProxyOptions } from "vite";
 import { describe, expect, it } from "vitest";
 
 import { DEV_SESSION_FILE, devProxy, readDevSession } from "./dev-proxy.ts";
@@ -64,6 +66,37 @@ describe("the dev session file", () => {
     writeFileSync(join(dir, DEV_SESSION_FILE), JSON.stringify(session));
     expect(() => readDevSession(dir, { DMZ_DEV_AS: "admin" })).toThrow(/DMZ_DEV_AS/);
   });
+});
+
+describe("vite.config.ts", () => {
+  /** The cookie the config's API proxy sends, loaded as Vite loads it for `command`, outside vitest. */
+  const cookieFor = async (command: "build" | "serve") => {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-dev-session-"));
+    writeFileSync(join(dataDir, DEV_SESSION_FILE), JSON.stringify({
+      publicUrl: OWNER.publicUrl,
+      owner: { email: "owner@acme.test", cookie: OWNER.cookie },
+      member: { email: "ana@acme.test", cookie: "__Host-dmz_session=dmzs_member" },
+    }));
+    const saved = { VITEST: process.env.VITEST, DMZ_DATA_DIR: process.env.DMZ_DATA_DIR };
+    delete process.env.VITEST;
+    process.env.DMZ_DATA_DIR = dataDir;
+    try {
+      const root = fileURLToPath(new URL("..", import.meta.url));
+      const loaded = await loadConfigFromFile({ command, mode: command === "build" ? "production" : "development" }, join(root, "vite.config.ts"), root, "silent");
+      const api = loaded!.config.server?.proxy?.["/api"] as ProxyOptions;
+      return (api.headers as Record<string, string> | undefined)?.cookie ?? null;
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  };
+
+  it("reads the dev session for vite serve only, never for a build", async () => {
+    expect(await cookieFor("build")).toBeNull();
+    expect(await cookieFor("serve")).toBe(OWNER.cookie);
+  }, 60_000);
 });
 
 describe("a Vite page behind the dev proxy", () => {
