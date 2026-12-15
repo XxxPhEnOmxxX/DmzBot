@@ -716,7 +716,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
       }
       expect(text).not.toMatch(/^\s*- "?(?:[0-9.]+:)?8800:/m);
     }
-    for (const line of ['test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot"]', "init: true", "shm_size: 512m", '- "80:80"', '- "443:443"',
+    for (const line of [`test: ["CMD-SHELL", "curl -sf --max-time 4 --unix-socket /run/dmzbot/http.sock http://localhost/api/health | grep -qxF '{\\"ok\\":true}'"]`, "init: true", "shm_size: 512m", '- "80:80"', '- "443:443"',
       "- edge:/run/dmzbot", "type: tmpfs"]) {
       expect(written).toContain(line);
       expect(manual).toContain(line);

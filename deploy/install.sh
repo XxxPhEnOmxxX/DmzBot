@@ -871,8 +871,9 @@ services:
       # Passed only when .env sets them: an empty one would still be set, and Settings' own mail server is used when not.
       DMZ_SIGNIN_SMTP_URL:
       DMZ_SIGNIN_SMTP_FROM:
+    # Through Caddy's socket, as Caddy asks: only there the server answers {"ok":true} (Q235), so healthy proves that way in.
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot"]
+      test: ["CMD-SHELL", "curl -sf --max-time 4 --unix-socket /run/dmzbot/http.sock http://localhost/api/health | grep -qxF '{\"ok\":true}'"]
       interval: 30s
       timeout: 5s
       retries: 3
