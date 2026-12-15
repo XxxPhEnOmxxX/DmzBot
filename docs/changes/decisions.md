@@ -1487,3 +1487,26 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26, 2026-12-13-06, 2026-12-12-09 e 2026-12-13-05.
 - **Validade:** até a entrega da 2026-12-14-26.
 - **Efeito:** registrado no [grilling da 14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). Depois do merge da 05, as vagas de teste vão às duas trilhas da 13-06 e ao passo 2 da 14-26 (a 14-24 entra na primeira vaga livre); a 12-09 começa ao fim do passo 2.
+
+<a id="triagem-das-observacoes-q313"></a>
+
+## 2026-12-14 — Triagem das observações do experimento da Q313
+
+- **Pergunta:** nenhuma ao usuário; triagem só de leitura pedida pelo orquestrador com o ok da Q337 (relatório em scratch local, fora do Git pelo AGENTS.md: `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/triagem-observacoes-q313.md`).
+- **Citação:** decisão do orquestrador sobre a triagem.
+- **Escopo:** 2026-12-14-30 (nova) e 2026-12-14-26.
+- **Validade:** até a entrega da 2026-12-14-30.
+- **Efeito:**
+  1. **(a)** O bot da pessoa na barra lateral do dono e o 404 ao escrever são o esperado (ADR 0011 §3.1 e §3.3); o defeito é a interface oferecer composer e “Nova conversa” a quem não lê as conversas, contra `DESIGN.md:548`. Registrada a correção **2026-12-14-30** (`aberta`); o plano curto decide se o contrato do bot muda (nesse caso, vira ajuste) e vem ao usuário. Executa depois da 2026-12-14-26, que muda `src/` no passo 7.
+  2. **(b)** As leituras repetidas de `/api/auth/session` são releituras por evento, iguais às do modo local; sem regra que as limite, não é defeito.
+  3. **(c)** A chamada a `/api/auth/cli-login` (rota `off`) não tem efeito visível; o passo 7.3 da 2026-12-14-26 retira a tela e a rota.
+
+<a id="insumos-da-14-26-sao-scratch"></a>
+
+## 2026-12-14 — Correção: os insumos da 2026-12-14-26 são scratch local
+
+- **Pergunta:** nenhuma; correção do orquestrador.
+- **Citação:** AGENTS.md: em `.superpowers/sdd/<mudança>/` versionam-se só `grilling.md`, `ledger.md` e `report.md`; o resto é scratch.
+- **Escopo:** 2026-12-14-26.
+- **Validade:** até a entrega.
+- **Efeito:** o commit `ae609da7b2` e a entrada [#spec-da-14-26-aprovada](#spec-da-14-26-aprovada) diziam que os inventários, o experimento da Q313 e os mapas de remoção estavam guardados junto do grilling; eles não foram versionados (o `.gitignore` da pasta os recusa, como deve). Ficam como scratch local em `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, legíveis por todo executor desta máquina; o plano passa a citá-los por esse caminho. O que deles o plano usa como decisão já está na spec e no plano; o resto é localização de arquivos e linhas, que o executor confere com `git grep`.
