@@ -12,7 +12,8 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
 | 2.2 | `db402113e9` | Ver “Tarefa 2.2” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos. |
 | 2.2, correção | `dc436128da` | Conforme na revisão do orquestrador. |
 | 2.3 | `c5419d8dde` | Ver “Tarefa 2.3” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos (o `ui launch` no modo servidor é da 2.5). |
-| 2.4 | este commit | Ver “Tarefa 2.4” abaixo. |
+| 2.4 | `916aa30982` | Ver “Tarefa 2.4” abaixo. Conforme na revisão do orquestrador, com os três desvios aceitos. |
+| 2.5 | este commit | Ver “Tarefa 2.5” abaixo. |
 
 ### Conferência antes da 2.1
 
@@ -140,3 +141,50 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
   1. São 439, não os 387 do M1 §3.1. A regra conta por chamada e não por menção, e soma `launchOwnHomeFixture`, `launchUi`, `serve` e `launch`; a árvore também cresceu desde o inventário. Já estão no modo servidor e ficam fora os 8 de `startIdentityServer` e `server/identity/{authorization,routes,server-mode}.e2e`.
   2. Escapam da contagem os arquivos que sobem servidor por outro caminho. Por exemplo: `server/cloud-home-refused.test.ts` e `hosted-workspace-refused.test.ts` (o ponto de entrada vem numa variável; são testes de partida recusada), testes que sobem um script de prévia (`team-computers-ui.e2e`) e os testes do `companion/`. O inventário já aceitava esse limite.
   3. A granularidade é o arquivo: um arquivo com um lançamento no modo servidor e outro no modo local conta como migrado.
+- **No merge (pedido do orquestrador na revisão da 2.4):** entre a 13-06 e o passo 2, quem entrar por último na `main` roda `DMZ_FIXTURE_RATCHET_WRITE=1 pnpm exec vitest run scripts/testing/fixture-mode-ratchet.test.ts` se algum arquivo listado tiver sumido, e confere no diff que a regeneração só tirou arquivos.
+
+### Tarefa 2.5: desenvolvimento
+
+- **Arquivos:**
+  - `server/dev-server.ts`: `--server-mode` põe `DMZ_MODE=server`, `DMZ_PUBLIC_URL=https://dmz.example.test` e SMTP falso (`??=`), e tira `DMZ_DEV_TRUST_LOCAL_BROWSER`. Sem a opção, nada muda;
+  - novo `scripts/dev-seed.ts` e `package.json` `dev:seed`:
+    - semeia o dono (`owner@acme.test`) e uma pessoa com as permissões do dia a dia (`ana@acme.test`) no `identity.db` da pasta de dados de dev (`defaultDataDir()`: `DMZ_DATA_DIR` ou `.dmzbot` na home, como o `pnpm dev:server`);
+    - grava `dev-session.json` ao lado, com modo 0600, e imprime quem semeou, nunca a sessão;
+  - novo `scripts/dev-proxy.ts`: `devProxy(alvo, pessoa)` e `readDevSession(pasta, env)`:
+    - sem sessão, o proxy de hoje;
+    - com sessão, `/api` (com `ws`) reescreve `host`, `origin`, `x-forwarded-proto` e `cookie` (e põe `x-forwarded-for: 127.0.0.1`, como o rascunho), e o descritor reescreve os mesmos, sem o cookie;
+    - `DMZ_DEV_AS=member` troca o dono pela pessoa;
+  - `vite.config.ts`: `proxy: devProxy(...)`. A sessão só é lida fora do vitest (`VITEST`), porque o vitest usa o mesmo arquivo e nunca deve ler a pasta de dev;
+  - `scripts/testing/preview-fixture.ts`: `mountPreview` aceita `proxy` e **fixa** o próprio proxy por um plugin (`config`). Antes, o proxy da prévia se fundia com o do `vite.config.ts`; com uma sessão de dev deixada na máquina, os pedidos de uma fixture iriam com o cookie e o host públicos. O `ws: true` de `/api`, que a prévia herdava do `vite.config.ts`, agora é explícito;
+  - `scripts/testing/control-dmz-ui.ts`:
+    - `ui launch --server-mode` sobe a fixture no modo servidor e a prévia com `devProxy` como o dono;
+    - o handle ganha `cookie` e `token` (o desvio 3 da 2.3 fecha aqui);
+    - novo `prepareUiFixture` (idioma, boas-vindas, bot semeado);
+    - `uiApi` e `wait-settle` vão pela sessão e pelo token quando o handle os tem;
+    - `HELP_UI` cita `--server-mode`;
+  - `server/testing/server-fixture.ts`: semeada de novo, uma pessoa que já existe mantém o perfil (rodar `pnpm dev:seed` duas vezes não cria perfil órfão).
+- **Vermelho:**
+  - `scripts/dev-proxy.test.ts` antes do módulo: `Error: Cannot find module './dev-proxy.ts'`;
+  - o caso de isolamento da prévia, com o plugin desligado de propósito: o pedido nem chega à fixture, porque vai para o alvo do `vite.config.ts`; com o plugin, verde.
+- **Verde:**
+  - `pnpm lint` exit 0 e `pnpm typecheck` exit 0;
+  - com `--maxWorkers=2 --no-file-parallelism`: `dev-proxy.test` (8: a função reescreve os quatro e não leva o cookie para fora de `/api`; o arquivo de sessão; uma prévia real do Vite com `devProxy` contra um servidor que devolve os cabeçalhos; o isolamento), `dev-seed.test` (2: o portão do servidor admite as duas sessões, o dono com permissões administrativas e a pessoa sem; semeado de novo, as sessões são novas e as contas de pessoas e perfis não mudam), `control-dmz.test` (18, com `prepareUiFixture` no modo servidor), `server-fixture.test`, `fixture-mode-ratchet`, `file-size-ratchet`, `layer-import-ratchet` e `ci-scope`. São 266 testes verdes. Os e2e de interface que montam a prévia (`control-dmz-ui.e2e`, `cloud-preview.e2e` e `mobile-code-blocks-ui.e2e`) se pularam: não há agent-browser nesta máquina.
+- **Verificação real:**
+  - **Como rodou:** `server/dev-server.ts --server-mode` (o que `pnpm dev:server --server-mode` roda) num home temporário com o motor falso e o PATH selado (ambiente de `verificationServerEnvironment`), para não usar os dados nem os CLIs desta máquina. Depois `DMZ_DATA_DIR=<pasta temporária> pnpm dev:seed` e `pnpm dev --strictPort` duas vezes (dono na porta 19615; pessoa na 19616, com `DMZ_DEV_AS=member`). O log diz `local requests: no trust (server mode)`.
+  - **Pela API, só pelo Vite:**
+    - dono: sessão `admin`/`client` por cookie, `PATCH /api/config` 200, mensagem 202 e a resposta do motor falso pelo SSE;
+    - pessoa: sessão `client` (`ana@acme.test`), `PATCH /api/config` 403 (`providers.manage`), mensagem 202 e a resposta pelo SSE (na primeira tentativa, com o bot frio, a resposta chegou depois de 20 s e foi confirmada pelas mensagens).
+  - **No Chrome 150 instalado,** headless e com perfil descartável, por CDP (cópia da sonda do experimento da Q313), porque não há portal no canvas:
+    - a interface carrega logada como dono e como pessoa;
+    - `PATCH /api/config` da página dá 200 como dono e 403 como pessoa;
+    - o SSE que a página abre e um WS em `/api/events` recebem `hello`;
+    - o composer envia; nenhuma exceção na página. A captura do dono mostra a conversa;
+    - ressalva: a resposta ao texto enviado pela página ainda estava a caminho na captura; a prova da resposta pelo SSE é a da API.
+  - **Encerramento:** tudo o que subi foi encerrado pelo próprio id, e a pasta temporária foi apagada.
+- **Ficou sem prova:**
+  1. O `ui launch --server-mode` de ponta a ponta (abrir o navegador do agent-browser, `wait-settle` com sessão viva), porque o binário não existe aqui. Provados à parte: `prepareUiFixture` no modo servidor, a prévia real do Vite com `devProxy` e o `ui flag` pela sessão (2.3).
+  2. `pnpm dev:desktop` com `ELECTRON_START_URL`: não rodei. O `electron .` completo abre o app com o perfil desta máquina e o servidor próprio dele, e não havia isolamento combinado para isso. A decisão fica com o orquestrador.
+- **Desvios:**
+  1. `scripts/dev-proxy.ts` é um arquivo novo fora da lista do plano: o `vite.config.ts` também é a configuração do vitest, e a função de cabeçalhos ficou num módulo leve e testável, sem os módulos do servidor.
+  2. `preview-fixture.ts` e `server-fixture.ts` mudaram pelos motivos acima.
+  3. A verificação real usou o ambiente isolado de teste em vez da home da máquina.

@@ -36,6 +36,7 @@
     "dmz": "node --experimental-strip-types server/dmzbot.ts",
     "pair": "node --experimental-strip-types server/dmzbot.ts pair",
     "dev:server": "node --experimental-strip-types server/dev-server.ts",
+    "dev:seed": "node --experimental-strip-types scripts/dev-seed.ts",
     "mcp": "node --experimental-strip-types scripts/mcp-server.ts",
     "control:dmz": "node --experimental-strip-types scripts/control-dmz.ts",
     "shots": "node --experimental-strip-types scripts/shots.ts",

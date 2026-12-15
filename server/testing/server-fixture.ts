@@ -37,10 +37,12 @@ export interface SeededPerson {
 const shortId = () => randomUUID().slice(0, 8);
 
 function seedPerson(db: DatabaseSync, input: SeedPerson): SeededPerson {
-  const profileId = input.profile
+  // Seeded again (pnpm dev:seed run twice), a person keeps the profile they have and gets a new session.
+  const existing = input.email ? findPerson(db, input.email) : null;
+  const profileId = existing?.profileId ?? input.profile
     ?? createProfile(db, "cli", { name: input.profileName ?? `Fixture ${shortId()}`, permissions: [...input.permissions ?? []], requiresCode: false }).id;
   const email = input.email ?? (profileId === "owner" ? "owner@acme.test" : `person-${shortId()}@acme.test`);
-  const person = findPerson(db, email) ?? createPerson(db, { email, profileId, state: "active", name: input.name }, "cli");
+  const person = existing ?? findPerson(db, email) ?? createPerson(db, { email, profileId, state: "active", name: input.name }, "cli");
   const session = createSession(db, { person, deviceId: null, verified: true });
   // As if the person had just proved themselves again, which the sensitive routes (and making a token) ask for.
   db.prepare("UPDATE sessions SET reauth_at = ? WHERE id = ?").run(Date.now(), session.id);

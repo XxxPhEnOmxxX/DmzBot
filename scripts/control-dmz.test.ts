@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment, type VerificationServer } from "./control-dmz.ts";
 import { fixtureApi } from "../server/testing/fixture-fetch.ts";
+import { prepareUiFixture } from "./testing/control-dmz-ui.ts";
 
 const childEnv = (parentEnv: NodeJS.ProcessEnv) => verificationServerEnvironment(parentEnv, join(tmpdir(), "dmz-fixture-env"), 9100);
 
@@ -95,6 +96,13 @@ describe("a fixture in server mode", () => {
       const flagged = await runControlDmz(["ui", "flag", "--ui", handlePath, "--set", "features.showToolCalls=true"]);
       expect(flagged).toMatchObject({ ok: true, features: { showToolCalls: true } });
     });
+
+    it("prepares ui launch's fixture: settings by the owner's session, the seeded bot by the token", async () => {
+      const botId = await prepareUiFixture(server);
+      expect((await server.api!("GET", "/api/config")).body).toMatchObject({ language: "en" });
+      const { bots } = (await server.api!("GET", "/api/bots")).body as { bots: Array<{ id: string; name: string }> };
+      expect(bots.find((bot) => bot.id === botId)?.name).toBe("Pepper");
+    }, 60_000);
 
     it("lets the seeded owner in through api()", async () => {
       expect((await server.api!("GET", "/api/config")).status).toBe(200);
