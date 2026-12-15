@@ -192,3 +192,33 @@ Branch: `dev/2026-12-12-09-instalacao-b`, a partir da `origin/main` `4854a985`. 
 - **Item 3 (`708f9c99`):**
   - o teste das aspas simples nas pontas, pelo `param()` do `backup.sh`, mata a B3;
   - a recusa de `INSTALL_DIR` com espaço já existia (a classe de caracteres do parse) e ganhou teste por `--dir` e por `DMZ_INSTALL_DIR`.
+
+## Resto da Tarefa 6 da trilha B (ordem do orquestrador depois do bloco das 21:45)
+
+- O orquestrador aprovou os 180 dias e 1 GB do registro do operador.
+- **HTTPS (`ff38219c`):** `https_answers` exige o corpo exatamente igual a `{"ok":true}`, pelo Caddy (Q235). O servidor dá `{app, pid}` à própria máquina e `{"ok":true}` pela borda. O e2e das rotas fixa os bytes crus.
+- **`shellApi` (`dbb82edf`):**
+  - os valores estão em `shared/shell-api.ts` (`SHELL_API = { min: 1, minSecure: 1 }`), espalhados no descritor da borda em `server/identity/service.ts`;
+  - o teste afirma campo a campo (E7): `shellApi`, inteiros, sem `version`, e a versão do servidor ausente do texto.
+- **SMTP (`53ca70de`):**
+  - `--smtp-url-file` (600) e `--smtp-from` andam juntos; com eles, o instalador grava `DMZ_SIGNIN_SMTP_URL='…'` e `DMZ_SIGNIN_SMTP_FROM=…` no `.env`;
+  - a URL fica entre aspas simples, que o Compose lê literalmente (documentação do Compose: "Single-quoted values are used literally"). Por isso aspa e barra invertida são recusadas, e se escrevem `%27` e `%5C`;
+  - o `environment:` sem valor do `compose.yaml` é resolvido pelo `.env` do projeto (cena e2e do Compose "without flags the project's .env applies"), e por isso ficou como estava;
+  - a conferência do arquivo secreto é a mesma do comando de cópia (`private_file`).
+- **Em aberto:** a spec, na linha 76, lista "as variáveis do SMTP" no `install.env`, e na linha 98 manda gravar a URL no `.env`. Implementei só no `.env`; a pergunta está no relatório.
+
+## NC do item C (bloco das 22:30 do #10) e a decisão do orquestrador (`2bf36839`)
+
+- **NC:** o `backup.sh` rodava `sh -c "$COPY_COMMAND"' "$1"'`, e isso punha o comando, credencial incluída, no argv a cada backup.
+- **Decisão:**
+  - o `install.sh` copia o conteúdo do `--backup-copy-command-file`, byte a byte, para `backup-copy.sh` (700, root), ao lado do `backup.sh`;
+  - o `install.env` guarda só `BACKUP_COPY_SCRIPT=<caminho>`;
+  - o `backup.sh` roda `sh <script> <arquivo>` e recusa um script que não seja só do root (dono ≠ root, ou `& 077`), ou que falte.
+- **Saíram** as regras de uma linha e de um tipo de aspas do comando. Elas existiam só pelo formato do `install.env`, e com elas sai o teste da B3 (aspas simples nas pontas pelo `param()`), que deixou de ter objeto. O teste novo confere a cópia byte a byte, com duas linhas, as duas aspas e barra invertida.
+- **Teste da NC:**
+  - durante a cópia, o script lê `/proc/*/cmdline` de todos os processos;
+  - o teste exige que nenhum contenha a marca, um UUID novo a cada execução, porque a VM tem outros processos;
+  - as asserções são booleanas, para que uma falha não imprima as linhas de comando da máquina.
+  - A volta ao `sh -c` é pega pela asserção da marca.
+- **Spec:** as linhas 76, 95 e 111 dizem que a credencial fica num arquivo que o comando nomeia, nunca na linha de comando do programa chamado (o ponto 2 do #10).
+- **Fora do commit:** o plano (Tarefa 7, linha 117) ainda cita `BACKUP_COPY_COMMAND`, como registro do que foi pedido. O guia da trilha A ainda ensina `--backup-copy-command`; isso é da Tarefa 9.
