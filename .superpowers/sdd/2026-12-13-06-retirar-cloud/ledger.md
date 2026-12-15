@@ -144,7 +144,7 @@ Ramos fora de arquivos com nome do Cloud (resolver pelo valor de hoje):
 | `server/cloud-team-admin.ts` | fica (parcial: ramo sai) | T3 | `teamAdminSummary` e `CLOUD_TEAM_ADMIN_PATH` saem na T4, não na T3: `routes/cloud-signed.ts` e `cloud-signed-team-admin.test.ts` (T4) ainda os importam (escolha 1 da T3); o `index.ts` deixou de usá-los na T3; os tipos (`ConnectionHealthWord`, `ConnectionStatus`, `PersonConnectionState`, `TeamAdminSummary`) ficam para `host/connection-health-host.ts` | — |
 | `server/cloud-team.ts` | fica (parcial: ramo sai) | T3+T7 | tipos `CloudTeam`/`TeamRole` usados pelo modo servidor (`host/team-owners.ts`, `host/team-messages.ts`, `routes/team-owners.ts`, `routes/bot-access.ts` e outros); saem `personalMoveRefusal`, `memberLoginRefusal`, `teamMemberEmail`, `parseMemberClaim`, `teamRoleScopes`, `teamSessionExpiresAt`, `isTeamRole` quando o último consumidor sair (o de `sessions.ts` é 14-26) | ficam: `cloud-team.test.ts` |
 | `server/routes/team-phone.ts` | fica (parcial: ramo sai) | T3 | rotas `/api/team/phone-pairing` e `/api/team/phones` devolvem `PASS` sem `team` (`:63,75`): saem; `sessionMember` fica (usado por `routes/github-sign-in.ts`, `routes/mcp-servers.ts`, `routes/team-connections.ts`); entrada `REMAINING` (1) | ficam: `team-phone.test.ts` |
-| `server/team-welcome.ts` | fica (parcial: ramo sai) | T3 | o armazenamento atende `GET /api/me` e `PUT /api/me/welcome` (linha `base`, modo servidor); sai o `invited` das rotas assinadas | ficam: `team-welcome.test.ts` |
+| `server/team-welcome.ts` | fica (parcial: ramo sai) | T3 | ~~o armazenamento atende `GET /api/me` e `PUT /api/me/welcome` (linha `base`, modo servidor)~~ **Corrigido na T7:** não atendia. `PUT /api/me/welcome` já respondia 404 sem `team`, e a cauda do Team de `routes/me.ts` saiu em `dde4ce1f`; o módulo ficou sem chamador de produção (tabela de decisão do usuário); sai o `invited` das rotas assinadas | ficam: `team-welcome.test.ts` |
 | `server/cloud-lending.ts` | fica (parcial: ramo sai) | T4 | saem `cloudHomeLendingRefusal`, `cloudHomeOwnTurnRefusal` (só com `CLOUD_HOME`/`CLOUD_PERSONAL`, `index.ts:9542,4651,7606,12840`), `createCloudRoutineAuthors` (`CLOUD_HOME ?`, `:707`), `teamLendingRefusal`; ficam `answeredByPerson` (`host/acting-person.ts`), `requestCheckBack`/`CheckBackWake` (check-backs) e o que `browser/lent-chrome.ts` (14-26) usa. **T4:** saem `teamLendingRefusal` e `answersOwnersLine`; `cloudHomeLendingRefusal`, `cloudHomeOwnTurnRefusal` e `createCloudRoutineAuthors` **ficam**: `host/phones.ts:7,74,104` (prova do dono no desktop) e `host/cloud-lending-turns.ts` os usam fora do Cloud | ficam: `cloud-lending.test.ts` (sai o caso de `teamLendingRefusal`) |
 | `server/host/cloud-lending-turns.ts` | fica (parcial: ramo sai) | T4 | criado sempre (`index.ts:2766`) com `cloudHome: CLOUD_HOME !== null, team: CLOUD_TEAM?.name`; `roomRun`, `roomTurnStarted`, `roomTurnEnded` servem às salas; os ramos de Cloud saem | ficam: `cloud-lending-turns.test.ts` |
 | `server/cloud-sharing.ts` | fica | — | constantes de audiência (`CLOUD_NOBODY_KEY`, `CLOUD_OUTSIDE_KEY`) usadas pelo modo servidor (`host/person-cards.ts`, `automation-destinations.ts`, `host/team-routines.ts`, `host/cloud-team-host.ts`, `index.ts:1014,1030`); sai `cloudShared` com `cloud-home-settle.ts`. Quem alcança: modo servidor (04) | `cloud-sharing.test.ts` saiu na T4: só cobria `cloudShared` |
@@ -155,12 +155,12 @@ Ramos fora de arquivos com nome do Cloud (resolver pelo valor de hoje):
 | `server/team-connections.ts` | fica | — | 12 (`connector-gate.ts`, `managed-policy.ts` e outros) | ficam: `team-connections.test.ts` |
 | `server/host/team-owners.ts` | fica | — | modo servidor (04 T7) | ficam: `team-owners.test.ts` |
 | `server/routes/team-owners.ts` | fica | — | modo servidor (04 T7); entrada `REMAINING` (1) com motivo de modo local | ficam: `team-owners.test.ts` |
-| `server/host/team-messages.ts` | fica | — | modo servidor (04 T9) | ficam: `team-messages-department.test.ts`, `team-messages-thread-answer.test.ts`, `team-messages.test.ts` |
+| `server/host/team-messages.ts` | fica | — | modo servidor (04 T9) | ficam: `team-messages-department.test.ts`, `team-messages.test.ts`. **Corrigido na T7:** `team-messages-thread-answer.test.ts` saiu em `b55cd621`, porque só provava a resposta da caixa do Team a uma menção numa thread de sala, ramo que saiu com o `team` do módulo |
 | `server/host/team-presence-host.ts` | fica | — | modo servidor (04 T9) | ficam: `team-presence-host.test.ts` |
 | `server/team-presence.ts` | fica | — | modo servidor (04 T9) | ficam: `team-presence.test.ts` |
 | `server/host/team-private.ts` | fica | — | modo servidor (04 T4) | ficam: `team-private.test.ts` |
 | `server/host/team-routines.ts` | fica | — | 10 (04) | ficam: `team-routines.test.ts` |
-| `server/host/team-ai-owner.ts` | fica | — | `host/no-ai-notice.ts` (modo servidor); o uso de `index.ts:11913` (só `CLOUD_TEAM`) sai | ficam: `team-ai-owner.test.ts` |
+| `server/host/team-ai-owner.ts` | fica | — | `host/no-ai-notice.ts`; ~~(modo servidor)~~ **Corrigido na T7:** no modo servidor a recusa do `no-ai-notice` é sempre `null`; o `index.ts` passa `team: null` literal e o módulo fica intacto (decisão do orquestrador, T7 B; tabela de decisão do usuário); o uso de `index.ts:11913` (só `CLOUD_TEAM`) sai | ficam: `team-ai-owner.test.ts` |
 | `server/host/team-files-host.ts` | fica | — | 12 / modo servidor (`/api/team-files`, linhas `base`) | ficam: `team-files-host.test.ts` |
 | `server/host/team-files.ts` | fica | — | idem | ficam: `team-files.test.ts` |
 | `server/routes/team-files.ts` | fica | — | idem | — |
@@ -176,7 +176,7 @@ Ramos fora de arquivos com nome do Cloud (resolver pelo valor de hoje):
 | `server/team-library.ts` | fica | — | modo servidor (`/api/team-library/*`) | ficam: `team-library.test.ts` |
 | `server/team-library-pictures.ts` | fica | — | idem | ficam: `team-library-pictures.test.ts` |
 | `server/team-manifest.ts` | fica | — | idem (pacotes e compartilhamento) | ficam: `team-manifest.test.ts` |
-| `server/team-templates.ts` | fica | — | idem (`host/share.ts`, `routes/share.ts`) | — |
+| `server/team-templates.ts` | fica | — | ~~idem (`host/share.ts`, `routes/share.ts`)~~ **Corrigido na T7:** a biblioteca de modelos do time só existia com `CLOUD_TEAM`; no modo servidor `/api/share/library` já respondia 404. Desde `dde4ce1f`, `host/share.ts` passa `library = null` literal e `routes/share.ts` só importa o tipo (tabela de decisão do usuário). As linhas 176 a 178 conferem: `routes/teams.ts` serve `/api/teams/*` e `/api/team-library/*` | — |
 | `server/drivers/team-tools.ts` | fica | — | drivers Claude e Codex, sem constante do Cloud | — |
 | `server/drivers/agents-team-memory-tool.ts` | fica | — | `drivers/agents-call.ts`, sem constante do Cloud | — |
 | `server/headless/team-apply.ts` | fica | — | CLI headless (`headless/main.ts`), sem constante do Cloud | ficam: `team-apply.test.ts` |
@@ -749,7 +749,7 @@ Executor: Claude Code #4, 2026-12-15, no worktree da trilha A.
 - a `refusal` do `imageRouteTurnHost`, que passa a ser `() => null` porque é obrigatória em `image-route-turn.ts`;
 - `setDefaultApprovalMode` (`packages/phone-protocol/src/approval-mode.ts`), agora só com teste;
 - o código `"extension_login_hosted"` (`shared/extension-login.ts`, T10);
-- `here: null` de `createPlacesElsewhere`, que não é mais passado.
+- ~~`here: null` de `createPlacesElsewhere`, que não é mais passado.~~ **Corrigido na T7:** errado. O `index.ts` passa `here: DESKTOP_MANAGED ? "computer" : "server"` (`index.ts:807`), valor vivo nos modos local e servidor; o parâmetro fica. Só o valor `"cloud"` deixou de chegar. O tipo `"cloud"` do `elsewhereSchema` fica, porque vem do arquivo que o app grava (14-26).
 
 **Testes que perderam casos:**
 - `antigravity-leftovers.test.ts`: “is refused on a hosted team workspace”.
@@ -796,3 +796,54 @@ Autorizado pelo orquestrador depois da T6. Executor: Claude Code #4, 2026-12-15.
 | `plan-usage` | 1 falha: “reads each Cloud ChatGPT account's limits from its own Codex home” | verde | **trilha, T4** (`de3076a0c3` tirou `cloudHomeConfigured` de `chatgptAccountSignsInByDevice`). Corrigido: o caso, só do Cloud, sai, com o import de `chatgptAccountHome` que só ele usava. |
 
 Depois da correção, os três arquivos corrigidos passam: 86 testes passaram e 1 foi pulado.
+
+## Tarefa 7: execução
+
+Executor: Claude Code #4, 2026-12-15, no worktree da trilha A. Commits de `32929cd735` a `8199829f50`, todos com `pnpm typecheck` verde, menos dois que o Code Review #8 achou vermelhos e que o commit seguinte corrige: `80de6b1a` (corrigido em `8f7be2c3`) e `b55cd621` (corrigido em `ac7a6c7c`). A história não foi reescrita: isso ficou registrado como exceção (NC-1, `docs/changes/decisions.md#t7-revisao-do-8`).
+
+**Vermelho e verde.** A tarefa só retira código, então não há teste de ausência. O vermelho foram as catracas, que pediram cada acerto: `admin-scope` (`REMAINING`), `file-size` (`server/index.ts` de 14693 para 14504) e `route-permission` (a tabela).
+
+**Correções feitas no próprio quadro nesta tarefa** (as linhas trazem "Corrigido na T7"):
+- linha 147, `team-welcome.ts`;
+- linha 158, `team-messages.ts`: `team-messages-thread-answer.test.ts` saiu, e não fica (NC-5);
+- linha 163, `team-ai-owner.ts` e `no-ai-notice`;
+- linha 179, `team-templates.ts`. As linhas 176 a 178 foram conferidas e estão certas;
+- a nota do `here` de `createPlacesElsewhere`, na lista de pendências da T6.
+
+**Exclusões fora do quadro (NC-5).**
+- De produção. Vão à tabela de decisão do usuário como "confirmar a retirada ou devolver":
+  - `server/host/no-terminal.ts` (`80de6b1a`), por decisão do orquestrador nas notas da pausa;
+  - `server/host/access-requests.ts` (`b55cd621`), por decisão do orquestrador (T7 B; a 13-04 marcou o AskToChat como "sai do modo servidor");
+  - `server/routine-script-place.ts` (`dde4ce1f`), **sem decisão prévia**: o executor não parou para relatar antes de apagar. Era o interruptor `setScriptsRefused`/`scriptsRefused`, que só `host/routine-script-host.ts` ligava, com `team: CLOUD_TEAM !== null`, sempre falso. As três leituras (`host/routine-scripts.ts`, `routine-input.ts` e `team-backup.ts`) eram ramos mortos. Para devolver: o arquivo e as três leituras voltam como em `dde4ce1f^`, com o `index.ts` passando `team: false`, sem mudança de comportamento.
+- De testes, só do Team (Q8):
+  - `server/host/place-move.test.ts` (`6dda9a02`);
+  - `server/host/team-messages-thread-answer.test.ts` (`b55cd621`), com a linha 158 corrigida;
+  - `server/routes/team-owner-handoff.test.ts` (`dde4ce1f`), cujo corpo era só `{email}` do Team;
+  - `server/workspace-links.test.ts` (`70837e02`).
+
+**Catraca `admin-scope` (NC-2, `31567b39cb`).** `32929cd735` baixou os usos do `index.ts` de 8 para 5, e `dde4ce1f` zerou os de `routes/team-owners.ts`, os dois sem acertar `REMAINING`. Os dois usos de `cloudOwnerSession`/`cloudOwnerDevice` no `index.ts` ficam atribuídos à 2026-12-14-26, e não ao "modo local só". O modo servidor também autentica como `kind: "session"`, e os telefones e o empréstimo os usam fora do Cloud (confirmado pelo orquestrador). Em `036c52e865`, `sessions.ts` ficou com 2 usos ("the paired devices of the session file, which only local mode keeps") e `first-hour-host.ts` com 1, a única entrada que ainda cita a 13-06: a decisão é do usuário (tabela da T7).
+
+**Tabela de rotas (H, `2695dfcd2f` e `8199829f50`).**
+- Nenhuma linha diz mais "going away in 2026-12-13-06". Cada motivo diz o destino real: modo local (14-26), Boat, um caminho que só o cliente ainda nomeia (`/api/sync/*`, `/api/fleet/*`), as chamadas de saída ao serviço do DmzBot (`/api/cloud/*`) ou a decisão do usuário (`/api/team-move-in/*`, com `electron/team-move-main.mjs`).
+- Saem a linha `off("/api/slack/team/*")` e as duas regras dela no `CLIENT_ALLOW`. O handler saiu na T3, e mais nada a nomeia nesta trilha.
+- Quadro (decisão `t9-vermelhos-e-duvidas`): saem as três regras do `CLIENT_ALLOW` e as linhas `POST /api/board/items` e `PATCH,DELETE /api/board/items/:id`. `GET /api/board` fica: nesta trilha `src/components/room-feed/use-room-work.ts` ainda a chama. **Ponto da junção:** com a T9 da trilha B, a catraca "matches some route of the code with each of its lines" acusa `GET /api/board`, e a linha sai lá.
+- `off("/api/bots/:id/tasks/:id/share")` voltou em `db122fe4`, porque o cliente ainda o nomeia (`conversation-share.ts:52`), e `per-person.e2e` falhava desde a T3. A linha sai depois da T9 (na T10), quando o cliente deixar de nomeá-la.
+- Os `off` de `/api/bots/:id/messages/guarded`, `/requests/:id` e `/requests/:id/interrupt` seguem no `SERVICE_ALLOW` de `request-auth.ts`, para quem chama pelo loopback de serviço (14-26).
+
+**Notas de teste.**
+- `scripts/control-dmz.ts`, pelo `memory-gate-hooks`, liga `engineMemory` com `enabled: true` e sem host. Antes de `447d336f`, a fixture mostrava os avisos de busy-start do Cloud; agora não mostra. Só a fixture muda.
+- `codex-turns-4`: saiu em `22cd65e0f8` o `it.each` cujas duas linhas eram o Cloud home (`DMZ_CLOUD_ROLE`) e o hospedado (`DMZ_ADMIN_URL`), e que já falhava antes da trilha (ver "Testes que ligam o Cloud…"). A cobertura de integração do driver para o device code por conta acrescentada fica só no nível de `codex-account-home.test`, que prova o login por device code num servidor da própria pessoa. Um caso novo para o modo servidor estaria fora do plano.
+- O windows-hide (`server/windows-hide.test.ts:101`, com `electron/cloud-sync-mark.mjs`) sai na junção, porque nesta trilha o arquivo ainda existe (decisão do orquestrador).
+
+**Falhas conhecidas, anteriores ou de outra tarefa** (o CI confirma):
+- `service.test` "a failed erase reaches the caller…": ENOENT no `chmod` de `browser/downloads/<id>`. Falha igual na base `447d336f28`, sem mudança; é desta VM.
+- `scripts/testing/deploy-update-podman` (6) e `update-runner` (2): só desta VM, que roda os testes como root, e o `deploy/update.sh` recusa root ("run it as that user, without sudo"). As mesmas 8 falham na `main` da VM, sem nada desta trilha.
+- `scripts/testing/verification-docs` (3): as receitas de `docs/verification/` citam arquivos que a trilha retirou (`team-board`, `team-slack`, `team-bot-access`, `guarded-messages`, `shared-workspace-trust`, `organization-settings` e `local-computer-launch`). É documentação da T11 (plano, linha 160).
+- Os e2e que pedem Chrome real (`passkey-wall`, `hostile-pages` e `stream-v2`) foram pulados aqui e ficam para o CI.
+
+**Achados sem mudança:**
+- o `included?` de `bot-api-host.ts:71` não tem produtor (T9, pelo ledger);
+- a chave `serverError.cloud.personal` (`user-errors.ts` e locales) ficou sem uso desde `036c52e865`: catálogo da T10, com o `cloud_personal` de `packages/phone-protocol`;
+- `server/team-welcome.ts` ficou sem chamador de produção, e `server/host/share-notice.ts` recebe `people: () => []` literal (só avisava quando o roster do Cloud listava a pessoa, então no modo servidor nunca avisou). Os dois vão à tabela de decisão do usuário.
+
+**A ida para o My Cloud** (`electron/bot-move-main.mjs:215`) ficou sem destino no servidor desde `939a606988`. Ela fica como classificada (14-26), e o cliente só a oferece com `cloudAccount`, que é sempre nulo (decisão `t9-vermelhos-e-duvidas`).
