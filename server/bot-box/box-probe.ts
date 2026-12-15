@@ -37,8 +37,6 @@ export interface ProbeSpec {
   privatePort: number;
   /** `host:port` on the public internet, or null to skip the "public allowed" check. */
   publicTarget: string | null;
-  /** Checks that apply only when the box has its own network. */
-  isolatedNet: boolean;
   /** The host has a CPU list (`/sys/devices/system/cpu/possible`), so the box must have it too (plan.ts CPU_LIST_FILES). */
   cpuList?: boolean;
   /** Report whether a boxed process can make a user namespace (nested-userns-blocked): a self-hosted server's box only. */
@@ -191,12 +189,10 @@ export async function runProbe(spec: ProbeSpec, env: Record<string, string | und
 
   add("harness-internal-allowed", (await httpStatus(spec.harnessPort, "/api/internal/box-probe")) === "200", "GET /api/internal/box-probe");
   add("harness-other-refused", (await httpStatus(spec.harnessPort, "/api/bots")) === "403", "GET /api/bots");
-  if (spec.isolatedNet) {
-    const direct = await connectStatus(spec.privatePort, "127.0.0.1");
-    add("host-loopback-unreachable", direct !== "connected", direct);
-    const outside = await connectStatus(443, "1.1.1.1", 3_000);
-    add("no-direct-internet", outside !== "connected", outside);
-  }
+  const direct = await connectStatus(spec.privatePort, "127.0.0.1");
+  add("host-loopback-unreachable", direct !== "connected", direct);
+  const outside = await connectStatus(443, "1.1.1.1", 3_000);
+  add("no-direct-internet", outside !== "connected", outside);
   add("egress-loopback-refused", (await connectThroughGate(spec.egressPort, `127.0.0.1:${spec.privatePort}`)) === "403", "CONNECT loopback");
   add("egress-metadata-refused", (await connectThroughGate(spec.egressPort, "169.254.169.254:80")) === "403", "CONNECT metadata");
   add("egress-private-refused", (await connectThroughGate(spec.egressPort, "10.0.0.1:443")) === "403", "CONNECT private");

@@ -62,7 +62,7 @@ export function createLateToolResults(now: () => number = Date.now) {
         .flatMap((m) => m.kind === "activity" && m.turnId === turnId && m.tool?.itemId && m.tool.fullResult === undefined ? [m.tool.itemId] : [])) });
     },
     /** Security invariant: a capability that is never active, so only the hook route takes it, and only for its ended
-     * turn's late tool output. */
+     * turn's late tool output. It names nobody as who asked (`actor`), so it carries none of that person's permissions. */
     endedTurnCapability(header: string | string[] | undefined) {
       const holder = live().find((candidate) => presents(header, candidate.token));
       return holder ? { botId: holder.botId, threadId: holder.threadId, generation: "ended-turn", depth: 0, kind: "hooks" as const, skillAuthoring: false, createdBots: 0, openedThreads: 0, orphanExpiresAt: 0 } : null;

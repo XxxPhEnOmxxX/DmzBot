@@ -1647,3 +1647,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-28 e 2026-12-13-05.
 - **Validade:** o plano até a entrega da 14-28; a nova execução só para essa execução.
 - **Efeito:** o plano da 14-28 está aprovado como escrito; as trilhas A e C começam depois do merge do 4b da 2026-12-14-26 (Q356). O #2 roda `gh run rerun 49452300177 --failed`. Se o teste falhar de novo, ele para e reporta; o teste sai com a 2026-12-13-06, e nenhuma correção própria é aberta para ele.
+
+<a id="spec-da-14-27-aprovada"></a>
+
+## 2026-12-15 — Spec e ADR 0017 da 14-27 aprovadas (Q378 a Q380)
+
+- **Pergunta:** aprovar a [spec](../contexts/provedores-e-ferramentas/specs/2026-12-15-assinaturas-no-broker.md) e a [ADR 0017](../architecture/decisions/0017-assinaturas-pelo-broker.md) da 2026-12-14-27, com Q378 (Bedrock por chave entra; perfil, SSO e Vertex recusados), Q379 (plano C do ChatGPT pelo CLI na máquina do Owner, sem canal novo) e Q380 (falha do experimento do Claude deixa a assinatura do Claude fora e volta ao usuário).
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-27.
+- **Validade:** até a entrega.
+- **Efeito:** spec aprovada e ADR 0017 `accepted`. O plano é escrito depois do experimento E1 (login do ChatGPT), que roda na VM de teste da 2026-12-12-09 com a conta do usuário, depois de ele confirmar a conta.

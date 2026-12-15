@@ -22,6 +22,9 @@ Ordem: depois da 2026-12-14-28 (Q329, Q356). Entre as duas, as instâncias por a
 | Q372 | Três experimentos com conta real do usuário (login do ChatGPT; Claude com o token do broker pela URL base do broker; Grok Build pelo broker), aprovados em princípio. Cada um roda na VM de teste da 2026-12-12-09, depois de o usuário confirmar a conta; o token é gerado e colado pelo usuário no servidor, nunca passa por chat, log nem argumento de processo; o resultado é registrado sem dado da conta. |
 | Q373 | Grok Build entra se o experimento provar o broker como destino fixo do backend, o HTTP/1.1 forçado na ponte e a troca de chave por token pelo broker; senão, fica recusado e vira linha própria. |
 | Q374 | Verificação no CI com os falsos que já existem (CLI do Claude e servidor OAuth); a catraca de credenciais afirma que o token real nunca está no ambiente nem no disco visível da caixa; a prova com conta real fica com os experimentos e a verificação do usuário na VM. |
+| Q378 | Bedrock por chave entra; Bedrock por perfil ou SSO e Vertex ficam recusados no servidor, com o motivo na tela, até uma linha própria. |
+| Q379 | Se o experimento do ChatGPT não aceitar nem A nem B, o plano C é o Owner rodar o CLI na máquina dele e enviar o registro ao servidor, sem canal novo no app (sem emendar a ADR 0016); se não servir, volta ao usuário. |
+| Q380 | Se o experimento do Claude falhar, o Claude por assinatura fica fora da 2026-12-14-27 e recusado no servidor, e a decisão volta ao usuário; o Claude por chave de API continua como hoje. |
 
 ## Confirmação
 

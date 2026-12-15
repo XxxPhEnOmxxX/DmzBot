@@ -5,8 +5,10 @@ import type { Server } from "node:net";
 import { agentBrowserDevToolsPorts, agentBrowserStreamPorts } from "../../browser-engine.ts";
 import { sanitizePageText } from "../../browser-page-health.ts";
 import { FLEET_FIRST_PORT, FLEET_PORT_STRIDE } from "../../fleet.ts";
+import { readServerMode } from "../../identity/server-mode.ts";
 import { desktopParent } from "../../parent-port.ts";
 import { botEngineSessions } from "../../procs.ts";
+import { checkAgentConnection, type AgentNetworkSource } from "../../agent-network/policy.ts";
 import { openGate, resolveTarget, type EgressGate, type GateTarget, type GateUpstream, type ResolvedAddress } from "./gate.ts";
 import { opensFromHome } from "./home-sites.ts";
 import { ListenerOwnership } from "./ownership.ts";
@@ -89,6 +91,14 @@ export interface EgressSetup {
    * none of the person's computers shares it; null where this browser may not use a computer's connection. Only the
    * sites that turn away data centres (home-sites.ts) go through it. */
   device?(session: string): GateUpstream | { away: string } | { unshared: true } | null;
+  /** DMZ_MODE=server: the fixed blocks hold, and the owner's switch, allow-list and a bot's ports open nothing. Read
+   * from the environment when not given. */
+  serverMode?: boolean;
+  /** Server mode: the bot using `session` and who asked its current turn (server/index.ts, 2026-12-13-05's minimal
+   * wiring, then 2026-12-14-28); without it, or when it answers null, each new connection is refused. */
+  who?(session: string): { bot: string; person: string | null } | null;
+  /** Server mode: the agents' network policy, read at each new connection; null refuses every connection. */
+  agentNetwork?(): AgentNetworkSource | null;
 }
 
 interface Blocked { target: string; reason: Refusal }
@@ -103,7 +113,7 @@ export const UNSHARED_NOTICE = `Sites that turn away data centres, such as Insta
 /** One gate per running browser session, so a Chrome keeps the port it launched with; released once that browser has
  * ended, and opened again on the same port where it is still free. */
 export class BrowserEgress {
-  private setup: Required<Omit<EgressSetup, "device">> & Pick<EgressSetup, "device"> | null = null;
+  private setup: Required<Omit<EgressSetup, "device" | "who" | "agentNetwork">> & Pick<EgressSetup, "device" | "who" | "agentNetwork"> | null = null;
   private readonly gates = new Map<string, Promise<EgressGate>>();
   private readonly ports = new Map<string, number>();
   private readonly blocked = new Map<string, Blocked[]>();
@@ -116,6 +126,7 @@ export class BrowserEgress {
       listeners: setup.listeners ?? new OwnListeners(setup.host),
       ownership: setup.ownership ?? new ListenerOwnership({ sessions: botEngineSessions }),
       resolve: setup.resolve ?? resolveTarget,
+      serverMode: setup.serverMode ?? readServerMode(process.env),
     };
   }
 
@@ -132,6 +143,9 @@ export class BrowserEgress {
   rules(): EgressRules {
     const setup = this.setup;
     if (!setup) throw new Error("The browser's network gate is not set up.");
+    if (setup.serverMode) {
+      return { host: setup.host, ownPort: (port) => setup.listeners.has(port), botPort: async () => false, localNetwork: false, allowed: () => false, fixedBlocks: true };
+    }
     const config = setup.config();
     return {
       host: setup.host,
@@ -139,6 +153,7 @@ export class BrowserEgress {
       botPort: (port) => setup.ownership.botOwned(port),
       localNetwork: setup.host === "server" ? config?.localNetwork === true : config?.localNetwork !== false,
       allowed: allowList(setup.host === "server" ? config?.allow : undefined),
+      fixedBlocks: false,
     };
   }
 
@@ -162,16 +177,25 @@ export class BrowserEgress {
       gate = openGate({
         refuseName: (target) => this.nameRefusal(target.host),
         decide: (target, addresses) => refusalFor(target, addresses, this.rules()),
+        ...(this.setup.serverMode ? { admit: (target: GateTarget) => this.admit(session, target) } : {}),
         onRefusal: (target, reason) => this.note(session, target, reason as Refusal),
         resolve: this.setup.resolve,
         upstreamProxy: () => parseSocks5Proxy(this.setup?.config()?.proxy),
-        upstream: (target) => !this.setup?.config()?.proxy && opensFromHome(target.host) ? this.through(session) : null,
+        // Server mode lends no computer's connection: every connection goes this server's own way, through admit.
+        upstream: (target) => !this.setup?.serverMode && !this.setup?.config()?.proxy && opensFromHome(target.host)
+          ? this.through(session) : null,
         port: this.ports.get(session),
       });
       this.gates.set(session, gate);
       gate.then((opened) => { this.ports.set(session, opened.port); this.setup?.listeners.add(opened.port); }, () => this.gates.delete(session));
     }
     return gate.then((opened) => opened.port);
+  }
+
+  /** Server mode: the agents' network policy for one of `session`'s connections, with the bot and who asked now. */
+  private admit(session: string, target: GateTarget): { refused: string } | { reached(): void } {
+    const verdict = checkAgentConnection(target, this.setup?.who?.(session) ?? null, this.setup?.agentNetwork?.() ?? null);
+    return verdict.allow ? { reached: verdict.reached } : { refused: verdict.reason };
   }
 
   /** The sessions with an open gate. */

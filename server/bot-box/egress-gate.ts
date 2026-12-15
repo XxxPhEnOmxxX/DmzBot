@@ -4,7 +4,10 @@
 // the local network, the cloud metadata service nor Fly's private network, whatever name it uses.
 // Security: a site a team's admin listed for a network connector (server/network-connectors.ts) goes down that connector
 // before any name is resolved here, and never anywhere else: while the connector is away it is refused, not sent out to
-// the internet, where the same name could be someone else's.
+// the internet, where the same name could be someone else's. In server mode the connectors are off: no site goes down
+// one, and every address is checked against the fixed blocks (server/safe-fetch.ts) before any other decision. Then the
+// agents' network policy (server/agent-network/policy.ts) decides, for the process its Proxy-Authorization names.
+// Security: that header carries the process's broker token; it is never sent on, logged nor recorded.
 import { createServer, request as httpRequest, type ClientRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { duplexPair, type Duplex } from "node:stream";
@@ -14,6 +17,8 @@ import { connectChecked, resolveTarget, type ResolvedAddress } from "../browser/
 import { refusalFor, type EgressRules } from "../browser/egress/policy.ts";
 import { guardedHandler } from "./broker-headers.ts";
 import type { NetworkRoute } from "../network-route.ts";
+import { checkAgentConnection, type AgentNetworkSource } from "../agent-network/policy.ts";
+import { isFixedBlock } from "../safe-fetch.ts";
 
 export interface EgressGateOptions {
   socketPath: string;
@@ -23,8 +28,35 @@ export interface EgressGateOptions {
   onRefusal?(target: { host: string; port: number }, reason: string): void;
   /** How long a CONNECT waits for the destination to answer before a 502. */
   connectTimeoutMs?: number;
-  /** The team's own network, for the sites its admins listed; null for every other site. */
+  /** The team's own network, for the sites its admins listed; null for every other site. Never asked with `fixedBlocks`. */
   upstream?(target: { host: string; port: number }): NetworkRoute | null;
+  /** Server mode (DMZ_MODE=server): every resolved address is checked against the fixed blocks before `decide`, so no
+   * decision opens them, and the network connectors are never asked. */
+  fixedBlocks?: boolean;
+  /** Which addresses the fixed blocks close: isFixedBlock unless a test passes its own. */
+  blocked?(address: string): boolean;
+  /** Server mode: the bot and conversation of a process token (CredentialBroker.identify). */
+  identify?(token: string): { botId: string | null; threadId: string | null } | null;
+  /** Server mode: the agents' network, read at each new connection. Given, a connection whose Proxy-Authorization holds
+   * no live process token of a bot is refused before its name is looked up, and every one is refused while this answers
+   * null. Never given in local mode. */
+  agentNetwork?(): BoxAgentNetwork | null;
+}
+
+/** What server/index.ts gives the box for the agents' network (2026-12-13-05's minimal wiring, then 2026-12-14-28): the
+ * policy and who asked a conversation. */
+export interface BoxAgentNetwork {
+  source: AgentNetworkSource;
+  personOf(threadId: string): string | null;
+}
+
+/** The process token in a `Basic` Proxy-Authorization (`dmz:<token>` in the proxy address), or null. */
+function proxyToken(header: string | string[] | undefined): string | null {
+  const match = typeof header === "string" ? /^Basic\s+([A-Za-z0-9+/]+={0,2})$/i.exec(header.trim()) : null;
+  if (!match) return null;
+  const decoded = Buffer.from(match[1]!, "base64").toString("utf8");
+  const colon = decoded.indexOf(":");
+  return colon < 0 ? null : decoded.slice(colon + 1);
 }
 
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -73,6 +105,8 @@ function parseConnectTarget(raw: string | undefined): { host: string; port: numb
 export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgressGate> {
   const decide = options.decide ?? boxRefusal;
   const resolve = options.resolve ?? resolveTarget;
+  const blocked = options.fixedBlocks ? options.blocked ?? ((address: string) => isFixedBlock(address)) : null;
+  const upstreamOf = (target: { host: string; port: number }) => (blocked ? null : options.upstream?.(target) ?? null);
   const sockets = new Set<Socket | Duplex | ClientRequest>();
   const track = <T extends Socket | Duplex | ClientRequest>(socket: T): T => {
     sockets.add(socket);
@@ -85,12 +119,29 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
     gate.refused += 1;
     options.onRefusal?.(target, reason);
   };
-  const check = async (target: { host: string; port: number }): Promise<{ addresses: ResolvedAddress[] } | { refused: string } | { unresolved: true }> => {
+  type Governed = { network: BoxAgentNetwork; who: { bot: string; person: string | null } };
+  /** Server mode: who opened the connection and the network it is under, or why it is refused before anything else. */
+  const governed = (target: { host: string; port: number }, header: string | string[] | undefined): Governed | { refused: string } | null => {
+    if (!options.agentNetwork) return null;
+    const token = proxyToken(header);
+    const identity = token ? options.identify?.(token) ?? null : null;
+    if (!identity?.botId) { refuse(target, "no-identity"); return { refused: "no-identity" }; }
+    const network = options.agentNetwork();
+    if (!network) { refuse(target, "no-policy"); return { refused: "no-policy" }; }
+    let person: string | null = null;
+    try { person = identity.threadId ? network.personOf(identity.threadId) : null; } catch {}
+    return { network, who: { bot: identity.botId, person } };
+  };
+  const check = async (target: { host: string; port: number }, under: Governed | null): Promise<{ addresses: ResolvedAddress[]; reached(): void } | { refused: string } | { unresolved: true }> => {
     const addresses = await resolve(target.host);
     if (!addresses.length) return { unresolved: true };
+    if (blocked && addresses.some(({ address }) => blocked(address))) { refuse(target, "fixed-block"); return { refused: "fixed-block" }; }
     const refusal = await decide(target, addresses).catch(() => "error");
     if (refusal !== null) { refuse(target, refusal); return { refused: refusal }; }
-    return { addresses };
+    if (!under) return { addresses, reached: () => {} };
+    const admitted = checkAgentConnection(target, under.who, under.network.source);
+    if (!admitted.allow) { refuse(target, admitted.reason); return { refused: admitted.reason }; }
+    return { addresses, reached: admitted.reached };
   };
   const pinnedLookup = (addresses: ResolvedAddress[]) => (_host: string, lookupOptions: { all?: boolean }, callback: (...args: any[]) => void) =>
     lookupOptions.all ? callback(null, addresses) : callback(null, addresses[0]!.address, addresses[0]!.family);
@@ -105,7 +156,9 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
       return;
     }
     const target = { host: url.hostname.replace(/^\[|\]$/g, ""), port: Number(url.port || 80) };
-    const through = options.upstream?.(target) ?? null;
+    const under = governed(target, req.headers["proxy-authorization"]);
+    if (under && "refused" in under) { res.writeHead(403, { "content-type": "text/plain" }).end(`Blocked by the box's network gate: ${under.refused}.\n`); return; }
+    const through = upstreamOf(target);
     if (through) {
       const opened = await through.open(target).catch((): LinkOpened => ({ gone: true }));
       if (req.socket.destroyed) { if ("join" in opened) opened.cancel(); return; }
@@ -123,7 +176,7 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
       req.pipe(upstream);
       return;
     }
-    const verdict = await check(target);
+    const verdict = await check(target, under);
     if (req.socket.destroyed) return;
     if ("refused" in verdict) { res.writeHead(403, { "content-type": "text/plain" }).end(`Blocked by the box's network gate: ${verdict.refused}.\n`); return; }
     if ("unresolved" in verdict) { res.writeHead(502, { "content-type": "text/plain" }).end("The name could not be resolved.\n"); return; }
@@ -133,6 +186,7 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
       host: target.host, port: target.port, method: req.method, path: `${url.pathname}${url.search}`, headers,
       lookup: pinnedLookup(verdict.addresses) as never,
     }, (answer) => {
+      verdict.reached();
       res.writeHead(answer.statusCode ?? 502, answer.headers);
       answer.pipe(res);
     }));
@@ -144,7 +198,9 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
   server.on("connect", async (req: IncomingMessage, client: Duplex, head: Buffer) => {
     const target = parseConnectTarget(req.url);
     if (!target) { client.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n"); return; }
-    const through = options.upstream?.(target) ?? null;
+    const under = governed(target, req.headers["proxy-authorization"]);
+    if (under && "refused" in under) { client.end(`HTTP/1.1 403 Forbidden\r\nX-Dmz-Blocked: ${under.refused}\r\nConnection: close\r\n\r\n`); return; }
+    const through = upstreamOf(target);
     if (through) {
       const opened = await through.open(target).catch((): LinkOpened => ({ gone: true }));
       if (client.destroyed) { if ("join" in opened) opened.cancel(); return; }
@@ -157,7 +213,7 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
       opened.join(client, head.length ? [head] : []);
       return;
     }
-    const verdict = await check(target);
+    const verdict = await check(target, under);
     if (client.destroyed) return;
     if ("refused" in verdict) { client.end(`HTTP/1.1 403 Forbidden\r\nX-Dmz-Blocked: ${verdict.refused}\r\nConnection: close\r\n\r\n`); return; }
     if ("unresolved" in verdict) { client.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"); return; }
@@ -170,6 +226,7 @@ export function openBoxEgressGate(options: EgressGateOptions): Promise<BoxEgress
       return;
     }
     if (client.destroyed) { upstream.destroy(); return; }
+    verdict.reached();
     client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
     if (head.length) upstream.write(head);
     upstream.pipe(client);

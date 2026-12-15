@@ -1,5 +1,5 @@
-import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFile, spawn, type ChildProcess, type StdioOptions } from "node:child_process";
+import { closeSync, openSync, readFileSync } from "node:fs";
 import type { Readable, Writable } from "node:stream";
 
 import { spawnBotWork } from "../../oom-score.ts";
@@ -8,6 +8,7 @@ import { chromeArgs, chromeEnv, type ChromeEnvInput, type ChromeFlagsInput } fro
 import { diagnoseLaunchFailure, type BrowserHostError } from "./host-setup.ts";
 import type { ProcessRegistry } from "./processes.ts";
 import { devShmIsSmall } from "./shm.ts";
+import type { LauncherBox } from "./wrapper.ts";
 
 export interface LaunchOptions extends ChromeFlagsInput, Omit<ChromeEnvInput, "host"> {
   /** A resolved Chrome or Chrome for Testing executable. */
@@ -18,6 +19,40 @@ export interface LaunchOptions extends ChromeFlagsInput, Omit<ChromeEnvInput, "h
   registry?: ProcessRegistry | null;
   /** A command Chrome starts under, its own command line following, such as a private mount namespace. */
   wrap?: { command: string; args: readonly string[] } | null;
+  /** The bot box Chrome runs in (BotBox.browserBox, asked with CHROME_SECCOMP_FD): its profile is bound back read-write. */
+  box?: LauncherBox | null;
+  /** In the box, the other folders Chrome writes (its downloads), bound back read-write. */
+  boxWritable?: readonly string[];
+}
+
+/** The DevTools pipe takes descriptors 3 and 4, so bubblewrap reads the box's seccomp filter on 5. */
+export const CHROME_SECCOMP_FD = 5;
+
+/** Security: all a boxed Chrome keeps of the server's environment. Not the box's allow-list for engines, whose prefixes
+ * admit the engines' keys: Chrome reads none. Its process marker and the setuid sandbox helper's path are no secret. */
+const BOXED_CHROME_ENV: ReadonlySet<string> = new Set(["PATH", "HOME", "LANG", "LANGUAGE", "TZ", "DMZ_BROWSER_PROFILE", "CHROME_DEVEL_SANDBOX"]);
+const boxedChromeKeeps = (name: string) => BOXED_CHROME_ENV.has(name) || name.startsWith("LC_");
+
+/** Server mode, a function of BotBox.browserBox: the box for one Chrome, or null where the bots are not boxed. It throws
+ * BoxRequiredError where the box is required and missing, and that Chrome must not start. */
+export type ChromeBox = (seccompFd: number, ro: readonly string[]) => LauncherBox | null;
+
+/**
+ * What starts Chrome. Security: in the box, bubblewrap with the box's options, the profile and `boxWritable` bound back,
+ * HOME the box's /tmp and only the box's environment (no key or setting of the server's); `seccomp` is the filter the
+ * caller hands it on CHROME_SECCOMP_FD. Without a box, Chrome itself, under `wrap` when given, as before.
+ */
+export function chromeCommand(
+  options: Pick<LaunchOptions, "executablePath" | "userDataDir" | "wrap" | "box" | "boxWritable">,
+  argv: readonly string[],
+  env: NodeJS.ProcessEnv,
+): { command: string; args: string[]; env: NodeJS.ProcessEnv; seccomp: string | null } {
+  const chrome = options.wrap ? [options.wrap.command, ...options.wrap.args, options.executablePath, ...argv] : [options.executablePath, ...argv];
+  const box = options.box;
+  if (!box) return { command: chrome[0]!, args: chrome.slice(1), env, seccomp: null };
+  const binds = [options.userDataDir, ...options.boxWritable ?? []].flatMap((folder) => ["--bind", folder, folder]);
+  const kept: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(env).filter(([name, value]) => value !== undefined && boxedChromeKeeps(name)));
+  return { command: box.bwrap, args: [...box.options, ...binds, "--setenv", "HOME", "/tmp", "--", ...chrome], env: kept, seccomp: box.seccomp };
 }
 
 export interface BrowserVersion {
@@ -121,8 +156,15 @@ export async function launchChrome(options: LaunchOptions): Promise<ChromeProces
     sandboxHelper: options.sandboxHelper ?? null,
     profileMarker: options.profileMarker ?? null,
   });
-  const [command, args] = options.wrap ? [options.wrap.command, [...options.wrap.args, options.executablePath, ...argv]] : [options.executablePath, argv];
-  const child = spawnBotWork(() => spawn(command, args, { stdio: ["ignore", "pipe", "pipe", "pipe", "pipe"], env, windowsHide: true }));
+  const run = chromeCommand(options, argv, env);
+  const seccomp = run.seccomp ? openSync(run.seccomp, "r") : null;
+  const stdio: StdioOptions = ["ignore", "pipe", "pipe", "pipe", "pipe", ...seccomp === null ? [] : [seccomp]];
+  let child: ChildProcess;
+  try {
+    child = spawnBotWork(() => spawn(run.command, run.args, { stdio, env: run.env, windowsHide: true }));
+  } finally {
+    if (seccomp !== null) closeSync(seccomp);
+  }
   let output = "";
   const keep = (chunk: Buffer) => {
     output = (output + chunk.toString("utf8")).slice(-OUTPUT_LIMIT);

@@ -266,3 +266,22 @@ describe("a Team Cloud never runs anyone's turn on a subscription token from out
     }
   });
 });
+
+describe("server mode never puts the server's Claude settings.json into a bot's process (Q181)", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("reads no key, token or apiKeyHelper from it in server mode, and reads them as before in local mode", () => {
+    const home = mkdtempSync(join(tmpdir(), "dmz-server-settings-"));
+    try {
+      mkdirSync(join(home, ".claude"), { recursive: true });
+      const settings = { env: { ANTHROPIC_API_KEY: "sk-ant-settings-test", ANTHROPIC_BASE_URL: "https://gateway.acme.test" }, apiKeyHelper: "/usr/local/bin/acme-key" };
+      writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify(settings));
+      const env = { HOME: home, CLAUDE_CONFIG_DIR: join(home, ".claude") };
+      expect(readClaudeAuthSettings(env, {}, false)).toEqual(settings);
+      vi.stubEnv("DMZ_MODE", "server");
+      expect(readClaudeAuthSettings(env, {}, false)).toEqual({});
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

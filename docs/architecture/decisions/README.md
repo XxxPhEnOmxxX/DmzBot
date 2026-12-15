@@ -16,7 +16,8 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A [0009](0009-release-manual-em-rascunho.md), aceita em 2026-12-13, monta a release por disparo manual e em rascunho e só publica a imagem do servidor com o repositório privado.
 - A `0010`, aceita em 2026-12-13, complementa a `0005`: portão de permissões por tabela central, que nega toda rota sem regra, e a autorização dividida em três entregas.
 - A [0011](0011-dados-por-pessoa-no-modo-servidor.md), aceita em 2026-12-13, complementa a `0005` e a `0010`: no modo servidor, a pessoa tem chave estável pelo id do `identity.db`, ninguém lê a conversa privada de outra pessoa e só quem gerencia bots libera o acesso a eles.
-- A `0012`, na branch da 2026-12-13-05 até o merge dela, define a autoridade e a rede dos agentes no modo servidor; a `0013`, na branch da 2026-12-13-06, retira o Cloud.
+- A [0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), aceita em 2026-12-14, complementa a `0010` e a `0011`: autoridade do turno pela interseção, nenhum loopback confiável, modo servidor só em Linux com caixa e broker, e política de rede dos agentes.
+- A `0013`, na branch da 2026-12-13-06, retira o Cloud.
 - A [0014](0014-modelo-da-organizacao.md), proposta, define o modelo da organização no modo servidor.
 - A [0016](0016-somente-modo-servidor.md), aceita em 2026-12-14, retira o modo local: o DmzBot passa a ter só o modo servidor, e o desktop vira cliente.
-- A [0017](0017-assinaturas-pelo-broker.md), proposta em 2026-12-15, emenda a `0012` (§4 e §5.1): assinaturas e demais provedores pelo broker, com a credencial atual a cada requisição, renovada pelo servidor, e o modelo interno só pelo broker.
+- A [0017](0017-assinaturas-pelo-broker.md), aceita em 2026-12-15, emenda a `0012` (§4 e §5.1): assinaturas e demais provedores pelo broker, com a credencial atual a cada requisição, renovada pelo servidor, e o modelo interno só pelo broker.

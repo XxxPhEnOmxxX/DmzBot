@@ -1,0 +1,108 @@
+// Who asked for each turn in server mode (ADR 0012), recorded once as the turn begins and read from the server's own
+// records, never from a request's body or a model's text. server/identity/turn-authority.ts decides what the turn may do
+// with it. Not server/host/acting-person.ts, which lends a person's own apps and stops once anyone else's words join the
+// turn: whoever asked for a turn stays the same until it ends, whoever else writes in it or answers its cards.
+import type { WorkOrigin } from "../peer-provenance.ts";
+
+/** An author is the person whose routine or webhook started the turn. */
+export type TurnOrigin =
+  | { kind: "person"; person: string }
+  | { kind: "author"; person: string }
+  | { kind: "handoff"; from: TurnOrigin }
+  | { kind: "none" };
+
+const PERSON = /^p_[\w-]{22}$/;
+const NOBODY: TurnOrigin = { kind: "none" };
+/** Work handed on can start long after the turn that handed it on ended, so ended turns are kept, this many. */
+const MAX_TURNS = 20_000;
+
+export function actorOf(origin: TurnOrigin): string | null {
+  if (origin.kind === "handoff") return actorOf(origin.from);
+  return origin.kind === "none" ? null : origin.person;
+}
+
+export function authorOrigin(item: { createdBy?: string } | null | undefined): TurnOrigin {
+  return item?.createdBy && PERSON.test(item.createdBy) ? { kind: "author", person: item.createdBy } : NOBODY;
+}
+
+type Line = { id: string; role: string; peerAsk?: unknown; relayed?: boolean; via?: string; queueId?: string; sender?: { id?: string } };
+
+/** The lines a turn opened with: their one sender, or nobody when they are not all the same person's own. */
+export function personOrigin(lines: ReadonlyArray<Line | undefined>): TurnOrigin {
+  const senders = new Set(lines.map((line) => (line?.role === "user" && !line.peerAsk && !line.relayed && line.via !== "api" ? line.sender?.id : undefined)));
+  const [person] = senders;
+  return senders.size === 1 && person && PERSON.test(person) ? { kind: "person", person } : NOBODY;
+}
+
+export interface TurnRecords {
+  /** Server mode. Off, nothing is recorded and no record is read. */
+  enabled: boolean;
+  lines(threadId: string): readonly Line[];
+  /** The first turn of the chain this handed-on work belongs to: its generation, and its conversation. */
+  root(workId: string): { id: string; threadId: string } | undefined;
+  /** Whom the work was handed on for, as saved with it (HandedPeople): all a restart leaves of the chain's first turn. */
+  handedFor(workId: string): string | undefined;
+}
+
+/** A one-on-one conversation's latest request (index.ts directRequestOwners). */
+type DirectRequest = { generations: ReadonlySet<string>; messageId?: string; automation?: unknown; automationRunId?: string; origin?: WorkOrigin };
+
+export function createTurnActors(records: TurnRecords) {
+  const turns = new Map<string, TurnOrigin>();
+  const keyOf = (threadId: string, generation: string) => `${threadId}\n${generation}`;
+  const handedOn = (person: string | undefined): TurnOrigin =>
+    person && PERSON.test(person) ? { kind: "handoff", from: { kind: "person", person } } : NOBODY;
+
+  /** Security invariant: work in a chain acts for whoever the chain's first turn acted for, whatever its own conversation says. */
+  function chainOrigin(workId: string): TurnOrigin {
+    const root = records.root(workId);
+    const from = root && turns.get(keyOf(root.threadId, root.id));
+    if (!from) return handedOn(records.handedFor(workId));
+    return root.id === workId ? from : { kind: "handoff", from };
+  }
+
+  function directOrigin(threadId: string, request: DirectRequest, joined: readonly string[]): TurnOrigin {
+    // A routine's or webhook's turn is its author's, and neither records one yet: nobody's.
+    if (request.automation !== undefined || request.automationRunId) return NOBODY;
+    for (const earlier of request.generations) {
+      const kept = turns.get(keyOf(threadId, earlier));
+      if (kept) return kept;
+    }
+    if (request.origin?.kind === "user" && request.origin.person) return handedOn(request.origin.person);
+    if (!request.messageId) return NOBODY;
+    const lines = records.lines(threadId);
+    return personOrigin([request.messageId, ...joined].map((id) => lines.find((line) => line.id === id)));
+  }
+
+  /** Once per turn: whoever asked for it never changes while it runs. */
+  function registerTurnActor(threadId: string, generation: string, origin: TurnOrigin): void {
+    const key = keyOf(threadId, generation);
+    if (!records.enabled || turns.has(key)) return;
+    turns.set(key, origin);
+    if (turns.size > MAX_TURNS) turns.delete(turns.keys().next().value!);
+  }
+
+  return {
+    registerTurnActor,
+    turnActorOf(threadId: string, generation: string): string | null {
+      const origin = turns.get(keyOf(threadId, generation));
+      return origin ? actorOf(origin) : null;
+    },
+    /** A one-on-one turn that has just begun. `joined`: the queued lines it opened with besides its request's own. */
+    directTurn(threadId: string, generation: string, request: DirectRequest | undefined, { workId, joined = [] }: { workId?: string; joined?: readonly string[] }): void {
+      if (!records.enabled) return;
+      registerTurnActor(threadId, generation, workId ? chainOrigin(workId) : request ? directOrigin(threadId, request, joined) : NOBODY);
+    },
+    /** A room member's turn that has just begun, for the person's line its run answers or the goal that line set. */
+    roomTurn(threadId: string, generation: string, run: { openingMessageId?: string; queuedQueueIds?: readonly string[] } | undefined, workId?: string): void {
+      if (!records.enabled) return;
+      if (workId) return registerTurnActor(threadId, generation, chainOrigin(workId));
+      if (!run?.openingMessageId) return registerTurnActor(threadId, generation, NOBODY);
+      const queued = new Set(run.queuedQueueIds ?? []), lines = records.lines(threadId);
+      registerTurnActor(threadId, generation, personOrigin([
+        lines.find((line) => line.id === run.openingMessageId),
+        ...lines.filter((line) => line.queueId !== undefined && queued.has(line.queueId)),
+      ]));
+    },
+  };
+}

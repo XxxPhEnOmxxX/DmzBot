@@ -10,8 +10,11 @@ import { attachesToChrome, ownsBrowserViewport, type BrowserLaunch } from "../..
 import { DATA_DIR } from "../../config.ts";
 import { augmentedPath } from "../../env-path.ts";
 import { calibrateIdentity, chromeFingerprint, loadOrCalibrateIdentity, type CalibratedIdentity } from "./calibrate.ts";
+import { BoxRequiredError } from "../../bot-box/box.ts";
+import { AGENT_BROWSER_OFF, agentBrowserOff } from "../config.ts";
 import { needsNoSandbox, type ChromeIdentity } from "./identity.ts";
 import { installChromeForTesting, type ChromeForTestingPin, type DownloadProgress } from "./install.ts";
+import type { ChromeBox } from "./launch.ts";
 import { chromeHost, installedGoogleChrome, resolveChromePlan, type ChromeEngine, type ChromeHost, type ChromePlan, type FoundChrome } from "./resolve.ts";
 import { IdentitySidecars } from "./sidecar.ts";
 import { browserLanguage, browserTimeZone, buildWindowsLauncher, languageList, launcherFiles, launcherPath, primaryScreen, windowsLauncherPath, writeLauncher, type LauncherBox, type LauncherSettings, type Screen } from "./wrapper.ts";
@@ -73,6 +76,8 @@ export interface ChromeLauncherOptions {
   wrapper?: boolean;
   /** Chrome's sandbox while its identity is read; by default off only where agent-browser turns it off. */
   sandbox?: boolean;
+  /** Server mode: the bot box the Chrome that reads a binary's identity runs in (the Chrome engine's launcher only). */
+  chromeBox?: ChromeBox;
 }
 
 export class ChromeLauncher implements BrowserLaunch {
@@ -120,6 +125,8 @@ export class ChromeLauncher implements BrowserLaunch {
   }
 
   plan(): ChromePlan {
+    // agent-browser's launcher: server mode never starts agent-browser, so it prepares no Chrome for it.
+    if (this.options.wrapper !== false && agentBrowserOff(this.options.env)) return { kind: "legacy", reason: AGENT_BROWSER_OFF };
     // Once a download has started, a browser agent-browser's PATH shows later must not switch a session's launcher.
     const downloading = this.state.kind === "preparing" || this.state.kind === "downloading";
     return resolveChromePlan(this.host, this.options.engine ? this.options.engine() : this.managedEngine(), { downloading });
@@ -280,7 +287,8 @@ export class ChromeLauncher implements BrowserLaunch {
     try {
       identity = await this.identityOf(chrome);
     } catch (error) {
-      if (plan.kind !== "chrome" || plan.chrome.source !== "installed" || !plan.fallback) throw error;
+      // A box that refuses refuses every Chrome: another binary is no way around it.
+      if (plan.kind !== "chrome" || plan.chrome.source !== "installed" || !plan.fallback || error instanceof BoxRequiredError) throw error;
       this.log(`browser: Google Chrome at ${chrome.path} could not start headless (${message(error)}); using Chrome for Testing`);
       chrome = await this.download(plan.fallback);
       identity = await this.identityOf(chrome);
@@ -331,7 +339,7 @@ export class ChromeLauncher implements BrowserLaunch {
       }
       : calibrateIdentity;
     const host = this.options.platform === "linux" && existsSync("/.dockerenv") ? "container" : "desktop";
-    const options = { executablePath: chrome.path, host, env, sandbox: this.options.sandbox ?? !needsNoSandbox(env) } as const;
+    const options = { executablePath: chrome.path, host, env, sandbox: this.options.sandbox ?? !needsNoSandbox(env), ...(this.options.chromeBox ? { box: this.options.chromeBox } : {}) } as const;
     return (await loadOrCalibrateIdentity(this.options.dataDir, options, calibrate)).identity;
   }
 

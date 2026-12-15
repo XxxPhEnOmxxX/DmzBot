@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { CdpBrowser } from "../cdp/browser.ts";
 import { DriverError, isUnanswered } from "../cdp/errors.ts";
@@ -11,7 +11,7 @@ import { IDENTITY_PROBE, type Identity, type IdentityProbe } from "../cdp/identi
 import type { CdpPage } from "../cdp/page.ts";
 import type { HostKind } from "./flags.ts";
 import { headedIdentity, isChromeIdentity } from "./identity.ts";
-import { FIRST_START_MS, launchChrome } from "./launch.ts";
+import { CHROME_SECCOMP_FD, FIRST_START_MS, launchChrome, type ChromeBox } from "./launch.ts";
 import { browserRoot } from "./profile.ts";
 
 export interface CalibratedIdentity extends Identity {
@@ -76,6 +76,8 @@ export interface CalibrateOptions {
   sandbox?: boolean;
   timeoutMs?: number;
   handshakeTimeoutMs?: number;
+  /** Server mode: the bot box this Chrome runs in too; asked first, so a box required and missing starts nothing. */
+  box?: ChromeBox | null;
 }
 
 /**
@@ -85,6 +87,7 @@ export interface CalibrateOptions {
  * that names itself headless anywhere else, such as the headless shell, is refused.
  */
 export async function calibrateIdentity(options: CalibrateOptions): Promise<CalibratedIdentity> {
+  const box = options.box?.(CHROME_SECCOMP_FD, [dirname(options.executablePath)]) ?? null;
   const fingerprint = chromeFingerprint(options.executablePath);
   const userDataDir = mkdtempSync(join(options.tmpRoot ?? tmpdir(), "dmz-calibrate-"));
   const page = await loopbackPage();
@@ -96,6 +99,7 @@ export async function calibrateIdentity(options: CalibrateOptions): Promise<Cali
     ...(options.env ? { env: options.env } : {}),
     ...(options.sandbox === undefined ? {} : { sandbox: options.sandbox }),
     handshakeTimeoutMs: options.handshakeTimeoutMs ?? FIRST_START_MS,
+    ...(box ? { box } : {}),
   }).catch((error: unknown) => {
     page.close();
     rmSync(userDataDir, { recursive: true, force: true });

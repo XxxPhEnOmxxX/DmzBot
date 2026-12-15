@@ -170,3 +170,29 @@ describe("the upstream address", () => {
     expect(upstreamUrl("https://api.example", "/anything", "")?.href).toBe("https://api.example/anything");
   });
 });
+
+describe("the credential broker tells the egress gate which process a token is", () => {
+  let broker: CredentialBroker | null = null, dir = "", clock = 1_800_000_000_000;
+  afterEach(async () => { await broker?.close(); broker = null; rmSync(dir, { recursive: true, force: true }); });
+
+  async function open(): Promise<CredentialBroker> {
+    dir = mkdtempSync(join(tmpdir(), "dmz-broker-identify-"));
+    const socketPath = process.platform === "win32" ? `\\\\.\\pipe\\dmz-broker-identify-${process.pid}-${Math.random().toString(36).slice(2)}` : join(dir, "b.sock");
+    broker = await openCredentialBroker({ socketPath, now: () => clock });
+    return broker;
+  }
+
+  it("answers a live token's bot and conversation, grant or not, and nothing for an unknown, revoked or expired one", async () => {
+    const opened = await open();
+    const process_ = opened.mintForProcess({ botId: "bot-a", threadId: "thread-1", grants: {} });
+    const shared = opened.mintForProcess({ botId: "bot-a", threadId: null, grants: { anthropic: { upstream: "https://api.anthropic.test", headers: { "x-api-key": "k" } } } });
+    expect(opened.identify(process_.token)).toEqual({ botId: "bot-a", threadId: "thread-1" });
+    expect(opened.identify(shared.token)).toEqual({ botId: "bot-a", threadId: null });
+    expect(opened.identify(`${BROKER_TOKEN_PREFIX}${"0".repeat(48)}`)).toBeNull();
+    expect(opened.identify("not-a-token")).toBeNull();
+    opened.revoke(shared.token);
+    expect(opened.identify(shared.token)).toBeNull();
+    clock += BROKER_PROCESS_TTL_MS + 1;
+    expect(opened.identify(process_.token)).toBeNull();
+  });
+});
