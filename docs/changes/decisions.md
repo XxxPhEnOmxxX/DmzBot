@@ -1821,3 +1821,47 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-06, trilha B (branch só local `dev/2026-12-13-06-retirar-cloud-cliente`).
 - **Validade:** até a junção da trilha B na A.
 - **Efeito:** a T8 sai com `src/` vermelho, dito no corpo do commit e no ledger, desde que `electron/` compile e o `pnpm test:electron` fique verde; a T9 deixa o typecheck inteiro verde. Exceção à regra de que cada commit compila, válida só porque a branch é local e passa pela junção antes de chegar à main.
+
+<a id="windows-no-ci"></a>
+
+## 2026-12-15 — O Windows passa a ser verificado no CI (`CI_WINDOWS=on`)
+
+- **Pergunta:** com o desenvolvimento numa VM Linux e o checkout do Windows congelado, nada verificava o Windows quando o CI pedia `verify Windows locally` (docs/ci.md, "Windows is verified locally"); o produto só tem instalador para Windows. (A) ligar `CI_WINDOWS` no repositório (público: os runners de Windows não custam); (B) usar a máquina Windows do mantenedor, só testes focados; (C) aceitar o risco por PR.
+- **Citação:** "Ligar o Windows no CI (Recomendado)".
+- **Escopo:** o CI de todos os PRs.
+- **Validade:** enquanto o desenvolvimento rodar na VM; ao voltar a ter uma máquina Windows de desenvolvimento, rever.
+- **Efeito:** variável `CI_WINDOWS=on` em 2026-12-15. Os jobs de Windows (shards, servidor empacotado, CUA, identidade e driver do navegador) rodam no CI quando a mudança os seleciona, e o pedido `verify Windows locally` deixa de aparecer; o rótulo `windows` passa a valer. docs/ci.md já descreve o interruptor; não muda.
+
+<a id="browser-identity-windows-vermelho"></a>
+
+## 2026-12-15 — O job `browser identity (windows-latest)` vermelho não trava o merge até a 2026-12-15-10
+
+- **Pergunta:** com `CI_WINDOWS=on` ([#windows-no-ci](#windows-no-ci)), o job `browser identity (windows-latest)` falha sempre, antes de qualquer mudança: o Chrome baixado pelo agent-browser sai logo ("Chrome exited early (exit code: 1) without writing DevToolsActivePort") e caem 2 testes de `browser-identity.e2e` e 1 de `browser-passkey.e2e`, também no retry e em PRs que não tocam o navegador (#60, #62). Não se sabe ainda se é só do runner ou também de um Windows real. (A) registrar uma correção e, até ela, permitir o merge de PRs em que esse é o único job vermelho; (B) segurar os merges até a correção; (C) decidir caso a caso.
+- **Citação:** "Correção nova + merge com esse job vermelho (Recomendado)".
+- **Escopo:** o merge de todos os PRs (ADR 0006); a 2026-12-15-10.
+- **Validade:** até o merge da 2026-12-15-10.
+- **Efeito:** registrada a correção 2026-12-15-10. Até o merge dela, um PR pode ser mergeado com `browser identity (windows-latest)` vermelho se: for o único job vermelho; as falhas forem as 3 conhecidas (mesma mensagem do Chrome); o PR não tocar o navegador, o agent-browser nem esses testes; e o corpo do PR trouxer a classificação. Exceção ao "CI verde" da ADR 0006 só nesses termos.
+
+<a id="teste-da-raiz-na-15-03"></a>
+
+## 2026-12-15 — 15-03: um teste que supunha a pasta temporária na raiz é ajustado
+
+- **Pergunta:** com a raiz dos testes em `<tmp>/dv-<pid>` (plano da 15-03, [#plano-da-15-03](#plano-da-15-03)), `scripts/linux-after-install.test.mjs` ("resolves the test root before applying the temporary-directory boundary") sobe um só `..` a partir de `os.tmpdir()` esperando chegar a `/` e falha no CI. O plano dizia que os arquivos de teste não mudam.
+- **Citação:** decisão do orquestrador: o ajuste é consequência direta da mudança aprovada e não muda o que o teste prova; o hook de instalação não muda.
+- **Escopo:** 2026-12-15-03.
+- **Validade:** até a entrega da 15-03.
+- **Efeito:** o teste passa a resolver a raiz a partir do caminho real, em 2 linhas, no mesmo PR; qualquer outro teste com a mesma suposição volta ao orquestrador antes de mudar.
+
+<a id="t7-revisao-do-8"></a>
+
+## 2026-12-15 — 2026-12-13-06, T7: o que fazer com o REPROVADO do Code Review (32929cd735..b2be019874)
+
+- **Pergunta:** o Code Review reprovou os grupos A a E da T7 com cinco não conformidades: NC-1, dois commits intermediários (`80de6b1a`, `b55cd621`) sem compilar, só em testes de `src/`; NC-2, a catraca `admin-scope` vermelha desde `dde4ce1f`; NC-3, `server/routes/bot-skills.test.ts` em CRLF; NC-4, a cadeia do GitHub perdeu o ramo por pessoa, marcado "fica (12)"; NC-5, exclusões fora do quadro (`host/no-terminal.ts`, `host/access-requests.ts`, `routine-script-place.ts` e testes) sem registro.
+- **Citação:** decisão do orquestrador nas NC-1 a NC-4; a NC-5 vai ao usuário.
+- **Escopo:** 2026-12-13-06, trilha A.
+- **Validade:** até a junção das trilhas.
+- **Efeito:**
+  - NC-1: sem reescrever a história (a trilha B saiu de `70837e02e4`, depois dos dois commits, e a reescrita desalinharia a junção). Exceção à regra "cada commit compila" só para `80de6b1a` e `b55cd621`, porque a branch é local e o commit seguinte de cada um compila; nenhum outro commit da trilha A pode ficar vermelho.
+  - NC-2 e NC-3: corrigidas em commits próprios antes do resto do grupo G.
+  - NC-4: o plano vale ("os ramos marcados fica (12) ficam como estão"): o parâmetro e os ramos por pessoa da cadeia do GitHub voltam, com o `index.ts` passando o literal, como nos outros módulos 12.
+  - NC-5: as três exclusões de produção entram na tabela de decisão do usuário da T7 para confirmar ou devolver; as exclusões de testes e a correção da linha 158 vão ao ledger da T7.
