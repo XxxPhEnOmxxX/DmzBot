@@ -39,7 +39,6 @@ import { permissionRefusal } from "../identity/trust-fields.ts";
 import { teamPersonalHint } from "../../shared/cloud-hints.ts";
 import { DECIDER_KEY_ERROR, deciderIncludedHere, deciderPatchKey, deciderSavePatch, deciderBorrowedKey, type Decider } from "../decider/index.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
 import { forgetKey } from "../key-rejections.ts";
 import type { ComputerIdleTimer } from "../computer-idle.ts";
 import { isPhoneKeyPatch, PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
@@ -84,7 +83,6 @@ export interface ConfigRouteDeps {
   decider: Pick<Decider, "testKey">;
   sharedComputers: Pick<SharedComputers, "close">;
   sharedComputerControl: Pick<SharedComputerControl, "close">;
-  hostedModels: boolean;
   cloudHome: boolean;
   /** A Team Cloud shares one browser egress policy across every member. */
   cloudTeam?: boolean;
@@ -150,7 +148,7 @@ function vpsEnvironmentFilter(): string | null {
 export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
   const {
     store, cfg, registry, sessions, browserCleanup, browserLive, browserRuntime, usedBrowserSessions, decider,
-    closeBrowser, browserEngineSwitched, sharedComputers, sharedComputerControl, hostedModels, cloudHome: CLOUD_HOME, composioProjectShared, lendingEnabled, providerConfigs,
+    closeBrowser, browserEngineSwitched, sharedComputers, sharedComputerControl, cloudHome: CLOUD_HOME, composioProjectShared, lendingEnabled, providerConfigs,
     vpsIdleMs, vpsIdles, localVmIdleMs, localVmIdles, localVmActiveThreads, localVmLifecycleBusy, localVmImageBusy, localVmModeChangeBusy, localVmModeChanging,
     providerConfigBusy, computerProviderConfigTransitions, managedBoatOwners, providerOperationConflict,
     perBotLocalVmCountForModeChange, checkedModelSelection, policyModelRefusal, browserSessionSpec, configStatus,
@@ -168,7 +166,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       if (pairedDevice && !isPhoneKeyPatch(body) && !isPhoneProfilePhotoPatch(body)) {
         return json(res, 403, { error: "From a phone, only API keys and your profile photo can be changed. Change other settings on your computer." });
       }
-      if (hostedModels && ["instances", "anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "opencodeGo"].some(key => Object.hasOwn(body, key))) return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
       const patch = parseConfigPatchForPerson(body);
       // Server mode: each area the change touches takes its permission, and one missing refuses the whole change, before anything is saved.
       if (auth.kind === "session" && auth.principal) {
@@ -228,10 +225,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           const parsed = parseSkillMd(skill.text);
           if ("error" in parsed || parsed.name !== skill.name) return json(res, 400, { error: "Skill name does not match its contents" });
         }
-      }
-      if (hostedModels && patch.defaultModelSelection) {
-        const checked = checkedModelSelection(patch.defaultModelSelection);
-        if (!checked.ok) return json(res, checked.status, refusalBody(checked));
       }
       if (patch.automaticRecovery?.enabled) {
         const checked = checkedModelSelection(patch.automaticRecovery.backup, undefined, true);

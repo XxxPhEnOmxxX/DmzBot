@@ -24,7 +24,7 @@ async function post(session: SessionRecord) {
   const res = { writeHead: (status: number) => { reply.status = status; }, end: (text: string) => { reply.body = text; } } as unknown as ServerResponse;
   await pairExtensionRoute({
     sessions: { authenticate: () => session, openPairing } as never, cookieName: "dmz", extensionOrigins: () => new Set([`chrome-extension://${EXTENSION_ID}`]),
-    refusal: () => null, serverName: () => "Home",
+    serverName: () => "Home",
   }, req, res, new URL(`https://${HOST}${PAIR_EXTENSION_PATH}`));
   return { ...reply, openPairing };
 }

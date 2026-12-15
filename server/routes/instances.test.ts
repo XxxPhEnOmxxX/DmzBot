@@ -48,7 +48,6 @@ async function serve(extra: Partial<InstanceRouteDeps> = {}, authFor: RequestAut
     registry,
     sessions: { isLive: () => true },
     providerAuthSessions: new ProviderAuthSessions(),
-    hostedModels: false,
     providerConfigBusy: { get: () => false, set: () => {} },
     providerInstancesChanging: new Set<string>(),
     describeInstances: () => registry.describe({ reuse: { ms: ENGINE_LIST_REUSE_MS, changed: () => {} } }),
@@ -242,7 +241,6 @@ describe("installing an engine's own build from Settings", () => {
       },
       sessions: { isLive: () => true },
       providerAuthSessions: new ProviderAuthSessions(),
-      hostedModels: false,
       providerConfigBusy: { get: () => options.busy === true, set: () => {} },
       providerInstancesChanging: new Set<string>(),
       describeInstances: async () => [],
@@ -610,11 +608,9 @@ describe("looking for Ollama", () => {
     expect(await refused.json()).toEqual({ error: "Enter an http or https address, such as http://127.0.0.1:11434." });
   });
 
-  it("is only for the owner: a shared server's bot shell or a hosted workspace can't make this server ask an address", async () => {
+  it("is only for the owner: a shared server's bot shell can't make this server ask an address", async () => {
     const shell = await serve({}, { kind: "loopback", scopes: ["admin"], trust: "service" });
     expect((await fetch(`${shell.base}/api/instances/ollama?url=${encodeURIComponent("http://127.0.0.1:9")}`)).status).toBe(403);
-    const hosted = await serve({ hostedModels: true });
-    expect((await fetch(`${hosted.base}/api/instances/ollama`)).status).toBe(403);
   });
 });
 

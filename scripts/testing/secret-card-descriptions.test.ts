@@ -35,7 +35,6 @@ async function producedCard(target: CredentialTargetId, reason: string, language
     connectorThread: () => ({ bot, group: undefined }),
     answerCardNode: () => false,
     dataDir: DATA_DIR,
-    providerKeysRefused: false,
     layerFolder: () => DATA_DIR,
     turnVm: () => undefined,
     threadLanguage: () => language,

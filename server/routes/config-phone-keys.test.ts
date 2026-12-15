@@ -11,7 +11,7 @@ const standalone = { auth: desktop, headers: { "x-dmzbot-companion": "1", "x-dmz
 async function put(from: { auth: RequestAuth; headers: Record<string, string> }, body: unknown, method = "PUT") {
   const replies: Array<{ status: number; body: unknown }> = [];
   // A busy provider config answers 409 only after the phone guard, so a 409 means the guard let it through.
-  const route = createConfigRoutes({ hostedModels: false, providerConfigBusy: { get: () => true } } as unknown as ConfigRouteDeps);
+  const route = createConfigRoutes({ providerConfigBusy: { get: () => true } } as unknown as ConfigRouteDeps);
   await route({
     req: { headers: from.headers }, res: {}, url: new URL("http://host/api/config"), path: "/api/config", method, auth: from.auth,
     json: (_res: unknown, status: number, reply: unknown) => { replies.push({ status, body: reply }); },

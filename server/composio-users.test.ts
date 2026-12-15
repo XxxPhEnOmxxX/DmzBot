@@ -189,7 +189,6 @@ async function saveKeyThroughConfigRoute(key: string, current: AppConfig["compos
   const deps = {
     composioProjectShared: () => shared,
     cfg: { composio: current },
-    hostedModels: false,
     cloudHome: false,
     store: { bots: [] },
     browserRuntime: { heldBy: () => false },

@@ -136,11 +136,11 @@ function settingsError(error: z.ZodError): Error {
 
 export type NewBotApproval = "ask" | "auto" | "full";
 
-/** The saved level a bot made without the New bot dialog starts at. Custom needs the desktop permission flow and a
- * hosted workspace starts no bot at Full access, so those keep the workspace default. */
-export function newBotApproval(saved: NewBotDefaults | undefined, hosted: boolean): NewBotApproval | undefined {
+/** The saved level a bot made without the New bot dialog starts at. Custom needs the desktop permission flow, so it
+ * keeps the workspace default. */
+export function newBotApproval(saved: NewBotDefaults | undefined): NewBotApproval | undefined {
   const mode = saved?.profile.approvalMode;
-  return mode === "custom" || (mode === "full" && hosted) ? undefined : mode;
+  return mode === "custom" ? undefined : mode;
 }
 
 export function resolveBotCreationDefaults(saved: NewBotDefaults | undefined, body: Record<string, unknown>) {

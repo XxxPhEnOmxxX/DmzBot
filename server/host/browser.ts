@@ -86,7 +86,6 @@ export interface BrowserHostDeps {
   }): string;
   DESKTOP_MANAGED: boolean;
   /** A shared company workspace: the server's network is the operator's, so the stored local-sites switch and allow-list are ignored. */
-  HOSTED_WORKSPACE?: boolean;
   PORT: number;
   /** A Cloud home's way out through the person's own lent computer; receives the browser session's active turn when held so multi-computer routing prefers the typing machine. */
   device?: (session: string, turn?: TurnOwner) => ReturnType<NonNullable<EgressSetup["device"]>>;
@@ -313,11 +312,9 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const browserAudience = (threadId: string | undefined): Audience => (threadId && deps.audienceOf ? deps.audienceOf(threadId) : "team");
   const device = deps.device && lentDevice(deps.device, (session) => turnResources.holder(`browser:${session}`), mayLend);
   const egressHost = DESKTOP_MANAGED ? "desktop" : "server";
-  // Self-hosted servers only: the owner's switch for this server's own sites and its local network. A shared company
-  // workspace's network is the operator's, so its stored switch and allow-list are ignored.
-  const hostedServer = egressHost === "server" && Boolean(deps.HOSTED_WORKSPACE);
-  const sitesSwitch = egressHost === "server" && !hostedServer;
-  browserEgress.configure({ host: egressHost, config: () => (hostedServer ? undefined : cfg.browserEngine?.egress), ...(device ? { device } : {}), ...deps.agentNetwork });
+  // Self-hosted servers only: the owner's switch for this server's own sites and its local network.
+  const sitesSwitch = egressHost === "server";
+  browserEgress.configure({ host: egressHost, config: () => cfg.browserEngine?.egress, ...(device ? { device } : {}), ...deps.agentNetwork });
   /** A live bot's, profile's or temporary browser of this data dir, for any audience. */
   const belongs = (session: string) => isTemporaryBrowserSession(session) || audiences.variants().some((suffix) =>
     store.bots.some((bot) => browserSessionId(bot.id + suffix, "") === session)
@@ -484,7 +481,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     else console.warn(`temporary browser ${session}: could not close its session; run agent-browser --session ${session} close on this server`);
   }
   function profileCdpUrl(profileId: string | undefined): string | undefined {
-    if (!profileId || deps.HOSTED_WORKSPACE) return undefined;
+    if (!profileId) return undefined;
     return cfg.browserProfiles?.find((profile) => profile.id === profileId && profile.browser === "chrome")?.cdpUrl;
   }
   function myChromeAvailable(): boolean {
@@ -828,7 +825,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const engine = browserEngineKind(cfg);
     const proxyValue = cfg.browserEngine?.egress?.proxy;
     const proxySaved = typeof proxyValue === "string" && proxyValue.trim().length > 0;
-    const proxyConfigured = builtInBrowserEnabled(cfg) && !hostedServer && parseSocks5Proxy(proxyValue) !== null;
+    const proxyConfigured = builtInBrowserEnabled(cfg) && parseSocks5Proxy(proxyValue) !== null;
     const idleTimeoutMinutes = cfg.browserEngine?.idleTimeoutMinutes;
     return {
       ...(engine === "chrome" ? { ...chromeEngine.summary(), myChrome: agentBrowser.myChrome, ...lentChromeSummary(), engine } : { ...agentBrowser, engine }),

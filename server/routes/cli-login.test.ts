@@ -23,7 +23,7 @@ async function listen(overrides: Partial<CliLoginDeps> = {}) {
       exchange: vi.fn(() => ({ ok: true as const, token: "dmz_sess_minted", session: { id: "s1", label: "t", scopes: ["admin", "client"], createdAt: now, lastSeenAt: now, expiresAt: now + 1 } as never })),
       revoke: vi.fn((id: string) => { revoked.push(id); return true; }),
     },
-    refusal: () => null, loopbackRefusal: () => null, environment: () => ({ environmentId: "env" }), changed: vi.fn(),
+    loopbackRefusal: () => null, environment: () => ({ environmentId: "env" }), changed: vi.fn(),
     now: () => now, ...overrides,
   };
   const login = createCliLogin(deps);

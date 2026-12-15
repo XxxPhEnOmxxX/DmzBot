@@ -22,8 +22,6 @@ export interface PairExtensionDeps {
   sessions: Pick<SessionRegistry, "authenticate" | "openPairing">;
   cookieName: string;
   extensionOrigins(): ReadonlySet<string>;
-  /** Why this server makes no codes for DmzBot here (a hosted workspace), or null. */
-  refusal(): string | null;
   serverName(): string;
 }
 
@@ -71,8 +69,6 @@ const signedIn = (deps: PairExtensionDeps, req: IncomingMessage): SessionRecord 
 export async function pairExtensionRoute(deps: PairExtensionDeps, req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   if (url.pathname !== PAIR_EXTENSION_PATH || (req.method !== "GET" && req.method !== "POST")) return false;
   const name = escape(deps.serverName());
-  const refusal = deps.refusal();
-  if (refusal) { page(res, 403, `<h1>Connect DmzBot</h1><p>${escape(refusal)}</p>`); return true; }
   if (req.method === "GET") {
     const wanted = ask(url.searchParams, deps.extensionOrigins());
     if (!wanted) { page(res, 400, NOT_FROM_DMZBOT); return true; }

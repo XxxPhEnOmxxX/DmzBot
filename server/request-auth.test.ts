@@ -953,28 +953,25 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
     expect(desktopMainMover({ kind: "loopback", scopes: ["client"], trust: "service", desktopMain: true } as never, place), "nor a shared workspace's program").toBe(false);
   });
 
-  it("defaults to service on a hosted workspace, owner elsewhere, and lets the operator choose", () => {
-    const pick = (env: NodeJS.ProcessEnv, flags: { desktopManaged?: boolean; hostedWorkspace?: boolean } = {}) =>
-      resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, ...flags });
+  it("defaults to owner, and lets the operator choose", () => {
+    const pick = (env: NodeJS.ProcessEnv, flags: { desktopManaged?: boolean } = {}) =>
+      resolveLoopbackTrust({ env, desktopManaged: false, ...flags });
     expect(pick({})).toEqual({ trust: "owner", reason: "self-hosted default", localBrowsers: false });
-    expect(pick({}, { hostedWorkspace: true })).toEqual({ trust: "service", reason: "hosted workspace", localBrowsers: false });
     expect(pick({ DMZ_LOOPBACK_TRUST: "service" })).toEqual({ trust: "service", reason: "DMZ_LOOPBACK_TRUST", localBrowsers: false });
     expect(pick({ DMZ_LOOPBACK_TRUST: " Service " }).trust).toBe("service");
-    const forced = pick({ DMZ_LOOPBACK_TRUST: "owner" }, { hostedWorkspace: true });
-    expect(forced.trust).toBe("owner");
-    expect(forced.warning).toMatch(/shared workspace/);
+    expect(pick({ DMZ_LOOPBACK_TRUST: "owner" }).trust).toBe("owner");
     const typo = pick({ DMZ_LOOPBACK_TRUST: "own3r\n" });
     expect(typo.trust).toBe("service");
     expect(typo.warning).toMatch(/not owner or service/);
     expect(typo.warning).not.toContain("\n");
     expect(pick({ DMZ_LOOPBACK_TRUST: "" }).trust).toBe("owner");
-    const desktop = pick({ DMZ_LOOPBACK_TRUST: "service" }, { desktopManaged: true, hostedWorkspace: true });
+    const desktop = pick({ DMZ_LOOPBACK_TRUST: "service" }, { desktopManaged: true });
     expect(desktop.trust).toBe("owner");
     expect(desktop.warning).toMatch(/ignored in the desktop app/);
   });
 
   it("is always service on a DMZ Cloud home, where a local request is only ever a process on the machine", () => {
-    const pick = (env: NodeJS.ProcessEnv) => resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, cloudHome: true });
+    const pick = (env: NodeJS.ProcessEnv) => resolveLoopbackTrust({ env, desktopManaged: false, cloudHome: true });
     expect(pick({})).toEqual({ trust: "service", reason: "DmzBot Cloud home", localBrowsers: false });
     expect(pick({ DMZ_LOOPBACK_TRUST: "service" })).toEqual({ trust: "service", reason: "DmzBot Cloud home", localBrowsers: false });
     const forced = pick({ DMZ_LOOPBACK_TRUST: "owner" });
@@ -1100,22 +1097,21 @@ describe("a browser on this machine is not the owner", () => {
     expect(check(page, "/api/bots", "GET", { localBrowsers: true }).auth).toEqual({ kind: "loopback", scopes: ["admin", "client"], desktopViewer: true });
     // The desktop owner header is still required for desktop mutations.
     expect(check(page, "/api/bots/bot-1", "PATCH", { localBrowsers: true, desktopToken: "owner-token-123" }).status).toBe(403);
-    const pick = (env: NodeJS.ProcessEnv, flags: { fromSource?: boolean; desktopManaged?: boolean; hostedWorkspace?: boolean } = {}) =>
-      resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, ...flags });
+    const pick = (env: NodeJS.ProcessEnv, flags: { fromSource?: boolean; desktopManaged?: boolean } = {}) =>
+      resolveLoopbackTrust({ env, desktopManaged: false, ...flags });
     const dev = { DMZ_DEV_TRUST_LOCAL_BROWSER: "1" };
     expect(pick(dev, { fromSource: true })).toMatchObject({ trust: "owner", localBrowsers: true, warning: expect.stringMatching(/development only/) });
     expect(pick(dev, { fromSource: false })).toMatchObject({ localBrowsers: false, warning: expect.stringMatching(/ignored/) });
     expect(pick(dev, { fromSource: true, desktopManaged: true })).toMatchObject({ localBrowsers: false, warning: expect.stringMatching(/ignored/) });
-    expect(pick(dev, { fromSource: true, hostedWorkspace: true })).toMatchObject({ trust: "service", localBrowsers: false });
     expect(pick({ ...dev, DMZ_LOOPBACK_TRUST: "service" }, { fromSource: true }).localBrowsers).toBe(false);
     expect(pick({ DMZ_DEV_TRUST_LOCAL_BROWSER: "true" }, { fromSource: true })).toEqual({ trust: "owner", reason: "self-hosted default", localBrowsers: false });
-    expect(resolveLoopbackTrust({ env: dev, desktopManaged: false, hostedWorkspace: false, cloudHome: true, fromSource: true }).localBrowsers).toBe(false);
+    expect(resolveLoopbackTrust({ env: dev, desktopManaged: false, cloudHome: true, fromSource: true }).localBrowsers).toBe(false);
   });
 });
 
 describe("server mode: this machine is never the owner", () => {
   const pick = (env: NodeJS.ProcessEnv, flags: { desktopManaged?: boolean; fromSource?: boolean } = {}) =>
-    resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, ...flags });
+    resolveLoopbackTrust({ env, desktopManaged: false, ...flags });
 
   it("gives loopback no trust at all, whatever else would have made it the owner or a service", () => {
     for (const flags of [{}, { desktopManaged: true }, { fromSource: true }]) {
@@ -1125,7 +1121,7 @@ describe("server mode: this machine is never the owner", () => {
     }
     expect(pick({ DMZ_MODE: "server", DMZ_LOOPBACK_TRUST: "owner" }).trust).toBe("none");
     expect(pick({ DMZ_MODE: "server", DMZ_LOOPBACK_TRUST: "service" }).trust).toBe("none");
-    expect(resolveLoopbackTrust({ env: { DMZ_MODE: "server" }, desktopManaged: false, hostedWorkspace: true, cloudHome: true }).trust).toBe("none");
+    expect(resolveLoopbackTrust({ env: { DMZ_MODE: "server" }, desktopManaged: false, cloudHome: true }).trust).toBe("none");
   });
 
   it("changes nothing without DMZ_MODE", () => {

@@ -195,7 +195,6 @@ async function saveKey(key: string, options: { current?: AppConfig["composio"]; 
     decider: { testKey: async () => ({ ok: true }) },
     sharedComputers: { close: () => undefined },
     sharedComputerControl: { close: () => undefined },
-    hostedModels: false,
     cloudHome: false,
     composioProjectShared: () => options.shared === true,
     lendingEnabled: () => true,

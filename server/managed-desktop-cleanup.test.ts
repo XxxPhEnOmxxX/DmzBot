@@ -303,7 +303,6 @@ function reloadFixture() {
   const context = vm.createContext({
     providerFleetReloading: false, providerInstancesChanging: new Set<string>(), toolTurnMessages,
     providerConfigs: () => configs, changedInstanceIds, engineLaunches: (launched: typeof configs) => engineLaunches(launched, {}),
-    decorateHostedProvider: undefined,
     internalCapabilities: capabilities, sessionCredentials: bearers,
     revokeEarlierTurnCapabilities: (threadId: string) => {
       revoked.push(threadId);

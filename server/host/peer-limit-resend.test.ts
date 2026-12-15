@@ -52,7 +52,6 @@ function fixture(rows: Message[] = [], overrides: Partial<PeerLimitResendDeps<Op
     registry: { get: (id: string) => id === "codex" ? engine("codex", "codex") : engine("claude", "claude") },
     takeover: () => ({ weighBackups: () => ({ backups: [{ instanceId: "codex", model: "gpt" }], skipped: [] }), passedOver: () => {}, carriedOn: () => [{ name: "recovery: Claude is at its limit, Codex carries on", ok: true }] }),
     turnStops: { read: () => ({ error: `Claude says: ${LIMIT}`, flags: { limit: "engine" } }), failureCause: () => `Claude says: ${LIMIT}` },
-    hostedModels: null,
     providerConfigs: () => ({}),
     quotaSwitchEnabled: () => true,
     policyModelRefusal: () => undefined,

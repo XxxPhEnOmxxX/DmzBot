@@ -31,8 +31,6 @@ interface CliLoginRequest extends CliLoginWire {
 
 export interface CliLoginDeps {
   sessions: Pick<SessionRegistry, "openPairing" | "exchange" | "revoke">;
-  /** Why this server takes no terminal sign-in at all (a hosted workspace's portal is its one sign-in), else null. */
-  refusal(): string | null;
   /** Why a program on this server's own machine may not ask (where that is a bot's shell, never a person), else null. */
   loopbackRefusal(): string | null;
   environment(): unknown;
@@ -89,8 +87,6 @@ export function createCliLogin(deps: CliLoginDeps) {
   async function start(req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return void json(res, 415, { error: "send the sign-in request as JSON (content-type: application/json)" });
     if (fromBrowser(req)) return void json(res, 403, { error: "a terminal sign-in starts from the dmzbot command, not a web page" });
-    const refusal = deps.refusal();
-    if (refusal) return void json(res, 403, { error: refusal });
     const local = !isProxied(req) && isLoopbackHost(req.headers.host);
     const localRefusal = local ? deps.loopbackRefusal() : null;
     if (localRefusal) return void json(res, 403, { error: localRefusal });

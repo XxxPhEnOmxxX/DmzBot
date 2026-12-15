@@ -710,3 +710,66 @@ Executor: Claude Code #4, 2026-12-15, no worktree da trilha A.
 - As 12 catracas, `server-lines.test.ts`, `chat-notices.test.ts`, `browser-lifecycle-cleanup.test.ts`, `browser-runtime.test.ts`, `browser-steps.test.ts`, `browser-relay.test.ts` e `host/browser.test.ts`: 19 arquivos, 284 testes passaram e 3 foram pulados.
 - `file-size` e `upstream-ref` só ficam verdes com as deleções no stage, porque leem `git ls-files`.
 - Nenhum e2e tocado.
+
+**Destino das dúvidas da T5 (orquestrador, revisão de `a0068943b2` + `aa6c0ed198`):**
+1. As rotas de backup de login (`routes/browser-sign-in-backups.ts`, `signInBackupRoutes`) ficam e entram na lista **decisão do usuário até a T7**, junto com o cliente que as chama (T9).
+2. `RuntimeRouter` `vet`/`failedCall` (`browser/engines.ts`) e `BrowserRuntime.closeIfLaunchChanged`, sem chamador de produção, vão para a varredura de órfãos da T7.
+3. `EgressHost` `"cloud"`, a recusa do Reddit (`browser/egress/reddit.ts`, `registry.ts`), `HostKind`/passkey `"cloud"` e `cloudDisplayWanted` vão para a T7, com os outros tipos.
+4. Os comentários de `boat.ts:636` e `browser-sites.ts:217` entram na T7.
+
+## Tarefa 6: execução
+
+Executor: Claude Code #4, 2026-12-15, no worktree da trilha A.
+
+**Correção da T4 antes da T6:** `dcae30dbcf`, só `routes/instances.test.ts`. O `de3076a0c3` tirou o ramo do Cloud home de `claude-sign-in-viewer.ts`, e o caso “is never the terminal on a Cloud home or a Team Cloud, nor for a phone” ficou vermelho, porque ligava `DMZ_CLOUD_ROLE=home` e `team`. Na T4, tirei os casos de `claude-sign-in-viewer.test.ts`, mas não rodei este. Saem as duas variações do Cloud; ficam a das contas por pessoa (`teamHomes`) e a do telefone. `pnpm typecheck` e o teste passaram nesse commit sozinho.
+
+**Saem (as 2 linhas T6 do quadro):** `server/enterprise.ts` e `server/hosted-models.ts`, com `enterprise.test.ts` e `hosted-models.test.ts`. `hostedWorkspaceConfigured` fica em `retired-modes.ts`, onde a recusa a usa (`cloud-home.ts` também, até a T7). Os demais consumidores perdem o ramo, que era sempre falso, porque o servidor recusa subir com `DMZ_ADMIN_*` ou `DMZ_HOSTED_MODEL*` (Q344): `cli.ts` (`people` e `start`), `drivers/acp/opencode-go.ts` e `drivers/codex-account-home.ts`.
+
+**`index.ts`, todos os ramos de `HOSTED_WORKSPACE` e de `hostedModels`**, cada um com o valor de hoje (`false` e `null`):
+- saem a constante, `HOSTED_FULL_ACCESS_REFUSAL` e `setDefaultApprovalMode("ask")`: a aprovação padrão e o acesso total seguem a regra normal;
+- `providerConfigs` passa a ser `instanceConfigs(cfg)`, e `registry.load` deixa de receber `decorateHostedProvider`;
+- `workspaceMembership()` vira o valor que sempre dava, `{ authority: "local", pairingCodes: true }`, no `/api/status`;
+- `hostedWorkspaceConfiguration()` sai das origens públicas (`publicOrigins`, `mcp-servers.ts`) e do `sharedMembership`;
+- nas expressões com as constantes do Cloud, sai só a parte do hospedado (`!CLOUD_HOME && !HOSTED_WORKSPACE` → `!CLOUD_HOME`, `Boolean(HOSTED_WORKSPACE || CLOUD_TEAM)` → `Boolean(CLOUD_TEAM)` e afins). O resto fica para a T7.
+
+**Parâmetros só do hospedado (detalhe 2, aplicado a `HOSTED_WORKSPACE` e `hostedModels`):** saem da assinatura, com o ramo, no mesmo commit:
+- `hostedWorkspace` e `hostedFullAccessRefusal` de `routes/bot-patch.ts`, `bots-create.ts` e `tasks.ts` (a recusa de acesso total), e `hostedWorkspace` de `routes/threads.ts`;
+- `hostedModels` de `routes/bot-patch.ts`, `bot-settings.ts`, `bots-create.ts`, `tasks.ts`, `config.ts`, `instances.ts`, `host/peer-limit-resend.ts` e `host/quota-switch.ts`;
+- `hosted` de `routes/antigravity-leftovers.ts` e `routes/extension-login.ts`, e `providerKeysRefused` de `host/secret-cards.ts`;
+- `refusal` de `routes/cli-login.ts` e `routes/pair-extension.ts`, que só dava a mensagem do portal;
+- `hosted` de `hostWaitRefusal` (`routes/waits.ts`) e de `newBotApproval` (`new-bot-defaults.ts`);
+- `hostedWorkspace` de `resolveLoopbackTrust` (`request-auth.ts`, `[05]`) e de `openCodeProviderKeysAllowed`;
+- `HOSTED_WORKSPACE` de `createBrowserHost` (`host/browser.ts`).
+
+**Ficam, como pendência para a varredura de órfãos da T7.** São ganchos genéricos e opcionais, que o `index.ts` deixou de passar e que têm testes próprios:
+- `SessionRegistry` `portalMembership` (`sessions.ts`);
+- `createSideJobs` `modelAllowed` (`side-jobs.ts`), `createEngineHints` `offered` e `threadModelFallback` `allows`;
+- `createTestedAi` `hosted`;
+- `createQuotaSwitch` `reset` (`quota-switch.ts`) e o `reset` de `store.followBotModel`, que passa a receber `() => ({})`;
+- a `refusal` do `imageRouteTurnHost`, que passa a ser `() => null` porque é obrigatória em `image-route-turn.ts`;
+- `setDefaultApprovalMode` (`packages/phone-protocol/src/approval-mode.ts`), agora só com teste;
+- o código `"extension_login_hosted"` (`shared/extension-login.ts`, T10);
+- `here: null` de `createPlacesElsewhere`, que não é mais passado.
+
+**Testes que perderam casos:**
+- `antigravity-leftovers.test.ts`: “is refused on a hosted team workspace”.
+- `openai-compat-endpoints.test.ts`: “is read-only on a hosted server”, e a linha do hospedado no caso da URL base.
+- `instances.test.ts`: a linha do hospedado no caso do Ollama.
+- `extension-login.test.ts`: a linha `extension_login_hosted`.
+- `request-auth.test.ts`: as linhas de `hostedWorkspace: true`; a do `DMZ_LOOPBACK_TRUST=owner` fica, sem o aviso do hospedado.
+- `threads-file-handle.test.ts`: a linha `hostedWorkspace: true`.
+- `host/browser.test.ts`: a volta `hosted` do caso dos sites locais; fica o servidor próprio.
+- `new-bot-defaults.test.ts`: `full` com `hosted`; os outros perdem o segundo argumento.
+- `waits.test.ts`: a linha `hosted`.
+- `cloud-home.test.ts`: as duas linhas de `hostedModelPolicy`.
+- `opencode-go.test.ts`: `hostedWorkspace` sai de `own` e da fonte esperada.
+- Fixtures que citavam deps que saíram: `composio-*`, `bots-create`, `department-new-bot`, `config-*`, `instances*`, `peer-limit-resend`, `secret-cards`, `secret-card-descriptions`, `cli-login`, `pair-extension`, `managed-desktop-cleanup` e `default-model-selection` (o `new Function` perde `hostedModels`).
+
+**Catracas:** `server/index.ts` de 14723 para 14693 em `file-size-ratchet.test.ts`; nenhuma entrada de `REMAINING` ou rota mudou.
+
+**Gate (2026-12-15)**, com `--maxWorkers=2`:
+- `pnpm lint` e `pnpm typecheck` verdes.
+- Testes dos módulos tocados (os que importam o módulo) e testes editados, mais `retired-modes`, `server-lines`, as 12 catracas e os três que leem o `index.ts` (`opencode-go`, `default-model-selection`, `managed-desktop-cleanup`): 56 arquivos, 1086 testes passaram e 19 foram pulados.
+- Um por vez, com `--maxWorkers=1`, os que sobem servidor: `hosted-workspace-refused` (4), `cloud-home-refused` (2), `cli.test` (34 e 1 pulado), `request-auth.e2e` (3) e `full-access-workflows.e2e` (1), todos verdes.
+- Nenhum dos 112 testes que leem `server/index.ts` procura um texto que sumiu.
+- Testes ainda não rodados nesta trilha que ligam `DMZ_CLOUD_*`, `DMZ_ADMIN_*` ou `DMZ_HOSTED_MODEL*` (26 arquivos, de `bot-box/*` a `workspace-backup-team-private`) ficam como proposta ao orquestrador. Foi por um deles que a falha do `dcae30dbcf` escapou na T4.

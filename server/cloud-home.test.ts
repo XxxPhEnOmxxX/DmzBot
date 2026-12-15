@@ -5,7 +5,6 @@ import type { IncomingMessage } from "node:http";
 import { afterEach, expect, it } from "vitest";
 import { cloudHomeConfiguration, cloudHomeOffersPlace, cloudHomePlaceRefusal, firstCloudTurnPatch } from "./cloud-home.ts";
 import { cloudHomeConfigured } from "./retired-modes.ts";
-import { hostedModelPolicy } from "./hosted-models.ts";
 import { resolveRequestAuth } from "./request-auth.ts";
 import { SessionRegistry } from "./sessions.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -75,8 +74,6 @@ it("ignores a platform gateway's settings with one warning, whatever they hold, 
     const value = Object.values(stray)[0];
     if (value) expect(JSON.stringify(config)).not.toContain(value);
   }
-  expect(hostedModelPolicy(directory(), withGateway())).toBeNull();
-  expect(hostedModelPolicy(directory(), contract({ DMZ_HOSTED_MODEL_TOKEN: `dmz_workspace_${"t".repeat(43)}`, DMZ_HOSTED_MODELS: "{}" }))).toBeNull();
 });
 
 it.each<[string, NodeJS.ProcessEnv]>([

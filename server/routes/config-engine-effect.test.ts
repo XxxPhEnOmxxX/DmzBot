@@ -81,7 +81,6 @@ describe("saving config and the engines' status", () => {
       decider: { testKey: async () => ({ ok: true }) },
       sharedComputers: { close: () => {} },
       sharedComputerControl: { close: () => {} },
-      hostedModels: false,
       cloudHome: false,
       composioProjectShared: () => false,
       lendingEnabled: () => true,
