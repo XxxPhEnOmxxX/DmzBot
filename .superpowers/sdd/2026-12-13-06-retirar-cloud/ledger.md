@@ -796,3 +796,47 @@ Autorizado pelo orquestrador depois da T6. Executor: Claude Code #4, 2026-12-15.
 | `plan-usage` | 1 falha: “reads each Cloud ChatGPT account's limits from its own Codex home” | verde | **trilha, T4** (`de3076a0c3` tirou `cloudHomeConfigured` de `chatgptAccountSignsInByDevice`). Corrigido: o caso, só do Cloud, sai, com o import de `chatgptAccountHome` que só ele usava. |
 
 Depois da correção, os três arquivos corrigidos passam: 86 testes passaram e 1 foi pulado.
+
+## Trilha B
+
+### Tarefa 8: execução
+
+Executor: Claude Code #3, 2026-12-15, no worktree da trilha B (branch só local). A retirada começou numa sessão anterior, foi pausada como patch e terminou nesta sessão, sobre `70837e02e4`.
+
+**`src/` fica vermelho até a T9** ([decisão](../../../docs/changes/decisions.md#t8-vermelha-ate-t9)): `src/` importa tipos e canais que saíram de `electron/`. Neste commit, `electron/` passa no lint, em `pnpm test:electron` (salvo a falha anterior abaixo) e nos tipos que `server/` e `src/` leem dele. Os 47 erros do `tsc -b` estão em 8 arquivos de `src/`, todos da superfície retirada: `CloudSendStrip.tsx` e o teste (`teamMove` do aviso), `FilesView.tsx`, `SidebarFooterNav.files.test.ts` e `lib/cloud-files.ts` (`cloud-sync.mjs`), `MoveToTeam.tsx` e o teste (`team-move-main.mjs` e os campos de time do `cloudSendPage`) e `cloud-welcome/BringMyCloud.tsx` (`teamBring*`). A T9 os resolve.
+
+**Saem (linhas T8 do §2.2 e do §2.4), 46 arquivos:** `cloud-focus-wake`, `cloud-sync` (com `-main`, `-client`, `-engine`, `-mark`, `-plan`, `-scan` e `-state`), `lent-folders`, `lent-git`, `lent-staged`, `server-cloud-links`, `team-join` e `team-join-main`, `team-move-main`, `team-places` e `team-profile-seed`, com os `.d.mts` e os `node-test` deles, mais `cloud-files-accounts.node-test.mjs`, `cloud-sync-{name-collisions,preload,short-reads}.node-test.mjs`, `team-move-bring.node-test.mjs` e `fixtures/cloud-sync-fake-cloud.mjs`. `cloud-sync-rules.mjs` fica para a T10.
+
+**Fronteiras que ficam (14-26) e só perdem a ligação com o que saiu (Q347):**
+- `main.mjs`: saem os imports e as chamadas de `createCloudFocusWake`, `installCloudFiles` (`cloudSync.start` e `close`), `installTeamJoin` (`teamLinks` em `open-url`, `second-instance`, na partida e em `go`) e `createTeamProfileSeeds`, e também `confirmTeamMove`. `installOneHome` perde `confirmMove` e `openTeam`, `installTwoPlacesMain` perde `teamsRemembered` e `createBotLinkMain` perde `cloudLinks`. `createHomePlaces` deixa de receber `synced`. `cloudPower.wanted` perde `cloudSync.running()`, e `links.place` passa só a chave.
+- `preload.cjs`: saem de `cloudSendPage` os campos `teams`, `moveToTeam`, `moveToTeamCoded`, `teamRetry`, `openTeam`, `teamBring`, `teamBringMove` e `teamBringStatus`. Do `bridge-contract.json` saem `moveToTeam`, `openTeam`, `teamRetry` e `teams`, os quatro que ele listava, no precedente do `1b977a30e5` (decisão do orquestrador).
+- `cloud-send-main.mjs`, `cloud-send.d.mts` e `cloud-send-parts`: saem `teamMove` e `TEAM_MOVE_LINE`.
+- `one-home-main`: sai `installTeamMove`, com `openTeam` e `teamJournal`, e `teamMove` em `holding`, `underWay`, `kick` e `close`.
+- `two-places-main`: saem `teamPlaces` e `teamsRemembered`.
+- `bot-link-main`: sai `createServerCloudLinks`. `placeLink(key)` deixa de dizer `cloud`, e `createPlaceCommands` recebe `cloudOf: () => null`.
+
+**Ficam sem uso, para a 14-26 (não tirei, porque são módulos “fica”):**
+- O parâmetro `synced` de `createHomePlaces` (`home-places.mjs`): ninguém mais o passa.
+- `place-commands.mjs`: sem o corretor, nenhum servidor diz que liga o My Cloud, e `commands().read()` devolve sempre `[]`. Em produção já não funcionava com `cloudAccount = null`. Fica sem teste: os únicos casos que o exercitavam passavam pelo corretor e saíram.
+- `PlaceLink.cloud` (`places-together.d.mts`, lido por `src/lib/place-switches.ts`). `places-together.mjs:526` ainda passa `environmentId` a `links.place`, que o ignora.
+- `lentToCloud` de `computer-sharing.mjs`, que `extension-grants.mjs` ainda lê.
+- Os arquivos do perfil `team-landing.json`, `team-places.json`, `server-cloud-links.json`, `cloud-focus-wake.json`, `team-move-send.json`, `team-moves.json` e a pasta `cloud-sync/` não são lidos nem apagados (Q4).
+
+**Testes que perderam casos:**
+- `cloud-send.node-test`: sai “cloud-send:teams returns empty teams outside My Cloud”, e o caso da ponte perde as linhas de time.
+- `one-home-main.node-test`: sai “the team bring handlers receive the same dynamic translator”.
+- `own-server-links.node-test`: saem os 5 casos que só cobrem o corretor de `server-cloud-links`. São eles “a server that linked My Cloud as main brokered it is told to end that link…”, “My Cloud not seen for a moment ends nothing a server links…”, “commands between My Cloud and a server…”, “My Cloud's switches are read only once the Admin said…” e “a server that says it links a Cloud other than the My Cloud…”. O caso de Settings perde `cloud: "linked"`, e `placeLink` passa a ser chamado só com a chave. O fake perde `dial`, `grants`, `cloudGrants`, `invite`, `admin` e `unseen`, que só esses casos usavam.
+- `together-background.node-test`: a regex do `main.mjs` sem `void teamLinks.ready();`.
+
+**Comentários que citavam arquivos retirados:** em `home-places.mjs`, `own-server-links.mjs` e o teste, `place-commands.mjs`, `computer-sharing.mjs` e o `.d.mts`, e `two-places.mjs` (`team-places.mjs`), o parêntese sai. Em `cloud-send-main.mjs` e `bot-link-main.mjs`, a linha sai.
+
+**Gate (2026-12-15, na VM Linux):**
+- `pnpm lint` verde. `tsc -p tsconfig.server.json` e `tsc -p packages/phone-protocol/tsconfig.json` verdes. `tsc -b` com os 47 erros de `src/` acima, e nenhum fora de `src/`.
+- `pnpm test:electron` (`--test-concurrency=2`): 2579 testes, 2565 passaram, 13 foram pulados e 1 falhou. A falha, “lends Chrome only in a grant that says so” (`use-my-mac.node-test.mjs`), também acontece na `main` (`02167e8d`) e é **anterior**: o caso empresta `os.tmpdir()`, que na VM é um tmpfs montado, e o validador recusa a raiz de um volume (`HOME_OR_ROOT`).
+- Vitest, com `--maxWorkers=2`, nos testes de fora de `electron/` que importam os arquivos mudados: 19 arquivos, 478 testes passaram e 2 falharam, e um arquivo não carregou.
+  - **T9:** `src/components/MoveToTeam.test.ts` não carrega (importa `team-move-main.mjs`), e `src/lib/cloud-send.test.ts`, no caso `teamMove.unclicked`, procura no preload a frase “Choose Move to move the bot.”, que saiu.
+  - **Anterior:** `server/browser/cookies/cookies.test.ts`, no caso do Safari, também falha na `main`. A VM roda como root, que lê o arquivo mesmo com a permissão negada.
+- Um por vez, com `--maxWorkers=2`, os e2e que importam os arquivos mudados: `bot-link-servers`, `own-home`, `place-move-back`, `place-move`, `places-elsewhere`, `shared-computers` e `two-places`, todos verdes (53 testes).
+- **Fica para o CI:** `pnpm check:electron` não roda na VM, porque falta `libatk-1.0.so.0` ao binário do Electron. Como evidência, `node --check` passou nos 489 módulos de `electron/`. O que só se verifica no Windows também fica para o CI.
+
+**Fora da trilha B:** `server/windows-hide.test.ts:101` ainda cita `electron/cloud-sync-mark.mjs`, que saiu aqui. A referência é da trilha A (decisão do orquestrador).

@@ -8,7 +8,6 @@ import vm from "node:vm";
 import { BOT_PARTS, differenceSignature, itemKey, parseSendSummary, pendingRows, planSend } from "./cloud-send-parts.mjs";
 import { botPatch, CloudSendError, createCloudSend, parseSendState, sendNotice, unanswered } from "./cloud-send.mjs";
 import { installCloudSend, openOwnerSession } from "./cloud-send-main.mjs";
-import { installTeamMove } from "./team-move-main.mjs";
 
 const LOCAL = "http://127.0.0.1:4100";
 const CLOUD = "https://dmz-u-1.fly.dev";
@@ -217,21 +216,6 @@ test("either page asks only for the move's line, its Try again and closing it; n
   }
 });
 
-test("cloud-send:teams returns empty teams outside My Cloud without throwing", async () => {
-  const handlers = new Map();
-  installTeamMove({
-    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
-    cloudPage: (event) => event.page ?? null,
-    home: () => ({ origin: CLOUD, grant: async () => ({ origin: CLOUD, code: "C" }) }),
-    account: () => ({ state: () => ({ status: "connected", teams: [{ id: "team-acme", name: "Acme Corp", machine: { origin: CLOUD, status: "ready" } }] }) }),
-    file: () => "/nonexistent/cloud-send.json",
-    journalFile: () => "/nonexistent/team-move.json",
-  });
-  assert.deepEqual(await handlers.get("cloud-send:teams")({ page: "local" }), { teams: [] }, "local page gets empty teams");
-  assert.deepEqual(await handlers.get("cloud-send:teams")({ page: null }), { teams: [] }, "no page context gets empty teams");
-  assert.deepEqual(await handlers.get("cloud-send:teams")({ page: "cloud" }), { teams: [{ id: "team-acme", name: "Acme Corp", ready: true }] }, "My Cloud page gets actual teams");
-});
-
 function preload({ remote = false, activation = false } = {}) {
   let bridge; const invoked = [];
   vm.runInNewContext(readFileSync(new URL("./preload.cjs", import.meta.url), "utf8"), {
@@ -244,8 +228,8 @@ function preload({ remote = false, activation = false } = {}) {
   return { bridge, invoked };
 }
 
-test("the bridge: either page gets only the move's line and the switch that keeps this computer's bots here; its Try again, moving a bot into a team, and turning that switch go only from the person's click on My Cloud's page", async () => {
-  const keys = ["notice", "dismiss", "moveRetry", "teams", "moveToTeam", "moveToTeamCoded", "teamRetry", "openTeam", "teamBring", "teamBringMove", "teamBringStatus", "botMoveState", "botChoices", "moveBots", "moveChanges", "moveEverything", "botMoveRetry", "openMyCloud", "keepHere", "setKeepHere", "onNotice"];
+test("the bridge: either page gets only the move's line and the switch that keeps this computer's bots here; its Try again and turning that switch go only from the person's click on My Cloud's page", async () => {
+  const keys = ["notice", "dismiss", "moveRetry", "botMoveState", "botChoices", "moveBots", "moveChanges", "moveEverything", "botMoveRetry", "openMyCloud", "keepHere", "setKeepHere", "onNotice"];
   const local = preload();
   assert.equal(local.bridge.cloudSend, undefined);
   assert.equal(local.bridge.cloudLogins, undefined);
@@ -255,10 +239,6 @@ test("the bridge: either page gets only the move's line and the switch that keep
   assert.equal(page.bridge.cloudLogins, undefined);
   assert.deepEqual(JSON.parse(JSON.stringify(Object.keys(page.bridge.cloudSendPage))), keys);
   await assert.rejects(page.bridge.cloudSendPage.moveRetry(), /Try again/);
-  await assert.rejects(page.bridge.cloudSendPage.moveToTeam("scout", "team-acme", "Scout"), /Choose Move/);
-  await assert.rejects(page.bridge.cloudSendPage.moveToTeamCoded("scout", "team-acme", "Scout"), /Choose Move/);
-  await assert.rejects(page.bridge.cloudSendPage.teamRetry(), /Try again/);
-  await assert.rejects(page.bridge.cloudSendPage.teamBringMove("scout"), /Choose Move/);
   await assert.rejects(page.bridge.cloudSendPage.setKeepHere(true), /Turn the switch/);
   await assert.rejects(page.bridge.cloudSendPage.moveBots(["scout"]), /Choose which bots/);
   await assert.rejects(page.bridge.cloudSendPage.moveEverything(), /Choose which bots/);
@@ -268,14 +248,8 @@ test("the bridge: either page gets only the move's line and the switch that keep
   const clicked = preload({ remote: true, activation: true });
   await clicked.bridge.cloudSendPage.moveRetry();
   await clicked.bridge.cloudSendPage.dismiss({ toString: () => "one-home" });
-  await clicked.bridge.cloudSendPage.moveToTeam({ toString: () => "scout" }, "team-acme", "Scout");
-  await clicked.bridge.cloudSendPage.moveToTeamCoded("scout", { toString: () => "team-acme" }, "Scout");
-  await clicked.bridge.cloudSendPage.teamRetry();
-  await clicked.bridge.cloudSendPage.teams();
-  await clicked.bridge.cloudSendPage.openTeam("team-acme");
   await clicked.bridge.cloudSendPage.setKeepHere("yes");
-  assert.deepEqual(JSON.parse(JSON.stringify(clicked.invoked.filter(([channel]) => channel.startsWith("cloud-send") || channel.startsWith("one-home")))), [["cloud-send:move-retry"], ["cloud-send:dismiss", "one-home"],
-    ["cloud-send:team-move", "scout", "team-acme", "Scout"], ["cloud-send:team-move-coded", "scout", "team-acme", "Scout"], ["cloud-send:team-retry"], ["cloud-send:teams"], ["cloud-send:team-open", "team-acme"], ["one-home:keep-set", false]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(clicked.invoked.filter(([channel]) => channel.startsWith("cloud-send") || channel.startsWith("one-home")))), [["cloud-send:move-retry"], ["cloud-send:dismiss", "one-home"], ["one-home:keep-set", false]]);
   await local.bridge.cloudSendPage.setKeepHere(true);
   assert.deepEqual(local.invoked, [["one-home:keep-set", true]], "this computer's own page needs no click check: main checks the sender");
 });
