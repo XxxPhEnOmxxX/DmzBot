@@ -1934,3 +1934,20 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - se o caso falhar, o executor para e o orquestrador leva ao usuário a correção proposta (sem o `.exe`, o lançador fica `failed` e o bot usa o navegador do motor, sem as flags de identidade);
   - se passar, a mudança fica só de teste, e a janela de console em headed é registrada como risco;
   - a branch sai depois do merge da 2026-12-15-10; o Code Review é do mesmo revisor do PR #64.
+
+<a id="tabela-da-13-06"></a>
+
+## 2026-12-15 — 2026-12-13-06: o que a retirada do Cloud deixou sem uso (tabela da T7 e itens da trilha B)
+
+- **Pergunta:** a T7 (trilha A) e a T9 (trilha B) deixaram módulos sem chamador ou desligados, e três retiradas feitas fora do quadro (NC-5 do Code Review). Para cada um: retirar, deixar como está ou religar no modo servidor numa mudança própria. A tabela completa está no ledger da 13-06 (seção da T7 e "Trilha B: para a tabela do usuário").
+- **Citação:** "Alguma dessas há a necessidade de religar ?" e, à proposta de religar só a limpeza ao apagar a conversa com as duas varreduras seguras, "SIm".
+- **Escopo:** 2026-12-13-06; 2026-12-14-26 (itens 3 e 14); novas 2026-12-15-12 e 2026-12-15-13.
+- **Validade:** até a entrega da 2026-12-13-06 e das mudanças novas.
+- **Efeito:**
+  - **retirar na 13-06:** 1 (`idle-reclaim`, `orphan-sweep`), 4 (`server/trial-credit.ts`), 5 e 6 (`perf/diagnose-walk.ts`, `perf/storage-history.ts`), 7 (`routes/browser-sign-in-backups.ts`, com o cliente na trilha B), 9 (`first-hour*`; o `value-ledger` fica), 10 (`no-ai-notice`, `team-ai-owner`), 11 (`share-notice`), 12 (`team-welcome`), 13 (`team-templates`) e 17 (os estados de time do movimento de bot, na trilha A, e `electron/team-move.mjs` e `team-move-main.mjs`, na trilha B; a linha `/api/team-move-in/*` e o 404 saem na junção);
+  - **retirar com a 2026-12-14-26:** 3 (`computer-asks`, `ask_for_computer`) e 14 (`home-sites`);
+  - **confirmadas** as retiradas 16a (`host/no-terminal.ts`), 16b (`host/access-requests.ts`) e 16c (`routine-script-place.ts`);
+  - **fica como está:** 15 (a checagem de fundo da saúde das conexões nunca rodou no modo servidor; decide-se com a 12);
+  - **religar:** só o item 2 com as varreduras `tool-results-sweep` e `engine-session-sweep` do item 8, na correção nova 2026-12-15-12, porque apagar uma conversa deixa no disco dados dela; o teto dos logs (`thread-log-sweep`) fica fora; os módulos dos itens 2 e 8 não saem na 13-06;
+  - **trilha B:** como recomendado pelo executor; na 13-06 saem os itens nomeados (o ramo do time de `ShareBotButton`/`useTeamName`, `HeaderShare`, `AskToChat`, `TeamBotStarter`, a tela de arquivos do Cloud, o ramo do time dos modelos, de `setupSteps`/`introChips`, de `settings-context`, de `AppNotices` e do `App.tsx`, as regras de CSS e `[data-team-side]`); `ShareBotDialog`, `VisibilitySection` e `AccessOverview` ficam; a varredura dos demais `config.team` e `cloudHome` de `src/` vira a remoção nova 2026-12-15-13;
+  - sem migração nem compatibilidade: não há instalação em uso.
