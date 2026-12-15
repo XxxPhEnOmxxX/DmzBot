@@ -42,7 +42,7 @@ Todas vêm de decisão já tomada. A spec da 05 continua valendo no resto.
   - Dois PRs (Q375): **P1** com as trilhas A e C e a Tarefa 20; **P2** com a trilha B, as tarefas 21 e 22 e o fechamento.
   - Commits `tipo(contexto): resumo (2026-12-14-28)`, autoria Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria.
   - `gh` sempre com `--repo XxxPhEnOmxxX/DmzBot`. Merge pela ADR 0006, com o APROVADO do #8.
-- **Máquina:** no máximo dois executores rodando testes ao mesmo tempo, com `--maxWorkers=2`; um servidor por vez por executor; sem subagentes. A suíte inteira roda no GitHub Actions; na máquina, os testes focados do que foi tocado. Os `*.linux.test.ts` só rodam no job `bot-box`.
+- **Máquina:** no máximo três executores rodando testes ao mesmo tempo ([decisions.md#tres-executores-com-testes](../../../changes/decisions.md#tres-executores-com-testes)), com `--maxWorkers=2`; um servidor por vez por executor; sem subagentes. A suíte inteira roda no GitHub Actions; na máquina, os testes focados do que foi tocado. Os `*.linux.test.ts` só rodam no job `bot-box`.
 - **Sem:** dependência nova, migração, leitura de dado antigo, serviço real, segredo real. Dados sintéticos `@acme.test`, motor falso, caixa e broker falsos do gancho, portas temporárias.
 - **Um modo só:** nenhum `if` de modo, nenhum teste “o modo local não muda”. A permissão de uma pessoa é `may(auth, "<permissão>")`; a de um turno, `mayTurn(capacidade, permissão)`.
 - **`server/index.ts` não cresce:** a catraca de tamanho fixa o valor que a `main` trouxer depois do 4b. A lógica nova vai para módulos em `server/host/`, `server/identity/`, `server/bot-box/` ou `server/routes/`; o `index.ts` só liga as peças. A tarefa que baixa o arquivo baixa o valor da catraca no mesmo commit.
