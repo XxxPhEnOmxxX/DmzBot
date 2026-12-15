@@ -31,6 +31,7 @@ Pela [Q329](../../../docs/changes/decisions.md#q329-divisao-da-05), esta mudanç
   - o ledger com o escopo da Q329 (`ac033162fe`);
   - a `main` na branch (`239b741f12`);
   - dois e2e da trilha A na lista `RENDERER_TESTS_ELSEWHERE` do `ci-scope` (`2d8e829da5`; falhava já antes do merge da `main`).
+  - as chaves `serverError.agents.*` e `serverError.browser.agentBrowserServerMode` nos catálogos (`bf50483e94`): o preflight do rascunho falhou em `sent-keys.test.ts` porque as entradas tinham ficado nos commits da trilha B. As seis `agents.*` vêm revisadas de `dcfbd5a4ff`; a do navegador usa o inglês de `AGENT_BROWSER_OFF` e um pt-BR novo.
 
 **Foi para a 2026-12-14-28** (replanejada sem o modo local, depois da 2026-12-14-26):
 
@@ -62,6 +63,17 @@ Gate local no Windows, no commit `2d8e829da5` (depois do merge da `main`), com `
 - do navegador: `browser/egress` (`gate`, `registry`, `policy`) e `browser/config`;
 - `agent-network/policy` e `destinations-log`, `host/agent-network` e `host/browser`;
 - `config`, `store`, `ci-workflow`, `ci-scope`, `clean-branches`, `routes/mcp-servers` e `locales/privacy-words`.
+
+**Depois da correção dos catálogos** (`bf50483e94`):
+
+- `pnpm i18n:check`: 13787/13787.
+- Os Source guards do preflight, rodados localmente (`src/locales/` e as guardas de `scripts/testing`): 29 arquivos, 106 testes passam, 0 falhas.
+
+**Verificação do Windows** (o `static` pediu `verify Windows locally (.github/workflows/ci.yml)`):
+
+- `pnpm test:packaged-server` em `4ed1446103`: saída 0, os 8 smokes passam.
+- Os e2e que a mudança toca (`session-bearer`, `authorization`, `internal-routes`, `server-mode`): 4 arquivos, 44 testes passam.
+- A mudança não toca `electron/` nem o controle do computador.
 
 **Antes do merge da `main`** (em `f2d8e19c57` e `2649763d4e`), a bateria comum às trilhas A e C passou nos dois pontos: 20 arquivos com 798 testes, e 24 arquivos com 892.
 
