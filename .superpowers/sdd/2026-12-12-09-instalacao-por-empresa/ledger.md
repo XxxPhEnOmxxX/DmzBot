@@ -13,6 +13,7 @@ Branch da trilha A: `dev/2026-12-12-09-instalacao-a`, a partir da `origin/main` 
 | 0. Base e dependências (trilha A: versões e checksums) | `a9fb32ac` | — (conferência) |
 | 2. Imagem do Caddy | `eacc4c20` | `scripts/docker-image.test.ts`, "the Caddy image of a company's VM": 4 testes vermelhos (`ENOENT` em `deploy/caddy/Dockerfile` e `go.mod`) |
 | 7. Backup e restore, parte da trilha A (sem a ligação no `install.sh`) | `4fdeda0e`, `d3ee3294` | `server/identity/cli.test.ts` (2 vermelhos); `scripts/testing/deploy-backup.test.ts` (14 vermelhos com os scripts ausentes; depois, 1 de caminho relativo e 2 de ponto de montagem) |
+| 9. Documentação (rascunho) | `82699cd7` | — (documentação; o gate são os testes que leem as páginas e o build do site) |
 
 ## Tarefa 0 (trilha A)
 
@@ -112,3 +113,20 @@ A `caddy:2.11.9` roda como root, sem `User`. A camada dela traz `/usr/sbin/setca
   - A chave relativa foi apagada. Essa prova achou um defeito de caminho relativo, que virou teste.
   - O mesmo vale com a pasta de dados numa imagem ext4 montada em loop.
 - **O que fica fora:** a unidade e o timer do systemd e o registro do operador (`auditd`, retenção do `sshd`), que são da trilha B. O `shellcheck` dos dois scripts no CI (`server-installer.yml`) fica para quem tocar no workflow (Tarefa 8). O e2e real na VM é da Tarefa 8.
+
+## Tarefa 9 (rascunho, trilha A)
+
+- **Guia do operador:** `apps/docs/content/docs/self-hosting/deploy-vps.mdx` foi reescrito só para o modo servidor, e `docs/deploy-vps.md` é a mesma página em markdown.
+  - Seções: o que é preciso; pacote e conferência; instalação; espaço próprio dos dados (`DATA_QUOTA_GB`, `DATA_DISK`, a conta de 3 × cota + 5 GB); dono; e-mail e caixa local para testes; convites; borda; motores (E15); backup; restore; atualização; acesso do operador; problemas comuns; o sandbox do navegador no 24.04.
+  - Saem o Path A/B/C, o pareamento, o `curl | sudo sh` e o Podman (E10).
+- **Demais páginas:**
+  - `index.mdx`: a seção de servidor aponta para o guia.
+  - `docs/self-hosting.md`: entra a seção "For a company, on a VM"; saem o Docker local, o Podman e o link para `deploy/local/README.md` (E10); "Docker with your own domain" e "Docker (with HTTPS…)" viram ponteiros com os títulos mantidos.
+  - `data-and-backups`, `redundancy` e `server-plan`: links para âncoras que saíram foram corrigidos.
+- **Roteiro da VM:** `docs/verification/company-install.md` traz os atos do usuário e uma conferência por critério de aceite, e entrou no `README` das verificações.
+- **Outros:** `renovate.json` (Dockerfile e Go só em `deploy/caddy`, actions por SHA) e um parágrafo da 12-09 no charter.
+- **Pendências:** 36 marcadores `PENDENTE 12-09` (comentários, fora do HTML), cada um com a tarefa de que depende (3, 4, 5, 6, 8, a ligação da 7 e a E14). O fechamento exige `grep -r "PENDENTE 12-09"` vazio.
+- **Gate:**
+  - Testes que leem essas páginas (`analytics-docs`, `privacy-words`, `self-help`, `host-setup`, `container-init`, `process-health`): 70 de 70.
+  - `pnpm lint`: 0.
+  - `pnpm docs:build`: 0. A página gerada tem o título novo e as âncoras `back-up`, `restore` e `ubuntu-2404-browser-sandbox`, e nenhum `PENDENTE` no HTML.
