@@ -25,7 +25,5 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: agent-browser and DMZ's launcher, case by case
-        env:
-          DMZ_UI_E2E: "1"
-        run: node scripts/testing/diag-2026-12-15-10.ts
+      - name: The launcher started by its \\?\ path, before the fix (red expected)
+        run: pnpm exec vitest run server/browser/chrome/wrapper.test.ts
