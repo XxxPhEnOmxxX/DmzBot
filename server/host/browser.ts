@@ -87,8 +87,6 @@ export interface BrowserHostDeps {
   DESKTOP_MANAGED: boolean;
   /** A shared company workspace: the server's network is the operator's, so the stored local-sites switch and allow-list are ignored. */
   PORT: number;
-  /** A Cloud home's way out through the person's own lent computer; receives the browser session's active turn when held so multi-computer routing prefers the typing machine. */
-  device?: (session: string, turn?: TurnOwner) => ReturnType<NonNullable<EgressSetup["device"]>>;
   /** Why a turn may not use the person's lent computer (cloud-lending.ts plus the memory check), or null when it may.
    * Without it, no browser a turn holds may. */
   lendRefusal?(turn: TurnOwner): LendRefusal | null;
@@ -105,18 +103,6 @@ export interface BrowserHostDeps {
   /** How many agent-browser browsers run at once; sized by this server's limits without it. */
   browsersAtOnce?(): number;
   /** Server mode: the agents' network and who uses each session (host/agent-network.ts). */ agentNetwork?: Pick<EgressSetup, "who" | "agentNetwork">;
-}
-
-/** The lent computer's connection for a browser's pages, under the rule for everything it lends: only while the last
- * turn to hold that browser may use the lent computer. A browser no turn has held is the person's own. */
-function lentDevice(device: NonNullable<BrowserHostDeps["device"]>, holder: (session: string) => TurnOwner | undefined, mayLend: (turn: TurnOwner) => boolean) {
-  const lends = new Map<string, boolean>();
-  const turns = new Map<string, TurnOwner>();
-  return (session: string) => {
-    const turn = holder(session);
-    if (turn) { lends.set(session, mayLend(turn)); turns.set(session, turn); }
-    return lends.get(session) === false ? null : device(session, turns.get(session));
-  };
 }
 
 type Spec = { command: string; args?: readonly string[]; env: Record<string, string> };
@@ -192,7 +178,6 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   });
   noteAgentBrowserRefusal(cfg, (line) => console.warn(line));
   const lendRefusal = deps.lendRefusal ?? ((): LendRefusal => "unproven");
-  const mayLend = (turn: TurnOwner) => lendRefusal(turn) === null;
   const lentChrome = deps.lentChrome;
   const chromeRefusals = new Map<string, LendRefusal | null>();
   const chromeTurns = new Map<string, TurnOwner>();
@@ -201,7 +186,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     if (turn) chromeTurns.set(session, turn);
     return chromeTurns.get(session);
   }
-  /** lentDevice's rule for the lent Chrome: the last holder's verdict, and a browser no turn has held is the person's own. */
+  /** The rule for the lent Chrome: the last holder's verdict, and a browser no turn has held is the person's own. */
   function chromeRefusal(session: string): LendRefusal | null {
     const turn = chromeTurn(session);
     if (turn) chromeRefusals.set(session, lendRefusal(turn));
@@ -249,10 +234,8 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const url = doorUrls.get(session);
     return url !== undefined && spec.env.AGENT_BROWSER_CDP === url;
   }
-  // A tool call that would open Reddit from DmzBot Cloud is refused before it reaches the browser. My Chrome is the
-  // person's own, outside the egress gate too; on My Cloud a call that can't reach it now says why instead.
+  // My Chrome is the person's own, outside the egress gate; on My Cloud a call that can't reach it now says why instead.
   const browserRuntime = new RuntimeRouter(agentBrowserRuntime, chromeEngine, {
-    refusal: (_session, spec, params) => (attachesToChrome(spec.env) ? null : browserEgress.callRefusal(params)),
     // The opt-in engine's browsers wait for the server's room here; agent-browser's wait in browserRoom above. The
     // person's own Chrome runs outside this server, and a close frees room.
     room: (session, spec, params) => (!processRoom || attachesToChrome(spec.env) || (params as { name?: unknown } | null)?.name === "agent_browser_close"
@@ -310,11 +293,10 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   }
   const audiences = new AudienceBrowsers(join(DATA_DIR, "browser", "audiences.json"));
   const browserAudience = (threadId: string | undefined): Audience => (threadId && deps.audienceOf ? deps.audienceOf(threadId) : "team");
-  const device = deps.device && lentDevice(deps.device, (session) => turnResources.holder(`browser:${session}`), mayLend);
   const egressHost = DESKTOP_MANAGED ? "desktop" : "server";
   // Self-hosted servers only: the owner's switch for this server's own sites and its local network.
   const sitesSwitch = egressHost === "server";
-  browserEgress.configure({ host: egressHost, config: () => cfg.browserEngine?.egress, ...(device ? { device } : {}), ...deps.agentNetwork });
+  browserEgress.configure({ host: egressHost, config: () => cfg.browserEngine?.egress, ...deps.agentNetwork });
   /** A live bot's, profile's or temporary browser of this data dir, for any audience. */
   const belongs = (session: string) => isTemporaryBrowserSession(session) || audiences.variants().some((suffix) =>
     store.bots.some((bot) => browserSessionId(bot.id + suffix, "") === session)

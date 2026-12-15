@@ -49,8 +49,8 @@ afterEach(async () => { await Promise.all(hosts.splice(0).map((host) => host.bro
 
 const turn = { threadId: "thread-1", generation: "gen-1" };
 
-function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = false, server = false, device, lendRefusal, holder, audienceOf, bots: botIds = ["scout"], browserBox, lentChrome, turnResources, browsersAtOnce, agentNetwork }: {
-  cloudHome?: boolean; server?: boolean; device?: BrowserHostDeps["device"]; lendRefusal?: BrowserHostDeps["lendRefusal"]; holder?: (resource: string) => TurnOwner | undefined;
+function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = false, server = false, lendRefusal, holder, audienceOf, bots: botIds = ["scout"], browserBox, lentChrome, turnResources, browsersAtOnce, agentNetwork }: {
+  cloudHome?: boolean; server?: boolean; lendRefusal?: BrowserHostDeps["lendRefusal"]; holder?: (resource: string) => TurnOwner | undefined;
   audienceOf?: BrowserHostDeps["audienceOf"]; bots?: string[]; browserBox?: BrowserHostDeps["browserBox"];
   lentChrome?: BrowserHostDeps["lentChrome"]; turnResources?: BrowserHostDeps["turnResources"]; browsersAtOnce?: BrowserHostDeps["browsersAtOnce"]; agentNetwork?: BrowserHostDeps["agentNetwork"];
 } = {}) {
@@ -72,7 +72,6 @@ function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = fal
     mintInternalCapability: (capability) => { minted.push(capability); return "capability-token"; },
     DESKTOP_MANAGED: !cloudHome && !server,
     PORT: 4100,
-    device,
     lendRefusal,
     audienceOf,
     browserBox,
@@ -288,36 +287,6 @@ describe("the agents' network in the bots' browser gate (server mode)", () => {
     expect(governed.agentNetwork?.()).toBe(source);
     expect(plain.who).toBeUndefined();
     expect(plain.agentNetwork).toBeUndefined();
-  });
-});
-
-describe("the person's lent computer's connection, for a bot's browser on My Cloud", () => {
-  it("is offered only while the last turn to hold that browser may use the lent computer", () => {
-    const configure = vi.spyOn(browserEgress, "configure");
-    const holders = new Map<string, TurnOwner>();
-    const upstream = { open: async () => ({ refused: "port" as const }) };
-    setup(undefined, { cloudHome: true, device: () => upstream, lendRefusal: (turn) => (turn.threadId === "owner-thread" ? null : "someone-else"), holder: (resource) => holders.get(resource) });
-    const device = configure.mock.lastCall![0].device!;
-    configure.mockRestore();
-    expect(device("bot-1"), "a browser no turn has held is the person's own").toBe(upstream);
-    holders.set("browser:bot-1", { threadId: "guest-thread", generation: "g1" });
-    expect(device("bot-1"), "held by a turn that may not use the lent computer").toBeNull();
-    holders.delete("browser:bot-1");
-    expect(device("bot-1"), "its pages stay off the computer after that turn ends").toBeNull();
-    expect(device("bot-2"), "another browser keeps its own verdict").toBe(upstream);
-    holders.set("browser:bot-1", { threadId: "owner-thread", generation: "g2" });
-    expect(device("bot-1")).toBe(upstream);
-    holders.delete("browser:bot-1");
-    expect(device("bot-1"), "and on it after the person's own turn ends").toBe(upstream);
-  });
-
-  it("is never offered to a browser a turn holds when the host can't tell who may use the lent computer", () => {
-    const configure = vi.spyOn(browserEgress, "configure");
-    const upstream = { open: async () => ({ refused: "port" as const }) };
-    setup(undefined, { cloudHome: true, device: () => upstream, holder: () => ({ threadId: "t", generation: "g" }) });
-    const device = configure.mock.lastCall![0].device!;
-    configure.mockRestore();
-    expect(device("bot-1")).toBeNull();
   });
 });
 
