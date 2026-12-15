@@ -1919,3 +1919,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** o ambiente de desenvolvimento ([#ambiente-na-vm](#ambiente-na-vm)).
 - **Validade:** até nova decisão do usuário; o SSH, até a VM ser apagada.
 - **Efeito:** todos os agentes passam à mesma conta; os dois que estavam em outras contas mudam com `--resume` num ponto seguro do trabalho. No `sshd_config` da VM, `MaxStartups 100:30:300` e a origem dos agentes isenta de `PerSourcePenalties`. Risco aceito: com uma conta só, um limite de uso para todos os agentes ao mesmo tempo.
+
+<a id="plano-da-15-11"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-15-11 (reserva `.cmd` do lançador do Chrome no Windows)
+
+- **Pergunta:** quando o lançador `.exe` não compila no Windows, o `ChromeLauncher` entrega ao agent-browser 0.45.0 o `chrome-launcher.cmd`, que o motor roda por `CreateProcessW` com o caminho `\\?\…`; não se sabe se o `.cmd` abre assim, nem se, aberto, mostra uma janela de console em headed.
+- **Citação:** decisão do orquestrador sobre o plano curto do executor; a correção que muda o comportamento vai ao usuário.
+- **Escopo:** 2026-12-15-11.
+- **Validade:** até a entrega da 15-11.
+- **Efeito:**
+  - teste primeiro: `scripts/verify-browser-identity.ts` aceita `buildLauncher`, e um caso só do Windows em `scripts/testing/browser-identity.e2e.test.ts` força a reserva `.cmd` e abre a página de prova como o bot;
+  - o vermelho roda num workflow temporário de diagnóstico no rascunho (só `windows-latest` e esse arquivo), removido antes da revisão, como no PR #63;
+  - se o caso falhar, o executor para e o orquestrador leva ao usuário a correção proposta (sem o `.exe`, o lançador fica `failed` e o bot usa o navegador do motor, sem as flags de identidade);
+  - se passar, a mudança fica só de teste, e a janela de console em headed é registrada como risco;
+  - a branch sai depois do merge da 2026-12-15-10; o Code Review é do mesmo revisor do PR #64.
