@@ -1637,3 +1637,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   2. Divisão de arquivos: fixture, `scripts/control-dmz*` e `preview-fixture.ts` são do passo 2; a 13-06 não cria teste novo que suba servidor.
   3. Passo 2: `mcp-server.ts` não cresce (teto da catraca); `fixture-mode-ratchet` não conta `cloud-home.test.ts`; o terceiro piloto da 2.7 passa a um e2e por `launchRestartableServer`, porque não há teste por `useIndexServer` fora do lote L1.
   4. 13-06: a Tarefa 11 leva também quatro receitas de verificação que citam arquivos removidos; a Tarefa 12 espera o merge do passo 2 e não roda junto com a verificação real da 2.5.
+
+<a id="plano-da-14-28-aprovado"></a>
+
+## 2026-12-15 — Plano da 14-28 aprovado e nova execução dos jobs que falharam na 05
+
+- **Pergunta:** aprovar o [plano da 2026-12-14-28](../contexts/provedores-e-ferramentas/plans/2026-12-15-resto-da-autoridade-dos-agentes.md) (commit `06fb0e7ff9`), e pedir a nova execução só dos jobs que falharam na execução `49452300177` do PR #50 da 2026-12-13-05 (vermelho único em `server/cloud-browser/cloud-browser.test.ts`, teste de prazo do Cloud, classificado como instável e anterior à mudança).
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-28 e 2026-12-13-05.
+- **Validade:** o plano até a entrega da 14-28; a nova execução só para essa execução.
+- **Efeito:** o plano da 14-28 está aprovado como escrito; as trilhas A e C começam depois do merge do 4b da 2026-12-14-26 (Q356). O #2 roda `gh run rerun 49452300177 --failed`. Se o teste falhar de novo, ele para e reporta; o teste sai com a 2026-12-13-06, e nenhuma correção própria é aberta para ele.
