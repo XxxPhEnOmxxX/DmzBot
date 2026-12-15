@@ -2004,3 +2004,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - A publicação das imagens com o repositório público (E13) é decisão do usuário e fica pendente; até ela, a Tarefa 4 não começa.
   - Duas trilhas sem arquivo em comum: a trilha A (Tarefas 0, 2, 4, os arquivos novos da 7 e a 9 em rascunho; o healthcheck do `Dockerfile` e o smoke do `docker.yml`, depois do merge da 2026-12-13-06) e a trilha B (Tarefas 1, 3, 5, 6 sem o `Dockerfile`, a ligação da 7 no `install.sh` e a 8). A Tarefa 5 espera a 4; a 8 junta as duas; as Tarefas 10 e 11 esperam a VM 24.04, a release de teste, o token e a chave `age` do usuário.
   - **Ajuste da divisão:** o job `tenant stack` do `docker.yml` (E6) fica com a trilha B, no mesmo commit do `DMZ_MODE=server` no compose; a trilha A fica com o `publish`, a imagem do Caddy e o smoke. Entre a Tarefa 1 e a 6, o `install.sh --email` recusa com mensagem, sem fallback.
+
+<a id="plano-da-15-09"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-15-09: retirar o catálogo de modelos embutido
+
+- **Pergunta:** a 2026-12-15-09 pede decidir entre ligar e retirar o catálogo embutido (`server/model-catalog/`, o snapshot do models.dev e `scripts/build-model-catalog.mjs`).
+- **Citação:** "O desenvolvimento desse projeto deve ser algo rápido e eficiente e com qualidade".
+- **Escopo:** a 2026-12-15-09.
+- **Efeito:**
+  - retirar, como a 2026-12-15-06 fez com o `ModelCatalogStore`: nenhum código do produto importa `server/model-catalog/`, o snapshot não entra no pacote e nenhum script ou workflow chama o build; ligar seria desenhar a tela de provedores da 2026-12-14-27 antes do grilling dela;
+  - apagar `server/model-catalog/`, `scripts/build-model-catalog.{mjs,test.mjs}` e `third_party/models-dev/`; editar `.gitattributes`, `electron-builder.yml`, `third_party/openmausbot/NOTICE` (sai o parágrafo do models.dev, que o instalador não leva) e `docs/contexts/provedores-e-ferramentas/context.md`;
+  - um teste trava a volta: nada fora de `docs` cita `server/model-catalog` nem `models-dev.snapshot`;
+  - os presets e as regras do Codex ficam no histórico (4854a985) para a 2026-12-14-27, se ela quiser um catálogo;
+  - o único conflito novo com a 2026-12-13-06 é uma linha vizinha em `.gitattributes`; a 15-09 pode entrar antes ou depois dela. Code Review pelo #10.
