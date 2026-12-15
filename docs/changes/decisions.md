@@ -1330,3 +1330,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26; pausa da 2026-12-13-05 (trilhas A e C) e da 2026-12-14-21; a rodada 1 da 2026-12-14-22 fica suspensa.
 - **Validade:** até a rodada do grilling da 14-26 que decidir a retomada de cada mudança.
 - **Efeito:** as recomendações valem, com a Q297 trocada pela pausa. Os executores param onde estão, sem commit, descarte nem stash; o estado de cada worktree fica na nota do canvas. O PR da 14-21 não recebe push nem merge. O inventário da 14-26 continua.
+
+<a id="14-26-rodada-2"></a>
+
+## 2026-12-14 — Rodada 2 da 2026-12-14-26: retomada da 05, ordem, descartes e provedores
+
+- **Pergunta:** Q300 a Q310 do [grilling da 2026-12-14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md), a partir do inventário geral.
+- **Citação:** "Q306 sobre os provedores o modo servidor deve suportar todos normalmente / restante todas opções recomendadas".
+- **Escopo:** 2026-12-14-26, 2026-12-13-05, 2026-12-13-06, 2026-12-14-11, 2026-12-11-06, 2026-12-14-21 e a ordem das demais.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  1. **A 05 volta a andar já** (Q300), como está; a pausa da Q297 continua para as demais mudanças. Os executores retomam as tarefas 4 (trilha A) e 15 (trilha C) do ponto em que pararam.
+  2. **Ordem da raia do servidor** (Q301): 05 → 13-06 → 14-26; depois, 14-13, 14-02 e as demais, replanejadas sem o modo local. A 13-06 recebe emenda tirando dos critérios o que mantinha o modo local.
+  3. **Descartadas:** 2026-12-14-11 (absorvida pela 14-26) e 2026-12-11-06 (Q304).
+  4. **2026-12-14-21:** merge liberado pela ADR 0006 com o APROVADO do #8.
+  5. **Provedores (Q306, escolha do usuário):** o modo servidor deve suportar todos os provedores normalmente. Isso contraria a ADR 0012 (§4) e a recusa da Tarefa 12 da 05; a forma volta ao usuário na rodada 3 (Q311), antes da Tarefa 16 da 05, que liga a recusa.
