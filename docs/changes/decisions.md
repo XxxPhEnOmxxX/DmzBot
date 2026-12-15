@@ -1707,3 +1707,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-06, Tarefa 3.
 - **Validade:** até a entrega da 13-06.
 - **Efeito:** sai na Tarefa 3; os testes de agentes que ligam `DMZ_TEAM_BOARD` perdem só os casos e a flag do quadro, sem apagar arquivo de teste. Decisões de ordem do orquestrador, dentro do plano: o que um arquivo da Tarefa 4 importa fica até a Tarefa 4; `memoryLayerRecords` passa para `host/delete-leftovers.ts`; `remoteAccessPaths(team)` mantém o parâmetro até a Tarefa 7; `host/team-routines.ts` perde só o `satisfies` do tipo que sai.
+
+<a id="verificadas-em-lote-15-12"></a>
+
+## 2026-12-15 — 61 mudanças marcadas como verificadas em lote e recomendações da limpeza de disco
+
+- **Pergunta:** o disco da máquina encheu; o `clean-branches` só apaga branch e worktree de mudança `verificada`, e o levantamento só de leitura (scratch local) deixou pendentes: marcar as entregues como verificadas; registrar a correção dos testes que deixam pastas temporárias; e o destino do que o script não apaga (`release/` da 2026-12-13-02, `apps/docs/.next` em três worktrees, um arquivo ignorado da 2026-12-13-04, as branches `13-05-caixa`, `13-05-interface` e `14-26-experimento`, outros stores do pnpm e o remoto `upstream`).
+- **Citação:** "Pode marcar todas como verificada e todas recomendadas".
+- **Escopo:** as 61 mudanças `entregue` do registro em 2026-12-15 (de 2026-12-09-01 a 2026-12-14-33) e as recomendações abaixo.
+- **Validade:** só para essas mudanças e esta limpeza.
+- **Efeito:**
+  1. As 61 passam a `verificada` por delegação do usuário, **sem teste no ambiente funcional**: dispensa de teste não é teste aprovado (AGENTS.md). O `clean-branches` lê o registro da `origin/main`, então a marcação vale depois do próximo merge de PR que leve esta entrada.
+  2. Registrada a correção 2026-12-15-03 (testes que deixam pastas temporárias), `aberta`.
+  3. Recomendações do orquestrador, valendo como aprovadas: sai a branch e o worktree `13-05-caixa` (todos os commits já estão na `main` pelo PR #50; confere-se com `git merge-base --is-ancestor` antes); saem as pastas de build `apps/docs/.next` e `apps/docs/next-env.d.ts` dos worktrees da 14-04, 14-07 e 14-09 (recriáveis), para o script poder limpá-los; o arquivo ignorado `orquestracao.md` da 2026-12-13-04 é copiado para o scratch do checkout principal antes. **Ficam:** `release/` da 2026-12-13-02 (o `.zip` não está publicado e não é recriável igual); `13-05-interface` (a trilha B da 05, que a 2026-12-14-28 usa); `14-26-experimento` (o molde do passo 2.5 da 2026-12-14-26); os stores de outras versões do pnpm (outros projetos) e o remoto `upstream` (referência da ADR 0013).
