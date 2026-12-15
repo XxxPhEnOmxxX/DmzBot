@@ -1697,3 +1697,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-15-02 e o PR #54 da 2026-12-14-26.
 - **Validade:** até o merge do PR #54.
 - **Efeito:** os caminhos absolutos viram caminhos relativos ao checkout (scratch local `.superpowers/sdd/...`), sem mudar o que os documentos dizem; os arquivos de código que usam caminhos sintéticos (`C:/Users/Maus`, `Ada`, `someone`) ficam. A branch do PR #54 traz a `main` local e faz um push; a falha do shard 4 não ganha nova execução. O que já foi publicado continua no histórico do Git.
+
+<a id="quadro-dos-bots-na-t3"></a>
+
+## 2026-12-15 — 13-06, Tarefa 3: o lado dos bots do quadro do Team sai junto (Q348)
+
+- **Pergunta:** o inventário não listava o lado dos bots do quadro que a Q348 tirou (`drivers/agents-board-tools.ts` com `board_add`, `board_list` e `board_update`, a flag `board` do catálogo dos agentes e `DMZ_TEAM_BOARD`), sempre desligado hoje (`board: Boolean(CLOUD_TEAM)`) e chamando rotas internas que saem na mesma tarefa. (A) sai na Tarefa 3; (B) fica morto até outra tarefa.
+- **Citação:** "Sai junto na T3 (Recomendado)".
+- **Escopo:** 2026-12-13-06, Tarefa 3.
+- **Validade:** até a entrega da 13-06.
+- **Efeito:** sai na Tarefa 3; os testes de agentes que ligam `DMZ_TEAM_BOARD` perdem só os casos e a flag do quadro, sem apagar arquivo de teste. Decisões de ordem do orquestrador, dentro do plano: o que um arquivo da Tarefa 4 importa fica até a Tarefa 4; `memoryLayerRecords` passa para `host/delete-leftovers.ts`; `remoteAccessPaths(team)` mantém o parâmetro até a Tarefa 7; `host/team-routines.ts` perde só o `satisfies` do tipo que sai.
