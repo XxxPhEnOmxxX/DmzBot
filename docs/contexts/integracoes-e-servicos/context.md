@@ -6,14 +6,16 @@
 | --- | --- |
 | Slug | `integracoes-e-servicos` |
 | Estado | complete |
-| Revisão | 2026-12-12 |
+| Revisão | 2026-12-15 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
 
-Liga o servidor ao mundo externo e aos processos satélites: telefones (companion na rede local, Tailscale ou domínio próprio), apps conectados (Composio com chave própria, e-mail, GitHub, Postiz), computadores remotos (Boat, VPS do usuário, VM local, computadores emprestados), webhooks de entrada e publicação ou compartilhamento. Cada integração possui as próprias credenciais, pareamentos e estado remoto.
+Liga o servidor ao mundo externo e aos processos satélites: telefones (companion na rede local, Tailscale ou domínio próprio), apps conectados (Composio com chave própria, e-mail, GitHub, Postiz), computadores remotos (Boat, VPS do usuário, VM local, computadores emprestados), webhooks de entrada e publicação ou compartilhamento. Cada integração possui as próprias credenciais, pareamentos e estado remoto. Os telefones, a VM local, os computadores emprestados e o Tailscale saem pela 2026-12-14-26 (passo 4a).
 
 Fica fora: o formato de conversas, threads e eventos ([Servidor e conversas](../servidor-e-conversas/context.md)); o motor de ferramentas, o cliente MCP e o sandbox de turnos ([Provedores e ferramentas](../provedores-e-ferramentas/context.md)); a UI e o shell ([Interface e desktop](../interface-e-desktop/context.md)); deploy, cobrança e diagnóstico geral ([Distribuição e operação](../distribuicao-e-operacao/context.md)). Os serviços do projeto de origem (relay, control plane, broker da Composio, Cloud home, Team Cloud, conector gerido e páginas públicas) foram retirados na mudança 2026-12-09-10: o servidor não os contata e um servidor com modo Cloud configurado (`DMZ_CLOUD_ROLE`) recusa a inicialização. O código de Cloud home e Team Cloud que sobra é morto, sem mudança planejada para retirá-lo.
+
+**Um modo só (em curso).** Pela [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), esta área serve só ao servidor da empresa. Saem pela mudança [2026-12-14-26](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md), no passo 4a: o celular inteiro (o companion, `server/phones/`, `phone-*`, as telas e o Android; fica `packages/phone-protocol`), o empréstimo de computador e o MCP emprestado, a VM local, o bot-link, os lugares e a movimentação, a frota, o meetbot, a extensão do Chrome e o Tailscale. Ficam os computadores VPS, os webhooks, os apps conectados e a publicação. **O código ainda existe** até lá; os itens abaixo marcam o que sai.
 
 Regra de divisão: o transporte, o pareamento e as credenciais de um computador remoto são daqui; a ferramenta que o agente usa sobre ele (computer-use, MCP do container) é de Provedores e ferramentas.
 
@@ -21,16 +23,16 @@ Regra de divisão: o transporte, o pareamento e as credenciais de um computador 
 
 - **Cloud home e Team Cloud (código morto até a 11):** servidor dedicado a uma pessoa ou compartilhado por membros, provisionado por um Admin externo; o boot os recusa (`server/cloud-home-start.ts`, `server/cloud-team.ts`, `server/routes/cloud-signed.ts`).
 - **Boat:** provedor de computadores remotos na nuvem (`server/boat-relay.ts`, `server/boat-sign-in.ts`).
-- **Computador VPS:** container gerenciado por bot num Linux do usuário via SSH ([docs/byo-vps.md](../../byo-vps.md), `server/vps-computer.ts`). **VM local:** o mesmo em container local (`server/container-computer.ts`).
-- **Computador emprestado:** máquina que empresta pastas, terminal ou tela ao servidor (`server/lent-computers.ts`).
-- **Bot-link e lugar:** elo entre este computador e o seu Cloud; o bot remoto tem endereço próprio (`server/bot-link/protocol.ts`).
-- **Companion:** sidecar que recebe o telefone na rede local, na tailnet ou em domínio próprio ([companion/README.md](../../../companion/README.md)). Não há relay.
-- **Pareamento:** QR com chave de cifra e credencial de dispositivo (`shared/pairing-link.ts`, contrato de [Identidade e acesso](../identidade-e-acesso/context.md)).
+- **Computador VPS:** container gerenciado por bot num Linux do usuário via SSH ([docs/byo-vps.md](../../byo-vps.md), `server/vps-computer.ts`). **VM local:** o mesmo em container local (`server/container-computer.ts`); sai pela 2026-12-14-26 (passo 4a).
+- **Computador emprestado:** máquina que empresta pastas, terminal ou tela ao servidor (`server/lent-computers.ts`); sai pela 2026-12-14-26 (passo 4a).
+- **Bot-link e lugar:** elo entre este computador e o seu Cloud; o bot remoto tem endereço próprio (`server/bot-link/protocol.ts`); sai pela 2026-12-14-26 (passo 4a).
+- **Companion:** sidecar que recebe o telefone na rede local, na tailnet ou em domínio próprio ([companion/README.md](../../../companion/README.md)). Não há relay. Sai pela 2026-12-14-26 (passo 4a), com o celular inteiro.
+- **Pareamento:** QR com chave de cifra e credencial de dispositivo (`shared/pairing-link.ts`, contrato de [Identidade e acesso](../identidade-e-acesso/context.md)). Sai com o celular, pela 2026-12-14-26 (passo 4a).
 - **Apps conectados:** chave Composio própria da pessoa, sem instalação gerida ([docs/composio.md](../../composio.md)). O conector de rede é `server/network-connectors.ts`.
 
 Invariantes:
 
-- A cifra ponta a ponta do telefone usa Noise com psk derivado da credencial (`companion/src/e2e/README.md`, vetores em `companion/src/e2e/vectors/v1.json`).
+- A cifra ponta a ponta do telefone usa Noise com psk derivado da credencial (`companion/src/e2e/README.md`, vetores em `companion/src/e2e/vectors/v1.json`); sai com o companion, pela 2026-12-14-26 (passo 4a).
 - Um Cloud home não herda a confiança de loopback, e segredos entram por pipe herdado, não por variável de ambiente (`server/cloud-home-start.ts`, `server/cloud-secrets.ts`).
 - A saúde do Cloud carrega só códigos, contagens e booleanos, nunca texto de falha, nome ou URL (`server/cloud-health.ts`).
 - Sessões que não são do dono são revogadas a cada boot (`server/cloud-owner.ts`); só o dono usa um computador emprestado (`server/cloud-lending.ts`).
@@ -85,6 +87,8 @@ Dívida conhecida:
 ## Trabalho vigente e índices
 
 Mudança 2026-12-12-19: `packages/phone-protocol` tem o catálogo dos 18 IDs (`ipe-catalog.generated.ts`, gerado) e a validação e a compatibilidade em `ipe-avatar.ts`. O campo `avatarId` é opcional nos perfis trocados entre computadores, salas e telefone. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+
+Mudança 2026-12-14-26, retirar o modo local (remoção, em andamento): [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), [spec](../servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) e [plano](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md). O passo 1 é só documentação; as folhas desta área saem no passo 4a.
 
 Nenhuma ADR, spec ou plano próprio deste contexto. Documentos de referência: [docs/team-sharing.md](../../team-sharing.md), [docs/composio.md](../../composio.md).
 
