@@ -281,7 +281,8 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (const [args, sentence] of [
       [["--domain", "https://bots.example.com"], "is not a domain name"],
       [["--domain", "localhost"], "is not a full domain name"],
-      [["--domain", "bots.example.com", "--email", "a b@example.com"], "email address doesn't look right"],
+      // Who signs in is no longer a list in .env (2026-12-12-09, E2): the first owner is made after the install.
+      [["--domain", "bots.example.com", "--email", "owner@example.com"], "The installer no longer takes --email"],
       [["--domain", "bots.example.com", "code;rm"], "Unexpected argument code;rm"],
       [["--domain", "bots.example.com", "--dir", "relative"], "--dir needs a full path"],
       [["--frobnicate"], "Unknown option --frobnicate"],
@@ -316,10 +317,11 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
   });
 
   it("installs under one folder, pinned to the version named, and says how the first admin signs in", () => {
-    const result = run(["--domain", "bots.example.com", "--email", "owner@example.com"]);
+    const result = run(["--domain", "bots.example.com"]);
     expect(result.all).toContain("DmzBot is running at https://bots.example.com");
     expect(result.status).toBe(0);
-    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain("DOMAIN=bots.example.com\nDMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.151\nDMZ_SIGNIN_EMAILS=owner@example.com\n");
+    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain("DOMAIN=bots.example.com\nDMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.151\n");
+    expect(readFileSync(join(result.install, ".env"), "utf8")).not.toContain("DMZ_SIGNIN_");
     expect(statSync(join(result.install, ".env")).mode & 0o777).toBe(0o600);
     expect(statSync(join(result.install, "data")).mode & 0o777).toBe(0o700);
     for (const file of ["compose.yaml", "Caddyfile", "caddy/data", "caddy/config"]) expect(existsSync(join(result.install, file)), file).toBe(true);
@@ -336,7 +338,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     // Not a terminal, as here: the admin's sign-in link is not made, so no log holds it, and the output says why.
     expect(result.stdout).toContain("(The link is not made here because this output is not a terminal");
     expect(result.docker.some((call) => call.includes("dmzbot pair"))).toBe(false);
-    expect(result.stdout).toContain("Or open https://bots.example.com/pair and sign in with an emailed code as: owner@example.com");
+    expect(result.stdout).not.toContain("emailed code as");
     expect(result.stdout).toContain(`Your data: ${result.install}/data`);
   });
 
@@ -352,8 +354,9 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const second = run([], { env: { FAKE_SS_80: listening, FAKE_SS_443: listening, FAKE_OURS: "c1", DMZ_INSTALL_IMAGE: "ghcr.io/xxxphenomxxx/dmzbot:v0.1.152" } }, { dir: first.dir });
     expect(second.all).toContain("DmzBot is running at https://bots.example.com");
     expect(second.status).toBe(0);
+    // The limits the first run sized stay where they were: a run again keeps a value already set.
     expect(readFileSync(env, "utf8").split("\n").filter((line) => /^[A-Z_]+=/.test(line))).toEqual([
-      "DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com", "DOMAIN=bots.example.com", "DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152", "COMPOSE_FILE=compose.yaml:compose.box.yaml",
+      "DMZ_MEM_LIMIT=6886m", "DMZ_CPUS=4", "DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com", "DOMAIN=bots.example.com", "DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152", "COMPOSE_FILE=compose.yaml:compose.box.yaml",
     ]);
     expect(readFileSync(join(first.install, "compose.yaml"), "utf8")).toContain("name: dmzbot");
     expect(readFileSync(join(first.install, "data", "messages.db"), "utf8")).toBe("chats");
@@ -659,8 +662,20 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const written = readFileSync(join(result.install, "compose.yaml"), "utf8");
     const settings = (text: string) => [...text.matchAll(/^ {6}(DMZ_[A-Z_]+:.*)$/gm)].map((match) => match[1]);
     expect(settings(written)).toEqual(settings(manual));
-    // The sign-in lists and mail server are passed only when .env sets them: an empty one would still be set.
-    for (const name of ["DMZ_SIGNIN_EMAILS", "DMZ_SIGNIN_MEMBER_EMAILS", "DMZ_SIGNIN_SMTP_URL", "DMZ_SIGNIN_SMTP_FROM"]) expect(settings(written)).toContain(`${name}:`);
+    // The mail server is passed only when .env sets it: an empty one would still be set. The sign-in lists are gone (E2).
+    for (const name of ["DMZ_SIGNIN_SMTP_URL", "DMZ_SIGNIN_SMTP_FROM"]) expect(settings(written)).toContain(`${name}:`);
+    for (const name of ["DMZ_SIGNIN_EMAILS", "DMZ_SIGNIN_MEMBER_EMAILS"]) for (const text of [written, manual]) expect(text).not.toContain(name);
+    // The one assertion of the mode line: it leaves at step 5.2 of 2026-12-14-26, a dead variable after step 4b.1 (E3).
+    for (const text of [written, manual]) expect(text.match(/^ {6}DMZ_MODE: server$/gm)).toHaveLength(1);
+    expect(settings(written)).toContain("DMZ_PUBLIC_URL: https://${DOMAIN}");
+    // Memory, CPU and process limits on both services (ADR 0005 §1.2), and the webhook port never published (A5).
+    for (const text of [written, manual]) {
+      for (const service of ["dmz", "caddy"]) {
+        const block = new RegExp(`^ {2}${service}:\\n((?: {4}.*\\n|\\n)*)`, "m").exec(text)?.[1] ?? "";
+        for (const key of ["mem_limit", "cpus", "pids_limit"]) expect(block, `${service} ${key}`).toMatch(new RegExp(`^ {4}${key}: \\S`, "m"));
+      }
+      expect(text).not.toMatch(/^\s*- "?(?:[0-9.]+:)?8800:/m);
+    }
     for (const line of ['test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot"]', "init: true", "shm_size: 512m", '- "80:80"', '- "443:443"',
       "- edge:/run/dmzbot", "type: tmpfs"]) {
       expect(written).toContain(line);
@@ -670,6 +685,38 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (const text of [written, manual]) expect(text).not.toContain("network_mode");
     expect(written).toContain("- ./data:/data");
     expect(written).not.toContain("build:");
+  });
+});
+
+describe("the compose file an update writes", () => {
+  const heredoc = (text: string, open: string) => {
+    const start = text.indexOf(open);
+    expect(start, open).toBeGreaterThan(-1);
+    const mark = "<<'COMPOSE'\n";
+    const body = text.slice(text.indexOf(mark, start) + mark.length);
+    return body.slice(0, body.indexOf("\nCOMPOSE\n"));
+  };
+
+  it("is the installer's own, line for line", () => {
+    const update = readFileSync(join(ROOT, "deploy", "update.sh"), "utf8");
+    expect(heredoc(update, "installer_compose() {")).toBe(heredoc(script, "write_compose() {"));
+  });
+});
+
+describe("the installer's limits", () => {
+  it("sizes the server's memory and CPU by this server's, and keeps a value already set", () => {
+    const sized = run(["--domain", "bots.example.com"], { memoryKb: 16_000_000, env: { FAKE_CPUS: "8" } });
+    expect(sized.status).toBe(0);
+    const env = readFileSync(join(sized.install, ".env"), "utf8");
+    // A gigabyte stays with the system and Caddy: 15625 MB of memory gives the server 14601 MB.
+    expect(env).toContain("DMZ_MEM_LIMIT=14601m\n");
+    expect(env).toContain("DMZ_CPUS=8\n");
+    const env2 = env.replace("DMZ_MEM_LIMIT=14601m", "DMZ_MEM_LIMIT=6g");
+    writeFileSync(join(sized.install, ".env"), env2);
+    const again = run([], { env: { FAKE_CPUS: "2" } }, { dir: sized.dir });
+    expect(again.status).toBe(0);
+    expect(readFileSync(join(sized.install, ".env"), "utf8")).toContain("DMZ_MEM_LIMIT=6g\n");
+    expect(readFileSync(join(sized.install, ".env"), "utf8")).toContain("DMZ_CPUS=8\n");
   });
 });
 

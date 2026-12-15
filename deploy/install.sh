@@ -74,7 +74,6 @@ usage() {
   say "       $(command_line '--uninstall')                        stops the server; keeps your data"
   say ""
   say "  --domain NAME      the name people will open, already pointing at this server"
-  say "  --email ADDRESS    the first admin's email, so they can sign in with an emailed code"
   say "  --install-docker   install Docker with Docker's official script when it is missing, without asking"
   say "  --dir PATH         where the install lives (default /opt/dmzbot)"
   say "  --no-sandbox       do not prepare this server for the bots' sandbox (only for a server you alone sign in to)"
@@ -115,12 +114,8 @@ parse() {
     *.*) ;;
     *) fail "$DOMAIN is not a full domain name. Give a name like bots.example.com." ;;
   esac
-  case "$EMAIL" in
-    "") ;;
-    *[!A-Za-z0-9@._+-]* | *@*@*) fail "That email address doesn't look right. Give one address, like you@example.com." ;;
-    ?*@?*.?*) ;;
-    *) fail "That email address doesn't look right. Give one address, like you@example.com." ;;
-  esac
+  # Who signs in is no longer a list in .env (2026-12-12-09, E2), so an address here would do nothing: refused, not ignored.
+  [ -z "$EMAIL" ] || fail "The installer no longer takes --email: who signs in is not a list in .env any more. Run it again without --email."
   case "$INSTALL_DIR" in
     /?*) ;;
     *) fail "--dir needs a full path, like /opt/dmzbot." ;;
@@ -680,6 +675,10 @@ services:
     restart: unless-stopped
     init: true
     shm_size: 512m
+    # Sized by the installer from this server's memory and CPU, in .env (ADR 0005 §1.2); the minimums when .env has none.
+    mem_limit: ${DMZ_MEM_LIMIT:-3g}
+    cpus: ${DMZ_CPUS:-2}
+    pids_limit: ${DMZ_PIDS_LIMIT:-4096}
     volumes:
       - ./data:/data
       - edge:/run/dmzbot
@@ -695,9 +694,9 @@ services:
       DMZ_WEBHOOK_PUBLIC_URL: https://${DOMAIN}
       DMZ_PUBLIC_URL: https://${DOMAIN}
       DMZ_SERVER_NAME: ${DMZ_SERVER_NAME:-${DOMAIN}}
-      # Passed only when .env sets them: an empty one would still be set, and Settings' own lists are used when not.
-      DMZ_SIGNIN_EMAILS:
-      DMZ_SIGNIN_MEMBER_EMAILS:
+      # Leaves at step 5.2 of 2026-12-14-26: a dead variable after its step 4b.1.
+      DMZ_MODE: server
+      # Passed only when .env sets them: an empty one would still be set, and Settings' own mail server is used when not.
       DMZ_SIGNIN_SMTP_URL:
       DMZ_SIGNIN_SMTP_FROM:
     healthcheck:
@@ -709,6 +708,9 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    mem_limit: ${CADDY_MEM_LIMIT:-256m}
+    cpus: ${CADDY_CPUS:-1}
+    pids_limit: ${CADDY_PIDS_LIMIT:-256}
     ports:
       - "80:80"
       - "443:443"
@@ -783,19 +785,16 @@ unset_env() { # name
 write_settings() {
   if [ ! -f "$INSTALL_DIR/.env" ]; then
     write_file "$INSTALL_DIR/.env" 600 <<'ENV'
-# DmzBot's settings on this server. The installer sets DOMAIN, DMZ_IMAGE and COMPOSE_FILE and keeps every other line.
-# Who may sign in with an emailed code: DMZ_SIGNIN_EMAILS (admins) and DMZ_SIGNIN_MEMBER_EMAILS, comma-separated.
+# DmzBot's settings on this server. The installer sets DOMAIN, DMZ_IMAGE and COMPOSE_FILE, and DMZ_MEM_LIMIT and
+# DMZ_CPUS when they are not set, and keeps every other line.
 ENV
   fi
   set_env DOMAIN "$DOMAIN"
   set_env DMZ_IMAGE "$IMAGE"
-  if [ -n "$EMAIL" ]; then
-    current=$(env_value DMZ_SIGNIN_EMAILS)
-    case ",$(printf '%s' "$current" | tr -d ' ')," in
-      *",$EMAIL,"*) ;;
-      *) set_env DMZ_SIGNIN_EMAILS "${current:+$current,}$EMAIL" ;;
-    esac
-  fi
+  # The server's limits, sized by this server's memory and CPU (check_memory, check_cpus); a value already set is kept.
+  # A gigabyte of memory stays with the system and Caddy.
+  [ -n "$(env_value DMZ_MEM_LIMIT)" ] || set_env DMZ_MEM_LIMIT "$((memory_mb - 1024))m"
+  [ -n "$(env_value DMZ_CPUS)" ] || set_env DMZ_CPUS "$cpus"
 }
 
 fetch() { # path-in-the-repository destination [mode]: 1 when SOURCE does not have it
@@ -1097,10 +1096,6 @@ finish() {
     say "To sign in as the first admin, make a one-time link on this server and open it in your browser:"
     say "  $pair_command"
     [ -t 1 ] || say "(The link is not made here because this output is not a terminal: a log must not hold a link that signs in as the admin.)"
-  fi
-  admins=$(env_value DMZ_SIGNIN_EMAILS)
-  if [ -n "$admins" ]; then
-    say "Or open https://$DOMAIN/pair and sign in with an emailed code as: $admins"
   fi
   say ""
   if [ -x "$INSTALL_DIR/update.sh" ]; then

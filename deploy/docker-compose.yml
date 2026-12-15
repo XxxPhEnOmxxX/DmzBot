@@ -27,6 +27,10 @@ services:
     # init collects the browser processes whose parents exit, and Chrome
     # gets the shared memory DMZ's desktop containers give it.
     init: true
+    # Memory, CPU and process limits (ADR 0005 §1.2): set them in .env for this server's size.
+    mem_limit: ${DMZ_MEM_LIMIT:-3g}
+    cpus: ${DMZ_CPUS:-2}
+    pids_limit: ${DMZ_PIDS_LIMIT:-4096}
     shm_size: 512m
     volumes:
       - data:/data
@@ -39,16 +43,13 @@ services:
       DMZ_WEBHOOK_SOCKET: /run/dmzbot/hooks.sock
       # what the app prints as hook URLs — Caddy passes /hooks/* straight through
       DMZ_WEBHOOK_PUBLIC_URL: https://${DOMAIN}
-      # pairing links for remote clients point here (docs/self-hosting.md)
+      # the server's own address: sign-in links and invitations point here
       DMZ_PUBLIC_URL: https://${DOMAIN}
       DMZ_SERVER_NAME: ${DMZ_SERVER_NAME:-${DOMAIN}}
-      # Who may sign in with an emailed code at /pair (docs/self-hosting.md,
-      # "Sign in with your email"), and your own mail server for the codes.
-      # With no value here, each is passed only when .env sets it. A list
-      # .env leaves empty is Settings → Remote access's to manage; one that
-      # names someone decides that list, and Settings refuses to change it.
-      DMZ_SIGNIN_EMAILS:
-      DMZ_SIGNIN_MEMBER_EMAILS:
+      # Leaves at step 5.2 of 2026-12-14-26: a dead variable after its step 4b.1.
+      DMZ_MODE: server
+      # Your own mail server for the sign-in codes. With no value here, each
+      # is passed only when .env sets it.
       DMZ_SIGNIN_SMTP_URL:
       DMZ_SIGNIN_SMTP_FROM:
     healthcheck:
@@ -60,6 +61,9 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    mem_limit: ${CADDY_MEM_LIMIT:-256m}
+    cpus: ${CADDY_CPUS:-1}
+    pids_limit: ${CADDY_PIDS_LIMIT:-256}
     ports:
       - "80:80"
       - "443:443"

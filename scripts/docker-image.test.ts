@@ -400,6 +400,21 @@ describe("container images", () => {
     expect(step.run).not.toContain(":latest");
   });
 
+  // E6 (2026-12-12-09, Q319): deploy/docker-compose.yml runs in server mode, where pairing is off. The step proves what a
+  // stranger sees through Caddy; a real session, authenticated SSE and the __Host- cookie are the VM e2e's (Tarefa 8).
+  it("runs the tenant stack in server mode and proves it without pairing", () => {
+    const step = workflow.jobs["build-and-smoke"].steps.find((s: { name?: string }) => s.name?.startsWith("Run the tenant stack"));
+    for (const gone of ["pair-cli", "/api/auth/pair", "-b \"$jar\"", "/api/events", "/api/webhooks"]) expect(step.run, gone).not.toContain(gone);
+    for (const kept of [
+      "/.well-known/dmzbot/environment", // the descriptor is public
+      "grep -q '^{\"ok\":true}$' <<<\"$(body $H/api/health)\"", // through Caddy a request is remote: the probe says only ok
+      "/configurar", // the owner's setup page is served
+      "test \"$(code http://localhost/)\" = 308", // HTTP redirects to HTTPS
+      "/hooks/wh_nope", // hooks reach the receiver without a session
+    ]) expect(step.run, kept).toContain(kept);
+    expect(step.run).toMatch(/case "\$\(code \$H\/api\/bots\)" in 401 \| 403\)/);
+  });
+
   // Caddy in the server's network (network_mode: service:dmz) stayed in the old, dead one whenever the server's
   // container restarted alone, and HTTPS was refused while both looked healthy. It reaches the server over sockets in
   // a volume both mount instead, and the Caddyfile names the paths the server listens on.

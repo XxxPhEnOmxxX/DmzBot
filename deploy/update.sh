@@ -471,6 +471,10 @@ services:
     restart: unless-stopped
     init: true
     shm_size: 512m
+    # Sized by the installer from this server's memory and CPU, in .env (ADR 0005 §1.2); the minimums when .env has none.
+    mem_limit: ${DMZ_MEM_LIMIT:-3g}
+    cpus: ${DMZ_CPUS:-2}
+    pids_limit: ${DMZ_PIDS_LIMIT:-4096}
     volumes:
       - ./data:/data
       - edge:/run/dmzbot
@@ -486,9 +490,9 @@ services:
       DMZ_WEBHOOK_PUBLIC_URL: https://${DOMAIN}
       DMZ_PUBLIC_URL: https://${DOMAIN}
       DMZ_SERVER_NAME: ${DMZ_SERVER_NAME:-${DOMAIN}}
-      # Passed only when .env sets them: an empty one would still be set, and Settings' own lists are used when not.
-      DMZ_SIGNIN_EMAILS:
-      DMZ_SIGNIN_MEMBER_EMAILS:
+      # Leaves at step 5.2 of 2026-12-14-26: a dead variable after its step 4b.1.
+      DMZ_MODE: server
+      # Passed only when .env sets them: an empty one would still be set, and Settings' own mail server is used when not.
       DMZ_SIGNIN_SMTP_URL:
       DMZ_SIGNIN_SMTP_FROM:
     healthcheck:
@@ -500,6 +504,9 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    mem_limit: ${CADDY_MEM_LIMIT:-256m}
+    cpus: ${CADDY_CPUS:-1}
+    pids_limit: ${CADDY_PIDS_LIMIT:-256}
     ports:
       - "80:80"
       - "443:443"
