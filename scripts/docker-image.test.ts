@@ -501,6 +501,72 @@ esac
     }
   });
 
+  // 2026-12-12-09 (Q235, E7, E16, Task 6): the image boots in server mode with its edge's socket, as a VM runs it. The
+  // smoke proves the mode by what the server answers a stranger, never by its start line.
+  describe.skipIf(process.platform === "win32")("the boot smoke", () => {
+    const boot = () => (workflow.jobs["build-and-smoke"].steps as { name?: string; run?: string }[]).find((step) => step.name?.startsWith("Boot the container"))!;
+    const DOCKER = `#!/bin/bash
+printf '%s\\n' "$*" >> "$FAKE_LOG"
+case $1 in
+  run) echo container ;;
+  inspect) echo "$FAKE_HEALTH" ;;
+  logs) echo "dmzbot server on http://127.0.0.1:8799" ;;
+  exec)
+    [ "$2" = dmz ] || exit 64
+    case "$*" in
+      *HEAD*|*" -I "*) exit 65 ;;
+      *--unix-socket\\ /run/dmzbot/http.sock*/api/health*) printf %s "$FAKE_EDGE_HEALTH" ;;
+      *--unix-socket\\ /run/dmzbot/http.sock*/api/bots*) printf %s "$FAKE_BOTS" ;;
+      *--unix-socket\\ /run/dmzbot/http.sock*/.well-known/dmzbot/environment*) printf %s "$FAKE_DESCRIPTOR" ;;
+      *http://127.0.0.1:8799/api/health*) printf %s '{"app":"dmzbot","pid":7}' ;;
+      *http://127.0.0.1:8799/*) printf %s '<html><body></body></html>' ;;
+      *) exit 64 ;;
+    esac ;;
+  *) exit 64 ;;
+esac
+`;
+    const DESCRIPTOR = '{"environmentId":"e","label":"l","capabilities":{"remoteSessions":true,"identity":true},"shellApi":{"min":1,"minSecure":1}}';
+    function smoke(env: Record<string, string>) {
+      const root = mkdtempSync(join(tmpdir(), "dmz-boot-smoke-"));
+      temporaryDirectories.push(root);
+      writeFileSync(join(root, "docker"), DOCKER, { mode: 0o755 });
+      writeFileSync(join(root, "sleep"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+      const log = join(root, "log");
+      writeFileSync(log, "");
+      const result = spawnSync("bash", ["-e", "-c", boot().run!], {
+        env: { PATH: `${root}:${process.env.PATH}`, FAKE_LOG: log, FAKE_HEALTH: "healthy", FAKE_EDGE_HEALTH: '{"ok":true}', FAKE_BOTS: "401", FAKE_DESCRIPTOR: DESCRIPTOR, ...env },
+        encoding: "utf8",
+      });
+      return { ...result, calls: readFileSync(log, "utf8") };
+    }
+
+    it("starts the image in server mode, with the edge's socket in a tmpfs as the VM's compose gives it", () => {
+      const result = smoke({});
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      const run = result.calls.split("\n").find((line) => line.startsWith("run "))!;
+      for (const part of ["-e DMZ_MODE=server", "-e DMZ_PUBLIC_URL=https://", "-e DMZ_TUNNEL_SOCKET=/run/dmzbot/http.sock", "--tmpfs /run/dmzbot:mode=1777,size=1m", "dmzbot:ci"]) expect(run).toContain(part);
+      expect(result.calls).toMatch(/^inspect .*\.State\.Health\.Status/m);
+    });
+
+    it.each([
+      ["the image's own health check never passes", { FAKE_HEALTH: "unhealthy" }],
+      ["the edge's health says more than {\"ok\":true}", { FAKE_EDGE_HEALTH: '{"ok":true,"version":"1.2.3"}' }],
+      ["the edge's health is the loopback's", { FAKE_EDGE_HEALTH: '{"app":"dmzbot","pid":7}' }],
+      ["a stranger reaches the bots", { FAKE_BOTS: "200" }],
+      ["the descriptor has no shellApi", { FAKE_DESCRIPTOR: '{"environmentId":"e","capabilities":{"identity":true}}' }],
+      ["the descriptor's shellApi is not 1 and 1", { FAKE_DESCRIPTOR: '{"shellApi":{"min":1,"minSecure":2}}' }],
+      ["the descriptor names a version", { FAKE_DESCRIPTOR: '{"version":"1.2.3","shellApi":{"min":1,"minSecure":1}}' }],
+      ["the descriptor's shellApi names a version", { FAKE_DESCRIPTOR: '{"shellApi":{"min":1,"minSecure":1,"version":"1.2.3"}}' }],
+    ])("fails when %s", (_, env) => {
+      expect(smoke(env).status).not.toBe(0);
+    });
+
+    it("takes 403 as well as 401 from the bots, and does not care what else the descriptor holds", () => {
+      const result = smoke({ FAKE_BOTS: "403", FAKE_DESCRIPTOR: '{"shellApi":{"min":1,"minSecure":1},"anything":{"new":true}}' });
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+    });
+  });
+
   // docker.yml never ran in this repository until the first release, which stopped at `required variable DMZ_IMAGE is
   // missing a value`: the tenant stack's .env must give every variable deploy/docker-compose.yml requires.
   it("runs the tenant stack on the image it just built, with every variable the compose file requires", () => {

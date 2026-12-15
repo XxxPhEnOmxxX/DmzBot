@@ -45,16 +45,31 @@ jobs:
       - name: Build the edge image, which refuses a Caddy without the WAF or the rate limit
         run: docker build -t dmzbot-caddy:ci deploy/caddy
       - name: Boot the container and prove the server + UI answer
+        # In server mode, as a VM runs it (2026-12-12-09, Task 6): the edge's socket in a tmpfs, as deploy/docker-compose.yml's
+        # edge volume. The image's own health check asks that socket; what the server answers a stranger there is the proof
+        # of the mode (Q235, E7), never its start line.
         run: |
           set -euo pipefail
-          docker run -d --name dmz dmzbot:ci
-          for i in $(seq 1 40); do
-            if docker exec dmz curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot; then break; fi
+          docker run -d --name dmz -e DMZ_MODE=server -e DMZ_PUBLIC_URL=https://dmz.example.test \
+            -e DMZ_TUNNEL_SOCKET=/run/dmzbot/http.sock --tmpfs /run/dmzbot:mode=1777,size=1m dmzbot:ci
+          # The check runs every 30 s, the first 30 s after the start.
+          for i in $(seq 1 60); do
+            health=$(docker inspect -f '{{.State.Health.Status}}' dmz)
+            if [ "$health" = healthy ]; then break; fi
             sleep 2
-            if [ "$i" = "40" ]; then docker logs dmz; echo "server never became healthy"; exit 1; fi
+            if [ "$i" = "60" ]; then docker logs dmz; echo "the image's health check never passed: $health"; exit 1; fi
           done
+          edge() { docker exec dmz curl -s --max-time 10 --unix-socket /run/dmzbot/http.sock "$@"; }
+          test "$(edge http://localhost/api/health)" = '{"ok":true}'              # through the edge, that and nothing else
+          grep -q '"app":"dmzbot"' <<<"$(docker exec dmz curl -sf http://127.0.0.1:8799/api/health)"   # the machine's own tools read more
+          bots=$(edge -o /dev/null -w '%{http_code}' http://localhost/api/bots)
+          [ "$bots" = 401 ] || [ "$bots" = 403 ] || { echo "a stranger got $bots from /api/bots"; exit 1; }
+          # The desktop reads shellApi before it opens the server; the server's version is never public (B3). Field by
+          # field: step 4b.6 of 2026-12-14-26 changes the rest of the descriptor.
+          edge http://localhost/.well-known/dmzbot/environment \
+            | jq -e '.shellApi.min == 1 and .shellApi.minSecure == 1 and (.shellApi | has("version") | not) and (has("version") | not)'
           # the renderer is served by the server itself (DMZ_STATIC_DIR)
-          docker exec dmz curl -sf http://127.0.0.1:8799/ | grep -qi "<html" || { docker logs dmz; echo "UI not served"; exit 1; }
+          grep -qi "<html" <<<"$(docker exec dmz curl -sf http://127.0.0.1:8799/)" || { docker logs dmz; echo "UI not served"; exit 1; }
           docker logs dmz | tail -5
       - name: Prove the non-root user can browse with the baked-in Chrome
         run: |
