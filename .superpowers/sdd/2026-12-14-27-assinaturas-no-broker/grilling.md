@@ -22,3 +22,7 @@ Ordem: depois da 2026-12-14-28 (Q329, Q356). Entre as duas, as instâncias por a
 | Q372 | Três experimentos com conta real do usuário (login do ChatGPT; Claude com o token do broker pela URL base do broker; Grok Build pelo broker), aprovados em princípio. Cada um roda na VM de teste da 2026-12-12-09, depois de o usuário confirmar a conta; o token é gerado e colado pelo usuário no servidor, nunca passa por chat, log nem argumento de processo; o resultado é registrado sem dado da conta. |
 | Q373 | Grok Build entra se o experimento provar o broker como destino fixo do backend, o HTTP/1.1 forçado na ponte e a troca de chave por token pelo broker; senão, fica recusado e vira linha própria. |
 | Q374 | Verificação no CI com os falsos que já existem (CLI do Claude e servidor OAuth); a catraca de credenciais afirma que o token real nunca está no ambiente nem no disco visível da caixa; a prova com conta real fica com os experimentos e a verificação do usuário na VM. |
+
+## Confirmação
+
+2026-12-15: "Confirmo", ao resumo do entendimento (escopo por mecanismo e ADR nova; broker com credencial a cada requisição e renovação no servidor; conta por instância e entrada pessoal fora do servidor; modelo reserva; aviso de termos; Claude por `setup-token`; ChatGPT por experimento; Grok Build condicional; Qwen, Hermes e Kimi por chave; ACP declarado; modelo interno só pelo broker com Auditoria; falsos no CI e experimentos na VM; depois da 2026-12-14-28, com o plano fechando depois do experimento do ChatGPT).
