@@ -14,7 +14,6 @@ export const EMAIL_APP_VERIFY_PATH = "/api/auth/email/app-verify";
 const PATHS = new Set([EMAIL_START_PATH, EMAIL_VERIFY_PATH, EMAIL_APP_VERIFY_PATH]);
 
 export interface EmailSignInRouteDeps {
-  cloudHome: boolean;
   emailSignIn: EmailSignIn;
   sessions: Pick<SessionRegistry, "attemptAllowed" | "noteFailure" | "clearFailures" | "issue">;
   cookieName: string;
@@ -37,11 +36,6 @@ const withCode = <T extends { errorKey?: string }>(body: T): T & { code?: string
 export async function emailSignInRoute(deps: EmailSignInRouteDeps, req: IncomingMessage, res: ServerResponse, path: string, method: string): Promise<boolean> {
   if (method !== "POST" || !PATHS.has(path)) return false;
   const app = path === EMAIL_APP_VERIFY_PATH;
-  // Never on a Cloud home: it is personal, and the owner's devices sign in through the Admin.
-  if (deps.cloudHome) {
-    json(res, 403, { ...userError("serverError.cloud.personal"), code: "cloud_personal" });
-    return true;
-  }
   // Security: the token comes back in the body, so a web page may not spend a person's code here.
   if (app && !deps.extensionOrigins().has(String(req.headers.origin ?? ""))) {
     json(res, 403, { error: "only DmzBot may use the app sign-in", code: "email_app_not_extension" });

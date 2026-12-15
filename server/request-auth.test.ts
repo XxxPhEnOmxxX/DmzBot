@@ -749,8 +749,7 @@ describe("resolveRequestAuth", () => {
     expect(resolve({ host: "bots.example.com", authorization: `Bearer ${device.token}` }, "/api/auth/pairing", "POST").auth?.scopes, "an ordinary device keeps its role").toEqual(["admin", "client"]);
   });
 
-  it("hands DmzBot's handlers a chat device's scope on a personal Cloud too, while its record stays the owner's", () => {
-    sessions.requireAdmin({ error: "Only the owner signs in here." } as never);
+  it("hands DmzBot's handlers a chat device's scope, while its record stays the owner's", () => {
     const installation = "mbx_" + "Q".repeat(22);
     const { code } = sessions.openPairing({ installation, scopes: ["admin", "client"] });
     const paired = sessions.exchange({ code, label: "DmzBot (Chrome)", source: "a", installation });

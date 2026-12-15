@@ -36,7 +36,7 @@ export function createMemberCodeRoutes(deps: MemberCodeRouteDeps): RouteHandler 
       });
     } catch (error) {
       const code = (error as { code?: unknown }).code;
-      if (code === "cloud_personal" || code === "installation_removed") return json(res, 403, { error: (error as Error).message, code });
+      if (code === "installation_removed") return json(res, 403, { error: (error as Error).message, code });
       throw error;
     }
     return json(res, 200, { id: opened.id, code: formatPairingCode(opened.code), credential: opened.credential, expiresAt: opened.expiresAt, member: true });

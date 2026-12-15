@@ -292,7 +292,6 @@ export class SessionRegistry {
   private readonly options: SessionStoreOptions;
   private readonly openMarker: string;
   private closed = false;
-  private adminOnly: UserError | null = null;
   private membershipCheckedAt = -Infinity;
 
   // No parameter properties: Node's strip-only TypeScript mode only erases types.
@@ -419,22 +418,6 @@ export class SessionRegistry {
     for (const listener of this.onRevoked) listener(sessionId, reason);
   }
 
-  /** From now on nothing without admin scope is opened, redeemed, issued or accepted; the caller revokes stored sessions. */
-  requireAdmin(refusal: UserError): void {
-    this.adminOnly = refusal;
-  }
-
-  private personal(scopes: readonly Scope[]): boolean {
-    return this.adminOnly !== null && !scopes.includes("admin");
-  }
-
-  private refusePersonal(scopes: readonly Scope[]): void {
-    if (this.personal(scopes)) {
-      const { error, ...fields } = this.adminOnly!;
-      throw Object.assign(new Error(error), { status: 403, code: "cloud_personal", ...fields });
-    }
-  }
-
   openPairing(input: { scopes?: Scope[]; label?: string; ttlMs?: number; tokenTtlMs?: number; browser?: boolean; owner?: string; member?: TeamMember; memberCheckedAt?: number; homeAddress?: string; audience?: ShareAudience; installation?: string; renewal?: true; account?: { email: string; userId?: string }; challenge?: string; restore?: true } = {}): { id: string; code: string; credential: string; expiresAt: number } {
     this.prune();
     const now = this.now();
@@ -442,7 +425,6 @@ export class SessionRegistry {
     const code = generatePairingCode();
     const credential = generatePairingCredential();
     const scopes = input.scopes?.length ? [...new Set(input.scopes)] : [...SCOPES];
-    this.refusePersonal(scopes);
     const pairing: PairingCode = {
       id: randomUUID(),
       codeHash: sha256(code),
@@ -599,7 +581,6 @@ export class SessionRegistry {
     }
     const [pairing] = this.pairings.splice(index, 1);
     this.codeFailures.delete(input.source);
-    if (this.personal(pairing.scopes)) return { ok: false, status: 403, code: "cloud_personal", ...this.adminOnly! };
     // Security: only a code made for a copy of DmzBot, or a pasted one redeemed from DmzBot's own origin, makes a DmzBot
     // session (an ordinary device never claims a copy's ID), and redeeming never lifts a removal (openPairing's `restore` does).
     const installation = pairing.installation ?? (input.fromExtension === true && !browser && isInstallation(input.installation) ? input.installation : undefined);
@@ -722,7 +703,6 @@ export class SessionRegistry {
   }
 
   private issueAccount(input: { label: string; scopes: Scope[]; userId?: string; email?: string; expiresInMs?: number; installation?: string }): { token: string; session: PublicSession } {
-    this.refusePersonal(input.scopes);
     this.prune();
     const now = this.now();
     const token = `dmz_sess_${randomBytes(32).toString("base64url")}`;
@@ -812,7 +792,7 @@ export class SessionRegistry {
     const hash = sha256(token);
     const now = this.now();
     const record = this.sessions.find((s) => sameDigest(s.tokenHash, hash));
-    if (!record || record.expiresAt <= now || this.personal(record.scopes)) return null;
+    if (!record || record.expiresAt <= now) return null;
     const lastWrite = this.lastSeenWrites.get(record.id) ?? 0;
     if (now - lastWrite >= LAST_SEEN_WRITE_INTERVAL_MS) {
       record.lastSeenAt = now;
@@ -841,7 +821,7 @@ export class SessionRegistry {
 
   isLive(sessionId: string): boolean {
     this.prune();
-    return this.sessions.some((s) => s.id === sessionId && !this.personal(s.scopes));
+    return this.sessions.some((s) => s.id === sessionId);
   }
 
   /** `personName` names each device's person (server/index.ts sessionPersonName), so the device list can lead with it. */
@@ -953,6 +933,6 @@ export class SessionRegistry {
     this.tickets.delete(hash);
     const now = this.now();
     const record = this.sessions.find((s) => s.id === entry.sessionId);
-    return record && record.expiresAt > now && !this.personal(record.scopes) ? record : null;
+    return record && record.expiresAt > now ? record : null;
   }
 }
