@@ -85,6 +85,7 @@ export const SETTINGS_PLACES = [
   {"id":"storage","path":"Settings → Data → Storage","words":["attachments","clear attachments","event log","cleanup","retention"],"advanced":true},
   {"id":"activity","path":"Settings → Data → Activity","words":["activity","audit","audit log","history","who did what"],"advanced":true,"only":"DmzBot in a browser"},
   {"id":"members","path":"Settings → People → Members","words":["invite","roles","admins"],"only":"a self-hosted server's Settings, for admins"},
+  {"id":"bot-access","path":"Settings → People → Bot access","words":["who can","share","permissions"],"only":"a self-hosted server's Settings, for admins"},
   {"id":"account","path":"Settings → Your account","words":["sign in","log in","log out","sign out","email","account","dmzbot cloud"]},
   {"id":"organization","path":"Settings → Your account → Organization","words":["company","organisation","managed"],"only":"a company's managed DmzBot"},
   {"id":"updates","path":"Settings → This app → Updates","words":["update","version","check for updates","release","automatic updates","auto update","turn off updates","stop updates"],"only":"the desktop app"},
