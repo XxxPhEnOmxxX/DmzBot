@@ -1893,3 +1893,29 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - os itens fora do quadro (`bot-access` só do Cloud, `TeamBotStarter`, a tela de arquivos, os modelos do time, os demais `team` e `cloudHome` de `src/`) não mudam na T9: entram na tabela de decisão do usuário da 13-06, com a recomendação do executor por item, como a NC-5 da T7. `TeamSettingsDialog` e `TeamPhoneCard` ficam;
   - a ida para o My Cloud fica como classificada (2026-12-14-26), anotada no ledger como sem destino no servidor desde `939a606988`; o cliente só a oferece com `cloudAccount`, que é sempre nulo;
   - as rotas `/api/board*` da base de permissões vão ao grupo H da trilha A, se o servidor ainda as tiver.
+
+<a id="ci-na-cabeca-da-fila"></a>
+
+## 2026-12-15 — O CI completo roda só na cabeça da fila de merge
+
+- **Pergunta:** com o Windows no CI, uma execução completa leva cerca de 27 minutos, e os jobs esperam de 5 a 13 minutos por runner quando quatro PRs prontos rodam o CI ao mesmo tempo (limite de jobs simultâneos de uma conta pessoal). Cada PR rodava o CI completo duas ou três vezes: ao ficar pronto, depois de cada merge que mudava a `main` e na re-execução. A fila de merge do GitHub não existe para repositório de conta pessoal (ADR 0006, alternativas).
+- **Citação:** "Sim agora a 3 para não ficarmos esperando muito tente realizar essa mudança sem PR para que seja o mais rápido possível."
+- **Escopo:** o fluxo de todos os PRs (ADR 0006, itens 4 e 6; `docs/changes/pull-requests.md`, passos 6 e 8; `AGENTS.md`, seção Git).
+- **Validade:** até nova decisão do usuário.
+- **Efeito:**
+  - o Code Review revisa o PR em rascunho, depois do gate local e com a `main` na branch; o rascunho roda só o job `static`;
+  - com a aprovação, o PR entra na fila do orquestrador; só a cabeça da fila traz a `main` nova, é marcada pronta (com o label `full-ci` em feature e remoção) e roda o CI completo; os requisitos do merge (ADR 0006, item 1) não mudam;
+  - CI vermelho pela mudança: a correção volta ao mesmo revisor, só no que mudou, e o PR volta à cabeça da fila; a re-execução única continua;
+  - a mudança cuja evidência só o CI produz (Windows, instalador, empacotamento, o próprio CI) pode, por decisão do orquestrador, rodar o CI completo antes da revisão, com o label `full-ci` no rascunho;
+  - os PRs já prontos (#60, #62 e #64) seguem como estão;
+  - registrada direto na `main` local, sem PR, a pedido do usuário; sobe com o próximo merge da `main` numa branch de PR.
+
+<a id="uma-conta-e-ssh"></a>
+
+## 2026-12-15 — Os agentes numa conta só e o SSH da VM sem penalidade para a origem dos agentes
+
+- **Pergunta:** (1) usar só uma conta do Claude para os agentes; (2) o SSH da VM recusava conexões ("Connection closed") porque o OpenSSH aplica `PerSourcePenalties` ao IP de origem, que é o mesmo para todos os agentes e o monitor.
+- **Citação:** pedido do usuário de usar uma conta só, por enquanto, e "Sim" às perguntas sobre a conta e o SSH.
+- **Escopo:** o ambiente de desenvolvimento ([#ambiente-na-vm](#ambiente-na-vm)).
+- **Validade:** até nova decisão do usuário; o SSH, até a VM ser apagada.
+- **Efeito:** todos os agentes passam à mesma conta; os dois que estavam em outras contas mudam com `--resume` num ponto seguro do trabalho. No `sshd_config` da VM, `MaxStartups 100:30:300` e a origem dos agentes isenta de `PerSourcePenalties`. Risco aceito: com uma conta só, um limite de uso para todos os agentes ao mesmo tempo.
