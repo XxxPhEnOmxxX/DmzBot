@@ -2074,3 +2074,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - sem nova exceção: a branch é local e sem push, e nada depois de `e949a59c` foi aprovado nem serve de base a outra branch, então o executor reescreve só `e949a59c..ponta` (fixup e reordenação, sem editor interativo);
   - as chaves `teamNews.*` órfãs saem na trilha B, no commit que tira o último leitor delas ou antes do primeiro vermelho; a trilha A não as toca;
   - critério: cada commit depois de `e949a59c` com typecheck, lint, `per-person-surfaces.dom.test.ts` e `places.test.ts` verdes; a árvore final igual à ponta atual menos as chaves órfãs; o Code Review confere pelo `git range-diff`.
+
+<a id="juncao-da-13-06-pelo-ci"></a>
+
+## 2026-12-15 — Junção da 2026-12-13-06: a prova dos testes é o CI completo do PR
+
+- **Pergunta:** o `vitest related` da junção das trilhas A e B arrasta quase toda a suíte (o diff toca `request-auth` e os drivers) e roda há mais de 40 min com 2 workers na VM; o CI completo faz o mesmo em paralelo, em menos tempo.
+- **Citação:** decisão do orquestrador, [`#ci-na-cabeca-da-fila`](#ci-na-cabeca-da-fila) e a regra de velocidade com qualidade.
+- **Escopo:** só o PR da 2026-12-13-06.
+- **Efeito:**
+  - localmente, a junção passa por typecheck, lint, catracas, `verification-docs`, `src/locales/`, `generate-locale --check`, `check:electron` e os testes dos arquivos que a junção mudou;
+  - a fila está vazia, então o PR já é a cabeça da fila: traz a origin/main, recebe `full-ci`, fica pronto e roda o CI completo enquanto o Code Review revê só a junção;
+  - o merge continua pedindo o APROVADO do Code Review e o CI verde (ADR 0006); falha no CI volta ao executor.
