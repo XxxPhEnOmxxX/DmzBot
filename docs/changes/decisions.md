@@ -1667,3 +1667,23 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** todas as mudanças em execução e as próximas.
 - **Validade:** até nova decisão do usuário.
 - **Efeito:** no máximo três executores rodando testes ao mesmo tempo, cada um com `--maxWorkers=2` e um servidor por vez. Os planos da 2026-12-14-26 e da 2026-12-14-28 passam a dizer três; a divisão do passo 3b da 14-26 em dois lotes não muda.
+
+<a id="plano-da-15-01"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-15-01 aprovado: fila de merge no fluxo, nova execução automática e dois revisores
+
+- **Pergunta:** a fila de merge do GitHub só existe em repositório de organização, e o DmzBot é de conta pessoal; aprovar a trilha `ajuste` e o plano curto: (A) a aprovação do Code Review vale para o diff da mudança (`git diff origin/main...HEAD`) e sobrevive a um merge da `main` sem resolução manual (`git show --remerge-diff` vazio), que só pede o CI verde de novo; outro commit, ou merge com resolução manual, volta ao mesmo revisor, só no que mudou; o orquestrador mantém a fila dos PRs aprovados e faz um merge por vez; a ADR 0006 passa a exigir o APROVADO de um agente de Code Review válido para o diff atual; (B) com o CI vermelho só em testes que a mudança não toca (nem o arquivo de teste nem o módulo que ele cobre), o agente roda `gh run rerun <id> --failed` uma vez, sem pedido, e registra no PR; o mesmo teste falhando de novo para e vai ao orquestrador, e a entrada em `ci-retry-list.json` é uma correção à parte, só de teste; teste tocado pela mudança nunca é re-executado; disparar workflow novo continua a pedido; (C) dois agentes de Code Review (#8 e #10), em alternância, com a nova revisão no mesmo revisor. Arquivos: ADR 0006, `AGENTS.md`, `docs/changes/pull-requests.md`, `docs/ci.md` e esta entrada; um PR só de documentação, com as regras novas valendo a partir do merge dele; o item C vale já.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-15-01; o item C, todas as mudanças em execução.
+- **Validade:** até a entrega da 2026-12-15-01; depois, o que ela escrever na ADR 0006 e no `AGENTS.md`.
+- **Efeito:** a 15-01 fica `em andamento` e vai ao #6 depois do merge da 2026-12-14-33. Até o merge dela, valem as regras de hoje: commit novo invalida a aprovação, e re-executar workflow é a pedido. Distribuição inicial do Code Review: #10 com o passo 1 da 2026-12-14-26 e a 2026-12-14-24; #8 com a 2026-12-14-33 e a 2026-12-13-06.
+
+<a id="d-t2a-da-13-06"></a>
+
+## 2026-12-15 — D-T2a da 2026-12-13-06: a lista de tokens de `cloud-secrets.ts` fica
+
+- **Pergunta:** o inventário da 13-06 (ledger, §2.1) marca `server/cloud-secrets.ts` e `server/cloud-secrets-boot.ts` como "sai" na Tarefa 2, mas `server/index.ts:731-732` sempre usa `CLOUD_HOME_SECRET_KEYS` para tirar do `process.env` os tokens dos serviços incluídos (`INCLUDED_TOKEN_ENV`, entre eles o do Boat, que fica), protegendo os processos filhos. (A) `cloud-secrets.ts` fica parcial, só com a lista e a limpeza do ambiente; saem o ramo do descritor (`takeCloudSecrets`, `CLOUD_SECRETS_FD_ENV`) e `cloud-secrets-boot.ts`; (B) a lista vai para `included-services.ts`; (C) adiar para a Tarefa 4 ou 7.
+- **Citação:** "Fica só a lista (Recomendado)".
+- **Escopo:** 2026-12-13-06, Tarefa 2.
+- **Validade:** até a entrega da 13-06.
+- **Efeito:** opção A, sem renomear nada: na Tarefa 2 saem o ramo do descritor e `cloud-secrets-boot.ts` (`CLOUD_ENV` passa a ser o `process.env`), e `cloud-secrets.ts` fica com `CLOUD_HOME_SECRET_KEYS` e o que a limpeza do ambiente ainda usa; o quadro do ledger da 13-06 é corrigido para "fica (parcial)". Os testes de módulos da Tarefa 4 que importam `cloud-home-start.ts` e `cloud-clock-keeper.ts` perdem só esses casos e imports no mesmo commit, sem apagar arquivo de teste.
