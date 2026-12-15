@@ -7,6 +7,7 @@ import { VIDEO_DEFAULT_MODELS, VIDEO_PROVIDERS, type VideoGenerationConfig, type
 import { refusedForModel, type ImageInput } from "./image-generation.ts";
 import { fetchPastLimit } from "./drivers/openai-chat-fetch.ts";
 import { connectionKey, type ConnectionCredentials } from "./media-connections.ts";
+import { serverFetch } from "./safe-fetch.ts";
 import { MODELGO_API, MODELGO_HOST, modelgoCatalog, modelgoModels, modelgoNotOffered, modelgoRefusal, modelgoVideoApi, modelgoVideoModel } from "./modelgo-media.ts";
 
 export const VIDEO_DEADLINE_MS = 14 * 60_000;
@@ -454,7 +455,7 @@ const geminiAnswerSchema = z.object({
 const geminiVideoPart = z.object({ type: z.literal("video"), uri: z.string().min(1) });
 
 /** Gemini answers one request with the finished clip (the Interactions API), stored as a file that is fetched once it is ready. */
-function geminiVideo(fetchImpl: typeof fetch, pastLimit: SendFetch): VideoProviderEntry {
+function geminiVideo(fetchImpl: typeof fetch, pastLimit: SendFetch, links: typeof fetch): VideoProviderEntry {
   const HOST = "generativelanguage.googleapis.com";
   const GEMINI = `https://${HOST}/v1beta`;
   const auth = (key: string) => ({ "x-goog-api-key": key });
@@ -514,7 +515,7 @@ function geminiVideo(fetchImpl: typeof fetch, pastLimit: SendFetch): VideoProvid
         if (response && moved) {
           await response.body?.cancel().catch(() => undefined);
           const next = httpsOn(new URL(moved, url).href, "googleapis.com") ?? httpsOn(new URL(moved, url).href, "googleusercontent.com");
-          response = next && await fetchImpl(next, { redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) });
+          response = next && await links(next, { redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) });
         }
         return response ? await saveClip("Gemini", response, file) : "Gemini gave a download address that is not Google's, so the clip was not fetched";
       } catch {
@@ -537,7 +538,7 @@ const XAI_VIDEO_MODELS = [
 
 const xaiPolledSchema = z.object({ status: z.string(), video: z.object({ url: z.string().min(1) }).nullish(), error: z.unknown().optional() });
 
-function xaiVideo(fetchImpl: typeof fetch): VideoProviderEntry {
+function xaiVideo(fetchImpl: typeof fetch, links: typeof fetch): VideoProviderEntry {
   const XAI = "https://api.x.ai/v1";
   const keyed = keyedFetch(fetchImpl, "api.x.ai", bearer);
 
@@ -582,7 +583,7 @@ function xaiVideo(fetchImpl: typeof fetch): VideoProviderEntry {
     },
 
     // xAI's clip address is a temporary signed one.
-    download: linkDownload(fetchImpl, "xAI", "x.ai"),
+    download: linkDownload(links, "xAI", "x.ai"),
   };
 }
 
@@ -611,7 +612,7 @@ function contentGenerationBody({ settings, prompt, frames, references }: VideoOr
 /** ModelGo's video APIs (https://modelgo.ai/docs/models/video/unified and /video/openai-compatible, read 2026-12-02). A model the
  * catalog lists on the unified API is ordered there; any other on the content generation task API the unified one fronts. Both
  * tasks are polled at /v1/videos/{id} until they are completed or failed, and a settled task says what it charged. */
-function modelgoVideo(fetchImpl: typeof fetch): VideoProviderEntry {
+function modelgoVideo(fetchImpl: typeof fetch, links: typeof fetch): VideoProviderEntry {
   const keyed = keyedFetch(fetchImpl, MODELGO_HOST, bearer);
   let listed: { key: string; at: number; ids: string[] | null } | null = null;
   const task = (answer: unknown) => {
@@ -694,17 +695,19 @@ function modelgoVideo(fetchImpl: typeof fetch): VideoProviderEntry {
     },
 
     // ModelGo's output link needs no key: the link itself is the credential (the docs' "Download").
-    download: linkDownload(fetchImpl, "ModelGo", MODELGO_HOST),
+    download: linkDownload(links, "ModelGo", MODELGO_HOST),
   };
 }
 
 /** Every video provider by id. One entry owns its catalog, price, submit, poll and download, so a provider is added here and nowhere else. */
 export type VideoProviders = Record<VideoProvider, VideoProviderEntry>;
 
-/** `pastLimit` sends what may wait past Node fetch's 300 s; a test's `fetchImpl` stands in for it unless one is given. */
+/** `pastLimit` sends what may wait past Node fetch's 300 s; a test's `fetchImpl` stands in for it unless one is given. A clip
+ * link the provider gives is fetched through the fixed blocks in server mode, unless a `fetchImpl` is given. */
 export function createVideoProviders(fetchImpl?: typeof fetch, pastLimit: SendFetch = fetchImpl ?? fetchPastLimit): VideoProviders {
   const send = fetchImpl ?? fetch;
-  return { openrouter: openrouterVideo(send), gemini: geminiVideo(send, pastLimit), xai: xaiVideo(send), modelgo: modelgoVideo(send) };
+  const links = fetchImpl ?? serverFetch();
+  return { openrouter: openrouterVideo(send), gemini: geminiVideo(send, pastLimit, links), xai: xaiVideo(send, links), modelgo: modelgoVideo(send, links) };
 }
 
 /** The connection whose key each provider's clips are made and paid with. */
