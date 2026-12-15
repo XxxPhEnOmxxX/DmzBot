@@ -16,7 +16,7 @@ There is no pairing and no other way in, and you never install by piping a scrip
 
 <Callout title="What protects the install">
   - A Caddy edge built for DmzBot: a web application firewall (Coraza with the OWASP Core Rule Set), a limit on attempts per address, HSTS, and an optional list of allowed addresses. {/* PENDENTE 12-09 (Tarefas 2 e 3): a imagem do Caddy está pronta (Tarefa 2); o Caddyfile que a usa, com WAF, limite, HSTS e lista, é da Tarefa 3. */}
-  - Images published by this project and signed, and checked on the VM before they run. {/* PENDENTE 12-09 (Tarefas 4 e 5): a assinatura no publish e a conferência no install.sh e no update.sh. */}
+  - Images published by this project and signed, and checked on the VM before they run. {/* PENDENTE 12-09 (Tarefa 5): a conferência no install.sh e no update.sh; a assinatura no publish é da Tarefa 4. */}
   - The bots, each in its box.
   - An encrypted backup every day. {/* PENDENTE 12-09 (Tarefa 7, ligação no install.sh): o timer diário que roda o backup.sh. */}
 </Callout>
@@ -40,16 +40,31 @@ There is no pairing and no other way in, and you never install by piping a scrip
 
 ## Download and check the package
 
-{/* PENDENTE 12-09 (Tarefas 4 e 5): o asset dmzbot-deploy-<versão>.tar.gz, a assinatura cosign (blob) e o comando exato de conferência saem do release.yml da Tarefa 4; a identidade fixa do workflow vem com ela. */}
+{/* PENDENTE 12-09 (Tarefa 5): a conferência das imagens pelo install.sh e pelo update.sh; o pacote e a assinatura dele já saem do release.yml (Tarefa 4). */}
 
-The installer comes as a package attached to each release, `dmzbot-deploy-<version>.tar.gz`. The package is signed and listed in the release's `SHA256SUMS.txt`.
+The installer comes as a package attached to each release, `dmzbot-deploy-<version>.tar.gz`. Its signature comes with it, `dmzbot-deploy-<version>.tar.gz.sigstore.json`, and the release's `SHA256SUMS.txt` lists both.
 
-1. On the VM, download the package and `SHA256SUMS.txt` from the release.
-2. Check them before you run anything:
+1. Install cosign 3.1.6, checked against its published checksum:
+
+   ```sh
+   curl -fsSLO https://github.com/sigstore/cosign/releases/download/v3.1.6/cosign-linux-amd64
+   echo "318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6  cosign-linux-amd64" | sha256sum --check
+   sudo install -m 755 cosign-linux-amd64 /usr/local/bin/cosign
+   ```
+
+2. On the VM, download the package, its signature and `SHA256SUMS.txt` from the release.
+3. Check them before you run anything:
 
    ```sh
    sha256sum --check --ignore-missing SHA256SUMS.txt
+   cosign verify-blob \
+     --bundle dmzbot-deploy-<version>.tar.gz.sigstore.json \
+     --certificate-identity https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/release.yml@refs/heads/main \
+     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+     dmzbot-deploy-<version>.tar.gz
    ```
+
+   cosign must answer `Verified OK`: DmzBot's own release workflow, run from its `main` branch, signed this package. If either check fails, do not run the package.
 
 The installer checks each image's signature in the same way before it starts the image. It refuses an image without the right signature, and there is no way around that.
 

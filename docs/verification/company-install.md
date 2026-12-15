@@ -31,10 +31,10 @@ The person running this recipe does not do these; the user does:
 
 ## Install
 
-<!-- PENDENTE 12-09 (Tarefas 4, 5 e 6): o pacote assinado, a conferência por cosign e as opções do install.sh. -->
+<!-- PENDENTE 12-09 (Tarefas 5 e 6): a conferência das imagens e as opções do install.sh. -->
 
-1. On the VM, download the release's `dmzbot-deploy-<version>.tar.gz` and `SHA256SUMS.txt`.
-2. Run `sha256sum --check --ignore-missing SHA256SUMS.txt` and check the package's signature.
+1. On the VM, download the release's `dmzbot-deploy-<version>.tar.gz`, its signature `dmzbot-deploy-<version>.tar.gz.sigstore.json` and `SHA256SUMS.txt`.
+2. Check them as the guide's "Download and check the package" says: `sha256sum --check --ignore-missing SHA256SUMS.txt` passes, and `cosign verify-blob`, with `release.yml@refs/heads/main` as the identity, answers `Verified OK`.
 3. Unpack the package and run, with the token and the SMTP address in files:
 
 ```sh
@@ -71,9 +71,9 @@ Each check names the spec's acceptance criterion it proves. Record each result a
 
 ### 3. No image without the right signature runs
 
-<!-- PENDENTE 12-09 (Tarefas 4, 5 e 8): a assinatura cosign e a recusa no install.sh e no update.sh; o e2e prova a recusa, aqui só se confere a release real. -->
+<!-- PENDENTE 12-09 (Tarefas 5 e 8): a recusa no install.sh e no update.sh; o e2e prova a recusa, aqui só se confere a release real. -->
 
-1. `cosign verify` of the running images' digests, with the release workflow's identity, passes.
+1. `cosign verify` of the running images' digests passes with `--certificate-identity https://github.com/XxxPhEnOmxxX/DmzBot/.github/workflows/docker.yml@refs/tags/v<version>` and `--certificate-oidc-issuer https://token.actions.githubusercontent.com`.
 2. The installer's output shows the check for both images (`dmz` and `caddy`).
 3. `ps -ef` during the install never shows the token.
 
