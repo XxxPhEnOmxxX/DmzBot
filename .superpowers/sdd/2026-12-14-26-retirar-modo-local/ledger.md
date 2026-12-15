@@ -4,17 +4,20 @@
 
 Uma seção por passo. Cada passo é um PR, na ordem 1, 2, 3, 4a, 4b, 6a, 5, 6b, 7.
 
-Passo 1: Branch `dev/2026-12-14-26-p1-adrs` · PR: [#54](https://github.com/XxxPhEnOmxxX/DmzBot/pull/54) · CI: a execução completa depois do pronto, com o resultado no corpo do PR
+Passo 1: Branch `dev/2026-12-14-26-p1-adrs` · PR: [#54](https://github.com/XxxPhEnOmxxX/DmzBot/pull/54) · CI: [execução 49465261087](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49465261087) verde em `48c22be844` (a anterior, 49462374546 em `cbf73b12d2`, falhou só no vitest shard 4/8, `server/bot-link/link.test.ts`, instável de runner, sem reexecução). Relatório: [report.md](report.md)
 
 ## Passo 1 — ADRs e charters (PR 1, só documentação)
 
-Branch `dev/2026-12-14-26-p1-adrs`, worktree `.claude/worktrees/2026-12-14-26-p1-adrs`, saída da `main` local em `bfd394477a` (a 2026-12-13-05 mergeada, PR #50). Corre junto com o passo 2, em outros arquivos. Sem push, sem PR.
+Branch `dev/2026-12-14-26-p1-adrs`, worktree `.claude/worktrees/2026-12-14-26-p1-adrs`, saída da `main` local em `bfd394477a` (a 2026-12-13-05 mergeada, PR #50). Correu junto com o passo 2, em outros arquivos. Branch empurrada e PR #54 aberto, pronto, com o label `full-ci`; o merge é do orquestrador.
 
 | Tarefa | Estado | Commit |
 | --- | --- | --- |
-| 1.1 emendas das ADRs | feita; aguarda revisão do orquestrador | `bd40fc0669` |
-| 1.2 charters | feita; revisada pelo orquestrador (conforme) | `bd939d4746` |
-| 1.2b charters sem o que a 05 já fechou | feita; aguarda revisão do orquestrador | `bb7eed0c10` |
+| 1.1 emendas das ADRs | feita; revisada pelo orquestrador e pelo Code Review do #10 (conforme) | `bd40fc0669` |
+| 1.2 charters | feita; revisada pelo orquestrador e pelo Code Review do #10 (conforme) | `bd939d4746` |
+| 1.2b charters sem o que a 05 já fechou | feita; revisada pelo orquestrador e pelo Code Review do #10 (conforme) | `bb7eed0c10` |
+| 1.3 acertos do Code Review do #10 | feita; volta ao #10, só no que mudou | o commit que traz este texto |
+
+**Code Review do #10 no PR #54: reprovado por dois requisitos de entrega; o conteúdo das ADRs e dos charters estava conforme.** (1) faltava o relatório do passo 1: criado em [report.md](report.md), no modelo de `docs/contexts/_templates/report.md`. (2) a linha da 2026-12-14-26 em `docs/changes/README.md` estava `aberta`: passou a `em andamento`, com o link do PR. Também corrigi aqui as frases velhas (“Sem push, sem PR”, “aguarda revisão do orquestrador”). Três ajustes opcionais, aceitos, entraram nas ADRs: 0012 item 2 (o gancho do Windows vale “a partir da 2026-12-14-28”), 0005 item 7 (a exceção `http://localhost` e `http://127.0.0.1` em build não empacotado, ADR 0016 §2.1) e 0005 Compatibilidade (“o único modo pela ADR 0016”).
 
 ### O que saiu
 
