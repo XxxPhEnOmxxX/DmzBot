@@ -1510,3 +1510,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26.
 - **Validade:** até a entrega.
 - **Efeito:** o commit `ae609da7b2` e a entrada [#spec-da-14-26-aprovada](#spec-da-14-26-aprovada) diziam que os inventários, o experimento da Q313 e os mapas de remoção estavam guardados junto do grilling; eles não foram versionados (o `.gitignore` da pasta os recusa, como deve). Ficam como scratch local em `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, legíveis por todo executor desta máquina; o plano passa a citá-los por esse caminho. O que deles o plano usa como decisão já está na spec e no plano; o resto é localização de arquivos e linhas, que o executor confere com `git grep`.
+
+<a id="plano-da-14-31"></a>
+
+## 2026-12-14 — Correção 2026-12-14-31 registrada, com plano curto aprovado
+
+- **Pergunta:** registrar a correção do texto de `apps/docs/content/docs/self-hosting/index.mdx` (l. 62 e 64), achada pelo Code Review do PR #49, com o plano curto: estender `PRIVACY_PASSAGES` ao trecho, ver o vermelho, reescrever as duas linhas com o que vale hoje (coerente com `docs/analytics.md`), gate, PR e Code Review.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-31.
+- **Validade:** até a entrega.
+- **Efeito:** a 14-31 fica `aberta` e começa depois do merge da 2026-12-14-29, com o #6. As menções ao @devs em documentos internos (`docs/design/self-hosted-design.md:209`, `docs/verification/browser-live.md:142`) e em comentários de código ficam só como nota; a 2026-12-14-26 revê esses documentos no passo 7.
