@@ -2057,13 +2057,11 @@ export class Store {
     return task;
   }
 
-  followBotModel(botId: string, threadIds: readonly string[],
-    reset: (from: ModelSelection, to: ModelSelection) => Partial<TaskRecord> = () => ({})): string[] {
+  followBotModel(botId: string, threadIds: readonly string[]): string[] {
     const bot = this.own(botId);
     if (!bot?.tasks) return [];
     const listed = new Set(threadIds);
     const patches = bot.tasks.map((task): Partial<TaskRecord> | null => !listed.has(task.threadId) || task.modelSelection === undefined ? null : {
-      ...reset(task.modelSelection, bot.modelSelection),
       modelSelection: undefined,
       ...(this.switchNeedsAsk(botId, task.threadId, task.modelSelection, bot.modelSelection) ? botLevelOnItsEngine(bot, this.driverKindOf(bot.modelSelection.instanceId)) ?? structuredClone(ASK_NOW) : {}),
     });

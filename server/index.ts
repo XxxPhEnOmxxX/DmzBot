@@ -2498,7 +2498,7 @@ function turnSelection(botId: string, threadId: string): ModelSelection | undefi
   return threadModelGivingWay(botId, threadId) ? store.bot(botId)?.modelSelection : store.projectBotForTask(botId, threadId)?.modelSelection;
 }
 
-const imageRouteTurnHost = { engine: (id: string) => { const instance = registry.get(id); return instance ? { driverKind: instance.driverKind, capabilities: instance.adapter.capabilities, models: instance.models.options, available: instance.enabled !== false && registry.lastSnapshot(id)?.state !== "unavailable" } : undefined; }, changing: (id: string) => providerInstancesChanging.has(id), refusal: () => null };
+const imageRouteTurnHost = { engine: (id: string) => { const instance = registry.get(id); return instance ? { driverKind: instance.driverKind, capabilities: instance.adapter.capabilities, models: instance.models.options, available: instance.enabled !== false && registry.lastSnapshot(id)?.state !== "unavailable" } : undefined; }, changing: (id: string) => providerInstancesChanging.has(id) };
 
 function modelName(selection: ModelSelection): string {
   const instance = registry.get(selection.instanceId);
@@ -2510,7 +2510,7 @@ function healThreadModel(botId: string, threadId: string): void {
   const bot = store.bot(botId);
   const own = threadModelGivingWay(botId, threadId);
   if (!bot || !own || bot.approvalGrant || threadBusy(botId, threadId)) return;
-  if (!store.followBotModel(botId, [threadId], () => ({})).length) return;
+  if (!store.followBotModel(botId, [threadId]).length) return;
   store.appendMessage(threadId, { role: "bot", kind: "activity", tool: {
     name: `notice: This thread's model (${modelName(own)}) isn't available, so it now uses ${bot.name}'s model (${modelName(bot.modelSelection)}).`,
     ok: true,
@@ -11819,7 +11819,7 @@ const privateRecords = createPrivateRecords({ visibleFor: (auth) => visibleTo(vi
 ROUTES.push(createThreadModelRoutes({
   bot: (id) => store.bot(id),
   busy: (botId, threadId) => threadBusy(botId, threadId),
-  follow: (botId, threadIds) => store.followBotModel(botId, threadIds, () => ({})),
+  follow: (botId, threadIds) => store.followBotModel(botId, threadIds),
   reply: (botId) => publicBot(store.bot(botId)!),
 }));
 ROUTES.push(createUndoRoutes({

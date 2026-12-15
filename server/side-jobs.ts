@@ -80,8 +80,6 @@ export interface SideJobsDeps {
   helper: () => { instanceId: string; model?: string } | null;
   /** Small models each engine instance refused, kept across restarts. */
   smallModels: { refused(instanceId: string): ReadonlySet<string>; remember(instanceId: string, model: string): void };
-  /** Hosted workspaces only. */
-  modelAllowed?: (selection: { instanceId: string; model: string }) => boolean;
   assertWithinBudget: (botId?: string) => void;
   book: (row: Omit<UsageRow, "at" | "costSource">, tokensReported: boolean, notificationThreadId: string) => void;
   log?: (line: string) => void;
@@ -158,7 +156,7 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
     if (own.driverKind === "claudeAgent" || own.quickModelsUsable?.() === false) return {};
     const current = bot.modelSelection.instanceId === own.instanceId && bot.modelSelection.model ? bot.modelSelection.model : own.models.default;
     const model = fastModelFor(own.models, current, deps.smallModels.refused(own.instanceId));
-    return model && (!deps.modelAllowed || deps.modelAllowed({ instanceId: own.instanceId, model })) ? { model } : {};
+    return model ? { model } : {};
   };
 
   /** A refused quick model is remembered, so the next card skips it; there is no time left to retry this one. */
@@ -211,7 +209,7 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
   const lightText = (bot: SideJobBot, own: SideJobInstance): SideJobText | null => {
     const refused = deps.smallModels.refused(own.instanceId);
     const light = deps.lightModel?.(own, refused);
-    if (!light || (deps.modelAllowed && !deps.modelAllowed({ instanceId: own.instanceId, model: light.model }))) return null;
+    if (!light) return null;
     const call = (light.call === "text" ? own.generateText : own.generateMemoryText)?.bind(own);
     if (!call) return null;
     const pinned: TextGenerationOptions = { model: light.model, fallback: { model: light.model, refused, onRefused: (model) => deps.smallModels.remember(own.instanceId, model) } };
@@ -221,7 +219,6 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
   const writeMemory = (bot: SideJobBot, own: SideJobInstance, call: TextCall, selected: MemoryModelSelection): SideJobText["generateText"] =>
     async (prompt, { onMemoryModel, ...options } = {}) => {
       const report = (result: MemoryModelOutcome) => onMemoryModel?.({ ...selected, ...result });
-      const allowed = (model: string) => deps.modelAllowed?.({ instanceId: own.instanceId, model }) !== false;
       const stillSelected = () => {
         const current = deps.bot(bot.id);
         return current?.modelSelection.instanceId === own.instanceId && current.memoryModel?.instanceId === own.instanceId &&
@@ -230,10 +227,6 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       const trigger: UsageTrigger = { kind: "bot", botId: bot.id };
       options.signal?.throwIfAborted();
       if (!stillSelected()) throw new Error("The memory model selection changed.");
-      if (!allowed(selected.model)) {
-        report({ state: "failed", reason: "forbidden" });
-        throw new Error("The memory model is not assigned to this workspace.");
-      }
       try {
         const answer = await booked("memory", bot, own, call, trigger, () => ({ model: selected.model }))(prompt, options);
         if (!options.signal?.aborted) report({ state: "selected" });
@@ -248,7 +241,7 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
         try {
           const answer = await booked("memory", bot, own, call, trigger, () => ({
             checkModel: (model) => {
-              if (!stillSelected() || !model || model === selected.model || !allowed(model)) throw error;
+              if (!stillSelected() || !model || model === selected.model) throw error;
               used = model;
             },
             onUsage: (usage) => { used = usage.model; },
@@ -291,9 +284,6 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
     if (!instance.generateText) return unused(`the helper instance ${name} cannot make a one-off text call`);
     const refusal = deps.refusal(instance);
     if (refusal) return unused(`the helper instance ${name} is not used (${refusal})`);
-    if (helper.model && deps.modelAllowed && !deps.modelAllowed({ instanceId: helper.instanceId, model: helper.model })) {
-      return unused(`the helper model ${JSON.stringify(helper.model)} is not assigned to this workspace`);
-    }
     say(`small writing jobs for bots whose engine has no one-off text call are written by ${name}${helper.model ? ` (${helper.model})` : ""}`);
     return { instance, call: instance.generateText.bind(instance), ...(helper.model ? { model: helper.model } : {}) };
   }
@@ -315,11 +305,11 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
     if (!own || deps.refusal(own)) return null;
     const ownTitleModel = selection.instanceId === own.instanceId ? selection.model : undefined;
     if (job === "thread-title") {
-      if (!own.enabled || (deps.modelAllowed && (!ownTitleModel || !deps.modelAllowed({ instanceId: own.instanceId, model: ownTitleModel })))) return null;
+      if (!own.enabled) return null;
       if (at.titleModel && !at.ownOnly) {
         const { instanceId, model } = at.titleModel;
         const target = deps.instance(instanceId);
-        if (!target?.enabled || !target.generateText || deps.refusal(target) || deps.modelAllowed?.(at.titleModel) === false) return null;
+        if (!target?.enabled || !target.generateText || deps.refusal(target)) return null;
         const option = target.models.options.find(({ id }) => id === model);
         if (option?.orgBlocked || option?.needsCliUpdate) return null;
         return { via: "engine", generateText: booked(job, bot, target, target.generateText.bind(target), { kind: "bot", botId: bot.id }, () => ({ model })) };
@@ -352,8 +342,7 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
     if (at.ownOnly || !helperModelAllowed(bot)) return null;
     const helper = usableHelper();
     if (!helper) return null;
-    const model = helper.model ?? (job === "thread-title" && deps.modelAllowed ? helper.instance.models.default : undefined);
-    if (job === "thread-title" && deps.modelAllowed && (!model || !deps.modelAllowed({ instanceId: helper.instance.instanceId, model }))) return null;
+    const model = helper.model;
     return { via: "helper", generateText: booked(job, bot, helper.instance, helper.call, { kind: "helper", botId: bot.id, job }, () => (model ? { model } : {})) };
   }
   return {

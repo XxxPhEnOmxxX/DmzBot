@@ -199,8 +199,11 @@ describe("the runtime router", () => {
       const seen: string[] = [];
       const { old, chrome, runtime } = engines({
         inputLog: createBrowserInputLog((line) => lines.push(line)),
-        refusal: (_session, _spec, params) => { seen.push((params as { name: string }).name); return (params as { arguments?: { url?: string } }).arguments?.url?.includes("reddit.com") ? REDDIT_REFUSAL : null; },
-        vet: (_session, _spec, params) => ((params as { arguments?: { selector?: string } }).arguments?.selector === "#vetted" ? Promise.resolve("That element is off limits.") : null),
+        refusal: (_session, _spec, params) => {
+          seen.push((params as { name: string }).name);
+          const args = (params as { arguments?: { url?: string; selector?: string } }).arguments;
+          return args?.url?.includes("reddit.com") ? REDDIT_REFUSAL : args?.selector === "#vetted" ? "That element is off limits." : null;
+        },
         afterCall: (_session, _spec, result) => ({ ...result as object, content: [...(result as { content: unknown[] }).content, { type: "text", text: "(noted)" }] }),
       });
       const reply = async (_a: unknown, ...rest: unknown[]) => {

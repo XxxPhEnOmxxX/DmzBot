@@ -62,7 +62,7 @@ function backgroundEngine(instanceId: string, driverKind: string) {
 
 const bot = (id: string, instanceId: string): SideJobBot => ({ id, name: `Bot ${id}`, threadId: `main-${id}`, modelSelection: { instanceId } });
 
-function setup(options: { helper?: { instanceId: string; model?: string } | null; modelAllowed?: SideJobsDeps["modelAllowed"]; smallModels?: SideJobsDeps["smallModels"]; slots?: SideJobsDeps["slots"] } = {}) {
+function setup(options: { helper?: { instanceId: string; model?: string } | null; smallModels?: SideJobsDeps["smallModels"]; slots?: SideJobsDeps["slots"] } = {}) {
   const claude = textEngine("claude", "claudeAgent");
   const openrouter = textEngine("openrouter", "openai-compat");
   const acp = backgroundEngine("grok", "grokBuild");
@@ -89,7 +89,6 @@ function setup(options: { helper?: { instanceId: string; model?: string } | null
     instance: (id) => state.instances.get(id) ?? null,
     refusal: (instance) => (state.refused.has(instance.instanceId) ? "the organisation does not allow this engine" : undefined),
     helper: () => state.helper,
-    ...(options.modelAllowed ? { modelAllowed: options.modelAllowed } : {}),
     smallModels: options.smallModels ?? { refused: () => new Set(), remember: () => {} },
     assertWithinBudget: (botId) => {
       if (state.overBudget) throw new Error("this workspace has reached its monthly spend limit");
@@ -170,7 +169,7 @@ describe("background model settings", () => {
 
 describe("the setup card's answers", () => {
   const catalog: SideJobInstance["models"] = { default: "x-large", options: [{ id: "x-large", label: "X large" }, { id: "x-mini", label: "X mini" }] };
-  function card(options: { quickModelsUsable?: boolean; modelAllowed?: SideJobsDeps["modelAllowed"]; reply?: () => string } = {}) {
+  function card(options: { quickModelsUsable?: boolean; reply?: () => string } = {}) {
     const remembered: string[] = [];
     const booked: Booked[] = [];
     const api = textEngine("api", "openai-compat", options.reply, catalog);
@@ -182,8 +181,7 @@ describe("the setup card's answers", () => {
       instance: (id) => instances.get(id) ?? null,
       refusal: () => undefined,
       helper: () => ({ instanceId: "claude" }),
-      ...(options.modelAllowed ? { modelAllowed: options.modelAllowed } : {}),
-      smallModels: { refused: () => new Set(), remember: (_instance, model) => remembered.push(model) },
+        smallModels: { refused: () => new Set(), remember: (_instance, model) => remembered.push(model) },
       assertWithinBudget: () => {},
       book: (row, tokensReported, notificationThreadId) => booked.push({ row, tokensReported, notificationThreadId }),
     });
@@ -198,12 +196,10 @@ describe("the setup card's answers", () => {
     expect(claude.calls[0]!.options?.model).toBeUndefined();
   });
 
-  it("name no model where the sign-in refuses small ones or the workspace has not assigned it", async () => {
-    for (const options of [{ quickModelsUsable: false }, { modelAllowed: () => false }]) {
-      const { jobs, api } = card(options);
-      await jobs.text("setup-suggestions", "api")!.generateText("p");
-      expect(api.calls[0]!.options?.model, JSON.stringify(options)).toBeUndefined();
-    }
+  it("name no model where the sign-in refuses small ones", async () => {
+    const { jobs, api } = card({ quickModelsUsable: false });
+    await jobs.text("setup-suggestions", "api")!.generateText("p");
+    expect(api.calls[0]!.options?.model).toBeUndefined();
   });
 
   it("remember a refused fast model, so the next card skips it", async () => {
@@ -264,12 +260,11 @@ describe("who writes a thread title", () => {
     expect(jobs.text("thread-title", "codex")).toBeNull();
   });
 
-  it("keeps unavailable, policy-refused and unassigned selections from using another model", () => {
+  it("keeps unavailable and policy-refused selections from using another model", () => {
     const modelSelection = { instanceId: "claude", model: "company-haiku" };
-    const { jobs, state } = setup({ modelAllowed: ({ model }) => [modelSelection.model, titleModel.model].includes(model) });
+    const { jobs, state } = setup();
     expect(jobs.text("thread-title", "claude", { modelSelection, titleModel })).toBeTruthy();
     expect(jobs.text("thread-title", "claude", { modelSelection, titleModel: { instanceId: "codex", model: titleModel.model } })).toBeNull();
-    expect(jobs.text("thread-title", "claude", { modelSelection, titleModel: { ...titleModel, model: "unassigned" } })).toBeNull();
     state.refused.add("openrouter");
     expect(jobs.text("thread-title", "claude", { modelSelection, titleModel })).toBeNull();
   });
@@ -490,14 +485,6 @@ describe("when the helper is not used", () => {
     expect(state.logs).toEqual([expect.stringContaining("the organisation does not allow this engine")]);
   });
 
-  it("is never a model a hosted workspace has not been assigned", () => {
-    const assigned = (selection: { instanceId: string; model: string }) => selection.instanceId === "claude" && selection.model === "company-haiku";
-    expect(setup({ helper: { instanceId: "claude", model: "claude-opus-5-5" }, modelAllowed: assigned }).jobs.text("memory", "pi")).toBeNull();
-    expect(setup({ helper: { instanceId: "claude", model: "company-haiku" }, modelAllowed: assigned }).jobs.text("memory", "pi")?.via).toBe("helper");
-    // with no model named the instance uses its own default, which a hosted workspace already limits
-    expect(setup({ helper: { instanceId: "claude" }, modelAllowed: assigned }).jobs.text("memory", "pi")?.via).toBe("helper");
-  });
-
   it("is skipped when the instance is not connected, switched off, or has no one-off text call of its own", () => {
     const missing = setup({ helper: { instanceId: "gone" } });
     expect(missing.jobs.text("memory", "pi")).toBeNull();
@@ -538,7 +525,6 @@ describe("when the helper is not used", () => {
       "the setting": broken({ helper: () => { throw new Error("config.json could not be read"); } }),
       "the instance": broken({ instance: (id) => { if (id === "claude") throw new Error("the registry is reloading"); return turnsOnly("pi", "piAgent"); } }),
       "the policy": broken({ refusal: (instance) => { if (instance.instanceId === "claude") throw new Error("the policy could not be read"); return undefined; } }),
-      "the hosted list": broken({ helper: () => ({ instanceId: "claude", model: "m" }), modelAllowed: () => { throw new Error("no catalog"); } }),
     };
     for (const [what, { jobs, logs, claude }] of Object.entries(lookups)) {
       for (let i = 0; i < 3; i += 1) {
