@@ -9,7 +9,7 @@ const SERVER = join(import.meta.dirname, "..", "..", "server");
 const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/cli-pairing.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/helper-followup.ts", 1, "the place's own DmzBot, which only local mode has; a server person never takes it"],
-  ["server/index.ts", 8, "a key or command as the owner: 2026-12-13-05 (2); Cloud owner and move-in: 2026-12-13-06 (5); the whole form of a stream frame, in local mode and for who holds every administrative permission, conversations filtered apart (1)"],
+  ["server/index.ts", 5, "a key or command as the owner: 2026-12-13-05 (2); the owner proved by an admin session (cloudOwnerSession, cloudOwnerDevice), which phones and lending use outside the Cloud: 2026-12-14-26 (2); the whole form of a stream frame, in local mode and for who holds every administrative permission, conversations filtered apart (1)"],
   ["server/live-access.ts", 1, "the Codex Live call is loopback-only (desktop)"],
   ["server/own-home.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/person-key.ts", 1, "the paired devices of a server of one person's own, for lent computers: only local mode has them"],
@@ -34,7 +34,6 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/routes/routines.ts", 3, "whose routine it is and who started a run: 2026-12-13-10"],
   ["server/routes/share-computer.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/shared-computers.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/routes/team-owners.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/threads.ts", 1, "the owner opening a file outside the bot's folders: 2026-12-13-05"],
 ];
 
