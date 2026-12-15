@@ -1989,3 +1989,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - exceção à ADR 0012 §3 nesta instalação: a caixa dos bots fica desligada, e o processo de cada bot roda com o usuário do serviço, vendo a pasta de dados, as sessões e as chaves;
   - o acesso continua aberto (decisão de `#versao-de-teste`), sem dados nem chaves reais da empresa nesse ambiente;
   - a exceção estreita do AppArmor para o Chrome da caixa pode ficar carregada, para a caixa voltar sem refazê-la.
+
+<a id="emendas-e14-a-e16-da-12-09"></a>
+
+## 2026-12-15 — Emendas E14 a E16 do plano da 2026-12-12-09 e a execução em duas trilhas
+
+- **Pergunta:** a versão de teste (`#versao-de-teste`) mostrou fatos que o plano aprovado da 2026-12-12-09 não cobre; a 12-09 é a única mudança grande fora da raia do servidor, e o passo 4a.8 da 2026-12-14-26 espera o merge dela.
+- **Citação:** "Precisamos definir o roadmap de execuções das mudanças essenciais pois preciso já subir uma versão funcional desse sistema para iniciar os testes".
+- **Escopo:** o plano da 2026-12-12-09; a ordem de execução dela.
+- **Efeito:**
+  - **E14:** as Tarefas 6 ou 8 provam o navegador dos bots, dentro da caixa, numa VM Ubuntu 24.04 com `kernel.apparmor_restrict_unprivileged_userns=1`; a solução entra em `deploy/box/prepare-host.sh` e na documentação da Tarefa 9. Num host com `bwrap-userns-restrict`, a transição no perfil `unpriv_bwrap` sozinha não basta, porque o perfil `bwrap` volta a empilhá-lo.
+  - **E15:** a documentação do modo servidor ensina os motores só pela tela do app ou por um prefixo de root sob `/usr`, nunca `~/.local`, porque com a caixa o servidor não roda programas da HOME do serviço.
+  - **E16:** o healthcheck afirma cada lado (`GET /api/health` direto e atrás do proxy); nenhum script usa `HEAD` nessa rota; o e2e da Tarefa 8 usa uma caixa de e-mail local em loopback; o autoteste da caixa dá 34 de 34 no contêiner.
+  - A publicação das imagens com o repositório público (E13) é decisão do usuário e fica pendente; até ela, a Tarefa 4 não começa.
+  - Duas trilhas sem arquivo em comum: a trilha A (Tarefas 0, 2, 4, os arquivos novos da 7 e a 9 em rascunho; o healthcheck do `Dockerfile` e o smoke do `docker.yml`, depois do merge da 2026-12-13-06) e a trilha B (Tarefas 1, 3, 5, 6 sem o `Dockerfile`, a ligação da 7 no `install.sh` e a 8). A Tarefa 5 espera a 4; a 8 junta as duas; as Tarefas 10 e 11 esperam a VM 24.04, a release de teste, o token e a chave `age` do usuário.
