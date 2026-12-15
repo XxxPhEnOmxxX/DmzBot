@@ -79,6 +79,14 @@ describe("docs/analytics.md", () => {
     expect(hosts.filter((host) => !list.includes(`\`${host}\``))).toEqual([]);
   });
 
+  it("says the api.github.com row carries the GitHub sign-in, so not that nothing about you is sent", () => {
+    const row = section(read("docs/analytics.md"), "## What DmzBot itself contacts").split("\n")
+      .find((line) => line.split("|")[1]?.trim() === "`api.github.com`");
+    expect(row).toBeDefined();
+    expect(row).not.toContain("nothing about you is sent");
+    expect(row).toContain("GitHub sign-in");
+  });
+
   it("says where DmzBot looks for its own updates, as UPDATE_SOURCE does", () => {
     const pages = [
       section(read("docs/analytics.md"), "## What DmzBot itself contacts"),

@@ -101,7 +101,7 @@ Besides the AI providers, apps and servers you connect yourself (their own APIs,
 | Host | Why | Follows |
 | --- | --- | --- |
 | `logos.composio.dev`, `www.google.com` (`/s2/favicons`) | Icons of apps the app does not ship a mark for | Usage data |
-| `api.github.com` | The listings of the skill libraries you open and of the GitHub links you paste to import skills; their files come from `raw.githubusercontent.com` | Only when you open or import one; nothing about you is sent |
+| `api.github.com` | The listings of the skill libraries you open and of the GitHub links you paste to import skills; their files come from `raw.githubusercontent.com` | Only when you open or import one. With GitHub connected, an import by the owner, an admin or a bot carries the server's GitHub sign-in (GitHub then allows more reads); nothing else about you is sent |
 | `raw.githubusercontent.com` | Skill libraries you open and the GitHub links you paste to import a team. This build reads no model list update, announcements file, release notes, upgrade-prompt switch, team library or thread-rows switch | Always; nothing about you is sent |
 | `models.dev` | Model names and prices for some engines | Always; nothing about you is sent |
 | `backend.composio.dev` | Connected apps, while you connect or use one | Only when you use them |
