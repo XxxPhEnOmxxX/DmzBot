@@ -6,10 +6,10 @@ Mudança 2026-12-14-26 (remoção). [Spec](../specs/2026-12-14-retirar-modo-loca
 
 **Arquitetura aprovada:** a da spec, sem decisão nova aqui. Um desvio volta à spec antes de continuar.
 
-**Insumos com arquivos e linhas** (base `a21b1ae96b`; as linhas deslocam depois da 05 e da 13-06, então servem para achar, não para editar às cegas):
-- [mapa dos passos 2 a 5](../../../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-2-a-5.md) (citado como **M1 §n**);
-- [mapa dos passos 6a, 6b e 7](../../../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-6a-6b-7.md) (**M2 §n**);
-- [experimento da Q313](../../../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/experimento-q313.md) (**EXP**);
+**Insumos com arquivos e linhas** (scratch local, fora do Git pelo AGENTS.md; abra pelo caminho absoluto do checkout principal, `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/`) (base `a21b1ae96b`; as linhas deslocam depois da 05 e da 13-06, então servem para achar, não para editar às cegas):
+- [mapa dos passos 2 a 5](file:///C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-2-a-5.md) (citado como **M1 §n**);
+- [mapa dos passos 6a, 6b e 7](file:///C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-6a-6b-7.md) (**M2 §n**);
+- [experimento da Q313](file:///C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/experimento-q313.md) (**EXP**);
 - os inventários na mesma pasta.
 
 ## Restrições globais
