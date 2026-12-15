@@ -938,3 +938,63 @@ describe("Ana, Diego and Carla on one server", () => {
     expect(await bot(carla, own.id)).toBeUndefined();
   }, 90_000);
 });
+
+describe("a conversation whose person was lost before a restart", () => {
+  let server: IdentityServer;
+  let ana: string, diego: string, manager: string, stranger: string;
+  let bot: Bot;
+  let lost: string;
+  const SECRET = "the figure Ana asked about";
+
+  beforeAll(async () => {
+    server = await startIdentityServer();
+    const owner = server.ownerCookie();
+    [ana, diego, manager, stranger] = [server.cookieFor([]), server.cookieFor([]), server.cookieFor(["bots.manage"]), server.cookieFor(["bots.manage"])];
+    bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Ledger", visibility: "everyone" })).body.bot as Bot;
+    // Diego owns the bot and does not manage bots; the stranger manages bots and does not read this one.
+    await useBy(server, owner, bot, { everyone: "none", people: { [await keyOf(server, ana)]: "chat", [await keyOf(server, diego)]: "chat", [await keyOf(server, manager)]: "chat" } });
+    expect((await server.answer("PUT", `/api/bots/${bot.id}/reports-to`, owner, {}, { person: await keyOf(server, diego) })).status).toBe(200);
+    const stream = server.stream(ana);
+    lost = ((await server.answer("POST", `/api/bots/${bot.id}/tasks`, ana, {}, { title: "Figures" })).body.task as { threadId: string }).threadId;
+    expect((await say(server, ana, bot, lost, SECRET)).status).toBeLessThan(300);
+    await told(stream, SECRET);
+    expect((await server.answer("GET", `/api/threads/${lost}/messages`, manager)).status, "Ana's, before the damage").toBe(404);
+    // What a save lost before a restart leaves: the conversation, with nobody recorded on it.
+    await server.restart((dataDir) => {
+      const file = join(dataDir, "thread-starters.json");
+      const starters = JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
+      delete starters[lost];
+      writeFileSync(file, JSON.stringify(starters));
+    });
+  }, 180_000);
+  afterAll(async () => { await server?.stop(); });
+
+  const listed = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.bots as Bot[]).find((one) => one.id === bot.id)?.tasks.map((task) => task.threadId) ?? [];
+
+  it("is listed and read by whoever manages bots and reads the bot, and by nobody else, its owner included", async () => {
+    expect(await listed(manager)).toContain(lost);
+    expect(JSON.stringify((await server.answer("GET", `/api/threads/${lost}/messages`, manager)).body)).toContain(SECRET);
+    for (const [who, cookie] of [["Diego, the owner", diego], ["Ana", ana], ["the stranger", stranger]] as const) {
+      expect([who, (await listed(cookie)).includes(lost)]).toEqual([who, false]);
+      expect([who, (await server.answer("GET", `/api/threads/${lost}/messages`, cookie)).status]).toEqual([who, 404]);
+    }
+  });
+
+  it("streams to whoever manages bots and reads the bot, and not to its owner", async () => {
+    const theirs = server.stream(manager), owners = server.stream(diego);
+    await Promise.all([theirs, owners].map((one) => one.waitFor((event) => event.event === "hello")));
+    expect((await say(server, manager, bot, lost, "a line after the restart")).status).toBeLessThan(300);
+    await told(theirs, "a line after the restart");
+    // Sent after the manager's line: once Diego reads it, the manager's would have reached him.
+    const room = await roomOf(server, server.ownerCookie(), bot);
+    expect((await post(server, diego, room, "a line for the room")).status).toBeLessThan(300);
+    await told(owners, "a line for the room");
+    expect(owners.events.filter((event) => JSON.stringify(event.data).includes(lost))).toEqual([]);
+  }, 60_000);
+
+  it("shows its notifications to whoever manages bots and reads the bot, and not to its owner", async () => {
+    const notified = async (cookie: string) => ((await server.answer("GET", "/api/notifications", cookie)).body.notifications as { threadId?: string }[]).map((entry) => entry.threadId);
+    await expect.poll(() => notified(manager), { timeout: 30_000 }).toContain(lost);
+    for (const cookie of [diego, ana, stranger]) expect(await notified(cookie)).not.toContain(lost);
+  }, 60_000);
+});

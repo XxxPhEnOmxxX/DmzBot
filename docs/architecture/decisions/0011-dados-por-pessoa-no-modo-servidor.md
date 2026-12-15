@@ -9,7 +9,7 @@
 | Escopo | plataforma |
 | Mudanças | 2026-12-13-04; base para 2026-12-13-05, 2026-12-13-10, 2026-12-13-11, 2026-12-13-12 e 2026-12-13-14 |
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-13-04-dados-por-pessoa/grilling.md), Q78 a Q102 |
-| Emenda | 2026-12-14: no modo servidor não há conversa de equipe (itens 2.1 e 2.7), [decisão](../../changes/decisions.md#defeito-1-da-04); a rotina nascida numa conversa privada é da pessoa dessa conversa (item 2.1), [decisão](../../changes/decisions.md#rotinas-da-04) |
+| Emenda | 2026-12-14: no modo servidor não há conversa de equipe (itens 2.1 e 2.7), [decisão](../../changes/decisions.md#defeito-1-da-04); a rotina nascida numa conversa privada é da pessoa dessa conversa (item 2.1), [decisão](../../changes/decisions.md#rotinas-da-04); 2026-12-15: a conversa sem pessoa é lida só por quem tem `bots.manage` e lê o bot, e o registro ilegível impede a partida (itens 2.1, 2.7 e 3.3), [plano](../../changes/decisions.md#plano-da-14-16) da 2026-12-14-16 |
 | Complementa | [ADR 0005](0005-identidade-e-acesso-e-cliente-servidor.md) (item 2) e [ADR 0010](0010-portao-de-permissoes-por-rota.md) (item 4.2) |
 
 ## Contexto e problema
@@ -40,19 +40,20 @@ Vale só no modo servidor (`DMZ_MODE=server`). Emenda de 2026-12-14 ([ADR 0016](
    - a conversa que um bot abre a partir de uma sala tem a audiência dessa sala, e a aberta a partir de outra conversa segue a audiência da origem; se a sala ou a conversa de origem não existir mais, ninguém a lê;
    - a rotina nascida numa conversa privada é só da pessoa dessa conversa: ninguém mais a vê ou altera, a conversa de cada execução nasce privada dessa pessoa, e o relatório só vai a conversas dela, nunca à do dono do bot;
    - a conversa que ninguém iniciou e que não vem de uma sala nem de outra conversa, como a de um webhook ou a de uma rotina sem conversa privada, nasce privada de quem é dono do bot quando ela começa; num bot ainda sem dono, ninguém a lê;
-   - a pessoa fica gravada na conversa e não muda com a troca de dono.
+   - a pessoa fica gravada na conversa e não muda com a troca de dono;
+   - com o registro dessas pessoas (`thread-starters.json`) ilegível, o servidor não sobe e diz o motivo, sem tocar no arquivo: restaurar de uma cópia ou removê-lo, aceitando que as conversas fiquem sem pessoa (item 7).
 2. A conversa privada só é lida pela pessoa. **Nenhuma permissão dá acesso à conversa privada de outra pessoa**, nem o conjunto das permissões administrativas (Q8.4 da 07). A conversa de sala só é lida por quem está na sala.
 3. Um turno lê a parte comum do bot e a própria audiência, e grava só na própria audiência. Uma conversa privada nunca grava na memória comum do bot.
 4. A pasta de trabalho do agente e o escopo de git seguem a audiência do turno.
 5. A regra é extensível: a 11 acrescenta a unidade da empresa como mais uma audiência, sem mudar as duas de hoje.
 6. Fica fora: o loopback e a confiança `service`, que a 2026-12-13-05 trata.
-7. Uma conversa de equipe gravada antes desta regra é lida só pelo dono atual do bot, sem conversão de dados. Depois de uma troca de dono, o novo dono passa a lê-la. Não há instalação em funcionamento no modo servidor (Q79).
+7. Uma conversa sem pessoa gravada, seja de antes desta regra, seja porque a pessoa se perdeu (registro ilegível removido, gravação perdida antes de um reinício, cópia de dados mais antiga), é lida só por quem tem `bots.manage` e lê o bot, sem conversão de dados. O dono sem `bots.manage` não a lê, e num bot sem dono ninguém a lê. Não há instalação em funcionamento no modo servidor (Q79). (Até a emenda de 2026-12-15, ela era lida pelo dono atual do bot.)
 
 ### 3. Acesso aos bots
 
 1. O acesso a um bot é guardado por pessoa, com os níveis ver, conversar e editar. Um bot novo nasce visível só para quem o criou e para quem gerencia bots.
 2. Só quem tem `bots.manage` libera o acesso a um bot. O dono não compartilha o próprio bot, e não há pedido de acesso. A 11 poderá dar ao Lead de uma unidade o mesmo poder sobre os bots da unidade.
-3. `bots.manage` vê e edita bots e configuração, nunca conversas nem memória pessoal (Q68 da 08).
+3. `bots.manage` vê e edita bots e configuração, nunca conversas nem memória pessoal (Q68 da 08). A exceção é a conversa sem pessoa do item 2.7, que quem tem `bots.manage` lê junto com a leitura do bot.
 4. Não há compartilhamento de conversa. A troca de informação entre pessoas passa pela conexão entre bots da 2026-12-13-14.
 5. A permissão `content.share` sai do catálogo.
 
