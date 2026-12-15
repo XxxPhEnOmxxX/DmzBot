@@ -2,7 +2,9 @@
 # DmzBot on a server of your own: checks the server, then installs the DmzBot server with HTTPS on your domain.
 # Running it again repairs or updates the install and never touches your data.
 #
-#   curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- --domain bots.example.com
+#   curl -fsSL https://raw.githubusercontent.com/XxxPhEnOmxxX/DmzBot/main/deploy/install.sh | sudo sh -s -- \
+#     --domain bots.example.com --acme-email ops@example.com --age-recipient age1… --owner-email owner@example.com
+#   ... | sudo sh -s -- --domain bots.example.com           run again: repairs or updates, with what install.env keeps
 #   ... | sudo sh -s -- --check --domain bots.example.com    only checks the server; changes nothing
 #   ... | sudo sh -s -- --uninstall                          stops the server; keeps your data
 #
@@ -48,7 +50,8 @@ settings() {
 
   MODE=install
   DOMAIN=""
-  EMAIL=""
+  # The server's first owner (2026-12-12-09, E2): made with `dmzbot owner create` once the server answers.
+  OWNER_EMAIL=""
   # The edge's parameters (install.env): the ACME e-mail, the addresses allowed in (none: everyone) and the limit per IP.
   ACME_EMAIL=""
   ALLOWED_IPS=""
@@ -93,12 +96,14 @@ command_line() { # what to run again, as the person ran it
 }
 
 usage() {
-  say "Usage: $(command_line '--domain bots.example.com')"
+  say "Usage: $(command_line '--domain bots.example.com --acme-email ops@example.com --age-recipient age1… --owner-email owner@example.com')"
+  say "       $(command_line '--domain bots.example.com')   run again: repairs or updates, with what install.env keeps"
   say "       $(command_line '--check --domain bots.example.com')   only checks this server; changes nothing"
   say "       $(command_line '--uninstall')                        stops the server; keeps your data"
   say ""
   say "  --domain NAME      the name people will open, already pointing at this server"
   say "  --acme-email ADDR  the e-mail the HTTPS certificates are registered with (kept in install.env)"
+  say "  --owner-email ADDR the server's first owner, who gets a one-time sign-in link here (first install only)"
   say "  --allowed-ips LIST only these addresses reach DmzBot, like \"203.0.113.7 198.51.100.0/24\"; \"\" lets everyone in"
   say "  --age-recipient KEY the age public key the daily backup is encrypted to (age1…; the private key stays elsewhere)"
   say "  --backup-copy-command CMD  copies each backup off this server; it gets the file's path last; \"\" stops copying"
@@ -114,11 +119,11 @@ parse() {
       --install-docker) INSTALL_DOCKER=1 ;;
       # The bots always run in the sandbox (2026-12-12-09, Q62); compose.box.yaml is always applied.
       --no-sandbox) fail "The installer no longer takes --no-sandbox: a DmzBot server always runs its bots in the sandbox." ;;
-      --domain | --email | --dir | --acme-email | --allowed-ips | --age-recipient | --backup-copy-command)
+      --domain | --owner-email | --dir | --acme-email | --allowed-ips | --age-recipient | --backup-copy-command)
         [ $# -ge 2 ] || fail "$1 needs a value. $(usage)"
         case "$1" in
           --domain) DOMAIN=$2 ;;
-          --email) EMAIL=$2 ;;
+          --owner-email) OWNER_EMAIL=$2 ;;
           --dir) INSTALL_DIR=$2 ;;
           --acme-email) ACME_EMAIL=$2 ;;
           --allowed-ips) ALLOWED_IPS=$2 ALLOWED_IPS_GIVEN=1 ;;
@@ -128,7 +133,7 @@ parse() {
         shift
         ;;
       --domain=*) DOMAIN=${1#--domain=} ;;
-      --email=*) EMAIL=${1#--email=} ;;
+      --owner-email=*) OWNER_EMAIL=${1#--owner-email=} ;;
       --acme-email=*) ACME_EMAIL=${1#--acme-email=} ;;
       --allowed-ips=*) ALLOWED_IPS=${1#--allowed-ips=} ALLOWED_IPS_GIVEN=1 ;;
       --age-recipient=*) AGE_RECIPIENT=${1#--age-recipient=} ;;
@@ -150,8 +155,9 @@ parse() {
     *.*) ;;
     *) fail "$DOMAIN is not a full domain name. Give a name like bots.example.com." ;;
   esac
-  # Who signs in is no longer a list in .env (2026-12-12-09, E2), so an address here would do nothing: refused, not ignored.
-  [ -z "$EMAIL" ] || fail "The installer no longer takes --email: who signs in is not a list in .env any more. Run it again without --email."
+  if [ -n "$OWNER_EMAIL" ] && ! printf '%s' "$OWNER_EMAIL" | grep -Eqx '[A-Za-z0-9._%+-]+@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}'; then
+    fail "$OWNER_EMAIL is not an e-mail address. Give the address the first owner will sign in with, like owner@example.com."
+  fi
   check_backup_options
   case "$INSTALL_DIR" in
     /?*) ;;
@@ -1321,29 +1327,44 @@ install_server() {
   wait_https || fail "DmzBot is running, but https://$DOMAIN did not answer within $HTTPS_WAIT_S seconds, usually because the certificate could not be issued. Check that $DOMAIN points at this server and that ports 80 and 443 are open in your provider's firewall, then run this again. Caddy's reason: cd $INSTALL_DIR && sudo docker compose logs caddy --tail 30"
 }
 
-# The first admin's one-time sign-in link, as `dmzbot pair` prints it: its code line (until when it works) and the
-# link. Nothing when the server would not make one.
-first_admin_link() {
-  made=$(compose exec -T dmz dmzbot pair --label "First admin" 2>/dev/null) || return 1
-  lines=$(printf '%s\n' "$made" | grep -E '^(Pairing code|Link) ' || true)
-  case "$lines" in *"Link "*"https://$DOMAIN/pair#code="*) printf '%s\n' "$lines" | sed 's/^/  /' ;; *) return 1 ;; esac
+# The first owner (2026-12-12-09, E2; ADR 0016 §1.3): `dmzbot owner create` makes their one-time setup link, which
+# works for one hour. The only way in for the first admin: no pair, no list of addresses. The link goes only to a
+# terminal: in a log, it would let whoever reads it become the owner. Without --owner-email (a later run), the way back in.
+first_owner() {
+  owner_command="cd $INSTALL_DIR && sudo docker compose exec dmz dmzbot owner create --email $OWNER_EMAIL"
+  recover_command="cd $INSTALL_DIR && sudo docker compose exec dmz dmzbot owner recover"
+  if [ -z "$OWNER_EMAIL" ]; then
+    say "To get back in as the owner: $recover_command"
+    return
+  fi
+  if [ ! -t 1 ]; then
+    say "To give the first owner, $OWNER_EMAIL, their sign-in link, run this on this server and open the link it prints:"
+    say "  $owner_command"
+    say "(The link is not made here because this output is not a terminal: a log must not hold a link that signs in as the owner.)"
+    return
+  fi
+  owner_errors=$(mktemp)
+  if made=$(compose exec -T dmz dmzbot owner create --email "$OWNER_EMAIL" 2>"$owner_errors"); then
+    rm -f "$owner_errors"
+    link=$(printf '%s\n' "$made" | grep -F "https://$DOMAIN/" | head -n 1 || true)
+    [ -n "$link" ] || fail "DmzBot is running, but owner create printed no link for $DOMAIN. Make it with: $owner_command"
+    say "The first owner, $OWNER_EMAIL, signs in with this link. It works once, for one hour, and is shown only here:"
+    say "  $link"
+  else
+    why=$(head -n 1 "$owner_errors")
+    rm -f "$owner_errors"
+    case "$why" in
+      *"already has an owner"*) say "This server already has an owner. To get back in as the owner: $recover_command" ;;
+      *) fail "DmzBot is running, but the first owner's link could not be made ($why). Make it with: $owner_command" ;;
+    esac
+  fi
 }
 
 finish() {
   say ""
   say "DmzBot is running at https://$DOMAIN"
   say ""
-  pair_command="cd $INSTALL_DIR && sudo docker compose exec dmz dmzbot pair --label \"First admin\""
-  # Only to a terminal: in a log, the link would let whoever reads it sign in as the admin until it is used or expires.
-  if [ -t 1 ] && link=$(first_admin_link); then
-    say "To sign in as the first admin, open this one-time link in your browser. Anyone who has it can use it, once:"
-    say "$link"
-    say "To make another: $pair_command"
-  else
-    say "To sign in as the first admin, make a one-time link on this server and open it in your browser:"
-    say "  $pair_command"
-    [ -t 1 ] || say "(The link is not made here because this output is not a terminal: a log must not hold a link that signs in as the admin.)"
-  fi
+  first_owner
   say ""
   say "The data is backed up every day, encrypted, to $BACKUP_DIR (see: systemctl list-timers dmzbot-backup.timer)."
   say "To restore one, with the private key brought only for it: sudo $INSTALL_DIR/restore.sh FILE --identity-file -"
@@ -1354,18 +1375,21 @@ finish() {
     say "To update later, run this command again."
   fi
   say ""
-  say "Settings: $INSTALL_DIR/.env    Your data: $INSTALL_DIR/data    Run this command again to repair."
+  say "Settings: $INSTALL_DIR/install.env and $INSTALL_DIR/.env    Your data: $INSTALL_DIR/data    Run this command again to repair."
 }
 
 run_install() {
   need_root "--domain ${DOMAIN:-bots.example.com}"
   if [ -z "$DOMAIN" ]; then DOMAIN=$(param_value DOMAIN); fi
   if [ -z "$DOMAIN" ]; then DOMAIN=$(env_value DOMAIN); fi
-  [ -n "$DOMAIN" ] || fail "Say which name people will open, like this: $(command_line '--domain bots.example.com --acme-email ops@example.com')"
+  [ -n "$DOMAIN" ] || fail "Say which name people will open, like this: $(command_line '--domain bots.example.com --acme-email ops@example.com --age-recipient age1… --owner-email owner@example.com')"
   if [ -z "$ACME_EMAIL" ]; then ACME_EMAIL=$(param_value ACME_EMAIL); fi
   [ -n "$ACME_EMAIL" ] || fail "Say which e-mail the HTTPS certificates are registered with, like this: $(command_line "--domain $DOMAIN --acme-email ops@example.com")"
   if [ -z "$AGE_RECIPIENT" ]; then AGE_RECIPIENT=$(param_value AGE_RECIPIENT); fi
   [ -n "$AGE_RECIPIENT" ] || fail "Say which age public key the daily backup is encrypted to (age-keygen prints it; keep the private key off this server), like this: $(command_line "--domain $DOMAIN --acme-email $ACME_EMAIL --age-recipient age1…")"
+  if [ ! -f "$INSTALL_DIR/install.env" ] && [ -z "$OWNER_EMAIL" ]; then
+    fail "Say who the server's first owner is, by the e-mail they will sign in with, like this: $(command_line "--domain $DOMAIN --acme-email $ACME_EMAIL --age-recipient age1… --owner-email owner@example.com")"
+  fi
   preflight
   if [ "$FAILED" != 0 ]; then
     report_docker_missing

@@ -27,7 +27,10 @@ const CADDY_IMAGE = "ghcr.io/xxxphenomxxx/dmzbot-caddy:v0.1.151";
 /** A first install: the domain and the e-mail the HTTPS certificates are registered with. */
 /** age's own example public key (age-encryption.org): the daily backup is encrypted to it. */
 const AGE = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
-const INSTALL = ["--domain", "bots.example.com", "--acme-email", "ops@example.com", "--age-recipient", AGE];
+const OWNER = "owner@example.com";
+/** What `dmzbot owner create` prints: the setup link, whose fragment signs in as the owner once. */
+const OWNER_LINK = "https://bots.example.com/configurar#0wner-link-t0ken";
+const INSTALL = ["--domain", "bots.example.com", "--acme-email", "ops@example.com", "--age-recipient", AGE, "--owner-email", OWNER];
 const REAL_TOOLS = ["sed", "awk", "grep", "cat", "head", "tail", "tr", "sort", "cut", "mkdir", "mktemp", "chmod", "chown", "mv", "rm", "dirname", "sh", "stat", "install", "find"];
 
 /** A server that passes every check: Ubuntu 24.04, x86-64, 4 cores, 8 GB, 80 GB free, Docker 27, free ports, a domain that points here. */
@@ -50,6 +53,8 @@ interface Server {
   without?: string[];
   /** The umask the installer is started with, as a root shell may have it. */
   umask?: string;
+  /** Run in a terminal (a pty, util-linux's script), as a person at the console: its output is the terminal's. */
+  terminal?: boolean;
   /** More files on the made-up server, by their path under its root (etc/dmzbot/...). */
   files?: Record<string, string>;
 }
@@ -134,6 +139,13 @@ case "$*" in
   "image inspect -f {{index .Config.Labels "*) echo "\${FAKE_IMAGE_VERSION-v0.1.151}" ;;
   "compose exec -T dmz node dist-server/bot-box/box-check.js --public=none") echo "$FAKE_BOX_CHECK"; case "$FAKE_BOX_CHECK" in *'"failed":[]'*) ;; *) exit 1 ;; esac ;;
   "inspect --format {{.State.Health.Status}} c1") echo "$FAKE_HEALTH" ;;
+  "compose exec -T dmz dmzbot owner create --email "*)
+    case "\${FAKE_OWNER:-}" in
+      exists) echo "This server already has an owner. To get back in as the owner, run: dmzbot owner recover" >&2; exit 1 ;;
+      broken) echo "There is no identity database here." >&2; exit 1 ;;
+    esac
+    echo "Open this link in a browser. It works once, for one hour, and is shown only here:"
+    echo "${OWNER_LINK}" ;;
   "inspect -f {{.Config.Image}} c1") printf '%s' "\${FAKE_RUNNING_IMAGE:-}" ;;
 esac`,
 };
@@ -182,11 +194,13 @@ function run(args: string[], server: Server = {}, kept?: { dir: string }) {
   writeFileSync(join(sysroot, "proc", "sys", "user", "max_user_namespaces"), `${server.userns?.max ?? "63000"}\n`);
   if (server.userns?.clone !== undefined) writeFileSync(join(sysroot, "proc", "sys", "kernel", "unprivileged_userns_clone"), `${server.userns.clone}\n`);
   const command = server.umask ? ["-c", `umask ${server.umask}; exec /bin/sh "$0" "$@"`, SCRIPT, ...args] : [SCRIPT, ...args];
-  const result = spawnSync("/bin/sh", command, {
-    encoding: "utf8",
-    env: { PATH: bin, FAKE_LOG: log, DMZ_INSTALL_SYSROOT: sysroot, DMZ_INSTALL_DIR: install, ...HEALTHY, DMZ_INSTALL_IMAGE: IMAGE, DMZ_INSTALL_SOURCE: SOURCE, ...server.env },
-    timeout: 60_000,
-  });
+  const env = { PATH: bin, FAKE_LOG: log, DMZ_INSTALL_SYSROOT: sysroot, DMZ_INSTALL_DIR: install, ...HEALTHY, DMZ_INSTALL_IMAGE: IMAGE, DMZ_INSTALL_SOURCE: SOURCE, ...server.env };
+  const quoted = ["/bin/sh", ...command].map((arg) => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
+  const ran = server.terminal
+    ? spawnSync("/usr/bin/script", ["-qec", quoted, "/dev/null"], { encoding: "utf8", env: { ...env, SHELL: "/bin/sh" }, timeout: 60_000 })
+    : spawnSync("/bin/sh", command, { encoding: "utf8", env, timeout: 60_000 });
+  // A terminal has one stream, with its own line ends.
+  const result = server.terminal ? { ...ran, stdout: ran.stdout.replaceAll("\r\n", "\n"), stderr: "" } : ran;
   const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").filter(Boolean) : [];
   const fixes = result.stdout.split("\n").filter((line) => line.startsWith("  FIX   ")).map((line) => line.slice(8));
   return { ...result, calls, fixes, dir, install, docker: calls.filter((call) => call.startsWith("docker ")), all: result.stdout + result.stderr };
@@ -301,8 +315,9 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (const [args, sentence] of [
       [["--domain", "https://bots.example.com"], "is not a domain name"],
       [["--domain", "localhost"], "is not a full domain name"],
-      // Who signs in is no longer a list in .env (2026-12-12-09, E2): the first owner is made after the install.
-      [["--domain", "bots.example.com", "--email", "owner@example.com"], "The installer no longer takes --email"],
+      // Who signs in is no longer a list in .env (2026-12-12-09, E2): --owner-email makes the first owner, and nothing else.
+      [["--domain", "bots.example.com", "--email", "owner@example.com"], "Unknown option --email"],
+      [["--domain", "bots.example.com", "--owner-email", "owner at example.com"], "owner at example.com is not an e-mail address"],
       [["--domain", "bots.example.com", "code;rm"], "Unexpected argument code;rm"],
       [["--domain", "bots.example.com", "--dir", "relative"], "--dir needs a full path"],
       [["--frobnicate"], "Unknown option --frobnicate"],
@@ -338,7 +353,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(asked.stderr).toContain("Docker's install script could not be downloaded.");
   });
 
-  it("installs under one folder, pinned to the version named, and says how the first admin signs in", () => {
+  it("installs under one folder, pinned to the version named, and says how the first owner signs in", () => {
     const result = run([...INSTALL]);
     expect(result.all).toContain("DmzBot is running at https://bots.example.com");
     expect(result.status).toBe(0);
@@ -358,10 +373,11 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
       "docker compose up -d --remove-orphans",
       "docker compose exec -T dmz node dist-server/bot-box/box-check.js --public=none",
     ]);
-    expect(result.stdout).toContain(`  cd ${result.install} && sudo docker compose exec dmz dmzbot pair --label "First admin"`);
-    // Not a terminal, as here: the admin's sign-in link is not made, so no log holds it, and the output says why.
+    // Not a terminal, as here: the owner's link is not made, so no log holds it; the output says why and how to make it.
+    expect(result.stdout).toContain(`  cd ${result.install} && sudo docker compose exec dmz dmzbot owner create --email ${OWNER}`);
     expect(result.stdout).toContain("(The link is not made here because this output is not a terminal");
-    expect(result.docker.some((call) => call.includes("dmzbot pair"))).toBe(false);
+    expect(result.docker.some((call) => call.includes("owner create"))).toBe(false);
+    expect(result.all).not.toContain(OWNER_LINK);
     expect(result.stdout).not.toContain("emailed code as");
     expect(result.stdout).toContain(`Your data: ${result.install}/data`);
   });
@@ -821,6 +837,45 @@ describe("the edge's parameters and Caddyfile (install.env, 2026-12-12-09)", () 
     const result = run(["--check", "--domain", "bots.example.com"], { env: { DMZ_INSTALL_CADDY_IMAGE: "" } });
     expect(result.status).toBe(1);
     expect(result.fixes).toContain("Name the edge's image with DMZ_INSTALL_CADDY_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no Caddy image of its own yet.");
+  });
+});
+
+describe("the first owner (2026-12-12-09, Task 6, E2)", () => {
+  it("needs --owner-email on the first install, before anything runs, and not on a later run", () => {
+    const first = run(["--domain", "bots.example.com", "--acme-email", "ops@example.com", "--age-recipient", AGE]);
+    expect(first.status).toBe(1);
+    expect(first.stderr).toContain("Say who the server's first owner is, by the e-mail they will sign in with, like this:");
+    expect(first.docker).toEqual([]);
+    const installed = run([...INSTALL]);
+    const again = run([], {}, { dir: installed.dir });
+    expect(again.status, again.all).toBe(0);
+    expect(again.docker.some((call) => call.includes("owner create"))).toBe(false);
+    expect(again.stdout).toContain(`To get back in as the owner: cd ${again.install} && sudo docker compose exec dmz dmzbot owner recover`);
+  });
+
+  it.runIf(process.platform === "linux")("in a terminal, makes the owner's one-hour link with owner create and shows it there alone", () => {
+    const result = run([...INSTALL], { terminal: true });
+    expect(result.status, result.stdout).toBe(0);
+    expect(result.docker).toContain(`docker compose exec -T dmz dmzbot owner create --email ${OWNER}`);
+    // After the server is up and HTTPS answers: the link opens the page Caddy serves.
+    expect(result.calls.findIndex((call) => call.includes("owner create"))).toBeGreaterThan(result.calls.findIndex((call) => call.includes("--resolve")));
+    expect(result.stdout).toContain(`The first owner, ${OWNER}, signs in with this link. It works once, for one hour, and is shown only here:\n  ${OWNER_LINK}\n`);
+    expect(result.stdout.split(OWNER_LINK)).toHaveLength(2);
+    // Nothing the installer writes holds it.
+    for (const file of [".env", "install.env", "compose.yaml", "Caddyfile"]) expect(readFileSync(join(result.install, file), "utf8"), file).not.toContain("0wner-link");
+  });
+
+  it.runIf(process.platform === "linux")("says how to get back in when the server already has an owner, and stops when the link cannot be made", () => {
+    const owned = run([...INSTALL], { terminal: true, env: { FAKE_OWNER: "exists" } });
+    expect(owned.status, owned.stdout).toBe(0);
+    expect(owned.stdout).toContain(`This server already has an owner. To get back in as the owner: cd ${owned.install} && sudo docker compose exec dmz dmzbot owner recover`);
+    const broken = run([...INSTALL], { terminal: true, env: { FAKE_OWNER: "broken" } });
+    expect(broken.status).toBe(1);
+    expect(broken.stdout).toContain(`DmzBot is running, but the first owner's link could not be made (There is no identity database here.). Make it with: cd ${broken.install} && sudo docker compose exec dmz dmzbot owner create --email ${OWNER}`);
+  });
+
+  it("has no other way in: no pair, no --email, no access add, no list in .env", () => {
+    for (const gone of ["dmzbot pair", "/pair", "access add", "DMZ_SIGNIN_EMAILS", "--email)", "First admin"]) expect(script, gone).not.toContain(gone);
   });
 });
 
