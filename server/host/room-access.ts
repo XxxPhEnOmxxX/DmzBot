@@ -1,6 +1,6 @@
 import { isLinkedId } from "../bot-link/protocol.ts";
 import type { HandoffView, RoomAddress } from "../coordinator.ts";
-import { departmentWallRefusal, peerAllowed, reachRefusal, teamRuleRefusal, type LookedAfterBy } from "../peer-roster.ts";
+import { departmentWallRefusal, peerAllowed, reachRefusal, teamRuleRefusal } from "../peer-roster.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { PersonalReach } from "./personal-reach.ts";
 
@@ -8,7 +8,6 @@ export interface RoomAccessDeps {
   store: Store;
   /** The person a conversation is private to on a Team Cloud; null elsewhere. */
   privateTo?(threadId: string): string | null;
-  lookedAfterBy?: LookedAfterBy;
   /** A person's own DmzBot reaching the bots they may chat with (personal-reach.ts). */
   personalReach?(): Pick<PersonalReach, "carries" | "refusal">;
 }
@@ -28,7 +27,7 @@ export type RoomTalksVerdict =
 const NOT_A_MEMBER = "The addressed agent isn't a member of this room; work sent to it again goes to it directly, in a thread of its own";
 const LEFT_THE_ROOM = "The addressed agent is no longer a member of this room, so its room job stopped; work sent to it again goes to it directly, in a thread of its own";
 
-export function createRoomAccess({ store, privateTo = () => null, lookedAfterBy, personalReach }: RoomAccessDeps) {
+export function createRoomAccess({ store, privateTo = () => null, personalReach }: RoomAccessDeps) {
   // Security: the department rule limits a bot's own hand-offs, except to a fellow member of a room people put them both in.
   // The team's own rules from its admin portal hold in a room too.
   function reachProblem(from: BotRecord, bot: BotRecord, parent: Pick<HandoffView, "threadId">, node: Pick<HandoffView, "threadId"> & Partial<Pick<HandoffView, "id" | "origin" | "groupId">>): string | undefined {
@@ -38,7 +37,7 @@ export function createRoomAccess({ store, privateTo = () => null, lookedAfterBy,
     if (peerAllowed(from, bot)) return together ? undefined : departmentWallRefusal(from, bot) ?? undefined;
     const personal = personalReach?.();
     if (personal?.carries(from, bot, parent.threadId, node)) return undefined;
-    return personal?.refusal(from, bot, parent.threadId) ?? reachRefusal(from, bot, lookedAfterBy)!;
+    return personal?.refusal(from, bot, parent.threadId) ?? reachRefusal(from, bot)!;
   }
   function roomRootProblem(node: Pick<HandoffView, "groupId" | "threadId" | "botId">): string | undefined {
     const group = node.groupId ? store.group(node.groupId) : undefined;

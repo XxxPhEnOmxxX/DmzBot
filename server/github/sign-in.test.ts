@@ -12,7 +12,7 @@ const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, imp
 // Assembled here, never written out whole: it only has to look like a GitHub token.
 const TOKEN = ["gho", "Fixture0000000000000000000000000000x"].join("_");
 const PASTED = ["github", "pat", "11FIXTURE0", "x".repeat(40)].join("_");
-const MEMBER = `p_${"m".repeat(22)}`, OTHER = `p_${"o".repeat(22)}`;
+const MEMBER = `p_${"m".repeat(22)}`;
 
 class FakeChild extends EventEmitter implements GhChild {
   stdout = new PassThrough();
@@ -119,10 +119,10 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
-function setup(options: { team?: boolean; fetchImpl?: typeof fetch; platform?: NodeJS.Platform } = {}) {
+function setup(options: { fetchImpl?: typeof fetch; platform?: NodeJS.Platform } = {}) {
   const fake = fakeTools(), vault = fakeVault();
   const remembered: string[] = [];
-  const signIn = createGithubSignIn({ dataDir, team: options.team ?? false, tools: fake.tools, vault, now: () => clock, fetchImpl: options.fetchImpl, remember: (token) => remembered.push(token), platform: options.platform ?? "linux" });
+  const signIn = createGithubSignIn({ dataDir, tools: fake.tools, vault, now: () => clock, fetchImpl: options.fetchImpl, remember: (token) => remembered.push(token), platform: options.platform ?? "linux" });
   return { ...fake, vault, signIn, remembered };
 }
 
@@ -236,7 +236,7 @@ describe("GitHub sign-in with GitHub CLI's device code", () => {
     const fetchImpl = vi.fn(async () => new Response(Buffer.from("this is not GitHub CLI"), { status: 200 })) as unknown as typeof fetch;
     const tools = createGhTools({ dataDir, personalAllowed: () => false, install: { fetchImpl, platformKey: "linux-x64" } });
     const spawn = vi.spyOn(tools, "spawn");
-    const signIn = createGithubSignIn({ dataDir, team: false, tools, vault: fakeVault(), now: () => clock });
+    const signIn = createGithubSignIn({ dataDir, tools, vault: fakeVault(), now: () => clock });
     expect(await signIn.start("owner")).toEqual({ state: "installing" });
     for (let i = 0; i < 250 && (await signIn.status("owner")).state === "installing"; i++) await new Promise((resolve) => setTimeout(resolve, 20));
     const status = await signIn.status("owner");
@@ -321,15 +321,6 @@ describe("the person's own GitHub CLI on This computer", () => {
     expect(await fake.signIn.status("owner", { check: true })).toMatchObject({ state: "signed-in", login: "octo-fixture", checkedAt: null });
   });
 
-  it("is never looked at on a Team Cloud", async () => {
-    const fake = setup({ team: true });
-    fake.set.personal = "/usr/local/bin/gh";
-    fake.set.personalStatus = ok(fixture("constructed/status-json-success.stdout.txt"));
-    fake.set.personalToken = ok(`${TOKEN}\n`);
-    expect(await fake.signIn.status(MEMBER)).toMatchObject({ state: "signed-out" });
-    expect(await fake.signIn.token(MEMBER)).toBeNull();
-    expect(fake.calls.filter((call) => call.env.GH_CONFIG_DIR === undefined)).toEqual([]);
-  });
 });
 
 describe("a pasted token, sign out, and whose sign-in is whose", () => {
@@ -357,7 +348,7 @@ describe("a pasted token, sign out, and whose sign-in is whose", () => {
     await expect(fake.signIn.saveToken("owner", "not a token")).rejects.toMatchObject({ status: 400 });
     // A rate-limited 403 is not a refusal: the saved token stays, shown unchecked.
     const limited = vi.fn(async () => new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } })) as unknown as typeof fetch;
-    const later = createGithubSignIn({ dataDir, team: false, tools: fake.tools, vault: fake.vault, now: () => clock, fetchImpl: limited });
+    const later = createGithubSignIn({ dataDir, tools: fake.tools, vault: fake.vault, now: () => clock, fetchImpl: limited });
     expect(await later.status("owner")).toMatchObject({ state: "signed-in", source: "token", checkedAt: null });
     await expect(later.saveToken("owner", PASTED)).rejects.toMatchObject({ status: 502 });
     const refused = setup({ fetchImpl: github(null) });
@@ -374,24 +365,6 @@ describe("a pasted token, sign out, and whose sign-in is whose", () => {
     expect(existsSync(githubFolders(dataDir, "owner").root)).toBe(false);
     expect(fake.calls.some((call) => call.args.includes("logout"))).toBe(false);
     expect(await fake.signIn.token()).toBeNull();
-  });
-
-  it("on a Team Cloud each member has their own, and no one falls back to another's or the team's", async () => {
-    const fake = setup({ team: true });
-    const child = await showCode(fake, MEMBER);
-    expect(child.env.GH_CONFIG_DIR).toBe(githubFolders(dataDir, MEMBER).config);
-    child.approve("member-login");
-    await settle();
-    expect(await fake.signIn.token(MEMBER)).toBe(TOKEN);
-    expect(await fake.signIn.token(OTHER)).toBeNull();
-    expect(await fake.signIn.token()).toBeNull();
-    expect(await fake.signIn.token("owner")).toBeNull();
-    expect((await fake.signIn.status(OTHER)).state).toBe("signed-out");
-    await expect(fake.signIn.status("owner")).rejects.toMatchObject({ status: 403 });
-    await expect(fake.signIn.start("../owner")).rejects.toMatchObject({ status: 403 });
-    fake.signIn.forgetPerson(MEMBER);
-    expect(existsSync(githubFolders(dataDir, MEMBER).root)).toBe(false);
-    expect(await fake.signIn.token(MEMBER)).toBeNull();
   });
 
   it("off a Team Cloud only the server's own sign-in exists", async () => {
@@ -411,45 +384,10 @@ describe("a pasted token, sign out, and whose sign-in is whose", () => {
 });
 
 describe("the accessor for server-side callers", () => {
-  it("answers null until a sign-in is provided, then that sign-in's token, never another person's", async () => {
-    const { githubToken, provideGithubSignIn, reportGithubAuthFailure } = await import("./token.ts");
-    expect(await githubToken()).toBeNull();
-    const fake = setup({ team: true });
-    const child = await showCode(fake, MEMBER);
-    child.approve();
-    await settle();
-    provideGithubSignIn(fake.signIn);
-    try {
-      expect(await githubToken(MEMBER)).toBe(TOKEN);
-      expect(await githubToken(OTHER)).toBeNull();
-      expect(await githubToken()).toBeNull();
-      reportGithubAuthFailure(MEMBER);
-      fake.set.ownStatus = ok(fixture("2.103.3/status-json-invalid.stdout.txt"));
-      expect(await fake.signIn.status(MEMBER)).toMatchObject({ state: "invalid", source: "dmzbot" });
-    } finally {
-      provideGithubSignIn(null);
-    }
-  });
 
   it("says from disk alone whether an audience has a sign-in, without running gh", async () => {
-    const { githubSignedIn, provideGithubSignIn } = await import("./token.ts");
+    const { githubSignedIn } = await import("./token.ts");
     expect(githubSignedIn("owner")).toBe(false);
-    const team = setup({ team: true });
-    expect(team.signIn.signedIn(MEMBER)).toBe(false);
-    const child = await showCode(team, MEMBER);
-    child.approve();
-    await settle();
-    const calls = team.calls.length;
-    provideGithubSignIn(team.signIn);
-    try {
-      expect(githubSignedIn(MEMBER)).toBe(true);
-      expect(githubSignedIn(OTHER)).toBe(false);
-      expect(githubSignedIn("owner")).toBe(false);
-      expect(githubSignedIn()).toBe(false);
-      expect(team.calls.length).toBe(calls);
-    } finally {
-      provideGithubSignIn(null);
-    }
     const own = setup();
     expect(own.signIn.signedIn()).toBe(false);
     own.vault.saved.set("owner", { token: TOKEN, login: "octo" });
@@ -478,7 +416,7 @@ describe("only Start downloads, and overlapping asks share one answer", () => {
     await settle();
     fake.set.pinned = null;
     fake.set.onDisk = false;
-    const fresh = createGithubSignIn({ dataDir, team: false, tools: fake.tools, vault: fakeVault(), now: () => clock });
+    const fresh = createGithubSignIn({ dataDir, tools: fake.tools, vault: fakeVault(), now: () => clock });
     expect(await fresh.status("owner", { check: true })).toMatchObject({ state: "signed-in", login: "octo-fixture", source: "dmzbot", checkedAt: null });
     expect(await fresh.token()).toBe(TOKEN);
     expect(fake.installs()).toBe(0);

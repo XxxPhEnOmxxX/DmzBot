@@ -653,7 +653,6 @@ describe("limits on several links", () => {
     expect(environmentDescriptor({ ...base, botLink: true }).capabilities.botLink).toBe(3);
     expect(environmentDescriptor({ ...base, botLink: false }).capabilities).not.toHaveProperty("botLink");
     expect(environmentDescriptor(base).capabilities).not.toHaveProperty("botLink");
-    expect(environmentDescriptor({ ...base, cloudTeam: true, botLink: true }).capabilities).not.toHaveProperty("botLink");
   });
 });
 

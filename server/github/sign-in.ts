@@ -64,8 +64,6 @@ interface Audience {
 
 export interface GithubSignInDeps {
   dataDir: string;
-  /** A Team Cloud: every audience is a member's person key, and none is the server's. */
-  team: boolean;
   tools: GhTools;
   vault: Pick<VaultStore, "githubToken" | "setGithubToken">;
   fetchImpl?: typeof fetch;
@@ -112,9 +110,8 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
     }
     return found;
   };
-  /** Off a Team Cloud the one audience is the server's; on one, only a member's own key, and never a fallback. */
+  /** The one audience is the server's. */
   const resolve = (audience: string | null | undefined): string | null => {
-    if (deps.team) return audience && audience !== OWNER && AUDIENCE.test(audience) ? audience : null;
     return audience === undefined || audience === null || audience === OWNER ? OWNER : null;
   };
   const must = (audience: string): string => {
@@ -133,7 +130,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
   const ownSignedIn = (audience: string) => ownLogin(audience) !== undefined;
   /** The person's own gh may run DmzBot's sign-in only off a Team Cloud and when it takes every flag. */
   const personalForLogin = async (): Promise<string | null> => {
-    const own = deps.team ? null : deps.tools.personal();
+    const own = deps.tools.personal();
     return own && versionAtLeast(await deps.tools.version(own), GH_SIGN_IN_FLOOR) ? own : null;
   };
   /** A gh for DmzBot's own sign-in folder: the one that signed it in this run, the person's own, or the pinned copy. */
@@ -210,7 +207,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
   /** The person's own GitHub CLI sign-in on This computer, read and never changed: null when they have no gh (or may not
    * use it here), "signed-out" when it says so, "unreadable" when its answer could not be read. */
   async function personalAccount(): Promise<Known | "signed-out" | "unreadable" | null> {
-    const own = deps.team ? null : deps.tools.personal();
+    const own = deps.tools.personal();
     if (!own) return null;
     const account = await ghAccount(own, personalGhEnv()).catch(() => null);
     if (account === "signed-out") return "signed-out";
@@ -281,7 +278,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       }
       return state.known;
     }
-    if (!deps.team && deps.tools.personal()) {
+    if (deps.tools.personal()) {
       if (options.check === true || state.stale || (state.known?.source !== "cli" && !state.personalNone)) {
         const account = await personalAccount();
         state.known = typeof account === "object" && account !== null ? account : undefined;
@@ -356,7 +353,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       // Security: the person's own gh keeps its sign-in in the OS credential store, which a gh login touches whatever its
       // folder (gh-cli.ts). While their own sign-in works, DmzBot never starts one of its own.
       // Only a positive answer lets it go ahead: no gh of theirs, theirs signed out, or GitHub refusing theirs (401).
-      const theirs = deps.team ? null : await personalAccount();
+      const theirs = await personalAccount();
       if (theirs === "unreadable") throw new GithubSignInError(409, "Your own GitHub CLI's sign-in could not be checked, so nothing was changed. Try again.");
       if (theirs !== null && theirs !== "signed-out" && theirs.state === "signed-in") {
         state.known = theirs;
@@ -365,7 +362,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       // Windows' Credential Manager is one store whatever gh's folder (gh-cli.ts), so there only a positive "none" will do:
       // their gh saying signed out, or no gh entry there at all. A refused sign-in of theirs (401) is not enough either:
       // its entry, under the same login, would be what our new sign-in resolves to.
-      if ((deps.platform ?? process.platform) === "win32" && !deps.team && theirs !== "signed-out") {
+      if ((deps.platform ?? process.platform) === "win32" && theirs !== "signed-out") {
         const entries = theirs === null ? await deps.tools.windowsGhCredentials() : null;
         if (theirs !== null || entries === null || entries.length > 0) {
           throw new GithubSignInError(409, "This computer's Windows Credential Manager already holds a GitHub CLI sign-in, which signing in here could change. Paste a GitHub token instead, or sign in again with your own GitHub CLI.");
@@ -465,7 +462,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       }
       const saved = deps.vault.githubToken(audience);
       if (saved) return remember(saved.token);
-      const own = deps.team ? null : deps.tools.personal();
+      const own = deps.tools.personal();
       if (!own) return null;
       const result = await deps.tools.run(own, ["auth", "token", "--hostname", "github.com"], personalGhEnv());
       return remember(result.code === 0 ? tokenFrom(result.stdout) : null);
@@ -484,7 +481,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       const audience = resolve(audienceIn);
       if (!audience) return false;
       try {
-        return ownSignedIn(audience) || deps.vault.githubToken(audience) !== null || (!deps.team && deps.tools.personal() !== null && personalGhLogin() !== null);
+        return ownSignedIn(audience) || deps.vault.githubToken(audience) !== null || (deps.tools.personal() !== null && personalGhLogin() !== null);
       } catch {
         return false;
       }

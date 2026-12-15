@@ -78,8 +78,6 @@ export interface BriefDeps {
   store: Pick<Store, "bots" | "bot" | "tasks" | "taskByThread" | "messagesFor" | "activePath" | "appendMessage" | "patchMessage" | "patchTask" | "groupByThread">;
   dataDir: string;
   now?: () => number;
-  /** A hosted team workspace or a Team Cloud: the people there are not one person, so there is no brief. */
-  hosted: boolean;
   /** The proactive bot's briefing routine is on; with it paused or deleted there is no brief. */
   watching(): boolean;
   mainThread(botId: string): string | undefined;
@@ -344,7 +342,7 @@ export function createBrief(deps: BriefDeps) {
   /** Posts today's brief, or edits it in place. `create`: post one when it has anything to show, not only what needs the
    * person. `worth`: the card has something in it, so an arrival may open it. */
   async function render(options: { create: boolean; notify: boolean; morning?: boolean }): Promise<{ botId: string; threadId: string; worth: boolean } | null> {
-    if (deps.hosted || !deps.watching()) return null;
+    if (!deps.watching()) return null;
     const bot = chief();
     if (!bot) return null;
     if (rendering) {
@@ -434,7 +432,6 @@ export function createBrief(deps: BriefDeps) {
   /** What the checks found that needs no AI: today's meetings, clashes, reminders, other routines, trouble, and the
    * emails the helper models picked. */
   async function report(found: CheckReport): Promise<void> {
-    if (deps.hosted) return;
     if (found.meetings) calendar = { meetings: found.meetings, clashes: found.clashes ?? [] };
     trouble = found.trouble ?? [];
     waiting = found.waiting;
@@ -520,7 +517,6 @@ export function createBrief(deps: BriefDeps) {
   /** The person arrived: the first open of a day, or a return after 3 hours away, shows today's brief when it has anything
    * in it. Any other ping only records the time, so the brief never takes the screen from a chat in use. */
   async function active(source: "desktop" | "phone", zone?: string, language?: string): Promise<PresenceAnswer> {
-    if (deps.hosted) return { returned: false };
     const at = now();
     if (zone && validZone(zone) && zone !== state.timeZone) state.timeZone = zone;
     const relabel = language !== undefined && language !== state.language;
@@ -545,7 +541,7 @@ export function createBrief(deps: BriefDeps) {
    * and pushed. A watch run still sorting the night's mail gets a few minutes first; a busy chat, until it is free. */
   async function morning(): Promise<void> {
     const clock = deps.morning?.at(), zone = validZone(timeZone());
-    if (!clock || !zone || deps.hosted || !deps.watching() || !chief()) return;
+    if (!clock || !zone || !deps.watching() || !chief()) return;
     const day = today();
     if (state.morningOn === day) return;
     const minutes = localMinutes(now(), zone), due = clockMinutesOf(clock);
@@ -565,7 +561,7 @@ export function createBrief(deps: BriefDeps) {
   /** When a sleeping Cloud must be up for the next morning brief, or null with no morning time. */
   function nextWakeAt(): number | null {
     const clock = deps.morning?.at(), zone = validZone(timeZone());
-    if (!clock || !zone || deps.hosted || !deps.watching()) return null;
+    if (!clock || !zone || !deps.watching()) return null;
     const due = clockMinutesOf(clock);
     const todayAt = atLocalMinutes(dayStart() + due * MINUTE, due, zone);
     const next = state.morningOn === today() || now() >= todayAt + MORNING_WAIT_MIN * MINUTE ? atLocalMinutes(todayAt + DAY, due, zone) : todayAt;
@@ -578,7 +574,7 @@ export function createBrief(deps: BriefDeps) {
   /** Security invariant: only the owner or an admin dismisses, only on the brief card itself, and the press starts no
    * turn. Null for any other press, which goes to the bot as usual. */
   function serverPress(bot: Pick<BotRecord, "id">, threadId: string, messageId: string, action: WidgetAction, auth: RequestAuth): "handled" | "refused" | null {
-    if (deps.hosted || action.type !== DISMISS_ACTION || !briefRow(threadId, messageId) || state.card?.botId !== bot.id) return null;
+    if (action.type !== DISMISS_ACTION || !briefRow(threadId, messageId) || state.card?.botId !== bot.id) return null;
     if (deps.store.messagesFor(threadId).find((row) => row.id === messageId)?.serverCard !== true) return null;
     if (!ownerOrAdmin(auth)) return "refused";
     const target = isRecord(action.payload) && typeof action.payload.messageId === "string" ? action.payload.messageId : null;
@@ -592,7 +588,7 @@ export function createBrief(deps: BriefDeps) {
 
   /** What a press on the brief is about, from the server's own records by id: a press carries only an id. */
   function pressRecords(bot: Pick<BotRecord, "id">, action: WidgetAction): string | null {
-    if (deps.hosted || action.type !== DRAFT_ACTION || state.card?.botId !== bot.id || !isRecord(action.payload)) return null;
+    if (action.type !== DRAFT_ACTION || state.card?.botId !== bot.id || !isRecord(action.payload)) return null;
     const messageId = action.payload.messageId;
     const row = typeof messageId === "string" ? state.important.find((one) => one.messageId === messageId) : undefined;
     if (!row) return null;

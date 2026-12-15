@@ -99,8 +99,8 @@ export function teamInbox(options: { server?: boolean; team?: boolean; place?: b
   const audienceOf = (threadId: string): Audience => audiences.get(threadId) ?? (starters.has(threadId) ? memberAudience(starters.get(threadId)!) : "team");
   const changed: string[] = [];
   const make = () => createTeamMessages({
-    team: options.team === false || options.server ? null : { id: "team-acme", name: "Acme" },
-    ...(options.server ? { directory: { everyone: () => people.map(({ email, name, leftAt }) => ({ key: k(email), id: email, email, name, state: leftAt ? "disabled" as const : "active" as const })) } } : {}),
+    // The people are the directory's, by the key of their account; `team: false` is a place with none.
+    ...(options.team === false ? {} : { directory: { everyone: () => people.map(({ email, name, leftAt }) => ({ key: k(email), id: email, email, name, state: leftAt ? "disabled" as const : "active" as const })) } }),
     // A place that is no team's (this computer, or a Cloud of one person): its one inbox.
     ...(options.place ? { place: createPlaceInbox({ dataDir, store: store as never, openCards: () => [], live: () => false, viewer: () => ({ kind: "owner" }), sees: () => true,
       mayAnswer: () => true, handedBy: () => null, send: (notification) => { notified.push(notification); }, now: tick }) } : {}),

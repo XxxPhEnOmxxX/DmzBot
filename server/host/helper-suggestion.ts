@@ -28,8 +28,6 @@ type SuggestionState = z.infer<typeof stateSchema>;
 export interface HelperSuggestionDeps {
   store: Pick<Store, "appendMessage" | "patchMessage" | "messagesFor" | "patchTask">;
   dataDir: string;
-  /** A Cloud home, a hosted team workspace or a Team Cloud: never suggested there. */
-  cloud: boolean;
   /** A decision model is set up and on, or the person switched the helper models off: nothing to suggest. */
   settled(): boolean;
   owner(): BotRecord | null;
@@ -66,7 +64,7 @@ export function createHelperSuggestion(deps: HelperSuggestionDeps) {
   return {
     /** After a check of the proactive routine: Gmail is connected (as `inbox`, its address once read). Posts the card when due. */
     consider(input: { gmailConnected: boolean; inbox?: string }): { posted: string } | null {
-      if (deps.cloud || !input.gmailConnected || deps.settled()) return null;
+      if (!input.gmailConnected || deps.settled()) return null;
       const inbox = input.inbox?.trim().toLowerCase() || undefined;
       if (!due(inbox)) return null;
       const bot = deps.owner();

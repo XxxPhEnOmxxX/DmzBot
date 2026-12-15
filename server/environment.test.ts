@@ -166,11 +166,9 @@ describe("environment identity", () => {
     }
   });
 
-  it("advertises lentMcp wherever computers are lent, except on a team Cloud", () => {
+  it("advertises lentMcp wherever computers are lent", () => {
     const base = { environmentId: "abc", desktopManaged: false };
     expect(environmentDescriptor({ ...base, sharedComputers: true }).capabilities.lentMcp).toBe(true);
-    expect(environmentDescriptor({ ...base, sharedComputers: true, cloudTeam: true }).capabilities).not.toHaveProperty("lentMcp");
-    expect(environmentDescriptor({ ...base, sharedComputers: true, cloudTeam: true }).capabilities).not.toHaveProperty("mcpCaller");
     expect(environmentDescriptor({ ...base, sharedComputers: false }).capabilities).not.toHaveProperty("lentMcp");
   });
 

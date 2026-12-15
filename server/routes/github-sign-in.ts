@@ -1,30 +1,21 @@
 // GitHub sign-in (server/github/sign-in.ts; shapes in shared/github-sign-in.ts). Whose sign-in a request reaches:
-//   - off a Team Cloud, the server's one, for its owner or an admin (ownerOrAdmin): a client session gets 403;
-//   - on a Team Cloud, the session's own member's (sessionMember → personKey of their address), so these paths are in
-//     CLIENT_ALLOW; the loopback, a device session and anyone without a membership get 403, and no request ever reaches
-//     another person's or the team's.
+//   the server's one, for its owner or an admin (ownerOrAdmin): a client session gets 403.
 // No answer ever carries a token. Changes must come from this server's own page.
 import { GITHUB_SIGN_IN_PATH } from "../../shared/github-sign-in.ts";
 import { GithubSignInError, type GithubSignIn } from "../github/sign-in.ts";
-import { personKey } from "../person-key.ts";
 import { fromBrowser, isSameOrigin, ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
-import { sessionMember } from "./team-phone.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface GithubSignInRouteDeps {
   signIn: Pick<GithubSignIn, "status" | "start" | "cancel" | "saveToken" | "signOut">;
-  /** This server is a Team Cloud: each member signs in for themselves. */
-  team: boolean;
 }
 
 const ACTIONS = new Set(["start", "cancel", "token", "sign-out"]);
 const TOKEN_BODY_MAX = 4 * 1024;
 
 /** Whose sign-in this request may reach, or null. */
-export function githubAudience(auth: RequestAuth, team: boolean): string | null {
-  if (!team) return ownerOrAdmin(auth) ? "owner" : null;
-  const member = auth.kind === "session" ? sessionMember(auth.session) : null;
-  return member ? personKey({ id: "", email: member.member.email }) : null;
+export function githubAudience(auth: RequestAuth): string | null {
+  return ownerOrAdmin(auth) ? "owner" : null;
 }
 
 export function createGithubSignInRoutes(deps: GithubSignInRouteDeps): RouteHandler {
@@ -34,9 +25,9 @@ export function createGithubSignInRoutes(deps: GithubSignInRouteDeps): RouteHand
     if (action !== null && !ACTIONS.has(action)) return json(res, 404, { error: "not found" });
     if (method !== (action === null ? "GET" : "POST")) return json(res, 405, { error: "method not allowed" });
     res.setHeader("cache-control", "no-store");
-    const audience = githubAudience(auth, deps.team);
+    const audience = githubAudience(auth);
     if (!audience) {
-      return json(res, 403, { error: deps.team ? "Sign in to this team's Cloud to connect your own GitHub." : "Only the owner or an admin of this server can connect GitHub." });
+      return json(res, 403, { error: "Only the owner or an admin of this server can connect GitHub."});
     }
     if (action !== null && fromBrowser(req) && !isSameOrigin(req)) return json(res, 403, { error: "forbidden: cross-origin request" });
     try {

@@ -7,7 +7,7 @@ import type { RoomThreadOwner } from "../../shared/room-threads.ts";
 import { createAskRouting, type AskViewer } from "../ask-routing.ts";
 import type { Audience } from "../audience.ts";
 import { setCreatedBy } from "../bot-owners.ts";
-import type { CloudTeam, TeamRole } from "../cloud-team.ts";
+import type { TeamRole } from "../cloud-team.ts";
 import type { DirectoryPerson, PeopleDirectory } from "../identity/people-directory.ts";
 import { personKey } from "../person-key.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
@@ -27,22 +27,20 @@ export interface CloudRoster {
 }
 
 export interface TeamOwnersDeps {
-  team: CloudTeam | null;
   store(): Pick<Store, "bots" | "bot" | "patchBot">;
   audienceOf(threadId: string): Audience;
   starters: { get(threadId: string): string | undefined; set(threadId: string, person: string): void };
-  /** The people of server mode; null in local mode and on a Team Cloud. */
+  /** The people of server mode; null in local mode. */
   serverPeople: Pick<PeopleDirectory, "active" | "isActive"> | null;
   /** Server mode: whether this person reads the conversation. */
   sees(person: DirectoryPerson, threadId: string): boolean;
 }
 
 export function createTeamOwners(deps: TeamOwnersDeps) {
-  const team = deps.team;
   const serverPeople = deps.serverPeople;
   const people = null as CloudRoster | null;
   const keyOf = (owner: string) => (serverPeople ? owner : personKey({ id: "", email: owner }));
-  const routing = createAskRouting({ team: Boolean(team || serverPeople), audienceOf: deps.audienceOf, bot: (botId) => deps.store().bot(botId) ?? undefined, personKeyOf: keyOf,
+  const routing = createAskRouting({ team: Boolean(serverPeople), audienceOf: deps.audienceOf, bot: (botId) => deps.store().bot(botId) ?? undefined, personKeyOf: keyOf,
     gone: (owner) => (serverPeople ? !serverPeople.isActive(owner) : people?.gone(owner) ?? false) });
   /** Whose a session's asks are: its person's, and when nobody owns the bot those of whoever manages bots too. */
   const viewer = (auth: RequestAuth): AskViewer => ({
@@ -77,7 +75,7 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
       ...(serverPeople ? { reads: (person: string, threadId: string) => { const found = serverPeople.active().find((one) => one.key === person); return Boolean(found && deps.sees(found, threadId)); } } : {}),
     } : undefined,
     /** Today's and Needs you's question: is this ask the session's person's? Undefined off a team. */
-    asks: team || serverPeople ? (auth: RequestAuth, botId: string | undefined, threadId: string) => routing.asks(viewer(auth), botId, threadId) : undefined,
+    asks: serverPeople ? (auth: RequestAuth, botId: string | undefined, threadId: string) => routing.asks(viewer(auth), botId, threadId) : undefined,
     /** The Admin said this member left: what reported to them goes to the Admins. */
     left(email: string): void {
       people?.left(email);

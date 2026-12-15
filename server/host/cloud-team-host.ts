@@ -5,7 +5,6 @@
 import type { ThreadAudiences, Viewer } from "../bot-visibility.ts";
 import { type Audience, baseBotId, layerAudience, layerId, mayRead, memberAudience, audienceMember, threadAudienceFrom } from "../audience.ts";
 import { CLOUD_NOBODY_KEY } from "../cloud-sharing.ts";
-import type { CloudTeam, TeamRole } from "../cloud-team.ts";
 import { createPeopleAbout, type PeopleAbout, type PersonProfilePatch, type SeedField } from "../people-about.ts";
 import { personKey } from "../person-key.ts";
 import type { SessionRecord } from "../sessions.ts";
@@ -13,13 +12,12 @@ import { ensureWorkspace, loadMemory, workspaceDir } from "../workspace.ts";
 import type { EngineHomes } from "../engine-homes/engine-homes.ts";
 import { storeThreads, type StoreBotThreads } from "../engine-homes/migrate.ts";
 import { createConversationPerson, type ConversationPersonDeps, type ThreadStart } from "./conversation-person.ts";
-import { createTeamBoxScope, type TeamBoxBots, type TeamBoxScopeDeps } from "./team-box-scope.ts";
+import { createTeamBoxScope, type TeamBoxBots } from "./team-box-scope.ts";
 import type { BoxAudienceScope } from "../bot-box/box.ts";
 import { provideGitAudience } from "../github/git-access.ts";
 
 export interface CloudTeamHostDeps {
-  team: CloudTeam | null;
-  /** Server mode: each person's conversations are theirs alone, with no Cloud team. */
+  /** Server mode: each person's conversations are theirs alone. */
   perPerson?: boolean;
   dataDir: string;
   store: { groupByThread(threadId: string): { id: string } | undefined; botByThread?: ConversationPersonDeps["botOf"]; readonly bots?: StoreBotThreads & TeamBoxBots };
@@ -29,20 +27,11 @@ export interface CloudTeamHostDeps {
   /** The marker a server's conversation nobody reads is private to. */
   nobody?: string;
   language?: () => string | undefined;
-  /** config.json's one profile. On a team it is nobody's: it is handed to the member whose address it names, then
-   * cleared. */
-  serverProfile?: { read(): ServerProfile | undefined; clear(): void };
   /** Started on a team: each audience's engines get their own home (server/engine-homes). */
   engineHomes?: Pick<EngineHomes, "start">;
   /** Given the audience rule on a team, for every box (server/host/team-box-scope.ts). */
   box?: { scopeAudiences(scope: BoxAudienceScope | null): void };
-  /** The team's shared folder in each bot's boxes (server/host/team-files-host.ts). */
-  teamFiles?: TeamBoxScopeDeps["teamFiles"];
 }
-
-export interface TeamSessionInfo { id: string; name: string; role: TeamRole }
-
-export interface ServerProfile { name?: string; email?: string; aboutMe?: string; avatarUrl?: string }
 
 /** "You" for a person signed in to a team: their own name, picture and About you, and the address of their verified claim. */
 export interface MemberProfile { name: string; email: string; aboutMe: string; avatarUrl?: string }
@@ -52,15 +41,14 @@ export type MemberProfilePatch = Omit<PersonProfilePatch, "email" | "seeded"> & 
 type MemberSession = Pick<SessionRecord, "id" | "email" | "userId" | "identityPerson">;
 
 /** Whose notes the shared folder holds: the team's, or the server's in server mode. */
-const sharedOwner = (team: CloudTeam | null): string => (team ? `${team.name}'s` : "the server's");
+const SHARED_OWNER = "the server's";
 
 export function createCloudTeamHost(deps: CloudTeamHostDeps) {
-  const team = deps.team;
   /** Each conversation has an audience of its own. */
-  const separates = team !== null || deps.perPerson === true;
+  const separates = deps.perPerson === true;
   const people: PeopleAbout = createPeopleAbout(deps.dataDir);
   const nobody = deps.nobody ?? CLOUD_NOBODY_KEY;
-  const server = !team && deps.perPerson ? createConversationPerson({ starters: deps.starters, markers: deps.markers, nobody, roomOf: (threadId) => deps.store.groupByThread(threadId)?.id, botOf: (threadId) => deps.store.botByThread?.(threadId) }) : null;
+  const server = deps.perPerson ? createConversationPerson({ starters: deps.starters, markers: deps.markers, nobody, roomOf: (threadId) => deps.store.groupByThread(threadId)?.id, botOf: (threadId) => deps.store.botByThread?.(threadId) }) : null;
   const audienceOf = (threadId: string): Audience => server ? server.audienceOf(threadId)
     : threadAudienceFrom({ room: deps.store.groupByThread(threadId)?.id, starter: deps.starters.get(threadId), markers: deps.markers });
   /** The person an audience is private to; a conversation shared with one person, or that nobody reads, is nobody's own. */
@@ -68,8 +56,8 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     const person = audienceMember(audience);
     return person && person !== nobody ? person : null;
   };
-  if (separates) deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []), ownAudience: (audience) => ownPerson(audience) !== null, commonSignIns: team === null });
-  if (separates) deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [], ...(team && deps.teamFiles ? { teamFiles: deps.teamFiles } : {}) }));
+  if (separates) deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []), ownAudience: (audience) => ownPerson(audience) !== null, commonSignIns: true });
+  if (separates) deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [] }));
   // A bot's git uses the GitHub sign-in of the member whose own conversation it is, and nobody's elsewhere.
   if (separates) provideGitAudience((threadId) => ownPerson(audienceOf(threadId)));
   /** The layer a turn in this conversation writes into: the bot's own folder off a team or for the team's conversations,
@@ -81,26 +69,12 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     return id;
   };
   const claimed = (session: MemberSession) => session.email?.trim().toLowerCase() ?? "";
-  /** The server's profile becomes the person's whose address it names, filling only what they have not set themselves. */
-  const adoptServerProfile = (email: string): boolean => {
-    const server = deps.serverProfile?.read();
-    if (!team || !email || server?.email?.trim().toLowerCase() !== email) return false;
-    const person = personKey({ id: "", email });
-    const own = people.profile(person);
-    people.saveProfile(person, { email, ...(own.name ? {} : { name: server.name ?? "" }), ...(own.avatarUrl ? {} : { avatarUrl: server.avatarUrl ?? "" }) });
-    if (server.aboutMe?.trim() && !people.read(person)) people.write(person, server.aboutMe);
-    deps.serverProfile!.clear();
-    return true;
-  };
   /** A person seen with a verified claim: on a team their address is kept for the turns that name them. A server keeps
    * none: it is the account's, in identity.db, and no person's data names them by it (ADR 0011). */
   const met = (session: MemberSession): string | null => {
     const email = claimed(session);
     if (!separates || !email) return null;
-    adoptServerProfile(email);
-    const person = personKey(session);
-    if (team && people.profile(person).email !== email) people.saveProfile(person, { email });
-    return person;
+    return personKey(session);
   };
   const personName = (person: string | null | undefined): string | undefined => {
     if (!separates || !person || deps.markers.has(person)) return undefined;
@@ -118,7 +92,6 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     return { name: own.name ?? "", email: claimed(session), aboutMe: people.read(person), ...(own.avatarUrl ? { avatarUrl: own.avatarUrl } : {}) };
   };
   return {
-    team,
     audienceOf,
     layer,
     /** What a turn in this conversation reads: its own layer and the team's (the bot's own folder). */
@@ -152,10 +125,10 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
      * keeps the team's folder read-only for it, so a refused write there is never a surprise. */
     sharedNotesPrompt(botId: string, threadId: string): string {
       if (!separates || layer(botId, threadId) === botId) return "";
-      const readOnly = `\n\nYour shared folder (${workspaceDir(botId)}) holds ${sharedOwner(team)} notes and skills: in this conversation they are read-only, and writing there fails. Save what you learn here with your memory tools, and make files in your working folder.`;
+      const readOnly = `\n\nYour shared folder (${workspaceDir(botId)}) holds ${SHARED_OWNER} notes and skills: in this conversation they are read-only, and writing there fails. Save what you learn here with your memory tools, and make files in your working folder.`;
       const shared = loadMemory(botId);
       if (!shared) return readOnly;
-      return `${readOnly}\n\n${sharedOwner(team)} shared notes with you (read-only here; what you save in this conversation stays with it):\n${shared.text}`;
+      return `${readOnly}\n\n${SHARED_OWNER} shared notes with you (read-only here; what you save in this conversation stays with it):\n${shared.text}`;
     },
     /** "About the user" for a turn: on a team only a member's own, with their name, in their own conversations; the
      * server's profile otherwise. */
@@ -202,11 +175,6 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
       return people.profile(met(session) ?? personKey(session)).seeded ?? [];
     },
     met,
-    /** At start: the server's profile goes to the person it names when they are already known here. */
-    adoptServerProfile(knownEmails: readonly string[]): boolean {
-      const email = deps.serverProfile?.read()?.email?.trim().toLowerCase();
-      return Boolean(email) && knownEmails.some((known) => known.trim().toLowerCase() === email) && adoptServerProfile(email!);
-    },
     /** The person whose "About you" a layer's captured facts belong to; null for the team's and a room's. */
     aboutPerson(layerOrBotId: string): string | null {
       return separates ? ownPerson(layerAudience(layerOrBotId)) : null;
@@ -236,10 +204,6 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
       if (!separates) return "team";
       if (input.threadId !== null) return input.sees(input.threadId) ? audienceOf(input.threadId) : null;
       return input.person ? memberAudience(input.person) : "team";
-    },
-    /** A session's team, for the app: the team's name and the person's role. */
-    sessionInfo(session: { teamRole?: TeamRole }): TeamSessionInfo | null {
-      return team && session.teamRole ? { id: team.id, name: team.name, role: session.teamRole } : null;
     },
     /** The person whose own conversation this is; null for the shared one, a room's, one shared with one person, and
      * everywhere in local mode. */
