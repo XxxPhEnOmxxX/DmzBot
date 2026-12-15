@@ -22,7 +22,7 @@ const ALL = ["macos-latest", "ubuntu-latest", "windows-latest"];
 const PR = ["ubuntu-latest", "windows-latest"];
 const LINUX = ["ubuntu-latest"];
 const MAIN = ["ubuntu-latest", "windows-latest"];
-const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "package-linux", "browser-driver"];
+const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box"];
 const temporaryDirectories: string[] = [];
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
@@ -685,6 +685,8 @@ describe("jobs that load only part of the server", () => {
     // The container leg runs a subset of the same files.
     for (const filter of filters(runOf("browser-driver", "S4 inside the server image's runtime, as its own user"))) expect(JOB_TESTS["browser-driver"]).toContain(filter);
     expect(runOf("behavior-evals", "Eval vitest gate (redaction, trace, golden replay)")).toContain("--config evals/vitest.config.ts");
+    // The real-box job names its suites once, in its env, for the run and for the check that every one of them ran.
+    expect(ci.jobs["bot-box"].env.BOX_SUITES.split(/\s+/).filter(Boolean)).toEqual(JOB_TESTS["bot-box"]);
   });
 });
 
@@ -1268,5 +1270,22 @@ describe("CI scope without Windows (DMZ_CI_WINDOWS=off)", () => {
     expect(output.jobs).not.toContain("windows-cua");
     expect(output.jobs).not.toContain("electron-smokes");
     expect(output.vitest_matrix.include.every((entry: { os: string }) => entry.os === "ubuntu-latest")).toBe(true);
+  });
+});
+
+describe("the real-box job", () => {
+  it("runs on every server change and on a change to one of its suites, never on a renderer or docs change", () => {
+    expect(selectCiScope(["server/bot-box/box.ts"]).checks).toContain("bot-box");
+    expect(selectCiScope(["server/bot-box/self-check.linux.test.ts"]).checks).toContain("bot-box");
+    expect(selectCiScope(["src/App.tsx"]).checks).not.toContain("bot-box");
+    expect(selectCiScope(["docs/ci.md"]).checks).not.toContain("bot-box");
+    expect(FULL_SCOPE.checks).toContain("bot-box");
+  });
+
+  it("names suites that exist, each a real-box Linux suite", () => {
+    for (const file of JOB_TESTS["bot-box"]) {
+      expect(file, file).toMatch(/\.linux\.test\.ts$/);
+      expect(existsSync(join(ROOT, file)), file).toBe(true);
+    }
   });
 });

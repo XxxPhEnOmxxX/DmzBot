@@ -10,7 +10,7 @@ import { CODE, importGraph } from "./ci-import-graph.mjs";
 // where the event runs it), and the subsets in VITEST_SUBSETS.
 export const SELECTABLE_JOBS = [
   "build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes", "cloudflared-linux-arm64",
-  "ui-smoke", "browser-identity", "package-linux", "browser-driver",
+  "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box",
 ];
 
 // The server imports Electron and renderer modules, and the macOS smokes run
@@ -18,7 +18,7 @@ export const SELECTABLE_JOBS = [
 // can affect the same checks.
 const SERVER_CHECKS = [
   "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server", "electron-smokes",
-  "ui-smoke", "browser-identity", "browser-driver", "package-linux",
+  "ui-smoke", "browser-identity", "browser-driver", "package-linux", "bot-box",
 ];
 const EVERY_CHECK = [...SERVER_CHECKS, "windows-cua", "cloudflared-linux-arm64"];
 
@@ -46,6 +46,7 @@ export const AREA_CHECKS = {
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/app-settings/places.test.ts",
+  "server/bot-box/test-box-hook.test.ts",
   "server/browser/chrome/host-setup.test.ts",
   "server/built-in-instances.test.ts",
   "server/cancelled-turn.e2e.test.ts",
@@ -232,6 +233,13 @@ export const JOB_TESTS = {
     "server/browser/viewers/stream-v2.e2e", "server/browser/desktop/desktop.e2e",
   ],
   "behavior-evals": ["evals/"],
+  // The suites that need a real bubblewrap box, which the vitest shards have no bwrap for and skip.
+  "bot-box": [
+    "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts",
+    "server/bot-box/retained-upload.linux.test.ts", "server/bot-box/self-check.linux.test.ts", "server/bot-box/sign-in-masks.linux.test.ts",
+    "server/bot-box/tool-caches.linux.test.ts", "server/browser/chrome/launch.linux.test.ts", "server/bot-box/credential-ratchet.linux.test.ts",
+    "server/bot-box/fixed-blocks.linux.test.ts",
+  ],
 };
 
 /** Jobs a change selects only when it touches a file the job's tests load (`reach`, from the import graph), not for any

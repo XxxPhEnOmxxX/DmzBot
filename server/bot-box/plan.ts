@@ -118,6 +118,9 @@ export interface SignInMasks {
   masked: readonly string[];
   /** Folders only the server reads, replaced by an empty private one. */
   hidden: readonly string[];
+  /** Server mode: files outside HOME that keep a key (Claude's settings in the folder CLAUDE_CONFIG_DIR names), each
+   * replaced by an empty read-only file wherever the box has it. */
+  elsewhere?: readonly string[];
 }
 
 /** On a Team Cloud, what one conversation's boxes get of what is the team's (docs/team-cloud.md, "The audience rule"):
@@ -388,6 +391,7 @@ export function planBox(setup: BoxSetup, request: BoxRequest, signIns?: SignInMa
     for (const file of signIns.own) if (inHome(file)) mounts.push({ kind: "bind", source: file, target: file, optional: true });
     for (const file of signIns.masked) if (inHome(file)) mounts.push({ kind: "mask", target: file });
     for (const folder of signIns.hidden) if (inHome(folder)) mounts.push({ kind: "tmpfs", target: folder });
+    for (const file of signIns.elsewhere ?? []) mounts.push({ kind: "mask", target: file });
   }
 
   const options = ["--unshare-user", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try", "--die-with-parent", "--hostname", BOX_HOSTNAME];

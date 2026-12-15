@@ -32,6 +32,9 @@ export interface GateOptions {
   /** Decided per connection, after the name check, for a public destination only; one that ends before it answers
    * goes the gate's own way. */
   upstream?(target: GateTarget): GateUpstream | null;
+  /** Server mode: the agents' network policy for a destination `decide` allowed, asked once per connection before it is
+   * made, and told through `reached` once the connection is open. */
+  admit?(target: GateTarget): { refused: string } | { reached(): void };
   /** A configured unauthenticated SOCKS5 proxy for public destinations after the local destination policy passes. */
   upstreamProxy?: () => { host: string; port: number } | null;
   /** This machine's own addresses, which never go upstream: its interfaces unless a test passes them. */
@@ -330,7 +333,10 @@ export function openGate(options: GateOptions): Promise<EgressGate> {
           if (client.destroyed) return;
         }
         const addresses = named === null ? await resolve(target.host) : [];
-        const refusal = named ?? (addresses.length ? await options.decide(target, addresses).catch(() => "error") : null);
+        const decided = named ?? (addresses.length ? await options.decide(target, addresses).catch(() => "error") : null);
+        const admitted = decided === null && addresses.length && options.admit ? options.admit(target) : null;
+        const refusal = admitted && "refused" in admitted ? admitted.refused : decided;
+        const reached = () => { if (admitted && "reached" in admitted) admitted.reached(); };
         if (client.destroyed) return;
         if (refusal !== null) {
           client.off("data", holdEarly);
@@ -379,6 +385,7 @@ export function openGate(options: GateOptions): Promise<EgressGate> {
           }
           if (client.destroyed) return void tunnel.destroy();
           client.off("data", holdEarly);
+          reached();
           client.write(reply(SUCCEEDED));
           for (const chunk of early) tunnel.write(chunk);
           tunnel.pipe(client);
@@ -400,6 +407,7 @@ export function openGate(options: GateOptions): Promise<EgressGate> {
           return refuse(client, CONNECTION_REFUSED);
         }
         if (client.destroyed) return void upstream.destroy();
+        reached();
         client.write(reply(SUCCEEDED));
         for (const chunk of early) upstream.write(chunk);
         upstream.pipe(client);

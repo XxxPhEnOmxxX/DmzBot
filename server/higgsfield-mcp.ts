@@ -4,6 +4,7 @@ import { sniffRaster, type DecodedGeneratedImage } from "./generated-image.ts";
 import { McpHttpError, McpRpcError, RemoteMcpClient } from "./mcp-http.ts";
 import { withMcpSignIn, type McpOAuthManager } from "./mcp-oauth.ts";
 import { isRemoteMcpServer, parseStoredMcpServer } from "./mcp-registry.ts";
+import { serverFetch } from "./safe-fetch.ts";
 
 const HIGGSFIELD_MCP_ORIGIN = "https://mcp.higgsfield.ai";
 const HIGGSFIELD_MCP_PATH = "/mcp";
@@ -215,7 +216,7 @@ function settled(generation: Json): string | HiggsfieldError | null {
 export async function generateHiggsfieldImage(request: HiggsfieldImageRequest, options: { signal?: AbortSignal } = {}): Promise<HiggsfieldImage> {
   const host = backend;
   if (!host) throw new HiggsfieldError("Connect Higgsfield in Plugins first", 409, true);
-  const fetchImpl = host.fetchImpl ?? fetch;
+  const fetchImpl = host.fetchImpl ?? serverFetch();
   const sleep = host.sleep ?? sleepFor;
   const deadline = AbortSignal.timeout(IMAGE_DEADLINE_MS);
   const signal = options.signal ? AbortSignal.any([options.signal, deadline]) : deadline;

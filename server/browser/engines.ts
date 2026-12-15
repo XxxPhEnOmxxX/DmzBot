@@ -7,13 +7,15 @@ import { join } from "node:path";
 import type { BrowserLive } from "../browser-live.ts";
 import type { BrowserRuntime, BrowserSpawnSpec } from "../browser-runtime.ts";
 import type { StepContext } from "../browser-steps.ts";
+import { namedUploadPaths } from "../browser-upload.ts";
 import type { LoginBrowserInput } from "../login-fill.ts";
 import { LocalBackend, type Backend } from "./backends.ts";
 import { sandboxDisabled } from "./chrome/host-setup.ts";
 import type { HostKind } from "./chrome/flags.ts";
+import type { ChromeBox } from "./chrome/launch.ts";
 import { ChromeLauncher } from "./chrome/launcher.ts";
 import { ProcessRegistry, sweep } from "./chrome/processes.ts";
-import { browserRoot } from "./chrome/profile.ts";
+import { browserRoot, profileDir } from "./chrome/profile.ts";
 import { browserLanguage, browserTimeZone, languageList } from "./chrome/wrapper.ts";
 import { displayScreen, parseDisplay } from "./display.ts";
 import { DESKTOP_SIZE, DisplaySupervisor, findXvnc } from "./desktop/displays.ts";
@@ -65,6 +67,10 @@ export interface ChromeEngineOptions {
   cloudDisplay?(): boolean;
   /** Finds a usable bubblewrap; tests pass their own. */
   probeBwrap?: (env: NodeJS.ProcessEnv, platform: NodeJS.Platform) => string | null;
+  /** Server mode: the bot box every Chrome of this engine runs in (BotBox.browserBox), the one reading a binary's
+   * identity included. Its BoxRequiredError refuses that browser's start, answered to the bot's call; the server goes
+   * on. A boxed Chrome runs headless and takes files from its own profile's folder, the one place its box binds. */
+  browserBox?: ChromeBox;
   log?: (line: string) => void;
 }
 
@@ -95,7 +101,7 @@ export class ChromeEngine {
     const env = options.env ?? process.env;
     const platform = options.platform ?? process.platform;
     const sandbox = !sandboxDisabled(env);
-    this.launcher = new ChromeLauncher({ dataDir: options.dataDir, env, platform, language: options.language, engine: () => ({ managed: true }), wrapper: false, sandbox, ...(options.log ? { log: options.log } : {}) });
+    this.launcher = new ChromeLauncher({ dataDir: options.dataDir, env, platform, language: options.language, engine: () => ({ managed: true }), wrapper: false, sandbox, ...(options.browserBox ? { chromeBox: options.browserBox } : {}), ...(options.log ? { log: options.log } : {}) });
     this.#registry = new ProcessRegistry(browserRoot(options.dataDir));
     let screen: ReturnType<typeof displayScreen> | null = null;
     const locale = () => browserLanguage(env, options.language?.()) ?? null;
@@ -121,6 +127,7 @@ export class ChromeEngine {
       egressPort: (key) => options.egressPort(key),
       registry: this.#registry,
       sandbox,
+      ...(options.browserBox ? { box: options.browserBox } : {}),
       display: async (key) => (this.desktopView() ? this.displays.acquire(key, { width: desktopSize.width, height: desktopSize.height }) : null),
       displayFailed: (reason) => {
         if (this.#displayRefused !== null) return;
@@ -148,7 +155,7 @@ export class ChromeEngine {
 
   /** A browser that starts now shows its window on a private display, which the panel shows as a remote desktop. */
   desktopView(): boolean {
-    return this.#options.cloudDisplay?.() === true && this.#displayRefused === null && this.displays.available;
+    return this.#options.cloudDisplay?.() === true && !this.#options.browserBox && this.#displayRefused === null && this.displays.available;
   }
 
   /** The spec a session gets on the new engine, remembered so its live view finds the profile. */
@@ -168,6 +175,17 @@ export class ChromeEngine {
   onPane(spec: { command: string; args?: readonly string[] }): boolean {
     const key = spec.command === CHROME_ENGINE ? spec.args?.[0] : undefined;
     return key !== undefined && this.service.profiles().some((profile) => profile.key === key && profile.run?.opened.surface === "pane");
+  }
+
+  /** Where a profile's Chrome takes files from: in the box, its own profile's folder, the one its box binds. */
+  uploadFolder(key: string): string {
+    return this.#options.browserBox ? join(profileDir(this.#options.dataDir, key), "dmz-uploads") : join(this.#options.dataDir, "browser-uploads");
+  }
+
+  /** Files for a profile's Chrome: copied into its own profile's folder when it runs in the box, as they are otherwise. */
+  async filesFor(key: string, paths: readonly string[]): Promise<readonly string[]> {
+    if (!this.#options.browserBox) return paths;
+    return namedUploadPaths(paths.map((file) => ({ file, name: null })), this.uploadFolder(key), Date.now(), { everyFile: true });
   }
 
   target(session: string): BrowserTarget | null {
@@ -443,8 +461,10 @@ export class LiveRouter {
     return chromeTarget(session, spec) ? this.#chrome.service.fileChooserOffered(session, owner, chooserId) : false;
   }
 
-  answerFileChooser({ session, spec }: SessionSpec, owner: string, chooserId: string, paths: readonly string[]): Promise<boolean> {
-    return chromeTarget(session, spec) ? this.#chrome.service.answerFileChooser(session, owner, chooserId, paths) : Promise.resolve(false);
+  async answerFileChooser({ session, spec }: SessionSpec, owner: string, chooserId: string, paths: readonly string[]): Promise<boolean> {
+    const target = chromeTarget(session, spec);
+    if (!target) return false;
+    return this.#chrome.service.answerFileChooser(session, owner, chooserId, await this.#chrome.filesFor(target.key, paths));
   }
 
   /** The person takes a tab of a desktop pane from the bot, or hands it back; null where there is no such pane tab. */

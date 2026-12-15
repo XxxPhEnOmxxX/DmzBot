@@ -14,6 +14,7 @@ import { browserRuntimeEnv, ownsBrowserViewport } from "./browser-runtime.ts";
 import { spawnBotWork } from "./oom-score.ts";
 import { SIGN_IN_PROMPT } from "./system-prompt.ts";
 import { devShmIsSmall } from "./browser/chrome/shm.ts";
+import { AGENT_BROWSER_OFF, AgentBrowserOffError, agentBrowserOff } from "./browser/config.ts";
 import { gateChromeSettings } from "./browser/egress/gate.ts";
 import {
   AGENT_BROWSER_VERSION,
@@ -110,6 +111,7 @@ function daemonControlEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv | null {
 }
 
 function runBrowserCommand(binaryPath: string, env: NodeJS.ProcessEnv, args: string[], deadline: number, capture = false): Promise<{ ok: boolean; output: string }> {
+  if (agentBrowserOff()) return Promise.resolve({ ok: false, output: "" });
   return new Promise((done) => {
     let settled = false;
     let output = "";
@@ -156,6 +158,7 @@ const closingBrowsers = new Map<string, Promise<boolean>>();
 
 /** Closes one daemon and its Chrome without the CLI's implicit launch; true once nothing of that browser runs. */
 export function closeBrowserSession(binaryPath: string, env: NodeJS.ProcessEnv, timeoutMs = 15_000): Promise<boolean> {
+  if (agentBrowserOff()) return Promise.resolve(false);
   const session = env.AGENT_BROWSER_SESSION;
   if (!session || !/^[A-Za-z0-9_.-]{1,96}$/.test(session)) return Promise.resolve(false);
   const key = browserDaemonFile(env, ".pid");
@@ -214,6 +217,7 @@ export async function startBrowserSession(binaryPath: string, env: NodeJS.Proces
 
 /** The command's `data`, or null when the daemon is not running; never launches a stopped session. */
 export async function inRunningBrowser(binaryPath: string, env: NodeJS.ProcessEnv, args: string[], timeoutMs = 15_000): Promise<Record<string, unknown> | null> {
+  if (agentBrowserOff()) return null;
   const session = env.AGENT_BROWSER_SESSION;
   if (!session || !/^[A-Za-z0-9_.-]{1,96}$/.test(session)) return null;
   const controlEnv = daemonControlEnv(env);
@@ -329,6 +333,7 @@ export type BrowserEngineStatus =
 export type AgentBrowserVersionRunner = (binaryPath: string) => Promise<string>;
 
 const runVersion: AgentBrowserVersionRunner = (binaryPath) => new Promise((resolve, reject) => {
+  if (agentBrowserOff()) { reject(new AgentBrowserOffError()); return; }
   execFile(binaryPath, ["--version"], { encoding: "utf8", timeout: 1_500, windowsHide: true }, (error, stdout) => {
     if (error) reject(error);
     else resolve(String(stdout));
@@ -351,6 +356,7 @@ function warnVersionOnce(binaryPath: string, version: string, warning: string | 
 
 /** A string once read, null if unreadable, undefined while the first probe for this mtime runs; never blocks. */
 export function cachedAgentBrowserVersion(binaryPath: string, run: AgentBrowserVersionRunner = runVersion): string | null | undefined {
+  if (agentBrowserOff()) return null;
   let mtimeMs: number;
   try { mtimeMs = statSync(binaryPath).mtimeMs; }
   catch { return null; }
@@ -507,6 +513,7 @@ export async function installAgentBrowserBinary(options: {
 /** `agent-browser install` fetches Chrome for Testing when no Chrome, Chromium or Brave is found; `--with-deps` adds Linux
  * libraries and needs a package manager and privileges. */
 export function ensureChrome(binaryPath: string, options: { withDeps?: boolean; env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform; arch?: string; log?: (line: string) => void } = {}): Promise<void> {
+  if (agentBrowserOff()) return Promise.reject(new AgentBrowserOffError());
   const bundle = packagedBrowser(options);
   if (!options.withDeps && bundle && resolve(binaryPath) === bundle.engine && completePackage(bundle, existsSync)) {
     options.log?.("agent-browser: the bundled browser is ready; no download needed");
@@ -562,6 +569,7 @@ export function browserEngineEncryptionKey(dataDir = DATA_DIR): string {
 }
 
 export function browserEngineStatus(options: BrowserLookupOptions = {}): BrowserEngineStatus {
+  if (agentBrowserOff(options.env ?? process.env)) return { kind: "unavailable", reason: AGENT_BROWSER_OFF, installable: false };
   const binaryPath = resolveAgentBrowserBinary(options);
   const bundle = packagedBrowser(options);
   if (binaryPath) {
@@ -679,6 +687,7 @@ export function agentBrowserIntegration(input: {
 }
 
 export function setBrowserViewport(binaryPath: string, env: NodeJS.ProcessEnv, size: PageSize = BROWSER_VIEWPORT, timeoutMs = 30_000): Promise<boolean> {
+  if (agentBrowserOff()) return Promise.resolve(false);
   if (!ownsBrowserViewport(env)) return Promise.resolve(true);
   return new Promise((settle) => {
     let child: ReturnType<typeof spawn>;

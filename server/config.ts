@@ -39,7 +39,7 @@ import { ttsConfigSchema, type TtsConfig } from "./tts/config.ts";
 export { FISH_TTS_MODELS, type FishTtsModel } from "./tts/config.ts";
 import { browserEngineConfigSchema, browserEnginePatchSchema, browserProfileSchema, isValidCdpTarget, legacyBrowserProfileSchema, type BrowserEngineConfig, type BrowserProfile } from "./browser/config.ts";
 export type { BrowserProfile } from "./browser/config.ts";
-import { roomContextSettings } from "./room-context-settings.ts"; import { usageCapsSchema, type UsageCapsConfig } from "./usage-caps-config.ts";
+import { roomContextSettings } from "./room-context-settings.ts"; import type { AgentNetwork } from "./agent-network/policy.ts"; import { usageCapsSchema, type UsageCapsConfig } from "./usage-caps-config.ts";
 import { localVmConfigSchema } from "./local-vm-settings.ts"; import { configSwitchesPatchShape, configSwitchesStoredShape } from "./config-switches.ts";
 export * from "./local-vm-settings.ts";
 export * from "./vps-config.ts";
@@ -370,6 +370,7 @@ const appConfigSchema = z.object({
   features: featureConfigSchema.optional(),
   onboarding: onboardingConfigSchema.optional(),
   browserEngine: browserEngineConfigSchema.optional(),
+  /** Server mode: the agents' internet access (agent-network/policy.ts), Livre when absent; only its own route changes it. */ agentNetwork: z.object({ mode: z.enum(["free", "allowlist"]), destinations: z.array(z.string().max(300)).max(1000) }).strict().optional(),
   browserProfiles: browserProfilesSchema.optional(),
   instances: instanceConfigMapSchema.optional(),
   /** Loose on purpose: one bad server entry is skipped later, never fails the whole file. */
@@ -387,7 +388,7 @@ const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
       .optional(),
   }).optional(),
 }).transform(readDefaultAvatar);
-const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true, smtp: true })
+const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true, smtp: true, agentNetwork: true })
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
 
@@ -407,7 +408,7 @@ export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigS
     publicUrl?: string;
     phone?: "ios" | "android";
   };
-  mcpServers?: Record<string, unknown>;
+  mcpServers?: Record<string, unknown>; agentNetwork?: AgentNetwork;
   language?: string; computerName?: string;
   xai?: { key?: string; url?: string };
   mistral?: { key?: string }; minimax?: { key?: string };
@@ -886,7 +887,7 @@ export function saveConfig(
     }
   }
   if (checkedPatch.newBotDefaults !== undefined) writeNewBotDefaults(disk, checkedPatch.newBotDefaults);
-  if (checkedPatch.cliStartup !== undefined) disk.cliStartup = checkedPatch.cliStartup;
+  if (checkedPatch.cliStartup !== undefined) disk.cliStartup = checkedPatch.cliStartup; if (checkedPatch.agentNetwork !== undefined) disk.agentNetwork = checkedPatch.agentNetwork; // whole, so a dropped destination goes
   if (checkedPatch.mcpServers !== undefined) {
     disk.mcpServers = jsonObjectSchema.parse(checkedPatch.mcpServers);
   }

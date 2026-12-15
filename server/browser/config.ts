@@ -1,6 +1,7 @@
 // `browserEngine` in config.json.
 import { z } from "zod";
 
+import { readServerMode } from "../identity/server-mode.ts";
 import { browserEgressConfigSchema, type BrowserEgressConfig } from "./egress/policy.ts";
 
 const CDP_PORT = /^[0-9]{1,5}$/;
@@ -73,8 +74,79 @@ export interface BrowserEngineConfig {
   paneIdentity?: "native" | "cleaned";
 }
 
-export function browserEngineKind(cfg: { browserEngine?: BrowserEngineConfig }): BrowserEngineKind {
+/** Server mode runs the bots' browsers on the Chrome engine only, in the bot box (decisions.md#agent-browser-e-14-19). */
+export function browserEngineKind(cfg: { browserEngine?: BrowserEngineConfig }, env: NodeJS.ProcessEnv = process.env): BrowserEngineKind {
+  if (readServerMode(env)) return "chrome";
   return cfg.browserEngine?.engine === "chrome" ? "chrome" : "agent-browser";
+}
+
+export const AGENT_BROWSER_OFF = "agent-browser is off in server mode: bots' browsers run on the Chrome engine, inside the bot box.";
+/** The phrase the browser settings show for the refusal (the catalogs are the interface's). */
+export const AGENT_BROWSER_OFF_KEY = "serverError.browser.agentBrowserServerMode";
+
+/** Where agent-browser was asked for: config.json's engine, the server's environment, a My Chrome profile, or a Chrome to attach to. */
+export type AgentBrowserAsked = "config" | "env" | "my-chrome" | "attach";
+
+export interface AgentBrowserRefusal {
+  code: "agent-browser-off";
+  asked: AgentBrowserAsked[];
+  key: typeof AGENT_BROWSER_OFF_KEY;
+  message: string;
+}
+
+const ASKED_BY: Record<AgentBrowserAsked, string> = {
+  config: 'browserEngine.engine is "agent-browser"',
+  env: "DMZ_AGENT_BROWSER_PATH is set",
+  "my-chrome": "a browser profile uses My Chrome",
+  attach: "browserEngine.attachCdpUrl is set",
+};
+
+/** Server mode: what asks for agent-browser here, refused, with why; null where nothing does, and always in local mode. */
+export function agentBrowserServerModeRefusal(
+  cfg: { browserEngine?: BrowserEngineConfig; browserProfiles?: readonly BrowserProfile[] },
+  env: NodeJS.ProcessEnv = process.env,
+): AgentBrowserRefusal | null {
+  if (!readServerMode(env)) return null;
+  const asked: AgentBrowserAsked[] = [];
+  if (cfg.browserEngine?.engine === "agent-browser") asked.push("config");
+  if (env.DMZ_AGENT_BROWSER_PATH?.trim()) asked.push("env");
+  if (cfg.browserProfiles?.some((profile) => profile.browser === "chrome")) asked.push("my-chrome");
+  if (cfg.browserEngine?.attachCdpUrl?.trim()) asked.push("attach");
+  if (!asked.length) return null;
+  return { code: "agent-browser-off", asked, key: AGENT_BROWSER_OFF_KEY, message: `${AGENT_BROWSER_OFF} Not used here: ${asked.map((item) => ASKED_BY[item]).join("; ")}.` };
+}
+
+/** agent-browser's processes in server mode: none is started. */
+export class AgentBrowserOffError extends Error {
+  override name = "AgentBrowserOffError";
+  readonly code = "EAGENTBROWSEROFF";
+  constructor() { super(AGENT_BROWSER_OFF); }
+}
+
+export function agentBrowserOff(env: NodeJS.ProcessEnv = process.env): boolean {
+  return readServerMode(env);
+}
+
+/** Server mode: the Chrome engine's Chrome runs in the bot box (BotBox.browserBox), and is refused without it. */
+export function chromeEngineBoxed(env: NodeJS.ProcessEnv = process.env): boolean {
+  return readServerMode(env);
+}
+
+/** Tells the server's log, once at start, what asked for agent-browser here and is not used. */
+export function noteAgentBrowserRefusal(cfg: Parameters<typeof agentBrowserServerModeRefusal>[0], log: (line: string) => void, env: NodeJS.ProcessEnv = process.env): void {
+  const refused = agentBrowserServerModeRefusal(cfg, env);
+  if (refused) log(`browser: ${refused.message}`);
+}
+
+/** The browser settings' field for the refusal: what asked for agent-browser, and the phrase that says so. */
+export function agentBrowserRefusedField(cfg: Parameters<typeof agentBrowserServerModeRefusal>[0], env: NodeJS.ProcessEnv = process.env): { agentBrowserRefused?: { asked: AgentBrowserAsked[]; key: string } } {
+  const refused = agentBrowserServerModeRefusal(cfg, env);
+  return refused ? { agentBrowserRefused: { asked: refused.asked, key: refused.key } } : {};
+}
+
+/** Throws AgentBrowserOffError in server mode, before an agent-browser process would start. */
+export function assertAgentBrowserAllowed(env: NodeJS.ProcessEnv = process.env): void {
+  if (agentBrowserOff(env)) throw new AgentBrowserOffError();
 }
 
 /** The desktop pane needs the Chrome engine too: it is that engine's browser, shown natively. */

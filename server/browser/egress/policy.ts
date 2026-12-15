@@ -11,7 +11,8 @@ export { addressClass, ownAddresses, type AddressClass };
 export type EgressHost = "desktop" | "server" | "cloud";
 
 /** `home-network` and `port` come from the person's own computer when My Cloud's browsing goes out through it. */
-export type Refusal = "dmz" | "this-computer" | "local-network" | "link-local" | "metadata" | "reserved" | "rebinding" | "reddit" | "home-network" | "port" | "fakeIp";
+export type Refusal = "dmz" | "this-computer" | "local-network" | "link-local" | "metadata" | "reserved" | "rebinding" | "reddit" | "home-network" | "port" | "fakeIp"
+  | "outside-policy" | "outside-bot-list" | "no-identity" | "no-policy";
 
 /** How a refusal reads in the page-health line. */
 export const REFUSAL_TEXT: Record<Refusal, string> = {
@@ -26,6 +27,10 @@ export const REFUSAL_TEXT: Record<Refusal, string> = {
   reddit: "Reddit",
   "home-network": "the person's own computer or home network",
   port: "a port other than 80 and 443, which the person's computer does not open for bots",
+  "outside-policy": "outside the agents' internet access policy",
+  "outside-bot-list": "outside this bot's own list of sites",
+  "no-identity": "the bot using this browser could not be told",
+  "no-policy": "the agents' internet access policy could not be read",
 };
 
 const family = (address: string) => (isIP(address) === 6 ? "ipv6" : "ipv4");
@@ -115,6 +120,9 @@ export interface EgressRules {
   localNetwork: boolean;
   /** Self-hosted servers: `browserEngine.egress.allow`. */
   allowed(address: string, port: number): boolean;
+  /** Server mode (DMZ_MODE=server): every address outside the public internet is refused, whatever `localNetwork`,
+   * `allowed` and `botPort` say (server/safe-fetch.ts isFixedBlock). */
+  fixedBlocks?: boolean;
 }
 
 /**
@@ -138,6 +146,7 @@ export async function refusalFor(
       kind = listed(own, address) ? "this-machine" : "private";
     }
     if (kind === "public") continue;
+    if (rules.fixedBlocks) return kind === "private" ? "local-network" : kind === "loopback" || kind === "this-machine" ? "this-computer" : kind;
     if (kind === "metadata" || kind === "link-local" || kind === "reserved") return kind;
     if (kind === "private") {
       // An entry in the owner's allow list opens a private range, never DmzBot's own ports inside it: the switch
