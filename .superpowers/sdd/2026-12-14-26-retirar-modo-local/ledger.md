@@ -14,7 +14,9 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
 | 2.3 | `c5419d8dde` | Ver “Tarefa 2.3” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos (o `ui launch` no modo servidor é da 2.5). |
 | 2.4 | `916aa30982` | Ver “Tarefa 2.4” abaixo. Conforme na revisão do orquestrador, com os três desvios aceitos. |
 | 2.5 | `fdccdf6697` | Ver “Tarefa 2.5” abaixo. Conforme na revisão do orquestrador, com os desvios aceitos; duas pendências anotadas. |
-| 2.6 | este commit | Ver “Tarefa 2.6” abaixo. |
+| 2.6 | `39072c55be` | Ver “Tarefa 2.6” abaixo. Conforme na revisão do orquestrador. |
+| 2.7 | este commit | Ver “Tarefa 2.7” abaixo. |
+| CI do passo 2 | commit seguinte, `ci(servidor)` | `docker.yml`: ver “Tarefa 2.7”. |
 
 ### Conferência antes da 2.1
 
@@ -204,3 +206,22 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
     - cita a catraca `fixture-mode-ratchet`;
   - `.claude/skills/verify-dmz/SKILL.md`: um parágrafo que manda as checagens novas para o modo servidor, apontando a seção.
 - **Conferência,** na vaga de teste que o orquestrador liberou: `pnpm exec vitest run scripts/testing/verification-docs.test.ts --maxWorkers=2`, 6 de 6 (comandos, arquivos, testes, rotas `/api/config` e `/api/bots`, links e cabeçalhos citados existem), e `pnpm lint` exit 0.
+
+### Tarefa 2.7: três pilotos
+
+- **Pilotos:**
+  - `server/bot-setup.e2e.test.ts` e `server/delete-bot-memory.e2e.test.ts` (os do experimento da Q313), por `launchVerificationServer(..., { serverMode: true })`;
+  - `server/skill-rename-recovery.e2e.test.ts`, por `launchRestartableServer({ serverMode: true })`.
+- **Escolha do terceiro** (aceita pelo orquestrador, desde que a 13-06 não o toque):
+  - dos 9 testes que chamam `launchRestartableServer`, nenhum é citado no ledger da 13-06 (worktree `.claude/worktrees/2026-12-13-06-retirar-cloud`, branch no `ed66706f15`), e nenhum está entre os 28 arquivos que a branch dela já mudou desde a base;
+  - escolhi este porque muda configuração administrativa (agora pela sessão do dono) e reinicia o servidor duas vezes: prova que a pessoa semeada no primeiro `start` continua valendo depois dos reinícios.
+- **Mudança por arquivo:** o lançador recebe `serverMode`, os verbos levam `fixture.auth.env` e o `api()` local passa a chamar `fixture.api` no lugar do `fetch` cru. A mensagem de erro de status inclui o corpo da resposta. As asserções não mudaram.
+- **Catraca:**
+  - vermelho: com os três migrados, `keeps no file that moved to server mode or is gone` falha listando exatamente os três;
+  - `DMZ_FIXTURE_RATCHET_WRITE=1` regenera a `STILL_LOCAL`, e o diff só tira esses três (439 → 436).
+- **Verde, na vaga de teste concedida, com `--maxWorkers=2 --no-file-parallelism`:**
+  - os três pilotos, 4 testes (o `skill-rename-recovery` roda com a biblioteca ligada e desligada);
+  - `ci-workflow`, `fixture-mode-ratchet` e `file-size-ratchet`, 87 verdes e 1 pulado;
+  - `pnpm lint` e `pnpm typecheck` exit 0.
+- **`docker.yml` (EXP item 6, no commit `ci(servidor)` seguinte):** no passo da caixa real, os quatro `docker run` (`dmz-stock`, `dmz-required`, `dmz-box`, `dmz-checkfail`) ganham `-e DMZ_MODE=server -e DMZ_PUBLIC_URL=https://dmz.example.test`, e o passo, uma linha de comentário. `healthy()` e `engines()` continuam em `/api/health` e `/api/health/engines`, públicos no modo servidor segundo o experimento. Não provado aqui: Linux, Docker e a imagem real; fica para o CI do PR com `full-ci`. `ci-workflow.test.ts` passa com a mudança.
+- **O PR do passo 2 não foi aberto:** espera a revisão do orquestrador.

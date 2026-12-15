@@ -8,14 +8,12 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
 
 it.each([false, true])("replays a retained rename at server boot with the library flag %s", async (enabled) => {
-  const fixture = await launchRestartableServer();
+  // The owner, seeded at the first start, signs every call; identity.db keeps that session across the restarts below.
+  const fixture = await launchRestartableServer({ serverMode: true });
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    expect(response.ok, `${method} ${path}`).toBe(true);
-    return await response.json() as any;
+    const response = await fixture.api!(method, path, body);
+    expect(response.status >= 200 && response.status < 300, `${method} ${path} ${JSON.stringify(response.body)}`).toBe(true);
+    return response.body as any;
   };
   try {
     await api("PATCH", "/api/config", { features: { skillsLibrary: true } });
