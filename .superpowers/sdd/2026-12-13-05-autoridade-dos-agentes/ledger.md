@@ -2,6 +2,8 @@
 
 [Spec](../../../docs/contexts/provedores-e-ferramentas/specs/2026-12-13-autoridade-dos-agentes.md) · [Plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-13-autoridade-dos-agentes.md) · [Grilling](grilling.md) · [ADR 0012](../../../docs/architecture/decisions/0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) · [Decisões](../../../docs/changes/decisions.md#plano-da-05) · [Paralelismo com a 14-12](../../../docs/changes/decisions.md#paralelo-da-05)
 
+Branch: `dev/2026-12-13-05-autoridade-dos-agentes` · PR: [#50](https://github.com/XxxPhEnOmxxX/DmzBot/pull/50) · CI: a execução completa depois do pronto, com o resultado no corpo do PR (o rascunho falhou em `4ed1446103` nos Source guards, `sent-keys.test.ts`, corrigido no commit seguinte)
+
 Branches: `dev/2026-12-13-05-autoridade-dos-agentes` (trilha A, servidor), `-interface` (trilha B) e `-caixa` (trilha C), as duas últimas só locais. Push, PR e merge são do orquestrador, que revisa cada commit antes da tarefa seguinte.
 
 ## Tarefas
