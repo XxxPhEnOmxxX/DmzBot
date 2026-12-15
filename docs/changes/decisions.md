@@ -1771,3 +1771,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-06 (trilha B), 2026-12-15-06 e 2026-12-15-04.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** a trilha B abre `dev/2026-12-13-06-retirar-cloud-cliente` a partir da branch da A, como no plano, e cada tarefa passa pela revisão do orquestrador. Na 15-06 e na 15-04, o usuário decidiu o destino e aprovou a execução; o executor escreve o plano curto e o orquestrador o confere contra essa decisão antes de liberar o código. Se o levantamento achar algo além (um uso vivo do `ModelCatalogStore`, ou outra página com a mesma afirmação), a questão volta ao usuário. As três pedem vaga antes de rodar testes.
+
+<a id="escopo-da-15-04"></a>
+
+## 2026-12-15 — Escopo da 2026-12-15-04: as páginas do usuário
+
+- **Pergunta:** o levantamento da 15-04 achou a mesma afirmação de builds para macOS e Ubuntu (ou de app assinado) além de `features/index.mdx:45`: a nota do Ubuntu na mesma página (`:51`), `computers/local-computer.mdx` (`:11` e `:25`), `connected-apps/index.mdx:13` e, para desenvolvedores, `docs/browser-packaging.md:290-338` e `docs/ci.md:24` e `:64`; também `installation.mdx:9`, que diz que o instalador traz o servidor. (A) as páginas do usuário em `apps/docs`; (B) só a linha 45; (C) tudo.
+- **Citação:** "Páginas do usuário (Recomendado)".
+- **Escopo:** 2026-12-15-04.
+- **Validade:** até a entrega da 2026-12-15-04.
+- **Efeito:** a 15-04 cobre `features/index.mdx:45` e `:51`, `computers/local-computer.mdx` e `connected-apps/index.mdx`, com um teste que trava a afirmação. Ficam para o passo 7 da 2026-12-14-26, que já revisa a documentação: `docs/browser-packaging.md`, `docs/ci.md` e `installation.mdx:9`.
