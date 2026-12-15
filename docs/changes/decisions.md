@@ -1583,3 +1583,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26 e 2026-12-14-28.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** respostas no [grilling da 14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). O plano da 14-26 ganha no 4b.4 as permissões, a Tarefa 7 da 05 e a retirada de “age como o dono”, e no 4a.8 `share-computer.ts` e `lan-share.ts`; a catraca `admin` espera a segunda passada da tabela. A ADR 0016 §4.3 registra o começo das trilhas A e C da 14-28 depois do 4b (Q356). O plano da 14-28 é escrito pelo orquestrador com o insumo do executor antes do merge do 4b.
+
+<a id="plano-da-14-34"></a>
+
+## 2026-12-15 — Correção 2026-12-14-34 registrada, com plano curto aprovado
+
+- **Pergunta:** registrar a correção do achado da conferência do executor ([scratch local](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/conferencia-4.5-2026-12-14-30.md), fora do Git), com o plano curto: testes vermelhos primeiro no e2e por pessoa (quem gerencia sem ler recebe 404 em `POST /api/bots/:id/tasks` e em `POST /api/groups` com o bot); o servidor recusa com o mesmo 404 das mensagens, pela mesma regra de leitura, sem contrato nem interface novos; gate, PR e Code Review do #8.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-34 e 2026-12-13-10.
+- **Validade:** até a entrega da 2026-12-14-34.
+- **Efeito:** a 14-34 fica `aberta` e começa depois do merge da 2026-12-13-05, na primeira vaga de teste. A rotina apontada para um bot que quem a cria não lê não tem promessa escrita: é insumo da 2026-12-13-10 (quem cria rotina). A 2026-12-14-30 (feature) esconde na interface o que esta correção recusa no servidor.
