@@ -1,0 +1,31 @@
+# Diagnosis only (2026-12-15-11), removed before review: on a GitHub Windows runner, agent-browser 0.45.0 drives a real
+# Chrome through DMZ's cmd.exe launcher, the one a Windows gets when the windowless launcher cannot be built
+# (scripts/testing/browser-identity.e2e.test.ts). It gates nothing.
+name: Diagnosis 2026-12-15-11
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    name: diagnosis 2026-12-15-11 (windows-latest)
+    if: github.head_ref == 'dev/2026-12-15-11-reserva-cmd'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: A bot's browser through the cmd.exe launcher
+        env:
+          DMZ_UI_E2E: "1"
+        run: pnpm exec vitest run scripts/testing/browser-identity.e2e.test.ts
