@@ -1457,3 +1457,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26 e 2026-12-12-09.
 - **Validade:** até a entrega da 2026-12-14-26.
 - **Efeito:** registrado no [grilling](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). Sem segundo Code Review. Saem no passo 5 o `compose.yaml` da raiz e o `deploy/local/`. As telas que importam o que sai do desktop saem no 6a. A ordem dos passos passa a ser 1, 2, 3, 4 (em 4a e 4b), 6a, 5, 6b e 7, sem release entre o 4 e o 6a. A 12-09 tem prioridade em `deploy/`; o passo 5 e o 6b esperam as tarefas dela.
+
+<a id="spec-da-14-26-aprovada"></a>
+
+## 2026-12-14 — Spec da 2026-12-14-26 aprovada e ADR 0016 aceita
+
+- **Pergunta:** aprovar a [spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) da retirada do modo local, com a ADR 0016 aceita junto.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-26.
+- **Validade:** até a entrega.
+- **Efeito:** a ADR 0016 passa a `accepted`. O plano é escrito a partir da spec; os inventários, o experimento da Q313 e os mapas de remoção ficam em `.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, como insumo citado pelo plano. A execução segue a ordem da Q329: depois do merge da 2026-12-13-05 e da 2026-12-13-06.
