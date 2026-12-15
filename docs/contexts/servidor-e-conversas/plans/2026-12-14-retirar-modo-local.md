@@ -28,6 +28,7 @@ Mudança 2026-12-14-26 (remoção). [Spec](../specs/2026-12-14-retirar-modo-loca
   - os verdes;
   - os desvios;
   - o equivalente no modo servidor de cada invariante de segurança cujo teste saiu (Q318).
+- **Correções do inventário da 13-06 (Q341 a Q348):** os e2e `cloud-computer-*`, `hosted-desktop.e2e.test.ts`, `scripts/verify-cloud-preview.ts` e `scripts/testing/cloud-preview*` são do Boat e ficam; M1 e M2 os contavam na 13-06 por engano. A lista “fica (modo local, 14-26)” do ledger da 13-06 (§7) entra no ledger desta mudança e soma-se aos mapas: a mudança de casa para o servidor próprio (`cloud-send*`, `cloud-connections*`, `own-home.ts` e afins) e o empréstimo são desta mudança.
 - **TDD:** vale onde há comportamento novo ou mudado. Uma retirada pura não ganha teste de ausência.
 - **Catraca de tamanho:** só desce. Se um arquivo crescer, o executor para e pergunta.
 
@@ -174,6 +175,8 @@ Uma tarefa e um commit por folha, `refactor(<contexto>): retirar <folha> (2026-1
 6. **4a.8:** pareamento, sessões locais e lista de e-mails (M1 §4.5).
    - O `SessionRecord` vai para `server/identity/` antes.
    - `server/identity/sessions.ts` e o teste dele ficam.
+   - `importExistingPeople` (`server/identity/service.ts:77`), que importa a lista de e-mails para o `identity.db`, sai junto com ela.
+   - Só entra depois do merge da 2026-12-12-09, que tira a lista do instalador (Q340). Se a 12-09 atrasar, o 4a sai sem o 4a.8, e o item passa ao 4b, antes do 4b.1.
 7. **4a.9:** Tailscale (M1 §4.6).
 
 Para todas as folhas:
@@ -186,7 +189,8 @@ Para todas as folhas:
 
 Arquivos: M1 §4.7. Um commit por item, compilando, nesta ordem:
 1. **4b.1:** `readServerMode` sai; a recusa de partida passa a incondicional, com um nome novo em `server/identity/`.
-   - Teste vermelho: sem `https:` recusa; com `DMZ_DESKTOP_PARENT` recusa; com `DMZ_LOOPBACK_TRUST` recusa; com `DMZ_MODE=local` recusa, com a mensagem que manda tirar a variável.
+   - Teste vermelho: sem `https:` recusa; com `DMZ_DESKTOP_PARENT` recusa; com `DMZ_LOOPBACK_TRUST` recusa; com `DMZ_MODE=local` (ou qualquer valor que não seja `server`) recusa, com a mensagem que manda tirar a variável.
+   - `DMZ_MODE=server` passa a ser aceito e ignorado: o compose que a 12-09 gera ainda o escreve até o 5.2. Teste: com `DMZ_MODE=server` o servidor sobe.
    - `PER_PERSON` e `SEPARATES` passam a verdadeiros, e os ramos se simplificam.
 2. **4b.2:** `DESKTOP_MANAGED` sai dos 29 arquivos.
 3. **4b.3:** sai o loopback confiável (`resolveLoopbackTrust`, `LOOPBACK`, `localBrowserTrust`, `DMZ_DEV_TRUST_LOCAL_BROWSER`); nenhum `kind: "loopback"` fica em `server/`.
@@ -210,7 +214,7 @@ Pré-condições, conferidas na primeira tarefa: a catraca de imports de `electr
    - Mudam `start-place.mjs` e `app.whenReady` em `main.mjs`; “Adicionar pelo link” navega para a origem, e `ownEnvironmentId` passa a `null` (M2 §0 A7).
    - Teste vermelho: em `start-place.node-test.mjs`, sem servidor salvo abre a página estática, e com um servidor `https:` salvo abre esse servidor.
    - Teste vermelho: `main-navigation` garante que nada navega para `127.0.0.1`.
-2. **6a.2 a 6a.6:** saem os grupos S1 e S9, S2, S3 e S5, S4 e S6, e S7 com o `src/` de M2 §2.3. Junto saem `ogb.d.ts`, a entrada `rail` do `vite.config.ts`, as prévias, os smokes e os `verify-*` de M2 §2.6, e os testes de M2 §2.5.
+2. **6a.2 a 6a.6:** saem os grupos S1 e S9, S2, S3 e S5, S4 e S6, e S7 com o `src/` de M2 §2.3. Saem também, vindos da 13-06: o handler `workspaces:tailscale-peers` (`cloud-rail.mjs`), `tailscalePeers` no `preload.cjs`, `src/components/devices/use-tailscale-peers.ts` e a lista de pares do `PlaceAddSheet.tsx` (Q346), e os ramos de `cloudAccount` em `main.mjs` que a 13-06 deixou (Q347). Junto saem `ogb.d.ts`, a entrada `rail` do `vite.config.ts`, as prévias, os smokes e os `verify-*` de M2 §2.6, e os testes de M2 §2.5.
 3. **6a.7:** encolhem `preload.cjs`, `menu.mjs`, `environments.cjs`, `server-address.mjs`, `server-probe.mjs`, `launch-probes.mjs`, `diagnostics.mjs`, `save-file.mjs`, `desktop-prefs.mjs`, `capabilities.cjs`, `updater.mjs` e `error-pages.mjs` (M2 §2.1).
 4. **6a.8:** catálogo.
    - Saem as `native.*` órfãs e as chaves das telas retiradas, com `node scripts/generate-locale.mjs --record-hashes`.
@@ -238,7 +242,9 @@ Depois das tarefas de `deploy/` da 2026-12-12-09 (Q336). Arquivos: M1 §5.
    - Teste vermelho em `cli-program.test.ts`: os comandos retirados dão “unknown command”, e `serve` não aceita `--lan`, `--tailscale`, `--domain` nem `--no-pair`.
 2. **5.2:** `deploy/`.
    - Saem `deploy/podman/`, `deploy/local/`, o `compose.yaml` da raiz, `deploy/e2e/podman.sh` e `podman-service.yml`, com os testes deles.
-   - `deploy/fly/` perde a menção ao Cloud.
+   - O ramo Podman do `update.sh` e os testes dele saem.
+   - A linha `DMZ_MODE=server` sai do compose gerado (`install.sh`, `update.sh`, `docker-compose.yml`) e do teste que a afirma; a recusa do 4b.1 passa a recusar `DMZ_MODE` com qualquer valor.
+   - `deploy/fly/` não existe mais: saiu na 13-06 (Q342, que revê a Q333 nesse ponto).
    - `install.sh`, `update.sh`, `.env.example` e `docker-compose.yml` perdem a lista de e-mails, `access add` e o texto de pareamento, sobre o que a 12-09 deixou.
    - Os testes do instalador acompanham.
 3. **5.3:** pacote npm. Saem `npm-package.yml`, `scripts/build-npm-package.mjs` e `deploy/update-npm.sh`.
