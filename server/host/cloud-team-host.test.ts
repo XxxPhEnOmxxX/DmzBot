@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
+import { BOT_MANAGERS_KEY } from "../audience.ts";
 import { gitAudience, provideGitAudience } from "../github/git-access.ts";
 import { personKeyOf } from "../person-key.ts";
 import { createCloudTeamHost } from "./cloud-team-host.ts";
@@ -24,7 +25,7 @@ describe("server mode: memory and folders by audience", () => {
     expect(host.layer("scout", "diego-chat")).toBe(`scout--member-${DIEGO}`);
     expect(host.layer("scout", "room-chat")).toBe("scout--room-launch");
     expect(host.layer("scout", "room-work"), "work a bot opened from the room").toBe("scout--room-launch");
-    expect(host.layer("scout", "old-main"), "one kept from before: the owner's").toBe(`scout--member-${ANA}`);
+    expect(host.layer("scout", "old-main"), "one whose person was lost: whoever manages bots', in a layer of its own").toBe(`scout--member-${BOT_MANAGERS_KEY}`);
   });
 
   it("gives work opened from a room nobody's notes, About you or sign-ins, the bot's owner's included", () => {
@@ -41,7 +42,8 @@ describe("server mode: memory and folders by audience", () => {
 
   it("says which of a bot's conversations are its owner's, as of now", () => {
     const host = server();
-    expect(["old-main", "diego-chat", "room-work"].map((thread) => host.ownersChat(scout, thread))).toEqual([true, false, false]);
+    expect(["old-main", "diego-chat", "room-work"].map((thread) => host.ownersChat(scout, thread)), "one whose person was lost is not the owner's").toEqual([false, false, false]);
+    expect([host.ownerOf("old-main"), host.ownTurn("old-main"), host.privateTo("old-main")], "and no person's own either").toEqual([null, false, BOT_MANAGERS_KEY]);
     expect(host.ownersChat({ ...scout, reportsTo: DIEGO } as typeof scout, "diego-chat")).toBe(true);
   });
 

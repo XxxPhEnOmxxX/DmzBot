@@ -6,12 +6,14 @@
 | --- | --- |
 | Slug | `provedores-e-ferramentas` |
 | Estado | complete |
-| Revisão | 2026-12-10 |
+| Revisão | 2026-12-15 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
 
 Fala com os motores de IA e dá ferramentas aos agentes. Instancia e supervisiona os drivers de provedor (CLIs do Claude e do Codex, engines ACP, Grok, provedores por API), mantém o registro de instâncias e os homes isolados dos engines, e normaliza tudo em eventos de runtime canônicos, que o barramento leva ao servidor. Expõe ferramentas por MCP: o catálogo de ferramentas de agentes, browser, computer-use, dados, mídia e skills, com portão de permissão e OAuth de MCP. Também hospeda os modelos auxiliares que o servidor chama para decidir e extrair.
+
+**Um modo só (em curso).** Pela [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), os drivers, as ferramentas e o broker servem só ao modo servidor. Saem pela mudança [2026-12-14-26](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md), no passo 4a: a ferramenta `local-computer` e a injeção dela nos drivers, o computer-use do desktop (CUA), a voz e o ditado locais, o empréstimo de computador e o MCP emprestado. Ficam `server/computer-*` (tela virtual, observação e controle), os computadores VPS e `server/browser/desktop/`, e os drivers que o broker ainda não cobre, recusados pela declaração de credencial até a 2026-12-14-27. **O código que sai ainda existe** até o passo 4a.
 
 Fica fora: conversa, thread, turno, persistência e a ordem dos consumidores do barramento ([Servidor e conversas](../servidor-e-conversas/context.md)); conectores, relay e o transporte dos computadores remotos ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)); a UI e o processo que hospeda o computer-use local ([Interface e desktop](../interface-e-desktop/context.md)); medição de uso e limites ([Distribuição e operação](../distribuicao-e-operacao/context.md)).
 
@@ -86,7 +88,7 @@ Código por grupo:
   - Exceção: `server/grok-link.ts` e `server/grok-move-mcp.ts` são o conector Grok Bot, de [Integrações e serviços auxiliares](../integracoes-e-servicos/context.md).
 - **Ferramentas:** `server/mcp-*`, `server/tool-*` e `server/agents-*`.
   - Browser: `server/browser/` e `server/browser-*`.
-  - Computer-use: `server/computer-*`, `server/desktop-*`, `server/local-*`, `server/box-*`, `server/bot-box/` e `server/saved-steps/`.
+  - Computer-use: `server/computer-*`, `server/desktop-*`, `server/local-*`, `server/box-*`, `server/bot-box/` e `server/saved-steps/`. A ferramenta `local-computer` e o que só a servia saem pela 2026-12-14-26 (passo 4a); `server/computer-*` fica.
   - Dados: `server/data/`.
   - Mídia e voz: `server/image-*`, `server/video-*`, `server/tts/` e `server/live-*`.
   - Cofre de logins: `server/vault/`.
@@ -117,6 +119,6 @@ Dívida conhecida:
 
 ## Trabalho vigente e índices
 
-Nenhuma ADR, spec ou plano próprio deste contexto. Referências: [docs/custom-mcp-servers.md](../../custom-mcp-servers.md), [docs/mcp-server.md](../../mcp-server.md), [docs/verification/README.md](../../verification/README.md).
+Nenhuma ADR, spec ou plano próprio deste contexto. A mudança 2026-12-14-26 ([ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), [spec](../servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) e [plano](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md)) retira o modo local e toca daqui só o que o parágrafo “Um modo só (em curso)” lista. Referências: [docs/custom-mcp-servers.md](../../custom-mcp-servers.md), [docs/mcp-server.md](../../mcp-server.md), [docs/verification/README.md](../../verification/README.md).
 
-<!-- unidades: skills/ server/drivers/ server/harness/ server/engine-homes/ server/model-catalog/ server/model-manifest/ server/fixtures/ server/browser/ server/bot-box/ server/saved-steps/ server/data/ server/tts/ server/vault/ server/skill-burger/ server/skill-ownership/ server/decider/ server/extractor/ server/suggested-reply/ server/hooks/ server/testing/ server/harness-* server/engine-* server/claude-* server/grok-* server/provider-* server/model-* server/mcp-* server/tool-* server/agents-* server/browser-* server/computer-* server/desktop-* server/local-* server/box-* server/image-* server/video-* server/live-* server/skill-* server/skills-* -->
+<!-- unidades: skills/ server/drivers/ server/harness/ server/engine-homes/ server/model-manifest/ server/fixtures/ server/browser/ server/bot-box/ server/saved-steps/ server/data/ server/tts/ server/vault/ server/skill-burger/ server/skill-ownership/ server/decider/ server/extractor/ server/suggested-reply/ server/hooks/ server/testing/ server/harness-* server/engine-* server/claude-* server/grok-* server/provider-* server/model-* server/mcp-* server/tool-* server/agents-* server/browser-* server/computer-* server/desktop-* server/local-* server/box-* server/image-* server/video-* server/live-* server/skill-* server/skills-* -->

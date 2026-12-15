@@ -13,6 +13,8 @@ import { runHeadlessCommand } from "../server/headless/main.ts";
 import type { handleToolCall, request } from "./mcp-server.ts";
 import { launchUi, runControlDmzUi } from "./testing/control-dmz-ui.ts";
 import { removeTempDir, waitForExit } from "../server/testing/cleanup.ts";
+import { serverModeEnvironment } from "../server/testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "../server/testing/server-fixture.ts";
 import { hostTimeout } from "../server/testing/host-timeout.ts";
 import { freePortBlock } from "../server/testing/ports.ts";
 
@@ -35,7 +37,7 @@ export interface ControlDmzDependencies {
 }
 
 export const HELP_UI = `renderer (needs a ui launch handle; every verb takes --ui HANDLE, never discovery):
-  node --experimental-strip-types scripts/control-dmz.ts ui launch [--entry threads] [--tool-calls JSON] [--mode happy] [--engine codex|acp|cline|copilot|opencode]
+  node --experimental-strip-types scripts/control-dmz.ts ui launch [--entry threads] [--tool-calls JSON] [--mode happy] [--engine codex|acp|cline|copilot|opencode] [--server-mode]
   ui snapshot --ui HANDLE [--interactive]
   ui click --ui HANDLE (--ref @eN | --name NAME)
   ui type --ui HANDLE (--ref @eN | --name NAME) --text TEXT
@@ -125,12 +127,21 @@ export interface VerificationServer {
   info: { url: string; pid: number; dataDir: string; logPath: string };
   fixtureDumpPath: string;
   child: ChildProcess;
+  /** Server mode only: the seeded owner's session cookie and script token, and the environment the verbs read. */
+  auth?: FixtureOwner["auth"];
+  /** Server mode only: a request through the reverse proxy, as the owner unless `as` names someone else. */
+  api?: FixtureOwner["api"];
   close(): Promise<void>;
+}
+
+/** How a fixture runs: in server mode a server asks every request for a person, as a company's does. */
+export interface FixtureMode {
+  serverMode?: boolean;
 }
 
 /** A temporary home in `dataDir`, the fake engine's knobs from `parentEnv`, node
  * on PATH, and nothing else from the parent shell or this machine's CLIs. */
-export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, dataDir: string, port: number): NodeJS.ProcessEnv {
+export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, dataDir: string, port: number, mode: FixtureMode = {}): NodeJS.ProcessEnv {
   const childEnv: NodeJS.ProcessEnv = {};
   const platformKeys = new Set(["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG", "LC_ALL", "TZ"]);
   for (const [key, value] of Object.entries(parentEnv)) {
@@ -270,7 +281,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     if (/^\d{1,7}$/.test(parentEnv[knob] ?? "")) childEnv[knob] = parentEnv[knob];
   }
   // The UI checks drive this fixture from a real browser, as `pnpm dev` does; DMZ_DEV_TRUST_LOCAL_BROWSER=0 tests the sign-in.
-  if (parentEnv.DMZ_DEV_TRUST_LOCAL_BROWSER !== "0") childEnv.DMZ_DEV_TRUST_LOCAL_BROWSER = "1";
+  if (!mode.serverMode && parentEnv.DMZ_DEV_TRUST_LOCAL_BROWSER !== "0") childEnv.DMZ_DEV_TRUST_LOCAL_BROWSER = "1";
+  if (mode.serverMode) Object.assign(childEnv, serverModeEnvironment(parentEnv));
   // Desktop mode: the owner capability the app would hand the server.
   if (parentEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN) {
     childEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN = parentEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN;
@@ -318,6 +330,7 @@ export async function launchVerificationServer(
   staticDir?: string,
   /** Tests only: changes the fixture's config.json before its first start, so a test need not start it twice. */
   configure?: (config: Record<string, any>, dataDir: string) => void,
+  mode: FixtureMode = {},
 ): Promise<VerificationServer> {
   if (boatFixtureApi) {
     if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(boatFixtureApi)) {
@@ -402,7 +415,7 @@ export async function launchVerificationServer(
   writeFileSync(join(dataDir, "config.json"), JSON.stringify(config, null, 2));
 
   const log = openSync(logPath, "a", 0o600);
-  const childEnv = verificationServerEnvironment(parentEnv, dataDir, port);
+  const childEnv = verificationServerEnvironment(parentEnv, dataDir, port, mode);
   // Opt-in live Local VM fixture: keep the temporary home and fake engine,
   // granting only the explicitly selected machine connection and static UI.
   if (localVm) Object.assign(childEnv, {
@@ -457,26 +470,43 @@ export async function launchVerificationServer(
     throw error;
   }
 
+  // Server mode: the owner, seeded straight into identity.db; every request after this one carries that person.
+  let owner: FixtureOwner | undefined;
+  try {
+    if (mode.serverMode) owner = seedOwner(dataDir, url);
+  } catch (error) {
+    await waitForExit(child, { signal: "SIGTERM" });
+    await removeTempDir(dataDir);
+    throw error;
+  }
+  const asOwner = async (method: string, path: string, body: unknown, signal: AbortSignal): Promise<{ ok: boolean; status: number; json: unknown }> => {
+    if (owner) {
+      const answer = await owner.api(method, path, body, { signal });
+      return { ok: answer.status >= 200 && answer.status < 300, status: answer.status, json: answer.body };
+    }
+    const response = await fetch(`${url}${path}`, {
+      method,
+      headers: { origin: url, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal,
+    });
+    return { ok: response.ok, status: response.status, json: response.ok ? await response.json() : null };
+  };
+
   // Pinned: the random starter name shares a pool with names e2e suites plan.
   try {
     // First-run filesystem work can exceed a second on Windows.
     const timeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
-    const list = await fetch(`${url}/api/bots`, {
-      headers: { origin: url },
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    });
-    const body = list.ok ? await list.json() as { bots?: Array<{ id: string }> } : null;
-    const seeded = body?.bots;
-    if (!Array.isArray(seeded) || seeded.length !== 1) {
-      throw new Error(`verification fixture did not seed exactly one starter bot; see ${logPath}`);
+    const list = await asOwner("GET", "/api/bots", undefined, signal ? AbortSignal.any([signal, timeout]) : timeout);
+    const body = list.ok ? list.json as { bots?: Array<{ id: string; defaultBot?: { person?: string } }> } : null;
+    // In server mode the owner's own DmzBot (ADR 0011), made at this first request, is beside the starter: not it.
+    const starters = body?.bots?.filter((bot) => !bot.defaultBot?.person);
+    if (!Array.isArray(starters) || starters.length !== 1) {
+      throw new Error(`verification fixture did not seed exactly one starter bot (${list.status}); see ${logPath}`);
     }
     const renameTimeout = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
-    const rename = await fetch(`${url}/api/bots/${seeded[0].id}/profile`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json", origin: url },
-      body: JSON.stringify({ name: FIXTURE_STARTER_BOT_NAME }),
-      signal: signal ? AbortSignal.any([signal, renameTimeout]) : renameTimeout,
-    });
+    const rename = await asOwner("PATCH", `/api/bots/${starters[0].id}/profile`, { name: FIXTURE_STARTER_BOT_NAME },
+      signal ? AbortSignal.any([signal, renameTimeout]) : renameTimeout);
     if (!rename.ok) throw new Error(`verification starter rename failed (${rename.status}); see ${logPath}`);
   } catch (error) {
     await waitForExit(child, { signal: "SIGTERM" });
@@ -489,6 +519,7 @@ export async function launchVerificationServer(
     info: { url, pid: child.pid!, dataDir, logPath },
     fixtureDumpPath,
     child,
+    ...owner,
     async close() {
       if (closed) return;
       closed = true;

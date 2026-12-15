@@ -10,7 +10,7 @@ import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import { defaultBotPerson } from "../shared/default-bot.ts";
 import { filterDepartmentMeta, type DepartmentMetaSnapshot } from "../shared/departments.ts";
 import type { BotVisibility } from "../shared/wire.ts";
-import { audienceIncludes, type Audience } from "./audience.ts";
+import { audienceIncludes, BOT_MANAGERS_KEY, memberAudience, type Audience } from "./audience.ts";
 import { mainThread } from "./main-thread.ts";
 
 export type { BotVisibility };
@@ -37,6 +37,7 @@ export type RoutineRef = { botId?: unknown; groupId?: unknown; name?: unknown; s
 export type Viewer = { kind: "all"; email?: string } | { kind: "member"; email?: string; person?: string; manages?: true };
 
 export const SEES_EVERYTHING: Viewer = { kind: "all" };
+const LOST_PERSON = memberAudience(BOT_MANAGERS_KEY);
 
 export const MAX_VISIBILITY_PEOPLE = 500;
 const ENTRY = /^(?:[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+|@[^\s@,;<>"]+\.[^\s@,;<>"]+)$/;
@@ -344,7 +345,7 @@ export class VisibleSet {
     // An admin reads what no bot or room holds (a deleted conversation's records) unless it was someone else's.
     if (!owner) return this.viewer.kind === "all" && this.audienceShows(threadId);
     const seen = owner.bot !== undefined ? this.reads(owner.bot) : this.group(owner.group);
-    return seen && this.audienceShows(threadId);
+    return seen && this.audienceShows(threadId, owner.bot !== undefined);
   }
 
   /** A conversation that is someone else's, there or deleted: what a request or a row naming it is refused for. */
@@ -353,10 +354,12 @@ export class VisibleSet {
     return this.ownerOf(threadId) !== undefined ? !this.thread(threadId) : !this.audienceShows(threadId);
   }
 
-  private audienceShows(threadId: string): boolean {
+  /** `ofBot`: a bot the viewer reads has the conversation, which a conversation whose person was lost needs besides bots.manage. */
+  private audienceShows(threadId: string, ofBot = false): boolean {
     const audience = this.audiences?.of(threadId);
     if (audience === undefined) return true;
     const person = this.audiences!.person;
+    if (audience === LOST_PERSON) return ofBot && this.viewer.kind === "member" && this.viewer.manages === true;
     return audienceIncludes(audience, { admin: this.viewer.kind === "all", person, seesRoom: (groupId) => this.group(groupId) })
       || (person !== null && this.audiences!.readers?.(threadId)?.includes(person) === true);
   }

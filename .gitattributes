@@ -18,12 +18,6 @@ evals/golden/**/*.json text eol=lf
 # it generates (LF), and installs read the file as main serves it. The comparison ignores line endings too; this keeps a
 # Windows checkout identical to what installs download.
 announcements/*.json text eol=lf
-# The bundled model catalog is compared byte for byte with what
-# scripts/build-model-catalog.mjs writes (LF), and its licence text with the
-# LICENSE files, in scripts/build-model-catalog.test.mjs and by --check.
-server/model-catalog/models-dev.snapshot.json text eol=lf
-third_party/models-dev/LICENSE text eol=lf
-third_party/opencode/LICENSE text eol=lf
 # scripts/docker-image.test.ts reads the
 # Dockerfile's instructions line by line, joining a line that ends in "\" to
 # the next. A CRLF checkout on Windows ends those lines in "\r", so nothing

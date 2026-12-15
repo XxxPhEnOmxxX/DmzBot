@@ -3,7 +3,7 @@
 // and what that session is told. Off a Team Cloud every answer here is the plain one (the bot's own memory, the server's
 // profile), except which conversations are whose, which server mode decides here too (perPerson, ADR 0011).
 import type { ThreadAudiences, Viewer } from "../bot-visibility.ts";
-import { type Audience, baseBotId, layerAudience, layerId, mayRead, memberAudience, audienceMember, threadAudienceFrom } from "../audience.ts";
+import { type Audience, BOT_MANAGERS_KEY, baseBotId, layerAudience, layerId, mayRead, memberAudience, audienceMember, threadAudienceFrom } from "../audience.ts";
 import { CLOUD_NOBODY_KEY } from "../cloud-sharing.ts";
 import { createPeopleAbout, type PeopleAbout, type PersonProfilePatch, type SeedField } from "../people-about.ts";
 import { personKey } from "../person-key.ts";
@@ -54,7 +54,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   /** The person an audience is private to; a conversation shared with one person, or that nobody reads, is nobody's own. */
   const ownPerson = (audience: Audience): string | null => {
     const person = audienceMember(audience);
-    return person && person !== nobody ? person : null;
+    return person && person !== nobody && person !== BOT_MANAGERS_KEY ? person : null;
   };
   if (separates) deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []), ownAudience: (audience) => ownPerson(audience) !== null, commonSignIns: true });
   if (separates) deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [] }));

@@ -242,7 +242,7 @@ const HOME_CACHES: Readonly<Record<string, StorageCategory>> = {
   "ms-playwright": "browser_engines", puppeteer: "browser_engines",
   pip: "packages", uv: "packages", pnpm: "packages", yarn: "packages", "node-gyp": "packages", npm: "packages", bun: "packages",
   "pypoetry": "packages", "go-build": "packages",
-  // model-catalog/catalog.ts: opencode's model list, fetched again.
+  // OpenCode's own cache: its models.dev list.
   opencode: "caches",
 };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  audienceIncludes, audienceMember, audienceRoom, baseBotId, isLayerId, layerAudience, layerId, mayRead, memberAudience, parseAudience,
+  audienceIncludes, audienceMember, BOT_MANAGERS_KEY, audienceRoom, baseBotId, isLayerId, layerAudience, layerId, mayRead, memberAudience, parseAudience,
   roomAudience, serverThreadAudience, threadAudienceFrom, writesInto, type Audience, type ServerConversation,
 } from "./audience.ts";
 
@@ -63,9 +63,9 @@ describe("a conversation's audience on a server", () => {
     expect(audience("t", { rooms: { t: "r1" }, starters: { t: ADA } })).toBe("room:r1");
     expect(audience("t", { starters: { t: ADA }, bots: { t: { owner: BEN } } })).toBe(`member:${ADA}`);
   });
-  it("is the bot's owner's, as of now, for one kept from before anybody was recorded", () => {
-    expect(audience("t", { bots: { t: { owner: ADA } } })).toBe(`member:${ADA}`);
-    expect(audience("t", { bots: { t: { owner: BEN } } })).toBe(`member:${BEN}`);
+  it("is whoever manages bots' for one whose person was lost, never the bot's owner's", () => {
+    expect(audience("t", { bots: { t: { owner: ADA } } })).toBe(`member:${BOT_MANAGERS_KEY}`);
+    expect(audience("t", { bots: { t: { owner: BEN } } })).toBe(`member:${BOT_MANAGERS_KEY}`);
   });
   it("is nobody's on a bot with no owner, or whose owner is kept by address", () => {
     for (const owner of [null, "ada@acme.test"]) expect(audience("t", { bots: { t: { owner } } })).toBe(`member:${NOBODY}`);

@@ -2,9 +2,12 @@
 // what the app shows of them, and a guard over where they connect. Shared by the Apps card, the card in a chat and a
 // move from the person's computer.
 import { EMAIL_SLUG, type EmailAccountView, type EmailConnectAnswer, type EmailConnectRequest, type EmailOutgoingAnswer, type EmailOutgoingFields, type EmailSignInHint, type EmailStatus, type EmailTestAnswer } from "../../shared/email.ts";
+import { resolveTarget } from "../browser/egress/gate.ts";
+import { readServerMode } from "../identity/server-mode.ts";
+import { isFixedBlock } from "../safe-fetch.ts";
 import { secretForms } from "../vault-store.ts";
 import { HELD_SECRET_MASK } from "../redact.ts";
-import { EmailError, LASTING_SENDING_FAULTS, openGuard, sendingError, sendMessage, SendingError, testMailbox, testSending, type EmailGuard, type SendingFault } from "./client.ts";
+import { EmailError, LASTING_SENDING_FAULTS, openGuard, pinned, sendingError, sendMessage, SendingError, testMailbox, testSending, type EmailGuard, type SendingFault } from "./client.ts";
 import { discoverMailServers, liveDiscoverDeps, smtpBeside, type DiscoverDeps, type MailCandidates } from "./discover.ts";
 import { EmailStore, MAX_EMAIL_ACCOUNTS, parseEmailAccount, type EmailAccount, type EmailServer } from "./store.ts";
 
@@ -25,6 +28,15 @@ export interface EmailServiceDeps {
   test?: { mailbox: typeof testMailbox; sending: typeof testSending; send?: typeof sendMessage };
   now?(): number;
 }
+
+/** Server mode's rule for where mail goes: never this machine, a private network or a reserved address, and connected to
+ * the address checked, so a name that changes its answer afterwards does not get there. */
+const fixedBlockGuard: EmailGuard = async ({ host }) => {
+  const addresses = await resolveTarget(host);
+  if (!addresses.length) throw new EmailError("network", "The mail server's name could not be found.");
+  if (addresses.some(({ address }) => isFixedBlock(address))) throw new EmailError("refused", "This server never connects to a mail server on its own machine or a private network.");
+  return pinned(host, addresses[0]!.address);
+};
 
 /** Why this mailbox can't send, in one sentence; none while it can. */
 export const sendingProblem = (account: EmailAccount): string | undefined => account.sendingProblem ?? (account.smtp ? undefined : "No outgoing server is set for sending.");
@@ -89,7 +101,7 @@ export function createEmailService(deps: EmailServiceDeps) {
   const store = new EmailStore(deps.dataDir);
   /** Masks every saved password, in every form it might be written, in whatever a bot or a transcript can read. */
   const scrub = (text: string) => store.secretValues().flatMap(secretForms).reduce((safe, form) => (safe.includes(form) ? safe.split(form).join(HELD_SECRET_MASK) : safe), text);
-  const guard = deps.guard ?? openGuard;
+  const guard = deps.guard ?? (readServerMode(process.env) ? fixedBlockGuard : openGuard);
   const live = { mailbox: testMailbox, sending: testSending, send: sendMessage, ...deps.test };
   const discover = deps.discover ?? liveDiscoverDeps();
   const now = deps.now ?? Date.now;

@@ -4,15 +4,12 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 
 it("dispatches setup and canonical standing instructions through the real isolated app", async () => {
-  const fixture = await launchVerificationServer();
-  const env = { DMZBOT_URL: fixture.info.url };
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  // The verbs go with the owner's script token, the settings as the owner's session (docs/verification/README.md).
+  const env = fixture.auth!.env;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const result = await response.json() as any;
-    expect(response.ok, JSON.stringify(result)).toBe(true);
+    const { status, body: result } = await fixture.api!(method, path, body);
+    expect(status >= 200 && status < 300, JSON.stringify(result)).toBe(true);
     return result;
   };
   try {

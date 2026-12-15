@@ -1,6 +1,7 @@
 // Whose a conversation nobody opened is, on a server: written on it as it starts, so a later owner does not get it.
 import { describe, expect, it } from "vitest";
 
+import { BOT_MANAGERS_KEY } from "../audience.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { BotRecord, TaskRecord } from "../store.ts";
@@ -66,13 +67,13 @@ describe("a conversation nobody opened", () => {
     expect(persons.audienceOf("notices")).toBe(`member:${ANA}`);
   });
 
-  it("is nobody's on a bot with no owner, until it has one", () => {
+  it("is nobody's on a bot with no owner, and whoever manages bots' once it has one, never the owner's", () => {
     const { bot, persons, open } = world();
     delete bot.createdBy;
     open("run");
     expect(persons.audienceOf("run")).toBe(`member:${CLOUD_NOBODY_KEY}`);
     bot.reportsTo = BETO;
-    expect(persons.audienceOf("run")).toBe(`member:${BETO}`);
+    expect(persons.audienceOf("run")).toBe(`member:${BOT_MANAGERS_KEY}`);
   });
 
   it("takes the person of the one it is copied from, a room's work staying out of the owner's", () => {

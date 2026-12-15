@@ -10,13 +10,10 @@ import { fileURLToPath } from "node:url";
 
 import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
 import { openIdentityDb } from "../identity/db.ts";
-import { createPerson } from "../identity/people.ts";
-import { createProfile } from "../identity/profiles.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
-import { IDENTITY_SESSION_COOKIE } from "../identity/server-mode.ts";
-import { createSession } from "../identity/sessions.ts";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
 import { freePortBlock } from "./ports.ts";
+import { seedIdentity } from "./server-fixture.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PUBLIC_URL = "https://dmz.example.test";
@@ -56,6 +53,9 @@ export interface IdentityServer {
   /** Where the fake engine writes the arguments of its latest turn (`FAKE_CLAUDE_DUMP`). */
   dumpPath: string;
   output(): string;
+  /** Stops the server, runs `change` on its data folder, and starts it again on the same folder and port: what a
+   * restart after damage leaves. Open streams end; sessions stay. */
+  restart(change?: (dataDir: string) => void): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -82,10 +82,14 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9", DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@example.test>",
     ...extraEnv,
   };
-  const child: ChildProcess = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
-  child.stdout!.on("data", (chunk) => (output += chunk));
-  child.stderr!.on("data", (chunk) => (output += chunk));
+  const launch = () => {
+    const started: ChildProcess = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+    started.stdout!.on("data", (chunk) => (output += chunk));
+    started.stderr!.on("data", (chunk) => (output += chunk));
+    return started;
+  };
+  let child = launch();
 
   const answer = (method: string, path: string, cookie?: string, extra: Record<string, string> = {}, sent: unknown = {}) => new Promise<{ status: number; body: Record<string, unknown>; cookies: string[] }>((resolve, reject) => {
     const req = request({
@@ -175,13 +179,16 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     await removeTempDir(dataDir);
   };
 
-  const deadline = Date.now() + 90_000;
-  for (;;) {
-    if (child.exitCode !== null) throw new Error(`server exited:\n${output}`);
-    if (await call("GET", "/api/health").catch(() => 0) === 200) break;
-    if (Date.now() > deadline) { await stop(); throw new Error(`server did not answer:\n${output}`); }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+  const answering = async () => {
+    const deadline = Date.now() + 90_000;
+    for (;;) {
+      if (child.exitCode !== null) throw new Error(`server exited:\n${output}`);
+      if (await call("GET", "/api/health").catch(() => 0) === 200) return;
+      if (Date.now() > deadline) { await stop(); throw new Error(`server did not answer:\n${output}`); }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  };
+  await answering();
 
   let people = 0;
   return {
@@ -190,37 +197,25 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     stream,
     profileOf: (cookie) => profiles.get(cookie) ?? "",
     cookieFor(permissions) {
-      const db = openIdentityDb(dataDir);
-      try {
-        const n = ++people;
-        const profile = createProfile(db, "cli", { name: `Fixture ${n}`, permissions: [...permissions], requiresCode: false });
-        const person = createPerson(db, { email: `person${n}@example.test`, profileId: profile.id, state: "active" }, "cli");
-        const cookie = `${IDENTITY_SESSION_COOKIE}=${createSession(db, { person, deviceId: null, verified: true }).token}`;
-        profiles.set(cookie, profile.id);
-        return cookie;
-      } finally {
-        db.close();
-      }
+      const n = ++people;
+      const [seeded] = seedIdentity({ dataDir, people: [{ permissions, profileName: `Fixture ${n}`, email: `person${n}@example.test` }] });
+      profiles.set(seeded!.cookie, seeded!.profileId);
+      return seeded!.cookie;
     },
-    ownerCookie() {
-      const db = openIdentityDb(dataDir);
-      try {
-        const known = db.prepare("SELECT id, profile_id AS profileId FROM people WHERE email = ?").get("owner@example.test") as { id: string; profileId: string } | undefined;
-        const person = known ?? createPerson(db, { email: "owner@example.test", profileId: "owner", state: "active" }, "cli");
-        const session = createSession(db, { person, deviceId: null, verified: true });
-        // As if the owner had just proved themselves again, which the sensitive routes ask for.
-        db.prepare("UPDATE sessions SET reauth_at = ? WHERE id = ?").run(Date.now(), session.id);
-        return `${IDENTITY_SESSION_COOKIE}=${session.token}`;
-      } finally {
-        db.close();
-      }
-    },
+    ownerCookie: () => seedIdentity({ dataDir, people: [{ profile: "owner", email: "owner@example.test" }] })[0]!.cookie,
     database(use) {
       const db = openIdentityDb(dataDir);
       try { return use(db); } finally { db.close(); }
     },
     dumpPath: join(dataDir, "fake-claude-dump.json"),
     output: () => output,
+    async restart(change) {
+      for (const open of streams.splice(0)) open.close();
+      await waitForExit(child, { signal: "SIGTERM" });
+      change?.(dataDir);
+      child = launch();
+      await answering();
+    },
     stop,
   };
 }

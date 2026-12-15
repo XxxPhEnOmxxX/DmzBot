@@ -907,7 +907,7 @@ O plano e o ledger não o cobriam. `server/included-services.ts:44` lê `DMZ_CLO
   - `.gitattributes`: saem as regras de `deploy/fly/`;
   - `.dockerignore`: só o comentário;
   - `.oss-scanner/threat_model.md`: sai o ponto do Cloud home ("runs in three places"), e a lista de alvos perde `deploy/fly/Caddyfile`.
-- **Gate:** `pnpm lint` e `pnpm typecheck` verdes. `docker-image`, `ci-scope`, `podman-containerfile`, `build-model-catalog` e `container-computer` passam: 5 arquivos, 380 testes.
+- **Gate:** `pnpm lint` e `pnpm typecheck` verdes. `docker-image`, `ci-scope`, `podman-containerfile`, o teste do catálogo de modelos empacotado (que a 2026-12-15-09 retirou depois) e `container-computer` passam: 5 arquivos, 380 testes.
 - **Evidência que só o CI dá:** o build da imagem. Fica para o PR da 13-06; o orquestrador libera o full-ci no rascunho.
 - **Achados sem mudança:**
   - `scripts/prepare-cloudflared.mjs` fica: o desktop o usa (`package.json`, `after-pack.mjs` e os workflows);

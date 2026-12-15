@@ -101,13 +101,18 @@ Besides the AI providers, apps and servers you connect yourself (their own APIs,
 | Host | Why | Follows |
 | --- | --- | --- |
 | `logos.composio.dev`, `www.google.com` (`/s2/favicons`) | Icons of apps the app does not ship a mark for | Usage data |
-| `github.com`, `api.github.com`, `objects.githubusercontent.com` | The desktop app's updates (`latest.yml` and the installer); the server's check for a newer release | Settings → This app → Updates. Neither sends an id: the desktop app no longer sends electron-updater's `x-user-staging-id`, as DmzBot uses no staged rollouts |
+| `api.github.com` | The listings of the skill libraries you open and of the GitHub links you paste to import skills (their files come from `raw.githubusercontent.com`), and the check of the saved GitHub token (`/user`) | Only when you open or import one, when you sign in to GitHub or when its status is checked. With GitHub connected, an import by the owner, an admin or a bot carries the server's GitHub sign-in (GitHub then allows more reads); nothing else about you is sent |
 | `raw.githubusercontent.com` | Skill libraries you open and the GitHub links you paste to import a team. This build reads no model list update, announcements file, release notes, upgrade-prompt switch, team library or thread-rows switch | Always; nothing about you is sent |
-| `models.dev` | Model names and prices for some engines | Always; nothing about you is sent |
+| `models.dev` | OpenCode's model names and prices, which OpenCode reads itself | The server asks OpenCode to read them again every 3 hours for each OpenCode instance, and OpenCode 2.x reads them again in each process it starts; no DmzBot setting turns this off; nothing about you is sent |
 | `backend.composio.dev` | Connected apps, while you connect or use one | Only when you use them |
-| The engines' own install sources (`registry.npmjs.org`, their release pages), `storage.googleapis.com` (the bots' Chrome for Testing) | Installing or updating an engine or the bots' browser | Only when you add or update one |
+| The engines' own install sources (`registry.npmjs.org`, their release downloads on `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`), `storage.googleapis.com` (the bots' Chrome for Testing) | Installing or updating an engine, the GitHub CLI or the bots' browser | When you add or update one, and once a day for the engines the app installed itself, with no button and no setting |
+| `antigravity-cli-auto-updater-974169037036.us-central1.run.app` (the release manifest), `storage.googleapis.com` (`/antigravity-public`, the download) | Installing or updating the Antigravity CLI | When Antigravity is in use, when the server is opted in with `DMZ_ANTIGRAVITY_NATIVE_CLI=1`, or when the app installed its CLI: a few minutes after the server starts, then once a day |
+| `api.netlify.com` | Publishing a page to Netlify | Only when you ask to publish, with your own Netlify token |
 | `boat.dev` | Managed cloud computers | Only when you use them |
 | ElevenLabs, Fish Audio and the other voice providers you pick | Speech and dictation | Only when you use them |
+
+This build checks for no updates of its own: it names no place to look (`UPDATE_SOURCE` is `none` in
+`shared/update-source.ts` and `electron/update-source.mjs`), so the desktop app and a server are updated by hand.
 
 The desktop app's computer-use helper (cua-driver) runs with `CUA_DRIVER_RS_TELEMETRY_ENABLED=false` and
 `CUA_DRIVER_RS_UPDATE_CHECK=false` on every system, so it sends no telemetry and checks for no updates of its own. The

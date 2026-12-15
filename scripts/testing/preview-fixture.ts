@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
+import { createServer, type ProxyOptions } from "vite";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -37,6 +37,8 @@ export interface PreviewOptions {
   logLevel?: "info" | "warn" | "error" | "silent";
   /** Set on every request the page sends the fixture, e.g. a Cloud home's edge headers and a paired device's token. */
   proxyHeaders?: Record<string, string>;
+  /** The whole proxy instead, e.g. scripts/dev-proxy.ts's in front of a server-mode fixture. */
+  proxy?: Record<string, ProxyOptions>;
 }
 
 export interface MountedPreview {
@@ -60,6 +62,10 @@ export async function mountPreview(
   options: PreviewOptions,
 ): Promise<MountedPreview> {
   const { entry, route, title, extraRoutes = [], viewport = "width=device-width, initial-scale=1", logLevel, proxyHeaders } = options;
+  const proxy: Record<string, ProxyOptions> = options.proxy ?? {
+    "/api": { ws: true, target: fixture.info.url, ...(proxyHeaders ? { headers: proxyHeaders } : {}) },
+    "/.well-known/dmzbot/environment": { target: fixture.info.url, ...(proxyHeaders ? { headers: proxyHeaders } : {}) },
+  };
   const page = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="${escapeHtml(viewport)}"><title>${escapeHtml(title)}</title></head><body><div id="root"></div><script type="module" src="${escapeHtml(entry)}"></script></body></html>`;
   const cacheRoot = await mkdtemp(join(tmpdir(), "dmz-preview-vite-"));
   // The React plugin excludes node_modules from Babel transforms.
@@ -67,11 +73,14 @@ export async function mountPreview(
     root: REPO_ROOT, cacheDir: join(cacheRoot, "node_modules", ".vite"),
     ...(logLevel ? { logLevel } : {}),
     // A worktree's node_modules may be a link to another checkout's: its files (the fonts) are served from there.
-    server: { host: "127.0.0.1", port: 0, fs: { allow: [REPO_ROOT, realpathSync(join(REPO_ROOT, "node_modules"))] }, proxy: {
-      "/api": { target: fixture.info.url, ...(proxyHeaders ? { headers: proxyHeaders } : {}) },
-      "/.well-known/dmzbot/environment": { target: fixture.info.url, ...(proxyHeaders ? { headers: proxyHeaders } : {}) },
-    } },
+    server: { host: "127.0.0.1", port: 0, fs: { allow: [REPO_ROOT, realpathSync(join(REPO_ROOT, "node_modules"))] } },
     plugins: [{
+      // Exactly this proxy: merged with vite.config.ts's, the dev session pnpm dev:seed left would reach the fixture.
+      name: "isolated-preview-proxy",
+      config(config) {
+        config.server = { ...config.server, proxy };
+      },
+    }, {
       name: "isolated-preview",
       configureServer(server) {
         server.middlewares.use((req, res, next) => {
