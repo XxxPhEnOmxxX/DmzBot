@@ -37,7 +37,7 @@ const groups = [{ id: "launch", threadId: "launch-chat", memberIds: ["locked"], 
 // "gone" is a person who has since been deactivated: their private chat stays theirs.
 const starters = new Map([["ana-chat", keyOf(ana)], ["diego-chat", keyOf(diego)], ["gone-chat", personKey({ id: "", userId: "gone", identityPerson: true })]]);
 
-// Opened before anybody was recorded on it: the owner's alone.
+// Nobody is recorded on it: whoever manages bots and reads the bot reads it, and not the owner for being the owner.
 bots[0]!.createdBy = keyOf(diego);
 
 function host(perPerson: boolean) {
@@ -64,23 +64,23 @@ const reads = (visibility: ReturnType<typeof host>, auth: RequestAuth) => {
 describe("server mode", () => {
   const server = host(true);
 
-  it("shows a person their own private chat alone, and the bot's owner the one nobody is recorded on", () => {
+  it("shows a person their own private chat alone, and the bot's owner not the one nobody is recorded on", () => {
     expect(reads(server, ana)).toEqual(["ana-chat"]);
-    expect(reads(server, diego)).toEqual(["helper-main", "diego-chat"]);
+    expect(reads(server, diego)).toEqual(["diego-chat"]);
   });
 
-  it("gives bots.manage the settings of every bot, and no conversation it would not read without it", () => {
+  it("gives bots.manage the settings of every bot, and of the conversations only the ones nobody is recorded on of the bots it reads", () => {
     const visible = server.visibleTo(server.viewerFor(manager));
     expect([visible.bot("locked"), visible.level("locked"), visible.level("helper")]).toEqual([true, "edit", "edit"]);
     expect(visible.group("launch")).toBe(false);
     // The settings are whole: who sees the bot and its server, which a member's copy leaves out.
     expect(memberBot({ ...bots[1]!, vpsAlias: "box" }, visible)).toMatchObject({ visibility: "admins", vpsAlias: "box", tasks: [] });
-    expect(reads(server, manager)).toEqual([]);
+    expect(reads(server, manager)).toEqual(["helper-main"]);
   });
 
   it("shows whoever holds every permission, the Owner included, nobody else's private chat", () => {
     expect(server.viewerFor(everyPermission)).toMatchObject({ kind: "member", person: keyOf(everyPermission) });
-    expect(reads(server, everyPermission)).toEqual([]);
+    expect(reads(server, everyPermission)).toEqual(["helper-main"]);
     expect(server.visibleTo(server.viewerFor(everyPermission)).bot("locked")).toBe(true);
   });
 
