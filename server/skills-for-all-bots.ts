@@ -4,16 +4,15 @@
 // so everything that reads a bot's own skills (its prompt index, its engine's skill folders, a bot box, a move, a
 // template) reads it with no new path. A bot's copy is brought up to date as its skills are listed, so a bot made later
 // gets it, an update rewrites it and a removal takes it away; the bot's own switch for it stays its own.
-// Whose bots: off a team, every bot on the server; on a Team Cloud only the bots that report to the member (botOwner),
-// never a bot nobody owns and never another member's. A server several people share without a team has none.
-import { createHash, randomUUID } from "node:crypto";
+// Whose bots: every bot on the server. A server several people share has none.
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
-import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
+import type { OwnedBot } from "../shared/bot-owner.ts";
 import { readLibrarySkillFile, readSkillLibraryIndex, type SkillLibraryEntry } from "./skill-library.ts";
 import type { SharedSkillMark } from "./skills.ts";
 
@@ -23,8 +22,7 @@ export const SKILLS_FOR_ALL_BOTS_DIR = "skills-for-all-bots";
 export type AllBotsBot = OwnedBot & { id: string; home?: unknown };
 
 interface Wiring {
-  team: boolean;
-  /** Several people sign in to this server without it being a Team Cloud: nobody's "all my bots" is known here. */
+  /** Several people sign in to this server: nobody's "all my bots" is known here. */
   sharedWithoutTeam?(): boolean;
   bot(id: string): AllBotsBot | null | undefined;
   bots(): readonly AllBotsBot[];
@@ -38,28 +36,18 @@ export function wireSkillsForAllBots(next: Wiring | null): void {
   stores.clear();
 }
 
-export function skillsForAllBotsOnTeam(): boolean {
-  return wiring?.team === true;
-}
 
 export const SHARED_WITHOUT_TEAM = "Several people use this server without it being a Team Cloud, so \"all my bots\" is not available here.";
 
 export function allBotsUnavailable(): boolean {
-  return !wiring || (!wiring.team && wiring.sharedWithoutTeam?.() === true);
+  return !wiring || wiring.sharedWithoutTeam?.() === true;
 }
 
-/** Whose store: "mine" off a team; on a Team Cloud the member's own, by a digest of their address. */
-export function allBotsScopeOfPerson(email: string | null | undefined, team = skillsForAllBotsOnTeam()): string | null {
-  if (!team) return "mine";
-  const key = email?.trim().toLowerCase();
-  return key ? `person-${createHash("sha256").update(key).digest("hex").slice(0, 32)}` : null;
-}
 
-/** Null for a bot that has no all-bots skills: a stand-in, on a Team Cloud a bot nobody owns, or any bot of a server
- * several people share without a team. */
-export function allBotsScopeOfBot(bot: AllBotsBot | null | undefined, team = skillsForAllBotsOnTeam()): string | null {
+/** Null for a bot that has no all-bots skills: a stand-in, or any bot of a server several people share. */
+export function allBotsScopeOfBot(bot: AllBotsBot | null | undefined): string | null {
   if (!bot || bot.home || allBotsUnavailable()) return null;
-  return team ? allBotsScopeOfPerson(botOwner(bot), true) : "mine";
+  return "mine";
 }
 
 export function allBotsRoot(scope: string, dataDir: string = DATA_DIR): string {

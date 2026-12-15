@@ -6,7 +6,7 @@ import { accessOf, memberLevel } from "./bot-visibility.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { createDefaultBot } from "./default-bot.ts";
-import { memberDeleteRefusal, SHARED_BOT_DELETE_REFUSAL } from "./host/member-bots.ts";
+import { memberDeleteRefusal } from "./host/member-bots.ts";
 import { privateUntilShared, sharedAsMaker, sharedUnlessRestricted, teamCreator } from "./new-bot-sharing.ts";
 import { personKeyOf } from "./person-key.ts";
 import { memberBotCreateViolation, memberBotPatchViolation, requiredScope, type RequestAuth } from "./request-auth.ts";
@@ -76,7 +76,7 @@ describe("how a new bot is shared", () => {
     const store = teamStore();
     expect(accessOf(store.createBot({ name: "Open", createdBy: ADA, visibility: "everyone" }))).toEqual({ everyone: "chat", people: {} });
     expect(memberLevel(store.createBot({ name: "Listed", createdBy: ADA, visibility: { people: [MARTA] } }), { email: MARTA })).toBe("chat");
-    const own = createDefaultBot(store, { person: MARTA, team: "Acme" });
+    const own = createDefaultBot(store, { person: MARTA });
     expect(own.visibility).toEqual({ people: [MARTA] });
     expect(own.access).toBeUndefined();
   });
@@ -142,31 +142,12 @@ describe("a Team Cloud member's own bot", () => {
     }
   });
 
-  it("is theirs to delete only while nobody else can use it", () => {
-    const session = (email: string, scopes: string[], membershipAuthority?: "team") => ({ kind: "session", scopes, session: { email, membershipAuthority } }) as unknown as RequestAuth;
-    const rui = session(RUI, ["client"], "team");
-    const own = { name: "Quotes", createdBy: RUI, access: { everyone: "none" as const, people: {} }, visibility: { people: [RUI] } };
-    expect(memberDeleteRefusal(rui, own, true)).toBeNull();
-    expect(memberDeleteRefusal(rui, { ...own, access: { everyone: "none", people: { [RUI]: "edit" } } }, true), "their own entry is nobody else").toBeNull();
-    expect(memberDeleteRefusal(rui, { ...own, access: { everyone: "none", people: { [MARTA]: "view" } } }, true)).toBe(SHARED_BOT_DELETE_REFUSAL);
-    expect(memberDeleteRefusal(rui, { ...own, access: { everyone: "chat", people: {} } }, true)).toBe(SHARED_BOT_DELETE_REFUSAL);
-    expect(memberDeleteRefusal(rui, { name: "Old", createdBy: RUI }, true), "set up before levels, everyone").toBe(SHARED_BOT_DELETE_REFUSAL);
-    const refused = "forbidden: this session lacks the admin scope";
-    expect(memberDeleteRefusal(rui, { ...own, createdBy: ADA, access: { everyone: "none", people: { [RUI]: "edit" } } }, true), "someone else's, even one they can edit").toBe(refused);
-    expect(memberDeleteRefusal(rui, { ...own, reportsTo: ADA }, true), "handed on").toBe(refused);
-    expect(memberDeleteRefusal(rui, null, true)).toBe(refused);
-    expect(memberDeleteRefusal(rui, own, false), "off a team").toBe(refused);
-    expect(memberDeleteRefusal(session(RUI, ["client"]), own, true), "a session the team did not pair").toBe(refused);
-    expect(memberDeleteRefusal(session(ADA, ["admin", "client"], "team"), { ...own, access: { everyone: "chat", people: {} } }, true)).toBeNull();
-    expect(memberDeleteRefusal({ kind: "loopback" } as unknown as RequestAuth, own, false)).toBeNull();
-  });
 
   it("in server mode is deleted by whoever manages bots, as the route table says, and by nobody else", () => {
     const person = (permissions: string[], scopes: string[]) => ({ kind: "session", scopes, session: { email: RUI }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
-    const bot = { name: "Quotes", createdBy: RUI, access: { everyone: "chat" as const, people: {} }, visibility: "everyone" as const };
-    expect(memberDeleteRefusal(person(["bots.manage"], ["client"]), bot, false)).toBeNull();
-    expect(memberDeleteRefusal(person(["server.manage"], ["admin", "client"]), bot, false)).not.toBeNull();
-    expect(memberDeleteRefusal(person(["bots.create"], ["client"]), bot, false)).not.toBeNull();
+    expect(memberDeleteRefusal(person(["bots.manage"], ["client"]))).toBeNull();
+    expect(memberDeleteRefusal(person(["server.manage"], ["admin", "client"]))).not.toBeNull();
+    expect(memberDeleteRefusal(person(["bots.create"], ["client"]))).not.toBeNull();
   });
 });
 

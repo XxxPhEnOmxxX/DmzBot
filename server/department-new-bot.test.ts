@@ -34,7 +34,6 @@ function teamCloud() {
     cloudOwnerKey: null, cloudRoutineAuthors: null, routines: () => null, storedAvatarExists: () => false,
     defaultSelection: async () => sonnet, checkedModelSelection: (raw: unknown) => ({ ok: true, selection: raw as ModelSelection }),
     cloudOwnerSession: () => false, wireBot: (record: BotRecord) => record as unknown as WireBot,
-    team: { name: "Acme", people: { has: (email: string) => ORGANIZATION.has(email) } },
   } as unknown as BotCreateRouteDeps);
   const auth = { kind: "session", scopes: ["admin", "client"], session: { id: "s", email: OLIVE, membershipAuthority: "team" } } as unknown as RequestAuth;
   const create = async (body: Record<string, unknown>): Promise<BotRecord> => {
@@ -68,7 +67,6 @@ describe("a bot made in a department", () => {
     const echo = await create({ name: "Echo", section: "Marketing", useDefaults: false });
     expect(echo.section).toBe("Marketing");
     expect(echo.access, "nothing of its own is shared: the department's list is what gives it").toEqual(PRIVATE);
-    expect(echo.visibility).toEqual({ people: [OLIVE] });
 
     expect(sees(echo, MIRA).bot(echo.id)).toBe(true);
     expect(sees(echo, MIRA).level(echo.id)).toBe("chat");

@@ -20,10 +20,8 @@ const owner: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
 function selfHosted(names: MeRouteDeps["names"]) {
   const changed = vi.fn();
   const routes = createMeRoutes({
-    team: null, session: (auth) => (auth.kind === "session" ? auth.session : null), changed, names,
-    welcome: { read: () => { throw new Error("no welcome off a team"); }, save: () => { throw new Error("no welcome off a team"); } },
+    session: (auth) => (auth.kind === "session" ? auth.session : null), changed, names,
     profile: () => { throw new Error("no member profile off a team"); }, save: () => { throw new Error("no member profile off a team"); },
-    seed: () => { throw new Error("no member profile off a team"); }, seeded: () => [],
   });
   return { routes, changed };
 }
@@ -78,11 +76,9 @@ describe("/api/me in server mode", () => {
     const changed = vi.fn(), setName = vi.fn();
     const profile = (record: SessionRecord) => ({ name: "", email: record.email ?? "", aboutMe: about.get(record.userId!) ?? "" });
     const routes = createMeRoutes({
-      team: null, session: (auth) => (auth.kind === "session" ? auth.session : null), changed,
+      session: (auth) => (auth.kind === "session" ? auth.session : null), changed,
       names: { store: { of: () => null, byKey: () => null, save: setName, lineNames: (fallback) => fallback }, shownAs: (record) => `${record.userId} of the account` },
-      welcome: { read: () => { throw new Error("no welcome off a team"); }, save: () => { throw new Error("no welcome off a team"); } },
       profile, save: (record, patch) => { about.set(record.userId!, patch.aboutMe ?? ""); return profile(record); },
-      seed: () => { throw new Error("no seed in server mode"); }, seeded: () => [],
     });
     const call = (method: string, auth: RequestAuth, body?: unknown) => callRoute(routes, { method, path: "/api/me", auth, ...(body === undefined ? {} : { body }) });
     return { call, changed, setName, about };

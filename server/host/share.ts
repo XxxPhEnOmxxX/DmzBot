@@ -14,7 +14,6 @@ import { createShareRoutes, createShareToolRoute } from "../routes/share.ts";
 import { createShareHost, type ShareHostDeps } from "../share.ts";
 import { createCommunityPublisher } from "../share-publish.ts";
 import type { BotRecord, GroupRecord } from "../store.ts";
-import { createTeamTemplates } from "../team-templates.ts";
 import { createShareGithubAccess, type ShareGithubAccessDeps } from "./share-github-access.ts";
 
 export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups" | "brief" | "botFolder" | "collectTeamSkills" | "skillFiles"> {
@@ -31,9 +30,7 @@ export interface ShareWiringDeps extends Pick<ShareHostDeps, "dataDir" | "groups
   publicBot(bot: BotRecord): WireBot;
   publicGroup(group: GroupRecord): WireGroup;
   broadcast(payload: Record<string, unknown>): void;
-  /** A Team Cloud's team: it gets a library of its own templates. */
-  team: { name: string } | null;
-  /** A request's person on a Team Cloud, and how the team's library names them. */
+  /** A request's person in server mode, and how the team's library names them. */
   personOf(auth: RequestAuth): string | null;
   who(auth: RequestAuth): string | undefined;
   github: ShareGithubAccessDeps;
@@ -58,8 +55,7 @@ function systemUserName(): string | undefined {
 }
 
 export function createShareWiring(deps: ShareWiringDeps) {
-  // A Team Cloud's profile is nobody's own, so it neither names the publisher nor is taken out for them.
-  const profileName = () => (deps.team ? undefined : deps.github.cfg().profile?.name?.trim() || undefined);
+  const profileName = () => deps.github.cfg().profile?.name?.trim() || undefined;
   const host = createShareHost({
     dataDir: deps.dataDir, bots: deps.bots, groups: deps.groups, routines: deps.routines, brief: deps.brief, botFolder: deps.botFolder,
     collectTeamSkills: deps.collectTeamSkills, skillFiles: deps.skillFiles, picture: botPicture,
@@ -68,7 +64,8 @@ export function createShareWiring(deps: ShareWiringDeps) {
     patch: (threadId, messageId, text, template) => deps.patchMessage(threadId, messageId, { text, template }),
   });
   const view = { publicBot: deps.publicBot, publicGroup: deps.publicGroup, broadcast: deps.broadcast };
-  const library = deps.team ? { team: deps.team.name, templates: createTeamTemplates(deps.dataDir) } : null;
+  // No team library of templates: it came with a Team Cloud.
+  const library = null;
   const github = createShareGithubAccess(deps.github);
   const routes = createShareRoutes({
     host, localFolders: deps.localFolders, ...view, library, github, personOf: deps.personOf, who: deps.who,

@@ -8,7 +8,6 @@ import { sameAccess, visibilityFromAccess } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import type { WireBot } from "../../shared/wire.ts";
 import { accessOf, parseBotAccess, peopleHere, sameAudience } from "../bot-visibility.ts";
-import type { CloudTeam } from "../cloud-team.ts";
 import { refusalFor } from "../host/bot-access-gate.ts";
 import type { AdminActionRow } from "../admin-activity.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
@@ -20,12 +19,9 @@ import { PASS, type RouteHandler } from "./table.ts";
 const ONE_BOT = /^\/api\/bots\/([\w-]{1,128})\/access$/;
 
 export interface BotAccessRouteDeps {
-  team: CloudTeam | null;
-  people: { has(email: string): boolean } | null;
-  /** The people of server mode; null in local mode and on a Team Cloud. */
+  /** The people of server mode; null in local mode. */
   serverPeople: Pick<PeopleDirectory, "isActive"> | null;
   store: Pick<Store, "bot" | "patchBot" | "groups" | "sections">;
-  levelOf(auth: RequestAuth, botId: string): string;
   wireBot(bot: BotRecord): WireBot;
   publicGroupState(group: GroupRecord): unknown;
   broadcast(payload: Record<string, unknown>): void;
@@ -78,19 +74,19 @@ export function createBotAccessRoutes(deps: BotAccessRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     const one = method === "PUT" ? ONE_BOT.exec(path) : null;
     if (!one) return PASS;
-    const { team, people, serverPeople, store } = deps;
-    if (!serverPeople && (!team || !people)) return json(res, 400, { error: "Only a team's bots are shared." });
+    const { serverPeople, store } = deps;
+    if (!serverPeople) return json(res, 400, { error: "Only a team's bots are shared." });
     const bot = store.bot(one[1]!);
     if (!bot) return json(res, 404, userError("serverError.bot.missing"));
-    if (serverPeople ? !may(auth, "bots.manage") : deps.levelOf(auth, bot.id) !== "edit") return json(res, 403, refusalFor(bot.name, "edit"));
+    if (!may(auth, "bots.manage")) return json(res, 403, refusalFor(bot.name, "edit"));
     // Security invariant: a person's own DmzBot is theirs alone; no sharing is written for it, by anyone.
-    if (serverPeople && bot.defaultBot?.person) return json(res, 409, { error: `${bot.name} is a person's own and is never shared.` });
+    if (bot.defaultBot?.person) return json(res, 409, { error: `${bot.name} is a person's own and is never shared.` });
     const body = await readBody(req);
     const current = store.bot(bot.id);
     if (!current) return json(res, 404, userError("serverError.bot.missing"));
-    const parsed = parseBotAccess(body, serverPeople ? serverEntries(current, serverPeople) : undefined);
+    const parsed = parseBotAccess(body, serverEntries(current, serverPeople));
     if (!parsed.ok) return json(res, 400, { error: parsed.error });
-    const settled = settledAccess(current, parsed.access, (entry) => serverPeople !== null || people!.has(entry));
+    const settled = settledAccess(current, parsed.access, () => true);
     if (!settled.ok) return json(res, 400, { error: settled.error });
     const before = accessOf(current);
     const updated = writeAccess(deps, current, settled.access);

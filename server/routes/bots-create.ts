@@ -47,9 +47,7 @@ export interface BotCreateRouteDeps {
   defaultSelection(): Promise<ModelSelection>;
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   wireBot(bot: BotRecord): WireBot;
-  /** A Team Cloud: a new bot records who created it, and may name who it reports to. */
-  team?: { name: string; people: { has(email: string): boolean } } | null;
-  /** The people of server mode: whoever makes a bot is its owner, by their key. Null in local mode and on a Team Cloud. */
+  /** The people of server mode: whoever makes a bot is its owner, by their key. Null in local mode. */
   serverPeople?: Pick<PeopleDirectory, "isActive"> | null;
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
   personaliseSetupCard?(bot: BotRecord): void;
@@ -139,7 +137,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
       if (auth.kind === "session" && !may(auth, "bots.manage")) {
-        const makes = deps.serverPeople ? may(auth, "bots.create") : Boolean(deps.team && auth.session.membershipAuthority === "team" && auth.session.email);
+        const makes = deps.serverPeople ? may(auth, "bots.create") : false;
         if (!makes) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
         const field = memberBotCreateViolation(body);
         if (field) return json(res, 403, { error: `forbidden: "${field}" is an admin's to set` });
@@ -209,15 +207,8 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           return json(res, 400, { error: "section must be at most 60 characters" });
         }
       }
-      const creator = auth.kind !== "session" ? undefined : deps.serverPeople ? personKey(auth.session) : auth.session.membershipAuthority === "team" ? auth.session.email : undefined;
-      let reportsTo: string | undefined;
-      if (body.reportsTo !== undefined && body.reportsTo !== null) {
-        if (!deps.team) return json(res, 400, userError("serverError.owner.teamOnly"));
-        if (typeof body.reportsTo !== "string" || !body.reportsTo.trim()) return json(res, 400, { error: "reportsTo must be an email" });
-        const email = body.reportsTo.trim().toLowerCase();
-        if (email !== creator?.toLowerCase() && !deps.team.people.has(email)) return json(res, 400, userError("serverError.owner.choose", { team: deps.team.name }));
-        reportsTo = email;
-      }
+      const creator = auth.kind === "session" && deps.serverPeople ? personKey(auth.session) : undefined;
+      if (body.reportsTo !== undefined && body.reportsTo !== null) return json(res, 400, userError("serverError.owner.teamOnly"));
       let selection: ModelSelection;
       if (body.modelSelection === undefined) {
         selection = await defaultSelection();
@@ -242,7 +233,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, modelSelection: selection,
         avatarId: settings.avatarId, toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody ?? look?.mascotBody,
         mascotMaterial: kept.id || settings.mascotMaterial !== undefined ? undefined : NEW_BOT_FINISH,
-        ...((deps.team || deps.serverPeople) && creator ? { createdBy: creator } : {}), ...(reportsTo ? { reportsTo } : {}),
+        ...(deps.serverPeople && creator ? { createdBy: creator } : {}),
         ...(audience ? { visibility: audience } : {}) }, { ...(kept.id ? { ...kept, seedMessages: false } : {}), settle: (made) => {
         const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, ...ordinary } = settings;
         store.patchBot(made.id, {
