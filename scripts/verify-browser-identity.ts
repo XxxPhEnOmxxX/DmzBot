@@ -154,6 +154,8 @@ export interface BotBrowserOptions {
   log?: (line: string) => void;
   /** The identity connections, in place of the server's own: a test can slow one down. */
   sidecars?: IdentitySidecars;
+  /** Builds Windows' windowless launcher, in place of the server's own: a test can make it fail. */
+  buildLauncher?: (path: string) => Promise<void>;
 }
 
 /** A browser tool call, as the bot makes it. */
@@ -174,9 +176,14 @@ export async function withBotBrowser<T>(options: BotBrowserOptions, work: (call:
   // runner's HOME is a temporary folder, so the real one comes from the user database.
   const home = userInfo().homedir;
   const session = `${options.sessionPrefix ?? "dmz-identity"}-${randomBytes(3).toString("hex")}`;
-  const launcher = new ChromeLauncher({ dataDir: join(scratch, "data"), env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_CHROME_PATH: options.chrome }, log, ...(options.sidecars ? { sidecars: options.sidecars } : {}) });
-  // Where the launcher adds nothing (DMZ_BROWSER_LEGACY_SHELL=1, a headless shell), agent-browser would otherwise look for a
-  // browser of its own, such as an installed Google Chrome, instead of the one named here.
+  const launcher = new ChromeLauncher({
+    dataDir: join(scratch, "data"), env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_CHROME_PATH: options.chrome }, log,
+    ...(options.sidecars ? { sidecars: options.sidecars } : {}), ...(options.buildLauncher ? { buildLauncher: options.buildLauncher } : {}),
+  });
+  // Read once the launcher is prepared: on Windows, only then is it known whether agent-browser gets the windowless launcher
+  // or the cmd.exe one. Where the launcher adds nothing (DMZ_BROWSER_LEGACY_SHELL=1, a headless shell), agent-browser would
+  // otherwise look for a browser of its own, such as an installed Google Chrome, instead of the one named here.
+  await launcher.prepare();
   const launcherEnv = launcher.env();
   // Like every bot browser, this one browses through an egress gate; desktop rules let it reach loopback pages.
   const decided = new Set<number>();
@@ -196,7 +203,6 @@ export async function withBotBrowser<T>(options: BotBrowserOptions, work: (call:
   });
   try {
     await prepareBrowserSessionState(options.engine, session, { env: spec.env, persistent: false });
-    await launcher.prepare();
     return await work((name, args) => runtime.agentRpc(session, spec, "tools/call", { name, arguments: args }), decided, launcher);
   } finally {
     await closeBrowserSession(options.engine, browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session })).catch(() => false);

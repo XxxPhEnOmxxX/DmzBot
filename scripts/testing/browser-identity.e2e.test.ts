@@ -87,4 +87,17 @@ describe.skipIf(!enabled)("a bot's browser on a real Chrome", () => {
     const { readout } = await verifyBrowserIdentity({ engine, chrome, out, sessionPrefix: "dmz-id-slow", sidecars });
     expect(readout.checks.filter((check) => !check.pass).map((check) => `${check.check}: ${check.detail}`)).toEqual([]);
   }, 240_000);
+
+  // A Windows that cannot build the windowless launcher (no compiler, a policy) gets the cmd.exe one, which agent-browser
+  // 0.45.0 starts by its canonical \\?\ path with CreateProcessW.
+  it.runIf(process.platform === "win32")("opens the page through the cmd.exe launcher when the windowless one cannot be built", async () => {
+    const { engine, chrome } = await realBrowser();
+    const lines: string[] = [];
+    const { readout } = await verifyBrowserIdentity({
+      engine, chrome, out, sessionPrefix: "dmz-id-cmd", log: (line) => lines.push(line),
+      buildLauncher: async () => { throw new Error("no compiler on this machine"); },
+    });
+    expect(lines.filter((line) => line.includes("Chrome starts through cmd.exe"))).toHaveLength(1);
+    expect(readout.checks.filter((check) => !check.pass).map((check) => `${check.check}: ${check.detail}`)).toEqual([]);
+  }, 240_000);
 });
