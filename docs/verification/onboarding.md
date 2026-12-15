@@ -147,7 +147,7 @@ window itself.
 ## Straight into the chat
 
 ```sh
-pnpm exec vitest run src/lib/onboarding.test.ts src/lib/default-bot.test.ts src/lib/corner-popup.test.ts src/components/onboarding src/components/HelperIntro.test.ts src/components/AppNotices.test.ts src/components/DmzBotWelcome.gate.test.ts src/components/TeamWelcome.test.ts
+pnpm exec vitest run src/lib/onboarding.test.ts src/lib/default-bot.test.ts src/lib/corner-popup.test.ts src/components/onboarding src/components/HelperIntro.test.ts src/components/AppNotices.test.ts src/components/DmzBotWelcome.gate.test.ts
 ```
 
 - `src/components/onboarding/WelcomeFlow.test.ts` renders the flow in
@@ -167,8 +167,6 @@ pnpm exec vitest run src/lib/onboarding.test.ts src/lib/default-bot.test.ts src/
   `src/components/onboarding/FirstConversationTour.test.ts` keeps its
   spotlights off; `src/components/DmzBotWelcome.gate.test.ts` keeps DmzBot's
   first-launch card for older installs only.
-- `src/components/TeamWelcome.test.ts` checks a teammate's finished welcome
-  counts What's new as seen.
 - `src/components/onboarding/GuidedTour.test.ts` and
   `src/components/onboarding/WelcomeGate.test.ts` check the app tour never
   starts by itself, also after a reload.
