@@ -1740,3 +1740,24 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-15-03, 2026-12-13-13 e 2026-12-14-23.
 - **Validade:** até cada levantamento voltar ao orquestrador.
 - **Efeito:** três levantamentos só de leitura na `origin/main` (`6e7a90baf3`), sem worktree, commit, vitest ou vaga de teste, com o resultado em scratch local. O plano curto da 15-03 e as perguntas do grilling da 13-13 voltam ao usuário; a spec da 14-23 só começa com o grilling dela. Os três achados dos revisores não foram registrados.
+
+<a id="plano-da-15-03"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-15-03, limpeza dos worktrees da 12-08 e da 12-19 e três achados registrados
+
+- **Pergunta:** (1) o plano curto da 15-03, do levantamento só de leitura ([#levantamentos-15-12](#levantamentos-15-12), `origin/main` `6e7a90baf3`), com as decisões Q1 a Q7: só a correção central; apagar só `dv-*`; vitest e evals; a falha de remoção só avisa; `claude-sign-in.ts` fora; executar já; catraca contra `mkdtemp` adiada; (2) o worktree da 2026-12-12-08, com alteração não commitada, e o da 2026-12-12-19, com mídia só local; (3) três achados dos revisores, a registrar como correção.
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-15-03, 2026-12-15-04, 2026-12-15-05 e 2026-12-15-06; os worktrees da 2026-12-12-08 e da 2026-12-12-19.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **Fatos:** `server/testing/setup.ts:14,63-66` cria e remove uma casa por arquivo (funciona); além dela, 1.095 testes, 23 helpers e o código de produto criam pastas direto no `tmpdir()` do sistema (1.972 chamadas de `mkdtemp`, 1.302 arquivos, 1.650 prefixos), 118 arquivos com helper próprio, ~220 arquivos com menos remoções que criações (80 sem nenhuma), 34 chamadas de `removeTempDir` sem `await` (`server/bot-link/link.test.ts:240`) e `removeTempDir` que desiste só no stderr (`server/testing/cleanup.ts:64`). O `afterAll` não roda quando a execução é morta; no Windows, banco e cwd presos (`bot-link-*` fica só com `runtime.db`) impedem a remoção dentro do processo. `vite.config.ts:80-105` não tem `globalSetup` nem `test.env`.
+  - **Mudança:** (1) raiz por execução: `test.env` de `vite.config.ts` e de `evals/vitest.config.ts` põe `TEMP`, `TMP` e `TMPDIR` numa pasta curta e própria dentro do que já valia (`dv-<pid>` sob o `TMPDIR`/`TEMP` do ambiente); (2) `globalSetup` novo (`server/testing/global-setup.ts`): cria a raiz, varre raízes de pid morto, e no `teardown` imprime o relatório do que os testes deixaram (contagem e MB por prefixo, até 10 linhas) e remove a raiz com retentativa, só avisando se um órfão a segura; (3) `setup.ts` e os arquivos de teste não mudam; (4) nada é apagado fora da raiz `dv-*`; as pastas antigas da temporária continuam como estão (limpeza única à parte, a pedido).
+  - **Testes vermelhos:** (a) unidade do `global-setup` com pasta base temporária própria: cria a raiz com o pid; a varredura apaga a de pid morto e mantém a de pid vivo e a que não é `dv-*`; o `teardown` apaga a raiz mesmo com um arquivo preso que é solto depois; o relatório lista os prefixos; (b) um teste que roda no vitest e falha hoje: `tmpdir()`, `process.env.TEMP`, `TMP` e `TMPDIR` e `dmz-test-home-*` estão dentro da raiz da execução, e um filho com `env: process.env` enxerga o mesmo; (c) o caso de `TMPDIR` já definido (como em `ci.yml:206-209`): a raiz nasce dentro dele.
+  - **Verificação:** os dois testes novos, mais `bot-link/link.test.ts`, `host/team-connections-host.test.ts` e `media-router.test.ts` (três que vazam hoje) com a pasta temporária conferida antes e depois, `pnpm lint`, `pnpm typecheck`; no Windows (`AGENTS.md:70`) e o CI (cgroup `ci.yml:206-209`, shards Windows e macOS).
+  - **Fora:** editar arquivo de teste ou trocar `mkdtemp` por helper; `claude-sign-in.ts:76,108`; `node --test` do Electron e scripts de smoke e bench; qualquer limpeza das pastas que já estão na temporária; catraca contra novo `mkdtemp`; a causa do `runtime.db` preso em `bot-link-*` (o relatório do teardown a mostra, e a correção é de teste à parte, depois da 13-06 e do passo 3).
+  - **Ordem:** agora, antes e independente da 2026-12-13-06 e do passo 3 da 2026-12-14-26 (nenhum arquivo em comum); branch `dev/2026-12-15-03-limpar-temporarios` a partir da `main` atual.
+
+---
+  - **Decisões Q1 a Q7:** como recomendadas acima.
+  - **Worktrees:** a alteração não commitada da 12-08 já está na `main` (o campo `permission` de `sse-replay.ts` e o caso "the event stream follows the permissions"); foi guardada como patch no scratch local e descartada. A mídia e os scripts locais da 12-19 (108 arquivos) foram copiados para o scratch do checkout principal. Os dois worktrees saem pelo `clean-branches`.
+  - **Achados registrados:** 2026-12-15-04, 2026-12-15-05 e 2026-12-15-06.
