@@ -1467,3 +1467,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26.
 - **Validade:** até a entrega.
 - **Efeito:** a ADR 0016 passa a `accepted`. O plano é escrito a partir da spec; os inventários, o experimento da Q313 e os mapas de remoção ficam em `.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, como insumo citado pelo plano. A execução segue a ordem da Q329: depois do merge da 2026-12-13-05 e da 2026-12-13-06.
+
+<a id="plano-da-14-26-aprovado"></a>
+
+## 2026-12-14 — Plano da 2026-12-14-26 aprovado
+
+- **Pergunta:** aprovar o [plano](../contexts/servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md) da retirada do modo local.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-26.
+- **Validade:** até a entrega.
+- **Efeito:** a execução começa depois do merge da 2026-12-13-05 e da 2026-12-13-06, na ordem 1 (com o 2 em paralelo), 3, 4a, 4b, 6a, 5, 6b e 7; os mockups do 6b voltam ao usuário antes do código.
