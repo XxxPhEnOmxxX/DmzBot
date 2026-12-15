@@ -2143,3 +2143,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a mudança fica `descartada`, sem código: com a 2026-12-14-26 o instalador do Windows não leva servidor nem motor de navegador ([spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md)), e o navegador dos bots roda no servidor da empresa; o lançador do Windows só serve ao modo local, que sai;
   - o PR #69 fecha sem merge; o teste do Windows e o ajuste de `verify-browser-identity.ts` ficam no histórico do PR;
   - quem desenvolve o modo servidor no Windows sem o `.exe` segue sem navegador do bot até a 2026-12-14-26; não há instalação em uso.
+
+<a id="grok-bot-sai"></a>
+
+## 2026-12-15 — A migração do Grok Bot sai inteira, numa remoção própria (2026-12-15-14)
+
+- **Pergunta:** a 2026-12-14-20 trocaria só o título “Migrar do Grok Bot”, com a migração local ficando ([`#dependencias-da-12-09`](#dependencias-da-12-09), item 5). A sobra apontada na 2026-12-09-10 era o aviso da primeira abertura. O levantamento só de leitura mostrou que a função tem também o conector “DmzBot MCP” (`hand_off_task`, `task_status`), inerte desde a 2026-12-09-10 por depender do serviço de apps conectados, e que a 2026-12-14-26 tira as rotas no passo 4a.5, mas deixa a interface até o 6a ou o 7.
+- **Citação:** "Quero remover o aviso e a função de importar do grok bot"; às perguntas de trilha e do conector, "Sim, remoção" e "Sai junto".
+- **Escopo:** a nova 2026-12-15-14; a 2026-12-14-20; a 2026-12-14-26 (passo 4a.5).
+- **Validade:** até a entrega da 2026-12-15-14.
+- **Efeito:**
+  - **2026-12-15-14**, remoção, Interface e desktop (toca Integrações e serviços auxiliares): saem o aviso e o anúncio, a importação, as rotas `/api/setup-import/grok*`, o conector e o handoff, as chaves `grokMove.*` e `settings.import.grok*`, a página `move-from-grok-bot` e o evento `grok_move_popup`; a rota genérica `/api/setup-import` fica para o 4a.5 da 14-26;
+  - substitui o item 5 de `#dependencias-da-12-09` quanto ao Grok: a 2026-12-14-20 fica com os textos de Cloud do grupo de servidores em Dispositivos;
+  - executa antes do passo 4a da 2026-12-14-26, com spec curta e plano em arquivo para aprovação do usuário; o grilling são as perguntas acima e as decisões do orquestrador abaixo;
+  - **decisões do orquestrador:** a regra de backup de `grok-connector-key` fica (o arquivo pode existir em dados antigos; apagar dado é mudança separada); o id `grok-move-2026-11` fica em `DESKTOP_NOTICES` como retirado, como o `boat-credit-2026-11`; `removeOldCursorSignIn` sai junto, porque não há instalação em uso; os dados que a importação gravou nos bots ficam como dado comum deles.
