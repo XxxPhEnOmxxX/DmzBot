@@ -57,7 +57,9 @@ Nenhum: o passo 1 é só documentação, sem comportamento novo (plano, “TDD: 
 - `git diff --check`: limpo nos dois commits.
 - Links relativos dos 12 arquivos tocados: nenhum quebrado (script de leitura, fora do repositório).
 - Conferência da Tarefa 1.2, `git grep -niE "modo local|servidor local|loopback|pareamento|embutid" docs/contexts/*/context.md`: 32 linhas (Distribuição 1, Identidade 17, Integrações 5, Interface 4, Provedores 1, Servidor 4), todas em uma destas classes. (a) texto novo que declara a retirada em curso; (b) item que ainda descreve código existente, agora com a marca “sai pela 14-26 (passo N)”; (c) “embutida”, falso positivo de fonte tipográfica (Interface:45); (d) o pareamento de um computador remoto (Integrações:20) e o loopback do Cloud home (Integrações:36), que não são do modo local; (e) a invariante “um navegador nunca recebe confiança de loopback” (Identidade:68) e os dois riscos abertos de loopback e `service` (Servidor:74, Identidade:97), descritos abaixo em “Desvios e dúvidas”, item 1.
-- `pnpm vitest run scripts/testing/verification-docs.test.ts --maxWorkers=2`: **não rodado**, a pedido do orquestrador (as vagas de teste estão ocupadas pelos passos em curso). Pendente.
+- `pnpm vitest run scripts/testing/verification-docs.test.ts --maxWorkers=2`, em `d4df47396b` (vaga liberada pelo orquestrador): 1 arquivo, 6 testes passaram, 23 s. Vaga devolvida ao fim do comando.
+- `pnpm lint`, em `42b3c14ea1` (depois do merge da `main` local, `acf2a377d2`): exit 0.
+- `pnpm typecheck`: não rodado, nenhum arquivo de código muda.
 
 ### Equivalente no modo servidor de cada invariante cujo teste saiu (Q318)
 
