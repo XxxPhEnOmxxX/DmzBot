@@ -10,8 +10,9 @@ const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8").replace
 const PAGE = "apps/docs/content/docs/connected-apps/index.mdx";
 const english = JSON.parse(read("src/locales/en.json")) as Record<string, string>;
 
-/** A sentence that promises a connected-apps service DmzBot runs, a Cloud, or a build that has one. */
-const GONE = /\b(managed|official|packaged|provision(s|ed)?|signed (desktop )?app)\b|\bCloud\b/i;
+/** A sentence that promises a connected-apps service DmzBot runs, a Cloud, or a build that has one. "Self-hosted" is
+ * the person's own Composio, so only a bare "hosted" counts. */
+const GONE = /\b(managed|official|packaged|provision(s|ed)?|signed (desktop )?app)\b|\bCloud\b|(?<!self-)\bhosted\b|\binstallers?\b.*\bincludes?\b/i;
 
 function sentences(text: string): string[] {
   const found: string[] = [];
