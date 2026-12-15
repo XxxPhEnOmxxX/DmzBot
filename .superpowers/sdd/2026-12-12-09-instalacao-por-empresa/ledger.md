@@ -10,7 +10,8 @@ Branch da trilha A: `dev/2026-12-12-09-instalacao-a`, a partir da `origin/main` 
 
 | Tarefa | Commit | Teste que falhou primeiro |
 | --- | --- | --- |
-| 0. Base e dependências (trilha A: versões e checksums) | este commit | — (conferência) |
+| 0. Base e dependências (trilha A: versões e checksums) | `a9fb32ac` | — (conferência) |
+| 2. Imagem do Caddy | `eacc4c20` | `scripts/docker-image.test.ts`, "the Caddy image of a company's VM": 4 testes vermelhos (`ENOENT` em `deploy/caddy/Dockerfile` e `go.mod`) |
 
 ## Tarefa 0 (trilha A)
 
@@ -58,3 +59,21 @@ A `caddy:2.11.9` roda como root, sem `User`. A camada dela traz `/usr/sbin/setca
   - `e17bb4fd`: `server/identity/service.ts` e duas catracas de teste (13-05).
   - `deploy/` não mudou.
 - **Fora da trilha A** (são da trilha B ou esperam decisão): o inventário de `deploy/`, do `install.sh`, do `update.sh` e do compose; a linha `em andamento` no registro; e o `Dockerfile` da raiz, o `docker.yml` e o `release.yml`. Estes três esperam o merge da 2026-12-13-06 e a decisão E13.
+
+## Tarefa 2 (trilha A)
+
+- **Arquivos.** `deploy/caddy/Dockerfile`, `go.mod`, `go.sum` e `main.go`. Os três últimos são os que o xcaddy gerou na Tarefa 0, sem edição.
+- **Testes** (`describe` novo no fim de `scripts/docker-image.test.ts`, sem mexer nos laços existentes, E5):
+  - as duas imagens base por digest;
+  - as versões aprovadas no `go.mod`, com `h1:` no `go.sum` para o módulo e para o `go.mod` de cada uma;
+  - os imports do `main.go`;
+  - `go build -mod=readonly -trimpath` com `GOTOOLCHAIN=local`, sem `go get`, `go mod` nem `xcaddy build`;
+  - `caddy list-modules` recusando a imagem sem `http.handlers.waf` ou `http.handlers.rate_limit`;
+  - `setcap cap_net_bind_service=+ep`, um usuário que não é root e dono de `/data` e `/config`, e nenhum `apk add`.
+- **O que ainda não roda no CI.** O `docker build` desta imagem, e com ele a conferência dos módulos dentro da imagem, só roda quando a Tarefa 4 puser a imagem no `docker.yml`, depois do merge da 2026-12-13-06. Até lá, a prova da compilação é a local da Tarefa 0.
+- **Gate local** (`eacc4c20`):
+  - `pnpm lint`: saída 0.
+  - `pnpm typecheck`: saída 0.
+  - `scripts/docker-image.test.ts`: 32 de 32.
+  - `pnpm exec vitest run scripts/ --maxWorkers=2`: 1090 passaram e 8 falharam, em `scripts/testing/deploy-update-podman.test.ts` (6) e `scripts/testing/update-runner.test.ts` (2). As mesmas 8 falham num worktree sem a 12-09. São do ambiente, não da mudança: a VM roda os testes como root, e o `update.sh` do Podman recusa root ("run it as that user, without sudo").
+- **`shellcheck`.** Não se aplica: a trilha A não tocou em script de shell.
