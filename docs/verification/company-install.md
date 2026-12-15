@@ -64,7 +64,7 @@ Each check names the spec's acceptance criterion it proves. Record each result a
 2. **List of addresses:** from an address outside the list, any page answers `403`; from one inside, it loads.
 3. **Limit:** many sign-in attempts in a row from one address reach `429` before the application's own lock.
 4. **WAF:**
-   - A Core Rule Set test payload on `/api/identity/*` is blocked.
+   - A Core Rule Set test payload on the sign-in route, `/api/identity/sign-in`, is blocked.
    - The same payload on the signed-in API is let through and recorded in Caddy's log.
    - The event stream keeps flowing for a signed-in person.
 5. **Real address:** the server's audit (`Settings → Audit`) shows the client's real address for a sign-in, over IPv4 and over IPv6. A forged `X-Forwarded-For` sent from the client does not change it.
