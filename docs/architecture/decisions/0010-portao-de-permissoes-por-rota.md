@@ -1,5 +1,7 @@
 # ADR 0010 — Portão de permissões por tabela central e divisão da autorização em três entregas
 
+> **Emendada pela [ADR 0016](0016-somente-modo-servidor.md)** (2026-12-14, mudança 2026-12-14-26): o item 1.5 da decisão (“o modo local não muda”) e a seção “2. Compatibilidade com as checagens de admin que ainda existem”. O texto original fica onde é história: as demais menções ao modo local, ao servidor embutido e à confiança `service` descrevem o que valia antes dessa ADR.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -37,11 +39,11 @@ A feature 2026-12-12-08 também ficou grande demais para um PR: perfis e portão
 2. **O que não está na tabela é negado**, também para o owner. Um teste-catraca falha quando o código tem uma rota `/api` sem regra.
 3. O portão roda antes de qualquer handler. A tabela diz o **mínimo** para entrar, e o handler pode exigir mais conforme o recurso ou o campo alterado. Nunca pode exigir menos.
 4. Handlers perguntam pela permissão com uma função única, `may(auth, permissão)`. Código novo não consulta o escopo `admin`.
-5. **O modo local não muda.** Ele continua com `requiredScope()` e os dois escopos, e `may()` responde por eles.
+5. **Não há modo local.** Emenda de 2026-12-14 ([ADR 0016](0016-somente-modo-servidor.md), §1.2): o modo local, `requiredScope()`, os escopos `admin` e `client` e a confiança `service` saem pela 2026-12-14-26, e `may()` responde só pelas permissões da pessoa. (Antes: o modo local continuava com `requiredScope()` e os dois escopos.)
 
 ### 2. Compatibilidade com as checagens de admin que ainda existem
 
-No modo servidor, uma sessão só recebe o escopo `admin` quando o perfil tem **todas** as permissões administrativas. Uma checagem ainda não convertida pode, portanto, negar a quem deveria passar, mas nunca liberar a quem não deveria. Uma lista fechada, que só pode diminuir, registra os arquivos que ainda consultam o escopo.
+No modo servidor, uma sessão só recebe o escopo `admin` quando o perfil tem **todas** as permissões administrativas. Uma checagem ainda não convertida pode, portanto, negar a quem deveria passar, mas nunca liberar a quem não deveria. Uma lista fechada, que só pode diminuir, registra os arquivos que ainda consultam o escopo. Emenda de 2026-12-14 ([ADR 0016](0016-somente-modo-servidor.md), §1.2): a lista chega a zero e a catraca `admin-scope-ratchet` sai com o passo 4b.4 da 2026-12-14-26; cada checagem vira `may(auth, "<permissão>")`, e o escopo `admin` deixa de existir.
 
 ### 3. Comandos no servidor
 
