@@ -85,11 +85,6 @@ export function cloudLendingRefusalText(why: CloudLendingRefusal | "memory-chang
   return `Only conversations you start with a bot, and routines you wrote, can use ${yours}. Start a new conversation with this bot to use it.`;
 }
 
-/** A routine's run that isn't proven the owner's (changed or made outside their chats): saving it in its editor renews it. */
-export function changedRoutineRefusalText(name: string, device: "Mac" | "PC" | "computer"): string {
-  return `"${name}" can't use your ${device} because it isn't confirmed as yours: it was last changed or made outside your own chats. Open it and save it to make it yours again.`;
-}
-
 
 /** Who may use the lent computer. */
 export function cloudHomeLendingRefusal(turn: CloudLendingTurn): CloudLendingRefusal | null {

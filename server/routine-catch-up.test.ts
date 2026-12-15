@@ -39,7 +39,7 @@ describe("the occurrences passed while nothing could start them", () => {
 });
 
 describe("what a due routine does", () => {
-  const plan = (schedule: RoutineSchedule, first: number, now: number, cloud = false) => planOccurrence({ schedule, nextRunAt: first }, now, cloud);
+  const plan = (schedule: RoutineSchedule, first: number, now: number) => planOccurrence({ schedule, nextRunAt: first }, now);
 
   it("runs on time with nothing else to say", () => {
     expect(plan(interval(60), START + HOUR, START + HOUR + 90_000)).toEqual({ scheduledFor: START + HOUR, first: START + HOUR, through: START + HOUR, count: 1, fields: {}, late: false });
@@ -63,9 +63,9 @@ describe("what a due routine does", () => {
     expect(one.fields).not.toHaveProperty("skipped");
     expect(one.fields).not.toHaveProperty("seenAt");
     expect(plan(daily, first, first + CATCH_UP_MS).fields).toEqual({});
-    const three = plan(daily, first, first + 2 * DAY + 13 * HOUR, true);
+    const three = plan(daily, first, first + 2 * DAY + 13 * HOUR);
     expect(three).toMatchObject({ scheduledFor: first, through: first + 2 * DAY, count: 3,
-      fields: { status: "missed", error: "Missed 3 scheduled runs because this Cloud was asleep or restarting", skipped: { count: 3, firstAt: first, lastAt: first + 2 * DAY, told: true } } });
+      fields: { status: "missed", error: "Missed 3 scheduled runs because this computer was asleep or DmzBot was not running", skipped: { count: 3, firstAt: first, lastAt: first + 2 * DAY, told: true } } });
     expect(three.older).toBeUndefined();
     expect(nextOccurrence(daily, Math.max(first + 2 * DAY + 13 * HOUR, three.through))).toBe(first + 3 * DAY);
   });
@@ -78,7 +78,7 @@ describe("what a due routine does", () => {
   });
 
   it("says the scheduler was held up, not that the computer was asleep, when a pass ended after the run came due", () => {
-    const held = planOccurrence({ schedule: interval(60), nextRunAt: START + HOUR }, START + 3 * HOUR + 10 * MINUTE, true, true);
+    const held = planOccurrence({ schedule: interval(60), nextRunAt: START + HOUR }, START + 3 * HOUR + 10 * MINUTE, true);
     expect(held).toMatchObject({ scheduledFor: START + 3 * HOUR, late: true });
     expect(held.older!.fields).toMatchObject({ error: "Missed 2 scheduled runs because the scheduler was held up starting another run", errorParams: { why: "routines.server.part.heldUp" } });
     expect(held.older!.fields.skipped!.behind).toMatch(/^late:/);

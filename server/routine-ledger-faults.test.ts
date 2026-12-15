@@ -258,14 +258,6 @@ describe("a computer asleep, or a server down, across due times", () => {
     expect(once.records()).toMatchObject([{ state: "missed", reason: "computer-off" }]);
   });
 
-  it("says a Cloud home was asleep or restarting", async () => {
-    const h = harness(START, folder(), { home: { cloud: true } });
-    h.manager.create(every(60));
-    await h.tickAt(START + 2 * HOUR + 20 * MINUTE);
-    expect(h.runs()[0]).toMatchObject({ status: "missed", error: "Missed because this Cloud was asleep or restarting", skipped: { count: 1 } });
-    expect(h.records().at(-1)).toMatchObject({ state: "missed", reason: "cloud-down" });
-  });
-
   it("spreads the late starts of many routines out instead of starting them all in one second", async () => {
     const h = harness();
     for (const index of [0, 1, 2, 3]) h.manager.create(every(60, { name: `Routine ${index}`, botId: `maus-${index}` }));

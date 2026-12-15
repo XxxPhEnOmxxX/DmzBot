@@ -1,11 +1,8 @@
 // Which turns on a Cloud home may use the Mac lent to it, read from the harness's own records (server/cloud-lending.ts
 // decides), and the plain words a turn that can't is told. A room member turn acts for the person's line that started
 // its run, for that turn generation alone, while the run lasts.
-import { changedRoutineRefusalText, cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, cloudLendingRefusalText, ONLY_THE_PERSON, type CloudLendingRefusal, type CloudLendingTurn } from "../cloud-lending.ts";
-import { unstamped } from "../cloud-owner-lines.ts";
-import { deviceWord } from "../lent-computers.ts";
-import { heldRoutineOf } from "../routine-list.ts";
-import type { Routine, RoutineManager, RoutineRun } from "../routines.ts";
+import { cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, type CloudLendingRefusal, type CloudLendingTurn } from "../cloud-lending.ts";
+import type { RoutineRun } from "../routines.ts";
 import type { Message, Store } from "../store.ts";
 import type { RoomRun } from "./acting-person.ts";
 
@@ -21,9 +18,6 @@ export interface CloudLendingTurnsDeps {
   activeRoutineRun(threadId: string): RoutineRun | null;
   ownerStartedRun(runId: string): boolean;
   routineRunIsOwners(run: RoutineRun, botId: string, threadId: string): boolean;
-  routines(): (Pick<RoutineManager, "listRoutines"> & Partial<Pick<RoutineManager, "routineHeld">>) | null;
-  routineAuthors: { authored(id: string, routine: Routine): boolean } | null;
-  lentPlatform(): Parameters<typeof deviceWord>[0];
 }
 
 export function createCloudLendingTurns(deps: CloudLendingTurnsDeps) {
@@ -65,26 +59,6 @@ export function createCloudLendingTurns(deps: CloudLendingTurnsDeps) {
     return judge(cloudLendingTurn(capability));
   }
 
-  /** Why this turn can't use the lent computer, in plain words for the person; null when it can or nothing is lent. */
-  function cloudLendingRefusalNotice(capability: Turn): string | null {
-    const conversation = conversationGate(capability);
-    if (!conversation) return null;
-    const changed = changedRoutineOnly(capability, conversation);
-    if (changed) return changedRoutineRefusalText(changed.name, deviceWord(deps.lentPlatform()));
-    const thread = store.messagesFor(capability.threadId);
-    const others = thread.filter((line) => line.role === "user" && !deps.ownerPerson(line.peerAsk ? undefined : line.sender?.id));
-    return cloudLendingRefusalText(conversation, { room: Boolean(store.groupByThread(capability.threadId)), fromBefore: others.length > 0 && others.every(unstamped),
-      botOpened: others.length === 0 && cloudBotOpened(capability.threadId), outside: others.length === 0 && thread.some(cloudReportFromOthers), memoryChanged: false, onCard: false, checkBack: false, device: deviceWord(deps.lentPlatform()) });
-  }
-
-  /** What a refused call answers: the notice, then that the bot should stop. `used`: the call tried to use the computer
-   * (or asked for it), not only to list it. */
-  function cloudLendingRefusalForBot(capability: Turn, _used = true): string | null {
-    const notice = cloudLendingRefusalNotice(capability);
-    if (!notice) return notice;
-    return `${notice} ${ONLY_THE_PERSON}`;
-  }
-
   function cloudLendingRefusal(capability: Turn): CloudLendingRefusal | "memory-changed" | "memory-changed-here" | null {
     return conversationGate(capability);
   }
@@ -92,24 +66,6 @@ export function createCloudLendingTurns(deps: CloudLendingTurnsDeps) {
   /** What the owner's phones take: every gate, with work handed on for the owner not counting as the owner's. */
   function cloudOwnTurnRefusal(capability: Turn): CloudLendingRefusal | "memory-changed" | null {
     return conversationGate(capability, cloudHomeOwnTurnRefusal);
-  }
-
-  /** The routine this turn runs, when the run is refused only because the routine is no longer the owner's (someone else
-   * changed it); a webhook's or another app's run, or one somebody else started by hand, is not this. */
-  function changedRoutine(capability: Turn): { runId: string; name: string } | undefined {
-    const turn = cloudLendingTurn(capability);
-    const automation = turn.request?.automation;
-    if (automation === undefined || automation === "webhook" || automation === "api") return undefined;
-    const run = turn.routineRun();
-    if (!run || run.ownerAuthored || run.triggerSource === "webhook" || run.triggerSource === "api" || (run.triggerSource === "manual" && !run.ownerStarted)) return undefined;
-    const active = deps.activeRoutineRun(capability.threadId);
-    const name = active ? heldRoutineOf(deps.routines(), active.routineId)?.name : undefined;
-    return active && name !== undefined ? { runId: active.id, name } : undefined;
-  }
-
-  /** That routine, when it is the only gate shut. */
-  function changedRoutineOnly(capability: Turn, conversation: CloudLendingRefusal) {
-    return conversation === "not-owner" ? changedRoutine(capability) : undefined;
   }
 
   /** A bot opened this conversation (a hand-off's work thread, one a bot started itself, a Chief's notices). */
@@ -139,21 +95,13 @@ export function createCloudLendingTurns(deps: CloudLendingTurnsDeps) {
     return [deps.threadStarter(threadId), ...(room && room.threadId !== threadId ? [deps.threadStarter(room.threadId)] : [])];
   }
 
+  /** A webhook's post or a routine's line: never the owner's own words. */
   function cloudReportFromOthers(line: Message): boolean {
-    if (line.webhookPost) return true;
-    const routineId = line.automation?.routineId ?? (line.kind === "routine.run" ? line.routineRun?.routineId : undefined);
-    if (!routineId) return false;
-    // Asked for every line of a conversation, and a routine can have thousands of lines in one: the routine is read as it is
-    // held at this moment, with nothing kept between lines and none of the list's health worked out (who wrote it rests on
-    // what it says and where it runs, never on its health).
-    const manager = deps.routines();
-    // An outside event's run belongs to no routine, so its words are never the owner's.
-    const routine = manager?.routineHeld ? manager.routineHeld(routineId) : manager?.listRoutines().find((candidate) => candidate.id === routineId);
-    return !routine || deps.routineAuthors?.authored(routine.id, routine) !== true;
+    return Boolean(line.webhookPost || line.automation?.routineId || (line.kind === "routine.run" && line.routineRun?.routineId));
   }
 
   return {
-    cloudLendingTurn, cloudLendingRefusalNotice, cloudLendingRefusalForBot, cloudLendingRefusal, cloudThreadStarters, cloudBotOpened, cloudReportFromOthers, handedInUnproven, cloudOwnTurnRefusal,
+    cloudLendingTurn, cloudLendingRefusal, handedInUnproven, cloudOwnTurnRefusal,
     /** A room member turn of this run started: its generation acts for the line the run answers. */
     roomTurnStarted(generation: string, run: RoomRun): void { roomTurnOperations.set(generation, run); },
     /** The run ended: none of its turn generations act for anyone any more. */

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { ONLY_THE_PERSON } from "../cloud-lending.ts";
 import { createCloudLendingTurns } from "./cloud-lending-turns.ts";
 
 const OWNER = "p_owner";
@@ -24,15 +23,11 @@ function lending({ lines = [own] as Record<string, unknown>[], room = false, sta
     activeRoutineRun: () => null,
     ownerStartedRun: () => false,
     routineRunIsOwners: () => false,
-    routines: () => null,
-    routineAuthors: null,
-    lentPlatform: () => "darwin",
   });
   if (room) host.roomTurnStarted("g1", { requestMessageId: "m1", cancelled: false } as never);
   return { host, opened: () => opened };
 }
 
-const handedIn = { id: "m1", role: "user", peerAsk: { botId: "b2" } };
 const webhookPost = { id: "w1", role: "bot", webhookPost: true };
 
 describe("handing the lent computer on (server/host/cloud-lending-turns.ts)", () => {
@@ -62,129 +57,20 @@ describe("handing the lent computer on (server/host/cloud-lending-turns.ts)", ()
   });
 });
 
-describe("what a turn hears when it can't use the lent Mac (server/host/cloud-lending-turns.ts)", () => {
-  it("a turn every gate allows hears nothing", () => {
-    const { host } = lending();
-    expect(host.cloudLendingRefusal(turn)).toBeNull();
-    expect(host.cloudLendingRefusalNotice(turn)).toBeNull();
-    expect(host.cloudLendingRefusalForBot(turn)).toBeNull();
+describe("which lines shut the lent computer (server/host/cloud-lending-turns.ts)", () => {
+  it("a turn every gate allows is not refused", () => {
+    expect(lending().host.cloudLendingRefusal(turn)).toBeNull();
   });
-  it("his own line in a webhook's thread is told a webhook posted there, not that someone else wrote", () => {
-    const { host } = lending({ lines: [own, webhookPost] });
-    expect(host.cloudLendingRefusal(turn)).toBe("someone-else");
-    expect(host.cloudLendingRefusalNotice(turn)).toBe("A webhook or a routine you didn't write posted in this conversation, so it can't use your Mac. Start a new conversation with this bot to use it.");
-  });
-  it("his own line in a conversation a bot opened is refused, and told so; the same judge keeps it out of what feeds memory", () => {
-    const { host } = lending({ openedBy: { botId: "b2", name: "CoS", kind: "work", at: 1 } });
-    expect(host.cloudBotOpened("t1")).toBe(true);
-    expect(host.cloudLendingRefusal(turn)).toBe("someone-else");
-    expect(host.cloudLendingRefusalNotice(turn)).toBe("A bot opened this conversation, so it can't use your Mac. Start a new conversation with this bot to use it.");
-    expect(lending().host.cloudBotOpened("t1")).toBe(false);
-  });
-  it("another person's line still says so", () => {
-    const { host } = lending({ lines: [own, { id: "m2", role: "user", sender: { id: "p_other", name: "Other" } }, webhookPost] });
-    expect(host.cloudLendingRefusalNotice(turn)).toContain("Someone else wrote in this conversation");
-  });
-  it("a refused call tells the bot to stop; the person's words stay apart", () => {
-    const { host } = lending({ lines: [handedIn] });
-    const notice = host.cloudLendingRefusalNotice(turn)!;
-    expect(notice).not.toContain(ONLY_THE_PERSON);
-    expect(host.cloudLendingRefusalForBot(turn)).toBe(`${notice} ${ONLY_THE_PERSON}`);
-    expect(ONLY_THE_PERSON).toMatch(/end your turn/u);
-    expect(ONLY_THE_PERSON).toMatch(/a conversation you open yourself/u);
-    expect(ONLY_THE_PERSON).toMatch(/another bot/u);
-  });
-});
-
-describe("a routine someone else changed (email 1a1bca40)", () => {
-  const routinePrompt = { id: "m1", role: "user", automation: { routineId: "r1" } };
-  function routineRun({ trigger = "schedule" as "schedule" | "manual" | "webhook" | "startup", ownerStarted = false, ownerAuthored = false } = {}) {
-    const run = { id: "run1", routineId: "r1", threadId: "t1", triggerSource: trigger };
-    return createCloudLendingTurns({
-      store: {
-        groupByThread: () => undefined,
-        messagesFor: () => [routinePrompt],
-        botByThread: () => ({ id: "b1" }),
-        taskByThread: () => ({ threadId: "t1", routineRunId: "run1" }),
-      } as never,
-      directRequest: () => ({ messageId: "m1", generations: new Set(["g1"]), automation: trigger }),
-      threadStarter: () => undefined,
-      ownerPerson: (person) => person === OWNER,
-      cardAnswerer: () => undefined,
-      activeRoutineRun: () => run as never,
-      ownerStartedRun: () => ownerStarted,
-      routineRunIsOwners: () => ownerAuthored,
-      routines: () => ({ listRoutines: () => [{ id: "r1", name: "Morning inbox" }] }) as never,
-      routineAuthors: { authored: () => ownerAuthored },
-      lentPlatform: () => "darwin",
-    });
-  }
-  const changed = "\"Morning inbox\" can't use your Mac because it isn't confirmed as yours: it was last changed or made outside your own chats. Open it and save it to make it yours again.";
-
-  it("its scheduled run is told, by name, how to make it theirs again", () => {
-    const host = routineRun();
-    expect(host.cloudLendingRefusal(turn)).toBe("not-owner");
-    expect(host.cloudLendingRefusalNotice(turn)).toBe(changed);
-    expect(host.cloudLendingRefusalForBot(turn)).toBe(`${changed} ${ONLY_THE_PERSON}`);
-    expect(routineRun({ trigger: "startup" }).cloudLendingRefusalNotice(turn)).toBe(changed);
-    expect(routineRun({ trigger: "manual", ownerStarted: true }).cloudLendingRefusalNotice(turn)).toBe(changed);
-  });
-  it("the owner's own routine still runs, and every other refusal keeps its words", () => {
-    expect(routineRun({ ownerAuthored: true }).cloudLendingRefusalNotice(turn)).toBeNull();
-    for (const host of [routineRun({ trigger: "webhook" }), routineRun({ trigger: "manual" })]) {
-      expect(host.cloudLendingRefusalNotice(turn)).not.toBeNull();
-      expect(host.cloudLendingRefusalNotice(turn)).not.toContain("isn't confirmed as yours");
+  it("a webhook's post, a routine's line and a run's report count as someone else's", () => {
+    for (const line of [webhookPost, { id: "x", role: "bot", automation: { routineId: "r1" } }, { id: "z", role: "bot", kind: "routine.run", routineRun: { routineId: "r1" } }]) {
+      expect(lending({ lines: [own, line] }).host.cloudLendingRefusal(turn)).toBe("someone-else");
     }
   });
-});
-
-describe("a routine's lines read one by one (server/host/cloud-lending-turns.ts)", () => {
-  const lines = Array.from({ length: 5_000 }, (_, at) => ({ id: `l${at}`, role: "bot", automation: { routineId: at % 2 ? "r1" : "r2" } }));
-  function reader(manager: (counts: { list: number; held: number }) => object, authored: (id: string) => boolean = (id) => id === "r1" || id === "r2") {
-    const counts = { list: 0, held: 0, asked: 0 };
-    const host = createCloudLendingTurns({
-      store: { groupByThread: () => undefined, messagesFor: () => lines, botByThread: () => ({ id: "b1" }), taskByThread: () => ({ threadId: "t1" }), setTaskOpenedBy: () => null } as never,
-      directRequest: () => undefined as never, threadStarter: () => undefined, ownerPerson: () => true, cardAnswerer: () => undefined,
-      activeRoutineRun: () => null, ownerStartedRun: () => false, routineRunIsOwners: () => false,
-      routines: () => manager(counts) as never,
-      routineAuthors: { authored: (id: string) => { counts.asked += 1; return authored(id); } } as never,
-      lentPlatform: () => "darwin",
-    });
-    return { host, counts };
-  }
-  const routinesOf = (ids: string[]) => ids.map((id) => ({ id, name: id }));
-
-  it("reads the held routine for each line and never lists every routine with its health", () => {
-    const { host, counts } = reader((count) => ({
-      listRoutines: () => { count.list += 1; return routinesOf(["r1", "r2"]); },
-      routineHeld: (id: string) => { count.held += 1; return routinesOf(["r1", "r2"]).find((routine) => routine.id === id); },
-    }));
-    expect(lines.some((line) => host.cloudReportFromOthers(line as never))).toBe(false);
-    expect(counts).toEqual({ list: 0, held: 5_000, asked: 5_000 });
+  it("a conversation a bot opened is refused; one it didn't open is not", () => {
+    expect(lending({ openedBy: { botId: "b2", name: "CoS", kind: "work", at: 1 } }).host.cloudLendingRefusal(turn)).toBe("someone-else");
+    expect(lending().host.cloudLendingRefusal(turn)).toBeNull();
   });
-
-  it("keeps nothing between lines: a routine removed or changed by someone else is theirs on the very next line", () => {
-    let held = ["r1", "r2"], mine = true;
-    const { host } = reader(() => ({ listRoutines: () => routinesOf(held), routineHeld: (id: string) => routinesOf(held).find((routine) => routine.id === id) }), () => mine);
-    expect(host.cloudReportFromOthers(lines[1] as never)).toBe(false);
-    mine = false;
-    expect(host.cloudReportFromOthers(lines[1] as never)).toBe(true);
-    mine = true; held = ["r2"];
-    expect(host.cloudReportFromOthers(lines[1] as never)).toBe(true);
-    held = ["r1", "r2"];
-    expect(host.cloudReportFromOthers(lines[1] as never)).toBe(false);
-  });
-
-  it("a manager that cannot give one routine is listed, as before", () => {
-    const { host, counts } = reader((count) => ({ listRoutines: () => { count.list += 1; return routinesOf(["r1", "r2"]); } }));
-    expect(lines.slice(0, 10).some((line) => host.cloudReportFromOthers(line as never))).toBe(false);
-    expect(counts.list).toBe(10);
-  });
-
-  it("an outside event's run, a webhook's post and a routine nobody holds are never the owner's", () => {
-    const { host } = reader(() => ({ listRoutines: () => routinesOf(["r1"]), routineHeld: (id: string) => routinesOf(["r1"]).find((routine) => routine.id === id) }));
-    expect(host.cloudReportFromOthers({ id: "w", role: "bot", webhookPost: true } as never)).toBe(true);
-    expect(host.cloudReportFromOthers({ id: "x", role: "bot", automation: { routineId: "gone" } } as never)).toBe(true);
-    expect(host.cloudReportFromOthers({ id: "y", role: "user" } as never)).toBe(false);
+  it("another person's line shuts it too", () => {
+    expect(lending({ lines: [own, { id: "m2", role: "user", sender: { id: "p_other", name: "Other" } }] }).host.cloudLendingRefusal(turn)).toBe("someone-else");
   });
 });

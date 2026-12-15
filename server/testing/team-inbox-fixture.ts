@@ -103,7 +103,7 @@ export function teamInbox(options: { server?: boolean; team?: boolean; place?: b
     ...(options.server ? { directory: { everyone: () => people.map(({ email, name, leftAt }) => ({ key: k(email), id: email, email, name, state: leftAt ? "disabled" as const : "active" as const })) } } : {}),
     // A place that is no team's (this computer, or a Cloud of one person): its one inbox.
     ...(options.place ? { place: createPlaceInbox({ dataDir, store: store as never, openCards: () => [], live: () => false, viewer: () => ({ kind: "owner" }), sees: () => true,
-      mayAnswer: () => true, guestOf: () => null, guestName: () => undefined, handedBy: () => null, send: (notification) => { notified.push(notification); }, now: tick }) } : {}),
+      mayAnswer: () => true, handedBy: () => null, send: (notification) => { notified.push(notification); }, now: tick }) } : {}),
     ...(options.named ? { named: options.named } : {}),
     dataDir,
     now: tick,
