@@ -110,8 +110,6 @@ export function teamInbox(options: { server?: boolean; team?: boolean; place?: b
     store: store as never,
     confined: (threadId) => (options.confined ?? []).includes(threadId),
     ...(options.departmentMembers ? { departmentMembers: () => options.departmentMembers! } : {}),
-    people: { everyone: () => people.map(({ email, role, leftAt }) => ({ email, role, firstSeenAt: 1, lastSeenAt: 1, ...(leftAt ? { leftAt } : {}) })) },
-    personName: (person) => people.find((one) => k(one.email) === person)?.name,
     audienceOf,
     starters: { get: (threadId) => starters.get(threadId), set: (threadId, person) => { starters.set(threadId, person); } },
     sees: (person) => ({

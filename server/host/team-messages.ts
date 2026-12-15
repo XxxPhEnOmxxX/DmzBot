@@ -8,7 +8,6 @@ import type { ServerResponse } from "node:http";
 import { z } from "zod";
 
 import { atLeast, isPersonKey, type BotAccessLevel } from "../../shared/bot-access.ts";
-import { nameFromEmail } from "../../shared/bot-owner.ts";
 import type { Notification } from "../../shared/notification.ts";
 import { mentionablePeople, teammateMentions } from "../../shared/person-mention.ts";
 import { mentionedDepartmentNames } from "../../shared/department-mention.ts";
@@ -52,12 +51,9 @@ export interface TeamMessagesDeps {
   dataDir: string;
   store: Pick<Store, "bot" | "bots" | "botByThread" | "groupByThread" | "groupTaskByThread" | "taskByThread" | "tasks" | "createTask" | "appendMessage" | "patchTask" | "patchGroup"
     | "patchMessage" | "messagesFor" | "activePath" | "onChange">;
-  people: { everyone(): ReadonlyArray<{ email: string; role: TeamRole; leftAt?: number }> } | null;
   /** Server mode: the people of identity.db, in any state; only the active ones are teammates. Where it is given, the
    * inbox and the tags work and message_person and the assistant that answers for a person do not. */
   directory?: { everyone(): ReadonlyArray<DirectoryPerson & { state: PersonState }> } | null;
-  /** The name a member chose on this team, by their person key; their address or nothing when they chose none. */
-  personName(person: string): string | undefined;
   audienceOf(threadId: string): Audience;
   starters: { get(threadId: string): string | undefined; set(threadId: string, person: string): void };
   /** What one person may see, as their own session would. */
@@ -98,14 +94,7 @@ export function createTeamMessages(deps: TeamMessagesDeps) {
   const store = deps.store;
   const now = deps.now ?? Date.now;
 
-  const nameOf = (email: string, key: string) => {
-    const chosen = deps.personName(key)?.trim();
-    return chosen && chosen !== email ? chosen : nameFromEmail(email);
-  };
-  const everyone = (): Person[] => directory ? directory.everyone().map((one) => ({ email: one.email, role: "member" as const, key: one.key, name: one.name, left: one.state !== "active" })) : (deps.people?.everyone() ?? []).map((one) => {
-    const key = keyOf(one.email);
-    return { email: one.email, role: one.role, key, name: nameOf(one.email, key), left: one.leftAt !== undefined };
-  });
+  const everyone = (): Person[] => (directory?.everyone() ?? []).map((one) => ({ email: one.email, role: "member" as const, key: one.key, name: one.name, left: one.state !== "active" }));
   const current = () => everyone().filter((one) => !one.left).sort((a, b) => a.name.localeCompare(b.name));
   const byKey = (key: string | null | undefined) => (key ? current().find((one) => one.key === key) : undefined);
 

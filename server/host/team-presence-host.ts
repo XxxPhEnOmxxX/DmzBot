@@ -1,11 +1,10 @@
-// Who is here on a Team Cloud, wired for the server (docs/team-cloud.md "Who is here"): the server's set of open event
-// streams lives here, and each team session's stream in it counts its person here (team-presence.ts). POST
+// Who is here in server mode, wired for the server: the server's set of open event streams lives here, and each stream of
+// a person of identity.db counts them here (team-presence.ts). POST
 // /api/presence/here says which conversation a window shows, and the frames go out on the streams themselves, outside
 // the replay buffer: presence is now or never.
 // Security: the one rule is `reads`. A conversation counts only when more than one person can read it (a bot's shared
 // chat, a group chat) and the person can; anything else, a private chat above all, is taken as "no conversation", so
 // nobody, an admin included, learns that it is open, which bot it is with or that it exists.
-import { ownerEmail } from "../../shared/bot-owner.ts";
 import { PRESENCE_HERE_PATH, type PersonPresence, type PresenceFrame } from "../../shared/team-presence.ts";
 import { audienceMember, type Audience } from "../audience.ts";
 import type { VisibleSet, Viewer } from "../bot-visibility.ts";
@@ -15,27 +14,16 @@ import { personKey } from "../person-key.ts";
 import type { SessionRecord } from "../sessions.ts";
 import type { EventWriter } from "../routes/event-feed.ts";
 import type { Store } from "../store.ts";
-import type { TeamRole } from "../cloud-team.ts";
 import { createTeamPresence, realClock, type PresenceClock, type PresenceEvent } from "../team-presence.ts";
 
 export interface PresenceStream extends Pick<EventWriter, "send"> {
   person?: Pick<SessionRecord, "id" | "email" | "userId" | "identityPerson" | "membershipAuthority" | "moveIn">;
 }
 
-/** What presence reads of the Cloud's roster. */
-export interface PresencePeople {
-  list(): ReadonlyArray<{ email: string; role: TeamRole }>;
-  onChange(listener: (email: string, change: "joined" | "role" | "left") => void): unknown;
-}
-
 export interface TeamPresenceHostDeps {
-  /** Null off a team: then nothing here does anything. */
-  people: PresencePeople | null;
-  /** Server mode: the people of identity.db. A person is then counted by their key, which an address change keeps, and the
-   * frames still name them by their address: it is shown, never kept. */
+  /** Server mode: the people of identity.db. A person is counted by their key, which an address change keeps, and the
+   * frames still name them by their address: it is shown, never kept. Null elsewhere: then nothing here does anything. */
   directory?: Pick<PeopleDirectory, "active"> | null;
-  /** A frame every team stream gets, replayed to one that reconnects (`team.people`). */
-  broadcast(payload: Record<string, unknown>): void;
   audienceOf(threadId: string): Audience;
   store(): Pick<Store, "botByThread" | "groupByThread" | "bot">;
   visibleTo(viewer: Viewer): Pick<VisibleSet, "thread">;
@@ -46,22 +34,19 @@ export interface TeamPresenceHostDeps {
 
 const TAB = /^[\w-]{1,64}$/;
 const THREAD_ID = /^[\w-]{1,100}$/;
-const PEOPLE_GAP_MS = 1_000;
 
-/** The person a team session speaks for; null for anything else (the server itself, a move-in sign-in). */
-function teamPerson(session: PresenceStream["person"] | undefined, perPerson: boolean): string | null {
-  if (perPerson) return session?.identityPerson ? personKey(session) : null;
-  return session?.membershipAuthority === "team" && session.email && !session.moveIn ? ownerEmail(session.email) : null;
+/** The person a session of identity.db speaks for; null for anything else (the server itself). */
+function teamPerson(session: PresenceStream["person"] | undefined): string | null {
+  return session?.identityPerson ? personKey(session) : null;
 }
 
 /** `streams` is the server's set of open event streams: adding one counts its person here, deleting it starts their
  * grace. */
 export function createTeamPresenceHost<Stream extends PresenceStream>(deps: TeamPresenceHostDeps) {
-  const { people } = deps;
   const directory = deps.directory ?? null;
-  const person = (session: PresenceStream["person"] | undefined) => teamPerson(session, directory !== null);
-  /** How the frames name a person: their address, or in server mode the address their account has now. */
-  const shownAs = (id: string): string | null => directory ? directory.active().find((one) => one.key === id)?.email ?? null : id;
+  const person = (session: PresenceStream["person"] | undefined) => teamPerson(session);
+  /** How the frames name a person: the address their account has now. */
+  const shownAs = (id: string): string | null => directory?.active().find((one) => one.key === id)?.email ?? null;
 
   /** More than one person can read it: never a conversation that is someone's own, nor one with someone's own bot. */
   function shared(threadId: string): boolean {
@@ -71,14 +56,9 @@ export function createTeamPresenceHost<Stream extends PresenceStream>(deps: Team
     const bots = group ? group.memberIds.map((id) => store.bot(id)) : [store.botByThread(threadId)];
     return bots.length > 0 && bots.every((bot) => !!bot && !bot.defaultBot?.person);
   }
-  function reads(email: string, threadId: string): boolean {
-    if (directory) {
-      const one = directory.active().find((candidate) => candidate.key === email);
-      return Boolean(one) && shared(threadId) && deps.visibleTo({ kind: "member", email: one!.email, person: one!.key }).thread(threadId);
-    }
-    const role = people?.list().find((person) => person.email === email)?.role;
-    if (!role || !shared(threadId)) return false;
-    return deps.visibleTo(role === "member" ? { kind: "member", email } : { kind: "all", email }).thread(threadId);
+  function reads(key: string, threadId: string): boolean {
+    const one = directory?.active().find((candidate) => candidate.key === key);
+    return Boolean(one) && shared(threadId) && deps.visibleTo({ kind: "member", email: one!.email, person: one!.key }).thread(threadId);
   }
 
   function sendTo(emails: ReadonlySet<string> | null, frame: PresenceFrame): void {
@@ -100,12 +80,7 @@ export function createTeamPresenceHost<Stream extends PresenceStream>(deps: Team
   }
 
   const clock = deps.clock ?? realClock;
-  const presence = people || directory ? createTeamPresence({ reads, emit, clock, graceMs: deps.graceMs ?? (Number(process.env.DMZ_TEAM_PRESENCE_GRACE_MS) || undefined) }) : null;
-  let peopleTimer: { cancel(): void } | undefined;
-  people?.onChange((email, change) => {
-    if (change === "left") presence?.forget(email);
-    peopleTimer ??= clock.later(() => { peopleTimer = undefined; deps.broadcast({ kind: "team.people" }); }, PEOPLE_GAP_MS);
-  });
+  const presence = directory ? createTeamPresence({ reads, emit, clock, graceMs: deps.graceMs ?? (Number(process.env.DMZ_TEAM_PRESENCE_GRACE_MS) || undefined) }) : null;
 
   const routes: RouteHandler = async ({ req, res, path, method, auth, json, readBody }) => {
     if (path !== PRESENCE_HERE_PATH) return PASS;
@@ -138,7 +113,7 @@ export function createTeamPresenceHost<Stream extends PresenceStream>(deps: Team
   return {
     routes,
     streams,
-    /** What the people list says of someone: whether they are here now. Undefined off a team. */
+    /** What the people list says of someone: whether they are here now. Undefined off server mode. */
     of: presence ? (email: string): PersonPresence => ({ here: presence.here(email) }) : undefined,
     /** Whether this person has the conversation open in a window now. */
     looking(email: string, threadId: string): boolean {
@@ -146,7 +121,6 @@ export function createTeamPresenceHost<Stream extends PresenceStream>(deps: Team
     },
     close(): void {
       presence?.close();
-      peopleTimer?.cancel();
     },
   };
 }
