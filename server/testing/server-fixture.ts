@@ -63,10 +63,22 @@ export interface FixtureOwner {
   api: FixtureApi;
 }
 
+/** A person of a server-mode fixture, and requests through the reverse proxy as them. Where a test paired a device, it
+ * seeds a person instead: the pairing's `client` scope is the "member" profile, and `admin` the "admin" profile. */
+export interface FixturePerson extends SeededPerson {
+  api: FixtureApi;
+}
+
+/** Seeds one person into the server-mode fixture that keeps `dataDir` and listens at `url`. */
+export function seedFixturePerson(dataDir: string, url: string, input: SeedPerson): FixturePerson {
+  const [seeded] = seedIdentity({ dataDir, people: [input] });
+  return { ...seeded!, api: fixtureApi(url, seeded!) };
+}
+
 /** Seeds the owner of the server-mode fixture that keeps `dataDir` and listens at `url`. */
 export function seedOwner(dataDir: string, url: string): FixtureOwner {
-  const [owner] = seedIdentity({ dataDir, people: [{ profile: "owner" }] });
-  return { auth: { cookie: owner!.cookie, token: owner!.token, env: { DMZBOT_URL: url, DMZBOT_TOKEN: owner!.token } }, api: fixtureApi(url, owner!) };
+  const owner = seedFixturePerson(dataDir, url, { profile: "owner" });
+  return { auth: { cookie: owner.cookie, token: owner.token, env: { DMZBOT_URL: url, DMZBOT_TOKEN: owner.token } }, api: owner.api };
 }
 
 /** Writes `people` into the identity.db of `dataDir`, in order. */

@@ -16,7 +16,7 @@ import { afterAll, beforeAll, expect,  } from "vitest";
 import { z } from "zod";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
 import { serverModeEnvironment } from "./fixture-fetch.ts";
-import { seedOwner, type FixtureOwner } from "./server-fixture.ts";
+import { seedFixturePerson, seedOwner, type FixtureOwner, type FixturePerson, type SeedPerson } from "./server-fixture.ts";
 import { PHONE_SECRET_INFO, phoneSecretAAD, type PhoneSecretContext } from "../phone-secret.ts";
 import { workerPort } from "./worker-port.ts";
 
@@ -261,6 +261,13 @@ export const releaseTurn = async (botId: string) => {
   } finally {
     rmSync(fakeClaudeRelease, { force: true });
   }
+};
+
+/** Server mode only: another person of this file's server, signed in, and requests through the proxy as them. A member
+ * unless `person` says otherwise; where a test paired a device, it seeds one of these instead. */
+export const asPerson = (person: SeedPerson = { profile: "member" }): FixturePerson => {
+  if (!owner) throw new Error("asPerson needs useIndexServer({ serverMode: true })");
+  return seedFixturePerson(join(home, ".dmzbot"), BASE, person);
 };
 
 export const asPairedPerson = async (label: string) => {
