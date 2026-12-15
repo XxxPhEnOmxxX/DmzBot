@@ -1841,3 +1841,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** o merge de todos os PRs (ADR 0006); a 2026-12-15-10.
 - **Validade:** até o merge da 2026-12-15-10.
 - **Efeito:** registrada a correção 2026-12-15-10. Até o merge dela, um PR pode ser mergeado com `browser identity (windows-latest)` vermelho se: for o único job vermelho; as falhas forem as 3 conhecidas (mesma mensagem do Chrome); o PR não tocar o navegador, o agent-browser nem esses testes; e o corpo do PR trouxer a classificação. Exceção ao "CI verde" da ADR 0006 só nesses termos.
+
+<a id="teste-da-raiz-na-15-03"></a>
+
+## 2026-12-15 — 15-03: um teste que supunha a pasta temporária na raiz é ajustado
+
+- **Pergunta:** com a raiz dos testes em `<tmp>/dv-<pid>` (plano da 15-03, [#plano-da-15-03](#plano-da-15-03)), `scripts/linux-after-install.test.mjs` ("resolves the test root before applying the temporary-directory boundary") sobe um só `..` a partir de `os.tmpdir()` esperando chegar a `/` e falha no CI. O plano dizia que os arquivos de teste não mudam.
+- **Citação:** decisão do orquestrador: o ajuste é consequência direta da mudança aprovada e não muda o que o teste prova; o hook de instalação não muda.
+- **Escopo:** 2026-12-15-03.
+- **Validade:** até a entrega da 15-03.
+- **Efeito:** o teste passa a resolver a raiz a partir do caminho real, em 2 linhas, no mesmo PR; qualquer outro teste com a mesma suposição volta ao orquestrador antes de mudar.
