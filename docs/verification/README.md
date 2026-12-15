@@ -107,6 +107,11 @@ Once `pnpm dev:seed` has run, `pnpm dev` with that `DMZ_DATA_DIR` uses this
 server-mode proxy even when the server runs in local mode. To go back, delete
 `dev-session.json` from that folder.
 
+**A company's install.** [Company install on a real VM](company-install.md)
+is the check by hand of the installer, its edge, backup and restore on a real
+VM with a real domain and a test release, before the first client. The e2e in
+Actions proves the rest on a runner.
+
 ## Drive
 
 Use only mapped, tested commands:

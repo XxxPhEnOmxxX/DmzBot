@@ -87,6 +87,16 @@ Mudança 2026-12-12-19: as camadas WebP e as prévias dos avatares vão no app e
 
 Mudança 2026-12-14-26, retirar o modo local (remoção, em andamento): [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), [spec](../servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) e [plano](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md). A [ADR 0009](../../architecture/decisions/0009-release-manual-em-rascunho.md) foi emendada por ela (o instalador do Windows é só cliente). O passo 1 é só documentação; `deploy/` muda no passo 5 e o empacotamento no 6a, depois das tarefas de `deploy/` da 2026-12-12-09.
 
+Mudança 2026-12-12-09, instalação por empresa no modo servidor (em andamento, em duas trilhas): [spec](specs/2026-12-14-instalacao-por-empresa.md) e [plano](plans/2026-12-14-instalacao-por-empresa.md). Ela entrega:
+- a imagem própria do Caddy em `deploy/caddy/` (Coraza com o CRS e caddy-ratelimit, por `go.mod` e `go.sum` versionados);
+- o backup cifrado do host (`deploy/backup.sh`: `sqlite3 .backup` de cada banco, `age`, 7 diárias e 4 semanais em `/var/backups/dmzbot`, a guarda de espaço e a cópia por comando);
+- o restore que revoga as sessões (`deploy/restore.sh`, com `dmzbot identity sessions revoke --all`);
+- o guia do operador ([`apps/docs/.../self-hosting/deploy-vps.mdx`](../../../apps/docs/content/docs/self-hosting/deploy-vps.mdx), com cópia em `docs/deploy-vps.md`) e o [roteiro da VM](../../verification/company-install.md).
+
+Os trechos que esperam outras tarefas estão marcados com `PENDENTE 12-09`.
+
+<!-- PENDENTE 12-09: rascunho da Tarefa 9; o fechamento da mudança reescreve este parágrafo com o que entrou. -->
+
 ADRs vigentes: [ADR 0001](../../architecture/decisions/0001-adocao-do-framework.md), adoção do framework de desenvolvimento; [ADR 0009](../../architecture/decisions/0009-release-manual-em-rascunho.md), release por disparo manual, em rascunho, e imagem só com o repositório privado (mudança 2026-12-13-02, [spec](specs/2026-12-13-primeira-release.md), [plano](plans/2026-12-13-primeira-release.md)). Mudança entregue: 2026-12-09-04, desvincular as atualizações do projeto de origem (commit `f4ce0fe`, [spec](specs/2026-12-09-desvincular-atualizacoes.md), [plano](plans/2026-12-09-desvincular-atualizacoes.md), [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). Mudança 2026-12-10-07, retirar a camada Enterprise do projeto de origem (commits `3d82abf9ea` e `727034f71c`, [spec](specs/2026-12-10-retirar-enterprise.md), [plano](plans/2026-12-10-retirar-enterprise.md), [relatório](../../../.superpowers/sdd/2026-12-10-07-retirar-enterprise/report.md)).
 
 <!-- unidades: .github/ build/ deploy/ scripts/ evals/ third_party/ .oss-scanner/ .harness/ .superpowers/ .claude/ announcements/ .well-known/ docs/ apps/ server/doctor/ server/perf/ server/usage-trace/ server/cache-sweep/ server/announcements/ server/limit-* server/usage-* server/sentinel/ server/headless/ server/fleet-* server/server-* server/self-* server/workspace-* server/cli-* -->

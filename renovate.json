@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "docker:pinDigests", "helpers:pinGitHubActionDigests"],
+  "enabledManagers": ["dockerfile", "gomod", "github-actions"],
+  "dockerfile": { "includePaths": ["deploy/caddy/**"] },
+  "gomod": { "includePaths": ["deploy/caddy/**"] },
+  "postUpdateOptions": ["gomodTidy"],
+  "packageRules": [
+    {
+      "description": "The Caddy edge (deploy/caddy): its base images and its Go modules (Caddy, Coraza with the CRS, caddy-ratelimit) move together, so the image is rebuilt and checked once.",
+      "matchFileNames": ["deploy/caddy/**"],
+      "groupName": "Caddy edge"
+    }
+  ]
+}
