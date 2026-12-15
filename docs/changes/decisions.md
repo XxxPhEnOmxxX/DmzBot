@@ -1730,3 +1730,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-24.
 - **Validade:** até a entrega da 14-24.
 - **Efeito:** opção A: um commit na 14-24 põe `fec0::/10` em `PRIVATE`, com um caso vermelho em `mcp-public-url.test.ts` e outro no teste da lista; o corpo do PR deixa de dizer que nada do que passa a contar como público alcança a máquina ou a rede local e lista as faixas que passam a públicas (inclusive `2001::/23` fora do Teredo e `100::/64`). O commit volta ao mesmo revisor, só no que mudou.
+
+<a id="levantamentos-15-12"></a>
+
+## 2026-12-15 — Levantamentos só de leitura da 2026-12-15-03, da 2026-12-13-13 e da 2026-12-14-23
+
+- **Pergunta:** com as vagas de teste tomadas e as demais mudanças presas à 2026-12-13-06, à 2026-12-14-26 ou à 2026-12-14-28, que planejamento só de leitura adiantar com os executores livres: o plano curto da 15-03, o preparo do grilling da 13-13, o preparo da spec da 14-23 e o registro de três achados dos revisores.
+- **Citação:** "15-03: plano curto,13-13: preparar grilling,14-23: preparar spec".
+- **Escopo:** 2026-12-15-03, 2026-12-13-13 e 2026-12-14-23.
+- **Validade:** até cada levantamento voltar ao orquestrador.
+- **Efeito:** três levantamentos só de leitura na `origin/main` (`6e7a90baf3`), sem worktree, commit, vitest ou vaga de teste, com o resultado em scratch local. O plano curto da 15-03 e as perguntas do grilling da 13-13 voltam ao usuário; a spec da 14-23 só começa com o grilling dela. Os três achados dos revisores não foram registrados.
