@@ -1593,3 +1593,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-34 e 2026-12-13-10.
 - **Validade:** até a entrega da 2026-12-14-34.
 - **Efeito:** a 14-34 fica `aberta` e começa depois do merge da 2026-12-13-05, na primeira vaga de teste. A rotina apontada para um bot que quem a cria não lê não tem promessa escrita: é insumo da 2026-12-13-10 (quem cria rotina). A 2026-12-14-30 (feature) esconde na interface o que esta correção recusa no servidor.
+
+<a id="q359-e-q360"></a>
+
+## 2026-12-15 — Q359 e Q360: últimas permissões do 4b.4
+
+- **Pergunta:** da segunda passada da tabela do 4b.4: Q359, quem muda um app salvo por outra pessoa; Q360, quem aprova o cartão de configuração de equipe (a Q119 da 05 tinha posto `connectors.manage`, mas o cartão atualiza e apaga bots).
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-26 e 2026-12-14-28.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** Q359 `bots.manage`; Q360 `bots.manage`, e também `bots.trust` nos campos de confiança, com o cartão de MCP em `connectors.manage`. Decisões do orquestrador no mesmo plano: o campo `scopes` fica no fio, calculado das permissões, até o passo 7.3, que o tira junto com os leitores do cliente; `token create` é reescrito no passo 5.1 sobre `POST /api/identity/me/tokens`. O plano da 2026-12-14-28 registra que a Q119 mudou no cartão de equipe.

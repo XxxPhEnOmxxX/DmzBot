@@ -197,9 +197,12 @@ Arquivos: M1 §4.7. Um commit por item, compilando, nesta ordem:
 3. **4b.3:** sai o loopback confiável (`resolveLoopbackTrust`, `LOOPBACK`, `localBrowserTrust`, `DMZ_DEV_TRUST_LOCAL_BROWSER`); nenhum `kind: "loopback"` fica em `server/`.
 4. **4b.4:** saem a confiança `service` e `SERVICE_ALLOW`, e também os escopos e `requiredScope`.
    - Cada um dos 16 usos de `ownerOrAdmin` e `mayOrAdminScope` vira `may(auth, "<permissão>")`. A tabela uso → permissão já está pronta (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/tabela-4b4-ownerOrAdmin.md`) e vai ao ledger antes do código, com as decisões: `today.ts` com as três permissões que a chamada nomeia; `window-prefs` com `server.manage`; o arquivo fora das pastas com `bots.trust` (Q119); o resumo da manhã e a presença com `server.manage` (Q351); o login do GitHub do servidor com `server.manage` (Q352). Uma permissão que não existir em `shared/identity/permissions.ts` faz o executor parar e perguntar.
-   - As checagens `admin` da Tarefa 7 da 2026-12-13-05 entram aqui com as permissões já decididas na Q119 e na Q113 (Q354): `canManageCommandAllowlist` com `bots.trust`; a revisão do dono em `bot-messages.ts` com `connectors.manage`, e também `bots.trust` quando o MCP é por comando.
+   - As checagens `admin` da Tarefa 7 da 2026-12-13-05 entram aqui com as permissões já decididas na Q119 e na Q113 (Q354): `canManageCommandAllowlist` com `bots.trust`; a revisão do cartão de MCP em `bot-messages.ts` com `connectors.manage`, e também `bots.trust` quando o MCP é por comando; o cartão de configuração de equipe com `bots.manage`, e também `bots.trust` quando uma operação toca campo de confiança (os de `botFieldsNeedTrust`; Q360, que revê a Q119 só nisso).
+   - `local-apps.ts:55`: mudar um app salvo por outra pessoa pede `bots.manage`, ainda barrado pela conversa de onde o app saiu (Q359).
+   - `helper-followup.ts:26` passa a `false`; o campo `admin` do quadro do stream (`index.ts:4718`) sai, sem virar permissão (só o servidor o lê).
    - Sai o código da chave “age como o dono” (rota de marcar, cerca, leitura e `actsAsOwner` do `BotApiManager`); o campo gravado passa a ser ignorado (Q355).
-   - `admin-scope-ratchet` conta também `scopes.includes("admin")` (41 ocorrências na ref da 05, a maioria saindo nas folhas do 4a e na 13-06). A segunda passada da tabela classifica as que sobrevivem, e este item é emendado com ela antes do 4b. A catraca chega a zero e sai.
+   - `admin-scope-ratchet` conta também `scopes.includes("admin")`: 41 ocorrências na ref da 05, das quais 32 saem antes (folhas do 4a, 13-06 e passo 5) e 9 chegam aqui (segunda passada, scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/segunda-passada-4b4.md`). Se um passo anterior atrasar, o 4b.4 herda o arquivo inteiro, não só a linha. A catraca chega a zero e sai.
+   - O campo `scopes` continua no fio até o passo 7, calculado das permissões como já é no modo servidor (`scopesForPermissions`); `LOOPBACK_SCOPES`, `SERVICE_SCOPES`, `requiredScope` e o tipo `Scope` do servidor saem aqui.
 5. **4b.5:** sai o atalho do CLI do dono (`cliOwnerToken`, `x-dmzbot-cli*`, `DMZ_CLI_OWNER_STDIN`).
 6. **4b.6:** o descritor público perde `remoteSessions`, `install`, `extension` e `jobs`.
 7. **4b.7:** a fixture perde `serverMode` e a lista de `DMZ_DEV_TRUST_LOCAL_BROWSER`; `fixture-mode-ratchet` sai, com os testes do modo local que restavam.
@@ -242,6 +245,7 @@ Depois das tarefas de `deploy/` da 2026-12-12-09 (Q336). Arquivos: M1 §5.
 1. **5.1:** CLI.
    - Saem `dmzbot`/`start`/`setup`, `service`, `login` e `connect --code` do headless, `cli-usage`, `caddy*`, `custom-domain*` e `cli-reach`.
    - `serve` encolhe.
+   - `token create` passa a criar o token por `POST /api/identity/me/tokens` (`tokens.create`), sem `--scope`: o token leva as permissões do perfil de quem o cria, menos `tokens.create`. Hoje ele chama `/api/auth/pairing` e `/api/auth/pair`, que o servidor já fecha.
    - Teste vermelho em `cli-program.test.ts`: os comandos retirados dão “unknown command”, e `serve` não aceita `--lan`, `--tailscale`, `--domain` nem `--no-pair`.
 2. **5.2:** `deploy/`.
    - Saem `deploy/podman/`, `deploy/local/`, o `compose.yaml` da raiz, `deploy/e2e/podman.sh` e `podman-service.yml`, com os testes deles.
@@ -286,7 +290,7 @@ Arquivos: M2 §4, na ordem de §4.7.
 
 1. **7.1:** `ogb.d.ts` e `src/lib/desktop.ts` ficam com as 11 chaves; `remoteClient` e `localDesktopPage` são resolvidos. Um commit por pasta, compilando.
 2. **7.2:** as leituras de chaves fora do conjunto perdem o ramo da ponte.
-3. **7.3:** saem as telas que sobraram: CUA e Android do desktop, celular, pareamento (inclusive a chamada a `/api/auth/cli-login`), aba App, extensão, meetbot, frota, bot-link e backup.
+3. **7.3:** o campo `scopes` sai do fio (`/api/auth/session`, `identity-me`, `shared/`) e do cliente (`SessionState`, `isOwnerOrAdmin`, `useOwnerOrAdmin` e seus leitores passam a permissões), no mesmo commit. Saem as telas que sobraram: CUA e Android do desktop, celular, pareamento (inclusive a chamada a `/api/auth/cli-login`), aba App, extensão, meetbot, frota, bot-link e backup.
 4. **7.4:** prévias e testes.
 5. **7.5:** catálogo.
    - Uma busca de uso por chave, com uma lista revisada das chaves montadas dinamicamente (M2 §0 A8).

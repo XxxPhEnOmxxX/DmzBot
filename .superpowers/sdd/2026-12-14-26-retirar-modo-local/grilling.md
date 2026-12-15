@@ -69,6 +69,8 @@ Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausa
 | Q356 | As trilhas A (servidor) e C (caixa e CI) da 2026-12-14-28 começam depois do merge do 4b, em paralelo com o 6a, o 5 e o 6b; a trilha B (telas) e a documentação esperam o passo 7. Revê a Q329 só nisso. |
 | Q357 | Entre a 2026-12-14-28 e a 2026-12-14-27, as instâncias por assinatura ficam recusadas no servidor (falha fechada). |
 | Q358 | A 2026-12-14-28 é verificada pelo usuário na VM da 2026-12-12-09, com release de teste (Q338). |
+| Q359 | Mudar um app salvo por outra pessoa (`local-apps.ts:55`) pede `bots.manage`, ainda barrado pela conversa de onde o app saiu. |
+| Q360 | O cartão de configuração de equipe pede `bots.manage`, e também `bots.trust` quando toca campo de confiança; o cartão de MCP fica em `connectors.manage`. Revê a Q119 só no cartão de equipe. |
 
 ## Fora do escopo
 
