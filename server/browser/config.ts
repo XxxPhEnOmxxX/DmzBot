@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 import { readServerMode } from "../identity/server-mode.ts";
+import { USER_ERROR } from "../user-errors.ts";
 import { browserEgressConfigSchema, type BrowserEgressConfig } from "./egress/policy.ts";
 
 const CDP_PORT = /^[0-9]{1,5}$/;
@@ -80,9 +81,9 @@ export function browserEngineKind(cfg: { browserEngine?: BrowserEngineConfig }, 
   return cfg.browserEngine?.engine === "chrome" ? "chrome" : "agent-browser";
 }
 
-export const AGENT_BROWSER_OFF = "agent-browser is off in server mode: bots' browsers run on the Chrome engine, inside the bot box.";
 /** The phrase the browser settings show for the refusal (the catalogs are the interface's). */
 export const AGENT_BROWSER_OFF_KEY = "serverError.browser.agentBrowserServerMode";
+export const AGENT_BROWSER_OFF = USER_ERROR[AGENT_BROWSER_OFF_KEY];
 
 /** Where agent-browser was asked for: config.json's engine, the server's environment, a My Chrome profile, or a Chrome to attach to. */
 export type AgentBrowserAsked = "config" | "env" | "my-chrome" | "attach";
