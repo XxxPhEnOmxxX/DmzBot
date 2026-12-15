@@ -1879,3 +1879,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a 15-07 e a 14-18 vão aos próximos executores livres. Nem as branches da 13-06 nem o plano da 14-26 tocam os seus arquivos;
   - a 15-11 começa depois do merge da 15-10 (mesmo `wrapper.ts`), e o levantamento da 15-09 depois do merge da 15-06 (mesmo `server/model-catalog/`), com a decisão entre retirar e ligar indo ao usuário;
   - o Code Review das novas é do #10.
+
+<a id="t9-vermelhos-e-duvidas"></a>
+
+## 2026-12-15 — 2026-12-13-06, T9: dois testes vermelhos de outras tarefas e as dúvidas fora do quadro
+
+- **Pergunta:** a T9 da trilha B (`fdf4554b`, com a correção da T8 em `6e5ca4e6`) deixou vermelhos dois testes de tarefas posteriores: `src/locales/native-keys.test.ts` (10 chaves `native.files.*`, `native.teamMove.*` e `native.teamLink.*` sem uso desde a T8; catálogo da T10) e `scripts/testing/analytics-docs.test.ts` (`docs/analytics.md` ainda descreve os eventos `cloud_*` que o cliente não envia; documentação da T11). O executor também deixou intocados componentes de `src/` fora do quadro que servem só ao Cloud ou ficaram sem entrada, e apontou que a ida para o My Cloud (`electron/bot-move-main.mjs:215`) pode não ter mais destino no servidor desde `939a606988`.
+- **Citação:** decisão do orquestrador.
+- **Escopo:** 2026-12-13-06, trilha B.
+- **Validade:** até a junção das trilhas.
+- **Efeito:**
+  - as 10 chaves e os eventos `cloud_*` de `docs/analytics.md` saem na trilha B, num commit à parte depois de `fdf4554b`, porque são consequência direta da T8 e da T9; a T10 e a T11 deixam de tratá-los. Nenhum commit da trilha B depois da T9 fica vermelho;
+  - os itens fora do quadro (`bot-access` só do Cloud, `TeamBotStarter`, a tela de arquivos, os modelos do time, os demais `team` e `cloudHome` de `src/`) não mudam na T9: entram na tabela de decisão do usuário da 13-06, com a recomendação do executor por item, como a NC-5 da T7. `TeamSettingsDialog` e `TeamPhoneCard` ficam;
+  - a ida para o My Cloud fica como classificada (2026-12-14-26), anotada no ledger como sem destino no servidor desde `939a606988`; o cliente só a oferece com `cloudAccount`, que é sempre nulo;
+  - as rotas `/api/board*` da base de permissões vão ao grupo H da trilha A, se o servidor ainda as tiver.
