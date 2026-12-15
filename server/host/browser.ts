@@ -59,10 +59,7 @@ import { LentChromeDoors, lentChromeGuidance, type ChromeLender } from "../brows
 import type { ChromeRoute } from "../device-links.ts";
 import type { EngineBrowsers } from "../engine-memory.ts";
 import { createBrowserReclaim, reclaimable } from "./browser-reclaim.ts";
-import { restoreSignIns, signInBackups } from "../browser-sites.ts";
 import { userError, type UserError } from "../user-errors.ts";
-import { createSignInBackupRoutes } from "../routes/browser-sign-in-backups.ts";
-import { browserSessionsDirectory } from "../browser-engine.ts";
 import { BROWSER_TASKS, processBudget } from "../process-room.ts";
 import { idleAfter } from "../drivers/session-idle.ts";
 import { augmentedPath } from "../env-path.ts";
@@ -274,23 +271,6 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   });
   const browserLive = new LiveRouter(agentBrowserLive, chromeEngine);
   const usedBrowserSessions = new Map<string, Spec>();
-  /** The owner's way back to a bot's sign-ins from before one of its sessions in the browser sandbox. */
-  const signInBackupRoutes = createSignInBackupRoutes({
-    backups: (botId) => {
-      if (!store.bot(botId)) return null;
-      const session = currentBrowserSession(botId, undefined);
-      return signInBackups(sessionsDirectory(session), session);
-    },
-    restore: async (botId, id) => {
-      if (!store.bot(botId)) return "no-bot";
-      const session = currentBrowserSession(botId, undefined);
-      if (browserRunning(session, usedBrowserSessions.get(session))) return "open";
-      return restoreSignIns(sessionsDirectory(session), session, browserEngineEncryptionKey(), id) ? "restored" : "no-backup";
-    },
-  });
-  function sessionsDirectory(session: string): string {
-    return browserSessionsDirectory(browserRuntimeEnv({ ...usedBrowserSessions.get(session)?.env, AGENT_BROWSER_SESSION: session }));
-  }
   const audiences = new AudienceBrowsers(join(DATA_DIR, "browser", "audiences.json"));
   const browserAudience = (threadId: string | undefined): Audience => (threadId && deps.audienceOf ? deps.audienceOf(threadId) : "team");
   const egressHost = DESKTOP_MANAGED ? "desktop" : "server";
@@ -826,6 +806,6 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, browserProfilesForStatus, lentChromeSummary, usesMyChrome, browserSessionSpec, browserIntegration,
     browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, browserEngineSwitched,
     eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, uploadPaths,
-    eraseAudienceBrowsers, browserOwners, closeCapBrowsers, signInBackupRoutes, browserPageUrl, browserFrame,
+    eraseAudienceBrowsers, browserOwners, closeCapBrowsers, browserPageUrl, browserFrame,
   };
 }
