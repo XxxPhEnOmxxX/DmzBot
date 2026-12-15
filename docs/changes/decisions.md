@@ -2040,3 +2040,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **Validação sem VM 24.04 limpa:** a VM de desenvolvimento não tem virtualização aninhada (sem `/dev/kvm`). O e2e da Tarefa 8 roda num runner `ubuntu-24.04` do GitHub, que é uma VM 24.04 de verdade; a Tarefa 10 roda num contêiner de sistema LXD Ubuntu 24.04 nessa VM, com Docker dentro, e registra o que um contêiner não prova (kernel e AppArmor do host, que é 26.04). A prova numa VM 24.04 de cliente fica para a primeira instalação real.
   - A renovação do certificado curinga fica com o usuário, na manhã de 16/12.
   - Começar pelo grilling da 2026-12-14-23; a verificação das entregues começa pela 2026-12-15-04 e pela 2026-12-14-35; mockups do 6b, a conta da 2026-12-14-27 e o plano da 2026-12-14-30 esperam a raia do servidor chegar a elas.
+
+<a id="nc-6-da-13-06"></a>
+
+## 2026-12-15 — NC-6 da 2026-12-13-06: três commits da trilha A com o teste de vocabulário vermelho
+
+- **Pergunta:** o Code Review aprovou o grupo H da T7 (`7b7f05d593..62d40af9`) e apontou que `2695dfcd2f`, `8199829f50` e `3c448442b1` ficaram com um teste de vocabulário vermelho, corrigido em `62d40af9`; a NC-1 (`#t7-da-13-06`) disse que nenhum outro commit da trilha A podia ficar vermelho.
+- **Citação:** decisão do orquestrador, como na NC-1.
+- **Escopo:** 2026-12-13-06, trilha A.
+- **Efeito:**
+  - exceção à regra "cada commit verde" só para esses três commits, sem reescrever a história: a branch é local, a trilha B e a junção já partem dela, e `62d40af9` fecha o vermelho;
+  - daqui até o PR, nenhum commit das duas trilhas fica vermelho; o próximo caso volta ao executor para corrigir antes do relatório;
+  - os itens 10 e 11 da tabela saem na 13-06, como o usuário decidiu em [`#tabela-da-13-06`](#tabela-da-13-06) (retirar), apesar de a tabela do executor recomendar religar; o item 17 fica só com `electron/team-move.mjs`, porque `team-move-main.mjs` já saiu na T8 da trilha B.
