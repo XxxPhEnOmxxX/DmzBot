@@ -195,7 +195,11 @@ describe("container images", () => {
   describe("publishing", () => {
     type Publish = { name?: string; id?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, string> };
     const steps = workflow.jobs.publish.steps as Publish[];
-    const guard = steps.findIndex(step => step.id === "visibility");
+    const at = (find: (step: Publish) => boolean | undefined) => steps.findIndex((step) => find(step));
+    const uses = (action: string) => steps.filter((step) => step.uses?.startsWith(`${action}@`));
+    const guards = () => steps.map((step, index) => ({ step, index })).filter(({ step }) => step.run?.includes("scripts/ghcr-private.sh"));
+    const pushes = () => uses("docker/build-push-action");
+    const signing = () => at((step) => step.run?.includes("cosign sign ") === true);
 
     it("happens only when a release is published: no push, manual run or call publishes", () => {
       expect(Object.keys(workflow.on).sort()).toEqual(["pull_request", "release", "workflow_call", "workflow_dispatch"]);
@@ -203,9 +207,10 @@ describe("container images", () => {
       expect(workflow.jobs.publish.if).toBe("github.event_name == 'release'");
       expect(workflow.jobs.publish.needs).toBe("build-and-smoke");
       expect(Object.keys(workflow.jobs).sort()).toEqual(["build-and-smoke", "publish"]);
-      // Only the publish job may write packages.
+      // Only the publish job may write packages, and only it may ask GitHub for the identity cosign signs with.
       expect(workflow.permissions).toEqual({ contents: "read" });
       expect(workflow.jobs["build-and-smoke"].permissions).toBeUndefined();
+      expect(workflow.jobs.publish.permissions).toEqual({ contents: "read", packages: "write", "id-token": "write" });
     });
 
     it("builds the caller's pinned commit when release.yml calls it", () => {
@@ -214,34 +219,158 @@ describe("container images", () => {
       expect(checkout.with!.ref).toBe("${{ inputs.ref || github.sha }}");
     });
 
-    it("publishes linux/amd64 under the release's tag and its commit, and never as latest", () => {
-      expect(steps.find(step => step.uses?.startsWith("docker/build-push-action@"))!.with!.platforms).toBe("linux/amd64");
-      const meta = steps.find(step => step.id === "meta")!.with!;
-      expect(meta.tags.trim().split("\n")).toEqual(["type=sha,format=long", "type=ref,event=tag"]);
-      // type=ref,event=tag adds latest by itself unless told not to.
-      expect(meta.flavor.trim()).toBe("latest=false");
+    // E13 (b): the repository is public, the images are not.
+    it("no longer asks whether the repository is private", () => {
+      expect(steps.some((step) => step.id === "visibility" || step.run?.includes(".visibility"))).toBe(false);
     });
 
-    it("reads the repository's visibility before anything else in the job, the registry login included", () => {
-      expect(guard).toBe(0);
-      expect(steps.findIndex(step => step.uses?.startsWith("docker/login-action@"))).toBeGreaterThan(guard);
-      expect(steps[guard].env).toEqual({ GH_TOKEN: "${{ github.token }}" });
+    it("publishes the server and its edge for linux/amd64, under the release's tag and its commit, never as latest", () => {
+      expect(pushes().map((step) => step.with!.context)).toEqual([".", "deploy/caddy"]);
+      for (const push of pushes()) {
+        expect(push.with!.platforms).toBe("linux/amd64");
+        expect(push.with!.push).toBe(true);
+        expect(push.id).toMatch(/^\w+$/);
+      }
+      const metas = steps.filter((step) => step.uses?.startsWith("docker/metadata-action@"));
+      expect(metas.map((step) => step.with!.images)).toEqual(["ghcr.io/${{ github.repository }}", "ghcr.io/${{ github.repository }}-caddy"]);
+      for (const meta of metas) {
+        expect(meta.with!.tags.trim().split("\n").map((tag) => tag.trim())).toEqual(["type=sha,format=long", "type=ref,event=tag"]);
+        // type=ref,event=tag adds latest by itself unless told not to.
+        expect(meta.with!.flavor.trim()).toBe("latest=false");
+      }
+      expect(pushes().map((step) => step.with!.tags)).toEqual(metas.map((step) => `\${{ steps.${step.id}.outputs.tags }}`));
+      // The edge's layers keep a cache of their own.
+      expect(pushes()[1]!.with!["cache-from"]).toBe("type=gha,scope=caddy");
+      expect(pushes()[1]!.with!["cache-to"]).toBe("type=gha,scope=caddy,mode=max");
     });
 
-    it.skipIf(process.platform === "win32").each([
-      ["private", 'echo private', 0],
-      ["public", 'echo public', 1],
-      ["internal", 'echo internal', 1],
-      ["empty", 'true', 1],
-      ["unreadable", 'echo "HTTP 403" >&2; exit 1', 1],
-      ["private, but the read failed", 'echo private; exit 1', 1],
-    ])("lets the image out only of a private repository: %s", (_, gh, status) => {
-      const root = mkdtempSync(join(tmpdir(), "dmz-visibility-"));
+    it("refuses a public package before it signs in to GHCR, and again after the push, before anything is signed", () => {
+      const [before, after] = guards();
+      expect(guards()).toHaveLength(2);
+      expect(before!.index).toBeLessThan(at((step) => step.uses?.startsWith("docker/login-action@")));
+      expect(after!.index).toBeGreaterThan(at((step) => step === pushes()[1]));
+      expect(after!.index).toBeLessThan(signing());
+      for (const { step } of guards()) {
+        expect(step.env).toEqual({ GH_TOKEN: "${{ github.token }}" });
+        expect(step.run).toContain('"ghcr.io/${GITHUB_REPOSITORY,,}" "ghcr.io/${GITHUB_REPOSITORY,,}-caddy"');
+      }
+    });
+
+    it("describes each pushed digest with an SBOM, and scans it, failing on a critical vulnerability that has a fix", () => {
+      const sboms = uses("anchore/sbom-action");
+      const scans = uses("anchore/scan-action");
+      expect(sboms).toHaveLength(2);
+      expect(scans).toHaveLength(2);
+      for (const [index, push] of pushes().entries()) {
+        const sbom = sboms[index]!.with!;
+        expect(sbom.image).toBe(`\${{ steps.names.outputs.${push.id} }}@\${{ steps.${push.id}.outputs.digest }}`);
+        expect(sbom).toMatchObject({ format: "spdx-json", "upload-artifact": false, "upload-release-assets": false, "registry-username": "${{ github.actor }}", "registry-password": "${{ github.token }}" });
+        expect(sbom["output-file"]).toBe(`${push.id}.spdx.json`);
+        expect(scans[index]!.with).toEqual({ sbom: `${push.id}.spdx.json`, "fail-build": true, "severity-cutoff": "critical", "only-fixed": true, "output-format": "table" });
+      }
+      for (const step of [...sboms, ...scans]) expect(at((s) => s === step)).toBeLessThan(signing());
+    });
+
+    it("signs each digest keyless with the approved cosign, and attaches its SBOM as an attestation", () => {
+      const installer = uses("sigstore/cosign-installer");
+      expect(installer.map((step) => step.uses)).toEqual(["sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab"]);
+      expect(installer[0]!.with).toEqual({ "cosign-release": "v3.1.6" });
+      expect(at((step) => step === installer[0])).toBeLessThan(signing());
+      const sign = steps[signing()]!;
+      for (const push of pushes()) {
+        const ref = `"\${{ steps.names.outputs.${push.id} }}@\${{ steps.${push.id}.outputs.digest }}"`;
+        expect(sign.run).toContain(`cosign sign --yes ${ref}`);
+        expect(sign.run).toContain(`cosign attest --yes --type spdxjson --predicate ${push.id}.spdx.json ${ref}`);
+      }
+      expect(sign.run).not.toMatch(/--key\b|COSIGN_PASSWORD|:latest/);
+    });
+
+    it("names each image once, in lower case, as GHCR takes it", () => {
+      const names = steps.find((step) => step.id === "names")!;
+      expect(names.run).toContain('echo "dmz=ghcr.io/${GITHUB_REPOSITORY,,}"');
+      expect(names.run).toContain('echo "caddy=ghcr.io/${GITHUB_REPOSITORY,,}-caddy"');
+      expect(pushes().map((step) => step.id)).toEqual(["dmz", "caddy"]);
+    });
+  });
+
+  // The guard of docker.yml's publish job (E13): GHCR tells a stranger nothing about a private package, and hands an
+  // anonymous pull token for a public one. A package the workflow cannot read is one it would create on the push, with
+  // a visibility nobody chose, so that is refused too.
+  describe.skipIf(process.platform === "win32")("the private-package guard", () => {
+    const GUARD = join(import.meta.dirname, "ghcr-private.sh");
+    const CURL = `#!/bin/bash
+printf '%s\\n' "$*" >> "$FAKE_LOG"
+config="" url="" format=""
+while [ $# -gt 0 ]; do
+  case $1 in -K) [ "$2" = - ] || exit 64; config=$(cat); shift 2 ;; -w) format=$2; shift 2 ;; -o|--max-time) shift 2 ;; -*) shift ;; *) url=$1; shift ;; esac
+done
+[ "\${FAKE_DOWN:-}" = 1 ] && exit 7
+case $url in
+  https://ghcr.io/token\\?scope=repository:*:pull)
+    repo=\${url#*repository:}; repo=\${repo%:pull}
+    if [ -z "$config" ]; then
+      if [ -n "\${FAKE_ANON_ANSWER:-}" ]; then echo "$FAKE_ANON_ANSWER"; exit 0; fi
+      case " $FAKE_PUBLIC " in *" $repo "*) echo '{"token":"anonymous"}' ;; *) echo '{"errors":[{"code":"DENIED","message":"requested access to the resource is denied"}]}' ;; esac
+    elif [ "$config" = 'user = "ci-bot:fake-gh-token"' ]; then
+      case " $FAKE_NO_ACCESS " in *" $repo "*) echo '{"errors":[{"code":"DENIED"}]}' ;; *) echo '{"token":"registry-token"}' ;; esac
+    else exit 65; fi ;;
+  https://ghcr.io/v2/*/tags/list)
+    [ "$config" = 'header = "Authorization: Bearer registry-token"' ] || exit 66
+    repo=\${url#https://ghcr.io/v2/}; repo=\${repo%/tags/list}
+    case " $FAKE_MISSING " in *" $repo "*) code=404 ;; *) code=200 ;; esac
+    [ "$format" = '%{http_code}' ] && printf %s "$code" ;;
+  *) exit 64 ;;
+esac
+`;
+    const IMAGES = ["ghcr.io/o/repo", "ghcr.io/o/repo-caddy"];
+    function guard(env: Record<string, string>, images = IMAGES) {
+      const root = mkdtempSync(join(tmpdir(), "dmz-ghcr-private-"));
       temporaryDirectories.push(root);
-      writeFileSync(join(root, "gh"), `#!/bin/sh\n[ "$1 $2" = "api repos/o/r" ] || exit 9\n${gh}\n`, { mode: 0o755 });
-      const result = spawnSync("bash", ["-e", "-c", steps[guard].run!], { env: { PATH: `${root}:/usr/bin:/bin`, GITHUB_REPOSITORY: "o/r" }, encoding: "utf8" });
-      expect(result.status, result.stdout + result.stderr).toBe(status);
-      if (status) expect(result.stdout).toContain("::error::");
+      writeFileSync(join(root, "curl"), CURL, { mode: 0o755 });
+      const log = join(root, "log");
+      writeFileSync(log, "");
+      const result = spawnSync("bash", [GUARD, ...images], {
+        env: { PATH: `${root}:${process.env.PATH}`, FAKE_LOG: log, GH_TOKEN: "fake-gh-token", GITHUB_ACTOR: "ci-bot", FAKE_PUBLIC: "", FAKE_NO_ACCESS: "", FAKE_MISSING: "", ...env },
+        encoding: "utf8",
+      });
+      return { ...result, calls: readFileSync(log, "utf8") };
+    }
+
+    it("lets the images out when GHCR refuses a stranger both packages and this workflow reads them", () => {
+      const result = guard({});
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+    });
+
+    it.each([
+      ["the server's package is public", { FAKE_PUBLIC: "o/repo" }, /public/],
+      ["the edge's package is public", { FAKE_PUBLIC: "o/repo-caddy" }, /public/],
+      ["the package does not exist yet", { FAKE_MISSING: "o/repo-caddy" }, /does not exist yet|no access/],
+      ["this repository has no access to it", { FAKE_NO_ACCESS: "o/repo" }, /does not exist yet|no access/],
+      ["GHCR cannot be reached", { FAKE_DOWN: "1" }, /ghcr\.io/],
+      ["GHCR answers something else", { FAKE_ANON_ANSWER: "<html>busy</html>" }, /ghcr\.io/],
+    ])("refuses when %s", (_, env, says) => {
+      const result = guard(env);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toMatch(/::error::/);
+      expect(result.stdout).toMatch(says);
+    });
+
+    it("asks about the package in lower case, whatever the repository's own case", () => {
+      const result = guard({}, ["ghcr.io/Owner/Repo"]);
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      expect(result.calls).toContain("repository:owner/repo:pull");
+      expect(result.calls).not.toMatch(/Owner|Repo/);
+    });
+
+    it("never puts the workflow's token, or the registry's, in a process's arguments", () => {
+      const result = guard({});
+      expect(result.status, result.stdout + result.stderr).toBe(0);
+      expect(result.calls).toContain("tags/list");
+      expect(result.calls).not.toMatch(/fake-gh-token|registry-token/);
+    });
+
+    it.each([[[]], [["docker.io/o/repo"]]])("refuses to run without a GHCR image: %j", (images) => {
+      expect(guard({}, images).status).not.toBe(0);
     });
   });
 
@@ -404,5 +533,13 @@ describe("the Caddy image of a company's VM", () => {
     expect(runs(finalStage()).some((args) => new RegExp(`chown[^&]*${user!.split(":")[0]}[^&]*/data[^&]*/config`).test(args))).toBe(true);
     // Nothing installed at build time without a pinned version.
     expect(runs(finalStage()).filter((args) => /\bapk (add|upgrade)\b/.test(args))).toEqual([]);
+  });
+
+  // The image's build itself refuses a Caddy without the WAF or the rate limit, so building it is the proof.
+  it("is built by every run of docker.yml, before the stack that runs it", () => {
+    const steps = workflow.jobs["build-and-smoke"].steps as { name?: string; run?: string }[];
+    const edge = steps.findIndex((step) => step.run?.trim() === "docker build -t dmzbot-caddy:ci deploy/caddy");
+    expect(edge).toBeGreaterThan(-1);
+    expect(edge).toBeLessThan(steps.findIndex((step) => step.name?.startsWith("Run the tenant stack")));
   });
 });

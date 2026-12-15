@@ -163,11 +163,13 @@ jobs:
   image:
     name: Server image
     needs: prepare
-    # docker.yml's publish job asks for packages: write, and GitHub refuses the
-    # call unless it is granted here. That job runs only on a published release.
+    # docker.yml's publish job asks for packages: write and id-token: write, and
+    # GitHub refuses the call unless they are granted here. That job runs only on
+    # a published release.
     permissions:
       contents: read
       packages: write
+      id-token: write
     uses: ./.github/workflows/docker.yml
     with:
       ref: ${{ needs.prepare.outputs.sha }}
