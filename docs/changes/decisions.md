@@ -2018,3 +2018,12 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - um teste trava a volta: nada fora de `docs` cita `server/model-catalog` nem `models-dev.snapshot`;
   - os presets e as regras do Codex ficam no histórico (4854a985) para a 2026-12-14-27, se ela quiser um catálogo;
   - o único conflito novo com a 2026-12-13-06 é uma linha vizinha em `.gitattributes`; a 15-09 pode entrar antes ou depois dela. Code Review pelo #10.
+
+<a id="15-05-descartada"></a>
+
+## 2026-12-15 — Mudança 2026-12-15-05 descartada: não se reproduz
+
+- **Pergunta:** a 2026-12-15-05 dizia que a linha de atualização automática aparece com o atualizador em modo `manual`. O plano curto, só de leitura, mostrou que `AutoUpdatesRow` (`src/components/AppSettingsRows.tsx`) devolve `null` com o estado `manual` desde a 2026-12-09-04 (`45b25a9a`), e que `AutoUpdatesRow.dom.test.ts`, `SettingsModal.updates.test.ts` e `electron/updater.test.mjs` já travam isso. O achado leu só a montagem em `AppPages.tsx`.
+- **Citação:** à pergunta "Posso marcar a 15-05 como descartada, apontando o commit `45b25a9a` e os testes que já a cobrem?", o usuário respondeu "Sim".
+- **Escopo:** a 2026-12-15-05.
+- **Efeito:** a mudança fica `descartada`, sem código; se a opção existe quando o app ganhar uma fonte de atualização é decisão da 2026-12-12-06.
