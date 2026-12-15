@@ -179,4 +179,29 @@ describe("docs/analytics.md", () => {
     expect(wanted).toContain("release-assets.githubusercontent.com");
     expect([...new Set(wanted)].filter((host) => !contactedHosts(read("docs/analytics.md")).includes(host))).toEqual([]);
   });
+
+  it("says the desktop app ships only as the unsigned Windows installer, with no macOS, Ubuntu or Linux build", () => {
+    // ADR 0009 and 0016: a release carries only DmzBot-setup.exe and SHA256SUMS.txt; macOS and Linux run from source.
+    const PLATFORM = /\b(macOS|Mac|Ubuntu|Linux)\b/;
+    const SHIPPED = /\b(packages?|packaged|installers?|builds?|AppImage)\b|\.(deb|dmg)\b/i;
+    const SIGNED = /\b(code-)?signed\b(?!\s+(in|out)\b)/i;
+    const NONE = /\b(not|no|never|without)\b/i;
+    const claims = (page: string) => {
+      const found: string[] = [];
+      let heading = "", fenced = false;
+      for (const line of read(`${DOCS}${page}`).split("\n")) {
+        if (line.startsWith("```")) fenced = !fenced;
+        if (fenced) continue;
+        if (line.startsWith("## ")) heading = line;
+        for (const sentence of line.replace(/\]\([^)]*\)/g, "]").split(/(?<=[.!?;])\s+/)) {
+          const promised = PLATFORM.test(`${heading} ${sentence}`) && SHIPPED.test(sentence);
+          if ((promised || SIGNED.test(sentence)) && !NONE.test(sentence)) found.push(`${page}: ${sentence.trim()}`);
+        }
+      }
+      return found;
+    };
+    const pages = ["features/index.mdx", "computers/local-computer.mdx", "getting-started/installation.mdx"];
+    expect(pages.flatMap(claims)).toEqual([]);
+    expect(section(read(`${DOCS}features/index.mdx`), "## Desktop experience")).toContain("A Windows installer (x64)");
+  });
 });
