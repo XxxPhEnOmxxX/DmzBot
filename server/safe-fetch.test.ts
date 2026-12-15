@@ -213,7 +213,7 @@ describe("serverFetch", () => {
 // The fetches the spec puts behind the fixed blocks (remote MCP, its sign-in, Higgsfield) go through serverFetch, and a
 // bare global fetch there would skip them in server mode. Some, like a registration endpoint read from a remote
 // server's metadata, are reached only after a public discovery, which no behavior test here can stage.
-describe("the server's fetches for remote MCP, its sign-in and Higgsfield", () => {
+describe("the server's fetches for remote MCP, its sign-in, Higgsfield, uploads, mail autoconfig and clips", () => {
   /** The global fetch named in code: comments, strings, `typeof fetch` and a `fetch:` option key aside. */
   const bareFetches = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""')
@@ -226,6 +226,11 @@ describe("the server's fetches for remote MCP, its sign-in and Higgsfield", () =
     ["./higgsfield-mcp.ts", 0],
     ["./mcp-oauth.ts", 0],
     ["./mcp-oauth-discovery.ts", 0],
+    // 2026-12-14-24: a connected app's upload link, a mailbox's autoconfig file and a video provider's clip link. The
+    // one in video-generation.ts is the provider's own API, where its key goes.
+    ["./connector-files.ts", 0],
+    ["./email/discover.ts", 0],
+    ["./video-generation.ts", 1],
   ])("%s names the global fetch only where it is allowed (%i)", (file, allowed) => {
     expect(bareFetches(file)).toBe(allowed);
   });

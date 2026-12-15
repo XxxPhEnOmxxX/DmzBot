@@ -19,6 +19,7 @@ import type { AppConfig } from "./config.ts";
 import { withFailedCallHint } from "./connector-scope-hint.ts";
 import { serviceSlugFor, serviceSlugForCandidates } from "./connector-verdict.ts";
 import { openMessageFile, type OpenedMessageFile } from "./message-file.ts";
+import { serverFetch } from "./safe-fetch.ts";
 
 type Json = Record<string, unknown>;
 
@@ -230,7 +231,7 @@ async function putBytes(url: string, bytes: Uint8Array, mimetype: string): Promi
   const body = new Uint8Array(bytes.byteLength);
   body.set(bytes);
   // The link is Composio's own storage: a redirect elsewhere is refused, never followed with the file.
-  const response = await fetch(url, { method: "PUT", body, redirect: "error", headers: { "content-type": mimetype }, signal: AbortSignal.timeout(5 * 60_000) });
+  const response = await serverFetch()(url, { method: "PUT", body, redirect: "error", headers: { "content-type": mimetype }, signal: AbortSignal.timeout(5 * 60_000) });
   await response.body?.cancel().catch(() => undefined);
   if (!response.ok) throw new Error(`the upload was refused (HTTP ${response.status})`);
 }

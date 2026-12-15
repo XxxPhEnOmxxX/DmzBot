@@ -22,7 +22,7 @@ const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const CROSS_ORIGIN_HEADERS = new Set(["accept", "accept-language", "content-language", "content-type", "user-agent"]);
 
 /** Whether `address` is closed by the fixed blocks: anything but a public address that is not this machine's own.
- * IPv4-mapped, NAT64 and 6to4 addresses are judged by the IPv4 address they carry; a name is never an address. */
+ * IPv4-mapped, NAT64, IPv4-translated and 6to4 addresses are judged by the IPv4 address they carry; a name is never an address. */
 export function isFixedBlock(address: string, own: BlockList = ownAddresses()): boolean {
   return addressClass(address, own) !== "public";
 }
