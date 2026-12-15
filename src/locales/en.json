@@ -11012,6 +11012,7 @@
   "activity.tool.team.waitUntil": "Wait until",
   "activity.tool.team.checkBack": "Check back",
   "serverError.request.bodyTimeout": "The request took too long. Check the connection and try again.",
+  "serverError.browser.agentBrowserServerMode": "agent-browser is off in server mode: bots' browsers run on the Chrome engine, inside the bot box.",
   "serverError.browser.restartingUnresponsive": "The browser stopped responding, so it is being restarted. The live view reconnects by itself.",
   "serverError.browser.signedInSitesMyChrome": "This profile uses your own Chrome. Sign in and out of sites there.",
   "serverError.browser.signedInSitesNewBrowser": "The new browser does not list signed-in sites yet. Sign out in the browser itself, or turn off New browser in Settings.",
@@ -13778,5 +13779,11 @@
   "identity.people.search": "Search by name or email",
   "identity.people.noMatch": "No one matches.",
   "identity.people.you": "You",
-  "identity.people.footnote": "The profile decides what each person can do. Conversations and personal apps stay theirs."
+  "identity.people.footnote": "The profile decides what each person can do. Conversations and personal apps stay theirs.",
+  "serverError.agents.permission": "This action needs the permission {permission}",
+  "serverError.agents.outsidePolicy": "{destination} is outside the agents' internet access. Ask who manages the agents' network to allow it.",
+  "serverError.agents.invalidDestination": "{destination} is not a public internet destination. Use a name like api.example.com, *.example.com or a public address.",
+  "serverError.agents.unbrokeredKey": "On this server, this AI account's key would be within the bots' reach. Use an account whose key the server protects.",
+  "serverError.agents.subscriptionLogin": "Signing in with a subscription isn't available on this server. Use an API key instead.",
+  "serverError.agents.actsAsOwner": "A key that acts as the owner isn't available on this server. Its calls run like any other key's."
 }

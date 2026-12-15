@@ -10605,6 +10605,7 @@
   "activity.tool.team.waitUntil": "Esperar até",
   "activity.tool.team.checkBack": "Verificar depois",
   "serverError.request.bodyTimeout": "O pedido demorou demais. Confira a conexão e tente novamente.",
+  "serverError.browser.agentBrowserServerMode": "O agent-browser fica desligado no modo servidor: os navegadores dos bots usam o Chrome, dentro da caixa do bot.",
   "serverError.browser.restartingUnresponsive": "O navegador parou de responder e está sendo reiniciado. A visualização ao vivo se reconecta sozinha.",
   "serverError.browser.signedInSitesMyChrome": "Este perfil usa o seu próprio Chrome. Entre e saia dos sites por lá.",
   "serverError.browser.signedInSitesNewBrowser": "O novo navegador ainda não lista os sites conectados. Saia dos sites direto no navegador, ou desligue Novo navegador em Configurações.",
@@ -13778,5 +13779,11 @@
   "identity.people.search": "Buscar por nome ou e-mail",
   "identity.people.noMatch": "Ninguém encontrado.",
   "identity.people.you": "Você",
-  "identity.people.footnote": "O perfil decide o que cada pessoa pode fazer. Conversas e apps pessoais continuam só dela."
+  "identity.people.footnote": "O perfil decide o que cada pessoa pode fazer. Conversas e apps pessoais continuam só dela.",
+  "serverError.agents.permission": "Esta ação precisa da permissão {permission}",
+  "serverError.agents.outsidePolicy": "{destination} está fora do acesso à internet dos agentes. Peça a quem gerencia a rede dos agentes para permiti-lo.",
+  "serverError.agents.invalidDestination": "{destination} não é um destino público da internet. Use um nome como api.exemplo.com, *.exemplo.com ou um endereço público.",
+  "serverError.agents.unbrokeredKey": "Neste servidor, a chave desta conta de IA ficaria ao alcance dos bots. Use uma conta cuja chave o servidor protege.",
+  "serverError.agents.subscriptionLogin": "O login por assinatura não está disponível neste servidor. Use uma chave de API.",
+  "serverError.agents.actsAsOwner": "Uma chave que age como o dono não está disponível neste servidor. As chamadas dela valem como as de qualquer outra chave."
 }
