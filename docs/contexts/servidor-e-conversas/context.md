@@ -6,12 +6,14 @@
 | --- | --- |
 | Slug | `servidor-e-conversas` |
 | Estado | complete |
-| Revisão | 2026-12-14 |
+| Revisão | 2026-12-15 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
 
 É dono do estado das conversas: bots, salas, threads, turnos e mensagens, e das rotinas que disparam turnos. Serve a API HTTP, mantém a persistência e entrega ao vivo os eventos de runtime a quem escuta (WebSocket, SSE e consumidores internos). `server/index.ts` é a única raiz de composição: monta os módulos, registra rotas e inscreve os consumidores do barramento. Também possui os contratos de fio com os clientes em `shared/`.
+
+**Um modo só (em curso).** Pela [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), o DmzBot tem só o modo servidor, o da empresa. O modo local deixa de ser um modo do produto, nos três sabores (o servidor embutido que o desktop sobe, o headless com o dono no loopback e o servidor com lista de e-mails), e o desktop vira cliente. A retirada é a mudança [2026-12-14-26](plans/2026-12-14-retirar-modo-local.md), em passos (fixture, migração dos testes, servidor, desktop, CLI e `deploy/`, interface). **O código ainda não saiu:** até os passos 4a e 4b o servidor continua lendo `DMZ_MODE`, o loopback confiável, a confiança `service` e os escopos `admin` e `client`. Este charter descreve o que o modo servidor faz hoje e marca, onde cabe, o que sai e em que passo.
 
 Fica fora: como cada provedor executa um turno, o código do barramento que junta os eventos dos drivers (`server/harness/`), ferramentas, MCP, browser e skills ([Provedores e ferramentas](../provedores-e-ferramentas/context.md)); a UI ([Interface e desktop](../interface-e-desktop/context.md)); integrações externas e Cloud ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)); licença, limites de uso, atualização e diagnóstico ([Distribuição e operação](../distribuicao-e-operacao/context.md)).
 
@@ -27,7 +29,7 @@ Arquivos soltos na raiz de `server/` sem grupo de prefixo pertencem a esta área
 - **Thread principal:** onde o bot abre e onde rotinas e resumos reportam (`server/main-thread.ts`).
 - **Admissão:** decide se e quando um turno entra (`server/admission.ts`). **Fila de steer e de canal:** envios feitos durante um turno esperam fora do transcript (`server/steer-queue.ts`, `server/channel-queue.ts`).
 - **Atribuição (assignment):** registro único de cada repasse de trabalho entre bots, com origem imutável e ciclo de vida próprio (`server/runtime/types.ts`).
-- **Dados por pessoa:** no modo servidor, conversas, memória e bots são de cada pessoa, pela chave de [Identidade e acesso](../identidade-e-acesso/context.md). Liga com `PER_PERSON` em `server/index.ts`, que é o modo servidor. `CLOUD_TEAM` liga só o que é do Cloud e não decide nenhuma regra daqui ([ADR 0011](../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md)). O modo local não separa nada.
+- **Dados por pessoa:** no modo servidor, conversas, memória e bots são de cada pessoa, pela chave de [Identidade e acesso](../identidade-e-acesso/context.md). Liga com `PER_PERSON` em `server/index.ts`, que é o modo servidor. `CLOUD_TEAM` liga só o que é do Cloud e não decide nenhuma regra daqui ([ADR 0011](../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md)). O modo local não separa nada e sai pela 2026-12-14-26: `PER_PERSON` vira constante verdadeira no passo 4b.
 - **Audiência:** quem lê uma conversa no modo servidor, uma pessoa ou uma sala (`serverThreadAudience` em `server/audience.ts`). A pessoa é gravada quando a conversa começa (`server/host/conversation-person.ts`, em `thread-starters.json`).
 - **Dono do bot:** quem o criou, até uma troca; recebe as perguntas do bot (`server/bot-owners.ts`, `server/ask-routing.ts`).
 - **Acesso ao bot:** ver, conversar ou editar, por pessoa (`shared/bot-access.ts`). Um bot novo é só do dono e de quem tem `bots.manage`.
@@ -121,6 +123,8 @@ Dívida conhecida:
 Mudança 2026-12-12-19: o bot guarda `avatarId`, separado da cor e da foto. `server/bot-look.ts` escolhe o menos usado quando ninguém define um, e `server/new-bot-default-avatar.ts` guarda o padrão de novos bots. Um perfil antigo, sem `avatarId`, recebe sempre o mesmo personagem, pela tabela de `shared/ipe-avatar.ts`. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
 Mudança 2026-12-13-04, dados por pessoa no modo servidor: [ADR 0011](../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md), [spec](specs/2026-12-13-dados-por-pessoa.md), [plano](plans/2026-12-13-dados-por-pessoa.md) e [ledger](../../../.superpowers/sdd/2026-12-13-04-dados-por-pessoa/ledger.md). Ficaram para outras mudanças: a autoridade de quem criou a rotina, as rotinas de sala e as criadas pela tela sem conversa privada (2026-12-13-10), unidades da empresa (2026-12-13-11), conexões e webhooks por pessoa (2026-12-13-12) e conexão entre bots de pessoas diferentes (2026-12-13-14).
+
+Mudança 2026-12-14-26, retirar o modo local (remoção, em andamento): [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), [spec](specs/2026-12-14-retirar-modo-local.md), [plano](plans/2026-12-14-retirar-modo-local.md) e [grilling](../../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). O passo 1 é só documentação; o código sai nos passos 2 a 7. Saem dos arquivos desta área, entre outros: o ramo local de `server/index.ts` (`DMZ_MODE`, `DESKTOP_MANAGED`, loopback, `service`, escopos e o atalho do CLI do dono, passos 4a e 4b), os lugares e a movimentação, a frota, o bot-link, o backup do workspace e o empréstimo de computador (passo 4a). Os departamentos não saem aqui: são da 2026-12-13-11.
 
 Planos e specs herdados do upstream ficam em `docs/plans/` e `docs/specs/`.
 
