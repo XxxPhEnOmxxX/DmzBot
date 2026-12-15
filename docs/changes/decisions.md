@@ -2052,3 +2052,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - exceção à regra "cada commit verde" só para esses três commits, sem reescrever a história: a branch é local, a trilha B e a junção já partem dela, e `62d40af9` fecha o vermelho;
   - daqui até o PR, nenhum commit das duas trilhas fica vermelho; o próximo caso volta ao executor para corrigir antes do relatório;
   - os itens 10 e 11 da tabela saem na 13-06, como o usuário decidiu em [`#tabela-da-13-06`](#tabela-da-13-06) (retirar), apesar de a tabela do executor recomendar religar; o item 17 fica só com `electron/team-move.mjs`, porque `team-move-main.mjs` já saiu na T8 da trilha B.
+
+<a id="14-23-adiada"></a>
+
+## 2026-12-15 — 2026-12-14-23 adiada: sem grilling agora
+
+- **Pergunta:** o grilling da 2026-12-14-23 (agent-browser no modo servidor) estava como o próximo da lista de decisões do usuário.
+- **Citação:** "Não quero implementar navegador de bot agora".
+- **Escopo:** a 2026-12-14-23 e a ordem das decisões pendentes.
+- **Validade:** até o usuário pedir.
+- **Efeito:** a 2026-12-14-23 continua aberta, sem grilling nem execução; os levantamentos ficam guardados. No modo servidor os bots seguem com o motor Chrome que já existe; a versão de teste usa esse motor, fora da caixa enquanto valer [`#versao-de-teste-sem-caixa`](#versao-de-teste-sem-caixa). A emenda E14 da 2026-12-12-09 (provar o navegador dos bots dentro da caixa no Ubuntu 24.04) não muda, porque trata do Chrome que já existe, não do agent-browser.
