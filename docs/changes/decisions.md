@@ -1781,3 +1781,43 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-15-04.
 - **Validade:** até a entrega da 2026-12-15-04.
 - **Efeito:** a 15-04 cobre `features/index.mdx:45` e `:51`, `computers/local-computer.mdx` e `connected-apps/index.mdx`, com um teste que trava a afirmação. Ficam para o passo 7 da 2026-12-14-26, que já revisa a documentação: `docs/browser-packaging.md`, `docs/ci.md` e `installation.mdx:9`.
+
+<a id="siit-na-14-24"></a>
+
+## 2026-12-15 — 14-24: o IPv4 traduzido `::ffff:0:0:0/96` desembrulhado, como o `fec0::/10`
+
+- **Pergunta:** o executor achou que `addressClass` dá `public` para `::ffff:0:0:0/96` (SIIT, RFC 2765) com qualquer IPv4 dentro (`::ffff:0:127.0.0.1`, `::ffff:0:10.0.0.1`, `::ffff:0:169.254.169.254`); com a 14-24 o `mcp-public-url` passa a aceitá-los, e o navegador, a caixa e o `safeFetch` já os aceitavam desde a 2026-12-13-05.
+- **Citação:** decisão do orquestrador, no precedente de [#fec0-na-14-24](#fec0-na-14-24): mesma classe, só endurece a regra.
+- **Escopo:** 2026-12-14-24.
+- **Validade:** até a entrega da 14-24.
+- **Efeito:** a lista única desembrulha `::ffff:0:0:0/96` em `embeddedIPv4`, como o NAT64 e o 6to4, com casos vermelhos em `policy.test.ts` e `mcp-public-url.test.ts`; o commit volta ao mesmo revisor, junto do `fec0`.
+
+<a id="escopo-da-15-04-e-novas"></a>
+
+## 2026-12-15 — 15-04 só na distribuição; três correções novas registradas
+
+- **Pergunta:** (1) ao conferir contra o código, o executor da 2026-12-15-04 achou que `connected-apps/index.mdx` descreve um serviço gerenciado de apps conectados que a 2026-12-09-10 retirou (`2c582bcbf6`; só um log em `electron/main.mjs:2634-2637`), e que a nota de que o controle local no Ubuntu está "temporariamente desligado" (`features/index.mdx:51`, `local-computer.mdx:25`) diverge do código, que o liga no Linux como beta opt-in (`electron/cua-linux-runtime.cjs`; Wayland ainda desligado), sem verificação numa máquina Linux. (A) a 15-04 fica na distribuição e as duas viram correções novas; (B) ampliar a 15-04; (C) só "signed" e "packaged" ao pé da letra. (2) No levantamento da 2026-12-15-06, o catálogo de modelos embutido inteiro (presets, snapshot do models.dev, `trim.ts`, `scripts/build-model-catalog.mjs` e `catalogEntries`) não tem leitor no produto: registrar como mudança nova?
+- **Citação:** "A: só a distribuição (Recomendado)"; "Registrar como aberta (Recomendado)".
+- **Escopo:** 2026-12-15-04, 2026-12-15-07, 2026-12-15-08 e 2026-12-15-09. Substitui o escopo de [#escopo-da-15-04](#escopo-da-15-04) quanto a `connected-apps`.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** a 15-04 cobre `features/index.mdx:45` e `:51` (sem "Cloud" e sem a frase da trava), `local-computer.mdx:11` e `:25` (sem "packaged"); `connected-apps` sai da 15-04. Registradas, `aberta`: 2026-12-15-07 (a página `connected-apps` sem o serviço gerenciado nem o Cloud), 2026-12-15-08 (o estado real do controle local no Linux nas páginas, a conferir numa máquina Linux) e 2026-12-15-09 (o catálogo de modelos embutido sem leitor: retirar ou ligar).
+
+<a id="ambiente-na-vm"></a>
+
+## 2026-12-15 — O desenvolvimento passa para uma VM; sem vagas de teste
+
+- **Pergunta:** com a mudança do ambiente para uma VM Linux (16 CPUs, 30 GB), (1) os agentes usam as mesmas 4 contas do Claude de antes ou uma só; (2) qual limite de executores rodando testes vale na VM, no lugar de [#tres-executores-com-testes](#tres-executores-com-testes), que veio da falta de memória da máquina anterior.
+- **Citação:** "As mesmas 4 contas (Recomendado)"; "Sem vagas".
+- **Escopo:** a operação dos agentes; todas as mudanças em andamento.
+- **Validade:** enquanto o desenvolvimento rodar na VM. A VM é descartável e será apagada quando o projeto ficar pronto: nada pode existir só nela.
+- **Efeito:** substitui [#tres-executores-com-testes](#tres-executores-com-testes). Acaba o pedido de vaga: cada executor roda os testes quando precisa, com `--maxWorkers=2` e um servidor por vez. Os agentes rodam na VM, cada um com a sua conta; o orquestrador continua fora dela, com o canvas do Maestri. Sem o CLI `maestri` na VM, os agentes reportam em `.superpowers/sdd/relatorios/<nome>.md` (fora do Git) e o orquestrador lê de lá. O checkout canônico passa a ser o da VM.
+
+<a id="t8-vermelha-ate-t9"></a>
+
+## 2026-12-15 — 2026-12-13-06, trilha B: a Tarefa 8 pode deixar `src/` sem compilar até a Tarefa 9
+
+- **Pergunta:** o commit da Tarefa 8 (desktop) quebra o typecheck de `src/` até a Tarefa 9 (cliente), porque `src/` importa tipos dos arquivos retirados de `electron/`. (A) um commit por tarefa, com o typecheck verde só na T9; (B) trazer o mínimo de `src/` para a T8.
+- **Citação:** "T8 e T9 num commit cada, typecheck verde só na T9 (Recomendado)".
+- **Escopo:** 2026-12-13-06, trilha B (branch só local `dev/2026-12-13-06-retirar-cloud-cliente`).
+- **Validade:** até a junção da trilha B na A.
+- **Efeito:** a T8 sai com `src/` vermelho, dito no corpo do commit e no ledger, desde que `electron/` compile e o `pnpm test:electron` fique verde; a T9 deixa o typecheck inteiro verde. Exceção à regra de que cada commit compila, válida só porque a branch é local e passa pela junção antes de chegar à main.
