@@ -955,3 +955,32 @@ Itens de `src/` fora do quadro que servem só ao Cloud ou ficaram sem uso. A T9 
 | Comentários de `CloudIntent` e `CloudEngineSignIn` em `styles.css` | regras de estilo das telas que saíram | — | **retirar** (as regras, se só elas as usavam) |
 | `[data-team-side]` em `hooks/use-bot-list-drawer` | seletor do “Só eu / Time” que saiu | `use-bot-list-drawer` | **retirar** |
 | Props de dono que ficaram opcionais | sobras das assinaturas mudadas na T9 | os componentes da T9 | **fica**, para a 14-26 |
+
+### Tabela da 13-06: execução da trilha B
+
+[Decisão](../../../docs/changes/decisions.md#tabela-da-13-06). Commits depois de `e949a59c`, um por bloco, cada um com `tsc -b`, `pnpm lint` e `pnpm typecheck` verdes.
+
+| Commit | O que sai |
+| --- | --- |
+| `63d4a08c` | O botão de `ShareBotButton`, `HeaderShare`, `AskToChat` com `access-card.ts` (tipos do cliente de `access-requests`, item 16b), `TeamBotStarter`, a aba de acesso de `TeamSettingsDialog`, o tipo de acesso de `team-bulk-settings` e o `!teamName` de `VisibilitySection`. |
+| `01f02c3d` | A tela de arquivos do Cloud: `FilesView`, `OpenFilesButton`, `showFiles`, `filesSuggest`, a entrada de `crash-area` e `lazy-screens`, e o item Files do menu do perfil. |
+| `9ed81e43` | Os modelos do time: `useTeamTemplatesOwner` e o item do `TemplateCard`, os botões do time em `ShareTemplateDialog`, `TeamTemplateList` em `ImportDialog`, `PublishAction` `"team"` e as funções de time de `template-share.ts`. |
+| `48980e54` | O `team` de `setupSteps`/`introChips` (`default-bot.ts`, `HelperSetup`, `SimpleHelperIntro`) e de `SettingsContext`. Com ele saem os portões `ctx.team` de `settings-index` (`adminPage`, People, a entrada `office-network`), `AccountPages`, `BotsPage`, `StoragePage`/`StorageView` (o bot privado) e `settings-places`. `OfficeNetworkSection` recebe `team` por prop (`DevicesPage` lê `config.team`), porque o `config.team` dele é da 2026-12-15-13. |
+| `a1d3d57b` | `shared/settings-places.ts` gerado de novo a partir de `settings-places.ts`. Fica num commit à parte porque `shared/` não é da trilha B (ver o relatório). |
+| `e8b99471` | O ramo do time de `AppNotices` (`branded`, `sponsorsHere`, `grokDue`, `writer`) e de `use-announcements`. Também saem `TEAM_NEWS_NOTICE` (da fila `NOTICES`), `TeamNewsPopup`, `team-news.ts`, `SPONSOR_CARDS_FOR_TEAM_MEMBERS`, o `team` de `SeenRecord`, `RecordWriter` e `HistoryFacts`, o parâmetro `team` de `announcementPlan` e a escrita em `/api/me/welcome`. |
+| `a88bc2ed` | O `team` de `useConnectLink` com `teamAdminSection` (`?connect=bots` e `?connect=vault` caem nos apps, como qualquer outro id), o `const team` e o ramo `MemberApps` do `App.tsx`, `[data-team-side]` do `use-bot-list-drawer` e o CSS de `CloudEngineSignIn`/`CloudSetup`/`CloudIntent` (`.step-open`, `.progress-fill`, `cloud-intent`). `.check-in` fica: `CopyFeedbackIcon` o usa. |
+| `a2ecac8b` | Correção do `48980e54`: o grupo “Bot access” das Pessoas (`AccessOverview`) e a entrada de busca `bot-access` voltam. O portão agora é `config.team`, lido no `PeoplePage`, porque `AccessOverview` fica para a 2026-12-13-12. |
+
+**Ficam:** `ShareBotDialog`, `VisibilitySection`, `AccessOverview` (e `useTeamName`/`UndoToast`, que só ele e `AppGrantPrompt` leem), o portão de `TeamFilesPage` no `App.tsx`, `MemberApps` (ainda lido por `lazy-views` e `github-sign-in-preview.tsx`) e `OfficeNetworkSection`. Os demais `config.team` e `cloudHome` são da 2026-12-15-13.
+
+**Para a T10:** as chaves de locale que só o código retirado lia. Estão nas famílias `files.*`, `template.addToTeam*`, `botAccess.*` (só parte dela: `ShareBotDialog` e `AccessOverview` ainda leem muitas), as da aba de acesso de `TeamSettingsDialog` e `teamNews.*`. As `teamMove.*` ainda aparecem em `native-text.cjs` e `sent-keys.test`. Também o tipo `accessRequest` e a razão `inbox-reason` de `packages/phone-protocol`.
+
+**Testes:** saíram só os casos que cobriam o que saiu. Casos com as duas partes perderam as linhas do time e foram renomeados. Fixtures ajustadas:
+- `ShareBotDialog.dom.test` passa a abrir o diálogo por um `Opener` próprio, no lugar de `ShareBotButton`.
+- `OfficeNetworkSection.dom.test` passa `team` por prop.
+- Os testes que montavam `SettingsContext`, `SeenRecord`, `RecordWriter` e `HistoryFacts` perdem o campo `team`.
+- Lista completa: `git log -p e949a59c..a2ecac8b -- '*.test.*'`.
+
+**Itens 7 e 17 (b):**
+- **7:** não há cliente de `/api/bots/<id>/browser-sign-ins/{backups,restore}` em `src/`, `electron/`, `companion/` ou `packages/`, nem no histórico (`git log -S browser-sign-ins`). A nota da T5 (“o cliente ainda as chama”) não confere, e não há o que tirar na B.
+- **17:** `team-move-main.mjs` e `team-move-bring.node-test.mjs` já saíram na T8 (`ed795fa7`). `team-move.mjs` é o motor de fases e diário de `place-move.mjs` e `bot-move-main.mjs`, que ficam; este ledger o marca “fica (modo local, 14-26)”. O orquestrador decidiu (2026-12-15) que `team-move.mjs` fica, para a 14-26. Não há mais o que tirar do item 17 na B.
