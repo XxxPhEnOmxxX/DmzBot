@@ -52,6 +52,12 @@ Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausa
 | Q327 | A 2026-12-12-09 volta na raia da distribuição logo depois da 05, em paralelo à 13-06, e entrega a VM de teste antes do passo 6; o usuário testa o desktop cliente contra ela. |
 | Q328 | A credencial que o Owner configura fica sempre no broker; ele passa a cobrir cada provedor que falta, assinaturas incluídas, na nova 2026-12-14-27, logo depois da 05; até lá, esses provedores seguem recusados no modo servidor (ADR 0012 mantida). |
 | Q329 | A 2026-12-13-05 é dividida: ela entrega o que já está feito (trilha A até a Tarefa 4 e trilha C até a 15, com os módulos da caixa sem efeito até a ligação) num PR pela ADR 0006; o resto (tarefas 5 a 10, 16, 17, 20 a 23 e as telas da trilha B) vira a nova 2026-12-14-28, replanejada sem o modo local. Ordem: 05 → 13-06 → 14-26 → 14-28; a 2026-12-14-27 e o inventário dela vêm depois; a 12-09 segue em paralelo. Revê a Q300 e a Q301 só na ordem. |
+| Q332 | Sem segundo Code Review: o #8 segue como o único. |
+| Q333 | O `compose.yaml` da raiz e o `deploy/local/` saem no passo 5; o `deploy/fly/` só perde a menção ao Cloud; o `deploy/box/` fica. |
+| Q334 | As telas de `src/` que importam módulos do desktop que saem (trilho e lugares, empréstimo, organização e backups, instalação de servidores) saem no passo 6a; o passo 7 fica com o resto da interface, os catálogos e a documentação. Revê a Q320 só nisso. |
+| Q335 | Aceita a janela sem desktop entre o passo 4 e o 6a, sem release nela; os testes de CI que sobem o servidor embutido saem no passo 4; o 6a vem logo depois do 4, antes do passo 5. |
+| Q336 | A 2026-12-12-09 tem prioridade em `deploy/`: o passo 5 vem depois das tarefas de `deploy/` dela, e o 6b espera a Tarefa 6 dela (`shellApi`); os passos 2, 3, 4 e 6a não dependem dela. |
+| Q337 | O passo 2 da 14-26 (fixture e desenvolvimento) começa logo depois do merge da 2026-12-13-05, em paralelo com a 2026-12-13-06; a 2026-12-12-09 começa quando o passo 2 terminar. Os demais passos seguem depois da 13-06. Revê a Q327 e a Q329 só nisso. |
 
 ## Fora do escopo
 

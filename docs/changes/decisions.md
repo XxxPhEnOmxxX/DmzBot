@@ -1447,3 +1447,66 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   1. `checkAgentConnection` protege `record` e `denied` com try/catch: falha do registro nunca derruba nem pendura a conexão (a conexão já decidida segue); teste com uma fonte que lança, nos dois gates.
   2. No modo servidor, o gate do navegador não oferece o `upstream` pelo computador de casa: mesma regra do gate da caixa, onde os conectores ficam desligados no modo servidor; o empréstimo sai na 2026-12-14-26 (Q305). Teste: no modo servidor, um site de `opensFromHome` passa pelo `admit` e não pelo `through`.
   3. As referências a "tasks 16 and 17" nos comentários novos passam a citar a 2026-12-14-28 (e a ligação mínima da 05). As linhas empacotadas e o teste de "as abertas terminam sozinhas" ficam como nits não obrigatórios.
+
+<a id="14-26-q332-a-q336"></a>
+
+## 2026-12-14 — 2026-12-14-26, rodada Q332 a Q336 (depois dos mapas de remoção)
+
+- **Pergunta:** (Q332) um segundo Code Review; (Q333) o `compose.yaml` da raiz e o `deploy/local/`; (Q334) as telas que importam módulos do desktop que saem; (Q335) a janela sem desktop entre o passo 4 e o 6a; (Q336) a ordem com a 2026-12-12-09.
+- **Citação:** "Q332 não precisa / restante todas opções recomendadas".
+- **Escopo:** 2026-12-14-26 e 2026-12-12-09.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** registrado no [grilling](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). Sem segundo Code Review. Saem no passo 5 o `compose.yaml` da raiz e o `deploy/local/`. As telas que importam o que sai do desktop saem no 6a. A ordem dos passos passa a ser 1, 2, 3, 4 (em 4a e 4b), 6a, 5, 6b e 7, sem release entre o 4 e o 6a. A 12-09 tem prioridade em `deploy/`; o passo 5 e o 6b esperam as tarefas dela.
+
+<a id="spec-da-14-26-aprovada"></a>
+
+## 2026-12-14 — Spec da 2026-12-14-26 aprovada e ADR 0016 aceita
+
+- **Pergunta:** aprovar a [spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) da retirada do modo local, com a ADR 0016 aceita junto.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-26.
+- **Validade:** até a entrega.
+- **Efeito:** a ADR 0016 passa a `accepted`. O plano é escrito a partir da spec; os inventários, o experimento da Q313 e os mapas de remoção ficam em `.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, como insumo citado pelo plano. A execução segue a ordem da Q329: depois do merge da 2026-12-13-05 e da 2026-12-13-06.
+
+<a id="plano-da-14-26-aprovado"></a>
+
+## 2026-12-14 — Plano da 2026-12-14-26 aprovado
+
+- **Pergunta:** aprovar o [plano](../contexts/servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md) da retirada do modo local.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-26.
+- **Validade:** até a entrega.
+- **Efeito:** a execução começa depois do merge da 2026-12-13-05 e da 2026-12-13-06, na ordem 1 (com o 2 em paralelo), 3, 4a, 4b, 6a, 5, 6b e 7; os mockups do 6b voltam ao usuário antes do código.
+
+<a id="q337-passo-2-em-paralelo"></a>
+
+## 2026-12-14 — Q337: passo 2 da 2026-12-14-26 em paralelo com a 2026-12-13-06
+
+- **Pergunta:** começar o passo 2 da 2026-12-14-26 (fixture no modo servidor e `pnpm dev` logado) logo depois do merge da 2026-12-13-05, em paralelo com a 2026-12-13-06, adiando o começo da 2026-12-12-09 para o fim do passo 2; e três frentes só de leitura: Code Review antecipado dos commits da 05 (#8), impacto da ADR 0016, da Q333 e da Q336 no plano da 2026-12-12-09 (#3) e triagem das observações do experimento da Q313 (#5).
+- **Citação:** "Pronto, tem meu ok".
+- **Escopo:** 2026-12-14-26, 2026-12-13-06, 2026-12-12-09 e 2026-12-13-05.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** registrado no [grilling da 14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). Depois do merge da 05, as vagas de teste vão às duas trilhas da 13-06 e ao passo 2 da 14-26 (a 14-24 entra na primeira vaga livre); a 12-09 começa ao fim do passo 2.
+
+<a id="triagem-das-observacoes-q313"></a>
+
+## 2026-12-14 — Triagem das observações do experimento da Q313
+
+- **Pergunta:** nenhuma ao usuário; triagem só de leitura pedida pelo orquestrador com o ok da Q337 (relatório em scratch local, fora do Git pelo AGENTS.md: `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/triagem-observacoes-q313.md`).
+- **Citação:** decisão do orquestrador sobre a triagem.
+- **Escopo:** 2026-12-14-30 (nova) e 2026-12-14-26.
+- **Validade:** até a entrega da 2026-12-14-30.
+- **Efeito:**
+  1. **(a)** O bot da pessoa na barra lateral do dono e o 404 ao escrever são o esperado (ADR 0011 §3.1 e §3.3); o defeito é a interface oferecer composer e “Nova conversa” a quem não lê as conversas, contra `DESIGN.md:548`. Registrada a correção **2026-12-14-30** (`aberta`); o plano curto decide se o contrato do bot muda (nesse caso, vira ajuste) e vem ao usuário. Executa depois da 2026-12-14-26, que muda `src/` no passo 7.
+  2. **(b)** As leituras repetidas de `/api/auth/session` são releituras por evento, iguais às do modo local; sem regra que as limite, não é defeito.
+  3. **(c)** A chamada a `/api/auth/cli-login` (rota `off`) não tem efeito visível; o passo 7.3 da 2026-12-14-26 retira a tela e a rota.
+
+<a id="insumos-da-14-26-sao-scratch"></a>
+
+## 2026-12-14 — Correção: os insumos da 2026-12-14-26 são scratch local
+
+- **Pergunta:** nenhuma; correção do orquestrador.
+- **Citação:** AGENTS.md: em `.superpowers/sdd/<mudança>/` versionam-se só `grilling.md`, `ledger.md` e `report.md`; o resto é scratch.
+- **Escopo:** 2026-12-14-26.
+- **Validade:** até a entrega.
+- **Efeito:** o commit `ae609da7b2` e a entrada [#spec-da-14-26-aprovada](#spec-da-14-26-aprovada) diziam que os inventários, o experimento da Q313 e os mapas de remoção estavam guardados junto do grilling; eles não foram versionados (o `.gitignore` da pasta os recusa, como deve). Ficam como scratch local em `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, legíveis por todo executor desta máquina; o plano passa a citá-los por esse caminho. O que deles o plano usa como decisão já está na spec e no plano; o resto é localização de arquivos e linhas, que o executor confere com `git grep`.
