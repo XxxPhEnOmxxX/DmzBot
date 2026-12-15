@@ -1,5 +1,7 @@
 # ADR 0011 — Dados por pessoa no modo servidor: chave estável, audiência e acesso aos bots
 
+> **Emendada pela [ADR 0016](0016-somente-modo-servidor.md)** (2026-12-14, mudança 2026-12-14-26): a frase “O modo local não muda”, na abertura da decisão. O texto original fica onde é história: as demais menções ao modo local, ao servidor embutido e à confiança `service` descrevem o que valia antes dessa ADR.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -23,7 +25,7 @@ A 10, a 11, a 12 e a 14 dependem de como a pessoa é identificada e de quem vê 
 
 ## Decisão
 
-Vale só no modo servidor (`DMZ_MODE=server`). O modo local não muda.
+Vale só no modo servidor (`DMZ_MODE=server`). Emenda de 2026-12-14 ([ADR 0016](0016-somente-modo-servidor.md), §1.1): não há modo local, o modo servidor é o único, e `DMZ_MODE` sai com a 2026-12-14-26. (Antes: o modo local não mudava.)
 
 ### 1. Chave estável da pessoa
 

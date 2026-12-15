@@ -1,5 +1,7 @@
 # ADR 0005 — Contexto Identidade e acesso e arquitetura cliente-servidor por empresa
 
+> **Emendada pela [ADR 0016](0016-somente-modo-servidor.md)** (2026-12-14, mudança 2026-12-14-26): o item 1.7 (cliente desktop) e a seção “Migração e verificação”, em “Compatibilidade”. O texto original fica onde é história: as demais menções ao modo local, ao servidor embutido e à confiança `service` descrevem o que valia antes dessa ADR.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -30,7 +32,7 @@ O `AGENTS.md` exige ADR e contexto novo antes de código de feature fora dos con
 4. A instalação é pública em HTTPS, com certificado Let's Encrypt. A lista de IPs permitidos é parâmetro opcional do provisionamento, aplicada no Caddy, e não existe na aplicação.
 5. As imagens são construídas pelo CI, assinadas e publicadas no GHCR privado do repositório, e a VM as fixa por digest.
 6. **Cliente web:** o próprio contêiner serve o build React, na mesma origem da API.
-7. **Cliente desktop:** um build genérico em **modo cliente**. Ele não sobe o servidor embutido, cujo código fica intacto até uma remoção futura. A primeira tela pede o endereço da empresa, e o app guarda vários servidores com sessões separadas. Ele só aceita `https:`. Páginas remotas recebem um conjunto mínimo de APIs da shell, e o processo principal recusa as capacidades locais.
+7. **Cliente desktop:** um build genérico em **modo cliente**. Ele não sobe o servidor embutido. Emenda de 2026-12-14 ([ADR 0016](0016-somente-modo-servidor.md), §2.1): o código do servidor embutido sai do produto pela 2026-12-14-26, e o desktop é só cliente. A primeira tela pede o endereço da empresa, e o app guarda vários servidores com sessões separadas. Ele só aceita `https:`, com a exceção de `http://localhost` e `http://127.0.0.1` num build não empacotado (ADR 0016, §2.1). Páginas remotas recebem um conjunto mínimo de APIs da shell, e o processo principal recusa as capacidades locais.
 8. **Contrato de versão.** O descritor `/.well-known/dmzbot/environment` publica `shellApi`, com a versão mínima e a versão mínima de segurança da shell. A shell aceita servidores mais antigos dentro de uma janela definida na spec da 09.
 
 ### 2. Contexto novo: Identidade e acesso
@@ -141,8 +143,8 @@ As features seguem a ordem 07 Identidade, 08 Autorização e multipessoa, 09 Cli
 
   Até a 07 ser entregue, o charter novo descreve o código que já existe.
 - **Compatibilidade:**
-  - o modo local do desktop e a `PairPage` continuam funcionando;
-  - as regras novas de confiança, sandbox obrigatório e fluxo de login valem no **modo servidor**;
+  - Emenda de 2026-12-14 ([ADR 0016](0016-somente-modo-servidor.md), §1.3): o modo local do desktop e a `PairPage` não continuam: saem pela 2026-12-14-26, e o modo servidor passa a ser o único;
+  - as regras novas de confiança, sandbox obrigatório e fluxo de login valem no **modo servidor**, o único modo pela [ADR 0016](0016-somente-modo-servidor.md), §1.1;
   - os arquivos JSON importados não são apagados (remoção de dados é mudança separada).
 - **Evidências, nos relatórios das mudanças:**
   - os testes-catraca de rota (permissão declarada, GET sem efeito e loopback sem confiança);

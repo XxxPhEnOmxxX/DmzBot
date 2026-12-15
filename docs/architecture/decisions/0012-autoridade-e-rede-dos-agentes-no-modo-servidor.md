@@ -1,5 +1,7 @@
 # ADR 0012 — Autoridade e rede dos agentes no modo servidor: interseção no turno, nenhum loopback confiável, caixa e broker obrigatórios
 
+> **Emendada pela [ADR 0016](0016-somente-modo-servidor.md)** (2026-12-14, mudança 2026-12-14-26): o item 3.2 (“o app local continua funcionando em todos eles”). O texto original fica onde é história: as demais menções ao modo local, ao servidor embutido e à confiança `service` descrevem o que valia antes dessa ADR.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -48,7 +50,7 @@ Vale só no modo servidor (`DMZ_MODE=server`). O modo local não muda.
 ### 3. Caixa e broker obrigatórios, só em Linux
 
 1. O servidor não abre a porta sem as quatro condições: plataforma Linux; a detecção da caixa a liga e o autoteste passa; a caixa está em `required` (o modo servidor assume `DMZ_BOT_BOX=required` e recusa `0`, `off` e `--no-sandbox`); o broker abre. A primeira que falha encerra a partida com o motivo.
-2. Daí decorre que Windows, macOS, Node sem caixa e Podman sem caixa não sobem no modo servidor. O app local continua funcionando em todos eles.
+2. Daí decorre que Windows, macOS, Node sem caixa e Podman sem caixa não sobem no modo servidor. Emenda de 2026-12-14 ([ADR 0016](0016-somente-modo-servidor.md), §1.1 e §3.3): não há app local nem modo local; no Windows e no macOS o desktop é só cliente de um servidor que roda em Linux com a caixa, e o desenvolvimento no Windows usa o gancho de build de teste do item 3.4, a partir da 2026-12-14-28. (Antes: o app local continuava funcionando em todos eles.)
 3. Todo processo de bot passa pela caixa. Os provedores por API, que rodam no processo do servidor, ficam como estão, e só os MCP deles vão para a caixa. Uma caixa que cai faz cada novo processo ser recusado, nunca solto.
 4. Um gancho que só existe em build de teste injeta caixa e broker falsos, para a fixture e os e2e do modo servidor. Um build de release o recusa.
 

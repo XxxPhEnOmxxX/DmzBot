@@ -5,7 +5,7 @@
 | Estado | accepted |
 | Data | 2026-12-11 |
 | Escopo | plataforma |
-| Alterada por | [ADR 0003](0003-merge-automatico-e-grilling-no-planejamento.md), nos itens 1 e 3: merge automático e sem commit de registro na `main`; [ADR 0004](0004-limpeza-automatica-de-branches.md), no item 1: apagar a branch remota |
+| Alterada por | [ADR 0003](0003-merge-automatico-e-grilling-no-planejamento.md), nos itens 1 e 3: merge automático e sem commit de registro na `main`; [ADR 0004](0004-limpeza-automatica-de-branches.md), no item 1: apagar a branch remota; [ADR 0006](0006-merge-pelo-agente.md), item 7: a re-execução única |
 
 ## Contexto e problema
 

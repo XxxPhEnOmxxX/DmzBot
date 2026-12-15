@@ -1492,7 +1492,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 ## 2026-12-14 — Triagem das observações do experimento da Q313
 
-- **Pergunta:** nenhuma ao usuário; triagem só de leitura pedida pelo orquestrador com o ok da Q337 (relatório em scratch local, fora do Git pelo AGENTS.md: `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/triagem-observacoes-q313.md`).
+- **Pergunta:** nenhuma ao usuário; triagem só de leitura pedida pelo orquestrador com o ok da Q337 (relatório em scratch local, fora do Git pelo AGENTS.md: `.superpowers/sdd/2026-12-14-26-retirar-modo-local/triagem-observacoes-q313.md`).
 - **Citação:** decisão do orquestrador sobre a triagem.
 - **Escopo:** 2026-12-14-30 (nova) e 2026-12-14-26.
 - **Validade:** até a entrega da 2026-12-14-30.
@@ -1509,7 +1509,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Citação:** AGENTS.md: em `.superpowers/sdd/<mudança>/` versionam-se só `grilling.md`, `ledger.md` e `report.md`; o resto é scratch.
 - **Escopo:** 2026-12-14-26.
 - **Validade:** até a entrega.
-- **Efeito:** o commit `ae609da7b2` e a entrada [#spec-da-14-26-aprovada](#spec-da-14-26-aprovada) diziam que os inventários, o experimento da Q313 e os mapas de remoção estavam guardados junto do grilling; eles não foram versionados (o `.gitignore` da pasta os recusa, como deve). Ficam como scratch local em `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, legíveis por todo executor desta máquina; o plano passa a citá-los por esse caminho. O que deles o plano usa como decisão já está na spec e no plano; o resto é localização de arquivos e linhas, que o executor confere com `git grep`.
+- **Efeito:** o commit `ae609da7b2` e a entrada [#spec-da-14-26-aprovada](#spec-da-14-26-aprovada) diziam que os inventários, o experimento da Q313 e os mapas de remoção estavam guardados junto do grilling; eles não foram versionados (o `.gitignore` da pasta os recusa, como deve). Ficam como scratch local em `.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, legíveis por todo executor desta máquina; o plano passa a citá-los por esse caminho. O que deles o plano usa como decisão já está na spec e no plano; o resto é localização de arquivos e linhas, que o executor confere com `git grep`.
 
 <a id="plano-da-14-31"></a>
 
@@ -1618,7 +1618,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 ## 2026-12-15 — Q375 a Q377: PRs e `local-inject` da 14-28; correção 2026-12-14-35
 
-- **Pergunta:** Q375, dois PRs na 2026-12-14-28 (P1 trilhas A e C, P2 telas, documentos e fechamento); Q376, retirar `server/drivers/local-inject.ts` na trilha C em vez de desligá-lo por constante; Q377, registrar a correção 2026-12-14-35 com a varredura da documentação do usuário (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/varredura-documentacao.md`), com o plano curto: estender `PRIVACY_PASSAGES` e `analytics-docs` aos trechos que eles travam, vermelho, reescrita com o que o código faz, tabela de hosts do `analytics.md` completa, gate, PR e Code Review do #8; executa o #9 depois do merge da 2026-12-14-33.
+- **Pergunta:** Q375, dois PRs na 2026-12-14-28 (P1 trilhas A e C, P2 telas, documentos e fechamento); Q376, retirar `server/drivers/local-inject.ts` na trilha C em vez de desligá-lo por constante; Q377, registrar a correção 2026-12-14-35 com a varredura da documentação do usuário (scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/varredura-documentacao.md`), com o plano curto: estender `PRIVACY_PASSAGES` e `analytics-docs` aos trechos que eles travam, vermelho, reescrita com o que o código faz, tabela de hosts do `analytics.md` completa, gate, PR e Code Review do #8; executa o #9 depois do merge da 2026-12-14-33.
 - **Citação:** "Sim".
 - **Escopo:** 2026-12-14-28, 2026-12-14-35 e 2026-12-12-09.
 - **Validade:** até a entrega de cada uma.
@@ -1628,7 +1628,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 ## 2026-12-15 — Mapa de conflitos entre a 13-06 e o passo 2 da 14-26
 
-- **Pergunta:** nenhuma ao usuário; leitura aprovada pelo usuário (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-conflitos-1306-x-passo2.md`).
+- **Pergunta:** nenhuma ao usuário; leitura aprovada pelo usuário (scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-conflitos-1306-x-passo2.md`).
 - **Citação:** decisão do orquestrador.
 - **Escopo:** 2026-12-13-06, 2026-12-14-26 e 2026-12-14-17.
 - **Validade:** até a entrega da 13-06 e do passo 2.
@@ -1657,3 +1657,76 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-27.
 - **Validade:** até a entrega.
 - **Efeito:** spec aprovada e ADR 0017 `accepted`. O plano é escrito depois do experimento E1 (login do ChatGPT), que roda na VM de teste da 2026-12-12-09 com a conta do usuário, depois de ele confirmar a conta.
+
+<a id="tres-executores-com-testes"></a>
+
+## 2026-12-15 — Até três executores rodando testes ao mesmo tempo
+
+- **Pergunta:** a fila de execução estava presa às duas vagas de teste (a regra de memória da máquina de [#paralelo-da-05](#paralelo-da-05)); o usuário decidiu subir o limite.
+- **Citação:** "Vamos aumentar o limite para 3".
+- **Escopo:** todas as mudanças em execução e as próximas.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:** no máximo três executores rodando testes ao mesmo tempo, cada um com `--maxWorkers=2` e um servidor por vez. Os planos da 2026-12-14-26 e da 2026-12-14-28 passam a dizer três; a divisão do passo 3b da 14-26 em dois lotes não muda.
+
+<a id="plano-da-15-01"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-15-01 aprovado: fila de merge no fluxo, nova execução automática e dois revisores
+
+- **Pergunta:** a fila de merge do GitHub só existe em repositório de organização, e o DmzBot é de conta pessoal; aprovar a trilha `ajuste` e o plano curto: (A) a aprovação do Code Review vale para o diff da mudança (`git diff origin/main...HEAD`) e sobrevive a um merge da `main` sem resolução manual (`git show --remerge-diff` vazio), que só pede o CI verde de novo; outro commit, ou merge com resolução manual, volta ao mesmo revisor, só no que mudou; o orquestrador mantém a fila dos PRs aprovados e faz um merge por vez; a ADR 0006 passa a exigir o APROVADO de um agente de Code Review válido para o diff atual; (B) com o CI vermelho só em testes que a mudança não toca (nem o arquivo de teste nem o módulo que ele cobre), o agente roda `gh run rerun <id> --failed` uma vez, sem pedido, e registra no PR; o mesmo teste falhando de novo para e vai ao orquestrador, e a entrada em `ci-retry-list.json` é uma correção à parte, só de teste; teste tocado pela mudança nunca é re-executado; disparar workflow novo continua a pedido; (C) dois agentes de Code Review (#8 e #10), em alternância, com a nova revisão no mesmo revisor. Arquivos: ADR 0006, `AGENTS.md`, `docs/changes/pull-requests.md`, `docs/ci.md` e esta entrada; um PR só de documentação, com as regras novas valendo a partir do merge dele; o item C vale já.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-15-01; o item C, todas as mudanças em execução.
+- **Validade:** até a entrega da 2026-12-15-01; depois, o que ela escrever na ADR 0006 e no `AGENTS.md`.
+- **Efeito:** a 15-01 fica `em andamento` e vai ao #6 depois do merge da 2026-12-14-33. Até o merge dela, valem as regras de hoje: commit novo invalida a aprovação, e re-executar workflow é a pedido. Distribuição inicial do Code Review: #10 com o passo 1 da 2026-12-14-26 e a 2026-12-14-24; #8 com a 2026-12-14-33 e a 2026-12-13-06.
+
+<a id="d-t2a-da-13-06"></a>
+
+## 2026-12-15 — D-T2a da 2026-12-13-06: a lista de tokens de `cloud-secrets.ts` fica
+
+- **Pergunta:** o inventário da 13-06 (ledger, §2.1) marca `server/cloud-secrets.ts` e `server/cloud-secrets-boot.ts` como "sai" na Tarefa 2, mas `server/index.ts:731-732` sempre usa `CLOUD_HOME_SECRET_KEYS` para tirar do `process.env` os tokens dos serviços incluídos (`INCLUDED_TOKEN_ENV`, entre eles o do Boat, que fica), protegendo os processos filhos. (A) `cloud-secrets.ts` fica parcial, só com a lista e a limpeza do ambiente; saem o ramo do descritor (`takeCloudSecrets`, `CLOUD_SECRETS_FD_ENV`) e `cloud-secrets-boot.ts`; (B) a lista vai para `included-services.ts`; (C) adiar para a Tarefa 4 ou 7.
+- **Citação:** "Fica só a lista (Recomendado)".
+- **Escopo:** 2026-12-13-06, Tarefa 2.
+- **Validade:** até a entrega da 13-06.
+- **Efeito:** opção A, sem renomear nada: na Tarefa 2 saem o ramo do descritor e `cloud-secrets-boot.ts` (`CLOUD_ENV` passa a ser o `process.env`), e `cloud-secrets.ts` fica com `CLOUD_HOME_SECRET_KEYS` e o que a limpeza do ambiente ainda usa; o quadro do ledger da 13-06 é corrigido para "fica (parcial)". Os testes de módulos da Tarefa 4 que importam `cloud-home-start.ts` e `cloud-clock-keeper.ts` perdem só esses casos e imports no mesmo commit, sem apagar arquivo de teste.
+
+<a id="caminhos-locais-15-02"></a>
+
+## 2026-12-15 — Correção 2026-12-15-02: caminhos da máquina fora dos documentos, com novo CI do PR #54
+
+- **Pergunta:** o PR #54 (passo 1 da 2026-12-14-26, só documentação) ficou vermelho só por estouro de tempo em `server/bot-link/link.test.ts`, que a branch não toca, e carrega da `main` local documentos do orquestrador com caminhos absolutos da máquina do mantenedor, num repositório público. (A) limpar os caminhos e fazer novo push, que roda o CI inteiro sem nova execução; (B) só re-executar o shard 4; (C) os dois, com a limpeza depois.
+- **Citação:** "Limpar caminhos e novo push (Recomendado)".
+- **Escopo:** 2026-12-15-02 e o PR #54 da 2026-12-14-26.
+- **Validade:** até o merge do PR #54.
+- **Efeito:** os caminhos absolutos viram caminhos relativos ao checkout (scratch local `.superpowers/sdd/...`), sem mudar o que os documentos dizem; os arquivos de código que usam caminhos sintéticos (`C:/Users/Maus`, `Ada`, `someone`) ficam. A branch do PR #54 traz a `main` local e faz um push; a falha do shard 4 não ganha nova execução. O que já foi publicado continua no histórico do Git.
+
+<a id="quadro-dos-bots-na-t3"></a>
+
+## 2026-12-15 — 13-06, Tarefa 3: o lado dos bots do quadro do Team sai junto (Q348)
+
+- **Pergunta:** o inventário não listava o lado dos bots do quadro que a Q348 tirou (`drivers/agents-board-tools.ts` com `board_add`, `board_list` e `board_update`, a flag `board` do catálogo dos agentes e `DMZ_TEAM_BOARD`), sempre desligado hoje (`board: Boolean(CLOUD_TEAM)`) e chamando rotas internas que saem na mesma tarefa. (A) sai na Tarefa 3; (B) fica morto até outra tarefa.
+- **Citação:** "Sai junto na T3 (Recomendado)".
+- **Escopo:** 2026-12-13-06, Tarefa 3.
+- **Validade:** até a entrega da 13-06.
+- **Efeito:** sai na Tarefa 3; os testes de agentes que ligam `DMZ_TEAM_BOARD` perdem só os casos e a flag do quadro, sem apagar arquivo de teste. Decisões de ordem do orquestrador, dentro do plano: o que um arquivo da Tarefa 4 importa fica até a Tarefa 4; `memoryLayerRecords` passa para `host/delete-leftovers.ts`; `remoteAccessPaths(team)` mantém o parâmetro até a Tarefa 7; `host/team-routines.ts` perde só o `satisfies` do tipo que sai.
+
+<a id="verificadas-em-lote-15-12"></a>
+
+## 2026-12-15 — 61 mudanças marcadas como verificadas em lote e recomendações da limpeza de disco
+
+- **Pergunta:** o disco da máquina encheu; o `clean-branches` só apaga branch e worktree de mudança `verificada`, e o levantamento só de leitura (scratch local) deixou pendentes: marcar as entregues como verificadas; registrar a correção dos testes que deixam pastas temporárias; e o destino do que o script não apaga (`release/` da 2026-12-13-02, `apps/docs/.next` em três worktrees, um arquivo ignorado da 2026-12-13-04, as branches `13-05-caixa`, `13-05-interface` e `14-26-experimento`, outros stores do pnpm e o remoto `upstream`).
+- **Citação:** "Pode marcar todas como verificada e todas recomendadas".
+- **Escopo:** as 61 mudanças `entregue` do registro em 2026-12-15 (de 2026-12-09-01 a 2026-12-14-33) e as recomendações abaixo.
+- **Validade:** só para essas mudanças e esta limpeza.
+- **Efeito:**
+  1. As 61 passam a `verificada` por delegação do usuário, **sem teste no ambiente funcional**: dispensa de teste não é teste aprovado (AGENTS.md). O `clean-branches` lê o registro da `origin/main`, então a marcação vale depois do próximo merge de PR que leve esta entrada.
+  2. Registrada a correção 2026-12-15-03 (testes que deixam pastas temporárias), `aberta`.
+  3. Recomendações do orquestrador, valendo como aprovadas: sai a branch e o worktree `13-05-caixa` (todos os commits já estão na `main` pelo PR #50; confere-se com `git merge-base --is-ancestor` antes); saem as pastas de build `apps/docs/.next` e `apps/docs/next-env.d.ts` dos worktrees da 14-04, 14-07 e 14-09 (recriáveis), para o script poder limpá-los; o arquivo ignorado `orquestracao.md` da 2026-12-13-04 é copiado para o scratch do checkout principal antes. **Ficam:** `release/` da 2026-12-13-02 (o `.zip` não está publicado e não é recriável igual); `13-05-interface` (a trilha B da 05, que a 2026-12-14-28 usa); `14-26-experimento` (o molde do passo 2.5 da 2026-12-14-26); os stores de outras versões do pnpm (outros projetos) e o remoto `upstream` (referência da ADR 0013).
+
+<a id="fec0-na-14-24"></a>
+
+## 2026-12-15 — 14-24: o site-local `fec0::/10` entra na lista única (achado do Code Review do PR #55)
+
+- **Pergunta:** o Code Review (#10) do PR #55 achou que a lista única de endereços bloqueados (`electron/egress-addresses.mjs`, da 2026-12-13-05) não fecha o site-local IPv6 `fec0::/10` (RFC 3879, obsoleto mas configurável; o Windows usa `fec0:0:0:ffff::1-3` como DNS): com a 14-24, `mcp-public-url` passa a aceitá-lo como público, e o `safeFetch`, os gates da caixa e do navegador e o guard do e-mail já o deixavam passar. (A) pôr `fec0::/10` em `PRIVATE`, com casos vermelhos, na própria 14-24; (B) aceitar o risco e abrir correção à parte.
+- **Citação:** decisão do orquestrador, dentro do escopo da 14-24 (a busca recusa a rede privada pela lista única); só endurece a regra.
+- **Escopo:** 2026-12-14-24.
+- **Validade:** até a entrega da 14-24.
+- **Efeito:** opção A: um commit na 14-24 põe `fec0::/10` em `PRIVATE`, com um caso vermelho em `mcp-public-url.test.ts` e outro no teste da lista; o corpo do PR deixa de dizer que nada do que passa a contar como público alcança a máquina ou a rede local e lista as faixas que passam a públicas (inclusive `2001::/23` fora do Teredo e `100::/64`). O commit volta ao mesmo revisor, só no que mudou.

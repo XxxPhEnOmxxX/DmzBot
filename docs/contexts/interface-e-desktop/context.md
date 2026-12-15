@@ -6,12 +6,14 @@
 | --- | --- |
 | Slug | `interface-e-desktop` |
 | Estado | complete |
-| Revisão | 2026-12-14 |
+| Revisão | 2026-12-15 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
 
 Entrega tudo o que a pessoa vê e toca: o app React de chat, o shell Electron que o hospeda e os assets estáticos. O app não guarda regra de negócio do servidor: envia comandos por HTTP e recebe o estado ao vivo por um stream (WebSocket num navegador pareado direto, senão SSE). O shell expõe capacidades nativas ao renderer pela ponte `window.ogb`: fala, captura de tela, janelas, rail, tray e pastas.
+
+**Um modo só (em curso).** Pela [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), o desktop vira cliente do servidor da empresa: não sobe servidor, abre só `https:` (`http://localhost` e `http://127.0.0.1` só fora do empacotado), guarda a lista de servidores e uma sessão por servidor, e o instalador do Windows é o único artefato. **O app ainda embute o servidor** e o que gira em torno dele (o lease da pasta de dados, o rail e os lugares, o CUA, a voz, o companion, os alvos de macOS e Linux); isso sai pela mudança [2026-12-14-26](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md) nos passos 6a (remoção) e 6b (cliente), e as telas que sobrarem no passo 7. A descrição do shell neste charter (ponte `window.ogb`, capabilities e `remoteKeys`) muda nesses passos, não agora.
 
 Fica fora: o estado canônico de conversas, threads e turnos ([Servidor e conversas](../servidor-e-conversas/context.md)); drivers e o contrato das ferramentas de agente ([Provedores e ferramentas](../provedores-e-ferramentas/context.md)); protocolos de relay, telefone e Cloud ([Integrações e serviços auxiliares](../integracoes-e-servicos/context.md)); empacotamento, feeds de atualização e CI ([Distribuição e operação](../distribuicao-e-operacao/context.md)).
 
@@ -27,7 +29,7 @@ Regra de divisão dentro de `electron/`: janela, rail, IPC, concessões locais e
 - **Bot panel e bot settings:** painel e configuração de um bot (`src/components/bot-panel/`, `src/components/bot-settings/`).
 - **Transcript:** a conversa renderizada (`src/lib/transcript-*`).
 - **Capabilities:** o que o desktop sabe fazer em cada plataforma (`electron/capabilities.cjs`, tipo `DesktopCapabilities` em `src/types/ogb.d.ts`).
-- **Dados por pessoa:** `usePerPerson()` (`src/state/per-person.ts`) diz se o servidor separa os dados por pessoa, isto é, se está no modo servidor. As superfícies de pessoa perguntam a ele, não a `config.team`, que fica para o que é do Cloud. Com ele ligado:
+- **Dados por pessoa:** `usePerPerson()` (`src/state/per-person.ts`) diz se o servidor separa os dados por pessoa, isto é, se está no modo servidor; com o modo local retirado, passa a ser sempre verdadeiro (2026-12-14-26, passos 4b e 7). As superfícies de pessoa perguntam a ele, não a `config.team`, que fica para o que é do Cloud. Com ele ligado:
   - a lista de conversas de um bot traz só as da pessoa, sem o seletor “Só eu” / “Equipe” e sem conversa compartilhada;
   - aparecem a faixa de pessoas com presença, as menções a pessoas nas salas, “Precisa de você” e o “Sobre você” de cada uma, com iniciais no lugar da foto;
   - o dono do bot é mostrado e trocado pelo menu do bot, por quem é dono ou tem `bots.manage` (`src/components/TeamOwner.tsx`);
@@ -51,7 +53,7 @@ Possuídos:
 
 - Estado do cliente em `src/state/store.tsx` e 48 módulos em `src/state/` (fila otimista de envio, prefetch de threads, inbox, status de turno). Preferências de tela ficam em `localStorage`; não há IndexedDB.
 - No Electron, em `userData`: estado de janela (`electron/window-state-file.mjs`), preferências do desktop (`electron/desktop-prefs.mjs`), ambientes (`electron/environments-file.mjs`) e credenciais cifradas em `credentials.bin` (`electron/secure-credentials.mjs`).
-- O lease do diretório de dados do servidor (`electron/data-dir-lease.mjs`) impede dois processos sobre o mesmo `~/.dmzbot`.
+- O lease do diretório de dados do servidor (`electron/data-dir-lease.mjs`) impede dois processos sobre o mesmo `~/.dmzbot`. Sai com o servidor embutido (2026-12-14-26, passo 6a).
 
 Telemetria: o build não tem destino de eventos de uso (`ANALYTICS_TARGET = null` em `src/lib/analytics-target.ts` e `electron/analytics-target.mjs`). As telas não carregam o `posthog-js`, e o desktop não envia as etapas de abertura nem o check-in diário, nem cria ids para eles. O switch de dados de uso continua valendo para ícones de sites e o pedido aos engines para desligarem a própria telemetria. `scripts/testing/upstream-analytics-key.test.ts` impede a chave do PostHog do projeto de origem em todo o repositório. Sem biblioteca de times no build (`repositoryUrl: null`), a galeria de modelos diz isso e esconde o link do repositório.
 
@@ -93,6 +95,8 @@ Dívida conhecida, travada por `scripts/testing/file-size-ratchet.test.ts`:
 Mudança 2026-12-12-19: os avatares dos bots são os 18 da coleção Estação Ipê, com artes e manifestos em `src/assets/bot-avatars/estacao-ipe/` e movimento em `src/lib/ipe-motion/`. `BotAvatar`, em `src/components/Avatar.tsx`, escolhe entre a foto e o personagem. `CursorAvatar.tsx` ficou só para as telas institucionais, até a mudança 2026-12-12-23. Para criar um avatar, siga o [guia](guia-avatares.md). Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
 Mudança 2026-12-13-04, dados por pessoa: [ADR 0011](../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md) e [spec](../servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md); regras visuais no [DESIGN.md](../../../DESIGN.md) §17 e galeria em `people-preview.html`.
+
+Mudança 2026-12-14-26, retirar o modo local (remoção, em andamento): [ADR 0016](../../architecture/decisions/0016-somente-modo-servidor.md), [spec](../servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) e [plano](../servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md). O passo 1 é só documentação; o desktop muda nos passos 6a e 6b, e a interface no 7.
 
 Nenhuma ADR própria deste contexto. Entregue: 2026-12-10-08, rebranding MegaDmz ([spec](specs/2026-12-10-rebranding-megadmz.md), [plano](plans/2026-12-10-rebranding-megadmz.md), [relatório](../../../.superpowers/sdd/2026-12-10-08-rebranding-megadmz/report.md)). Mudança entregue: 2026-12-09-01, remoção da menção à licença na tela Sobre (commit `76be2af`). Entregue: 2026-12-09-04, estado `manual` do atualizador (commit `f4ce0fe`, [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). Entregue: 2026-12-09-05, telemetria das telas e do desktop sem destino (commit `b7dbd3a`). Estado de todas no [registro de mudanças](../../changes/README.md).
 
