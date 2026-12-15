@@ -1720,3 +1720,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   1. As 61 passam a `verificada` por delegação do usuário, **sem teste no ambiente funcional**: dispensa de teste não é teste aprovado (AGENTS.md). O `clean-branches` lê o registro da `origin/main`, então a marcação vale depois do próximo merge de PR que leve esta entrada.
   2. Registrada a correção 2026-12-15-03 (testes que deixam pastas temporárias), `aberta`.
   3. Recomendações do orquestrador, valendo como aprovadas: sai a branch e o worktree `13-05-caixa` (todos os commits já estão na `main` pelo PR #50; confere-se com `git merge-base --is-ancestor` antes); saem as pastas de build `apps/docs/.next` e `apps/docs/next-env.d.ts` dos worktrees da 14-04, 14-07 e 14-09 (recriáveis), para o script poder limpá-los; o arquivo ignorado `orquestracao.md` da 2026-12-13-04 é copiado para o scratch do checkout principal antes. **Ficam:** `release/` da 2026-12-13-02 (o `.zip` não está publicado e não é recriável igual); `13-05-interface` (a trilha B da 05, que a 2026-12-14-28 usa); `14-26-experimento` (o molde do passo 2.5 da 2026-12-14-26); os stores de outras versões do pnpm (outros projetos) e o remoto `upstream` (referência da ADR 0013).
+
+<a id="fec0-na-14-24"></a>
+
+## 2026-12-15 — 14-24: o site-local `fec0::/10` entra na lista única (achado do Code Review do PR #55)
+
+- **Pergunta:** o Code Review (#10) do PR #55 achou que a lista única de endereços bloqueados (`electron/egress-addresses.mjs`, da 2026-12-13-05) não fecha o site-local IPv6 `fec0::/10` (RFC 3879, obsoleto mas configurável; o Windows usa `fec0:0:0:ffff::1-3` como DNS): com a 14-24, `mcp-public-url` passa a aceitá-lo como público, e o `safeFetch`, os gates da caixa e do navegador e o guard do e-mail já o deixavam passar. (A) pôr `fec0::/10` em `PRIVATE`, com casos vermelhos, na própria 14-24; (B) aceitar o risco e abrir correção à parte.
+- **Citação:** decisão do orquestrador, dentro do escopo da 14-24 (a busca recusa a rede privada pela lista única); só endurece a regra.
+- **Escopo:** 2026-12-14-24.
+- **Validade:** até a entrega da 14-24.
+- **Efeito:** opção A: um commit na 14-24 põe `fec0::/10` em `PRIVATE`, com um caso vermelho em `mcp-public-url.test.ts` e outro no teste da lista; o corpo do PR deixa de dizer que nada do que passa a contar como público alcança a máquina ou a rede local e lista as faixas que passam a públicas (inclusive `2001::/23` fora do Teredo e `100::/64`). O commit volta ao mesmo revisor, só no que mudou.
