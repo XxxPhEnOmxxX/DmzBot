@@ -56,6 +56,12 @@ settings() {
   EDGE_RATE_EVENTS_DEFAULT=20
   EDGE_RATE_WINDOW_DEFAULT=1m
   EDGE_CHANGED=no
+  # The host's daily backup (deploy/backup.sh, 2026-12-12-09 Task 7): the age public key it is encrypted to, and the
+  # command that copies it off this server, both in install.env.
+  AGE_RECIPIENT=""
+  COPY_COMMAND=""
+  COPY_COMMAND_GIVEN=""
+  BACKUP_DIR=/var/backups/dmzbot
   # Caddy's image, named until DmzBot publishes and signs one (2026-12-12-09, Task 4).
   CADDY_IMAGE_ASKED="${DMZ_INSTALL_CADDY_IMAGE:-}"
   CADDY_IMAGE=""
@@ -94,6 +100,8 @@ usage() {
   say "  --domain NAME      the name people will open, already pointing at this server"
   say "  --acme-email ADDR  the e-mail the HTTPS certificates are registered with (kept in install.env)"
   say "  --allowed-ips LIST only these addresses reach DmzBot, like \"203.0.113.7 198.51.100.0/24\"; \"\" lets everyone in"
+  say "  --age-recipient KEY the age public key the daily backup is encrypted to (age1…; the private key stays elsewhere)"
+  say "  --backup-copy-command CMD  copies each backup off this server; it gets the file's path last; \"\" stops copying"
   say "  --install-docker   install Docker with Docker's official script when it is missing, without asking"
   say "  --dir PATH         where the install lives (default /opt/dmzbot)"
 }
@@ -106,7 +114,7 @@ parse() {
       --install-docker) INSTALL_DOCKER=1 ;;
       # The bots always run in the sandbox (2026-12-12-09, Q62); compose.box.yaml is always applied.
       --no-sandbox) fail "The installer no longer takes --no-sandbox: a DmzBot server always runs its bots in the sandbox." ;;
-      --domain | --email | --dir | --acme-email | --allowed-ips)
+      --domain | --email | --dir | --acme-email | --allowed-ips | --age-recipient | --backup-copy-command)
         [ $# -ge 2 ] || fail "$1 needs a value. $(usage)"
         case "$1" in
           --domain) DOMAIN=$2 ;;
@@ -114,6 +122,8 @@ parse() {
           --dir) INSTALL_DIR=$2 ;;
           --acme-email) ACME_EMAIL=$2 ;;
           --allowed-ips) ALLOWED_IPS=$2 ALLOWED_IPS_GIVEN=1 ;;
+          --age-recipient) AGE_RECIPIENT=$2 ;;
+          --backup-copy-command) COPY_COMMAND=$2 COPY_COMMAND_GIVEN=1 ;;
         esac
         shift
         ;;
@@ -121,6 +131,8 @@ parse() {
       --email=*) EMAIL=${1#--email=} ;;
       --acme-email=*) ACME_EMAIL=${1#--acme-email=} ;;
       --allowed-ips=*) ALLOWED_IPS=${1#--allowed-ips=} ALLOWED_IPS_GIVEN=1 ;;
+      --age-recipient=*) AGE_RECIPIENT=${1#--age-recipient=} ;;
+      --backup-copy-command=*) COPY_COMMAND=${1#--backup-copy-command=} COPY_COMMAND_GIVEN=1 ;;
       --dir=*) INSTALL_DIR=${1#--dir=} ;;
       -h | --help)
         usage
@@ -140,12 +152,36 @@ parse() {
   esac
   # Who signs in is no longer a list in .env (2026-12-12-09, E2), so an address here would do nothing: refused, not ignored.
   [ -z "$EMAIL" ] || fail "The installer no longer takes --email: who signs in is not a list in .env any more. Run it again without --email."
+  check_backup_options
   case "$INSTALL_DIR" in
     /?*) ;;
     *) fail "--dir needs a full path, like /opt/dmzbot." ;;
   esac
   case "$INSTALL_DIR" in
     *[!A-Za-z0-9/._-]*) fail "--dir may hold only letters, digits, / . _ and -." ;;
+  esac
+}
+
+# The backup's options, before anything runs. A private key given by mistake is never written back, not even here.
+check_backup_options() {
+  case "$AGE_RECIPIENT" in
+    "") ;;
+    AGE-SECRET-KEY-*) fail "That is an age private key, which must never be on this server. Give the public key age-keygen printed beside it (age1…), and keep the private key elsewhere." ;;
+    *)
+      # bech32: age1 and 58 characters of its alphabet.
+      case "${AGE_RECIPIENT#age1}" in
+        "$AGE_RECIPIENT" | *[!02-9ac-hj-np-z]*) recipient_ok=no ;;
+        *) recipient_ok=yes ;;
+      esac
+      if [ "$recipient_ok" = no ] || [ ${#AGE_RECIPIENT} -ne 62 ]; then
+        fail "$AGE_RECIPIENT is not an age public key: give the one age-keygen prints as \"Public key: age1…\"."
+      fi
+      ;;
+  esac
+  case "$COPY_COMMAND" in
+    *"
+"*) fail "The copy command must be one line. Put a longer one in a script and give its path." ;;
+    *\"*\'* | *\'*\"*) fail "The copy command may hold single quotes or double quotes, not both: install.env keeps it inside the other kind. Put it in a script and give its path." ;;
   esac
 }
 
@@ -812,7 +848,7 @@ set_param() { # name value: that one line of install.env, in its place, leaving 
   params_file="$INSTALL_DIR/install.env"
   {
     if [ -f "$params_file" ]; then
-      awk -v key="$1" -v line="$1=$2" 'index($0, key "=") == 1 { if (!done) print line; done = 1; next } { print } END { if (!done) print line }' "$params_file"
+      PARAM_KEY="$1" PARAM_LINE="$1=$2" awk 'index($0, ENVIRON["PARAM_KEY"] "=") == 1 { if (!done) print ENVIRON["PARAM_LINE"]; done = 1; next } { print } END { if (!done) print ENVIRON["PARAM_LINE"] }' "$params_file"
     else
       printf '%s=%s\n' "$1" "$2"
     fi
@@ -841,6 +877,15 @@ write_params() {
   fi
   [ -n "$(param_value EDGE_RATE_EVENTS)" ] || set_param EDGE_RATE_EVENTS "$EDGE_RATE_EVENTS_DEFAULT"
   [ -n "$(param_value EDGE_RATE_WINDOW)" ] || set_param EDGE_RATE_WINDOW "$EDGE_RATE_WINDOW_DEFAULT"
+  # deploy/backup.sh reads KEY=value with the value in one pair of quotes, and no escapes: the kind the command lacks.
+  set_param AGE_RECIPIENT "$AGE_RECIPIENT"
+  if [ -n "$COPY_COMMAND_GIVEN" ]; then
+    case "$COPY_COMMAND" in
+      "") unset_param BACKUP_COPY_COMMAND ;;
+      *\'*) set_param BACKUP_COPY_COMMAND "\"$COPY_COMMAND\"" ;;
+      *) set_param BACKUP_COPY_COMMAND "'$COPY_COMMAND'" ;;
+    esac
+  fi
 }
 
 fetch_edge() {
@@ -878,6 +923,51 @@ prepare_caddy_folders() {
   esac
   make_folders "$INSTALL_DIR/caddy/data" "$INSTALL_DIR/caddy/config"
   chown "$owner:$group" "$INSTALL_DIR/caddy/data" "$INSTALL_DIR/caddy/config"
+}
+
+fetch_backup() {
+  fetch deploy/backup.sh "$INSTALL_DIR/backup.sh" 755 &&
+    fetch deploy/restore.sh "$INSTALL_DIR/restore.sh" 755
+}
+
+# The host's daily backup (2026-12-12-09, Task 7): backup.sh and restore.sh as the repository has them, age to encrypt,
+# and a systemd timer that runs backup.sh as root once a day (Persistent: a day the server was off is made up at boot).
+place_backup() {
+  from_repository fetch_backup ||
+    fail "backup.sh and restore.sh could not be downloaded from ${SOURCE_ASKED:-$REPOSITORY_FILES}. Check this server's outbound HTTPS and run this again."
+  note "backup.sh and restore.sh are $SOURCE_NAME."
+  if ! command -v age >/dev/null 2>&1; then
+    say "Installing age, which encrypts the daily backup..."
+    { apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y age; } ||
+      fail "age, which encrypts the daily backup, could not be installed (apt-get's message is above). Run: sudo apt-get install -y age  and then run this again."
+  fi
+  make_folders "$SYSROOT/etc/systemd/system"
+  write_file "$SYSROOT/etc/systemd/system/dmzbot-backup.service" <<UNIT
+# Written by DmzBot's installer (deploy/install.sh): the host's encrypted backup, run as root.
+[Unit]
+Description=DmzBot's encrypted backup
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=$INSTALL_DIR/backup.sh --dir $INSTALL_DIR
+UNIT
+  write_file "$SYSROOT/etc/systemd/system/dmzbot-backup.timer" <<UNIT
+# Written by DmzBot's installer (deploy/install.sh): DmzBot's backup, once a day.
+[Unit]
+Description=DmzBot's daily encrypted backup
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+  { systemctl daemon-reload && systemctl enable --now dmzbot-backup.timer; } >/dev/null 2>&1 ||
+    fail "The daily backup's timer could not be started (see: systemctl status dmzbot-backup.timer)."
 }
 
 set_env() { # name value: that one line of .env, leaving every other line as the person wrote it
@@ -1217,6 +1307,7 @@ install_server() {
   prepare_data_volume
   prepare_caddy_folders
   place_button
+  place_backup
   say "Starting DmzBot..."
   compose_quietly up -d --remove-orphans || fail "DmzBot could not be started (Docker's message is above). Fix that, then run this again."
   # Caddy runs with its admin API off, so it reads a new Caddyfile only when it starts.
@@ -1253,6 +1344,9 @@ finish() {
     [ -t 1 ] || say "(The link is not made here because this output is not a terminal: a log must not hold a link that signs in as the admin.)"
   fi
   say ""
+  say "The data is backed up every day, encrypted, to $BACKUP_DIR (see: systemctl list-timers dmzbot-backup.timer)."
+  say "To restore one, with the private key brought only for it: sudo $INSTALL_DIR/restore.sh FILE --identity-file -"
+  say ""
   if [ -x "$INSTALL_DIR/update.sh" ]; then
     say "To update later, with a backup first and a way back:  sudo $INSTALL_DIR/update.sh"
   else
@@ -1269,6 +1363,8 @@ run_install() {
   [ -n "$DOMAIN" ] || fail "Say which name people will open, like this: $(command_line '--domain bots.example.com --acme-email ops@example.com')"
   if [ -z "$ACME_EMAIL" ]; then ACME_EMAIL=$(param_value ACME_EMAIL); fi
   [ -n "$ACME_EMAIL" ] || fail "Say which e-mail the HTTPS certificates are registered with, like this: $(command_line "--domain $DOMAIN --acme-email ops@example.com")"
+  if [ -z "$AGE_RECIPIENT" ]; then AGE_RECIPIENT=$(param_value AGE_RECIPIENT); fi
+  [ -n "$AGE_RECIPIENT" ] || fail "Say which age public key the daily backup is encrypted to (age-keygen prints it; keep the private key off this server), like this: $(command_line "--domain $DOMAIN --acme-email $ACME_EMAIL --age-recipient age1…")"
   preflight
   if [ "$FAILED" != 0 ]; then
     report_docker_missing
@@ -1298,6 +1394,13 @@ run_uninstall() {
   say "Stopping DmzBot..."
   compose_quietly down --remove-orphans || fail "DmzBot could not be stopped (Docker's message is above)."
   if [ -f "$INSTALL_DIR/update-runner.sh" ]; then sh "$INSTALL_DIR/update-runner.sh" --remove --dir "$INSTALL_DIR" >/dev/null 2>&1 || true; fi
+  if [ -f "$INSTALL_DIR/backup.sh" ]; then
+    if systemctl disable --now dmzbot-backup.timer >/dev/null 2>&1; then
+      say "The daily backup is off; the backups made are kept in $BACKUP_DIR."
+    else
+      say "The daily backup could not be turned off: sudo systemctl disable --now dmzbot-backup.timer"
+    fi
+  fi
   say "DmzBot is stopped and its containers are removed."
   say "Your data is kept in $INSTALL_DIR/data, your settings in $INSTALL_DIR/.env and the HTTPS certificates in $INSTALL_DIR/caddy."
   say "To start it again: $(command_line "--domain $(env_value DOMAIN)")"

@@ -25,7 +25,9 @@ const IMAGE = "ghcr.io/xxxphenomxxx/dmzbot:v0.1.151";
 /** The edge's Caddy (deploy/caddy/Dockerfile), named the same way until Task 4 of 2026-12-12-09 signs it. */
 const CADDY_IMAGE = "ghcr.io/xxxphenomxxx/dmzbot-caddy:v0.1.151";
 /** A first install: the domain and the e-mail the HTTPS certificates are registered with. */
-const INSTALL = ["--domain", "bots.example.com", "--acme-email", "ops@example.com"];
+/** age's own example public key (age-encryption.org): the daily backup is encrypted to it. */
+const AGE = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
+const INSTALL = ["--domain", "bots.example.com", "--acme-email", "ops@example.com", "--age-recipient", AGE];
 const REAL_TOOLS = ["sed", "awk", "grep", "cat", "head", "tail", "tr", "sort", "cut", "mkdir", "mktemp", "chmod", "chown", "mv", "rm", "dirname", "sh", "stat", "install", "find"];
 
 /** A server that passes every check: Ubuntu 24.04, x86-64, 4 cores, 8 GB, 80 GB free, Docker 27, free ports, a domain that points here. */
@@ -65,6 +67,9 @@ const STUBS: Record<string, string> = {
   mountpoint: `[ -n "\${FAKE_MOUNTED:-}" ] || [ -e "$FAKE_LOG.mounted" ]`,
   fallocate: `echo "fallocate $*" >> "$FAKE_LOG"; for last; do :; done; : > "$last"`,
   "mkfs.ext4": 'echo "mkfs.ext4 $*" >> "$FAKE_LOG"',
+  // The backup's tool (2026-12-12-09, Task 7): apt-get installs nothing here, it only says it was asked.
+  age: 'echo "age $*" >> "$FAKE_LOG"',
+  "apt-get": 'echo "apt-get $*" >> "$FAKE_LOG"; exit "${FAKE_APT:-0}"',
   blkid: `echo "blkid $*" >> "$FAKE_LOG"; printf '%s' "\${FAKE_BLKID:-}"`,
   lsblk: 'echo "${FAKE_DISK_BYTES:-107374182400}"',
   df: 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "/dev/sda1 0 0 $((FAKE_FREE_GB * 1048576)) 10% /"',
@@ -206,7 +211,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const marker = join(dir, "ran");
     const bin = join(dir, "bin");
     mkdirSync(bin);
-    for (const name of [...REAL_TOOLS.filter((tool) => tool !== "sh"), "docker", "curl", "id", "uname", "nproc", "df", "ss", "getent", "ip", "date", "sleep", "systemctl", "systemd-escape", "mountpoint", "fallocate", "mkfs.ext4", "blkid", "lsblk"]) {
+    for (const name of [...REAL_TOOLS.filter((tool) => tool !== "sh"), "docker", "curl", "id", "uname", "nproc", "df", "ss", "getent", "ip", "date", "sleep", "systemctl", "systemd-escape", "mountpoint", "fallocate", "mkfs.ext4", "blkid", "lsblk", "age", "apt-get"]) {
       writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${marker}"\n`);
       chmodSync(join(bin, name), 0o755);
     }
@@ -760,7 +765,7 @@ describe("the edge's parameters and Caddyfile (install.env, 2026-12-12-09)", () 
   it("writes install.env for root alone and the Caddyfile from the repository's template, with the edge's defaults", () => {
     const result = run([...INSTALL]);
     expect(result.status, result.all).toBe(0);
-    expect(params(result.install)).toBe("DOMAIN=bots.example.com\nACME_EMAIL=ops@example.com\nEDGE_RATE_EVENTS=20\nEDGE_RATE_WINDOW=1m\n");
+    expect(params(result.install)).toBe(`DOMAIN=bots.example.com\nACME_EMAIL=ops@example.com\nEDGE_RATE_EVENTS=20\nEDGE_RATE_WINDOW=1m\nAGE_RECIPIENT=${AGE}\n`);
     expect(statSync(join(result.install, "install.env")).mode & 0o777).toBe(0o600);
     for (const path of ["deploy/lib/caddyfile.sh", "deploy/caddy/Caddyfile.template"]) {
       expect(result.calls.some((call) => call.startsWith("curl ") && call.includes(`${SOURCE}/${path} -o `)), path).toBe(true);
@@ -816,6 +821,94 @@ describe("the edge's parameters and Caddyfile (install.env, 2026-12-12-09)", () 
     const result = run(["--check", "--domain", "bots.example.com"], { env: { DMZ_INSTALL_CADDY_IMAGE: "" } });
     expect(result.status).toBe(1);
     expect(result.fixes).toContain("Name the edge's image with DMZ_INSTALL_CADDY_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no Caddy image of its own yet.");
+  });
+});
+
+describe("the host's daily backup (2026-12-12-09, Task 7)", () => {
+  const unit = (result: { dir: string }, name: string) => join(result.dir, "sysroot", "etc", "systemd", "system", name);
+  /** What deploy/backup.sh itself reads from install.env: its own param(), run on the file the installer wrote. */
+  const backupReads = (install: string, key: string) => spawnSync("bash", ["-c", `PARAMS="$1"; eval "$(sed -n '/^param() {/,/^}/p' "$2")"; param "$3"`, "x",
+    join(install, "install.env"), join(ROOT, "deploy", "backup.sh"), key], { encoding: "utf8" }).stdout;
+
+  it("places backup.sh and restore.sh from the same source, and has systemd run the backup as root every day", () => {
+    const result = run([...INSTALL]);
+    expect(result.status, result.all).toBe(0);
+    for (const file of ["backup.sh", "restore.sh"]) {
+      expect(readFileSync(join(result.install, file), "utf8"), file).toBe("the repository file\n");
+      expect(statSync(join(result.install, file)).mode & 0o777, file).toBe(0o755);
+      expect(result.calls.some((call) => call.startsWith(`curl -fsSL --max-time 60 ${SOURCE}/deploy/${file} -o `)), file).toBe(true);
+    }
+    const service = readFileSync(unit(result, "dmzbot-backup.service"), "utf8");
+    expect(service).toContain(`ExecStart=${result.install}/backup.sh --dir ${result.install}`);
+    expect(service).toContain("Type=oneshot");
+    expect(service).not.toMatch(/^User=/m);
+    const timer = readFileSync(unit(result, "dmzbot-backup.timer"), "utf8");
+    expect(timer).toContain("OnCalendar=daily");
+    expect(timer).toContain("Persistent=true");
+    expect(timer).toContain("WantedBy=timers.target");
+    expect(result.calls).toContain("systemctl enable --now dmzbot-backup.timer");
+    expect(result.calls.indexOf("systemctl enable --now dmzbot-backup.timer")).toBeLessThan(result.calls.indexOf("docker compose up -d --remove-orphans"));
+    expect(result.stdout).toContain("The data is backed up every day, encrypted, to /var/backups/dmzbot");
+  });
+
+  it("writes AGE_RECIPIENT and BACKUP_COPY_COMMAND to install.env as backup.sh reads them, and keeps them on a later run", () => {
+    // Quotes of one kind and a backslash, kept as they are: install.env holds it inside the other kind.
+    const copy = String.raw`rclone copyto --config /root/rclone.conf "$0" remote:dmzbot\backups`;
+    const result = run([...INSTALL, "--backup-copy-command", copy]);
+    expect(result.status, result.all).toBe(0);
+    expect(statSync(join(result.install, "install.env")).mode & 0o777).toBe(0o600);
+    expect(backupReads(result.install, "AGE_RECIPIENT")).toBe(AGE);
+    expect(backupReads(result.install, "BACKUP_COPY_COMMAND")).toBe(copy);
+    // Never in the output: a copy command may name where the backups go.
+    expect(result.all).not.toContain("rclone");
+
+    const again = run(["--domain", "bots.example.com"], {}, { dir: result.dir });
+    expect(again.status, again.all).toBe(0);
+    expect(backupReads(result.install, "AGE_RECIPIENT")).toBe(AGE);
+    expect(backupReads(result.install, "BACKUP_COPY_COMMAND")).toBe(copy);
+
+    const cleared = run(["--backup-copy-command", ""], {}, { dir: result.dir });
+    expect(cleared.status, cleared.all).toBe(0);
+    expect(readFileSync(join(result.install, "install.env"), "utf8")).not.toContain("BACKUP_COPY_COMMAND");
+  });
+
+  it("installs age when it is missing, and stops before starting anything when it cannot", () => {
+    const present = run([...INSTALL]);
+    expect(present.calls.some((call) => call.startsWith("apt-get"))).toBe(false);
+    const missing = run([...INSTALL], { without: ["age"] });
+    expect(missing.status, missing.all).toBe(0);
+    expect(missing.calls).toContain("apt-get install -y age");
+    const refused = run([...INSTALL], { without: ["age"], env: { FAKE_APT: "100" } });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("age, which encrypts the daily backup, could not be installed (apt-get's message is above). Run: sudo apt-get install -y age  and then run this again.");
+    expect(refused.docker).not.toContain("docker compose up -d --remove-orphans");
+  });
+
+  it("needs the backup's age public key on the first install, and refuses one that is not, or a copy command it cannot keep, before anything else", () => {
+    const first = run(["--domain", "bots.example.com", "--acme-email", "ops@example.com"]);
+    expect(first.status).toBe(1);
+    expect(first.stderr).toContain("Say which age public key the daily backup is encrypted to (age-keygen prints it; keep the private key off this server), like this:");
+    expect(first.docker).toEqual([]);
+    for (const [args, why] of [
+      // A private key given by mistake is never written back, not even in the refusal.
+      [["--age-recipient", "AGE-SECRET-KEY-1QQQ"], "That is an age private key, which must never be on this server. Give the public key age-keygen printed beside it (age1…), and keep the private key elsewhere."],
+      [["--age-recipient", `${AGE} x`], `${AGE} x is not an age public key: give the one age-keygen prints as "Public key: age1…".`],
+      [["--backup-copy-command", "cp \"$0\" '/mnt/x'"], "The copy command may hold single quotes or double quotes, not both"],
+    ] as const) {
+      const refused = run([...INSTALL, ...args]);
+      expect(refused.status, args.join(" ")).toBe(1);
+      expect(refused.stderr, args.join(" ")).toContain(why);
+      expect(refused.all).not.toContain("AGE-SECRET-KEY-1QQQ");
+      expect(refused.calls.filter((call) => !call.startsWith("id ")), args.join(" ")).toEqual([]);
+    }
+  });
+
+  it("--uninstall turns the daily backup off and keeps the backups made", () => {
+    const installed = run([...INSTALL]);
+    const result = run(["--uninstall"], {}, { dir: installed.dir });
+    expect(result.status, result.all).toBe(0);
+    expect(result.calls).toContain("systemctl disable --now dmzbot-backup.timer");
+    expect(result.stdout).toContain("The daily backup is off; the backups made are kept in /var/backups/dmzbot.");
   });
 });
 
