@@ -14,6 +14,8 @@ Branch da trilha A: `dev/2026-12-12-09-instalacao-a`, a partir da `origin/main` 
 | 2. Imagem do Caddy | `eacc4c20` | `scripts/docker-image.test.ts`, "the Caddy image of a company's VM": 4 testes vermelhos (`ENOENT` em `deploy/caddy/Dockerfile` e `go.mod`) |
 | 7. Backup e restore, parte da trilha A (sem a ligação no `install.sh`) | `4fdeda0e`, `d3ee3294` | `server/identity/cli.test.ts` (2 vermelhos); `scripts/testing/deploy-backup.test.ts` (14 vermelhos com os scripts ausentes; depois, 1 de caminho relativo e 2 de ponto de montagem) |
 | 9. Documentação (rascunho) | `82699cd7` | — (documentação; o gate são os testes que leem as páginas e o build do site) |
+| 4. Publicação assinada (E13 opção b) | `528816ec`, `5b65f570`, `ce9cbbc2`, `fd0fe75f`, `b604f923` | `scripts/testing/deploy-package.test.ts` (11 vermelhos, script ausente); `scripts/docker-image.test.ts`, "publishing" e "the private-package guard" (17 vermelhos) e o do Renovate (1); `scripts/ci-workflow.test.ts`, o pacote na release (3 vermelhos) |
+| 6. Healthcheck do `Dockerfile` e smoke do `docker.yml` (parte da trilha A) | `24d1d279`, `0aa1dd2e` | `scripts/docker-image.test.ts`, "the server's health check" (2 vermelhos) e "the boot smoke" (9 vermelhos) |
 
 ## Tarefa 0 (trilha A)
 
@@ -130,3 +132,69 @@ A `caddy:2.11.9` roda como root, sem `User`. A camada dela traz `/usr/sbin/setca
   - Testes que leem essas páginas (`analytics-docs`, `privacy-words`, `self-help`, `host-setup`, `container-init`, `process-health`): 70 de 70.
   - `pnpm lint`: 0.
   - `pnpm docs:build`: 0. A página gerada tem o título novo e as âncoras `back-up`, `restore` e `ubuntu-2404-browser-sandbox`, e nenhum `PENDENTE` no HTML.
+- **Correção depois (`a8342de8`):** o `company-install.md` citava `/api/identity/*`, e o `scripts/testing/verification-docs.test.ts` ficou vermelho desde `82699cd7`. Esse teste não estava no gate acima. A conferência do WAF passa a citar `/api/identity/sign-in`.
+
+## Tarefa 4 (trilha A)
+
+Começou depois do merge da 2026-12-13-06 (PR #68, `8ef61361`). A `main` local `ded471ef` entrou por merge automático em `4aecf839`, sem resolução manual.
+
+- **Pacote de provisionamento (`528816ec`):**
+  - `scripts/pack-deploy.sh <versão> <pasta>` grava `dmzbot-deploy-<versão>.tar.gz`, com uma pasta de mesmo nome dentro.
+  - Leva o `install.sh`, tudo o que ele baixa (`update.sh`, `update-runner.sh`, `box/compose.box.yaml`, `box/prepare-host.sh` e os perfis), o `backup.sh` e o `restore.sh`.
+  - Ficam de fora o `podman/`, o `local/`, o `e2e/`, o `fly/`, o compose da raiz, os `.env*` e as fontes da imagem do Caddy (E5).
+  - Os bytes são reprodutíveis: tar ordenado, dono 0, data do commit, modos 755 nos `.sh` e 644 no resto, gzip sem nome.
+  - O teste confere que todo `fetch deploy/…` do `install.sh` está no pacote. Por isso, quando a trilha B juntar `lib/caddyfile.sh` e `caddy/Caddyfile.template`, a lista do script tem de crescer junto: o teste reprova enquanto não crescer.
+- **`publish` (`5b65f570`), com a E13 (b):**
+  - Sai a trava de repositório privado.
+  - O job publica `ghcr.io/<repo>` e `ghcr.io/<repo>-caddy` por digest, sem `latest`. O build da borda tem cache próprio (`scope=caddy`).
+  - SBOM SPDX de cada digest (`anchore/sbom-action` v0.24.4), sem subir artefato nem asset.
+  - grype pelo SBOM (`anchore/scan-action` v7.4.3): `severity-cutoff: critical`, `only-fixed: true`, `fail-build: true`.
+  - Só então `cosign sign` e `cosign attest --type spdxjson` sem chave, com o cosign v3.1.6 (`sigstore/cosign-installer` v4.1.4).
+  - `id-token: write` só nesse job. O job `image` do `release.yml` concede o mesmo, porque o GitHub recusa a chamada se não conceder.
+  - Os três SHAs das actions foram conferidos de novo contra as tags em 2026-12-15.
+- **Trava de pacote privado (`scripts/ghcr-private.sh`):**
+  - Roda antes do login e de novo depois do push, antes de assinar.
+  - Recusa quando o GHCR dá token de leitura anônima, ou seja, pacote público.
+  - Recusa quando o token do workflow não lê `/v2/<repo>/tags/list`: pacote inexistente, ou sem acesso do repositório. Pacote que o push criasse teria visibilidade que ninguém escolheu.
+  - Recusa também resposta desconhecida e falha de rede.
+  - Os tokens vão ao curl por `-K -` (entrada padrão), nunca por argumento, e o teste procura os valores nos argumentos.
+  - **Fatos que levaram a ela:**
+    - A documentação do GitHub se contradiz: "Configuring access control and visibility" diz que o pacote herda as permissões do repositório, mas não a visibilidade; "Publishing with GitHub Actions" diz que um pacote criado com o `GITHUB_TOKEN` herda a visibilidade do repositório.
+    - A API REST de pacotes pede token clássico.
+    - Uma leitura anônima ao GHCR devolve token para pacote público (`sigstore/cosign/cosign`) e `DENIED` tanto para pacote inexistente quanto para os nossos (medido em 2026-12-15).
+- **Imagem da borda no CI:** o `build-and-smoke` roda `docker build -t dmzbot-caddy:ci deploy/caddy` antes da pilha. O build recusa um Caddy sem `http.handlers.waf` e `http.handlers.rate_limit`; é a evidência que ficou pendente da Tarefa 2.
+- **Renovate (`ce9cbbc2`):** o `Dockerfile` da raiz entra no `includePaths` do `dockerfile`, para a base `node:24-bookworm-slim`.
+- **Release (`fd0fe75f`):**
+  - Job `deploy` (`contents: read`, `id-token: write`): monta o pacote no commit fixado e roda `cosign sign-blob --bundle`.
+  - Confere a assinatura com `verify-blob`, na identidade `https://github.com/$GITHUB_REPOSITORY/.github/workflows/release.yml@$GITHUB_REF` e no emissor do Actions.
+  - O `assemble` baixa o pacote e o bundle, aceita os dois no conjunto do rascunho e os lista no `SHA256SUMS.txt`. O teste afirma o lugar do pacote sem congelar o resto (E11).
+- **Documentação (`b604f923`):**
+  - O guia ensina a instalar o cosign 3.1.6 pelo checksum e a rodar o `verify-blob` com a identidade `release.yml@refs/heads/main`.
+  - O roteiro da VM passa a dar a identidade das imagens: `docker.yml@refs/tags/v<versão>`.
+  - O `docs/releasing.md` ganha o ato único do usuário: criar os dois pacotes privados e dar ao repositório acesso de escrita. Os marcadores que sobram citam a Tarefa 5.
+- **Não rodou:** o `actionlint`; o classificador de permissões recusou baixá-lo. Os workflows passaram pelos testes que os leem e executam, pelo YAML e pelo shellcheck dos passos novos. O publish real só roda com uma release publicada.
+
+## Tarefa 6, parte da trilha A (healthcheck e smoke)
+
+- **Healthcheck (`24d1d279`):**
+  - O `HEALTHCHECK` do `Dockerfile` roda `node -e` com `socketPath` em `DMZ_TUNNEL_SOCKET`, padrão `/run/dmzbot/http.sock`.
+  - Saudável só com `GET /api/health` respondendo 200 e exatamente `{"ok":true}`. Sem `curl`, sem `HEAD`, e desiste em 4 s.
+  - O teste roda o próprio comando contra um servidor num socket Unix: 200 `{"ok":true}` dá 0; `{"app"…}`, `{"ok":true}x`, `{"ok":false}`, 503 e socket ausente dão 1; servidor mudo dá 1 em menos de 5 s.
+  - **Servidor real** (fontes, `DMZ_MODE=server`, socket num diretório temporário): pelo loopback, `{"app":"dmzbot","pid":…}`; pelo socket, `{"ok":true}`. O comando dá 0 no socket e 1 sem ele; `/api/bots` pelo socket dá 401.
+- **Smoke (`0aa1dd2e`):**
+  - O primeiro passo do `build-and-smoke` sobe a imagem com `DMZ_MODE=server` e `DMZ_TUNNEL_SOCKET`, num tmpfs `mode=1777,size=1m`, como o volume `edge` do compose.
+  - Espera o `.State.Health.Status` ficar `healthy` (até 120 s) e confere pelo socket:
+    - a saúde, exatamente `{"ok":true}`;
+    - 401 ou 403 em `/api/bots`;
+    - o `shellApi` do descritor campo a campo (1 e 1, sem `version` no descritor nem no `shellApi`).
+  - O teste roda o passo com um `docker` falso e o reprova em cada desvio.
+  - **Depende da trilha B:** o `shellApi` do descritor é o `dbb82edf` da trilha B. Sem ele, o smoke real falha no `jq`, então o CI desse job só fica verde depois da junção.
+  - O compose da trilha B tem healthcheck próprio (`curl … 127.0.0.1:8799 … grep dmzbot`), que sobrepõe o da imagem; cabe ao #9 aplicar a mesma regra lá.
+
+
+## Gate das Tarefas 4 e 6 (trilha A), em `0aa1dd2e`
+
+- `pnpm typecheck`: 0. `pnpm lint`: 0. `pnpm docs:build`: 0. O HTML do guia traz `Verified OK` e `release.yml@refs/heads/main`, e nenhum `PENDENTE`.
+- `vitest run scripts/`: 1139 passaram e 8 falharam. As 8 são as mesmas de ambiente da Tarefa 7 (`deploy-update-podman` 6, `update-runner` 2): a VM roda os testes como root.
+- `verification-docs.test.ts`: 6 de 6, depois de `a8342de8`.
+- shellcheck 0.12.0 limpo em `pack-deploy.sh`, `ghcr-private.sh` e nos passos novos (o `deploy` do `release.yml` e o boot do `docker.yml`). No `assemble`, sobra o SC2164 de `cd assets`, que é anterior e roda sob `bash -e`.
