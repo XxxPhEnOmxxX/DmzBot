@@ -1402,3 +1402,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   1. A Tarefa 15 (`3968a03ec1`) está aprovada pelo orquestrador; o Code Review do #8 vem no PR da 05.
   2. Sem a ligação das tarefas 16 e 17, o gate da caixa e o do navegador recusam toda conexão no modo servidor (`no-policy` e `no-identity`), o que seria regressão em relação à `main`. A 05 reduzida ganha a **ligação mínima da rede** em `server/index.ts`, trecho das tarefas 16 e 17 já aprovado: `botBox.governNetwork({ source, personOf })` e `browserEgress.configure({ who, agentNetwork })`, com a política de `config.json` (Livre por padrão), a lista `networkAllow` do bot, o registro de destinos (`openDestinationsLog` na pasta de dados, com `prune`) e a pessoa pelo `turn-actor`. Ficam para a 2026-12-14-28: as rotas `GET`/`PUT /api/agent-network` e `GET /api/agent-network/destinations`, o `denied` para a Auditoria, `networkAllow` no fio e o resto das tarefas 16 e 17.
   3. Risco levado à 14-28: no modo Livre o registro grava uma linha por conexão e `list()` relê até 90 dias a cada página; medir e, se pesar, agregar.
+
+<a id="q330-e-q331"></a>
+
+## 2026-12-14 — Q330 (motor reinicia quando muda quem pede) e Q331 (escopo da 2026-12-14-21)
+
+- **Pergunta:** (Q330) aceitar o efeito do commit `03f9a63db7` da 2026-12-13-05: a credencial do motor fica presa à pessoa que pediu o turno, e o processo do motor reinicia quando a próxima mensagem vem de outra pessoa; (Q331) incluir na 2026-12-14-21 os três textos achados pelo Code Review (`README.md:396-401`, `security/index.mdx:19`, `docs/contexts/interface-e-desktop/context.md:56`) e abrir correção própria para `troubleshooting/index.mdx:18-30` e `connected-servers.mdx:150`.
+- **Citação:** "Todas as recomendações".
+- **Escopo:** 2026-12-13-05, 2026-12-14-21 e a nova 2026-12-14-29.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** (Q330) aceito; o ledger da 05 cita esta entrada. (Q331) a 2026-12-14-21 recebe os três textos, a `main` atual na branch e um novo Code Review do #8 antes do merge pela ADR 0006; a 2026-12-14-29 fica `aberta`.
