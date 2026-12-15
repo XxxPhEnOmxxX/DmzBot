@@ -512,7 +512,7 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET"], path: /^\/api\/config$/ },
   // a person's own "About you" on a Team Cloud
   { methods: ["GET", "PUT"], path: /^\/api\/me$/ },
-  // whether the person saw their own welcome to the team, and its steps they finished (team-welcome.ts)
+  // the welcome to a Team Cloud, which the client still asks for: routes/me.ts answers 404
   { methods: ["PUT"], path: /^\/api\/me\/welcome$/ },
   // their own "Email me when I'm away" switch on a Team Cloud
   { methods: ["GET", "PUT"], path: /^\/api\/me\/away-emails$/ },
