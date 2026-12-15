@@ -14,6 +14,10 @@
 
 **Spec:** [2026-12-13-autoridade-dos-agentes.md](../specs/2026-12-13-autoridade-dos-agentes.md). Grilling: [grilling.md](../../../../.superpowers/sdd/2026-12-13-05-autoridade-dos-agentes/grilling.md). Base: o [plano da 04](../../servidor-e-conversas/plans/2026-12-13-dados-por-pessoa.md), que a 05 usa já entregue.
 
+## Emenda da Q329: escopo reduzido (2026-12-14)
+
+Pela [Q329](../../../changes/decisions.md#q329-divisao-da-05) (grilling da 2026-12-14-26), esta mudança entrega só o que já foi feito: a trilha A até a Tarefa 4 e a trilha C até a Tarefa 15, mais a **ligação mínima da rede** ([#ligacao-minima-da-rede-na-05](../../../changes/decisions.md#ligacao-minima-da-rede-na-05)) e as correções do Code Review da Tarefa 15 ([#code-review-da-tarefa-15](../../../changes/decisions.md#code-review-da-tarefa-15)). As tarefas 5 a 10, 16 e 17 (fora a ligação mínima), 18 a 22 e as telas da trilha B passam à 2026-12-14-28, replanejada sem o modo local depois da 2026-12-14-26. A Tarefa 23 (fechamento) fica nesta mudança. **Tarefa 16 mínima (trilha A, depois de juntar a trilha C):** em ,  e ; a fonte lê a política de  (Livre por padrão, ), a lista  do bot e grava no registro de destinos ( na pasta de dados, com  na partida);  e  vêm do . Teste vermelho: no modo servidor, uma conexão da caixa e uma do navegador de um bot em turno passam no modo Livre e são registradas; com a política em lista, um destino fora é recusado; no modo local nada muda. Commit . Sem rotas novas.
+
 ## Restrições globais
 
 - **Escopo:** só o da spec. Limites por pessoa, com a 2026-12-14-02. Conteúdo de fora como não confiável, com a 13. Catálogo de gatilhos e recursos internos, com a 12. Rotinas da equipe, com a 10. Retirada do código do Cloud, com a 06. Instalador e cota de disco, com a 2026-12-12-09. O “assistente que responde pela pessoa” continua desligado.
