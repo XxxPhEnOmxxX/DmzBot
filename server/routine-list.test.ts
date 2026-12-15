@@ -448,7 +448,6 @@ describe("the server's own code", () => {
     "routine-requests.ts": 1,
     "host/proactive.ts": 1,
     "host/cloud-lending-turns.ts": 1,
-    "cloud-home-settle.ts": 0,
     "cloud-send-kinds.ts": 0,
     "org-library-releases.ts": 0,
     "host/team-routines.ts": 0,

@@ -8,9 +8,8 @@ import { describe, expect, it } from "vitest";
 const SERVER = join(import.meta.dirname, "..", "..", "server");
 const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/cli-pairing.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/cloud-owner.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/helper-followup.ts", 1, "the place's own DmzBot, which only local mode has; a server person never takes it"],
-  ["server/index.ts", 9, "a key or command as the owner: 2026-12-13-05 (2); Cloud owner and move-in: 2026-12-13-06 (6); the whole form of a stream frame, in local mode and for who holds every administrative permission, conversations filtered apart (1)"],
+  ["server/index.ts", 8, "a key or command as the owner: 2026-12-13-05 (2); Cloud owner and move-in: 2026-12-13-06 (5); the whole form of a stream frame, in local mode and for who holds every administrative permission, conversations filtered apart (1)"],
   ["server/live-access.ts", 1, "the Codex Live call is loopback-only (desktop)"],
   ["server/own-home.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/person-key.ts", 1, "the paired devices of a server of one person's own, for lent computers: only local mode has them"],
@@ -28,7 +27,6 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/routes/bot-messages.ts", 2, "who reviews a card as the owner: 2026-12-13-05 (1); whose connections the DmzBot follow-up offers: 2026-12-13-12 (1)"],
   ["server/routes/bot-patch.ts", 1, "paired device (companion) branch of local mode"],
   ["server/routes/cli-login.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/routes/cloud-sync.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/email-sign-in.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/github-sign-in.ts", 1, "signs in the owner's own GitHub; a person's own connections are 2026-12-13-12"],
   ["server/routes/local-apps.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],

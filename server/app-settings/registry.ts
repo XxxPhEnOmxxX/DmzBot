@@ -68,7 +68,7 @@ interface OwnerOnly {
 export type SettingEntry = Base & (Writable | Secret | OwnerOnly);
 export type WritableEntry = Base & Writable;
 
-export type AppRoute = "starterAwake" | "skills";
+export type AppRoute = "skills";
 export interface RegistryDeps {
   cfg(): AppConfig;
   /** PUT /api/config as Settings does; a refusal comes back as its text. */
@@ -85,8 +85,6 @@ export interface RegistryDeps {
   call(route: AppRoute, method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: Record<string, unknown>): Promise<string | null>;
   /** GET on one of those routes, as the window reads it; null when it answers with an error. */
   read(route: AppRoute, path: string): Promise<Record<string, unknown> | null>;
-  /** On a Starter Cloud, the bots paused past the plan's limit now. */
-  paused(): string[];
   credentials(): CredentialConfig;
   window: { read(id: WindowPrefId): unknown; write(id: WindowPrefId, value: unknown): string | null };
   /** The engines Settings → AI lists; never a key. */
@@ -377,7 +375,6 @@ export function routeBackedRegistry(deps: {
   providers: Pick<ProviderRegistry, "instances" | "lastSnapshot">;
   credentials(): CredentialConfig;
   window: RegistryDeps["window"];
-  paused(): string[];
 }): SettingEntry[] {
   const auth: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
   const refusal = async (reply: Promise<RouteReply>) => {
@@ -389,7 +386,7 @@ export function routeBackedRegistry(deps: {
     }
   };
   return createSettingsRegistry({
-    cfg: deps.cfg, bots: () => deps.store.bots, sections: () => deps.store.sections, credentials: deps.credentials, window: deps.window, paused: deps.paused,
+    cfg: deps.cfg, bots: () => deps.store.bots, sections: () => deps.store.sections, credentials: deps.credentials, window: deps.window,
     saveConfig: (patch) => refusal(callRoute(deps.routes.config, { method: "PUT", path: "/api/config", body: patch, auth })),
     reorderBots: (botIds) => refusal(callRoute(deps.routes.botOrder, { method: "PUT", path: "/api/bots/order", body: { botIds }, auth })),
     pinBot: (botId, pinned) => refusal(callRoute(deps.routes.botPatch, { method: "PATCH", path: `/api/bots/${encodeURIComponent(botId)}`, body: { pinned }, auth })),

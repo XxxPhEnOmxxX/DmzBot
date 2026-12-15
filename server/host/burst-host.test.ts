@@ -15,7 +15,7 @@ function host(over: Partial<BurstHostDeps> = {}) {
   const announced: Notification[] = [];
   const bot = { id: "bot", name: "Researcher", color: "blue", notifications: true, modelSelection: { instanceId: "i", model: "big" } };
   const made = createBurstHost({
-    dataDir: ":memory:", cloudHome: true, tier: () => "starter", maxParallel: () => undefined, hasRoom: () => true,
+    dataDir: ":memory:", cloudHome: true, maxParallel: () => undefined, hasRoom: () => true,
     store: {
       bot: () => bot, taskByThread: () => undefined,
       createTask: () => ({ threadId: `t-${messages.size}` }) as never,
@@ -46,7 +46,7 @@ describe("burst host", () => {
   });
 
   it("gives an open-source install its own number with no plan check", () => {
-    const { made } = host({ cloudHome: false, tier: () => undefined, maxParallel: () => 7 });
+    const { made } = host({ cloudHome: false, maxParallel: () => 7 });
     expect(propose(made, ["a", "b"])).toMatchObject({ parallel: 2, total: 2 });
     const big = propose(made, Array.from({ length: 30 }, (_, i) => `Item ${i}`)) as BurstCardData;
     expect(big).toMatchObject({ parallel: 7, total: 30, requested: 30 });

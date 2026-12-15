@@ -1,11 +1,9 @@
 // Sends a template folder to the DmzBot Admin (dmzbot-cloud server/community-submissions.ts), which opens a pull
-// request on the community repository from its own GitHub App: nobody needs a GitHub account. The request is signed the
-// way page publishing signs its token request: a desktop's DmzBot sign-in token, or a Cloud home's machine signature
-// over the label `dmz-community-v1`.
+// request on the community repository from its own GitHub App: nobody needs a GitHub account. The request carries the
+// desktop's DmzBot sign-in token, as page publishing's token request does.
 import { pagesAuthHeaders, type PagesAccess } from "./pages/access.ts";
 
 export const COMMUNITY_SUBMISSIONS_PATH = "/api/cloud/community/submissions";
-export const COMMUNITY_SIGNATURE_LABEL = "dmz-community-v1";
 /** The Admin's caps on one folder. */
 export const COMMUNITY_MAX_FILES = 200, COMMUNITY_MAX_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_MS = 60_000;
@@ -41,8 +39,8 @@ const said = (body: Record<string, unknown>, fallback: string) =>
 /** The GitHub repository a published template lands in: DmzBot has none, so Publish is never offered. */
 export const COMMUNITY_REPOSITORY: string | null = null;
 
-export function createCommunityPublisher(options: { access: () => PagesAccess | null; repository?: string | null; notOffered?: () => boolean; selfHosted?: boolean; fetch?: typeof fetch; now?: () => number }) {
-  const http = options.fetch ?? fetch, now = options.now ?? Date.now;
+export function createCommunityPublisher(options: { access: () => PagesAccess | null; repository?: string | null; notOffered?: () => boolean; selfHosted?: boolean; fetch?: typeof fetch }) {
+  const http = options.fetch ?? fetch;
   const repository = options.repository === undefined ? COMMUNITY_REPOSITORY : options.repository;
   /** Why Publish can't be offered here, before trying; null when it can. */
   const availability = (): "sign_in" | "unavailable" | null => {
@@ -63,7 +61,7 @@ export function createCommunityPublisher(options: { access: () => PagesAccess | 
       try {
         response = await http(`${new URL(access.url).origin}${COMMUNITY_SUBMISSIONS_PATH}`, {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS), body,
-          headers: { "content-type": "application/json", accept: "application/json", ...pagesAuthHeaders(access, body, now(), COMMUNITY_SIGNATURE_LABEL) },
+          headers: { "content-type": "application/json", accept: "application/json", ...pagesAuthHeaders(access) },
         });
       } catch {
         return { ok: false, reason: "failed", message: UNAVAILABLE };
@@ -76,9 +74,7 @@ export function createCommunityPublisher(options: { access: () => PagesAccess | 
         answer = {};
       }
       if (response.status === 401) {
-        return access.kind === "desktop"
-          ? { ok: false, reason: "sign_in", message: "Your DmzBot sign-in has ended. Sign in again to publish." }
-          : { ok: false, reason: "failed", message: UNAVAILABLE };
+        return { ok: false, reason: "sign_in", message: "Your DmzBot sign-in has ended. Sign in again to publish." };
       }
       if (response.status === 404 || response.status === 501) return { ok: false, reason: "unavailable", message: "Publishing isn't available here." };
       if (response.status === 429) return { ok: false, reason: "failed", message: said(answer, "You've published a lot today. Try again tomorrow.") };

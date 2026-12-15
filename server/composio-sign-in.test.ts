@@ -118,7 +118,7 @@ describe("the sign-in routes", () => {
     const handler = createComposioUserRoutes({
       cfg: () => ({}), shared: () => shared, personalHeld: () => held, mode: () => "unavailable",
       state: async () => { throw new Error("unused"); }, switchUser: async () => { throw new Error("unused"); }, rediscover: async () => { throw new Error("unused"); },
-      signIn: createComposioSignIn(), switched: () => undefined,
+      signIn: createComposioSignIn(),
     });
     return async (method: "GET" | "POST" | "DELETE") => {
       const replies: Array<{ status: number; body: unknown }> = [];

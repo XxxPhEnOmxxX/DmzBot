@@ -19,8 +19,6 @@ export interface ComposioUserRouteDeps {
   state(cfg: AppConfig): Promise<UsersState>;
   switchUser(cfg: AppConfig, userId: string): Promise<UsersState>;
   rediscover(cfg: AppConfig): Promise<UsersState>;
-  /** Apps came into use without a sign-in here. */
-  switched(): void;
   organizations?(cfg: AppConfig): Promise<Array<{ id: string; name: string }>>;
   chooseOrganization?(cfg: AppConfig, orgId: string): Promise<unknown>;
   signIn?: ComposioSignIn;
@@ -77,7 +75,6 @@ export function createComposioUserRoutes(deps: ComposioUserRouteDeps): RouteHand
           const orgId = typeof body?.orgId === "string" ? body.orgId.trim() : "";
           if (!COMPOSIO_USER_ID.test(orgId)) return json(res, 400, { error: "Choose one of the listed organizations" });
           await deps.chooseOrganization(cfg, orgId);
-          deps.switched();
         }
         return json(res, 200, { organizations: await deps.organizations(cfg), current: cfg.composio?.personal?.orgId ?? null });
       } catch (error) {
@@ -96,14 +93,12 @@ export function createComposioUserRoutes(deps: ComposioUserRouteDeps): RouteHand
         const before = cfg.composio?.userId;
         const state = await deps.rediscover(cfg);
         const adopted = state.current.userId !== before;
-        if (adopted) deps.switched();
         return json(res, 200, { ...publicState(state), ...(adopted ? { adopted: true } : {}) });
       }
       const body = await readBody(req) as { userId?: unknown } | null;
       const userId = typeof body?.userId === "string" ? body.userId.trim() : "";
       if (!COMPOSIO_USER_ID.test(userId)) return json(res, 400, { error: "Choose one of the listed Composio users" });
       const state = await deps.switchUser(cfg, userId);
-      deps.switched();
       return json(res, 200, publicState(state));
     } catch (error) {
       const { status, error: message } = failure(error);

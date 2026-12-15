@@ -31,7 +31,6 @@ type Bot = { id: string; mcpServers?: string[] };
 
 async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof createMcpConfig>[0]["keys"]; botsPath?: () => BrokerPath | null; bots?: Bot[]; listed?: Record<string, Record<string, unknown>>; probeAs?: (server: { bot?: string }) => { id?: string; cwd?: string } } = {}) {
   const cfg: Pick<AppConfig, "mcpServers"> = { mcpServers: {} };
-  const changes: string[] = [];
   let busy = false;
   const mcpOAuth = new McpOAuthManager({ file: join(DATA_DIR, "mcp-route-oauth.json") });
   const teamConnections = { personMcp: () => ["private"], people: {} as TeamConnectionsHost["people"] };
@@ -46,7 +45,6 @@ async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof cr
     mcpPolicyRefusal: () => undefined,
     persistMcpServers: (next) => { cfg.mcpServers = next; },
     savedCustomDomain: () => null,
-    connectionsChanged: (change) => { changes.push(change); },
     changed: () => {},
     ...(options.botsPath ? { botsPath: options.botsPath } : {}),
     ...(options.probeAs ? { probeAs: options.probeAs } : {}),
@@ -74,19 +72,8 @@ async function serve(options: { ownsVault?: boolean; keys?: Parameters<typeof cr
   const post = (path: string, body: unknown) => fetch(`${base}${path}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
   });
-  return { cfg, post, changes, base, get: () => fetch(`${base}/api/mcp/servers`), remove: (name: string) => fetch(`${base}/api/mcp/servers/${name}`, { method: "DELETE" }) };
+  return { cfg, post, base, get: () => fetch(`${base}/api/mcp/servers`), remove: (name: string) => fetch(`${base}/api/mcp/servers/${name}`, { method: "DELETE" }) };
 }
-
-it("says when a server is added, imported or removed on purpose, so a Cloud home's routines can wait while none is left", async () => {
-  const { post, remove, changes } = await serve();
-  const added = await post("/api/mcp/servers", { name: "warehouse", url: "https://data.example.com/mcp", headers: { Authorization: "" } });
-  expect(added.status, await added.clone().text()).toBe(201);
-  const imported = await post("/api/mcp/servers/import", { json: JSON.stringify({ mcpServers: { nightwatch: { type: "http", url: "https://nightwatch.example.com/mcp" } } }) });
-  expect(imported.status, await imported.clone().text()).toBe(201);
-  expect((await remove("warehouse")).status).toBe(200);
-  expect((await remove("missing")).status).toBe(404);
-  expect(changes).toEqual(["added", "added", "removed"]);
-});
 
 it("a server arriving from a move is given the Vault items it names, by id only; nothing else in a request grants one", async () => {
   const given: Array<[string, readonly string[]]> = [];

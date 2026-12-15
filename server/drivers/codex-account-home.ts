@@ -9,7 +9,6 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { DATA_DIR } from "../config.ts";
-import { cloudHomeConfigured } from "../cloud-home.ts";
 import { hostedWorkspaceConfigured } from "../enterprise.ts";
 import type { ServerInstall } from "../../packages/phone-protocol/src/environment.ts";
 import { serverInstall } from "../environment.ts";
@@ -39,7 +38,7 @@ export function chatgptAccountSignsInByDevice(
   { dataDir = DATA_DIR, install = () => FROM_SOURCE ? "source" : serverInstall(env) }: { dataDir?: string; install?: () => ServerInstall } = {},
 ): boolean {
   if ((config as { authMode?: unknown } | null | undefined)?.authMode !== "chatgpt-plan") return false;
-  if (hostedWorkspaceConfigured(env) || cloudHomeConfigured(env)) return true;
+  if (hostedWorkspaceConfigured(env)) return true;
   if (env.DMZ_DESKTOP_PARENT === "1" || install() === "source") return false;
   return instanceId === undefined || !existsSync(join(chatgptAccountDirectory(instanceId, dataDir), "credentials.json"));
 }

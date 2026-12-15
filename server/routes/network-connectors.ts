@@ -22,7 +22,6 @@ export interface NetworkConnectorRouteDeps {
   script: () => Promise<string>;
   /** This Cloud's address as the connector dials it. */
   origin: (req: IncomingMessage) => string;
-  power: () => { sleeping(): boolean; sleepSignal(): AbortSignal } | null;
   actor: (ctx: RouteContext) => string;
 }
 
@@ -81,7 +80,7 @@ export function createNetworkConnectorRoutes(deps: NetworkConnectorRouteDeps) {
       if (!pending) { send(res, 426, { error: "WebSocket upgrade required" }); return true; }
       if (pending.socket.destroyed) return true;
       pending.release();
-      deps.links.accept({ req, socket: pending.socket, head: pending.head }, connector.id, deps.power());
+      deps.links.accept({ req, socket: pending.socket, head: pending.head }, connector.id);
       res.detachSocket(pending.socket);
       return true;
     }

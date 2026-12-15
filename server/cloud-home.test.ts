@@ -1,13 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { IncomingMessage } from "node:http";
 import { afterEach, expect, it } from "vitest";
-import {
-  CLOUD_BROWSER_SIGN_IN_MAX_TTL_S, CLOUD_HOME_MARKER, CLOUD_IGNORED_KEYS, CLOUD_PAIRING_MAX_TTL_S, CLOUD_PAIRING_NONCE_MS, CLOUD_PAIRING_SKEW_S, cloudHomeConfiguration, cloudHomeConfigured,
-  cloudHomeOffersPlace, cloudHomePlaceRefusal, cloudPairingSignature, cloudRequestSignature, createCloudPairing, firstCloudTurnPatch, prepareCloudHomeVolume,
-  withoutIgnoredCloudKeys,
-} from "./cloud-home.ts";
+import { cloudHomeConfiguration, cloudHomeOffersPlace, cloudHomePlaceRefusal, firstCloudTurnPatch } from "./cloud-home.ts";
+import { cloudHomeConfigured } from "./retired-modes.ts";
 import { hostedModelPolicy } from "./hosted-models.ts";
 import { resolveRequestAuth } from "./request-auth.ts";
 import { SessionRegistry } from "./sessions.ts";
@@ -80,8 +77,6 @@ it("ignores a platform gateway's settings with one warning, whatever they hold, 
   }
   expect(hostedModelPolicy(directory(), withGateway())).toBeNull();
   expect(hostedModelPolicy(directory(), contract({ DMZ_HOSTED_MODEL_TOKEN: `dmz_workspace_${"t".repeat(43)}`, DMZ_HOSTED_MODELS: "{}" }))).toBeNull();
-  expect(Object.keys(withoutIgnoredCloudKeys(withGateway())).filter((key) => (CLOUD_IGNORED_KEYS as readonly string[]).includes(key))).toEqual([]);
-  expect(withoutIgnoredCloudKeys(withGateway())).toEqual(contract());
 });
 
 it.each<[string, NodeJS.ProcessEnv]>([
@@ -129,166 +124,6 @@ it("refuses the places it never offers with what is true there, not a setup step
 });
 
 
-function fixture() {
-  const root = directory();
-  let now = 1_800_000_000_000;
-  const sessions = new SessionRegistry({ file: join(root, "sessions.json"), now: () => now });
-  const pairing = createCloudPairing({ secret, sessions, now: () => now });
-  let counter = 0;
-  const sign = (body = JSON.stringify({ label: "DmzBot app (Cloud)", ttlSeconds: 300 }), options: { key?: string; at?: number; nonce?: string } = {}) => {
-    const timestamp = String(Math.floor((options.at ?? now) / 1000)), nonce = options.nonce ?? `nonce-${String(++counter).padStart(12, "0")}`;
-    return { timestamp, nonce, signature: `v1=${cloudPairingSignature(options.key ?? secret, timestamp, nonce, body)}`, body: Buffer.from(body) };
-  };
-  const mint = (request = sign(), source = "203.0.113.9") => pairing.handle({ ...request, source });
-  const exchange = (code: string, source = "198.51.100.4", browser = false) => sessions.exchange({ code, label: "", source, browser });
-  return { sessions, sign, mint, exchange, advance: (ms: number) => { now += ms; }, now: () => now };
-}
-
-it("opens one ordinary pairing window for a correctly signed request", () => {
-  const f = fixture();
-  const granted = f.mint();
-  expect(granted.status).toBe(200);
-  expect(Object.keys(granted.body).sort()).toEqual(["code", "credential", "expiresAt"]);
-  expect(granted.body.code).toMatch(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
-  expect(granted.body.credential).toMatch(/^dmz_pair_[A-Za-z0-9_-]{43}$/);
-  expect(granted.body.expiresAt).toBe(f.now() + 300_000);
-  const paired = f.exchange(granted.body.code as string);
-  expect(paired).toMatchObject({ ok: true, session: { label: "DmzBot app (Cloud)", scopes: ["admin", "client"] } });
-});
-
-it("binds a window to the copy of DmzBot it names; refuses a renewal for a removed copy, which only a fresh signed pairing lifts", () => {
-  const f = fixture();
-  const installation = "mbx_" + "C".repeat(22);
-  const bound = f.mint(f.sign(JSON.stringify({ label: "DmzBot (Chrome)", installation })));
-  expect(bound.status).toBe(200);
-  expect(f.exchange(bound.body.code as string)).toMatchObject({ ok: false, code: "pairing_code_wrong" });
-  expect(f.sessions.exchange({ code: bound.body.code as string, label: "", source: "198.51.100.4", installation })).toMatchObject({ ok: true, session: { installation } });
-  f.sessions.revokeInstallation(installation);
-  expect(f.mint(f.sign(JSON.stringify({ label: "DmzBot (Chrome)", installation, renewal: true }))), "the Admin's renewal for a removed copy").toEqual({ status: 403, body: { error: "installation_removed" } });
-  expect(f.mint(f.sign(JSON.stringify({ label: "DmzBot (Chrome)", installation }))), "an Admin that says neither brings nothing back").toEqual({ status: 403, body: { error: "installation_removed" } });
-  const fresh = f.mint(f.sign(JSON.stringify({ label: "DmzBot (Chrome)", installation, fresh: true })));
-  expect(fresh.status, "a fresh sign-in the Admin signed lifts the removal").toBe(200);
-  const renewal = f.mint(f.sign(JSON.stringify({ label: "DmzBot (Chrome)", installation, renewal: true })));
-  expect(f.sessions.exchange({ code: renewal.body.code as string, label: "", source: "198.51.100.4", installation })).toMatchObject({ ok: true, session: { installation } });
-  for (const body of [{ installation: "mbx_short" }, { installation, purpose: "browser", owner: "ada@example.test" }, { renewal: true }, { installation, renewal: "yes" }, { fresh: true }, { installation, fresh: true, renewal: true }, { installation, fresh: "yes" }]) {
-    expect(f.mint(f.sign(JSON.stringify(body))).status).toBe(400);
-  }
-});
-
-it("matches the Admin's signature byte for byte", () => {
-  // printf 'v1\\n1800000000\\nnonce-fixture-0001\\nPOST\\n/api/cloud/pairing\\n<b64url sha256 of {}>' | openssl dgst -sha256 -hmac k -binary | base64url
-  expect(cloudPairingSignature("k", "1800000000", "nonce-fixture-0001", "{}")).toBe("OlkaKFywjZ3VtoYxwTWpy025Itpl14gCeUrp8JYpX2o");
-  expect(cloudPairingSignature("k", "1800000000", "nonce-fixture-0001", Buffer.from("{}"))).toBe("OlkaKFywjZ3VtoYxwTWpy025Itpl14gCeUrp8JYpX2o");
-  expect(cloudRequestSignature("k", "1800000000", "nonce-fixture-0001", "POST", "/api/cloud/pairing", "{}")).toBe("OlkaKFywjZ3VtoYxwTWpy025Itpl14gCeUrp8JYpX2o");
-});
-
-it("signs a health read over its method, path and query, byte for byte as the Admin does", () => {
-  // Same vector in dmzbot-cloud tests/cloud-health.test.ts:
-  // printf 'v1\n1800000000\nnonce-fixture-0001\nGET\n/api/cloud/health?after=0\n<b64url sha256 of the empty body>' | openssl dgst -sha256 -hmac k -binary | base64url
-  expect(cloudRequestSignature("k", "1800000000", "nonce-fixture-0001", "GET", "/api/cloud/health?after=0", "")).toBe("qX07j43XUqYYi8T3l9T8WnC-hWLZSYuuvmRguJpbJKc");
-  expect(cloudRequestSignature("k", "1800000000", "nonce-fixture-0001", "GET", "/api/cloud/health?after=1", "")).not.toBe("qX07j43XUqYYi8T3l9T8WnC-hWLZSYuuvmRguJpbJKc");
-});
-
-it("refuses a wrong key, a tampered request or a malformed signature, and counts each", () => {
-  const f = fixture();
-  const good = f.sign();
-  const variants = [
-    f.sign(undefined, { key: "W".repeat(43) }),
-    { ...good, body: Buffer.from(JSON.stringify({ label: "DmzBot app (Cloud)", ttlSeconds: 600 })) },
-    { ...good, nonce: "nonce-tampered-000" },
-    { ...good, timestamp: String(Number(good.timestamp) + 1) },
-    { ...good, signature: good.signature.slice(3) },
-    { ...good, signature: `v2=${good.signature.slice(3)}` },
-    { ...good, signature: undefined },
-    { ...good, signature: `v1=${"A".repeat(43)}` },
-  ];
-  for (const request of variants) expect(f.mint(request as typeof good)).toEqual({ status: 401, body: { error: "invalid_signature" } });
-  expect(f.sessions.openPairings()).toHaveLength(0);
-  expect(f.sessions.failureSources()).toEqual(["203.0.113.9"]);
-  expect(f.mint(good).status).toBe(200);
-});
-
-it("locks out a source that keeps sending bad signatures", () => {
-  const f = fixture();
-  for (let i = 0; i < 10; i++) f.mint(f.sign(undefined, { key: "W".repeat(43) }));
-  expect(f.mint().status).toBe(429);
-  expect(f.mint(f.sign(), "192.0.2.77").status).toBe(200);
-});
-
-it("accepts only a fresh timestamp", () => {
-  const f = fixture();
-  const skew = CLOUD_PAIRING_SKEW_S * 1000;
-  expect(f.mint(f.sign(undefined, { at: f.now() - skew })).status).toBe(200);
-  expect(f.mint(f.sign(undefined, { at: f.now() + skew })).status).toBe(200);
-  expect(f.mint(f.sign(undefined, { at: f.now() - skew - 1000 }))).toEqual({ status: 401, body: { error: "stale_request" } });
-  expect(f.mint(f.sign(undefined, { at: f.now() + skew + 1000 }))).toEqual({ status: 401, body: { error: "stale_request" } });
-});
-
-it("refuses a replayed request for as long as its timestamp could be accepted", () => {
-  const f = fixture();
-  const request = f.sign();
-  expect(f.mint(request).status).toBe(200);
-  expect(f.mint(request)).toEqual({ status: 401, body: { error: "replayed_request" } });
-  expect(f.sessions.openPairings()).toHaveLength(1);
-  f.advance(CLOUD_PAIRING_NONCE_MS - 1);
-  expect(f.mint(f.sign(undefined, { nonce: request.nonce }))).toEqual({ status: 401, body: { error: "replayed_request" } });
-  expect(f.sessions.openPairings()).toHaveLength(0);
-});
-
-it("keeps every window single use and short lived, capping what the Admin asks for", () => {
-  const f = fixture();
-  const granted = f.mint();
-  expect(f.exchange(granted.body.code as string).ok).toBe(true);
-  expect(f.exchange(granted.body.code as string).ok).toBe(false);
-  expect(f.exchange(granted.body.credential as string).ok).toBe(false);
-  const long = f.mint(f.sign(JSON.stringify({ ttlSeconds: 86_400 })));
-  expect(long.body.expiresAt).toBe(f.now() + CLOUD_PAIRING_MAX_TTL_S * 1000);
-  f.advance(CLOUD_PAIRING_MAX_TTL_S * 1000);
-  expect(f.exchange(long.body.code as string).ok).toBe(false);
-  const plain = f.mint(f.sign("{}"));
-  expect(plain.body.expiresAt).toBe(f.now() + 300_000);
-  expect(f.exchange(plain.body.code as string)).toMatchObject({ ok: true, session: { label: "DmzBot Cloud" } });
-});
-
-it("opens a browser sign-in only a browser redeems, by credential alone, for at most two minutes", () => {
-  const f = fixture();
-  const granted = f.mint(f.sign(JSON.stringify({ label: "Web browser (Cloud page)", ttlSeconds: 120, purpose: "browser", owner: "ada@example.test" })));
-  expect(f.mint(f.sign(JSON.stringify({ purpose: "browser", owner: "ada.o'neil+cloud@example-mail.test" }))).status).toBe(200);
-  expect(granted.status).toBe(200);
-  expect(Object.keys(granted.body).sort()).toEqual(["credential", "expiresAt", "purpose"]);
-  expect(granted.body).toMatchObject({ credential: expect.stringMatching(/^dmz_pair_[A-Za-z0-9_-]{43}$/), expiresAt: f.now() + 120_000, purpose: "browser" });
-  const credential = granted.body.credential as string;
-  expect(f.sessions.previewBrowserSignIn(credential)).toEqual({ owner: "ada@example.test", expiresAt: f.now() + 120_000 });
-  expect(f.exchange(credential).ok).toBe(false);
-  expect(f.exchange(credential, "198.51.100.4", true)).toMatchObject({ ok: true, session: { scopes: ["admin", "client"], owner: "ada@example.test" } });
-  expect(f.sessions.previewBrowserSignIn(credential)).toBeNull();
-  expect(f.exchange(credential, "198.51.100.5", true).ok).toBe(false);
-  const long = f.mint(f.sign(JSON.stringify({ ttlSeconds: 600, purpose: "browser", owner: "ada@example.test" })));
-  expect(long.body.expiresAt).toBe(f.now() + CLOUD_BROWSER_SIGN_IN_MAX_TTL_S * 1000);
-  expect(f.mint(f.sign(JSON.stringify({ purpose: "browser", owner: "ada@example.test" }))).body.expiresAt).toBe(f.now() + CLOUD_BROWSER_SIGN_IN_MAX_TTL_S * 1000);
-  f.advance(CLOUD_BROWSER_SIGN_IN_MAX_TTL_S * 1000);
-  expect(f.exchange(long.body.credential as string, "198.51.100.4", true).ok).toBe(false);
-  const ordinary = f.mint();
-  expect(f.exchange(ordinary.body.credential as string, "198.51.100.4", true).ok).toBe(false);
-  expect(f.exchange(ordinary.body.code as string).ok).toBe(true);
-});
-
-it("refuses a body that is not the expected JSON", () => {
-  const f = fixture();
-  for (const body of ["[]", "not json", JSON.stringify({ label: "tab\there" }), JSON.stringify({ label: "x".repeat(81) }),
-    JSON.stringify({ ttlSeconds: 0 }), JSON.stringify({ ttlSeconds: 1.5 }), JSON.stringify({ ttlSeconds: "300" }),
-    JSON.stringify({ purpose: "app" }), JSON.stringify({ purpose: true }),
-    ...[undefined, "", "ada", "ada@", 7, "ada@example.test\u202Eevil", "ada@exa mple.test", "a\nb@example.test", `${"a".repeat(250)}@example.test`,
-      // Printable ASCII only, one @, no angle brackets: what the Admin's email schemas accept.
-      "adé@example.test", "ada@exämple.test", "<ada@example.test", "ada@example.test>", "ada@team@example.test", "ada\t@example.test", "ada@example.test\u00a0"]
-      .map((owner) => JSON.stringify({ purpose: "browser", owner })),
-    JSON.stringify({ owner: "not an address" })]) {
-    expect(f.mint(f.sign(body)).status).toBe(400);
-  }
-  expect(f.sessions.openPairings()).toHaveLength(0);
-});
-
-
 it("treats a request the edge forwards as remote, whatever Host it claims", () => {
   const sessions = new SessionRegistry({ file: join(directory(), "sessions.json") });
   const request = (headers: Record<string, string>) => ({ method: "GET", headers, socket: { remoteAddress: "127.0.0.1", remoteFamily: "IPv4" } }) as unknown as IncomingMessage;
@@ -304,20 +139,6 @@ it("treats a request the edge forwards as remote, whatever Host it claims", () =
   }
 });
 
-
-it("binds a fresh volume to its machine and refuses anyone else's data", () => {
-  const home = directory();
-  mkdirSync(join(home, "lost+found"));
-  writeFileSync(join(home, ".bashrc"), "");
-  expect(prepareCloudHomeVolume(home, "home-7f3k2")).toBe("new");
-  expect(JSON.parse(readFileSync(join(home, CLOUD_HOME_MARKER), "utf8"))).toEqual({ version: 1, machine: "home-7f3k2" });
-  expect(prepareCloudHomeVolume(home, "home-7f3k2")).toBe("existing");
-  expect(() => prepareCloudHomeVolume(home, "home-other")).toThrow(/another Cloud machine/);
-  const unmarked = directory();
-  writeFileSync(join(unmarked, "notes.txt"), "someone's data");
-  expect(() => prepareCloudHomeVolume(unmarked, "home-7f3k2")).toThrow(/Refusing to adopt/);
-  expect(readFileSync(join(unmarked, "notes.txt"), "utf8")).toBe("someone's data");
-});
 
 it("ships an edge and a Fly template that keep the server private", () => {
   const edgeFile = (name: string) => readFileSync(join(import.meta.dirname, "../deploy/fly", name), "utf8");
@@ -408,104 +229,4 @@ it("a Team Cloud takes the team's default language from the Admin, and boots in 
   expect(team(" PT-BR ")).toMatchObject({ language: "pt-br" });
   expect(team()).toEqual({ id: "team-7f3a", name: "Acme" });
   for (const value of ["", "not a language", "../x", "e"]) expect(team(value)).toEqual({ id: "team-7f3a", name: "Acme" });
-});
-
-it("a Team Cloud's pairing binds the Admin's member claim to the session it opens: role to scopes, address to the person", () => {
-  const root = directory();
-  let now = 1_800_000_000_000;
-  const sessions = new SessionRegistry({ file: join(root, "sessions.json"), now: () => now });
-  const pairing = createCloudPairing({ secret, sessions, team: { id: "team-1", name: "Acme" }, now: () => now });
-  let counter = 0;
-  const mint = (claims: Record<string, unknown>) => {
-    const body = JSON.stringify({ label: "DmzBot app (Team Cloud)", ttlSeconds: 300, ...claims });
-    const timestamp = String(Math.floor(now / 1000)), nonce = `nonce-${String(++counter).padStart(12, "0")}`;
-    return pairing.handle({ timestamp, nonce, signature: `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`, body: Buffer.from(body), source: "203.0.113.9" });
-  };
-  const member = mint({ team: { id: "team-1", name: "Acme" }, member: { email: "Ada@Acme.test", role: "member" } });
-  expect(member.status).toBe(200);
-  const paired = sessions.exchange({ code: member.body.code as string, label: "", source: "198.51.100.4" });
-  expect(paired).toMatchObject({ ok: true, session: { scopes: ["client"], email: "ada@acme.test", teamRole: "member" } });
-  const admin = sessions.exchange({ code: mint({ member: { email: "ben@acme.test", role: "admin" } }).body.code as string, label: "", source: "198.51.100.4" });
-  expect(admin).toMatchObject({ ok: true, session: { scopes: ["admin", "client"], teamRole: "admin" } });
-  const owner = sessions.exchange({ code: mint({ member: { email: "olive@acme.test", role: "owner" } }).body.code as string, label: "", source: "198.51.100.4" });
-  expect(owner).toMatchObject({ ok: true, session: { scopes: ["admin", "client"], teamRole: "owner" } });
-  expect(mint({})).toEqual({ status: 400, body: { error: "member_required" } });
-  expect(mint({ member: { email: "x@acme.test", role: "superuser" } })).toEqual({ status: 400, body: { error: "invalid_member" } });
-  expect(mint({ team: { id: "team-2" }, member: { email: "x@acme.test", role: "member" } })).toEqual({ status: 400, body: { error: "team_mismatch" } });
-  // The session is the Admin's claim: the sign-in list never revalidates or revokes it, and it ends within the hour.
-  const record = sessions.list().find((session) => session.email === "ada@acme.test")!;
-  expect(record).toMatchObject({ teamRole: "member", scopes: ["client"] });
-  expect(record.expiresAt).toBe(now + 3_600_000);
-  expect(JSON.parse(readFileSync(join(root, "sessions.json"), "utf8")).sessions.find((session: { email?: string }) => session.email === "ada@acme.test")).toMatchObject({ membershipAuthority: "team" });
-  sessions.revalidateEmailSessions();
-  expect(sessions.list().filter((session) => session.email).length).toBe(3);
-  now += 3_000_000;
-  // Used all along, it still ends at the hour: renewing never moves a team session's end.
-  expect(sessions.renew(record.id)).toBe(false);
-  expect(sessions.list().find((session) => session.id === record.id)!.expiresAt).toBe(record.expiresAt);
-  now += 600_000 - 1;
-  expect(sessions.authenticate((paired as { token: string }).token)).toBeTruthy();
-  now += 2;
-  expect(sessions.authenticate((paired as { token: string }).token)).toBeNull();
-});
-
-it("a Team Cloud pairing at a new role ends that person's sessions, phones and waiting codes at the old role at once", () => {
-  const root = directory();
-  const now = 1_800_000_000_000;
-  const sessions = new SessionRegistry({ file: join(root, "sessions.json"), now: () => now });
-  const pairing = createCloudPairing({ secret, sessions, team: { id: "team-1", name: "Acme" }, now: () => now });
-  let counter = 0;
-  const mint = (email: string, role: string) => {
-    const body = JSON.stringify({ label: "DmzBot app (Team Cloud)", ttlSeconds: 300, member: { email, role } });
-    const timestamp = String(Math.floor(now / 1000)), nonce = `nonce-${String(++counter).padStart(12, "0")}`;
-    return pairing.handle({ timestamp, nonce, signature: `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`, body: Buffer.from(body), source: "203.0.113.9" });
-  };
-  const redeem = (code: string) => sessions.exchange({ code, label: "", source: "198.51.100.4" }) as { ok: true; token: string; session: { id: string } };
-  const admin = redeem(mint("ada@acme.test", "admin").body.code as string);
-  const phone = redeem(sessions.openPairing({ scopes: ["admin", "client"], member: { email: "ada@acme.test", role: "admin" }, memberCheckedAt: now }).code);
-  const waiting = mint("ada@acme.test", "admin").body.code as string;
-  const ben = redeem(mint("ben@acme.test", "admin").body.code as string);
-  const again = mint("ada@acme.test", "member");
-  expect(again.status).toBe(200);
-  expect([sessions.authenticate(admin.token), sessions.authenticate(phone.token)]).toEqual([null, null]);
-  expect(sessions.exchange({ code: waiting, label: "", source: "198.51.100.4" })).toMatchObject({ ok: false });
-  expect(sessions.authenticate(ben.token)).toBeTruthy();
-  const member = redeem(again.body.code as string);
-  expect(sessions.authenticate(member.token)).toMatchObject({ teamRole: "member", scopes: ["client"] });
-  expect(mint("ada@acme.test", "member").status).toBe(200);
-  expect(sessions.authenticate(member.token)).toBeTruthy();
-});
-
-it("a My Cloud refuses a team claim: it is one person's", () => {
-  const f = fixture();
-  expect(f.mint(f.sign(JSON.stringify({ member: { email: "ada@acme.test", role: "member" } })))).toEqual({ status: 400, body: { error: "not_a_team" } });
-  expect(f.mint(f.sign(JSON.stringify({ team: { id: "team-1" } })))).toEqual({ status: 400, body: { error: "not_a_team" } });
-  expect(f.sessions.openPairings()).toHaveLength(0);
-});
-
-it("a Team Cloud with remote access turned off refuses a User's browser sign-in, keeps an Owner's and an Admin's, and every app pairing", () => {
-  const root = directory();
-  let off = true, counter = 0;
-  const now = 1_800_000_000_000;
-  const sessions = new SessionRegistry({ file: join(root, "sessions.json"), now: () => now });
-  const pairing = createCloudPairing({ secret, sessions, team: { id: "team-1", name: "Acme" }, memberBrowserOff: () => off, now: () => now });
-  const mint = (claims: Record<string, unknown>) => {
-    const body = JSON.stringify({ label: "Web browser", ttlSeconds: 120, ...claims });
-    const timestamp = String(Math.floor(now / 1000)), nonce = `nonce-${String(++counter).padStart(12, "0")}`;
-    return pairing.handle({ timestamp, nonce, signature: `v1=${cloudPairingSignature(secret, timestamp, nonce, body)}`, body: Buffer.from(body), source: "203.0.113.9" });
-  };
-  const browser = (email: string, role: string) => mint({ purpose: "browser", owner: email, member: { email, role } });
-  expect(browser("ada@acme.test", "member")).toEqual({ status: 403, body: { error: "remote_access_off" } });
-  expect(browser("ben@acme.test", "admin").status).toBe(200);
-  expect(browser("olive@acme.test", "owner").status).toBe(200);
-  expect(mint({ member: { email: "ada@acme.test", role: "member" } }).status, "the app's pairing stays: it is how the team reaches its Cloud").toBe(200);
-  off = false;
-  expect(browser("ada@acme.test", "member").status).toBe(200);
-  // Turned off again: the User's open browser signs out, the admins' stay.
-  const ada = sessions.exchange({ code: (browser("ada@acme.test", "member").body.credential as string), browser: true, label: "", source: "s" });
-  const ben = sessions.exchange({ code: (browser("ben@acme.test", "admin").body.credential as string), browser: true, label: "", source: "s" });
-  expect(ada.ok && ben.ok).toBe(true);
-  expect(sessions.closeMemberBrowsers()).toBe(1);
-  expect(sessions.list().map((session) => session.email)).toEqual(expect.arrayContaining(["ben@acme.test"]));
-  expect(sessions.list().map((session) => session.email)).not.toContain("ada@acme.test");
 });

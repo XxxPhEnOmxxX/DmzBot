@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BurstCardData } from "../../shared/burst.ts";
-import { burstLimits, BURST_PLAN_LIMITS, type BurstLimits } from "./limits.ts";
+import { burstLimits, type BurstLimits } from "./limits.ts";
+
+const SMALL: BurstLimits = { parallel: 2, maxTasks: 10, smallPlan: true }, LARGER: BurstLimits = { parallel: 10, maxTasks: 200, smallPlan: false };
 import { BURST_PART_MAX_RESTARTS, childOpening, createBurstManager, cutOffTooOften, mergePrompt, type BurstManagerDeps, type BurstTurnOutcome } from "./manager.ts";
 import { openBurstStore, type BurstChild, type BurstRecord, type BurstStore } from "./store.ts";
 
@@ -53,22 +55,14 @@ beforeEach(() => { harnessed = []; });
 afterEach(() => { for (const one of harnessed) { one.manager.close(); one.store.close(); } });
 
 describe("burst plan limits", () => {
-  it("are one row per plan", () => {
-    expect(BURST_PLAN_LIMITS.starter).toMatchObject({ parallel: 2, maxTasks: 10 });
-    expect(BURST_PLAN_LIMITS.personal).toEqual(BURST_PLAN_LIMITS.starter);
-    expect(BURST_PLAN_LIMITS.pro).toMatchObject({ parallel: 10 });
-    for (const plan of ["max", "team", "business", "enterprise"]) expect(BURST_PLAN_LIMITS[plan]).toMatchObject({ parallel: 25 });
-  });
-
   it("run on the machine's own compute with no plan on an open-source install, 10 at once unless config says otherwise", () => {
-    expect(burstLimits({ cloudHome: false, tier: undefined, maxParallel: undefined })).toMatchObject({ parallel: 10, smallPlan: false });
-    expect(burstLimits({ cloudHome: false, tier: "starter", maxParallel: 4 })).toMatchObject({ parallel: 4, smallPlan: false });
+    expect(burstLimits({ cloudHome: false, maxParallel: undefined })).toMatchObject({ parallel: 10, smallPlan: false });
+    expect(burstLimits({ cloudHome: false, maxParallel: 4 })).toMatchObject({ parallel: 4, smallPlan: false });
   });
 
-  it("hold a Cloud to the smallest row when its plan is unknown", () => {
-    expect(burstLimits({ cloudHome: true, tier: undefined, maxParallel: undefined })).toEqual(BURST_PLAN_LIMITS.starter);
-    expect(burstLimits({ cloudHome: true, tier: "a-tier-from-a-newer-admin", maxParallel: 99 })).toEqual(BURST_PLAN_LIMITS.starter);
-    expect(burstLimits({ cloudHome: true, tier: "max", maxParallel: 1 })).toEqual(BURST_PLAN_LIMITS.max);
+  it("hold a Cloud to the smallest row", () => {
+    expect(burstLimits({ cloudHome: true, maxParallel: undefined })).toEqual(SMALL);
+    expect(burstLimits({ cloudHome: true, maxParallel: 99 })).toEqual(SMALL);
   });
 });
 
@@ -107,8 +101,8 @@ describe("a burst", () => {
 });
 
 describe("the lane", () => {
-  it.each([["starter", 2], ["pro", 10], ["max", 25]])("runs at most the plan's limit at once on %s", (plan, parallel) => {
-    const limits = BURST_PLAN_LIMITS[plan]!;
+  it.each([[2, 10], [10, 200], [25, 200]])("runs at most the limit at once: %s", (parallel, maxTasks) => {
+    const limits: BurstLimits = { parallel, maxTasks, smallPlan: false };
     const one = fresh({ limits });
     const { manager, started, store } = one;
     const { burstId } = one.propose(items(Math.min(30, limits.maxTasks)));
@@ -306,21 +300,21 @@ describe("the merged result", () => {
 
 describe("a plan's limit on the list", () => {
   it("cuts a preview to the plan's limit and says how many were asked for", () => {
-    const one = fresh({ limits: BURST_PLAN_LIMITS.starter! });
+    const one = fresh({ limits: SMALL });
     const card = one.propose(items(20));
     expect(card).toMatchObject({ total: 10, requested: 20, taskLimit: 10, smallPlan: true, parallel: 2 });
     expect(one.store.get(card.burstId)!.counts.queued).toBe(10);
   });
 
   it("re-reads the plan when Run is pressed", () => {
-    const one = fresh({ limits: BURST_PLAN_LIMITS.pro! });
+    const one = fresh({ limits: LARGER });
     const { burstId } = one.propose(items(30));
-    one.setLimits(BURST_PLAN_LIMITS.starter!);
+    one.setLimits(SMALL);
     expect(one.manager.run(burstId)).toMatchObject({ total: 10, requested: 30, taskLimit: 10 });
   });
 
   it("edits a preview and cuts the new list too", () => {
-    const one = fresh({ limits: BURST_PLAN_LIMITS.starter! });
+    const one = fresh({ limits: SMALL });
     const { manager, store, propose } = one;
     const { burstId } = propose(items(4));
     expect(manager.edit(burstId, { items: items(15), instructions: "New words." })).toMatchObject({ total: 10, requested: 15, taskLimit: 10 });

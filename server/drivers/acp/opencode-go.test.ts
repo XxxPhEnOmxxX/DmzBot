@@ -34,7 +34,6 @@ import { ATTACHMENTS_DIR } from "../../attachments.ts";
 import { enginesBinDir, serverInstallFor } from "../../engine-install.ts";
 import { registerFallbackPathDir, registerPathDir, resetPathCacheForTests } from "../../env-path.ts";
 import { standaloneAssetFor, standaloneEngineDir } from "../../engine-standalone.ts";
-import { cloudHomeConfigured } from "../../cloud-home.ts";
 import { DATA_DIR, OPENCODE_PROVIDER_ENV } from "../../config.ts";
 import * as quietStatus from "./quiet-status.ts";
 import { hostedWorkspaceConfigured } from "../../enterprise.ts";
@@ -593,15 +592,6 @@ describe("OpenCode catalog", () => {
     expect(describeOpenCodeAccountError("inactive_subscription", "opencode-go/minimax-m3")).toContain("OpenCode Go subscription");
   });
 
-  it("on a Cloud, sends another provider's refused key to Settings, not a terminal", () => {
-    for (const model of ["openrouter/openai/gpt-4o-mini", "venice/llama-3.3-70b", `${"very-long-provider-name".repeat(4)}/model`]) {
-      const cloud = describeOpenCodeAccountError("invalid_credentials", model, { cloudHome: true });
-      expect(cloud).not.toContain("opencode auth login");
-      expect(cloud).toContain("Save it under Keys for other OpenCode providers in Settings → AI.");
-      expect(cloud.length, model).toBeLessThanOrEqual(160);
-      expect(describeOpenCodeAccountError("invalid_credentials", model, { cloudHome: false })).toContain("opencode auth login");
-    }
-  });
 
   it("passes the person's provider keys through, as the CLI would see them", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "dmz-opencode-go-"));
@@ -642,7 +632,7 @@ describe("OpenCode catalog", () => {
   });
 
   it("allows provider keys only where the server's environment is one person's own", () => {
-    const own = { cloudHome: false, hostedWorkspace: false, organisationManaged: false, sharedSignIn: false };
+    const own = { hostedWorkspace: false, organisationManaged: false, sharedSignIn: false };
     expect(openCodeProviderKeysAllowed(own)).toBe(true);
     for (const key of Object.keys(own) as Array<keyof typeof own>) {
       expect(openCodeProviderKeysAllowed({ ...own, [key]: true }), key).toBe(false);
@@ -658,7 +648,6 @@ describe("OpenCode catalog", () => {
     expect(source.match(/setOpenCodeProviderKeyPolicy\(/g)).toHaveLength(1);
     const policy = source.slice(source.indexOf("const openCodeKeysAllowed = "), wired);
     expect(policy).toContain("sharedSignIn: sharedSignIn(signInAllowList())");
-    expect(policy).toContain("cloudHome: Boolean(CLOUD_HOME)");
     expect(policy).toContain("hostedWorkspace: HOSTED_WORKSPACE");
     expect(policy).toContain("organisationManaged: openCodeOrganisationManaged()");
     expect(source).toContain("openCodeOrganisationManaged = () => managedPolicy.current() !== null || managedDesktop.enrolled();");
@@ -685,7 +674,7 @@ describe("OpenCode catalog", () => {
       await instance.dispose();
     } finally {
       vi.unstubAllEnvs();
-      setOpenCodeProviderKeyPolicy(() => !cloudHomeConfigured() && !hostedWorkspaceConfigured());
+      setOpenCodeProviderKeyPolicy(() => !hostedWorkspaceConfigured());
       await removeTempDir(scratch);
     }
   });
@@ -721,7 +710,7 @@ describe("OpenCode catalog", () => {
       await instance.dispose();
     } finally {
       vi.unstubAllEnvs();
-      setOpenCodeProviderKeyPolicy(() => !cloudHomeConfigured() && !hostedWorkspaceConfigured());
+      setOpenCodeProviderKeyPolicy(() => !hostedWorkspaceConfigured());
       await removeTempDir(scratch);
     }
   });

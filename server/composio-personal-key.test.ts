@@ -239,7 +239,7 @@ const ORGANIZATIONS = "/api/connectors/composio-users/organizations";
 function routes(cfg: AppConfig, shared = false) {
   const handler = createComposioUserRoutes({
     cfg: () => cfg, shared: () => shared, mode: composio.connectionMode, state: usersState, switchUser, rediscover: rediscoverUser,
-    organizations: personalOrganizations, chooseOrganization: choosePersonalOrganization, switched: () => undefined,
+    organizations: personalOrganizations, chooseOrganization: choosePersonalOrganization,
   });
   const call = async (method: "GET" | "POST", body?: unknown, path = "/api/connectors/composio-users") => {
     const replies: Array<{ status: number; body: unknown }> = [];

@@ -81,12 +81,4 @@ describe("a move's routes and private port", () => {
     expect(await connections.handoff({ kind: "connection-release", id: "mcp:linear", digest })).toEqual({ ok: true, release: { released: true } });
     expect(mcpOAuth.authState("linear", LINEAR)).toBe("none");
   });
-
-  it("tells a bot on My Cloud, and only there", () => {
-    const desktop = host(false), cloud = host(true);
-    cloud.mcpOAuth.markNeedsSignIn("linear", LINEAR);
-    desktop.mcpOAuth.markNeedsSignIn("linear", LINEAR);
-    expect(cloud.connections.prompt({})).toContain("linear (sign in here: https://dmz-u-1.fly.dev/?connect=mcp%3Alinear)");
-    expect(desktop.connections.prompt({})).toBe("");
-  });
 });

@@ -163,7 +163,6 @@ async function installed(userId: string): Promise<AppConfig> {
 const usedUsers = () => [...new Set(accountQueries.flatMap((query) => query.get("user_ids") ? [query.get("user_ids")!] : []))];
 
 function routes(cfg: AppConfig, shared: boolean | (() => boolean) = false) {
-  const switched: number[] = [];
   const isShared = typeof shared === "function" ? shared : () => shared;
   const handler = createComposioUserRoutes({
     cfg: () => cfg,
@@ -172,7 +171,6 @@ function routes(cfg: AppConfig, shared: boolean | (() => boolean) = false) {
     state: usersState,
     switchUser: (current, userId) => switchUser(current, userId, { shared: isShared }),
     rediscover: (current) => rediscoverUser(current, { shared: isShared }),
-    switched: () => { switched.push(1); },
   });
   const call = async (method: "GET" | "POST", body?: unknown, path = "/api/connectors/composio-users") => {
     const replies: Array<{ status: number; body: unknown }> = [];
@@ -183,7 +181,7 @@ function routes(cfg: AppConfig, shared: boolean | (() => boolean) = false) {
     } as unknown as Parameters<typeof handler>[0]);
     return replies[0]!;
   };
-  return { call, switched };
+  return { call };
 }
 
 async function saveKeyThroughConfigRoute(key: string, current: AppConfig["composio"], shared = false) {
@@ -244,7 +242,7 @@ describe("several Composio users hold apps", () => {
     forgetDiscoveries();
 
     const cfg = await installed("dmzbot_this");
-    const { call, switched } = routes(cfg);
+    const { call } = routes(cfg);
     const listed = await call("GET");
     expect(listed.status).toBe(200);
     expect(listed.body).toMatchObject({
@@ -257,7 +255,6 @@ describe("several Composio users hold apps", () => {
     const picked = await call("POST", { userId: "pg-test-member" });
     expect(picked.status).toBe(200);
     expect(picked.body).toMatchObject({ current: { userId: "pg-test-member", apps: ["figma", "linear", "notion"], foreign: true }, previous: "dmzbot_this" });
-    expect(switched).toHaveLength(1);
     expect(cfg.composio?.userId).toBe("pg-test-member");
     expect(sessionPosts.at(-1)!.user_id).toBe("pg-test-member");
 
@@ -346,7 +343,7 @@ describe("the dashboard's user, default", () => {
   it("is listed on the Apps page with its apps beside the others, and one click switches, keeping the old one to go back to", async () => {
     accounts = [account("dmzbot_mine", "slack"), account("default", "gmail"), account("default", "github"), account("pg-test-1", "notion")];
     const cfg = await installed("dmzbot_mine");
-    const { call, switched } = routes(cfg);
+    const { call } = routes(cfg);
     const opened = await call("POST", undefined, "/api/connectors/composio-users/refresh");
     expect(opened.body).toMatchObject({
       current: { userId: "dmzbot_mine", apps: ["slack"] },
@@ -354,7 +351,6 @@ describe("the dashboard's user, default", () => {
       choose: true,
     });
     expect(cfg.composio?.userId).toBe("dmzbot_mine");
-    expect(switched).toEqual([]);
     const used = await call("POST", { userId: "default" });
     expect(used.body).toMatchObject({ current: { userId: "default", apps: ["github", "gmail"] }, previous: "dmzbot_mine", choose: false });
     expect(accounts.filter((held) => held.user_id === "dmzbot_mine")).toHaveLength(1);
@@ -363,7 +359,7 @@ describe("the dashboard's user, default", () => {
 
   it("is offered, never switched to, when the Apps page opens after apps were connected on the dashboard, and used once chosen", async () => {
     const cfg = await installed("dmzbot_empty");
-    const { call, switched } = routes(cfg);
+    const { call } = routes(cfg);
     expect((await call("POST", undefined, "/api/connectors/composio-users/refresh")).body).toMatchObject({ current: { userId: "dmzbot_empty", apps: [] } });
     accounts = [account("default", "gmail")];
     forgetDiscoveries();
@@ -371,10 +367,8 @@ describe("the dashboard's user, default", () => {
     expect(opened.body).toMatchObject({ current: { userId: "dmzbot_empty", apps: [] }, others: [{ userId: "default", apps: ["gmail"] }], choose: true });
     expect(opened.body).not.toHaveProperty("adopted");
     expect(cfg.composio?.userId).toBe("dmzbot_empty");
-    expect(switched).toEqual([]);
     expect((await call("POST", { userId: "default" })).status).toBe(200);
     expect(cfg.composio?.userId).toBe("default");
-    expect(switched).toEqual([1]);
   });
 });
 

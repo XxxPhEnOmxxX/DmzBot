@@ -50,7 +50,6 @@ const ENTRY_POINTS = [
   "index.ts",
   "message-search.worker.ts",
   "text-changes.worker.ts",
-  "lending-memory.worker.ts",
   // the `dmzbot` command
   "dmzbot.ts",
   "pair-cli.ts",
@@ -61,8 +60,6 @@ const ENTRY_POINTS = [
   "doctor-quick-check.worker.ts",
   // one run of a routine's script, in a thread of its own (routine-script.ts)
   "routine-script.worker.ts",
-  // a Cloud server's backup runs it in the home before it packs the volume (cloud-backup-stage.ts)
-  "cloud-backup-db-snapshot.ts",
   // the container image's entry point
   "server-launcher.ts",
   // Imported directly by the packaged smoke probes.

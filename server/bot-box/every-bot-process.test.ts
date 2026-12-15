@@ -125,7 +125,6 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/host/bitwarden-cli.ts": [{ calls: { execFile: 1 }, held: "server", why: "the Bitwarden CLI" }],
   "server/host/conversation-folder-cleanup.ts": [{ calls: { execFile: 3 }, held: "server", why: "removes a conversation's folder" }],
   "server/host/idle-reclaim.ts": [{ calls: { execFile: 1 }, held: "server", why: "the server's git over a bot's folder" }],
-  "server/lent-clone.ts": [{ calls: { spawn: 1 }, held: "server", why: "the server's git clone of a template" }],
   "server/live-codex.ts": [{ calls: { spawnCli: 1 }, held: "server", why: "live voice, only on the local computer (live-access.ts)" }],
   "server/mcp-app-connections.ts": [{ calls: { spawnCli: 1 }, held: "bot", why: "an app's MCP server in the chat" }],
   "server/mcp-bridge.ts": [{ calls: { spawn: 2 }, held: "in-box", why: "the MCP bridge, a child of the engine" }],
