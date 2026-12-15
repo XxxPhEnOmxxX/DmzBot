@@ -16,7 +16,15 @@
 
 ## Emenda da Q329: escopo reduzido (2026-12-14)
 
-Pela [Q329](../../../changes/decisions.md#q329-divisao-da-05) (grilling da 2026-12-14-26), esta mudança entrega só o que já foi feito: a trilha A até a Tarefa 4 e a trilha C até a Tarefa 15, mais a **ligação mínima da rede** ([#ligacao-minima-da-rede-na-05](../../../changes/decisions.md#ligacao-minima-da-rede-na-05)) e as correções do Code Review da Tarefa 15 ([#code-review-da-tarefa-15](../../../changes/decisions.md#code-review-da-tarefa-15)). As tarefas 5 a 10, 16 e 17 (fora a ligação mínima), 18 a 22 e as telas da trilha B passam à 2026-12-14-28, replanejada sem o modo local depois da 2026-12-14-26. A Tarefa 23 (fechamento) fica nesta mudança. **Tarefa 16 mínima (trilha A, depois de juntar a trilha C):** em ,  e ; a fonte lê a política de  (Livre por padrão, ), a lista  do bot e grava no registro de destinos ( na pasta de dados, com  na partida);  e  vêm do . Teste vermelho: no modo servidor, uma conexão da caixa e uma do navegador de um bot em turno passam no modo Livre e são registradas; com a política em lista, um destino fora é recusado; no modo local nada muda. Commit . Sem rotas novas.
+Pela [Q329](../../../changes/decisions.md#q329-divisao-da-05) (grilling da 2026-12-14-26), esta mudança entrega só o que já foi feito: a trilha A até a Tarefa 4 e a trilha C até a Tarefa 15, mais a **ligação mínima da rede** ([#ligacao-minima-da-rede-na-05](../../../changes/decisions.md#ligacao-minima-da-rede-na-05)) e as correções do Code Review da Tarefa 15 ([#code-review-da-tarefa-15](../../../changes/decisions.md#code-review-da-tarefa-15)). As tarefas 5 a 10, 16 e 17 (fora a ligação mínima), 18 a 22 e as telas da trilha B passam à 2026-12-14-28, replanejada sem o modo local depois da 2026-12-14-26. A Tarefa 23 (fechamento) fica nesta mudança. **Tarefa 16 mínima (trilha A, depois de juntar a trilha C):**
+- Em `server/index.ts`: `botBox.governNetwork({ source, personOf })` e `browserEgress.configure({ who, agentNetwork })`.
+- A fonte lê a política de `config.json` (Livre por padrão, `agentNetworkOf`) e a lista `networkAllow` do bot, e grava no registro de destinos (`openDestinationsLog` na pasta de dados, com `prune` na partida).
+- `personOf` e `who` vêm do `turn-actor`.
+- Teste vermelho, no modo servidor:
+  - uma conexão da caixa e uma do navegador de um bot em turno passam no modo Livre e são registradas;
+  - com a política em lista, um destino fora é recusado.
+- No modo local nada muda.
+- Commit: `feat(rede): ligação mínima da política de rede (2026-12-13-05)`. Sem rotas novas.
 
 ## Restrições globais
 
