@@ -1730,3 +1730,94 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-24.
 - **Validade:** até a entrega da 14-24.
 - **Efeito:** opção A: um commit na 14-24 põe `fec0::/10` em `PRIVATE`, com um caso vermelho em `mcp-public-url.test.ts` e outro no teste da lista; o corpo do PR deixa de dizer que nada do que passa a contar como público alcança a máquina ou a rede local e lista as faixas que passam a públicas (inclusive `2001::/23` fora do Teredo e `100::/64`). O commit volta ao mesmo revisor, só no que mudou.
+
+<a id="levantamentos-15-12"></a>
+
+## 2026-12-15 — Levantamentos só de leitura da 2026-12-15-03, da 2026-12-13-13 e da 2026-12-14-23
+
+- **Pergunta:** com as vagas de teste tomadas e as demais mudanças presas à 2026-12-13-06, à 2026-12-14-26 ou à 2026-12-14-28, que planejamento só de leitura adiantar com os executores livres: o plano curto da 15-03, o preparo do grilling da 13-13, o preparo da spec da 14-23 e o registro de três achados dos revisores.
+- **Citação:** "15-03: plano curto,13-13: preparar grilling,14-23: preparar spec".
+- **Escopo:** 2026-12-15-03, 2026-12-13-13 e 2026-12-14-23.
+- **Validade:** até cada levantamento voltar ao orquestrador.
+- **Efeito:** três levantamentos só de leitura na `origin/main` (`6e7a90baf3`), sem worktree, commit, vitest ou vaga de teste, com o resultado em scratch local. O plano curto da 15-03 e as perguntas do grilling da 13-13 voltam ao usuário; a spec da 14-23 só começa com o grilling dela. Os três achados dos revisores não foram registrados.
+
+<a id="plano-da-15-03"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-15-03, limpeza dos worktrees da 12-08 e da 12-19 e três achados registrados
+
+- **Pergunta:** (1) o plano curto da 15-03, do levantamento só de leitura ([#levantamentos-15-12](#levantamentos-15-12), `origin/main` `6e7a90baf3`), com as decisões Q1 a Q7: só a correção central; apagar só `dv-*`; vitest e evals; a falha de remoção só avisa; `claude-sign-in.ts` fora; executar já; catraca contra `mkdtemp` adiada; (2) o worktree da 2026-12-12-08, com alteração não commitada, e o da 2026-12-12-19, com mídia só local; (3) três achados dos revisores, a registrar como correção.
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-15-03, 2026-12-15-04, 2026-12-15-05 e 2026-12-15-06; os worktrees da 2026-12-12-08 e da 2026-12-12-19.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **Fatos:** `server/testing/setup.ts:14,63-66` cria e remove uma casa por arquivo (funciona); além dela, 1.095 testes, 23 helpers e o código de produto criam pastas direto no `tmpdir()` do sistema (1.972 chamadas de `mkdtemp`, 1.302 arquivos, 1.650 prefixos), 118 arquivos com helper próprio, ~220 arquivos com menos remoções que criações (80 sem nenhuma), 34 chamadas de `removeTempDir` sem `await` (`server/bot-link/link.test.ts:240`) e `removeTempDir` que desiste só no stderr (`server/testing/cleanup.ts:64`). O `afterAll` não roda quando a execução é morta; no Windows, banco e cwd presos (`bot-link-*` fica só com `runtime.db`) impedem a remoção dentro do processo. `vite.config.ts:80-105` não tem `globalSetup` nem `test.env`.
+  - **Mudança:** (1) raiz por execução: `test.env` de `vite.config.ts` e de `evals/vitest.config.ts` põe `TEMP`, `TMP` e `TMPDIR` numa pasta curta e própria dentro do que já valia (`dv-<pid>` sob o `TMPDIR`/`TEMP` do ambiente); (2) `globalSetup` novo (`server/testing/global-setup.ts`): cria a raiz, varre raízes de pid morto, e no `teardown` imprime o relatório do que os testes deixaram (contagem e MB por prefixo, até 10 linhas) e remove a raiz com retentativa, só avisando se um órfão a segura; (3) `setup.ts` e os arquivos de teste não mudam; (4) nada é apagado fora da raiz `dv-*`; as pastas antigas da temporária continuam como estão (limpeza única à parte, a pedido).
+  - **Testes vermelhos:** (a) unidade do `global-setup` com pasta base temporária própria: cria a raiz com o pid; a varredura apaga a de pid morto e mantém a de pid vivo e a que não é `dv-*`; o `teardown` apaga a raiz mesmo com um arquivo preso que é solto depois; o relatório lista os prefixos; (b) um teste que roda no vitest e falha hoje: `tmpdir()`, `process.env.TEMP`, `TMP` e `TMPDIR` e `dmz-test-home-*` estão dentro da raiz da execução, e um filho com `env: process.env` enxerga o mesmo; (c) o caso de `TMPDIR` já definido (como em `ci.yml:206-209`): a raiz nasce dentro dele.
+  - **Verificação:** os dois testes novos, mais `bot-link/link.test.ts`, `host/team-connections-host.test.ts` e `media-router.test.ts` (três que vazam hoje) com a pasta temporária conferida antes e depois, `pnpm lint`, `pnpm typecheck`; no Windows (`AGENTS.md:70`) e o CI (cgroup `ci.yml:206-209`, shards Windows e macOS).
+  - **Fora:** editar arquivo de teste ou trocar `mkdtemp` por helper; `claude-sign-in.ts:76,108`; `node --test` do Electron e scripts de smoke e bench; qualquer limpeza das pastas que já estão na temporária; catraca contra novo `mkdtemp`; a causa do `runtime.db` preso em `bot-link-*` (o relatório do teardown a mostra, e a correção é de teste à parte, depois da 13-06 e do passo 3).
+  - **Ordem:** agora, antes e independente da 2026-12-13-06 e do passo 3 da 2026-12-14-26 (nenhum arquivo em comum); branch `dev/2026-12-15-03-limpar-temporarios` a partir da `main` atual.
+
+---
+  - **Decisões Q1 a Q7:** como recomendadas acima.
+  - **Worktrees:** a alteração não commitada da 12-08 já está na `main` (o campo `permission` de `sse-replay.ts` e o caso "the event stream follows the permissions"); foi guardada como patch no scratch local e descartada. A mídia e os scripts locais da 12-19 (108 arquivos) foram copiados para o scratch do checkout principal. Os dois worktrees saem pelo `clean-branches`.
+  - **Achados registrados:** 2026-12-15-04, 2026-12-15-05 e 2026-12-15-06.
+
+<a id="paralelo-15-12-tarde"></a>
+
+## 2026-12-15 — Trilha B da 2026-12-13-06, 2026-12-15-06 (retirar) e 2026-12-15-04 em paralelo
+
+- **Pergunta:** o que mais disparar em paralelo, com as vagas de teste tomadas: (1) a trilha B da 2026-12-13-06 (Tarefas 8 e 9, desktop e cliente), que o plano dela já prevê em worktree próprio; (2) a 2026-12-15-06 como retirada do `ModelCatalogStore`, com plano curto e execução pequenos; (3) a 2026-12-15-04, uma linha em `apps/docs`.
+- **Citação:** "13-06 trilha B (Recomendado),15-06: retirar o código morto,15-04: texto da página".
+- **Escopo:** 2026-12-13-06 (trilha B), 2026-12-15-06 e 2026-12-15-04.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** a trilha B abre `dev/2026-12-13-06-retirar-cloud-cliente` a partir da branch da A, como no plano, e cada tarefa passa pela revisão do orquestrador. Na 15-06 e na 15-04, o usuário decidiu o destino e aprovou a execução; o executor escreve o plano curto e o orquestrador o confere contra essa decisão antes de liberar o código. Se o levantamento achar algo além (um uso vivo do `ModelCatalogStore`, ou outra página com a mesma afirmação), a questão volta ao usuário. As três pedem vaga antes de rodar testes.
+
+<a id="escopo-da-15-04"></a>
+
+## 2026-12-15 — Escopo da 2026-12-15-04: as páginas do usuário
+
+- **Pergunta:** o levantamento da 15-04 achou a mesma afirmação de builds para macOS e Ubuntu (ou de app assinado) além de `features/index.mdx:45`: a nota do Ubuntu na mesma página (`:51`), `computers/local-computer.mdx` (`:11` e `:25`), `connected-apps/index.mdx:13` e, para desenvolvedores, `docs/browser-packaging.md:290-338` e `docs/ci.md:24` e `:64`; também `installation.mdx:9`, que diz que o instalador traz o servidor. (A) as páginas do usuário em `apps/docs`; (B) só a linha 45; (C) tudo.
+- **Citação:** "Páginas do usuário (Recomendado)".
+- **Escopo:** 2026-12-15-04.
+- **Validade:** até a entrega da 2026-12-15-04.
+- **Efeito:** a 15-04 cobre `features/index.mdx:45` e `:51`, `computers/local-computer.mdx` e `connected-apps/index.mdx`, com um teste que trava a afirmação. Ficam para o passo 7 da 2026-12-14-26, que já revisa a documentação: `docs/browser-packaging.md`, `docs/ci.md` e `installation.mdx:9`.
+
+<a id="siit-na-14-24"></a>
+
+## 2026-12-15 — 14-24: o IPv4 traduzido `::ffff:0:0:0/96` desembrulhado, como o `fec0::/10`
+
+- **Pergunta:** o executor achou que `addressClass` dá `public` para `::ffff:0:0:0/96` (SIIT, RFC 2765) com qualquer IPv4 dentro (`::ffff:0:127.0.0.1`, `::ffff:0:10.0.0.1`, `::ffff:0:169.254.169.254`); com a 14-24 o `mcp-public-url` passa a aceitá-los, e o navegador, a caixa e o `safeFetch` já os aceitavam desde a 2026-12-13-05.
+- **Citação:** decisão do orquestrador, no precedente de [#fec0-na-14-24](#fec0-na-14-24): mesma classe, só endurece a regra.
+- **Escopo:** 2026-12-14-24.
+- **Validade:** até a entrega da 14-24.
+- **Efeito:** a lista única desembrulha `::ffff:0:0:0/96` em `embeddedIPv4`, como o NAT64 e o 6to4, com casos vermelhos em `policy.test.ts` e `mcp-public-url.test.ts`; o commit volta ao mesmo revisor, junto do `fec0`.
+
+<a id="escopo-da-15-04-e-novas"></a>
+
+## 2026-12-15 — 15-04 só na distribuição; três correções novas registradas
+
+- **Pergunta:** (1) ao conferir contra o código, o executor da 2026-12-15-04 achou que `connected-apps/index.mdx` descreve um serviço gerenciado de apps conectados que a 2026-12-09-10 retirou (`2c582bcbf6`; só um log em `electron/main.mjs:2634-2637`), e que a nota de que o controle local no Ubuntu está "temporariamente desligado" (`features/index.mdx:51`, `local-computer.mdx:25`) diverge do código, que o liga no Linux como beta opt-in (`electron/cua-linux-runtime.cjs`; Wayland ainda desligado), sem verificação numa máquina Linux. (A) a 15-04 fica na distribuição e as duas viram correções novas; (B) ampliar a 15-04; (C) só "signed" e "packaged" ao pé da letra. (2) No levantamento da 2026-12-15-06, o catálogo de modelos embutido inteiro (presets, snapshot do models.dev, `trim.ts`, `scripts/build-model-catalog.mjs` e `catalogEntries`) não tem leitor no produto: registrar como mudança nova?
+- **Citação:** "A: só a distribuição (Recomendado)"; "Registrar como aberta (Recomendado)".
+- **Escopo:** 2026-12-15-04, 2026-12-15-07, 2026-12-15-08 e 2026-12-15-09. Substitui o escopo de [#escopo-da-15-04](#escopo-da-15-04) quanto a `connected-apps`.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** a 15-04 cobre `features/index.mdx:45` e `:51` (sem "Cloud" e sem a frase da trava), `local-computer.mdx:11` e `:25` (sem "packaged"); `connected-apps` sai da 15-04. Registradas, `aberta`: 2026-12-15-07 (a página `connected-apps` sem o serviço gerenciado nem o Cloud), 2026-12-15-08 (o estado real do controle local no Linux nas páginas, a conferir numa máquina Linux) e 2026-12-15-09 (o catálogo de modelos embutido sem leitor: retirar ou ligar).
+
+<a id="ambiente-na-vm"></a>
+
+## 2026-12-15 — O desenvolvimento passa para uma VM; sem vagas de teste
+
+- **Pergunta:** com a mudança do ambiente para uma VM Linux (16 CPUs, 30 GB), (1) os agentes usam as mesmas 4 contas do Claude de antes ou uma só; (2) qual limite de executores rodando testes vale na VM, no lugar de [#tres-executores-com-testes](#tres-executores-com-testes), que veio da falta de memória da máquina anterior.
+- **Citação:** "As mesmas 4 contas (Recomendado)"; "Sem vagas".
+- **Escopo:** a operação dos agentes; todas as mudanças em andamento.
+- **Validade:** enquanto o desenvolvimento rodar na VM. A VM é descartável e será apagada quando o projeto ficar pronto: nada pode existir só nela.
+- **Efeito:** substitui [#tres-executores-com-testes](#tres-executores-com-testes). Acaba o pedido de vaga: cada executor roda os testes quando precisa, com `--maxWorkers=2` e um servidor por vez. Os agentes rodam na VM, cada um com a sua conta; o orquestrador continua fora dela, com o canvas do Maestri. Sem o CLI `maestri` na VM, os agentes reportam em `.superpowers/sdd/relatorios/<nome>.md` (fora do Git) e o orquestrador lê de lá. O checkout canônico passa a ser o da VM.
+
+<a id="t8-vermelha-ate-t9"></a>
+
+## 2026-12-15 — 2026-12-13-06, trilha B: a Tarefa 8 pode deixar `src/` sem compilar até a Tarefa 9
+
+- **Pergunta:** o commit da Tarefa 8 (desktop) quebra o typecheck de `src/` até a Tarefa 9 (cliente), porque `src/` importa tipos dos arquivos retirados de `electron/`. (A) um commit por tarefa, com o typecheck verde só na T9; (B) trazer o mínimo de `src/` para a T8.
+- **Citação:** "T8 e T9 num commit cada, typecheck verde só na T9 (Recomendado)".
+- **Escopo:** 2026-12-13-06, trilha B (branch só local `dev/2026-12-13-06-retirar-cloud-cliente`).
+- **Validade:** até a junção da trilha B na A.
+- **Efeito:** a T8 sai com `src/` vermelho, dito no corpo do commit e no ledger, desde que `electron/` compile e o `pnpm test:electron` fique verde; a T9 deixa o typecheck inteiro verde. Exceção à regra de que cada commit compila, válida só porque a branch é local e passa pela junção antes de chegar à main.
