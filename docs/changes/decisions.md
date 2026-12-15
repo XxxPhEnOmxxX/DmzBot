@@ -1563,3 +1563,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-05 e 2026-12-14-33.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** Q349 (A): em `self-check.linux.test.ts`, a expectativa de `share-net` passa a listar as seis, com um comentário que diz por que as quatro dos gates reprovam; nada deixa de ser checado; desvio registrado no ledger da 05. Q350: a 14-33 fica `aberta` e começa já, com o #6. Uma mudança que religar as atualizações atualiza essas páginas junto.
+
+<a id="q353-trilha-da-14-30"></a>
+
+## 2026-12-15 — Q353: a 2026-12-14-30 vira feature
+
+- **Pergunta:** a proposta do executor ([scratch local](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/proposta-2026-12-14-30.md), fora do Git) recomenda acrescentar ao contrato do bot um sinal opcional (`settingsOnly`) para quem gerencia sem ler as conversas, em vez de mudar `yourAccess`, que também alimenta os portões do servidor. Isso toca `shared/` e expõe à interface um dado do servidor. Trilha: (A) feature; (B) ajuste; (C) correção sem mexer no contrato, com a regra duplicada no cliente.
+- **Citação:** "Opção recomendada".
+- **Escopo:** 2026-12-14-30.
+- **Validade:** até a entrega.
+- **Efeito:** a 2026-12-14-30 passa a feature, com a opção B da proposta como ponto de partida. Grilling curto, spec e plano em arquivo quando a 2026-12-14-26 chegar ao passo 7; a conferência do executor sobre tarefas e rotinas criadas por quem gerencia sem ler entra no mesmo grilling, salvo se mostrar divergência do prometido, que vira correção à parte.
