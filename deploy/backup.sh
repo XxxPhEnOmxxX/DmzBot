@@ -5,7 +5,9 @@
 #  - writes daily/dmzbot-YYYY-MM-DD.tar.age under /var/backups/dmzbot, keeps 7 of them and, in weekly/, the last one of
 #    each of the 4 latest ISO weeks;
 #  - runs BACKUP_COPY_COMMAND with the encrypted file's path added as its last argument; a failed copy exits non-zero
-#    and keeps the local file.
+#    and keeps the local file;
+#  - guards its own space: it writes nothing, exits non-zero and keeps the backups it has unless the backups' partition
+#    has free at least what data/ uses plus 5 GiB.
 # Inside the archive: data/ is the data folder without its SQLite databases, databases/ holds each one as sqlite3
 # .backup copied it from the running server, at the same path; restore.sh lays them back over data/.
 set -euo pipefail
@@ -60,6 +62,16 @@ mkdir -p "$BACKUP_DIR/daily" "$BACKUP_DIR/weekly"
 chmod 700 "$BACKUP_DIR" "$BACKUP_DIR/daily" "$BACKUP_DIR/weekly"
 exec 9>"$BACKUP_DIR/.lock"
 flock -n 9 || fail "Another backup is running."
+
+SPARE=$((5 * 1024 * 1024 * 1024))
+used=$(du -sx -B1 "$DATA" | cut -f1) || true
+free=$(df -B1 --output=avail "$BACKUP_DIR" | tail -n 1 | tr -d ' ') || true
+for measured in "$used" "$free"; do
+  case $measured in '' | *[!0-9]*) fail "Could not measure the space of $DATA (du) or of $BACKUP_DIR (df), so no backup was written." ;; esac
+done
+if [ "$free" -lt $((used + SPARE)) ]; then
+  fail "Not enough space for a new backup in $BACKUP_DIR: $((free / 1048576)) MiB free, and it needs what $DATA uses ($((used / 1048576)) MiB) plus 5 GiB. Nothing was written; the backups already there are kept. Free space on that partition, or move $BACKUP_DIR to a larger one."
+fi
 
 OUT="$BACKUP_DIR/daily/dmzbot-$DAY.tar.age"
 STAGE=$(mktemp -d "$BACKUP_DIR/.stage.XXXXXX")

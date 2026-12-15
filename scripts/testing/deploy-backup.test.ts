@@ -48,6 +48,10 @@ else
   { printf 'fake-age %s\\n' "$2"; cat; } > "$4"
 fi
 `,
+  df: `#!/bin/sh
+[ "$1" = -B1 ] && [ "$2" = --output=avail ] && [ -d "$3" ] && [ $# -eq 3 ] || { echo "df: not as GNU df takes it: $*" >&2; exit 1; }
+printf 'Avail\n%s\n' "\${FAKE_DF_AVAIL:-1000000000000000}"
+`,
   "copy-off": `#!/bin/sh
 printf 'copy-off %s\\n' "$*" >> "$FAKE_LOG"
 exit "\${FAKE_COPY_EXIT:-0}"
@@ -189,6 +193,26 @@ describe.skipIf(!posix)("deploy/backup.sh", () => {
     expect(result.out).toContain(named);
     expect(machine.log()).toEqual([]);
     expect(daily(machine)).toEqual([]);
+  });
+
+  it("writes a new backup only when its partition has the data's size and 5 GiB free, and keeps the ones it has", () => {
+    const machine = vm();
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-14" }).code).toBe(0);
+    const used = Number(spawnSync("du", ["-sx", "-B1", machine.data], { encoding: "utf8" }).stdout.split("\t")[0]);
+    const needed = used + 5 * 1024 ** 3;
+    machine.clearLog();
+
+    const refused = machine.backup({ DMZ_BACKUP_DAY: "2026-12-15", FAKE_DF_AVAIL: String(needed - 1) });
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain("5 GiB");
+    expect(refused.out).toContain(machine.backups);
+    expect(machine.log(), "no database was copied").toEqual([]);
+    expect(daily(machine)).toEqual(["dmzbot-2026-12-14.tar.age"]);
+    expect(weekly(machine)).toEqual(["dmzbot-2026-W51.tar.age"]);
+    expect(readdirSync(machine.backups).filter((name) => name.startsWith(".stage"))).toEqual([]);
+
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15", FAKE_DF_AVAIL: String(needed) }).code).toBe(0);
+    expect(daily(machine)).toEqual(["dmzbot-2026-12-14.tar.age", "dmzbot-2026-12-15.tar.age"]);
   });
 
   it("writes nothing when the server does not answer, and leaves no copy in the clear", () => {

@@ -101,7 +101,7 @@ A `caddy:2.11.9` roda como root, sem `User`. A camada dela traz `/usr/sbin/setca
   - Revoga as sessões com `docker compose run --rm --no-deps -T dmz dmzbot identity sessions revoke --all` e sobe com `up -d`.
   - Se a revogação falhar, o servidor fica parado e a mensagem diz o comando e onde estão os dados anteriores.
   - A chave (arquivo, ou `-` pela entrada padrão, numa cópia em `/dev/shm`) é apagada no fim, com sucesso ou falha.
-- **Cópias locais para a conta de espaço da trilha B.** Em repouso, no máximo 10 arquivos distintos: 7 diárias e até 3 semanais fora da janela das diárias. É o que a simulação de 60 dias deu. Durante uma execução, mais 1 (`.partial`), o que leva o pico a 11. Somam-se as cópias em claro dos bancos SQLite numa área temporária, só durante a execução. O valor para `BACKUP_LOCAL_COPIES` é 11.
+- **Espaço dos backups** (decisão do orquestrador, 2026-12-15: o `install.sh` não reserva espaço para as cópias, e a constante `BACKUP_LOCAL_COPIES` da trilha B sai). Antes de copiar os bancos, o `backup.sh` confere se o livre na partição de `/var/backups/dmzbot` (`df -B1 --output=avail`) é pelo menos o que `data/` usa (`du -sx -B1`) mais 5 GiB. Se não for, sai com erro sem gravar nada (o timer fica `failed`, com a mensagem no journal) e mantém as cópias que já existem. A rotação segue igual: 7 diárias e 4 semanais. Teste vermelho antes: "writes a new backup only when its partition has the data's size and 5 GiB free". A conferência com o `df` real achou que `-P` e `--output` não andam juntos, e o `df` falso passou a recusar o que o real recusa.
 - **Gate:**
   - `deploy-backup.test.ts`: 15 de 15.
   - `server/identity/` com `cli-printed-commands` e `headless/main`: 42 arquivos, 592 testes.
