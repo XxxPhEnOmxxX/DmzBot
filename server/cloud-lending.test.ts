@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, cloudLendingRefusalText, createCloudRoutineAuthors, handedOnForOwner, ownerOnlyConversation, requestCheckBack, routineFingerprint, type CloudLendingTurn } from "./cloud-lending.ts";
+import { cloudHomeLendingRefusal, cloudLendingRefusalText, createCloudRoutineAuthors, handedOnForOwner, ownerOnlyConversation, requestCheckBack, routineFingerprint, type CloudLendingTurn } from "./cloud-lending.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
 
 const OWNER = "p_owner", GUEST = "p_guest";
@@ -152,12 +152,8 @@ describe("work handed on inherits the lent computer only from an owner-started r
   it("a line a bot delivered is never vouched for, even in work that keeps the computer", () => {
     expect(cloudHomeLendingRefusal(handed({ thread: [said("m1", undefined, { peerAsk: { botId: "b2", forOwner: true } })] }))).toBe("someone-else");
   });
-  it("counts for the lent computer alone: writing memory, phones and going unwatched take the owner's own conversation", () => {
-    expect(cloudHomeOwnTurnRefusal(handed())).toBe("unproven");
-    // Even the owner's own line, in a thread a hand-off opened.
+  it("lets the owner's own line through, in a thread a hand-off opened", () => {
     expect(cloudHomeLendingRefusal(turn({ botOpened: true, openedForOwner: true }))).toBeNull();
-    expect(cloudHomeOwnTurnRefusal(turn({ botOpened: true, openedForOwner: true }))).toBe("someone-else");
-    expect(cloudHomeOwnTurnRefusal(turn({}))).toBeNull();
   });
 });
 

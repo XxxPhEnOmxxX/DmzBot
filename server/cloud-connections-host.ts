@@ -11,13 +11,10 @@ import type { ConnectionHandoffAnswer, ConnectionHandoffWhat } from "./login-han
 import type { McpOAuthManager } from "./mcp-oauth.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type McpRunsOn } from "./mcp-registry.ts";
-import type { CloudTeam } from "./cloud-team.ts";
 import { createCloudConnectionRoutes } from "./routes/cloud-connections.ts";
 
 export interface CloudConnectionsHostDeps {
-  /** This server is the person's Cloud home, reached at this public origin. */
-  cloudHome: { publicOrigin: string; team?: CloudTeam | null } | null;
-  /** A server of one person's own takes that person's connections as a Cloud home does. */
+  /** A server of one person's own takes that person's connections. */
   ownHome?(auth: RequestAuth): boolean;
   config(): AppConfig;
   /** This server's own environment id: the computer a server that needs it is marked as running on. */
@@ -49,11 +46,10 @@ export function createCloudConnectionsHost(deps: CloudConnectionsHostDeps) {
     connections,
     fingerprints: (nonce: string) => connectionFingerprints(nonce, sources()),
     routes: createCloudConnectionRoutes({
-      cloudHome: deps.cloudHome !== null,
       ...(deps.ownHome ? { ownHome: deps.ownHome } : {}),
       async list() {
-        return { computer, connections: await connections(), engines: await deps.engines().catch((): string[] => []), commands: programs(), ...(deps.cloudHome?.team ? {} : { vaultKeys: true as const }),
-          ...(deps.cloudHome === null ? { managedApps: false as const } : {}) };
+        return { computer, connections: await connections(), engines: await deps.engines().catch((): string[] => []), commands: programs(), vaultKeys: true as const,
+          managedApps: false as const };
       },
       adoptOwn: (apiKey, userId) => adoptOwnComposio(deps.config(), apiKey, userId),
       composioConnected,

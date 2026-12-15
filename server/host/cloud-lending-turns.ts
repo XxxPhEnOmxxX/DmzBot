@@ -1,7 +1,7 @@
 // Which turns on a Cloud home may use the Mac lent to it, read from the harness's own records (server/cloud-lending.ts
 // decides), and the plain words a turn that can't is told. A room member turn acts for the person's line that started
 // its run, for that turn generation alone, while the run lasts.
-import { cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, type CloudLendingRefusal, type CloudLendingTurn } from "../cloud-lending.ts";
+import { cloudHomeLendingRefusal, type CloudLendingRefusal, type CloudLendingTurn } from "../cloud-lending.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { Message, Store } from "../store.ts";
 import type { RoomRun } from "./acting-person.ts";
@@ -55,17 +55,12 @@ export function createCloudLendingTurns(deps: CloudLendingTurnsDeps) {
   }
 
   /** Whether this conversation may reach the lent computer, as the judge reads it. */
-  function conversationGate(capability: Turn, judge: typeof cloudHomeLendingRefusal = cloudHomeLendingRefusal): CloudLendingRefusal | null {
-    return judge(cloudLendingTurn(capability));
+  function conversationGate(capability: Turn): CloudLendingRefusal | null {
+    return cloudHomeLendingRefusal(cloudLendingTurn(capability));
   }
 
   function cloudLendingRefusal(capability: Turn): CloudLendingRefusal | "memory-changed" | "memory-changed-here" | null {
     return conversationGate(capability);
-  }
-
-  /** What the owner's phones take: every gate, with work handed on for the owner not counting as the owner's. */
-  function cloudOwnTurnRefusal(capability: Turn): CloudLendingRefusal | "memory-changed" | null {
-    return conversationGate(capability, cloudHomeOwnTurnRefusal);
   }
 
   /** A bot opened this conversation (a hand-off's work thread, one a bot started itself, a Chief's notices). */
@@ -101,7 +96,7 @@ export function createCloudLendingTurns(deps: CloudLendingTurnsDeps) {
   }
 
   return {
-    cloudLendingTurn, cloudLendingRefusal, handedInUnproven, cloudOwnTurnRefusal,
+    cloudLendingTurn, cloudLendingRefusal, handedInUnproven,
     /** A room member turn of this run started: its generation acts for the line the run answers. */
     roomTurnStarted(generation: string, run: RoomRun): void { roomTurnOperations.set(generation, run); },
     /** The run ended: none of its turn generations act for anyone any more. */

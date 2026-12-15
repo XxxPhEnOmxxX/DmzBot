@@ -88,20 +88,14 @@ export function cloudLendingRefusalText(why: CloudLendingRefusal | "memory-chang
 
 /** Who may use the lent computer. */
 export function cloudHomeLendingRefusal(turn: CloudLendingTurn): CloudLendingRefusal | null {
-  return judgeCloudTurn(turn, true);
+  return judgeCloudTurn(turn);
 }
 
-/** Security invariant: everything else a turn gets for being the owner's (writing the bot's memory, the owner's phones, not
- * being watched for what it writes) takes the owner's own conversation: work handed on for them never counts. */
-export function cloudHomeOwnTurnRefusal(turn: CloudLendingTurn): CloudLendingRefusal | null {
-  return judgeCloudTurn(turn, false);
-}
-
-function judgeCloudTurn(turn: CloudLendingTurn, handOffsCount: boolean): CloudLendingRefusal | null {
+function judgeCloudTurn(turn: CloudLendingTurn): CloudLendingRefusal | null {
   const { request } = turn;
   if (!request || request.stopped || !request.generations.has(turn.generation)) return "unproven";
   // A hand-off carries its request with no line of the owner's, only the harness's record that it was handed on for them.
-  const handed = handOffsCount && handedOnForOwner(turn);
+  const handed = handedOnForOwner(turn);
   let owner = handed;
   if (!handed) {
     if (!request.messageId) return "unproven";
@@ -118,7 +112,7 @@ function judgeCloudTurn(turn: CloudLendingTurn, handOffsCount: boolean): CloudLe
   if (!owner) return "not-owner";
   // A conversation someone else opened (and named) is theirs, whoever writes in it.
   if (turn.starters?.some((person) => person !== undefined && !turn.ownerPerson(person))) return "someone-else";
-  if ((turn.botOpened && !(handOffsCount && turn.openedForOwner)) || turn.reportsFromOthers) return "someone-else";
+  if ((turn.botOpened && !turn.openedForOwner) || turn.reportsFromOthers) return "someone-else";
   // No line (sent, queued, steered or handed in) and no card answer by anyone else, ever; a routine's own prompt names nobody.
   const clean = ownerOnlyConversation(turn.thread, turn.ownerPerson, turn.cardAnswerer,
     request.automation !== undefined ? request.messageId : undefined);
