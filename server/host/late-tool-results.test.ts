@@ -18,6 +18,13 @@ describe("late tool results", () => {
     expect(late.holder(bearer)).toBeNull();
   });
 
+  it("names nobody as who asked: an ended turn's bearer keeps none of its person's permissions", () => {
+    const late = createLateToolResults(() => 0);
+    late.turnEnded({ ...turn, actor: "p_ana" } as typeof turn);
+    expect(late.endedTurnCapability(bearer)).toMatchObject({ botId: "b1", generation: "ended-turn", kind: "hooks" });
+    expect(late.endedTurnCapability(bearer)).not.toHaveProperty("actor");
+  });
+
   it("knows no other bearer, conversation, bot or tool call", () => {
     const late = createLateToolResults(() => 0);
     late.turnEnded(turn);

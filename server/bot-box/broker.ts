@@ -6,8 +6,10 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, request as httpRequest, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { request as httpsRequest } from "node:https";
-import type { Socket } from "node:net";
+import type { LookupFunction, Socket } from "node:net";
 
+import { resolveTarget, type ResolvedAddress } from "../browser/egress/gate.ts";
+import { isFixedBlock } from "../safe-fetch.ts";
 import { guardedHandler, trimmedHeaderValues, unsendableHeader, unusableCredentialBody } from "./broker-headers.ts";
 import { MAX_REFUSABLE_CALL_BYTES, refusedCallAnswer } from "./broker-mcp-refusal.ts";
 import type { McpServerApp } from "../mcp-server-app.ts";
@@ -83,6 +85,14 @@ export interface CredentialBrokerOptions {
   now?: () => number;
   /** Test seam: the upstream request function. */
   request?: typeof httpRequest;
+  /** Server mode (DMZ_MODE=server): a grant's recorded upstream is resolved, every address checked against the fixed
+   * blocks, and the connection made to the checked address; one on loopback, a private network or the metadata service
+   * is refused. */
+  fixedBlocks?: boolean;
+  /** How an upstream's name is looked up: as the gates do unless a test passes its own. */
+  resolve?(host: string): Promise<ResolvedAddress[]>;
+  /** Which addresses the fixed blocks close: isFixedBlock unless a test passes its own. */
+  blocked?(address: string): boolean;
 }
 
 export interface CredentialBroker {
@@ -97,6 +107,9 @@ export interface CredentialBroker {
   revokeThread(threadId: string): void;
   /** Why a token is refused for `grant`, or the grant. */
   lookup(token: string, grant: string): { ok: true; grant: BrokerGrant; botId: string | null; threadId: string | null } | { ok: false; status: 401 | 403; error: "unknown_token" | "expired_token" | "not_granted" };
+  /** The bot and conversation of a live token, grant or not, or null: how the box's egress gate tells which process
+   * connects in server mode (the token is in its Proxy-Authorization). */
+  identify(token: string): { botId: string | null; threadId: string | null } | null;
   stats(): { tokens: number; forwarded: number; refused: number };
   close(): Promise<void>;
 }
@@ -130,6 +143,10 @@ export function upstreamUrl(upstream: string, path: string, query: string): URL 
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest();
 
+/** A lookup that answers only the addresses already checked, so the connection goes nowhere else. */
+const pinnedLookup = (addresses: readonly ResolvedAddress[]): LookupFunction => (_host, lookupOptions, callback) =>
+  lookupOptions.all ? callback(null, addresses.map(({ address, family }) => ({ address, family }))) : callback(null, addresses[0]!.address, addresses[0]!.family);
+
 export function openCredentialBroker(options: CredentialBrokerOptions): Promise<CredentialBroker> {
   const now = options.now ?? Date.now;
   const tokens = new Map<string, Stored>();
@@ -159,9 +176,25 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
     if (!found) { stats.refused += 1; return { ok: false, status: 403, error: "not_granted" }; }
     return { ok: true, grant: found, botId: stored.botId, threadId: stored.threadId };
   };
+  const identify: CredentialBroker["identify"] = (token) => {
+    if (!TOKEN.test(token)) return null;
+    const hash = hashToken(token);
+    const stored = tokens.get(hash.toString("hex"));
+    if (!stored || !timingSafeEqual(stored.hash, hash) || stored.expiresAt <= now()) return null;
+    return { botId: stored.botId, threadId: stored.threadId };
+  };
   const requestFn = options.request;
+  const resolve = options.resolve ?? resolveTarget;
+  const blocked = options.blocked ?? ((address: string) => isFixedBlock(address));
+  /** The addresses the request may connect to, or why it may not: null outside the fixed blocks (local mode). */
+  const checkedUpstream = async (upstream: URL): Promise<ResolvedAddress[] | "blocked" | "unresolved" | null> => {
+    if (!options.fixedBlocks) return null;
+    const addresses = await resolve(upstream.hostname.replace(/^\[|\]$/g, ""));
+    if (!addresses.length) return "unresolved";
+    return addresses.some(({ address }) => blocked(address)) ? "blocked" : addresses;
+  };
 
-  const server: Server = createServer(guardedHandler("credential broker", (req: IncomingMessage, res: ServerResponse) => {
+  const server: Server = createServer(guardedHandler("credential broker", async (req: IncomingMessage, res: ServerResponse) => {
     const refuse = (status: number, error: string) => { res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify({ error })); req.resume(); };
     const inPath = /^\/b\/([^/]+)\/([^/?]+)(\/[^?]*)?(\?.*)?$/.exec(req.url ?? "");
     const inHeader = inPath ? null : /^\/g\/([^/?]+)(\/[^?]*)?(\?.*)?$/.exec(req.url ?? "");
@@ -186,6 +219,10 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
       req.resume();
     };
     if (unsendable) return unusable(unsendable);
+    const checked = await checkedUpstream(upstream);
+    if (checked === "blocked") { stats.refused += 1; return refuse(403, "blocked_upstream"); }
+    if (checked === "unresolved") return refuse(502, "upstream_unreachable");
+    if (req.socket.destroyed) return;
     const headers = forwardableHeaders(req.headers);
     for (const [name, value] of Object.entries(verdict.grant.headers)) headers[name.toLowerCase()] = value;
     headers.host = upstream.host;
@@ -200,7 +237,7 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
     if (mcpServer) req.on("data", (chunk: Buffer) => { sentBytes += chunk.length; if (sentBytes <= MAX_REFUSABLE_CALL_BYTES) sent.push(chunk); });
     let forwarded: ReturnType<typeof httpRequest>;
     try {
-      forwarded = send({ protocol: upstream.protocol, host: upstream.hostname, port: upstream.port || (upstream.protocol === "https:" ? 443 : 80), method: req.method, path: `${upstream.pathname}${upstream.search}`, headers }, (answer) => {
+      forwarded = send({ protocol: upstream.protocol, host: upstream.hostname, port: upstream.port || (upstream.protocol === "https:" ? 443 : 80), method: req.method, path: `${upstream.pathname}${upstream.search}`, headers, ...(checked ? { lookup: pinnedLookup(checked) } : {}) }, (answer) => {
         if (!mcpServer || answer.statusCode !== 401) return relay(answer);
         const decide = () => {
           const sentCredentials = Object.values(verdict.grant.headers).some((value) => value !== "");
@@ -245,6 +282,7 @@ export function openCredentialBroker(options: CredentialBrokerOptions): Promise<
           stats.tokens = tokens.size;
         },
         lookup,
+        identify,
         stats: () => { sweep(); stats.tokens = tokens.size; return { ...stats }; },
         close: () => new Promise<void>((closed) => { for (const socket of sockets) socket.destroy(); server.close(() => closed()); }),
       });

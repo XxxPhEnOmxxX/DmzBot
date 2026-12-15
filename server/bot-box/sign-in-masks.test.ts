@@ -11,7 +11,7 @@ import { ENGINE_FOLDERS, audienceHome, homedSpawn } from "../engine-homes/layout
 import { BoxRunner } from "./box.ts";
 import { boxEnvironment } from "./env.ts";
 import { bwrapArgs, planBox, visibleInBox, type BoxRequest, type BoxSetup } from "./plan.ts";
-import { signInMasks } from "./sign-in-masks.ts";
+import { SERVER_MODE_SIGN_INS, signInFilePresent, signInMasks } from "./sign-in-masks.ts";
 
 // Under the checkout, like a Cloud's /data: the box keeps an engine folder under /tmp its own private one, so a fixture
 // data folder there would never have its Codex homes put back.
@@ -210,5 +210,65 @@ describe.skipIf(checkoutUnderTmp)("a bot box on a My Cloud keeps only its own en
     }
     expect(checked).toBeGreaterThanOrEqual(12);
     expect(readFileSync(join(import.meta.dirname, "..", "drivers", "claude-keepwarm.ts"), "utf8")).toMatch(/box: \{ ro: \[dir\b.*\], engine: "claudeAgent" \}/);
+  });
+});
+
+/** The engines whose sign-ins ENGINE_FOLDERS leaves out (the 2026-12-13-05 inventory, finding 3). */
+const OUTSIDE_ENGINE_FOLDERS = ["qwenAgent", "hermesAgent", "clineAgent", "copilotAgent", "commandCodeAgent", "minimaxCodeAgent", "qoderAgent", "kiroAgent", "devinAgent", "ompAgent", "mistralVibeAgent"];
+
+describe.skipIf(checkoutUnderTmp)("server mode masks the sign-ins of the engines outside ENGINE_FOLDERS in every box", () => {
+  const home = join(root, "server-mode"), dataDir = join(home, ".dmzbot");
+  const files = SERVER_MODE_SIGN_INS.flatMap((engine) => (engine.files ?? ["credential"]).map((name) => ({ drivers: engine.drivers, path: join(home, engine.home, name) })));
+  for (const { path } of files) put(path, "{}");
+  const cwd = join(dataDir, "task-workspaces", "bot-a", "thread-1");
+  mkdirSync(cwd, { recursive: true });
+  const setup: BoxSetup = { dataDir, home, codeRoots: [], engineRoots: [], bridges: [] };
+  const plan = (engine: string | undefined, serverMode: boolean) => {
+    const request: BoxRequest = { command: "engine", args: [], cwd, env: { HOME: home }, ...(engine ? { engine } : {}) };
+    return planBox(setup, request, signInMasks({ home, dataDir, env: request.env, engine: request.engine, serverMode }));
+  };
+
+  it("lists each of the 11 engines, by a driver that exists, none of them already in ENGINE_FOLDERS", () => {
+    const kinds = new Set(BUILT_IN_DRIVERS.map((driver) => driver.driverKind));
+    const listed = new Set(SERVER_MODE_SIGN_INS.flatMap((engine) => engine.drivers));
+    expect([...listed].sort()).toEqual([...OUTSIDE_ENGINE_FOLDERS].sort());
+    for (const kind of listed) expect(kinds.has(kind), kind).toBe(true);
+    for (const folder of ENGINE_FOLDERS) for (const kind of folder.drivers) expect(listed.has(kind), kind).toBe(false);
+  });
+
+  it("names what each CLI's documentation gives: omp's agent.db and models.yml; Copilot's and gh's folders whole, as theirs name no file", () => {
+    const entries = (driver: string) => SERVER_MODE_SIGN_INS.filter((engine) => engine.drivers.includes(driver));
+    expect(entries("ompAgent")).toEqual([{ drivers: ["ompAgent"], home: ".omp/agent", files: ["agent.db", "agent.db-wal", "models.yml"] }]);
+    expect(entries("copilotAgent")).toEqual([{ drivers: ["copilotAgent"], home: ".copilot" }, { drivers: ["copilotAgent"], home: ".config/gh" }]);
+  });
+
+  it("a folder masked whole is hidden with everything in it, and the folders above it are mount points, so it cannot be renamed away", () => {
+    const masks = signInMasks({ home, dataDir, env: { HOME: home }, engine: "claudeAgent", serverMode: true });
+    expect(masks.hidden).toEqual(expect.arrayContaining([join(home, ".copilot"), join(home, ".config", "gh")]));
+    expect(masks.folders).toContain(join(home, ".config"));
+    expect(signInMasks({ home, dataDir, env: { HOME: home }, engine: "claudeAgent" }).hidden).not.toContain(join(home, ".copilot"));
+  });
+
+  it("in server mode every one of them is masked, in any engine's box and in its own engine's too", () => {
+    for (const engine of [undefined, "claudeAgent", ...OUTSIDE_ENGINE_FOLDERS]) {
+      const masked = plan(engine, true);
+      for (const { path } of files) expect(visibleInBox(masked, path), `${path} in a ${engine ?? "plain"} box`).toBe("none");
+    }
+  });
+
+  it("in local mode none of them is masked, as before", () => {
+    const local = plan("claudeAgent", false);
+    for (const { path } of files) expect(visibleInBox(local, path), path).toBe("rw");
+    expect(signInMasks({ home, dataDir, env: { HOME: home }, engine: "qwenAgent" })).toEqual(signInMasks({ home, dataDir, env: { HOME: home }, engine: "qwenAgent", serverMode: false }));
+  });
+
+  it("says whether an engine has a sign-in file in HOME, for the instance's refusal (Task 16, loginFilePresent)", () => {
+    for (const engine of OUTSIDE_ENGINE_FOLDERS) expect(signInFilePresent(engine, home), engine).toBe(true);
+    const bare = join(root, "server-mode-bare");
+    mkdirSync(bare, { recursive: true });
+    for (const engine of [...OUTSIDE_ENGINE_FOLDERS, "claudeAgent", "codex", "geminiAgent"]) expect(signInFilePresent(engine, bare), engine).toBe(false);
+    put(join(bare, ".claude", ".credentials.json"), "{}");
+    expect(signInFilePresent("claudeAgent", bare)).toBe(true);
+    expect(signInFilePresent("grokBuild", bare)).toBe(false);
   });
 });

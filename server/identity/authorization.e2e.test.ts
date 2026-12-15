@@ -59,6 +59,12 @@ describe("one permission, one area", () => {
     expect((await server.answer("GET", "/api/made-up", server.ownerCookie())).body.code).toBe("route_undeclared");
   });
 
+  it("counts the seats for a person who holds usage.manage", async () => {
+    const counted = await server.answer("GET", "/api/seats", server.cookieFor(["usage.manage"]));
+    expect([counted.status, typeof counted.body.seats]).toEqual([200, "number"]);
+    expect((await server.answer("GET", "/api/seats", server.cookieFor(["server.manage"]))).body.permission).toBe("usage.manage");
+  });
+
   it("refuses a WebSocket upgrade without the permission before the handshake", async () => {
     const cookie = server.cookieFor([]);
     const { status, body } = await server.answer("GET", "/api/desktop-viewer/local/shared/websockify", cookie, { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" });

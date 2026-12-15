@@ -51,6 +51,16 @@ describe("Store", () => {
     expect(restored.createBot({ mascotBody: "blob" }, { id: "kept" }).avatarId).toBe("estacao-ipe.joca.original");
   });
 
+  it("keeps a bot's own network list (networkAllow) across restarts, and drops it when taken away", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ name: "Narrowed" });
+    expect(bot.networkAllow).toBeUndefined();
+    store.patchBot(bot.id, { networkAllow: ["api.exemplo.com", "*.cdn.exemplo.com:443"] });
+    expect(new Store(selection).bot(bot.id)?.networkAllow).toEqual(["api.exemplo.com", "*.cdn.exemplo.com:443"]);
+    store.patchBot(bot.id, { networkAllow: undefined });
+    expect(new Store(selection).bot(bot.id)).not.toHaveProperty("networkAllow");
+  });
+
   it("retains tool selection across restarts and distinguishes clearing from no tools", () => {
     const store = new Store(selection);
     const bot = store.createBot({ name: "Scoped drafter" });

@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { McpRpcError, RemoteMcpClient, bypassesProxy, plainHttpProxyFetch } from "./mcp-http.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
@@ -189,5 +189,36 @@ describe("which plain http requests go through HTTP_PROXY", () => {
       proxy.closeAllConnections();
       await new Promise<void>((resolve) => proxy.close(() => resolve()));
     }
+  });
+});
+
+describe("the remote client in server mode", () => {
+  const inServerMode = <T>(make: () => T): T => {
+    vi.stubEnv("DMZ_MODE", "server");
+    try { return make(); } finally { vi.unstubAllEnvs(); }
+  };
+
+  it("goes through the fixed blocks: a server on this machine is refused and never asked", async () => {
+    fake = await startFakeHttpMcp({ tools: [] });
+    client = inServerMode(() => new RemoteMcpClient({ type: "http", url: fake!.url, headers: {} }));
+    await expect(client.initialize("fixture", AbortSignal.timeout(5_000))).rejects.toThrow();
+    expect(fake.initializes).toEqual([]);
+  });
+
+  it("keeps a fetch it is given, the broker's among them", async () => {
+    const asked: string[] = [];
+    client = inServerMode(() => new RemoteMcpClient({ type: "http", url: "http://127.0.0.1:9/b/token/mcp-docs", headers: {} }, { fetch: async (url) => {
+      asked.push(String(url));
+      return Response.json({ jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "x", version: "1" } } });
+    } }));
+    await client.initialize("fixture", AbortSignal.timeout(5_000));
+    expect(asked[0]).toBe("http://127.0.0.1:9/b/token/mcp-docs");
+  });
+
+  it("local mode: reaches a server on this machine as before", async () => {
+    fake = await startFakeHttpMcp({ tools: [] });
+    client = new RemoteMcpClient({ type: "http", url: fake.url, headers: {} });
+    await client.initialize("fixture", AbortSignal.timeout(5_000));
+    expect(fake.initializes).toHaveLength(1);
   });
 });

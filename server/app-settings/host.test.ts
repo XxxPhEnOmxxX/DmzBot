@@ -1067,3 +1067,36 @@ describe("the server's teammateSkills and maxTurnToolCalls", () => {
     expect(saved).toEqual([]);
   });
 });
+
+describe("what a call takes on a server", () => {
+  it("is nothing for finding one's way, the setting's area for one setting, and the server's for the rest", () => {
+    const { host } = fixture();
+    for (const body of [{ action: "find", query: "dark mode" }, { action: "places" }, { action: "about", query: "bots" }]) expect([body.action, host.needs(body)]).toEqual([body.action, []]);
+    expect(host.needs({ action: "get", id: "providers.groq.url" })).toEqual(["providers.manage"]);
+    expect(host.needs({ action: "set", id: "mcp.callTimeoutMinutes", value: "5" })).toEqual(["connectors.manage"]);
+    expect(host.needs({ action: "set", id: "keys.openaiApiKey" })).toEqual(["providers.manage"]);
+    for (const body of [{ action: "doctor" }, { action: "show_card", card: "ai-sign-in" }, { action: "theme" }, { action: "set_theme" }, { action: "undo_theme" }, { action: "made-up" }, {}, { action: "get" }, { action: "set", id: "made-up" }]) {
+      expect([body, host.needs(body)]).toEqual([body, ["server.manage"]]);
+    }
+  });
+
+  it("reads a value as set does, text included, to see whether it lets a bot reach further", () => {
+    const { host } = fixture();
+    for (const value of [{ botId: "kiwi", mode: "full" }, JSON.stringify({ botId: "kiwi", mode: "full" })]) expect(host.needs({ action: "set", id: "bots.approvalModes", value })).toEqual(["bots.manage", "bots.trust"]);
+    expect(host.needs({ action: "set", id: "bots.settings", value: JSON.stringify({ botId: "kiwi", computer: "local" }) })).toEqual(["bots.manage", "bots.trust"]);
+    expect(host.needs({ action: "set", id: "bots.approvalModes", value: "full" })).toEqual(["bots.manage"]);
+  });
+
+  it("find leaves out each setting whoever asked may not read", async () => {
+    const { host, turn } = fixture();
+    const ids = async (may?: (permission: string) => boolean) => {
+      const text = String((await host.handle({ action: "find", query: "model" }, turn, may)).body.text);
+      return text.startsWith("[") ? (JSON.parse(text) as { id: string }[]).map((hit) => hit.id) : text;
+    };
+    expect(await ids()).toEqual(expect.arrayContaining(["bots.model", "providers.openaiCompat.model"]));
+    const some = await ids((permission) => permission === "bots.manage");
+    expect(some).toContain("bots.model");
+    expect(some).not.toContain("providers.openaiCompat.model");
+    expect(await ids(() => false)).toContain("No setting you can change matches");
+  });
+});

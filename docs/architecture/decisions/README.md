@@ -16,3 +16,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A [0009](0009-release-manual-em-rascunho.md), aceita em 2026-12-13, monta a release por disparo manual e em rascunho e só publica a imagem do servidor com o repositório privado.
 - A `0010`, aceita em 2026-12-13, complementa a `0005`: portão de permissões por tabela central, que nega toda rota sem regra, e a autorização dividida em três entregas.
 - A [0011](0011-dados-por-pessoa-no-modo-servidor.md), aceita em 2026-12-13, complementa a `0005` e a `0010`: no modo servidor, a pessoa tem chave estável pelo id do `identity.db`, ninguém lê a conversa privada de outra pessoa e só quem gerencia bots libera o acesso a eles.
+- A [0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md), aceita em 2026-12-14, complementa a `0010` e a `0011`: autoridade do turno pela interseção, nenhum loopback confiável, modo servidor só em Linux com caixa e broker, e política de rede dos agentes.

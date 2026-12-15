@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 import { isSettingsCardId, SETTINGS_CARD_IDS, type AppSettingRequest, type SettingsCardId } from "../../shared/app-settings.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
 import type { TurnOwnerRefusal } from "../host/phones.ts";
@@ -11,6 +12,7 @@ import { serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { ThemeTool } from "../themes/tool.ts";
 import { cardElsewhere, cardNotInRoom, cardShownStatus, SETTINGS_CARDS } from "./cards.ts";
+import { settingNeeds, settingPermission } from "./permissions.ts";
 import type { TakenPicture } from "./picture-file.ts";
 import { advancedOnlyPlace, findPlaces, placePath, placesList } from "./places.ts";
 import { findSettings, personOnly, type SettingEntry, type WritableEntry } from "./registry.ts";
@@ -257,10 +259,20 @@ export function createAppSettings(deps: AppSettingsDeps) {
   ];
 
   return {
-    async handle(body: Record<string, unknown>, turn: Turn): Promise<{ status: number; body: Record<string, unknown> }> {
+    /** What a call takes of a turn on a server; the local mode never asks. `find` takes nothing and leaves out what
+     * `mayRead` refuses; places and the guide say where things are, never a value. */
+    needs(body: Record<string, unknown>): Permission[] {
+      if (body.action === "find" || body.action === "places" || body.action === "about") return [];
+      const entry = (body.action === "get" || body.action === "set") && typeof body.id === "string" ? byId.get(body.id) : undefined;
+      if (!entry) return ["server.manage"];
+      const parsed = body.action === "set" && entry.tier === "safe" ? parseValue(entry, body.value) : null;
+      return settingNeeds(entry.id, parsed?.success ? parsed.data : undefined);
+    },
+
+    async handle(body: Record<string, unknown>, turn: Turn, mayRead: (permission: Permission) => boolean = () => true): Promise<{ status: number; body: Record<string, unknown> }> {
       if (body.action === "find") {
         const query = typeof body.query === "string" ? body.query : "";
-        const hits = findSettings(entries, query, FIND_LIMIT).map(describe);
+        const hits = findSettings(entries.filter((entry) => mayRead(settingPermission(entry.id))), query, FIND_LIMIT).map(describe);
         if (hits.length) return reply(200, { text: JSON.stringify(hits) });
         const places = findPlaces(query);
         return reply(200, { text: `No setting you can change matches ${JSON.stringify(query)}.${places.length ? ` Where the person finds it in the app: ${places.join("; ")}.` : " Try other words, or use action places."}` });

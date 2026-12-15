@@ -43,6 +43,9 @@ const planSchema = z.object({
   ])).min(1).max(MAX_SETUP_BOTS, `Review at most ${MAX_SETUP_BOTS} bots in one setup`),
 }).strict();
 
+/** The plan as `submit` reads it; null for one it refuses. */
+export const readTeamSetupPlan = (plan: unknown) => planSchema.safeParse(plan).data ?? null;
+
 /** The keys the object at `path` takes; undefined below the levels a call spells out. */
 function takenKeys(path: readonly PropertyKey[]): string | undefined {
   const last = path.at(-1);
