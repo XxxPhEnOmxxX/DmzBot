@@ -1447,3 +1447,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   1. `checkAgentConnection` protege `record` e `denied` com try/catch: falha do registro nunca derruba nem pendura a conexão (a conexão já decidida segue); teste com uma fonte que lança, nos dois gates.
   2. No modo servidor, o gate do navegador não oferece o `upstream` pelo computador de casa: mesma regra do gate da caixa, onde os conectores ficam desligados no modo servidor; o empréstimo sai na 2026-12-14-26 (Q305). Teste: no modo servidor, um site de `opensFromHome` passa pelo `admit` e não pelo `through`.
   3. As referências a "tasks 16 and 17" nos comentários novos passam a citar a 2026-12-14-28 (e a ligação mínima da 05). As linhas empacotadas e o teste de "as abertas terminam sozinhas" ficam como nits não obrigatórios.
+
+<a id="14-26-q332-a-q336"></a>
+
+## 2026-12-14 — 2026-12-14-26, rodada Q332 a Q336 (depois dos mapas de remoção)
+
+- **Pergunta:** (Q332) um segundo Code Review; (Q333) o `compose.yaml` da raiz e o `deploy/local/`; (Q334) as telas que importam módulos do desktop que saem; (Q335) a janela sem desktop entre o passo 4 e o 6a; (Q336) a ordem com a 2026-12-12-09.
+- **Citação:** "Q332 não precisa / restante todas opções recomendadas".
+- **Escopo:** 2026-12-14-26 e 2026-12-12-09.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** registrado no [grilling](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). Sem segundo Code Review. Saem no passo 5 o `compose.yaml` da raiz e o `deploy/local/`. As telas que importam o que sai do desktop saem no 6a. A ordem dos passos passa a ser 1, 2, 3, 4 (em 4a e 4b), 6a, 5, 6b e 7, sem release entre o 4 e o 6a. A 12-09 tem prioridade em `deploy/`; o passo 5 e o 6b esperam as tarefas dela.
