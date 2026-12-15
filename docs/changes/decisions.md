@@ -1821,3 +1821,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-06, trilha B (branch só local `dev/2026-12-13-06-retirar-cloud-cliente`).
 - **Validade:** até a junção da trilha B na A.
 - **Efeito:** a T8 sai com `src/` vermelho, dito no corpo do commit e no ledger, desde que `electron/` compile e o `pnpm test:electron` fique verde; a T9 deixa o typecheck inteiro verde. Exceção à regra de que cada commit compila, válida só porque a branch é local e passa pela junção antes de chegar à main.
+
+<a id="windows-no-ci"></a>
+
+## 2026-12-15 — O Windows passa a ser verificado no CI (`CI_WINDOWS=on`)
+
+- **Pergunta:** com o desenvolvimento numa VM Linux e o checkout do Windows congelado, nada verificava o Windows quando o CI pedia `verify Windows locally` (docs/ci.md, "Windows is verified locally"); o produto só tem instalador para Windows. (A) ligar `CI_WINDOWS` no repositório (público: os runners de Windows não custam); (B) usar a máquina Windows do mantenedor, só testes focados; (C) aceitar o risco por PR.
+- **Citação:** "Ligar o Windows no CI (Recomendado)".
+- **Escopo:** o CI de todos os PRs.
+- **Validade:** enquanto o desenvolvimento rodar na VM; ao voltar a ter uma máquina Windows de desenvolvimento, rever.
+- **Efeito:** variável `CI_WINDOWS=on` em 2026-12-15. Os jobs de Windows (shards, servidor empacotado, CUA, identidade e driver do navegador) rodam no CI quando a mudança os seleciona, e o pedido `verify Windows locally` deixa de aparecer; o rótulo `windows` passa a valer. docs/ci.md já descreve o interruptor; não muda.
