@@ -596,3 +596,20 @@ O verde está no gate.
 - os opcionais sem quem os passe, como `readers` em `bot-visibility.ts`;
 - a regra de `team-policy.json` em `workspace-backup-policy.ts`;
 - as chaves do catálogo (T10).
+
+**Conferência pedida na revisão da T3** (2026-12-15). Cada arquivo rodou com o caminho exato, `--maxWorkers=2` e um servidor por vez:
+
+| Onde | Arquivo | Resultado |
+| --- | --- | --- |
+| HEAD `5135b8d354`, 1ª | `direct-coordination.e2e.test.ts` | 53 passaram, 3 falharam, 983 s. As três falhas são de tempo: duas `expected 'timed-out' to be 'settled'`/“Test timed out in 45000ms” e uma “verification server did not become ready”. São três casos seguidos, de configurações de provedor, não o caso de `peers list` |
+| HEAD, 2ª | idem | 56 de 56, 687 s |
+| base `ed66706f15`, 1ª | idem | 56 de 56, 611 s |
+| base, 2ª | idem | 56 de 56, 607 s |
+| base | `drivers/chat-mcp-tools.test.ts` | 148 passaram e as mesmas 3 da rodada larga falharam (link simbólico no Windows; dois casos de servidor por `npx`): **anteriores à mudança** |
+| HEAD, isolado (`-t`), 3 vezes | “withholds direct results when the sender's peers list cuts the teammate off mid-turn” | passou nas 3 (cerca de 10 s cada) |
+| HEAD, isolados (`-t`), 2 vezes | os três casos que falharam na 1ª do HEAD | passaram nas 2 (cerca de 33 s os três) |
+
+Conclusão: não houve falha reproduzível no HEAD. As falhas do e2e foram de tempo, com a máquina sob carga. A rodada larga foi interrompida por falta de memória, e na 1ª do HEAD nem o servidor de verificação subiu no prazo. O código também é equivalente:
+- sem um Team, `conversationShares` não guardava compartilhamento, então `readers` era nulo e `sharedWithOne` era falso;
+- sem um Team, `tierOf` devolvia nulo, então nenhuma recusa de tier.
+A T3 não leva correção. As falhas de `chat-mcp-tools.test.ts` são anteriores, do Windows.
