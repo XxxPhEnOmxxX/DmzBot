@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -31,7 +31,7 @@ const OWNER = "owner@example.com";
 /** What `dmzbot owner create` prints: the setup link, whose fragment signs in as the owner once. */
 const OWNER_LINK = "https://bots.example.com/configurar#0wner-link-t0ken";
 const INSTALL = ["--domain", "bots.example.com", "--acme-email", "ops@example.com", "--age-recipient", AGE, "--owner-email", OWNER];
-const REAL_TOOLS = ["sed", "awk", "grep", "cat", "head", "tail", "tr", "sort", "cut", "mkdir", "mktemp", "chmod", "chown", "mv", "rm", "dirname", "sh", "stat", "install", "find"];
+const REAL_TOOLS = ["sed", "awk", "grep", "cat", "head", "tail", "tr", "sort", "cut", "mkdir", "mktemp", "chmod", "chown", "mv", "rm", "dirname", "sh", "stat", "install", "find", "readlink"];
 
 /** A server that passes every check: Ubuntu 24.04, x86-64, 4 cores, 8 GB, 80 GB free, Docker 27, free ports, a domain that points here. */
 const HEALTHY = {
@@ -74,7 +74,11 @@ const STUBS: Record<string, string> = {
   "mkfs.ext4": 'echo "mkfs.ext4 $*" >> "$FAKE_LOG"',
   // The backup's tool (2026-12-12-09, Task 7): apt-get installs nothing here, it only says it was asked.
   age: 'echo "age $*" >> "$FAKE_LOG"',
-  "apt-get": 'echo "apt-get $*" >> "$FAKE_LOG"; exit "${FAKE_APT:-0}"',
+  // apt-get installs auditd's augenrules, beside itself, as the package would.
+  "apt-get": `echo "apt-get $*" >> "$FAKE_LOG"; [ "\${FAKE_APT:-0}" = 0 ] || exit "$FAKE_APT"
+case "$*" in "install -y auditd") printf '#!/bin/sh\\necho "augenrules $*" >> "$FAKE_LOG"\\n' > "$(dirname "$0")/augenrules"; chmod 755 "$(dirname "$0")/augenrules" ;; esac`,
+  // The operator's access record (2026-12-12-09, Q64): auditd's rules are loaded by augenrules.
+  augenrules: 'echo "augenrules $*" >> "$FAKE_LOG"',
   blkid: `echo "blkid $*" >> "$FAKE_LOG"; printf '%s' "\${FAKE_BLKID:-}"`,
   lsblk: 'echo "${FAKE_DISK_BYTES:-107374182400}"',
   df: 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "/dev/sda1 0 0 $((FAKE_FREE_GB * 1048576)) 10% /"',
@@ -225,7 +229,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const marker = join(dir, "ran");
     const bin = join(dir, "bin");
     mkdirSync(bin);
-    for (const name of [...REAL_TOOLS.filter((tool) => tool !== "sh"), "docker", "curl", "id", "uname", "nproc", "df", "ss", "getent", "ip", "date", "sleep", "systemctl", "systemd-escape", "mountpoint", "fallocate", "mkfs.ext4", "blkid", "lsblk", "age", "apt-get"]) {
+    for (const name of [...REAL_TOOLS.filter((tool) => tool !== "sh"), "docker", "curl", "id", "uname", "nproc", "df", "ss", "getent", "ip", "date", "sleep", "systemctl", "systemd-escape", "mountpoint", "fallocate", "mkfs.ext4", "blkid", "lsblk", "age", "apt-get", "augenrules"]) {
       writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${marker}"\n`);
       chmodSync(join(bin, name), 0o755);
     }
@@ -964,6 +968,39 @@ describe("the host's daily backup (2026-12-12-09, Task 7)", () => {
     expect(result.status, result.all).toBe(0);
     expect(result.calls).toContain("systemctl disable --now dmzbot-backup.timer");
     expect(result.stdout).toContain("The daily backup is off; the backups made are kept in /var/backups/dmzbot.");
+  });
+});
+
+describe("the record of the operator's access (2026-12-12-09, Q64)", () => {
+  const sysfile = (result: { dir: string }, path: string) => readFileSync(join(result.dir, "sysroot", path), "utf8");
+
+  it("has auditd record every docker command run on this server, with its arguments, before the server starts", () => {
+    const result = run([...INSTALL]);
+    expect(result.status, result.all).toBe(0);
+    const rules = sysfile(result, "etc/audit/rules.d/dmzbot.rules");
+    // The docker client itself, where its link leads: docker exec and docker compose exec are each a run of it.
+    expect(rules).toContain(`-w ${realpathSync(join(result.dir, "bin", "docker"))} -p x -k dmzbot-docker`);
+    expect(result.calls).toContain("augenrules --load");
+    expect(result.calls).toContain("systemctl enable --now auditd");
+    expect(result.calls.indexOf("augenrules --load")).toBeLessThan(result.calls.indexOf("docker compose up -d --remove-orphans"));
+    expect(result.stdout).toContain("Each SSH sign-in is kept in the journal for 180 days (journalctl -u ssh), and auditd records every docker command run on this server (sudo ausearch -k dmzbot-docker -i).");
+  });
+
+  it("keeps the journal, which holds sshd's log, on disk for 180 days and at most 1 GB", () => {
+    const result = run([...INSTALL]);
+    const journald = sysfile(result, "etc/systemd/journald.conf.d/dmzbot.conf");
+    expect(journald).toContain("[Journal]\nStorage=persistent\nMaxRetentionSec=180day\nSystemMaxUse=1G\n");
+    expect(result.calls).toContain("systemctl restart systemd-journald");
+  });
+
+  it("installs auditd when it is missing, and stops before starting anything when it cannot", () => {
+    const missing = run([...INSTALL], { without: ["augenrules"] });
+    expect(missing.status, missing.all).toBe(0);
+    expect(missing.calls).toContain("apt-get install -y auditd");
+    const refused = run([...INSTALL], { without: ["augenrules"], env: { FAKE_APT: "100" } });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("auditd, which records the docker commands run here, could not be installed (apt-get's message is above). Run: sudo apt-get install -y auditd  and then run this again.");
+    expect(refused.docker).not.toContain("docker compose up -d --remove-orphans");
   });
 });
 

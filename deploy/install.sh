@@ -65,6 +65,10 @@ settings() {
   COPY_COMMAND=""
   COPY_COMMAND_GIVEN=""
   BACKUP_DIR=/var/backups/dmzbot
+  # The record of the operator's access (Q64): how long the journal, which holds sshd's log, is kept, and its most room.
+  ACCESS_RETENTION=180day
+  ACCESS_RETENTION_SAID="180 days"
+  ACCESS_JOURNAL_MAX=1G
   # Caddy's image, named until DmzBot publishes and signs one (2026-12-12-09, Task 4).
   CADDY_IMAGE_ASKED="${DMZ_INSTALL_CADDY_IMAGE:-}"
   CADDY_IMAGE=""
@@ -932,6 +936,36 @@ prepare_caddy_folders() {
   chown "$owner:$group" "$INSTALL_DIR/caddy/data" "$INSTALL_DIR/caddy/config"
 }
 
+# The record of who reaches DmzBot's data from this server (2026-12-12-09, Q64; spec "Acesso do operador"): auditd
+# records each run of the docker client with its arguments (docker exec and docker compose exec are each one), and the
+# journal, where sshd writes each sign-in, is kept on disk for ACCESS_RETENTION. Both stay after --uninstall: they are
+# this server's record, not DmzBot's.
+place_access_record() {
+  if ! command -v augenrules >/dev/null 2>&1; then
+    say "Installing auditd, which records the docker commands run here..."
+    { apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y auditd; } ||
+      fail "auditd, which records the docker commands run here, could not be installed (apt-get's message is above). Run: sudo apt-get install -y auditd  and then run this again."
+  fi
+  docker_client=$(readlink -f "$(command -v docker)")
+  make_folders "$SYSROOT/etc/audit" "$SYSROOT/etc/audit/rules.d"
+  write_file "$SYSROOT/etc/audit/rules.d/dmzbot.rules" 640 <<RULES
+## Written by DmzBot's installer (deploy/install.sh): each run of the docker client, with its arguments.
+-w $docker_client -p x -k dmzbot-docker
+RULES
+  { systemctl enable --now auditd && augenrules --load; } >/dev/null 2>&1 ||
+    fail "auditd could not load DmzBot's rule (see: systemctl status auditd)."
+  make_folders "$SYSROOT/etc/systemd" "$SYSROOT/etc/systemd/journald.conf.d"
+  write_file "$SYSROOT/etc/systemd/journald.conf.d/dmzbot.conf" <<CONF
+# Written by DmzBot's installer (deploy/install.sh): the journal, where sshd writes each sign-in, kept on disk.
+[Journal]
+Storage=persistent
+MaxRetentionSec=$ACCESS_RETENTION
+SystemMaxUse=$ACCESS_JOURNAL_MAX
+CONF
+  systemctl restart systemd-journald >/dev/null 2>&1 ||
+    fail "The journal could not be kept on disk (see: systemctl status systemd-journald)."
+}
+
 fetch_backup() {
   fetch deploy/backup.sh "$INSTALL_DIR/backup.sh" 755 &&
     fetch deploy/restore.sh "$INSTALL_DIR/restore.sh" 755
@@ -1314,6 +1348,7 @@ install_server() {
   prepare_data_volume
   prepare_caddy_folders
   place_button
+  place_access_record
   place_backup
   say "Starting DmzBot..."
   compose_quietly up -d --remove-orphans || fail "DmzBot could not be started (Docker's message is above). Fix that, then run this again."
@@ -1368,6 +1403,7 @@ finish() {
   say ""
   say "The data is backed up every day, encrypted, to $BACKUP_DIR (see: systemctl list-timers dmzbot-backup.timer)."
   say "To restore one, with the private key brought only for it: sudo $INSTALL_DIR/restore.sh FILE --identity-file -"
+  say "Each SSH sign-in is kept in the journal for $ACCESS_RETENTION_SAID (journalctl -u ssh), and auditd records every docker command run on this server (sudo ausearch -k dmzbot-docker -i)."
   say ""
   if [ -x "$INSTALL_DIR/update.sh" ]; then
     say "To update later, with a backup first and a way back:  sudo $INSTALL_DIR/update.sh"
