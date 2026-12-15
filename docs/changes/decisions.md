@@ -1412,3 +1412,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-05, 2026-12-14-21 e a nova 2026-12-14-29.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** (Q330) aceito; o ledger da 05 cita esta entrada. (Q331) a 2026-12-14-21 recebe os três textos, a `main` atual na branch e um novo Code Review do #8 antes do merge pela ADR 0006; a 2026-12-14-29 fica `aberta`.
+
+<a id="turno-com-trust-service"></a>
+
+## 2026-12-14 — Auth do turno ainda com `trust: "service"` (achado do Code Review na Tarefa 4 da 2026-12-13-05)
+
+- **Pergunta:** o Code Review apontou (nit) que `server/request-auth.ts:858-861` dá à rota de regra `turn`, no modo servidor, `{ kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }`, contra a ADR 0012 §2.3. O executor mostrou que essa marca é o que impede o turno de ser tratado como dono em sete pontos (`ownerOrAdmin`/`may`, `department-access`, `boat-sign-in-host`, `claude-sign-in-viewer`, `git-credential`, `place-inbox`) e em `viewerFor`. Opções: (A) marca própria do turno; (B) `kind: "turn"` novo; (C) registrar e levar adiante.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec da 05.
+- **Escopo:** 2026-12-13-05, 2026-12-14-26 e 2026-12-14-28.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** opção C. O comportamento atual já falha fechado (o turno nunca é dono). A 2026-12-14-26, que retira o loopback, a confiança `service` e `ownerOrAdmin` (Q308), define na spec a representação própria do auth do turno (um `kind` ou equivalente) e fecha o achado com teste; o ledger da 05 registra o achado como aberto com esta entrada.
