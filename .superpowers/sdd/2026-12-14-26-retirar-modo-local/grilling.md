@@ -54,8 +54,13 @@ Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausa
 
 ## Fora do escopo
 
-(a definir nas próximas rodadas)
+- A cobertura do broker para os provedores que ele não cobre: 2026-12-14-27 (Q328).
+- Os departamentos: saem na 2026-12-13-11 (Q309).
+- A volta de recursos recusados (meetbot, empréstimo, frota, bot-link, extensão do Chrome): mudança nova, se pedida (Q305).
+- Mover `packages/phone-protocol` para `shared/` (Q303).
+- Fluxo completo com e-mail falso no CI (Q319).
+- Leitura, conversão ou migração de dados antigos: não há instalação funcionando.
 
 ## Confirmação
 
-(pendente)
+2026-12-14, ao resumo do entendimento (ordem, desktop só cliente, o que sai, o que fica recusado até a 14-27, testes e desenvolvimento, entrega em PRs sequenciais): "Confirmo".

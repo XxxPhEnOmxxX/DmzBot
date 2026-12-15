@@ -1365,3 +1365,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26 e a nova 2026-12-14-27.
 - **Validade:** até a entrega da 2026-12-14-27.
 - **Efeito:** opção A. A ADR 0012 fica como está e a 05 não muda. A 2026-12-14-27 (feature) é registrada para levar ao broker todos os provedores que ele não cobre, com conta, modelo e modelo reserva configurados pelo Owner; executa logo depois da 05. A forma de configurar as assinaturas é decidida no grilling dela, depois de um inventário que confira, motor a motor, se a CLI aceita o broker.
+
+<a id="14-26-confirmada"></a>
+
+## 2026-12-14 — Entendimento da 2026-12-14-26 confirmado
+
+- **Pergunta:** o resumo do entendimento da 2026-12-14-26 depois das rodadas 1 a 3 e da Q328.
+- **Citação:** "Confirmo".
+- **Escopo:** 2026-12-14-26.
+- **Validade:** até a entrega.
+- **Efeito:** o [grilling](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md) autoriza a ADR, a spec e o plano. A ADR é escrita agora; a spec e o plano esperam o experimento da Q313 e voltam ao usuário para aprovação antes de qualquer código.
