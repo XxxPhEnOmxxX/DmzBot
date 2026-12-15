@@ -1434,3 +1434,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - **2026-12-14-24** (depois do merge da 2026-12-13-05): testes vermelhos primeiro no modo servidor (loopback, rede privada e redirecionamento para eles); `server/connector-files.ts` (upload por `PUT`) e `server/email/discover.ts` (configuração automática) passam a `serverFetch(env)`; o download pelo link que o provedor devolve em `server/video-generation.ts` também; `server/mcp-public-url.ts` decide pela lista única (`isFixedBlock`); a conexão IMAP/SMTP confere o endereço resolvido antes de conectar se der sem dependência nova, senão o executor pergunta; `remote-teammates` fica fora (sai na 2026-12-14-26, Q305); modo local igual; checks rápidos, testes do que foi tocado, commit `fix(servidor)`.
   - **2026-12-14-29** (depois do merge da 2026-12-14-21): os dois trechos entram no teste de privacidade que a 14-21 estende, vermelho, reescrita só com o que vale hoje (regra da opção A), verde, lint, commit `fix(interface)`, PR e Code Review do #8.
+
+<a id="code-review-da-tarefa-15"></a>
+
+## 2026-12-14 — Code Review da Tarefa 15 da 2026-12-13-05: correções
+
+- **Pergunta:** o Code Review reprovou `3968a03ec1` com dois achados: (1) `reached()` e `denied` chamam a fonte sem proteção, e uma falha de disco no registro de destinos derruba o servidor (HTTP simples da caixa) ou pendura o cliente (CONNECT e navegador); (2) no navegador, o caminho pelo computador de casa (`upstream` → `through`, `registry.ts:184`) passa antes do `admit`.
+- **Citação:** decisão do orquestrador sobre o relatório do #8.
+- **Escopo:** 2026-12-13-05, trilha C.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. `checkAgentConnection` protege `record` e `denied` com try/catch: falha do registro nunca derruba nem pendura a conexão (a conexão já decidida segue); teste com uma fonte que lança, nos dois gates.
+  2. No modo servidor, o gate do navegador não oferece o `upstream` pelo computador de casa: mesma regra do gate da caixa, onde os conectores ficam desligados no modo servidor; o empréstimo sai na 2026-12-14-26 (Q305). Teste: no modo servidor, um site de `opensFromHome` passa pelo `admit` e não pelo `through`.
+  3. As referências a "tasks 16 and 17" nos comentários novos passam a citar a 2026-12-14-28 (e a ligação mínima da 05). As linhas empacotadas e o teste de "as abertas terminam sozinhas" ficam como nits não obrigatórios.
