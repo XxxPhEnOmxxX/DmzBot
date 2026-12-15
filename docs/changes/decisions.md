@@ -1781,3 +1781,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-15-04.
 - **Validade:** até a entrega da 2026-12-15-04.
 - **Efeito:** a 15-04 cobre `features/index.mdx:45` e `:51`, `computers/local-computer.mdx` e `connected-apps/index.mdx`, com um teste que trava a afirmação. Ficam para o passo 7 da 2026-12-14-26, que já revisa a documentação: `docs/browser-packaging.md`, `docs/ci.md` e `installation.mdx:9`.
+
+<a id="siit-na-14-24"></a>
+
+## 2026-12-15 — 14-24: o IPv4 traduzido `::ffff:0:0:0/96` desembrulhado, como o `fec0::/10`
+
+- **Pergunta:** o executor achou que `addressClass` dá `public` para `::ffff:0:0:0/96` (SIIT, RFC 2765) com qualquer IPv4 dentro (`::ffff:0:127.0.0.1`, `::ffff:0:10.0.0.1`, `::ffff:0:169.254.169.254`); com a 14-24 o `mcp-public-url` passa a aceitá-los, e o navegador, a caixa e o `safeFetch` já os aceitavam desde a 2026-12-13-05.
+- **Citação:** decisão do orquestrador, no precedente de [#fec0-na-14-24](#fec0-na-14-24): mesma classe, só endurece a regra.
+- **Escopo:** 2026-12-14-24.
+- **Validade:** até a entrega da 14-24.
+- **Efeito:** a lista única desembrulha `::ffff:0:0:0/96` em `embeddedIPv4`, como o NAT64 e o 6to4, com casos vermelhos em `policy.test.ts` e `mcp-public-url.test.ts`; o commit volta ao mesmo revisor, junto do `fec0`.
