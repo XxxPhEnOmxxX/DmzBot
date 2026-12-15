@@ -46,7 +46,7 @@ const include = [
   "scripts/**/*.test.ts",
 ];
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss(), railPage(), {
     name: "check-ipe-catalog", apply: "build",
     buildStart() { execFileSync(process.execPath, ["--experimental-strip-types", "scripts/ipe-catalog.ts", "--check"], { stdio: "inherit" }); },
@@ -122,10 +122,11 @@ export default defineConfig({
     // the harness server owns every provider process; the app only ever
     // talks to /api — clients hold no transports. With the session pnpm dev:seed
     // left in the dev data folder, as a server-mode server's reverse proxy
-    // (scripts/dev-proxy.ts); vitest never reads that folder.
+    // (scripts/dev-proxy.ts). Only `vite serve` reads that folder: never a
+    // build, and never vitest, which serves this same config.
     proxy: devProxy(
       `http://127.0.0.1:${process.env.DMZ_PORT || process.env.OGB_PORT || 8799}`,
-      process.env.VITEST === undefined ? readDevSession(defaultDataDir(), process.env) : null,
+      command === "serve" && process.env.VITEST === undefined ? readDevSession(defaultDataDir(), process.env) : null,
     ),
   },
-});
+}));
