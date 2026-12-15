@@ -1612,4 +1612,4 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Citação:** "Todas recomendações".
 - **Escopo:** 2026-12-14-27.
 - **Validade:** até a entrega.
-- **Efeito:** respostas no [grilling da 14-27](../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md). A segunda rodada trata do login das assinaturas e dos experimentos com conta real.
+- **Efeito:** respostas no [grilling da 14-27](../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md). Segunda rodada (Q370 a Q374, "Todas recomendações"): login do Claude por `claude setup-token`; login do ChatGPT decidido por experimento; três experimentos com conta real aprovados em princípio, na VM de teste; Grok Build condicionado ao experimento; verificação com falsos no CI.
