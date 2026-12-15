@@ -20,7 +20,8 @@ export type AgentNetworkDenial = "outside-policy" | "outside-bot-list";
 
 export interface DestinationEntry { host: string; port: number; bot: string; person: string | null }
 
-/** What a gate reads at each new connection; server/index.ts wires it (tasks 16 and 17). */
+/** What a gate reads at each new connection; server/index.ts wires it (2026-12-13-05's minimal wiring, then
+ * 2026-12-14-28). */
 export interface AgentNetworkSource {
   /** The server's policy, config.json `agentNetwork`. */
   policy(): AgentNetwork;
@@ -100,8 +101,23 @@ export type AgentConnectionVerdict =
   | { allow: true; reached(): void }
   | { allow: false; reason: AgentNetworkDenial | "no-identity" | "no-policy" };
 
+const SOURCE_WARNING_EVERY_MS = 60_000;
+type SourceOrigin = "the destinations log" | "a denial report";
+const lastSourceWarning = new Map<SourceOrigin, number>();
+
+/** One server log line a minute at most for each origin, so a full disk does not flood the log and one failure does
+ * not hide the other: what failed and the error's code only, never the token, the destination, the bot or the person. */
+function warnSourceFailure(origin: SourceOrigin, error: unknown): void {
+  const now = Date.now();
+  if (now - (lastSourceWarning.get(origin) ?? -Infinity) < SOURCE_WARNING_EVERY_MS) return;
+  lastSourceWarning.set(origin, now);
+  const code = (error as { code?: unknown } | null)?.code;
+  console.warn(`[agent-network] ${origin} failed${typeof code === "string" ? ` [${code}]` : ""}; connections go on as decided`);
+}
+
 /** The one decision both gates ask for each new connection, with who opened it. Unknown who, or no policy to read,
- * denies. In Livre, `reached` records the destination once the connection is open. */
+ * denies. In Livre, `reached` records the destination once the connection is open. A source that fails to record or
+ * to report a denial changes nothing: the connection goes on as decided, and `reached` and `denied` never throw. */
 export function checkAgentConnection(
   target: { host: string; port: number },
   who: { bot: string; person: string | null } | null,
@@ -119,8 +135,14 @@ export function checkAgentConnection(
   const entry: DestinationEntry = { host: target.host, port: target.port, bot: who.bot, person: who.person };
   const decision = decideAgentNetwork(target, { policy, ...(botAllow ? { botAllow } : {}) });
   if (!decision.allow) {
-    source.denied?.({ ...entry, reason: decision.reason });
+    try { source.denied?.({ ...entry, reason: decision.reason }); } catch (error) { warnSourceFailure("a denial report", error); }
     return decision;
   }
-  return { allow: true, reached: () => { if (policy.mode === "free") source.record(entry); } };
+  return {
+    allow: true,
+    reached: () => {
+      if (policy.mode !== "free") return;
+      try { source.record(entry); } catch (error) { warnSourceFailure("the destinations log", error); }
+    },
+  };
 }

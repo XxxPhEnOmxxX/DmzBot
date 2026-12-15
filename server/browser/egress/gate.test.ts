@@ -7,6 +7,7 @@ import type { NetworkInterfaceInfo } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LinkOpened } from "../../../electron/device-link-protocol.mjs";
+import { checkAgentConnection, type AgentNetwork, type AgentNetworkSource } from "../../agent-network/policy.ts";
 import { familiesInTurn, gateChromeFlags, openGate, resolveTarget, type EgressGate, type GateTarget } from "./gate.ts";
 import { ownAddresses, refusalFor, type EgressRules, type Refusal } from "./policy.ts";
 
@@ -538,6 +539,47 @@ describe("egress gate with an admission step (the agents' network policy in serv
       expect(refused.code).toBe(5);
       expect(reached).toEqual([echoPort]);
     } finally {
+      await new Promise<void>((resolve) => echo.close(() => resolve()));
+    }
+  });
+
+  it("goes on as decided when the policy's source fails to record or to report, and leaves no destination open", async () => {
+    const escaped: unknown[] = [];
+    const onEscape = (error: unknown) => { escaped.push(error); };
+    process.on("uncaughtException", onEscape);
+    process.on("unhandledRejection", onEscape);
+    const destinations = new Set<NodeNet.Socket>();
+    const echo = NodeNet.createServer((socket) => { destinations.add(socket); socket.on("close", () => destinations.delete(socket)); socket.pipe(socket); });
+    await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", resolve));
+    const echoPort = (echo.address() as NodeNet.AddressInfo).port;
+    let policy: AgentNetwork = { mode: "free", destinations: [] };
+    const fail = () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); };
+    const source: AgentNetworkSource = { policy: () => policy, botAllow: () => undefined, record: fail, denied: fail };
+    try {
+      const opened = await openGate({
+        decide: (target, addresses) => refusalFor(target, addresses, desktopRules, ownAddresses(interfaces())),
+        admit: (target) => {
+          const verdict = checkAgentConnection(target, { bot: "bot-a", person: "p_ana" }, source);
+          return verdict.allow ? { reached: verdict.reached } : { refused: verdict.reason };
+        },
+      });
+      gates.push(opened);
+      const open = await connectThrough(opened.port, ipv4Target("127.0.0.1", echoPort));
+      expect(open.code).toBe(0);
+      const echoed = new Promise<string>((resolve) => open.socket.once("data", (chunk: Buffer) => resolve(chunk.toString())));
+      open.socket.write("ping");
+      expect(await echoed).toBe("ping");
+      open.socket.destroy();
+      await vi.waitFor(() => expect(destinations.size).toBe(0));
+      policy = { mode: "allowlist", destinations: ["elsewhere.exemplo.com"] };
+      const refused = await connectThrough(opened.port, ipv4Target("127.0.0.1", echoPort));
+      refused.socket.destroy();
+      expect(refused.code).toBe(2);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(escaped).toEqual([]);
+    } finally {
+      process.off("uncaughtException", onEscape);
+      process.off("unhandledRejection", onEscape);
       await new Promise<void>((resolve) => echo.close(() => resolve()));
     }
   });

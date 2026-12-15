@@ -351,6 +351,26 @@ describe("the box's egress gate under the agents' network policy (server mode)",
     expect(await connectAs(opened.socketPath, `api.exemplo.com:${httpPort}`, basic(TOKEN))).toEqual({ status: "403", blocked: "outside-policy" });
   });
 
+  it("a source that fails to record or to report a denial changes no answer, and nothing escapes the gate", async () => {
+    const escaped: unknown[] = [];
+    const onEscape = (error: unknown) => { escaped.push(error); };
+    process.on("uncaughtException", onEscape);
+    process.on("unhandledRejection", onEscape);
+    cleanup.push(() => { process.off("uncaughtException", onEscape); process.off("unhandledRejection", onEscape); });
+    const { httpPort } = await upstreams();
+    let policy: AgentNetwork = { mode: "free", destinations: [] };
+    const fail = () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); };
+    const source: AgentNetworkSource = { policy: () => policy, botAllow: () => undefined, record: fail, denied: fail };
+    const { opened } = await gate({ agentNetwork: () => ({ source, personOf: () => "p_ana" }) });
+    expect((await connectAs(opened.socketPath, `api.exemplo.com:${httpPort}`, basic(TOKEN))).status).toBe("200");
+    expect((await getAs(opened.socketPath, `http://api.exemplo.com:${httpPort}/`, basic(TOKEN))).status).toBe(200);
+    policy = { mode: "allowlist", destinations: ["elsewhere.test"] };
+    expect(await connectAs(opened.socketPath, `api.exemplo.com:${httpPort}`, basic(TOKEN))).toEqual({ status: "403", blocked: "outside-policy" });
+    expect((await getAs(opened.socketPath, `http://api.exemplo.com:${httpPort}/`, basic(TOKEN))).status).toBe(403);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(escaped).toEqual([]);
+  });
+
   it("no policy opens a fixed block", async () => {
     const net = network(() => ({ mode: "allowlist", destinations: ["intranet.exemplo.com"] }));
     const { opened } = await gate({ agentNetwork: () => net.value, blocked: () => true });

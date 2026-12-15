@@ -392,3 +392,9 @@ Ficam:
 
 - **Item fora:** o teste “a versão anterior lê `config.json` e o registro do bot com os campos novos” não foi escrito, por decisão do usuário ([#05-sem-compatibilidade](../../../docs/changes/decisions.md#05-sem-compatibilidade)): o projeto não tem instalação funcionando. `agentNetwork` e `networkAllow` continuam aditivos e opcionais.
 - **Identidade nos gates:** como em [#contratos-da-tarefa-15-da-05](../../../docs/changes/decisions.md#contratos-da-tarefa-15-da-05). A caixa reconhece cada processo pelo token do broker no `Proxy-Authorization`, e o navegador pela sessão, via `who`. A ligação ao `server/index.ts` fica para as tarefas 16 e 17.
+- **Correções do Code Review da Tarefa 15** ([#code-review-da-tarefa-15](../../../docs/changes/decisions.md#code-review-da-tarefa-15)), sobre `3968a03ec1`:
+  1. `checkAgentConnection` protege `record` e `denied` com try/catch. Uma falha da fonte não derruba nem pendura a conexão, que segue o veredito já decidido. A falha vira uma linha de aviso no log do servidor só com a origem (registro de destinos ou aviso de recusa) e o código do erro, sem token, destino, bot nem pessoa, no máximo uma por minuto para cada origem.
+  2. No modo servidor, o gate do navegador não oferece o `upstream` pelo computador de casa. Um site de `opensFromHome` passa pelo `admit`.
+  3. As referências a "tasks 16 and 17" e "Task 17" nos comentários citam a ligação mínima da 05 e a 2026-12-14-28.
+  - Os nits das linhas empacotadas e do teste de "as abertas terminam sozinhas" ficam de fora, por decisão do orquestrador.
+  - Testes novos, vermelhos contra `3968a03ec1` e verdes depois: `policy.test.ts`, o gate da caixa (`egress-gate.test.ts`: CONNECT e HTTP simples), o gate do navegador (`gate.test.ts`) e `registry.test.ts` (Cloud em modo servidor).

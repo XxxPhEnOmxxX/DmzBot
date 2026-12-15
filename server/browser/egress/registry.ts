@@ -94,8 +94,8 @@ export interface EgressSetup {
   /** DMZ_MODE=server: the fixed blocks hold, and the owner's switch, allow-list and a bot's ports open nothing. Read
    * from the environment when not given. */
   serverMode?: boolean;
-  /** Server mode: the bot using `session` and who asked its current turn (server/index.ts, tasks 16 and 17); without
-   * it, or when it answers null, each new connection is refused. */
+  /** Server mode: the bot using `session` and who asked its current turn (server/index.ts, 2026-12-13-05's minimal
+   * wiring, then 2026-12-14-28); without it, or when it answers null, each new connection is refused. */
   who?(session: string): { bot: string; person: string | null } | null;
   /** Server mode: the agents' network policy, read at each new connection; null refuses every connection. */
   agentNetwork?(): AgentNetworkSource | null;
@@ -181,7 +181,9 @@ export class BrowserEgress {
         onRefusal: (target, reason) => this.note(session, target, reason as Refusal),
         resolve: this.setup.resolve,
         upstreamProxy: () => parseSocks5Proxy(this.setup?.config()?.proxy),
-        upstream: (target) => !this.setup?.config()?.proxy && opensFromHome(target.host) ? this.through(session) : null,
+        // Server mode lends no computer's connection: every connection goes this server's own way, through admit.
+        upstream: (target) => !this.setup?.serverMode && !this.setup?.config()?.proxy && opensFromHome(target.host)
+          ? this.through(session) : null,
         port: this.ports.get(session),
       });
       this.gates.set(session, gate);

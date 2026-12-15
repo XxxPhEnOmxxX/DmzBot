@@ -540,8 +540,9 @@ export class BotBox {
    * for a box started later. */
   trustTurnBearers(lookup: TurnBearerLookup | null): void { this.turnBearers = lookup; this.runner?.trustTurnBearers(lookup); }
 
-  /** Server mode: the agents' network policy and who asked each conversation (server/index.ts, tasks 16 and 17), read at
-   * each new connection; until it is given, the egress gate refuses every connection. */
+  /** Server mode: the agents' network policy and who asked each conversation (server/index.ts, 2026-12-13-05's
+   * minimal wiring, then 2026-12-14-28), read at each new connection; until it is given, the egress gate refuses every
+   * connection. */
   governNetwork(network: BoxAgentNetwork | null): void { this.agentNetwork = network; }
 
   /** On a Team Cloud: the audience rule for every box (server/host/team-box-scope.ts). Kept for a box started later. */

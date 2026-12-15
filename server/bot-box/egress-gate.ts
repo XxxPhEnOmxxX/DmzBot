@@ -43,7 +43,8 @@ export interface EgressGateOptions {
   agentNetwork?(): BoxAgentNetwork | null;
 }
 
-/** What server/index.ts gives the box for the agents' network (tasks 16 and 17): the policy and who asked a conversation. */
+/** What server/index.ts gives the box for the agents' network (2026-12-13-05's minimal wiring, then 2026-12-14-28): the
+ * policy and who asked a conversation. */
 export interface BoxAgentNetwork {
   source: AgentNetworkSource;
   personOf(threadId: string): string | null;

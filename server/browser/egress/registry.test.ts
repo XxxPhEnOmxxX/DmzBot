@@ -343,6 +343,28 @@ describe("the agents' network policy in a bot's browser (server mode)", () => {
     }
   });
 
+  it("on a server-mode Cloud home, a site that turns away data centres goes through the policy, never the person's computer", async () => {
+    const lent: string[] = [];
+    const device = () => ({ open: async (target: { host: string; port: number }) => { lent.push(`${target.host}:${target.port}`); return { refused: "home-network" }; } });
+    for (const [who, reason] of [[() => ({ bot: "bot-a", person: "p_ana" }), "outside-policy"], [() => null, "no-identity"]] as const) {
+      const denied: unknown[] = [];
+      const source: AgentNetworkSource = { policy: () => ({ mode: "allowlist", destinations: ["api.exemplo.com"] }), botAllow: () => undefined, record: () => {}, denied: (entry) => denied.push(entry) };
+      const value = new BrowserEgress();
+      value.configure({
+        host: "cloud", serverMode: true, config: () => ({}), listeners: new OwnListeners("cloud", { env: {}, ...noScans }), ownership,
+        resolve: async () => PUBLIC, device, who, agentNetwork: () => source,
+      });
+      try {
+        expect(await socksCode(await value.open("session-a"), "www.instagram.com", 443), reason).toBe(2);
+        expect(value.takeNotice("session-a"), reason).toContain('"www.instagram.com:443" (blocked:');
+        if (reason === "outside-policy") expect(denied).toEqual([{ host: "www.instagram.com", port: 443, bot: "bot-a", person: "p_ana", reason }]);
+      } finally {
+        await value.close();
+      }
+    }
+    expect(lent, "the person's computer was asked for a connection").toEqual([]);
+  });
+
   it("local mode never consults the policy: a destination its own rules allow goes on to connect", async () => {
     let asked = 0;
     const value = new BrowserEgress();

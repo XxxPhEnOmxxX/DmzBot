@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { checkAgentConnection, decideAgentNetwork, parseDestination, type AgentNetwork, type AgentNetworkSource } from "./policy.ts";
 
@@ -113,6 +113,47 @@ describe("checkAgentConnection: the one decision both gates ask at each new conn
     expect(checkAgentConnection(target, who, null)).toEqual({ allow: false, reason: "no-policy" });
     const broken = source(() => { throw new Error("config.json unreadable"); });
     expect(checkAgentConnection(target, who, broken.value)).toEqual({ allow: false, reason: "no-policy" });
+  });
+
+  it("a source that fails to record or to report a denial changes nothing, and says so in one log line a minute", () => {
+    const lines: string[] = [];
+    vi.spyOn(console, "warn").mockImplementation((...args: unknown[]) => { lines.push(args.map(String).join(" ")); });
+    // An hour past any earlier warning of this module, so the minute starts here.
+    let now = Date.now() + 3_600_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    const token = `dmz_t0_${"a1".repeat(24)}`;
+    let policy: AgentNetwork = FREE;
+    const fail = () => { throw Object.assign(new Error(`ENOSPC: no space left on device, write '/data/api.exemplo.com ${token}'`), { code: "ENOSPC" }); };
+    const value: AgentNetworkSource = { policy: () => policy, botAllow: () => undefined, record: fail, denied: fail };
+    const reachTwice = () => {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const verdict = checkAgentConnection(target, who, value);
+        expect(verdict.allow).toBe(true);
+        if (verdict.allow) expect(() => verdict.reached()).not.toThrow();
+      }
+    };
+    const denyTwice = () => {
+      for (let attempt = 0; attempt < 2; attempt += 1) expect(checkAgentConnection(target, who, value)).toEqual({ allow: false, reason: "outside-policy" });
+    };
+    try {
+      reachTwice();
+      policy = allowlist("elsewhere.exemplo.com");
+      denyTwice();
+      const RECORD = "[agent-network] the destinations log failed [ENOSPC]; connections go on as decided";
+      const DENIAL = "[agent-network] a denial report failed [ENOSPC]; connections go on as decided";
+      expect(lines, "one line for each origin in the same minute, never two of one").toEqual([RECORD, DENIAL]);
+      now += 59_999;
+      denyTwice();
+      policy = FREE;
+      reachTwice();
+      expect(lines).toHaveLength(2);
+      now += 1;
+      reachTwice();
+      expect(lines, "a minute on, the destinations log says so again, alone").toEqual([RECORD, DENIAL, RECORD]);
+      for (const line of lines) for (const secret of ["api.exemplo.com", token, "bot-a", "p_ana"]) expect(line).not.toContain(secret);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("a process with no conversation is recorded with no person, and still under the policy and the bot's list", () => {
