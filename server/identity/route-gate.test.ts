@@ -102,7 +102,7 @@ describe("each rule against each caller", () => {
   it("answers 404 to everyone on an `off` route, with the reason", () => {
     for (const caller of [OWNER, MEMBER, STRANGER, TURN]) {
       expect(judgeRoute("POST", "/api/auth/pair", caller)).toEqual({ allow: false, status: 404, code: "server_mode" });
-      expect(status("GET", "/api/pair", caller)).toBe(404);
+      expect(status("GET", "/api/cloud/plan", caller)).toBe(404);
     }
   });
 });

@@ -54,13 +54,6 @@ export function handedOnForOwner(turn: CloudLendingTurn): boolean {
   return origin?.kind === "user" && origin.lends === true && turn.ownerPerson(origin.person);
 }
 
-/** This turn answers a line the owner wrote: no run of a routine or a webhook, and no line a bot handed in. */
-export function answersOwnersLine(turn: CloudLendingTurn): boolean {
-  const { request } = turn;
-  if (!request?.messageId || request.stopped || request.automation !== undefined || !request.generations.has(turn.generation)) return false;
-  return turn.ownerPerson(personOf(turn.thread.find((line) => line.id === request.messageId)));
-}
-
 export type CloudLendingRefusal = "unproven" | "not-owner" | "someone-else";
 
 /** What a refused call hears after the words for the person, since a bot told "start a new conversation" does it itself. */
@@ -97,10 +90,6 @@ export function changedRoutineRefusalText(name: string, device: "Mac" | "PC" | "
   return `"${name}" can't use your ${device} because it isn't confirmed as yours: it was last changed or made outside your own chats. Open it and save it to make it yours again.`;
 }
 
-/** On a team nobody's own computer is lent: the team's bots use the team's cloud computer. */
-export function teamLendingRefusal(team: string): string {
-  return `${team}'s bots never use anyone's own computer; they use ${team}'s cloud computer.`;
-}
 
 /** Who may use the lent computer. */
 export function cloudHomeLendingRefusal(turn: CloudLendingTurn): CloudLendingRefusal | null {

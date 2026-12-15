@@ -73,14 +73,12 @@ describe("where turns wait for room, and the one setting", () => {
     for (const value of [undefined, "", "auto", "-3", "2.5", "many"]) expect(turnsSetting(value)).toBe("auto");
   });
 
-  it("is on for a Cloud home and for a self-hosted Linux server in a container with a limit, never for the desktop app, and elsewhere only when asked for", () => {
+  it("is on for a self-hosted Linux server in a container with a limit, never for the desktop app, and elsewhere only when asked for", () => {
     const limited = () => true, open = () => false;
     expect(gateHost({}, "linux", limited)).toBe("server");
     expect(gateHost({}, "linux", open)).toBeNull();
     expect(gateHost({ DMZ_TURNS_MAX_RUNNING: "auto" }, "linux", open)).toBe("server");
     expect(gateHost({ DMZ_TURNS_MAX_RUNNING: "8" }, "linux", open)).toBe("server");
-    expect(gateHost({ DMZ_CLOUD_ROLE: "home" }, "linux", open)).toBe("cloud");
-    expect(gateHost({ DMZ_CLOUD_ROLE: "team", DMZ_TURNS_MAX_RUNNING: "off" }, "linux", open)).toBe("cloud");
     expect(gateHost({ DMZ_DESKTOP_PARENT: "1" }, "linux", limited)).toBeNull();
     expect(gateHost({ DMZ_DESKTOP_PARENT: "1", DMZ_TURNS_MAX_RUNNING: "4" }, "linux", limited)).toBeNull();
     expect(gateHost({ DMZ_TURNS_MAX_RUNNING: "off" }, "linux", limited)).toBeNull();

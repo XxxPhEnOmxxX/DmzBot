@@ -33,7 +33,7 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/routes/pair-extension.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/routines.ts", 3, "whose routine it is and who started a run: 2026-12-13-10"],
   ["server/routes/share-computer.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/routes/shared-computers.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
+  ["server/routes/shared-computers.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/team-owners.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/threads.ts", 1, "the owner opening a file outside the bot's folders: 2026-12-13-05"],
 ];

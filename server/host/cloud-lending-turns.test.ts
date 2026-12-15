@@ -6,7 +6,7 @@ const OWNER = "p_owner";
 const turn = { botId: "b1", threadId: "t1", generation: "g1" };
 const own = { id: "m1", role: "user", sender: { id: OWNER } };
 
-function lending({ lines = [own] as Record<string, unknown>[], room = false, team = null as string | null, starter = undefined as string | undefined, openedBy = undefined as object | undefined,
+function lending({ lines = [own] as Record<string, unknown>[], room = false, starter = undefined as string | undefined, openedBy = undefined as object | undefined,
   request = { messageId: "m1", generations: new Set(["g1"]) } as { messageId?: string; generations: Set<string>; origin?: unknown; automation?: string; checkBack?: { id: string; ownerLine: string } } } = {}) {
   let opened = openedBy;
   const host = createCloudLendingTurns({
@@ -17,7 +17,6 @@ function lending({ lines = [own] as Record<string, unknown>[], room = false, tea
       taskByThread: () => ({ threadId: "t1", ...(opened ? { openedBy: opened } : {}) }),
       setTaskOpenedBy: (_botId: string, _threadId: string, next: object) => { opened = next; return null; },
     } as never,
-    cloudHome: true, team,
     directRequest: () => request as never,
     threadStarter: () => starter,
     ownerPerson: (person) => person === OWNER,
@@ -39,17 +38,6 @@ const webhookPost = { id: "w1", role: "bot", webhookPost: true };
 describe("handing the lent computer on (server/host/cloud-lending-turns.ts)", () => {
   const proven = { kind: "user" as const, request: "Tidy Downloads", person: OWNER, lends: true as const };
   const handedTurn = { messageId: undefined, generations: new Set(["g1"]), origin: proven };
-  it("a turn answering the owner's own clean line may hand it on; a card, a guest or a locked bot may not", () => {
-    expect(lending().host.handsOnLending(turn)).toBe(true);
-    expect(lending({ lines: [{ id: "m1", role: "user", sender: { id: "p_guest" } }] }).host.handsOnLending(turn)).toBe(false);
-    expect(lending({ lines: [own, { id: "g1", role: "user", sender: { id: "p_guest" } }] }).host.handsOnLending(turn)).toBe(false);
-  });
-  it("work already handed on that way may hand it on again; a routine's or webhook's run, a room or a Cloud team never can", () => {
-    expect(lending({ lines: [{ id: "brief", role: "bot" }], request: handedTurn }).host.handsOnLending(turn)).toBe(true);
-    expect(lending({ request: { messageId: "m1", generations: new Set(["g1"]), automation: "schedule" } }).host.handsOnLending(turn)).toBe(false);
-    expect(lending({ room: true }).host.handsOnLending(turn)).toBe(false);
-    expect(lending({ team: "Acme" }).host.handsOnLending(turn)).toBe(false);
-  });
   it("a thread a turn like that opened passes the opened-by-a-bot gate; anyone else's opening still shuts it", () => {
     const opened = { botId: "b2", name: "Two", at: 1 };
     expect(lending({ lines: [{ id: "brief", role: "bot" }], request: handedTurn, openedBy: { ...opened, forOwner: true } }).host.cloudLendingRefusal(turn)).toBeNull();
@@ -91,7 +79,6 @@ describe("what a turn hears when it can't use the lent Mac (server/host/cloud-le
     expect(host.cloudBotOpened("t1")).toBe(true);
     expect(host.cloudLendingRefusal(turn)).toBe("someone-else");
     expect(host.cloudLendingRefusalNotice(turn)).toBe("A bot opened this conversation, so it can't use your Mac. Start a new conversation with this bot to use it.");
-    expect(host.cloudLendingView(turn)).toBe(false);
     expect(lending().host.cloudBotOpened("t1")).toBe(false);
   });
   it("another person's line still says so", () => {
@@ -107,10 +94,6 @@ describe("what a turn hears when it can't use the lent Mac (server/host/cloud-le
     expect(ONLY_THE_PERSON).toMatch(/a conversation you open yourself/u);
     expect(ONLY_THE_PERSON).toMatch(/another bot/u);
   });
-  it("on a team the bots have a computer to use, so nothing tells them to stop", () => {
-    const { host } = lending({ team: "Acme", lines: [handedIn] });
-    expect(host.cloudLendingRefusalForBot(turn)).toBe("Acme's bots never use anyone's own computer; they use Acme's cloud computer.");
-  });
 });
 
 describe("a routine someone else changed (email 1a1bca40)", () => {
@@ -124,7 +107,6 @@ describe("a routine someone else changed (email 1a1bca40)", () => {
         botByThread: () => ({ id: "b1" }),
         taskByThread: () => ({ threadId: "t1", routineRunId: "run1" }),
       } as never,
-      cloudHome: true,
       directRequest: () => ({ messageId: "m1", generations: new Set(["g1"]), automation: trigger }),
       threadStarter: () => undefined,
       ownerPerson: (person) => person === OWNER,
@@ -162,7 +144,7 @@ describe("a routine's lines read one by one (server/host/cloud-lending-turns.ts)
     const counts = { list: 0, held: 0, asked: 0 };
     const host = createCloudLendingTurns({
       store: { groupByThread: () => undefined, messagesFor: () => lines, botByThread: () => ({ id: "b1" }), taskByThread: () => ({ threadId: "t1" }), setTaskOpenedBy: () => null } as never,
-      cloudHome: true, team: null, directRequest: () => undefined as never, threadStarter: () => undefined, ownerPerson: () => true, cardAnswerer: () => undefined,
+      directRequest: () => undefined as never, threadStarter: () => undefined, ownerPerson: () => true, cardAnswerer: () => undefined,
       activeRoutineRun: () => null, ownerStartedRun: () => false, routineRunIsOwners: () => false,
       routines: () => manager(counts) as never,
       routineAuthors: { authored: (id: string) => { counts.asked += 1; return authored(id); } } as never,

@@ -16,8 +16,6 @@ it("a ChatGPT plan account signs in with a device code on a server of the person
   // The desktop app's own server and a source checkout keep the browser sign-in.
   expect(on("global", { DMZ_DESKTOP_PARENT: "1" })).toBe(false);
   expect(on("source")).toBe(false);
-  // A Cloud always uses the device code.
-  expect(on("source", { DMZ_CLOUD_ROLE: "home", DMZ_CLOUD_MACHINE_ID: "m", DMZ_CLOUD_ADMIN_URL: "https://admin.example.test", DMZ_CLOUD_BOOTSTRAP_SECRET: "s".repeat(32), DMZ_PUBLIC_URL: "https://home.example.test" })).toBe(true);
   // A server account that already holds a browser sign-in keeps it.
   mkdirSync(chatgptAccountDirectory("chatgpt-plan", dataDir), { recursive: true });
   writeFileSync(join(chatgptAccountDirectory("chatgpt-plan", dataDir), "credentials.json"), "{}");
