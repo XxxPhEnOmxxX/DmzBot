@@ -85,13 +85,15 @@ Preserve credenciais como entradas de escrita no mecanismo existente. Exponha ap
 
 Uma mudança, uma branch `dev/<id-da-mudança>-<slug>` num worktree próprio, e um pull request; o fluxo está em [`docs/changes/pull-requests.md`](docs/changes/pull-requests.md). Commits previstos no plano seguem `tipo(contexto): resumo (id-da-mudança)`, com autoria de Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria automática.
 
-Com o plano aprovado, são liberados: push da branch, abrir o PR em rascunho, aplicar o label `full-ci` e marcá-lo pronto uma vez, com o gate local verde e a `main` atual na branch. Marcar pronto pede a execução completa do CI. O merge é do agente, que o faz sem novo pedido (`gh pr merge <n> --merge`) quando o PR cumpre todos os requisitos da mudança: CI verde em todos os workflows, `main` atual na branch, linha `entregue`, ledger e relatório commitados e nenhuma revisão aberta (ADR 0006). Nenhum workflow faz o merge. Se algum requisito falta, não faça o merge e diga o que falta.
+Com o plano aprovado, são liberados: push da branch, abrir o PR em rascunho, aplicar o label `full-ci` e marcá-lo pronto uma vez, com o gate local verde e a `main` atual na branch. Marcar pronto pede a execução completa do CI. O merge é do agente, que o faz sem novo pedido (`gh pr merge <n> --merge`) quando o PR cumpre todos os requisitos da mudança: CI verde em todos os workflows, `main` atual na branch, aprovação de um agente de Code Review válida para o diff da mudança (`git diff origin/main...HEAD`), linha `entregue`, ledger e relatório commitados e nenhuma revisão aberta (ADR 0006). Um merge da `main` sem resolução manual (`git show --remerge-diff` vazio) mantém a aprovação e só pede o CI verde de novo; outro commit, ou merge com resolução manual, volta ao mesmo revisor, só no que mudou. O orquestrador mantém a fila dos PRs aprovados e faz um merge por vez. Nenhum workflow faz o merge. Se algum requisito falta, não faça o merge e diga o que falta.
 
 Auto-fix é obrigatório: ligue-o ao abrir o PR, antes de marcá-lo pronto. Em CI vermelho, conflito ou revisão, corrija com teste e empurre até ficar verde; falha anterior à mudança só se classifica.
 
+Re-execução única: com o CI vermelho só em testes que a mudança não toca (nem o arquivo de teste nem o módulo que ele cobre), o agente roda `gh run rerun <id> --failed` uma vez, sem pedido, e registra no PR. Se o mesmo teste falha de novo, pare e leve ao orquestrador; a entrada em `scripts/testing/ci-retry-list.json` é correção à parte, só de teste. Teste tocado pela mudança nunca é re-executado (ADR 0006, item 7).
+
 Limpeza automática: `scripts/clean-branches.mjs` apaga, sem pedido, só as branches e os worktrees aprovados em todas as suas validações (ADR 0004). Rode-o ao publicar uma mudança `verificada` e nunca o contorne: o que ele mantém, fica, com o motivo informado.
 
-Exigem pedido explícito: merge fora dos requisitos da ADR 0006, push na `main`, push forçado, qualquer outra exclusão de branch ou worktree, voltar a marcar pronto, re-executar ou disparar workflow, criar labels, mudar configurações do repositório e qualquer outra publicação. Hook opcional desativado.
+Exigem pedido explícito: merge fora dos requisitos da ADR 0006, push na `main`, push forçado, qualquer outra exclusão de branch ou worktree, voltar a marcar pronto, re-executar workflow fora da re-execução única, disparar workflow, criar labels, mudar configurações do repositório e qualquer outra publicação. Hook opcional desativado.
 
 ## Frontend
 
