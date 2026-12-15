@@ -52,6 +52,11 @@ settings() {
   DOMAIN=""
   # The server's first owner (2026-12-12-09, E2): made with `dmzbot owner create` once the server answers.
   OWNER_EMAIL=""
+  # The mail server for the sign-in codes (M1), optional: its URL, which holds its password, comes from a file of root's
+  # alone, never an argument (which shows in ps); without one, the owner sets it in /configurar.
+  SMTP_URL_FILE=""
+  SMTP_URL=""
+  SMTP_FROM=""
   # The edge's parameters (install.env): the ACME e-mail, the addresses allowed in (none: everyone) and the limit per IP.
   ACME_EMAIL=""
   ALLOWED_IPS=""
@@ -110,6 +115,8 @@ usage() {
   say "  --domain NAME      the name people will open, already pointing at this server"
   say "  --acme-email ADDR  the e-mail the HTTPS certificates are registered with (kept in install.env)"
   say "  --owner-email ADDR the server's first owner, who gets a one-time sign-in link here (first install only)"
+  say "  --smtp-url-file FILE  a file (chmod 600) holding the mail server's URL for the sign-in codes, like"
+  say "                     smtps://user:PASSWORD@smtp.example.com:465; with --smtp-from ADDR, the address they come from"
   say "  --allowed-ips LIST only these addresses reach DmzBot, like \"203.0.113.7 198.51.100.0/24\"; \"\" lets everyone in"
   say "  --age-recipient KEY the age public key the daily backup is encrypted to (age1…; the private key stays elsewhere)"
   say "  --backup-copy-command-file FILE  a file (chmod 600) holding the one-line command that copies each backup off"
@@ -126,11 +133,13 @@ parse() {
       --install-docker) INSTALL_DOCKER=1 ;;
       # The bots always run in the sandbox (2026-12-12-09, Q62); compose.box.yaml is always applied.
       --no-sandbox) fail "The installer no longer takes --no-sandbox: a DmzBot server always runs its bots in the sandbox." ;;
-      --domain | --owner-email | --dir | --acme-email | --allowed-ips | --age-recipient | --backup-copy-command-file)
+      --domain | --owner-email | --smtp-url-file | --smtp-from | --dir | --acme-email | --allowed-ips | --age-recipient | --backup-copy-command-file)
         [ $# -ge 2 ] || fail "$1 needs a value. $(usage)"
         case "$1" in
           --domain) DOMAIN=$2 ;;
           --owner-email) OWNER_EMAIL=$2 ;;
+          --smtp-url-file) SMTP_URL_FILE=$2 ;;
+          --smtp-from) SMTP_FROM=$2 ;;
           --dir) INSTALL_DIR=$2 ;;
           --acme-email) ACME_EMAIL=$2 ;;
           --allowed-ips) ALLOWED_IPS=$2 ALLOWED_IPS_GIVEN=1 ;;
@@ -141,6 +150,8 @@ parse() {
         ;;
       --domain=*) DOMAIN=${1#--domain=} ;;
       --owner-email=*) OWNER_EMAIL=${1#--owner-email=} ;;
+      --smtp-url-file=*) SMTP_URL_FILE=${1#--smtp-url-file=} ;;
+      --smtp-from=*) SMTP_FROM=${1#--smtp-from=} ;;
       --acme-email=*) ACME_EMAIL=${1#--acme-email=} ;;
       --allowed-ips=*) ALLOWED_IPS=${1#--allowed-ips=} ALLOWED_IPS_GIVEN=1 ;;
       --age-recipient=*) AGE_RECIPIENT=${1#--age-recipient=} ;;
@@ -162,9 +173,10 @@ parse() {
     *.*) ;;
     *) fail "$DOMAIN is not a full domain name. Give a name like bots.example.com." ;;
   esac
-  if [ -n "$OWNER_EMAIL" ] && ! printf '%s' "$OWNER_EMAIL" | grep -Eqx '[A-Za-z0-9._%+-]+@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}'; then
+  if [ -n "$OWNER_EMAIL" ] && ! is_email "$OWNER_EMAIL"; then
     fail "$OWNER_EMAIL is not an e-mail address. Give the address the first owner will sign in with, like owner@example.com."
   fi
+  check_smtp_options
   check_backup_options
   case "$INSTALL_DIR" in
     /?*) ;;
@@ -175,15 +187,42 @@ parse() {
   esac
 }
 
-# The copy command, from its file: refused, without a word of what it says, when others on this server can read it.
+is_email() { printf '%s' "$1" | grep -Eqx '[A-Za-z0-9._%+-]+@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}'; }
+
+# A file that holds a secret: refused, without a word of what it says, when others on this server can read it.
+private_file() { # file what-it-holds why-it-is-secret
+  [ -f "$1" ] || fail "$1 is not a file. Write $2 in a file, chmod 600 it, and give its path."
+  mode=$(stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1" 2>/dev/null || true)
+  case "$mode" in "" | *[!0-7]*) fail "The mode of $1 could not be read." ;; esac
+  if [ $((0$mode & 077)) -ne 0 ]; then
+    fail "$1 can be read by others on this server, and $3. Run: chmod 600 $1  and then run this again."
+  fi
+}
+
+# The mail server's URL and sender go together. The URL is kept in .env in single quotes, which Compose reads as they
+# are (a $ in the password stays one), so it may not hold a quote or a backslash: URL-encoded, they are the same URL.
+check_smtp_options() {
+  case "${SMTP_URL_FILE:+url}${SMTP_FROM:+from}" in
+    url | from) fail "--smtp-url-file and --smtp-from go together: the mail server's URL, and the address the sign-in codes come from." ;;
+    "") return 0 ;;
+  esac
+  private_file "$SMTP_URL_FILE" "the mail server's URL" "the mail server's URL holds its password"
+  SMTP_URL=$(cat "$SMTP_URL_FILE")
+  [ -n "$SMTP_URL" ] || fail "$SMTP_URL_FILE is empty: write the mail server's URL in it, like smtps://user:PASSWORD@smtp.example.com:465."
+  case "$SMTP_URL" in
+    *" "* | *"	"* | *"
+"*) fail "The mail server's URL in $SMTP_URL_FILE must be one line, with no spaces." ;;
+    *\'* | *\\*) fail "The mail server's URL in $SMTP_URL_FILE cannot be kept in .env as it is. Write a ' in it as %27 and a \\ as %5C." ;;
+    smtps://?* | smtp://?*) ;;
+    *) fail "The mail server's URL in $SMTP_URL_FILE must start with smtps:// or smtp://, like smtps://user:PASSWORD@smtp.example.com:465." ;;
+  esac
+  is_email "$SMTP_FROM" || fail "$SMTP_FROM is not an e-mail address. Give the address the sign-in codes come from, like codes@example.com."
+}
+
+# The copy command, from its file of root's alone.
 read_copy_command() {
   [ -n "$COPY_COMMAND_FILE" ] || return 0
-  [ -f "$COPY_COMMAND_FILE" ] || fail "$COPY_COMMAND_FILE is not a file. Write the copy command in a file, chmod 600 it, and give its path."
-  mode=$(stat -c '%a' "$COPY_COMMAND_FILE" 2>/dev/null || stat -f '%Lp' "$COPY_COMMAND_FILE" 2>/dev/null || true)
-  case "$mode" in "" | *[!0-7]*) fail "The mode of $COPY_COMMAND_FILE could not be read." ;; esac
-  if [ $((0$mode & 077)) -ne 0 ]; then
-    fail "$COPY_COMMAND_FILE can be read by others on this server, and a copy command may hold a credential. Run: chmod 600 $COPY_COMMAND_FILE  and then run this again."
-  fi
+  private_file "$COPY_COMMAND_FILE" "the copy command" "a copy command may hold a credential"
   COPY_COMMAND=$(cat "$COPY_COMMAND_FILE")
   [ -n "$COPY_COMMAND" ] || fail "$COPY_COMMAND_FILE is empty: write the copy command in it, or give --backup-copy-command-file \"\" to stop copying."
 }
@@ -1057,6 +1096,10 @@ ENV
   # A gigabyte of memory stays with the system and Caddy.
   [ -n "$(env_value DMZ_MEM_LIMIT)" ] || set_env DMZ_MEM_LIMIT "$((memory_mb - 1024))m"
   [ -n "$(env_value DMZ_CPUS)" ] || set_env DMZ_CPUS "$cpus"
+  if [ -n "$SMTP_URL_FILE" ]; then
+    set_env DMZ_SIGNIN_SMTP_URL "'$SMTP_URL'"
+    set_env DMZ_SIGNIN_SMTP_FROM "$SMTP_FROM"
+  fi
 }
 
 fetch() { # path-in-the-repository destination [mode]: 1 when SOURCE does not have it
@@ -1419,6 +1462,11 @@ finish() {
   say "DmzBot is running at https://$DOMAIN"
   say ""
   first_owner
+  if [ -n "$(env_value DMZ_SIGNIN_SMTP_URL)" ]; then
+    say "Sign-in codes are sent through the mail server in .env."
+  else
+    say "No mail server was given for the sign-in codes: the owner sets one at https://$DOMAIN/configurar."
+  fi
   say ""
   say "The data is backed up every day, encrypted, to $BACKUP_DIR (see: systemctl list-timers dmzbot-backup.timer)."
   say "To restore one, with the private key brought only for it: sudo $INSTALL_DIR/restore.sh FILE --identity-file -"

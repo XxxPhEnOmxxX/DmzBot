@@ -860,6 +860,70 @@ describe("the edge's parameters and Caddyfile (install.env, 2026-12-12-09)", () 
   });
 });
 
+describe("the mail server for sign-in codes (2026-12-12-09, Task 6, M1)", () => {
+  /** The mail server's URL, with its password, in a file of root's alone: never an argument, which shows in ps. */
+  const urlFile = (text: string, mode = 0o600) => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-smtp-url-"));
+    dirs.push(dir);
+    writeFileSync(join(dir, "smtp-url"), text, { mode });
+    chmodSync(join(dir, "smtp-url"), mode);
+    return join(dir, "smtp-url");
+  };
+  // A $ that .env must not expand, and an @ in the user name, URL-encoded.
+  const URL_WITH_PASSWORD = "smtps://codes%40example.com:pa$$w0rd@smtp.example.com:465";
+  const env = (result: { install: string }) => readFileSync(join(result.install, ".env"), "utf8");
+
+  it("writes the URL from its file and the sender to .env, where the server reads them, and shows the URL nowhere", () => {
+    const result = run([...INSTALL, "--smtp-url-file", urlFile(`${URL_WITH_PASSWORD}\n`), "--smtp-from", "codes@example.com"]);
+    expect(result.status, result.all).toBe(0);
+    // In single quotes: Compose reads such a value as it is, without expanding the $ of the password.
+    expect(env(result)).toContain(`\nDMZ_SIGNIN_SMTP_URL='${URL_WITH_PASSWORD}'\n`);
+    expect(env(result)).toContain("\nDMZ_SIGNIN_SMTP_FROM=codes@example.com\n");
+    expect(statSync(join(result.install, ".env")).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(result.install, "install.env"), "utf8")).not.toContain("pa$$w0rd");
+    expect(result.all).not.toContain("pa$$w0rd");
+    expect(result.calls.join("\n")).not.toContain("pa$$w0rd");
+    expect(result.stdout).toContain("Sign-in codes are sent through the mail server in .env.");
+    expect(result.stdout).not.toContain("/configurar");
+
+    const again = run(["--domain", "bots.example.com"], {}, { dir: result.dir });
+    expect(again.status, again.all).toBe(0);
+    expect(env(again)).toContain(`\nDMZ_SIGNIN_SMTP_URL='${URL_WITH_PASSWORD}'\n`);
+    expect(env(again)).toContain("\nDMZ_SIGNIN_SMTP_FROM=codes@example.com\n");
+  });
+
+  it("without one, leaves the mail server to the owner, in the first-run page", () => {
+    const result = run([...INSTALL]);
+    expect(result.status, result.all).toBe(0);
+    expect(env(result)).not.toContain("DMZ_SIGNIN_SMTP");
+    expect(result.stdout).toContain("No mail server was given for the sign-in codes: the owner sets one at https://bots.example.com/configurar.");
+  });
+
+  it("refuses, before anything runs and without a word of what the file says, a URL it cannot keep", () => {
+    const open = urlFile(URL_WITH_PASSWORD, 0o644);
+    for (const [args, why] of [
+      [["--smtp-url-file", open, "--smtp-from", "codes@example.com"], `${open} can be read by others on this server, and the mail server's URL holds its password. Run: chmod 600 ${open}  and then run this again.`],
+      [["--smtp-url-file", "/nonexistent/smtp-url", "--smtp-from", "codes@example.com"], "/nonexistent/smtp-url is not a file."],
+      [["--smtp-url-file", urlFile(""), "--smtp-from", "codes@example.com"], "is empty: write the mail server's URL in it"],
+      [["--smtp-url-file", urlFile("https://pa$$w0rd@smtp.example.com"), "--smtp-from", "codes@example.com"], "must start with smtps:// or smtp://, like smtps://user:PASSWORD@smtp.example.com:465"],
+      [["--smtp-url-file", urlFile(`${URL_WITH_PASSWORD}\nsmtps://pa$$w0rd@other.example.com`), "--smtp-from", "codes@example.com"], "must be one line, with no spaces"],
+      [["--smtp-url-file", urlFile("smtps://codes:pa$$ w0rd@smtp.example.com"), "--smtp-from", "codes@example.com"], "must be one line, with no spaces"],
+      [["--smtp-url-file", urlFile("smtps://codes:pa'$$w0rd@smtp.example.com"), "--smtp-from", "codes@example.com"], "Write a ' in it as %27 and a \\ as %5C"],
+      [["--smtp-url-file", urlFile("smtps://codes:pa\\$$w0rd@smtp.example.com"), "--smtp-from", "codes@example.com"], "Write a ' in it as %27 and a \\ as %5C"],
+      [["--smtp-url-file", urlFile(URL_WITH_PASSWORD)], "--smtp-url-file and --smtp-from go together"],
+      [["--smtp-from", "codes@example.com"], "--smtp-url-file and --smtp-from go together"],
+      [["--smtp-url-file", urlFile(URL_WITH_PASSWORD), "--smtp-from", "codes at example.com"], "codes at example.com is not an e-mail address"],
+      [["--smtp-url", URL_WITH_PASSWORD], "Unknown option --smtp-url"],
+    ]) {
+      const result = run([...INSTALL, ...args]);
+      expect(result.status, args.join(" ")).toBe(1);
+      expect(result.stderr, args.join(" ")).toContain(why);
+      expect(result.calls, args.join(" ")).toEqual([]);
+      if (!args.includes("--smtp-url")) expect(result.all, args.join(" ")).not.toContain("pa$$");
+    }
+  });
+});
+
 describe("the first owner (2026-12-12-09, Task 6, E2)", () => {
   it("needs --owner-email on the first install, before anything runs, and not on a later run", () => {
     const first = run(["--domain", "bots.example.com", "--acme-email", "ops@example.com", "--age-recipient", AGE]);
