@@ -118,6 +118,22 @@ describe("the Windows launcher that has no console", () => {
     expect(spawnSync(path, [standIn, ...engine], { windowsHide: true }).status).toBe(7);
     expect(JSON.parse(readFileSync(out, "utf8"))).toEqual([...engine, ...launcherFlags(flagged, "win32")]);
   }, 120_000);
+
+  // agent-browser 0.45.0 on Windows starts the executable by its canonical \\?\ path (windows_process.rs).
+  it.runIf(process.platform === "win32")("starts Chrome when the engine runs it by its \\\\?\\ path", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "dmz launcher "));
+    folders.push(folder);
+    const path = windowsLauncherPath(folder);
+    await buildWindowsLauncher(path);
+    const out = join(folder, "argv.json");
+    const standIn = join(folder, "stand in.js");
+    writeFileSync(standIn, `require("node:fs").writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.argv.slice(2))); process.exit(7);`);
+    const flagged = { ...settings, chrome: process.execPath };
+    writeLauncher(path, flagged, "win32");
+    const engine = ["--remote-debugging-port=0", "--headless=new", "--user-data-dir=C:\\Users\\Ada\\profile"];
+    expect(spawnSync(`\\\\?\\${path}`, [standIn, ...engine], { windowsHide: true }).status).toBe(7);
+    expect(JSON.parse(readFileSync(out, "utf8"))).toEqual([...engine, ...launcherFlags(flagged, "win32")]);
+  }, 120_000);
 });
 
 describe("the launcher of a Team Cloud's boxed browsers", () => {
