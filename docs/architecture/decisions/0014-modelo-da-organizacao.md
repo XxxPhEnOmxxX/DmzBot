@@ -1,5 +1,7 @@
 # ADR 0014 — Modelo da organização no modo servidor
 
+> **Emendada pela [ADR 0016](0016-somente-modo-servidor.md)** (2026-12-14, mudança 2026-12-14-26): a frase “O modo local continua com os departamentos de hoje”, na abertura da decisão. O texto original fica onde é história: as demais menções ao modo local, ao servidor embutido e à confiança `service` descrevem o que valia antes dessa ADR.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | proposed |
@@ -22,7 +24,7 @@ A ADR 0011 previu que a unidade da empresa seria mais uma audiência (item 2.5) 
 
 ## Decisão
 
-Vale só no modo servidor (`DMZ_MODE=server`). O modo local continua com os departamentos de hoje.
+Vale só no modo servidor (`DMZ_MODE=server`). Emenda de 2026-12-14 ([ADR 0016](0016-somente-modo-servidor.md), §1.5): não há modo local; os departamentos de hoje saem com a 2026-12-13-11, não com a 2026-12-14-26. (Antes: o modo local continuava com os departamentos de hoje.)
 
 ### 1. Unidades
 
