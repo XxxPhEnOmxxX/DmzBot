@@ -35,7 +35,7 @@ async function serve(botId: string) {
     cfg: {} as AppConfig,
     listBotSkills: (bot) => listSkills(bot.id),
     readBotSkillFile: (bot, name) => readSkillFile(bot.id, name),
-    stagedSkillListing: (staged) => staged,
+    stagedSkillListing: (staged) => staged,
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -330,7 +330,7 @@ describe("removing a skill from one bot", () => {
         { name: "engine-notes", origin: "native" },
       ] as never,
       readBotSkillFile: () => null,
-      stagedSkillListing: (staged) => staged,
+      stagedSkillListing: (staged) => staged,
     })];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -430,7 +430,7 @@ describe("removing a skill from one bot", () => {
       cfg: { features: { skillsLibrary: true } } as AppConfig,
       listBotSkills: () => [],
       readBotSkillFile: () => null,
-      stagedSkillListing: (staged) => staged,
+      stagedSkillListing: (staged) => staged,
     })];
     const server = createServer(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
