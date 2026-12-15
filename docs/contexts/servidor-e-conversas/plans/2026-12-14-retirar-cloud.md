@@ -47,13 +47,13 @@
 
 ### Tarefa 0: base
 
-- [ ] `git merge main` com a 2026-12-13-04, a 05 e a 2026-12-14-02 entregues; `pnpm install --frozen-lockfile`.
+- [ ] `git merge main` com a 2026-12-13-04, a 05 (no escopo reduzido da Q329 da 2026-12-14-26) e a 2026-12-14-02 entregues; `pnpm install --frozen-lockfile`.
 - [ ] `pnpm vitest run scripts/testing/admin-scope-ratchet.test.ts scripts/testing/route-permission-ratchet.test.ts scripts/testing/file-size-ratchet.test.ts server/identity server/cloud-home.test.ts`. Esperado: PASS; uma falha aqui para a execução.
 
 ### Tarefa 1: inventário (só leitura)
 
 - [ ] Listar com `git grep` cada uso de `CLOUD_HOME`, `CLOUD_TEAM`, `CLOUD_PERSONAL`, `HOSTED_WORKSPACE`, `cloudHomeConfigured`, `cloudHomeConfiguration`, `hostedWorkspaceConfigured` e `hostedWorkspaceConfiguration` fora de testes, e cada arquivo com `cloud`, `hosted`, `team-`, `lend` ou `lent` no nome em `server/`, `shared/`, `electron/`, `src/`, `companion/`, `packages/`, `deploy/`, `scripts/`, `.github/workflows/`, `docs/` e `apps/docs/`.
-- [ ] Classificar cada arquivo e cada uso pelo critério da Q1 em **sai**, **fica** (com o motivo: modo local, modo servidor, 10, 11 ou 12) ou **dúvida**, e dar a tarefa (3 a 11) que o retira. Para o que fica com nome do Cloud, dizer quem o alcança.
+- [ ] Classificar cada arquivo e cada uso pelo critério da Q1 em **sai**, **fica** (com o motivo: modo local, modo servidor, 10, 11 ou 12; o que fica só pelo modo local leva a marca **14-26** e entra numa lista à parte no fim do inventário, insumo do plano da 2026-12-14-26, pela emenda da Q301) ou **dúvida**, e dar a tarefa (3 a 11) que o retira. Para o que fica com nome do Cloud, dizer quem o alcança.
 - [ ] **Emenda da Q246** (grilling da 2026-12-14-11, aprovada em 2026-12-14): o handler `workspaces:tailscale-peers` sai junto com `cloud-rail.mjs`, e o `PlaceAddSheet` passa a pedir o endereço; o hook `use-tailscale-peers` e o teste dele saem se ficarem sem uso. Classificar como **sai**, com a tarefa que o retira. O restante do Tailscale fica para a 2026-12-14-11.
 - [ ] **Cuidado da 2026-12-13-12** (inventário só de leitura de 2026-12-14): `createTeamConnectionsHost` e `createVaultReaders` recebem `CLOUD_TEAM` (`index.ts` ~1382 e ~964), e o ramo de equipe deles é o que a 12 religa para as conexões pessoais no modo servidor; os conectores de rede (`index.ts` ~4612) também. Esses ramos ficam como **fica (12)**, mesmo que o valor de `CLOUD_TEAM` os deixe mortos hoje; dúvida vai ao orquestrador.
 - [ ] **Adicionar lugar:** `workspaces:add` e `workspaces:probe` moram em `cloud-rail.mjs` (`:275-283`), que sai pela Q246, e o `PlaceAddSheet` continua pedindo o endereço; classificar como **dúvida** e levar ao orquestrador antes de qualquer exclusão (a 2026-12-14-22 depende do fluxo de adicionar servidor).
@@ -140,7 +140,7 @@
 
 ### Tarefa 12: conferência na tela
 
-- [ ] Pela skill `verify-dmz`, com a fixture isolada: modo local e modo servidor (duas pessoas sintéticas) fazem conversa, sala, bot novo, acesso ao bot e troca de dono como antes; o desktop sobe e conecta ao servidor local. Marinho e Marfim, larga e estreita, nas telas que perderam ramos do Cloud.
+- [ ] Pela skill `verify-dmz`, com a fixture isolada: o modo servidor (duas pessoas sintéticas) faz conversa, sala, bot novo, acesso ao bot e troca de dono como antes; o desktop sobe e abre o servidor pelos smokes automáticos, sem conferência na tela do modo local (emenda da Q301 da 2026-12-14-26). Marinho e Marfim, larga e estreita, nas telas que perderam ramos do Cloud.
 - [ ] O que foi visto e o que não pôde ser visto vai ao ledger. Commit `docs(interface): conferência na tela da retirada do Cloud (2026-12-13-06)`.
 
 ### Tarefa 13: fechamento (orquestrador)

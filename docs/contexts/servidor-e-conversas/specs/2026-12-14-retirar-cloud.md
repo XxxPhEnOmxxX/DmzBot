@@ -10,7 +10,7 @@ Ninguém percebe a remoção no uso: o modo local e o modo servidor fazem o mesm
 
 Resultado observável:
 - Com qualquer variável de `CLOUD_HOME_KEYS` ou com `DMZ_ADMIN_URL`, `DMZ_ADMIN_WORKSPACE` ou `DMZ_ADMIN_MEMBERSHIP`, o servidor continua sem subir, com a mesma mensagem de hoje (Q3).
-- O app no modo local e no modo servidor passa pelos mesmos testes e pela mesma conferência na tela que antes da remoção.
+- O app no modo servidor passa pelos mesmos testes e pela mesma conferência na tela que antes da remoção; o modo local, pelos mesmos testes automáticos (emenda da Q301).
 - `git grep` não acha `CLOUD_TEAM`, `CLOUD_PERSONAL`, `CLOUD_HOME` nem `HOSTED_WORKSPACE` fora do módulo de recusa e dos testes dele.
 
 ## Escopo
@@ -39,6 +39,11 @@ Resultado observável:
 - religar pela pessoa o que o antigo Team fazia (10, 11 e 12);
 - o canal npm (2026-12-14-05).
 
+**Emenda da Q301 da 2026-12-14-26** ([grilling](../../../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md), [ADR 0016](../../../architecture/decisions/0016-somente-modo-servidor.md)): o modo local sai logo depois desta mudança, na 2026-12-14-26. Por isso:
+- esta mudança não retira nada do modo local, nem o que só ele alcança; o inventário marca esses itens como **fica (modo local, 14-26)**, e a lista vai ao plano da 14-26, para que nada seja planejado duas vezes;
+- a conferência na tela e a do desktop são feitas só no modo servidor; o modo local fica coberto pelos testes automáticos que já existem;
+- nenhum teste, fixture, tela ou texto novo é escrito para o modo local; um teste dele que precise mudar por causa da retirada do Cloud muda o mínimo.
+
 **Restrições:** nenhuma dependência nova; se um pacote ficar sem uso, sai do `package.json` e do lockfile nesta mudança, como na 2026-12-09-10. Nenhuma migração.
 
 ## Design
@@ -54,7 +59,7 @@ Resultado observável:
 ## Interfaces e UX
 
 - Rotas retiradas respondem como qualquer rota sem regra no portão (ADR 0010). Nenhuma rota viva muda de contrato.
-- Configurações, menus e barra lateral perdem só entradas que já não apareciam, porque dependiam do Cloud. A conferência na tela confirma que nada visível mudou no modo local e no modo servidor, em Marinho e Marfim, larga (1440 px) e estreita (390 px).
+- Configurações, menus e barra lateral perdem só entradas que já não apareciam, porque dependiam do Cloud. A conferência na tela confirma que nada visível mudou no modo servidor, em Marinho e Marfim, larga (1440 px) e estreita (390 px).
 - O CLI perde os comandos e as opções que só serviam ao Cloud, se o inventário os achar.
 
 ## Segurança e operação
@@ -67,7 +72,7 @@ Resultado observável:
 
 - **TDD onde algo muda:** `retired-modes.test.ts` prova a recusa com cada variável de `CLOUD_HOME_KEYS` e do workspace hospedado, e nenhuma recusa sem elas; os testes de partida do servidor passam a usar o módulo novo. Retiradas puras não ganham teste de ausência: os testes que só cobriam o que sai, saem junto.
 - **Gate inteiro**, com o label `full-ci`: `pnpm lint`, `pnpm typecheck`, `pnpm i18n:check`, testes focados e catracas na máquina; suíte, build e e2e no GitHub Actions. A mudança toca `electron/`, então roda `pnpm test:electron` e a verificação do Windows que o job `static` pedir.
-- **Conferência na tela:** pela skill `verify-dmz`, o modo local e o modo servidor com a fixture isolada fazem os fluxos principais (conversa, sala, bot novo, acesso ao bot, troca de dono) como antes; o desktop sobe e conecta ao servidor local.
+- **Conferência na tela:** pela skill `verify-dmz`, o modo servidor com a fixture isolada (duas pessoas sintéticas) faz os fluxos principais (conversa, sala, bot novo, acesso ao bot, troca de dono) como antes; o desktop sobe e abre o servidor pelos smokes automáticos (`pnpm test:electron`), sem conferência na tela do servidor local (emenda da Q301).
 - **Critérios de aceite:**
   - `git grep -nwE "CLOUD_TEAM|CLOUD_PERSONAL|CLOUD_HOME|HOSTED_WORKSPACE"` vazio fora de `server/retired-modes.ts`, dos testes dele, de `docs/history/` e de `docs/changes/`;
   - `git ls-files` sem os arquivos que o inventário marcou “sai”;
