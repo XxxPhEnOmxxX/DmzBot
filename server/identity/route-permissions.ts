@@ -91,8 +91,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/auth/session"),
   base(["POST"], "/api/auth/stream-ticket"),
   base(["GET"], "/api/board"),
-  base(["POST"], "/api/board/items"),
-  base(["PATCH", "DELETE"], "/api/board/items/:id"),
   base(["GET"], "/api/bots"),
   base(["GET", "PATCH"], "/api/bots/:id"),
   base(["POST"], "/api/bots/:id/active-branch"),
