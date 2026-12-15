@@ -940,3 +940,16 @@ Executor: Claude Code #4, 2026-12-15, trilha A. O usuário decidiu a tabela; cad
 - `host/conversation-folder-cleanup.ts` (itens 2 e 8, fica para a 2026-12-15-12) ainda cita o `idle-reclaim` nos comentários e tem a opção `ownThread`, que só ele usava;
 - `electron/bot-move-main.mjs` (a ida ao My Cloud, 14-26) ainda manda `moving`, `moved` e `back` com `my-cloud`. Os dois primeiros agora são 400. O `back` já era recusado desde `939a606988`. O arquivo importa `createTeamMove` de `electron/team-move.mjs`, que a decisão manda retirar na trilha B;
 - `hold()` ainda recusa o bot padrão com "everyone on a team gets their own".
+
+### T10: o X incluído por variável de ambiente, feito
+
+Feito no commit `refactor(servidor): o X incluído por variável de ambiente sai`, logo depois das retiradas da tabela.
+- **`included-services.ts`:** saem a linha `x:` de `includedFrom` e a linha `DMZ_CLOUD_X_*` do comentário do topo. `xCredential()` e `xResearchStatus()` perdem o `env`, que só servia ao `x` (detalhe 2), e ficam só com o caminho do desktop (`applyIncludedXMessage`).
+- **`scripts/control-dmz.ts`:** sai o repasse de `DMZ_CLOUD_X_URL` e `DMZ_CLOUD_X_TOKEN`. O de `DMZ_TREG_URL` fica, com o comentário dele.
+- **Testes:**
+  - `included-services.test.ts`: sai o caso do token do Cloud home, e o da credencial de pesquisa passa a usar a mensagem do desktop;
+  - `control-dmz.test.ts`: sai a metade do relay;
+  - `x-research.e2e.test.ts`: saem a opção `plan`, o stub do relay e as constantes dele. Os dois casos já eram só sem plano.
+- **A receita `docs/verification/x-connector.md` e o roteiro `scripts/verify-x-connector.ts`:** sai a metade do plano (incluído, os dois juntos e o mês esgotado). O estado "incluído" só chega por um desktop conectado, e o roteiro não o simula. O roteiro precisa de Chrome real: não rodou na VM.
+- **Fica:** `DMZ_CLOUD_X_TOKEN` continua nas listas que apagam ou escondem credenciais: `INCLUDED_TOKEN_ENV`, `credential-env.ts`, `cloud-secrets.ts`, `retired-modes`, o teste de `bot-box/env` e `key-catalog.test` em `src/`. Um token que sobrou numa instalação continua apagado e escondido, e as outras entradas `DMZ_CLOUD_*` estão do mesmo jeito.
+- **Gate:** typecheck e lint verdes. `included-services`, `control-dmz`, `x-research`, `routes/x-connector` e `verification-docs` passam: 5 arquivos, 94 testes. `x-research.e2e` passa: 2 testes.
