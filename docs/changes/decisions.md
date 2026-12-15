@@ -2062,3 +2062,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** a 2026-12-14-23 e a ordem das decisões pendentes.
 - **Validade:** até o usuário pedir.
 - **Efeito:** a 2026-12-14-23 continua aberta, sem grilling nem execução; os levantamentos ficam guardados. No modo servidor os bots seguem com o motor Chrome que já existe; a versão de teste usa esse motor, fora da caixa enquanto valer [`#versao-de-teste-sem-caixa`](#versao-de-teste-sem-caixa). A emenda E14 da 2026-12-12-09 (provar o navegador dos bots dentro da caixa no Ubuntu 24.04) não muda, porque trata do Chrome que já existe, não do agent-browser.
+
+<a id="nc-7-e-nc-8-da-13-06"></a>
+
+## 2026-12-15 — NC-7 e NC-8 da 2026-12-13-06: reescrever a trilha B depois de `e949a59c`
+
+- **Pergunta:** o Code Review reprovou a trilha B (`e949a59c..9c5dea54`): a catraca `per-person-surfaces.dom.test.ts` fica vermelha em seis commits (NC-7) e `server/app-settings/places.test.ts` fica vermelho de `a1d3d57b` até a ponta, por uma chave `teamNews.*` que cita um lugar das Configurações que saiu (NC-8).
+- **Citação:** decisão do orquestrador, aplicando [`#nc-6-da-13-06`](#nc-6-da-13-06) ("o próximo caso volta ao executor").
+- **Escopo:** 2026-12-13-06, trilha B.
+- **Efeito:**
+  - sem nova exceção: a branch é local e sem push, e nada depois de `e949a59c` foi aprovado nem serve de base a outra branch, então o executor reescreve só `e949a59c..ponta` (fixup e reordenação, sem editor interativo);
+  - as chaves `teamNews.*` órfãs saem na trilha B, no commit que tira o último leitor delas ou antes do primeiro vermelho; a trilha A não as toca;
+  - critério: cada commit depois de `e949a59c` com typecheck, lint, `per-person-surfaces.dom.test.ts` e `places.test.ts` verdes; a árvore final igual à ponta atual menos as chaves órfãs; o Code Review confere pelo `git range-diff`.
