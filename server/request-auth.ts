@@ -522,8 +522,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   // a Team Cloud member saving a line to a bot's team memory: only its author or an admin removes a line
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/memory\/team$/ },
   { methods: ["DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/team\/[\w-]+$/ },
-  // a Team Cloud's member moving a bot of their own in: it answers with a sign-in for that one bot
-  { methods: ["POST"], path: /^\/api\/team-move-in$/ },
   // a Team Cloud member's own connections: only the session's own person, never a value back
   { methods: ["GET"], path: /^\/api\/team\/my-connections$/ },
   { methods: ["POST"], path: /^\/api\/team\/my-connections\/(?:apps\/[\w-]{1,64}\/connect|mcp\/[a-z][a-z0-9_-]{0,31}\/sign-in)$/ },
@@ -625,8 +623,8 @@ export const DMZBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: Re
  * ever for its own copy: routes/member-code.ts). */
 export const DMZBOT_NEVER: readonly RegExp[] = [
   /^\/api\/team\/phone-pairing$/, /^\/api\/shared-computers(?:\/|$)/, /^\/api\/phones\/self(?:\/|$)/,
-  // A bot's API key, and a sign-in that moves a bot in: credentials of their own that would outlive removing DmzBot.
-  /^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/, /^\/api\/team-move-in(?:\/|$)/,
+  // A bot's API key: a credential of its own that would outlive removing DmzBot.
+  /^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/,
 ];
 
 export function dmzbotMayReach(method: string, path: string, features: { sharedComputers?: boolean; perBotLocalVm?: boolean } = {}, member = false): boolean {

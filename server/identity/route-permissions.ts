@@ -362,7 +362,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/boat/*", "cloud desktops: signing in to the person's own Boat account (boat-sign-in-host.ts)"),
   off("/api/box/*", "cloud desktops: the included desktops' relay (boat-relay.ts)"),
   off("/api/fleet/*", "no route here: the client still names it (WorkspacesSection), and the line goes with it"),
-  off("/api/team-move-in/*", "no route here: the desktop client's move into a Team Cloud still names it (electron/team-move-main.mjs); the user decides in 2026-12-13-06"),
   off("/api/phones/*", "phones of a Team Cloud"),
   off("/api/usb-phones/*", "phones of a Team Cloud"),
   off("/api/setup-import/*", "the import of a Cloud's setup"),

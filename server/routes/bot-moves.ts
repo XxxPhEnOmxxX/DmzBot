@@ -47,7 +47,7 @@ export function createBotMoveRoutes({ moves, enabled, owner, dataDir, store }: B
   return async ({ req, res, path, method, auth, json, readBody }) => {
     const [, bot, size] = /^\/api\/bot-moves\/([\w-]{1,128})(\/size)?$/u.exec(path) ?? [];
     if (!bot) return PASS;
-    if (!enabled || !moves) { req.resume(); return json(res, 404, { error: "Bots move into a team from My Cloud." }); }
+    if (!enabled || !moves) { req.resume(); return json(res, 404, { error: "Bots don't move to or from this place." }); }
     const onServer = moves.selfKind === "server";
     if ((onServer || size) && !owner(auth)) { req.resume(); return json(res, 403, { error: NOT_OWNER }); }
     if (size) {
