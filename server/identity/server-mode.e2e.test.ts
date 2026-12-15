@@ -9,6 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { freePortBlock } from "../testing/ports.ts";
+import { runIdentityCli } from "./cli.ts";
+import { internalRuleOf } from "./internal-route-permissions.ts";
+import { findRoute } from "./route-gate.ts";
+import { ROUTE_PERMISSIONS } from "./route-permissions.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PUBLIC_URL = "https://dmz.example.test";
@@ -20,7 +24,7 @@ interface Server {
   output(): string;
 }
 
-async function start(extra: NodeJS.ProcessEnv): Promise<Server> {
+async function start(extra: NodeJS.ProcessEnv, stdin?: string): Promise<Server> {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-mode-"));
   mkdirSync(join(dataDir, "tmp"), { recursive: true });
   writeFileSync(join(dataDir, "config.json"), JSON.stringify({
@@ -28,7 +32,8 @@ async function start(extra: NodeJS.ProcessEnv): Promise<Server> {
   }));
   const port = await freePortBlock([0, 1]);
   const env = { ...verificationServerEnvironment(process.env, dataDir, port), ...extra };
-  const child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
+  child.stdin?.end(stdin);
   let output = "";
   child.stdout!.on("data", (chunk) => (output += chunk));
   child.stderr!.on("data", (chunk) => (output += chunk));
@@ -57,8 +62,10 @@ const post = (server: Server, path: string, body: unknown = {}) =>
 
 describe("a server in server mode", () => {
   let server: Server;
+  // The secret `dmzbot serve` hands the server it starts, over stdin: in server mode it opens nothing.
+  const CLI_SECRET = "c".repeat(43);
   beforeAll(async () => {
-    server = await ready(await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL }));
+    server = await ready(await start({ DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_CLI_OWNER_STDIN: "1" }, `${CLI_SECRET}\n`));
   }, 60_000);
   afterAll(() => stop(server));
 
@@ -79,10 +86,77 @@ describe("a server in server mode", () => {
     expect(response.status).toBe(404);
   });
 
-  it("treats this machine as a service, not the owner", async () => {
-    const session = (await (await fetch(`${server.url}/api/auth/session`)).json()) as { scopes: string[]; trust?: string };
-    expect(session).toMatchObject({ scopes: ["client"], trust: "service" });
-    expect((await fetch(`${server.url}/api/config`)).status).toBe(403);
+  const here = async (method: string, path: string, headers: Record<string, string> = {}) => {
+    const response = await fetch(`${server.url}${path}`, { method, headers: { "content-type": "application/json", ...headers }, ...(method === "GET" ? {} : { body: "{}" }), signal: AbortSignal.timeout(20_000) });
+    const text = await response.text();
+    let body: any = text;
+    try { body = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: response.status, body };
+  };
+
+  it("opens only the public routes to this machine without a session: 401 on every other, or 404 where it is off", async () => {
+    const wrong: unknown[] = [];
+    let asked = 0;
+    // As from the server's own pages, so a change passes the check on where it comes from and reaches the gate.
+    const ownPages = { origin: PUBLIC_URL, "sec-fetch-site": "same-origin" };
+    // A page's files answer before the gate, and the token in their path is their whole authority (server/page-files.ts).
+    const byToken = ["/api/page-files/", "/api/owner-page-files/", "/api/local-app-files/"];
+    for (const entry of ROUTE_PERMISSIONS) {
+      const path = entry.path.replace(/:\w+/g, "x").replace(/\/\*$/, "/x");
+      for (const method of entry.methods) {
+        const rule = findRoute(method, path)!.rule;
+        if (rule === "public") continue;
+        const off = rule === "off" || (rule === "turn" && internalRuleOf(method, path)?.turn === "off");
+        const { status, body } = await here(method, path, ownPages);
+        asked += 1;
+        if (byToken.some((prefix) => path.startsWith(prefix))) {
+          if (status !== (method === "GET" ? 404 : 405)) wrong.push([method, path, rule, status, body]);
+          continue;
+        }
+        if (status !== (off ? 404 : 401) || (off && body.code !== "server_mode")) wrong.push([method, path, rule, status, body]);
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(asked).toBeGreaterThan(400);
+  }, 120_000);
+
+  it("gives the CLI's own secret no scope, and `dmzbot owner` still works, for it never asks the server", async () => {
+    expect(server.output()).toContain("local requests: no trust (server mode)");
+    for (const headers of [{}, { "x-dmzbot-cli-owner": CLI_SECRET }] as Record<string, string>[]) {
+      for (const method of ["GET", "POST"]) expect(await here(method, "/api/auth/pairing", headers)).toMatchObject({ status: 404, body: { code: "server_mode" } });
+      expect((await here("GET", "/api/auth/sessions", headers)).status).toBe(401);
+      expect((await here("GET", "/api/config", headers)).status).toBe(401);
+    }
+    const lines: string[] = [];
+    const io = { env: { DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL }, log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) };
+    expect(runIdentityCli(["owner", "create", "--email", "owner@example.test", "--data-dir", server.dataDir], io), lines.join("\n")).toBe(0);
+  });
+
+  it("answers the Cloud's three routes as routes it does not have", async () => {
+    for (const [method, path] of [["POST", "/api/bots/x/messages/guarded"], ["GET", "/api/bots/x/requests/y"], ["POST", "/api/bots/x/requests/y/interrupt"]] as const) {
+      expect([path, await here(method, path)]).toMatchObject([path, { status: 404, body: { code: "server_mode" } }]);
+    }
+  });
+
+  it("tells anyone how many engines are ready, and neither their names nor their versions", async () => {
+    for (const headers of [{}, { "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https" }] as Record<string, string>[]) {
+      const { status, body } = await here("GET", "/api/health/engines", headers);
+      expect(status).toBe(200);
+      expect(Object.keys(body).filter((key) => !["app", "engines", "sandbox"].includes(key))).toEqual([]);
+      expect(body).toMatchObject({ app: "dmzbot", engines: expect.any(Number) });
+      expect(body.engines).toBeGreaterThan(0);
+    }
+  });
+
+  it("tells a program of this machine which process answers, and not the server's version", async () => {
+    expect((await here("GET", "/api/health")).body).toEqual({ app: "dmzbot", pid: server.child.pid });
+    expect((await here("GET", "/api/health", { "x-forwarded-for": "203.0.113.7" })).body).toEqual({ ok: true });
+  });
+
+  it("has no test route without the launcher's key", async () => {
+    for (const headers of [{}, { "x-dmzbot-test-capability": "made-up" }] as Record<string, string>[]) {
+      expect(await here("POST", "/api/testing/internal-capability", headers)).toEqual({ status: 404, body: { error: "not found" } });
+    }
   });
 });
 

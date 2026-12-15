@@ -249,6 +249,32 @@ describe("CLI startup lifecycle", () => {
     expect(output.includes("serve --lan                      this network only, not encrypted")).toBe(!guided);
   });
 
+  it("in server mode: hands its server no secret, and offers no pairing code", async () => {
+    vi.stubEnv("DMZ_MODE", "server");
+    Object.defineProperty(process.stdout, "isTTY", { value: true, configurable: true });
+    const requests: string[] = [], secrets: unknown[] = [];
+    let healthRequests = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const address = String(url);
+      requests.push(address);
+      secrets.push(new Headers(init?.headers).get("x-dmzbot-cli-owner"));
+      if (address.endsWith("/api/health")) {
+        return ++healthRequests === 1 ? Response.json({}, { status: 503 }) : Response.json({ app: "dmzbot", pid: childPid });
+      }
+      return Response.json({ environmentId: workspaceId, label: "fixture box" });
+    }));
+    const log = vi.fn((line: string) => { if (line.startsWith("data: ")) setTimeout(interrupt, 50); });
+    expect(await runServe({ ...options, guided: false, pair: false, publicUrl: "https://dmz.example.test" }, log)).toBe(0);
+    const [, , spawned] = mocks.spawn.mock.calls[0]! as [string, string[], { env: NodeJS.ProcessEnv; stdio: unknown[] }];
+    expect(secrets.filter(Boolean)).toEqual([]);
+    expect(spawned.env.DMZ_CLI_OWNER_STDIN).toBeUndefined();
+    expect(spawned.stdio[0]).toBe("ignore");
+    const output = log.mock.calls.map(([line]) => line).join("\n");
+    expect(output).toContain('server "fixture box"');
+    expect(output).not.toMatch(/pairing|\bcode\b|\bpair$/im);
+    expect(requests.filter((address) => address.includes("/api/auth/"))).toEqual([]);
+  });
+
   it.each(["mismatched", "unreachable"])("never mints a phone code for a %s public endpoint", async (failure) => {
     let healthRequests = 0;
     const requests: string[] = [];

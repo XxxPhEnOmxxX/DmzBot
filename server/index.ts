@@ -621,7 +621,7 @@ import { createComputerPreviews } from "./computer-previews.ts";
 import { createAntigravityLeftoverRoutes } from "./routes/antigravity-leftovers.ts";
 import { createAntigravityAccountRoutes } from "./routes/antigravity-accounts.ts";
 import { createConfigRoutes } from "./routes/config.ts"; import { createBoatSignInHost } from "./boat-sign-in-host.ts"; import { roomFeedSince } from "./room-feed-since.ts";
-import { createInstanceRoutes } from "./routes/instances.ts";
+import { countEngines, createInstanceRoutes } from "./routes/instances.ts";
 import { createMcpConfig } from "./host/mcp-config.ts";
 import { createMcpServerRoutes } from "./routes/mcp-servers.ts";
 import { teamAdminSummary } from "./cloud-team-admin.ts"; import { createConnectionHealthHost } from "./host/connection-health-host.ts"; import { teamVaultReport } from "./host/team-vault-report.ts"; import { createBitwardenVault } from "./host/bitwarden-vault.ts"; import { createBitwardenSecrets } from "./host/bitwarden-secrets.ts";
@@ -12407,6 +12407,47 @@ ROUTES.push(
   }),
 );
 
+const mintTestCapability = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+  const key = testingKey(process.env.DMZ_TEST_INTERNAL_CAPABILITY_KEY, req.headers["x-dmzbot-test-capability"]);
+  if (!key) return json(res, 404, { error: "not found" });
+  const parsed = z.object({
+    botId: z.string().regex(/^[\w-]{1,128}$/),
+    threadId: z.string().regex(/^[\w-]{1,128}$/),
+    kind: z.enum(["agents", "connectors", "computer", "data", "email", "device"]).default("agents"),
+    depth: z.number().int().min(0).max(MAX_COMMS_DEPTH).default(0),
+    skillAuthoring: z.boolean().default(false),
+    deliversSavedFiles: z.boolean().default(false),
+  }).strict().safeParse(await readBody(req));
+  if (!parsed.success || !store.bot(parsed.data.botId)) {
+    return json(res, 400, { error: "invalid test capability" });
+  }
+  const live = activeInternalGenerationByThread.get(parsed.data.threadId);
+  const liveRoot = live ? coordinator.node(live) : undefined;
+  const generation = liveRoot && !ENDED.has(liveRoot.status) && !standInRoots.has(live!) ? live! : beginInternalCapabilityGeneration(parsed.data.threadId);
+  if (generation !== live) {
+    standInRoots.add(generation);
+    const minted = store.bot(parsed.data.botId)!;
+    const threadId = parsed.data.threadId;
+    const owner = connectorThread(minted.id, threadId);
+    const latestUser = [...store.activePath(threadId)].reverse().find((message) => message.role === "user" && message.kind === "text" && message.text);
+    const opener = handoffOpener({ botId: minted.id, threadId }, threadId);
+    coordinator.beginTurn({
+      id: generation, address: { botId: minted.id, threadId, ...(owner?.group ? { groupId: owner.group.id } : {}) }, brief: latestUser?.text ?? "",
+      level: owner?.group ? delegatedLevel.roomTurn(minted, threadId, undefined) : approvalModeForTurn(store.projectBotForTask(minted.id, threadId) ?? minted, false, threadId),
+      ...(opener ? { opener } : {}), origin: requestWorkOrigin({ line: latestUser }),
+    });
+    const asked = testingTurnOrigin(key, store.activePath(threadId)); if (asked) turnActors.registerTurnActor(threadId, generation, asked);
+  }
+  const { deliversSavedFiles, ...grants } = parsed.data;
+  const token = mintInternalCapability({
+    ...grants,
+    ...(deliversSavedFiles ? { deliversSavedFiles } : {}),
+    generation,
+    createdBots: 0,
+    openedThreads: 0,
+  });
+  return json(res, 201, { token });
+};
 const toolResults = new ToolResults();
 const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
   markRequestArrival(); if (CLOUD_TEAM) holdBodyDeadline(req, res);
@@ -12536,13 +12577,12 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       }
     }
     // Public reachability probe: a stranger learns only the app name; pid and the static flag stay behind the gate.
-    if (method === "GET" && path === "/api/health" && !gate.auth) {
-      return json(res, 200, { app: "dmzbot" });
-    }
+    if (method === "GET" && path === "/api/health" && !gate.auth) return json(res, 200, { app: "dmzbot" });
     // Public: the sign-in page needs the deployment's name and icon, and it holds nothing secret.
-    if (method === "GET" && path === "/api/brand" && !gate.auth) {
-      return json(res, 200, loadBrand());
-    }
+    if (method === "GET" && path === "/api/brand" && !gate.auth) return json(res, 200, loadBrand());
+    // Server mode's two other public lines: what an update reads, and the test builds' route, which checks its own key.
+    if (SERVER_MODE && !gate.auth && method === "GET" && path === "/api/health/engines") return json(res, 200, await countEngines(describeInstances));
+    if (SERVER_MODE && !gate.auth && method === "POST" && path === "/api/testing/internal-capability") return await mintTestCapability(req, res);
     if (!gate.auth) return json(res, gate.status, { error: gate.error, ...userErrorFields(gate), ...(gate.code ? { code: gate.code } : {}), ...gate.refusal });
     if (cloudPower && gate.auth.kind === "session") cloudPower.request(path, req.headers, res); // someone using a Cloud home keeps it awake
     const auth = gate.auth; ownDmzBot?.ensureFor(auth);
@@ -12647,47 +12687,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       await orgLibrary.settled();
       return json(res, applied.ok ? 200 : 400, { ...applied, report: orgLibrary.lastReport() });
     }
-    if (method === "POST" && path === "/api/testing/internal-capability") {
-      const key = testingKey(process.env.DMZ_TEST_INTERNAL_CAPABILITY_KEY, req.headers["x-dmzbot-test-capability"]);
-      if (!key) return json(res, 404, { error: "not found" });
-      const parsed = z.object({
-        botId: z.string().regex(/^[\w-]{1,128}$/),
-        threadId: z.string().regex(/^[\w-]{1,128}$/),
-        kind: z.enum(["agents", "connectors", "computer", "data", "email", "device"]).default("agents"),
-        depth: z.number().int().min(0).max(MAX_COMMS_DEPTH).default(0),
-        skillAuthoring: z.boolean().default(false),
-        deliversSavedFiles: z.boolean().default(false),
-      }).strict().safeParse(await readBody(req));
-      if (!parsed.success || !store.bot(parsed.data.botId)) {
-        return json(res, 400, { error: "invalid test capability" });
-      }
-      const live = activeInternalGenerationByThread.get(parsed.data.threadId);
-      const liveRoot = live ? coordinator.node(live) : undefined;
-      const generation = liveRoot && !ENDED.has(liveRoot.status) && !standInRoots.has(live!) ? live! : beginInternalCapabilityGeneration(parsed.data.threadId);
-      if (generation !== live) {
-        standInRoots.add(generation);
-        const minted = store.bot(parsed.data.botId)!;
-        const threadId = parsed.data.threadId;
-        const owner = connectorThread(minted.id, threadId);
-        const latestUser = [...store.activePath(threadId)].reverse().find((message) => message.role === "user" && message.kind === "text" && message.text);
-        const opener = handoffOpener({ botId: minted.id, threadId }, threadId);
-        coordinator.beginTurn({
-          id: generation, address: { botId: minted.id, threadId, ...(owner?.group ? { groupId: owner.group.id } : {}) }, brief: latestUser?.text ?? "",
-          level: owner?.group ? delegatedLevel.roomTurn(minted, threadId, undefined) : approvalModeForTurn(store.projectBotForTask(minted.id, threadId) ?? minted, false, threadId),
-          ...(opener ? { opener } : {}), origin: requestWorkOrigin({ line: latestUser }),
-        });
-        const asked = testingTurnOrigin(key, store.activePath(threadId)); if (asked) turnActors.registerTurnActor(threadId, generation, asked);
-      }
-      const { deliversSavedFiles, ...grants } = parsed.data;
-      const token = mintInternalCapability({
-        ...grants,
-        ...(deliversSavedFiles ? { deliversSavedFiles } : {}),
-        generation,
-        createdBots: 0,
-        openedThreads: 0,
-      });
-      return json(res, 201, { token });
-    }
+    if (method === "POST" && path === "/api/testing/internal-capability") return await mintTestCapability(req, res);
     if (path.startsWith("/api/internal/")) {
       const internalCapability: InternalCapability | null = authorizedInternalCapability(req.headers.authorization) ?? lateToolResults.endedTurnCapability(req.headers.authorization);
       if (!internalCapability) {
@@ -14679,7 +14679,7 @@ upgrades.attach(server, handleRequest);
 
 moveFreeze.hold(() => calendarCalls.start(), () => calendarCalls.stop());
 
-console.log(LOOPBACK.trust === "service"
+console.log(SERVER_MODE ? `local requests: no trust (${LOOPBACK.reason}); without a session, this machine reaches only what is public` : LOOPBACK.trust === "service"
   ? `local requests: service trust (${LOOPBACK.reason}); without a session, loopback may use only health, the Slack worker's guarded routes and bot capability routes`
   : `local requests: owner trust (${LOOPBACK.reason})`);
 if (LOOPBACK.warning) console.warn(`local requests: ${LOOPBACK.warning}`);

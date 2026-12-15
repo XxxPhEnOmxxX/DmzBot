@@ -1,5 +1,5 @@
 // Every internal route of the code has a line in server/identity/internal-route-permissions.ts saying what a turn needs to
-// call it (ADR 0012), and the `service` trust of server mode only shrinks. A route added without a line fails here and is
+// call it (ADR 0012), and no route of server mode is open to the `service` trust. A route added without a line fails here and is
 // listed; in the server it is refused.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -87,30 +87,8 @@ describe("the table of internal routes", () => {
 });
 
 describe("the `service` trust of server mode", () => {
-  const left = ROUTE_PERMISSIONS.filter((entry) => entry.rule === "service" || entry.service).flatMap((entry) => entry.methods.map((method) => `${method} ${entry.path}`));
-
-  it("is left on these routes alone, which task 4 of 2026-12-13-05 closes", () => {
-    expect(left.sort()).toEqual([
-      "DELETE /api/bots/:id/queue/:id",
-      "GET /api/attachments/:id",
-      "GET /api/auth/session",
-      "GET /api/bots",
-      "GET /api/bots/:id/requests/:id",
-      "GET /api/brand",
-      "GET /api/health",
-      "GET /api/health/engines",
-      "GET /api/seats",
-      "GET /api/threads/:id/messages",
-      "POST /api/bots/:id/messages/guarded",
-      "POST /api/bots/:id/requests/:id/interrupt",
-      "POST /api/bots/:id/tasks",
-      "POST /api/testing/internal-capability",
-      "POST /api/threads/:id/respond",
-    ]);
-  });
-
-  // Expected to fail until task 4: once no line is left, this test fails for passing, and loses its `.fails`.
-  it.fails("is on no route", () => {
-    expect(left).toEqual([]);
+  it("is on no route: being on this machine is no credential", () => {
+    const left = ROUTE_PERMISSIONS.filter((entry) => (entry.rule as string) === "service" || "service" in entry);
+    expect(left.flatMap((entry) => entry.methods.map((method) => `${method} ${entry.path}`))).toEqual([]);
   });
 });

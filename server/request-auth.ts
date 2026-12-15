@@ -18,8 +18,8 @@ import type { Principal } from "./identity/sessions.ts";
 import type { Permission } from "../shared/identity/permissions.ts";
 
 /** `owner`: the machine's owner. `service`: a shared server where every bot's shell is a loopback caller too,
- * so loopback without a session may reach only SERVICE_ALLOW. */
-export type LoopbackTrust = "owner" | "service";
+ * so loopback without a session may reach only SERVICE_ALLOW. `none`: server mode, where it is a stranger like any other. */
+export type LoopbackTrust = "owner" | "service" | "none";
 
 export type RequestAuth =
   | {
@@ -71,7 +71,7 @@ const SESSION_END_KEYS = {
 const LOOPBACK_SCOPES: readonly Scope[] = ["admin", "client"];
 const SERVICE_SCOPES: readonly Scope[] = ["client"];
 
-/** What a `service`-trust loopback caller may reach: health and identity, the cloud Slack worker's routes (it
+/** Local mode only. What a `service`-trust loopback caller may reach: health and identity, the cloud Slack worker's routes (it
  * shares the workspace's network namespace), and the turn-scoped capability routes, whose bearer the handler checks.
  *
  * Open risk: a bot's shell is a loopback caller too, so it can do everything the Slack worker does: post into any
@@ -109,7 +109,7 @@ export function ownerOrAdmin(auth: RequestAuth): boolean {
 }
 
 /** Packaged desktop: `owner`. Else DMZ_LOOPBACK_TRUST=owner|service; unset, a hosted workspace (any DMZ_ADMIN_*)
- * gets `service` and a headless server `owner`. Any other value fails closed. Server mode: never `owner`.
+ * gets `service` and a headless server `owner`. Any other value fails closed. Server mode: always `none`.
  * `localBrowsers`: see localBrowserTrust. */
 export function resolveLoopbackTrust(input: {
   env?: NodeJS.ProcessEnv;
@@ -129,7 +129,7 @@ export function resolveLoopbackTrust(input: {
 function loopbackTrust(input: Parameters<typeof resolveLoopbackTrust>[0]): { trust: LoopbackTrust; reason: string; warning?: string } {
   const raw = (input.env ?? process.env).DMZ_LOOPBACK_TRUST;
   const requested = raw?.trim().toLowerCase();
-  if (readServerMode(input.env ?? process.env)) return { trust: "service", reason: "server mode" };
+  if (readServerMode(input.env ?? process.env)) return { trust: "none", reason: "server mode" };
   if (input.cloudHome) {
     return { trust: "service", reason: "DmzBot Cloud home", ...(raw !== undefined && requested !== "service" ? { warning: "DMZ_LOOPBACK_TRUST is ignored on a DmzBot Cloud home: a local request is always a service" } : {}) };
   }
@@ -937,6 +937,9 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     return { ...deny(401, userError(SESSION_END_KEYS[code])), code };
   }
 
+  // Security invariant: in server mode where a request comes from gives it nothing, for every bot's shell is on this machine
+  // too. A stranger has only to sign in; the server answers what is public, and what is off, by itself.
+  if (serverMode || options.loopbackTrust === "none") return deny(401, userError("serverError.identity.signIn"));
   const proxied = isProxied(req);
   const loopback = !proxied && isLoopbackHost(headerValue(req.headers.host)) && isAllowedOrigin(headerValue(req.headers.origin));
   if (loopback) {
@@ -963,12 +966,8 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       ) {
         return { auth: { kind: "loopback", scopes: LOOPBACK_SCOPES }, status: 401, error: "" };
       }
-      // On a shared server "local" includes every bot's shell: default deny outside SERVICE_ALLOW (server mode: outside the
-      // routes the table marks `service`).
-      if (serverMode) {
-        const verdict = judgeRoute(method, path, { kind: "service" });
-        if (!verdict.allow) return denyRoute(verdict, method, path);
-      } else if (!serviceAllowed(method, path)) {
+      // On a shared server "local" includes every bot's shell: default deny outside SERVICE_ALLOW.
+      if (!serviceAllowed(method, path)) {
         return deny(403, userError("serverError.auth.sharedServerServiceOnly"));
       }
       return { auth: { kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }, status: 401, error: "" };
@@ -985,8 +984,6 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     };
   }
 
-  // Server mode has no pairing: a stranger has only to sign in.
-  if (serverMode) return deny(401, userError("serverError.identity.signIn"));
   if (proxied) {
     return deny(403, userError("serverError.auth.proxyPair"));
   }

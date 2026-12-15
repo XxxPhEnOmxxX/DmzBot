@@ -7,7 +7,6 @@ import { ROUTE_PERMISSIONS, type RouteEntry, type RouteRule } from "./route-perm
 
 export type Caller =
   | { kind: "person"; permissions: ReadonlySet<Permission>; credential: "browser" | "token" }
-  | { kind: "service" }
   /** A live turn of a bot, by its bearer: a credential for the internal routes alone. */
   | { kind: "turn" }
   | { kind: "stranger" };
@@ -25,7 +24,7 @@ export const routeMatches = (entry: RouteEntry, path: string): boolean => TABLE.
 export const findRoute = (method: string, path: string): RouteEntry | null => TABLE.find(method, path);
 
 const needed = (rule: RouteRule): readonly Permission[] | null =>
-  rule === "public" || rule === "account" || rule === "base" || rule === "service" || rule === "turn" || rule === "off" ? null : Array.isArray(rule) ? rule : [rule as Permission];
+  rule === "public" || rule === "account" || rule === "base" || rule === "turn" || rule === "off" ? null : Array.isArray(rule) ? rule : [rule as Permission];
 
 /** Security invariant: the turn's bearer is the only credential of an internal route. A person's session is none, the
  * owner's included, and neither is being on this machine. What the turn may do there is asked once its bot and whoever
@@ -45,10 +44,6 @@ export function judgeRoute(method: string, path: string, caller: Caller): Verdic
   if (rule === "public") return { allow: true, entry };
   if (rule === "turn") return judgeTurn(method, path, caller, entry);
   if (caller.kind === "stranger" || caller.kind === "turn") return { allow: false, status: 401 };
-  if (caller.kind === "service") {
-    return entry.service || rule === "service" ? { allow: true, entry } : { allow: false, status: 403, code: "permission" };
-  }
-  if (rule === "service") return { allow: false, status: 403, code: "permission" };
   if (rule === "account") return caller.credential === "browser" ? { allow: true, entry } : { allow: false, status: 403, code: "permission" };
   if (rule === "base") return { allow: true, entry };
   const wanted = needed(rule)!;

@@ -12,8 +12,8 @@ Branches: `dev/2026-12-13-05-autoridade-dos-agentes` (trilha A, servidor), `-int
 | 1 inventário | A | revisada pelo orquestrador | `886e849592` | Sem código. Ver “Inventário”. As dúvidas foram decididas nas Q180 a Q205 (`54ec18f187`). |
 | 2 autoridade do turno | A | revisada e aprovada pelo orquestrador, com a correção do bearer | `7ec13c086c` (merge da `main`), `4a0d77346e` e este commit (bearer) | `turn-authority.test.ts` e `turn-actor.test.ts`, 24 falhas por asserção sobre um esqueleto que só nega, e `permissionsOf` em `people-directory.test.ts`. Ver “Tarefa 2”. Revisão: aprovada, com uma correção: o bearer de sessão servia a turnos de pessoas diferentes. Ver “Correção do bearer de sessão”. |
 | 3a regra `turn`, tabela das rotas internas e catracas | A | revisada e aprovada pelo orquestrador | `1697fc1dcd` | `route-gate`, `request-auth-identity`, `internal-route-permissions`, `internal-turn-gate`, `testing-turn`, a catraca das rotas internas e `internal-routes.e2e`. Ver “Tarefa 3a”. |
-| 3b permissão exata pelo corpo | A | feita, aguarda revisão | este commit | `internal-body-needs`, `internal-turn-gate`, `turn-authority`, `app-settings/permissions`, `app-settings/host` e `internal-routes.e2e`. Ver “Tarefa 3b”. |
-| 4 fim da confiança `service` e do loopback | A | pendente | | |
+| 3b permissão exata pelo corpo | A | feita, aguarda revisão | `877628590b` | `internal-body-needs`, `internal-turn-gate`, `turn-authority`, `app-settings/permissions`, `app-settings/host` e `internal-routes.e2e`. Ver “Tarefa 3b”. |
+| 4 fim da confiança `service` e do loopback | A | feita, aguarda revisão | este commit | `cli-lifecycle` (servidor sem segredo do CLI nem dica de pareamento) e `testing-turn`, provados contra o código do HEAD. Ver “Tarefa 4”. |
 | 5 recusa por falta de permissão e grupo `agents` da Auditoria | A | pendente | | |
 | 6 nível “perguntar” | A | pendente | | |
 | 7 chave “age como o dono” e as quatro checagens `admin` | A | pendente | | |
@@ -168,6 +168,32 @@ Em 2026-12-14, no Windows, depois da aprovação da 3a.
 - **Falharam primeiro:** 47 testes, sobre esqueletos que deixavam tudo passar. O e2e do gatilho e do MCP já gravados veio depois do código; duas mutações da ligação o provam.
 - **Bateria final:** 1.112 aprovados, 2 falhas, 1 falha esperada (a catraca do `service`) e 2 pulados. As falhas são a de `user-errors` e a de `server/app-settings/picture-file.test.ts`, em que o Windows não deixa criar o link simbólico do teste (`EPERM`), fora desta tarefa.
 - **Mutações:** 33, com 32 mortas. A que sobrou é uma guarda inalcançável, a de uma linha `body` sem regra: um teste exige que tabela e regras tenham as mesmas rotas.
+
+## Tarefa 4
+
+Em 2026-12-14, no Windows. Os contratos estão em `docs/changes/decisions.md#contratos-da-tarefa-4-da-05`, na `main` local; pela [Q329](../../../docs/changes/decisions.md#q329-divisao-da-05), a trilha A da 05 termina aqui.
+
+- **Loopback sem confiança:** no modo servidor, `loopbackTrust()` devolve `none`, e `resolveRequestAuth` nega com 401 (`serverError.identity.signIn`) toda requisição sem sessão nem bearer, venha de onde vier, antes de olhar o loopback. `SERVICE_ALLOW`, a confiança `service` e o atalho do CLI ficam só no modo local.
+- **A tabela:** a marca `service` e a regra `service` saíram de `route-permissions.ts` e do portão (detalhe 8). As três rotas do Cloud passam a `off`; `GET /api/health/engines` e `POST /api/testing/internal-capability` passam a `public` (a segunda com o `why` da nota do plano: ela confere a chave e responde 404 sem ela); `GET /api/seats` fica `usage.manage` em todos os métodos.
+- **`health/engines`:** a contagem saiu para `countEngines` em `server/routes/instances.ts`; no modo servidor o `index.ts` a responde sem credencial, só `{ app, engines }` e `sandbox: "refusing"` quando a caixa recusa, sem nome nem versão.
+- **`GET /api/health` direto** (contrato 1): `{ app: "dmzbot", pid }`, sem versão, em `beforeGate` (`server/identity/service.ts`); pelo proxy, `{ ok: true }`.
+- **Rota de teste:** o corpo saiu do `index.ts` para `mintTestCapability`, chamada pela linha `public` no modo servidor e pelo caminho de antes no modo local.
+- **CLI e `doctor`** (contratos 2 e 3): sem a confiança `service`, `dmzbot serve` no modo servidor não gera o segredo do dono nem passa `DMZ_CLI_OWNER_STDIN`, e não mostra a dica de pareamento; `doctor` recorre a `health/engines` também com 401. `server/phones/owner.ts` só oferece os telefones do dono com confiança `owner`.
+- **Catracas:** a do `service` ficou verde e perdeu o `it.fails`; a de rotas passou a provar que, do que `SERVICE_ALLOW` abre no modo local, um estranho do modo servidor alcança só as quatro linhas públicas. `server/index.ts` continua com 14.874 linhas; o limite (14.915) não mudou.
+
+**Aberto, do Code Review (#8) sobre `877628590b`:** no modo servidor, `server/request-auth.ts` ainda dá à rota de regra `turn` com bearer válido `{ kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }`, contra a ADR 0012 §2.3. A Tarefa 4 não o fecha: essa marca é o que impede o turno de ser tratado como dono em sete pontos fora da lista da tarefa e em `viewerFor`, e o comportamento atual falha fechado. Pela [decisão do orquestrador](../../../docs/changes/decisions.md#turno-com-trust-service), a 2026-12-14-26, que retira o loopback e a confiança `service`, define o auth próprio do turno e fecha o achado com teste.
+
+**Aceito pelo usuário:** pela [Q330](../../../docs/changes/decisions.md#q330-e-q331), o motor reinicia quando muda quem pede, efeito do commit `03f9a63db7` (“Correção do bearer de sessão”).
+
+**Verificação**, com `--maxWorkers=2`:
+
+- `pnpm lint` e `pnpm typecheck`, saída 0.
+- **Falharam primeiro**, contra o código do HEAD, com os testes da tarefa já escritos: `server/cli-lifecycle.test.ts` (“in server mode: hands its server no secret, and offers no pairing code”, que cai no segredo passado ao filho, antes da asserção da dica “New code later”) e `server/host/testing-turn.test.ts` (a rota de teste fora de `mintTestCapability`). A sessão que escreveu os demais testes foi limpa antes de registrar os vermelhos deles.
+- **Testes da tarefa:** `request-auth`, `request-auth-identity`, `route-gate`, `cli-service-trust.e2e`, as catracas de rotas, rotas internas, rotas públicas e tamanho, `instances`, `seats`, `cli-lifecycle`, `doctor`, `testing-turn` e `phones/owner`: 235 aprovados e 3 pulados (`cli-service-trust.e2e`, que não roda no Windows e fica para o CI Linux).
+- **e2e:** `authorization`, `server-mode` e `internal-routes`, 43 aprovados.
+- **`server/identity` inteiro:** 40 arquivos, 576 aprovados e 1 pulado.
+- **Modo local e vizinhos** (`cli`, `cli-pair`, `cli-program`, `cli-reach`, `cli-printed-commands`, `cli-login.e2e`, `cli-stop.e2e`, `pairing-base`, `hosted-desktop.e2e`, `server/phones`, `server/headless*` e `scripts/testing` inteiro): 125 arquivos, 538 aprovados, 4 falhas e 162 pulados. Três falhas são de `server/headless-cli.e2e.test.ts`, anteriores: no Windows, o Node do CLI encerra com a asserção do libuv `!(handle->flags & UV_HANDLE_CLOSING)` (saída 3221226505), como registra o relatório da 2026-12-10-08 também para o código da `main`. A quarta, `scripts/testing/get-side-effect-ratchet.test.ts`, foi um `ECONNRESET` e passou na repetição.
+- **Fica para o CI Linux:** `server/cli-service-trust.e2e.test.ts` e os demais pulados no Windows.
 
 ## Inventário
 

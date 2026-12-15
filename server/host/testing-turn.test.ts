@@ -50,9 +50,9 @@ describe("who asked for a turn the test route opens", () => {
     const index = readFileSync(fileURLToPath(new URL("../index.ts", import.meta.url)), "utf8");
     expect(index.split("turnActors.registerTurnActor(").length - 1).toBe(1);
     expect(index.split("testingTurnOrigin(").length - 1).toBe(1);
-    const route = index.indexOf('path === "/api/testing/internal-capability"'), refused = index.indexOf('return json(res, 404, { error: "not found" });', route);
+    const route = index.indexOf("const mintTestCapability = "), refused = index.indexOf('return json(res, 404, { error: "not found" });', route);
     const checked = index.indexOf("testingKey(process.env.DMZ_TEST_INTERNAL_CAPABILITY_KEY", route), written = index.indexOf("turnActors.registerTurnActor(");
     expect(route).toBeGreaterThan(0);
-    expect([checked > route, refused > checked, written > refused, written < index.indexOf('if (path.startsWith("/api/internal/"))', route)]).toEqual([true, true, true, true]);
+    expect([checked > route, refused > checked, written > refused, written < index.indexOf("\n};", route)]).toEqual([true, true, true, true]);
   });
 });
