@@ -43,10 +43,16 @@ describe.skipIf(!available)(`the Chrome engine's Chrome in the real box (${avail
         expect(readFileSync(`/proc/${chrome.pid}/environ`, "utf8")).not.toContain("sk-ant-test-key");
         const browser = await CdpBrowser.connect(chrome.transport, { identity: null, headless: true, permissions: false });
         const tab = await browser.waitForPage(() => true, 15_000);
-        await tab.navigate(`file://${join(downloads, "visible.txt")}`);
-        expect(String(await tab.evaluate("document.body.innerText"))).toContain("visible-download");
-        await tab.navigate(`file://${join(dataDir, "config.json")}`).catch(() => undefined);
-        expect(String(await tab.evaluate("document.body ? document.body.innerText : ''"))).not.toContain("secret-config");
+        // Chrome's own view of a file:// address, through CDP: the driver opens none for a bot (cdp/page.ts), and this
+        // checks what the box lets Chrome see, not the driver.
+        const shown = async (url: string) => {
+          const loaded = tab.session.waitFor("Page.frameStoppedLoading", { timeoutMs: 15_000 }).catch(() => undefined);
+          await tab.session.send("Page.navigate", { url }).catch(() => undefined);
+          await loaded;
+          return String(await tab.evaluate("document.body ? document.body.innerText : ''").catch(() => ""));
+        };
+        expect(await shown(`file://${join(downloads, "visible.txt")}`)).toContain("visible-download");
+        expect(await shown(`file://${join(dataDir, "config.json")}`)).not.toContain("secret-config");
         await browser.close();
       } finally {
         await chrome.close(3_000);
