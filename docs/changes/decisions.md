@@ -1345,3 +1345,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   3. **Descartadas:** 2026-12-14-11 (absorvida pela 14-26) e 2026-12-11-06 (Q304).
   4. **2026-12-14-21:** merge liberado pela ADR 0006 com o APROVADO do #8.
   5. **Provedores (Q306, escolha do usuário):** o modo servidor deve suportar todos os provedores normalmente. Isso contraria a ADR 0012 (§4) e a recusa da Tarefa 12 da 05; a forma volta ao usuário na rodada 3 (Q311), antes da Tarefa 16 da 05, que liga a recusa.
+
+<a id="14-26-rodada-3"></a>
+
+## 2026-12-14 — Rodada 3 da 2026-12-14-26: testes, desenvolvimento, partes, desktop e provedores
+
+- **Pergunta:** Q311 a Q327 do [grilling da 2026-12-14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md), a partir dos inventários de testes e desenvolvimento e do desktop.
+- **Citação:** "Q311 o Owner que define o modelo de LLM com possibilidade de modelo de fallback / Q312 o Owner que que configura a conta e não precisa definir de que é a conta pois a conta pode ser da DMZBot ou do cliente / restante todas opções recomendadas".
+- **Escopo:** 2026-12-14-26, 2026-12-14-22 e 2026-12-12-09.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** as recomendações valem, menos a Q311 e a Q312, que ficam como escolhas do usuário: o Owner define o modelo e o modelo reserva de cada provedor e configura uma conta por provedor, sem registrar de quem ela é. Onde essa credencial fica (broker ou ambiente do processo do bot) volta ao usuário na Q328. A 2026-12-14-22 é descartada como linha própria e absorvida pela 14-26 (Q321). A 2026-12-12-09 volta depois da 05, em paralelo à 13-06 (Q327). O experimento da Q313 começa quando uma vaga de teste ficar livre.

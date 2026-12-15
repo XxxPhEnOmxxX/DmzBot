@@ -4,7 +4,7 @@
 
 **Mudanças relacionadas:** 2026-12-14-22 (desktop cliente, rodada 1 suspensa), 2026-12-13-05 (restrição “modo local intacto”), 2026-12-14-11 (Tailscale), 2026-12-13-06 (Cloud), ADR 0005.
 
-Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausar todas as mudanças em execução. Rodada 2: todas as recomendações, menos a Q306.
+Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausar todas as mudanças em execução. Rodada 2: todas as recomendações, menos a Q306. Rodada 3: todas as recomendações, menos a Q311 e a Q312.
 
 ## Fatos levantados
 
@@ -33,6 +33,23 @@ Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausa
 | Q308 | Os escopos `admin` e `client` saem; a permissão é só pela pessoa; a catraca `admin-scope-ratchet` chega a zero. |
 | Q309 | Os departamentos saem na 2026-12-13-11, não na 14-26. |
 | Q310 | Seguem depois sem mudar escopo: 13-10, 13-12, 13-13, 13-14, 14-15, 14-16, 14-20, 14-24, 14-25. Encolhem ao replanejar: 14-02, 14-17, 14-18, 14-13, 13-11, 12-06. Sobe de prioridade: 14-23. A 14-21 tem o merge liberado (ADR 0006, com APROVADO do #8). |
+| Q311 | **Escolha do usuário:** “o Owner que define o modelo de LLM com possibilidade de modelo de fallback”. O modelo e o modelo reserva de cada provedor são definidos pelo Owner do servidor (a recomendação era a forma técnica: o broker cobrir cada provedor numa mudança nova). Onde a credencial fica e como chega ao provedor vai à Q328. |
+| Q312 | **Escolha do usuário:** “o Owner que configura a conta e não precisa definir de que é a conta pois a conta pode ser da DMZBot ou do cliente”. Uma conta por provedor, configurada pelo Owner, serve o servidor; o produto não registra de quem é a conta (a recomendação era cada pessoa conectar a própria assinatura). Risco registrado: os termos de alguns provedores de assinatura restringem o uso compartilhado de uma conta pessoal. |
+| Q313 | Um experimento sem código de produto, a partir da branch da trilha C da 05, prova antes da spec: o servidor de desenvolvimento no modo servidor com pessoa sintética, o proxy do Vite logado (Chrome e Electron), a rota de teste `internal-capability`, o job da caixa real no modo servidor e o gancho de caixa falsa no Windows; começa quando uma das duas vagas de teste ficar livre. |
+| Q314 | Os 372 arquivos de teste que sobem servidor se autenticam por uma fixture única no modo servidor, com pessoa sintética e token injetados nos quatro pontos de subida; sem “modo de teste” com loopback dono. |
+| Q315 | Pessoas de teste gravadas direto no `identity.db`; o fluxo real com e-mail falso só na receita de identidade; nenhuma rota de login de teste no servidor. |
+| Q316 | No `pnpm dev`, o proxy do Vite injeta a sessão semeada e os cabeçalhos de proxy reverso; o servidor não relaxa nada; no Windows, o gancho de caixa falsa da 05, só fora de release. |
+| Q317 | Período duplo: a fixture com os dois modos, os testes migram em lotes, e uma catraca dos que ainda estão no modo local só diminui. |
+| Q318 | Os 41 testes só do modo local saem com o código de cada módulo; o ledger nomeia, para cada invariante de segurança, o teste equivalente do modo servidor. |
+| Q319 | O passo Compose/Caddy do CI prova só o que se prova sem sessão (descritor, 401/403, redirecionamento, `/configurar`); a perda do stream autenticado fica registrada; e-mail falso no runner é mudança futura. |
+| Q320 | Tempo 1, código, em PRs sequenciais da mesma mudança, cada um com gate: (1) ADR e charters; (2) experimento e fixture nos dois modos; (3) migração dos testes em lotes; (4) servidor; (5) CLI e `deploy/`; (6a) desktop, remoção; (6b) desktop cliente; (7) interface, catálogos e documentação. Tempo 2: limpeza dos dados antigos da máquina do usuário, a pedido, com backup conferido. |
+| Q321 | A 2026-12-14-22 é absorvida pela 14-26 (passos 6a e 6b); os smokes do Electron entram no 6b. |
+| Q322 | A primeira tela e as telas de erro e de atualização são páginas estáticas em `electron/`, com os tokens do DESIGN.md e Impeccable; o desktop deixa de levar o build React (inverte a recomendação da Q285). |
+| Q323 | Idioma, tema e moldura seguem a página do servidor; abrir ao iniciar, diagnóstico, registros e atualizações vão ao menu nativo. |
+| Q324 | A ponte fica com 11 chaves (`platform`, `app.version`, `windowControls`, `windowFrame`, `setUnreadCount`, `desktopNotifications`, `applySkin`, `desktopLanguage`, `onOpenAppSettings`, `softwareRendering`, `shellApi`); a regra de duas releases vira “o conjunto só muda com o `shellApi`”; downloads pelo tratamento padrão; catraca de canais IPC. |
+| Q325 | `http://localhost` e `http://127.0.0.1` só fora do build empacotado, com teste de que o empacotado recusa. |
+| Q326 | Só o instalador do Windows, sem servidor; saem o pacote npm, os pacotes de macOS e Linux e os ramos deles no atualizador. |
+| Q327 | A 2026-12-12-09 volta na raia da distribuição logo depois da 05, em paralelo à 13-06, e entrega a VM de teste antes do passo 6; o usuário testa o desktop cliente contra ela. |
 
 ## Fora do escopo
 
