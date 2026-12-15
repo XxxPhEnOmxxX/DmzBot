@@ -847,3 +847,48 @@ Executor: Claude Code #4, 2026-12-15, no worktree da trilha A. Commits de `32929
 - `server/team-welcome.ts` ficou sem chamador de produção, e `server/host/share-notice.ts` recebe `people: () => []` literal (só avisava quando o roster do Cloud listava a pessoa, então no modo servidor nunca avisou). Os dois vão à tabela de decisão do usuário.
 
 **A ida para o My Cloud** (`electron/bot-move-main.mjs:215`) ficou sem destino no servidor desde `939a606988`. Ela fica como classificada (14-26), e o cliente só a oferece com `cloudAccount`, que é sempre nulo (decisão `t9-vermelhos-e-duvidas`).
+
+## Depois da T7: passos autorizados antes da junção
+
+Executor: Claude Code #4, 2026-12-15, trilha A. Autorizados pelo orquestrador, nesta ordem: a checagem de conflitos com a trilha B, a parte da T11 que só depende da A e a T10 da imagem e da borda (Q342). Depois deles vêm as retiradas da tabela da T7 que o usuário decidiu (`docs/changes/decisions.md#tabela-da-13-06`).
+
+### Checagem da junção (só leitura)
+
+`git merge-tree --write-tree dev/2026-12-13-06-retirar-cloud e949a59c`, com a A em `3c448442b1` e a base comum em `70837e02`. Rodei as catracas, o typecheck e `src/locales/` numa cópia extraída da árvore juntada, com um índice git descartável próprio, fora de qualquer worktree.
+- **Conflito de texto:** só `.superpowers/sdd/2026-12-13-06-retirar-cloud/ledger.md`. A B acrescentou 159 linhas no mesmo ponto em que a A acrescentou a seção da T7 ("Trilha B", T8, T9, "Depois da T9" e "para a tabela do usuário"). Resolve-se mantendo as duas, com a A antes. `src/locales/{en,pt-br}.json` e `source-hashes.json` se juntam sem conflito.
+- **Typecheck da árvore juntada:** verde.
+- **O que fica vermelho depois da junção:**
+  - `route-permission-ratchet` ("matches some route…"): só `GET /api/board`, que sai na junção. `/api/sync/*`, `/api/fleet/*` e `/api/team-move-in/*` continuam nomeados, pelo servidor ou pelo `WorkspacesSection`, então não pedem nada agora. O `/api/team-move-in/*` sai na junção com o cliente (tabela, item 17);
+  - `verification-docs`: além das receitas da T11 (abaixo), `onboarding.md` cita `src/components/TeamWelcome.test.ts`, que a B apagou: ajuste na junção ou na T11 depois dela;
+  - `vocabulary.test`: vinha da A, não da junção (`2695dfcd2f`); corrigido em `62d40af95b`.
+- **`server/windows-hide.test.ts`** passa na árvore juntada: a entrada de `electron/cloud-sync-mark.mjs` fica órfã sem acusar. A linha sai na junção, como decidido.
+- As demais falhas são as conhecidas desta VM (`deploy-update-podman`, `update-runner`).
+
+### T11, a parte da A (`docs(servidor)`)
+
+- **Saem:**
+  - `docs/verification/guarded-messages.md`, `shared-workspace-trust.md`, `organization-settings.md`, `team-slack.md`, `team-board.md` e `team-bot-access.md` (este pela tabela, item 16b);
+  - `docs/team-slack.md`, `docs/team-board.md`, `docs/cloud-turn-cap.md` e `docs/idle-reclaim.md` (este pela tabela, item 1).
+- **Os links a elas saem:** o índice de `docs/verification/README.md`, a frase do workspace hospedado em `docs/approval-levels.md` e o link de `docs/verification/onboarding.md`.
+- **`local-computer-launch.md` fica** (tabela, item 3). Sai só a citação de `server/host/computer-asks-host.test.ts`, que saiu na T4, e o parágrafo sobre esse teste.
+- `verification-docs` fica verde na A.
+- **Ficam para depois da junção:** o comentário de `packages/phone-protocol/src/board.ts:1` (o arquivo sai na T10, Q348) e o de `src/lib/room-work.ts:5` (trilha B), que citam `docs/team-board.md`.
+- **Achado para a T10:** `scripts/verify-organization-settings.mjs` era o roteiro da receita `organization-settings`, que saiu. Conferir se ainda tem uso.
+
+### T10, item novo: o X incluído por variável de ambiente (`decisions.md#achados-da-15-07`)
+
+O plano e o ledger não o cobriam. `server/included-services.ts:44` lê `DMZ_CLOUD_X_URL` e `DMZ_CLOUD_X_TOKEN`, a credencial do X do plano de um Cloud home. Esse caminho já não tem efeito em produção: `holdIncludedServices` (`:71`) fixa `held = includedFrom({})` na partida e apaga `DMZ_CLOUD_X_TOKEN`. Assim, `xCredential` (`:159`) dá só o `desktopX`.
+
+**Sai na T10, com os testes:**
+- a linha `x:` de `includedFrom`;
+- `DMZ_CLOUD_X_TOKEN` de `INCLUDED_TOKEN_ENV`, se nada mais o apagar;
+- o comentário do topo (`:6`);
+- o repasse de `DMZ_CLOUD_X_URL` e `DMZ_CLOUD_X_TOKEN` em `scripts/control-dmz.ts:225-228`, com os casos de `control-dmz.test.ts:98-103`;
+- o stub do relay por variável em `server/x-research.e2e.test.ts`, que passa a usar a mensagem do desktop;
+- `docs/verification/x-connector.md:5` (T11).
+
+**Fica:** o caminho do desktop (`applyIncludedXMessage`, a mensagem `dmzbot:included-x` do login pago), que não é do Cloud.
+
+**Depende da junção:** `electron/diagnostics.mjs:46` lista `DMZ_CLOUD_X_TOKEN` (trilha B).
+
+**Achado:** as outras entradas de `includedFrom` (`DMZ_CLOUD_BOAT_*`, `VOICE`, `DECIDER`, `AI` e `HOSTING`) estão na mesma situação, sem efeito depois de `holdIncludedServices`. Ficam fora deste item, e a decisão é do orquestrador.

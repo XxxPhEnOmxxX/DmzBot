@@ -91,7 +91,7 @@ then connecting with the code, then connected. `begin` ran once, with the
 default Admin. Screenshots are in `.dmz-scratch/verify-evidence/onboarding/`.
 
 Not covered here: the real Electron preload bridge and a real Admin enrolment
-(see [organization connection](organization-settings.md), not rerun for this
+(not rerun for this
 change), and a real hosted tenant's browser. The hosted beat set was rendered
 from a temporary preview entry, not reached through a hosted sign-in. The
 organization row now sits under Other ways on the first screen; its states are

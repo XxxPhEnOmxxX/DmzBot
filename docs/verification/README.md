@@ -105,10 +105,7 @@ Use only mapped, tested commands:
 - [Organization library: the desktop channel](desktop-library.md)
 - [Fleet: many workspaces on one server](fleet.md)
 - [Workspaces screen and the fleet agent](workspaces.md)
-- [Shared-workspace trust: loopback, card answerers, decision log](shared-workspace-trust.md)
 - [Shared-workspace governance: bot visibility and admin activity](shared-workspace-governance.md)
-- [Who can see, chat with and change each team bot](team-bot-access.md)
-- [The Team Board with a real model](team-board.md)
 - [Usage ledger](usage-ledger.md)
 - [Bounded built-in tool results](tool-results.md)
 - [Memory: recall, upkeep and the tidy-up](memory-layer.md)
@@ -171,10 +168,6 @@ real Settings connection component in disposable Electron windows.
 The [loading screen and tray smoke](startup-tray.md) checks the startup close
 button, hidden handoff, tray restore, and Quit in a disposable Electron profile.
 
-The [optional organization connection smoke](organization-settings.md) checks
-the real Settings panel and production desktop client against a synthetic
-Admin server, including cancellation, revocation and unchanged normal startup.
-
 The [rail of Clouds](cloud-rail.md) checks the session's list of Clouds, which
 pages may read the rail, opening a place by its id, hiding the rail, and buying
 another Cloud, with a loopback Admin and the real app in a disposable preview.
@@ -222,11 +215,6 @@ against an isolated server, synthetic desktop and VPS SSH forward.
 
 The [bot settings fixture](bot-settings.md) checks profile saves, standing
 instructions, history restore, skill/memory refresh, and stale-response isolation.
-
-The [Slack for Team Clouds fixture](team-slack.md) checks a Slack message handed over with a member's own session:
-a channel's shared conversation, a direct message's private chat, who may ask and stop, and the signed reports a
-stand-in Admin takes; and the same on a My Cloud, where both are the owner's ordinary conversations. It reaches no
-Slack workspace and no real Admin.
 
 The [chat and settings polish fixture](chat-polish.md) exercises attachment
 galleries, opt-in video playback, persisted tool details, and responsive settings
@@ -281,12 +269,6 @@ between Claude, Copilot and a custom ACP agent with fake engines.
 
 The [mobile generated-image checks](mobile-generated-images.md) cover native image
 attachments and message-scoped download authorization using isolated fixtures.
-
-The [guarded external messages fixture](guarded-messages.md) checks atomic
-branch and approval preconditions, retry receipts, and refusal to queue or
-steer messages from external interfaces. It also verifies bounded request
-lineage snapshots, Chief continuations and exact-execution Stop without
-interrupting a newer request.
 
 The [Live calls fixture](live-calls.md) checks the call id on spoken requests,
 the one "call" row a finished call leaves, its generated title and the desktop's
