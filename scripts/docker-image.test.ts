@@ -4,13 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { cloudHomeConfiguration } from "../server/cloud-home.ts";
-import { cloudHomeChildEnvironments } from "../server/cloud-home-start.ts";
 import { DATA_FORMAT } from "../server/data-format.ts";
 
-// The published images: the self-hosted server (the default target) and the
-// Cloud home. A pull downloads every layer whose digest changed, and a layer's
-// digest changes when anything beneath it does.
+// The published image: the self-hosted server (the default target). A pull
+// downloads every layer whose digest changed, and a layer's digest changes when
+// anything beneath it does.
 const dockerfile = readFileSync(new URL("../Dockerfile", import.meta.url), "utf8");
 const workflow = parse(readFileSync(new URL("../.github/workflows/docker.yml", import.meta.url), "utf8"));
 
@@ -41,7 +39,7 @@ function chain(target: string): Step[] {
   if (!stage) throw new Error(`the Dockerfile has no ${target} stage`);
   return [...(all.some(s => s.name === stage.from) ? chain(stage.from) : []), ...stage.steps];
 }
-const shipped = () => all.filter(s => s.name !== "build" && s.name !== "edge" && s.name !== "tunnel").flatMap(s => s.steps);
+const shipped = () => all.filter(s => s.name !== "build").flatMap(s => s.steps);
 const npmInstall = (step: Step) => step.op === "RUN" && /\bnpm install\b/.test(step.args);
 const browserRun = () => chain("runtime").find(step => step.op === "RUN" && step.args.includes("agent-browser install"))!;
 // The keys step parses Chrome for Testing's JSON with jq, as on GitHub's runners.
@@ -53,32 +51,28 @@ afterEach(() => {
 });
 
 describe("container images", () => {
-  it("gives the self-hosted server the bots' sandbox and says it is a server; the Cloud home keeps its own role", () => {
+  it("gives the self-hosted server the bots' sandbox and says it is a server", () => {
     const server = chain("server");
-    const cloud = chain("cloud-home");
     expect(server.some((step) => step.op === "RUN" && /apt-get install[^&]*\bbubblewrap\b[^&]*\bsocat\b/.test(step.args) && step.args.includes("bwrap --version") && step.args.includes("perl -e"))).toBe(true);
     expect(server.filter((step) => step.op === "ENV").some((step) => /\bDMZ_SERVER_IMAGE=1\b/.test(step.args))).toBe(true);
     // Not DMZ_IMAGE, which an install's .env uses for the image's name and `env_file: .env` would put over the marker.
     expect(server.filter((step) => step.op === "ENV").some((step) => /\bDMZ_IMAGE=/.test(step.args))).toBe(false);
-    expect(cloud.filter((step) => step.op === "ENV").some((step) => /\bDMZ_(SERVER_)?IMAGE=/.test(step.args))).toBe(false);
   });
 
-  it("keeps the self-hosted server the default target, and Cloud home a target of the same file", () => {
+  it("keeps the self-hosted server the default target", () => {
     expect(all.at(-1)!.name).toBe("server");
-    expect(all.find(s => s.name === "cloud-home")!.from).toBe("runtime");
     expect(all.find(s => s.name === "server")!.from).toBe("runtime");
     // the build arg docker-compose.yml passes keeps its name and empty default
     expect(chain("server")).toContainEqual({ op: "ARG", args: 'ENGINES=""' });
   });
 
   it("puts the browser and the engines beneath the per-commit app files, so a code change leaves them as they were", () => {
-    for (const target of ["server", "cloud-home"]) {
+    for (const target of ["server"]) {
       const steps = chain(target);
       const heavy = steps.flatMap((step, i) => (npmInstall(step) ? [i] : []));
-      const app = steps.flatMap((step, i) => (step.op === "COPY" && !/--from=(?:edge|tunnel) /.test(step.args) ? [i] : []));
-      // agent-browser + Chrome, then (Cloud home only) pnpm in the tools layer, then the engines, then the app files
-      // (and the Cloud home's Caddyfile)
-      expect(heavy, target).toHaveLength(target === "cloud-home" ? 3 : 2);
+      const app = steps.flatMap((step, i) => (step.op === "COPY" ? [i] : []));
+      // agent-browser + Chrome, then the engines, then the app files
+      expect(heavy, target).toHaveLength(2);
       const fromBuild = steps.flatMap((step, i) => (step.op === "COPY" && step.args.includes("--from=build") ? [i] : []));
       expect(fromBuild, target).toHaveLength(4);
       expect(Math.max(...heavy), target).toBeLessThan(Math.min(...app));
@@ -92,39 +86,21 @@ describe("container images", () => {
 
   it("leaves no npm or compile cache in a layer: each install removes its own in the same step", () => {
     const installs = shipped().filter(npmInstall);
-    expect(installs.length).toBeGreaterThanOrEqual(3);
+    expect(installs.length).toBeGreaterThanOrEqual(2);
     for (const { args } of installs) {
       const cache = /--cache (\S+)/.exec(args)?.[1] ?? /\bHOME=(\S+) npm install\b/.exec(args)?.[1];
       expect(cache, args).toMatch(/^\/tmp\//);
-      // Every `rm -rf` in the step counts: the Cloud home's tools layer clears apt's lists before its pnpm install.
+      // Every `rm -rf` in the step counts.
       const removed = [...args.matchAll(/\brm -rf ([^;&|]+)/g)].flatMap((match) => match[1]!.trim().split(/\s+/));
       expect(removed, args).toEqual(expect.arrayContaining([cache, "/tmp/node-compile-cache"]));
     }
   });
 
-  it("ships Caddy once, without its file capability, and the app files once, root's without a rewrite", () => {
+  it("ships the app files once, without a rewrite", () => {
     for (const { args } of shipped()) expect(args).not.toMatch(/\bch(own|mod) -R\b/);
     // modes are fixed where the files are built, in a stage that is not shipped
     const build = all.find(s => s.name === "build")!.steps.find(step => step.op === "RUN" && step.args.startsWith("pnpm build:server"))!;
     expect(build.args).toMatch(/ && chmod -R go-w dist dist-server skills$/);
-    // a plain copy to a fresh inode drops the privileged-port capability and the 1001 owner
-    expect(all.find(s => s.name === "edge")!.steps).toContainEqual({ op: "RUN", args: "cp /usr/bin/caddy /caddy" });
-    const home = chain("cloud-home");
-    expect(home.filter(step => step.args.includes("/usr/local/bin/caddy") && step.op === "COPY")).toEqual([
-      { op: "COPY", args: "--from=edge /caddy /usr/local/bin/caddy" },
-    ]);
-    // pinned, so beneath the engines: an engine release does not re-pull it
-    expect(home.findIndex(step => step.args.startsWith("--from=edge "))).toBeLessThan(home.findLastIndex(npmInstall));
-    expect(home.filter(step => step.op === "RUN" && /\b(cp|mv)\b[^&]*caddy/.test(step.args))).toEqual([]);
-    // The tunnel's connector: the release scripts/prepare-cloudflared.mjs pins and checks, once, beneath the engines.
-    expect(all.find(s => s.name === "tunnel")!.steps.find(step => step.op === "RUN")!.args).toMatch(/^node \/stage\/prepare-cloudflared\.mjs --current --root \/stage /);
-    expect(home.filter(step => step.args.includes("/usr/local/bin/cloudflared") && step.op === "COPY")).toEqual([
-      { op: "COPY", args: "--from=tunnel /cloudflared /usr/local/bin/cloudflared" },
-    ]);
-    expect(home.findIndex(step => step.args.startsWith("--from=tunnel "))).toBeLessThan(home.findLastIndex(npmInstall));
-    expect(home.filter(step => step.args.includes("--from=build")).map(step => step.args)).toEqual([
-      "/src/dist-native/duckdb/target ./duckdb", "/src/dist-server ./dist-server", "/src/dist ./dist", "/src/skills ./skills",
-    ].map(path => `--from=build ${path}`));
     expect(chain("server").filter(step => step.args.includes("--from=build")).every(step => step.args.startsWith("--from=build --chown=dmzbot:dmzbot "))).toBe(true);
   });
 
@@ -134,7 +110,7 @@ describe("container images", () => {
     const cache = new RegExp(/cache = re\.compile\(r"(.*)"\)/.exec(scan)![1]);
     const removed = shipped().flatMap(step => [...step.args.matchAll(/\brm -rf ([^;&|]+)/g)].flatMap(match => match[1].trim().split(/\s+/)));
     const throwaway = [...new Set(removed.filter(path => path.startsWith("/tmp/")))].sort();
-    expect(throwaway).toEqual(["/tmp/dmz-build-home", "/tmp/node-compile-cache", "/tmp/npm-cache", "/tmp/uv-install"]);
+    expect(throwaway).toEqual(["/tmp/dmz-build-home", "/tmp/node-compile-cache", "/tmp/npm-cache"]);
     for (const path of throwaway) expect(cache.test(`${path.slice(1)}/leftover`), path).toBe(true);
   });
 
@@ -148,35 +124,11 @@ describe("container images", () => {
     expect(last(server, "ENTRYPOINT")).toBe('["/usr/bin/tini", "-s", "--"]');
     expect(chain("runtime").find(step => step.op === "RUN" && step.args.includes("apt-get install"))!.args).toMatch(/ tini /);
     expect(last(server, "HEALTHCHECK")).toContain("http://127.0.0.1:8799/api/health");
-    const home = chain("cloud-home");
-    expect(last(home, "USER")).toBe("root");
-    expect(last(home, "VOLUME")).toBe('["/data"]');
-    expect(last(home, "EXPOSE")).toBe("8080");
-    expect(last(home, "CMD")).toBe('["node", "/app/dist-server/cloud-home-start.js"]');
-    // A host that starts a Cloud home with a plain `docker run` gives it no init either.
-    expect(last(home, "ENTRYPOINT")).toBe('["/usr/bin/tini", "-s", "--"]');
-    expect(last(home, "HEALTHCHECK")).toContain("http://127.0.0.1:8080/api/health");
     expect(last(chain("runtime"), "ENV")).toMatch(/^AGENT_BROWSER_EXECUTABLE_PATH=\/opt\/dmzbot-browser\/chrome .*NODE_ENV=production$/);
   });
 
-  it("hands the Cloud home's server every setting the image's ENV gives it", () => {
-    // The root supervisor passes the server an allow-listed environment; a setting the image sets but the list drops is
-    // lost silently (DMZ_DUCKDB_DIR was: the server then found neither the 1Password SDK nor DuckDB in /app/duckdb).
-    const image: Record<string, string> = {};
-    for (const step of chain("cloud-home").filter(step => step.op === "ENV")) {
-      for (const [, name, value] of step.args.matchAll(/(?:^|\s)([A-Z][A-Z0-9_]*)=(\S*)/g)) image[name] = value;
-    }
-    expect(image.DMZ_DUCKDB_DIR).toBe("/app/duckdb");
-    const contract = { DMZ_CLOUD_ROLE: "home", DMZ_CLOUD_MACHINE_ID: "3f9c2a4e-8b1d-4c6e-9a7f-2d5e8c1b0a93", DMZ_CLOUD_ADMIN_URL: "https://cloud.example.test",
-      DMZ_PUBLIC_URL: "https://dmz-u-1a2b3c4d5e6f.fly.dev", DMZ_CLOUD_BOOTSTRAP_SECRET: "S".repeat(43) };
-    const { server } = cloudHomeChildEnvironments(cloudHomeConfiguration(contract)!, { ...image, ...contract }, "/data");
-    // The launcher sets HOME, the ports and the data folder itself; everything else must come through unchanged.
-    for (const name of Object.keys(image)) expect(server, name).toHaveProperty(name);
-    expect(server.DMZ_DUCKDB_DIR).toBe("/app/duckdb");
-  });
-
   it("never runs a build step with HOME on the volume, so nothing lands in what a fresh volume starts with", () => {
-    for (const target of ["server", "cloud-home"]) {
+    for (const target of ["server"]) {
       const steps = chain(target);
       const home = steps.findIndex(step => step.op === "ENV" && /(^|\s)HOME=\/data\b/.test(step.args));
       expect(home, target).toBeGreaterThan(-1);
@@ -321,39 +273,6 @@ describe("container images", () => {
     expect(browserRun().args).toContain("${CHROME_CACHE_TAG");
     expect(runtime.findIndex(step => step.op === "ARG" && step.args.startsWith("CHROMIUM_CACHE_TAG="))).toBeLessThan(runtime.indexOf(browserRun()));
     expect(browserRun().args).toContain("${CHROMIUM_CACHE_TAG");
-    const home = all.find(s => s.name === "cloud-home")!.steps;
-    expect(home).toContainEqual({ op: "ARG", args: 'CLOUD_HOME_ENGINES="@anthropic-ai/claude-code @openai/codex"' });
-    // the engines' install, not the tools layer's pinned pnpm beneath it
-    const engines = home.find(step => npmInstall(step) && step.args.includes("$CLOUD_HOME_ENGINES"));
-    expect(engines?.args).toContain("${ENGINES_CACHE_TAG");
-  });
-
-  it.skipIf(process.platform === "win32")("installs the engines once more when one does not start, and fails the build when it still does not", () => {
-    const engines = all.find(s => s.name === "cloud-home")!.steps.find(step => npmInstall(step) && step.args.includes("$CLOUD_HOME_ENGINES"))!;
-    // `broken` lists what each install leaves out: one line per npm run, read in turn.
-    const run = (broken: string[], packages = "@anthropic-ai/claude-code@2.1.291 @openai/codex@0.160.1") => {
-      const root = mkdtempSync(join(tmpdir(), "dmz-engines-"));
-      temporaryDirectories.push(root);
-      writeFileSync(join(root, "plan"), broken.join("\n") + "\n");
-      writeFileSync(join(root, "npm"), `#!/bin/sh\necho "$*" >> "${root}/npm.log"\nsed -n "$(wc -l < "${root}/npm.log")p" "${root}/plan" > "${root}/broken"\n`, { mode: 0o755 });
-      for (const cli of ["claude", "codex"]) {
-        writeFileSync(join(root, cli), `#!/bin/sh\ngrep -qx ${cli} "${root}/broken" && { echo "Missing optional dependency" >&2; exit 1; }\necho ${cli} 1.0\n`, { mode: 0o755 });
-      }
-      const result = spawnSync("sh", ["-c", engines.args], {
-        env: { PATH: `${root}:/usr/bin:/bin`, CLOUD_HOME_ENGINES: packages, ENGINES_CACHE_TAG: "" }, encoding: "utf8",
-      });
-      const installs = readFileSync(join(root, "npm.log"), "utf8").trim().split("\n");
-      return { status: result.status, installs: installs.length, stderr: result.stderr };
-    };
-    expect(run([""])).toMatchObject({ status: 0, installs: 1 });
-    // npm leaving out Codex's platform package the first time: a second install puts it in
-    expect(run(["codex", ""])).toMatchObject({ status: 0, installs: 2 });
-    const stillBroken = run(["codex", "codex"]);
-    expect(stillBroken).toMatchObject({ installs: 2 });
-    expect(stillBroken.status).not.toBe(0);
-    expect(stillBroken.stderr).toContain("@openai/codex@0.160.1 installed, but codex does not start");
-    // names without versions, as the default build argument has them
-    expect(run(["claude", "claude"], "@anthropic-ai/claude-code @openai/codex").status).not.toBe(0);
   });
 
   it.skipIf(!jq)("resolves the current Chrome release, and keys on the date when a lookup fails", () => {

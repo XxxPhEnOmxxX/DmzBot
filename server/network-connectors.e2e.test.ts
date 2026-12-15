@@ -76,7 +76,7 @@ beforeAll(async () => {
   store = new NetworkConnectorStore(join(temp("dmz-net-cloud-"), "network-connectors.json"));
   links = new NetworkLinks({ connectors: () => store.list(), waitMs: 1_500 });
   const upgrades = createUpgrades();
-  const routes = createNetworkConnectorRoutes({ on: () => true, store, links, upgrades, script: () => networkConnectorScript(), origin: () => origin, power: () => null, actor: () => "owner@acme.test" });
+  const routes = createNetworkConnectorRoutes({ on: () => true, store, links, upgrades, script: () => networkConnectorScript(), origin: () => origin, actor: () => "owner@acme.test" });
   const handle = async (req: Parameters<typeof routes.before>[0]["req"], res: Parameters<typeof routes.before>[0]["res"]) => {
     const path = new URL(req.url ?? "/", "http://x").pathname;
     if (!(await routes.before({ req, res, path, method: req.method ?? "GET" }))) res.writeHead(404).end();

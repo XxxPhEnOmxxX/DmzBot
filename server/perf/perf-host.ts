@@ -26,11 +26,6 @@ export const PERF_FILE = "perf-timings.json";
 export const STORAGE_FILE = join("cache", "storage-report.json");
 export const STORAGE_PROGRESS_FILE = join("cache", "storage-progress.json");
 
-/** The storage sampler's part of the perf host's options: only on a Cloud home, whose HOME is its volume, never on a
- * person's own computer (the desktop app, a self-hosted server). */
-export function cloudStorage(cloudHome: unknown, home: string, knownBot: (id: string) => boolean): { storage?: NonNullable<PerfHostDeps["storage"]> } {
-  return cloudHome ? { storage: { home, knownBot } } : {};
-}
 /** One line per kind of slow event at most this often; the ones held back are counted on the next. */
 export const LOG_EVERY_MS = 60_000;
 const RECENT_IN_REPORT = 10;
@@ -41,8 +36,6 @@ export interface PerfHostDeps {
   store: { onChange(listener: (change: StoreChange) => void): () => void; botByThread(threadId: string): { id: string } | null };
   /** The limit clock's report, once it exists. */
   limits?: () => EngineLimitsReport | null | undefined;
-  /** A Cloud home's machine is all its own: every process it shows is sampled. Elsewhere only the server's own tree. */
-  wholeMachine: boolean;
   log?: (line: string) => void;
   /** Tests: no sampler timer. */
   timer?: false;
@@ -126,7 +119,7 @@ export function createPerfHost(deps: PerfHostDeps) {
   const botReport = (limit?: number): BotFootprintReport => ({ ...footprints.report(limit), ...(deps.cap ? { cap: deps.cap() } : {}) });
   const sampler = deps.sampler ?? createProcessSampler({
     list: linux ? () => linuxProcessList() : psProcessList, intervalMs: linux ? LINUX_SAMPLE_MS : OTHER_SAMPLE_MS,
-    scope: deps.wholeMachine && linux ? "all" : "tree", utilization: nodeUtilization(), now, engines: enginePids,
+    scope: "tree", utilization: nodeUtilization(), now, engines: enginePids,
     stalled: (ms) => say("loop", `event loop stalled: the ${linux ? 60 : 300}s sampler fired ${duration(ms)} late`), afterSample: watchHolds,
     resumed: (ms) => say("sleep", `the computer slept or the server was paused: the ${linux ? 60 : 300}s sampler fired ${duration(ms)} late, not counted as a stall`),
     seen: (rows, buckets) => { processes.sample(rows, buckets); guarded("bots", () => footprints.sample(rows), null); },

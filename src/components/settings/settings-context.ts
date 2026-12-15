@@ -23,7 +23,6 @@ export function useSettingsContext(): SettingsContext {
   const ogb = typeof window === "undefined" ? undefined : window.ogb;
   const client = ogb?.remoteClient?.active === true;
   const cloud = config?.cloudHome === true;
-  const team = Boolean(config?.team);
   const desktop = Boolean(ogb);
   const here = pageIsThisComputer();
   const home = here || Boolean(ogb?.home);
@@ -40,8 +39,8 @@ export function useSettingsContext(): SettingsContext {
     return (permission: Permission) => held ? held.has(permission) : admin;
   }, [permissions, admin]);
   const storage = useStorageReport({ enabled: can("server.manage") && !client }).status === "ready";
-  return useMemo(() => ({ desktop, here, home, cloud, team, client, admin, places: placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can }),
-    [desktop, here, home, cloud, team, client, admin, placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can]);
+  return useMemo(() => ({ desktop, here, home, cloud, client, admin, places: placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can }),
+    [desktop, here, home, cloud, client, admin, placesShown, organization, environments, installations, skills, advanced, storage, savedSteps, identity, can]);
 }
 
 /** How many places this app knows (a hidden rail's included), from main's environments list. */

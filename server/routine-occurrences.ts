@@ -67,8 +67,8 @@ function reasonOf(run: Row, state: OccurrenceState): OccurrenceReason | undefine
   if (state === "queued" || state === "running" || state === "ran") return undefined;
   const behind = run.skipped?.behind, code = run.errorCode, why = String(run.errorParams?.why ?? "");
   if (behind?.startsWith("late:") || why.endsWith("heldUp")) return "scheduler-late";
-  if (behind) return behind.startsWith("no-start:") ? "computer-no-start" : behind.startsWith("down:cloud") ? "cloud-down" : behind.startsWith("down:") ? "computer-off" : behind.startsWith("restored:") ? "restored" : "previous-run-active";
-  if (code === "routines.server.missedTooLate" || code === "routines.server.missedOne" || code === "routines.server.missedMany") return why.endsWith("cloudDown") ? "cloud-down" : "computer-off";
+  if (behind) return behind.startsWith("no-start:") ? "computer-no-start" : behind.startsWith("down:") ? "computer-off" : behind.startsWith("restored:") ? "restored" : "previous-run-active";
+  if (code === "routines.server.missedTooLate" || code === "routines.server.missedOne" || code === "routines.server.missedMany") return "computer-off";
   if (code === "routines.server.busyTooLong" || code === "routines.server.stillBusy") return "bot-busy";
   if (code === "routines.server.overLimit") return "run-limit";
   if (code === "routines.server.restored") return "restored";

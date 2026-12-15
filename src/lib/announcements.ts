@@ -14,9 +14,6 @@ import {
 } from "../../shared/announcements";
 import { parseRelease, type ReleaseEntry } from "../../shared/release-notes";
 
-/** Sponsor cards (the announcements' and the app's own) for a Team Cloud's members who are not its owner or an admin. Off:
- * a sponsor's card is for whoever chooses the team's providers. The owner's call; flip this to show them to every member. */
-export const SPONSOR_CARDS_FOR_TEAM_MEMBERS = false;
 /** At most one sponsor card in this many days, per person. */
 export const SPONSOR_REST_DAYS = 7;
 export const ANNOUNCEMENT_REFRESH_MS = 60 * 60 * 1000;
@@ -147,8 +144,8 @@ export function announcementSurface(local: boolean, cloudHome: boolean): Announc
 }
 
 /** On a Cloud's page, that Cloud's plan; elsewhere unknown. */
-export function announcementPlan(surface: AnnouncementSurface, team: boolean): AnnouncementPlan | undefined {
-  return surface !== "cloud" ? undefined : team ? "team" : "cloud";
+export function announcementPlan(surface: AnnouncementSurface): AnnouncementPlan | undefined {
+  return surface !== "cloud" ? undefined : "cloud";
 }
 
 const PROVIDER_KEYS = ["anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "minimax", "cerebras", "groq", "greenference", "modelgo", "meta", "deepseek", "opencodeGo"] as const;
@@ -169,17 +166,15 @@ export function providersRestricted(policy: ManagedPolicySummary | null | undefi
 }
 
 // ---- Who has seen what: this browser's storage, this desktop's record for every page its window shows, and the
-// workspace's own record. A Team Cloud's record is the whole team's, so there only the first two count.
+// workspace's own record.
 
 export interface SeenRecord {
   record: OnboardingStatus | undefined;
   /** This desktop's record (DesktopNoticesState.seen), on any page of its window; empty in a browser. */
   desktop: readonly string[];
-  /** A Team Cloud's page. */
-  team: boolean;
 }
 
-const has = (seen: SeenRecord, key: string) => stored(key) === "1" || seen.desktop.includes(key) || (!seen.team && hintSeen(seen.record, key));
+const has = (seen: SeenRecord, key: string) => stored(key) === "1" || seen.desktop.includes(key) || hintSeen(seen.record, key);
 
 export function cardSeen(seen: SeenRecord, id: string): boolean {
   return has(seen, seenKey(id));
@@ -187,7 +182,7 @@ export function cardSeen(seen: SeenRecord, id: string): boolean {
 
 /** The last day this person was shown a sponsor's card, as YYYY-MM-DD, or null. */
 export function lastSponsorDay(seen: SeenRecord): string | null {
-  const marks = [...seen.desktop, ...(seen.team ? [] : seen.record?.hintsSeen ?? [])]
+  const marks = [...seen.desktop, ...(seen.record?.hintsSeen ?? [])]
     .filter((entry) => entry.startsWith(SPONSOR_DAY_PREFIX)).map((entry) => entry.slice(SPONSOR_DAY_PREFIX.length));
   const days = [stored(SPONSOR_DAY_STORAGE), ...marks].filter((day): day is string => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day));
   return days.sort().at(-1) ?? null;
@@ -224,7 +219,6 @@ export interface RememberOptions {
 
 function remember(seen: SeenRecord, key: string, options: RememberOptions): void {
   void options.desktop?.seen(key).catch(() => {});
-  if (seen.team) return;
   const hints = hintsWith(seen.record, key, options.liveIds);
   if (hints) options.save(hints);
 }
@@ -260,8 +254,7 @@ export interface PickContext {
   seen: SeenRecord;
   /** A branded build: no remote cards at all, as no What's new popup. */
   branded: boolean;
-  /** Sponsor cards may show to this person here (not where an organization restricts providers, nor to a Team Cloud's
-   * members unless SPONSOR_CARDS_FOR_TEAM_MEMBERS). */
+  /** Sponsor cards may show to this person here (not where an organization restricts providers). */
   sponsors: boolean;
   /** This person may change this place's settings: a card that opens an admin's place skips everyone else. */
   admin: boolean;

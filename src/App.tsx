@@ -7,12 +7,11 @@ import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortc
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useWelcomeViewer } from "@/components/onboarding/welcome-viewer";
 import {
-  LazyAppNotices, LazyConversationShareDialogs, LazyFirstConversationTour, LazyGuidedTour,
+  LazyAppNotices, LazyFirstConversationTour, LazyGuidedTour,
   LazyDmzBotWelcome, LazyPublishTemplateHost, LazyWelcomeGate,
 } from "@/components/lazy-overlays";
 import { NewBotNameHost } from "@/components/NewBotName";
-import { CloudTimeZoneSync } from "@/components/CloudTimeZone";
-import { cloudSignInDue, noEnginesDue, spotlightsQuiet, workedEarlier, type WelcomeViewer } from "@/lib/onboarding";
+import { noEnginesDue, spotlightsQuiet, type WelcomeViewer } from "@/lib/onboarding";
 import { LiveCallHost } from "@/components/LiveCallHost";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
 import { initAnalytics } from "@/lib/analytics";
@@ -29,11 +28,11 @@ import { PHONE_LAYOUT, SIDEBAR_AND_BOT_PANEL_FIT, SIDEBAR_AND_NARROW_PANEL_FIT, 
 import { anySidePanel, botPanelFloats, panelsMovingSidebar, sidebarFoldsForPanel, type OpenSidePanels } from "@/lib/sidebar-fold";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
-  ActivityPanel, AnnouncementsPage, BotSettingsDialog, ComputerPanel, FilesView, InboxPanel, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  ActivityPanel, AnnouncementsPage, BotSettingsDialog, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
   PluginsPanel, preloadScreens, PublishedAppsPage, RemoteAgentSettingsPanel, SkillBurgersPage, RemoteDesktopPanel, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
-  CloudEngineSignIn, CloudIntent, CloudWelcome, ForkPanel, GroupView, MemberApps, NoEngines, RoomFeedView, TeamWelcome, WebPanelPage,
+  ForkPanel, GroupView, NoEngines, RoomFeedView, WebPanelPage,
 } from "@/components/lazy-views";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { closeRoomPanel, useRoomPanelShown } from "@/lib/room-panel";
@@ -46,7 +45,6 @@ import { UpdateBanner } from "@/components/UpdateBanner";
 import { CliLoginCard } from "@/components/CliLoginCard";
 import { ExtensionLoginCard } from "@/components/ExtensionLoginCard";
 import { AppGrantNotice } from "@/components/AppGrantPrompt";
-import { CloudAsleepStrip } from "@/components/CloudAsleepStrip";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
 import { CloudSendStrip } from "@/components/CloudSendStrip";
 import { HomeLine } from "@/components/HomeLine";
@@ -64,12 +62,6 @@ import { WindowFrameBar } from "@/components/WindowFrameBar";
 import { sidebarCorner } from "@/components/SidebarSimpleTop";
 import { useSidebarDensity } from "@/lib/sidebar-preferences";
 import { cn } from "@/lib/cn";
-import { cloudIntentDue, cloudIntentShown, useCloudIntent } from "@/lib/cloud-intent";
-import { CloudSetup } from "@/components/CloudSetup";
-import { invitedToTeam, teamWelcomeDue, useTeamWelcomeRecord } from "@/lib/team-welcome";
-import { WelcomeKeeper } from "@/components/cloud-welcome/WelcomeKeeper";
-import { cloudFirstRun, cloudWelcomeVisible, useCloudWelcome } from "@/lib/cloud-welcome";
-import { engineReady } from "@/components/EngineLibrary";
 import { CommandPalette } from "@/components/CommandPalette";
 import { t } from "@/lib/i18n";
 import { botCycleStep, isFocusComposerShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
@@ -186,7 +178,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     replaceUrl(rest);
     dispatch(phonePairingSettingsAction());
   }, [dispatch]);
-  useConnectLink(dispatch, Boolean(config?.team));
+  useConnectLink(dispatch);
   useExternalChatLinks({ hydrated, read: store.state }, dispatch);
   useDesktopNotificationOpens({ hydrated, read: store.state }, dispatch);
   useNewBotFromOtherPlace(hydrated === true, useCallback(() => dispatch({ type: "newBot" }), [dispatch]));
@@ -251,21 +243,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
 
   // Only engines truly absent, never status checks that could not finish on a busy machine (onboarding.ts).
   const noEngines = noEnginesDue({ connected, instances });
-  const cloudSignIn = cloudSignInDue(viewer, { connected, instances }, (instance) => engineReady(instance) || instance.snapshot.busy === true || (workedEarlier(instance) && instance.snapshot.authenticated !== false));
-  const cloudIntent = useCloudIntent();
-  const cloudAsk = cloudIntentShown(cloudIntentDue({
-    viewer, connected, enginesKnown: instances.length > 0,
-    onboarding: config?.onboarding, reopened: false,
-  }), cloudIntent);
-  const cloudJobWaiting = Boolean(viewer?.cloudHome && viewer.canSave && cloudIntent.pending);
-  const welcome = useCloudWelcome();
-  const welcomeOnScreen = cloudWelcomeVisible({ viewer, connected, enginesKnown: instances.length > 0, onboarding: config?.onboarding }, welcome)
-    && activeView === "chat" && !(!remoteClient && localVmWorkspaceBotId);
-  const firstRun = cloudFirstRun({ welcome: welcomeOnScreen, intent: cloudAsk, signIn: cloudSignIn || cloudJobWaiting });
-  const team = config?.team ?? null;
-  const invited = invitedToTeam(viewer);
-  const teamWelcomeRecord = useTeamWelcomeRecord(team && invited ? team.id : null);
-  const teamWelcomeOn = teamWelcomeDue({ team, invited, record: teamWelcomeRecord }) && activeView === "chat";
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -431,7 +408,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const railInSidebar = sidebarShown && sidebarCorner({ framed, advanced, phone: phoneLayout, icons: collapseSidebar || sidebarDensity === "icons" });
   const strips = <>
     <UpdateBanner sidebarIndicator={framed || sidebarShown} />
-    <CloudAsleepStrip />
     <LiveConnectionStrip connected={connected} hydrated={hydrated === true} />
     <CloudSendStrip cloudHome={config?.cloudHome === true} />
     <HomeLine />
@@ -442,7 +418,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   return (
     <div data-look="app" className={cn("flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       <WindowFrameBar notifications={notificationTray} sidebarUpdate={!advanced && sidebarShown} railInSidebar={railInSidebar} />
-      <LazyConversationShareDialogs />
       <LazyPublishTemplateHost />
       {!framed && strips}
       <div className="relative flex min-h-0 flex-1 overflow-x-clip">
@@ -482,8 +457,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
       {activeView === "team-map" ? (
         <TeamMapPage />
-      ) : activeView === "files" ? (
-        <FilesView />
       ) : activeView === "web-panel" ? (
         <WebPanelPage />
       ) : activeView === "skill-burgers" && skillBurger ? (
@@ -503,14 +476,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           onClose={() => setLocalVmWorkspaceBotId(null)}
           onOpenComputer={openComputerFromWorkspace}
         />
-      ) : teamWelcomeOn && team ? (
-        <TeamWelcome team={team} invitedBy={teamWelcomeRecord?.invitedBy ?? null} />
-      ) : firstRun === "welcome" ? (
-        <CloudWelcome />
-      ) : firstRun === "intent" ? (
-        <CloudIntent />
-      ) : firstRun === "sign-in" ? (
-        <CloudEngineSignIn />
       ) : group && roomFeed ? (
         feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} />
       ) : group ? (
@@ -564,9 +529,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       </div>
       </div>
       {appSettingsOpen && <SettingsModal />}
-      <CloudSetup viewer={viewer} welcomeShown={welcomeOnScreen} />
-      <WelcomeKeeper viewer={viewer} />
-      {pluginsOpen && (team && viewer?.canSave === false ? <MemberApps /> : <PluginsPanel />)}
+      {pluginsOpen && <PluginsPanel />}
       <AppGrantNotice />
       {shortcutsOpen && (
         <KeyboardShortcutsModal
@@ -625,7 +588,6 @@ function Application() {
         <LazyWelcomeGate viewer={viewer} />
         <LazyDmzBotWelcome viewer={viewer} />
         <NewBotNameHost />
-        <CloudTimeZoneSync viewer={viewer} />
         <LazyGuidedTour />
         <LiveCallHost />
         <LazyFirstConversationTour quiet={spotlightsQuiet(viewer)} />

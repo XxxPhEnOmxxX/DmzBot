@@ -46,7 +46,7 @@ function installations() {
   return { sent, make, calls: () => sent.filter((one) => one.frame.method === "tools/call") };
 }
 
-async function fixture(options: { threadVisible?: ChatAppRouteDeps["threadVisible"]; threadRefusal?: ChatAppRouteDeps["threadRefusal"]; mayAct?: (auth: RequestAuth) => boolean; full?: boolean; confined?: (threadId: string) => boolean } = {}) {
+async function fixture(options: { threadVisible?: ChatAppRouteDeps["threadVisible"]; mayAct?: (auth: RequestAuth) => boolean; full?: boolean; confined?: (threadId: string) => boolean } = {}) {
   const store = new Store(() => sonnet);
   const bot = store.createBot({ name: "Scout" });
   const other = store.createBot({ name: "Other" });
@@ -63,7 +63,6 @@ async function fixture(options: { threadVisible?: ChatAppRouteDeps["threadVisibl
   const routes = [createChatAppRoutes({
     store, apps: chatApps,
     ...(options.threadVisible ? { threadVisible: options.threadVisible } : {}),
-    ...(options.threadRefusal ? { threadRefusal: options.threadRefusal } : {}),
     connectors: {
       gate,
       person: (auth) => (auth.kind === "session" ? auth.session.id : null),
@@ -152,11 +151,10 @@ describe("dmzbot.connectors on the rpc route", () => {
     expect(chatApps.appDocument(bot.threadId, id)?.can.connectors).toEqual([{ connector: "gmail", tools: ["GMAIL_FETCH_EMAILS"] }]);
   });
 
-  it("is refused to another bot's page, another conversation, a room, a viewer who cannot see the conversation or may not chat with the bot, and a guest", async () => {
+  it("is refused to another bot's page, another conversation, a room, a viewer who cannot see the conversation or may not chat with the bot", async () => {
     const outsider = (auth: RequestAuth) => auth.kind !== "session" || auth.session.id !== "outsider";
     const { store, bot, other, show, rpc, fake } = await fixture({
       threadVisible: outsider, mayAct: (auth) => auth.kind !== "session" || auth.session.id !== "reader",
-      threadRefusal: (auth) => (auth.kind === "session" && auth.session.id === "guest" ? "A guest changes only conversations it started." : null),
     });
     const id = show({ uses: ["gmail:GMAIL_FETCH_EMAILS"] });
     const home = bot.threadId;
@@ -170,7 +168,6 @@ describe("dmzbot.connectors on the rpc route", () => {
     expect(await rpc(id, "dmzbot/connectors/call", READ, bot, home, "outsider")).toEqual({ status: 404, body: { error: "no such conversation" } });
     expect(await rpc(id, "dmzbot/connectors/list", {}, bot, home, "outsider")).toEqual({ status: 404, body: { error: "no such conversation" } });
     expect(await rpc(id, "dmzbot/connectors/list", {}, bot, home, "reader")).toEqual({ status: 403, body: { error: { code: -32000, message: "Only someone who can chat with Scout can use this page's connected apps." } } });
-    expect((await rpc(id, "dmzbot/connectors/call", READ, bot, home, "guest")).status).toBe(403);
     expect(fake.sent).toEqual([]);
     const confined = await fixture({ confined: () => true });
     expect(await confined.rpc(confined.show({ uses: ["gmail:GMAIL_FETCH_EMAILS"] }), "dmzbot/connectors/call", READ))

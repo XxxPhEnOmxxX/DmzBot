@@ -148,8 +148,7 @@ describe("CodexDriver turns (fake app-server)", () => {
       expect(codexSignInRefused({ message: "Reconnecting... 1/5", codexErrorInfo: "serverOverloaded" })).toBe(false);
     });
 
-    it.each([["this computer", undefined], ["My Cloud", "home"]])("ends the turn at once, without starting Codex, when Codex has no login on %s", async (_where, role) => {
-      if (role) vi.stubEnv("DMZ_CLOUD_ROLE", role);
+    it("ends the turn at once, without starting Codex, when Codex has no login on this computer", async () => {
       const codexHome = join(fx.scratch, ".codex");
       mkdirSync(codexHome, { recursive: true });
       await fx.create({ mode: "logged-out", environment: { HOME: fx.scratch, USERPROFILE: fx.scratch, CODEX_HOME: codexHome } });
@@ -157,7 +156,6 @@ describe("CodexDriver turns (fake app-server)", () => {
       const spawn = vi.spyOn(procs, "spawnCli");
       const { done, errors } = await runTurn("t-no-login");
       expect(errors).toEqual([expect.objectContaining({ message: codexNotSignedIn(), setup: true })]);
-      expect(codexNotSignedIn().includes("Sign-ins don't copy over when you move to My Cloud.")).toBe(Boolean(role));
       expect(done).toMatchObject({ ok: false, stopReason: "auth_required", unsent: true });
       expect(spawn).not.toHaveBeenCalled();
     });

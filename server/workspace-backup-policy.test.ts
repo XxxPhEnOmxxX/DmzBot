@@ -50,6 +50,13 @@ describe("workspace backup data boundary", () => {
     expect(restoredWorkspaceConfig({}, { threadTitles: { followUp: true } })).not.toHaveProperty("threadTitles");
   });
 
+  it("keeps the destination's own onboarding: a restored backup never brings its own", () => {
+    const mac = { language: "en", onboarding: { completedAt: "2026-09-01T00:00:00.000Z", version: 1, firstTurnAt: "2026-08-01T00:00:00.000Z" } };
+    expect(restoredWorkspaceConfig(portableWorkspaceConfig(mac), { onboarding: { hintsSeen: ["cloud-setup-hidden"] } }).onboarding)
+      .toEqual({ hintsSeen: ["cloud-setup-hidden"] });
+    expect(restoredWorkspaceConfig(portableWorkspaceConfig(mac), {}).onboarding).toBeUndefined();
+  });
+
   it("keeps the destination's own computer-sharing switch, whatever the backup says", () => {
     const portable = portableWorkspaceConfig({ features: { browser: true, sharedComputers: true } });
     expect(restoredWorkspaceConfig(portable, { features: { sharedComputers: false } }).features).toEqual({ browser: true, sharedComputers: false });

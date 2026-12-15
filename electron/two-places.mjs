@@ -41,7 +41,7 @@ export function usedBots(summary) {
 
 const ACCOUNT = /^[^\s]{0,200}$/u;
 /** Each account's own places' bots as last read, read back: `{ [account]: { [key]: { name, kind, bots, at } } }`, "" for
- * the places of nobody signed in. A team keeps its own (team-places.mjs). */
+ * the places of nobody signed in. */
 export function parseLastRead(value) {
   const out = {};
   if (!record(value) || value.v !== 2 || !record(value.accounts)) return out;

@@ -18,7 +18,6 @@ export interface CatalogProfile {
   /** As xResearch, and research works for that credential (the person's treg key, or a plan whose relay has research
    * on): research_search, research_endpoint and research_call are mounted too. Absent means off. */
   research?: boolean;
-  cloudHome: boolean;
   memoryEnabled?: boolean;
   /** The section's Chief of Staff; the server refuses Chief-only tools to every other bot. */
   chief: boolean;
@@ -28,8 +27,6 @@ export interface CatalogProfile {
   botId: string;
   /** A Team Cloud: message_person is mounted. */
   team?: boolean;
-  /** A Team Cloud with its board on: board_add, board_list and board_update are mounted. Absent means off. */
-  board?: boolean;
   /** The person's DmzBot with a Chief's powers: its notification tools are mounted. */
   dmzbot?: boolean;
   /** A direct chat whose bot may pick where it works (Works on is not Off and no team computer is its own): select_computer
@@ -61,13 +58,11 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     speech: env.DMZ_SPEECH === "1",
     xResearch: env.DMZ_X_RESEARCH === "1",
     research: env.DMZ_RESEARCH === "1",
-    cloudHome: env.DMZ_CLOUD_HOME === "1",
     memoryEnabled: env.DMZ_MEMORY_ENABLED !== "0",
     chief: env.DMZ_CHIEF_OF_STAFF === "1",
     teammateSkills: env.DMZ_TEAMMATE_SKILLS !== "0",
     botId: env.DMZ_BOT_ID ?? "",
     team: env.DMZ_TEAM_PEOPLE === "1",
-    board: env.DMZ_TEAM_BOARD === "1",
     dmzbot: env.DMZ_CHIEF === "1",
     computerSelection: env.DMZ_COMPUTER_SELECTION === "1",
     localVm: env.DMZ_LOCAL_VM !== "0",

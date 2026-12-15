@@ -7,11 +7,10 @@ import { addressClass, embeddedIPv4, listed, ownAddresses, type AddressClass } f
 
 export { addressClass, ownAddresses, type AddressClass };
 
-/** `desktop`: the app on someone's computer. `server`: self-hosted (Docker, npm). `cloud`: a DmzBot Cloud home. */
-export type EgressHost = "desktop" | "server" | "cloud";
+/** `desktop`: the app on someone's computer. `server`: self-hosted (Docker, npm). */
+export type EgressHost = "desktop" | "server";
 
-/** `home-network` and `port` come from the person's own computer when My Cloud's browsing goes out through it. */
-export type Refusal = "dmz" | "this-computer" | "local-network" | "link-local" | "metadata" | "reserved" | "rebinding" | "reddit" | "home-network" | "port" | "fakeIp"
+export type Refusal = "dmz" | "this-computer" | "local-network" | "link-local" | "metadata" | "reserved" | "rebinding" | "fakeIp"
   | "outside-policy" | "outside-bot-list" | "no-identity" | "no-policy";
 
 /** How a refusal reads in the page-health line. */
@@ -24,9 +23,6 @@ export const REFUSAL_TEXT: Record<Refusal, string> = {
   reserved: "a reserved address",
   fakeIp: "a reserved address in 198.18.0.0/15. If Fake-IP DNS supplied it, configure the resolver DmzBot uses to return public IP addresses for this site",
   rebinding: "a web address that points at this computer",
-  reddit: "Reddit",
-  "home-network": "the person's own computer or home network",
-  port: "a port other than 80 and 443, which the person's computer does not open for bots",
   "outside-policy": "outside the agents' internet access policy",
   "outside-bot-list": "outside this bot's own list of sites",
   "no-identity": "the bot using this browser could not be told",
@@ -64,13 +60,13 @@ export const browserEgressConfigSchema = z.object({
   }).optional(),
   /** Self-hosted servers only: local-network or this-computer destinations bots' browsers may reach, as
    * `10.0.0.5`, `192.168.1.0/24`, `10.0.0.5:8080`, `fd12::/48` or `[fd12::1]:443`. DmzBot's own ports,
-   * cloud metadata and link-local addresses stay closed. DmzBot Cloud ignores it. */
+   * cloud metadata and link-local addresses stay closed. */
   allow: z.array(z.string().trim().max(64).refine((entry) => parseAllowEntry(entry) !== null, {
     message: "must be an IP address or CIDR range, with an optional :port",
   })).max(64).optional(),
   /** Desktop: false keeps bots' browsers off the local network (the default lets them reach it). Self-hosted
    * servers: true lets them open this server's own sites and its local network (off by default); DmzBot's
-   * own ports, cloud metadata and link-local addresses stay closed. DmzBot Cloud ignores it. */
+   * own ports, cloud metadata and link-local addresses stay closed. */
   localNetwork: z.boolean().optional(),
 });
 export type BrowserEgressConfig = z.output<typeof browserEgressConfigSchema>;

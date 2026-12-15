@@ -48,7 +48,7 @@ function host(perPerson: boolean) {
     botByThread: (id: string) => bots.find((bot) => bot.tasks.some((task) => task.threadId === id)),
     groupByThread: (id: string) => groups.find((group) => group.threadId === id),
   };
-  const team = createCloudTeamHost({ team: null, perPerson, dataDir: mkdtempSync(join(tmpdir(), "dmz-visibility-")), store, starters, markers: new Set<string>(), nobody: "nobody" });
+  const team = createCloudTeamHost({ perPerson, dataDir: mkdtempSync(join(tmpdir(), "dmz-visibility-")), store, starters, markers: new Set<string>(), nobody: "nobody" });
   return createVisibilityHost({
     store: () => store as never, routines: () => null, perPerson,
     audiencesFor: (viewer) => team.audiencesFor(viewer),

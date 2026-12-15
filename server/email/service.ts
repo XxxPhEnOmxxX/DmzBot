@@ -2,7 +2,6 @@
 // what the app shows of them, and a guard over where they connect. Shared by the Apps card, the card in a chat and a
 // move from the person's computer.
 import { EMAIL_SLUG, type EmailAccountView, type EmailConnectAnswer, type EmailConnectRequest, type EmailOutgoingAnswer, type EmailOutgoingFields, type EmailSignInHint, type EmailStatus, type EmailTestAnswer } from "../../shared/email.ts";
-import { boxRefusal } from "../bot-box/egress-gate.ts";
 import { resolveTarget } from "../browser/egress/gate.ts";
 import { readServerMode } from "../identity/server-mode.ts";
 import { isFixedBlock } from "../safe-fetch.ts";
@@ -21,8 +20,6 @@ const SIGN_IN_MS = 60_000;
 
 export interface EmailServiceDeps {
   dataDir: string;
-  /** A Cloud home: only public addresses, as a bot's own way out. */
-  publicOnly: boolean;
   /** Why mailboxes can't be connected here; none where they can. */
   refusal?: string | null;
   /** Test seams. */
@@ -31,14 +28,6 @@ export interface EmailServiceDeps {
   test?: { mailbox: typeof testMailbox; sending: typeof testSending; send?: typeof sendMessage };
   now?(): number;
 }
-
-/** The Cloud's rule for where mail goes: refused for anything but the public internet, and connected to the address checked. */
-const publicGuard: EmailGuard = async ({ host, port }) => {
-  const addresses = await resolveTarget(host);
-  if (!addresses.length) throw new EmailError("network", "The mail server's name could not be found.");
-  if (await boxRefusal({ host, port }, addresses)) throw new EmailError("refused", "My Cloud can only reach mail servers on the public internet.");
-  return pinned(host, addresses[0]!.address);
-};
 
 /** Server mode's rule for where mail goes: never this machine, a private network or a reserved address, and connected to
  * the address checked, so a name that changes its answer afterwards does not get there. */
@@ -112,14 +101,9 @@ export function createEmailService(deps: EmailServiceDeps) {
   const store = new EmailStore(deps.dataDir);
   /** Masks every saved password, in every form it might be written, in whatever a bot or a transcript can read. */
   const scrub = (text: string) => store.secretValues().flatMap(secretForms).reduce((safe, form) => (safe.includes(form) ? safe.split(form).join(HELD_SECRET_MASK) : safe), text);
-  const guard = deps.guard ?? (deps.publicOnly ? publicGuard : readServerMode(process.env) ? fixedBlockGuard : openGuard);
+  const guard = deps.guard ?? (readServerMode(process.env) ? fixedBlockGuard : openGuard);
   const live = { mailbox: testMailbox, sending: testSending, send: sendMessage, ...deps.test };
-  const allowed = async (url: URL) => {
-    if (!deps.publicOnly) return true;
-    await publicGuard({ host: url.hostname, port: 443 });
-    return true;
-  };
-  const discover = deps.discover ?? liveDiscoverDeps(allowed);
+  const discover = deps.discover ?? liveDiscoverDeps();
   const now = deps.now ?? Date.now;
 
   const status = (): EmailStatus => (deps.refusal

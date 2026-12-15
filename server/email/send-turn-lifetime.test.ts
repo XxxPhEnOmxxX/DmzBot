@@ -40,7 +40,7 @@ describe.skipIf(!certificate)("mail dispatch after a turn ends", () => {
     const ready = new Promise<void>((resolve) => { release = resolve; });
     const pause = async () => { reached(); await ready; };
     let active = true;
-    const service = createEmailService({ dataDir, publicOnly: false, guard: async ({ host }) => {
+    const service = createEmailService({ dataDir, guard: async ({ host }) => {
       if (wait === "smtp address" && host === HOST) await pause();
       return { host: "127.0.0.1", servername: host };
     } });

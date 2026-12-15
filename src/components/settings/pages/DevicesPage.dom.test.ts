@@ -1026,16 +1026,6 @@ describe("pairing asked for from elsewhere", () => {
 });
 
 describe("what a Cloud's or server's page says about pairing", () => {
-  it("shows a team member their own phone card on the page", async () => {
-    delete (window as unknown as { ogb?: unknown }).ogb;
-    session = { kind: "session", id: "s1", label: "Chrome", scopes: ["client"], expiresAt: 0, team: { id: "t", name: "Acme", role: "member" } };
-    config = { ...config, team: { name: "Acme" } };
-    await render({ here: false, cloud: true, team: true, admin: false });
-    expect($("[data-settings-block=phones] [data-team-phone]")).not.toBeNull();
-    expect($("[data-add-group=phones]")).toBeNull();
-    expect(layers()).toBe(0);
-  });
-
   it("says pairing codes are off where an organization's Admin signs people in", async () => {
     delete (window as unknown as { ogb?: unknown }).ogb;
     vi.mocked(fetch).mockImplementation(async (input) => {

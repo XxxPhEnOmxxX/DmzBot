@@ -154,17 +154,11 @@ describe("X research credential", () => {
   const desktopToken = `dmz_xd_${"a".repeat(43)}`;
   afterEach(() => { applyIncludedXMessage({ type: "dmzbot:included-x", access: null }); });
 
-  it("is a Cloud home's included token, sent only to the relay, and there is no own-key path", () => {
-    expect(xCredential({ DMZ_CLOUD_X_URL: `${RELAY_X}/`, DMZ_CLOUD_X_TOKEN: "dmz_x_included" })).toEqual({ token: "dmz_x_included", api: RELAY_X, included: true });
-    expect(xCredential({})).toBeNull();
-    expect(xCredential({ DMZ_CLOUD_X_URL: RELAY_X })).toBeNull();
-  });
-
   it("takes a signed-in desktop's token from its main process, and drops it when told", () => {
     expect(applyIncludedXMessage({ type: "dmzbot:included-x", access: { url: RELAY_X, token: desktopToken } })).toBe(true);
-    expect(xCredential({})).toEqual({ token: desktopToken, api: RELAY_X, included: true });
+    expect(xCredential()).toEqual({ token: desktopToken, api: RELAY_X, included: true });
     expect(applyIncludedXMessage({ type: "dmzbot:included-x", access: null })).toBe(true);
-    expect(xCredential({})).toBeNull();
+    expect(xCredential()).toBeNull();
   });
 
   it("ignores other messages and refuses a malformed one without changing what it holds", () => {
@@ -174,12 +168,12 @@ describe("X research credential", () => {
       { url: RELAY_X, token: "x".repeat(300) }, "nope"]) {
       expect(() => applyIncludedXMessage({ type: "dmzbot:included-x", access }), JSON.stringify(access)).toThrow();
     }
-    expect(xCredential({})?.token).toBe(desktopToken);
+    expect(xCredential()?.token).toBe(desktopToken);
   });
 
   it("lets a loopback relay through for development and tests only over http", () => {
     applyIncludedXMessage({ type: "dmzbot:included-x", access: { url: "http://127.0.0.1:4300/api/cloud/services/x", token: desktopToken } });
-    expect(xCredential({})?.api).toBe("http://127.0.0.1:4300/api/cloud/services/x");
+    expect(xCredential()?.api).toBe("http://127.0.0.1:4300/api/cloud/services/x");
   });
 });
 
@@ -188,30 +182,33 @@ describe("X research status for the app's Settings", () => {
   afterEach(() => { applyIncludedXMessage({ type: "dmzbot:included-x", access: null }); });
 
   it("is included with a credential, not offered once the Admin said no, and plain not-included otherwise", () => {
-    expect(xResearchStatus({})).toEqual({ included: false });
+    expect(xResearchStatus()).toEqual({ included: false });
     applyIncludedXMessage({ type: "dmzbot:included-x", access: null, offered: false });
-    expect(xResearchStatus({})).toEqual({ included: false, unavailable: true });
+    expect(xResearchStatus()).toEqual({ included: false, unavailable: true });
     applyIncludedXMessage({ type: "dmzbot:included-x", access: { url: RELAY_X, token: `dmz_xd_${"b".repeat(43)}` } });
-    expect(xResearchStatus({})).toEqual({ included: true });
+    expect(xResearchStatus()).toEqual({ included: true });
     applyIncludedXMessage({ type: "dmzbot:included-x", access: null });
-    expect(xResearchStatus({})).toEqual({ included: false });
-    expect(xResearchStatus({ DMZ_CLOUD_X_URL: RELAY_X, DMZ_CLOUD_X_TOKEN: "dmz_x_home" })).toEqual({ included: true });
+    expect(xResearchStatus()).toEqual({ included: false });
   });
 });
 
 describe("research credential", () => {
   const RELAY_X = "https://cloud.example.test/api/cloud/services/x";
-  const plan = { DMZ_CLOUD_X_URL: RELAY_X, DMZ_CLOUD_X_TOKEN: "dmz_x_home" };
+  const desktopToken = `dmz_xd_${"c".repeat(43)}`;
+  const signedIn = () => applyIncludedXMessage({ type: "dmzbot:included-x", access: { url: RELAY_X, token: desktopToken } });
+  afterEach(() => { applyIncludedXMessage({ type: "dmzbot:included-x", access: null }); });
 
   it("is the person's own treg key, sent straight to treg, and it wins over the plan's relay credential", () => {
     expect(researchCredential(" treg_own ", {})).toEqual({ token: "treg_own", api: "https://treg.to", included: false });
-    expect(researchCredential("treg_own", plan)).toEqual({ token: "treg_own", api: "https://treg.to", included: false });
+    signedIn();
+    expect(researchCredential("treg_own", {})).toEqual({ token: "treg_own", api: "https://treg.to", included: false });
   });
 
   it("is the plan's relay credential without an own key, and nothing with neither", () => {
-    expect(researchCredential(undefined, plan)).toEqual({ token: "dmz_x_home", api: RELAY_X, included: true });
-    expect(researchCredential("  ", plan)).toEqual({ token: "dmz_x_home", api: RELAY_X, included: true });
     expect(researchCredential(undefined, {})).toBeNull();
+    signedIn();
+    expect(researchCredential(undefined, {})).toEqual({ token: desktopToken, api: RELAY_X, included: true });
+    expect(researchCredential("  ", {})).toEqual({ token: desktopToken, api: RELAY_X, included: true });
   });
 
   it("sends an own key only to treg over https, or to a loopback stand-in", () => {

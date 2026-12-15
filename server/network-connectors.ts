@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { WebSocketServer, type WebSocket } from "ws";
 import { z } from "zod";
 
-import { createLinkMux, LINK_ASLEEP, MAX_CHUNK, type LinkMux, type LinkOpened } from "./device-links.ts";
+import { createLinkMux, MAX_CHUNK, type LinkMux, type LinkOpened } from "./device-links.ts";
 import { formatNetworkSite, NETWORK_SITES_MAX, parseNetworkSite, siteMatches, type NetworkSite } from "../shared/network-sites.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import type { NetworkRoute } from "./network-route.ts";
@@ -162,9 +162,8 @@ export class NetworkLinks {
   }
 
   /** Answers the handshake of a connector the route has verified; a newer link for it replaces the older one. */
-  accept(upgrade: { req: IncomingMessage; socket: Socket; head: Buffer }, id: string, power?: { sleeping(): boolean; sleepSignal(): AbortSignal } | null): void {
+  accept(upgrade: { req: IncomingMessage; socket: Socket; head: Buffer }, id: string): void {
     this.#server.handleUpgrade(upgrade.req, upgrade.socket, upgrade.head, (ws) => {
-      if (power?.sleeping()) { ws.close(LINK_ASLEEP, "asleep"); return; }
       this.#links.get(id)?.ws.close(1000, "replaced");
       const mux = createLinkMux({ send: (frame) => { if (ws.readyState === ws.OPEN) ws.send(frame); } });
       const link: Link = { ws, mux, since: Date.now(), heard: true, reaches: [], version: null };
@@ -188,11 +187,7 @@ export class NetworkLinks {
         mux.receive(text);
       });
       ws.on("error", () => ws.terminate());
-      const sleep = power?.sleepSignal();
-      const asleep = () => ws.close(LINK_ASLEEP, "asleep");
-      sleep?.addEventListener("abort", asleep, { once: true });
       ws.once("close", () => {
-        sleep?.removeEventListener("abort", asleep);
         mux.close();
         if (this.#links.get(id) === link) this.#links.delete(id);
       });

@@ -2,7 +2,6 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { DeviceLinks, LinkedComputer } from "./device-links.ts";
 import { awayNotice, deviceWord, lendScreenSteps, LENT_PLATFORMS, type LentComputers, type LentPlatform } from "./lent-computers.ts";
-import type { LentCopies } from "./lent-copies.ts";
 export { LentComputers } from "./lent-computers.ts";
 
 const folder = z.object({ id: z.string().uuid(), name: z.string().min(1).max(120), write: z.boolean() }).strict();
@@ -92,9 +91,6 @@ const DELIVERY_MS = 10_000;
 /** How long a request waits for a computer seen this recently to finish reconnecting. */
 const RECONNECTING_MS = 60_000;
 const RECONNECT_WAIT_MS = 15_000;
-/** Longer than a desktop takes to notice a wake (the Admin's power read, then its own 15 s session read, about 75 s at
- * worst): while a Cloud sleeps its desktops stop calling, so a computer lent to it is not offline, just not back yet. */
-const WAKE_WAIT_MS = 90_000;
 const OFFLINE = "This shared computer is offline. Keep its desktop app open; do not substitute files on the server.";
 const RESTARTING = "This server is restarting. Lending resumes by itself once it is back.";
 const lentButOffline = (name: string, seen: number, device: "PC" | "Mac" | "computer" = "computer") => `${name} is lent but has been offline for ${Math.max(1, Math.round((Date.now() - seen) / 60_000))} min: DmzBot on it is closed, the ${device} is asleep or locked, or its desktop app is signed out of DmzBot Cloud. Tell the person in one sentence to open DmzBot on that ${device}; do not substitute files on the server.`;
@@ -166,16 +162,12 @@ export class SharedComputers {
   private sessionLive: (id: string) => boolean;
   private lent: LentComputers | undefined;
   private links: Pick<DeviceLinks, "drop"> | undefined;
-  /** A Cloud home's copies of lent folders: what a computer that is away still lends (server/lent-copies.ts). */
-  private copies: Pick<LentCopies, "away" | "answer"> | undefined;
   /** A computer connected, changed what it lends, or stopped. */
   changed: () => void = () => {};
-  /** When this server last woke from sleep; null when it never slept (off a Cloud home, or a plain restart). */
-  wokeAt: () => number | null = () => null;
   /** On the person's own Cloud, the bots' tool that asks them to turn on what their computer doesn't give now. */
   askTool: string | null = null;
-  constructor(sessionLive: (id: string) => boolean, lent?: LentComputers, links?: Pick<DeviceLinks, "drop">, copies?: Pick<LentCopies, "away" | "answer">) {
-    this.sessionLive = sessionLive; this.lent = lent; this.links = links; this.copies = copies;
+  constructor(sessionLive: (id: string) => boolean, lent?: LentComputers, links?: Pick<DeviceLinks, "drop">) {
+    this.sessionLive = sessionLive; this.lent = lent; this.links = links;
   }
   private static key(session: string, id: string) { return `${session}\n${id}`; }
   register(registration: Registration, owner: SharedComputerOwner, secret: string) {
@@ -217,14 +209,6 @@ export class SharedComputers {
     for (const [key, entry] of this.computers) {
       if (entry.jobs.size === 0 && (!this.sessionLive(entry.owner.session) || Date.now() - entry.seen > RETAIN_MS)) { this.computers.delete(key); this.links?.drop(key); }
     }
-  }
-  private wakeLeft() {
-    const at = this.wokeAt();
-    return at === null ? 0 : Math.max(0, at + WAKE_WAIT_MS - Date.now());
-  }
-  /** A computer lent here and not stopped, which a server that just woke should wait for: known even after a boot that lost the live list. */
-  private lentAndExpected(principal: string, id: string) {
-    return this.lent?.list(principal).some(record => record.id === id && record.stoppedAt === null) ?? false;
   }
   private online(entry: Computer) { return this.sessionLive(entry.owner.session) && Date.now() - entry.seen < 40_000; }
   /** One computer can be registered twice after the desktop pairs again: the old session stays signed in, so its entry
@@ -316,7 +300,7 @@ export class SharedComputers {
   away(principal: string | null) {
     if (!principal) return {};
     const online = this.list(principal);
-    return { ...awayNotice(this.lent?.list(principal) ?? [], new Set(online.map(registration => registration.id)), this.askTool), ...this.copies?.away(principal, online) };
+    return awayNotice(this.lent?.list(principal) ?? [], new Set(online.map(registration => registration.id)), this.askTool);
   }
   /** For a bot: how the person lends apps and screen, when an online computer of theirs lends neither. */
   screenNotLent(principal: string | null): { screen?: string } {
@@ -446,11 +430,7 @@ export class SharedComputers {
       const known = lent();
       if (known && this.online(known)) break;
       const reconnecting = known !== undefined && Date.now() - known.seen <= RECONNECTING_MS && Date.now() < deadline;
-      const waking = this.wakeLeft() > 0 && (known ? this.sessionLive(known.owner.session) : this.lentAndExpected(principal, operation.computer_id));
-      if ((!reconnecting && !waking) || !active()) {
-        // Away: its lent folders answer from their copy here, a write to one lent with editing waits for it.
-        const copy = active() ? this.copies?.answer(operation, principal, this.list(principal)) : null;
-        if (copy) return copy;
+      if (!reconnecting || !active()) {
         const why = known && this.sessionLive(known.owner.session)
           ? lentButOffline(known.registration.name, known.seen, deviceWord(known.registration.platform))
           : this.offline(principal, operation.computer_id);
@@ -483,13 +463,6 @@ export class SharedComputers {
       const job: Job = { id, operation: forDesktop, ...(by ? { by: { name: by.name, color: by.color } } : {}), active, sent: false, leased: false, resolve, reject, timer: setTimeout(() => this.finish(entry, job, failure("Computer action timed out. Its outcome is unknown; inspect before retrying.")), jobDeadlineMs(entry.registration, operation)) };
       entry.jobs.set(id, job); entry.wake?.();
     });
-  }
-  /** A server that just woke holds a bot's look at its computers until one of this person's lent ones is back, or the wait ends. */
-  async settledAfterWake(principal: string | null, active: () => boolean): Promise<void> {
-    if (!principal) return;
-    while (this.wakeLeft() > 0 && active() && this.list(principal).length === 0 && (this.lent?.list(principal) ?? []).some(record => record.stoppedAt === null)) {
-      await new Promise(resolve => setTimeout(resolve, 250));
-    }
   }
   /** Names the computer and its kind when it is known, so a bot says "your PC" to a Windows user, never "your Mac". */
   private offline(principal: string, id: string): string {

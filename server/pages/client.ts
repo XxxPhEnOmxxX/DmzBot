@@ -62,8 +62,8 @@ const readJson = async (response: Response): Promise<Record<string, unknown>> =>
 const callSignal = (call: PagesCall, ms: number) => call.signal ? AbortSignal.any([call.signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
 const said = (body: Record<string, unknown>, fallback: string) => typeof body.message === "string" && body.message.trim() ? body.message.trim().slice(0, 500) : fallback;
 
-export function createPagesClient(options: { access: () => PagesAccess | null; notOffered?: () => boolean; selfHosted?: boolean; fetch?: typeof fetch; now?: () => number }) {
-  const http = options.fetch ?? fetch, now = options.now ?? Date.now;
+export function createPagesClient(options: { access: () => PagesAccess | null; notOffered?: () => boolean; selfHosted?: boolean; fetch?: typeof fetch }) {
+  const http = options.fetch ?? fetch;
 
   const mint = async (action: "create" | "update" | "delete", call: PagesCall, pageId?: string): Promise<Minted | PagesFailure> => {
     const access = options.access();
@@ -76,7 +76,7 @@ export function createPagesClient(options: { access: () => PagesAccess | null; n
     call.assertActive?.();
     try {
       response = await http(access.url, { method: "POST", redirect: "error", signal: callSignal(call, TOKEN_TIMEOUT_MS), body,
-        headers: { "content-type": "application/json", accept: "application/json", ...pagesAuthHeaders(access, body, now()) } });
+        headers: { "content-type": "application/json", accept: "application/json", ...pagesAuthHeaders(access) } });
     } catch {
       return fail("unavailable", UNAVAILABLE);
     }

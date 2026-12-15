@@ -224,10 +224,7 @@ describe("a member's own bot on a server", () => {
     }
   }, 60_000);
 
-  it("is never asked for nor shared by a conversation, and is deleted only by who manages bots", async () => {
-    for (const [method, path] of [["POST", `/api/bots/${bot.id}/access-request`], ["POST", `/api/bots/${bot.id}/tasks/${bot.threadId}/share`]] as const) {
-      expect([path, (await server.answer(method, path, diego)).body.code]).toEqual([path, "server_mode"]);
-    }
+  it("is deleted only by who manages bots", async () => {
     expect((await server.answer("DELETE", `/api/bots/${bot.id}`, diego)).status).toBe(403);
     expect((await server.answer("DELETE", `/api/bots/${bot.id}`, carla)).status).toBe(200);
     expect(await sees(carla)).toBe(false);

@@ -40,6 +40,8 @@ describe("a server configured as a hosted workspace", () => {
   it.each([
     ["DMZ_ADMIN_URL", { DMZ_ADMIN_URL: "https://admin.example.test", DMZ_ADMIN_WORKSPACE: "acme" }],
     ["DMZ_ADMIN_MEMBERSHIP", { DMZ_ADMIN_MEMBERSHIP: "portal" }],
+    ["DMZ_HOSTED_MODELS", { DMZ_HOSTED_MODELS: "{}" }],
+    ["DMZ_HOSTED_MODEL_TOKEN", { DMZ_HOSTED_MODEL_TOKEN: "x" }],
   ])("refuses to start with %s set, naming the variables to remove", async (_name, extra) => {
     const { code, stderr } = await start(extra);
     expect(code).toBe(1);

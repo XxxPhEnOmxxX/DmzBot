@@ -2,7 +2,7 @@
 // A team bot's Share dialog in a real DOM: whether everyone in the team can use the bot or only the people added, adding
 // a teammate from the keyboard, a change applied at once with its Undo, handing the bot on, and what someone who can't
 // edit the bot is shown. A person's stored level is kept, never shown.
-import { createElement } from "react";
+import { createElement, Fragment, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -20,8 +20,22 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 
 const { setTeamPeople } = await import("@/state/team-people");
-const { ShareBotButton } = await import("./ShareBotButton");
-await (await import("../lazy-screens")).ShareBotDialog.preload();
+const { UndoToast } = await import("./ShareBotButton");
+const { saveAccess } = await import("./access");
+const { ShareBotDialog } = await import("../lazy-screens");
+await ShareBotDialog.preload();
+type AccessChange = import("./ShareBotDialog").AccessChange;
+
+/** What opens the dialog: a button, the dialog, and the Undo toast of the change it made. */
+function Opener({ bot, headerMenu }: { bot: Bot; headerMenu?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [change, setChange] = useState<AccessChange | null>(null);
+  return createElement(Fragment, null,
+    createElement("button", { type: "button", "data-share-bot-button": true, onClick: () => setOpen(true) }),
+    open && createElement(ShareBotDialog, { bot, teamName: "Acme", onClose: () => setOpen(false), onChanged: setChange, headerMenu }),
+    change && createElement(UndoToast, { key: `${change.text}:${JSON.stringify(change.after)}`, text: change.text,
+      onUndo: () => saveAccess(bot.id, change.before), onDone: () => setChange(null) }));
+}
 
 const ADA = { email: "ada@acme.test", name: "Ada", role: "admin" };
 const BOB = { email: "bob@acme.test", name: "Bob", role: "member" };
@@ -37,7 +51,7 @@ const editable = payroll({ yourAccess: "edit", access: { everyone: "none", peopl
 let host: HTMLDivElement;
 let root: Root;
 const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
-const render = (bot: Bot, more?: object) => flushSync(() => root.render(createElement(ShareBotButton, { bot, className: "", ...more })));
+const render = (bot: Bot, more?: object) => flushSync(() => root.render(createElement(Opener, { bot, ...more })));
 const dialog = () => document.querySelector<HTMLElement>("[data-share-bot]");
 const open = async (bot: Bot, more?: object) => {
   render(bot, more);
@@ -287,10 +301,4 @@ it("draws what else its opener offers in the header, with only Done at its foot"
   await open(editable, { headerMenu: createElement("button", { type: "button", "data-more": true }, "More") });
   expect(dialog()!.querySelector("header [data-more]")).not.toBeNull();
   expect([...dialog()!.querySelectorAll("footer button")].map((button) => button.textContent)).toEqual(["Done"]);
-});
-
-it("is not there off a team", () => {
-  server.team = false;
-  render(editable);
-  expect(host.querySelector("[data-share-bot-button]")).toBeNull();
 });

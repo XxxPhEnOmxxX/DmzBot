@@ -99,8 +99,8 @@ describe("one idle policy, shorter as the server runs short of room", () => {
     expect(h.memory.shortOfRoom()).toBe(true);
     expect(h.memory.roomFactor()).toBe(0.1);
     expect(new EngineMemory({ enabled: false, read: () => null }).roomFactor()).toBe(1);
-    // A Cloud home has no pids limit to read: memory alone.
-    expect(new EngineMemory({ enabled: true, host: "cloud", read: () => ({ totalBytes: 4 * GB, availableBytes: 3.4 * GB, swapFreeBytes: 0, oomKills: 0, fullStall10: 0 }) }).roomFactor()).toBe(1);
+    // Off a server there is no pids limit to read: memory alone.
+    expect(new EngineMemory({ enabled: true, read: () => ({ totalBytes: 4 * GB, availableBytes: 3.4 * GB, swapFreeBytes: 0, oomKills: 0, fullStall10: 0 }) }).roomFactor()).toBe(1);
   });
 
   it("gives a watched conversation's engine (per-chat) less time as the pids limit fills, as it already did for memory", () => {

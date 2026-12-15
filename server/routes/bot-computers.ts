@@ -6,7 +6,6 @@ import { boatHealth } from "../boat-health.ts";
 import { mapComputerState, type ComputerFrames } from "../computer-frames.ts";
 import type { AppConfig } from "../config.ts";
 import { lastLocalVmStatus, type LocalVmTarget } from "../container-computer.ts";
-import { answerAsleep, backgroundWhileAsleep } from "../cloud-power.ts";
 import { shouldMountLocalComputer } from "../local-routing.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
@@ -24,7 +23,6 @@ export interface BotComputersHost {
   surfacePlan(bot: BotRecord, threadId?: string): Pick<SurfacePlan, "computer" | "browser">;
   visibleFor(auth: RequestAuth): { bot(botId: string): boolean; thread(threadId: string): boolean };
   engineCapabilities(bot: BotRecord): { computerMcp?: boolean; localComputerMcp?: boolean } | undefined;
-  cloudHome: boolean;
   /** The desktop app handed this server its computer's driver. */
   thisComputerConnected(): boolean;
   /** Made ahead of a blank chat's first message and still empty (server/prepared-threads.ts): not a chat yet. */
@@ -127,8 +125,8 @@ export function botComputerRows(deps: BotComputersRouteDeps, visible: ReturnType
   const autoKind = (bot: BotRecord, threadId: string | undefined, browser: boolean): Exclude<BotComputerKind, "auto"> | null => {
     const caps = host.engineCapabilities(bot);
     const vps = bot.cloudBackend === "vps";
-    const vmMaybe = !host.cloudHome && caps?.computerMcp === true && deps.localVmSeen.has(deps.localVmTargetForStatus(bot.id, threadId).key);
-    const local = !host.cloudHome && shouldMountLocalComputer({ requested: undefined, hostPlatform: deps.platform ?? process.platform,
+    const vmMaybe = caps?.computerMcp === true && deps.localVmSeen.has(deps.localVmTargetForStatus(bot.id, threadId).key);
+    const local = shouldMountLocalComputer({ requested: undefined, hostPlatform: deps.platform ?? process.platform,
       providerSupportsLocal: caps?.localComputerMcp === true }) && thisComputer();
     if (vmMaybe || (vps && local)) return null;
     if (local) return "local";
@@ -163,9 +161,8 @@ export function botComputerRows(deps: BotComputersRouteDeps, visible: ReturnType
 
 /** GET /api/computers/bots → BotComputersPayload. Admin-only like every computer route; rows only for what the caller sees. */
 export function createBotComputersRoute(deps: BotComputersRouteDeps): RouteHandler {
-  return async ({ req, res, path, method, auth, json }) => {
+  return async ({ res, path, method, auth, json }) => {
     if (method !== "GET" || path !== BOT_COMPUTERS_PATH) return PASS;
-    if (backgroundWhileAsleep(path, req.headers)) return answerAsleep(res, json);
     res.setHeader("cache-control", "private, no-store");
     const payload: BotComputersPayload = { now: deps.now?.() ?? Date.now(), rows: botComputerRows(deps, deps.botComputers.visibleFor(auth)) };
     return json(res, 200, payload);

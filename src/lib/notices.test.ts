@@ -5,7 +5,7 @@ import { DESKTOP_NOTICES } from "../../electron/desktop-prefs.mjs";
 import { TEAM_PERSONAL_HINTS } from "../../shared/cloud-hints";
 import { ANNOUNCEMENT_NOTICE, CLOUD_OFFER_NOTICE, dismissNotice, EARLIER_WHATS_NEW_NOTICE, FOLLOWERS, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice,
   MUST_ACT, nextNotice, noticeSeen, NOTICES, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, SIMPLE_MODE_NOTICE, skipWhatsNew,
-  STAR_NOTICE, TEAM_NEWS_NOTICE, TEAMS_NOTICE, TOGETHER_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE, type NoticeFacts, type NoticeId } from "./notices";
+  STAR_NOTICE, TEAMS_NOTICE, TOGETHER_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE, type NoticeFacts, type NoticeId } from "./notices";
 
 let storage: Map<string, string>, session: Map<string, string>;
 beforeEach(() => {
@@ -16,12 +16,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const record = (hintsSeen: string[] = []): OnboardingStatus => ({ ...EMPTY_ONBOARDING, completedAt: "2026-09-01", version: 1, hintsSeen });
-const facts = (over: Partial<NoticeFacts> = {}): NoticeFacts => ({ [GROK_MOVE_NOTICE]: false, [WHATS_NEW_NOTICE]: false, [TEAM_NEWS_NOTICE]: false, [SIMPLE_MODE_NOTICE]: false,
+const facts = (over: Partial<NoticeFacts> = {}): NoticeFacts => ({ [GROK_MOVE_NOTICE]: false, [WHATS_NEW_NOTICE]: false, [SIMPLE_MODE_NOTICE]: false,
   [TWO_PLACES_NOTICE]: false, [TOGETHER_NOTICE]: false, [ANNOUNCEMENT_NOTICE]: false, [STAR_NOTICE]: false, ...over });
 const none = () => false;
 
 it("is one queue, in this order, and a notice whose answer is unknown holds everything lower", () => {
-  expect(NOTICES).toEqual([GROK_MOVE_NOTICE, WHATS_NEW_NOTICE, TEAM_NEWS_NOTICE, SIMPLE_MODE_NOTICE, TWO_PLACES_NOTICE, TOGETHER_NOTICE, ANNOUNCEMENT_NOTICE, STAR_NOTICE]);
+  expect(NOTICES).toEqual([GROK_MOVE_NOTICE, WHATS_NEW_NOTICE, SIMPLE_MODE_NOTICE, TWO_PLACES_NOTICE, TOGETHER_NOTICE, ANNOUNCEMENT_NOTICE, STAR_NOTICE]);
   const all = Object.fromEntries(NOTICES.map((id) => [id, true])) as NoticeFacts;
   for (const [index, id] of NOTICES.entries()) {
     const before = new Set<NoticeId>(NOTICES.slice(0, index));
@@ -32,7 +32,6 @@ it("is one queue, in this order, and a notice whose answer is unknown holds ever
   expect(nextNotice(facts(), none)).toBeNull();
   expect(GROK_MOVE_NOTICE).toBe("grok-move-2026-11");
   expect(WHATS_NEW_NOTICE).toBe("whats-new-2026-12");
-  expect(TEAM_NEWS_NOTICE).toBe("team-news-2026-12");
 });
 
 it("the Grok Bot move is one the desktop keeps for its every page, as What's new is; a retired card's id stays for Clouds on an older version", () => {

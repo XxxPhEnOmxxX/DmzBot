@@ -824,21 +824,6 @@ describe("a routines.json that cannot be read", () => {
     h.manager.stop();
   });
 
-  it("loads nothing where the host starts the process afresh instead, so what settles at start sees the routines first", async () => {
-    const { h, good } = corrupt();
-    let asked = 0, readable = 0;
-    h.options.restartsToReload = () => { asked += 1; return true; };
-    h.options.onReadable = () => { readable += 1; };
-    await h.tickAt(START + 20 * MINUTE);
-    expect(asked).toBe(0);
-    writeFileSync(h.file, good);
-    await h.tickAt(START + 21 * MINUTE);
-    expect([asked, readable, h.manager.schedulerState().unreadable, h.manager.listRoutines().length, h.started.length]).toEqual([1, 0, true, 0, 0]);
-    expect(readFileSync(h.file, "utf8")).toBe(good);
-    // The fresh process reads it at start.
-    expect(h.restart().listRoutines()).toMatchObject([{ name: "Fix new bugs" }]);
-  });
-
   it("is looked at again every minute by the running scheduler, with nothing else due", async () => {
     const h = harness();
     h.manager.create(every(60));

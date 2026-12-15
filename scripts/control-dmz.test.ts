@@ -179,15 +179,8 @@ describe("the fixture's included app hosting relay", () => {
   });
 });
 
-describe("the fixture's X research relay", () => {
-  it("passes a loopback relay stub and its token through, the token only with the stub", () => {
-    expect(childEnv({ DMZ_CLOUD_X_URL: " http://127.0.0.1:4200/api/cloud/services/x ", DMZ_CLOUD_X_TOKEN: "dmz_x_fixture" }))
-      .toMatchObject({ DMZ_CLOUD_X_URL: "http://127.0.0.1:4200/api/cloud/services/x", DMZ_CLOUD_X_TOKEN: "dmz_x_fixture" });
-    for (const url of ["https://cloud.dmzbot.example/api/cloud/services/x", "http://localhost:4200/api/cloud/services/x", "http://192.0.2.1:4200", "http://127.0.0.1:4200/../x?y", ""]) {
-      const env = childEnv({ DMZ_CLOUD_X_URL: url, DMZ_CLOUD_X_TOKEN: "dmz_x_real" });
-      expect(env, url).not.toHaveProperty("DMZ_CLOUD_X_URL");
-      expect(env, url).not.toHaveProperty("DMZ_CLOUD_X_TOKEN");
-    }
+describe("the fixture's treg stand-in", () => {
+  it("passes a loopback treg stand-in through, never another address", () => {
     expect(childEnv({ DMZ_TREG_URL: " http://127.0.0.1:4300 " })).toMatchObject({ DMZ_TREG_URL: "http://127.0.0.1:4300" });
     for (const url of ["https://treg.to", "http://localhost:4300", "http://127.0.0.1:4300/x", ""]) expect(childEnv({ DMZ_TREG_URL: url }), url).not.toHaveProperty("DMZ_TREG_URL");
   });

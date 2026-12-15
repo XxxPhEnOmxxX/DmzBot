@@ -1,44 +1,16 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Share } from "lucide-react";
 
 import { t } from "@/lib/i18n";
-import { type Bot } from "@/state/store"; import { sameFields, useStoreSelector } from "@/state/store-select";
-import { saveAccess } from "./access";
-import { ShareBotDialog } from "../lazy-screens";
-import type { AccessChange } from "./ShareBotDialog";
+import { sameFields, useStoreSelector } from "@/state/store-select";
 
 const TOAST_MS = 6_000;
 
-/** The team's name, or null anywhere but a team. */
+/** The team's name, or null anywhere but a team. Only AccessOverview reads it, until the 2026-12-13-12 rewires it. */
 export function useTeamName(): string | null {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const team = (state.config as { team?: { name?: unknown } } | null | undefined)?.team;
   return typeof team?.name === "string" && team.name ? team.name : null;
-}
-
-/** A bot's Share button on a team: opens who has access. `headerMenu` holds what else the button offers there, and
- * `leading` what sits before the button and opens the same dialog. */
-export function ShareBotButton({ bot, className, headerMenu, iconSize = 16, leading }: {
-  bot: Bot; className: string; headerMenu?: ReactNode; iconSize?: number; leading?: (open: () => void) => ReactNode;
-}) {
-  const teamName = useTeamName();
-  const [open, setOpen] = useState(false);
-  const [change, setChange] = useState<AccessChange | null>(null);
-  const settled = useCallback(() => setChange(null), []);
-  if (!teamName) return null;
-  return (
-    <>
-      {leading?.(() => setOpen(true))}
-      <button type="button" data-panel-share data-share-bot-button aria-label={t("botAccess.share")} title={t("botAccess.share")}
-        aria-haspopup="dialog" onClick={() => setOpen(true)} className={className}>
-        <Share size={iconSize} aria-hidden="true" className="pointer-events-none" />
-      </button>
-      {open && <ShareBotDialog bot={bot} teamName={teamName} onClose={() => setOpen(false)} onChanged={setChange} headerMenu={headerMenu} />}
-      {change && <UndoToast key={`${change.text}:${JSON.stringify(change.after)}`} text={change.text}
-        onUndo={() => saveAccess(bot.id, change.before)} onDone={settled} />}
-    </>
-  );
 }
 
 /** "Bob can now chat · Undo", for a few seconds; Undo puts the sharing back as it was. */

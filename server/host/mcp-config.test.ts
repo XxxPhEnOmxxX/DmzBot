@@ -25,7 +25,6 @@ function fixture(options: { refuse?: (name: string) => string | undefined; perso
     sessions: { isLive: () => true },
     mcpOAuth,
     teamConnections: { personMcp: () => options.personal ?? [], people: {} as TeamConnectionsHost["people"] },
-    cloudHome: null,
     fallbackPublicUrl: null,
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
     mcpServerResponse: () => ({ servers: listMcpServers(cfg.mcpServers) }),

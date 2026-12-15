@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { invitedToTeam, teamWelcomeShownThisLaunch, useTeamWelcomeRecord, type TeamWelcomeRecord } from "@/lib/team-welcome";
 import { createPortal } from "react-dom";
 import { BookOpen, Crown, Pencil, Sparkles, Wand2 } from "lucide-react";
 
@@ -46,30 +45,18 @@ export function dmzBotWelcomeDue(input: { bot: Pick<Bot, "welcomed" | "hidden"> 
   return Boolean(input.bot && !input.bot.welcomed && !input.bot.hidden && !input.onboardingDue && !input.welcomeOpen && !input.tourOpen);
 }
 
-/** On a team a member never gets the card: the team's welcome is their introduction. Its admins get it, never over that
- * welcome (`welcome`: their record of it, undefined while it is read) nor a run under way. */
-export function teamQuiet(state: { config?: { team?: unknown } | null; bots: ReadonlyArray<{ busy?: boolean }> }, viewer: WelcomeViewer | null,
-  welcome: TeamWelcomeRecord | null | undefined): boolean {
-  if (!state.config?.team) return false;
-  const welcomeFirst = invitedToTeam(viewer) && (welcome === undefined || welcome?.welcomedAt === null);
-  return viewer?.canSave === false || welcomeFirst || teamWelcomeShownThisLaunch() || state.bots.some((candidate) => candidate.busy);
-}
-
 /** DmzBot's first-launch card is due now (dmzBotWelcomeDue), and, like the Cloud Pro popup and the product-updates
  * question, waits for the first reply (unknown until the bots load), for a launch after the one whose welcome finished, and
  * for a launch the notices queue has not already used. The notices queue asks this too, so the card goes first. */
 export function useDmzBotWelcomeDue(viewer: WelcomeViewer | null): { bot: Bot | undefined; due: boolean } {
   const viewerEmail = useViewerEmail();
-  const { bot, config, tourOpen, welcomeOpen, firstReply, anyBusy } = useStoreSelector((s) => ({
+  const { bot, config, tourOpen, welcomeOpen, firstReply } = useStoreSelector((s) => ({
     bot: myDefaultBot(s.bots, viewerEmail),
     config: s.config,
     tourOpen: s.tourOpen,
     welcomeOpen: s.welcomeOpen,
     firstReply: firstReplyPending(s),
-    anyBusy: s.bots.some((candidate) => candidate.busy),
   }), sameFields);
-  const teamId = config?.team?.id ?? null;
-  const teamWelcome = useTeamWelcomeRecord(teamId && viewer?.canSave && invitedToTeam(viewer) ? teamId : null);
   // The app tour runs only when Settings starts it; one never taken does not hold this back.
   const touring = tourOpen;
   const onboardingDue = !viewer || welcomeDue(config, {
@@ -77,7 +64,7 @@ export function useDmzBotWelcomeDue(viewer: WelcomeViewer | null): { bot: Bot | 
     hosted: viewer.hosted, canSave: viewer.canSave, cloudHome: viewer.cloudHome,
   });
   const due = Boolean(config) && dmzBotWelcomeDue({ bot, onboardingDue, welcomeOpen, tourOpen: touring })
-    && firstReply === false && !welcomeFinishedThisLaunch() && launchDialogShown() !== "notices" && !teamQuiet({ config, bots: anyBusy ? [{ busy: true }] : [] }, viewer, teamWelcome);
+    && firstReply === false && !welcomeFinishedThisLaunch() && launchDialogShown() !== "notices";
   return { bot, due };
 }
 
@@ -104,9 +91,7 @@ export function DmzBotWelcome({ viewer }: { viewer: WelcomeViewer | null }) {
 const LINES = [[Sparkles, "dmzbotWelcome.line.helper"], [BookOpen, "dmzbotWelcome.line.knows"], [Wand2, "dmzbotWelcome.line.setup"], [Crown, "dmzbotWelcome.line.powers"]] as const;
 
 export function DmzBotWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => void }) {
-  const hasTeam = useStoreSelector((s) => Boolean(s.config?.team));
   const dispatch = useStoreDispatch();
-  const lines = hasTeam ? LINES.filter(([, key]) => key !== "dmzbotWelcome.line.powers") : LINES;
   const advanced = useAdvancedMode();
   const reduced = usePrefersReducedMotion();
   const [draft, setDraft] = useState<WelcomeDraft>(() => draftOf(bot));
@@ -198,7 +183,7 @@ export function DmzBotWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => v
           </button>
           <h2 id="dmzbot-welcome-title" className={cn("mt-3 text-ink", advanced ? "text-[20px] font-semibold" : "text-[17px] font-medium leading-6 tracking-[-0.008em]")}>{t("dmzbotWelcome.title", { name })}</h2>
           <ul className="mt-3 space-y-1.5 text-left text-[14px] leading-snug text-ink-secondary">
-            {lines.map(([Icon, key]) => (
+            {LINES.map(([Icon, key]) => (
               <li key={key} className="flex items-start gap-2.5"><Icon size={15} className="mt-0.5 shrink-0 text-ink-tertiary" aria-hidden="true" />{t(key)}</li>
             ))}
           </ul>

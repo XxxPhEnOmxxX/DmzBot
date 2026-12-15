@@ -10,7 +10,7 @@ let saved: Record<string, unknown> | null = null;
 const nothing = async () => null;
 const entries = createSettingsRegistry({
   cfg: () => ({}) as AppConfig, saveConfig: async (patch) => { saved = patch; return null; }, bots: () => [], sections: () => [], reorderBots: nothing, groupBots: nothing,
-  pinBot: nothing, patchBot: nothing, call: nothing, read: nothing, paused: () => [], credentials: () => ({}) as never, window: { read: () => undefined, write: () => null },
+  pinBot: nothing, patchBot: nothing, call: nothing, read: nothing, credentials: () => ({}) as never, window: { read: () => undefined, write: () => null },
   engines: () => [], addEngine: nothing, removeEngine: nothing,
 });
 
@@ -45,7 +45,7 @@ describe("the permission of each setting", () => {
   });
 
   it("is the server's for looks, the window, the server's own profile and whatever is not known", () => {
-    for (const id of ["appearance.skin", "general.sendKey", "remote.wifi", "profile.name", "profile.email", "profile.aboutMe", "profile.photo", "bots.awake", "skills.library", "people.signIn", "made-up", "constructor", "keys.constructor"]) {
+    for (const id of ["appearance.skin", "general.sendKey", "remote.wifi", "profile.name", "profile.email", "profile.aboutMe", "profile.photo", "skills.library", "people.signIn", "made-up", "constructor", "keys.constructor"]) {
       expect([id, settingPermission(id)]).toEqual([id, "server.manage"]);
     }
   });

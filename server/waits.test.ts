@@ -1,12 +1,11 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createWaitRoutes, WAIT_MESSAGES } from "./routes/waits.ts";
 import type { FileStamp, PageResult, ProcessEntry } from "./wait-probes.ts";
-import { CLOUD_IDLE_AWAKE_MS, createCloudPower } from "./cloud-power.ts";
-import { describeCondition, WAIT_WAKE_MS, WaitManager, waitList, type NewWaitCondition, type WaitManagerOptions, type WaitNotice, type WaitRecord } from "./waits.ts";
+import { describeCondition, WaitManager, waitList, type NewWaitCondition, type WaitManagerOptions, type WaitNotice, type WaitRecord } from "./waits.ts";
 
 const T0 = 1_800_000_000_000;
 const dirs: string[] = [];
@@ -193,26 +192,6 @@ describe("WaitManager", () => {
     expect(created).toMatchObject({ state: "created", wait: { expiresAt: T0 + 24 * 3_600_000, nextCheckAt: T0 + 5_000, errors: 0 } });
     expect(h.reload().list("bot-1")).toHaveLength(1);
     if (process.platform !== "win32") expect(statSync(h.file).mode & 0o777).toBe(0o600);
-  });
-
-  it("keeps whose turn set a wait across a restart, read as the wait is stored, and takes nothing a record did not hold", async () => {
-    const h = harness();
-    let reached = false;
-    const setBy = () => (reached ? undefined : "owner" as const);
-    const owners = await h.manager.create({ botId: "bot-1", threadId: "t-1", label: "the report", condition: { kind: "file_exists", path: "/r.txt" }, followUp: "Read it.", setBy });
-    expect(owners).toMatchObject({ state: "created", wait: { setBy: "owner" } });
-    reached = true;
-    const late = await h.manager.create({ botId: "bot-1", threadId: "t-1", label: "the build", condition: { kind: "file_exists", path: "/b.txt" }, followUp: "Read it.", setBy });
-    const plain = await h.manager.create({ botId: "bot-1", threadId: "t-1", label: "the tests", condition: { kind: "file_exists", path: "/t.txt" }, followUp: "Read it." });
-    for (const made of [late, plain]) expect(made.state === "created" && "setBy" in made.wait).toBe(false);
-    const saved = JSON.parse(readFileSync(h.file, "utf8"));
-    saved.waits[1].setBy = "admin";
-    writeFileSync(h.file, JSON.stringify(saved));
-    expect(h.reload().list("bot-1").map((wait) => wait.setBy)).toEqual(["owner", undefined, undefined]);
-    h.stamp = { size: 1, mtimeMs: 1 };
-    h.advance(5_000);
-    await h.manager.tick();
-    expect(h.followUp.mock.calls.map(([wait]) => wait.setBy)).toEqual(["owner", undefined, undefined]);
   });
 
   it("creates nothing when the condition is already true", async () => {
@@ -414,23 +393,6 @@ describe("WaitManager", () => {
     expect(created).not.toHaveProperty("note");
     h.page = { ok: true, text: "Shoes: In stock" }; h.advance(60_000); await h.manager.tick();
     expect(h.posts).toEqual([{ status: "fired", text: "the shoes: done. https://shop.test/ no longer says “sold out”." }]);
-  });
-
-  it("lets a sleeping Cloud sleep while a wait is open and wake for it 30 minutes on, not at a page's next minute", async () => {
-    const h = harness();
-    expect(h.manager.nextWakeAt()).toBeNull();
-    h.page = { ok: true, text: "building" };
-    await h.create({ kind: "url_contains", url: "https://x.test/", text: "shipped" });
-    const idle = () => false;
-    const power = createCloudPower({ dataDir: dirname(h.file), now: h.now, broadcast: () => {}, probes: {
-      turn: idle, run: idle, handoff: idle, liveCall: idle, computer: idle, maintenance: idle, nextDueAt: () => h.manager.nextWakeAt(),
-    } });
-    try {
-      for (let left = CLOUD_IDLE_AWAKE_MS; left > 0; left -= 5_000) { h.advance(5_000); power.tick(); }
-      expect(power.prepareSleep()).toEqual({ ok: true, nextDueAt: h.now() + WAIT_WAKE_MS });
-    } finally { power.close(); }
-    h.page = { ok: true, text: "shipped" }; h.advance(60_000); await h.manager.tick();
-    expect([h.posts.length, h.manager.nextWakeAt()]).toEqual([1, null]);
   });
 
   it("never fetches two pages at once, even for concurrent creates", async () => {

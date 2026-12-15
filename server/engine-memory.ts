@@ -885,7 +885,7 @@ export class EngineMemory {
 }
 
 const HOST = gateHost();
-export const engineMemory = new EngineMemory({ enabled: HOST !== null, host: HOST ?? "cloud", turns: turnsSetting(process.env.DMZ_TURNS_MAX_RUNNING) });
+export const engineMemory = new EngineMemory({ enabled: HOST !== null, ...(HOST ? { host: HOST } : {}), turns: turnsSetting(process.env.DMZ_TURNS_MAX_RUNNING) });
 
 /** Engines that keep a session over stdout and answer first (stream-json's init, JSON-RPC's initialize); every driver
  * that admits its own engines (ACP) does too. */

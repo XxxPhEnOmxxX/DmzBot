@@ -1,6 +1,7 @@
 import { IdentityPeople } from "@/identity/IdentityPeople";
 import { useIdentity } from "@/identity/use-identity";
 import { t } from "@/lib/i18n";
+import { useStoreSelector } from "@/state/store-select";
 import { ActivitySection } from "../../ActivitySection";
 import { AttachmentStorageSettings } from "../../AttachmentStorageSettings";
 import { AccessOverview } from "../../bot-access/AccessOverview";
@@ -32,10 +33,11 @@ export function DataPage() {
 export function PeoplePage() {
   const { ctx } = useSettingsShell();
   const identity = useIdentity();
+  const team = useStoreSelector((state) => Boolean(state.config?.team));
   if (identity.status === "server") return <IdentityPeople selfId={identity.me.person.id} />;
   return <>
     {!ctx.desktop && !ctx.cloud && <SettingsGroup label={t("settings.people.members")} block="members"><PeopleSection /></SettingsGroup>}
-    {ctx.team && <SettingsGroup label={t("settings.section.botAccess")} block="bot-access"
+    {team && <SettingsGroup label={t("settings.section.botAccess")} block="bot-access"
       footnote={!ctx.desktop ? t("settings.people.activityIn") : undefined}><AccessOverview /></SettingsGroup>}
   </>;
 }

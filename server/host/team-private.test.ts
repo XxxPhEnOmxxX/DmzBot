@@ -22,7 +22,7 @@ async function diegoAsks(perPerson: boolean, path: string, query = "", body?: un
     bot: (id: string) => (id === bot.id ? bot : undefined), group: () => undefined,
     botByThread: (id: string) => (bot.tasks.some((task) => task.threadId === id) ? bot : undefined), groupByThread: () => undefined,
   };
-  const team = createCloudTeamHost({ team: null, perPerson, dataDir: mkdtempSync(join(tmpdir(), "dmz-private-")), store, starters: new Map([["ana-chat", key("ana")], ["diego-chat", key("diego")]]), markers: new Set<string>() });
+  const team = createCloudTeamHost({ perPerson, dataDir: mkdtempSync(join(tmpdir(), "dmz-private-")), store, starters: new Map([["ana-chat", key("ana")], ["diego-chat", key("diego")]]), markers: new Set<string>() });
   const visibility = createVisibilityHost({ store: () => store as never, routines: () => null, perPerson, audiencesFor: (viewer) => team.audiencesFor(viewer), threadsReferencing: () => [] });
   const req = new PassThrough() as PassThrough & IncomingMessage;
   req.headers = { "content-type": "application/json" };

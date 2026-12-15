@@ -9,7 +9,7 @@ export type ChromeLender = { name: string; device: "PC" | "Mac" | "computer"; on
 
 export interface LentChromeDeps {
   route(session: string): ChromeRoute | null;
-  /** Whether the session's last holder may use the lent computer (lentDevice's rule). */
+  /** Whether the session's last holder may use the lent computer. */
   allowed(session: string): boolean;
   idleMs(): number;
   /** For tests; real timers otherwise. */

@@ -69,7 +69,7 @@ export interface BoxEgressGate {
 
 /** The box's rules: nothing on this machine, nothing private, nothing reserved; only the public internet. */
 export const BOX_EGRESS_RULES: EgressRules = {
-  host: "cloud",
+  host: "server",
   ownPort: () => true,
   botPort: async () => false,
   localNetwork: false,

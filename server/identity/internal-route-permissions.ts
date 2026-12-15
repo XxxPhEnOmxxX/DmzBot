@@ -31,7 +31,7 @@ const off = (why: string, methods: readonly Method[], ...paths: readonly string[
 export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   // ── The turn's own work, in its conversation ─────────────────────────────────────────────────────────────────────────
   ...post("chat", "hook", "tool-result", "tool-timing", "options-card", "attach-file", "voice-note", "speech/generate", "images/generate",
-    "images/edit", "videos/generate", "helpers/decide", "helpers/extract", "what-changed", "board/add", "board/list", "board/update",
+    "images/edit", "videos/generate", "helpers/decide", "helpers/extract", "what-changed",
     "waits", "waits/cancel", "check-backs", "notifications/read", "thread-title"),
   ...get("chat", "tool-result", "engine-limits", "notifications", "waits", "models", "skills", "mcp-servers", "triggers", "trigger-events"),
   ...post("chat", "x/search", "x/user-posts", "x/post", "x/profile", "research/search", "research/endpoint", "research/call"),

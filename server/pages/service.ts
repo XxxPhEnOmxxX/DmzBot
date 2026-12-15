@@ -18,9 +18,7 @@ const LIVE_EVERY_MS = 15_000;
  * the chat's page cards, which show a published page and its link. */
 export function createPublishedPages(options: {
   dataDir: string;
-  /** This server's Cloud home configuration, or null on a desktop or any other server. */
-  cloudHome: { adminOrigin: string; machineId: string; bootstrapSecret: string } | null;
-  /** True for `dmzbot serve`: no desktop app hands over a DmzBot sign-in and there is no Cloud home. */
+  /** True for `dmzbot serve`: no desktop app hands over a DmzBot sign-in. */
   selfHosted?: boolean;
   /** The address this server answers at, which an owner-only page's link names; a path alone when omitted. */
   pageOrigin?: () => string | null;
@@ -39,7 +37,7 @@ export function createPublishedPages(options: {
   const store = new PagesStore(options.dataDir);
   const files = new PublishedPageFiles(join(options.dataDir, "owner-pages"));
   const links = createOwnerPageLinks({ files, ownerPage: (pageId) => store.get(pageId)?.visibility === "owner", ...(options.pageOrigin ? { pageOrigin: options.pageOrigin } : {}) });
-  const client = createPagesClient({ access: () => pagesAccess(options.cloudHome), notOffered: () => pagesNotOffered(options.cloudHome),
+  const client = createPagesClient({ access: () => pagesAccess(), notOffered: () => pagesNotOffered(),
     selfHosted: options.selfHosted === true,
     ...(options.fetch ? { fetch: options.fetch } : {}) });
   const apps = options.apps;

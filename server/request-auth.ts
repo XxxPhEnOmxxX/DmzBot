@@ -108,15 +108,11 @@ export function ownerOrAdmin(auth: RequestAuth): boolean {
   return auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin");
 }
 
-/** Packaged desktop: `owner`. Else DMZ_LOOPBACK_TRUST=owner|service; unset, a hosted workspace (any DMZ_ADMIN_*)
- * gets `service` and a headless server `owner`. Any other value fails closed. Server mode: always `none`.
+/** Packaged desktop: `owner`. Else DMZ_LOOPBACK_TRUST=owner|service; unset, a headless server gets `owner`. Any other value fails closed. Server mode: always `none`.
  * `localBrowsers`: see localBrowserTrust. */
 export function resolveLoopbackTrust(input: {
   env?: NodeJS.ProcessEnv;
   desktopManaged: boolean;
-  hostedWorkspace: boolean;
-  /** A Cloud home's network traffic arrives through its edge proxy, so bare loopback is a bot's shell: always `service`. */
-  cloudHome?: boolean;
   /** This server runs from TypeScript source rather than a build. */
   fromSource?: boolean;
 }): { trust: LoopbackTrust; reason: string; warning?: string; localBrowsers: boolean } {
@@ -130,25 +126,15 @@ function loopbackTrust(input: Parameters<typeof resolveLoopbackTrust>[0]): { tru
   const raw = (input.env ?? process.env).DMZ_LOOPBACK_TRUST;
   const requested = raw?.trim().toLowerCase();
   if (readServerMode(input.env ?? process.env)) return { trust: "none", reason: "server mode" };
-  if (input.cloudHome) {
-    return { trust: "service", reason: "DmzBot Cloud home", ...(raw !== undefined && requested !== "service" ? { warning: "DMZ_LOOPBACK_TRUST is ignored on a DmzBot Cloud home: a local request is always a service" } : {}) };
-  }
   if (input.desktopManaged) {
     return { trust: "owner", reason: "desktop app", ...(raw !== undefined ? { warning: "DMZ_LOOPBACK_TRUST is ignored in the desktop app" } : {}) };
   }
   if (requested === "owner" || requested === "service") {
-    return {
-      trust: requested,
-      reason: "DMZ_LOOPBACK_TRUST",
-      ...(requested === "owner" && input.hostedWorkspace
-        ? { warning: "DMZ_LOOPBACK_TRUST=owner on a shared workspace: every bot's shell can change settings and approve cards as the owner" }
-        : {}),
-    };
+    return { trust: requested, reason: "DMZ_LOOPBACK_TRUST" };
   }
   if (raw !== undefined && requested !== "") {
     return { trust: "service", reason: "DMZ_LOOPBACK_TRUST", warning: `DMZ_LOOPBACK_TRUST="${raw.replace(/[^\w.-]/g, "").slice(0, 40)}" is not owner or service; using service` };
   }
-  if (input.hostedWorkspace) return { trust: "service", reason: "hosted workspace" };
   return { trust: "owner", reason: "self-hosted default" };
 }
 
@@ -254,21 +240,11 @@ export function ipcPeer(req: IncomingMessage): boolean {
   return Boolean(socket) && socket.remoteAddress === undefined && socket.remoteFamily === undefined;
 }
 
-let legacyOrigins: ReadonlySet<string> = new Set();
-
-/** A Cloud home that moved to another provider (DMZ_CLOUD_LEGACY_ORIGINS): its old address forwards here with Host
- * rewritten to this home's own name, so a page or client still on the old address sends that address as its Origin.
- * Security: only these exact origins count as this server's own besides its Host's; X-Forwarded-Host, which any client
- * writes, is never read. */
-export function acceptLegacyOrigins(origins: readonly string[]): void {
-  legacyOrigins = new Set(origins);
-}
-
 export function isSameOrigin(req: IncomingMessage): boolean {
   const origin = headerValue(req.headers.origin);
   if (!origin) return true;
   const own = requestOrigin(req), presented = origin.trim().toLowerCase();
-  return own !== null && (presented === own || legacyOrigins.has(presented));
+  return own !== null && presented === own;
 }
 
 /** The desktop window's session adds the owner header to every request for this server, whichever page in it asks, and
@@ -536,20 +512,14 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET"], path: /^\/api\/config$/ },
   // a person's own "About you" on a Team Cloud
   { methods: ["GET", "PUT"], path: /^\/api\/me$/ },
-  // whether the person saw their own welcome to the team, and its steps they finished (team-welcome.ts)
-  { methods: ["PUT"], path: /^\/api\/me\/welcome$/ },
   // their own "Email me when I'm away" switch on a Team Cloud
   { methods: ["GET", "PUT"], path: /^\/api\/me\/away-emails$/ },
   // what a bot remembers about the signed-in person on a Team Cloud: their own layer only (routes/bot-memory.ts ownLayer)
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/memory\/mine$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/mine\/file$/ },
-  // a Team Cloud member sharing their own private conversation, and saving a line to a bot's team memory: the handler
-  // lets only the conversation's person share it and only its author or an admin remove a line (routes/conversation-share.ts)
-  { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/tasks\/[\w-]+\/share$/ },
+  // a Team Cloud member saving a line to a bot's team memory: only its author or an admin removes a line
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/memory\/team$/ },
   { methods: ["DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/team\/[\w-]+$/ },
-  // a Team Cloud's member moving a bot of their own in: it answers with a sign-in for that one bot
-  { methods: ["POST"], path: /^\/api\/team-move-in$/ },
   // a Team Cloud member's own connections: only the session's own person, never a value back
   { methods: ["GET"], path: /^\/api\/team\/my-connections$/ },
   { methods: ["POST"], path: /^\/api\/team\/my-connections\/(?:apps\/[\w-]{1,64}\/connect|mcp\/[a-z][a-z0-9_-]{0,31}\/sign-in)$/ },
@@ -587,8 +557,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   // a bot's API: anyone who sees the bot reads whether it is on; the handler lets only someone who can edit the bot change it
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/bot-api$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/bot-api\/new-key$/ },
-  // asking to chat with a team bot one can view: the handler puts a card in the inbox of whoever can let them in
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/access-request$/ },
   // what the viewer's own bots put online, from conversations they can read; the handler deletes only what is theirs
   { methods: ["GET"], path: /^\/api\/published-apps(?:\/framing)?$/ },
   { methods: ["POST"], path: /^\/api\/published-apps\/delete$/ },
@@ -602,14 +570,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET"], path: /^\/api\/team-files(?:\/file)?$/ },
   { methods: ["PUT"], path: /^\/api\/team-files\/file$/ },
   { methods: ["POST"], path: /^\/api\/team-files\/(?:folder|rename|delete)$/ },
-  // a Team Cloud's board: the handler shows and changes an item only for someone who sees its room thread and may write in
-  // the room (routes/board.ts); off a Team Cloud, or with the board off, they answer 404
-  { methods: ["GET"], path: /^\/api\/board$/ },
-  { methods: ["POST"], path: /^\/api\/board\/items$/ },
-  { methods: ["PATCH", "DELETE"], path: /^\/api\/board\/items\/[\w-]+$/ },
-  // Slack for Clouds: the Admin calls these with the member's own session, and the handler answers each as that member
-  // alone, on a personal Cloud its owner alone (routes/team-slack.ts); off a Cloud they answer 404
-  { methods: ["GET"], path: /^\/api\/slack\/team\/bots$/ },
   // Skill Burgers: the routes check who may change which (a bot's own: its editors; every chat: an admin).
   { methods: ["GET", "POST"], path: /^\/api\/skill-burgers$/ },
   // A name is lowercase letters, digits and single hyphens (shared/skill-md.ts). This path is still percent-encoded while
@@ -618,7 +578,6 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   { methods: ["GET", "PATCH", "DELETE"], path: SKILL_BURGER_NAME_PATH },
   { methods: ["POST"], path: SKILL_BURGER_PATHS_PATH },
   { methods: ["POST"], path: /^\/api\/skill-burger-summary$/ },
-  { methods: ["POST"], path: /^\/api\/slack\/team\/messages(?:\/[0-9a-f-]{36}\/stop)?$/ },
   // GitHub sign-in: a Team Cloud member's own only; anywhere else the handler takes the owner or an admin alone and never
   // answers with a token (routes/github-sign-in.ts)
   { methods: ["GET"], path: /^\/api\/github\/sign-in$/ },
@@ -662,8 +621,8 @@ export const DMZBOT_ROUTES: ReadonlyArray<{ methods: readonly string[]; path: Re
  * ever for its own copy: routes/member-code.ts). */
 export const DMZBOT_NEVER: readonly RegExp[] = [
   /^\/api\/team\/phone-pairing$/, /^\/api\/shared-computers(?:\/|$)/, /^\/api\/phones\/self(?:\/|$)/,
-  // A bot's API key, and a sign-in that moves a bot in: credentials of their own that would outlive removing DmzBot.
-  /^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/, /^\/api\/team-move-in(?:\/|$)/,
+  // A bot's API key: a credential of its own that would outlive removing DmzBot.
+  /^\/api\/bots\/[\w-]+\/bot-api(?:\/|$)/,
 ];
 
 export function dmzbotMayReach(method: string, path: string, features: { sharedComputers?: boolean; perBotLocalVm?: boolean } = {}, member = false): boolean {

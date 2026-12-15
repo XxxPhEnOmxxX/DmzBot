@@ -33,7 +33,7 @@ vi.mock("@/components/EngineLibrary", () => ({ engineReady: (instance: { snapsho
   instance.snapshot.state === "available" && instance.snapshot.authenticated !== false }));
 import { AppNotices } from "./AppNotices";
 import { TwoPlacesCard } from "./TwoPlacesCard";
-import { EARLIER_WHATS_NEW_NOTICE, GROK_MOVE_NOTICE, launchNotice, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, STAR_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE, TEAM_NEWS_NOTICE } from "@/lib/notices";
+import { EARLIER_WHATS_NEW_NOTICE, GROK_MOVE_NOTICE, launchNotice, OLDER_WHATS_NEW_NOTICE, PREVIOUS_WHATS_NEW_NOTICE, STAR_NOTICE, TEAMS_NOTICE, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { track } from "@/lib/analytics";
 import { takeServerSetup } from "@/lib/server-setup-request";
 import { ADVANCED_MODE_KEY, setAdvancedMode } from "@/lib/interface-mode";
@@ -489,14 +489,11 @@ describe("the Move from Grok Bot popup", () => {
     expect(await relaunch(), "in another browser, the workspace remembers").not.toContain(TITLE);
   });
 
-  it("stays away from those who can't add a bot and from what isn't ours to promote: a member, a Team Cloud, a branded build", async () => {
+  it("stays away from those who can't add a bot and from what isn't ours to promote: a member, a branded build", async () => {
     returning();
     viewer = { hosted: true, canSave: false };
     expect(await launch(), "a member").not.toContain(TITLE);
     viewer = LOCAL_VIEWER;
-    f.state.config.team = { id: "t", name: "Acme" };
-    expect(await relaunch(), "a Team Cloud").not.toContain(TITLE);
-    delete f.state.config.team;
     f.brand = "file";
     expect(await relaunch(), "a branded build").not.toContain(TITLE);
   });
@@ -1039,16 +1036,10 @@ describe("cards from the announcements file", () => {
       expect(await relaunch()).toContain("Title of sponsor-two");
     });
 
-    it("never where an organization restricts providers, nor to a Team Cloud's members who are not its owner or an admin", async () => {
+    it("never where an organization restricts providers", async () => {
       feed = [sponsor("sponsor-one"), card("product-news")];
       f.state.config.managedPolicy = { organizationName: "Acme", companyModelsOnly: false, allowedEngines: ["claudeAgent"] };
       expect(await launch()).toContain("Title of product-news");
-      f.state.config.managedPolicy = undefined; storage.set(seenKey("product-news"), "1");
-      viewer = { hosted: true, canSave: false, cloudHome: true }; f.state.config.cloudHome = true; f.state.config.team = { id: "t", name: "Team" };
-      f.state.config.onboarding.hintsSeen = [...withTourFinished(undefined), "cloud-setup-hidden", TEAM_NEWS_NOTICE]; showWindow(VPS);
-      expect(await relaunch(), "a member").toBe("");
-      viewer = { hosted: true, canSave: true, cloudHome: true };
-      expect(await relaunch(), "the team's owner or an admin").toContain("Title of sponsor-one");
     });
   });
 });

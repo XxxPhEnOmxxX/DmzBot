@@ -98,7 +98,7 @@ describe.skipIf(!certificate)("connecting, checking and sending through the fake
       <outgoingServer type="smtp"><hostname>${HOST}</hostname><port>${smtp.port}</port><socketType>${socketType}</socketType><username>%EMAILADDRESS%</username></outgoingServer>
     </emailProvider></clientConfig>`;
     const service = createEmailService({
-      dataDir, publicOnly: false, guard,
+      dataDir, guard,
       discover: { fetchText: async (url) => (url.startsWith("https://autoconfig.small-shop.example/") ? autoconfig : null), mx: async () => [], srv: async () => [], cname: async () => [], reverse: async () => [] },
       // Reading is a stand-in; sending is the real client.
       test: { mailbox: (async () => ({ messages: 1 })) as never, sending: testSending },

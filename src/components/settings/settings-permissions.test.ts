@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { ADMINISTRATIVE_PERMISSIONS, type Permission } from "../../../shared/identity/permissions";
 import { setLocale, t } from "@/lib/i18n";
-import { ADVANCED_PAGES, deniedByPermission, fullContext, resolveSettingsTarget, searchSettings, SETTINGS_INDEX, visiblePages, type SettingsContext, type SettingsPageId } from "./settings-index";
+import { ADVANCED_PAGES, deniedByPermission, fullContext, resolveSettingsTarget, searchSettings, visiblePages, type SettingsContext, type SettingsPageId } from "./settings-index";
 import { SETTINGS_PAGE_IDS } from "./settings-pages";
 
 beforeEach(() => setLocale("en"));
@@ -106,15 +106,6 @@ describe("the Devices page, in server mode", () => {
   it("stays on every place of the local mode, admin or not", () => {
     expect(ids(fullContext({ admin: false }))).toContain("devices");
     expect(ids(fullContext({ client: true }))).not.toContain("devices");
-  });
-});
-
-describe("the office network's search entry", () => {
-  const entry = SETTINGS_INDEX.find((candidate) => candidate.id === "office-network")!;
-  it("follows connectors.manage", () => {
-    expect(entry.when!(person(["connectors.manage"], { team: true }))).toBe(true);
-    expect(entry.when!(person([], { team: true }))).toBe(false);
-    expect(entry.when!(fullContext({ team: true }))).toBe(true);
   });
 });
 

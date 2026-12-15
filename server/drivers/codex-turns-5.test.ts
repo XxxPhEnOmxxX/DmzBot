@@ -10,7 +10,6 @@ import { recordEvents } from "../testing/events.ts";
 import { publishedMessages } from "../harness/text-items.testkit.ts";
 import { CodexDriver, codexUpdateCommand } from "./codex.ts";
 import { codexCliOverrides } from "./codex-process.ts";
-import { codexReleaseUpdate } from "./codex-update.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import * as procs from "../procs.ts";
 import { FAKE_CLI, codexSandboxSuffix, processIsAlive, useCodexTurns } from "../testing/codex-driver-turns.ts";
@@ -768,11 +767,6 @@ describe("CodexDriver turns (fake app-server)", () => {
     );
   });
 
-  it("shows no update card on My Cloud, whose Codex updates with the Cloud", async () => {
-    expect(await codexReleaseUpdate("0.150.0", "codex", false)).toMatchObject({ title: "Update Codex to 0.156.1", command: "codex update" });
-    expect(await codexReleaseUpdate("0.150.0", "codex", true)).toBeUndefined();
-    expect(await codexReleaseUpdate("0.156.1", "codex", true)).toBeUndefined();
-  });
 
   it("marks a Codex 401 as setup so the UI offers sign-in instead of Retry", async () => {
     await fx.create({ mode: "unauthorized" });

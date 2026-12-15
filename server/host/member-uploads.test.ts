@@ -16,7 +16,7 @@ afterEach(() => {
 function uploads() {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-member-uploads-"));
   made.push(dataDir);
-  return uploadsFor(createUploadOwners(dataDir), { team: false, perPerson: false });
+  return uploadsFor(createUploadOwners(dataDir), { perPerson: false });
 }
 
 const desktop: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
@@ -59,7 +59,7 @@ describe("uploads remembered by person in server mode", () => {
     session: { id: `sess-${userId}`, label: userId, scopes: ["client"], userId, ...(identityPerson ? { identityPerson: true } : {}), createdAt: 0, lastSeenAt: 0, expiresAt: Number.MAX_SAFE_INTEGER } as unknown as SessionRecord,
   });
   const dir = () => { const dataDir = mkdtempSync(join(tmpdir(), "dmz-member-uploads-")); made.push(dataDir); return dataDir; };
-  const serverMode = { team: false, perPerson: true };
+  const serverMode = { perPerson: true };
 
   it("keeps Ana's upload in her people folder, hers after a restart and not Diego's", () => {
     const dataDir = dir(), ANA = personKeyOf("user-ana");
@@ -78,7 +78,7 @@ describe("uploads remembered by person in server mode", () => {
 
   it("writes nothing in local mode", () => {
     const dataDir = dir();
-    uploadsFor(createUploadOwners(dataDir), { team: false, perPerson: false }).note(person("user-ana"), "a.png");
+    uploadsFor(createUploadOwners(dataDir), { perPerson: false }).note(person("user-ana"), "a.png");
     expect(existsSync(join(dataDir, "people"))).toBe(false);
   });
 });

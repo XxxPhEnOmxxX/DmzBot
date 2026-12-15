@@ -29,6 +29,14 @@ Na `dev/2026-12-13-04-dados-por-pessoa` em `35cfdaf987`, a base de que a 06 part
 | Q11 | O critério da Q1 vale para o repositório inteiro: além de `server/`, `shared/` e `src/`, também `electron/`, `packages/` e o companion, `deploy/`, `scripts/` e `.github/workflows/`, pelo mesmo inventário. |
 | Q12 | O fluxo do desktop de entrar numa conta Cloud ou escolher um servidor Cloud, se existir, sai sem aviso na tela; o desktop fica com o servidor local e os servidores próprios. |
 | Q13 | **Escolha do usuário:** o orquestrador escreve a spec e o plano da 06 (a recomendação era o Claude Code #3, como na 05), durante a execução da 05, e os leva ao usuário. A execução segue o modelo da 04, uma sessão executora por tarefa com revisão do orquestrador a cada commit; o inventário (Q7) é a Tarefa 1; a remoção começa depois da entrega da 05 e da 2026-12-14-02. |
+| Q341 | Rodada do inventário (2026-12-14, "Todas recordações", aceitando as recomendações): `server/host/outside-lineage.ts` fica inteiro, para a 2026-12-13-14; o `index.ts` passa `home: false, team: false, solo: () => false` sem as constantes do Cloud. |
+| Q342 | `deploy/fly/` e os estágios `cloud-home`, `edge` e `tunnel` do `Dockerfile` saem nesta mudança (Tarefa 10); revê a Q333 da 2026-12-14-26 só nisso. |
+| Q343 | De `server/pages/access.ts` e `server/share-publish.ts` sai só o tipo `home` (Tarefa 4); o resto fica para a mudança que cuidar da publicação. |
+| Q344 | `DMZ_HOSTED_MODELS` e `DMZ_HOSTED_MODEL_TOKEN` entram na recusa de partida de `server/retired-modes.ts` (Tarefa 2), com a mensagem do workspace hospedado. |
+| Q345 | `server/team-tiers.ts` e o ramo de tier de `host/team-connections-host.ts` saem (Tarefa 3). |
+| Q346 | O handler `workspaces:tailscale-peers`, `tailscalePeers` no preload, `use-tailscale-peers.ts` e a lista de pares do `PlaceAddSheet` passam à 2026-12-14-26; revê a emenda da Q246 só na ordem. |
+| Q347 | No desktop, a Tarefa 8 resolve só os ramos de `cloudAccount` que ligam arquivos marcados “sai”; o resto vai ao passo 6a da 2026-12-14-26. |
+| Q348 | O quadro do Team (`server/board/`, `routes/board*.ts`) sai (Tarefa 3), com a busca de `use-room-work.ts` e o que só ela mostra (Tarefa 9) e os tipos de `shared/` e `packages/phone-protocol` (Tarefa 10). |
 
 ## Fora do escopo
 
@@ -39,3 +47,5 @@ Na `dev/2026-12-13-04-dados-por-pessoa` em `35cfdaf987`, a base de que a 06 part
 ## Confirmação
 
 2026-12-14: “Sim, confirmo”, ao resumo do entendimento (critério, alcance no repositório inteiro, recusa na partida mantida, nenhum dado tocado, inventário antes de apagar, um PR, spec e plano pelo orquestrador, execução depois da 05 e da 2026-12-14-02, upstream só como referência).
+
+À [spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-14-retirar-cloud.md), ao [plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-14-retirar-cloud.md) e à [ADR 0013](../../../docs/architecture/decisions/0013-openmausbot-como-referencia.md), respondeu em 2026-12-14: “Sim, todas as recomendações”.

@@ -137,7 +137,6 @@ describe("who may look for an earlier installation's user", () => {
     const deps = {
       composioProjectShared: () => shared,
       cfg: {},
-      hostedModels: false,
       cloudHome: false,
       store: { bots: [] },
       browserRuntime: { heldBy: () => false },

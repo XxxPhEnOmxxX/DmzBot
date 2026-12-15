@@ -146,13 +146,10 @@ describe("what each conversation's prompt holds", () => {
     expect(prompt).toContain(JSON.stringify(join(workspaceDir(botId), "memory", "threads", "acme.md")));
   });
 
-  it("shows nothing when memory is off, and notes without rules when writes are refused", () => {
+  it("shows nothing when memory is off", () => {
     const botId = freshBot();
     updateThreadNotes(botId, "acme", { action: "append", text: "Deadline 1 December" });
     expect(threadNotesPrompt(botId, "acme", { scoped: true, enabled: false, managedWrites: true })).toBe("");
-    const refused = threadNotesPrompt(botId, "acme", { scoped: true, writesRefused: true, managedWrites: true });
-    expect(refused).toContain("Deadline 1 December");
-    expect(refused).not.toContain("memory_update");
   });
 
   it("cuts long notes at the budget and says so", () => {

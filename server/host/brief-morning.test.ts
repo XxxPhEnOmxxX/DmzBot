@@ -28,7 +28,7 @@ function setup(options: { zone: string; start: string; morning?: string; overnig
   const runs: RoutineRun[] = [];
   let first = true;
   const brief = createBrief({
-    store, dataDir: dir, now: () => now, hosted: false, watching: () => true, mainThread: () => store.bot(chief.id)!.threadId, threadBusy: () => false,
+    store, dataDir: dir, now: () => now, watching: () => true, mainThread: () => store.bot(chief.id)!.threadId, threadBusy: () => false,
     notify: (_bot, _thread, detail) => { pushed.push(detail); hooks.pushed?.(); }, runs: () => runs, needsYou: () => [], engineName: () => "Claude",
     hostTimeZone: () => undefined, language: () => undefined, session: () => null, address: () => "me@x.test",
     failRun: () => {}, keep: () => {}, items: () => null,

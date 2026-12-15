@@ -1,6 +1,5 @@
 import type { installCloudSend } from "./cloud-send-main.mjs";
 import type { OneHomeCloud, OneHomeView, createOneHome } from "./one-home.mjs";
-import type { installTeamMove } from "./team-move-main.mjs";
 
 export function oneHomeCloud(state: unknown): OneHomeCloud | null;
 /** This computer's server's answer to the move's freeze: frozen, or what still holds the move. */
@@ -36,10 +35,6 @@ export function installOneHome(deps: Omit<SendDeps, "local" | "move" | "moveSess
   journal?: { read(): unknown; write(value: unknown): void };
   /** The person's choice to keep this computer's bots here, one-home-keep.json beside journalFile by default. */
   keep?: { read(): unknown; write(value: unknown): void };
-  /** Shows a team's page: where a bot moved there from My Cloud now lives. */
-  openTeam?(team: { id: string; name: string }): void;
-  /** The team moves' journal, team-moves.json beside journalFile by default. */
-  teamJournal?: { read(): unknown; write(value: unknown): void };
   t?(key: string, params?: Record<string, string | number>): string;
   /** The waits of the move's report to the Admin (move-status.mjs), setTimeout's by default. */
   reportTimers?: { set(work: () => void, ms: number): unknown; clear(timer: unknown): void };
@@ -64,6 +59,5 @@ export function installOneHome(deps: Omit<SendDeps, "local" | "move" | "moveSess
   moveStatus: { read(): import("./move-status.mjs").MoveStatusReport; flush(): Promise<void> };
   marker(): Promise<{ frozen: boolean; cloud?: string; busy?: string }>;
   lastInput(): number;
-  teamMove: ReturnType<typeof installTeamMove>;
   placeMove: ReturnType<typeof import("./place-move-main.mjs").installPlaceMove>;
 };

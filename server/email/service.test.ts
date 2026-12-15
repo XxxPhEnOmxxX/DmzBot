@@ -23,7 +23,7 @@ function service(mailbox: (imap: { host: string; port: number }, username: strin
   const tried: string[] = [];
   const sent: string[] = [];
   const logins: string[] = [];
-  const email = createEmailService({ dataDir, publicOnly: false, ...(more.refusal ? { refusal: more.refusal } : {}), discover: { ...NOWHERE, ...more.discover }, guard: openGuard, test: {
+  const email = createEmailService({ dataDir, ...(more.refusal ? { refusal: more.refusal } : {}), discover: { ...NOWHERE, ...more.discover }, guard: openGuard, test: {
     mailbox: (async (account: { username: string; password: string; imap: { host: string; port: number } }) => { tried.push(`${account.imap.host}:${account.imap.port}:${account.username}`); const answer = mailbox(account.imap, account.username, account.password); if (answer instanceof EmailError) throw answer; return answer; }) as never,
     sending: (async (login: Login, server: Server) => {
       if (login) { sent.push(`${server.host}:${server.port}`); logins.push(`${server.host}:${login.username}:${login.password}`); }
@@ -93,7 +93,7 @@ describe("connecting a mailbox", () => {
   it("a typed port says how it speaks TLS: the well-known ports as they are, any other tried in TLS first, then upgraded", async () => {
     const seen: Array<Record<string, unknown>> = [];
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-mail-service-")); dirs.push(dataDir);
-    const email = createEmailService({ dataDir, publicOnly: false, discover: NOWHERE, guard: openGuard, test: {
+    const email = createEmailService({ dataDir, discover: NOWHERE, guard: openGuard, test: {
       mailbox: (async (account: { imap: Record<string, unknown> }) => { seen.push(account.imap); return { messages: 1 }; }) as never,
       sending: (async (login: unknown, server: Record<string, unknown>) => { if (login) seen.push(server); }) as never,
     } });
@@ -228,23 +228,6 @@ describe("connecting a mailbox", () => {
     for (let n = 0; n < MAX_EMAIL_ACCOUNTS; n++) expect((await email.connect({ address: `m${n}@shop.example`, password: PASSWORD })).ok).toBe(true);
     expect(await email.connect({ address: "more@shop.example", password: PASSWORD })).toMatchObject({ ok: false, error: expect.stringContaining(String(MAX_EMAIL_ACCOUNTS)) });
     expect((await email.connect({ address: "m0@shop.example", password: `${PASSWORD}-new` })).ok, "the same address is replaced").toBe(true);
-  });
-
-  it("on a Cloud home reaches only the public internet, whatever host is typed, and never tries the password elsewhere", async () => {
-    const dataDir = mkdtempSync(join(tmpdir(), "dmz-mail-service-")); dirs.push(dataDir);
-    const cloud = createEmailService({ dataDir, publicOnly: true, discover: NOWHERE });
-    for (const imapHost of ["127.0.0.1", "169.254.169.254", "10.0.0.5", "localhost"]) {
-      expect(await cloud.connect({ address: "me@shop.example", password: PASSWORD, imapHost }), imapHost).toEqual({ ok: false, needsServer: true, error: "My Cloud can only reach mail servers on the public internet." });
-    }
-    expect(cloud.status().state).toBe("signed-out");
-  }, 30_000);
-
-  it("is off where a place refuses it", async () => {
-    const { email, tried } = service(() => ({ messages: 1 }), undefined, { refusal: "Not here." });
-    expect(email.status()).toEqual({ state: "unavailable", accounts: [], reason: "Not here." });
-    expect(await email.connect({ address: "me@shop.example", password: PASSWORD })).toEqual({ ok: false, error: "Not here." });
-    expect(tried).toEqual([]);
-    expect(email.mounted()).toBe(false);
   });
 
   it("rests sealed: no password in any file, owner-only, and back after a restart", async () => {

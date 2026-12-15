@@ -48,9 +48,6 @@ function profiles(): Record<string, Profile> {
       }
     }
   }
-  for (const name of ["skills+shared+voice", "skills+shared+voice+non-chief"]) {
-    all[`${name}+cloud-home`] = { env: { ...all[name]!.env, DMZ_CLOUD_HOME: "1" } };
-  }
   // Research is on only with a treg key or a Cloud plan and the bot's switch; the fullest profile carries it.
   all["skills+shared+voice+x"] = { env: { ...all["skills+shared+voice"]!.env, DMZ_X_RESEARCH: "1", DMZ_RESEARCH: "1" } };
   // A Team Cloud mounts message_person; the fullest profile carries it.
@@ -71,10 +68,6 @@ function profiles(): Record<string, Profile> {
   // generate_video is mounted only while a video key is saved; the fullest profile carries it.
   all["skills+shared+voice+x+team+images+hosting+video"] = { env: { ...all["skills+shared+voice+x+team+images+hosting"]!.env, DMZ_VIDEO_GENERATION: "1" } };
   all["default+video"] = { env: { ...all.default!.env, DMZ_VIDEO_GENERATION: "1" } };
-  // Every Team Cloud bot has the three board tools, in a chat and in a room. The Team profiles without them, the fullest
-  // one among them, still pin the rest of the list but no longer ship as they are: see the Gemini check below.
-  all["skills+shared+voice+x+team+board"] = { env: { ...all["skills+shared+voice+x+team"]!.env, DMZ_TEAM_BOARD: "1" } };
-  all["default+room+board"] = { env: { ...all["default+room"]!.env, DMZ_TEAM_PEOPLE: "1", DMZ_TEAM_BOARD: "1" } };
   // A bot whose person turned groups off; the fullest profile has every group on.
   all["default+tools-off"] = { env: { ...all.default!.env, DMZ_TOOLS_OFF: "pages,meetings" } };
   // A server whose teammateSkills is "off": a Chief keeps its tools but skill_manage loses the teammates action.
@@ -89,12 +82,10 @@ const CHIEF_PROFILE_TARGET = " A Chief of Staff may pass for_bot_id (from list_b
 const CHIEF_SKILLS_TARGET = " A Chief of Staff may switch teammates' skills in one go (action teammates).";
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
 const DMZBOT_TOOLS = ["list_unread_notifications", "mark_notifications_read"];
-const BOARD_TOOLS = ["board_add", "board_list", "board_update"];
 /** DmzBot's tools may make its list at most this much longer than the same Chief's without them. */
 const DMZBOT_ADDS = 0.02;
 const RESEARCH_TOOLS = ["x_search", "research_search", "research_endpoint", "research_call"];
 /** Only on the person's own Cloud: never on the fullest profile, a Team Cloud's. */
-const OWN_CLOUD_TOOLS = ["ask_for_computer"];
 /** The fullest profile, checked in whole; every other one is pinned by tool names, bytes and sha256. */
 const FULL = "skills+shared+voice+x+team+images+hosting+video";
 
@@ -116,8 +107,6 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+voice+non-chief": 61539,
   "skills+shared+non-chief": 62055,
   "skills+shared+voice+non-chief": 63804,
-  "skills+shared+voice+cloud-home": 71975,
-  "skills+shared+voice+non-chief+cloud-home": 63560,
   "default+legacy-switches": 64029,
   "default+dmzbot": 64680,
   "skills+shared+voice+dmzbot": 72870,
@@ -236,11 +225,9 @@ describe("agents proxy tools/list golden", () => {
     const full = new Map(toolsOf(wires[FULL]!).map((tool) => [tool.name, JSON.stringify(tool)]));
     for (const [name, profile] of Object.entries(PROFILES)) {
       for (const tool of toolsOf(wires[name]!)) {
-        if (profile.env.DMZ_CLOUD_HOME === "1" && (tool.name === "select_computer" || OWN_CLOUD_TOOLS.includes(tool.name))) continue;
         if (profile.env.DMZ_CHIEF_OF_STAFF === "0" && (CHIEF_TARGET_TOOLS.includes(tool.name) || tool.name === "skill_manage")) continue;
         if (profile.env.DMZ_CHIEF === "1" && DMZBOT_TOOLS.includes(tool.name)) continue;
         if (profile.env.DMZ_TEAMMATE_SKILLS === "0" && tool.name === "skill_manage") continue;
-        if (profile.env.DMZ_TEAM_BOARD === "1" && BOARD_TOOLS.includes(tool.name)) continue;
         expect(JSON.stringify(tool), `${name}: ${tool.name}`).toBe(full.get(tool.name));
       }
     }
@@ -279,13 +266,8 @@ describe("agents proxy tools/list golden", () => {
     for (const name of Object.keys(PROFILES)) expect(names(wires[name]!), name).toContain("message_person");
   });
 
-  it("mounts ask_for_computer only on a person's own Cloud that is lent their computer, never a Team Cloud", () => {
-    for (const [name, profile] of Object.entries(PROFILES)) {
-      expect(toolsOf(wires[name]!).some((tool) => tool.name === "ask_for_computer"), name)
-        .toBe(profile.env.DMZ_CLOUD_HOME === "1" && profile.env.DMZ_SHARED_COMPUTERS_ENABLED === "1" && profile.env.DMZ_TEAM_PEOPLE !== "1");
-    }
-    const team = catalogProfileFromEnv({ ...PROFILES["skills+shared+voice+cloud-home"]!.env, DMZ_TEAM_PEOPLE: "1", DMZ_BOT_ID: "bot-golden" });
-    expect(availableTools(team).map((tool) => tool.name)).not.toContain("ask_for_computer");
+  it("never mounts ask_for_computer", () => {
+    for (const name of Object.keys(PROFILES)) expect(toolsOf(wires[name]!).some((tool) => tool.name === "ask_for_computer"), name).toBe(false);
   });
 
   it("mounts publish_app and check_app_hosting only where the plan's included app hosting reaches the server, and adds nothing else", () => {
@@ -297,18 +279,8 @@ describe("agents proxy tools/list golden", () => {
     }
   });
 
-  it("mounts the three board tools where the harness says (every Team Cloud bot), in a chat and in a room, and adds nothing else", () => {
-    const names = (wire: string) => toolsOf(wire).map((tool) => tool.name);
-    expect(names(wires["skills+shared+voice+x+team+board"]!).filter((tool) => !BOARD_TOOLS.includes(tool))).toEqual(names(wires["skills+shared+voice+x+team"]!));
-    expect(names(wires["default+room+board"]!).filter((tool) => !BOARD_TOOLS.includes(tool))).toEqual(names(wires["default+room"]!));
-    for (const [name, profile] of Object.entries(PROFILES)) {
-      for (const tool of BOARD_TOOLS) expect(names(wires[name]!).includes(tool), `${name}: ${tool}`).toBe(profile.env.DMZ_TEAM_BOARD === "1");
-    }
-  });
-
-  it("fits a Team Cloud's real fullest list, the board tools included, under Gemini's list budget with every name kept", async () => {
-    const tools = toolsOf(await toolsListWire(PROXY_SOURCE, { ...PROFILES[FULL]!.env, DMZ_TEAM_BOARD: "1" })) as Array<Tool & { inputSchema?: unknown }>;
-    for (const tool of BOARD_TOOLS) expect(tools.map((one) => one.name)).toContain(tool);
+  it("fits the real fullest list under Gemini's list budget with every name kept", async () => {
+    const tools = toolsOf(await toolsListWire(PROXY_SOURCE, PROFILES[FULL]!.env)) as Array<Tool & { inputSchema?: unknown }>;
     const gemini = toolSchemaProfile("gemini")!;
     const fitted = fitToolListForBudget(tools, gemini);
     expect(Buffer.byteLength(JSON.stringify(fitted), "utf8")).toBeLessThanOrEqual(gemini.maxListBytes!);
@@ -350,28 +322,19 @@ describe("agents proxy tools/list golden", () => {
     expect(profile).not.toHaveProperty("ownThreadCreation");
   });
 
-  it("shows a Cloud home's bots no Local VM and no this computer, and every other server both", () => {
-    type SelectTool = Tool & { inputSchema: { properties: { surface: { enum: string[]; description: string } } } };
+  it("shows every server's bots a Local VM and this computer", () => {
+    type SelectTool = Tool & { inputSchema: { properties: { surface: { enum: string[] } } } };
     const select = (wire: string) => toolsOf(wire).find((tool) => tool.name === "select_computer") as SelectTool;
-    const cloudHome = Object.keys(PROFILES).filter((name) => name.endsWith("+cloud-home"));
-    expect(cloudHome).toHaveLength(2);
-    for (const name of cloudHome) {
-      const desktop = wires[name.slice(0, -"+cloud-home".length)]!;
-      const names = toolsOf(wires[name]!).map((tool) => tool.name);
-      expect(names).toEqual(expect.arrayContaining(OWN_CLOUD_TOOLS));
-      expect(names.filter((tool) => !OWN_CLOUD_TOOLS.includes(tool))).toEqual(toolsOf(desktop).map((tool) => tool.name).filter((tool) => tool !== "vm_exec"));
-      expect(select(desktop).inputSchema.properties.surface.enum).toEqual(["auto", "cloud", "vm", "local", "browser"]);
-      expect(toolsOf(desktop).map((tool) => tool.name)).toContain("vm_exec");
-      const surface = select(wires[name]!).inputSchema.properties.surface;
-      expect(surface.enum).toEqual(["auto", "cloud", "browser"]);
-      expect(surface.description).not.toMatch(/\b(?:vm|local) =/);
+    for (const name of ["skills+shared+voice", "skills+shared+voice+non-chief"]) {
+      expect(select(wires[name]!).inputSchema.properties.surface.enum).toEqual(["auto", "cloud", "vm", "local", "browser"]);
+      expect(toolsOf(wires[name]!).map((tool) => tool.name)).toContain("vm_exec");
     }
   });
 
   it("shows only a Chief of Staff the Chief-only tools, and for_bot_id on another bot's profile or model", () => {
     type SchemaTool = Tool & { description: string; inputSchema: { properties: Record<string, unknown> } };
     const nonChief = Object.keys(PROFILES).filter((name) => PROFILES[name]!.env.DMZ_CHIEF_OF_STAFF === "0");
-    expect(nonChief).toHaveLength(10);
+    expect(nonChief).toHaveLength(9);
     for (const name of nonChief) {
       const chiefTools = toolsOf(wires[name.startsWith("non-chief") ? name.replace("non-chief", "default") : name.replace("+non-chief", "")]!) as SchemaTool[];
       const tools = new Map((toolsOf(wires[name]!) as SchemaTool[]).map((tool) => [tool.name, tool]));

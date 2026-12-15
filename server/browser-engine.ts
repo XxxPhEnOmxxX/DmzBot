@@ -34,8 +34,8 @@ export function browserRestoreKey(session: string): string {
   return `dmz-${createHash("sha256").update(session).digest("hex")}`;
 }
 
-/** The session's saved sign-ins as they were when a session in the Cloud's browser sandbox opened (browser-sites.ts
- * backupSignIns): one file per such session, named by its time in ms (its id), encrypted like the restore file and named
+/** The session's saved sign-ins as they were before a restore replaced them (browser-sites.ts backupSignIns): one file
+ * per backup, named by its time in ms (its id), encrypted like the restore file and named
  * apart from it, so agent-browser never restores it. They go wherever the sign-ins are cleared. */
 export function signInsBackupFile(session: string, id: string): string {
   if (!/^[A-Za-z0-9_.-]{1,96}$/.test(session) || !/^\d{13}$/.test(id)) throw new Error("Invalid browser session.");

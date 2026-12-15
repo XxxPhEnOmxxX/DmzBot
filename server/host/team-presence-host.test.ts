@@ -27,36 +27,15 @@ function manualClock() {
   return { clock, advance };
 }
 
-type Role = "owner" | "admin" | "member";
-
-/** The roster as presence reads it: who is in it, and a word for each change. */
-function roster() {
-  const roles = new Map<string, Role>();
-  const listeners = new Set<(email: string, change: "joined" | "role" | "left") => void>();
-  const tell = (email: string, change: "joined" | "role" | "left") => { for (const listener of listeners) listener(email, change); };
-  return {
-    seen(email: string, role: Role): void {
-      const known = roles.get(email);
-      roles.set(email, role);
-      if (known !== role) tell(email, known ? "role" : "joined");
-    },
-    left(email: string): void { if (roles.delete(email)) tell(email, "left"); },
-    list: () => [...roles].map(([email, role]) => ({ email, role })),
-    onChange: (listener: (email: string, change: "joined" | "role" | "left") => void) => listeners.add(listener),
-  };
-}
 
 const session = (email: string, extra: Partial<SessionRecord> = {}): SessionRecord => ({ id: `s-${email}`, tokenHash: "x".repeat(64), label: "", scopes: ["client"], createdAt: 0, lastSeenAt: 0, expiresAt: Infinity,
   email, membershipAuthority: "team", teamRole: "member", ...extra });
 
 /** A team with a bot's shared chat, Ada's private chat with it, Ada's own DmzBot, a group chat with it and one Ben may
  * not read. */
-function setup(team = true) {
+function setup() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-presence-"));
   dirs.push(dir);
-  const people = team ? roster() : null;
-  people?.seen(ADA, "member");
-  people?.seen(BEN, "admin");
   const audiences: Record<string, Audience> = { shared: "team", "ada-private": "member:p_ada", "ada-own": "team", room: "room:g1", "room-own": "room:g2", hidden: "team" };
   const bots: Record<string, { defaultBot?: { person?: string } }> = { scout: {}, dmzbot: { defaultBot: { person: ADA } } };
   const threadBots: Record<string, string> = { shared: "scout", "ada-private": "scout", "ada-own": "dmzbot", hidden: "scout" };
@@ -67,11 +46,8 @@ function setup(team = true) {
   });
   const streams = [stream(ADA, session(ADA)), stream(BEN, session(BEN, { teamRole: "admin", scopes: ["admin", "client"] })),
     stream("move-in", session("mover@acme.test", { moveIn: "b1" })), stream("server")];
-  const broadcasts: Array<Record<string, unknown>> = [];
-  const { clock, advance } = manualClock();
+  const { clock } = manualClock();
   const host = createTeamPresenceHost<PresenceStream & { name: string }>({
-    people,
-    broadcast: (payload) => broadcasts.push(payload),
     audienceOf: (threadId) => audiences[threadId] ?? "team",
     store: () => ({ botByThread: (threadId: string) => (threadBots[threadId] ? bots[threadBots[threadId]!] : null), groupByThread: (threadId: string) => groups[threadId], bot: (id: string) => bots[id] ?? null }) as never,
     // Ben (an admin) sees every bot but not "hidden"'s chat in this test; everyone sees their own.
@@ -85,89 +61,22 @@ function setup(team = true) {
       json: ((_res: unknown, status: number, value: unknown) => { answers.push([status, value]); }) as never, readBody: (async () => body) as never });
     return answers[0];
   };
-  return { host, people, streams, sent, broadcasts, post, advance };
+  return { host, streams, sent, post };
 }
 
-describe("the presence host", () => {
-  it("counts team sessions' streams only, and tells every team stream", () => {
-    const { host, streams, sent } = setup();
-    for (const one of streams) host.streams.add(one);
-    const arrivals = sent.filter((one) => one.frame.kind === "team.presence");
-    // Each arrival reaches the team streams open by then: Ada's only her own, Ben's both.
-    expect(arrivals.map((one) => [one.frame.email, one.to])).toEqual([[ADA, ADA], [BEN, ADA], [BEN, BEN]]);
-    expect(host.of!(ADA)).toEqual({ here: true });
-    expect(host.of!("mover@acme.test")).toMatchObject({ here: false });
-    expect([...host.streams].map((one) => one.name)).toEqual([ADA, BEN, "move-in", "server"]);
-  });
+describe("the presence host off server mode", () => {
 
-  it("starts a person's grace when their stream leaves the set, once", () => {
-    const { host, streams, advance } = setup();
-    host.streams.add(streams[0]!);
-    expect(host.streams.delete(streams[0]!)).toBe(true);
-    expect(host.streams.delete(streams[0]!)).toBe(false);
-    host.streams.add(streams[0]!);
-    advance(60_000);
-    expect(host.of!(ADA).here, "the second delete did not count").toBe(true);
-    host.streams.delete(streams[0]!);
-    advance(60_000);
-    expect(host.of!(ADA).here).toBe(false);
-  });
 
-  it("shows a person only in a conversation more than one person reads, and only to those who read it", async () => {
-    const { host, streams, sent, post, advance } = setup();
-    for (const one of streams) host.streams.add(one);
-    sent.length = 0;
-    for (const threadId of ["ada-private", "ada-own", "room-own", "hidden"]) {
-      expect(await post(ADA, { tab: "t1", threadId })).toEqual([200, { ok: true }]);
-      expect(await post(BEN, { tab: "t1", threadId })).toEqual([200, { ok: true }]);
-      advance(1_000);
-    }
-    expect(sent.filter((one) => one.frame.kind === "thread.presence").map((one) => [one.to, one.frame.threadId, one.frame.people])).toEqual([[ADA, "hidden", [ADA]]]);
-    sent.length = 0;
-    await post(ADA, { tab: "t1", threadId: "shared" });
-    await post(BEN, { tab: "t1", threadId: "shared" });
-    advance(1_000);
-    expect(sent.map((one) => [one.to, one.frame])).toEqual([
-      [ADA, { kind: "thread.presence", threadId: "shared", people: [ADA, BEN] }],
-      [BEN, { kind: "thread.presence", threadId: "shared", people: [ADA, BEN] }],
-    ]);
-    await post(ADA, { tab: "t1", threadId: "room" });
-    advance(1_000);
-    expect(sent.filter((one) => one.frame.threadId === "room").map((one) => one.to)).toEqual([ADA]);
-    expect(JSON.stringify(sent)).not.toMatch(/ada-private|ada-own|room-own/);
-  });
 
-  it("refuses a request without a tab, and counts nothing for the server or a move-in sign-in", async () => {
-    const { host, post } = setup();
-    expect((await post(ADA, { threadId: "shared" }))?.[0]).toBe(400);
-    expect(await post(null, { tab: "t1", threadId: "shared" })).toEqual([200, { ok: true }]);
-    expect(await post("mover@acme.test", { tab: "t1", threadId: "shared" }, { moveIn: "b1" })).toEqual([200, { ok: true }]);
-    expect(host.of!("mover@acme.test").here).toBe(false);
-  });
 
-  it("does nothing off a team", async () => {
-    const { host, streams, sent, post } = setup(false);
+  it("does nothing", async () => {
+    const { host, streams, sent, post } = setup();
     for (const one of streams) host.streams.add(one);
     expect(sent).toEqual([]);
     expect(host.of).toBeUndefined();
     expect((await post(ADA, { tab: "t1", threadId: "shared" }))?.[0]).toBe(404);
   });
 
-  it("tells every app when someone joins, changes role or leaves, once, and forgets who left", () => {
-    const { host, people, broadcasts, streams, advance } = setup();
-    host.streams.add(streams[0]!);
-    expect(host.of!(ADA).here).toBe(true);
-    people!.seen("cy@acme.test", "member");
-    people!.seen(ADA, "admin");
-    people!.left(ADA);
-    expect(host.of!(ADA).here).toBe(false);
-    expect(broadcasts).toEqual([]);
-    advance(1_000);
-    expect(broadcasts).toEqual([{ kind: "team.people" }]);
-    people!.seen(BEN, "admin");
-    advance(1_000);
-    expect(broadcasts).toHaveLength(1);
-  });
 });
 
 describe("the presence host in server mode", () => {
@@ -182,7 +91,7 @@ describe("the presence host in server mode", () => {
     const sent: Array<{ to: string; frame: Record<string, unknown> }> = [];
     const stream = (one: { id: string; email: string }): PresenceStream & { name: string } => ({ name: one.id, person: account(one), send: (_kind, json) => { sent.push({ to: one.id, frame: JSON.parse(json) }); return true; } });
     const host = createTeamPresenceHost<PresenceStream & { name: string }>({
-      people: null, directory: { active: () => active }, broadcast: () => {}, clock,
+      directory: { active: () => active }, clock,
       audienceOf: (threadId) => (threadId === "ana-private" ? `member:${ANA.key}` : "room:g1"),
       store: () => ({ botByThread: () => null, groupByThread: () => ({ memberIds: ["scout"] }), bot: () => ({}) }) as never,
       // Gil reads no room here.

@@ -349,16 +349,8 @@ describe("POST /api/bots/:id/context", () => {
 });
 
 describe("editing a message with no AI", () => {
-  it("says what a Send says on a team, and starts no turn", async () => {
-    const line = "Olive needs to connect an AI before bots can answer. I've told them.";
-    const { store, threadId, state, edit } = await fixture({ registry: { get: () => undefined }, noAiRefusal: () => Object.assign(new Error(line), { status: 409, code: "no_ai" }) });
-    const sent = store.appendMessage(threadId, { role: "user", kind: "text", text: "Hello" });
-    expect(await edit(sent.id, { threadId, text: "Hello again" })).toMatchObject({ status: 409, body: { error: line } });
-    expect(state.started).toEqual([]);
-  });
-
-  it("keeps its own words off a team", async () => {
-    const { store, threadId, edit } = await fixture({ registry: { get: () => undefined }, noAiRefusal: () => null });
+  it("says the model is unavailable", async () => {
+    const { store, threadId, edit } = await fixture({ registry: { get: () => undefined } });
     const sent = store.appendMessage(threadId, { role: "user", kind: "text", text: "Hello" });
     expect((await edit(sent.id, { threadId, text: "Hello again" })).body.error).toContain("is unavailable");
   });
@@ -446,13 +438,6 @@ describe("running a request again where several people write", () => {
     }
     const { store, threadId, edit } = await fixture({ ...team({ person: TOM, admin: false }), ...startedByOther });
     expect((await edit(asked(store, threadId).id, { threadId, text: "Draft the launch post" })).body).toEqual({ error: "Only Priya or an admin can run this request again.", code: "retry_not_yours" });
-  });
-
-  it("leaves a private chat to whoever started it", async () => {
-    const { store, threadId, state, edit } = await fixture({ ...team({ person: PRIYA, admin: false }, false), cloudThreadRefusal: () => "On this Cloud you can only change conversations you started." });
-    const request = asked(store, threadId);
-    expect(await edit(request.id, { threadId, text: request.text })).toEqual({ status: 403, body: { error: "On this Cloud you can only change conversations you started." } });
-    expect(state.started).toEqual([]);
   });
 
   it("changes nothing in a private chat or on a personal install", async () => {

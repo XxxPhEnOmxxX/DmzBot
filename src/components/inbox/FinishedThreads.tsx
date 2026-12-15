@@ -7,7 +7,6 @@ import type { Bot, Group, Task } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
-import type { WorkStatus } from "@/lib/room-work";
 import { AttentionFace, attentionOwnerName, isOpenThread, openThreadRow, threadRowDetail, type AttentionThread, type BotFace, type OpenThread } from "../SidebarBotActivity";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { formatUpdatedAt, threadRecency, threadUpdatedLabel } from "../SidebarThreadRow";
@@ -57,15 +56,13 @@ export function finishedThreads(bots: readonly Bot[], groups: readonly Group[] =
   return found.sort((a, b) => b.at - a.at).slice(0, limit).map(({ at: _at, ...row }) => row);
 }
 
-/** A read row's status: Closed for a closed room thread, else where its piece of work stands, else Read. */
-export function readRowStatus(row: FinishedThread, work?: WorkStatus | null): string {
+/** A read row's status: Closed for a closed room thread, else Read. */
+export function readRowStatus(row: FinishedThread): string {
   if (row.kind === "group" && row.task.closedAt !== undefined) return t("inbox.settled.closed");
-  return work?.label ?? t("inbox.settled.read");
+  return t("inbox.settled.read");
 }
 
-export function FinishedThreads({ rows, faces, now, current, onOpen, work }: {
-  /** Each work thread's status, by thread (use-room-work.ts). */
-  work?: ReadonlyMap<string, WorkStatus>;
+export function FinishedThreads({ rows, faces, now, current, onOpen }: {
   /** From finishedThreads: the read conversations, without the ones the pinned section at the top already shows. */
   rows: readonly FinishedThread[];
   /** The bots' pictures, from botFaces: each row leads with its own. */
@@ -86,7 +83,7 @@ export function FinishedThreads({ rows, faces, now, current, onOpen, work }: {
         const name = attentionOwnerName(row);
         const at = threadRecency(row.task);
         const title = localizedTaskTitle(row.task.title);
-        const status = readRowStatus(row, work?.get(row.task.threadId));
+        const status = readRowStatus(row);
         const label = t("attention.item", { title, name, status });
         const open = isOpenThread(row, current);
         return (

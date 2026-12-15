@@ -76,7 +76,6 @@ beforeEach(() => {
     roster: () => ROSTER,
     personKey: keyOf,
     personName: (email) => (email === "olive@acme.test" ? "Olive" : null),
-    asleep: () => false, wokeAt: () => null,
     now: () => now,
   };
   host = createConnectionHealthHost(deps);

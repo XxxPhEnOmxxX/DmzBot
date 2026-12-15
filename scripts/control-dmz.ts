@@ -231,13 +231,6 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     childEnv.DMZ_COMPOSIO_TOOLKITS_API = composioUrl;
     if (parentEnv.COMPOSIO_API_KEY) childEnv.COMPOSIO_API_KEY = parentEnv.COMPOSIO_API_KEY;
   }
-  // Research against loopback stubs only (server/x-research.e2e.test.ts): the relay token crosses only with its stub,
-  // and a treg stand-in replaces treg.to, so no test reaches a real relay or treg.
-  const xUrl = parentEnv.DMZ_CLOUD_X_URL?.trim() ?? "";
-  if (/^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/[A-Za-z0-9_-]+)*$/.test(xUrl)) {
-    childEnv.DMZ_CLOUD_X_URL = xUrl;
-    if (parentEnv.DMZ_CLOUD_X_TOKEN) childEnv.DMZ_CLOUD_X_TOKEN = parentEnv.DMZ_CLOUD_X_TOKEN;
-  }
   // Included app hosting against a loopback stand-in only (server/testing/fake-app-hosting.ts): its token crosses only with it.
   const hostingUrl = parentEnv.DMZ_CLOUD_HOSTING_URL?.trim() ?? "";
   if (/^http:\/\/127\.0\.0\.1:\d{1,5}(?:\/[A-Za-z0-9_-]+)*$/.test(hostingUrl) && parentEnv.DMZ_CLOUD_HOSTING_TOKEN) {
@@ -245,6 +238,7 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     childEnv.DMZ_CLOUD_HOSTING_TOKEN = parentEnv.DMZ_CLOUD_HOSTING_TOKEN;
   }
   // @devs reports reach a loopback fake only, else a closed port: never the DmzBot team.
+  // Research against a loopback treg stand-in only (server/x-research.e2e.test.ts), so no test reaches treg.to.
   const tregUrl = parentEnv.DMZ_TREG_URL?.trim() ?? "";
   if (/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(tregUrl)) childEnv.DMZ_TREG_URL = tregUrl;
   // Loopback only, for harness mechanics: a fake ElevenLabs the measurement

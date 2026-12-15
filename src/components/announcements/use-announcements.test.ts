@@ -11,7 +11,6 @@ vi.mock("@/state/store", () => ({
     if (path === "/api/auth/session") return f.session;
     if (path === "/api/announcements") return { cards: f.cards, updatedAt: "2026-11-11T00:00:00Z" };
     if (path === "/api/config" && init?.method === "PUT") return { ...(f.state.config as object), onboarding: JSON.parse(String(init.body)).onboarding };
-    if (path === "/api/me/welcome") return { welcome: {} };
     return f.state.config;
   }),
 }));
@@ -67,16 +66,4 @@ it("no dot once the card was seen, nor before the session is known", async () =>
   f.state = { ...f.state, config: config([]) };
   await mount();
   expect(found.unread, "waits for who is looking").toBe(false);
-});
-
-it("a Team Cloud's member: the card is theirs, the dot too, and clearing it writes their own record", async () => {
-  f.session = { hosted: true, scopes: ["client"], team: { role: "member" } };
-  f.state = { ...f.state, config: config([], { team: { id: "t", name: "Acme" }, cloudHome: true }) };
-  await mount();
-  expect(found.items.map(item => item.id)).toEqual([CARD.id]);
-  expect(found.unread).toBe(true);
-  await act(async () => { found.markRead(); await Promise.resolve(); });
-  expect(vi.mocked(api).mock.calls.some(([path]) => path === "/api/me/welcome")).toBe(true);
-  expect(vi.mocked(api).mock.calls.some(([path, init]) => path === "/api/config" && (init as RequestInit | undefined)?.method === "PUT"), "never the team's record").toBe(false);
-  expect(found.unread).toBe(false);
 });

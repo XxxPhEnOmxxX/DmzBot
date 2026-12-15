@@ -42,7 +42,7 @@ async function listen(overrides: Partial<ExtensionLoginDeps> = {}) {
   const sessions = new SessionRegistry({ file: join(dir, "sessions.json"), now: () => now });
   const posted: ExtensionRenewMessage[] = [];
   const deps: ExtensionLoginDeps = {
-    sessions, extensionOrigins: () => new Set([ORIGIN]), hosted: false, desktopManaged: true, serviceLoopback: () => false,
+    sessions, extensionOrigins: () => new Set([ORIGIN]), desktopManaged: true, serviceLoopback: () => false,
     main: () => ({ postMessage: (message) => posted.push(message) }), environment: () => ({ environmentId: "env-here" }), changed: vi.fn(),
     now: () => now, ...overrides,
   };
@@ -82,15 +82,13 @@ async function listen(overrides: Partial<ExtensionLoginDeps> = {}) {
 }
 
 describe("DmzBot's sign-in through the desktop app: start", () => {
-  it("refuses, in order: not JSON, not the extension, hosted, not desktop-managed, a bot's shell, not this computer, a bad body", async () => {
+  it("refuses, in order: not JSON, not the extension, not desktop-managed, a bot's shell, not this computer, a bad body", async () => {
     const plain = await listen();
     expect(await plain.call("POST", "/api/auth/extension-login", undefined, { "content-type": "text/plain", origin: "https://evil.test" }))
       .toMatchObject({ status: 415, body: { code: "extension_login_bad_request" } });
     expect(await plain.ask({}, { origin: "https://evil.test" })).toMatchObject({ status: 403, body: { code: "extension_login_not_extension" } });
     expect(await plain.ask({}, { origin: "" })).toMatchObject({ status: 403, body: { code: "extension_login_not_extension" } });
     expect(await plain.ask({}, { origin: "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" })).toMatchObject({ status: 403, body: { code: "extension_login_not_extension" } });
-    const hosted = await listen({ hosted: true, desktopManaged: false });
-    expect(await hosted.ask()).toMatchObject({ status: 403, body: { code: "extension_login_hosted" } });
     const operator = await listen({ desktopManaged: false, serviceLoopback: () => true });
     expect(await operator.ask()).toMatchObject({ status: 403, body: { code: "extension_login_not_desktop" } });
     const shared = await listen({ serviceLoopback: () => true });
