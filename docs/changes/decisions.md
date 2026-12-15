@@ -1510,3 +1510,23 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26.
 - **Validade:** até a entrega.
 - **Efeito:** o commit `ae609da7b2` e a entrada [#spec-da-14-26-aprovada](#spec-da-14-26-aprovada) diziam que os inventários, o experimento da Q313 e os mapas de remoção estavam guardados junto do grilling; eles não foram versionados (o `.gitignore` da pasta os recusa, como deve). Ficam como scratch local em `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, legíveis por todo executor desta máquina; o plano passa a citá-los por esse caminho. O que deles o plano usa como decisão já está na spec e no plano; o resto é localização de arquivos e linhas, que o executor confere com `git grep`.
+
+<a id="plano-da-14-31"></a>
+
+## 2026-12-14 — Correção 2026-12-14-31 registrada, com plano curto aprovado
+
+- **Pergunta:** registrar a correção do texto de `apps/docs/content/docs/self-hosting/index.mdx` (l. 62 e 64), achada pelo Code Review do PR #49, com o plano curto: estender `PRIVACY_PASSAGES` ao trecho, ver o vermelho, reescrever as duas linhas com o que vale hoje (coerente com `docs/analytics.md`), gate, PR e Code Review.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-31.
+- **Validade:** até a entrega.
+- **Efeito:** a 14-31 fica `aberta` e começa depois do merge da 2026-12-14-29, com o #6. As menções ao @devs em documentos internos (`docs/design/self-hosted-design.md:209`, `docs/verification/browser-live.md:142`) e em comentários de código ficam só como nota; a 2026-12-14-26 revê esses documentos no passo 7.
+
+<a id="q338-a-q348"></a>
+
+## 2026-12-14 — Q338 a Q348: VM de teste, ordem com a 12-09 e dúvidas do inventário da 13-06
+
+- **Pergunta:** Q338 a Q340 (release de teste por verificação na VM, destino de “Baixar o app” no 6b.5, passo 4a.8 depois do merge da 2026-12-12-09) e Q341 a Q348 (as oito dúvidas do inventário da 2026-12-13-06).
+- **Citação:** "Todas recordações" (todas as recomendações).
+- **Escopo:** 2026-12-14-26, 2026-12-12-09 e 2026-12-13-06.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** Q338 a Q340 no [grilling da 14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md); Q341 a Q348 no grilling da 13-06 (branch `dev/2026-12-13-06-retirar-cloud`). O orquestrador emenda o plano da 12-09 (emendas do levantamento de impacto e a tarefa “VM de teste”), o plano da 14-26 (Podman no `update.sh` no passo 5.2, `importExistingPeople` no 4a.8, `DMZ_MODE=server` ignorado no 4b.1, Q340) e o plano da 13-06 (correções do inventário e Q341 a Q348). As tarefas de remoção da 13-06 seguem depois do merge da 2026-12-13-05.

@@ -31,6 +31,8 @@ const PRIVACY_PASSAGES = [
   { path: "README.md", rule: "en.json", passage: (text: string) => between(text, "\n## Privacy\n", "\n## ") },
   { path: "apps/docs/content/docs/security/index.mdx", rule: "en.json", passage: (text: string) => between(text, "\n- Settings → Privacy", "\n") },
   { path: "docs/contexts/interface-e-desktop/context.md", rule: "pt-br.json", passage: (text: string) => between(text, "\nTelemetria:", "\n") },
+  { path: "apps/docs/content/docs/troubleshooting/index.mdx", rule: "en.json", passage: (text: string) => between(text, "\n## Report a bug", "\n## ") },
+  { path: "apps/docs/content/docs/self-hosting/connected-servers.mdx", rule: "en.json", passage: (text: string) => between(text, "\nYour server is a standalone DmzBot", "\n## ") },
 ] as const;
 
 describe("privacy texts", () => {
