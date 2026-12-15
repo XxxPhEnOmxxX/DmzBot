@@ -20,6 +20,19 @@ const sentences = (text: string) => text.split(/(?<=[.!?])\s+/);
 const PRIVACY_PAGES = ["docs/analytics.md", "apps/docs/content/docs/security/analytics.mdx"];
 const PRIVACY_SOURCES = ["server/app-settings/registry-window.ts", "src/components/settings/settings-index.ts"];
 
+const between = (text: string, start: string, end: string) => {
+  const from = text.indexOf(start);
+  if (from < 0) return "";
+  const to = text.indexOf(end, from + start.length);
+  return text.slice(from, to < 0 ? undefined : to);
+};
+/** Privacy passages inside pages that are about more than privacy. */
+const PRIVACY_PASSAGES = [
+  { path: "README.md", rule: "en.json", passage: (text: string) => between(text, "\n## Privacy\n", "\n## ") },
+  { path: "apps/docs/content/docs/security/index.mdx", rule: "en.json", passage: (text: string) => between(text, "\n- Settings → Privacy", "\n") },
+  { path: "docs/contexts/interface-e-desktop/context.md", rule: "pt-br.json", passage: (text: string) => between(text, "\nTelemetria:", "\n") },
+] as const;
+
 describe("privacy texts", () => {
   it("has a rule for every catalog", () => {
     expect(catalogs.sort()).toEqual(Object.keys(SENDS).sort());
@@ -38,6 +51,14 @@ describe("privacy texts", () => {
 
   it.each([...PRIVACY_PAGES, ...PRIVACY_SOURCES])("%s names no @devs", (path) => {
     expect(read(path)).not.toContain("@devs");
+  });
+
+  it.each(PRIVACY_PASSAGES)("$path: the privacy passage names no @devs and never says something is sent", ({ path, rule, passage }) => {
+    const text = passage(read(path));
+    const { send, none } = SENDS[rule];
+    expect(text).not.toBe("");
+    expect(text).not.toContain("@devs");
+    expect(sentences(text).filter((line) => send.test(line) && !none.test(line))).toEqual([]);
   });
 
   it.each(PRIVACY_PAGES)("%s opens saying this build sends nothing", (path) => {
