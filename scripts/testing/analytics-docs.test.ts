@@ -5,12 +5,13 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { createEmailSignIn } from "../../server/account-signin.ts";
+import { ANTIGRAVITY_NATIVE_CLI_ENV } from "../../server/drivers/antigravity-cli-install.ts";
 import { ANTIGRAVITY_CLI_MANIFEST_BASE } from "../../server/drivers/antigravity-cli-release.ts";
 import { MISTRAL_VIBE_STANDALONE } from "../../server/drivers/acp/mistral-vibe-release.ts";
 import { OPENCODE_STANDALONE } from "../../server/drivers/acp/opencode-release.ts";
+import { OPENCODE_MODEL_REFRESH_MS } from "../../server/drivers/acp/opencode-model-refresh.ts";
 import { ENGINE_UPDATE_EVERY_MS } from "../../server/engine-updates.ts";
 import { GH_STANDALONE } from "../../server/github/gh-release.ts";
-import { CATALOG_DISABLE_ENV, CATALOG_MAX_AGE_MS } from "../../server/model-catalog/catalog.ts";
 import { UPDATE_SOURCE } from "../../shared/update-source.ts";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -142,13 +143,31 @@ describe("docs/analytics.md", () => {
     expect(thirdParty()).toContain("once a day");
   });
 
-  it("says models.dev is fetched once a day and which variable stops it, in both places", () => {
-    expect(CATALOG_MAX_AGE_MS).toBe(24 * 60 * 60_000);
-    const line = row(contacts(), "models.dev");
-    expect(line).not.toContain("Always");
-    expect(line).toContain("once a day");
-    expect(line).toContain(CATALOG_DISABLE_ENV);
-    expect(thirdParty().split("\n").find((item) => item.includes("`models.dev`"))).toContain(CATALOG_DISABLE_ENV);
+  it("says OpenCode reads models.dev, that DmzBot asks it to read again every 3 hours, and that no DmzBot setting stops it", () => {
+    // server/drivers/acp/opencode-go.ts: `models --refresh` per instance; OpenCode 2.x reads its catalog in each process it starts.
+    expect(OPENCODE_MODEL_REFRESH_MS).toBe(3 * 60 * 60_000);
+    const lines = [row(contacts(), "models.dev"), thirdParty().split("\n").find((item) => item.includes("`models.dev`")) ?? ""];
+    for (const line of lines) {
+      expect(line).not.toBe("");
+      expect(line).toContain("OpenCode");
+      expect(line).toContain("every 3 hours");
+      expect(line).toContain("OpenCode 2.x");
+      expect(line).toContain("no DmzBot setting");
+      expect(line).not.toContain("Always");
+      expect(line).not.toContain("DMZ_DISABLE_MODEL_CATALOG_FETCH");
+    }
+  });
+
+  it("does not wire the models.dev catalog store anywhere, so its once-a-day fetch and switch are not documented", () => {
+    const files = execFileSync("git", ["ls-files", "server", "shared", "electron"], { cwd: ROOT, encoding: "utf8" }).split("\n")
+      .filter((file) => /\.(ts|mjs)$/.test(file) && !/\.(test|node-test)\./.test(file) && !file.startsWith("server/model-catalog/"));
+    expect(files.filter((file) => read(file).includes("ModelCatalogStore"))).toEqual([]);
+  });
+
+  it("says when the Antigravity CLI is downloaded and when the GitHub token is checked", () => {
+    const antigravity = row(contacts(), "antigravity-cli-auto-updater-974169037036.us-central1.run.app");
+    expect(antigravity).toContain(`${ANTIGRAVITY_NATIVE_CLI_ENV}=1`);
+    expect(row(contacts(), "api.github.com")).toContain("status is checked");
   });
 
   it("lists every host the engine downloads and the Antigravity updater contact", () => {
