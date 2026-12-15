@@ -676,6 +676,35 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(tree(box.data)).toEqual({ ...before, "started-by.txt": "0.1.150\n0.1.150\n" });
   });
 
+  // The restore deletes the data before it copies: only a copy read whole and not empty may stand in for it.
+  it("puts nothing back from an empty copy: the data stays as it is, the server stays stopped, and the journal is kept", () => {
+    const box = install({ behaviour: "silent" }, { failRestore: true });
+    expect(box.run().status).toBe(2);
+    const left = tree(box.data);
+    for (const name of readdirSync(box.backup())) rmSync(join(box.backup(), name), { recursive: true, force: true });
+    box.setState({ failRestore: false });
+    const again = box.run(["--rollback", "--yes"]);
+    expect(again.status).toBe(2);
+    expect(again.stdout).toContain(`The data could not be put back from the Docker volume ${box.copies()[0]}`);
+    expect(again.stdout).toContain("Neither was changed: the data is as 0.1.151 left it, and the volume still holds the copy. The server is stopped.");
+    expect(tree(box.data)).toEqual(left);
+    expect(box.state().containers.dmz.status).toBe("exited");
+    expect(box.journal()).toBe(true);
+  });
+
+  it("leaves the data file system's lost+found where it is when it puts the data back over the data", () => {
+    const box = install({ behaviour: "silent" }, { failRestore: true, quotaKb: 1000 });
+    const before = tree(box.data);
+    expect(box.run().status).toBe(2);
+    // What e2fsck recovered after the copy was made: not the server's data, and not the restore's to delete.
+    mkdirSync(join(box.data, "lost+found"));
+    writeFileSync(join(box.data, "lost+found", "#1234"), "recovered");
+    box.setState({ failRestore: false });
+    const back = box.run(["--rollback", "--yes"]);
+    expect(back.status, back.stdout).toBe(0);
+    expect(tree(box.data)).toEqual({ ...before, "lost+found/#1234": "recovered", "started-by.txt": "0.1.150\n0.1.150\n" });
+  });
+
   it("names no version itself without a channel: it refuses and changes nothing", () => {
     const box = install();
     // A closed local proxy: were a default channel ever looked up, nothing would leave this machine.
