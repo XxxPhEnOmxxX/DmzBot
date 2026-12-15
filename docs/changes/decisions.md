@@ -1603,3 +1603,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26 e 2026-12-14-28.
 - **Validade:** até a entrega da 2026-12-14-26.
 - **Efeito:** Q359 `bots.manage`; Q360 `bots.manage`, e também `bots.trust` nos campos de confiança, com o cartão de MCP em `connectors.manage`. Decisões do orquestrador no mesmo plano: o campo `scopes` fica no fio, calculado das permissões, até o passo 7.3, que o tira junto com os leitores do cliente; `token create` é reescrito no passo 5.1 sobre `POST /api/identity/me/tokens`. O plano da 2026-12-14-28 registra que a Q119 mudou no cartão de equipe.
+
+<a id="14-27-q361-a-q369"></a>
+
+## 2026-12-15 — 14-27: Q361 a Q369, primeira rodada do grilling
+
+- **Pergunta:** primeira rodada do grilling da 2026-12-14-27 (escopo, credencial a cada requisição, quem renova, Qwen/Hermes/Kimi/ACP, modelo interno, modelo reserva, uma conta por instância, onde a credencial fica, termos de uso).
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-27.
+- **Validade:** até a entrega.
+- **Efeito:** respostas no [grilling da 14-27](../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md). A segunda rodada trata do login das assinaturas e dos experimentos com conta real.
