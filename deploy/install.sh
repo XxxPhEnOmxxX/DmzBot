@@ -76,7 +76,6 @@ usage() {
   say "  --domain NAME      the name people will open, already pointing at this server"
   say "  --install-docker   install Docker with Docker's official script when it is missing, without asking"
   say "  --dir PATH         where the install lives (default /opt/dmzbot)"
-  say "  --no-sandbox       do not prepare this server for the bots' sandbox (only for a server you alone sign in to)"
 }
 
 parse() {
@@ -85,7 +84,8 @@ parse() {
       --check) MODE=check ;;
       --uninstall) MODE=uninstall ;;
       --install-docker) INSTALL_DOCKER=1 ;;
-      --no-sandbox) SANDBOX=no ;;
+      # The bots always run in the sandbox (2026-12-12-09, Q62); compose.box.yaml is always applied.
+      --no-sandbox) fail "The installer no longer takes --no-sandbox: a DmzBot server always runs its bots in the sandbox." ;;
       --domain | --email | --dir)
         [ $# -ge 2 ] || fail "$1 needs a value. $(usage)"
         case "$1" in
@@ -386,11 +386,10 @@ check_outbound() {
 
 # The bots' sandbox (bubblewrap in the server's container) makes user namespaces. Only the sandbox needs them.
 check_userns() {
-  [ "$SANDBOX" = yes ] || return 0
   max=$(cat "$SYSROOT/proc/sys/user/max_user_namespaces" 2>/dev/null || echo 1)
   clone=$(cat "$SYSROOT/proc/sys/kernel/unprivileged_userns_clone" 2>/dev/null || echo 1)
   if [ "$max" = 0 ] || [ "$clone" != 1 ]; then
-    fix "This server switches off user namespaces, which the bots' sandbox needs. Run: printf 'user.max_user_namespaces=63000\\nkernel.unprivileged_userns_clone=1\\n' | sudo tee /etc/sysctl.d/90-dmzbot.conf && sudo sysctl --system  and then run this again; or add --no-sandbox to install without the sandbox, on a server you alone sign in to."
+    fix "This server switches off user namespaces, which the bots' sandbox needs. Run: printf 'user.max_user_namespaces=63000\\nkernel.unprivileged_userns_clone=1\\n' | sudo tee /etc/sysctl.d/90-dmzbot.conf && sudo sysctl --system  and then run this again."
   else
     ok "user namespaces: on"
   fi
@@ -398,13 +397,9 @@ check_userns() {
 
 # The bots' sandbox needs two profiles on the host, which the install puts there. This only looks.
 check_sandbox() {
-  if [ "$SANDBOX" != yes ]; then
-    note "This server will not be prepared for the bots' sandbox, as asked. Do this only on a server you alone sign in to."
-    return
-  fi
   enabled=$(cat "$SYSROOT/sys/module/apparmor/parameters/enabled" 2>/dev/null || true)
   if [ "$enabled" != Y ] || ! command -v apparmor_parser >/dev/null 2>&1; then
-    fix "This server is missing AppArmor or its tools, which the bots' sandbox needs. Run: sudo apt-get install -y apparmor  then restart the server and run this again; or add --no-sandbox to install without the sandbox, on a server you alone sign in to."
+    fix "This server is missing AppArmor or its tools, which the bots' sandbox needs. Run: sudo apt-get install -y apparmor  then restart the server and run this again."
     return
   fi
   # The sandbox's two profiles are Docker's to apply: a Docker that confines containers with neither would ignore them.
@@ -412,7 +407,7 @@ check_sandbox() {
     case "$security" in
       *name=apparmor*name=seccomp* | *name=seccomp*name=apparmor*) ;;
       *)
-        fix "Docker on this server does not confine containers with AppArmor and seccomp ($security), which the bots' sandbox needs. Install the current Docker with: curl -fsSL https://get.docker.com | sudo sh  and run this again; or add --no-sandbox to install without the sandbox, on a server you alone sign in to."
+        fix "Docker on this server does not confine containers with AppArmor and seccomp ($security), which the bots' sandbox needs. Install the current Docker with: curl -fsSL https://get.docker.com | sudo sh  and run this again."
         return
         ;;
     esac
@@ -506,13 +501,8 @@ registry_sandbox() { # tag or sha256:digest
 
 # Says, before anything is downloaded, when the version chosen would run without the bots' sandbox.
 note_sandbox() { # tag or sha256:digest
-  [ "$SANDBOX" = yes ] || return 0
   if [ "$(registry_sandbox "$1" || true)" = no ]; then
-    if install_has_sandbox; then
-      fix "This install runs its bots in the sandbox, and the version chosen ($1) has none, so it would run them without it. Name a version that has it with DMZ_INSTALL_IMAGE, or add --no-sandbox to install without the sandbox, on a server you alone sign in to."
-      return
-    fi
-    note "This version has no bots' sandbox, so bots would run beside the server, able to read its settings and keys. That is only for a server you alone sign in to; run this again once a version with the sandbox is out."
+    fix "The version chosen ($1) has no bots' sandbox, so it would run them without it. Name a version that has it with DMZ_INSTALL_IMAGE."
   fi
 }
 
@@ -888,52 +878,31 @@ image_has_sandbox() {
   return 1
 }
 
-# --no-sandbox, recorded where the server reads it: DMZ_BOT_BOX=0 in a Compose file of the installer's own, so the app
-# shows the sandbox as switched off on purpose, and a later run without the flag takes it away again.
-write_nobox() {
-  write_file "$INSTALL_DIR/compose.nobox.yaml" <<'NOBOX'
-# Written by DmzBot's installer (deploy/install.sh) because it ran with --no-sandbox: bots run beside the server,
-# unconfined, and Settings says so. Run the installer again without --no-sandbox to put them in the sandbox.
-services:
-  dmz:
-    environment:
-      DMZ_BOT_BOX: "0"
-NOBOX
-}
-
-# Sets SANDBOX to on when the server will start with the sandbox's settings, and says why when it will not.
+# Sets SANDBOX to on once the server will start with the sandbox's settings; stops the install when it cannot.
 prepare_sandbox() {
-  if [ "$SANDBOX" != yes ]; then
-    write_nobox
-    set_env COMPOSE_FILE compose.yaml:compose.nobox.yaml
-    note "Bots will run without the sandbox, as asked; Settings shows it as switched off."
-    return
-  fi
-  # compose.nobox.yaml stays until .env names other files: removed earlier, a failed download or preparation below would
-  # leave .env naming a file that is gone, and every later `docker compose` and update would fail.
+  # compose.nobox.yaml, left by an install that opted out before, stays until .env names other files: removed earlier,
+  # a failed download or preparation below would leave .env naming a file that is gone, and every later
+  # `docker compose` and update would fail.
   if ! image_has_sandbox "$IMAGE"; then
     # An image from before the sandbox ignores compose.box.yaml's DMZ_BOT_BOX=required: it would run the bots unconfined.
+    # Never installed (2026-12-12-09, Q62).
     if install_has_sandbox; then
       # .env already names the new image: the server's container's goes back (running or not), else what .env named
       # before this run, so a later `docker compose up` cannot start the one without the sandbox.
       kept=$(docker inspect -f '{{.Config.Image}}' "$(compose ps -a -q dmz 2>/dev/null | head -n 1)" 2>/dev/null || true)
       [ -n "$kept" ] || kept=$PREVIOUS_IMAGE
       if [ -n "$kept" ]; then set_env DMZ_IMAGE "$kept"; fi
-      fail "This install runs its bots in the sandbox, and $IMAGE has none, so it would run them without it. The server was not restarted. Name a version that has the sandbox with DMZ_INSTALL_IMAGE, or run this again with --no-sandbox, on a server you alone sign in to."
+      fail "This install runs its bots in the sandbox, and $IMAGE has none, so it would run them without it. The server was not restarted. Name a version that has the sandbox with DMZ_INSTALL_IMAGE."
     fi
-    unset_env COMPOSE_FILE
-    rm -f "$INSTALL_DIR/compose.nobox.yaml"
-    SANDBOX=absent
-    note "This DmzBot version has no bots' sandbox yet. Run this command again after updating to a version that has it."
-    return
+    fail "$IMAGE has no bots' sandbox, so it would run them without it. Name a version that has the sandbox with DMZ_INSTALL_IMAGE."
   fi
   if ! from_repository fetch_sandbox; then
-    fail "The files that prepare this server for the bots' sandbox could not be downloaded from ${SOURCE_ASKED:-$REPOSITORY_FILES}. Check this server's outbound HTTPS and run this again; or add --no-sandbox to install without the sandbox, on a server you alone sign in to."
+    fail "The files that prepare this server for the bots' sandbox could not be downloaded from ${SOURCE_ASKED:-$REPOSITORY_FILES}. Check this server's outbound HTTPS and run this again."
   fi
   say "Preparing this server for the bots' sandbox..."
   note "The sandbox's files are $SOURCE_NAME."
   DMZBOT_OWN_PROJECT="$PROJECT" DMZBOT_PROFILES_DIR="$INSTALL_DIR/box/profiles" sh "$INSTALL_DIR/box/prepare-host.sh" >/dev/null ||
-    fail "This server could not be prepared for the bots' sandbox (the reason is above). Fix that and run this again; or add --no-sandbox to install without the sandbox, on a server you alone sign in to."
+    fail "This server could not be prepared for the bots' sandbox (the reason is above). Fix that and run this again."
   set_env COMPOSE_FILE compose.yaml:compose.box.yaml
   rm -f "$INSTALL_DIR/compose.nobox.yaml"
   SANDBOX=on
@@ -942,7 +911,7 @@ prepare_sandbox() {
 # The self-check failed: the server it just started is stopped, so it never serves bots outside a sandbox that holds.
 sandbox_fail() { # why
   compose_quietly stop dmz || true
-  fail "$1 DmzBot was stopped, so no bot runs until this is fixed. To see why: cd $INSTALL_DIR && sudo docker compose start dmz && sudo docker compose exec dmz node dist-server/bot-box/box-check.js --public=none  and send us what it prints. Then run this again; or add --no-sandbox to install without the sandbox, on a server you alone sign in to."
+  fail "$1 DmzBot was stopped, so no bot runs until this is fixed. To see why: cd $INSTALL_DIR && sudo docker compose start dmz && sudo docker compose exec dmz node dist-server/bot-box/box-check.js --public=none  and send us what it prints. Then run this again."
 }
 
 sandbox_field() { # result name: that field of one result of the self-check

@@ -156,6 +156,23 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(calls.slice(calls.indexOf("compose stop"), calls.findIndex((call) => call.includes("--entrypoint cp"))).some((call) => call.includes("{{.State.Running}}"))).toBe(true);
   });
 
+  // The bots always run in the sandbox (2026-12-12-09, Q62): an install that opted out is put back by the installer first.
+  it("refuses an install whose bots were taken out of the sandbox, and changes nothing", () => {
+    for (const nobox of [
+      "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.nobox.yaml\n",
+      "DOMAIN=bots.example.test\nDMZ_BOT_BOX=0\n",
+    ]) {
+      const refused = install();
+      writeFileSync(join(refused.deploy, ".env"), nobox);
+      const run = refused.run([]);
+      expect(run.status, run.stdout + run.stderr).toBe(4);
+      expect(run.said.at(-1)).toBe("This install runs its bots without the sandbox. Run the install command again, which puts them in it, then run this again. Nothing was changed.");
+      expect(refused.env()).toBe(nobox);
+      expect(refused.copies()).toEqual([]);
+      expect(refused.calls()).not.toContain("compose stop");
+    }
+  });
+
   it("never moves an install whose bots run in the sandbox to an image without it, --allow-older or not", () => {
     const boxed = "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n";
     const refused = install();
@@ -163,7 +180,7 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     for (const args of [[], ["--image", NEW.refs[1]!, "--allow-older"]]) {
       const run = refused.run(args);
       expect(run.status, run.stdout + run.stderr).toBe(4);
-      expect(run.said.at(-1)).toBe("This install runs its bots in the sandbox, and 0.1.151 has none, so it would run them without it. Nothing was changed. To move to it anyway, first take the sandbox away: run the install command again with --no-sandbox (only on a server you alone sign in to), then run this again.");
+      expect(run.said.at(-1)).toBe("This install runs its bots in the sandbox, and 0.1.151 has none, so it would run them without it. Nothing was changed.");
     }
     expect(refused.env()).toBe(boxed);
     expect(refused.copies()).toEqual([]);

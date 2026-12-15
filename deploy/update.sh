@@ -147,6 +147,11 @@ install_has_sandbox() {
   case ":${COMPOSE_FILE:-$(sed -n 's/^COMPOSE_FILE=//p' .env 2>/dev/null | tail -n 1)}:" in *:compose.box.yaml:*) return 0 ;; esac
   return 1
 }
+# An install that took its bots out of the sandbox: the installer's --no-sandbox (compose.nobox.yaml), or DMZ_BOT_BOX=0.
+install_opted_out() {
+  case ":${COMPOSE_FILE:-$(sed -n 's/^COMPOSE_FILE=//p' .env 2>/dev/null | tail -n 1)}:" in *:compose.nobox.yaml:*) return 0 ;; esac
+  grep -Eq '^DMZ_BOT_BOX=["'"'"']?0["'"'"']?$' .env 2>/dev/null
+}
 image_version() { docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$1" 2>/dev/null | sed -n 's/^v\{0,1\}\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$/\1/p'; }
 if [ -n "$UNIT" ]; then
   # The unit's name is its container's: dmzbot.container runs dmzbot.service, container dmzbot.
@@ -887,6 +892,9 @@ if [ -n "$UNIT" ]; then
   fi
 else
 docker compose version >/dev/null 2>&1 || refuse "This needs Docker with the Compose plugin (docker compose version)."
+# The bots always run in the sandbox (2026-12-12-09, Q62): an install that took them out of it is put back by the
+# installer before any update.
+if install_opted_out; then refuse "This install runs its bots without the sandbox. Run the install command again, which puts them in it, then run this again. Nothing was changed."; fi
 [ -f docker-compose.yml ] || [ -f compose.yaml ] || [ -n "${COMPOSE_FILE:-}" ] || refuse "There is no docker-compose.yml or compose.yaml in $DIR. Name the install's folder: ./update.sh --dir PATH"
 fi
 
@@ -996,7 +1004,7 @@ fi
 # sandbox, so looser than Docker's own) it would run every bot unconfined. --allow-older does not lift this.
 if install_has_sandbox && ! image_has_sandbox "$J_target_id"; then
   abandon
-  refuse "This install runs its bots in the sandbox, and $(new_name) has none, so it would run them without it. Nothing was changed. To move to it anyway, first take the sandbox away: run the install command again with --no-sandbox (only on a server you alone sign in to), then run this again."
+  refuse "This install runs its bots in the sandbox, and $(new_name) has none, so it would run them without it. Nothing was changed."
 fi
 if [ "$ALLOW_OLDER" != yes ] && [ -n "$(older_reason)" ]; then
   abandon

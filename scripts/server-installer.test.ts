@@ -241,7 +241,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     ["Let's Encrypt blocked", { env: { FAKE_BLOCKED: "acme-v02.api.letsencrypt.org" } }, /^This server can't reach acme-v02\.api\.letsencrypt\.org over HTTPS \(port 443\)\. Allow outbound HTTPS/],
     ["user namespaces off", { userns: { max: "0" } }, /^This server switches off user namespaces, which the bots' sandbox needs\. Run: printf/],
     ["unprivileged user namespaces off", { userns: { clone: "0" } }, /^This server switches off user namespaces/],
-    ["no AppArmor", { apparmor: null }, /^This server is missing AppArmor or its tools, which the bots' sandbox needs\. Run: sudo apt-get install -y apparmor {2}then restart the server and run this again; or add --no-sandbox/],
+    ["no AppArmor", { apparmor: null }, /^This server is missing AppArmor or its tools, which the bots' sandbox needs\. Run: sudo apt-get install -y apparmor {2}then restart the server and run this again\.$/],
     ["AppArmor without its tools", { without: ["apparmor_parser"] }, /^This server is missing AppArmor or its tools/],
     ["this repository's files blocked", { env: { FAKE_BLOCKED: "raw.githubusercontent.com" } }, /^This server can't reach raw\.githubusercontent\.com over HTTPS/],
     ["a clock an hour off", { env: { FAKE_THEIRS: "1794265200" } }, /^This server's clock is 60 minutes off, so HTTPS certificates will be refused\. Run: sudo timedatectl set-ntp true/],
@@ -286,6 +286,8 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
       [["--domain", "bots.example.com", "code;rm"], "Unexpected argument code;rm"],
       [["--domain", "bots.example.com", "--dir", "relative"], "--dir needs a full path"],
       [["--frobnicate"], "Unknown option --frobnicate"],
+      // The bots always run in the sandbox (2026-12-12-09, Q62).
+      [["--domain", "bots.example.com", "--no-sandbox"], "The installer no longer takes --no-sandbox"],
     ] as const) {
       const result = run([...args]);
       expect(result.stderr).toContain(sentence);
@@ -523,39 +525,30 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(copy.calls.some((call) => call.includes(FILES) && call.includes(" -o "))).toBe(false);
   });
 
-  it("leaves the sandbox out for a version that has none, and when asked records that it was, so the app says so", () => {
+  it("never leaves the sandbox out: refuses a version without it, and puts back an install that had opted out", () => {
+    // A version without the sandbox would run the bots unconfined (2026-12-12-09, Q62): refused, also on a new install.
+    const old = run(["--domain", "bots.example.com"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]' } });
+    expect(old.status).toBe(1);
+    expect(old.stderr).toContain("has no bots' sandbox, so it would run them without it.");
+    expect(old.stderr).not.toContain("--no-sandbox");
+    expect(old.docker).not.toContain("docker compose up -d --remove-orphans");
+    // An install that opted out before (--no-sandbox, compose.nobox.yaml): run again, the sandbox is back on and the record
+    // of the opt-out is gone. A run that fails before the sandbox's settings are in place keeps the file .env still names.
     const first = run(["--domain", "bots.example.com"]);
-    expect(readFileSync(join(first.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
-    // A host with no AppArmor and no user namespaces: --no-sandbox is the one way on, and it is not blocked by either check.
-    const asked = run(["--no-sandbox"], { apparmor: null, userns: { max: "0" } }, { dir: first.dir });
-    expect(asked.status).toBe(0);
-    expect(asked.fixes).toEqual([]);
-    expect(asked.stdout).toContain("note  This server will not be prepared for the bots' sandbox, as asked.");
-    expect(asked.stdout).toContain("note  Bots will run without the sandbox, as asked; Settings shows it as switched off.");
-    expect(asked.stdout).not.toContain("user namespaces");
-    expect(readFileSync(join(first.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.nobox.yaml\n");
-    expect(readFileSync(join(first.install, "compose.nobox.yaml"), "utf8")).toMatch(/services:\n {2}dmz:\n {4}environment:\n {6}DMZ_BOT_BOX: "0"\n$/);
-    expect(statSync(join(first.install, "compose.nobox.yaml")).mode & 0o777).toBe(0o644);
-    expect(asked.calls.some((call) => call.startsWith("prepare-host"))).toBe(false);
-    expect(asked.docker.some((call) => call.includes("box-check"))).toBe(false);
-    // Run again without the flag: the sandbox is back on, and the record of the opt-out is gone.
-    // A run without the flag that fails before the sandbox's settings are in place keeps the opt-out's file, which .env
-    // still names: every later `docker compose` and update.sh go on working.
+    const env = join(first.install, ".env");
+    writeFileSync(env, readFileSync(env, "utf8").replace("COMPOSE_FILE=compose.yaml:compose.box.yaml", "COMPOSE_FILE=compose.yaml:compose.nobox.yaml"));
+    writeFileSync(join(first.install, "compose.nobox.yaml"), 'services:\n  dmz:\n    environment:\n      DMZ_BOT_BOX: "0"\n');
     for (const failing of [{ FAKE_PREPARE: "1" }, { FAKE_SOURCE: "missing" }]) {
       const broken = run([], { env: failing }, { dir: first.dir });
       expect(broken.status).toBe(1);
-      expect(readFileSync(join(first.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.nobox.yaml\n");
+      expect(broken.stderr).not.toContain("--no-sandbox");
+      expect(readFileSync(env, "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.nobox.yaml\n");
       expect(existsSync(join(first.install, "compose.nobox.yaml"))).toBe(true);
     }
     const again = run([], {}, { dir: first.dir });
     expect(again.status).toBe(0);
-    expect(readFileSync(join(first.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
+    expect(readFileSync(env, "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
     expect(existsSync(join(first.install, "compose.nobox.yaml"))).toBe(false);
-    const old = run(["--domain", "bots.example.com"], { env: { FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data"]' } });
-    expect(old.status).toBe(0);
-    expect(old.stdout).toContain("note  This DmzBot version has no bots' sandbox yet. Run this command again after updating to a version that has it.");
-    expect(readFileSync(join(old.install, ".env"), "utf8")).not.toContain("COMPOSE_FILE=");
-    expect(old.calls.some((call) => call.includes("deploy/box/"))).toBe(false);
   });
 
   it("never moves an install whose bots run in the sandbox to a version without it, and never restarts it to do so", () => {
@@ -589,11 +582,10 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(readFileSync(join(legacy.install, ".env"), "utf8")).toContain("COMPOSE_FILE=compose.yaml:compose.box.yaml\n");
   });
 
-  it("refuses to prepare the sandbox under a Docker that applies neither AppArmor nor seccomp, and names --no-sandbox", () => {
+  it("refuses to prepare the sandbox under a Docker that applies neither AppArmor nor seccomp", () => {
     const bare = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_SECURITY: '["name=cgroupns"]' } });
     expect(bare.status).toBe(1);
-    expect(bare.fixes).toEqual(['Docker on this server does not confine containers with AppArmor and seccomp (["name=cgroupns"]), which the bots\' sandbox needs. Install the current Docker with: curl -fsSL https://get.docker.com | sudo sh  and run this again; or add --no-sandbox to install without the sandbox, on a server you alone sign in to.']);
-    expect(run(["--check", "--domain", "bots.example.com", "--no-sandbox"], { env: { FAKE_SECURITY: '["name=cgroupns"]' } }).fixes).toEqual([]);
+    expect(bare.fixes).toEqual(['Docker on this server does not confine containers with AppArmor and seccomp (["name=cgroupns"]), which the bots\' sandbox needs. Install the current Docker with: curl -fsSL https://get.docker.com | sudo sh  and run this again.']);
   });
 
   it("--uninstall takes the host's preparation back with the installed prepare-host.sh", () => {
@@ -623,10 +615,10 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(readFileSync(env, "utf8")).toContain(`DMZ_IMAGE=${pin}\n`);
     expect(readFileSync(env, "utf8")).not.toContain(IMAGE);
     expect(again.calls.some((call) => call.includes("ghcr.io/token"))).toBe(false);
-    const unpublished = run(["--domain", "bots.example.com", "--no-sandbox"], { env: { FAKE_SOURCE: "missing" } });
-    expect(unpublished.status).toBe(0);
+    // Without the source there are no sandbox files either, and the bots always run in the sandbox: the install stops.
+    const unpublished = run(["--domain", "bots.example.com"], { env: { FAKE_SOURCE: "missing" } });
+    expect(unpublished.status).toBe(1);
     expect(existsSync(join(unpublished.install, "update.sh"))).toBe(false);
-    expect(unpublished.stdout).toContain("To update later, run this command again.");
   });
 
   it("adds the Update server button with update-runner.sh, before the server starts, and says when it could not", () => {
