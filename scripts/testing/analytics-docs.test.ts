@@ -37,6 +37,13 @@ const section = (text: string, heading: string) => {
   const end = text.indexOf("\n## ", start + 1);
   return text.slice(start, end === -1 ? undefined : end);
 };
+/** From `start` to the next "## " heading. */
+const passage = (text: string, start: string) => {
+  const from = text.indexOf(start);
+  if (from < 0) return "";
+  const end = text.indexOf("\n## ", from + 1);
+  return text.slice(from, end === -1 ? undefined : end);
+};
 const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 /** A sentence that has DmzBot look for its own updates somewhere. */
 const UPDATE_CHECK = /\b(update checks?|updates? \(`latest\.yml`|check for a newer release)\b/i;
@@ -76,6 +83,7 @@ describe("docs/analytics.md", () => {
     const pages = [
       section(read("docs/analytics.md"), "## What DmzBot itself contacts"),
       section(read("apps/docs/content/docs/self-hosting/index.mdx"), "## What is still third party"),
+      passage(read("apps/docs/content/docs/self-hosting/connected-servers.mdx"), "\nYour server is a standalone DmzBot"),
     ];
     for (const page of pages) {
       expect(page).not.toBe("");
