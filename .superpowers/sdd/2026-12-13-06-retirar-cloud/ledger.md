@@ -1,0 +1,517 @@
+# Ledger — 2026-12-13-06, retirar o Cloud e o workspace hospedado
+
+## Tarefas
+
+| Tarefa | Estado |
+| --- | --- |
+| 0 | pendente (depois do merge da 2026-12-13-05) |
+| 1 | inventário feito sobre a `main` local `bb272d3814`, antes do merge da 05 (autorizado pelo usuário em 2026-12-14); dúvidas D1 a D8 levadas ao usuário |
+| 2 a 13 | pendentes; nenhuma exclusão antes das respostas |
+
+## Tarefa 1: inventário
+
+Feito pelo executor #7, só leitura. Abaixo, o inventário como entregue.
+
+
+Executor: Claude Code #7, 2026-12-14. Base: ref `main` local em `bb272d3814` (lida com `git grep`, `git show` e uma cópia por `git archive` no scratchpad; nenhum worktree foi usado como fonte). A 2026-12-13-05 ainda não entrou: as linhas mudam, a classificação não. `[05]` marca o que a 05 toca (`server/request-auth.ts`, `server/identity/route-permissions.ts`, rotas `off`).
+
+Método: (1) `git grep -w` das oito palavras do plano fora de testes; (2) `git ls-tree` dos nomes com `cloud`, `hosted`, `team-`, `lend`, `lent` nas pastas do plano (772 arquivos, contando docs e imagens); (3) grafo de imports de produção (com o alias `@/` do Vite) para saber quem importa cada módulo; (4) leitura do ponto em que `server/index.ts`, `electron/main.mjs` ou `src/App.tsx` liga o módulo, para ver se a ligação depende de `CLOUD_HOME`, `CLOUD_TEAM`, `CLOUD_PERSONAL`, `HOSTED_WORKSPACE`, `viewer.cloudHome`, `config.team` ou `cloudAccount` (no desktop, `const cloudAccount = null`, `electron/main.mjs:250`, desde a 09-10). Os testes de cada módulo “sai” foram atribuídos por nome (coluna “Testes”).
+
+Classes: **sai** (só alcançável com o Cloud ou o workspace hospedado); fica (motivo e quem alcança); fica (parcial: ramo sai) = o arquivo fica, os ramos do Cloud saem; **fica (modo local, 14-26)** = alcançável pelo modo local, sai na 14-26 (lista à parte no fim); **dúvida**.
+
+## 0. Resumo
+
+| Área | sai | fica (parcial) | fica | fica (modo local, 14-26) | dúvida |
+| --- | --- | --- | --- | --- | --- |
+| `server/` e `shared/` (produção) | 71 | 11 | 57 | 25 | 2 arquivos (D1, D3) + 7 do Team Board (D8) |
+| `electron/` (produção) | 19 | — | — | 33 | — |
+| `src/` (produção) | 31 | — | 28 | 14 | — |
+| **Total de arquivos de produção** | **121** | **11** | **85** | **72** | **9** |
+| Testes, fakes e fixtures que saem com o módulo | 93 por nome + 11 sem nome do módulo (§2.4) | | | | |
+
+Por tarefa (arquivos “sai”, produção): T2 6, T3 15, T4 39, T5 11, T6 2, T8 18, T9 31, T10 2 (+ scripts, Dockerfile, `deploy/fly/`, docs na §5 e §6). Nenhum pacote do `package.json` fica sem uso (§4.3). Dúvidas: D1 a D8 (§8).
+
+### Correções ao plano que o inventário encontrou (não são dúvidas; mudam o que cada tarefa leva)
+
+1. **Computadores Boat ficam.** `server/cloud-computer-*`, `server/host/cloud-computer-*`, `routes/cloud-computer-recovery.ts`, `shared/cloud-computer*.ts` e os componentes `CloudBackendPicker`, `CloudComputerRecovery`, `CloudScreenPreview`, `ResetCloudComputerButton` são o “computador na nuvem” do bot pelo Boat, provedor vivo com chave própria (charter de Integrações; `boat.ts:880-882`; ligação sem constante do Cloud em `index.ts:5534`). O plano os citava como exemplo da Tarefa 5. Também ficam os e2e `cloud-computer-auto-sleep/lazy/slow-start` e `hosted-desktop.e2e.test.ts` (Boat), e `scripts/verify-cloud-preview.ts` + `scripts/testing/cloud-preview*` (prévia do `ComputerPanel` com transporte Boat). O mapa da 14-26 (§0.2 e §1) contava esses e2e e a prévia como da 13-06: não são.
+2. **A mudança de casa para o servidor próprio usa o código “cloud-send”.** `own-home.ts` faz de um `dmzbot serve` da pessoa a casa dela “como o My Cloud”: `cloudSendOwner` aceita `ownHome.owner(auth)` e `desktopMainMover` (`index.ts:12008`) e `routes/cloud-connections.ts:65` aceita `ownHome`. Por isso `cloud-send*.ts`, `routes/cloud-send.ts`, `cloud-connections*.ts` (menos `-prompt` e `-stayed`), `cloud-chat-merge.ts`, `cloud-owner-lines.ts`, `cloud-move-http.ts` e, no desktop, `cloud-send*.mjs`, `cloud-connections.mjs`, `cloud-logins.mjs`, `team-move.mjs` ficam como **fica (modo local, 14-26)**, com as linhas `/api/cloud-send/*`, `/api/cloud-connections/*` e `/api/cloud-move/*`. A spec os listava “a confirmar”.
+3. **Módulos do Cloud sem “cloud” no nome:** `browser-remote.ts`, `browser-plan.ts` (motor do navegador no sandbox do Cloud), `host/starter-awake.ts`, `host/starter-caps.ts`, `host/starter-routine-wake.ts`, `routes/starter-awake.ts` (Starter Cloud), `host/routine-holds-host.ts`, `host/computer-asks-host.ts`, `host/refused-lending.ts`, `host/lending-lifts.ts`, `lending-memory*.ts`, `lent-copies.ts`, `lent-clone.ts`, `host/conversation-shares.ts`, `routes/conversation-share.ts`, `host/team-memory-saves.ts`.
+4. **O workspace hospedado inclui `hosted-models.ts`** (só com `DMZ_ADMIN_*` completo; ver D4).
+5. **Build e imagem:** `scripts/bundle-server.mjs:94` (`cloud-home-start.ts`) e `:52` (`lending-memory.worker.ts`), o estágio `cloud-home` do `Dockerfile` (`:140-235`, com os estágios `edge` e `tunnel`, usados só por ele) e as partes `cloud-home` de `scripts/docker-image.test.ts` acompanham a T2 (o teste importa `cloud-home-start.ts`) e a T10. Ver D2 sobre `deploy/fly/`.
+
+## 1. Usos das oito palavras fora de testes (`git grep -w`, ref `main`)
+
+| Arquivo | Linhas | Destino |
+| --- | --- | --- |
+| `server/index.ts` | 252 linhas (definições em `:694-699` e `:757`) | T3 a T7 conforme o módulo ligado (quadro §2); as linhas que a 04 marcou “Cloud (06)” saem; as marcadas 10, 11, 12 e 14 ficam com o valor de hoje (detalhe 1 e cuidado da 12: `createTeamConnectionsHost` `:1382`, `createVaultReaders` `:964`, conectores de rede `setNetworkLinks` `:4612` = **fica (12)**) |
+| `server/cli.ts` | `:25`, `:430`, `:559` | T2 (`retiredModeRefusal`) e T6 (`hostedWorkspaceConfigured()` vira falso); `resolveLoopbackTrust({ hostedWorkspace })` `[05]` |
+| `server/cloud-home.ts`, `cloud-home-start.ts`, `enterprise.ts` | definições | T2 (recusa) + T4/T6 |
+| `server/browser/egress/gate.ts`, `claude-sign-in-viewer.ts`, `drivers/acp/opencode-go.ts`, `drivers/chat-mcp-tools.ts`, `drivers/codex-account-home.ts`, `drivers/codex-errors.ts`, `drivers/codex-update.ts`, `hosted-models.ts` | `cloudHomeConfigured()` | ramo sempre falso sai (T4; `hosted-models.ts` T6) |
+| `server/host/browser.ts` | 12 | `CLOUD_HOME` como dependência e o `cloudBrowser` (T5) |
+| `server/host/team-owners.ts` | 1 | parâmetro `team` (T7) |
+| `server/routes/bot-messages.ts`, `bot-patch.ts`, `bot-settings.ts`, `bots-create.ts`, `config.ts`, `groups.ts`, `mcp-servers.ts`, `tasks.ts`, `threads.ts`, `routes/cloud-sync.ts` | 2 a 6 cada | parâmetros/ramos que recebem as constantes (T7; `cloud-sync` sai na T4) |
+| `docs/` e `.superpowers/` | ADRs 0005, 0010, 0011, specs e planos de mudanças | docs de mudança ficam (histórico); `docs/contexts/servidor-e-conversas/context.md` e charters: T11 |
+
+Ramos fora de arquivos com nome do Cloud (resolver pelo valor de hoje):
+- `server/process-room.ts:227` (`gateHost`: `"cloud"` só com `DMZ_CLOUD_ROLE`) e `server/engine-memory.ts:888` (`host ?? "cloud"`), T4.
+- `server/browser-runtime.ts:536` e `server/browser-steps.ts` (o `remote` do motor remoto), T5.
+- `server/system-prompt.ts:197` (`syncedFolders`), T4.
+- `server/shared-computers.ts:169-178` (4º parâmetro `copies`), T4; o arquivo é 14-26.
+- `server/routes/pair-extension.ts` (`readSignedBody` de `cloud-home.ts`), T4; o arquivo é 14-26.
+- `server/skill-task-links.ts:4` (tipo de `lending-memory.ts`), T4.
+
+## 2. Quadro por arquivo
+
+### 2.1 Servidor e `shared/`
+
+| Arquivo | Classe | Tarefa | Evidência / quem alcança | Testes do módulo |
+| --- | --- | --- | --- | --- |
+| `server/cloud-home-start.ts` | **sai** | T2 | supervisor do Cloud home; sem importador de produção; entrada em `scripts/bundle-server.mjs:94` e no estágio `cloud-home` do `Dockerfile` (T10) | — |
+| `server/cloud-home.ts` | **sai** | T2+T4 | `CLOUD_HOME_KEYS`, `CLOUD_MODE_REFUSAL` e `cloudHomeConfigured` vão para `retired-modes.ts` (T2); o resto (configuração, pareamento assinado, volume) só com `CLOUD_HOME` (T4). `readSignedBody` é usado por `routes/pair-extension.ts` (14-26) e `cloudPairingSignature` por `scripts/launch-team-board.ts`: mover/retirar junto. Consumidores de `cloudHomeConfigured` (`browser/egress/gate.ts`, `claude-sign-in-viewer.ts`, `drivers/acp/opencode-go.ts`, `drivers/chat-mcp-tools.ts`, `drivers/codex-account-home.ts`, `drivers/codex-errors.ts`, `drivers/codex-update.ts`, `hosted-models.ts`, `routes/cloud-sync.ts`) perdem o ramo (sempre falso) | `cloud-home-address.test.ts`, `cloud-home-refused.test.ts`, `cloud-home.test.ts` |
+| `server/cloud-secrets-boot.ts` | **sai** | T2 | `BOOT_CLOUD_SECRETS` lê o fd de `DMZ_CLOUD_SECRETS_FD`, que só o supervisor do Cloud passa (`index.ts:692`) | — |
+| `server/cloud-secrets.ts` | **sai** | T2 | só `cloud-home.ts` e `cloud-secrets-boot.ts` | — |
+| `server/cloud-clock-keeper.ts` | **sai** | T2 | só `cloud-home-start.ts` | — |
+| `server/cloud-clock.ts` | **sai** | T4 | relógio assinado do Admin; consumidores todos do Cloud, menos `pages/access.ts` (ver dúvida D3) | `cloud-clock-signing.test.ts`, `cloud-clock.test.ts` |
+| `server/cloud-power.ts` | **sai** | T4 | `registerCloudPower` só com `CLOUD_HOME` (`index.ts:14740`); `answerAsleep`/`backgroundWhileAsleep`/`cloudPowerNow` em `routes/bot-computers.ts`, `routes/threads.ts` (fica), `routes/bot-link.ts`, `routes/shared-computers.ts` (14-26) e `sharedComputers.wokeAt` (`index.ts:690`) viram o ramo “acordado” | `cloud-power.test.ts` |
+| `server/cloud-woke.ts` | **sai** | T4 | só dentro de `if (CLOUD_HOME)` (`index.ts:14740`) | `cloud-woke.test.ts` |
+| `server/cloud-credit-provider.ts` | **sai** | T4 | `CLOUD_HOME ? new CloudCreditProvider` (`index.ts:1531`) | `cloud-credit-provider.test.ts` |
+| `server/cloud-credit-moves.ts` | **sai** | T4 | `cloudCredit && createCreditMoves` (`index.ts:2782`); `createRoutineHoldsHost` vem do mesmo bloco | `cloud-credit-moves.test.ts` |
+| `server/cloud-held-keys.ts` | **sai** | T4 | `cloudCredit && createHeldKeys` (`index.ts:1539`); o parâmetro `heldKeys` de `cloud-connections-host.ts` sai | `cloud-held-keys.test.ts` |
+| `server/cloud-home-settle.ts` | **sai** | T4 | `if (CLOUD_HOME && CLOUD_OWNER_KEY && cloudRoutineAuthors)` (`index.ts:8739`) | `cloud-home-settle.test.ts` |
+| `server/cloud-owner.ts` | **sai** | T4 | só `cloud-home-settle.ts`, o tipo em `index.ts:961` e o tipo em `cloud-sharing.ts`; entrada `REMAINING` (2) | `cloud-owner.test.ts` |
+| `server/cloud-routine-level.ts` | **sai** | T4 | `ownerSpokeOnly` só nos ramos do dono do Cloud (`index.ts:10961`, `13132`, ambos com `cloudRoutineAuthors`/`CLOUD_OWNER_KEY`) | `cloud-routine-level.test.ts` |
+| `server/cloud-diagnose.ts` | **sai** | T4 | só `host/cloud-signed-host.ts` e `routes/cloud-signed.ts` | `cloud-diagnose.test.ts` |
+| `server/cloud-health.ts` | **sai** | T4 | `deps.cloudHome ? createCloudHealth` (`host/cloud-signed-host.ts:47`) | `cloud-health.test.ts` |
+| `server/cloud-speed.ts` | **sai** | T4 | só `cloud-health.ts` | `cloud-speed.test.ts` |
+| `server/cloud-backup-stage.ts` | **sai** | T4 | só `cloud-backup-db-snapshot.ts` | `cloud-backup-stage.test.ts` |
+| `server/cloud-backup-db-snapshot.ts` | **sai** | T4 | sem importador | — |
+| `server/host/cloud-signed-host.ts` | **sai** | T4 | `createCloudSignedHost` devolve nulos sem `cloudHome` (`:44-53`) | — |
+| `server/routes/cloud-signed.ts` | **sai** | T4 | rotas assinadas pelo Admin (`/api/cloud/box`, `/plan`, `/installation-removed`, `/team/member-left`, `/team/admin`, `/power`, `/health`, `/pairing`, `/diagnose`) | `cloud-signed-box.test.ts`, `cloud-signed-plan.test.ts`, `cloud-signed-team-admin.test.ts` |
+| `server/host/cloud-plan-tier.ts` | **sai** | T4 | `createCloudPlanTier({ cloudHome: Boolean(CLOUD_HOME) })`: sem Cloud, nunca muda de plano | `cloud-plan-tier.test.ts` |
+| `server/host/starter-awake.ts` | **sai** | T4 | “Starter Cloud” (sem nome do Cloud); só age com `cloudPlanTier.starter()` | `starter-awake.test.ts` |
+| `server/host/starter-caps.ts` | **sai** | T4 | idem | `starter-caps.test.ts` |
+| `server/host/starter-routine-wake.ts` | **sai** | T4 | idem | `starter-routine-wake.test.ts` |
+| `server/routes/starter-awake.ts` | **sai** | T4 | rota `/api/starter/awake` (linha `need("server.manage", "/api/starter/*")`) | `starter-awake.test.ts` |
+| `server/host/cloud-turn-cap.ts` | **sai** | T4 | cap só com `engineMemory` no host `cloud`, que só existe com `DMZ_CLOUD_ROLE` (`process-room.ts:227`); `useCloudTurnCap` vira `memory.useCap(plan)` | `cloud-turn-cap.test.ts` |
+| `server/host/routine-holds-host.ts` | **sai** | T4 | `CLOUD_HOME ? createRoutineHoldsHost` (sem nome do Cloud) | `routine-holds-host.test.ts` |
+| `server/sign-in-trace.ts` | fica (parcial: ramo sai) | T4 | `CLOUD_HOME ? createSignInTrace` (`index.ts:1369`) sai; `signInMethodOf` fica (usado por `harness/registry.ts`, `provider-auth-sessions.ts`) | ficam: `sign-in-trace.test.ts` |
+| `server/host/idle-reclaim.ts` | fica (parcial: ramo sai) | T4 | só o `idleReclaimNote` de `CLOUD_HOME ?` e o `folderCleanup = CLOUD_HOME && …` (`index.ts:11926`) saem; conferir se o resto do módulo tem outro uso | ficam: `idle-reclaim-reinstall.test.ts`, `idle-reclaim.test.ts` |
+| `server/lending-memory.ts` | **sai** | T4 | `CLOUD_PERSONAL ? createLendingMemory` (`index.ts:710`); o tipo `HarnessSkillLinks` usado por `skill-task-links.ts` muda de casa | `lending-memory-scan.test.ts`, `lending-memory.test.ts` |
+| `server/lending-memory-worker.ts` | **sai** | T4 | só dentro do bloco de `createLendingMemory` | — |
+| `server/lending-memory.worker.ts` | **sai** | T4 | sem importador; entrada em `scripts/bundle-server.mjs:52` (T10) | — |
+| `server/host/lending-lifts.ts` | **sai** | T4 | `lendingMemory ? createLendingLifts` (`index.ts:2771`); `changedWords` e `handedInSince` vão junto (conferir uso fora do bloco) | `lending-lifts.test.ts` |
+| `server/host/refused-lending.ts` | **sai** | T4 | recusa de rotina ao computador emprestado ao My Cloud (cabeçalho); criada sem guarda, mas só age com `cloudLendingRefusal` | `refused-lending.test.ts` |
+| `server/host/computer-asks-host.ts` | **sai** | T4 | `CLOUD_PERSONAL ? createComputerAsksHost` (sem nome do Cloud) | `computer-asks-host.test.ts` |
+| `server/cloud-sync.ts` | **sai** | T4 | `/api/sync` só com `cloudHome()` (`routes/cloud-sync.ts:37`) | `cloud-sync-concurrent.test.ts`, `cloud-sync-partial-writes.test.ts`, `cloud-sync.test.ts` |
+| `server/cloud-sync-store.ts` | **sai** | T4 | idem; `syncedFolders` (reexportado em `system-prompt.ts:197`, usado em `index.ts:407`) só tem dados vindos de `/api/sync` | `cloud-sync-store.test.ts` |
+| `server/cloud-sync-paths.ts` | **sai** | T4 | idem | — |
+| `server/routes/cloud-sync.ts` | **sai** | T4 | idem; `lentCopies` e `noteSyncBotTurn` (`index.ts:690`, `5093`) saem do `index.ts`; entrada `REMAINING` (1) | `cloud-sync.test.ts` |
+| `server/lent-copies.ts` | **sai** | T4 | “A Cloud home's copies of lent folders” (`shared-computers.ts:169`); só alimentado por `/api/sync/lent`; o 4º parâmetro de `SharedComputers` sai | `lent-copies.test.ts` |
+| `server/lent-clone.ts` | **sai** | T4 | só `lent-copies.ts` e `routes/cloud-sync.ts` | `lent-clone.test.ts` |
+| `server/cloud-browser/index.ts` | **sai** | T5 | `cloudBrowser: CLOUD_PERSONAL ? …` (`index.ts:2370`) e `deps.cloudBrowser && CLOUD_HOME` (`host/browser.ts:343`) | — |
+| `server/cloud-browser/companion.ts` | **sai** | T5 | só `cloud-browser/index.ts` | — |
+| `server/cloud-browser/door.ts` | **sai** | T5 | idem | — |
+| `server/cloud-browser/rails.ts` | **sai** | T5 | idem (+ tipo em `cloud-health.ts`, que sai) | — |
+| `server/cloud-browser/remote.ts` | **sai** | T5 | `providerOps` só alimenta o `cloudBrowser` (`host/browser.ts:342-346`) | — |
+| `server/cloud-browser/runner.ts` | **sai** | T5 | só `cloud-browser/*`, `browser-remote.ts`, `browser-plan.ts` e um tipo em `host/browser.ts` | `runner.test.ts` |
+| `server/cloud-browser/guards.ts` | **sai** | T5 | `addressGuard`/`localSchemeRefusal` só valem com `cloudBrowser?.attached` (`host/browser.ts:281-293`) | — |
+| `server/cloud-browser/sign-ins.ts` | **sai** | T5 | só `cloud-browser/*` | — |
+| `server/cloud-browser/sync.ts` | **sai** | T5 | idem | — |
+| `server/browser-remote.ts` | **sai** | T5 | sem nome do Cloud: motor remoto no sandbox do Cloud; `remoteOf` só devolve algo com `cloudBrowser`; ramos saem de `browser-runtime.ts`, `browser-steps.ts`, `host/browser.ts` | `browser-remote.test.ts` |
+| `server/browser-plan.ts` | **sai** | T5 | sem nome do Cloud: só `browser-steps.ts`, para o motor remoto | — |
+| `server/hosted-models.ts` | **sai** | T6 | só com o workspace hospedado (`:26-29`); usos em `host/peer-limit-resend.ts`, `host/quota-switch.ts`, `host/secret-cards.ts`, `routes/antigravity-leftovers.ts`, `routes/bot-patch.ts`, `routes/bot-settings.ts`, `routes/bots-create.ts`, `routes/config.ts`, `routes/instances.ts`, `routes/tasks.ts` viram o ramo `null`. Ver dúvida D4 | `hosted-models.test.ts` |
+| `server/enterprise.ts` | **sai** | T2+T6 | `hostedWorkspaceConfigured` vai a `retired-modes.ts` (T2); `hostedWorkspaceConfiguration` e `workspaceMembership` (sempre `{ authority: "local", pairingCodes: true }`) saem (T6), com os usos em `index.ts:688,757,871,9122,11593` e `cli.ts:25,430,559` | `enterprise.test.ts` |
+| `server/team-move-in.ts` | **sai** | T3 | `CLOUD_TEAM ? createTeamMoveIn` (`index.ts:12008`), `moveInRefusal` só com `CLOUD_TEAM` (`:12524`) | `team-move-in.test.ts` |
+| `server/team-slack.ts` | **sai** | T3 | `CLOUD_PERSONAL ? createTeamSlackMessages` (`index.ts:737`) e o host | `team-slack.test.ts` |
+| `server/host/team-slack-host.ts` | **sai** | T3 | `createTeamSlackHost({ cloudHome: CLOUD_HOME })` | — |
+| `server/routes/team-slack.ts` | **sai** | T3 | rotas `/api/slack/team/*` | — |
+| `server/host/team-join-host.ts` | **sai** | T3 | `teamOnboarding` só com `CLOUD_TEAM` (`index.ts:11616`); `teamSignInFor(null)` devolve `{}` | — |
+| `server/host/team-member-left.ts` | **sai** | T3 | `CLOUD_TEAM ? createTeamMemberLeft` (`index.ts:12107`); `memoryLayerRecords` só no `folderCleanup` de `CLOUD_HOME` | `team-member-left.test.ts` |
+| `server/host/team-away.ts` | **sai** | T3 | `createTeamAwayHost` devolve vazio sem `cloudHome.team` (`team-away-host.ts:42`) | `team-away.test.ts` |
+| `server/host/team-away-host.ts` | **sai** | T3 | idem | — |
+| `server/host/team-away-events.ts` | **sai** | T3 | idem | `team-away-events.test.ts` |
+| `server/host/team-vault-report.ts` | **sai** | T3 | só em `teamAdminHost()`, que devolve `undefined` sem `CLOUD_TEAM` (`index.ts:11632`) | `team-vault-report.test.ts` |
+| `server/host/team-memory-saves.ts` | **sai** | T3 | `routes/conversation-share.ts` responde 404 sem `deps.team` (`:93-94`) | — |
+| `server/routes/conversation-share.ts` | **sai** | T3 | idem; entrada `REMAINING` (1); linhas `base(... "/api/bots/:id/memory/team")` e `off("/api/bots/:id/tasks/:id/share")` da tabela | `conversation-share.test.ts` |
+| `server/host/conversation-shares.ts` | **sai** | T3 | `createConversationShares({ team: Boolean(CLOUD_TEAM) })`; 04: `conversationShares` = Cloud (06); usos em `index.ts` e `host/cloud-team-host.ts` viram “sem compartilhamento” | `conversation-shares.test.ts` |
+| `server/team-tiers.ts` | **sai** | T3 | só `cloud-team-policy.ts` define os tiers; o ramo de tier de `host/team-connections-host.ts` sai (ver cuidado da 12 na seção de dúvidas, D5) | `team-tiers.test.ts` |
+| `server/cloud-team-roster.ts` | **sai** | T3 | `startCloudTeamRoster` retorna sem `cloudHome.team` (`:120`) | `cloud-team-roster.test.ts` |
+| `server/cloud-team-policy.ts` | fica (parcial: ramo sai) | T3 | `startCloudTeamPolicy` retorna sem `cloudHome.team` (`:336`): sai; `remoteAccessPaths(false)` é usado pelo modo local (`index.ts:12421`) e fica (14-26), com `TEAM_PHONE_PAIRING_PATH` se ainda servir | ficam: `cloud-team-policy.test.ts` |
+| `server/cloud-team-admin.ts` | fica (parcial: ramo sai) | T3 | `teamAdminSummary` e `CLOUD_TEAM_ADMIN_PATH` saem; os tipos (`ConnectionHealthWord`, `ConnectionStatus`, `PersonConnectionState`, `TeamAdminSummary`) ficam para `host/connection-health-host.ts` | — |
+| `server/cloud-team.ts` | fica (parcial: ramo sai) | T3+T7 | tipos `CloudTeam`/`TeamRole` usados pelo modo servidor (`host/team-owners.ts`, `host/team-messages.ts`, `routes/team-owners.ts`, `routes/bot-access.ts` e outros); saem `personalMoveRefusal`, `memberLoginRefusal`, `teamMemberEmail`, `parseMemberClaim`, `teamRoleScopes`, `teamSessionExpiresAt`, `isTeamRole` quando o último consumidor sair (o de `sessions.ts` é 14-26) | ficam: `cloud-team.test.ts` |
+| `server/routes/team-phone.ts` | fica (parcial: ramo sai) | T3 | rotas `/api/team/phone-pairing` e `/api/team/phones` devolvem `PASS` sem `team` (`:63,75`): saem; `sessionMember` fica (usado por `routes/github-sign-in.ts`, `routes/mcp-servers.ts`, `routes/team-connections.ts`); entrada `REMAINING` (1) | ficam: `team-phone.test.ts` |
+| `server/team-welcome.ts` | fica (parcial: ramo sai) | T3 | o armazenamento atende `GET /api/me` e `PUT /api/me/welcome` (linha `base`, modo servidor); sai o `invited` das rotas assinadas | ficam: `team-welcome.test.ts` |
+| `server/cloud-lending.ts` | fica (parcial: ramo sai) | T4 | saem `cloudHomeLendingRefusal`, `cloudHomeOwnTurnRefusal` (só com `CLOUD_HOME`/`CLOUD_PERSONAL`, `index.ts:9542,4651,7606,12840`), `createCloudRoutineAuthors` (`CLOUD_HOME ?`, `:707`), `teamLendingRefusal`; ficam `answeredByPerson` (`host/acting-person.ts`), `requestCheckBack`/`CheckBackWake` (check-backs) e o que `browser/lent-chrome.ts` (14-26) usa | ficam: `cloud-lending.test.ts` |
+| `server/host/cloud-lending-turns.ts` | fica (parcial: ramo sai) | T4 | criado sempre (`index.ts:2766`) com `cloudHome: CLOUD_HOME !== null, team: CLOUD_TEAM?.name`; `roomRun`, `roomTurnStarted`, `roomTurnEnded` servem às salas; os ramos de Cloud saem | ficam: `cloud-lending-turns.test.ts` |
+| `server/cloud-sharing.ts` | fica | — | constantes de audiência (`CLOUD_NOBODY_KEY`, `CLOUD_OUTSIDE_KEY`) usadas pelo modo servidor (`host/person-cards.ts`, `automation-destinations.ts`, `host/team-routines.ts`, `host/cloud-team-host.ts`, `index.ts:1014,1030`); sai `cloudShared` com `cloud-home-settle.ts`. Quem alcança: modo servidor (04) | ficam: `cloud-sharing.test.ts` |
+| `server/host/cloud-team-host.ts` | fica | — | modo servidor (04 T4/T5: viewer, memória, perfil, caixa); sai `adoptServerProfile` (`if (CLOUD_TEAM)`) e o parâmetro `team` | ficam: `cloud-team-host.test.ts` |
+| `server/host/team-box-scope.ts` | fica | — | modo servidor (via `cloud-team-host.ts`, 04 T5) | ficam: `team-box-scope.linux.test.ts`, `team-box-scope.test.ts` |
+| `server/host/team-connections-host.ts` | fica | — | 12 (cuidado da 2026-12-13-12, `index.ts:1382`) | ficam: `team-connections-host.test.ts` |
+| `server/routes/team-connections.ts` | fica | — | 12 (`/api/team/my-connections/*`, `index.ts:12011`) | ficam: `team-connections.test.ts` |
+| `server/team-connections.ts` | fica | — | 12 (`connector-gate.ts`, `managed-policy.ts` e outros) | ficam: `team-connections.test.ts` |
+| `server/host/team-owners.ts` | fica | — | modo servidor (04 T7) | ficam: `team-owners.test.ts` |
+| `server/routes/team-owners.ts` | fica | — | modo servidor (04 T7); entrada `REMAINING` (1) com motivo de modo local | ficam: `team-owners.test.ts` |
+| `server/host/team-messages.ts` | fica | — | modo servidor (04 T9) | ficam: `team-messages-department.test.ts`, `team-messages-thread-answer.test.ts`, `team-messages.test.ts` |
+| `server/host/team-presence-host.ts` | fica | — | modo servidor (04 T9) | ficam: `team-presence-host.test.ts` |
+| `server/team-presence.ts` | fica | — | modo servidor (04 T9) | ficam: `team-presence.test.ts` |
+| `server/host/team-private.ts` | fica | — | modo servidor (04 T4) | ficam: `team-private.test.ts` |
+| `server/host/team-routines.ts` | fica | — | 10 (04) | ficam: `team-routines.test.ts` |
+| `server/host/team-ai-owner.ts` | fica | — | `host/no-ai-notice.ts` (modo servidor); o uso de `index.ts:11913` (só `CLOUD_TEAM`) sai | ficam: `team-ai-owner.test.ts` |
+| `server/host/team-files-host.ts` | fica | — | 12 / modo servidor (`/api/team-files`, linhas `base`) | ficam: `team-files-host.test.ts` |
+| `server/host/team-files.ts` | fica | — | idem | ficam: `team-files.test.ts` |
+| `server/routes/team-files.ts` | fica | — | idem | — |
+| `server/team-memory.ts` | fica | — | modo servidor (`/api/team-memory/*`, `bots.manage`); só os usos de `cloud-send-manifest.ts`/`cloud-send-memory.ts` são da mudança de casa (14-26) | ficam: `team-memory-integrity.e2e.test.ts`, `team-memory-search-cost.test.ts`, `team-memory.test.ts` |
+| `server/team-memory-requests.ts` | fica | — | modo servidor | ficam: `team-memory-requests.test.ts` |
+| `server/routes/team-context.ts` | fica | — | modo servidor | — |
+| `server/team-mentions.ts` | fica | — | modo servidor (`isPeopleOnlyGroupSend`, `index.ts:10675`); os ramos `CLOUD_TEAM ?` (`:11907`, `:12050`, `:11337`) saem | ficam: `team-mentions.test.ts` |
+| `server/team-coordination-rules.ts` | fica (parcial: ramo sai) | T3 | 11 (`department-wall.ts`, `section-context.ts`); `setTeamModels` só em `if (CLOUD_TEAM)` (`index.ts:14749`) sai | — |
+| `server/team-setup-requests.ts` | fica | — | modo servidor (criado sem guarda, `index.ts:9074`) | ficam: `team-setup-requests.test.ts` |
+| `server/team-computers.ts` | fica | — | modo servidor (`/api/team-computers/*`, `bots.trust`) | ficam: `team-computers.test.ts` |
+| `server/team-backup.ts` | fica | — | modo servidor (`/api/teams/*`, `server.manage`) | ficam: `team-backup-workflow.test.ts`, `team-backup.test.ts` |
+| `server/team-backup-words.ts` | fica | — | idem | — |
+| `server/team-library.ts` | fica | — | modo servidor (`/api/team-library/*`) | ficam: `team-library.test.ts` |
+| `server/team-library-pictures.ts` | fica | — | idem | ficam: `team-library-pictures.test.ts` |
+| `server/team-manifest.ts` | fica | — | idem (pacotes e compartilhamento) | ficam: `team-manifest.test.ts` |
+| `server/team-templates.ts` | fica | — | idem (`host/share.ts`, `routes/share.ts`) | — |
+| `server/drivers/team-tools.ts` | fica | — | drivers Claude e Codex, sem constante do Cloud | — |
+| `server/drivers/agents-team-memory-tool.ts` | fica | — | `drivers/agents-call.ts`, sem constante do Cloud | — |
+| `server/headless/team-apply.ts` | fica | — | CLI headless (`headless/main.ts`), sem constante do Cloud | ficam: `team-apply.test.ts` |
+| `server/headless/team-file.ts` | fica | — | idem | ficam: `team-file.test.ts` |
+| `server/host/person-calendar.ts` | fica | — | modo servidor (`team-messages`, 04) | ficam: `person-calendar.test.ts` |
+| `server/calendar-calls.ts` | fica | — | falso positivo (“ca**lend**ar”); `/api/calendar-calls/*` no modo servidor | ficam: `calendar-calls.test.ts` |
+| `server/routes/calendar-calls.ts` | fica | — | idem | ficam: `calendar-calls.test.ts` |
+| `server/cloud-backend.ts` | fica | — | escolha VPS/Boat do bot (`routes/bot-patch.ts`, `routes/config.ts`, `boat-account-change.ts`); não é o Cloud do OpenMausBot | ficam: `cloud-backend.test.ts` |
+| `server/cloud-computer-background.ts` | fica | — | computador Boat do bot (provedor vivo com chave própria, charter de Integrações); `boatConfigured(cfg)` sem constante do Cloud (`index.ts:5534`) | ficam: `cloud-computer-background.test.ts` |
+| `server/cloud-computer-counters.ts` | fica | — | idem (`boat-ready.ts`, `boat-recovery.ts`) | ficam: `cloud-computer-counters.test.ts` |
+| `server/cloud-computer-disk.ts` | fica | — | idem | ficam: `cloud-computer-disk.test.ts` |
+| `server/cloud-computer-files.ts` | fica | — | idem (`cloud-computer-tools.ts`) | ficam: `cloud-computer-files.test.ts` |
+| `server/cloud-computer-once.ts` | fica | — | idem | ficam: `cloud-computer-once.test.ts` |
+| `server/cloud-computer-tools.ts` | fica | — | idem (`POST /api/internal/computer/mcp`) | ficam: `cloud-computer-tools.test.ts` |
+| `server/host/cloud-computer-power.ts` | fica | — | idem (liga/desliga o Boat do bot) | ficam: `cloud-computer-power.test.ts` |
+| `server/host/cloud-computer-reset.ts` | fica | — | idem | ficam: `cloud-computer-reset.test.ts` |
+| `server/host/cloud-computer-reset-asks.ts` | fica | — | idem | ficam: `cloud-computer-reset-asks.test.ts` |
+| `server/host/cloud-computer-run-gate.ts` | fica | — | idem | ficam: `cloud-computer-run-gate.test.ts` |
+| `server/host/cloud-computer-run-memory.ts` | fica | — | idem | ficam: `cloud-computer-run-memory.test.ts` |
+| `server/host/cloud-computer-users.ts` | fica | — | idem | ficam: `cloud-computer-users.test.ts` |
+| `server/routes/cloud-computer-recovery.ts` | fica | — | idem (`routes/computers.ts`) | ficam: `cloud-computer-recovery.test.ts` |
+| `server/cloud-connections.ts` | **fica (modo local, 14-26)** | — | mudança de casa para o servidor próprio (`ownHome`, `routes/cloud-connections.ts:40-65`); `launcherOf` também em `mcp-start-time.ts` e `addressHere`/`runsHere` em `move-changes.ts` | ficam: `cloud-connections.test.ts` |
+| `server/cloud-connections-host.ts` | **fica (modo local, 14-26)** | T4 | `ownHome`; saem os ramos de `cloudHome` (`prompt`, `stayed`, `personalRefusal`, `heldKeys`) | ficam: `cloud-connections-host.test.ts` |
+| `server/routes/cloud-connections.ts` | **fica (modo local, 14-26)** | — | `ownHome` | — |
+| `server/cloud-connections-prompt.ts` | **sai** | T4 | só com `deps.cloudHome` (`cloud-connections-host.ts:54`) | `cloud-connections-prompt.test.ts` |
+| `server/cloud-connections-stayed.ts` | **sai** | T4 | só com `deps.cloudHome` (`:56`) | `cloud-connections-stayed.test.ts` |
+| `server/cloud-send.ts` | **fica (modo local, 14-26)** | — | mudança de casa para o servidor próprio: `cloudSendOwner` aceita `ownHome.owner(auth)` e `desktopMainMover` (`index.ts:12008`) | ficam: `cloud-send-attachments.test.ts`, `cloud-send-big.test.ts`, `cloud-send-file-inventory.test.ts`, `cloud-send-removals.test.ts`, `cloud-send-settings.test.ts`, `cloud-send.test.ts` |
+| `server/routes/cloud-send.ts` | **fica (modo local, 14-26)** | — | idem; o ramo `CLOUD_TEAM ? { refusal, scope }` sai (T3) | ficam: `cloud-send.test.ts` |
+| `server/cloud-send-arrived.ts` | **fica (modo local, 14-26)** | — | idem (`own-home.ts` usa `movedFrom`) | ficam: `cloud-send-arrived.test.ts` |
+| `server/cloud-send-chats.ts` | **fica (modo local, 14-26)** | — | idem | ficam: `cloud-send-chats.test.ts` |
+| `server/cloud-send-files.ts` | **fica (modo local, 14-26)** | — | idem (`bot-move-size.ts`) | ficam: `cloud-send-files.test.ts` |
+| `server/cloud-send-kinds.ts` | **fica (modo local, 14-26)** | — | idem | ficam: `cloud-send-kinds.test.ts` |
+| `server/cloud-send-lease.ts` | **fica (modo local, 14-26)** | — | idem (`host/first-hour-host.ts`) | ficam: `cloud-send-lease.test.ts` |
+| `server/cloud-send-manifest.ts` | **fica (modo local, 14-26)** | — | idem | — |
+| `server/cloud-send-memory.ts` | **fica (modo local, 14-26)** | — | idem | ficam: `cloud-send-memory.test.ts` |
+| `server/cloud-send-rows.ts` | **fica (modo local, 14-26)** | — | idem | — |
+| `server/cloud-send-scope.ts` | **fica (modo local, 14-26)** | — | idem | ficam: `cloud-send-scope.test.ts` |
+| `server/cloud-send-verify.ts` | **fica (modo local, 14-26)** | — | idem (`login-handoff.ts`) | ficam: `cloud-send-verify.test.ts` |
+| `server/cloud-chat-merge.ts` | **fica (modo local, 14-26)** | — | idem | ficam: `cloud-chat-merge-grouping.test.ts`, `cloud-chat-merge.test.ts` |
+| `server/cloud-owner-lines.ts` | **fica (modo local, 14-26)** | — | idem (`move-back.ts`) | ficam: `cloud-owner-lines.test.ts` |
+| `server/cloud-move-http.ts` | **fica (modo local, 14-26)** | — | `createCloudMoveRoutes()` sem guarda (`index.ts:11892`): recusa a cópia antiga em qualquer modo; rota `off` no modo servidor | ficam: `cloud-move-http.test.ts` |
+| `server/browser/lent-chrome.ts` | **fica (modo local, 14-26)** | — | Chrome emprestado do desktop (`host/browser.ts`, `lentChrome`) | ficam: `lent-chrome.test.ts` |
+| `server/lent-computers.ts` | **fica (modo local, 14-26)** | — | computadores emprestados (modo local) | ficam: `lent-computers.test.ts` |
+| `server/lent-mcp.ts` | **fica (modo local, 14-26)** | — | MCP emprestado (`isLentMcpPath`, `index.ts:12717`) | ficam: `lent-mcp.test.ts` |
+| `server/lent-screen-guidance.ts` | **fica (modo local, 14-26)** | — | empréstimo (`index.ts:12976`) | ficam: `lent-screen-guidance.test.ts` |
+| `server/own-server-lending-refusal.ts` | **fica (modo local, 14-26)** | — | servidor próprio (`!CLOUD_HOME && … ownHome`, `index.ts:12962`) | — |
+| `server/routine-lending.ts` | **fica (modo local, 14-26)** | — | empréstimo em rotinas (`routes/routines.ts`) | ficam: `routine-lending-run.test.ts`, `routine-lending.test.ts` |
+| `server/workspace-backup-team-private.ts` | **fica (modo local, 14-26)** | — | backup do workspace (`off` no modo servidor; sai na 14-26); usa `CLOUD_NOBODY_KEY` | ficam: `workspace-backup-team-private.test.ts` |
+| `shared/cloud-computer.ts` | fica | — | Boat (`canWorkOnCloud`) | — |
+| `shared/cloud-computer-recovery.ts` | fica | — | Boat | ficam: `cloud-computer-recovery.test.ts` |
+| `shared/cloud-home.ts` | **sai** | T10 | `cloudHomeOffersPlace`: só `server/cloud-home.ts` e `src/lib/place.ts` (ramo do Cloud); depois da junção | — |
+| `shared/cloud-hints.ts` | fica (parcial: ramo sai) | T10 | reexporta `packages/phone-protocol/src/cloud-hints.ts`; as dicas da boas-vindas do Cloud saem com os consumidores (`src/lib/cloud-setup.ts`, `host/team-join-host.ts`); `TEAM_PERSONAL_HINTS` e `TEAM_LEFT_REFUSAL` a conferir na T10 | — |
+| `shared/team-backup.ts` | fica | — | modo servidor | — |
+| `shared/team-computer.ts` | fica | — | modo servidor | — |
+| `shared/team-files.ts` | fica | — | 12 / modo servidor | — |
+| `shared/team-presence.ts` | fica | — | modo servidor | — |
+| `shared/team-setup.ts` | fica | — | modo servidor | ficam: `team-setup.test.ts` |
+| `server/host/outside-lineage.ts` | **dúvida** | — | ver D1 | ficam: `outside-lineage.test.ts` |
+| `server/pages/access.ts` | **dúvida** | — | ver D3 | — |
+
+### 2.2 Desktop (`electron/`; o `.d.mts` e os `node-test` acompanham o `.mjs`)
+
+Ramos em `electron/main.mjs` e `preload.cjs` que saem na T8: imports e chamadas de `createCloudFocusWake` (`:83,261,1632`), `installCloudFiles` (`:86,2244`), `installTeamJoin` (`:87`), `createTeamProfileSeeds` (`:92,2195,2205`), e os canais deles em `preload.cjs`; os demais usos de `cloudAccount` ficam para a 14-26 (D7).
+
+| Arquivo | Classe | Tarefa | Evidência / quem alcança | Testes do módulo |
+| --- | --- | --- | --- | --- |
+| `electron/cloud-focus-wake.mjs` | **sai** | T8 | acorda o My Cloud pelo Admin; `cloudAccount` é `null` desde a 09-10 (`main.mjs:250`) e o módulo é desligado sem `DMZ_CLOUD_FOCUS_WAKE=1`; uso em `main.mjs:83,261,1632` | `cloud-focus-wake.node-test.mjs` |
+| `electron/team-join.mjs` | **sai** | T8 | `dmzbot://team/<id>`: abre um time pela sessão verificada do Admin | `team-join.node-test.mjs` |
+| `electron/team-join-main.mjs` | **sai** | T8 | `installTeamJoin` (`main.mjs:87`) | — |
+| `electron/team-profile-seed.mjs` | **sai** | T8 | perfil no servidor do Team Cloud (`main.mjs:2195,2205`, só com `place.kind === "team"`); `.d.mts` acompanha | `team-profile-seed.node-test.mjs` |
+| `electron/team-places.mjs` | **sai** | T8 | times da sessão verificada; `two-places-main.mjs` (14-26) perde o import; `.d.mts` acompanha | `team-places.node-test.mjs` |
+| `electron/team-move-main.mjs` | **sai** | T8 | mover bot do My Cloud para um time; `one-home-main.mjs` (14-26) perde o import; `.d.mts` acompanha | — |
+| `electron/server-cloud-links.mjs` | **sai** | T8 | servidores próprios ligando o My Cloud; `bot-link-main.mjs` (14-26) perde o import; `.d.mts` acompanha | `server-cloud-links.node-test.mjs` |
+| `electron/cloud-sync.mjs` | **sai** | T8 | Arquivos com o My Cloud (`/api/sync`, só no Cloud home); `src/components/FilesView.tsx` e `src/lib/cloud-files.ts` importam tipos (T9); `.d.mts` acompanha | `cloud-sync-name-collisions.node-test.mjs`, `cloud-sync-preload.node-test.mjs`, `cloud-sync-short-reads.node-test.mjs`, `cloud-sync.node-test.mjs` |
+| `electron/cloud-sync-main.mjs` | **sai** | T8 | `installCloudFiles` (`main.mjs:86,2244`) | `cloud-sync-main.node-test.mjs` |
+| `electron/cloud-sync-client.mjs` | **sai** | T8 | só `cloud-sync*` | `cloud-sync-client.node-test.mjs` |
+| `electron/cloud-sync-engine.mjs` | **sai** | T8 | idem | `cloud-sync-engine.node-test.mjs` |
+| `electron/cloud-sync-mark.mjs` | **sai** | T8 | idem | — |
+| `electron/cloud-sync-plan.mjs` | **sai** | T8 | idem | `cloud-sync-plan.node-test.mjs` |
+| `electron/cloud-sync-scan.mjs` | **sai** | T8 | idem (+ `lent-staged.mjs`, que sai) | `cloud-sync-scan.node-test.mjs` |
+| `electron/cloud-sync-state.mjs` | **sai** | T8 | idem | `cloud-sync-state.node-test.mjs` |
+| `electron/cloud-sync-rules.mjs` | **sai** | T10 | importado por `server/cloud-sync*.ts` e `server/lent-copies.ts` (saem na T4): só sai depois da junção; `.d.mts` acompanha | `cloud-sync-rules.node-test.mjs` |
+| `electron/lent-folders.mjs` | **sai** | T8 | pastas emprestadas ao My Cloud, só por `cloud-sync*`; `.d.mts` acompanha | `lent-folders.node-test.mjs` |
+| `electron/lent-staged.mjs` | **sai** | T8 | escrita em espera de pasta emprestada (`server/lent-copies.ts`), só por `cloud-sync.mjs` | `lent-staged.node-test.mjs` |
+| `electron/lent-git.mjs` | **sai** | T8 | só `cloud-sync.mjs`; `.d.mts` acompanha | `lent-git.node-test.mjs` |
+| `electron/cloud-rail.mjs` | **fica (modo local, 14-26)** | T8 (só Q246) | trilho e “Adicionar lugar” (`workspaces:add`/`probe`, `:275-283`) ficam pela resolução do orquestrador; o handler `workspaces:tailscale-peers` (`:284`) e `tailscalePeers` em `preload.cjs:203` saem pela Q246 (ver D6); `.d.mts` acompanha | ficam: `cloud-rail.node-test.mjs` |
+| `electron/cloud-home.mjs` | **fica (modo local, 14-26)** | — | mistura o My Cloud com ajudantes que o trilho, os perfis locais e a janela usam (`main.mjs:85`, `cloud-rail.mjs:13`, `home-window.mjs:12`, `cloud-list.mjs:3`); `.d.mts` acompanha | ficam: `cloud-home.node-test.mjs` |
+| `electron/cloud-list.mjs` | **fica (modo local, 14-26)** | — | `local-profiles.mjs`, `place-look.mjs`, `home-places.mjs`, `src/lib/places.ts`; `.d.mts` acompanha | ficam: `cloud-list.node-test.mjs` |
+| `electron/cloud-operation.mjs` | **fica (modo local, 14-26)** | — | palavras do Admin, mortas com `cloudAccount = null`, mas importadas por `cloud-home.mjs`, `cloud-list.mjs`, `home-window.mjs` (14-26); `.d.mts` acompanha | ficam: `cloud-operation.node-test.mjs` |
+| `electron/cloud-power.mjs` | **fica (modo local, 14-26)** | — | portão de energia usado por `computer-sharing.mjs`, `own-server-links.mjs`, `place-*.mjs`, `places-together.mjs`; `.d.mts` acompanha | ficam: `cloud-power.node-test.mjs` |
+| `electron/cloud-cadence.mjs` | **fica (modo local, 14-26)** | — | `home-window.mjs` e `move-status.mjs` (14-26) | ficam: `cloud-cadence.node-test.mjs` |
+| `electron/cloud-send.mjs` | **fica (modo local, 14-26)** | — | `place-move.mjs` (mover um bot entre os próprios lugares) e `own-home-main.mjs`; `.d.mts` acompanha | ficam: `cloud-send-big.node-test.mjs`, `cloud-send-move.node-test.mjs`, `cloud-send-team.node-test.mjs`, `cloud-send.node-test.mjs` |
+| `electron/cloud-send-main.mjs` | **fica (modo local, 14-26)** | — | `one-home-main.mjs` (servidor próprio como casa); `.d.mts` acompanha | — |
+| `electron/cloud-send-check.mjs` | **fica (modo local, 14-26)** | — | `cloud-send.mjs` | ficam: `cloud-send-check.node-test.mjs` |
+| `electron/cloud-send-kinds.mjs` | **fica (modo local, 14-26)** | — | idem | ficam: `cloud-send-kinds.node-test.mjs` |
+| `electron/cloud-send-parts.mjs` | **fica (modo local, 14-26)** | — | `cloud-send.mjs` e `server/cloud-send*.ts` (14-26); `.d.mts` acompanha | — |
+| `electron/cloud-space.mjs` | **fica (modo local, 14-26)** | — | `cloud-send-kinds.mjs` | — |
+| `electron/cloud-connections.mjs` | **fica (modo local, 14-26)** | — | `cloud-send.mjs`; `.d.mts` acompanha | ficam: `cloud-connections.node-test.mjs` |
+| `electron/cloud-logins.mjs` | **fica (modo local, 14-26)** | — | `cloud-send.mjs`, `cloud-send-main.mjs`; `.d.mts` acompanha | ficam: `cloud-logins.node-test.mjs` |
+| `electron/team-move.mjs` | **fica (modo local, 14-26)** | — | fases e diário de `place-move.mjs` e `bot-move-main.mjs`; `.d.mts` acompanha | ficam: `team-move-bring.node-test.mjs`, `team-move.node-test.mjs` |
+| `electron/lending-activity.mjs` | **fica (modo local, 14-26)** | — | empréstimo do computador | — |
+| `electron/lending-activity-window.mjs` | **fica (modo local, 14-26)** | — | idem | — |
+| `electron/lending-dialogs.mjs` | **fica (modo local, 14-26)** | — | idem | ficam: `lending-dialogs.node-test.mjs` |
+| `electron/lending-indicator.mjs` | **fica (modo local, 14-26)** | — | idem | — |
+| `electron/lending-target.mjs` | **fica (modo local, 14-26)** | — | idem; `.d.mts` acompanha | ficam: `lending-target.node-test.mjs` |
+| `electron/lending-words.mjs` | **fica (modo local, 14-26)** | — | idem | — |
+| `electron/lent-mcp.mjs` | **fica (modo local, 14-26)** | — | idem; `.d.mts` acompanha | ficam: `lent-mcp.node-test.mjs` |
+| `electron/lent-screen-failures.mjs` | **fica (modo local, 14-26)** | — | idem; `.d.mts` acompanha | — |
+| `electron/lent-screen-presence.mjs` | **fica (modo local, 14-26)** | — | idem; `.d.mts` acompanha | ficam: `lent-screen-presence.node-test.mjs` |
+| `electron/lent-screen-tools.mjs` | **fica (modo local, 14-26)** | — | idem; `.d.mts` acompanha | — |
+| `electron/move-lending.mjs` | **fica (modo local, 14-26)** | — | idem | ficam: `move-lending.node-test.mjs` |
+| `electron/server-lending.mjs` | **fica (modo local, 14-26)** | — | empréstimo a servidor próprio | — |
+| `electron/home-window.mjs` | **fica (modo local, 14-26)** | — | fronteira: abre o My Cloud e também a tela de casa deste computador; `.d.mts` acompanha | ficam: `home-window-clean.node-test.mjs`, `home-window-pairing.node-test.mjs`, `home-window-profile.node-test.mjs`, `home-window-recovery.node-test.mjs`, `home-window-states.node-test.mjs`, `home-window.node-test.mjs` |
+| `electron/one-home-main.mjs` | **fica (modo local, 14-26)** | — | fronteira: `own-home-main.mjs` (servidor próprio) reusa a mudança única; `cloudPage` fica | ficam: `one-home-main.node-test.mjs` |
+| `electron/start-place.mjs` | **fica (modo local, 14-26)** | — | fronteira: cai para My Cloud e depois para This Mac | ficam: `start-place.node-test.mjs` |
+| `electron/home-places.mjs` | **fica (modo local, 14-26)** | — | fronteira (lugares) | ficam: `home-places.node-test.mjs` |
+| `electron/two-places-main.mjs` | **fica (modo local, 14-26)** | — | fronteira; perde o ramo de times (T8) | — |
+| `electron/bot-link-main.mjs` | **fica (modo local, 14-26)** | — | fronteira (bot-link); perde `server-cloud-links` (T8) | ficam: `bot-link-main.node-test.mjs` |
+
+### 2.3 Cliente (`src/`)
+
+Ramos “Cloud (06)” da 04 em arquivos que ficam (T9): `App.tsx`, `AppNotices.tsx`, `Sidebar.tsx` (`TeamSideSwitch` `:1274`, `TeamSettingsDialog` `:1505`, `CloudOwner`), `SidebarFooterNav.tsx`, `DmzBotWelcome.tsx`, `HelperIntro`, `HelperSetup`, `SetupOffer.tsx`, `TemplateCard`, `onboarding/WelcomeFlow.tsx`, `FilesView.tsx` (Arquivos do My Cloud), `lib/usage-meter.ts` (plano), `lib/place.ts` (`cloudHomeOffersPlace`), `ChatMoreMenu.tsx` (compartilhar conversa), `bot-access/{VisibilitySection,ShareBotButton,HeaderShare,AskToChat,ShareBotDialog}` (04: dependem de `config.team`; conferir cada um contra `usePerPerson()`, detalhe 3).
+
+| Arquivo | Classe | Tarefa | Evidência / quem alcança | Testes do módulo |
+| --- | --- | --- | --- | --- |
+| `src/components/cloud-welcome/CloudWelcome.tsx` | **sai** | T9 | boas-vindas do Cloud: `cloudWelcomeVisible` → `setsUpCloud(viewer)` exige `viewer.cloudHome` (`lib/onboarding.ts:52`), que o servidor só manda com `CLOUD_HOME` (`server/index.ts:12584`) | `CloudWelcome.test.ts` |
+| `src/components/cloud-welcome/WelcomeBring.tsx` | **sai** | T9 | só `CloudWelcome` | `WelcomeBring.test.ts` |
+| `src/components/cloud-welcome/BringMyCloud.tsx` | **sai** | T9 | só `WelcomeBring` | `BringMyCloud.test.ts` |
+| `src/components/cloud-welcome/WelcomeSteps.tsx` | **sai** | T9 | só `CloudWelcome` | — |
+| `src/components/cloud-welcome/WelcomeKeeper.tsx` | **sai** | T9 | `App.tsx:568`; mesmo portão | `WelcomeKeeper.test.ts` |
+| `src/components/cloud-welcome/parts.tsx` | **sai** | T9 | só a boas-vindas do Cloud e `TeamWelcome` | — |
+| `src/lib/cloud-welcome.ts` | **sai** | T9 | idem | `cloud-welcome.test.ts` |
+| `src/lib/cloud-setup.ts` | **sai** | T9 | `cloudWelcomeStage` → `setsUpCloud` | `cloud-setup.test.ts` |
+| `src/components/CloudSetup.tsx` | **sai** | T9 | `App.tsx:567`; mesmo portão | `CloudSetup.test.ts` |
+| `src/components/CloudSetupSteps.tsx` | **sai** | T9 | só `HomeScreen.tsx` (14-26), no ramo do Cloud | — |
+| `src/components/CloudIntent.tsx` | **sai** | T9 | `lib/cloud-intent.ts:21` exige `viewer.cloudHome` | `CloudIntent.test.ts` |
+| `src/lib/cloud-intent.ts` | **sai** | T9 | idem; usos em `App.tsx`, `AppNotices.tsx` | `cloud-intent.test.ts` |
+| `src/components/CloudEngineSignIn.tsx` | **sai** | T9 | aberto pela boas-vindas e pela intenção do Cloud | `CloudEngineSignIn.test.ts` |
+| `src/components/CloudTimeZone.tsx` | **sai** | T9 | `due = viewer?.cloudHome && …` (`:30`) | `CloudTimeZone.test.ts` |
+| `src/components/CloudAsleepStrip.tsx` | **sai** | T9 | energia do Cloud (servidor `cloud-power.ts` sai na T4) | — |
+| `src/lib/cloud-power.ts` | **sai** | T9 | idem; ramos em `live-events.ts`, `api.ts`, `store.tsx`, `LiveConnectionStrip.tsx` | `cloud-power.test.ts` |
+| `src/lib/cloud-plan.ts` | **sai** | T9 | plano do Cloud (`PublishedPageCard.tsx`, `usage-meter.ts` no ramo `cloud-home`) | — |
+| `src/components/CloudOwner.tsx` | **sai** | T9 | dono do Cloud (`Sidebar.tsx`) | — |
+| `src/components/TeamWelcome.tsx` | **sai** | T9 | `teamWelcomeDue({ team, … })` com `team = config?.team` (`App.tsx:265-268`); `config.team` só vem do Cloud (detalhe 3) | `TeamWelcome.test.ts` |
+| `src/lib/team-welcome.ts` | **sai** | T9 | idem (`App.tsx`, `DmzBotWelcome.tsx`) | — |
+| `src/components/TeamSideSwitch.tsx` | **sai** | T9 | troca de lado do Team (Q5; 04: “saem do modo servidor”) | `TeamSideSwitch.dom.test.ts` |
+| `src/state/team-side.ts` | **sai** | T9 | idem; ramos em `bot-panel/Conversations.tsx`, `ChatMoreMenu.tsx`, `SetupOffer.tsx`, `TeamMapPage.tsx`, `lib/new-bot.ts`, `lib/own-team-bot.ts`, `state/thread-navigation.ts` | `team-side.test.ts` |
+| `src/components/TeamSettingsDialog.tsx` | **sai** | T9 | configurações do Team (Q5; 04) | — |
+| `src/lib/team-bulk-settings.ts` | **sai** | T9 | só `TeamSettingsDialog` | `team-bulk-settings.test.ts` |
+| `src/components/TeamPrivateChatsLine.tsx` | **sai** | T9 | 04 (lado privado do Team) | `TeamPrivateChatsLine.test.ts` |
+| `src/components/conversation-share/ConversationShareDialogs.tsx` | **sai** | T9 | compartilhamento de conversa do Team (Q5); o servidor responde 404 sem `team` | `ConversationShareDialogs.dom.test.ts` |
+| `src/components/conversation-share/ShareRowItems.tsx` | **sai** | T9 | idem | — |
+| `src/components/conversation-share/conversation-share.ts` | **sai** | T9 | idem | — |
+| `src/components/MoveToTeam.tsx` | **sai** | T9 | mover do My Cloud para um time (`electron/team-move-main.mjs` sai) | `MoveToTeam.test.ts` |
+| `src/lib/cloud-files.ts` | **sai** | T9 | Arquivos com o My Cloud (`electron/cloud-sync.mjs`); ramos em `FilesView.tsx`, `SidebarFooterNav.tsx`, `SidebarPhoneBar.tsx`, `SidebarProfileMenu.tsx` | — |
+| `src/components/devices/use-tailscale-peers.ts` | **sai** | T9 (Q246) | só `PlaceAddSheet.tsx`; ver D6 | — |
+| `src/components/MoveToMyCloud.tsx` | **fica (modo local, 14-26)** | — | também em `devices/DeviceMoveBots.tsx`, `LivesOn.tsx`, `MoveTo.tsx`, `Sidebar.tsx`, `SidebarBotMenu.tsx`; mudança de casa (na dúvida, 14-26) | ficam: `MoveToMyCloud.dom.test.ts` |
+| `src/components/AccountMove.tsx` | **fica (modo local, 14-26)** | — | mudança de casa (`lib/cloud-send.ts`) | ficam: `AccountMove.test.ts` |
+| `src/components/CloudSendStrip.tsx` | **fica (modo local, 14-26)** | — | idem | ficam: `CloudSendStrip.test.ts` |
+| `src/components/CloudKeepHere.tsx` | **fica (modo local, 14-26)** | — | idem (`ImportExportPage.tsx`) | ficam: `CloudKeepHere.test.ts` |
+| `src/lib/cloud-send.ts` | **fica (modo local, 14-26)** | — | `MoveToPlace.tsx`, `MoveBack.tsx`, `PlaceGroups.tsx`, `TwoPlacesCard.tsx`, `lib/places.ts` | ficam: `cloud-send.test.ts` |
+| `src/lib/cloud-work.ts` | **fica (modo local, 14-26)** | — | estado da janela de casa (`HomeScreen.tsx`, `ChatErrorBanner.tsx`, `LiveConnectionStrip.tsx`, `MediaCard.tsx`) | ficam: `cloud-work.test.ts` |
+| `src/lib/cloud-look.ts` | **fica (modo local, 14-26)** | — | aparência dos lugares (`PlaceMark.tsx`, `place-look.ts`, `SettingsNav.tsx`) | — |
+| `src/lib/cloud-extra.ts` | **fica (modo local, 14-26)** | — | `PlaceAddSheet.tsx`, `SwatchRadios.tsx` | — |
+| `src/components/cloud-buy/parts.tsx` | **fica (modo local, 14-26)** | — | `PlaceAddSheet.tsx`, `DesktopWorkspaceSwitcher.tsx`, `SidebarProfileMenu.tsx`, `whats-new/*` | — |
+| `src/components/LendComputerSwitch.tsx` | **fica (modo local, 14-26)** | — | empréstimo | ficam: `LendComputerSwitch.dom.test.ts` |
+| `src/components/LendingActivity.tsx` | **fica (modo local, 14-26)** | — | idem | — |
+| `src/lib/use-lend-computer.ts` | **fica (modo local, 14-26)** | — | idem | — |
+| `src/cloud-work-preview.tsx` | **fica (modo local, 14-26)** | — | prévia da janela de casa (`electron/home-window.mjs`) | — |
+| `src/components/PlaceAddSheet.tsx` | **fica (modo local, 14-26)** | — | resolução do orquestrador (passo 6a da 14-26); perde só a lista de pares do Tailscale (Q246) | ficam: `PlaceAddSheet.test.ts` |
+| `src/lib/cloud-guest.ts` | fica | — | nome do Cloud; `canWriteIn`/`reactorOf` servem à sessão com várias pessoas (modo servidor) | ficam: `cloud-guest.test.ts` |
+| `src/components/CloudBackendPicker.tsx` | fica | — | Boat/VPS do bot | ficam: `CloudBackendPicker.test.ts` |
+| `src/components/CloudComputerRecovery.tsx` | fica | — | Boat | ficam: `CloudComputerRecovery.dom.test.ts` |
+| `src/components/CloudScreenPreview.tsx` | fica | — | Boat | ficam: `CloudScreenPreview.test.ts` |
+| `src/components/ResetCloudComputerButton.tsx` | fica | — | Boat | ficam: `ResetCloudComputerButton.dom.test.ts`, `ResetCloudComputerButton.test.ts` |
+| `src/components/HostedMcpIcon.tsx` | fica | — | falso positivo: catálogo de apps MCP de terceiros | — |
+| `src/lib/hosted-mcp-apps.ts` | fica | — | idem | ficam: `hosted-mcp-apps.test.ts` |
+| `src/components/team-files/TeamFilesPage.tsx` | fica | — | 12 | ficam: `TeamFilesPage.test.ts` |
+| `src/state/team-chats.ts` | fica | — | modo servidor (04 T11) | ficam: `team-chats.session.test.ts`, `team-chats.test.ts` |
+| `src/state/team-people.ts` | fica | — | modo servidor (04 T11) | ficam: `team-people.test.ts` |
+| `src/state/team-presence.ts` | fica | — | modo servidor (04 T11) | ficam: `team-presence.dom.test.ts` |
+| `src/lib/team-browser.ts` | fica | — | modo servidor (04 D1) | ficam: `team-browser.test.ts` |
+| `src/lib/team-work-queue.ts` | fica | — | modo servidor (caixa) | ficam: `team-work-queue.test.ts` |
+| `src/lib/team-canvas.ts` | fica | — | 11 (mapa) | ficam: `team-canvas.test.ts` |
+| `src/lib/team-canvas-computers.ts` | fica | — | 11 | ficam: `team-canvas-computers.test.ts` |
+| `src/lib/team-canvas-dept-links.ts` | fica | — | 11 | ficam: `team-canvas-dept-links.test.ts` |
+| `src/lib/team-canvas-handoffs.ts` | fica | — | 11 | ficam: `team-canvas-handoffs.test.ts` |
+| `src/lib/team-map.ts` | fica | — | 11 | ficam: `team-map.test.ts` |
+| `src/lib/team-catalog.ts` | fica | — | modo servidor (biblioteca) | — |
+| `src/lib/team-news.ts` | fica | — | aviso de novidades | — |
+| `src/lib/own-team-bot.ts` | fica | — | perde o ramo de `team-side` (T9) | ficam: `own-team-bot.test.ts` |
+| `src/components/RoutineCalendarPage.tsx` | fica | — | falso positivo (“ca**lend**ar”); 10 | ficam: `RoutineCalendarPage.dialogs.test.ts`, `RoutineCalendarPage.ime.test.ts`, `RoutineCalendarPage.simple.test.ts`, `RoutineCalendarPage.test.ts` |
+| `src/components/automations/AutomationsCalendar.tsx` | fica | — | falso positivo | — |
+| `src/components/routines/CalendarEventCard.tsx` | fica | — | falso positivo | ficam: `CalendarEventCard.test.ts` |
+| `src/components/routines/CalendarGrid.tsx` | fica | — | falso positivo | — |
+| `src/components/routines/CalendarSidebar.tsx` | fica | — | falso positivo | — |
+| `src/lib/calendar-calls.ts` | fica | — | falso positivo | — |
+| `src/lib/routine-calendar.ts` | fica | — | falso positivo | ficam: `routine-calendar.test.ts` |
+
+### 2.4 Testes sem o nome do módulo (além da coluna “Testes”)
+
+| Teste ou fixture | Classe | Tarefa |
+| --- | --- | --- |
+| `server/cloud-browser/cloud-browser.test.ts`, `hardening.test.ts`, `download-disk-failure.test.ts`, `server/cloud-browser/testing/fake-computer.ts` | **sai** | T5 |
+| `server/host/browser-cloud-sandbox.test.ts` | **sai** | T5 |
+| `server/cloud-installation-removed.test.ts` | **sai** | T4 (`routes/cloud-signed.ts`) |
+| `server/testing/lending-memory-reference.ts` | **sai** | T4 |
+| `electron/cloud-files-accounts.node-test.mjs` | **sai** | T8 (`cloud-sync-main.mjs`) |
+| `electron/team-move-bring.node-test.mjs` | **sai** | T8 (`team-move-main.mjs`) |
+| `electron/fixtures/cloud-sync-fake-cloud.mjs` | **sai** | T8 |
+| `scripts/testing/cloud-welcome-preview.tsx` | **sai** | T10 |
+| `server/cloud-home-refused.test.ts`, `server/hosted-workspace-refused.test.ts` | **fica**: provam a recusa; passam a cobrir `retired-modes.ts` sem mudar o que provam (a coluna “Testes” os lista junto de `cloud-home.ts`/`enterprise.ts`; não saem) | T2 |
+| `server/cloud-home-address.test.ts` | sai com `cloud-home.ts` se só cobre o endereço do Cloud; conferir na T2/T4 | T4 |
+| `electron/cloud-send-team.node-test.mjs`, `electron/cloud-first-open.node-test.mjs`, `electron/cloud-lending.node-test.mjs`, `electron/cloud-provider-move.node-test.mjs`, `server/team-move-scope.test.ts` | fica (modo local, 14-26) | — |
+| `scripts/testing/cloud-preview.e2e.test.ts`, `cloud-preview.tsx` | fica (Boat) | — |
+
+Testes que **ficam e perdem casos** do Cloud (mudar o mínimo, na tarefa do módulo): `scripts/docker-image.test.ts` (T2/T10), `server/bot-box/{box,detect,env,tool-caches}.test.ts`, `server/cache-sweep/sweeper*.test.ts`, `server/claude-sign-in-viewer.test.ts`, `server/config.test.ts`, `server/drivers/acp/opencode-go.test.ts`, `server/drivers/agents-*.test.ts`, `server/drivers/chat-mcp-*.test.ts`, `server/drivers/codex-account-home.test.ts`, `server/drivers/codex-turns-{4,6}.test.ts`, `server/drivers/own-mcp-http.test.ts`, `server/host/browser.test.ts`, `server/live-call.test.ts`, `server/managed-policy.test.ts`, `server/perf/disk-usage.test.ts`, `server/plan-usage.test.ts`, `server/process-room.test.ts`, `server/registry-c1-backups.test.ts`, `server/routes/instances.test.ts`, `server/system-prompt.test.ts`, `server/identity/route-gate.test.ts:75` (`/api/cloud/plan`), `server/group-local-vm.e2e.test.ts`, `server/parallel-threads.e2e.test.ts`, `server/x-research.e2e.test.ts`, `scripts/testing/deploy-update.test.ts`, `scripts/testing/included-hosting-ui.e2e.test.ts`, `src/locales/vocabulary.test.ts`, `electron/updater.test.mjs` (importa `myCloudOrigin`, 14-26).
+
+## 3. Rotas da tabela de permissões (`server/identity/route-permissions.ts`) `[05]`
+
+**Saem na 13-06** (linha da tabela, handler e catraca no mesmo commit):
+
+| Linha | Handler | Tarefa | Evidência |
+| --- | --- | --- | --- |
+| `off("/api/cloud/*")` `:359` | `routes/cloud-signed.ts`, `cloud-power.ts`, `cloud-woke.ts`, `cloud-team-policy.ts`, `cloud-team-roster.ts`, `cloud-home.ts` (`/health`, `/pairing`), `cloud-diagnose.ts`, `cloud-team-admin.ts`, `host/team-away.ts`, `team-slack.ts` (`/machines/slack`) | T3/T4 | só com `cloudHome`; os caminhos `/api/cloud/pages/token` e `/api/cloud/community/submissions` são chamadas de saída (D3) |
+| `off("/api/sync/*")` `:363` | `routes/cloud-sync.ts` | T4 | `cloudHome()` (`:37`) |
+| `off("/api/slack/team/*")` `:371` | `routes/team-slack.ts` | T3 | |
+| `off("/api/team-move-in/*")` `:372` | `team-move-in.ts` | T3 | `CLOUD_TEAM ?` |
+| `off("/api/team/phone-pairing")` `:373`, `off("/api/team/phones/*")` `:374` | `routes/team-phone.ts` | T3 | `PASS` sem `team` (`:63,75`) |
+| `off("/api/bots/:id/tasks/:id/share")` `:347` | `routes/conversation-share.ts` | T3 | 404 sem `team` (`:93-94`) |
+| `base(["GET","POST"], "/api/bots/:id/memory/team")` `:120`, `base(["DELETE"], "/api/bots/:id/memory/team/:id")` `:121` | `routes/conversation-share.ts` | T3 | idem |
+| `need("server.manage", "/api/starter/*")` `:313` | `routes/starter-awake.ts` | T4 | Starter Cloud |
+| `base(["GET"], "/api/board")` `:90`, `base(["POST"], "/api/board/items")` `:91`, `base(["PATCH","DELETE"], "/api/board/items/:id")` `:92` | `routes/board.ts` (e `routes/board-tools.ts`, rota interna) | T3, se D8 confirmar | `PASS` sem `on()` = `Boolean(CLOUD_TEAM)` (`routes/board.ts:67`, `board/wiring.ts:63`) |
+
+**Ficam (modo local, 14-26)** apesar do motivo “Cloud, going away in 2026-12-13-06” que a 05 escreveu (o texto do motivo pode passar a citar a 14-26): `/api/cloud-send/*` `:360`, `/api/cloud-connections/*` `:361`, `/api/cloud-move/*` `:362`, `/api/shared-computers/*` `:364`, `/api/bot-link/*` `:365`, `/api/bot-moves/*` `:366`, `/api/move/*` `:367`, `/api/fleet/*` `:370`, `/api/places/*` `:378`, `/api/desktop/*` `:379`, `/api/phones/*` `:375`, `/api/usb-phones/*` `:376`, `/api/setup-import/*` `:377`. `bot-moves` é criado quando `!CLOUD_HOME && !HOSTED_WORKSPACE` (`index.ts:12008`), ou seja, no modo local.
+
+**Ficam (Boat):** `off("/api/boat/*")` `:368` (`boat-sign-in-host.ts`: conta Boat própria) e `off("/api/box/*")` `:369` (sem handler de produção; só `server/testing/fake-boat-oauth.ts`). O motivo “Cloud” da 05 não confere; a linha não é da 13-06.
+
+**Ficam no modo servidor** com nome de time: `/api/team-files*`, `/api/team-map`, `/api/team/people`, `/api/team/my-connections/*` (12), `/api/team-computers/*`, `/api/teams/*`, `/api/team-library/*`, `/api/team/*`, `/api/team/reports-to`, `/api/team-memory/*`, `/api/me/welcome`, `/api/workspace/*`, `/api/workspace/banner`, `/api/calendar-calls/*`.
+
+Catracas de rota: `scripts/testing/route-permission-ratchet.test.ts` não lista rotas do Cloud por nome; acerta-se pela própria tabela. `server/identity/route-gate.test.ts:75` usa `/api/cloud/plan` (T4).
+
+## 4. Catracas, catálogo e pacotes
+
+### 4.1 `REMAINING` (`scripts/testing/admin-scope-ratchet.test.ts`)
+
+| Entrada | Hoje | Depois | Tarefa |
+| --- | --- | --- | --- |
+| `server/cloud-owner.ts` (2) | motivo genérico de modo local | sai com o arquivo | T4 |
+| `server/index.ts` (10) | “Cloud owner and move-in: 2026-12-13-06 (6)” | 4, sem citar a 06 | T3/T4/T7 |
+| `server/sessions.ts` (3) | “a personal Cloud's admin-only sessions: 2026-12-13-06 (1)” | 2 (o `if (CLOUD_PERSONAL) sessions.requireAdmin(` do `index.ts` e o ramo em `sessions.ts`) | T4/T7 |
+| `server/host/first-hour-host.ts` (1) | “a personal Cloud's first hour: 2026-12-13-06” | sai a entrada (o arquivo fica) | T4 |
+| `server/routes/conversation-share.ts` (1) | “a Team Cloud's alone: 2026-12-13-06” | sai com o arquivo | T3 |
+| `server/routes/cloud-sync.ts` (1) | motivo genérico | sai com o arquivo | T4 |
+| `server/routes/team-phone.ts` (1) | motivo genérico | sai se a checagem estiver nas rotas de telefone (conferir) | T3 |
+| `server/routes/team-owners.ts` (1) | motivo genérico | conferir se a checagem está num ramo `team` | T7 |
+
+As demais entradas com “pairing, Cloud, phones, desktop” (`own-home.ts`, `cli-pairing.ts`, `host/phones.ts`, `routes/shared-computers.ts`, `routes/cli-login.ts`, `routes/email-sign-in.ts`, `routes/local-apps.ts`, `routes/pair-extension.ts`, `routes/share-computer.ts`) são do modo local (14-26).
+
+`scripts/testing/file-size-ratchet.test.ts:19` (`server/index.ts`: 14915) baixa na tarefa que encolhe o `index.ts`. `src/components/RoutineCalendarPage.tsx` (`:29`) não muda (falso positivo).
+
+### 4.2 Catálogo (`src/locales/en.json`, 13.780 chaves)
+
+Prefixos candidatos (a T10 apaga só as chaves sem uso depois da junção, por busca de uso):
+
+| Prefixo | Chaves | Destino provável |
+| --- | --- | --- |
+| `cloudWelcome.*` (`bring`, `files`, `step`, `engine`, `done`, `invite`, `compact`) | ≈50 | sai (boas-vindas do Cloud) |
+| `cloudSetup.*`, `cloudIntent.*`, `cloudHowTo.*`, `cloudHome.*` | ≈35 | sai |
+| `cloudBuy.*` (`signIn`, `pay`, `setup`, `extra`, `benefit`, `row`, `color`, `card`, `plan`, `timeline`, `one`, `team`, `promise`, `ready`) | ≈130 | parte fica com `cloud-buy/parts.tsx` (14-26); o resto sai por busca de uso |
+| `teamSettings.*`, `teamMove.refused`, `native.teamMove`, `server.teamSlack`, `chat.cloudGuest` | ≈25 | sai (conferir `chat.cloudGuest`, usado por `lib/cloud-guest.ts`, que fica) |
+| `native.cloud.*` (46), `cloudAccount.keepHere`, `cloudSend.*` (≈120), `botAccess.cloud`, `vm.cloud` | ≈200 | ficam enquanto o código 14-26 os usar; sai o que só a T8/T9 usava |
+| `server.cloudComputer`, `server.cloudReset`, `computer.cloud`, `hostedMcp.*` | — | ficam (Boat; apps MCP de terceiros) |
+
+### 4.3 Pacotes
+
+Nenhuma dependência de `package.json` é importada só por arquivos que saem (varredura dos imports de produção em `server/`, `shared/`, `electron/`, `src/`, `scripts/`, `companion/`, `packages/`). A T10 refaz a varredura depois da junção.
+
+## 5. Scripts, workflows, `deploy/`, `packages/` e companion
+
+| Arquivo | Classe | Tarefa | Evidência |
+| --- | --- | --- | --- |
+| `scripts/bundle-server.mjs` | fica (parcial) | T2/T10 | entradas `cloud-home-start.ts` (`:94`) e `lending-memory.worker.ts` (`:52`) saem |
+| `Dockerfile` (estágios `edge`, `tunnel`, `cloud-home`, `:33-47`, `:140-235`) | **sai** (os três estágios) | T10 (o `test -f cloud-home-start.js`, `:214`, quebra na T2) | só o estágio `cloud-home` usa `edge` e `tunnel`; o alvo `server` (`:238`) não |
+| `deploy/fly/Caddyfile`, `Caddyfile.tls`, `Caddyfile.tunnel`, `edge-routes.caddy`, `fly.toml` | **dúvida** (D2) | T10 | só o estágio `cloud-home` os copia (`Dockerfile:195`) |
+| `scripts/docker-image.test.ts` | fica (parcial) | T2/T10 | importa `cloud-home-start.ts` (`:8`) e `cloudHomeConfiguration` (`:7`) |
+| `scripts/launch-team-board.ts` | **sai** | T10 | “A throwaway Team Cloud on this computer”; usa `cloudPairingSignature` |
+| `scripts/verify-cloud-welcome.ts`, `scripts/testing/cloud-welcome-preview.tsx` | **sai** | T10 | boas-vindas do Cloud |
+| `scripts/verify-cloud-preview.ts`, `scripts/testing/cloud-preview.tsx`, `cloud-preview.e2e.test.ts` | fica (Boat) | — | `ComputerPanel` com transporte Boat |
+| `scripts/verify-cloud-rail.ts` | fica (modo local, 14-26) | — | trilho |
+| `scripts/verify-lend-automatically.ts`, `scripts/verify-windows-lend.ts`, `scripts/smoke-cua-win-lend.{mjs,electron.cjs}`, `scripts/testing/lend-automatically-preview.tsx` | fica (modo local, 14-26) | — | empréstimo |
+| `scripts/smoke-login-handoff.cjs` e o passo de `ci.yml:419-421` | fica (modo local, 14-26) | — | caminho do segredo de `cloud-logins.mjs`, que serve também à mudança para o servidor próprio |
+| `ci.yml:383` (`smoke:cua-win-lend`), `package.json:66` | fica (modo local, 14-26) | — | |
+| `scripts/bench-team-memory-search.ts`, `scripts/verify-team-backup.ts`, `scripts/testing/team-*-ui.e2e.test.ts`, `team-computers-*` | fica (modo servidor) | — | sem variável do Cloud |
+| `scripts/prepare-cloudflared.mjs`, `prepare-cloudflared.test.mjs`, `scripts/testing/cloudflared-pins.test.ts` | fica | — | falso positivo (`cloudflared`) |
+| `deploy/e2e/own-server-link-ssh.mjs` | fica (modo local, 14-26) | — | bot-link |
+| `packages/phone-protocol/src/cloud-hints.ts` | fica (parcial) | T10 | segue `shared/cloud-hints.ts`; `packages/phone-protocol` fica pela 14-26 |
+| `packages/phone-protocol/src/team-presence.ts`, `team-setup.ts` | fica | — | modo servidor |
+| `companion/` | — | — | nenhum arquivo com o critério |
+| `.github/workflows/` | — | — | nenhum job só do Cloud (os achados acima são do modo local) |
+
+## 6. Documentação (Tarefa 11)
+
+**Saem:** `apps/docs/content/docs/getting-started/using-the-desktop-app-with-my-cloud.mdx`, `apps/docs/content/docs/troubleshooting/google-sign-in-cloud-browser.mdx`, `docs/cloud-turn-cap.md`, `docs/team-slack.md`, `docs/verification/team-slack.md`, `docs/team-board.md` e `docs/verification/team-board.md` (se D8 confirmar), as imagens de `docs/screenshots/docs-my-cloud-*.png`, `docs/screenshots/automations-journey/cloud/`, `docs/pr-screenshots/storage-view/storage-team-cloud-*`, `docs/verification/evidence/whats-new/cloud-*` e `docs/verification/evidence/cloud-plan-cards/` (conferir se alguma página viva as cita antes).
+
+**Ajustar (citam o Cloud de passagem):** `docs/files.md` (35 menções), `docs/bot-box.md`, `docs/multi-device.md`, `docs/announcements.md`, `docs/self-hosting.md`, `docs/memory.md`, `docs/browser-packaging.md`, `docs/proactive-routines.md`, `docs/idle-reclaim.md`, `docs/feature-flags.md`, `docs/custom-mcp-servers.md`, `docs/ios-companion.md`, `docs/bitwarden.md`, `docs/routine-schedules.md`, `docs/team-files.md`, `docs/team-incidents.md`, `docs/design/self-hosted-design.md`, `docs/verification/{talk-shortcut,own-home,proactive-routines,live-calls,team-access,question-cards,published-apps,onboarding}.md`, `apps/docs/content/docs/security/permissions-and-secrets.mdx`, `getting-started/move-from-grok-bot.mdx`, `features/automation.mdx`, `troubleshooting/logs.mdx`, `computers/cloud-and-vps.mdx` (Boat fica: só tirar o Cloud do OpenMausBot).
+
+**Ficam (modo local, 14-26):** `apps/docs/.../computers/lend-to-your-server.mdx`, `docs/verification/cloud-rail.md`, `docs/verification/evidence/{lend-automatically,windows-lend,cloud-move-warning,cloud-sidebar-night}/`, `docs/pr-screenshots/{cloud-rail,rail-this-mac,rail-workspaces}/`. **Ficam:** `docs/verification/cloud-preview.md` (Boat), `apps/docs/.../connected-apps/self-hosted-composio.mdx`, `docs/team-sharing.md` e `docs/verification/team-sharing.md` (modelos de bot, não compartilhamento de conversa), os `team-*` de verificação do modo servidor e os falsos positivos de “calendar”.
+
+**Charters (T11):** Integrações e serviços auxiliares (`context.md:16,22,26,34-36,45,53,55,64,68-69,80,83,91`), Servidor e conversas, Interface e desktop, Distribuição e operação (estágio `cloud-home`, `deploy/fly/`). `.oss-scanner/threat_model.md:28,279` cita o estágio `cloud-home` e `deploy/fly/`.
+
+## 7. Lista à parte: fica (modo local, 14-26) — insumo do plano da 2026-12-14-26
+
+A 13-06 não retira nada disto; o que for só do Cloud dentro desses arquivos (ramos) sai na 13-06, como dito no quadro.
+
+- **Servidor, mudança de casa para o servidor próprio:** `cloud-send.ts`, `cloud-send-{arrived,chats,files,kinds,lease,manifest,memory,rows,scope,verify}.ts`, `routes/cloud-send.ts`, `cloud-chat-merge.ts`, `cloud-owner-lines.ts`, `cloud-connections.ts`, `cloud-connections-host.ts`, `routes/cloud-connections.ts`, `cloud-move-http.ts`, `own-home.ts`, `bot-moves.ts` e `routes/bot-moves.ts`, `move-*`, `routes/places-elsewhere.ts`, `bot-link/*`. Atenção: `cloud-connections.ts` exporta `launcherOf` para `mcp-start-time.ts` e `addressHere`/`runsHere` para `move-changes.ts`.
+- **Servidor, empréstimo:** `browser/lent-chrome.ts`, `lent-computers.ts`, `lent-mcp.ts`, `lent-screen-guidance.ts`, `own-server-lending-refusal.ts`, `routine-lending.ts`, `shared-computers.ts`, `routes/shared-computers.ts`, `workspace-backup-team-private.ts` (backup do workspace), `cloud-team-policy.ts` (`remoteAccessPaths(false)`, caminhos de pareamento).
+- **Desktop:** `cloud-rail.mjs` (com `workspaces:add`/`probe`), `cloud-home.mjs`, `cloud-list.mjs`, `cloud-operation.mjs`, `cloud-power.mjs`, `cloud-cadence.mjs`, `cloud-send.mjs`, `cloud-send-{main,check,kinds,parts}.mjs`, `cloud-space.mjs`, `cloud-connections.mjs`, `cloud-logins.mjs`, `team-move.mjs`, `lending-{activity,activity-window,dialogs,indicator,target,words}.mjs`, `lent-mcp.mjs`, `lent-screen-{failures,presence,tools}.mjs`, `move-lending.mjs`, `server-lending.mjs`, `home-window.mjs`, `one-home-main.mjs`, `start-place.mjs`, `home-places.mjs`, `two-places-main.mjs`, `bot-link-main.mjs` (e os `.d.mts` e `node-test` de cada um). Em `main.mjs`, os ramos do My Cloud que dependem de `cloudAccount` (`:261,603,1141,1149,1170,1206,1371,1631,1713,2167,2178,2194,2199,2232`) ficam para a 14-26 (ver D7).
+- **Cliente:** `PlaceAddSheet.tsx`, `MoveToMyCloud.tsx`, `AccountMove.tsx`, `CloudSendStrip.tsx`, `CloudKeepHere.tsx`, `lib/cloud-send.ts`, `lib/cloud-work.ts`, `lib/cloud-look.ts`, `lib/cloud-extra.ts`, `cloud-buy/parts.tsx`, `LendComputerSwitch.tsx`, `LendingActivity.tsx`, `lib/use-lend-computer.ts`, `src/cloud-work-preview.tsx`, `HomeScreen.tsx`.
+- **Scripts, CI e docs:** `scripts/verify-cloud-rail.ts`, `verify-lend-automatically.ts`, `verify-windows-lend.ts`, `smoke-cua-win-lend.*`, `smoke-login-handoff.cjs` (e `ci.yml:383,419-421`), `scripts/testing/lend-automatically-preview.tsx`, `deploy/e2e/own-server-link-ssh.mjs`, `apps/docs/.../lend-to-your-server.mdx`, `docs/verification/cloud-rail.md`.
+- **Rotas:** as 13 linhas listadas em §3 (“Ficam (modo local, 14-26)”).
+- **Correção ao mapa da 14-26:** os e2e `cloud-computer-*` e a prévia `cloud-preview` não são da 13-06: são do Boat e ficam (§0, correção 1).
+
+## 8. Dúvidas, com evidência e recomendação
+
+**D1. Confinamento de trabalho de fora (`server/host/outside-lineage.ts` e afins).** Evidência: o confinamento só liga com `deps.home && deps.team` (`outside-lineage.ts:78`; ramos de time em `:91`, `:106`, `:116`), e o `index.ts` passa `home: Boolean(CLOUD_HOME), team: Boolean(CLOUD_TEAM), solo: () => cloudHome?.solo() === true` (`:2757-2758`): hoje nunca confina. Mas o módulo é criado sempre e responde por regras vivas fora do Cloud: `eventTurn`, `confinedWork` (`index.ts:5073`, `5282`, `5350`), `routineFromOutside` (`:13129`), `mayReach` (`:13709`, `13750`), `guestEngineRefusal`, `outsideWorkStaysHere`. Quem usa: `index.ts`, `bot-link/owner-lineage.ts` (14-26), `host/outside-writes.ts`, `host/work-thread.ts`; afins: `host/outside-fence.ts` (usado por `bot-link/far-side.ts`, `host/team-messages.ts`, `index.ts`), `host/outside-writes.ts`, `outside-file-guard.ts` (sem relação com o Cloud: abrir arquivo fora do workspace). O que quebra se sair: o arquivo inteiro não pode sair (perderia as regras de alcance de hoje); tirar só os ramos de `home`/`team`/`solo` remove o confinamento que a 2026-12-13-14 quer reusar. Opções: (a) **fica (14)**: o módulo fica intacto, e o `index.ts` passa `home: false, team: false, solo: () => false` literais, sem constante do Cloud; (b) tirar os ramos do Cloud, e a 14 reescreve o confinamento. Recomendação: (a).
+
+**D2. `deploy/fly/` e o estágio `cloud-home` do `Dockerfile`.** Evidência: `deploy/fly/*` é a borda (Caddy) de “one DMZ Cloud home machine” (`Caddyfile:1`), copiada só pelo estágio `cloud-home` (`Dockerfile:195`), que também usa os estágios `edge` e `tunnel` (`:166-167`) e sobe `cloud-home-start.js` (`:214,235`). Pelo critério da Q1, tudo isso sai na 13-06. A Q333 da 14-26 disse que `deploy/fly/` “só perde a menção ao Cloud”. Recomendação: os três estágios e `deploy/fly/` saem na 13-06 (T10), e o orquestrador avisa a 14-26. Se o usuário preferir a Q333, fica `deploy/fly/` com o texto ajustado, e só o estágio sai.
+
+**D3. Publicação de páginas e da comunidade pelo Admin (`server/pages/access.ts`, `server/share-publish.ts`).** Evidência: `PagesAccess` tem o tipo `home` (Cloud, assinado com o segredo do Cloud) e o tipo `desktop` (token da conta DmzBot do desktop, que é `null` desde a 09-10). Os dois falam com o Admin (`/api/cloud/pages/token`, `/api/cloud/community/submissions`), retirado na 09-10. O critério da Q1 só leva o tipo `home` e o uso de `cloudSignedTimestamp`. Recomendação: a 13-06 tira o tipo `home` (T4) e deixa o resto para quem cuidar da publicação. A alternativa é tirar tudo agora, como código morto da 09-10.
+
+**D4. `DMZ_HOSTED_MODELS` sem workspace hospedado.** Evidência: hoje, `DMZ_HOSTED_MODELS` ou `DMZ_HOSTED_MODEL_TOKEN` sem `DMZ_ADMIN_*` completo faz `hostedModelPolicy` lançar “Hosted model access requires complete portal-managed configuration” (`hosted-models.ts:25-30`), e o servidor não sobe. Com `hosted-models.ts` fora, essas variáveis passam a ser ignoradas, uma pequena mudança de partida. Recomendação: incluir as duas na recusa de `retired-modes.ts` (T2) com a mensagem do workspace hospedado, para manter o comportamento; alternativa: aceitar que passem a ser ignoradas.
+
+**D5. Tiers do Team e a 2026-12-13-12.** Evidência: `team-tiers.ts` só recebe regras de `cloud-team-policy.ts` (Admin); `host/team-connections-host.ts` (fica, 12) usa `teamTierFor`, `tierAllowsApp` e `tierAllowsModel`. Sem o Cloud, nenhuma regra existe e o ramo deixa tudo passar. Recomendação: `team-tiers.ts` e o ramo de tier saem (T3), porque a 12 religa conexões por pessoa, não planos. Se a 12 quiser limitar apps por perfil, ela usa as permissões.
+
+**D6. Q246 × emenda da Q301 (`workspaces:tailscale-peers`).** Evidência: a Q246 tirava o handler “junto com `cloud-rail.mjs`”; pela resolução do orquestrador, `cloud-rail.mjs` e o `PlaceAddSheet` ficam até a 14-26. O handler (`cloud-rail.mjs:284`), `tailscalePeers` (`preload.cjs:203`), `src/components/devices/use-tailscale-peers.ts` e a lista de pares no `PlaceAddSheet.tsx:134` só servem ao modo local, e a emenda da Q301 diz que a 13-06 não retira nada do modo local. Classifiquei como **sai** (T8/T9), seguindo a instrução da Q246. Recomendação: passar esses quatro pontos à 14-26 (que absorveu o resto do Tailscale), para não mexer no `PlaceAddSheet` duas vezes.
+
+**D7. `cloudAccount = null` no desktop.** Evidência: `electron/main.mjs:250` fixa `const cloudAccount = null` (09-10), o equivalente no desktop a `CLOUD_HOME`; 24 usos em `main.mjs`. Resolver esses ramos pelo valor de hoje deixaria sem uso `cloud-home.mjs`, `cloud-list.mjs`, `cloud-operation.mjs`, `cloud-cadence.mjs` e parte da janela de casa, que o inventário marcou como 14-26 pela regra “na dúvida, 14-26”. Recomendação: a T8 resolve só os ramos que ligam os arquivos marcados **sai**; o resto vai ao passo 6a da 14-26, que tira o desktop local inteiro.
+
+**D8. Team Board (`server/board/` e rotas `/api/board*`), achado fora do critério por nome.** Evidência: `createTeamBoard({ team: Boolean(CLOUD_TEAM) })` (`index.ts:11337`) e `const on = () => deps.team` (`board/wiring.ts:63`); as rotas respondem `PASS` sem `on()` (`routes/board.ts:1-2,67`) e a ferramenta interna responde 404 “Work items exist only on a Team Cloud” (`routes/board-tools.ts:258`). Mas as linhas `base` (`route-permissions.ts:90-92`) estão no modo servidor, e o cliente busca `/api/board` em `src/components/room-feed/use-room-work.ts:29`, hook que a 04 marcou para ligar no modo servidor (T11), hoje recebendo 404. Arquivos: `server/board/{dispatcher,host,state,store,wiring}.ts`, `server/routes/board.ts`, `server/routes/board-tools.ts` e os testes; `shared/board.ts` e `packages/phone-protocol/src/board.ts` (tipos de `src/lib/room-work.ts`); `docs/team-board.md`, `docs/verification/team-board.md`, `scripts/launch-team-board.ts`. Recomendação: sai (T3 no servidor; na T9, a busca de `use-room-work.ts` e o que só ela mostra; os tipos de `shared/` na T10), porque só um Team Cloud liga o quadro. Alternativa: fica para uma mudança que religue o quadro pela pessoa, como a 10, a 11 e a 12.
+
+Pontos a conferir na tarefa, sem dúvida de escopo: `host/idle-reclaim.ts` (o que sobra sem `idleReclaimNote`), `host/lending-lifts.ts` (`changedWords`, `handedInSince` fora do bloco), `shared/cloud-hints.ts` (`TEAM_PERSONAL_HINTS`, `TEAM_LEFT_REFUSAL`), as entradas de `REMAINING` de `routes/team-phone.ts` e `routes/team-owners.ts`, e `server/cloud-home-address.test.ts`.
