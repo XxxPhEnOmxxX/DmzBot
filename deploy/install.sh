@@ -1317,8 +1317,10 @@ wait_healthy() {
   return 1
 }
 
+# Through Caddy, the server in server mode answers its health with {"ok":true} and nothing else (Q235): what it tells its
+# own machine names the app and its pid, so an answer that only names DmzBot is not the edge reaching it.
 https_answers() {
-  curl -fsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health" 2>/dev/null | grep -q dmzbot
+  [ "$(curl -fsS --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/health" 2>/dev/null)" = '{"ok":true}' ]
 }
 
 wait_https() {

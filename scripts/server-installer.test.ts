@@ -37,7 +37,7 @@ const REAL_TOOLS = ["sed", "awk", "grep", "cat", "head", "tail", "tr", "sort", "
 const HEALTHY = {
   FAKE_UID: "0", FAKE_ARCH: "x86_64", FAKE_CPUS: "4", FAKE_FREE_GB: "80", FAKE_DOCKER: "27.3.1", FAKE_SECURITY: '["name=apparmor","name=seccomp,profile=builtin"]',
   FAKE_COMPOSE: "0", FAKE_PUBLIC_IP: "203.0.113.7", FAKE_LOCAL_IP: "10.0.0.5", FAKE_DNS: "203.0.113.7", FAKE_NOW: "1794268800", FAKE_THEIRS: "1794268790",
-  FAKE_STABLE: "404", FAKE_RELEASE: "v0.1.151", FAKE_RELEASE_STATUS: "200", FAKE_HEALTH: "healthy", FAKE_HTTPS: "dmzbot",
+  FAKE_STABLE: "404", FAKE_RELEASE: "v0.1.151", FAKE_RELEASE_STATUS: "200", FAKE_HEALTH: "healthy", FAKE_HTTPS: '{"ok":true}',
   FAKE_IMAGE_ENV: '["PATH=/usr/bin","HOME=/data","DMZ_SERVER_IMAGE=1"]', FAKE_BOX_CHECK: BOX_PASSED, FAKE_SOURCE: "published",
   DMZ_INSTALL_CADDY_IMAGE: CADDY_IMAGE,
 };
@@ -426,6 +426,13 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(noCertificate.status).toBe(1);
     expect(noCertificate.stderr).toContain("DmzBot is running, but https://bots.example.com did not answer within 10 seconds, usually because the certificate could not be issued.");
     expect(noCertificate.all).not.toContain("DmzBot is running at");
+    // Through Caddy, the server in server mode says only {"ok":true} (Q235); what it tells its own machine, or a page
+    // that merely names DmzBot, is not that.
+    for (const body of ['{"app":"dmzbot","pid":7}', '{"ok":false}', '<html>dmzbot</html>', '{"ok":true}x']) {
+      const other = run([...INSTALL], { env: { FAKE_HTTPS: body, DMZ_INSTALL_HTTPS_WAIT_S: "5" } });
+      expect(other.status, body).toBe(1);
+      expect(other.stderr, body).toContain("DmzBot is running, but https://bots.example.com did not answer within 5 seconds");
+    }
   });
 
   it("gives what it makes fixed modes whatever the umask it is started with, and closes a folder others could change", () => {
