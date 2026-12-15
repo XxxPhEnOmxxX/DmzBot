@@ -80,21 +80,17 @@ describe("what a call shows", () => {
 });
 
 describe("the background check", () => {
-  const setup = (overrides: { due?: string[]; asleep?: () => boolean; wokeAt?: () => number | null; check?: () => Promise<string | null> } = {}) => {
-    let at = 0;
+  const setup = (overrides: { due?: string[]; check?: () => Promise<string | null> } = {}) => {
     const checked: string[] = [], recorded: Array<[string, string]> = [], timers: number[] = [];
     let pending: (() => void) | null = null;
     const check = createBackgroundCheck<string, string>({
       due: () => overrides.due ?? ["tracker", "notion"],
       check: async (ref) => { checked.push(ref); return overrides.check ? overrides.check() : "ok"; },
       record: (ref, outcome) => recorded.push([ref, outcome]),
-      asleep: overrides.asleep ?? (() => false),
-      wokeAt: overrides.wokeAt ?? (() => null),
-      now: () => at,
       random: () => 1,
       setTimer: (run, ms) => { timers.push(ms); pending = run; return { cancel: () => { pending = null; } }; },
     });
-    return { check, checked, recorded, timers, advance: (ms: number) => { at += ms; }, fire: () => pending?.() };
+    return { check, checked, recorded, timers, fire: () => pending?.() };
   };
 
   it("waits at least a quarter hour after start, jittered, and checks one connection a time", async () => {
@@ -111,16 +107,9 @@ describe("the background check", () => {
     run.check.stop();
   });
 
-  it("never checks while asleep, nor with nothing due, and drops a check the machine slept through", async () => {
-    const asleep = setup({ asleep: () => true });
-    expect(await asleep.check.tick()).toBeNull();
-    expect(asleep.checked).toEqual([]);
+  it("never checks with nothing due", async () => {
     const nothing = setup({ due: [] });
     expect(await nothing.check.tick()).toBeNull();
-    let woke: number | null = null;
-    const slept = setup({ wokeAt: () => woke, check: async () => { woke = 0; return "unreachable"; } });
-    expect(await slept.check.tick()).toBeNull();
-    expect([slept.checked, slept.recorded]).toEqual([["tracker"], []]);
   });
 
   it("starts no second check while one runs", async () => {

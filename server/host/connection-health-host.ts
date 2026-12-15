@@ -47,8 +47,6 @@ export interface ConnectionHealthHostDeps<B extends Bot = Bot> {
   personName(email: string): string | null;
   /** Test for the team's server, as the app's Test runs it. */
   test?(name: string, signal: AbortSignal): Promise<McpConfigResult>;
-  asleep(): boolean;
-  wokeAt(): number | null;
   now?(): number;
 }
 
@@ -104,9 +102,6 @@ export function createConnectionHealthHost<B extends Bot>(deps: ConnectionHealth
       return "body" in result ? checkTeamServer(name, result.body as McpProbeResult) : null;
     },
     record: (name, outcome) => { store.observe({ kind: "mcp", id: name }, outcome); },
-    asleep: deps.asleep,
-    wokeAt: deps.wokeAt,
-    now,
   }) : null;
 
   const teamBots = () => deps.bots().filter(isTeamBot);

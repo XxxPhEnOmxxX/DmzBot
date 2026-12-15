@@ -6,7 +6,7 @@ const turn = { botId: "b1", threadId: "t1", generation: "g1" };
 const own = { id: "m1", role: "user", sender: { id: OWNER } };
 
 function lending({ lines = [own] as Record<string, unknown>[], room = false, starter = undefined as string | undefined, openedBy = undefined as object | undefined,
-  request = { messageId: "m1", generations: new Set(["g1"]) } as { messageId?: string; generations: Set<string>; origin?: unknown; automation?: string; checkBack?: { id: string; ownerLine: string } } } = {}) {
+  request = { messageId: "m1", generations: new Set(["g1"]) } as { messageId?: string; generations: Set<string>; origin?: unknown; automation?: string } } = {}) {
   let opened = openedBy;
   const host = createCloudLendingTurns({
     store: {
