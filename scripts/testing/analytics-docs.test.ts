@@ -4,6 +4,14 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { createEmailSignIn } from "../../server/account-signin.ts";
+import { ANTIGRAVITY_NATIVE_CLI_ENV } from "../../server/drivers/antigravity-cli-install.ts";
+import { ANTIGRAVITY_CLI_MANIFEST_BASE } from "../../server/drivers/antigravity-cli-release.ts";
+import { MISTRAL_VIBE_STANDALONE } from "../../server/drivers/acp/mistral-vibe-release.ts";
+import { OPENCODE_STANDALONE } from "../../server/drivers/acp/opencode-release.ts";
+import { OPENCODE_MODEL_REFRESH_MS } from "../../server/drivers/acp/opencode-model-refresh.ts";
+import { ENGINE_UPDATE_EVERY_MS } from "../../server/engine-updates.ts";
+import { GH_STANDALONE } from "../../server/github/gh-release.ts";
 import { UPDATE_SOURCE } from "../../shared/update-source.ts";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -102,5 +110,73 @@ describe("docs/analytics.md", () => {
         expect(page).toMatch(UPDATE_CHECK);
       }
     }
+  });
+
+  const DOCS = "apps/docs/content/docs/";
+  const contacts = () => section(read("docs/analytics.md"), "## What DmzBot itself contacts");
+  const thirdParty = () => section(read(`${DOCS}self-hosting/index.mdx`), "## What is still third party");
+  const row = (text: string, host: string) => text.split("\n").find((line) => line.split("|")[1]?.includes(`\`${host}\``)) ?? "";
+
+  it("says what the user pages about desktop updates say, as UPDATE_SOURCE does", () => {
+    // electron/updater.mjs startUpdater: with UPDATE_SOURCE "none" the packaged app sets status "manual" and returns before it loads electron-updater.
+    const CLAIMS = /\b(checks? for updates|automatic updates?|restart to update|offers the download|what the updater|newer builds include|every update|next update|updater\.log)\b/i;
+    const pages = ["troubleshooting/updates.mdx", "troubleshooting/logs.mdx", "features/index.mdx", "getting-started/installation.mdx"];
+    const claims = pages.flatMap((page) => [...read(`${DOCS}${page}`).matchAll(new RegExp(CLAIMS, "gi"))].map((match) => `${page}: ${match[0]}`));
+    if (UPDATE_SOURCE.kind === "none") expect(claims).toEqual([]);
+    if (UPDATE_SOURCE.kind === "none") expect(read(`${DOCS}troubleshooting/updates.mdx`)).toContain("This build checks for no updates of its own");
+  });
+
+  it("says emailed sign-in codes go through the server's own mail server, and are off without one", async () => {
+    const signIn = createEmailSignIn({ allow: { admins: ["a@example.com"], members: [] }, env: {} });
+    expect(signIn.enabled()).toBe(false);
+    expect(await signIn.start("a@example.com", null)).toMatchObject({ ok: false });
+    const pages = ["self-hosting/connected-servers.mdx", "self-hosting/server-plan.mdx"];
+    expect(pages.filter((page) => /account service/i.test(read(`${DOCS}${page}`)))).toEqual([]);
+    expect(pages.filter((page) => !read(`${DOCS}${page}`).includes("DMZ_SIGNIN_SMTP_URL"))).toEqual([]);
+  });
+
+  it("says the engine updater runs once a day on its own, in the host table and in the third-party list", () => {
+    expect(ENGINE_UPDATE_EVERY_MS).toBe(24 * 60 * 60_000);
+    const install = row(contacts(), "registry.npmjs.org");
+    expect(install).not.toContain("Only when you add or update one");
+    expect(install).toContain("once a day");
+    expect(thirdParty()).toContain("once a day");
+  });
+
+  it("says OpenCode reads models.dev, that DmzBot asks it to read again every 3 hours, and that no DmzBot setting stops it", () => {
+    // server/drivers/acp/opencode-go.ts: `models --refresh` per instance; OpenCode 2.x reads its catalog in each process it starts.
+    expect(OPENCODE_MODEL_REFRESH_MS).toBe(3 * 60 * 60_000);
+    const lines = [row(contacts(), "models.dev"), thirdParty().split("\n").find((item) => item.includes("`models.dev`")) ?? ""];
+    for (const line of lines) {
+      expect(line).not.toBe("");
+      expect(line).toContain("OpenCode");
+      expect(line).toContain("every 3 hours");
+      expect(line).toContain("OpenCode 2.x");
+      expect(line).toContain("no DmzBot setting");
+      expect(line).not.toContain("Always");
+      expect(line).not.toContain("DMZ_DISABLE_MODEL_CATALOG_FETCH");
+    }
+  });
+
+  it("does not wire the models.dev catalog store anywhere, so its once-a-day fetch and switch are not documented", () => {
+    const files = execFileSync("git", ["ls-files", "server", "shared", "electron"], { cwd: ROOT, encoding: "utf8" }).split("\n")
+      .filter((file) => /\.(ts|mjs)$/.test(file) && !/\.(test|node-test)\./.test(file) && !file.startsWith("server/model-catalog/"));
+    expect(files.filter((file) => read(file).includes("ModelCatalogStore"))).toEqual([]);
+  });
+
+  it("says when the Antigravity CLI is downloaded and when the GitHub token is checked", () => {
+    const antigravity = row(contacts(), "antigravity-cli-auto-updater-974169037036.us-central1.run.app");
+    expect(antigravity).toContain(`${ANTIGRAVITY_NATIVE_CLI_ENV}=1`);
+    expect(row(contacts(), "api.github.com")).toContain("status is checked");
+  });
+
+  it("lists every host the engine downloads and the Antigravity updater contact", () => {
+    // server/host/netlify-sites.ts NETLIFY_API: the host the publish step calls, only when asked to publish.
+    const wanted = [
+      ...GH_STANDALONE.hosts, ...OPENCODE_STANDALONE.hosts, ...MISTRAL_VIBE_STANDALONE.hosts,
+      new URL(ANTIGRAVITY_CLI_MANIFEST_BASE).host, "storage.googleapis.com", "api.netlify.com",
+    ];
+    expect(wanted).toContain("release-assets.githubusercontent.com");
+    expect([...new Set(wanted)].filter((host) => !contactedHosts(read("docs/analytics.md")).includes(host))).toEqual([]);
   });
 });
