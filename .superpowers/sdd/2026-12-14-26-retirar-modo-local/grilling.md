@@ -51,6 +51,7 @@ Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausa
 | Q326 | Só o instalador do Windows, sem servidor; saem o pacote npm, os pacotes de macOS e Linux e os ramos deles no atualizador. |
 | Q327 | A 2026-12-12-09 volta na raia da distribuição logo depois da 05, em paralelo à 13-06, e entrega a VM de teste antes do passo 6; o usuário testa o desktop cliente contra ela. |
 | Q328 | A credencial que o Owner configura fica sempre no broker; ele passa a cobrir cada provedor que falta, assinaturas incluídas, na nova 2026-12-14-27, logo depois da 05; até lá, esses provedores seguem recusados no modo servidor (ADR 0012 mantida). |
+| Q329 | A 2026-12-13-05 é dividida: ela entrega o que já está feito (trilha A até a Tarefa 4 e trilha C até a 15, com os módulos da caixa sem efeito até a ligação) num PR pela ADR 0006; o resto (tarefas 5 a 10, 16, 17, 20 a 23 e as telas da trilha B) vira a nova 2026-12-14-28, replanejada sem o modo local. Ordem: 05 → 13-06 → 14-26 → 14-28; a 2026-12-14-27 e o inventário dela vêm depois; a 12-09 segue em paralelo. Revê a Q300 e a Q301 só na ordem. |
 
 ## Fora do escopo
 
@@ -63,4 +64,4 @@ Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausa
 
 ## Confirmação
 
-2026-12-14, ao resumo do entendimento (ordem, desktop só cliente, o que sai, o que fica recusado até a 14-27, testes e desenvolvimento, entrega em PRs sequenciais): "Confirmo".
+2026-12-14, ao resumo do entendimento (ordem, desktop só cliente, o que sai, o que fica recusado até a 14-27, testes e desenvolvimento, entrega em PRs sequenciais): "Confirmo". Depois da confirmação, a Q329 ("Sim gostei da recomendação") mudou só a ordem e a divisão da 05.

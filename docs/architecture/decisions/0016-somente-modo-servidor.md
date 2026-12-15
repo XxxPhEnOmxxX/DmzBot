@@ -51,7 +51,7 @@ Manter os dois modos dobra cada mudança (todo plano carrega “modo local intac
 
 ### 4. Ordem e execução
 
-1. Ordem da raia do servidor: 2026-12-13-05 → 2026-12-13-06 (critérios do modo local emendados) → 2026-12-14-26. A 2026-12-12-09 anda em paralelo à 13-06 (Q300, Q301, Q327).
+1. Ordem da raia do servidor: 2026-12-13-05, reduzida ao que já foi feito (Q329) → 2026-12-13-06 (critérios do modo local emendados) → 2026-12-14-26 → 2026-12-14-28 (o resto da 05, sem o modo local) → 2026-12-14-27. A 2026-12-12-09 anda em paralelo (Q300, Q301, Q327, Q329).
 2. A 2026-12-14-11 e a 2026-12-11-06 são descartadas; a 2026-12-14-22 é absorvida (Q301, Q304, Q321).
 3. Remoção em dois tempos (AGENTS.md): primeiro o código, em PRs sequenciais da mesma mudança, cada um com gate inteiro; depois, a pedido, a limpeza dos dados antigos da máquina do usuário, com alvo nomeado e backup conferido. Nenhum código de leitura ou migração de dado antigo (Q320).
 

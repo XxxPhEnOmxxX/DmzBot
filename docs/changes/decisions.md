@@ -1375,3 +1375,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26.
 - **Validade:** até a entrega.
 - **Efeito:** o [grilling](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md) autoriza a ADR, a spec e o plano. A ADR é escrita agora; a spec e o plano esperam o experimento da Q313 e voltam ao usuário para aprovação antes de qualquer código.
+
+<a id="q329-divisao-da-05"></a>
+
+## 2026-12-14 — Q329: a 2026-12-13-05 dividida e o modo local removido antes do resto dela
+
+- **Pergunta:** a [Q329](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md): entregar agora o que a 05 já fez e remover o modo local antes do resto dela, que seria replanejado sem o modo local; ou manter a 05 inteira antes da 13-06 e da 14-26.
+- **Citação:** "Sim gostei da recomendação".
+- **Escopo:** 2026-12-13-05, a nova 2026-12-14-28, 2026-12-13-06, 2026-12-14-26 e 2026-12-14-27.
+- **Validade:** até a entrega da 2026-12-14-28.
+- **Efeito:**
+  1. A **2026-12-13-05** termina com as tarefas 0 a 4 (trilha A) e 11 a 15 (trilha C), juntadas na branch da A, e vai a PR, CI, Code Review do #8 e merge pela ADR 0006. Os módulos da caixa e da rede entram sem efeito até a ligação. A spec e o plano dela são emendados para esse escopo no intervalo da trilha A, depois da Tarefa 4.
+  2. A **2026-12-14-28** (feature) recebe o resto: tarefas 5 a 10, 16, 17 e 20 a 23, mais as telas da trilha B (commits `dcfbd5a4ff` e `ea45ca97ab` na branch `dev/2026-12-13-05-autoridade-dos-agentes-interface`), replanejadas sem o modo local depois da 14-26. As decisões de contrato já tomadas (#contratos-da-tarefa-15-da-05 e outras) valem para ela.
+  3. Ordem: 05 → 13-06 → 14-26 → 14-28 → 14-27 (o inventário da 14-27 também espera a 14-26). A 12-09 segue em paralelo, na raia da distribuição.
+  4. Com isso, o modo servidor fica sem a caixa obrigatória até a 14-28, o que deixa a 14-26 ser desenvolvida no Windows. Não há instalação exposta.
