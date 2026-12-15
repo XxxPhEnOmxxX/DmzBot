@@ -1613,3 +1613,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-27.
 - **Validade:** até a entrega.
 - **Efeito:** respostas no [grilling da 14-27](../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md). Segunda rodada (Q370 a Q374, "Todas recomendações"): login do Claude por `claude setup-token`; login do ChatGPT decidido por experimento; três experimentos com conta real aprovados em princípio, na VM de teste; Grok Build condicionado ao experimento; verificação com falsos no CI.
+
+<a id="q375-a-q377"></a>
+
+## 2026-12-15 — Q375 a Q377: PRs e `local-inject` da 14-28; correção 2026-12-14-35
+
+- **Pergunta:** Q375, dois PRs na 2026-12-14-28 (P1 trilhas A e C, P2 telas, documentos e fechamento); Q376, retirar `server/drivers/local-inject.ts` na trilha C em vez de desligá-lo por constante; Q377, registrar a correção 2026-12-14-35 com a varredura da documentação do usuário (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/varredura-documentacao.md`), com o plano curto: estender `PRIVACY_PASSAGES` e `analytics-docs` aos trechos que eles travam, vermelho, reescrita com o que o código faz, tabela de hosts do `analytics.md` completa, gate, PR e Code Review do #8; executa o #9 depois do merge da 2026-12-14-33.
+- **Citação:** "Sim".
+- **Escopo:** 2026-12-14-28, 2026-12-14-35 e 2026-12-12-09.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** o plano da 14-28 registra Q375 e Q376 em “Decisões da revisão” e vai ao usuário para aprovação. A 14-35 fica `aberta`. Os achados de `deploy-vps.mdx` (canal stable, lista de releases, `--email`) são insumo da Tarefa 9 da 2026-12-12-09.
