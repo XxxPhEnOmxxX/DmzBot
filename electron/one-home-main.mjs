@@ -386,8 +386,6 @@ export function installOneHome({ localRequest: anyServer, clean = null, account,
     kick: () => {
       void botMove.kick();
       void placeMove.kick().catch((error) => log(`place move: ${error?.message ?? error}`));
-      const cloud = oneHomeCloud(account()?.state());
-      if (cloud?.ended) void botMove.back(cloud.account);
       return home.kick();
     },
     /** Home is My Cloud: this computer's own server is frozen for good. */
