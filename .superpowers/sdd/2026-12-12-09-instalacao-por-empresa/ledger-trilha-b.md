@@ -222,3 +222,14 @@ Branch: `dev/2026-12-12-09-instalacao-b`, a partir da `origin/main` `4854a985`. 
   - A volta ao `sh -c` é pega pela asserção da marca.
 - **Spec:** as linhas 76, 95 e 111 dizem que a credencial fica num arquivo que o comando nomeia, nunca na linha de comando do programa chamado (o ponto 2 do #10).
 - **Fora do commit:** o plano (Tarefa 7, linha 117) ainda cita `BACKUP_COPY_COMMAND`, como registro do que foi pedido. O guia da trilha A ainda ensina `--backup-copy-command`; isso é da Tarefa 9.
+
+## Respostas do orquestrador ao bloco das 23:02
+
+- **(1) SMTP só no `.env` (`e1a3856e`):** a linha 76 da spec deixa de listá-lo no `install.env`, para a senha ter um só lugar.
+- **(2) Saúde pelo socket da borda, exigindo `{"ok":true}`.** O pedido pelo socket é tratado como vindo do proxy (`ipcPeer`). A imagem já tem `curl`, então nenhum pacote novo entrou.
+  - **Compose (`ee346759`):** o healthcheck do serviço `dmz` no `compose.yaml` do instalador e no `deploy/docker-compose.yml` passa a ser `curl -sf --max-time 4 --unix-socket /run/dmzbot/http.sock http://localhost/api/health | grep -qxF '{"ok":true}'`. O e2e `server/edge-health.e2e.test.ts` roda o comando lido do arquivo contra o servidor real no modo servidor, com o socket, e o vê falhar contra outra resposta e sem socket.
+  - **`update.sh` (`fd06a2e7`):**
+    - o ramo Docker pergunta pelo socket (`${DMZ_TUNNEL_SOCKET:-/run/dmzbot/http.sock}`) e só conta `{"ok":true}`; o ramo Podman fica com a pergunta antiga (E4);
+    - o fake responde `{"ok":true}` só pelo socket e ganhou os comportamentos `no-edge` e `edge-other`;
+    - o `compose.yaml` substituto do e2e de update (layout `installer`) ganhou o socket, o modo servidor e o healthcheck novo, porque sem eles a pergunta nova quebraria esse e2e na CI. Ele não roda na VM, que não tem Docker.
+  - **Fora:** o healthcheck do Dockerfile (trilha A, com o #5), o `docker.yml`, o Podman e os compose do e2e da VM (`deploy/e2e/run.sh`, Tarefa 8).
