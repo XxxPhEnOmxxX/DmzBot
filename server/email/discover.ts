@@ -7,6 +7,7 @@
 import { resolve4, resolveCname, resolveMx, resolveSrv, reverse } from "node:dns/promises";
 
 import type { EmailSignInHint } from "../../shared/email.ts";
+import { serverFetch } from "../safe-fetch.ts";
 import type { EmailServer } from "./store.ts";
 
 export interface MailCandidates {
@@ -107,7 +108,7 @@ export const liveDiscoverDeps = (allowed: (url: URL) => Promise<boolean>): Disco
     const url = new URL(address);
     if (url.protocol !== "https:" || !await allowed(url).catch(() => false)) return null;
     try {
-      const answer = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(FETCH_MS), headers: { accept: "text/xml,application/xml" } });
+      const answer = await serverFetch()(url, { redirect: "error", signal: AbortSignal.timeout(FETCH_MS), headers: { accept: "text/xml,application/xml" } });
       if (!answer.ok) return null;
       const text = await answer.text();
       return text.length > MAX_BODY ? null : text;
