@@ -761,6 +761,8 @@ if (HOSTED_WORKSPACE) {
 }
 const SERVER_MODE = readServerMode(process.env), SERVER_MODE_REFUSAL = serverModeRefusal(process.env);
 if (SERVER_MODE_REFUSAL) { console.error(`DmzBot startup failed: ${SERVER_MODE_REFUSAL}`); process.exit(1); }
+const THREAD_STARTERS_REFUSAL = SERVER_MODE ? threadStarters.refusal() : null;
+if (THREAD_STARTERS_REFUSAL) { console.error(`DmzBot startup failed: ${THREAD_STARTERS_REFUSAL}`); process.exit(1); }
 // Server mode's identity answers for sessions in place of the local registry (server/identity/service.ts).
 const identity = SERVER_MODE ? createServerIdentity({ dataDir: DATA_DIR, env: process.env, environmentId: ENVIRONMENT_ID, notify: (reason) => broadcast({ kind: "identity", type: "identity", reason }) }) : null;
 identity?.takeOverSessions(sessions);
