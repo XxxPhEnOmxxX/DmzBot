@@ -307,7 +307,7 @@ Arquivos: M2 §4, na ordem de §4.7.
 - **Dependências:** nenhuma nova. Pacote sem uso sai do `package.json` e do lockfile no passo que o deixar sem uso (por exemplo, os do celular no 4a e os do empacotamento de macOS e Linux no 6a).
 - **Serviços:** nenhum serviço real. O SMTP aponta para uma porta fechada, e o motor é o falso.
 - **Segredos:** nenhum em teste, log, commit ou argumento de processo. Os testes de catraca de credenciais seguem verdes em todo passo.
-- **Git:** sem push na `main`, sem force push, sem apagar branch ou worktree sem pedido e sem rodar workflow de novo sem pedido.
+- **Git:** sem push na `main`, sem force push, sem apagar branch ou worktree sem pedido e sem rodar workflow de novo sem pedido, salvo a re-execução única da ADR 0006, item 7.
 - **Subagentes:** nenhum.
 
 ## Verificação e entrega
