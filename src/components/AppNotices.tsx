@@ -6,10 +6,10 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 import { APP_REPOSITORY, appVersion } from "@/lib/app-links";
 import { track } from "@/lib/analytics";
 import { announcementConditions, announcementPlan, announcementPlatform, announcementSurface, markLaunchAnnouncement, pickAnnouncement, providersRestricted, rememberCardSeen, rememberSponsorDay,
-  reportAnnouncement, SPONSOR_CARDS_FOR_TEAM_MEMBERS, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
+  reportAnnouncement, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
-import { ANNOUNCEMENT_NOTICE, dismissNotice, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice, nextNotice, noticeSeen, TOGETHER_NOTICE, SIMPLE_MODE_NOTICE, STAR_NOTICE, TWO_PLACES_NOTICE, usedBefore, TEAM_NEWS_NOTICE, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
+import { ANNOUNCEMENT_NOTICE, dismissNotice, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice, nextNotice, noticeSeen, TOGETHER_NOTICE, SIMPLE_MODE_NOTICE, STAR_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { rememberNoticeSeen } from "@/lib/announcement-history";
 import { useTwoPlaces } from "@/lib/two-places";
 import { togetherSlideShown, useTogetherNoticeDrawn, useTogetherNoticeDue } from "@/lib/places-together";
@@ -36,8 +36,6 @@ import { NewLookNotice, reportNewLook } from "./NewLookNotice";
 import { reportSimpleModePrompt, SimpleModePrompt } from "./SimpleModePrompt";
 import { TwoPlacesCard } from "./TwoPlacesCard";
 import { TogetherNotice } from "./TogetherNotice";
-import { TeamNewsPopup } from "./whats-new/TeamNewsPopup";
-import { teamNewsSlides } from "@/lib/team-news";
 import { WhatsNewPopup } from "./whats-new/WhatsNewPopup";
 
 function StarCard({ onDismiss }: { onDismiss: () => void }) {
@@ -108,7 +106,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     return () => { active = false; unsubscribe(); };
   }, []);
   const record = config?.onboarding;
-  const branded = brandStatus().source === "file", team = Boolean(config?.team);
+  const branded = brandStatus().source === "file";
   // What's new, once per person on every page but a branded build's and another place's page in the desktop's window (it
   // would count as seen for this desktop, whose own page has slides that page lacks). Its last slide is the notice of the
   // bots together, for whom that notice is due and was never drawn; closed before that slide, the corner notice shows it on
@@ -126,8 +124,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const advancedBack = backDue && advanced;
   const simpleDue = SIMPLE_ONLY ? newLookDue : advancedBack || !promptSeen;
   const simpleBlocked = useOtherDialogOpen(simpleDue) || liveCall;
-  // A sponsor's card is for whoever chooses a team's providers: its Owner and Admins, never its members.
-  const sponsorsHere = SPONSOR_CARDS_FOR_TEAM_MEMBERS || !config?.team || viewer?.canSave === true;
   const whatsNewState = !whatsNewHere ? "none" : togetherSlide === null ? "loading" : whatsNewCarousel({ server: serverSetupHere(local && !remote), together: togetherSlide });
   const whatsNew = typeof whatsNewState === "object" ? whatsNewState : null;
   const whatsNewOwed = whatsNewState !== "none";
@@ -142,7 +138,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const dmzBotFirst = dmzBot.due;
   // The Grok Bot popup: once for everyone who can add a bot, the one thing a first chat may be interrupted by. Nothing reads
   // this computer for it: GrokMoveDialog does that, once opened.
-  const grokDue = !remote && viewer?.canSave !== false && !config?.team && brandStatus().source !== "file" && organization !== true && moving !== true
+  const grokDue = !remote && viewer?.canSave !== false && brandStatus().source !== "file" && organization !== true && moving !== true
     && launchDialogShown() !== "dmzbot" && !noticeSeen(record, GROK_MOVE_NOTICE) && !desktopState?.seen.includes(GROK_MOVE_NOTICE);
   const grokBlocked = useOtherDialogOpen(grokDue) || liveCall;
   const grokLanding = welcomeFinishedThisLaunch() && !grokLanded;
@@ -161,21 +157,14 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // sponsor card a week, none on a branded build).
   const remoteCards = useAnnouncementCards(!branded);
   const surface = announcementSurface(local, Boolean(config?.cloudHome || viewer?.cloudHome));
-  const seenRecord: SeenRecord = { record, desktop: desktopState?.seen ?? [], team };
+  const seenRecord: SeenRecord = { record, desktop: desktopState?.seen ?? [] };
   const picked = remoteCards.length === 0 ? null : pickAnnouncement(remoteCards, {
-    facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface, plan: announcementPlan(surface, team),
+    facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface, plan: announcementPlan(surface),
       people: existing ? "existing" : "new", locale: activeLocale(), conditions: { no_api_key, one_bot_only, no_routine } },
     seen: seenRecord, branded, admin: viewer?.canSave !== false,
-    sponsors: promotions && !providersRestricted(config?.managedPolicy) && sponsorsHere,
+    sponsors: promotions && !providersRestricted(config?.managedPolicy),
   });
   const announcement = picked && picked !== "wait" ? picked : null;
-  // New in Team mode: once per person on a Team Cloud, in a later launch than What's new; never in the launch a welcome or
-  // DmzBot's card took, over another dialog, during a live call or a move.
-  const teamNewsHere = team && !branded && !noticeSeen(record, TEAM_NEWS_NOTICE) && !whatsNewOwed;
-  const teamNewsBlocked = useOtherDialogOpen(teamNewsHere, true) || liveCall;
-  const teamNewsNow = !teamNewsHere || moving || afterWelcome === true ? false
-    : !viewer || afterWelcome === null || dmzBotFirst || moving === null || teamNewsBlocked ? null : true;
-  const teamAdmin = viewer?.teamRole === "owner" || viewer?.teamRole === "admin" || (viewer?.teamRole === undefined && viewer?.canSave === true);
   const announcementNow = !picked || moving || welcomeFinishedThisLaunch() || launchDialogShown() === "dmzbot" ? false
     : picked === "wait" || !viewer || organization === null || moving === null || firstChat === null || dmzBotFirst || liveCall || (desktop && !desktopState) ? null : true;
   const remembering = { desktop, liveIds: new Set(remoteCards.map(card => card.id)), save: (hintsSeen: string[]) => void api("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) })
@@ -184,8 +173,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // After a closed popup only an announcement card may follow in this launch (nextNotice's FOLLOWERS); nothing else does.
   const notice = waits ? null
     : firstChatQuietNow ? (grokNow === true && (launch === null || launch === GROK_MOVE_NOTICE) ? GROK_MOVE_NOTICE : null)
-    : teamNewsNow !== false || localDesktop || whatsNewOwed || simpleDue || announcementNow !== false || twoFact !== false || togetherFact !== false || grokNow !== false ? nextNotice({
-    [TEAM_NEWS_NOTICE]: teamNewsNow,
+    : localDesktop || whatsNewOwed || simpleDue || announcementNow !== false || twoFact !== false || togetherFact !== false || grokNow !== false ? nextNotice({
     [GROK_MOVE_NOTICE]: grokNow,
     [WHATS_NEW_NOTICE]: whatsNewNow,
     // Never in the launch whose welcome just finished, nor over DmzBot's first-launch card.
@@ -201,7 +189,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     if (!shownKey || !notice) return;
     markLaunchNotice(notice);
     // The popups own this launch: DmzBot's first-launch card waits for a later one.
-    if (shownKey === TEAM_NEWS_NOTICE || shownKey === GROK_MOVE_NOTICE || shownKey === SIMPLE_MODE_NOTICE || shownKey === WHATS_NEW_NOTICE) markLaunchDialog("notices");
+    if (shownKey === GROK_MOVE_NOTICE || shownKey === SIMPLE_MODE_NOTICE || shownKey === WHATS_NEW_NOTICE) markLaunchDialog("notices");
     if (shownKey === SIMPLE_MODE_NOTICE && !simpleShown) {
       setSimpleShown(true);
       if (SIMPLE_ONLY || advancedBack) reportNewLook("shown", advancedBack);
@@ -238,11 +226,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     return <GrokMovePopup onDone={done} />;
   }
 
-  const writer = { team, desktop, saved: (config: ConfigStatus) => dispatch({ type: "configStatus", config }) };
-  if (notice === TEAM_NEWS_NOTICE) {
-    const done = () => { close(); rememberNoticeSeen(TEAM_NEWS_NOTICE, record, writer); };
-    return <TeamNewsPopup slides={teamNewsSlides(teamAdmin)} onDone={done} />;
-  }
+  const writer = { desktop, saved: (config: ConfigStatus) => dispatch({ type: "configStatus", config }) };
 
   if (notice === TOGETHER_NOTICE) return <TogetherNotice onClose={() => { setTogetherOpen(false); close(); }} />;
 

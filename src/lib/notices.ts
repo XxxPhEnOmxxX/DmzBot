@@ -13,9 +13,6 @@ export const OLDER_WHATS_NEW_NOTICE = "whats-new-2026-11b";
 /** The first What's new, with the new Cloud and Team only. */
 export const EARLIER_WHATS_NEW_NOTICE = "whats-new-2026-11";
 export const UPDATES_CONSENT_NOTICE = "updates-consent";
-/** New in Team mode (src/lib/team-news.ts): once per person on a Team Cloud, never in What's new's own launch. On a Team
- * Cloud its record is each person's. */
-export const TEAM_NEWS_NOTICE = "team-news-2026-12";
 /** The Simple mode popup, once per browser (simple-mode-prompt.ts keeps whether it was closed). */
 export const SIMPLE_MODE_NOTICE = "simple-mode-prompt";
 export const CLOUD_INTRO = "cloud-trial-intro-v1";
@@ -46,7 +43,6 @@ export const ANNOUNCEMENT_NOTICE = "announcement";
 export const NOTICES = [
   GROK_MOVE_NOTICE,
   WHATS_NEW_NOTICE,
-  TEAM_NEWS_NOTICE,
   SIMPLE_MODE_NOTICE,
   TWO_PLACES_NOTICE,
   TOGETHER_NOTICE,

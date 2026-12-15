@@ -19,8 +19,6 @@ export interface HistoryFacts {
   organization: boolean | null;
   /** The desktop app connected to another computer as its client. */
   remote: boolean;
-  /** A Team Cloud's page. */
-  team: boolean;
   /** This person may change this place's settings. */
   canSave: boolean;
 }
@@ -50,7 +48,7 @@ const everywhere = (facts: HistoryFacts) => !facts.branded && facts.organization
 
 export const BUILT_IN_ANNOUNCEMENTS: readonly BuiltInAnnouncement[] = [
   { id: GROK_MOVE_NOTICE, date: "2026-11-04", title: "settings.import.grokTitle", body: "grokMove.popup.body", mark: "grok",
-    for: facts => everywhere(facts) && !facts.remote && facts.canSave && !facts.team, open: { modal: "grok-move" } },
+    for: facts => everywhere(facts) && !facts.remote && facts.canSave, open: { modal: "grok-move" } },
 ];
 
 /** Where the person stands before they ever open Announcements: everything up to the newest announcement before Teams
@@ -151,8 +149,6 @@ export function announcementsUnread(items: readonly HistoryItem[], person: Perso
 }
 
 export interface RecordWriter {
-  /** A Team Cloud's page: the person's own record (PUT /api/me/welcome), as members cannot change the team's. */
-  team: boolean;
   desktop?: { seen(id: string): Promise<void> };
   /** The place's new record, once saved. */
   saved: (config: ConfigStatus) => void;
@@ -160,9 +156,7 @@ export interface RecordWriter {
 
 function savePersonal(hints: readonly string[], hintsSeen: string[] | null, writer: RecordWriter): void {
   for (const hint of hints) void writer.desktop?.seen(hint).catch(() => {});
-  const saving = writer.team
-    ? api("/api/me/welcome", { method: "PUT", body: JSON.stringify({ hints }) }).then(() => api<ConfigStatus>("/api/config"))
-    : hintsSeen ? api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) }) : null;
+  const saving = hintsSeen ? api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ onboarding: { hintsSeen } }) }) : null;
   void saving?.then(writer.saved).catch(() => {});
 }
 
@@ -175,11 +169,10 @@ export function markAnnouncementsRead(now: number, record: OnboardingStatus | un
   changed();
 }
 
-/** The person closed (or used) a built-in popup that is theirs alone, as the Teams one is on a Team Cloud; `also`, the
- * notices it stands for. */
+/** The person closed (or used) a built-in popup; `also`, the notices it stands for. */
 export function rememberNoticeSeen(id: string, record: OnboardingStatus | undefined, writer: RecordWriter, also: readonly string[] = []): void {
   const ids = [id, ...also], patch = dismissNotices(record, ids);
-  savePersonal(ids, writer.team ? [] : patch?.onboarding.hintsSeen ?? null, writer);
+  savePersonal(ids, patch?.onboarding.hintsSeen ?? null, writer);
   changed();
 }
 

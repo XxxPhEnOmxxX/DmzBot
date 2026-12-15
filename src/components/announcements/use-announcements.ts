@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { announcementHistory, announcementsUnread, firstListedVersion, markAnnouncementsRead, useAnnouncementRecord, type HistoryFacts, type HistoryItem, type PersonRecord,
   type RecordWriter } from "@/lib/announcement-history";
 import { announcementConditions, announcementFeedUpdatedAt, announcementPlan, announcementPlatform, announcementSurface, cardsForPerson, providersRestricted,
-  SPONSOR_CARDS_FOR_TEAM_MEMBERS, useAnnouncementCards, useReleaseNotes } from "@/lib/announcements";
+  useAnnouncementCards, useReleaseNotes } from "@/lib/announcements";
 import { appVersion, desktopAppVersion } from "@/lib/app-links";
 import { brandStatus } from "@/lib/brand";
 import { activeLocale } from "@/lib/i18n";
@@ -57,26 +57,24 @@ export function useAnnouncements(now: () => number = Date.now): Announcements {
   const desktopState = useDesktopNotices(desktop);
   const organization = useOrganization();
   const branded = brandStatus().source === "file";
-  const team = Boolean(config?.team);
   const canSave = viewer?.canSave !== false;
   const cloudHome = Boolean(config?.cloudHome || viewer?.cloudHome);
-  const sponsors = SPONSOR_CARDS_FOR_TEAM_MEMBERS || !team || viewer?.canSave === true;
   const facts: HistoryFacts = {
-    branded, organization, remote, team, canSave,
+    branded, organization, remote, canSave,
   };
   const surface = announcementSurface(local, cloudHome);
   const cards = cardsForPerson(useAnnouncementCards(!branded), {
     facts: { nowMs: now(), version: appVersion(), platform: announcementPlatform(globalThis.navigator?.userAgent), surface,
-      plan: announcementPlan(surface, team), people: existing ? "existing" : "new", locale: activeLocale(),
+      plan: announcementPlan(surface), people: existing ? "existing" : "new", locale: activeLocale(),
       conditions: { no_api_key, one_bot_only, no_routine } },
-    branded, admin: canSave, sponsors: !providersRestricted(config?.managedPolicy) && sponsors,
+    branded, admin: canSave, sponsors: !providersRestricted(config?.managedPolicy),
   });
   const releases = useReleaseNotes(!branded);
   const items = announcementHistory({ facts, cards, feedUpdatedAt: announcementFeedUpdatedAt(), now: now(), releases });
   const record = config?.onboarding;
   const person: PersonRecord = { record, desktopSeen: desktopState?.seen ?? [], firstVersion: firstListedVersion(desktopAppVersion()) };
   const ready = viewer !== null && organization !== null && (!desktop || desktopState !== null) && config !== null;
-  const writer: RecordWriter = { team, desktop, saved: config => dispatch({ type: "configStatus", config }) };
+  const writer: RecordWriter = { desktop, saved: config => dispatch({ type: "configStatus", config }) };
   return {
     items, unread: ready && announcementsUnread(items, person), person, writer, viewer, branded, organization,
     markRead: () => markAnnouncementsRead(now(), record, writer),

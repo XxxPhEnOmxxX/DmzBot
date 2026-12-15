@@ -20,14 +20,14 @@ const { AnnouncementsPage } = await import("./AnnouncementsPage");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const NOW = Date.parse("2026-11-18T10:00:00Z");
-const browser: HistoryFacts = { branded: false, organization: false, remote: false, team: false, canSave: true };
+const browser: HistoryFacts = { branded: false, organization: false, remote: false, canSave: true };
 const desktop: HistoryFacts = browser;
 const card: AnnouncementCard = { id: "phone-app-2026-11", kind: "product", title: { en: "DmzBot on your phone", "pt-br": "DmzBot no seu celular" }, body: "Chat with your bots anywhere.",
   primary: { label: "Open", action: { open: "my_cloud" } }, starts: "2026-11-20T00:00:00Z", ends: "2027-01-01T00:00:00Z" } as AnnouncementCard;
 const markRead = vi.fn();
 const found = (facts: HistoryFacts, extra: Partial<Announcements> = {}): Announcements => ({
   items: announcementHistory({ facts, cards: [card], feedUpdatedAt: null, now: NOW }), unread: false, markRead,
-  person: { record: undefined, desktopSeen: [] }, writer: { team: false, saved: vi.fn() }, viewer: { hosted: false, canSave: true }, branded: false, organization: false, ...extra,
+  person: { record: undefined, desktopSeen: [] }, writer: { saved: vi.fn() }, viewer: { hosted: false, canSave: true }, branded: false, organization: false, ...extra,
 });
 
 let host: HTMLDivElement, root: Root | null = null;
@@ -82,12 +82,6 @@ describe("Announcements", () => {
     await click(rows().find(row => row.dataset.announcementItem === "grok-move-2026-11")?.querySelector("button"));
     await click(document.querySelector("[data-grok-move-popup] [data-primary]"));
     expect(document.querySelector("[data-grok-move-dialog]"), "Let's start opens the move, as from the popup").not.toBeNull();
-  });
-
-  it("on a Team Cloud, a member's list has no built-in announcement, only the cards", async () => {
-    f.found = found({ ...browser, team: true, canSave: false }, { viewer: { hosted: true, canSave: false, teamRole: "member" } });
-    await open();
-    expect(rows().map(row => row.dataset.announcementItem)).toEqual([card.id]);
   });
 
   it("shows a card's words in the person's language", async () => {

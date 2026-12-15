@@ -68,15 +68,3 @@ it("no dot once the card was seen, nor before the session is known", async () =>
   await mount();
   expect(found.unread, "waits for who is looking").toBe(false);
 });
-
-it("a Team Cloud's member: the card is theirs, the dot too, and clearing it writes their own record", async () => {
-  f.session = { hosted: true, scopes: ["client"], team: { role: "member" } };
-  f.state = { ...f.state, config: config([], { team: { id: "t", name: "Acme" }, cloudHome: true }) };
-  await mount();
-  expect(found.items.map(item => item.id)).toEqual([CARD.id]);
-  expect(found.unread).toBe(true);
-  await act(async () => { found.markRead(); await Promise.resolve(); });
-  expect(vi.mocked(api).mock.calls.some(([path]) => path === "/api/me/welcome")).toBe(true);
-  expect(vi.mocked(api).mock.calls.some(([path, init]) => path === "/api/config" && (init as RequestInit | undefined)?.method === "PUT"), "never the team's record").toBe(false);
-  expect(found.unread).toBe(false);
-});
