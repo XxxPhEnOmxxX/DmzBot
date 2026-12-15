@@ -43,16 +43,16 @@ describe("the route-permission table", () => {
     expect(wrong).toEqual([]);
   });
 
-  it("marks `service` on the routes SERVICE_ALLOW names, and only those", () => {
-    const wrong: string[] = [];
-    for (const path of known) {
-      for (const method of METHODS) {
-        const entry = findRoute(method, path);
-        const marked = entry !== null && (entry.service === true || entry.rule === "service");
-        if (serviceAllowed(method, path) !== marked) wrong.push(`${method} ${path}: SERVICE_ALLOW ${serviceAllowed(method, path)}, table ${marked}`);
-      }
+  it("leaves to a stranger, of what SERVICE_ALLOW opens in local mode, only what is public", () => {
+    const open = [...new Set(known.flatMap((path) => METHODS.filter((method) => serviceAllowed(method, path) && findRoute(method, path)?.rule === "public")
+      .map((method) => `${method} ${findRoute(method, path)!.path}`)))];
+    expect(open.sort()).toEqual(["GET /api/brand", "GET /api/health", "GET /api/health/engines", "POST /api/testing/internal-capability"]);
+  });
+
+  it("asks for a turn's bearer on every internal route, and on no other", () => {
+    for (const path of [...known, "/api/internal/made-up"]) {
+      for (const method of METHODS) expect([method, path, findRoute(method, path)?.rule === "turn"]).toEqual([method, path, path.startsWith("/api/internal/")]);
     }
-    expect(wrong).toEqual([]);
   });
 
   it("closes every pairing route of local mode", () => {

@@ -1,0 +1,187 @@
+import { describe, expect, it } from "vitest";
+
+import type { WorkOrigin } from "../peer-provenance.ts";
+import { personKeyOf } from "../person-key.ts";
+import { actorOf, authorOrigin, createTurnActors, personOrigin, type TurnOrigin, type TurnRecords } from "./turn-actor.ts";
+
+const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego");
+type Line = ReturnType<TurnRecords["lines"]>[number];
+const said = (id: string, person?: string, more: Partial<Line> = {}): Line => ({ id, role: "user", ...(person ? { sender: { id: person } } : {}), ...more });
+const handedFor = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes", ...(person ? { person } : {}) });
+
+function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string> } = {}) {
+  return createTurnActors({
+    enabled: true,
+    lines: (threadId) => records.threads?.[threadId] ?? [],
+    root: (workId) => { const node = records.nodes?.[workId]; return node && { id: node.rootId, threadId: node.root }; },
+    handedFor: (workId) => records.handed?.[workId],
+  });
+}
+const request = (generation: string, more: { messageId?: string; generations?: string[]; automation?: string; automationRunId?: string; origin?: WorkOrigin } = {}) =>
+  ({ ...more, generations: new Set([...(more.generations ?? []), generation]) });
+
+describe("who asked for a turn", () => {
+  it("is the person, an author, whoever the chain began with, or nobody", () => {
+    const ana: TurnOrigin = { kind: "person", person: ANA };
+    expect(actorOf(ana)).toBe(ANA);
+    expect(actorOf({ kind: "author", person: DIEGO })).toBe(DIEGO);
+    expect(actorOf({ kind: "none" })).toBeNull();
+    expect(actorOf({ kind: "handoff", from: { kind: "handoff", from: ana } }), "three bots later").toBe(ANA);
+    expect(actorOf({ kind: "handoff", from: { kind: "none" } })).toBeNull();
+  });
+
+  it("is a routine's or webhook's createdBy, and nobody without one", () => {
+    expect(authorOrigin({ createdBy: DIEGO })).toEqual({ kind: "author", person: DIEGO });
+    for (const item of [{}, null, undefined, { createdBy: "diego@acme.test" }]) expect(authorOrigin(item)).toEqual({ kind: "none" });
+  });
+
+  it("is whoever wrote the line, never a bot, another app, the bot's API or someone the server can't name", () => {
+    expect(personOrigin([said("m", ANA)])).toEqual({ kind: "person", person: ANA });
+    expect(personOrigin([said("m", ANA, { via: "call" })]), "a spoken line").toEqual({ kind: "person", person: ANA });
+    const others: Array<Line | undefined> = [said("m"), said("m", "cli"), said("m", ANA, { role: "bot" }), said("m", ANA, { peerAsk: { botId: "b", name: "B" } }),
+      said("m", ANA, { relayed: true }), said("m", ANA, { via: "api" }), undefined];
+    for (const line of others) expect(personOrigin([line]), JSON.stringify(line)).toEqual({ kind: "none" });
+    expect(personOrigin([])).toEqual({ kind: "none" });
+  });
+
+  it("is nobody when the lines that opened the turn are not all the same person's", () => {
+    expect(actorOf(personOrigin([said("a", ANA), said("b", ANA)]))).toBe(ANA);
+    expect(actorOf(personOrigin([said("a", ANA), said("b", DIEGO)]))).toBeNull();
+    expect(actorOf(personOrigin([said("a", ANA), said("b")]))).toBeNull();
+  });
+});
+
+describe("the record of a turn", () => {
+  it("is written once as the turn begins: a second record for the same turn changes nothing", () => {
+    const turns = world();
+    turns.registerTurnActor("t", "g1", { kind: "person", person: ANA });
+    turns.registerTurnActor("t", "g1", { kind: "person", person: DIEGO });
+    expect(turns.turnActorOf("t", "g1")).toBe(ANA);
+    turns.registerTurnActor("t", "g2", { kind: "none" });
+    turns.registerTurnActor("t", "g2", { kind: "person", person: ANA });
+    expect(turns.turnActorOf("t", "g2"), "nobody stays nobody").toBeNull();
+  });
+
+  it("holds for that turn of that conversation only", () => {
+    const turns = world();
+    turns.registerTurnActor("t", "g1", { kind: "person", person: ANA });
+    expect(turns.turnActorOf("t", "g2")).toBeNull();
+    expect(turns.turnActorOf("other", "g1")).toBeNull();
+  });
+
+  it("keeps a bounded number of turns, dropping the oldest", () => {
+    const turns = world();
+    for (let i = 0; i <= 20_000; i++) turns.registerTurnActor("t", `g${i}`, { kind: "person", person: ANA });
+    expect(turns.turnActorOf("t", "g0")).toBeNull();
+    expect(turns.turnActorOf("t", "g1")).toBe(ANA);
+  });
+
+  it("neither records nor reads anything outside server mode", () => {
+    const unread = (): never => { throw new Error("read"); };
+    const turns = createTurnActors({ enabled: false, lines: unread, root: unread, handedFor: unread });
+    turns.registerTurnActor("t", "g1", { kind: "person", person: ANA });
+    turns.directTurn("t", "g2", request("g2", { messageId: "m1" }), { workId: "n1" });
+    turns.roomTurn("t", "g3", { openingMessageId: "m1" }, "n1");
+    for (const generation of ["g1", "g2", "g3"]) expect(turns.turnActorOf("t", generation)).toBeNull();
+  });
+});
+
+describe("a one-on-one turn", () => {
+  it("acts for the sender of the line that opened it, and for nobody when several people's lines did", () => {
+    const turns = world({ threads: { t: [said("m1", DIEGO), said("m2", ANA), said("m3", ANA)] } });
+    turns.directTurn("t", "g1", request("g1", { messageId: "m3" }), { joined: ["m2"] });
+    expect(turns.turnActorOf("t", "g1")).toBe(ANA);
+    turns.directTurn("t", "g2", request("g2", { messageId: "m3" }), { joined: ["m1", "m2"] });
+    expect(turns.turnActorOf("t", "g2")).toBeNull();
+  });
+
+  it("keeps its person when someone else writes or answers in the middle, and its continuation keeps them too", () => {
+    const thread = [said("m1", ANA)];
+    const turns = world({ threads: { t: thread } });
+    turns.directTurn("t", "g1", request("g1", { messageId: "m1" }), {});
+    thread.push(said("m2", DIEGO));
+    expect(turns.turnActorOf("t", "g1")).toBe(ANA);
+    turns.directTurn("t", "g2", request("g2", { messageId: "m1", generations: ["g1"] }), {});
+    expect(turns.turnActorOf("t", "g2")).toBe(ANA);
+  });
+
+  it("continues for nobody a request that began for nobody", () => {
+    const turns = world({ threads: { t: [said("m1", DIEGO), said("m2", ANA)] } });
+    turns.directTurn("t", "g1", request("g1", { messageId: "m2" }), { joined: ["m1"] });
+    turns.directTurn("t", "g2", request("g2", { messageId: "m2", generations: ["g1"] }), {});
+    expect(turns.turnActorOf("t", "g2")).toBeNull();
+  });
+
+  it("acts for nobody yet when a routine or a webhook started or continues it, whoever's line the conversation holds", () => {
+    const turns = world({ threads: { t: [said("m1", ANA)] } });
+    turns.directTurn("t", "g1", request("g1", { messageId: "m1", automation: "schedule" }), {});
+    turns.directTurn("t", "g2", request("g2", { messageId: "m1", automationRunId: "run-1" }), {});
+    expect(turns.turnActorOf("t", "g1")).toBeNull();
+    expect(turns.turnActorOf("t", "g2")).toBeNull();
+  });
+
+  it("acts for whoever a conversation a bot opened was opened for, by the server's record", () => {
+    const turns = world({ threads: { t: [said("m1", undefined, { peerAsk: { botId: "b", name: "B" } })] } });
+    turns.directTurn("t", "g1", request("g1", { messageId: "m1", origin: handedFor(ANA) }), {});
+    expect(turns.turnActorOf("t", "g1")).toBe(ANA);
+    turns.directTurn("t", "g2", request("g2", { messageId: "m1", origin: handedFor() }), {});
+    expect(turns.turnActorOf("t", "g2")).toBeNull();
+  });
+});
+
+describe("work handed between bots", () => {
+  const nodes = {
+    child: { id: "child", rootId: "g1", root: "ana-chat" },
+    grandchild: { id: "grandchild", rootId: "g1", root: "ana-chat" },
+    g1: { id: "g1", rootId: "g1", root: "ana-chat" },
+  };
+  const threads = { "ana-chat": [said("m1", ANA)], second: [said("m9", DIEGO)], third: [] };
+
+  it("acts for whoever asked in the chain's first turn, three bots later and after that turn ended", () => {
+    const turns = world({ nodes, threads });
+    turns.directTurn("ana-chat", "g1", request("g1", { messageId: "m1" }), {});
+    turns.directTurn("second", "g2", request("g2"), { workId: "child" });
+    turns.directTurn("third", "g3", request("g3"), { workId: "grandchild" });
+    turns.roomTurn("room", "g4", undefined, "child");
+    for (const [threadId, generation] of [["second", "g2"], ["third", "g3"], ["room", "g4"]] as const) expect(turns.turnActorOf(threadId, generation)).toBe(ANA);
+    turns.directTurn("ana-chat", "g5", request("g5"), { workId: "g1" });
+    expect(turns.turnActorOf("ana-chat", "g5"), "the first turn, resumed by a result").toBe(ANA);
+  });
+
+  it("acts for nobody when the chain began for nobody, whoever's line the work's own conversation holds", () => {
+    const turns = world({ nodes, threads, handed: { child: DIEGO } });
+    turns.registerTurnActor("ana-chat", "g1", { kind: "none" });
+    turns.directTurn("second", "g2", request("g2", { messageId: "m9" }), { workId: "child" });
+    expect(turns.turnActorOf("second", "g2")).toBeNull();
+  });
+
+  it("after a restart acts for the person the server saved with the work, and for nobody without one", () => {
+    const turns = world({ nodes, threads, handed: { child: ANA } });
+    turns.directTurn("second", "g2", request("g2", { messageId: "m9" }), { workId: "child" });
+    turns.directTurn("third", "g3", request("g3", { messageId: "m9" }), { workId: "grandchild" });
+    expect(turns.turnActorOf("second", "g2")).toBe(ANA);
+    expect(turns.turnActorOf("third", "g3")).toBeNull();
+  });
+});
+
+describe("a room turn", () => {
+  const room = [said("m1", ANA, { queueId: "q1" }), said("m2", DIEGO, { queueId: "q2" }), said("m3", ANA, { queueId: "q3" })];
+
+  it("acts for the sender of the line the run answers, goal steps included, and for nobody when the queue joined several people", () => {
+    const turns = world({ threads: { room } });
+    turns.roomTurn("room", "g1", { openingMessageId: "m3" });
+    turns.roomTurn("room", "g2", { openingMessageId: "m3", queuedQueueIds: ["q1", "q3"] });
+    turns.roomTurn("room", "g3", { openingMessageId: "m3", queuedQueueIds: ["q2", "q3"] });
+    expect(turns.turnActorOf("room", "g1")).toBe(ANA);
+    expect(turns.turnActorOf("room", "g2")).toBe(ANA);
+    expect(turns.turnActorOf("room", "g3")).toBeNull();
+  });
+
+  it("acts for nobody when no person's line opened the run", () => {
+    const turns = world({ threads: { room: [said("m1")] } });
+    turns.roomTurn("room", "g1", undefined);
+    turns.roomTurn("room", "g2", {});
+    turns.roomTurn("room", "g3", { openingMessageId: "m1" });
+    for (const generation of ["g1", "g2", "g3"]) expect(turns.turnActorOf("room", generation)).toBeNull();
+  });
+});

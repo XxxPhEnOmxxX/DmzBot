@@ -1,21 +1,22 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { HeadlessIo } from "./output.ts";
+import { EXIT } from "./args.ts";
 import { runHeadless } from "./main.ts";
 
 const refused = (status: number) => Object.assign(new Error(`DmzBot API error (${status}): {"error":"forbidden"}`), { status });
 
 /** `dmzbot doctor` on a server whose local callers without a session get the service routes only: a shared server,
  * or one in the hardened profile, as in the server's container, where deploy/update.sh runs it. */
-function sharedServer(engines: number | "old server") {
+function sharedServer(engines: number | "old server", refusal = 403) {
   const callTool = vi.fn(async (name: string) => {
     if (name === "get_system_health") return { status: "connected", app: "dmzbot", packaged: true };
-    if (name === "list_available_models") throw refused(403);
+    if (name === "list_available_models") throw refused(refusal);
     throw new Error(`unexpected tool ${name}`);
   });
   const request = vi.fn(async (path: string) => {
     if (path === "/api/health/engines") {
-      if (engines === "old server") throw refused(403);
+      if (engines === "old server") throw refused(refusal);
       return { app: "dmzbot", engines };
     }
     if (path === "/.well-known/dmzbot/environment") return { version: "0.1.160", label: "bots.example.com", capabilities: { jobs: true } };
@@ -50,6 +51,19 @@ describe("doctor on a shared server, without a session", () => {
   it("keeps the server's refusal when the server is too old to count", async () => {
     const { code } = await sharedServer("old server")(["doctor", "--json"]);
     expect(code).not.toBe(0);
+  });
+});
+
+describe("doctor on a server in server mode, without a session", () => {
+  it("counts the engines, where the list answers 401 to this machine as to anyone", async () => {
+    const { code, out } = await sharedServer(1, 401)(["doctor", "--json"]);
+    expect(code).toBe(0);
+    expect(JSON.parse(out.at(-1)!)).toMatchObject({ ok: true, availableEngines: [], availableEngineCount: 1, problems: [] });
+  });
+
+  it("says to sign in when the count is refused too, as for a credential that ended", async () => {
+    const { code } = await sharedServer("old server", 401)(["doctor", "--json"]);
+    expect(code).toBe(EXIT.needsLogin);
   });
 });
 

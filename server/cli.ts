@@ -697,11 +697,11 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     } else if (!route) {
       log("");
       for (const line of noRouteLines(options.port, prefix)) log(line);
-    } else if (!serviceTrust) {
+    } else if (!serviceTrust && !readServerMode(env)) {
       log(`Get a pairing code: ${prefix} pair`);
     }
-    if (serviceTrust && !readServerMode(env) && !(options.pair && interactive)) log(`This shared server takes no pairing commands from this machine. Let people sign in with their email: ${prefix} access add you@example.com`);
-    if (interactive && !options.guided) log(`New code later   ${prefix} pair\nStop with Ctrl+C`);
+    if (serviceTrust && !(options.pair && interactive)) log(`This shared server takes no pairing commands from this machine. Let people sign in with their email: ${prefix} access add you@example.com`);
+    if (interactive && !options.guided) log(`${readServerMode(env) ? "" : `New code later   ${prefix} pair\n`}Stop with Ctrl+C`);
     if (options.guided) log(`\nKeep this terminal open while using your bots. Ctrl+C stops the server, not your saved work.\nNext time: ${prefix} · Change AI or phone setup: ${prefix} setup · Pair another device: ${prefix} pair`);
     return await childExit;
   } finally {

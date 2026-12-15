@@ -6,6 +6,7 @@ import { execFile } from "node:child_process";
 import { inRunningBrowser } from "../../browser-engine.ts";
 import { browserRuntimeEnv } from "../../browser-runtime.ts";
 import { spawnBotWork } from "../../oom-score.ts";
+import { assertAgentBrowserAllowed } from "../config.ts";
 import { connectCdp, type Cdp, type CdpEvent } from "../../browser-sites.ts";
 import { NO_PASSKEY_COMMANDS } from "../cdp/passkeys.ts";
 import type { ChromeIdentity } from "./identity.ts";
@@ -123,6 +124,7 @@ export class IdentitySidecars {
  * browser for it. A session closed since (a bot can close its browser) is started first, with `open` and no URL, which never
  * navigates, so the identity is in place before the bot's next command. */
 async function runningBrowserCdpUrl(session: string, spec: LaunchSpec): Promise<string | null> {
+  assertAgentBrowserAllowed();
   const env = browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session });
   let answer = await inRunningBrowser(spec.command, env, ["get", "cdp-url"]);
   if (!answer) {

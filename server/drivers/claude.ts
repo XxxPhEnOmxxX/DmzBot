@@ -44,7 +44,7 @@ import { askInputSummary, commandSummary, toolDetailPreview } from "../tool-summ
 import { classifyError, computeBackoff, interruptibleDelay, mayResendTurn, USAGE_LIMIT } from "./retry.ts";
 import { claudeApiError, claudeApiErrorMessage, claudeLimitError, claudeLimitFacts, claudeLimitRefusal, claudeUsageLimit, claudeVersionTooOld, type ClaudeLimit } from "./claude-limits.ts";
 import { createOrgModelBlocks, modelSwapNotice, withOrgBlocks } from "./claude-model-access.ts";
-import { engineHomes } from "../engine-homes/engine-homes.ts";
+import { engineHomes } from "../engine-homes/engine-homes.ts"; import { readServerMode } from "../identity/server-mode.ts";
 import { TEAM_TOOLS_FAILED, failedCustomMcp, teamToolsFailed } from "./team-tools.ts";
 import { PRESTART_IDLE_MS, armIdleClose, engineIdleMs, sessionIdlePolicy, stopIdleClose, stoppedForRoom } from "./session-idle.ts";
 import { keyedStable, promptHalves, withRosterNote, withVolatileNote } from "./prompt-split.ts"; import { CLAUDE_OWN_MEMORY_OFF } from "./claude-own-memory.ts";
@@ -151,13 +151,13 @@ export function claudeInheritWarning(env: NodeJS.ProcessEnv): ProviderSnapshot["
 }
 
 /** The selected CLI account's auth settings, without its hooks, permissions, MCP servers or
- * personal instructions. */
+ * personal instructions; none in server mode, where a bot holds no credential but the broker's (Q181). */
 export function readClaudeAuthSettings(
   env: NodeJS.ProcessEnv,
   instanceEnvironment: NodeJS.ProcessEnv = {},
   teamHomes = engineHomes.ownSignIns(),
 ): { env?: Record<string, string>; apiKeyHelper?: string } {
-  if (CLAUDE_ACCOUNT_ENV_KEYS.some((key) => instanceEnvironment[key])) return {};
+  if (readServerMode(process.env) || CLAUDE_ACCOUNT_ENV_KEYS.some((key) => instanceEnvironment[key])) return {};
   try {
     const settings = JSON.parse(readFileSync(join(resolveClaudeConfigDir(undefined, env), "settings.json"), "utf8"));
     const authEnv: Record<string, string> = {};
@@ -1645,14 +1645,14 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) throw new Error(NO_ANTHROPIC_KEY);
       const model = named ?? config.managedModels?.[0] ?? config.endpointModels?.[0] ?? "claude-haiku-5-5";
       const env: NodeJS.ProcessEnv = { ...environment(config.endpointModels ? undefined : model), ...(maxOutputTokens === undefined ? {} : { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxOutputTokens) }) };
-      // Runs in an empty temp folder so no project settings or files leak in.
+      // Runs in an empty temp folder so no project settings or files leak in. Server mode: in the box like the bot's turns (it reads the conversation and holds the instance's key); planBox binds `cwd`.
       const cwd = mkdtempSync(join(tmpdir(), "dmz-claude-background-"));
       try {
         const executable = executableFor(env);
         const ran = await runClaudeOnce({
           cli: cliToLaunch(config.cli, findCliCandidates(config.cli, env.PATH ?? "")[0]), executable, prompt,
           options: { ...backgroundCallOptions({ model, supports: (flag) => cliVersion !== null && claudeCliSupports(cliVersion, flag), isolated: backgroundIsolated(inheritsUserConfig(env), botBox.hardensServerReads()) }), cwd, env },
-          spawn: { botWork: true }, timeoutMs: timeoutMs ?? BACKGROUND_CALL_TIMEOUT_MS, signal, maxOutputBytes: 1_000_000,
+          spawn: { botWork: true, ...(readServerMode(process.env) ? { box: { engine: DRIVER_KIND } } : {}) }, timeoutMs: timeoutMs ?? BACKGROUND_CALL_TIMEOUT_MS, signal, maxOutputBytes: 1_000_000,
           timedOut: "Claude review timed out", aborted: "Claude review aborted",
         });
         if (signal?.aborted) throw new Error("Claude review aborted");

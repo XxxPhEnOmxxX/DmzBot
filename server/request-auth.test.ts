@@ -1117,14 +1117,15 @@ describe("server mode: this machine is never the owner", () => {
   const pick = (env: NodeJS.ProcessEnv, flags: { desktopManaged?: boolean; fromSource?: boolean } = {}) =>
     resolveLoopbackTrust({ env, desktopManaged: false, hostedWorkspace: false, ...flags });
 
-  it("gives loopback service trust, whatever else would have made it the owner", () => {
+  it("gives loopback no trust at all, whatever else would have made it the owner or a service", () => {
     for (const flags of [{}, { desktopManaged: true }, { fromSource: true }]) {
       const trust = pick({ DMZ_MODE: "server", DMZ_DEV_TRUST_LOCAL_BROWSER: "1" }, flags);
-      expect(trust.trust).toBe("service");
+      expect(trust.trust).toBe("none");
       expect(trust.localBrowsers).toBe(false);
     }
-    expect(pick({ DMZ_MODE: "server", DMZ_LOOPBACK_TRUST: "owner" }).trust).toBe("service");
-    expect(pick({ DMZ_MODE: "server", DMZ_LOOPBACK_TRUST: "service" }).trust).toBe("service");
+    expect(pick({ DMZ_MODE: "server", DMZ_LOOPBACK_TRUST: "owner" }).trust).toBe("none");
+    expect(pick({ DMZ_MODE: "server", DMZ_LOOPBACK_TRUST: "service" }).trust).toBe("none");
+    expect(resolveLoopbackTrust({ env: { DMZ_MODE: "server" }, desktopManaged: false, hostedWorkspace: true, cloudHome: true }).trust).toBe("none");
   });
 
   it("changes nothing without DMZ_MODE", () => {

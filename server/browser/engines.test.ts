@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BrowserLive } from "../browser-live.ts";
@@ -11,7 +11,8 @@ import { REDDIT_REFUSAL } from "./egress/reddit.ts";
 import { BrowserEgress, OwnListeners } from "./egress/registry.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { ProcessRegistry } from "./chrome/processes.ts";
-import { browserRoot } from "./chrome/profile.ts";
+import { BoxRequiredError } from "../bot-box/box.ts";
+import { browserRoot, profileDir } from "./chrome/profile.ts";
 import { createBrowserInputLog } from "./input-log.ts";
 import type { Backend } from "./backends.ts";
 import { PaneBackend } from "./pane/backend.ts";
@@ -52,6 +53,7 @@ function engines(options: RuntimeRouterOptions = {}) {
     stream: { open: vi.fn(), closeForSession: vi.fn(), closeForOwner: vi.fn(), closeForBot: vi.fn(), closeAll: vi.fn(), recheck: vi.fn() },
     desktop: { open: vi.fn(), closeForSession: vi.fn(), closeForOwner: vi.fn(), closeForBot: vi.fn(), closeAll: vi.fn(), recheck: vi.fn() },
     desktopView: vi.fn(() => true),
+    filesFor: vi.fn(async (_key: string, paths: readonly string[]) => paths),
     close: vi.fn(async () => undefined),
   };
   const runtime = new RuntimeRouter(old as unknown as BrowserRuntime, chrome as unknown as ChromeEngine, options);
@@ -521,5 +523,67 @@ describe("where a bot's browser shows: a desktop pane, a private display, or pic
     expect(surfaceOf({ host: "container", cloudDisplay: false })).toBe("pictures");
     // A server has no app to host a pane, so the pane setting on it changes nothing.
     expect(surfaceOf({ host: "container", cloudDisplay: true, pane: { available: false, wanted: true } })).toBe("display");
+  });
+});
+
+describe("the new engine in the bot box (server mode)", () => {
+  const BOX = { bwrap: "/usr/bin/bwrap", options: ["--die-with-parent"], seccomp: null };
+  const made: ChromeEngine[] = [];
+  const dirs: string[] = [];
+  afterEach(async () => {
+    for (const engine of made.splice(0)) await engine.close();
+    for (const dir of dirs.splice(0)) await removeTempDir(dir);
+  });
+  function engine(browserBox: ConstructorParameters<typeof ChromeEngine>[0]["browserBox"], extra: Partial<ConstructorParameters<typeof ChromeEngine>[0]> = {}) {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-chrome-engine-"));
+    dirs.push(dataDir);
+    const chrome = join(dataDir, "chrome");
+    writeFileSync(chrome, "", { mode: 0o755 });
+    const value = new ChromeEngine({ dataDir, host: "server", env: { DMZ_MODE: "server", DMZ_CHROME_PATH: chrome }, platform: "linux", egressPort: async () => 0, idleMs: () => 180_000, egressNotice: () => null, ...(browserBox ? { browserBox } : {}), ...extra });
+    made.push(value);
+    return { value, dataDir };
+  }
+  const text = (result: unknown) => (result as { content?: Array<{ text?: string }> }).content?.[0]?.text ?? "";
+
+  it("answers a call that would start Chrome with why the start was refused, starts no Chrome, and keeps answering", async () => {
+    const asked: number[] = [];
+    const { value } = engine((fd) => { asked.push(fd); throw new BoxRequiredError("no-bwrap"); });
+    const target = chromeTarget("bot-a", value.spec("bot-a", "bot:a"))!;
+    for (let call = 0; call < 2; call++) {
+      const result = await value.service.agentRpc(target, "tools/call", { name: "agent_browser_navigate", arguments: { url: "https://example.test/" } });
+      expect(result).toMatchObject({ isError: true });
+      expect(text(result)).toMatch(/could not start/);
+      expect(text(result)).toMatch(/requires the bots' sandbox/);
+    }
+    expect(asked.length).toBeGreaterThan(0);
+    expect(value.service.runs("bot-a")).toBe(false);
+  });
+
+  it("shows no desktop view: a boxed Chrome runs headless", () => {
+    const { value } = engine(() => BOX, { cloudDisplay: () => true, probeBwrap: () => "/usr/bin/bwrap" });
+    expect(value.desktopView()).toBe(false);
+  });
+
+  it("takes a bot's uploads in the profile's own folder, which its box binds, and elsewhere in the shared one", () => {
+    const boxed = engine(() => BOX);
+    expect(boxed.value.uploadFolder("bot:a")).toBe(join(profileDir(boxed.dataDir, "bot:a"), "dmz-uploads"));
+    const plain = engine(undefined);
+    expect(plain.value.uploadFolder("bot:a")).toBe(join(plain.dataDir, "browser-uploads"));
+  });
+
+  it("gives a person's upload to a boxed Chrome's picker from the profile's folder, not the folder the box hides", async () => {
+    const { value, dataDir } = engine(() => BOX);
+    const upload = join(dataDir, "browser-uploads", "u1", "report.pdf");
+    mkdirSync(dirname(upload), { recursive: true });
+    writeFileSync(upload, "%PDF-test");
+    const answer = vi.spyOn(value.service, "answerFileChooser").mockResolvedValue(true);
+    const old = { closeAll: vi.fn() } as unknown as BrowserLive;
+    const router = new LiveRouter(old, value);
+    expect(await router.answerFileChooser({ session: "bot-a", spec: { command: CHROME_ENGINE, args: ["bot:a"] } }, "owner-1", "chooser-1", [upload])).toBe(true);
+    const given = answer.mock.calls[0]![3] as readonly string[];
+    expect(given).toHaveLength(1);
+    expect(given[0]!.startsWith(join(profileDir(dataDir, "bot:a"), "dmz-uploads"))).toBe(true);
+    expect(given[0]!.endsWith("report.pdf")).toBe(true);
+    expect(readFileSync(given[0]!, "utf8")).toBe("%PDF-test");
   });
 });

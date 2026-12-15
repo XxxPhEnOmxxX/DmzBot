@@ -1,0 +1,88 @@
+// What a call to an internal route takes when its body, or the conversation it comes from, decides it (ADR 0012): the lines
+// of server/identity/internal-route-permissions.ts marked `body`. Each rule follows the HTTP route that does the same for
+// a person, so a bot never gets past what its person could do on the screen. A body the route itself refuses to read asks
+// for no more than the line did, or for the least the route ever takes.
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { botFieldsNeedTrust } from "../identity/trust-fields.ts";
+import { isRemoteMcpServer, parseStoredMcpServer } from "../mcp-registry.ts";
+import { memberBotPatchViolation } from "../request-auth.ts";
+import { readTeamSetupPlan } from "../team-setup-requests.ts";
+import { parseTriggerRequest } from "../trigger-tools.ts";
+
+/** A permission, or the right to edit that bot: owning it or `bots.manage` (turn-authority.ts). Every one is asked for. */
+export type BodyNeed = Permission | { edits: string };
+export interface BodyTurn {
+  botId: string;
+  threadId: string;
+  actor?: string;
+}
+export interface BodyNeedsDeps {
+  triggerKind(id: string): "schedule" | "app" | "webhook";
+  /** What an app_settings call takes (server/app-settings/host.ts). */
+  settingNeeds(body: Record<string, unknown>): readonly Permission[];
+  mcpServers(): Record<string, unknown> | undefined;
+  /** The person a conversation is theirs alone; null for a room's and for the bot's common one. */
+  conversationOwner(threadId: string): string | null;
+  section(botId: string): string | undefined;
+}
+type Body = Record<string, unknown>;
+type Rule = (body: Body, turn: BodyTurn) => readonly BodyNeed[];
+
+const SHARE = new Map<unknown, Permission>([
+  ["publish", "publish.create"], ["publish_to_repo", "publish.create"],
+  ["import", "bots.create"], ["list_team_library", "bots.create"], ["import_from_team_library", "bots.create"],
+  ["export", "bots.manage"], ["add_to_team_library", "server.manage"],
+]);
+
+const asBody = (value: unknown): Body => (value && typeof value === "object" && !Array.isArray(value) ? value as Body : {});
+const named = (value: unknown): string | undefined => (typeof value === "string" ? value.trim() : "") || undefined;
+
+/** What these fields of a bot take beyond the right to edit it, as PATCH /api/bots/:id asks. */
+function beyondEditing(fields: Body): Permission[] {
+  // An added rule is a change to the instructions.
+  const { soulAppend: _added, ...settings } = fields;
+  return [...(memberBotPatchViolation(settings, "edit") ? ["bots.manage" as const] : []), ...(botFieldsNeedTrust(settings) ? ["bots.trust" as const] : [])];
+}
+
+export function createBodyNeeds(deps: BodyNeedsDeps) {
+  /** A program the server starts is trust in a bot; an address is only a connector. */
+  const runsProgram = (body: Body): boolean => {
+    if (body.command !== undefined) return true;
+    if (body.action === "add") return body.url === undefined;
+    const servers = deps.mcpServers() ?? {}, name = String(body.name);
+    if (!Object.hasOwn(servers, name)) return false;
+    const stored = parseStoredMcpServer(name, servers[name]);
+    return !stored.ok || !isRemoteMcpServer(stored.server);
+  };
+  const ownLayer = (turn: BodyTurn) => turn.actor !== undefined && deps.conversationOwner(turn.threadId) === turn.actor;
+  const editing: Rule = (body, turn) => [{ edits: named(body.forBotId) ?? turn.botId }, ...beyondEditing(asBody(body.changes))];
+
+  const rules = new Map<string, Rule>(Object.entries({
+    "trigger-requests": (body) => {
+      const request = parseTriggerRequest(body, deps.triggerKind);
+      return request.ok ? [request.kind === "schedule" ? "routines.create" : "webhooks.create"] : [];
+    },
+    "app-settings": (body) => deps.settingNeeds(body),
+    "mcp-servers": (body) => (body.action === "list" ? [] : ["connectors.manage", ...(runsProgram(body) ? ["bots.trust" as const] : [])]),
+    "share": (body) => [SHARE.get(body.action) ?? "bots.manage"],
+    "profile-requests": editing,
+    "model-requests": editing,
+    "team-setup-requests": (body, turn) => {
+      const plan = readTeamSetupPlan(body.plan);
+      if (!plan) return ["bots.create"];
+      return [...(plan.newTeams.length ? ["bots.manage" as const] : []), ...plan.operations.flatMap((operation): BodyNeed[] => {
+        if (operation.action === "update") return [{ edits: operation.botId }, ...beyondEditing(operation.fields)];
+        // A new bot joins the department of the bot that makes it unless told otherwise.
+        const { section, ...fields } = operation.fields;
+        const elsewhere = section !== undefined && section !== (deps.section(turn.botId)?.trim() ?? "");
+        return ["bots.create", ...beyondEditing(elsewhere ? operation.fields : fields)];
+      })];
+    },
+    // `prefer` goes into the About me of the person whose own words began the work, wherever it is said.
+    "memory": (body, turn) => (body.action === "prefer" || ownLayer(turn) ? [] : ["bots.manage"]),
+    "memory/log": (_body, turn) => (ownLayer(turn) ? [] : ["bots.manage"]),
+  } satisfies Record<string, Rule>).map(([path, rule]) => [`/api/internal/${path}`, rule]));
+
+  /** Null for a route without a rule. */
+  return (path: string, body: unknown, turn: BodyTurn): readonly BodyNeed[] | null => rules.get(path)?.(asBody(body), turn) ?? null;
+}

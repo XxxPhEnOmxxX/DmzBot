@@ -62,6 +62,22 @@ describe("the people of this server, for the other contexts", () => {
     expect(directory.nameOf(key)).toBe("Ana Souza");
   });
 
+  it("reads an active person's effective permissions as they are now, and none for anyone else", () => {
+    const directory = createPeopleDirectory(db);
+    const publishers = createProfile(db, "cli", { name: "Publishers", permissions: ["publish.create", "webhooks.create"], requiresCode: false });
+    const bia = add("bia@acme.test", publishers.id), key = personKeyOf(bia.id);
+    expect([...directory.permissionsOf(key)!], "webhooks.create waits for bots.manage").toEqual(["publish.create"]);
+    expect(directory.permissionsOf(personKeyOf(owner.id))?.has("server.manage")).toBe(true);
+    db.prepare("DELETE FROM profile_permissions WHERE profile_id = ?").run(publishers.id);
+    expect(directory.permissionsOf(key)?.size).toBe(0);
+    db.prepare("UPDATE people SET profile_id = NULL WHERE id = ?").run(bia.id);
+    expect(directory.permissionsOf(key)).toBeNull();
+    disable(ana);
+    expect(directory.permissionsOf(personKeyOf(ana.id))).toBeNull();
+    expect(directory.permissionsOf(personKeyOf(add("iris@acme.test", "member", "", "invited").id))).toBeNull();
+    expect(directory.permissionsOf(personKeyOf("nobody"))).toBeNull();
+  });
+
   it("says who manages bots: the active people whose profile has bots.manage, the owner included", () => {
     const manager = createProfile(db, "cli", { name: "Bot keepers", permissions: ["bots.manage"], requiresCode: false });
     const other = createProfile(db, "cli", { name: "Auditors", permissions: ["audit.view"], requiresCode: false });

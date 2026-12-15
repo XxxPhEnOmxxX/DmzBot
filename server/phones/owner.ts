@@ -32,9 +32,9 @@ export interface DesktopOwnerDeps {
 export const NOT_THE_OWNER = "not-the-owner";
 
 /** One desktop owner exists only where one person uses this server: never where sign-in lets several people in (each
- * admin would reach every admin's phones), and never where a request from this machine is a service, not the owner. */
+ * admin would reach every admin's phones), and never where a request from this machine is not the owner's. */
 export function desktopPhonesOffered(server: { sharedMembership: boolean; loopbackTrust: LoopbackTrust }): boolean {
-  return !server.sharedMembership && server.loopbackTrust !== "service";
+  return !server.sharedMembership && server.loopbackTrust === "owner";
 }
 
 /** Routines written before this desktop kept authorship records have none, so the owner's own brief or reminder would
