@@ -6,7 +6,7 @@ Mudança 2026-12-14-28 (feature), o resto da 2026-12-13-05 ([Q329](../../../chan
 
 **Arquitetura aprovada:** a da spec da 05 e da ADR 0012, com as emendas abaixo. Nenhuma decisão nova aqui; um desvio volta à spec antes de continuar.
 
-**Insumo com arquivos e linhas** (scratch local, fora do Git pelo AGENTS.md; abra pelo caminho absoluto do checkout principal): [insumo-14-28.md](file:///C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/insumo-14-28.md), base `main` `0fde5c7f9b` e a ref da 05 em `147b57d269`. As linhas deslocam depois da 05, da 13-06 e da 14-26: servem para achar, não para editar às cegas.
+**Insumo com arquivos e linhas** (scratch local, fora do Git pelo AGENTS.md; abra no checkout principal): insumo-14-28.md (`.superpowers/sdd/2026-12-14-26-retirar-modo-local/insumo-14-28.md`), base `main` `0fde5c7f9b` e a ref da 05 em `147b57d269`. As linhas deslocam depois da 05, da 13-06 e da 14-26: servem para achar, não para editar às cegas.
 
 ## Emendas à spec da 05 que este plano aplica
 
@@ -367,7 +367,7 @@ Os da spec da 05, com a numeração dela; o 9 (modo local) sai, pela ADR 0016.
 - **Desenvolvimento no Windows:** `pnpm dev:server` e a fixture sobem pelo gancho, com o aviso de caixa falsa no log (ADR 0016 §3.3). O bundle de release não sobe no Windows.
 - **Dependências, serviços e segredos:** nenhum novo. A chave do gancho é gerada por partida, nunca gravada em log, commit nem argumento de processo.
 - **Riscos aceitos** (spec da 05): o token do broker vale para o shell do próprio bot até o fim do turno; uma recusa acumulada se perde se o processo morrer antes de gravar; o modo Livre alcança qualquer endereço público; o texto de fora que induz uma ação é da 2026-12-13-13.
-- **Git:** sem push na `main`, sem force push, sem apagar branch ou worktree sem pedido, sem rodar workflow de novo sem pedido. **Subagentes:** nenhum.
+- **Git:** sem push na `main`, sem force push, sem apagar branch ou worktree sem pedido, sem rodar workflow de novo sem pedido, salvo a re-execução única da ADR 0006, item 7. **Subagentes:** nenhum.
 
 ## Verificação e entrega
 

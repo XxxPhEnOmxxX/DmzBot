@@ -6,15 +6,15 @@ Mudança 2026-12-14-26 (remoção). [Spec](../specs/2026-12-14-retirar-modo-loca
 
 **Arquitetura aprovada:** a da spec, sem decisão nova aqui. Um desvio volta à spec antes de continuar.
 
-**Insumos com arquivos e linhas** (scratch local, fora do Git pelo AGENTS.md; abra pelo caminho absoluto do checkout principal, `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/`) (base `a21b1ae96b`; as linhas deslocam depois da 05 e da 13-06, então servem para achar, não para editar às cegas):
-- [mapa dos passos 2 a 5](file:///C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-2-a-5.md) (citado como **M1 §n**);
-- [mapa dos passos 6a, 6b e 7](file:///C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-6a-6b-7.md) (**M2 §n**);
-- [experimento da Q313](file:///C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/experimento-q313.md) (**EXP**);
+**Insumos com arquivos e linhas** (scratch local, fora do Git pelo AGENTS.md; abra no checkout principal, `.superpowers/sdd/2026-12-14-26-retirar-modo-local/`) (base `a21b1ae96b`; as linhas deslocam depois da 05 e da 13-06, então servem para achar, não para editar às cegas):
+- mapa dos passos 2 a 5 (`.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-2-a-5.md`) (citado como **M1 §n**);
+- mapa dos passos 6a, 6b e 7 (`.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-passos-6a-6b-7.md`) (**M2 §n**);
+- experimento da Q313 (`.superpowers/sdd/2026-12-14-26-retirar-modo-local/experimento-q313.md`) (**EXP**);
 - os inventários na mesma pasta.
 
 ## Restrições globais
 
-- **Ordem:** começa depois do merge da 2026-12-13-05 e da 2026-12-13-06 (Q329), salvo o passo 2, que começa logo depois do merge da 05, em paralelo com a 13-06 (Q337). Na divisão com a 13-06, a fixture, `scripts/control-dmz*` (inclusive `control-dmz.ts:225-234`) e `scripts/testing/preview-fixture.ts` são do passo 2; o mapa de conflitos fica no scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-conflitos-1306-x-passo2.md`. Antes da primeira tarefa de cada passo, `git ls-files` confere o que a 13-06 já levou, e a lista “fica (modo local, 14-26)” do ledger dela entra no ledger desta mudança.
+- **Ordem:** começa depois do merge da 2026-12-13-05 e da 2026-12-13-06 (Q329), salvo o passo 2, que começa logo depois do merge da 05, em paralelo com a 13-06 (Q337). Na divisão com a 13-06, a fixture, `scripts/control-dmz*` (inclusive `control-dmz.ts:225-234`) e `scripts/testing/preview-fixture.ts` são do passo 2; o mapa de conflitos fica no scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-conflitos-1306-x-passo2.md`. Antes da primeira tarefa de cada passo, `git ls-files` confere o que a 13-06 já levou, e a lista “fica (modo local, 14-26)” do ledger dela entra no ledger desta mudança.
 - **Git:** um PR por passo, na ordem 1, 2, 3, 4a, 4b, 6a, 5, 6b, 7; o passo 3 tem quatro PRs.
   - Branch `dev/2026-12-14-26-p<passo>-<slug>`, saída da `main` depois do merge do passo anterior. O passo 1 pode correr junto com o 2, porque os arquivos são outros.
   - Commits `tipo(contexto): resumo (2026-12-14-26)`, autoria Isaque Gonsalves <isaquegonsalves00@gmail.com>, sem coautoria.
@@ -197,12 +197,12 @@ Arquivos: M1 §4.7. Um commit por item, compilando, nesta ordem:
 2. **4b.2:** `DESKTOP_MANAGED` sai dos 29 arquivos.
 3. **4b.3:** sai o loopback confiável (`resolveLoopbackTrust`, `LOOPBACK`, `localBrowserTrust`, `DMZ_DEV_TRUST_LOCAL_BROWSER`); nenhum `kind: "loopback"` fica em `server/`.
 4. **4b.4:** saem a confiança `service` e `SERVICE_ALLOW`, e também os escopos e `requiredScope`.
-   - Cada um dos 16 usos de `ownerOrAdmin` e `mayOrAdminScope` vira `may(auth, "<permissão>")`. A tabela uso → permissão já está pronta (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/tabela-4b4-ownerOrAdmin.md`) e vai ao ledger antes do código, com as decisões: `today.ts` com as três permissões que a chamada nomeia; `window-prefs` com `server.manage`; o arquivo fora das pastas com `bots.trust` (Q119); o resumo da manhã e a presença com `server.manage` (Q351); o login do GitHub do servidor com `server.manage` (Q352). Uma permissão que não existir em `shared/identity/permissions.ts` faz o executor parar e perguntar.
+   - Cada um dos 16 usos de `ownerOrAdmin` e `mayOrAdminScope` vira `may(auth, "<permissão>")`. A tabela uso → permissão já está pronta (scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/tabela-4b4-ownerOrAdmin.md`) e vai ao ledger antes do código, com as decisões: `today.ts` com as três permissões que a chamada nomeia; `window-prefs` com `server.manage`; o arquivo fora das pastas com `bots.trust` (Q119); o resumo da manhã e a presença com `server.manage` (Q351); o login do GitHub do servidor com `server.manage` (Q352). Uma permissão que não existir em `shared/identity/permissions.ts` faz o executor parar e perguntar.
    - As checagens `admin` da Tarefa 7 da 2026-12-13-05 entram aqui com as permissões já decididas na Q119 e na Q113 (Q354): `canManageCommandAllowlist` com `bots.trust`; a revisão do cartão de MCP em `bot-messages.ts` com `connectors.manage`, e também `bots.trust` quando o MCP é por comando; o cartão de configuração de equipe com `bots.manage`, e também `bots.trust` quando uma operação toca campo de confiança (os de `botFieldsNeedTrust`; Q360, que revê a Q119 só nisso).
    - `local-apps.ts:55`: mudar um app salvo por outra pessoa pede `bots.manage`, ainda barrado pela conversa de onde o app saiu (Q359).
    - `helper-followup.ts:26` passa a `false`; o campo `admin` do quadro do stream (`index.ts:4718`) sai, sem virar permissão (só o servidor o lê).
    - Sai o código da chave “age como o dono” (rota de marcar, cerca, leitura e `actsAsOwner` do `BotApiManager`); o campo gravado passa a ser ignorado (Q355).
-   - `admin-scope-ratchet` conta também `scopes.includes("admin")`: 41 ocorrências na ref da 05, das quais 32 saem antes (folhas do 4a, 13-06 e passo 5) e 9 chegam aqui (segunda passada, scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/segunda-passada-4b4.md`). Se um passo anterior atrasar, o 4b.4 herda o arquivo inteiro, não só a linha. A catraca chega a zero e sai.
+   - `admin-scope-ratchet` conta também `scopes.includes("admin")`: 41 ocorrências na ref da 05, das quais 32 saem antes (folhas do 4a, 13-06 e passo 5) e 9 chegam aqui (segunda passada, scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/segunda-passada-4b4.md`). Se um passo anterior atrasar, o 4b.4 herda o arquivo inteiro, não só a linha. A catraca chega a zero e sai.
    - O campo `scopes` continua no fio até o passo 7, calculado das permissões como já é no modo servidor (`scopesForPermissions`); `LOOPBACK_SCOPES`, `SERVICE_SCOPES`, `requiredScope` e o tipo `Scope` do servidor saem aqui.
 5. **4b.5:** sai o atalho do CLI do dono (`cliOwnerToken`, `x-dmzbot-cli*`, `DMZ_CLI_OWNER_STDIN`).
 6. **4b.6:** o descritor público perde `remoteSessions`, `install`, `extension` e `jobs`.
@@ -307,7 +307,7 @@ Arquivos: M2 §4, na ordem de §4.7.
 - **Dependências:** nenhuma nova. Pacote sem uso sai do `package.json` e do lockfile no passo que o deixar sem uso (por exemplo, os do celular no 4a e os do empacotamento de macOS e Linux no 6a).
 - **Serviços:** nenhum serviço real. O SMTP aponta para uma porta fechada, e o motor é o falso.
 - **Segredos:** nenhum em teste, log, commit ou argumento de processo. Os testes de catraca de credenciais seguem verdes em todo passo.
-- **Git:** sem push na `main`, sem force push, sem apagar branch ou worktree sem pedido e sem rodar workflow de novo sem pedido.
+- **Git:** sem push na `main`, sem force push, sem apagar branch ou worktree sem pedido e sem rodar workflow de novo sem pedido, salvo a re-execução única da ADR 0006, item 7.
 - **Subagentes:** nenhum.
 
 ## Verificação e entrega

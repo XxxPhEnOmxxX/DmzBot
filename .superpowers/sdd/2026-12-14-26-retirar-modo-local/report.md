@@ -1,0 +1,112 @@
+# Relatório — 2026-12-14-26 Retirar o modo local
+
+Relatório parcial: hoje cobre os passos 1 (PR 1, documentação) e 2 (PR 2, fixture e desenvolvimento). Os passos seguintes acrescentam a ele, uma seção por passo, na mesma ordem do [ledger](ledger.md). O relatório não declara o estado da mudança: ela segue `em andamento` no [registro](../../../docs/changes/README.md) até o passo 7.
+
+[Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-14-retirar-modo-local.md) · [Grilling](grilling.md) · [ADR 0016](../../../docs/architecture/decisions/0016-somente-modo-servidor.md)
+
+## Passo 1 — ADRs e charters (PR [#54](https://github.com/XxxPhEnOmxxX/DmzBot/pull/54))
+
+### Resultado
+
+Só documentação; nenhum arquivo de código muda e nada sai do produto neste passo.
+
+- **Tarefa 1.1, emendas (`bd40fc0669`):** as ADRs 0005, 0009, 0010, 0011, 0012 e 0014 ganharam a nota "Emendada pela ADR 0016" logo abaixo do título e a troca só dos trechos que a linha "Emenda" da ADR 0016 lista. Cada troca vem marcada "Emenda de 2026-12-14 (ADR 0016, §…)" e, quando o original dizia o contrário, com "(Antes: …)". As demais menções ao modo local ficam como história, e a nota do topo diz isso.
+- **Tarefa 1.2, charters (`bd939d4746`):** os seis charters (Servidor e conversas, Identidade e acesso, Interface e desktop, Distribuição e operação, Integrações e serviços auxiliares, Provedores e ferramentas) dizem que o produto tem um modo só e que o desktop é cliente, e marcam em que passo sai cada item do modo local. Nenhum afirma que o código já saiu. A descrição do shell (ponte, capabilities, `remoteKeys`) não foi tocada: é dos passos 6a e 6b. O `ROADMAP.md` não cita o modo local e não mudou.
+- **Tarefa 1.2b (`bb7eed0c10`):** os charters de Servidor e de Identidade deixaram de dizer que a 2026-12-13-05 "fecha" o loopback e a confiança `service`, que ela já fechou no modo servidor (Tarefa 4), e a regra `service` da tabela de rotas virou `turn`.
+- **Acertos do Code Review do #10:** este relatório, a linha da mudança no registro (`aberta` para `em andamento`, com o link do PR), as frases velhas do ledger e três ajustes de texto nas ADRs 0005 e 0012 (ver "Desvios").
+
+### Testes e gate
+
+| Comando | Commit | Resultado |
+| --- | --- | --- |
+| `pnpm vitest run scripts/testing/verification-docs.test.ts --maxWorkers=2` | `d4df47396b` | 1 arquivo, 6 testes passaram |
+| `pnpm lint` | `42b3c14ea1` | exit 0 |
+| `pnpm typecheck` | | não rodado: nenhum arquivo de código muda |
+| CI do PR #54, [execução 49465261087](https://github.com/XxxPhEnOmxxX/DmzBot/actions/runs/49465261087) | `48c22be844` | verde: 19 jobs passaram, Windows e macOS pulados |
+
+A execução anterior, 49462374546 em `cbf73b12d2`, falhou só no vitest shard 4/8: três testes de `server/bot-link/link.test.ts` estouraram 60 s. A branch não muda código e o arquivo não é tocado desde 2026-12-13; foi classificada como instável de runner. Por decisão do usuário não houve reexecução: o push seguinte (merge da `main` local) rodou a execução inteira de novo e passou.
+
+Conferências de leitura, sem comando de teste: links relativos dos arquivos tocados sem quebra, `git diff --check` limpo e `git grep -niE "modo local|servidor local|loopback|pareamento|embutid" docs/contexts/*/context.md` só com texto da retirada, itens marcados com o passo de saída ou menções que não são do modo local (detalhe no ledger).
+
+### Conferência
+
+Não se aplica: não há interface.
+
+### Desvios
+
+Todos aceitos pelo orquestrador.
+
+1. **Deriva da 05 nos charters, corrigida no passo 1** (`bb7eed0c10`). É divergência herdada da 2026-12-13-05, não da retirada; decidida pelo orquestrador.
+2. **Trechos que a ADR 0016 não lista.** A ADR 0012 ainda diz, na abertura da decisão e no item 2.3, "o modo local não muda" e que `SERVICE_ALLOW` e a confiança `service` existem só no modo local. Vale a lista da ADR 0016, e a nota do topo cobre o resto como história.
+3. **Formato da nota.** "Nota no topo" é uma citação sob o título, sem linha nova na tabela de campos.
+4. **A lista "fica (modo local, 14-26)" do ledger da 2026-12-13-06** não entra: a 13-06 não está na `main`. Entra quando ela mergear, antes do passo em que for preciso (2 ou 4a).
+5. **Três ajustes do Code Review do #10, aceitos como opcionais:** ADR 0012 item 2, o gancho do Windows vale "a partir da 2026-12-14-28"; ADR 0005 item 7, a exceção do build não empacotado (`http://localhost` e `http://127.0.0.1`) da ADR 0016 §2.1; ADR 0005, Compatibilidade, "o único modo pela ADR 0016".
+6. **Execução marcada pronta antes de trazer a `main`.** Falha de processo minha, corrigida na hora com `git merge main` e um push; o CI acima é o do HEAD que contém a `main` atual.
+7. **Um PR com commits da `main` local** que ainda não estavam na `origin/main`, incluindo documentos do orquestrador com caminhos da máquina; limpos pela correção 2026-12-15-02, antes da última execução do CI. O e-mail de autoria que os planos citam é aceito.
+
+### Pendências
+
+- **Risco aberto da caixa.** A recusa de partida da caixa existe (`serverModeBoxRefusal`, em `server/bot-box/server-mode-box.ts`), mas nada fora dos testes a chama; por isso "sandbox obrigatório" ainda não vale na partida. O charter de Identidade mantém o risco de `bots.trust` apontando para a 2026-12-14-28 (Q329).
+- **Achado [#turno-com-trust-service](../../../docs/changes/decisions.md#turno-com-trust-service) aberto.** O auth do turno de um bot ainda sai marcado `trust: "service"` em `server/request-auth.ts`. Falha fechado (o turno nunca é dono), e a 2026-12-14-26 o fecha no passo 4a.1; está como risco aberto nos charters de Servidor e de Identidade.
+- **Charter de Provedores e ferramentas** não descreve a caixa, o broker nem a política de rede: a Tarefa 22 da 05 passou à 2026-12-14-28 (Q329).
+- **Passos seguintes:** 2 (fixture), 3 (migração dos testes), 4a (auth do turno, pastas e folhas), 4b (núcleo: `DMZ_MODE`, loopback, `service`, escopos), 6a (desktop sem servidor), 5 (CLI e `deploy/`), 6b (cliente do desktop) e 7 (interface e documentos). Cada um acrescenta uma seção a este relatório e ao ledger.
+
+## Passo 2 — fixture e desenvolvimento (PR [#58](https://github.com/XxxPhEnOmxxX/DmzBot/pull/58))
+
+### Resultado
+
+Testes e desenvolvimento podem rodar no modo servidor, em que nenhum pedido é aceito por vir desta máquina e todos vão como uma pessoa. Nenhuma regra do servidor muda: `server/request-auth.ts`, `server/index.ts`, a tabela de rotas e o cliente headless de produção não foram tocados, e `scripts/mcp-server.ts` não cresceu.
+
+- **2.1, semente (`1a9e5257cb`):** `seedIdentity` (`server/testing/server-fixture.ts`) grava pessoas sintéticas `@acme.test` no `identity.db` da fixture, cada uma com perfil, sessão e token de script. O token sai de `createScriptTokens`, sem `INSERT` duplicado. `startIdentityServer` passa a usar a semente.
+- **2.2, pontos de entrada (`db402113e9`, correção `dc436128da`):** `launchVerificationServer`, `launchRestartableServer` e `useIndexServer` aceitam `serverMode`. Com ele, o ambiente é o de um servidor de empresa (`DMZ_MODE=server`, endereço público `https://dmz.example.test`, SMTP falso), o pai não escolhe o modo, e a fixture devolve `auth` (cookie, token e o `env` dos verbos) e `api(method, path, body, { as, signal })`. O `api()` usa `node:http`, porque o `fetch` não manda `Host`, e fala como o proxy reverso. A correção faz os prazos do lançador valerem também no modo servidor.
+- **2.3, verbos (`c5419d8dde`):** os verbos do dia a dia vão com o token. O `ui flag` vai pela sessão, porque o token nunca tem permissão administrativa (o `PATCH /api/config` com ele dá 403).
+- **2.4, catraca (`916aa30982`):** `scripts/testing/fixture-mode-ratchet.test.ts` falha se um teste novo subir o servidor no modo local. A lista `STILL_LOCAL` é gerada pelo próprio teste (`DMZ_FIXTURE_RATCHET_WRITE=1`) e só desce.
+- **2.5, desenvolvimento (`fdccdf6697`):** `pnpm dev:server --server-mode`, `pnpm dev:seed` (dono e uma pessoa do dia a dia na pasta de dev, sessões em `dev-session.json`) e o proxy do Vite (`scripts/dev-proxy.ts`), que injeta a sessão; `DMZ_DEV_AS=member` entra como a pessoa. `ui launch --server-mode` sobe a fixture e a prévia no modo servidor. A prévia das fixtures passou a fixar o próprio proxy, para nunca herdar a sessão de dev.
+- **2.6, documentação (`39072c55be`):** seção "Server mode" em `docs/verification/README.md` e um parágrafo na skill `verify-dmz`.
+- **2.7, pilotos (`9033fc7d9c`):** `server/bot-setup.e2e.test.ts`, `server/delete-bot-memory.e2e.test.ts` e `server/skill-rename-recovery.e2e.test.ts` passam ao modo servidor, sem mudar as asserções; a catraca cai de 439 para 436. O terceiro foi escolhido entre os que usam `launchRestartableServer` e que a 2026-12-13-06 não toca. Ele reinicia o servidor duas vezes, e o dono semeado sobrevive aos reinícios.
+- **CI (`0692d9de9f`):** no `docker.yml`, os quatro `docker run` do passo da caixa real (`dmz-stock`, `dmz-required`, `dmz-box`, `dmz-checkfail`) sobem no modo servidor.
+
+### Testes e gate
+
+Cada tarefa teve um vermelho antes da implementação; o detalhe está no [ledger](ledger.md#passo-2--fixture-e-desenvolvimento). Os testes de servidor rodaram um de cada vez (`--maxWorkers=2 --no-file-parallelism`).
+
+| Tarefa | Testes | Resultado |
+| --- | --- | --- |
+| 2.1 | `server-fixture.test.ts` e os 8 que usam `startIdentityServer` | 11 arquivos, 91 testes passaram |
+| 2.2 | `control-dmz.test.ts`, `server-fixture.test.ts`, regressão do modo local nos três pontos de entrada e `file-size-ratchet` | 7 arquivos, 40 passaram e 1 pulado (`skipIf(win32)` que já existia) |
+| correção | `control-dmz.test.ts` | 15 de 15 |
+| 2.3 | `control-dmz.test.ts`; `control-dmz-ui.e2e` e `file-size-ratchet` | 17 de 17; o e2e de `ui` se pula sem o agent-browser, como já era |
+| 2.4 | a catraca, `file-size-ratchet`, `tighten-ratchets`, `ci-scope`, `ci-workflow`, `pre-push-check` | 6 arquivos, 326 passaram e 3 pulados |
+| 2.5 | `dev-proxy.test`, `dev-seed.test`, `control-dmz.test` | 8, 2 e 18 passaram |
+| 2.6 | `verification-docs.test.ts` | 6 de 6 |
+| 2.7 | os três pilotos; `ci-workflow`, `fixture-mode-ratchet`, `file-size-ratchet` | 4 de 4; 87 passaram e 1 pulado |
+
+Em todas as tarefas, `pnpm lint` e `pnpm typecheck` deram exit 0. O gate no HEAD final do PR e a execução do CI estão no PR #58.
+
+### Conferência
+
+Verificação real do `pnpm dev` no modo servidor, num ambiente isolado (home temporário, motor falso, PATH selado), com o `pnpm dev:seed` e o `pnpm dev` de verdade:
+- **Pela API, só pelo Vite:** o dono entra por sessão, muda a configuração (200), manda mensagem (202) e recebe a resposta pelo SSE. A pessoa do dia a dia manda mensagem e recebe a resposta, mas não muda a configuração (403).
+- **No Chrome headless, com perfil descartável:** a interface carrega logada como cada um, e o SSE e o WS recebem `hello`.
+
+### Desvios
+
+Todos aceitos pelo orquestrador.
+
+1. **401, não 403, sem credencial.** O plano esperava 403 num `POST /api/bots` sem credencial; o servidor responde 401, que é o certo. O 403 veio do experimento, numa base anterior. Chegar a ele pediria mudar `server/request-auth.ts`, fora do passo.
+2. **DmzBot próprio do dono.** No modo servidor, ele nasce no primeiro pedido (ADR 0011); a contagem do bot inicial o descarta.
+3. **Mais pontos de entrada e mais arquivos do que o plano dizia.** A catraca conta 439 arquivos, e não os 387 do inventário: conta por chamada e soma mais pontos de entrada. Pela mesma razão, são 8 os testes de `startIdentityServer`, e não 6: a 2026-12-13-05 acrescentou dois.
+4. **Arquivos fora da lista do plano:** `scripts/dev-proxy.ts` (novo, porque o `vite.config.ts` também configura o vitest), `scripts/testing/preview-fixture.ts` (isolamento da prévia) e `scripts/testing/control-dmz-ui.ts` (onde mora o `ui flag`).
+5. **Verificação real em ambiente isolado,** e não na home da máquina.
+
+### Pendências
+
+- **`ui launch --server-mode` de ponta a ponta** com o agent-browser: o binário não existe na máquina do executor. Estão provados à parte a prévia real com o proxy, o preparo da fixture e o `ui flag` pela sessão.
+- **`pnpm dev:desktop` com `ELECTRON_START_URL`:** não roda com o perfil de uma máquina real. Fica para quando houver isolamento.
+- **Merge com a 2026-12-13-06:** quem entrar por último regenera a `STILL_LOCAL` (`DMZ_FIXTURE_RATCHET_WRITE=1`) se algum arquivo listado tiver sumido, e confere que a regeneração só tirou arquivos.
+- **`dev-session.json`:** depois de um `pnpm dev:seed`, o `pnpm dev` usa o proxy do modo servidor mesmo com o servidor no modo local. Para voltar, apague `dev-session.json` da pasta de dev. Está no texto de verificação.
+- **Caixa real no modo servidor:** só se prova no CI (Linux, Docker e a imagem real), no job do `docker.yml`.
+
+### O que vem no passo 3
+
+Migração dos testes em lotes, PRs 3a a 3d. A 3a leva o lote L1, os 16 `server/index*.test.ts` por `useIndexServer`, sozinha. A 3b e a 3c levam os lotes L2 a L8, e a 3d leva L9, L10 e a virada: o padrão dos pontos de entrada passa a `serverMode: true`, e os que ficam no modo local passam a `serverMode: false` explícito. Em cada arquivo, `api()` entra no lugar do `fetch` cru, os que pareiam ou usam `DMZ_DESKTOP_PARENT` passam a usar a pessoa da fixture, e a catraca desce no mesmo commit. Os equivalentes que faltam (Q318: pareamento para sessão, `DMZ_LOOPBACK_TRUST=service` e o token de mutação do desktop) viram testes do modo servidor no lote em que o teste local é tocado.

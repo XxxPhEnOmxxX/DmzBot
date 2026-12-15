@@ -98,10 +98,10 @@ cd /opt/dmzbot && sudo docker compose exec -T dmz sh -c 'umask 077; cat > "$DMZ_
 
 ## Signing in does not go through DmzBot
 
-People sign in to your server with your server's own sign-in: a pairing code you make on the server, or a code emailed to an address on your sign-in list. Neither passes through the connector or the Admin.
+People sign in to your server with your server's own sign-in: a pairing code you make on the server, or a code emailed to an address on your sign-in list. Neither passes through the connector, the Admin or DmzBot.
 
 - **Pairing codes** work with DmzBot unreachable.
-- **Emailed codes** are sent through DmzBot's account service unless you set your own mail server (`DMZ_SIGNIN_SMTP_URL`). With your own mail server they also work with DmzBot unreachable.
+- **Emailed codes** go through a mail server of your own, set with `DMZ_SIGNIN_SMTP_URL`, so they work with DmzBot unreachable. Without one, signing in by emailed code is off and pairing codes remain.
 - Sessions already open keep working either way.
 
 ## Your log, your rules, your switch
@@ -144,9 +144,7 @@ To build this the connector reads six things from your server, on the server's o
 
 ## What your server itself still sends
 
-Your server is a standalone DmzBot, and a standalone DmzBot talks to DmzBot in one case of its own. Connecting it does not add to it and does not remove it:
-
-- **Emailed sign-in codes**, unless you use your own mail server: the address being signed in goes to DmzBot's account service.
+Your server is a standalone DmzBot, and a standalone DmzBot sends DmzBot nothing of its own: emailed sign-in codes go through your own mail server (`DMZ_SIGNIN_SMTP_URL`), and the address being signed in is not sent to DmzBot. Connecting it does not change that.
 
 This build checks for no updates of its own: it names no place to look. Its updates come from the `update` job above, or from `update.sh` run by hand.
 

@@ -1,6 +1,6 @@
 # Grilling — 2026-12-14-27, assinaturas e demais provedores pelo broker no modo servidor
 
-Origem: [docs/changes/decisions.md#14-26-q328](../../../docs/changes/decisions.md#14-26-q328) (Q311, Q312, Q328). Fatos levantados por leitura do código na ref da 2026-12-13-05 (`147b57d269`): scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/fatos-14-27.md`, fora do Git.
+Origem: [docs/changes/decisions.md#14-26-q328](../../../docs/changes/decisions.md#14-26-q328) (Q311, Q312, Q328). Fatos levantados por leitura do código na ref da 2026-12-13-05 (`147b57d269`): scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/fatos-14-27.md`, fora do Git.
 
 Ordem: depois da 2026-12-14-28 (Q329, Q356). Entre as duas, as instâncias por assinatura ficam recusadas no servidor (Q357).
 
