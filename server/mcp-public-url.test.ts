@@ -35,6 +35,8 @@ describe("publicMcpUrl", () => {
     "https://192.168.1.5/mcp",
     "https://[::1]/mcp",
     "https://[::ffff:127.0.0.1]/mcp",
+    "https://[fec0::1]/mcp",
+    "https://[fec0:0:0:ffff::1]/mcp",
     "https://printer.local/mcp",
     "https://wiki.internal/mcp",
     "https://nas.lan/mcp",

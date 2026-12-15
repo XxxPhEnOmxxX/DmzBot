@@ -55,6 +55,8 @@ describe("address classes", () => {
     ["100.64.0.7", "private"],
     ["fd12:3456::1", "private"],
     ["fdaa::1", "private"],
+    ["fec0::1", "private"],
+    ["fec0:0:0:ffff::1", "private"],
     ["::ffff:10.0.0.1", "private"],
     ["198.51.100.7", "this-machine"],
     ["::ffff:c633:6407", "this-machine"],
