@@ -435,3 +435,70 @@ describe("container images", () => {
     }
   });
 });
+
+// The VM's own Caddy (2026-12-12-09, Task 2): the WAF and the rate limit built from a checked-in module, on images
+// pinned by digest, run by a user that is not root.
+describe("the Caddy image of a company's VM", () => {
+  const caddyFile = (name: string) => readFileSync(new URL(`../deploy/caddy/${name}`, import.meta.url), "utf8");
+  const caddyStages = () => stages(caddyFile("Dockerfile"));
+  const finalStage = () => caddyStages().at(-1)!;
+  const runs = (stage: Stage) => stage.steps.filter((step) => step.op === "RUN").map((step) => step.args);
+  const APPROVED = {
+    "github.com/caddyserver/caddy/v2": "v2.11.9",
+    "github.com/corazawaf/coraza-caddy/v2": "v2.7.0",
+    "github.com/mholt/caddy-ratelimit": "v0.1.1-0.20260612195517-5625512f24f6",
+    "github.com/corazawaf/coraza/v3": "v3.8.1",
+    "github.com/corazawaf/coraza-coreruleset/crs/v4": "v4.30.0",
+  };
+
+  it("builds on the approved Caddy images, each pinned by its linux/amd64 digest", () => {
+    const froms = caddyStages().map((stage) => stage.from);
+    expect(froms).toEqual([
+      "caddy:2.11.9-builder@sha256:69a8293c8033dcb916b134efb57d0092ebc9f6aa1535d2dda8bda4e1f3eef003",
+      "caddy:2.11.9@sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424",
+    ]);
+  });
+
+  it("compiles the checked-in module read-only, with the approved versions and their checksums", () => {
+    const goMod = caddyFile("go.mod");
+    const goSum = caddyFile("go.sum");
+    const required = new Map([...goMod.matchAll(/^\s*(\S+) (v\S+)(?: \/\/ indirect)?$/gm)].map((m) => [m[1]!, m[2]!]));
+    for (const [module, version] of Object.entries(APPROVED)) {
+      expect([module, required.get(module)]).toEqual([module, version]);
+      expect(goSum, `${module} ${version}`).toMatch(new RegExp(`^${module.replaceAll(".", "\\.")} ${version} h1:`, "m"));
+      expect(goSum, `${module} ${version}/go.mod`).toMatch(new RegExp(`^${module.replaceAll(".", "\\.")} ${version}/go.mod h1:`, "m"));
+    }
+    expect([...caddyFile("main.go").matchAll(/^\s*(?:\w+ |_ )?"([^"]+)"$/gm)].map((m) => m[1]).sort()).toEqual([
+      "github.com/caddyserver/caddy/v2/cmd", "github.com/caddyserver/caddy/v2/modules/standard",
+      "github.com/corazawaf/coraza-caddy/v2", "github.com/mholt/caddy-ratelimit", "time/tzdata",
+    ]);
+    const [build] = caddyStages();
+    expect(build!.steps).toContainEqual({ op: "COPY", args: "go.mod go.sum main.go ./" });
+    expect(build!.steps.filter((step) => step.op === "ENV").map((step) => step.args).join(" ")).toMatch(/\bGOTOOLCHAIN=local\b/);
+    const compile = runs(build!).filter((args) => /\bgo build\b/.test(args));
+    expect(compile).toHaveLength(1);
+    expect(compile[0]).toMatch(/-mod=readonly/);
+    expect(compile[0]).toMatch(/-trimpath/);
+    // Nothing re-resolves a module: the checked-in go.sum is the only source of each one's checksum.
+    expect(runs(build!).filter((args) => /\bgo (get|mod)\b|\bxcaddy build\b/.test(args))).toEqual([]);
+  });
+
+  it("refuses to finish an image whose Caddy lacks the WAF or the rate limit", () => {
+    const listing = runs(finalStage()).find((args) => args.includes("caddy list-modules"));
+    expect(listing).toMatch(/grep -qx http\.handlers\.waf/);
+    expect(listing).toMatch(/grep -qx http\.handlers\.rate_limit/);
+  });
+
+  it("runs Caddy as a user that is not root, binding 80 and 443 by capability alone", () => {
+    const steps = finalStage().steps;
+    const [build] = caddyStages();
+    expect(steps).toContainEqual({ op: "COPY", args: `--from=${build!.name} /usr/bin/caddy /usr/bin/caddy` });
+    expect(runs(finalStage()).some((args) => args.includes("setcap cap_net_bind_service=+ep /usr/bin/caddy"))).toBe(true);
+    const user = steps.filter((step) => step.op === "USER").at(-1)?.args;
+    expect(user).toBeDefined();
+    expect(["root", "0", "0:0", "root:root"]).not.toContain(user);
+    expect(runs(finalStage()).some((args) => new RegExp(`chown[^&]*${user!.split(":")[0]}[^&]*/data[^&]*/config`).test(args))).toBe(true);
+    // Nothing installed at build time without a pinned version.
+    expect(runs(finalStage()).filter((args) => /\bapk (add|upgrade)\b/.test(args))).toEqual([]);
+  });
+});
