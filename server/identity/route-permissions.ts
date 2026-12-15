@@ -355,7 +355,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/cloud-send/*", "local mode: moving to another place of the person's own, 2026-12-14-26"),
   off("/api/cloud-connections/*", "local mode: a move's connections, 2026-12-14-26"),
   off("/api/cloud-move/*", "local mode: a move, 2026-12-14-26"),
-  off("/api/sync/*", "no route here: the desktop client still names it (electron/cloud-sync-client.mjs), and the line goes with it"),
   off("/api/shared-computers/*", "local mode: computers lent to a place of the person's own, 2026-12-14-26"),
   off("/api/bot-link/*", "local mode: the link between the person's places, 2026-12-14-26"),
   off("/api/bot-moves/*", "local mode: a bot moving between the person's places, 2026-12-14-26"),
