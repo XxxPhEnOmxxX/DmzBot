@@ -4,6 +4,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { UPDATE_SOURCE } from "../../shared/update-source.ts";
+
 const ROOT = new URL("../../", import.meta.url);
 const EVENT = /\b(?:track|capture)\(\s*["'`]([a-z][a-z0-9_]*)["'`]/g;
 
@@ -35,7 +37,16 @@ const section = (text: string, heading: string) => {
   const end = text.indexOf("\n## ", start + 1);
   return text.slice(start, end === -1 ? undefined : end);
 };
+/** From `start` to the next "## " heading. */
+const passage = (text: string, start: string) => {
+  const from = text.indexOf(start);
+  if (from < 0) return "";
+  const end = text.indexOf("\n## ", from + 1);
+  return text.slice(from, end === -1 ? undefined : end);
+};
 const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+/** A sentence that has DmzBot look for its own updates somewhere. */
+const UPDATE_CHECK = /\b(update checks?|updates? \(`latest\.yml`|check for a newer release)\b/i;
 
 /** The hosts named in the first column of the "## What DmzBot itself contacts" table. */
 function contactedHosts(docs: string): string[] {
@@ -66,5 +77,30 @@ describe("docs/analytics.md", () => {
     const list = section(read("apps/docs/content/docs/self-hosting/index.mdx"), "## What is still third party");
     expect(list).not.toBe("");
     expect(hosts.filter((host) => !list.includes(`\`${host}\``))).toEqual([]);
+  });
+
+  it("says the api.github.com row carries the GitHub sign-in, so not that nothing about you is sent", () => {
+    const row = section(read("docs/analytics.md"), "## What DmzBot itself contacts").split("\n")
+      .find((line) => line.split("|")[1]?.trim() === "`api.github.com`");
+    expect(row).toBeDefined();
+    expect(row).not.toContain("nothing about you is sent");
+    expect(row).toContain("GitHub sign-in");
+  });
+
+  it("says where DmzBot looks for its own updates, as UPDATE_SOURCE does", () => {
+    const pages = [
+      section(read("docs/analytics.md"), "## What DmzBot itself contacts"),
+      section(read("apps/docs/content/docs/self-hosting/index.mdx"), "## What is still third party"),
+      passage(read("apps/docs/content/docs/self-hosting/connected-servers.mdx"), "\nYour server is a standalone DmzBot"),
+    ];
+    for (const page of pages) {
+      expect(page).not.toBe("");
+      if (UPDATE_SOURCE.kind === "none") {
+        expect(page).not.toMatch(UPDATE_CHECK);
+        expect(page).toContain("This build checks for no updates of its own");
+      } else {
+        expect(page).toMatch(UPDATE_CHECK);
+      }
+    }
   });
 });
