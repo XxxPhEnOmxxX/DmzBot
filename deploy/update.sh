@@ -423,17 +423,14 @@ pin_image() { # writes DMZ_IMAGE=<ref> into .env, keeping every other line and t
   printf 'DMZ_IMAGE=%s\n' "$1" >>"$tmp" && mv "$tmp" .env
 }
 # SECURITY: a version without the bots' sandbox, put back by a rollback, ignores compose.box.yaml's DMZ_BOT_BOX=required
-# and would run every bot unconfined under its profiles (made for the sandbox, so looser than Docker's own). The rollback
-# takes compose.box.yaml out of .env's COMPOSE_FILE then, and says so; the installer run again puts it back.
-drop_sandbox_settings() {
-  local files kept tmp="$DIR/.env.update.tmp"
+# and would run every bot unconfined under its profiles (made for the sandbox, so looser than Docker's own). The bots
+# always run in the sandbox (2026-12-12-09, Q62): the rollback puts that version back and leaves the server stopped.
+stop_unsandboxed_rollback() {
   install_has_sandbox && ! image_has_sandbox "$J_previous_id" || return 0
-  files=$(sed -n 's/^COMPOSE_FILE=//p' .env | tail -n 1)
-  kept=$(printf '%s\n' "$files" | tr ':' '\n' | { grep -vx 'compose.box.yaml' || true; } | paste -sd: -)
-  cp -p .env "$tmp" && { grep -v '^COMPOSE_FILE=' .env || true; } >"$tmp" || return 1
-  if [ -n "$kept" ]; then printf 'COMPOSE_FILE=%s\n' "$kept" >>"$tmp"; fi
-  mv "$tmp" .env
-  say "$(old_name) has no bots' sandbox, so its settings (compose.box.yaml) were taken out of .env: its bots run beside the server, as they did before. Run the install command again once you update to a version with the sandbox."
+  pin_previous
+  rm -f "$JOURNAL" "$LAST"
+  say "$(old_name) has no bots' sandbox, so it was not started: it would run them without it. The server stays stopped. Run the install command again, which installs a version with the sandbox."
+  exit 2
 }
 keep_env() {
   rm -f "$STATE/env.before" "$STATE/env.absent" "$STATE/compose.yaml.before" "$STATE/Caddyfile.before"
@@ -707,7 +704,7 @@ roll_back() { # why, exit code when the old version is back
   fi
   if ! docker volume inspect "$J_backup" >/dev/null 2>&1; then
     restore_env
-    drop_sandbox_settings
+    stop_unsandboxed_rollback
     pin_previous
     compose up -d --no-build >>"$LOG" 2>&1
     rm -f "$JOURNAL" "$LAST"
@@ -721,7 +718,7 @@ roll_back() { # why, exit code when the old version is back
     exit 2
   fi
   restore_env
-  drop_sandbox_settings
+  stop_unsandboxed_rollback
   pin_previous
   compose up -d --no-build >>"$LOG" 2>&1
   if [ "$(inspect '{{.Image}}' "$(container)")" != "$J_previous_id" ]; then

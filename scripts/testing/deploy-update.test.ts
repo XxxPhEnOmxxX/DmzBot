@@ -197,16 +197,17 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(plain.run().status).toBe(0);
   });
 
-  it("takes the sandbox's settings out of .env when a rollback puts back a version without the sandbox", () => {
+  // The bots always run in the sandbox (2026-12-12-09, Q62): a rollback to a version without it leaves the server stopped.
+  it("puts back a version without the sandbox, never starts it, and says to run the installer again", () => {
     const box = install({ env: ["PATH=/usr/bin", "DMZ_SERVER_IMAGE=1"] });
-    writeFileSync(join(box.deploy, ".env"), "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n");
+    const boxed = "DOMAIN=bots.example.test\nCOMPOSE_FILE=docker-compose.yml:compose.box.yaml\n";
+    writeFileSync(join(box.deploy, ".env"), boxed);
     expect(box.run().status).toBe(0);
     const back = box.run(["--rollback", "--yes"]);
-    expect(back.status, back.stdout + back.stderr).toBe(0);
-    expect(back.said).toContain("0.1.150 has no bots' sandbox, so its settings (compose.box.yaml) were taken out of .env: its bots run beside the server, as they did before. Run the install command again once you update to a version with the sandbox.");
-    expect(box.env()).not.toContain("compose.box.yaml");
-    expect(box.env()).toContain("COMPOSE_FILE=docker-compose.yml\n");
-    expect(box.state().containers.dmz).toMatchObject({ image: OLD.id, status: "running" });
+    expect(back.status, back.stdout + back.stderr).toBe(2);
+    expect(back.said).toContain("0.1.150 has no bots' sandbox, so it was not started: it would run them without it. The server stays stopped. Run the install command again, which installs a version with the sandbox.");
+    expect(box.env()).toContain("COMPOSE_FILE=docker-compose.yml:compose.box.yaml\n");
+    expect(box.state().containers.dmz?.status).not.toBe("running");
     // A version with the sandbox keeps its settings when it is the one put back.
     const kept = install({ env: ["PATH=/usr/bin", "DMZ_SERVER_IMAGE=1"] }, {});
     const state = kept.state();
