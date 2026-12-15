@@ -155,3 +155,40 @@ Branch: `dev/2026-12-12-09-instalacao-b`, a partir da `origin/main` `4854a985`. 
 - Os três ajustes do limite estão APROVADOS: os hooks na `flood`, o `EDGE_PAGE_RATE_WINDOW` e a lista das escritas com links/check, email/confirm e setup* (o reauth fica fora).
 - O registro do operador (`auditd` para `docker exec` e a retenção do log do `sshd`, spec linha 117) é da trilha B. Vai num commit próprio depois da Tarefa 6, com relatório ao #10.
 - Este ledger é versionado com `git add -f`, como o ledger da 13-06, num commit só de docs.
+
+## Tarefa 6 (sem o healthcheck do Dockerfile e o smoke do docker.yml, que são da trilha A)
+
+### Decisões do orquestrador
+
+- O escopo é o `owner create` no `install.sh` (`--owner-email`), a saída do `--email` recusado e os textos finais.
+
+### Decisões de implementação (`7d843f63`)
+
+- **`--owner-email`:**
+  - é conferido como endereço no parse;
+  - é obrigatório quando ainda não há `install.env`, isto é, na primeira instalação; depois, não.
+- **O link do primeiro dono:**
+  - Depois que o HTTPS responde, `docker compose exec -T dmz dmzbot owner create --email …`.
+  - O link de uma hora vai só a um terminal (`[ -t 1 ]`). Fora de um terminal, o instalador mostra o comando e diz por que não o rodou.
+  - Se o servidor já tem dono, aponta o `owner recover`.
+  - Qualquer outra falha para a instalação com a mensagem do CLI e o comando para repetir.
+- **Saíram** o `--email` (que agora é opção desconhecida), o `dmzbot pair` e o texto do primeiro admin.
+- **Os testes do terminal** rodam num pty (`script` do util-linux) e só no Linux.
+- **Não feito aqui:** o SMTP por arquivo, a conferência HTTPS por `{"ok":true}` e o `shellApi` do descritor também estão no plano da Tarefa 6, mas a ordem não os incluiu. A pergunta está no relatório.
+
+## Registro do acesso do operador (spec "Acesso do operador", Q64; `9a2aafe6`)
+
+- **`auditd`:** é instalado por apt quando falta o `augenrules`. A regra `/etc/audit/rules.d/dmzbot.rules` traz `-w <cliente docker, por readlink -f> -p x -k dmzbot-docker`; depois vêm o `systemctl enable --now auditd` e o `augenrules --load`.
+- **Journal:** o drop-in `/etc/systemd/journald.conf.d/dmzbot.conf` traz `Storage=persistent`, `MaxRetentionSec=180day` e `SystemMaxUse=1G`, seguido do restart do `systemd-journald`. O prazo de 180 dias e o teto de 1 GB são minha proposta; a spec não dá número.
+- **Ordem e desinstalação:** os dois ligam antes de o servidor subir e ficam depois do `--uninstall`.
+- **Não provado na VM:** a VM não tem `auditctl`. O `systemd-analyze timespan 180day` confere 180 dias.
+
+## Decisões do orquestrador sobre o bloco das 02:00 do #10
+
+- **Item 2 (`96d7f6cb`):** `--backup-copy-command-file`, sem compatibilidade com `--backup-copy-command`.
+  - O arquivo não pode ter permissão para o grupo nem para os outros (`mode & 077 == 0`), e não pode estar vazio.
+  - A recusa nunca mostra o conteúdo.
+  - A spec mudou na linha 95 e na lista de segredos.
+- **Item 3 (`708f9c99`):**
+  - o teste das aspas simples nas pontas, pelo `param()` do `backup.sh`, mata a B3;
+  - a recusa de `INSTALL_DIR` com espaço já existia (a classe de caracteres do parse) e ganhou teste por `--dir` e por `DMZ_INSTALL_DIR`.
