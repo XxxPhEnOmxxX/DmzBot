@@ -158,10 +158,10 @@ describe("docs/analytics.md", () => {
     }
   });
 
-  it("does not wire the models.dev catalog store anywhere, so its once-a-day fetch and switch are not documented", () => {
+  it("has no server code that fetches models.dev, so only OpenCode reads it", () => {
     const files = execFileSync("git", ["ls-files", "server", "shared", "electron"], { cwd: ROOT, encoding: "utf8" }).split("\n")
-      .filter((file) => /\.(ts|mjs)$/.test(file) && !/\.(test|node-test)\./.test(file) && !file.startsWith("server/model-catalog/"));
-    expect(files.filter((file) => read(file).includes("ModelCatalogStore"))).toEqual([]);
+      .filter((file) => /\.(ts|mjs)$/.test(file) && !/\.(test|node-test)\./.test(file));
+    expect(files.filter((file) => read(file).includes("models.dev/api.json"))).toEqual([]);
   });
 
   it("says when the Antigravity CLI is downloaded and when the GitHub token is checked", () => {

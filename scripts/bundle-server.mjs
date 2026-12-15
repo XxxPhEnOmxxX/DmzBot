@@ -168,13 +168,6 @@ await build({
 // Copied, not bundled: esbuild would inline index.js into it.
 copyFileSync(join(root, "scripts", "desktop-server-entry.mjs"), join(outdir, "desktop-entry.mjs"));
 
-// The model catalog snapshot (server/model-catalog/catalog.ts) is read from
-// disk, not inlined: 1.5 MB of JSON has no place in index.js. The bundle looks
-// for it under model-catalog/ beside itself. Its MIT notice is inside the file.
-const catalogSnapshot = join(outdir, "model-catalog", "models-dev.snapshot.json");
-mkdirSync(dirname(catalogSnapshot), { recursive: true });
-copyFileSync(join(server, "model-catalog", "models-dev.snapshot.json"), catalogSnapshot);
-
 // The common passwords server mode refuses (server/identity/password.ts), read from identity/ beside the bundle,
 // with the list's MIT notice beside it.
 mkdirSync(join(outdir, "identity"), { recursive: true });

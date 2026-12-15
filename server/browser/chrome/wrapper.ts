@@ -149,21 +149,36 @@ const run: Run = (file, args, timeoutMs, added) => new Promise((resolve, reject)
 
 const WINDOWS_LAUNCHER_ARGUMENTS = "chrome-launcher.args";
 
+// agent-browser 0.45.0 on Windows starts the launcher by its canonical \\?\ path, which .NET Framework's Assembly.Location
+// refuses ("Illegal characters in path"); the launcher reads its own image path from Windows and drops that prefix instead.
 const WINDOWS_LAUNCHER = String.raw`
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 
 public static class ChromeLauncher {
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+  static extern uint GetModuleFileNameW(IntPtr module, StringBuilder name, uint size);
+
+  static string OwnFolder() {
+    StringBuilder name = new StringBuilder(32768);
+    uint length = GetModuleFileNameW(IntPtr.Zero, name, (uint)name.Capacity);
+    if (length == 0 || length >= name.Capacity) throw new InvalidOperationException("no image path");
+    string path = name.ToString(0, (int)length);
+    if (path.StartsWith(@"\\?\UNC\", StringComparison.Ordinal)) path = @"\\" + path.Substring(8);
+    else if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path.Substring(4);
+    return Path.GetDirectoryName(path);
+  }
+
   public static int Main() {
     try {
       string line = Environment.CommandLine;
       int end = line.Length > 0 && line[0] == '"' ? line.IndexOf('"', 1) + 1 : line.IndexOf(' ');
       string passed = end > 0 ? line.Substring(end).Trim() : "";
       if (passed.Length == 0) return 0;
-      string folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+      string folder = OwnFolder();
       string[] lines = File.ReadAllLines(Path.Combine(folder, "${WINDOWS_LAUNCHER_ARGUMENTS}"), Encoding.UTF8);
       StringBuilder arguments = new StringBuilder(passed);
       for (int index = 1; index < lines.Length; index++) {
