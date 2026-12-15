@@ -1492,7 +1492,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 ## 2026-12-14 — Triagem das observações do experimento da Q313
 
-- **Pergunta:** nenhuma ao usuário; triagem só de leitura pedida pelo orquestrador com o ok da Q337 (relatório em scratch local, fora do Git pelo AGENTS.md: `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/triagem-observacoes-q313.md`).
+- **Pergunta:** nenhuma ao usuário; triagem só de leitura pedida pelo orquestrador com o ok da Q337 (relatório em scratch local, fora do Git pelo AGENTS.md: `.superpowers/sdd/2026-12-14-26-retirar-modo-local/triagem-observacoes-q313.md`).
 - **Citação:** decisão do orquestrador sobre a triagem.
 - **Escopo:** 2026-12-14-30 (nova) e 2026-12-14-26.
 - **Validade:** até a entrega da 2026-12-14-30.
@@ -1509,7 +1509,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Citação:** AGENTS.md: em `.superpowers/sdd/<mudança>/` versionam-se só `grilling.md`, `ledger.md` e `report.md`; o resto é scratch.
 - **Escopo:** 2026-12-14-26.
 - **Validade:** até a entrega.
-- **Efeito:** o commit `ae609da7b2` e a entrada [#spec-da-14-26-aprovada](#spec-da-14-26-aprovada) diziam que os inventários, o experimento da Q313 e os mapas de remoção estavam guardados junto do grilling; eles não foram versionados (o `.gitignore` da pasta os recusa, como deve). Ficam como scratch local em `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, legíveis por todo executor desta máquina; o plano passa a citá-los por esse caminho. O que deles o plano usa como decisão já está na spec e no plano; o resto é localização de arquivos e linhas, que o executor confere com `git grep`.
+- **Efeito:** o commit `ae609da7b2` e a entrada [#spec-da-14-26-aprovada](#spec-da-14-26-aprovada) diziam que os inventários, o experimento da Q313 e os mapas de remoção estavam guardados junto do grilling; eles não foram versionados (o `.gitignore` da pasta os recusa, como deve). Ficam como scratch local em `.superpowers/sdd/2026-12-14-26-retirar-modo-local/`, legíveis por todo executor desta máquina; o plano passa a citá-los por esse caminho. O que deles o plano usa como decisão já está na spec e no plano; o resto é localização de arquivos e linhas, que o executor confere com `git grep`.
 
 <a id="plano-da-14-31"></a>
 
@@ -1618,7 +1618,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 ## 2026-12-15 — Q375 a Q377: PRs e `local-inject` da 14-28; correção 2026-12-14-35
 
-- **Pergunta:** Q375, dois PRs na 2026-12-14-28 (P1 trilhas A e C, P2 telas, documentos e fechamento); Q376, retirar `server/drivers/local-inject.ts` na trilha C em vez de desligá-lo por constante; Q377, registrar a correção 2026-12-14-35 com a varredura da documentação do usuário (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/varredura-documentacao.md`), com o plano curto: estender `PRIVACY_PASSAGES` e `analytics-docs` aos trechos que eles travam, vermelho, reescrita com o que o código faz, tabela de hosts do `analytics.md` completa, gate, PR e Code Review do #8; executa o #9 depois do merge da 2026-12-14-33.
+- **Pergunta:** Q375, dois PRs na 2026-12-14-28 (P1 trilhas A e C, P2 telas, documentos e fechamento); Q376, retirar `server/drivers/local-inject.ts` na trilha C em vez de desligá-lo por constante; Q377, registrar a correção 2026-12-14-35 com a varredura da documentação do usuário (scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/varredura-documentacao.md`), com o plano curto: estender `PRIVACY_PASSAGES` e `analytics-docs` aos trechos que eles travam, vermelho, reescrita com o que o código faz, tabela de hosts do `analytics.md` completa, gate, PR e Code Review do #8; executa o #9 depois do merge da 2026-12-14-33.
 - **Citação:** "Sim".
 - **Escopo:** 2026-12-14-28, 2026-12-14-35 e 2026-12-12-09.
 - **Validade:** até a entrega de cada uma.
@@ -1628,7 +1628,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 
 ## 2026-12-15 — Mapa de conflitos entre a 13-06 e o passo 2 da 14-26
 
-- **Pergunta:** nenhuma ao usuário; leitura aprovada pelo usuário (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-conflitos-1306-x-passo2.md`).
+- **Pergunta:** nenhuma ao usuário; leitura aprovada pelo usuário (scratch local `.superpowers/sdd/2026-12-14-26-retirar-modo-local/mapa-conflitos-1306-x-passo2.md`).
 - **Citação:** decisão do orquestrador.
 - **Escopo:** 2026-12-13-06, 2026-12-14-26 e 2026-12-14-17.
 - **Validade:** até a entrega da 13-06 e do passo 2.
@@ -1687,3 +1687,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-06, Tarefa 2.
 - **Validade:** até a entrega da 13-06.
 - **Efeito:** opção A, sem renomear nada: na Tarefa 2 saem o ramo do descritor e `cloud-secrets-boot.ts` (`CLOUD_ENV` passa a ser o `process.env`), e `cloud-secrets.ts` fica com `CLOUD_HOME_SECRET_KEYS` e o que a limpeza do ambiente ainda usa; o quadro do ledger da 13-06 é corrigido para "fica (parcial)". Os testes de módulos da Tarefa 4 que importam `cloud-home-start.ts` e `cloud-clock-keeper.ts` perdem só esses casos e imports no mesmo commit, sem apagar arquivo de teste.
+
+<a id="caminhos-locais-15-02"></a>
+
+## 2026-12-15 — Correção 2026-12-15-02: caminhos da máquina fora dos documentos, com novo CI do PR #54
+
+- **Pergunta:** o PR #54 (passo 1 da 2026-12-14-26, só documentação) ficou vermelho só por estouro de tempo em `server/bot-link/link.test.ts`, que a branch não toca, e carrega da `main` local documentos do orquestrador com caminhos absolutos da máquina do mantenedor, num repositório público. (A) limpar os caminhos e fazer novo push, que roda o CI inteiro sem nova execução; (B) só re-executar o shard 4; (C) os dois, com a limpeza depois.
+- **Citação:** "Limpar caminhos e novo push (Recomendado)".
+- **Escopo:** 2026-12-15-02 e o PR #54 da 2026-12-14-26.
+- **Validade:** até o merge do PR #54.
+- **Efeito:** os caminhos absolutos viram caminhos relativos ao checkout (scratch local `.superpowers/sdd/...`), sem mudar o que os documentos dizem; os arquivos de código que usam caminhos sintéticos (`C:/Users/Maus`, `Ada`, `someone`) ficam. A branch do PR #54 traz a `main` local e faz um push; a falha do shard 4 não ganha nova execução. O que já foi publicado continua no histórico do Git.
