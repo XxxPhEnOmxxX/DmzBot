@@ -49,6 +49,16 @@ settings() {
   MODE=install
   DOMAIN=""
   EMAIL=""
+  # The edge's parameters (install.env): the ACME e-mail, the addresses allowed in (none: everyone) and the limit per IP.
+  ACME_EMAIL=""
+  ALLOWED_IPS=""
+  ALLOWED_IPS_GIVEN=""
+  EDGE_RATE_EVENTS_DEFAULT=20
+  EDGE_RATE_WINDOW_DEFAULT=1m
+  EDGE_CHANGED=no
+  # Caddy's image, named until DmzBot publishes and signs one (2026-12-12-09, Task 4).
+  CADDY_IMAGE_ASKED="${DMZ_INSTALL_CADDY_IMAGE:-}"
+  CADDY_IMAGE=""
   INSTALL_DOCKER="${DMZ_INSTALL_DOCKER:-}"
   SANDBOX=yes
   FAILED=0
@@ -82,6 +92,8 @@ usage() {
   say "       $(command_line '--uninstall')                        stops the server; keeps your data"
   say ""
   say "  --domain NAME      the name people will open, already pointing at this server"
+  say "  --acme-email ADDR  the e-mail the HTTPS certificates are registered with (kept in install.env)"
+  say "  --allowed-ips LIST only these addresses reach DmzBot, like \"203.0.113.7 198.51.100.0/24\"; \"\" lets everyone in"
   say "  --install-docker   install Docker with Docker's official script when it is missing, without asking"
   say "  --dir PATH         where the install lives (default /opt/dmzbot)"
 }
@@ -94,17 +106,21 @@ parse() {
       --install-docker) INSTALL_DOCKER=1 ;;
       # The bots always run in the sandbox (2026-12-12-09, Q62); compose.box.yaml is always applied.
       --no-sandbox) fail "The installer no longer takes --no-sandbox: a DmzBot server always runs its bots in the sandbox." ;;
-      --domain | --email | --dir)
+      --domain | --email | --dir | --acme-email | --allowed-ips)
         [ $# -ge 2 ] || fail "$1 needs a value. $(usage)"
         case "$1" in
           --domain) DOMAIN=$2 ;;
           --email) EMAIL=$2 ;;
           --dir) INSTALL_DIR=$2 ;;
+          --acme-email) ACME_EMAIL=$2 ;;
+          --allowed-ips) ALLOWED_IPS=$2 ALLOWED_IPS_GIVEN=1 ;;
         esac
         shift
         ;;
       --domain=*) DOMAIN=${1#--domain=} ;;
       --email=*) EMAIL=${1#--email=} ;;
+      --acme-email=*) ACME_EMAIL=${1#--acme-email=} ;;
+      --allowed-ips=*) ALLOWED_IPS=${1#--allowed-ips=} ALLOWED_IPS_GIVEN=1 ;;
       --dir=*) INSTALL_DIR=${1#--dir=} ;;
       -h | --help)
         usage
@@ -650,6 +666,12 @@ check_source() {
   [ -n "$SOURCE_ASKED" ] || fix "Name where the installer's files come from with DMZ_INSTALL_SOURCE (file:///path/to/DmzBot or https://…)."
 }
 
+# Caddy's image is named until DmzBot publishes one (2026-12-12-09, Task 4): DMZ_INSTALL_CADDY_IMAGE, or the one in .env.
+check_caddy_image() {
+  CADDY_IMAGE=${CADDY_IMAGE_ASKED:-$(env_value CADDY_IMAGE)}
+  [ -n "$CADDY_IMAGE" ] || fix "Name the edge's image with DMZ_INSTALL_CADDY_IMAGE=registry/image:vX.Y.Z: DmzBot publishes no Caddy image of its own yet."
+}
+
 preflight() {
   say "Checking this server..."
   check_tools
@@ -664,6 +686,7 @@ preflight() {
   check_userns
   check_sandbox
   check_source
+  check_caddy_image
   if ! command -v curl >/dev/null 2>&1; then
     note "The domain, outbound reach, the clock and the version were not checked, because they need curl."
     return
@@ -755,7 +778,7 @@ services:
       retries: 3
 
   caddy:
-    image: caddy:2
+    image: ${CADDY_IMAGE:?set CADDY_IMAGE in .env to the edge's image}
     restart: unless-stopped
     mem_limit: ${CADDY_MEM_LIMIT:-256m}
     cpus: ${CADDY_CPUS:-1}
@@ -768,8 +791,6 @@ services:
     depends_on:
       dmz:
         condition: service_started
-    environment:
-      DOMAIN: ${DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - edge:/run/dmzbot
@@ -787,33 +808,76 @@ volumes:
 COMPOSE
 }
 
-write_caddyfile() {
-  write_file "$INSTALL_DIR/Caddyfile" <<'CADDY'
-{$DOMAIN} {
-	encode zstd gzip
-
-	# Webhook ingress is designed to be reachable by third parties (it has its
-	# own per-hook secrets), so it sits outside any login. The path is passed
-	# through unchanged: the receiver routes on /hooks/<id>.
-	handle /hooks/* {
-		reverse_proxy unix//run/dmzbot/hooks.sock
-	}
-
-	handle {
-		# No password here: pairing is the login. A basic_auth block would need
-		# variables neither Compose file passes to Caddy, the installer rewrites
-		# this file on every run, and it would refuse clients that send their own
-		# Authorization header. For a second wall, use a tailnet or a firewall.
-		reverse_proxy unix//run/dmzbot/http.sock {
-			# SSE: stream events as they arrive
-			flush_interval -1
-			# Compression is `encode`'s job above; the server would gzip its
-			# JSON on its socket otherwise, as for the phone tunnel.
-			header_up -Accept-Encoding
-		}
-	}
+set_param() { # name value: that one line of install.env, in its place, leaving every other line as the person wrote it
+  params_file="$INSTALL_DIR/install.env"
+  {
+    if [ -f "$params_file" ]; then
+      awk -v key="$1" -v line="$1=$2" 'index($0, key "=") == 1 { if (!done) print line; done = 1; next } { print } END { if (!done) print line }' "$params_file"
+    else
+      printf '%s=%s\n' "$1" "$2"
+    fi
+  } | write_file "$params_file" 600
 }
-CADDY
+
+unset_param() { # name
+  params_file="$INSTALL_DIR/install.env"
+  if grep -q "^$1=" "$params_file" 2>/dev/null; then
+    { grep -v "^$1=" "$params_file" || true; } | write_file "$params_file" 600
+  fi
+}
+
+param_value() { # name: its value in install.env, without quotes, or nothing
+  [ -r "$INSTALL_DIR/install.env" ] || return 0
+  sed -n "s/^$1=//p" "$INSTALL_DIR/install.env" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+}
+
+# The install's parameters (install.env, root's alone): what the options said, and the edge's limits when they are not
+# set. update.sh reads it and never writes it; every other line stays as the person wrote it.
+write_params() {
+  set_param DOMAIN "$DOMAIN"
+  set_param ACME_EMAIL "$ACME_EMAIL"
+  if [ -n "$ALLOWED_IPS_GIVEN" ]; then
+    if [ -n "$ALLOWED_IPS" ]; then set_param ALLOWED_IPS "\"$ALLOWED_IPS\""; else unset_param ALLOWED_IPS; fi
+  fi
+  [ -n "$(param_value EDGE_RATE_EVENTS)" ] || set_param EDGE_RATE_EVENTS "$EDGE_RATE_EVENTS_DEFAULT"
+  [ -n "$(param_value EDGE_RATE_WINDOW)" ] || set_param EDGE_RATE_WINDOW "$EDGE_RATE_WINDOW_DEFAULT"
+}
+
+fetch_edge() {
+  make_folders "$INSTALL_DIR/lib"
+  fetch deploy/lib/caddyfile.sh "$INSTALL_DIR/lib/caddyfile.sh" &&
+    fetch deploy/caddy/Caddyfile.template "$INSTALL_DIR/Caddyfile.template"
+}
+
+# The edge (2026-12-12-09): the Caddyfile is written from the repository's one template (deploy/caddy/Caddyfile.template)
+# and install.env, with deploy/lib/caddyfile.sh, which update.sh uses too. A parameter it cannot take stops the install
+# before the server starts. EDGE_CHANGED says whether a running Caddy must read its file again.
+place_edge() {
+  from_repository fetch_edge ||
+    fail "The edge's Caddyfile template could not be downloaded from ${SOURCE_ASKED:-$REPOSITORY_FILES}. Check this server's outbound HTTPS and run this again."
+  note "The edge's Caddyfile template is $SOURCE_NAME."
+  write_params
+  # shellcheck source=SCRIPTDIR/lib/caddyfile.sh
+  . "$INSTALL_DIR/lib/caddyfile.sh"
+  caddyfile_write "$INSTALL_DIR/Caddyfile.template" "$INSTALL_DIR/install.env" "$INSTALL_DIR/Caddyfile.next" ||
+    fail "The Caddyfile could not be written from $INSTALL_DIR/install.env (the reason is above). Fix that line, or run this again with the option that sets it. Nothing was started."
+  chmod 644 "$INSTALL_DIR/Caddyfile.next"
+  EDGE_CHANGED=no
+  if [ -f "$INSTALL_DIR/Caddyfile" ] && [ "$(cat "$INSTALL_DIR/Caddyfile")" != "$(cat "$INSTALL_DIR/Caddyfile.next")" ]; then EDGE_CHANGED=yes; fi
+  mv "$INSTALL_DIR/Caddyfile.next" "$INSTALL_DIR/Caddyfile"
+}
+
+# Caddy runs as its image's user (deploy/caddy/Dockerfile): its two folders are handed to that user when they are made.
+# Folders that already exist are never touched.
+prepare_caddy_folders() {
+  if [ -d "$INSTALL_DIR/caddy/data" ] && [ -d "$INSTALL_DIR/caddy/config" ]; then return; fi
+  owner=$(docker run --rm --network none --entrypoint id "$CADDY_IMAGE" -u 2>/dev/null || true)
+  group=$(docker run --rm --network none --entrypoint id "$CADDY_IMAGE" -g 2>/dev/null || true)
+  case "$owner:$group" in
+    *[!0-9:]* | : | :* | *:) fail "The edge's image ($CADDY_IMAGE) did not say which user it runs as. Run this again; if it still fails, send us this line." ;;
+  esac
+  make_folders "$INSTALL_DIR/caddy/data" "$INSTALL_DIR/caddy/config"
+  chown "$owner:$group" "$INSTALL_DIR/caddy/data" "$INSTALL_DIR/caddy/config"
 }
 
 set_env() { # name value: that one line of .env, leaving every other line as the person wrote it
@@ -834,12 +898,13 @@ unset_env() { # name
 write_settings() {
   if [ ! -f "$INSTALL_DIR/.env" ]; then
     write_file "$INSTALL_DIR/.env" 600 <<'ENV'
-# DmzBot's settings on this server. The installer sets DOMAIN, DMZ_IMAGE and COMPOSE_FILE, and DMZ_MEM_LIMIT and
+# DmzBot's settings on this server. The installer sets DOMAIN, DMZ_IMAGE, CADDY_IMAGE and COMPOSE_FILE, and DMZ_MEM_LIMIT and
 # DMZ_CPUS when they are not set, and keeps every other line.
 ENV
   fi
   set_env DOMAIN "$DOMAIN"
   set_env DMZ_IMAGE "$IMAGE"
+  set_env CADDY_IMAGE "$CADDY_IMAGE"
   # The server's limits, sized by this server's memory and CPU (check_memory, check_cpus); a value already set is kept.
   # A gigabyte of memory stays with the system and Caddy.
   [ -n "$(env_value DMZ_MEM_LIMIT)" ] || set_env DMZ_MEM_LIMIT "$((memory_mb - 1024))m"
@@ -1139,20 +1204,25 @@ install_server() {
   say ""
   say "Installing DmzBot in $INSTALL_DIR..."
   if [ -d "$INSTALL_DIR/data" ]; then close_to_others "$INSTALL_DIR/data"; fi
-  make_folders "$INSTALL_DIR" "$INSTALL_DIR/caddy" "$INSTALL_DIR/caddy/data" "$INSTALL_DIR/caddy/config"
+  make_folders "$INSTALL_DIR" "$INSTALL_DIR/caddy"
   PREVIOUS_IMAGE=$(env_value DMZ_IMAGE)
   write_compose
-  write_caddyfile
   write_settings
   say "Downloading DmzBot..."
   compose_quietly pull -q || fail "DmzBot could not be downloaded (Docker's message is above). Check this server's outbound HTTPS, then run this again."
   place_update
   prepare_sandbox
+  place_edge
   prepare_data
   prepare_data_volume
+  prepare_caddy_folders
   place_button
   say "Starting DmzBot..."
   compose_quietly up -d --remove-orphans || fail "DmzBot could not be started (Docker's message is above). Fix that, then run this again."
+  # Caddy runs with its admin API off, so it reads a new Caddyfile only when it starts.
+  if [ "$EDGE_CHANGED" = yes ]; then
+    compose_quietly restart caddy || fail "Caddy could not be restarted with its new Caddyfile (Docker's message is above). Fix that, then run this again."
+  fi
   wait_healthy || fail "DmzBot started but did not report healthy within $HEALTH_WAIT_S seconds. Its log: cd $INSTALL_DIR && sudo docker compose logs dmz --tail 50"
   check_sandbox_runs
   say "Waiting for the HTTPS certificate of $DOMAIN..."
@@ -1194,8 +1264,11 @@ finish() {
 
 run_install() {
   need_root "--domain ${DOMAIN:-bots.example.com}"
+  if [ -z "$DOMAIN" ]; then DOMAIN=$(param_value DOMAIN); fi
   if [ -z "$DOMAIN" ]; then DOMAIN=$(env_value DOMAIN); fi
-  [ -n "$DOMAIN" ] || fail "Say which name people will open, like this: $(command_line '--domain bots.example.com')"
+  [ -n "$DOMAIN" ] || fail "Say which name people will open, like this: $(command_line '--domain bots.example.com --acme-email ops@example.com')"
+  if [ -z "$ACME_EMAIL" ]; then ACME_EMAIL=$(param_value ACME_EMAIL); fi
+  [ -n "$ACME_EMAIL" ] || fail "Say which e-mail the HTTPS certificates are registered with, like this: $(command_line "--domain $DOMAIN --acme-email ops@example.com")"
   preflight
   if [ "$FAILED" != 0 ]; then
     report_docker_missing

@@ -446,122 +446,18 @@ restore_env() {
   done
 }
 
-# An install the installer (deploy/install.sh) made before Caddy got its own container. Caddy shared the server's
-# network then, and stayed in the old, dead one whenever the server restarted without it: HTTPS refused while both
-# containers looked healthy. The installer rewrites its own two files at every run; an update does the same, with the
-# copies below, which are the installer's own (scripts/server-installer.test.ts keeps them equal).
+# An install the installer made (deploy/install.sh): its Caddyfile is written again at each update from the install's
+# parameters (install.env, which only the installer writes), with the installer's own template and function beside it
+# (Caddyfile.template, lib/caddyfile.sh), so the domain and the list of addresses survive the update (2026-12-12-09, Q225).
 INSTALLER_MARK="# Written by DmzBot's installer (deploy/install.sh)"
-old_installer_layout() { [ -f compose.yaml ] && grep -qF "$INSTALLER_MARK" compose.yaml && grep -q '^ *network_mode: "service:dmz"' compose.yaml; }
+installer_install() { [ -f compose.yaml ] && grep -qF "$INSTALLER_MARK" compose.yaml; }
 # A Compose file of this repository's (path B) with Caddy in the server's network: `git pull` brings the current one.
 old_repository_layout() { [ -f docker-compose.yml ] && grep -q '^ *network_mode: "service:dmz"' docker-compose.yml; }
-move_installer_layout() {
-  cp -p compose.yaml "$STATE/compose.yaml.before" && cp -p Caddyfile "$STATE/Caddyfile.before" || return 1
-  installer_compose >compose.yaml.update.tmp && mv compose.yaml.update.tmp compose.yaml &&
-    installer_caddyfile >Caddyfile.update.tmp && mv Caddyfile.update.tmp Caddyfile
-}
-installer_compose() {
-  cat <<'COMPOSE'
-# Written by DmzBot's installer (deploy/install.sh), and written again each time it runs: put your own settings in
-# .env beside this file, which the installer keeps. The server only listens on loopback inside its container, and on
-# two Unix sockets in the `edge` volume, which Caddy, in its own container, reaches it through. A request on a socket is
-# always a remote one to the server. Caddy does not share the server's network: a server that restarted on its own came
-# back in a new one, and left Caddy refusing HTTPS in the old one.
-name: dmzbot
-services:
-  dmz:
-    image: ${DMZ_IMAGE:?run the installer again}
-    restart: unless-stopped
-    init: true
-    shm_size: 512m
-    # Sized by the installer from this server's memory and CPU, in .env (ADR 0005 §1.2); the minimums when .env has none.
-    mem_limit: ${DMZ_MEM_LIMIT:-3g}
-    cpus: ${DMZ_CPUS:-2}
-    pids_limit: ${DMZ_PIDS_LIMIT:-4096}
-    volumes:
-      - ./data:/data
-      - edge:/run/dmzbot
-      # The Update server button (update-runner.sh, root's folder): the server leaves a request in the first, reads the
-      # outcome in the second.
-      - /var/lib/dmzbot-update/request:/run/dmz-update/request
-      - /var/lib/dmzbot-update/status:/run/dmz-update/status:ro
-    environment:
-      DMZ_PORT: "8799"
-      DMZ_WEBHOOK_PORT: "8800"
-      DMZ_TUNNEL_SOCKET: /run/dmzbot/http.sock
-      DMZ_WEBHOOK_SOCKET: /run/dmzbot/hooks.sock
-      DMZ_WEBHOOK_PUBLIC_URL: https://${DOMAIN}
-      DMZ_PUBLIC_URL: https://${DOMAIN}
-      DMZ_SERVER_NAME: ${DMZ_SERVER_NAME:-${DOMAIN}}
-      # Leaves at step 5.2 of 2026-12-14-26: a dead variable after its step 4b.1.
-      DMZ_MODE: server
-      # Passed only when .env sets them: an empty one would still be set, and Settings' own mail server is used when not.
-      DMZ_SIGNIN_SMTP_URL:
-      DMZ_SIGNIN_SMTP_FROM:
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8799/api/health | grep -q dmzbot"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
-  caddy:
-    image: caddy:2
-    restart: unless-stopped
-    mem_limit: ${CADDY_MEM_LIMIT:-256m}
-    cpus: ${CADDY_CPUS:-1}
-    pids_limit: ${CADDY_PIDS_LIMIT:-256}
-    ports:
-      - "80:80"
-      - "443:443"
-    # Started with the server, not after it is healthy: Caddy reaches it over the socket
-    # whenever it answers, so `up` never waits on the server's health.
-    depends_on:
-      dmz:
-        condition: service_started
-    environment:
-      DOMAIN: ${DOMAIN}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - edge:/run/dmzbot
-      - ./caddy/data:/data
-      - ./caddy/config:/config
-
-volumes:
-  # The two sockets: in memory, made afresh by the server at each start. Not under /data, which every bot's sandbox
-  # sees; the sandbox has its own /run.
-  edge:
-    driver_opts:
-      type: tmpfs
-      device: tmpfs
-      o: mode=1777,size=1m
-COMPOSE
-}
-installer_caddyfile() {
-  cat <<'CADDY'
-{$DOMAIN} {
-	encode zstd gzip
-
-	# Webhook ingress is designed to be reachable by third parties (it has its
-	# own per-hook secrets), so it sits outside any login. The path is passed
-	# through unchanged: the receiver routes on /hooks/<id>.
-	handle /hooks/* {
-		reverse_proxy unix//run/dmzbot/hooks.sock
-	}
-
-	handle {
-		# No password here: pairing is the login. A basic_auth block would need
-		# variables neither Compose file passes to Caddy, the installer rewrites
-		# this file on every run, and it would refuse clients that send their own
-		# Authorization header. For a second wall, use a tailnet or a firewall.
-		reverse_proxy unix//run/dmzbot/http.sock {
-			# SSE: stream events as they arrive
-			flush_interval -1
-			# Compression is `encode`'s job above; the server would gzip its
-			# JSON on its socket otherwise, as for the phone tunnel.
-			header_up -Accept-Encoding
-		}
-	}
-}
-CADDY
+# EDGE_TEXT: the Caddyfile, written before anything is stopped, so a parameter it cannot take changes nothing.
+EDGE_TEXT=""
+write_edge() {
+  cp -p Caddyfile "$STATE/Caddyfile.before" || return 1
+  printf '%s\n' "$EDGE_TEXT" >Caddyfile.update.tmp && chmod 644 Caddyfile.update.tmp && mv Caddyfile.update.tmp Caddyfile
 }
 
 # Stops the whole project and checks that the server's container is no longer running: no copy is taken of live data.
@@ -892,6 +788,19 @@ docker compose version >/dev/null 2>&1 || refuse "This needs Docker with the Com
 # The bots always run in the sandbox (2026-12-12-09, Q62): an install that took them out of it is put back by the
 # installer before any update.
 if install_opted_out; then refuse "This install runs its bots without the sandbox. Run the install command again, which puts them in it, then run this again. Nothing was changed."; fi
+if installer_install; then
+  [ -f install.env ] && [ -f lib/caddyfile.sh ] && [ -f Caddyfile.template ] ||
+    refuse "This install has no install.env, lib/caddyfile.sh or Caddyfile.template beside it. Run the install command again, which writes them, then run this again. Nothing was changed."
+  # shellcheck source=lib/caddyfile.sh
+  . ./lib/caddyfile.sh
+  edge_file=$(mktemp) || refuse "A temporary file could not be made for the Caddyfile. Nothing was changed."
+  if ! edge_why=$(caddyfile_write Caddyfile.template install.env "$edge_file" 2>&1); then
+    rm -f "$edge_file"
+    refuse "$edge_why Fix that line of install.env, then run this again. Nothing was changed."
+  fi
+  EDGE_TEXT=$(cat "$edge_file")
+  rm -f "$edge_file"
+fi
 [ -f docker-compose.yml ] || [ -f compose.yaml ] || [ -n "${COMPOSE_FILE:-}" ] || refuse "There is no docker-compose.yml or compose.yaml in $DIR. Name the install's folder: ./update.sh --dir PATH"
 fi
 
@@ -961,8 +870,7 @@ if [ "$MODE" = check ]; then
   if [ -n "$J_previous" ] && [ "$J_previous" = "$J_target" ]; then printf '%s\n' "That is the version asked for. Nothing to do."
   elif [ "$ALLOW_OLDER" != yes ] && [ -n "$(older_reason)" ]; then printf '%s\n' "$(older_reason)" "./update.sh would change nothing without --allow-older."
   else printf '%s\n' "./update.sh would update it to $(new_name)."; fi
-  if old_installer_layout; then printf '%s\n' "It would also move Caddy to its own container: in the server's network, HTTPS goes down whenever the server restarts without it."
-  elif old_repository_layout; then printf '%s\n' "This docker-compose.yml runs Caddy in the server's network, where HTTPS goes down whenever the server restarts without it: git pull brings the current one."; fi
+  if old_repository_layout; then printf '%s\n' "This docker-compose.yml runs Caddy in the server's network, where HTTPS goes down whenever the server restarts without it: git pull brings the current one."; fi
   exit 0
 fi
 
@@ -1053,9 +961,9 @@ phase swap
 rm -f "$LAST"
 drop_older_copies
 say "Starting $(new_name)…"
-if old_installer_layout; then
-  if move_installer_layout; then say "Caddy moves to its own container, so HTTPS stays up whenever the server restarts on its own."
-  else roll_back "The installer's compose.yaml and Caddyfile could not be rewritten (see $LOG)." 1; fi
+# Caddy is stopped with the server (stop_server), and `up` starts it on this file: its admin API is off.
+if [ -n "$EDGE_TEXT" ]; then
+  write_edge || roll_back "The Caddyfile could not be written again from install.env (see $LOG)." 1
 fi
 pin_image "$J_target"
 # Where Caddy waits for a healthy server (a Compose file from before Caddy had its own container), `up` itself waits,

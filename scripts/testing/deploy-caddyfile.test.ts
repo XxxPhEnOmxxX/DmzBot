@@ -39,6 +39,18 @@ describe("the Caddyfile template", () => {
   const template = readFileSync(TEMPLATE, "utf8");
   const read = lines(template);
 
+  // E5: only the VM's copies count. deploy/podman/ and deploy/local/ leave at step 5.2 of 2026-12-14-26; deploy/fly/ stays.
+  it("is the VM's only Caddyfile in the repository: no deploy/Caddyfile, and no copy inside install.sh or update.sh", () => {
+    const tracked = spawnSync("git", ["ls-files", "--", "deploy/Caddyfile"], { cwd: ROOT, encoding: "utf8" });
+    expect(tracked.status).toBe(0);
+    expect(tracked.stdout).toBe("");
+    for (const script of ["install.sh", "update.sh"]) {
+      const text = readFileSync(join(ROOT, "deploy", script), "utf8");
+      expect(text, script).not.toMatch(/<<-?\s*'?CADDY/);
+      expect(text, script).not.toContain("reverse_proxy");
+    }
+  });
+
   it("turns the admin API off, names the ACME e-mail and trusts no proxy's X-Forwarded-For", () => {
     // The WAF runs first in each handle block it is in, before the proxy (Caddy orders a handle's directives itself).
     expect(read.slice(0, 8)).toEqual(["{", "admin off", "email {$ACME_EMAIL}", "order coraza_waf first", "servers {", "trusted_proxies static", "}", "}"]);
@@ -118,6 +130,12 @@ describe.runIf(posix)("caddyfile_write (deploy/lib/caddyfile.sh)", () => {
       expect(lines(result.caddyfile!)).toContain("@blocked not remote_ip 203.0.113.7 198.51.100.0/24 2001:db8::/32");
       expect(lines(result.caddyfile!)).toContain("respond @blocked 403");
     }
+  });
+
+  it("takes a name of one label, as CI's localhost: the installer is the one that asks for a full domain", () => {
+    const result = render("DOMAIN=localhost\nACME_EMAIL=ci@example.com\n");
+    expect(result.status, result.stderr).toBe(0);
+    expect(lines(result.caddyfile!)).toContain("localhost {");
   });
 
   it("takes the edge limit's defaults when install.env has none", () => {

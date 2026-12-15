@@ -71,6 +71,10 @@ prepare_like_a_server() {
 }
 prepare_like_a_server
 
+# This proves update.sh, not the edge: Caddy only has to start (the VM's Caddyfile, deploy/caddy/Caddyfile.template,
+# needs the WAF's Caddy and is proved by docker.yml's tenant stack and the installer's e2e).
+edge_stand_in() { printf '%s\n' '{$DOMAIN} {' '	respond "update e2e"' '}' >"$DIR/Caddyfile"; }
+
 step "a $LAYOUT install on $FROM"
 for old in /opt/dmzbot /srv/dmzbot-e2e/deploy; do
   if [ -d "$old" ]; then (cd "$old" && docker compose down -v) >/dev/null 2>&1; fi
@@ -80,7 +84,7 @@ rm -rf "$DIR" && install -d -m 755 "$(dirname "$DIR")" "$DIR"
 docker pull -q "$REPO:v$FROM" >/dev/null && docker pull -q "$REPO:v$TO" >/dev/null || fail "could not pull the two versions"
 if [ "$LAYOUT" = installer ]; then
   mkdir -p "$DIR/caddy/data" "$DIR/caddy/config"
-  cp "$ROOT/deploy/Caddyfile" "$DIR/Caddyfile"
+  edge_stand_in
   cat >"$DIR/compose.yaml" <<'COMPOSE'
 name: dmzbot
 services:
@@ -120,9 +124,10 @@ COMPOSE
   owner=$(docker run --rm --network none --entrypoint id "$REPO:v$FROM" -u)
   mkdir -m 700 "$DIR/data" && chown "$owner:$owner" "$DIR/data"
 else
-  cp "$ROOT/deploy/docker-compose.yml" "$ROOT/deploy/Caddyfile" "$DIR/"
+  cp "$ROOT/deploy/docker-compose.yml" "$DIR/"
+  edge_stand_in
 fi
-printf '%s\n' '# settings' 'DOMAIN=update-e2e.invalid' "DMZ_IMAGE=$REPO:v$FROM" >"$DIR/.env" && chmod 600 "$DIR/.env"
+printf '%s\n' '# settings' 'DOMAIN=update-e2e.invalid' "DMZ_IMAGE=$REPO:v$FROM" 'CADDY_IMAGE=caddy:2' >"$DIR/.env" && chmod 600 "$DIR/.env"
 (cd "$DIR" && docker compose up -d --no-build) >/dev/null 2>&1 || fail "compose up"
 wait_version "$FROM" || fail "$FROM did not come up"
 (cd "$DIR" && docker compose exec -T dmz sh -c "echo 'written under $FROM' > /data/.dmzbot/e2e-sentinel.txt")

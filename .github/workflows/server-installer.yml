@@ -20,7 +20,8 @@ on:
       - server/drivers/**
       - server/engine-homes/**
       - shared/bot-sandbox.ts
-      - deploy/Caddyfile
+      - deploy/caddy/Caddyfile.template
+      - deploy/lib/**
       - deploy/docker-compose.yml
       - scripts/server-installer.test.ts
       - .github/workflows/server-installer.yml
@@ -47,7 +48,7 @@ jobs:
         with:
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck deploy/install.sh deploy/update-runner.sh deploy/e2e/run.sh deploy/box/prepare-host.sh
+        run: shellcheck -x deploy/install.sh deploy/lib/caddyfile.sh deploy/update-runner.sh deploy/e2e/run.sh deploy/box/prepare-host.sh
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:

@@ -33,7 +33,7 @@ caddyfile_write() {
   cf_window=${cf_window:-$CADDYFILE_RATE_WINDOW_DEFAULT}
   [ -n "$cf_domain" ] || { echo "install.env has no DOMAIN." >&2; return 1; }
   [ -n "$cf_email" ] || { echo "install.env has no ACME_EMAIL." >&2; return 1; }
-  printf '%s' "$cf_domain" | grep -Eqx '([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}' ||
+  printf '%s' "$cf_domain" | grep -Eqx '[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*' ||
     { echo "DOMAIN in install.env is not a name like dmz.example.com." >&2; return 1; }
   printf '%s' "$cf_email" | grep -Eqx '[A-Za-z0-9._%+-]+@([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,63}' ||
     { echo "ACME_EMAIL in install.env is not an e-mail address." >&2; return 1; }

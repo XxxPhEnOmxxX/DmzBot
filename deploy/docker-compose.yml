@@ -9,7 +9,10 @@
 # one, leaving Caddy in the old one with HTTPS refused while both looked
 # healthy; a socket path is the same file again as soon as the server is back.
 #
-#   cp .env.example .env   # set DOMAIN
+#   cp .env.example .env   # set DOMAIN, DMZ_IMAGE and CADDY_IMAGE
+#   # The Caddyfile, from the one template and install.env (DOMAIN, ACME_EMAIL, optional ALLOWED_IPS), as the installer
+#   # writes it; CADDY_IMAGE is the Caddy built from caddy/Dockerfile (docker build -t dmzbot-caddy caddy):
+#   sh -c '. lib/caddyfile.sh && caddyfile_write caddy/Caddyfile.template install.env Caddyfile'
 #   docker compose pull dmz && docker compose up -d     # prebuilt image
 #   docker compose up -d --build                        # or build from source
 #   ./update.sh                                         # later: the stable version, with a way back
@@ -38,7 +41,7 @@ services:
     environment:
       DMZ_PORT: "8799"
       DMZ_WEBHOOK_PORT: "8800"
-      # What Caddy connects to (deploy/Caddyfile).
+      # What Caddy connects to (deploy/caddy/Caddyfile.template).
       DMZ_TUNNEL_SOCKET: /run/dmzbot/http.sock
       DMZ_WEBHOOK_SOCKET: /run/dmzbot/hooks.sock
       # what the app prints as hook URLs — Caddy passes /hooks/* straight through
@@ -59,7 +62,7 @@ services:
       retries: 3
 
   caddy:
-    image: caddy:2
+    image: ${CADDY_IMAGE:?set CADDY_IMAGE in .env to the edge's image}
     restart: unless-stopped
     mem_limit: ${CADDY_MEM_LIMIT:-256m}
     cpus: ${CADDY_CPUS:-1}
@@ -73,8 +76,6 @@ services:
     depends_on:
       dmz:
         condition: service_started
-    environment:
-      DOMAIN: ${DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - edge:/run/dmzbot

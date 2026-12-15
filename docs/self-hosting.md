@@ -533,7 +533,7 @@ To configure the connection:
 1. Point your chosen name's DNS **A** record at the server's public IPv4 address.
    Add **AAAA** only when IPv6 routes to the same server.
 2. Configure HTTPS with a reverse proxy such as Caddy. The Settings example uses
-   your actual app and webhook ports; the [supplied Caddyfile](../deploy/Caddyfile)
+   your actual app and webhook ports; the [supplied Caddyfile](../deploy/caddy/Caddyfile.template)
    is the reference. Keep DMZ listening on loopback, forward the original Host
    and proxy headers, and keep event streams unbuffered. Caddy needs incoming
    ports 80/443 for its usual certificate setup. For containers, follow the
@@ -613,7 +613,7 @@ What the stack does, so you can adapt it:
   server's network instead; then a server container restarted on its own (a
   crash, `docker compose restart`, `stop dmz`) came back in a new network and
   left Caddy refusing HTTPS in the old one while both showed healthy.
-- [`deploy/Caddyfile`](../deploy/Caddyfile) terminates TLS and forwards
+- [`deploy/caddy/Caddyfile.template`](../deploy/caddy/Caddyfile.template) terminates TLS and forwards
   the real `Host` plus `X-Forwarded-For`/`X-Forwarded-Proto`; the server's
   own pairing is the login. It adds no password: a Caddy password would
   refuse clients that send their own `Authorization` header. For a second
@@ -1445,7 +1445,7 @@ Then start with `serve --public-url https://your.domain` (or set
 `DMZ_PUBLIC_URL=https://your.domain`) so pairing links, and
 `DMZ_WEBHOOK_PUBLIC_URL=https://your.domain` so hook URLs, are printed with
 the public address. `serve` checks the address answers as this server and
-says so on its Reach line. [`deploy/Caddyfile`](../deploy/Caddyfile)
+says so on its Reach line. [`deploy/caddy/Caddyfile.template`](../deploy/caddy/Caddyfile.template)
 is the reference implementation.
 
 ## Opening a desktop from another device

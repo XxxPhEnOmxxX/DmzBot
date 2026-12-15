@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 
-const SCRIPT = join(import.meta.dirname, "..", "..", "deploy", "update.sh");
+const ROOT = join(import.meta.dirname, "..", "..");
+const SCRIPT = join(ROOT, "deploy", "update.sh");
 const FAKE = join(import.meta.dirname, "fake-compose-docker.mjs");
 const REPO = "ghcr.io/xxxphenomxxx/dmzbot";
 const posix = process.platform !== "win32";
@@ -538,35 +539,54 @@ describe.skipIf(!posix)("deploy/update.sh", () => {
     expect(kept.state().containers.dmz.image).toBe(NEW.id);
   });
 
-  it("moves an install the installer made with Caddy in the server's network to the current files, and back on rollback", () => {
+  // An install the installer made (2026-12-12-09, Q225): its Caddyfile is written again from install.env at each update,
+  // with the installer's own template and function, so the domain and the list of addresses survive it.
+  const installerInstall = (params = 'DOMAIN=bots.example.test\nACME_EMAIL=ops@example.test\nALLOWED_IPS="203.0.113.7 198.51.100.0/24"\nEDGE_RATE_EVENTS=20\nEDGE_RATE_WINDOW=1m\n') => {
     const box = install();
-    const oldCompose = `# Written by DmzBot's installer (deploy/install.sh), and written again each time it runs.
-name: dmzbot
-services:
-  dmz:
-    image: \${DMZ_IMAGE:?run the installer again}
-  caddy:
-    image: caddy:2
-    network_mode: "service:dmz"
-`;
-    const oldCaddyfile = "{$DOMAIN} {\n\treverse_proxy 127.0.0.1:8799\n}\n";
-    writeFileSync(join(box.deploy, "compose.yaml"), oldCompose);
-    writeFileSync(join(box.deploy, "Caddyfile"), oldCaddyfile);
-    expect(box.run(["--check"]).stdout).toContain("It would also move Caddy to its own container");
-    // Under umask 000, as a root shell may have it: the files root starts from are still the owner's alone to change.
+    rmSync(join(box.deploy, "docker-compose.yml"));
+    writeFileSync(join(box.deploy, "compose.yaml"), "# Written by DmzBot's installer (deploy/install.sh), and written again each time it runs.\nname: dmzbot\nservices: {}\n");
+    writeFileSync(join(box.deploy, "install.env"), params, { mode: 0o600 });
+    mkdirSync(join(box.deploy, "lib"));
+    copyFileSync(join(ROOT, "deploy", "lib", "caddyfile.sh"), join(box.deploy, "lib", "caddyfile.sh"));
+    copyFileSync(join(ROOT, "deploy", "caddy", "Caddyfile.template"), join(box.deploy, "Caddyfile.template"));
+    writeFileSync(join(box.deploy, "Caddyfile"), "bots.example.test {\n}\n");
+    return box;
+  };
+
+  it("writes an installer's Caddyfile again from install.env, which it never writes, while Caddy is stopped with the server", () => {
+    const box = installerInstall();
+    const params = readFileSync(join(box.deploy, "install.env"), "utf8");
+    // Under umask 000, as a root shell may have it: the file root starts Caddy from is still the owner's alone to change.
     const done = box.run([], { umask: "000" });
     expect(done.status, done.stdout).toBe(0);
-    expect(done.said).toContain("Caddy moves to its own container, so HTTPS stays up whenever the server restarts on its own.");
-    for (const file of ["compose.yaml", "Caddyfile"]) expect((statSync(join(box.deploy, file)).mode & 0o777).toString(8), file).toBe("644");
-    expect((statSync(join(box.deploy, ".update")).mode & 0o777).toString(8)).toBe("700");
-    const compose = readFileSync(join(box.deploy, "compose.yaml"), "utf8");
-    expect(compose).not.toContain("network_mode");
-    expect(compose).toContain("- edge:/run/dmzbot");
-    expect(readFileSync(join(box.deploy, "Caddyfile"), "utf8")).toContain("reverse_proxy unix//run/dmzbot/http.sock");
+    const caddyfile = readFileSync(join(box.deploy, "Caddyfile"), "utf8");
+    expect(caddyfile).toContain("\nbots.example.test {\n");
+    expect(caddyfile).toContain("@blocked not remote_ip 203.0.113.7 198.51.100.0/24\n");
+    expect((statSync(join(box.deploy, "Caddyfile")).mode & 0o777).toString(8)).toBe("644");
+    expect(readFileSync(join(box.deploy, "install.env"), "utf8")).toBe(params);
+    expect((statSync(join(box.deploy, "install.env")).mode & 0o777).toString(8)).toBe("600");
+    // `compose stop` stops Caddy with the server, and `up` starts it on the new file: its admin API is off, so it reads it
+    // only when it starts.
+    expect(box.calls()).toContain("compose stop");
+    expect(box.calls()).not.toContain("compose restart caddy");
+    // A rollback puts back the Caddyfile from before, as it does the rest.
     expect(box.run(["--rollback", "--yes"]).status).toBe(0);
-    expect(readFileSync(join(box.deploy, "compose.yaml"), "utf8")).toBe(oldCompose);
-    expect(readFileSync(join(box.deploy, "Caddyfile"), "utf8")).toBe(oldCaddyfile);
-    expect(box.env()).toBe(ROLLED_BACK);
+    expect(readFileSync(join(box.deploy, "Caddyfile"), "utf8")).toBe("bots.example.test {\n}\n");
+  });
+
+  it("refuses an installer's install without its parameters or with one the Caddyfile cannot take, before stopping anything", () => {
+    for (const [prepare, says] of [
+      [(deploy: string) => rmSync(join(deploy, "install.env")), "This install has no install.env, lib/caddyfile.sh or Caddyfile.template beside it. Run the install command again, which writes them, then run this again. Nothing was changed."],
+      [(deploy: string) => writeFileSync(join(deploy, "install.env"), "DOMAIN=bots.example.test\nACME_EMAIL=ops@example.test\nALLOWED_IPS=203.0.113.7,198.51.100.0/24\n"), "ALLOWED_IPS in install.env is not a list of addresses like 203.0.113.7 198.51.100.0/24."],
+    ] as const) {
+      const box = installerInstall();
+      prepare(box.deploy);
+      const refused = box.run();
+      expect(refused.status, refused.stdout).toBe(4);
+      expect(refused.stdout + refused.stderr).toContain(says);
+      expect(box.calls()).not.toContain("compose stop");
+      expect(readFileSync(join(box.deploy, "Caddyfile"), "utf8")).toBe("bots.example.test {\n}\n");
+    }
   });
 
   it("says how to move this repository's docker-compose.yml when it still has Caddy in the server's network", () => {
