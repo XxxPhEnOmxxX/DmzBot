@@ -73,7 +73,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 
 ### Parâmetros da instalação e o Caddyfile
 
-- **Arquivo de parâmetros:** `/opt/dmzbot/install.env` (modo 600, dono root), com `DOMAIN`, `ACME_EMAIL`, `ALLOWED_IPS` (opcional), limites, `AGE_RECIPIENT`, `BACKUP_COPY_SCRIPT` (opcional, só o caminho do script de cópia) e as variáveis do SMTP (opcional). O `install.sh` o grava; o `update.sh` o lê e nunca o reescreve.
+- **Arquivo de parâmetros:** `/opt/dmzbot/install.env` (modo 600, dono root), com `DOMAIN`, `ACME_EMAIL`, `ALLOWED_IPS` (opcional), limites, `AGE_RECIPIENT` e `BACKUP_COPY_SCRIPT` (opcional, só o caminho do script de cópia). O `install.sh` o grava; o `update.sh` o lê e nunca o reescreve. O SMTP não fica aqui: a URL e o remetente vão só para o `.env` (600), de onde o servidor os lê, para que a senha tenha um só lugar.
 - **Modelo único:** `deploy/caddy/Caddyfile.template`, a única cópia no repositório. `install.sh` e `update.sh` montam o `Caddyfile` do host a partir dele e do arquivo de parâmetros (a montagem é uma função compartilhada pelos dois scripts). Saem as cópias em `deploy/Caddyfile`, `install.sh` e `update.sh`.
 - **Conteúdo do modelo:** bloco global com `admin off`, `email {$ACME_EMAIL}` e `servers { trusted_proxies static }` vazio (B2); o site `{$DOMAIN}` com:
   - `header Strict-Transport-Security "max-age=31536000"` (Q26);
