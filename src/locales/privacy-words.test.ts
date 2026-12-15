@@ -33,6 +33,8 @@ const PRIVACY_PASSAGES = [
   { path: "docs/contexts/interface-e-desktop/context.md", rule: "pt-br.json", passage: (text: string) => between(text, "\nTelemetria:", "\n") },
   { path: "apps/docs/content/docs/troubleshooting/index.mdx", rule: "en.json", passage: (text: string) => between(text, "\n## Report a bug", "\n## ") },
   { path: "apps/docs/content/docs/self-hosting/connected-servers.mdx", rule: "en.json", passage: (text: string) => between(text, "\nYour server is a standalone DmzBot", "\n## ") },
+  { path: "apps/docs/content/docs/self-hosting/connected-servers.mdx", rule: "en.json", passage: (text: string) => between(text, "\n## Signing in does not go through DmzBot\n", "\n## ") },
+  { path: "apps/docs/content/docs/self-hosting/server-plan.mdx", rule: "en.json", passage: (text: string) => between(text, "\n## If DmzBot is down\n", "\n## ") },
   { path: "apps/docs/content/docs/self-hosting/index.mdx", rule: "en.json", passage: (text: string) => between(text, "\n## What is still third party\n", "\n## ") },
 ] as const;
 
