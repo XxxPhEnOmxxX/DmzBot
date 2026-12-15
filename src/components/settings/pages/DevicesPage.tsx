@@ -465,7 +465,7 @@ export function DevicesPage() {
                   onAdd={() => startAdding(ADD_KIND[entry.group], `[data-add-group="${entry.group}"]`)} />
               );
             })}
-            <OfficeNetworkSection />
+            <OfficeNetworkSection team={Boolean(config?.team)} />
             <OtherPlacesSection devices={devices} />
           </>
         )}

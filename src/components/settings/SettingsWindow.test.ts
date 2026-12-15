@@ -146,19 +146,10 @@ describe("the Settings window", () => {
       expect(render("backups")).toMatch(/data-settings-page-open="transfer"/);
     });
 
-    it("shows on My Cloud in a browser, to a team's admin, and not at all to a team's member", () => {
+    it("shows on My Cloud in a browser", () => {
       vi.stubGlobal("window", {});
       fixture.config = { cloudHome: true };
       expect(render("transfer")).toContain("Move from Grok Bot");
-      fixture.config = { cloudHome: true, team: { name: "Acme" } };
-      expect(navPages(render("overview"))).toContain("transfer");
-      expect(render("transfer")).toContain("Move from Grok Bot");
-      fixture.admin = false;
-      expect(navPages(render("overview"))).not.toContain("transfer");
-      const member = render("import");
-      expect(member).toMatch(/data-settings-page-open="overview"/);
-      expect(member).not.toContain("Move from Grok Bot");
-      expect(member).not.toContain("data-backup-export");
     });
 
     it("leaves no import, export or backup row on Overview or Data", () => {
@@ -236,17 +227,6 @@ describe("the Settings window", () => {
     expect(general).toContain("Saved in this browser");
     expect(general).not.toContain("Open at login");
     expect(render("appearance")).not.toContain("Window frame");
-  });
-
-  it("offers a team's member no AI page (an old link lands on Overview and says so), and shows People to admins only", () => {
-    vi.stubGlobal("window", {});
-    fixture.config = { cloudHome: true, team: { name: "Acme" } };
-    fixture.admin = false;
-    expect(render("ai")).toContain("AI isn&#x27;t on Acme.");
-    expect(navPages(render("overview"))).not.toContain("ai");
-    expect(navPages(render("overview"))).not.toContain("people");
-    fixture.admin = true;
-    expect(navPages(render("overview"))).toContain("people");
   });
 
   it("opens an old page's link on its new page", () => {
@@ -358,12 +338,9 @@ describe("Settings → Features", () => {
     expect(featureSwitches()).toEqual({ skillBurger: true, threadTabs: false });
   });
 
-  it("shows no switch its server doesn't know, and isn't offered to a team's member", () => {
+  it("shows no switch its server doesn't know", () => {
     fixture.config = {};
     render("features");
     expect(featureSwitches()).toEqual({});
-    fixture.config = { cloudHome: true, team: { name: "Acme" }, features: { skillBurger: true, threadTabs: false } };
-    fixture.admin = false;
-    expect(navPages(render("overview"))).not.toContain("features");
   });
 });

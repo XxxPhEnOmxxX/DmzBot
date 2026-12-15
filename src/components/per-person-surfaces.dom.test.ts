@@ -145,7 +145,7 @@ describe("screens outside this change, with the people loaded", () => {
   // The rest need a whole page to render: the ratchet is that they ask for a team's Cloud people alone.
   it.each([
     "AdminOnly", "InvitePeople", "SidebarProfileMenu", "SimpleHelperIntro",
-    "routines/ResultsDestination", "TriggersPage", "automations/AutomationsCalendar", "settings/pages/StoragePage",
+    "routines/ResultsDestination", "TriggersPage", "automations/AutomationsCalendar",
     "bot-settings/PermissionsSection", "ChatErrorBanner", "bot-access/AccessOverview", "NewBotDialog",
   ])("%s reads the team's Cloud people, never the server mode's", (name) => {
     const source = readFileSync(join(__dirname, `${name}.tsx`), "utf8");

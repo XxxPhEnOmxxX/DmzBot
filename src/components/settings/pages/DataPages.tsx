@@ -3,7 +3,6 @@ import { useIdentity } from "@/identity/use-identity";
 import { t } from "@/lib/i18n";
 import { ActivitySection } from "../../ActivitySection";
 import { AttachmentStorageSettings } from "../../AttachmentStorageSettings";
-import { AccessOverview } from "../../bot-access/AccessOverview";
 import { PeopleSection } from "../../PeopleSection";
 import { SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
 import { ThreadCleanupSettings } from "../../ThreadCleanupSettings";
@@ -35,8 +34,6 @@ export function PeoplePage() {
   if (identity.status === "server") return <IdentityPeople selfId={identity.me.person.id} />;
   return <>
     {!ctx.desktop && !ctx.cloud && <SettingsGroup label={t("settings.people.members")} block="members"><PeopleSection /></SettingsGroup>}
-    {ctx.team && <SettingsGroup label={t("settings.section.botAccess")} block="bot-access"
-      footnote={!ctx.desktop ? t("settings.people.activityIn") : undefined}><AccessOverview /></SettingsGroup>}
   </>;
 }
 

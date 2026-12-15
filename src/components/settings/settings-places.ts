@@ -23,7 +23,7 @@ const SEEN_ON: Record<string, string> = {
   here: "the desktop app, on this computer's own page", "here,elsewhere": "the desktop app", "elsewhere,browser": "a Cloud's or server's own page", browser: "DmzBot in a browser",
 };
 const KINDS: ReadonlyArray<{ only: string; ctx: Partial<SettingsContext> }> = [
-  { only: "a team's or a self-hosted server's Settings, for admins", ctx: { team: true } },
+  { only: "a self-hosted server's Settings, for admins", ctx: { desktop: false, here: false, home: false } },
   { only: "a company's managed DmzBot", ctx: { organization: true } },
   { only: "a place with the skills library on", ctx: { skills: true } },
   { only: "a server that manages installations", ctx: { installations: true } },

@@ -60,7 +60,7 @@ function LocalAccountPage() {
         <SettingsRows><InertRow title={t("settings.account.orgSignIn")} control={<button type="button" className="ui-button" tabIndex={-1}>{t("settings.account.signIn")}</button>} /></SettingsRows>
       </SettingsGroup>
     )}
-    {!ctx.advanced && !ctx.client && !(ctx.team && !ctx.admin) && (place.kind === "computer" || place.kind === "server") && (
+    {!ctx.advanced && !ctx.client && (place.kind === "computer" || place.kind === "server") && (
       <SettingsGroup block="spent">
         <SettingsRows><SpentRow place={place.name} /></SettingsRows>
       </SettingsGroup>
