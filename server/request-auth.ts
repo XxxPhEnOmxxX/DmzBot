@@ -519,9 +519,7 @@ export const CLIENT_ALLOW: ReadonlyArray<{
   // what a bot remembers about the signed-in person on a Team Cloud: their own layer only (routes/bot-memory.ts ownLayer)
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/memory\/mine$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/mine\/file$/ },
-  // a Team Cloud member sharing their own private conversation, and saving a line to a bot's team memory: the handler
-  // lets only the conversation's person share it and only its author or an admin remove a line (routes/conversation-share.ts)
-  { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/tasks\/[\w-]+\/share$/ },
+  // a Team Cloud member saving a line to a bot's team memory: only its author or an admin removes a line
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]+\/memory\/team$/ },
   { methods: ["DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/team\/[\w-]+$/ },
   // a Team Cloud's member moving a bot of their own in: it answers with a sign-in for that one bot

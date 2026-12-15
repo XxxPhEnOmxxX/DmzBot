@@ -118,12 +118,6 @@ describe("access to a bot", () => {
     expect(judgeRoute("PUT", "/api/team/reports-to", person(["server.manage"]))).toMatchObject({ allow: false, status: 403, permission: "bots.manage" });
     expect(status("PUT", "/api/team/reports-to", person(["bots.manage"]))).toBe("allow");
   });
-
-  it("is never asked for, and no conversation is shared", () => {
-    for (const [method, path] of [["POST", "/api/bots/x/access-request"]] as const) {
-      expect([method, path, judgeRoute(method, path, OWNER)]).toEqual([method, path, { allow: false, status: 404, code: "server_mode" }]);
-    }
-  });
 });
 
 describe("what the table does not know", () => {

@@ -90,7 +90,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/attachments/:id"),
   base(["GET"], "/api/auth/session"),
   base(["POST"], "/api/auth/stream-ticket"),
-  base(["GET"], "/api/board"),
   base(["GET"], "/api/bots"),
   base(["GET", "PATCH"], "/api/bots/:id"),
   base(["POST"], "/api/bots/:id/active-branch"),
@@ -341,8 +340,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("bots.create", "/api/share/import", ["POST"], "importing a bot package makes a bot"),
 
   // ── Gone in server mode ──────────────────────────────────────────────────────────────────────────────────────────────
-  off("/api/bots/:id/access-request", "who manages bots gives access; nobody asks a bot's owner for it"),
-  off("/api/bots/:id/tasks/:id/share", "a person's conversation is theirs alone"),
   off("/api/workspace-backup/*", "a backup carries everyone's private conversations; the server's is made outside the app (2026-12-12-09)"),
   off("/api/team/people/:id/picture", "identity.db keeps no picture: the app shows initials"),
   off("/api/auth/pair", "pairing codes are local mode"),
