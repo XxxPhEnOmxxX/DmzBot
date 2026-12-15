@@ -68,7 +68,7 @@ O inventário da Tarefa 1 (ledger, §0 a §8) corrigiu os exemplos que este plan
 
 ### Tarefa 0: base
 
-- [ ] `git merge main` com a 2026-12-13-04, a 05 (no escopo reduzido da Q329 da 2026-12-14-26) e a 2026-12-14-02 entregues; `pnpm install --frozen-lockfile`.
+- [ ] `git merge main` com a 2026-12-13-04, e a 05 (no escopo reduzido da Q329 da 2026-12-14-26) entregues (a 2026-12-14-02 vem depois desta, pela Q301); `pnpm install --frozen-lockfile`.
 - [ ] `pnpm vitest run scripts/testing/admin-scope-ratchet.test.ts scripts/testing/route-permission-ratchet.test.ts scripts/testing/file-size-ratchet.test.ts server/identity server/cloud-home.test.ts`. Esperado: PASS; uma falha aqui para a execução.
 
 ### Tarefa 1: inventário (só leitura)
@@ -84,6 +84,8 @@ O inventário da Tarefa 1 (ledger, §0 a §8) corrigiu os exemplos que este plan
 - [ ] Commit `docs(servidor): inventário da retirada do Cloud (2026-12-13-06)`.
 
 ### Tarefa 2: recusa num módulo pequeno
+
+- [ ] **Divisão com o passo 2 da 2026-12-14-26:** a 13-06 não toca a fixture, `scripts/control-dmz*` nem `scripts/testing/preview-fixture.ts`, e não cria teste novo que suba servidor; o caso de `DMZ_HOSTED_MODELS` e `DMZ_HOSTED_MODEL_TOKEN` com servidor de pé vai no `hosted-workspace-refused.test.ts` que já existe.
 
 **Arquivos:** novo `server/retired-modes.ts` e `server/retired-modes.test.ts`; `server/index.ts` e os pontos de entrada do detalhe 4; as linhas “T2” do quadro (ledger, §2.1), com `server/cloud-home-start.ts` (sai); a entrada dele em `scripts/bundle-server.mjs` e os casos de `scripts/docker-image.test.ts` que o importam (correção 5; ledger, §5); os testes de recusa que ficam (ledger, §2.4).
 
@@ -155,12 +157,14 @@ O inventário da Tarefa 1 (ledger, §0 a §8) corrigiu os exemplos que este plan
 
 ### Tarefa 11: documentação e charters
 
+- [ ] Saem também do índice e do texto as receitas de verificação que citam arquivos removidos e não estão no §6: `guarded-messages`, `shared-workspace-trust`, `organization-settings` e `local-computer-launch` (`scripts/testing/verification-docs.test.ts` fica vermelho sem isso).
 - [ ] Saem as páginas do Cloud em `docs/` e `apps/docs/` que o ledger, §6, marca; as que citam o Cloud de passagem são ajustadas; o build do `apps/docs` passa. As do quadro do Team saem pela Q348.
 - [ ] Charters: Integrações e serviços auxiliares, Servidor e conversas, Interface e desktop e Distribuição e operação, conforme a spec. O ROADMAP só se citar o Cloud como parte de um contexto.
 - [ ] Commit `docs(servidor): charters e documentação sem o Cloud (2026-12-13-06)`.
 
 ### Tarefa 12: conferência na tela
 
+- [ ] Começa depois do merge do passo 2 da 2026-12-14-26 (pessoas sintéticas e interface logada) e não roda junto com a verificação real da 2.5 dela (portas fixas).
 - [ ] Pela skill `verify-dmz`, com a fixture isolada: o modo servidor (duas pessoas sintéticas) faz conversa, sala, bot novo, acesso ao bot e troca de dono como antes; o desktop sobe e abre o servidor pelos smokes automáticos, sem conferência na tela do modo local (emenda da Q301 da 2026-12-14-26). Marinho e Marfim, larga e estreita, nas telas que perderam ramos do Cloud.
 - [ ] O que foi visto e o que não pôde ser visto vai ao ledger. Commit `docs(interface): conferência na tela da retirada do Cloud (2026-12-13-06)`.
 
