@@ -6,7 +6,7 @@ Mudança 2026-12-14-28 (feature), o resto da 2026-12-13-05 ([Q329](../../../chan
 
 **Arquitetura aprovada:** a da spec da 05 e da ADR 0012, com as emendas abaixo. Nenhuma decisão nova aqui; um desvio volta à spec antes de continuar.
 
-**Insumo com arquivos e linhas** (scratch local, fora do Git pelo AGENTS.md; abra pelo caminho absoluto do checkout principal): [insumo-14-28.md](file:///C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/insumo-14-28.md), base `main` `0fde5c7f9b` e a ref da 05 em `147b57d269`. As linhas deslocam depois da 05, da 13-06 e da 14-26: servem para achar, não para editar às cegas.
+**Insumo com arquivos e linhas** (scratch local, fora do Git pelo AGENTS.md; abra no checkout principal): insumo-14-28.md (`.superpowers/sdd/2026-12-14-26-retirar-modo-local/insumo-14-28.md`), base `main` `0fde5c7f9b` e a ref da 05 em `147b57d269`. As linhas deslocam depois da 05, da 13-06 e da 14-26: servem para achar, não para editar às cegas.
 
 ## Emendas à spec da 05 que este plano aplica
 
