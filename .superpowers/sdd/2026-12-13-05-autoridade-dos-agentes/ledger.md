@@ -8,31 +8,31 @@ Branches: `dev/2026-12-13-05-autoridade-dos-agentes` (trilha A, servidor), `-int
 
 | Tarefa | Trilha | Estado | Commit | Teste que falhou primeiro / revisão do orquestrador |
 | --- | --- | --- | --- | --- |
-| 0 base | A | revisada pelo orquestrador | `f8bb0d7484` e `2f1af5cc54` | Sem código. Ver “Base”. Revisão: aprovada; o merge só traz os documentos da 05, as âncoras estão todas presentes e a bateria passa. |
-| 1 inventário | A | revisada pelo orquestrador | `886e849592` | Sem código. Ver “Inventário”. As dúvidas foram decididas nas Q180 a Q205 (`54ec18f187`). |
-| 2 autoridade do turno | A | revisada e aprovada pelo orquestrador, com a correção do bearer | `7ec13c086c` (merge da `main`), `4a0d77346e` e este commit (bearer) | `turn-authority.test.ts` e `turn-actor.test.ts`, 24 falhas por asserção sobre um esqueleto que só nega, e `permissionsOf` em `people-directory.test.ts`. Ver “Tarefa 2”. Revisão: aprovada, com uma correção: o bearer de sessão servia a turnos de pessoas diferentes. Ver “Correção do bearer de sessão”. |
-| 3a regra `turn`, tabela das rotas internas e catracas | A | revisada e aprovada pelo orquestrador | `1697fc1dcd` | `route-gate`, `request-auth-identity`, `internal-route-permissions`, `internal-turn-gate`, `testing-turn`, a catraca das rotas internas e `internal-routes.e2e`. Ver “Tarefa 3a”. |
-| 3b permissão exata pelo corpo | A | feita, aguarda revisão | `877628590b` | `internal-body-needs`, `internal-turn-gate`, `turn-authority`, `app-settings/permissions`, `app-settings/host` e `internal-routes.e2e`. Ver “Tarefa 3b”. |
-| 4 fim da confiança `service` e do loopback | A | feita, aguarda revisão | este commit | `cli-lifecycle` (servidor sem segredo do CLI nem dica de pareamento) e `testing-turn`, provados contra o código do HEAD. Ver “Tarefa 4”. |
-| 5 recusa por falta de permissão e grupo `agents` da Auditoria | A | pendente | | |
-| 6 nível “perguntar” | A | pendente | | |
-| 7 chave “age como o dono” e as quatro checagens `admin` | A | pendente | | |
-| 8 leitura de conversas pelo agente | A | pendente | | |
-| 9 runtime externo | A | pendente | | |
-| 10 rotinas e webhooks com autor | A | pendente | | |
-| 11 recusa de partida e gancho de build de teste | C | em andamento, na branch `-caixa` | | |
-| 12 declaração de credencial por driver e catraca das credenciais | C | pendente | | |
-| 13 todo processo de bot pela caixa | C | pendente | | |
-| 14 bloqueios fixos e busca única de URL | C | pendente | | |
-| 15 política de rede, registro de destinos e lista por bot | C | pendente | | |
-| 16 ligação da partida, das instâncias e do login por assinatura | A | pendente | | |
-| 17 rotas da rede, conectores `off` e Auditoria da rede | A | pendente | | |
-| 18 interface da rede dos agentes | B | revisada pelo orquestrador; branch só local | `dcfbd5a4ff` | |
-| 19 interface da instância recusada, do item pausado, do aviso, da chave e galeria | B | revisada pelo orquestrador; branch só local | `ea45ca97ab` | |
-| 20 e2e do modo servidor e catraca final | A | pendente | | |
-| 21 conferência na tela | A | pendente | | |
-| 22 documentos | A | pendente | | |
-| 23 fechamento | A, orquestrador | pendente | | |
+| 0 base | A | feita; revisada pelo orquestrador | `f8bb0d7484` e `2f1af5cc54` | Sem código. Ver “Base”. Revisão: aprovada; o merge só traz os documentos da 05, as âncoras estão todas presentes e a bateria passa. |
+| 1 inventário | A | feita; revisada pelo orquestrador | `886e849592` | Sem código. Ver “Inventário”. As dúvidas foram decididas nas Q180 a Q205 (`54ec18f187`). |
+| 2 autoridade do turno | A | feita; revisada e aprovada pelo orquestrador, com a correção do bearer | `7ec13c086c` (merge da `main`), `4a0d77346e` e `03f9a63db7` (bearer) | `turn-authority.test.ts` e `turn-actor.test.ts`, 24 falhas por asserção sobre um esqueleto que só nega, e `permissionsOf` em `people-directory.test.ts`. Ver “Tarefa 2”. Revisão: aprovada, com uma correção: o bearer de sessão servia a turnos de pessoas diferentes. Ver “Correção do bearer de sessão”. |
+| 3a regra `turn`, tabela das rotas internas e catracas | A | feita; revisada e aprovada pelo orquestrador | `1697fc1dcd` | `route-gate`, `request-auth-identity`, `internal-route-permissions`, `internal-turn-gate`, `testing-turn`, a catraca das rotas internas e `internal-routes.e2e`. Ver “Tarefa 3a”. |
+| 3b permissão exata pelo corpo | A | feita; revisada pelo orquestrador | `877628590b` | `internal-body-needs`, `internal-turn-gate`, `turn-authority`, `app-settings/permissions`, `app-settings/host` e `internal-routes.e2e`. Ver “Tarefa 3b”. |
+| 4 fim da confiança `service` e do loopback | A | feita; revisada pelo orquestrador | `e17bb4fdeb` | `cli-lifecycle` (servidor sem segredo do CLI nem dica de pareamento) e `testing-turn`, provados contra o código do HEAD. Ver “Tarefa 4”. |
+| 5 recusa por falta de permissão e grupo `agents` da Auditoria | A | movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)) | | |
+| 6 nível “perguntar” | A | movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)) | | |
+| 7 chave “age como o dono” e as quatro checagens `admin` | A | movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)) | | |
+| 8 leitura de conversas pelo agente | A | movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)) | | |
+| 9 runtime externo | A | movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)) | | |
+| 10 rotinas e webhooks com autor | A | movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)) | | |
+| 11 recusa de partida e gancho de build de teste | C | feita; revisada pelo orquestrador | `1c4f706295` e `7ff3174b5e` | Ver os commits. |
+| 12 declaração de credencial por driver e catraca das credenciais | C | feita; revisada pelo orquestrador | `2440544d08`, `05f12e2f0a`, `071b9ab287` e `a85d5a2392` | Ver os commits. |
+| 13 todo processo de bot pela caixa | C | feita; revisada pelo orquestrador | `bebdeec329`, `a722d20284`, `c1d500ed04` e `30a9d12382` (job `bot-box`) | Ver os commits. |
+| 14 bloqueios fixos e busca única de URL | C | feita; revisada pelo orquestrador | `e5b59ce6b3`, `450024ecb9` e `a00e44ae91` | Ver os commits. |
+| 15 política de rede, registro de destinos e lista por bot | C | feita; aprovada pelo orquestrador, com as correções do Code Review | `3968a03ec1` e `5a998e8fb1` | Ver “Trilha C — Tarefa 15”. |
+| 16 ligação da partida, das instâncias e do login por assinatura | A | mínima feita (`2649763d4e`); o resto vai à 2026-12-14-28 | `2649763d4e`, depois do merge da trilha C (`f2d8e19c57`) | `server/host/agent-network.test.ts` e `server/host/browser.test.ts`. Ver “Tarefa 16 mínima”. |
+| 17 rotas da rede, conectores `off` e Auditoria da rede | A | movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)) | | |
+| 18 interface da rede dos agentes | B | tela da trilha B movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)); branch `-interface` só local | `dcfbd5a4ff` | |
+| 19 interface da instância recusada, do item pausado, do aviso, da chave e galeria | B | tela da trilha B movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)); branch `-interface` só local | `ea45ca97ab` | |
+| 20 e2e do modo servidor e catraca final | A | movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)) | | |
+| 21 conferência na tela | A | movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)) | | |
+| 22 documentos | A | movida à 2026-12-14-28 ([Q329](../../../docs/changes/decisions.md#q329-divisao-da-05)) | | |
+| 23 fechamento | A, orquestrador | em andamento | | |
 
 ## Base
 
@@ -544,3 +544,14 @@ Ligação mínima da rede ([#ligacao-minima-da-rede-na-05](../../../docs/changes
 - **Catraca de tamanho:** `server/index.ts` 14.876 linhas (limite 14.915); `server/host/browser.ts` 1.000.
 - **Verificação:** `pnpm typecheck` e `pnpm lint` verdes; 24 arquivos de teste (os comuns às trilhas, as catracas, `agent-network`, `host/browser` e `identity/server-mode.e2e`, que sobe o servidor real no modo servidor), 892 passam e 27 pulados (só Linux), com `--maxWorkers=2`.
 - **Limites:** no Windows, a caixa e o Chrome reais não rodam; o gate da caixa entra no teste pelo pipe nomeado e o do navegador pela mesma decisão que o `admit` do `BrowserEgress` pede. A caixa não é ligada na partida do modo servidor nesta entrega (14-28), então `governNetwork` vale onde a caixa já sobe. Ficam para a 2026-12-14-28 as rotas, o `denied` para a Auditoria e `networkAllow` no fio.
+
+## Desvios aceitos
+
+Aceitos pelo orquestrador na revisão de `f2d8e19c57` e `2649763d4e`, ou pelo usuário quando citado.
+
+1. **`server/host/browser.ts` na ligação mínima:** o `browserEgress.configure` mora nele, e chamá-lo de novo em `server/index.ts` apagaria `host`, `config` e `device`; `BrowserHostDeps` ganhou `agentNetwork`, na mesma linha de `cloudBrowser`, para o arquivo ficar em 1.000 linhas.
+2. **Arquivos novos:** `server/host/agent-network.ts` e o teste dele, fora da lista da tarefa.
+3. **Pasta do registro de destinos:** `agent-network-destinations/` na pasta de dados; a spec só diz “na pasta de dados”.
+4. **Limites da verificação no Windows:** a caixa e o Chrome reais não rodam; o navegador é testado pela mesma decisão que o `admit` do `BrowserEgress` pede, e a caixa só ganha a política onde já sobe (a ligação na partida do modo servidor é da 2026-12-14-28).
+5. **`lastBot` sem limpeza:** o mapa sessão → bot não é limpo; as sessões são limitadas (bots × audiências e perfis).
+6. **[Q330](../../../docs/changes/decisions.md#q330-e-q331):** a credencial do motor fica presa à pessoa que pediu o turno, e o processo do motor reinicia quando a próxima mensagem vem de outra pessoa (efeito de `03f9a63db7`), aceito pelo usuário.
