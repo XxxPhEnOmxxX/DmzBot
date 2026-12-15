@@ -18,7 +18,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 
 const LAPTOP = { id: "computer-inst-1", name: "MacBook Air" };
 const GARAGE = { id: "place-s0a1b2c3d", name: "Garage server" };
-const MY_CLOUD = { id: "my-cloud", name: "My Cloud" };
+const MAC_MINI = { id: "computer-inst-2", name: "Mac mini" };
 const ACME = { id: "0b6f8e52-9d6c-4f0e-8f43-2f0c3cf8c1d2", name: "Acme" };
 const OWNER = { kind: "session", scopes: ["admin"], owner: true } as unknown as RequestAuth;
 const ADMIN = { kind: "session", scopes: ["admin"] } as unknown as RequestAuth;
@@ -66,7 +66,7 @@ const withoutPlaceStates = (() => {
 })();
 const PLACE_BODIES = [
   { v: 1, state: "place-moving", team: GARAGE, lapse: true }, { v: 1, state: "place-returning", team: GARAGE }, { v: 1, state: "place-moved", team: GARAGE },
-  { v: 1, state: "place-arrived", team: GARAGE, on: [] }, { v: 1, state: "repoint", team: GARAGE, from: MY_CLOUD.id },
+  { v: 1, state: "place-arrived", team: GARAGE, on: [] }, { v: 1, state: "repoint", team: GARAGE, from: MAC_MINI.id },
 ];
 
 describe("a move with a server of the person's own asks with states of its own", () => {
@@ -120,8 +120,6 @@ describe("a move with a server of the person's own asks with states of its own",
     expect((await cloud.post("moving", ACME, {}, ADMIN)).status).toBe(200);
     expect((await cloud.post("moved", ACME, {}, ADMIN)).status).toBe(200);
     expect(cloud.removed, "into a team, as before").toEqual(["scout"]);
-    const laptop = fixture("computer", { takesMove: false });
-    expect((await laptop.post("moving", MY_CLOUD, {}, ADMIN)).status, "to My Cloud, as before, whoever else has a link").toBe(200);
   });
 
   it("a bot arrives on a server held, is made live by place-arrived, and the computer's line of it comes back by `back`", async () => {
@@ -147,7 +145,7 @@ describe("who may ask, and when", () => {
       for (const state of ["place-moving", "place-returning"]) {
         expect([kind, state, await fx.post(state, kind === "server" ? LAPTOP : GARAGE)]).toEqual([kind, state, { status: 409, body: { error: NOT_ONE_OWNER, shared: true } }]);
       }
-      expect(await fx.post("repoint", MY_CLOUD, { from: GARAGE.id })).toEqual({ status: 409, body: { error: NOT_ONE_OWNER, shared: true } });
+      expect(await fx.post("repoint", MAC_MINI, { from: GARAGE.id })).toEqual({ status: 409, body: { error: NOT_ONE_OWNER, shared: true } });
       expect([live(fx.scout()), fx.routines[0]!.enabled]).toEqual([true, true]);
       fx.open.takesMove = true;
       expect((await fx.post("place-moving", kind === "server" ? LAPTOP : GARAGE)).status).toBe(200);
@@ -191,13 +189,13 @@ describe("who may ask, and when", () => {
 
   it("repoint changes only a line that says where the bot lives", async () => {
     const fx = fixture("computer");
-    expect(await fx.post("repoint", MY_CLOUD, { from: GARAGE.id }), "a live bot").toEqual({ status: 409, body: { error: "Scout is not a line that says where it lives." } });
+    expect(await fx.post("repoint", MAC_MINI, { from: GARAGE.id }), "a live bot").toEqual({ status: 409, body: { error: "Scout is not a line that says where it lives." } });
     await fx.post("place-moving", GARAGE);
-    expect((await fx.post("repoint", MY_CLOUD, { from: GARAGE.id })).status, "a hold").toBe(409);
+    expect((await fx.post("repoint", MAC_MINI, { from: GARAGE.id })).status, "a hold").toBe(409);
     await fx.post("place-moved", GARAGE);
-    expect((await fx.post("repoint", MY_CLOUD, { from: GARAGE.id })).body).toMatchObject({ v: 1, movedTo: { team: MY_CLOUD, state: "moved", held: ["routine:brief"] } });
+    expect((await fx.post("repoint", MAC_MINI, { from: GARAGE.id })).body).toMatchObject({ v: 1, movedTo: { team: MAC_MINI, state: "moved", held: ["routine:brief"] } });
     expect((await fx.post("repoint", LAPTOP, { from: GARAGE.id })).status, "a pointer that arrives late").toBe(409);
-    expect([fx.scout().movedTo.team, fx.scout().hidden, fx.removed]).toEqual([MY_CLOUD, true, []]);
+    expect([fx.scout().movedTo.team, fx.scout().hidden, fx.removed]).toEqual([MAC_MINI, true, []]);
   });
 });
 

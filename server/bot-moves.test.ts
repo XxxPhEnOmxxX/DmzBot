@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { arrivalMark, assertBotHere, botMoveRefusal, COMPUTER_TEAM_PREFIX, createBotMoves, MY_CLOUD_TEAM, personalTeam } from "./bot-moves.ts";
+import { arrivalMark, assertBotHere, botMoveRefusal, COMPUTER_TEAM_PREFIX, createBotMoves, personalTeam, SERVER_TEAM_PREFIX } from "./bot-moves.ts";
 import { arrivalsFile } from "./move-back.ts";
 import type { BotRecord } from "./store.ts";
 import { WaitManager } from "./waits.ts";
@@ -102,8 +102,8 @@ describe("My Cloud holding a bot while it moves into a team", () => {
   });
 });
 
-describe("a bot moving from this computer to My Cloud", () => {
-  const MY_CLOUD = { id: MY_CLOUD_TEAM, name: "My Cloud" };
+describe("a bot moving from this computer to a server of the person's own", () => {
+  const GARAGE = { id: `${SERVER_TEAM_PREFIX}s1f2e3d4c`, name: "Garage server" };
   function here() {
     const bots = new Map<string, Record<string, unknown>>([["scout", { id: "scout", name: "Scout" }], ["pip", { id: "pip", name: "Pip" }], ["maus", { id: "maus", name: "Maus", defaultBot: { v: 1 } }]]);
     const groups = [{ id: "both", memberIds: ["scout", "pip"], dm: false }, { id: "alone", memberIds: ["scout", "maus"], dm: false }];
@@ -120,25 +120,25 @@ describe("a bot moving from this computer to My Cloud", () => {
 
   it("keeps its routines here, off, leaves a room some of whose bots stay, and keeps a room all of whose bots left", async () => {
     const { moves, bots, groups, routines, removed } = here();
-    await moves.hold("scout", MY_CLOUD);
-    moves.moved("scout", MY_CLOUD);
-    expect(removed, "My Cloud ending brings it back with them").toEqual([]);
+    await moves.hold("scout", GARAGE);
+    moves.moved("scout", GARAGE);
+    expect(removed, "that server ending brings it back with them").toEqual([]);
     expect(routines[0]!.enabled).toBe(false);
     expect(bots.get("scout")).toMatchObject({ hidden: true, movedTo: { state: "moved" } });
     expect(groups.find((group) => group.id === "both")!.memberIds, "the room goes on here without it").toEqual(["pip"]);
     expect(groups.find((group) => group.id === "alone")!.memberIds, "only the helper every place has is left").toEqual(["scout", "maus"]);
   });
 
-  it("is here again as it went if My Cloud ends, its automations left off", async () => {
+  it("is here again as it went if that server ends, its automations left off", async () => {
     const { moves, bots, routines } = here();
-    await moves.hold("scout", MY_CLOUD);
-    moves.moved("scout", MY_CLOUD);
-    expect(moves.back("scout", MY_CLOUD)).toEqual({ released: true });
+    await moves.hold("scout", GARAGE);
+    moves.moved("scout", GARAGE);
+    expect(moves.back("scout", GARAGE)).toEqual({ released: true });
     expect(bots.get("scout")).toMatchObject({ hidden: false, movedTo: undefined });
     expect(routines[0]!.enabled).toBe(false);
-    expect(moves.back("pip", MY_CLOUD), "a bot that never left has nothing to come back from").toEqual({ released: true });
-    await moves.hold("pip", MY_CLOUD);
-    moves.moved("pip", MY_CLOUD);
+    expect(moves.back("pip", GARAGE), "a bot that never left has nothing to come back from").toEqual({ released: true });
+    await moves.hold("pip", GARAGE);
+    moves.moved("pip", GARAGE);
     expect(moves.back("pip", { id: "place-s0a1b2c3d", name: "Mac mini" }), "a line that names another place is not this place's to bring back").toMatchObject({ refused: expect.any(String) });
     expect(bots.get("pip")).toMatchObject({ hidden: true, movedTo: { state: "moved" } });
   });
@@ -158,8 +158,8 @@ it("a bot that lives in another of the person's places takes no turn here, and s
   expect(botMoveRefusal({ name: "Scout" })).toBeNull();
 });
 
-describe("a bot coming back from My Cloud to this computer, and going there again", () => {
-  const MY_CLOUD = { id: MY_CLOUD_TEAM, name: "My Cloud" };
+describe("a bot coming back from a server of the person's own to this computer, and going there again", () => {
+  const GARAGE = { id: `${SERVER_TEAM_PREFIX}s1f2e3d4c`, name: "Garage server" };
   const LAPTOP = { id: `${COMPUTER_TEAM_PREFIX}inst-1`, name: "MacBook Air" };
   const MINUTE = 60_000;
 
@@ -169,10 +169,10 @@ describe("a bot coming back from My Cloud to this computer, and going there agai
     dirs.push(dir);
     let clock = 10 * MINUTE;
     const bots = new Map<string, Record<string, unknown>>();
-    if (scout === "stub") bots.set("scout", { id: "scout", name: "Scout", createdAt, hidden: true, mcpServers: ["notes"], movedTo: { team: computer ? MY_CLOUD : LAPTOP, state: "moved", at: 1, held: ["routine:brief"] } });
+    if (scout === "stub") bots.set("scout", { id: "scout", name: "Scout", createdAt, hidden: true, mcpServers: ["notes"], movedTo: { team: computer ? GARAGE : LAPTOP, state: "moved", at: 1, held: ["routine:brief"] } });
     if (scout === "live") bots.set("scout", { id: "scout", name: "Scout", createdAt, mcpServers: ["notes"] });
     // Made by the move, already held (POST /api/bots `arriving`).
-    if (scout === "arriving") bots.set("scout", { id: "scout", name: "Scout", createdAt, hidden: true, mcpServers: ["notes"], movedTo: arrivalMark(computer ? MY_CLOUD : LAPTOP, clock) });
+    if (scout === "arriving") bots.set("scout", { id: "scout", name: "Scout", createdAt, hidden: true, mcpServers: ["notes"], movedTo: arrivalMark(computer ? GARAGE : LAPTOP, clock) });
     bots.set("pip", { id: "pip", name: "Pip", createdAt: 0 });
     const routines = [{ id: "brief", name: "Morning brief", botId: "scout", enabled: false }, { id: "weekly", name: "Weekly", botId: "scout", enabled: false }];
     const hooks = [{ id: "orders", name: "Orders", botId: "scout", enabled: false }];
@@ -198,75 +198,75 @@ describe("a bot coming back from My Cloud to this computer, and going there agai
 
   it("holds the stub as returning: hidden, no turns, keeps what it had; stopped, it is the stub it was, nothing switched on", async () => {
     const { moves, bots, routines } = place();
-    const held = await moves.hold("scout", MY_CLOUD, { back: true });
-    expect(held).toMatchObject({ movedTo: { team: MY_CLOUD, state: "moving", back: true, had: { mcp: ["notes"] }, held: ["routine:brief"] } });
+    const held = await moves.hold("scout", GARAGE, { back: true });
+    expect(held).toMatchObject({ movedTo: { team: GARAGE, state: "moving", back: true, had: { mcp: ["notes"] }, held: ["routine:brief"] } });
     expect(scoutOf(bots).hidden).toBe(true);
-    expect(() => assertBotHere(scoutOf(bots) as never)).toThrow("Scout is coming here from My Cloud. It's ready here in a moment.");
-    expect(await moves.hold("scout", MY_CLOUD), "no forward hold of a bot that is coming here").toEqual({ refused: "Scout is coming here from My Cloud. It's ready here in a moment." });
+    expect(() => assertBotHere(scoutOf(bots) as never)).toThrow("Scout is coming here from Garage server. It's ready here in a moment.");
+    expect(await moves.hold("scout", GARAGE), "no forward hold of a bot that is coming here").toEqual({ refused: "Scout is coming here from Garage server. It's ready here in a moment." });
     expect(await moves.release("scout")).toEqual({ released: true });
-    expect(scoutOf(bots)).toMatchObject({ hidden: true, movedTo: { team: MY_CLOUD, state: "moved", held: ["routine:brief"] } });
+    expect(scoutOf(bots)).toMatchObject({ hidden: true, movedTo: { team: GARAGE, state: "moved", held: ["routine:brief"] } });
     expect(scoutOf(bots).movedTo.back).toBeUndefined();
-    expect(routines.every((routine) => !routine.enabled), "the bot lives on My Cloud: nothing of it runs here").toBe(true);
+    expect(routines.every((routine) => !routine.enabled), "the bot lives on that server: nothing of it runs here").toBe(true);
   });
 
   it("refuses a live bot with the same id, however new; a first arrival is made held, and stays held or a line however long a try takes", async () => {
     const here = place({ scout: "live", createdAt: 10 * MINUTE });
-    expect(await here.moves.hold("scout", MY_CLOUD, { back: true })).toEqual({ refused: "Scout is already here.", here: true });
+    expect(await here.moves.hold("scout", GARAGE, { back: true })).toEqual({ refused: "Scout is already here.", here: true });
     expect(live(scoutOf(here.bots)), "the person's own bot is never hidden").toBe(true);
     const fresh = place({ scout: "arriving" });
     expect(live(scoutOf(fresh.bots)), "never live here, not even before the move holds it").toBe(false);
     fresh.tick(3 * 60 * MINUTE);
-    expect(await fresh.moves.hold("scout", MY_CLOUD, { back: true }), "the app quit after making it: a later try takes it").toMatchObject({ movedTo: { back: true, arrival: true, had: { mcp: [] } } });
+    expect(await fresh.moves.hold("scout", GARAGE, { back: true }), "the app quit after making it: a later try takes it").toMatchObject({ movedTo: { back: true, arrival: true, had: { mcp: [] } } });
     expect(await fresh.moves.sweep(), "never lapses").toEqual([]);
     // Stopped, a first arrival is the line of where it lives, never deleted and never live here.
     expect(await fresh.moves.release("scout")).toEqual({ released: true });
-    expect(scoutOf(fresh.bots)).toMatchObject({ hidden: true, movedTo: { team: MY_CLOUD, state: "moved" } });
-    expect((await fresh.moves.hold("scout", MY_CLOUD, { back: true }) as { movedTo: object }).movedTo, "the next try takes its line as returning").toMatchObject({ back: true });
-    expect(await place({ scout: "none" }).moves.hold("scout", MY_CLOUD, { back: true })).toEqual({ refused: "This bot is no longer here." });
-    expect(await place().moves.hold("scout", { id: "team-other", name: "Other" }, { back: true }), "a stub of another place").toEqual({ refused: "Scout lives in My Cloud now." });
+    expect(scoutOf(fresh.bots)).toMatchObject({ hidden: true, movedTo: { team: GARAGE, state: "moved" } });
+    expect((await fresh.moves.hold("scout", GARAGE, { back: true }) as { movedTo: object }).movedTo, "the next try takes its line as returning").toMatchObject({ back: true });
+    expect(await place({ scout: "none" }).moves.hold("scout", GARAGE, { back: true })).toEqual({ refused: "This bot is no longer here." });
+    expect(await place().moves.hold("scout", { id: "team-other", name: "Other" }, { back: true }), "a stub of another place").toEqual({ refused: "Scout lives in Garage server now." });
   });
 
   it("arrives on this computer: live, routines that were on there on, webhooks, app events and new command MCP servers off, said once and the same when asked again", async () => {
     const { moves, bots, routines, hooks, events, again } = place();
-    await moves.hold("scout", MY_CLOUD, { back: true });
+    await moves.hold("scout", GARAGE, { back: true });
     // What the move sent while it came: the Cloud's newer tools, and its archived switch, which waits for the arrival.
     Object.assign(scoutOf(bots), { mcpServers: ["notes", "shell", "docs"] });
     scoutOf(bots).movedTo = { ...scoutOf(bots).movedTo, archived: false };
     const on = ["routine:brief", "webhook:orders", "app-event:mail", "routine:elsewhere"];
-    const answer = await moves.arrived("scout", MY_CLOUD, on);
-    expect(answer).toEqual({ arrived: { v: 1, from: MY_CLOUD, hold: 10 * MINUTE, at: 10 * MINUTE, place: "computer",
+    const answer = await moves.arrived("scout", GARAGE, on);
+    expect(answer).toEqual({ arrived: { v: 1, from: GARAGE, hold: 10 * MINUTE, at: 10 * MINUTE, place: "computer",
       on: { routines: [{ id: "brief", name: "Morning brief" }], webhooks: [], appEvents: [] },
       offHere: { webhooks: [{ id: "orders", name: "Orders" }], appEvents: [{ id: "mail", name: "New mail" }], mcpServers: ["shell"] } } });
     expect(live(scoutOf(bots))).toBe(true);
     expect(scoutOf(bots).mcpServers, "the command server it did not use here stays off; the remote one stays on").toEqual(["notes", "docs"]);
     expect([on.length, routines.map((routine) => routine.enabled), hooks[0]!.enabled, events[0]!.enabled]).toEqual([4, [true, false], false, false]);
-    expect(await moves.arrived("scout", MY_CLOUD, on), "asked again").toEqual(answer);
-    expect(await again().arrived("scout", MY_CLOUD, []), "after a restart, from what was kept").toEqual(answer);
+    expect(await moves.arrived("scout", GARAGE, on), "asked again").toEqual(answer);
+    expect(await again().arrived("scout", GARAGE, []), "after a restart, from what was kept").toEqual(answer);
     expect(moves.state("scout")).toEqual({ movedTo: null, holding: false, arrived: (answer as { arrived: unknown }).arrived });
-    expect(await moves.arrived("pip", MY_CLOUD, []), "a bot that is not coming").toEqual({ refused: "This bot is not coming here." });
+    expect(await moves.arrived("pip", GARAGE, []), "a bot that is not coming").toEqual({ refused: "This bot is not coming here." });
   });
 
   it("finishes an arrival a crash cut short, from what it kept first", async () => {
     const { moves, bots, routines } = place();
-    await moves.hold("scout", MY_CLOUD, { back: true });
+    await moves.hold("scout", GARAGE, { back: true });
     // The facts were kept and the routine switched on, then the server stopped before the bot was let go of.
-    const first = await moves.arrived("scout", MY_CLOUD, ["routine:brief"]);
-    scoutOf(bots).movedTo = { team: MY_CLOUD, state: "moving", at: 10 * MINUTE, back: true, had: { mcp: ["notes"] } };
+    const first = await moves.arrived("scout", GARAGE, ["routine:brief"]);
+    scoutOf(bots).movedTo = { team: GARAGE, state: "moving", at: 10 * MINUTE, back: true, had: { mcp: ["notes"] } };
     scoutOf(bots).hidden = true;
     routines[0]!.enabled = false;
-    expect(await moves.arrived("scout", MY_CLOUD, ["routine:weekly"]), "the same arrival, done the same way").toEqual(first);
+    expect(await moves.arrived("scout", GARAGE, ["routine:weekly"]), "the same arrival, done the same way").toEqual(first);
     expect([live(scoutOf(bots)), routines.map((routine) => routine.enabled)]).toEqual([true, [true, false]]);
   });
 
   it("an arriving bot with every MCP server on gets none new when it used every one here, and all command ones off when it is new here", async () => {
     const stub = place();
     delete scoutOf(stub.bots).mcpServers;
-    await stub.moves.hold("scout", MY_CLOUD, { back: true });
-    expect((await stub.moves.arrived("scout", MY_CLOUD, []) as { arrived: { offHere: { mcpServers: string[] } } }).arrived.offHere.mcpServers).toEqual([]);
+    await stub.moves.hold("scout", GARAGE, { back: true });
+    expect((await stub.moves.arrived("scout", GARAGE, []) as { arrived: { offHere: { mcpServers: string[] } } }).arrived.offHere.mcpServers).toEqual([]);
     expect(scoutOf(stub.bots).mcpServers).toBeUndefined();
     const fresh = place({ scout: "arriving" });
     delete scoutOf(fresh.bots).mcpServers;
-    expect((await fresh.moves.arrived("scout", MY_CLOUD, []) as { arrived: { offHere: { mcpServers: string[] } } }).arrived.offHere.mcpServers).toEqual(["notes", "shell"]);
+    expect((await fresh.moves.arrived("scout", GARAGE, []) as { arrived: { offHere: { mcpServers: string[] } } }).arrived.offHere.mcpServers).toEqual(["notes", "shell"]);
     expect(scoutOf(fresh.bots).mcpServers).toEqual(["docs"]);
   });
 
@@ -320,43 +320,43 @@ describe("a bot coming back from My Cloud to this computer, and going there agai
     // Second trip to My Cloud: the laptop holds its bot, My Cloud makes it live, then the lid closes for an hour.
     const laptop = place({ scout: "live" });
     laptop.routines[0]!.enabled = true;
-    expect((await laptop.moves.hold("scout", MY_CLOUD, { lapse: true }) as { movedTo: object }).movedTo).not.toHaveProperty("lapseAt");
+    expect((await laptop.moves.hold("scout", GARAGE, { lapse: true }) as { movedTo: object }).movedTo).not.toHaveProperty("lapseAt");
     laptop.tick(60 * MINUTE);
     expect([await laptop.moves.sweep(), laptop.routines[0]!.enabled, live(scoutOf(laptop.bots))]).toEqual([[], false, false]);
-    expect(laptop.moves.moved("scout", MY_CLOUD), "the late switch still lands").toMatchObject({ movedTo: { state: "moved" } });
+    expect(laptop.moves.moved("scout", GARAGE), "the late switch still lands").toMatchObject({ movedTo: { state: "moved" } });
     // Way back: My Cloud switched, then the lid closed before this computer's arrival.
     const back = place();
-    expect((await back.moves.hold("scout", MY_CLOUD, { back: true, lapse: true }) as { movedTo: object }).movedTo).not.toHaveProperty("lapseAt");
+    expect((await back.moves.hold("scout", GARAGE, { back: true, lapse: true }) as { movedTo: object }).movedTo).not.toHaveProperty("lapseAt");
     back.tick(60 * MINUTE);
     expect(await back.moves.sweep()).toEqual([]);
-    expect(await back.moves.arrived("scout", MY_CLOUD, []), "the arrival still lands").toMatchObject({ arrived: { place: "computer" } });
+    expect(await back.moves.arrived("scout", GARAGE, []), "the arrival still lands").toMatchObject({ arrived: { place: "computer" } });
     expect(live(scoutOf(back.bots))).toBe(true);
   });
 
   it("when My Cloud ends after a stopped try to bring the bot back, the line comes back without command servers it did not use here", async () => {
     const { moves, bots } = place();
-    await moves.hold("scout", MY_CLOUD, { back: true });
+    await moves.hold("scout", GARAGE, { back: true });
     scoutOf(bots).mcpServers = ["notes", "shell", "docs"];
     await moves.release("scout");
-    expect(moves.back("scout", MY_CLOUD)).toEqual({ released: true });
+    expect(moves.back("scout", GARAGE)).toEqual({ released: true });
     expect(scoutOf(bots)).toMatchObject({ hidden: false, mcpServers: ["notes", "docs"] });
     expect(scoutOf(bots).movedTo).toBeUndefined();
     const plain = place();
-    expect(plain.moves.back("scout", MY_CLOUD)).toEqual({ released: true });
+    expect(plain.moves.back("scout", GARAGE)).toEqual({ released: true });
     expect(scoutOf(plain.bots).mcpServers, "a line no try touched comes back as it went").toEqual(["notes"]);
   });
 
   it("remembers what the stub used here across a stopped try, so command servers new here still arrive off after an undo", async () => {
     const { moves, bots } = place();
-    await moves.hold("scout", MY_CLOUD, { back: true });
+    await moves.hold("scout", GARAGE, { back: true });
     scoutOf(bots).mcpServers = ["notes", "shell", "docs"];
     await moves.release("scout");
-    expect((await moves.hold("scout", MY_CLOUD, { back: true }) as { movedTo: object }).movedTo).toMatchObject({ had: { mcp: ["notes"] } });
-    expect((await moves.arrived("scout", MY_CLOUD, []) as { arrived: { offHere: { mcpServers: string[] } } }).arrived.offHere.mcpServers).toEqual(["shell"]);
+    expect((await moves.hold("scout", GARAGE, { back: true }) as { movedTo: object }).movedTo).toMatchObject({ had: { mcp: ["notes"] } });
+    expect((await moves.arrived("scout", GARAGE, []) as { arrived: { offHere: { mcpServers: string[] } } }).arrived.offHere.mcpServers).toEqual(["shell"]);
     const fresh = place({ scout: "arriving" });
     scoutOf(fresh.bots).mcpServers = ["shell"];
     await fresh.moves.release("scout");
-    expect((await fresh.moves.hold("scout", MY_CLOUD, { back: true }) as { movedTo: object }).movedTo, "a first arrival had none here").toMatchObject({ had: { mcp: [] } });
+    expect((await fresh.moves.hold("scout", GARAGE, { back: true }) as { movedTo: object }).movedTo, "a first arrival had none here").toMatchObject({ had: { mcp: [] } });
   });
 
   it("a hold past its time no longer holds before the sweep has run: no switch, and holding again is a new hold", async () => {
@@ -391,8 +391,8 @@ describe("a bot coming back from My Cloud to this computer, and going there agai
       let onCloud = cloud.moves, onLaptop = laptop.moves;
       const journal = { toLaptop: true, phase: "begin" as "begin" | "freeze" | "copy" | "check" | "switch1" | "switch2", at: 0, on: [] as string[], trips: 0 };
       const sides = () => journal.toLaptop
-        ? { from: onCloud, to: onLaptop, fromTeam: LAPTOP, toTeam: MY_CLOUD, fromBots: cloud.bots, toBots: laptop.bots }
-        : { from: onLaptop, to: onCloud, fromTeam: MY_CLOUD, toTeam: LAPTOP, fromBots: laptop.bots, toBots: cloud.bots };
+        ? { from: onCloud, to: onLaptop, fromTeam: LAPTOP, toTeam: GARAGE, fromBots: cloud.bots, toBots: laptop.bots }
+        : { from: onLaptop, to: onCloud, fromTeam: GARAGE, toTeam: LAPTOP, fromBots: laptop.bots, toBots: cloud.bots };
       const holdFrom = async () => {
         const answer = await sides().from.hold("scout", sides().fromTeam, { lapse: true }) as { movedTo: { at: number; held?: string[] } };
         expect(answer.movedTo, `seed ${seed}`).toBeTruthy();
@@ -443,7 +443,7 @@ describe("a bot coming back from My Cloud to this computer, and going there agai
   });
 
   it("a computer team is a place of the person's own; a team's own id never is", () => {
-    expect([personalTeam(MY_CLOUD_TEAM), personalTeam("computer-inst-1"), personalTeam("computer-"), personalTeam("0b6f8e52-9d6c-4f0e-8f43-2f0c3cf8c1d2")]).toEqual([true, true, false, false]);
+    expect([personalTeam("computer-inst-1"), personalTeam("computer-"), personalTeam("0b6f8e52-9d6c-4f0e-8f43-2f0c3cf8c1d2")]).toEqual([true, false, false]);
   });
 
   it("runs the lapse check timer only while at least one bot has a lapsing hold", async () => {

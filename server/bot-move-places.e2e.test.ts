@@ -94,7 +94,7 @@ it("a bot goes from this computer to the server and is live in one place at ever
   const kept = ((await fx.local("GET", "/api/routines")).body.routines as Array<{ botId: string; enabled: boolean }>).filter((entry) => entry.botId === rover.id);
   expect(kept, "the line here keeps its routine, switched off").toEqual([expect.objectContaining({ enabled: false })]);
   expect((await fx.local("DELETE", `/api/bot-moves/${rover.id}`)).status, "past the switch it only goes forward").toBe(409);
-  expect((await move(fx.local, rover.id, { state: "repoint", team: { id: "my-cloud", name: "My Cloud" }, from: garageTeam.id })).body).toMatchObject({ movedTo: { state: "moved", team: { id: "my-cloud" } } });
+  expect((await move(fx.local, rover.id, { state: "repoint", team: { id: "computer-inst-2", name: "Mac mini" }, from: garageTeam.id })).body).toMatchObject({ movedTo: { state: "moved", team: { id: "computer-inst-2" } } });
   await one("server");
 }, hostTimeout(90_000));
 

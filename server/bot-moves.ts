@@ -35,8 +35,6 @@ import type { BotRecord, GroupRecord } from "./store.ts";
 import type { WaitManager } from "./waits.ts";
 import type { WebhookManager } from "./webhooks.ts";
 
-/** The "team" a bot moving from this computer to My Cloud goes to. */
-export const MY_CLOUD_TEAM = "my-cloud";
 /** The "team" a bot moving from My Cloud to one of the person's computers goes to: `computer-<installation>`, as several
  * computers share one Cloud. A team's own id is the Admin's UUID, never this shape. */
 export const COMPUTER_TEAM_PREFIX = "computer-";
@@ -45,8 +43,8 @@ export const COMPUTER_TEAM_PREFIX = "computer-";
 export const SERVER_TEAM_PREFIX = "place-";
 const SERVER_TEAM = /^place-s[0-9a-f]{8}$/u;
 export const serverTeam = (id: string) => SERVER_TEAM.test(id);
-/** A place of the person's own: My Cloud, one of their computers, or a server only they sign in to. */
-export const personalTeam = (id: string) => id === MY_CLOUD_TEAM || (id.startsWith(COMPUTER_TEAM_PREFIX) && id.length > COMPUTER_TEAM_PREFIX.length) || serverTeam(id);
+/** A place of the person's own: one of their computers, or a server only they sign in to. */
+export const personalTeam = (id: string) => (id.startsWith(COMPUTER_TEAM_PREFIX) && id.length > COMPUTER_TEAM_PREFIX.length) || serverTeam(id);
 /** Why a place takes no part in a move of one bot between the person's places. */
 export const NOT_ONE_OWNER = "Other people can sign in here, so bots don't move to or from this place.";
 /** How long a hold that asked to lapse holds without being asked again. */
