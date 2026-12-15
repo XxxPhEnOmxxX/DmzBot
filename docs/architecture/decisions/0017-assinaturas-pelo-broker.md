@@ -2,12 +2,12 @@
 
 | Campo | Valor |
 | --- | --- |
-| Estado | proposed |
+| Estado | accepted |
 | Data | 2026-12-15 |
 | Escopo | plataforma |
 | Mudança | 2026-12-14-27; depois da 2026-12-14-28 |
 | Emenda | [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) (§4, “só chave de API pelo broker”, e §5.1, “nenhuma política abre um bloqueio fixo”) e as decisões do inventário da 05 que recusavam o Qwen, o Hermes, o ACP personalizado e o Claude pelo Bedrock (Q180, Q185) |
-| Origem | [grilling](../../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md), Q361 a Q374, confirmado em 2026-12-15; [Q328](../../changes/decisions.md#14-26-q328); [spec](../../contexts/provedores-e-ferramentas/specs/2026-12-15-assinaturas-no-broker.md) |
+| Origem | [grilling](../../../.superpowers/sdd/2026-12-14-27-assinaturas-no-broker/grilling.md), Q361 a Q380, confirmado em 2026-12-15; [Q328](../../changes/decisions.md#14-26-q328); [spec](../../contexts/provedores-e-ferramentas/specs/2026-12-15-assinaturas-no-broker.md) |
 
 ## Contexto e problema
 
@@ -123,4 +123,4 @@ Vale no servidor, o único modo (ADR 0016).
   - a troca para o modelo reserva com o CLI falso, e nenhuma troca com limite `engine`;
   - o resultado dos três experimentos, sem dado da conta;
   - a verificação do usuário na VM da 2026-12-12-09, com conta real.
-- **Na entrega:** o `context.md` de Provedores e ferramentas, de Identidade e acesso e de Interface e desktop, e `docs/bot-box.md`. Com a ADR aceita, o estado vira `accepted` na branch da mudança.
+- **Na entrega:** o `context.md` de Provedores e ferramentas, de Identidade e acesso e de Interface e desktop, e `docs/bot-box.md`. Aceita em 2026-12-15 (Q378 a Q380).

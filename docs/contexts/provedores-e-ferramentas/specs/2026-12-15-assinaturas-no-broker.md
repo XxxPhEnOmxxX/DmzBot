@@ -43,7 +43,7 @@ Também entram:
 
 **Fica recusado,** com o motivo na instância, até mudança própria (Q361, Q363, Q364):
 - toda assinatura que só o CLI renova: `claude auth login`, login próprio e código de aparelho do Codex, Qwen OAuth, Nous Portal (e `HERMES_CODEX_BASE_URL`), Kimi `/login`, Grok, Gemini e os motores da seção 1.11 dos fatos;
-- a assinatura por requisição: Bedrock por perfil ou SSO e Vertex;
+- a assinatura por requisição: Bedrock por perfil ou SSO e Vertex, recusados com o motivo na tela até uma linha própria (Q378);
 - o ACP personalizado sem declaração;
 - o Grok Build, se o experimento falhar.
 
@@ -216,7 +216,7 @@ O experimento do ChatGPT roda antes do plano. Os do Claude e do Grok Build entra
 - **Muda o plano:**
   - **A:** a tela mostra o código e o link do emissor; o servidor consulta o emissor até o login terminar ou expirar;
   - **B:** o botão abre o emissor numa aba; o retorno chega à rota pública de retorno, que conclui o login com o estado da aba;
-  - **nenhum:** C, login na máquina do Owner e envio do registro ao servidor por rota com `providers.manage`. Se C exigir um canal novo no app do Windows, toca a ponte de 11 chaves e a lista fixa de canais da ADR 0016 §2.3, e o plano volta ao usuário antes.
+  - **nenhum:** C, o Owner roda o CLI na máquina dele e envia o registro do login ao servidor por rota com `providers.manage`, sem canal novo no app do Windows (Q379). Se isso não servir, a escolha volta ao usuário.
 
 ### E2 — Claude pelo token do broker (Q372)
 
@@ -226,7 +226,7 @@ O experimento do ChatGPT roda antes do plano. Os do Claude e do Grok Build entra
   - os hosts que o CLI chama fora da URL base (perfil, uso do plano, telemetria), pelo registro de destinos do modo Livre, e se algum deles leva o token e é essencial ao turno.
 - **Muda o plano:**
   - **passa:** o Claude por `setup-token` entra como descrito;
-  - **falha** (formato recusado, ou host fora da URL base essencial ao turno): o Claude por assinatura fica fora do plano, e a decisão volta ao usuário;
+  - **falha** (formato recusado, ou host fora da URL base essencial ao turno): o Claude por assinatura fica fora do plano, e a decisão volta ao usuário; o Claude por chave de API continua como hoje (Q380);
   - hosts não essenciais vão para os riscos do relatório.
 
 ### E3 — Grok Build pelo broker (Q373)

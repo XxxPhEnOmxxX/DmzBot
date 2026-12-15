@@ -19,4 +19,4 @@ ADRs que valem para mais de um contexto ou para a plataforma inteira. ADRs inter
 - A `0012`, na branch da 2026-12-13-05 até o merge dela, define a autoridade e a rede dos agentes no modo servidor; a `0013`, na branch da 2026-12-13-06, retira o Cloud.
 - A [0014](0014-modelo-da-organizacao.md), proposta, define o modelo da organização no modo servidor.
 - A [0016](0016-somente-modo-servidor.md), aceita em 2026-12-14, retira o modo local: o DmzBot passa a ter só o modo servidor, e o desktop vira cliente.
-- A [0017](0017-assinaturas-pelo-broker.md), proposta em 2026-12-15, emenda a `0012` (§4 e §5.1): assinaturas e demais provedores pelo broker, com a credencial atual a cada requisição, renovada pelo servidor, e o modelo interno só pelo broker.
+- A [0017](0017-assinaturas-pelo-broker.md), aceita em 2026-12-15, emenda a `0012` (§4 e §5.1): assinaturas e demais provedores pelo broker, com a credencial atual a cada requisição, renovada pelo servidor, e o modelo interno só pelo broker.
