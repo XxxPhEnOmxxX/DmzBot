@@ -1,0 +1,114 @@
+#!/bin/bash
+# The host's backup of a company's VM, run as root by the installer's daily systemd timer, or by hand. Contract:
+#  - reads AGE_RECIPIENT and, if set, BACKUP_COPY_COMMAND from install.env in the install's folder (KEY=value, one per
+#    line, the value optionally in single or double quotes);
+#  - writes daily/dmzbot-YYYY-MM-DD.tar.age under /var/backups/dmzbot, keeps 7 of them and, in weekly/, the last one of
+#    each of the 4 latest ISO weeks;
+#  - runs BACKUP_COPY_COMMAND with the encrypted file's path added as its last argument; a failed copy exits non-zero
+#    and keeps the local file.
+# Inside the archive: data/ is the data folder without its SQLite databases, databases/ holds each one as sqlite3
+# .backup copied it from the running server, at the same path; restore.sh lays them back over data/.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+
+INSTALL_DIR="${DMZ_INSTALL_DIR:-/opt/dmzbot}"
+BACKUP_DIR="${DMZ_BACKUP_DIR:-/var/backups/dmzbot}"
+SERVICE=dmz
+
+say() { printf 'backup: %s\n' "$*"; }
+fail() { printf 'backup: %s\n' "$*" >&2; exit 1; }
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --dir) [ $# -ge 2 ] || fail "--dir needs a path."; INSTALL_DIR=$2; shift ;;
+    --dir=*) INSTALL_DIR=${1#--dir=} ;;
+    -h|--help) say "usage: backup.sh [--dir PATH]   (default /opt/dmzbot; the backups go to $BACKUP_DIR)"; exit 0 ;;
+    *) printf 'backup: unknown argument: %s\n' "$1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+PARAMS="$INSTALL_DIR/install.env"
+[ -f "$PARAMS" ] || fail "There is no $PARAMS. Run the installer first."
+# BACKUP_COPY_COMMAND runs as root: a file someone else can change would choose what root runs.
+read -r params_owner params_mode < <(stat -c '%u %a' "$PARAMS")
+if [ "$params_owner" != "$(id -u)" ] || [ $((8#$params_mode & 8#022)) -ne 0 ]; then
+  fail "$PARAMS must belong to $(id -un) and be writable by no one else, because it names the command this backup runs. Fix it with: chown $(id -un) $PARAMS && chmod 600 $PARAMS"
+fi
+
+param() {
+  local line value
+  line=$(grep -E "^$1=" "$PARAMS" | tail -n 1) || return 0
+  value=${line#*=}
+  case $value in
+    \"*\") value=${value#\"}; value=${value%\"} ;;
+    \'*\') value=${value#\'}; value=${value%\'} ;;
+  esac
+  printf '%s' "$value"
+}
+RECIPIENT=$(param AGE_RECIPIENT)
+COPY_COMMAND=$(param BACKUP_COPY_COMMAND)
+[ -n "$RECIPIENT" ] || fail "AGE_RECIPIENT is not set in $PARAMS: the backup has no one to be encrypted to."
+DATA="$INSTALL_DIR/data"
+[ -d "$DATA" ] || fail "There is no data folder in $INSTALL_DIR."
+command -v age >/dev/null || fail "age is not installed here: apt-get install age"
+
+DAY=${DMZ_BACKUP_DAY:-$(date -u +%F)}
+WEEK=$(date -u -d "$DAY" +%G-W%V) || fail "Not a day: $DAY"
+mkdir -p "$BACKUP_DIR/daily" "$BACKUP_DIR/weekly"
+chmod 700 "$BACKUP_DIR" "$BACKUP_DIR/daily" "$BACKUP_DIR/weekly"
+exec 9>"$BACKUP_DIR/.lock"
+flock -n 9 || fail "Another backup is running."
+
+OUT="$BACKUP_DIR/daily/dmzbot-$DAY.tar.age"
+STAGE=$(mktemp -d "$BACKUP_DIR/.stage.XXXXXX")
+trap 'rm -rf "$STAGE" "$OUT.partial"' EXIT
+cd "$INSTALL_DIR"
+
+databases=()
+while IFS= read -r -d '' found; do
+  rel=${found#./}
+  if [ "$(head -c 16 "$DATA/$rel" | tr -d '\0')" = "SQLite format 3" ]; then databases+=("$rel"); fi
+done < <(cd "$DATA" && find . -type f -name '*.db' -print0)
+
+printf 'data/lost+found\n' >"$STAGE/excludes"
+for rel in "${databases[@]}"; do
+  mkdir -p "$STAGE/databases/$(dirname "$rel")"
+  # shellcheck disable=SC2016
+  docker compose exec -T "$SERVICE" sh -c 't=$(mktemp) || exit 1; sqlite3 -bail "$1" ".backup \"$t\"" && cat "$t"; s=$?; rm -f "$t"; exit $s' \
+    dmzbot-backup "/data/$rel" >"$STAGE/databases/$rel" \
+    || fail "Could not copy /data/$rel out of the running server (docker compose exec). Is it running? cd $INSTALL_DIR && docker compose ps"
+  chown --reference="$DATA/$rel" "$STAGE/databases/$rel"
+  chmod --reference="$DATA/$rel" "$STAGE/databases/$rel"
+  printf 'data/%s\n' "$rel" "$rel-wal" "$rel-shm" "$rel-journal" >>"$STAGE/excludes"
+done
+{ printf 'dmzbot-backup 1\nday %s\n' "$DAY"; for rel in "${databases[@]}"; do printf 'database %s\n' "$rel"; done; } >"$STAGE/dmzbot-backup"
+
+members=(dmzbot-backup)
+[ ${#databases[@]} -eq 0 ] || members+=(databases)
+# GNU tar exits 1 when a file changed while it was read: the live files are copied as they are, which is the point.
+{ tar --numeric-owner --warning=no-file-changed -cf - --anchored --no-wildcards --exclude-from="$STAGE/excludes" -C "$INSTALL_DIR" data \
+    -C "$STAGE" "${members[@]}" || [ $? -eq 1 ]; } \
+  | age -r "$RECIPIENT" -o "$OUT.partial" \
+  || fail "Could not write the encrypted backup."
+mv "$OUT.partial" "$OUT"
+ln -f "$OUT" "$BACKUP_DIR/weekly/dmzbot-$WEEK.tar.age"
+
+prune() {
+  local files=("$1"/dmzbot-*.tar.age) at
+  [ -e "${files[0]}" ] || return 0
+  for ((at = 0; at < ${#files[@]} - $2; at++)); do rm -f -- "${files[at]}"; done
+}
+prune "$BACKUP_DIR/daily" 7
+prune "$BACKUP_DIR/weekly" 4
+say "Written: $OUT (${#databases[@]} databases)."
+
+if [ -n "$COPY_COMMAND" ]; then
+  if sh -c "$COPY_COMMAND"' "$1"' dmzbot-backup-copy "$OUT"; then
+    say "Copied off this host."
+  else
+    status=$?
+    fail "The copy off this host (BACKUP_COPY_COMMAND in $PARAMS) failed (exit $status). The backup stays here: $OUT"
+  fi
+fi

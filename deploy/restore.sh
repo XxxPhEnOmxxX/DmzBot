@@ -1,0 +1,78 @@
+#!/bin/bash
+# Puts a backup.sh backup back on a company's VM, run as root:
+#   restore.sh FILE --identity-file KEY [--dir PATH]
+# KEY is the age private key, or - to read it from standard input. The key file is removed from this machine when the
+# restore ends, whether it worked or not, so the private key never stays on the VM. Every session in the backup is
+# ended before the server starts again, and everyone signs in again. The data the server had is kept aside.
+set -euo pipefail
+umask 077
+export LC_ALL=C
+
+INSTALL_DIR="${DMZ_INSTALL_DIR:-/opt/dmzbot}"
+SERVICE=dmz
+
+say() { printf 'restore: %s\n' "$*"; }
+fail() { printf 'restore: %s\n' "$*" >&2; exit 1; }
+usage() { printf 'usage: restore.sh FILE --identity-file KEY|- [--dir PATH]   (default /opt/dmzbot)\n' >&2; exit 2; }
+
+FILE='' KEY=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    --identity-file) [ $# -ge 2 ] || usage; KEY=$2; shift ;;
+    --identity-file=*) KEY=${1#--identity-file=} ;;
+    --dir) [ $# -ge 2 ] || usage; INSTALL_DIR=$2; shift ;;
+    --dir=*) INSTALL_DIR=${1#--dir=} ;;
+    -h|--help) usage ;;
+    -?*) usage ;;
+    *) [ -z "$FILE" ] || usage; FILE=$1 ;;
+  esac
+  shift
+done
+[ -n "$FILE" ] && [ -n "$KEY" ] || usage
+FILE=$(realpath -m -- "$FILE")
+INSTALL_DIR=$(realpath -m -- "$INSTALL_DIR")
+[ "$KEY" = - ] || KEY=$(realpath -m -- "$KEY")
+
+KEY_FILE='' WORK=''
+forget_key() {
+  [ -n "$KEY_FILE" ] && [ -e "$KEY_FILE" ] || return 0
+  shred -u "$KEY_FILE" 2>/dev/null || rm -f "$KEY_FILE"
+}
+trap 'forget_key; [ -z "$WORK" ] || rm -rf "$WORK"' EXIT
+if [ "$KEY" = - ]; then
+  KEY_FILE=$(mktemp -p /dev/shm 2>/dev/null || mktemp)
+  cat >"$KEY_FILE"
+else
+  [ -f "$KEY" ] || fail "There is no key file $KEY."
+  KEY_FILE=$KEY
+fi
+key_note="The key file was removed from this machine."
+
+[ -f "$FILE" ] || fail "There is no backup $FILE. $key_note"
+[ -d "$INSTALL_DIR/data" ] || fail "There is no install in $INSTALL_DIR (no data folder). Install first, then restore. $key_note"
+cd "$INSTALL_DIR"
+WORK=$(mktemp -d "$INSTALL_DIR/.restore.XXXXXX")
+
+age -d -i "$KEY_FILE" "$FILE" | tar -C "$WORK" --numeric-owner -xpf - \
+  || fail "Could not open $FILE with that key. Nothing was changed. $key_note"
+forget_key
+[ "$(head -n 1 "$WORK/dmzbot-backup" 2>/dev/null)" = "dmzbot-backup 1" ] && [ -d "$WORK/data" ] \
+  || fail "$FILE is not a backup made by backup.sh. Nothing was changed. $key_note"
+if [ -d "$WORK/databases" ]; then cp -a "$WORK/databases/." "$WORK/data/"; fi
+
+docker compose stop "$SERVICE" || fail "Could not stop the server (docker compose stop $SERVICE). Nothing was changed. $key_note"
+# The data folder is a filesystem of its own (the disk quota): what is in it moves, the folder and its lost+found stay.
+ASIDE="$INSTALL_DIR/data.before-restore-$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir "$ASIDE"
+chown --reference=data "$ASIDE"
+find data -mindepth 1 -maxdepth 1 ! -name lost+found -exec mv -t "$ASIDE" -- {} +
+find "$WORK/data" -mindepth 1 -maxdepth 1 ! -name lost+found -exec mv -t data -- {} +
+chown --reference="$WORK/data" data
+chmod --reference="$WORK/data" data
+
+if ! docker compose run --rm --no-deps -T "$SERVICE" dmzbot identity sessions revoke --all; then
+  fail "The backup's data is in place, but its sessions could not be ended, so the server stays stopped. Run, in $INSTALL_DIR: docker compose run --rm --no-deps $SERVICE dmzbot identity sessions revoke --all && docker compose up -d. The data from before the restore is in $ASIDE. $key_note"
+fi
+docker compose up -d || fail "The data is back and its sessions ended, but the server did not start: cd $INSTALL_DIR && docker compose up -d. $key_note"
+say "Restored $FILE. Every session was ended: everyone signs in again. $key_note"
+say "The data from before the restore is in $ASIDE. Remove it once all is well."
