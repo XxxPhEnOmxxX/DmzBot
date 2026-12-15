@@ -13,7 +13,8 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
 | 2.2, correção | `dc436128da` | Conforme na revisão do orquestrador. |
 | 2.3 | `c5419d8dde` | Ver “Tarefa 2.3” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos (o `ui launch` no modo servidor é da 2.5). |
 | 2.4 | `916aa30982` | Ver “Tarefa 2.4” abaixo. Conforme na revisão do orquestrador, com os três desvios aceitos. |
-| 2.5 | este commit | Ver “Tarefa 2.5” abaixo. |
+| 2.5 | `fdccdf6697` | Ver “Tarefa 2.5” abaixo. Conforme na revisão do orquestrador, com os desvios aceitos; duas pendências anotadas. |
+| 2.6 | este commit | Ver “Tarefa 2.6” abaixo. |
 
 ### Conferência antes da 2.1
 
@@ -184,7 +185,22 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
 - **Ficou sem prova:**
   1. O `ui launch --server-mode` de ponta a ponta (abrir o navegador do agent-browser, `wait-settle` com sessão viva), porque o binário não existe aqui. Provados à parte: `prepareUiFixture` no modo servidor, a prévia real do Vite com `devProxy` e o `ui flag` pela sessão (2.3).
   2. `pnpm dev:desktop` com `ELECTRON_START_URL`: não rodei. O `electron .` completo abre o app com o perfil desta máquina e o servidor próprio dele, e não havia isolamento combinado para isso. A decisão fica com o orquestrador.
+- **Pendências (anotadas na revisão do orquestrador):**
+  1. `ui launch --server-mode` com o agent-browser, de ponta a ponta: provar quando houver o binário.
+  2. `pnpm dev:desktop` com `ELECTRON_START_URL`: **não** rodar com o perfil desta máquina. Fica para a 2.7 ou para quando houver isolamento.
+- **Efeito a conhecer:** depois de um `pnpm dev:seed`, o `pnpm dev` usa o proxy do modo servidor mesmo com o servidor no modo local. Para voltar, apague `dev-session.json` da pasta de dev. Está também no texto de verificação da 2.6 (`docs/verification/README.md`, “Server mode”).
 - **Desvios:**
   1. `scripts/dev-proxy.ts` é um arquivo novo fora da lista do plano: o `vite.config.ts` também é a configuração do vitest, e a função de cabeçalhos ficou num módulo leve e testável, sem os módulos do servidor.
   2. `preview-fixture.ts` e `server-fixture.ts` mudaram pelos motivos acima.
   3. A verificação real usou o ambiente isolado de teste em vez da home da máquina.
+
+### Tarefa 2.6: documentação da verificação
+
+- **Arquivos:**
+  - `docs/verification/README.md`: seção nova “Server mode”, entre “Launch” e “Drive”, em três partes:
+    - em teste: `serverMode` nos três lançadores, o dono semeado no `identity.db` (pessoas sintéticas `@acme.test`, `seedIdentity`), `auth` (`cookie`, `token`, `env`), `api(method, path, body, { as, signal })` e o motivo de não usar `fetch`, o 401 sem credencial, os verbos com `auth.env`, a configuração pela sessão e o 403 com o token;
+    - no renderizador: `ui launch --server-mode`;
+    - com `pnpm dev`: `dev:server --server-mode`, `dev:seed`, `DMZ_DEV_AS=member` e o aviso de que, depois do `dev:seed`, o `pnpm dev` usa o proxy do modo servidor até que se apague `dev-session.json`;
+    - cita a catraca `fixture-mode-ratchet`;
+  - `.claude/skills/verify-dmz/SKILL.md`: um parágrafo que manda as checagens novas para o modo servidor, apontando a seção.
+- **Conferência,** na vaga de teste que o orquestrador liberou: `pnpm exec vitest run scripts/testing/verification-docs.test.ts --maxWorkers=2`, 6 de 6 (comandos, arquivos, testes, rotas `/api/config` e `/api/bots`, links e cabeçalhos citados existem), e `pnpm lint` exit 0.
