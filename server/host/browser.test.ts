@@ -50,10 +50,10 @@ afterEach(async () => { await Promise.all(hosts.splice(0).map((host) => host.bro
 
 const turn = { threadId: "thread-1", generation: "gen-1" };
 
-function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = false, server = false, hosted = false, device, lendRefusal, holder, audienceOf, bots: botIds = ["scout"], browserBox, lentChrome, turnResources, browsersAtOnce }: {
+function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = false, server = false, hosted = false, device, lendRefusal, holder, audienceOf, bots: botIds = ["scout"], browserBox, lentChrome, turnResources, browsersAtOnce, agentNetwork }: {
   cloudHome?: boolean; server?: boolean; hosted?: boolean; device?: BrowserHostDeps["device"]; lendRefusal?: BrowserHostDeps["lendRefusal"]; holder?: (resource: string) => TurnOwner | undefined;
   audienceOf?: BrowserHostDeps["audienceOf"]; bots?: string[]; browserBox?: BrowserHostDeps["browserBox"];
-  lentChrome?: BrowserHostDeps["lentChrome"]; turnResources?: BrowserHostDeps["turnResources"]; browsersAtOnce?: BrowserHostDeps["browsersAtOnce"];
+  lentChrome?: BrowserHostDeps["lentChrome"]; turnResources?: BrowserHostDeps["turnResources"]; browsersAtOnce?: BrowserHostDeps["browsersAtOnce"]; agentNetwork?: BrowserHostDeps["agentNetwork"];
 } = {}) {
   const cfg = {
     features: { browser: true },
@@ -81,6 +81,7 @@ function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = fal
     browserBox,
     lentChrome,
     browsersAtOnce,
+    ...(agentNetwork ? { agentNetwork } : {}),
   });
   hosts.push(host);
   return { cfg, host, minted, bots };
@@ -276,6 +277,23 @@ describe("what the memory guard sees of a bot's browser", () => {
     host.engineBrowsers.stopped("thread-1");
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(closeBrowserSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("the agents' network in the bots' browser gate (server mode)", () => {
+  it("hands the gate the policy and who uses each session when given them, and neither otherwise", () => {
+    const configure = vi.spyOn(browserEgress, "configure");
+    const who = () => ({ bot: "scout", person: null });
+    const source = { policy: () => ({ mode: "free" as const, destinations: [] }), botAllow: () => undefined, record: () => {} };
+    setup(undefined, { server: true, agentNetwork: { who, agentNetwork: () => source } });
+    const governed = configure.mock.lastCall![0];
+    setup(undefined, { server: true });
+    const plain = configure.mock.lastCall![0];
+    configure.mockRestore();
+    expect(governed.who).toBe(who);
+    expect(governed.agentNetwork?.()).toBe(source);
+    expect(plain.who).toBeUndefined();
+    expect(plain.agentNetwork).toBeUndefined();
   });
 });
 

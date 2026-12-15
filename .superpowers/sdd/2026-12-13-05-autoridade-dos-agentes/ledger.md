@@ -531,3 +531,16 @@ Ficam:
   3. As referências a "tasks 16 and 17" e "Task 17" nos comentários citam a ligação mínima da 05 e a 2026-12-14-28.
   - Os nits das linhas empacotadas e do teste de "as abertas terminam sozinhas" ficam de fora, por decisão do orquestrador.
   - Testes novos, vermelhos contra `3968a03ec1` e verdes depois: `policy.test.ts`, o gate da caixa (`egress-gate.test.ts`: CONNECT e HTTP simples), o gate do navegador (`gate.test.ts`) e `registry.test.ts` (Cloud em modo servidor).
+
+## Tarefa 16 mínima
+
+Ligação mínima da rede ([#ligacao-minima-da-rede-na-05](../../../docs/changes/decisions.md#ligacao-minima-da-rede-na-05)), depois do merge da trilha C (`f2d8e19c57`, sem conflito: o ledger juntou as duas seções sozinho).
+
+- **O que liga:** novo `server/host/agent-network.ts` (`createAgentNetworkHost`), criado em `server/index.ts` só com `SERVER_MODE`; no modo local devolve `null` e não cria nada na pasta de dados. A fonte lê `agentNetworkOf(cfg)` (Livre sem `agentNetwork`) e `networkAllow` do bot a cada conexão nova, e grava em `openDestinationsLog` na pasta de dados (`agent-network-destinations/`), com `prune` na partida. `botBox.governNetwork(agentNetwork.box)` e `browserEgress.configure({ …, who, agentNetwork })`.
+- **`personOf` (caixa):** `turnActorOf(threadId, geração ativa da conversa)`; sem turno ativo, `null`.
+- **`who` (navegador):** o turno que segura `browser:<sessão>` (`TurnResources.holder`) dá o bot (capacidade interna daquele turno, senão `store.botByThread`) e a pessoa (`turnActorOf`). Uma sessão que nenhum turno segura agora fica com o bot do último turno e `person: null`; uma que nenhum turno segurou, ou um turno de bot desconhecido, não tem identidade (recusa).
+- **Fora de `server/index.ts`:** o `configure` do navegador mora em `server/host/browser.ts`, então `BrowserHostDeps` ganhou `agentNetwork` (repassado ao `configure`), na mesma linha de `cloudBrowser` para o arquivo ficar em 1.000 linhas.
+- **Testes vermelhos primeiro:** `server/host/agent-network.test.ts`, 7 falhas por asserção contra um esqueleto que não ligava nada (caixa e navegador de um bot em turno passam no Livre e são registrados com bot e pessoa; com lista, destino fora recusado nos dois e nada registrado; lista do bot restringe o Livre; política relida a cada conexão; sessão e processo entre turnos; `prune` na partida; modo local sem ligação). `server/host/browser.test.ts`: o `configure` recebe `who` e `agentNetwork` quando dados e nenhum dos dois sem eles, vermelho contra o `browser.ts` do HEAD.
+- **Catraca de tamanho:** `server/index.ts` 14.876 linhas (limite 14.915); `server/host/browser.ts` 1.000.
+- **Verificação:** `pnpm typecheck` e `pnpm lint` verdes; 24 arquivos de teste (os comuns às trilhas, as catracas, `agent-network`, `host/browser` e `identity/server-mode.e2e`, que sobe o servidor real no modo servidor), 892 passam e 27 pulados (só Linux), com `--maxWorkers=2`.
+- **Limites:** no Windows, a caixa e o Chrome reais não rodam; o gate da caixa entra no teste pelo pipe nomeado e o do navegador pela mesma decisão que o `admit` do `BrowserEgress` pede. A caixa não é ligada na partida do modo servidor nesta entrega (14-28), então `governNetwork` vale onde a caixa já sobe. Ficam para a 2026-12-14-28 as rotas, o `denied` para a Auditoria e `networkAllow` no fio.

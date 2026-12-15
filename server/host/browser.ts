@@ -115,7 +115,7 @@ export interface BrowserHostDeps {
   browsersAtOnce?(): number;
   /** A personal Cloud only: a bot's browser opens in the Cloud's browser sandbox (server/cloud-browser), the home's
    * otherwise. `used`: the cloud computers' idle path, which times the sandbox too. */
-  cloudBrowser?: { used(owner: string, windowMs: number): void; folder?(botId: string): string | null };
+  cloudBrowser?: { used(owner: string, windowMs: number): void; folder?(botId: string): string | null }; /** Server mode: the agents' network and who uses each session (host/agent-network.ts). */ agentNetwork?: Pick<EgressSetup, "who" | "agentNetwork">;
 }
 
 /** The lent computer's connection for a browser's pages, under the rule for everything it lends: only while the last
@@ -410,7 +410,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   // workspace's network is the operator's, so its stored switch and allow-list are ignored, like DmzBot Cloud's.
   const hostedServer = egressHost === "server" && Boolean(deps.HOSTED_WORKSPACE);
   const sitesSwitch = egressHost === "server" && !hostedServer;
-  browserEgress.configure({ host: egressHost, config: () => (hostedServer ? undefined : cfg.browserEngine?.egress), ...(device ? { device } : {}) });
+  browserEgress.configure({ host: egressHost, config: () => (hostedServer ? undefined : cfg.browserEngine?.egress), ...(device ? { device } : {}), ...deps.agentNetwork });
   /** A live bot's, profile's or temporary browser of this data dir, for any audience. */
   const belongs = (session: string) => isTemporaryBrowserSession(session) || audiences.variants().some((suffix) =>
     store.bots.some((bot) => browserSessionId(bot.id + suffix, "") === session)
