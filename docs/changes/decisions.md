@@ -1801,3 +1801,23 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-15-04, 2026-12-15-07, 2026-12-15-08 e 2026-12-15-09. Substitui o escopo de [#escopo-da-15-04](#escopo-da-15-04) quanto a `connected-apps`.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** a 15-04 cobre `features/index.mdx:45` e `:51` (sem "Cloud" e sem a frase da trava), `local-computer.mdx:11` e `:25` (sem "packaged"); `connected-apps` sai da 15-04. Registradas, `aberta`: 2026-12-15-07 (a página `connected-apps` sem o serviço gerenciado nem o Cloud), 2026-12-15-08 (o estado real do controle local no Linux nas páginas, a conferir numa máquina Linux) e 2026-12-15-09 (o catálogo de modelos embutido sem leitor: retirar ou ligar).
+
+<a id="ambiente-na-vm"></a>
+
+## 2026-12-15 — O desenvolvimento passa para uma VM; sem vagas de teste
+
+- **Pergunta:** com a mudança do ambiente para uma VM Linux (16 CPUs, 30 GB), (1) os agentes usam as mesmas 4 contas do Claude de antes ou uma só; (2) qual limite de executores rodando testes vale na VM, no lugar de [#tres-executores-com-testes](#tres-executores-com-testes), que veio da falta de memória da máquina anterior.
+- **Citação:** "As mesmas 4 contas (Recomendado)"; "Sem vagas".
+- **Escopo:** a operação dos agentes; todas as mudanças em andamento.
+- **Validade:** enquanto o desenvolvimento rodar na VM. A VM é descartável e será apagada quando o projeto ficar pronto: nada pode existir só nela.
+- **Efeito:** substitui [#tres-executores-com-testes](#tres-executores-com-testes). Acaba o pedido de vaga: cada executor roda os testes quando precisa, com `--maxWorkers=2` e um servidor por vez. Os agentes rodam na VM, cada um com a sua conta; o orquestrador continua fora dela, com o canvas do Maestri. Sem o CLI `maestri` na VM, os agentes reportam em `.superpowers/sdd/relatorios/<nome>.md` (fora do Git) e o orquestrador lê de lá. O checkout canônico passa a ser o da VM.
+
+<a id="t8-vermelha-ate-t9"></a>
+
+## 2026-12-15 — 2026-12-13-06, trilha B: a Tarefa 8 pode deixar `src/` sem compilar até a Tarefa 9
+
+- **Pergunta:** o commit da Tarefa 8 (desktop) quebra o typecheck de `src/` até a Tarefa 9 (cliente), porque `src/` importa tipos dos arquivos retirados de `electron/`. (A) um commit por tarefa, com o typecheck verde só na T9; (B) trazer o mínimo de `src/` para a T8.
+- **Citação:** "T8 e T9 num commit cada, typecheck verde só na T9 (Recomendado)".
+- **Escopo:** 2026-12-13-06, trilha B (branch só local `dev/2026-12-13-06-retirar-cloud-cliente`).
+- **Validade:** até a junção da trilha B na A.
+- **Efeito:** a T8 sai com `src/` vermelho, dito no corpo do commit e no ledger, desde que `electron/` compile e o `pnpm test:electron` fique verde; a T9 deixa o typecheck inteiro verde. Exceção à regra de que cada commit compila, válida só porque a branch é local e passa pela junção antes de chegar à main.
