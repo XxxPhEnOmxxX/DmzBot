@@ -10,6 +10,8 @@ const SERVER_ONLY_DMZ: ReadonlySet<string> = new Set([
   // A slow server's saved answers live in the server's data folder, which a box does not show: a boxed bot's proxies
   // wait for their servers as before (mcp-list-front.ts).
   "DMZ_MCP_LIST_CACHE", "DMZ_MCP_LIST_WAIT_MS",
+  // The error code of a fetch the fixed blocks refused (safe-fetch.ts), not a setting: nothing reads it from an environment.
+  "DMZ_FIXED_BLOCK",
   "DMZ_COMPOSIO_WEB", "DMZ_ACP_LIMIT_QUIET_MS", "DMZ_ACP_NO_SIGNS_STOP_MS", "DMZ_ACP_PLAN_LINES", "DMZ_ACP_QUIET_NOTICE_MS",
   "DMZ_ACP_QUIET_TICK_MS", "DMZ_TASK_WORKSPACE_RETENTION", "DMZ_CONVERSATION_FOLDER_CLEANUP", "DMZ_ORPHAN_SWEEP", "DMZ_ORPHAN_SWEEP_MAX_SHARE", "DMZ_IDLE_RECLAIM", "DMZ_CLOUD_TURN_CAP", "DMZ_ACP_SESSION_IDLE_", "DMZ_ACP_SHARED_RECYCLE_MS", "DMZ_ADMIN_", "DMZ_ADMIN_MEMBERSHIP",
   "DMZ_ADMIN_URL", "DMZ_ADMIN_WORKSPACE", "DMZ_AGENT_BROWSER_PATH", "DMZ_AGY_RUNTIMES", "DMZ_AGY_STOP", "DMZ_AI_CHECKS", "DMZ_ANTHROPIC_API_KEY", "DMZ_ANTIGRAVITY_NATIVE_CLI",
