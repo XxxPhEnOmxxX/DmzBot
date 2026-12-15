@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
+import { SHELL_API } from "../../shared/shell-api.ts";
+import { serverVersion } from "../environment.ts";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { clockPreload, startMailbox, type Mailbox } from "../testing/mailbox.ts";
 import { freePortBlock } from "../testing/ports.ts";
@@ -217,9 +219,18 @@ describe("what a stranger sees", () => {
     let raw = "";
     for await (const chunk of await stranger.open("GET", "/api/health")) raw += chunk;
     expect(raw).toBe('{"ok":true}');
+    // Field by field, not the whole object: step 4b.6 of 2026-12-14-26 takes remoteSessions out of the same line (E7).
     const descriptor = (await stranger.get("/.well-known/dmzbot/environment")).body;
-    expect(Object.keys(descriptor).sort()).toEqual(["capabilities", "environmentId", "label"]);
-    expect(descriptor.capabilities).toEqual({ remoteSessions: true, identity: true });
+    expect(descriptor.environmentId).toEqual(expect.any(String));
+    expect(descriptor.label).toEqual(expect.any(String));
+    expect(descriptor.capabilities.identity).toBe(true);
+    // The oldest desktop shell this server takes, and the oldest it takes without a security update (ADR 0005 §1.8,
+    // Q230): whole numbers, from shared/, and never the server's version (B3).
+    expect(descriptor.shellApi).toEqual({ min: 1, minSecure: 1 });
+    expect(descriptor.shellApi).toEqual(SHELL_API);
+    expect(Number.isInteger(descriptor.shellApi.min) && Number.isInteger(descriptor.shellApi.minSecure)).toBe(true);
+    expect(descriptor).not.toHaveProperty("version");
+    expect(JSON.stringify(descriptor)).not.toContain(`"${serverVersion()}"`);
   });
 
   it("sends the headers of server mode on the API", async () => {
