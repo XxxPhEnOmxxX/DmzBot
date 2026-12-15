@@ -1961,3 +1961,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** os dois achados; as chamadas do X de `server/included-services.ts` (`DMZ_CLOUD_X_URL`/`TOKEN`) ficam com a 2026-12-13-06 (T10), que retira o que só serve ao Cloud.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** os dois achados não entram no registro agora: ficam anotados aqui como candidatos (restos do serviço gerenciado na interface, nas páginas `self-hosted-composio.mdx`, `troubleshooting/connected-apps.mdx` e `github-sign-in.mdx` e no código morto do modo `managed`; e a chave pessoal da Composio apagada na partida do app instalado por `secureComposioConfig()`), para registro quando o usuário pedir. A página da 15-07 deixa de prometer guarda segura da chave.
+
+<a id="versao-de-teste"></a>
+
+## 2026-12-15 — Versão de teste do modo servidor, aberta na internet antes da 2026-12-12-09
+
+- **Pergunta:** o usuário precisa de uma versão funcional hoje para a equipe interna testar. O instalador documentado não funciona no modo servidor (sem imagem publicada, compose no modo local, primeiro admin por `dmzbot pair`), e a ADR 0005 §5 proíbe expor uma instalação na internet antes da 2026-12-12-09 (WAF, limite por IP, backup, imagens assinadas).
+- **Citação:** "Precisa subir hoje"; "E não vamos focar agora no client windows, vamos deixar ele por ultimo"; à pergunta de quem acessa, "Qualquer pessoa".
+- **Escopo:** a instalação de teste, na mesma VM do desenvolvimento; a ordem do roadmap (o cliente Windows por último).
+- **Validade:** até a 2026-12-12-09 ou até o usuário encerrar o teste.
+- **Efeito:**
+  - exceção à ADR 0005 §5 só para esta instalação: aberta na internet, com a proteção da aplicação (senha, código por e-mail, bloqueio após dez senhas erradas em quinze minutos), HSTS e TLS;
+  - instalada pelo código-fonte num commit fixo da `main`, como serviço de um usuário de sistema próprio, com pasta de dados, pasta temporária e porta próprias, limite de memória e CPU, e a caixa dos bots obrigatória;
+  - e-mail de login por uma caixa local (os códigos são lidos e repassados pelo dono), sem entrega real, até a troca por um SMTP com domínio verificado;
+  - uma atualização pode exigir recriar a pasta de dados, porque a 2026-12-14-26 retira o que a instalação de hoje usa; sem migração nem compatibilidade;
+  - fora do teste por ora: limites por pessoa (2026-12-14-02, 2026-12-14-17), agent-browser (2026-12-14-23), rotinas com a autoridade de quem as criou (2026-12-13-10) e o controle de computador, que ainda não foi provado no modo servidor; o cliente Windows fica por último.
