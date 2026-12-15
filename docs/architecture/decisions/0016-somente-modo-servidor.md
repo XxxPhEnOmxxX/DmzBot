@@ -7,7 +7,7 @@
 | Escopo | plataforma |
 | Mudança | 2026-12-14-26; absorve a 2026-12-14-22; relacionadas: 2026-12-13-05, 2026-12-13-06, 2026-12-12-09 e 2026-12-14-27 |
 | Emenda | [ADR 0005](0005-identidade-e-acesso-e-cliente-servidor.md) (itens 1.7 e a seção de compatibilidade), [ADR 0010](0010-portao-de-permissoes-por-rota.md) (item 1.5 e a lista de compatibilidade do item 2), [ADR 0011](0011-dados-por-pessoa-no-modo-servidor.md) (“o modo local não muda”), [ADR 0012](0012-autoridade-e-rede-dos-agentes-no-modo-servidor.md) (§3.2, “o app local continua funcionando”), [ADR 0014](0014-modelo-da-organizacao.md) (“o modo local continua com os departamentos”) e [ADR 0009](0009-release-manual-em-rascunho.md) (o instalador do Windows sem servidor) |
-| Origem | [grilling](../../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md), Q295 a Q328, confirmado em 2026-12-14 |
+| Origem | [grilling](../../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md), Q295 a Q336, confirmado em 2026-12-14; [spec](../../contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md) |
 
 ## Contexto e problema
 
@@ -45,7 +45,7 @@ Manter os dois modos dobra cada mudança (todo plano carrega “modo local intac
 
 1. Testes, fixture de verificação, desenvolvimento e CI rodam o modo servidor (Q298).
 2. A fixture é única: pessoas sintéticas gravadas direto no `identity.db`, token e sessão injetados nos pontos que sobem o servidor. Não há rota de login de teste nem “modo de teste” com loopback dono (Q314, Q315).
-3. No `pnpm dev`, o proxy do Vite injeta a sessão semeada e os cabeçalhos de proxy reverso. O servidor não relaxa nenhuma regra. No Windows, a caixa e o broker falsos vêm do gancho de build de teste da ADR 0012 §3.4, recusado em release (Q316).
+3. No `pnpm dev`, o proxy do Vite injeta a sessão semeada e os cabeçalhos de proxy reverso. O servidor não relaxa nenhuma regra. A caixa só passa a ser exigida na 2026-12-14-28 (Q329); a partir dela, no Windows, a caixa e o broker falsos vêm do gancho de build de teste da ADR 0012 §3.4, recusado em release (Q316).
 4. A migração dos testes passa por um período com os dois modos e uma catraca que só diminui (Q317). Cada invariante de segurança coberta por um teste que sai tem um equivalente nomeado no modo servidor (Q318).
 5. O ambiente funcional para o usuário verificar passa a ser a VM da 2026-12-12-09 (Q327).
 
@@ -53,7 +53,7 @@ Manter os dois modos dobra cada mudança (todo plano carrega “modo local intac
 
 1. Ordem da raia do servidor: 2026-12-13-05, reduzida ao que já foi feito (Q329) → 2026-12-13-06 (critérios do modo local emendados) → 2026-12-14-26 → 2026-12-14-28 (o resto da 05, sem o modo local) → 2026-12-14-27. A 2026-12-12-09 anda em paralelo (Q300, Q301, Q327, Q329).
 2. A 2026-12-14-11 e a 2026-12-11-06 são descartadas; a 2026-12-14-22 é absorvida (Q301, Q304, Q321).
-3. Remoção em dois tempos (AGENTS.md): primeiro o código, em PRs sequenciais da mesma mudança, cada um com gate inteiro; depois, a pedido, a limpeza dos dados antigos da máquina do usuário, com alvo nomeado e backup conferido. Nenhum código de leitura ou migração de dado antigo (Q320).
+3. Remoção em dois tempos (AGENTS.md): primeiro o código, em PRs sequenciais da mesma mudança, cada um com gate inteiro, na ordem 1 (ADR e charters), 2 (fixture), 3 (testes), 4a e 4b (servidor), 6a (desktop sem servidor), 5 (CLI e `deploy/`), 6b (desktop cliente) e 7 (interface e documentação) (Q320, Q334, Q335, Q336); depois, a pedido, a limpeza dos dados antigos da máquina do usuário, com alvo nomeado e backup conferido. Nenhum código de leitura ou migração de dado antigo (Q320).
 
 ## Consequências
 
@@ -63,7 +63,7 @@ Manter os dois modos dobra cada mudança (todo plano carrega “modo local intac
 - O desktop vira um cliente pequeno, com fronteira de confiança clara (ponte de 11 chaves e lista fixa de canais).
 
 **Negativas e riscos**
-- Desenvolver no Windows passa a depender do gancho de caixa falsa; o experimento da Q313 o prova antes da spec.
+- Desenvolver no Windows passa a depender do gancho de caixa falsa quando a 2026-12-14-28 exigir a caixa; o experimento da Q313 provou o modo servidor no Windows sem caixa, no Chrome e no Electron.
 - Converter cerca de 372 arquivos de teste é o maior custo; o período duplo com catraca o divide em lotes.
 - Recursos que só existiam no modo local deixam de existir até mudança nova (celular nativo, empréstimo, CUA no desktop, meetbot).
 - Provedores por assinatura e os demais sem broker ficam indisponíveis até a 2026-12-14-27.
