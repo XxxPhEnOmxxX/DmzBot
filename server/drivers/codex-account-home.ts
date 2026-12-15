@@ -1,6 +1,6 @@
 // An added ChatGPT account (`authMode: "chatgpt-plan"`) keeps its sign-in in a folder of its own. In the desktop app it
 // signs in in the person's browser, and DmzBot holds its tokens. Where that browser cannot reach this server back
-// (a Cloud, a hosted workspace, a server of the person's own such as a VPS), Codex's own device-code login writes into
+// (a server of the person's own such as a VPS), Codex's own device-code login writes into
 // the account's own Codex home instead, so
 // several ChatGPT accounts stay signed in side by side and none of them uses another's login. The first Codex account
 // keeps the person's Codex home ($CODEX_HOME or ~/.codex).
@@ -26,7 +26,7 @@ export function chatgptAccountHome(instanceId: string, dataDir: string = DATA_DI
 const FROM_SOURCE = import.meta.url.endsWith(".ts");
 
 /** A ChatGPT-plan account on a server whose browser sign-in cannot call back: it signs in with Codex's device code.
- * That is a Cloud, a hosted workspace, or a server of the person's own (installed with npm, npx, Docker or Podman, as
+ * That is a server of the person's own (installed with npm, npx, Docker or Podman, as
  * Settings → Devices → Your own server does): its browser sign-in could only finish in a browser on that machine, which a
  * VPS does not have. The desktop app's own server and a source checkout keep the browser sign-in, and a server account
  * that already holds a browser sign-in (credentials.json in its folder) keeps it, so nobody is signed out. */
