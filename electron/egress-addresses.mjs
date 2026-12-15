@@ -24,13 +24,16 @@ const RESERVED = subnets([
   ["::", 96], ["64:ff9b:1::", 48], ["2001::", 32], ["ff00::", 8],
 ]);
 const LINK_LOCAL = subnets([["169.254.0.0", 16], ["fe80::", 10]]);
-// fc00::/7 holds Fly's private 6PN network (fdaa::/16), which links a Cloud home to other customers' machines.
-const PRIVATE = subnets([["10.0.0.0", 8], ["100.64.0.0", 10], ["172.16.0.0", 12], ["192.168.0.0", 16], ["fc00::", 7]]);
+// fc00::/7 holds Fly's private 6PN network (fdaa::/16), which links a Cloud home to other customers' machines. fec0::/10,
+// the deprecated site-local range (RFC 3879), still routes inside a site that uses it.
+const PRIVATE = subnets([["10.0.0.0", 8], ["100.64.0.0", 10], ["172.16.0.0", 12], ["192.168.0.0", 16], ["fc00::", 7], ["fec0::", 10]]);
 // AWS (IPv4 and IPv6), Azure, GCP and Oracle answer on 169.254.169.254; Alibaba on 100.100.100.200.
 const METADATA = new BlockList();
 for (const address of ["169.254.169.254", "fd00:ec2::254", "100.100.100.200"]) METADATA.addAddress(address, family(address));
 
 const NAT64 = subnets([["64:ff9b::", 96]]);
+// IPv4-translated (SIIT, RFC 2765): a stateless translator on the way delivers it to the IPv4 address it carries.
+const IPV4_TRANSLATED = subnets([["::ffff:0:0:0", 96]]);
 const SIX_TO_FOUR = subnets([["2002::", 16]]);
 
 /** The sixteen-bit groups of an IPv6 address, which may end in dotted IPv4. */
@@ -46,9 +49,9 @@ function ipv6Groups(address) {
   return [...left, ...Array(fill).fill("0"), ...right].map((group) => Number.parseInt(group, 16));
 }
 
-/** The IPv4 address a NAT64 or 6to4 address stands for, which a translator will route to. */
+/** The IPv4 address a NAT64, IPv4-translated or 6to4 address stands for, which a translator will route to. */
 export function embeddedIPv4(address) {
-  const at = NAT64.check(address, "ipv6") ? 6 : SIX_TO_FOUR.check(address, "ipv6") ? 1 : -1;
+  const at = NAT64.check(address, "ipv6") || IPV4_TRANSLATED.check(address, "ipv6") ? 6 : SIX_TO_FOUR.check(address, "ipv6") ? 1 : -1;
   if (at === -1) return undefined;
   const groups = ipv6Groups(address);
   const high = groups[at] ?? 0;
