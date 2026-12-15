@@ -58,6 +58,9 @@ Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausa
 | Q335 | Aceita a janela sem desktop entre o passo 4 e o 6a, sem release nela; os testes de CI que sobem o servidor embutido saem no passo 4; o 6a vem logo depois do 4, antes do passo 5. |
 | Q336 | A 2026-12-12-09 tem prioridade em `deploy/`: o passo 5 vem depois das tarefas de `deploy/` dela, e o 6b espera a Tarefa 6 dela (`shellApi`); os passos 2, 3, 4 e 6a não dependem dela. |
 | Q337 | O passo 2 da 14-26 (fixture e desenvolvimento) começa logo depois do merge da 2026-12-13-05, em paralelo com a 2026-12-13-06; a 2026-12-12-09 começa quando o passo 2 terminar. Os demais passos seguem depois da 13-06. Revê a Q327 e a Q329 só nisso. |
+| Q338 | Cada verificação na VM da 2026-12-12-09 usa uma release de teste publicada pelo fluxo de rascunho da ADR 0009, sem canal novo; a VM tem domínio real com certificado válido; a 12-09 ganha a tarefa “VM de teste” com o que o usuário providencia. |
+| Q339 | O destino de “Baixar o app” é decidido no passo 6b.5, com o mockup da tela. |
+| Q340 | O passo 4a.8 (lista de e-mails e `access add`) só entra depois do merge da 2026-12-12-09; se ela atrasar, o 4a.8 passa ao 4b, para a `main` ficar verde. |
 
 ## Fora do escopo
 

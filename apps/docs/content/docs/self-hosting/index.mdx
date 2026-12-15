@@ -60,14 +60,14 @@ Self-hosting DmzBot does not self-host every service it talks to. A standalone s
 
 - Agent providers authenticate and bill through their own CLI or API.
 - Composio owns connected-app OAuth grants. DmzBot's connected-apps service serves only the desktop app and DmzBot's Clouds; a server you run yourself needs your own Composio project key, in **Settings → AI → Other services**.
-- GitHub answers update checks (the release list and the stable channel's file), and by default serves the model list, refreshed about hourly (`DMZ_DISABLE_MODEL_MANIFEST_FETCH=1` turns it off), and the announcements feed (`DMZ_DISABLE_ANNOUNCEMENTS=1`).
-- PostHog receives usage data from the web UI, on unless turned off under **Settings → Privacy** (or for every page of the server with `DMZ_TELEMETRY=0` or `DO_NOT_TRACK=1`), and the server's own daily check-in, one anonymous event a day (`DMZ_DAILY_CHECKIN=0` turns it off). `DMZ_OFF_THE_GRID=1` turns off everything DmzBot sends about the people using the server. [Privacy and usage data](/docs/security/analytics) lists what is sent.
+- GitHub answers update checks (the release list and the stable channel's file). This build reads no model list update and no announcements file from it: only the copies that ship with DmzBot count.
+- PostHog is not contacted: this build sends no usage data and no daily check-in, from the server or its web UI, whatever **Settings → Privacy** says. [Privacy and usage data](/docs/security/analytics) says what those switches govern today.
 - The npm registry serves engine installs and a Codex version check; on a checkout, Google's `storage.googleapis.com` serves the bots' Chrome for Testing.
 - DmzBot's own page publishing and sharing to the community go through DmzBot from a Cloud or the desktop app only; a standalone server does not offer them.
 - Boat owns managed cloud computers.
 - ElevenLabs or Fish Audio synthesizes speech when its hosted voice engine is enabled. On Windows and Linux, Fish Audio also turns what you say into text for Take turns calls and dictation.
 
-Local chat through a locally installed agent CLI needs none of the optional ones, but the model list, announcements and analytics are contacted by default until switched off as above.
+Local chat through a locally installed agent CLI needs none of the optional ones.
 
 ## Run headless during development
 
