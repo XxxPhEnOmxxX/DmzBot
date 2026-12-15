@@ -7,7 +7,7 @@ import { requiredScope, serviceAllowed } from "../request-auth.ts";
 import { createPerfDiagnosticsRoutes, STORAGE_MEASURE_PATH, STORAGE_PATH } from "../routes/perf-diagnostics.ts";
 import type { RouteContext } from "../routes/table.ts";
 import type { StorageReport } from "./disk-usage.ts";
-import { cloudStorage, createPerfHost } from "./perf-host.ts";
+import { createPerfHost } from "./perf-host.ts";
 import { createStorageMeasure, MEASURE_GAP_MS, readVolumeNow } from "./storage-measure.ts";
 
 const START = 1_800_000_000_000;
@@ -112,8 +112,8 @@ describe("on a Cloud home's perf host", () => {
     const write = (path: string, bytes: number) => { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, Buffer.alloc(bytes, 7)); };
     write(join(data, "workspaces", "bot-known", "notes.md"), 8_000);
     write(join(data, "workspaces", "bot-gone", "old.txt"), 3_000);
-    const host = createPerfHost({ dataDir: data, timer: false, wholeMachine: true, bus: { subscribe: () => () => {} }, store: { onChange: () => () => {}, botByThread: () => null },
-      now: () => START, ...cloudStorage({}, home, (id) => id === "bot-known") });
+    const host = createPerfHost({ dataDir: data, timer: false, bus: { subscribe: () => () => {} }, store: { onChange: () => () => {}, botByThread: () => null },
+      now: () => START, storage: { home, knownBot: (id) => id === "bot-known" } });
     expect(host.storage()).toMatchObject({ at: null, running: false });
     expect(host.storageMeasureInS()).toBe(0);
     expect(host.measureStorage()).toMatchObject({ started: true });

@@ -3,7 +3,6 @@
 // the folder its commands start in.
 import { mkdirSync } from "node:fs";
 
-import { setScriptsRefused, TEAM_CLOUD_SCRIPTS } from "../routine-script-place.ts";
 import type { RoutineChecks } from "../routines.ts";
 import { scriptedChecks } from "./routine-scripts.ts";
 import type { RoutineScriptToolsDeps, ScriptRunTurn } from "./routine-script-tools.ts";
@@ -20,8 +19,6 @@ export interface RoutineScriptHost {
   browserIntegration(botId: string, profile: string | undefined, turn: { threadId: string; generation: string }): Promise<{ integration?: unknown } | null | undefined>;
   bot(botId: string): { id: string; cwd?: string; browserProfile?: string } | null | undefined;
   workspaceDir(botId: string): string;
-  /** A Team Cloud: a script run would act for nobody in particular, so scripts are refused there. */
-  team: boolean;
 }
 
 /** The tools a script run reaches, on this server. */
@@ -51,8 +48,7 @@ export function routineScriptTools(host: RoutineScriptHost): RoutineScriptToolsD
   };
 }
 
-/** The scheduler's checks with routine scripts on this server's tools, or refused where scripts can't run. */
+/** The scheduler's checks with routine scripts on this server's tools. */
 export function routineScriptChecks(base: RoutineChecks | undefined, host: RoutineScriptHost): RoutineChecks {
-  setScriptsRefused(host.team ? TEAM_CLOUD_SCRIPTS : null);
   return scriptedChecks(base, routineScriptTools(host));
 }

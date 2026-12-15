@@ -27,7 +27,6 @@ import type { MoveAutomations } from "../move-freeze.ts";
 import { threadHeads } from "../message-db.ts";
 import type { LineLanguage } from "../server-lines.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { ServerErrorBody } from "../../shared/server-text.ts";
 import type { BotRecord } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -50,11 +49,6 @@ export interface CloudSendRouteDeps extends Pick<CloudSendSources, "appVersion" 
   move?: MoveKindsDeps & Omit<MoveMemoryDeps, "bot" | "owner">;
   /** This server's automations, which a Cloud home stops for a computer whose bots go home to it. */
   automations?: MoveAutomations;
-  /** A team's server: nothing of one person's computer moves in, and every send or move route answers this but to a
-   * sign-in that moves one bot in (`scope`). */
-  refusal?: ServerErrorBody;
-  /** The one bot a request's sign-in moves into this team, which every read here is kept to; null for any other. */
-  scope?(auth: RequestAuth): string | null;
   /** What moving some of this computer's bots to My Cloud changes for them (GET /api/cloud-send/changes). */
   changes?: MoveChangesDeps;
 }
@@ -89,12 +83,7 @@ export function createCloudSendRoutes(deps: CloudSendRouteDeps): RouteHandler {
     const home = deps.cloudHome === true || deps.ownHome?.(ctx.auth) === true;
     // A move into this Cloud starts with its owner's computer asking here: a new Cloud's first hour holds its inbox offer.
     if (move && home && move.owner(ctx.auth)) leases.touched();
-    const scoped = deps.scope?.(ctx.auth) ?? null;
-    // Downstream handlers rely on this outer wrapper as the sole gate: team refusal rejects callers unless
-    // scoped to a specific bot move session.
-    if (deps.refusal && !scoped) { req.resume(); return json(res, 403, deps.refusal); }
-    // A move of one bot into a team reads that bot only, on both sides.
-    const bot = scoped ?? (/^[\w-]{1,128}$/u.test(url.searchParams.get("bot") ?? "") ? url.searchParams.get("bot")! : undefined);
+    const bot = /^[\w-]{1,128}$/u.test(url.searchParams.get("bot") ?? "") ? url.searchParams.get("bot")! : undefined;
     const scopeToken = url.searchParams.get("scope");
     const scope = scopeToken === null ? undefined : scopes.get(scopeToken);
     if (scope === null) { req.resume(); return json(res, 409, { error: "This move's bots are no longer known here." }); }
@@ -124,7 +113,7 @@ export function createCloudSendRoutes(deps: CloudSendRouteDeps): RouteHandler {
       return json(res, 200, { v: 1, vault: 1, secrets: { ...loginFingerprints(asked.data.nonce, deps.logins), ...deps.connectionFingerprints(asked.data.nonce) } });
     }
     if (path === "/api/cloud-send/changes") {
-      if (!deps.changes || home || scoped) return json(res, 404, { error: "not found" });
+      if (!deps.changes || home) return json(res, 404, { error: "not found" });
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
       const ids = (url.searchParams.get("bots") ?? "").split(",").filter((id) => /^[\w-]{1,128}$/u.test(id)).slice(0, 500);
       const facts = ids.length ? moveFacts(deps.changes, ids) : null;

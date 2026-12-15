@@ -8,7 +8,6 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { DMZBOT_LABEL } from "../../shared/extension-login.ts";
 import { isInstallation } from "../../shared/session-end.ts";
-import { readSignedBody } from "../cloud-home.ts";
 import { parseCookies, requestOrigin } from "../request-auth.ts";
 import type { SessionRecord, SessionRegistry } from "../sessions.ts";
 import { linkSessionRefusal } from "./bot-link.ts";
@@ -23,8 +22,6 @@ export interface PairExtensionDeps {
   sessions: Pick<SessionRegistry, "authenticate" | "openPairing">;
   cookieName: string;
   extensionOrigins(): ReadonlySet<string>;
-  /** Why this server makes no codes for DmzBot here (a hosted workspace), or null. */
-  refusal(): string | null;
   serverName(): string;
 }
 
@@ -50,14 +47,28 @@ function page(res: ServerResponse, status: number, body: string, id?: string): v
 ${body}`);
 }
 
+/** The form's bytes, bounded. */
+function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0, done = false;
+    req.on("data", (chunk: Buffer) => {
+      if (done) return;
+      size += chunk.length;
+      if (size > limit) { done = true; reject(Object.assign(new Error("body too large"), { status: 413 })); return; }
+      chunks.push(chunk);
+    });
+    req.on("end", () => { if (!done) { done = true; resolve(Buffer.concat(chunks)); } });
+    req.on("error", (error) => { if (!done) { done = true; reject(Object.assign(error, { status: 400 })); } });
+  });
+}
+
 const signedIn = (deps: PairExtensionDeps, req: IncomingMessage): SessionRecord | null => deps.sessions.authenticate(parseCookies(req.headers.cookie).get(deps.cookieName)) ?? null;
 
 /** True when the request was the one-click page's and has been answered. Runs before the session gate. */
 export async function pairExtensionRoute(deps: PairExtensionDeps, req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
   if (url.pathname !== PAIR_EXTENSION_PATH || (req.method !== "GET" && req.method !== "POST")) return false;
   const name = escape(deps.serverName());
-  const refusal = deps.refusal();
-  if (refusal) { page(res, 403, `<h1>Connect DmzBot</h1><p>${escape(refusal)}</p>`); return true; }
   if (req.method === "GET") {
     const wanted = ask(url.searchParams, deps.extensionOrigins());
     if (!wanted) { page(res, 400, NOT_FROM_DMZBOT); return true; }
@@ -73,7 +84,7 @@ export async function pairExtensionRoute(deps: PairExtensionDeps, req: IncomingM
     page(res, 403, "<h1>Connect DmzBot</h1><p>Start again from DmzBot.</p>");
     return true;
   }
-  const form = new URLSearchParams((await readSignedBody(req, 4_096).catch(() => Buffer.alloc(0))).toString("utf8"));
+  const form = new URLSearchParams((await readBody(req, 4_096).catch(() => Buffer.alloc(0))).toString("utf8"));
   const wanted = ask(form, deps.extensionOrigins());
   if (!wanted) { page(res, 400, NOT_FROM_DMZBOT); return true; }
   // A page that moves on to DmzBot's address rather than a redirect: Chrome's sign-in window doesn't end its flow on a

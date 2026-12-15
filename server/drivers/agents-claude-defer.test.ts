@@ -19,8 +19,6 @@ const PROFILES: Record<string, Record<string, string>> = {
     DMZ_TEAM_PEOPLE: "1", DMZ_IMAGE_GENERATION: "1", DMZ_APP_HOSTING: "1",
   },
 };
-// A Team Cloud with its board on: the three board tools come deferred, their names only.
-PROFILES.board = { ...PROFILES.fullest!, DMZ_TEAM_BOARD: "1" };
 const DEFER = { [DEFER_TOOLS_ENV]: "1" };
 
 /** Bytes Claude Code sends up front for the agents server when the budget was last set; each may move at most 2%. */
@@ -28,7 +26,6 @@ const UP_FRONT_BASELINE: Record<string, { whole: number; deferred: number }> = {
   default: { whole: 3896, deferred: 1386 },
   specialist: { whole: 1495, deferred: 1214 },
   fullest: { whole: 3896, deferred: 1747 },
-  board: { whole: 3896, deferred: 1820 },
 };
 
 const listed = (env: Record<string, string>) => agentsToolList(env).listed as Array<{ name: string; description: string; inputSchema: unknown; _meta?: Record<string, unknown> }>;

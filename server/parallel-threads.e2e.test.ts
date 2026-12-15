@@ -8,7 +8,6 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { cloudPairingSignature } from "./cloud-home.ts";
 import { BROWSER_HANDED_OVER, browserBusyText } from "./host/browser-seats.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -124,17 +123,6 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-ac
       if (this.child!.exitCode !== null) throw new Error(`the server exited:\n${this.log}`);
       return fetch(`${this.base}/api/health`).then((r) => r.ok).catch(() => false);
     }, { timeout: 30_000, interval: 100 }).toBe(true);
-    if (this.cloud()) this.token = await this.pair();
-  }
-  async pair() {
-    const body = JSON.stringify({ label: "DmzBot app (Cloud)", ttlSeconds: 300, ...(this.role === "team" ? { team: TEAM, member: { email: "owner@acme.test", role: "admin" } } : {}) });
-    const timestamp = String(Math.floor(Date.now() / 1000)), nonce = randomBytes(16).toString("base64url");
-    const response = await fetch(`${this.base}/api/cloud/pairing`, { method: "POST", headers: {
-      host: HOST, "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https", "content-type": "application/json",
-      "x-dmz-cloud-timestamp": timestamp, "x-dmz-cloud-nonce": nonce, "x-dmz-cloud-signature": `v1=${cloudPairingSignature(this.secret, timestamp, nonce, body)}`,
-    }, body });
-    const granted = await response.json() as { code: string };
-    return (await this.api("POST", "/api/auth/pair", { code: granted.code })).body.token as string;
   }
   release() {
     writeFileSync(join(this.gates, "release"), "finish");

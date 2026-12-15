@@ -33,7 +33,6 @@ export interface McpChatDeps {
   secretCards(): SecretCards;
   /** Built after this module, so read when used. */
   mcpConfig(): McpConfig;
-  teamCloud: boolean;
   threadLanguage(threadId: string): string | undefined;
   answerCardNode(threadId: string, messageId: string, text: string): boolean;
   followCard(threadId: string, from: string, to: string): void;
@@ -52,7 +51,7 @@ const mcpServerUrl = (server: object) => ("url" in server && typeof server.url =
 export function createMcpChat(deps: McpChatDeps) {
   const { store, cfg, mcpOAuth, teamConnections, mcpServersHost, managedPolicy, threadLanguage, answerCardNode, fullAccessForSource, cloudGuestDriven, liveTurnByThread, broadcast } = deps;
   const mcpRequests = new McpRequestService({
-    store, teamCloud: deps.teamCloud, language: threadLanguage,
+    store, language: threadLanguage,
     apply: async (request, fields) => {
       const bot = store.bot(request.botId);
       return bot ? applyMcpChange(mcpServerDeps(bot, request.threadId), request, fields) : { state: "failed", text: "This bot no longer exists." };

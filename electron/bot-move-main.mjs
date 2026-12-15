@@ -251,20 +251,6 @@ export function createBotMove({ journal, local, send, session, lease = null, rea
       }
       onChange();
     },
-    /** This account's My Cloud ended: the bots that moved there are here again as they went. */
-    async back(account) {
-      for (const move of moves().filter((entry) => entry.phase === "done" && entry.account === account)) {
-        for (const bot of list(move.bots)) {
-          const answer = await local.call("POST", `/api/bot-moves/${bot.id}`, { v: 1, state: "back", team: MY_CLOUD }).catch(() => null);
-          // Refused: its line here no longer says My Cloud (it came back and went elsewhere), so My Cloud ending is not its.
-          if (answer?.status === 409) continue;
-          if (!answer?.ok) { log(`bot move: ${bot.name} comes back later`); return; }
-        }
-        const left = parseTeamMoves(journal.read());
-        journal.write({ ...left, moves: left.moves.filter((entry) => entry.bot.id !== move.bot.id) });
-      }
-      onChange();
-    },
     /** The bot came back here from My Cloud by a move of its own: no move of this kind says it lives there any more. */
     forget(botId) {
       const kept = parseTeamMoves(journal.read());

@@ -146,16 +146,16 @@ export function computerToolsRefusal(toolScope: unknown, source: PlaceSource, bo
 export class PlaceUnavailableError extends Error {
   readonly place: Surface;
   readonly row: PlaceRow;
-  constructor(place: Surface, row: PlaceRow, cloudHome = false) {
-    super(placeRowText(row, cloudHome ? "my-cloud" : undefined));
+  constructor(place: Surface, row: PlaceRow) {
+    super(placeRowText(row));
     this.name = "PlaceUnavailableError";
     this.place = place;
     this.row = row;
   }
 }
 
-export function placeUnavailable(place: Surface, row: PlaceRow, cloudHome = false): PlaceUnavailableError {
-  return new PlaceUnavailableError(place, row, cloudHome);
+export function placeUnavailable(place: Surface, row: PlaceRow): PlaceUnavailableError {
+  return new PlaceUnavailableError(place, row);
 }
 
 export function surfaceLabel(surface: Surface): string {
@@ -259,9 +259,6 @@ function ownFilesSentence(own: { bot: string; botId?: string; platform: NodeJS.P
   return ` A file or folder on the person's own computer (${example ? `a path such as ${example}, ` : ""}their Desktop, Documents, Downloads or OneDrive, or "my PC") is on this computer${unreachable}, and it is never one of the shared computers. ${switchLine}`;
 }
 
-/** A Cloud home without the shared-computer tools cannot reach the person's own computer at all. */
-const UNREACHABLE_OWN = "the user's own computer cannot be reached from here";
-
 /** With the shared-computer tools, what the wording above says of every screen holds only for this turn's places. */
 const OWN_COMPUTER_WORDING: ReadonlyArray<readonly [RegExp | string, string]> = [
   [/ Everything you do on screen happens (on|in) /, " The screen tools mounted this turn work $1 "],
@@ -269,17 +266,8 @@ const OWN_COMPUTER_WORDING: ReadonlyArray<readonly [RegExp | string, string]> = 
   ["You cannot open apps, click, or inspect a screen through DmzBot.", "No place's tools can open apps, click, or inspect a screen this turn."],
 ];
 
-/** A Cloud home has neither this computer nor a Local VM; each pair rewrites one phrase of the wording above. */
-const CLOUD_HOME_WORDING: ReadonlyArray<readonly [string, string]> = [
-  ["this computer is the user's host, Local VM is an isolated desktop, the cloud computer is remote, and the built-in browser is a separate browser",
-    `the cloud computer is remote, the built-in browser is a separate browser, and ${UNREACHABLE_OWN}`],
-  [" or describe a host window as a VM", ""],
-  ["select an available Local VM without asking", "select an available cloud computer without asking"],
-  [" Never silently replace an explicitly requested VM with the host desktop.", ""],
-];
-
-/** On a Cloud home the person's own computer is never one of the places above: shared_computer reaches it, whatever
- * place the conversation has. Saying it can't be reached there turned a bot away from a PC lent with its screen. */
+/** The person's own computer, lent to this server, is never one of the places above: shared_computer reaches it,
+ * whatever place the conversation has. */
 function ownComputerSentence(lent: ReadonlyArray<{ name: string; platform: LentPlatform | null }>, place: string | null): string {
   const { theirs } = theirComputer(lent);
   return ` ${theirs[0]!.toUpperCase()}${theirs.slice(1)} is reached only through shared_computer, never select_computer: when they ask for something on it, check list_shared_computers, then use shared_computer on it (computer_tools, then computer_call, for its apps and screen), whatever this conversation is pinned to. If list_shared_computers says this conversation can't use it, or that it doesn't lend what you need, say so in one sentence${place ? ` and don't do it on ${place} instead unless they ask` : ""}.`;
@@ -291,19 +279,15 @@ const SELECTION_RULES = " For a screen task, use select_computer with no argumen
 const SELECTION_HERE = " This turn you may choose where to work with select_computer, by your rules for choosing a computer.";
 
 /** The standing half of choosing a computer, for a bot whose turns may choose; SELECTION_HERE says which turns do. */
-export function computerSelectionPrompt(opts: { cloudHome?: boolean } = {}): string {
-  let text = ` Choosing a computer, on a turn that says you may:${SELECTION_RULES}`;
-  if (opts.cloudHome) for (const [desktop, cloudHome] of CLOUD_HOME_WORDING) text = text.replace(desktop, cloudHome);
-  return text;
+export function computerSelectionPrompt(): string {
+  return ` Choosing a computer, on a turn that says you may:${SELECTION_RULES}`;
 }
 
 /** Built from what was actually mounted, never from the setting, so the model is only told about tools it can call.
- * `ownComputer`: on a Cloud home, the person's lent computers (newest first) when this turn has the shared-computer tools.
- * `lentToServer`: the same on any other server, for a person who lends it a computer. */
+ * `lentToServer`: the person's computers lent to this server (newest first), for a person who lends it a computer. */
 export function surfacePrompt(
   mounted: MountedSurfaces,
-  opts: { pinned?: Surface | null; note?: string; canSelect?: boolean; selectionRules?: boolean; cloudHome?: boolean; botOpened?: boolean;
-    ownComputer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
+  opts: { pinned?: Surface | null; note?: string; canSelect?: boolean; selectionRules?: boolean; botOpened?: boolean;
     lentToServer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
     /** The bot's Works on is Auto: no place of its own was chosen (Off refuses the lent screen, and a chosen place is the person's). */
     worksOnAuto?: boolean;
@@ -314,7 +298,7 @@ export function surfacePrompt(
   const reportBack = opts.botOpened && !opts.canSelect;
   const computer = mounted.computer ? surfaceLabel(mounted.computer) : null;
   let text = "";
-  if (mounted.computer === "local" && !opts.cloudHome) {
+  if (mounted.computer === "local") {
     text = mounted.browser
       ? ` Two surfaces are mounted this turn: the built-in browser (the browser server's browser_navigate, browser_snapshot, browser_click, browser_fill and friends) and this computer (the computer server's tools). Web tasks → the built-in browser. Desktop apps, files and shell → this computer tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — the Browser tab or this computer.${YOUR_COMPUTER_BESIDE_BROWSER}`
       : YOUR_COMPUTER_ALONE;
@@ -343,20 +327,14 @@ export function surfacePrompt(
   if (opts.canSelect && !computer && !mounted.browser) text += " No computer or browser tools are mounted yet; select_computer is the way to connect them before screen work, not a reason to claim you already performed it.";
   if (computer || mounted.browser) text += CONNECTED_APP_FIRST;
   if (computer || mounted.browser) text += " For online research, use the selected DmzBot browser when a search service is unavailable. A failed tool proves only that this attempt failed, not that every browser is unavailable. Inspect the current page after navigation; report a sign-in page, redirect or error as such. A completed model turn is not proof that the user's task succeeded.";
-  if (opts.cloudHome) for (const [desktop, cloudHome] of CLOUD_HOME_WORDING) text = text.replace(desktop, cloudHome);
-  if (opts.cloudHome && opts.ownComputer) {
-    // What this turn's places reach, never every screen: their own computer is reachable too, through shared_computer.
-    for (const [nowhere, places] of OWN_COMPUTER_WORDING) text = text.replace(nowhere, places);
-    text = text.replace(UNREACHABLE_OWN, `${theirComputer(opts.ownComputer).theirs} is not one of these places`) + ownComputerSentence(opts.ownComputer, computer);
-  }
-  if (!opts.cloudHome && opts.lentToServer?.length) {
+  if (opts.lentToServer?.length) {
     for (const [nowhere, places] of OWN_COMPUTER_WORDING) text = text.replace(nowhere, places);
     text += ownComputerSentence(opts.lentToServer, computer);
     // With no place chosen, "select_computer is the way to connect them" read as the way to the lent computer too, and a
     // bot asked for desktop apps selected a Local VM that was never set up.
     if (opts.worksOnAuto && !computer && !opts.pinned) text += ` No other computer is set for this conversation: for desktop apps, use ${theirComputer(opts.lentToServer).theirs} through shared_computer, and don't select a Local VM or another place for it unless they ask.`;
   }
-  if (opts.thisComputer && !opts.cloudHome && !reportBack && mounted.computer !== "local") {
+  if (opts.thisComputer && !reportBack && mounted.computer !== "local") {
     text += ownFilesSentence(opts.thisComputer, mounted.computer, Boolean(opts.canSelect), opts.lentToServer);
   }
   return text + (opts.note ?? "");

@@ -115,7 +115,6 @@ async function fishSetupRequest(fetchImpl: typeof fetch, key: string, method: st
 
 /** The Fish agent's system prompt for this call: the GPT-Live instructions, how this agent delegates, and the recent chat. */
 export interface FishInstructionsOptions {
-  cloudHome?: boolean;
   historyLimits?: Partial<LiveHistoryLimits>;
   provider?: LiveProvider;
 }
@@ -123,10 +122,10 @@ export interface FishInstructionsOptions {
 export function fishInstructions(
   bot: LiveBot,
   history: LiveHistoryMessage[],
-  { cloudHome = false, historyLimits, provider = "fish" }: FishInstructionsOptions = {},
+  { historyLimits, provider = "fish" }: FishInstructionsOptions = {},
 ): string {
   const lines = [
-    liveInstructions(bot, { cloudHome }),
+    liveInstructions(bot),
     "",
     `To delegate, call the \`${FISH_DELEGATE_TOOL}\` tool with the user's request in their own words. Its result is what you learned or did; speak it naturally and briefly.`,
     `A user message that starts with ${FISH_UPDATE_PREFIX} is not the user speaking: it is a later result or a status note from your work. Speak it to the user naturally, in the first person, without reading the prefix.`,
@@ -145,7 +144,6 @@ export interface CreateFishSessionInput {
   endpoint: LiveEndpoint;
   bot: LiveBot;
   history: LiveHistoryMessage[];
-  cloudHome: boolean;
   historyLimits?: Partial<LiveHistoryLimits>;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -161,7 +159,6 @@ export async function createFishLiveSession(input: CreateFishSessionInput): Prom
     // Fish refuses an override the agent's `overrides_allowed` does not list (400).
     overrides: {
       system_prompt: fishInstructions(input.bot, input.history, {
-        cloudHome: input.cloudHome,
         historyLimits: input.historyLimits,
         provider: "fish",
       }),

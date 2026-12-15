@@ -1,6 +1,5 @@
-import { FolderOpen, Hamburger, LayoutGrid, Puzzle, Rocket, Search, UsersRound, X, Zap } from "lucide-react";
+import { Hamburger, LayoutGrid, Puzzle, Rocket, Search, UsersRound, X, Zap } from "lucide-react";
 
-import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
 import { useFeature } from "@/lib/use-feature";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -14,7 +13,6 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
   const { activeView, pluginsOpen } = useStoreSelector((state) => ({ activeView: state.activeView, pluginsOpen: state.pluginsOpen }), sameFields);
   const dispatch = useStoreDispatch();
   const automationsNeedYou = useAutomationsNeedYou();
-  const filesReady = useCloudFilesReady();
   const skillBurger = useFeature("skillBurger");
   const items: SidebarMenuItem[] = [
     {
@@ -32,13 +30,6 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
       active: activeView === "team-map",
       onSelect: () => dispatch({ type: "showTeamMap" }),
     },
-    ...(filesReady ? [{
-      key: "files",
-      label: t("sidebar.nav.files"),
-      icon: <FolderOpen size={18} />,
-      active: activeView === "files",
-      onSelect: () => dispatch({ type: "showFiles" }),
-    }] : []),
     {
       key: "published-apps",
       label: t("sidebar.nav.publishedApps"),

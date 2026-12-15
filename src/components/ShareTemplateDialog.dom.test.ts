@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// A department's Save as template: into the team's own templates first; publishing to the community is a second step
-// that says it makes the template public before anything is published.
+// A department's Save as template: into a folder first; publishing to the community is a second step that says it makes
+// the template public before anything is published.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -9,21 +9,18 @@ import type { TemplateCard } from "../../shared/share-card";
 
 const fixture = vi.hoisted(() => ({
   admin: true as boolean | null,
-  team: "Acme" as string | null,
   exported: vi.fn(),
-  added: vi.fn(async () => ({ replaced: false })),
   published: vi.fn(),
 }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
-  return { ...original, useStore: () => ({ state: { ...original.initialState, config: fixture.team ? { team: { id: "acme", name: fixture.team } } : {} }, dispatch: vi.fn() }) };
+  return { ...original, useStore: () => ({ state: { ...original.initialState, config: {} }, dispatch: vi.fn() }) };
 });
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/lib/session", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/session")>(), readSessionState: async () => ({ kind: "loopback" }) }));
 vi.mock("@/lib/template-share", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/template-share")>(),
   exportTemplate: fixture.exported,
-  addToTeamTemplates: fixture.added,
   publishTemplate: fixture.published,
 }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null, MascotAvatar: () => null }));
@@ -51,9 +48,7 @@ const open = async () => {
 
 beforeEach(() => {
   fixture.admin = true;
-  fixture.team = "Acme";
   fixture.exported.mockReset().mockResolvedValue(card);
-  fixture.added.mockClear();
   fixture.published.mockReset().mockResolvedValue({ ...card, status: "published", link: "https://example.test/marketing" });
   host = document.createElement("div");
   document.body.append(host);
@@ -65,31 +60,24 @@ afterEach(() => {
 });
 
 describe("a department's Save as template", () => {
-  it("leads with the team's own templates, and keeps publishing to the community a second step", async () => {
+  it("keeps publishing to the community a second step", async () => {
     await open();
     expect(dialog().querySelector("h2")?.textContent).toBe("Save Marketing as a template");
-    const primary = dialog().querySelector<HTMLButtonElement>("[data-template-team]")!;
-    expect(primary.textContent).toBe("Add to Acme's templates");
-    expect(primary.className).toContain("ui-button-primary");
     expect(dialog().querySelector("[data-template-publish-step]")!.className).not.toContain("ui-button-primary");
     expect(dialog().textContent, "nothing public is offered at once").not.toContain("Publishing makes it public on GitHub.");
     expect(dialog().querySelector("[data-template-author]")).toBeNull();
-
-    await press("Add to Acme's templates");
-    expect(fixture.added).toHaveBeenCalledWith("tpl-marketing");
-    expect(dialog().textContent).toContain("Acme");
 
     await press("Publish to community…");
     expect(fixture.published, "the first click only asks").not.toHaveBeenCalled();
     expect(dialog().querySelector("[data-template-public-step]")?.textContent).toBe("Publishing makes it public on GitHub.");
     expect(buttons()).toContain("Cancel");
     await press("Cancel");
-    expect(dialog().querySelector("[data-template-team]")).not.toBeNull();
+    expect(dialog().querySelector("[data-template-save]")).not.toBeNull();
 
     await press("Publish to community…");
     await press("Publish to community");
     expect(fixture.published).toHaveBeenCalledOnce();
-    expect(buttons(), "once published, the private choices are still there").toEqual(expect.arrayContaining(["Add to Acme's templates", "Save folder…", "Copy link"]));
+    expect(buttons(), "once published, the private choices are still there").toEqual(expect.arrayContaining(["Save folder…", "Copy link"]));
     expect(buttons()).not.toContain("Cancel");
   });
 
@@ -98,8 +86,8 @@ describe("a department's Save as template", () => {
     await open();
     await press("Publish to community…");
     await press("Publish to community");
-    expect(buttons()).toEqual(expect.arrayContaining(["Add to Acme's templates", "Save folder…", "Try again"]));
-    expect(dialog().querySelector("[data-template-team]")!.className, "Try again is the one primary").not.toContain("ui-button-primary");
+    expect(buttons()).toEqual(expect.arrayContaining(["Save folder…", "Try again"]));
+    expect(dialog().querySelector("[data-template-save]")!.className, "Try again is the one primary").not.toContain("ui-button-primary");
   });
 
   it("leads with Save folder where there are no team templates to add to", async () => {
@@ -113,7 +101,7 @@ describe("a department's Save as template", () => {
   it("offers only the private choices, and no community upload page, when publishing can't happen here", async () => {
     fixture.exported.mockResolvedValue({ ...card, fallback: "unavailable" });
     await open();
-    expect(buttons()).toEqual(expect.arrayContaining(["Add to Acme's templates", "Save folder…"]));
+    expect(buttons()).toEqual(expect.arrayContaining(["Save folder…"]));
     expect(dialog().querySelector("[data-template-publish-step]")).toBeNull();
     expect(dialog().querySelector("[data-template-upload]")).toBeNull();
     expect(dialog().textContent).not.toContain("Upload on GitHub");

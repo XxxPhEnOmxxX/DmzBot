@@ -9,13 +9,12 @@ const START: DrawerPlace = { selectedId: "scout", botThread: "private", groupThr
 let root: Root;
 let container: HTMLElement;
 
-/** The app's wiring: the menu button, and the list with a conversation row and the "Just me / Team" switch. */
+/** The app's wiring: the menu button, and the list with a conversation row. */
 function Shell({ place }: { place: DrawerPlace }) {
   const drawer = useBotListDrawer(place);
   return h("div", { onClickCapture: drawer.open ? drawer.noteAction : undefined, onKeyDownCapture: drawer.open ? drawer.noteAction : undefined },
     h("button", { "aria-label": "Open bot list", "aria-expanded": drawer.open, onClick: drawer.show }),
     h("aside", { "data-back-steps": drawer.backSteps },
-      h("div", { "data-team-side": "me" }, h("button", { "data-option": "team" })),
       h("button", { "data-row": "thread" }),
       h("button", { "data-row": "close", onClick: drawer.hide })),
     h("button", { "data-back": "", onClick: drawer.back }));
@@ -92,13 +91,6 @@ it("closes for a conversation picked with the keyboard", async () => {
   await act(async () => { container.querySelector('[data-row="thread"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
   await show({ ...START, botThread: "picked" });
   expect(expanded()).toBe("false");
-});
-
-it("stays open after the Just me / Team switch, which only changes what the list shows", async () => {
-  await press('[aria-label="Open bot list"]');
-  await press('[data-option="team"]');
-  await show({ ...START, botThread: "shared" });
-  expect(expanded()).toBe("true");
 });
 
 it("forgets an earlier pick each time it opens", async () => {

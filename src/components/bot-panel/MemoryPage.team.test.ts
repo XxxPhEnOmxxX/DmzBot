@@ -106,16 +106,3 @@ it("shows no count on the Details tab, only whether it remembers anything", asyn
   expect(host.querySelector('[data-panel-page="memory"]')?.textContent).toContain("Nothing yet");
 });
 
-it("lists the lines the person saved to the team's memory beside their own notes, and takes one out through the team route", async () => {
-  teamLines = [{ id: "l1", text: "We ship on 3 March (saved by Rui, 2026-11-11)", at: 1, yours: true }];
-  await act(async () => root.render(createElement(MemoryPage, { bot, derived: {} as never })));
-  await settle();
-  const row = host.querySelector<HTMLElement>('[data-team-memory-entry="l1"]')!;
-  expect(row.textContent).toContain("We ship on 3 March (saved by Rui, 2026-11-11)");
-  expect(row.textContent).toContain("In team memory · added by you");
-  await act(async () => row.querySelector<HTMLButtonElement>("button")!.click());
-  await settle();
-  expect(calls).toContainEqual(["DELETE", "/api/bots/scout/memory/team/l1"]);
-  expect(host.querySelector('[data-team-memory-entry="l1"]')).toBeNull();
-  expect(calls.some(([method, path]) => method !== "GET" && path.endsWith("/memory/file"))).toBe(false);
-});

@@ -38,7 +38,6 @@ export type OffReason = "you" | "removed";
 
 export declare const BOT_PARTS: Readonly<Record<string, readonly string[]>>;
 export declare const MOVE_LINE: string;
-export declare const TEAM_MOVE_LINE: "team-move";
 export declare const BOT_MOVE_LINE: "bot-move";
 export declare const MOVE_BOT_PARTS: Readonly<Record<string, readonly string[]>>;
 export declare const AUTOMATION_KINDS: readonly MoveKind[];

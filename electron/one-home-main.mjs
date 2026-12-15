@@ -19,7 +19,6 @@ import { createMoveStatusReport, moveStatus, teamPlan } from "./move-status.mjs"
 import { createHomeAgain } from "./one-home-again.mjs";
 import { awayIn, createOneHome, parseJournal, underWay } from "./one-home.mjs";
 import { myCloudOf } from "./cloud-list.mjs";
-import { installTeamMove } from "./team-move-main.mjs";
 import { installPlaceMove } from "./place-move-main.mjs";
 import nativeText from "./native-text.cjs";
 
@@ -121,8 +120,6 @@ async function answer(response) {
  *   version?: string,
  *   log?(line: string): void,
  *   journal?: { read(): unknown, write(value: unknown): void },
- *   openTeam?(team: { id: string, name: string }): void,
- *   teamJournal?: { read(): unknown, write(value: unknown): void },
  *   keep?: { read(): unknown, write(value: unknown): void },
  *   reportTimers?: { set(work: () => void, ms: number): unknown, clear(timer: unknown): void },
  *   other?(): null | { view(): unknown, seen(): unknown, retry(): Promise<unknown>, active(): boolean },
@@ -135,14 +132,12 @@ async function answer(response) {
  * belong in is the person's to say, so no first move starts by itself. `localRequest`: this computer's server, as its owner (main adds the owner's header), and only its own copy while `clean`
  * (the clean workspace) runs. `account`: the DmzBot
  * Cloud sign-in (cloud-account.mjs). `journal`: where the move's journal is kept, journalFile by default; `keep`: the
- * person's choice to keep this computer's bots here, one-home-keep.json beside it by default. `openTeam`:
- * shows a team's page, where a bot moved into it from My Cloud now lives (team-move-main.mjs, whose journal is
- * `teamJournal`, team-moves.json beside this one by default). `reportTimers`: the waits of the move's report to the Admin
+ * person's choice to keep this computer's bots here, one-home-keep.json beside it by default. `reportTimers`: the waits of the move's report to the Admin
  * (move-status.mjs), setTimeout's by default. `other`: the move to a server of the person's own (own-home-main.mjs):
  * while it is chosen no move to My Cloud starts, and its line is the one this computer's page shows. The rest are
  * installCloudSend's.
  */
-export function installOneHome({ localRequest: anyServer, clean = null, account, journalFile, tempRoot, lend, phone, openHome, openLocal, restart, version, log = () => {}, journal: kept, keep: keptChoice, openTeam, teamJournal,
+export function installOneHome({ localRequest: anyServer, clean = null, account, journalFile, tempRoot, lend, phone, openHome, openLocal, restart, version, log = () => {}, journal: kept, keep: keptChoice,
   reportTimers, other = () => null, ownPlaces = () => null, openPlace, placeJournal, accountsHere = () => 1, chooses = false, t = nativeText.englishText.t, moveLending = () => null, allowCommands = async () => false, ...sendDeps }) {
   const fetchImpl = sendDeps.fetch ?? globalThis.fetch;
   const localRequest = clean ? clean.realCopy(anyServer) : anyServer;
@@ -150,15 +145,11 @@ export function installOneHome({ localRequest: anyServer, clean = null, account,
   let home = null;
   let lastInput = 0;
   const watched = new WeakSet();
-  let teamMove = null;
   let botMove = null;
   // One owner session for the whole move, every pass and check and the switch: each new one is one of the Admin's codes.
   const moveSession = createMoveSession({ open: (target) => openOwnerSession(target, fetchImpl, { label: MOVE_LABEL, background: false }) });
   const send = installCloudSend({ ...sendDeps, t, local: (route, init) => localRequest(route, { method: init?.method ?? "GET", signal: AbortSignal.timeout(init?.timeoutMs ?? 30_000) }),
-    move: () => (home?.view() === null && other()?.view() ? other() : home), teamMove: () => teamMove, botMove: () => botMove, moveSession });
-  teamMove = installTeamMove({ t, ipcMain: sendDeps.ipcMain, cloudPage: sendDeps.cloudPage, pageOrigin: sendDeps.pageOrigin, confirmMove: sendDeps.confirmMove, home: sendDeps.home, account: () => account(), fetch: fetchImpl, openTeam,
-    file: () => join(dirname(journalFile()), "team-move-send.json"), journalFile: () => join(dirname(journalFile()), "team-moves.json"), ...(teamJournal ? { journal: teamJournal } : {}),
-    onChange: () => send.publish(), log });
+    move: () => (home?.view() === null && other()?.view() ? other() : home), botMove: () => botMove, moveSession });
   const journal = kept ?? jsonFile(journalFile);
   const keep = keptChoice ?? jsonFile(() => join(dirname(journalFile()), "one-home-keep.json"));
   const status = () => moveStatus({ journal: parseJournal(journal.read()), state: account()?.state(), kept: home.keeps(), facts: home.facts(), now: Date.now(), version });
@@ -385,27 +376,22 @@ export function installOneHome({ localRequest: anyServer, clean = null, account,
     publish: () => { placeMove.sweep(); return send.publish(); },
     /** The switch "Keep this computer's bots on this computer", as Settings shows it, and the person turning it. */
     keep: { state: keepState, set: (on) => home.keep(on === true) },
-    /** Why the account signed in can't be left now: its move, or a bot of its own moving into a team, is under way. */
-    holding: () => { const bot = teamMove.view()?.phase; return home.moving() || (bot && !["done", "failed"].includes(bot)) || botMove.moving().length || placeMove.moving().length ? "moving" : null; },
+    /** Why the account signed in can't be left now: its move, or a bot's move, is under way. */
+    holding: () => (home.moving() || botMove.moving().length || placeMove.moving().length ? "moving" : null),
     /** A move to My Cloud, its way home, or a bot's move is under way (any journal phase but done and back, unless paused): the
      * session is read every minute for it, as when the window is in front (cloud-account.mjs `attended`). */
-    underWay: () => { const moving = parseJournal(journal.read()); const bot = teamMove.view()?.phase;
-      return Boolean(moving && !moving.paused && !["done", "back"].includes(moving.phase)) || Boolean(bot && !["done", "failed"].includes(bot)) || botMove.moving().length > 0 || placeMove.moving().length > 0; },
-    /** Goes on with the move, and with any bot moving into a team: at launch, and whenever the DmzBot Cloud sign-in changes. */
+    underWay: () => { const moving = parseJournal(journal.read());
+      return Boolean(moving && !moving.paused && !["done", "back"].includes(moving.phase)) || botMove.moving().length > 0 || placeMove.moving().length > 0; },
+    /** Goes on with the move, and with any bot's move: at launch, and whenever the DmzBot Cloud sign-in changes. */
     kick: () => {
-      void teamMove.kick();
       void botMove.kick();
       void placeMove.kick().catch((error) => log(`place move: ${error?.message ?? error}`));
-      const cloud = oneHomeCloud(account()?.state());
-      if (cloud?.ended) void botMove.back(cloud.account);
       return home.kick();
     },
     /** Home is My Cloud: this computer's own server is frozen for good. */
     away: () => home.away(),
     view: () => home.view(),
-    close: () => { teamMove.close(); botMove.close(); placeMove.close(); home.close(); report.close(); void moveSession.end(); void backSession.end(); },
-    /** A bot moving from My Cloud into a team (team-move-main.mjs). */
-    teamMove,
+    close: () => { botMove.close(); placeMove.close(); home.close(); report.close(); void moveSession.end(); void backSession.end(); },
     placeMove,
     oneHome: home,
     /** The journal as it is on disk. */

@@ -22,8 +22,6 @@ vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capab
 
 import { restrictedCopyRequest } from "@/lib/bot-duplicate";
 import { AdminOnly } from "./AdminOnly";
-import { AskToChat } from "./bot-access/AskToChat";
-import { HeaderShare } from "./bot-access/HeaderShare";
 import { EmptyChat } from "./ChatEmptyState";
 import { useTeamInviteLink } from "./InvitePeople";
 import { ResultsDestination } from "./routines/ResultsDestination";
@@ -120,16 +118,6 @@ describe("the owner picker in server mode", () => {
 });
 
 describe("what a team's Cloud had and server mode does not", () => {
-  it("has no Share at the chat's head, which needs a team's name", () => {
-    setTeamPeople(people({ admin: true }));
-    expect(render(createElement(HeaderShare, { bot: bot({ reportsTo: BIA_KEY }) }), { config: {} as AppState["config"] })).toBe("<div></div>");
-  });
-
-  it("asks nobody for access to a bot", () => {
-    setTeamPeople(people());
-    expect(render(createElement(AskToChat, { bot: bot({ reportsTo: ADA_KEY }) }))).not.toContain("data-ask-to-chat");
-  });
-
   it("copies a bot with its restrictions, as before the people loaded", () => {
     const source = { visibility: "admins" as const, toolScope: undefined, helperModel: undefined };
     setTeamPeople(people());
@@ -156,9 +144,9 @@ describe("screens outside this change, with the people loaded", () => {
 
   // The rest need a whole page to render: the ratchet is that they ask for a team's Cloud people alone.
   it.each([
-    "AdminOnly", "InvitePeople", "SidebarProfileMenu", "SimpleHelperIntro", "TeamWelcome", "cloud-welcome/CloudWelcome",
-    "routines/ResultsDestination", "TriggersPage", "automations/AutomationsCalendar", "settings/pages/StoragePage",
-    "bot-settings/PermissionsSection", "ChatErrorBanner", "bot-access/AccessOverview", "bot-access/AskToChat", "NewBotDialog",
+    "AdminOnly", "InvitePeople", "SidebarProfileMenu", "SimpleHelperIntro",
+    "routines/ResultsDestination", "TriggersPage", "automations/AutomationsCalendar",
+    "bot-settings/PermissionsSection", "ChatErrorBanner", "bot-access/AccessOverview", "NewBotDialog",
   ])("%s reads the team's Cloud people, never the server mode's", (name) => {
     const source = readFileSync(join(__dirname, `${name}.tsx`), "utf8");
     expect(source).toContain("useCloudTeamPeople()");

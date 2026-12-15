@@ -9,19 +9,17 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
-import { botOwner } from "../../shared/bot-owner.ts";
 import type { SkillRequestCardData } from "../../shared/skill-request.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
-import { personKey } from "../person-key.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { conversationLanguage, serverLine, type ServerLineKey } from "../server-lines.ts";
 import { learnSource } from "../skill-learn.ts";
 import { parseSkillManageReferences } from "../skill-request-card.ts";
 import { listSkills, preparedLearnedSkill, STAGED_GIST_MAX, STAGED_SKILL_FILE_MAX_BYTES } from "../skills.ts";
-import { allBotsScopeOfBot, allBotsUnavailable, SHARED_WITHOUT_TEAM, SKILLS_FOR_ALL_BOTS_DIR, skillsForAllBotsOnTeam } from "../skills-for-all-bots.ts";
+import { allBotsScopeOfBot, allBotsUnavailable, SHARED_WITHOUT_TEAM, SKILLS_FOR_ALL_BOTS_DIR } from "../skills-for-all-bots.ts";
 import { copyDigest, ownCopy, putOnAllBots, removeFromAllBots, restoreSwitches, sharedCopy, type SkillCopy } from "../skills-for-all-bots-ops.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 
@@ -151,12 +149,6 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
   const outcomeLine = (kept: readonly string[], failed: readonly string[]) =>
     `${kept.length ? ` Kept their own different copy: ${botNames(kept).join(", ")}.` : ""}${failed.length ? ` Not yet on: ${botNames(failed).join(", ")}; it is tried again when each is next used.` : ""}`;
 
-  /** The person this bot's turn must act for on a Team Cloud, by person key; null where any turn of the bot may. */
-  const ownerKey = (bot: BotRecord | null | undefined): string | null | false => {
-    if (!skillsForAllBotsOnTeam()) return null;
-    const owner = bot ? botOwner(bot) : null;
-    return owner ? personKey({ id: "", email: owner }) : false;
-  };
 
   function applyWithReceipt(bot: BotRecord, threadId: string, record: SkillRecord, card: { gist: string; preview: string; source: string; warnings: string[] }, direct: DirectApply):
     { ok: true; done: string; kept: string[]; failed: string[] } | { error: string } {
@@ -171,21 +163,14 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     return { ok: true, done, kept: applied.kept, failed: applied.failed };
   }
 
-  /** Null when the call is about the bot's own skill; then the usual paths take it. `actsFor`: on a Team Cloud, the person
-   * key the turn acts for (host/acting-person.ts); only the bot's own person's turn may change all of their bots, so a
-   * teammate chatting with a shared bot cannot reach its owner's private bots through it. */
+  /** Null when the call is about the bot's own skill; then the usual paths take it. */
   async function stage(from: BotRecord, threadId: string, received: Record<string, unknown>, direct: () => DirectApply | null,
-    withImport: (body: Record<string, unknown>) => Promise<Record<string, unknown> | { importError: string }>, active: () => boolean,
-    actsFor: () => string | null = () => null): Promise<Result | null> {
+    withImport: (body: Record<string, unknown>) => Promise<Record<string, unknown> | { importError: string }>, active: () => boolean): Promise<Result | null> {
     const claim = claimed(from, received);
     if (!claim) return null;
     if (allBotsUnavailable()) return { status: 422, body: { error: SHARED_WITHOUT_TEAM } };
     const live = store.bot(from.id), scope = allBotsScopeOfBot(live);
     if (!scope) return { status: 422, body: { error: "This bot belongs to no one on this team, so it has no \"all my bots\". Ask the person to have their own Chief of Staff do it, or add the skill to this bot alone without all_bots." } };
-    const owner = ownerKey(live);
-    if (owner === false || (owner !== null && actsFor() !== owner)) {
-      return { status: 403, body: { error: "Only the person this bot reports to can change the skills on all of their bots, in their own conversation with it." } };
-    }
     const body = claim.action === "create" ? await withImport(received) : received;
     if ("importError" in body) return { status: 422, body: { error: body.importError } };
     if (!active()) return { status: 401, body: { error: "This turn has ended." } };

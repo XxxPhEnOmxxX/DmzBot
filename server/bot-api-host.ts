@@ -70,8 +70,6 @@ export interface BotApiHostDeps {
   discard?(botId: string, threadId: string): void;
   /** False on a plan that doesn't include the Bot API; asked on every call, so an upgrade counts at once. Absent: included. */
   included?(): boolean;
-  /** A thread the API just opened: whose it is on a Cloud. */
-  opened?(threadId: string): void;
   /** The webhook receiver's public base, as the app advertises it for webhooks. */
   hooksBaseUrl(): string;
   /** Why this person may not change the bot's API; null when they may. */
@@ -232,7 +230,7 @@ export function createBotApiHost(deps: BotApiHostDeps) {
       if (threadId === undefined) {
         // Asks from the start, with none of the bot's saved allowances: nothing may answer an approval for an outside caller.
         // A key acting as the owner opens it at the bot's own level with its saved allowances instead, as the owner's work.
-        const task = store.createTask(botId, message.slice(0, 80), false, undefined, undefined, owned ? undefined : "ask", undefined, undefined, (created) => deps.opened?.(created.threadId));
+        const task = store.createTask(botId, message.slice(0, 80), false, undefined, undefined, owned ? undefined : "ask");
         if (!task) fail(404, "no such bot");
         threadId = task.threadId;
         opened = true;

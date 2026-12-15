@@ -15,8 +15,7 @@ import { findChrome, launchPipeChrome, type ChromePage } from "../../testing/chr
 import { hostTimeout } from "../../testing/host-timeout.ts";
 import { gateChromeFlags, openGate, resolveTarget } from "./gate.ts";
 import { ListenerOwnership } from "./ownership.ts";
-import { namesThisMachine, refusalFor, type EgressHost } from "./policy.ts";
-import { REDDIT_REFUSAL } from "./reddit.ts";
+import { refusalFor, type EgressHost } from "./policy.ts";
 import { BrowserEgress, OwnListeners } from "./registry.ts";
 
 const chrome = findChrome();
@@ -179,60 +178,8 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
     expect(candidates.filter((candidate) => / typ (host|srflx|prflx) /.test(candidate)), "WebRTC gathers no candidates").toEqual([]);
   }, hostTimeout(240_000));
 
-  it("cannot reach the local network or cloud metadata on DmzBot Cloud, while the bot's own dev server loads", async () => {
-    const targets = [`http://127.0.0.1:${dmzPort}/`, "http://[fdaa::3]:4280/", "http://10.0.0.1/", "http://169.254.169.254/latest/meta-data/", "http://[fd00:ec2::254]/"];
-    const { results, refusals } = await underHost("cloud", targets);
-    expect(hits).toEqual([]);
-    blockedEverywhere(results, targets);
-    const reasons = (host: string) => new Set(refusals.filter((refusal) => refusal.host === host).map((refusal) => refusal.reason));
-    expect(reasons("127.0.0.1")).toEqual(new Set(["dmz"]));
-    expect(reasons("fdaa::3")).toEqual(new Set(["local-network"]));
-    expect(reasons("10.0.0.1")).toEqual(new Set(["local-network"]));
-    expect(reasons("169.254.169.254")).toEqual(new Set(["metadata"]));
-    expect(reasons("fd00:ec2::254")).toEqual(new Set(["metadata"]));
-  }, hostTimeout(240_000));
-
-  it("never opens Reddit on DmzBot Cloud, by navigation, redirect, link, frame or request, and tells the bot why", async () => {
-    const targets = ["https://www.reddit.com/", "https://old.reddit.com/r/test/", "https://i.redd.it/", "https://www.redditstatic.com/", "https://reddit.app.link/"];
-    // Only this machine's names resolve, so nothing here can reach Reddit, even if the block broke.
-    const looked: string[] = [];
-    const egress = new BrowserEgress();
-    egress.configure({
-      host: "cloud", config: () => ({}), ownership: siteOwnership(),
-      listeners: new OwnListeners("cloud", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }),
-      resolve: async (name) => { looked.push(name); return namesThisMachine(name) ? resolveTarget(name) : []; },
-    });
-    const browser = await launchPipeChrome(chrome!, gateChromeFlags(await egress.open("s6-reddit")));
-    try {
-      const page = await browser.page();
-      const home = `http://127.0.0.1:${sitePort}/`;
-      await page.navigate(home);
-      await page.loaded(home);
-      const { results, navigations } = await attack(page, targets);
-      blockedEverywhere(results, targets);
-      for (const target of targets) {
-        expect(navigations[target], target).toMatch(/ERR_(SOCKS|PROXY|TUNNEL)/);
-        expect(navigations[`redirect ${target}`], `redirect ${target}`).toMatch(/ERR_/);
-      }
-      const notice = egress.takeNotice("s6-reddit");
-      expect(notice).toContain('"www.reddit.com:443" (blocked: Reddit)');
-      expect(notice!.endsWith(` ${REDDIT_REFUSAL}`)).toBe(true);
-      // A link the bot clicks.
-      await page.navigate(home);
-      await page.loaded(home);
-      await page.evaluate(`(() => { const link = document.createElement("a"); link.href = "https://np.reddit.com/r/test/"; document.body.append(link); link.click(); return true; })()`);
-      await new Promise((resolve) => setTimeout(resolve, 1_500));
-      expect(egress.takeNotice("s6-reddit")).toContain('"np.reddit.com:443" (blocked: Reddit)');
-      expect(looked.filter((name) => /redd/u.test(name)), "no Reddit name was looked up").toEqual([]);
-    } finally {
-      await browser.close();
-      await egress.close();
-    }
-  }, hostTimeout(240_000));
-
-  // My Cloud's browsing through the person's own computer: every target below is a name only the computer resolves, so
-  // My Cloud cannot judge it; the computer must refuse each one itself, and connect nowhere. My Cloud sends only the sites
-  // that turn away data centres there (home-sites.ts); this gate sends every name, as a Cloud gone wrong would.
+  // Browsing through the person's own computer: every target below is a name only the computer resolves, so this side
+  // cannot judge it; the computer must refuse each one itself, and connect nowhere. This gate sends every name there.
   it("through the person's computer, refuses their home network, the computer itself, metadata, NAT64 and other ports, on the computer", async () => {
     const PUBLIC = "93.184.215.14";
     const names: Record<string, string[]> = {
@@ -255,11 +202,10 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
       },
     });
     const egress = new BrowserEgress();
-    egress.configure({ host: "cloud", config: () => ({}), ownership: siteOwnership(), listeners: new OwnListeners("cloud", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
+    egress.configure({ host: "server", config: () => ({}), ownership: siteOwnership(), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }) });
     await expect.poll(() => links.route("cloud-home") !== null, { timeout: 5_000 }).toBe(true);
     const refusals: Array<{ host: string; port: number; reason: string }> = [];
     const gate = await openGate({
-      refuseName: (target) => egress.nameRefusal(target.host),
       decide: (target, addresses) => refusalFor(target, addresses, egress.rules()),
       onRefusal: (target, reason) => refusals.push({ ...target, reason }),
       upstream: () => links.route("cloud-home"),
@@ -297,7 +243,7 @@ describe.skipIf(!chrome)("S6: a hostile page in a bot's browser", () => {
   it("tells the bot what its page tried in its next browser result, and loads public pages unchanged", async () => {
     const online = await fetch("https://example.com/", { signal: AbortSignal.timeout(5_000) }).then((response) => response.ok, () => false);
     const egress = new BrowserEgress();
-    egress.configure({ host: "cloud", config: () => ({}), listeners: new OwnListeners("cloud", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }), ownership: siteOwnership() });
+    egress.configure({ host: "server", config: () => ({}), listeners: new OwnListeners("server", { env: {}, streamPorts: () => [], devToolsPorts: () => [] }), ownership: siteOwnership() });
     const browser = await launchPipeChrome(chrome!, gateChromeFlags(await egress.open("s6-notice")));
     try {
       const page = await browser.page();

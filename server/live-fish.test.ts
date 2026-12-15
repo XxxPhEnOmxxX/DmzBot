@@ -139,7 +139,6 @@ describe("the Fish agent's instructions", () => {
       endpoint: ENDPOINT,
       bot: { name: "Rigel" },
       history: history.slice(0, 20),
-      cloudHome: false,
       historyLimits: { historyMessages: 12, historyMessageChars: 120, historyTotalChars: 3_000 },
       fetchImpl,
     });
@@ -149,7 +148,7 @@ describe("the Fish agent's instructions", () => {
 });
 
 describe("creating a Fish Audio session", () => {
-  const input = { key: " fish-key ", endpoint: ENDPOINT, bot: { name: "Rigel" }, history: [], cloudHome: false };
+  const input = { key: " fish-key ", endpoint: ENDPOINT, bot: { name: "Rigel" }, history: [] };
 
   it("posts the agent and its system prompt with the key as a bearer token, and returns the LiveKit token", async () => {
     const fetchImpl = fakeFetch(201, TOKEN);

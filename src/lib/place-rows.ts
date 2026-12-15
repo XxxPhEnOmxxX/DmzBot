@@ -245,21 +245,6 @@ export function useOneListHere(): BotHome | null {
   return usePlacesTogetherPart(hereOf);
 }
 
-const NO_IDS: ReadonlySet<string> = new Set();
-let listedIds: { list: readonly PlacedBot[]; ids: ReadonlySet<string> } = { list: NONE, ids: NO_IDS };
-const listedOnMyCloud = (state: PlacesTogetherState | null): ReadonlySet<string> => {
-  const list = placedList(state);
-  if (listedIds.list !== list) {
-    const ids = list.filter((bot) => bot.placedFrom.place.kind === "my-cloud").map((bot) => bot.placedFrom.id);
-    listedIds = { list, ids: ids.length ? new Set(ids) : NO_IDS };
-  }
-  return listedIds.ids;
-};
-
-/** The ids, on My Cloud, of the bots its rows list in this page's one list: none with it off. */
-export function useListedOnMyCloud(): ReadonlySet<string> {
-  return usePlacesTogetherPart(listedOnMyCloud);
-}
 
 export function resetPlaceRowsForTest(): void {
   adapted = new Map();

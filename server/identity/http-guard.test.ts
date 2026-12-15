@@ -12,7 +12,6 @@ import { json } from "../harness/http.ts";
 import { createPageFiles } from "../page-files.ts";
 import { servedFileHeaders } from "../places/place-proxy.ts";
 import { createChatAppRoutes } from "../routes/chat-apps.ts";
-import { createCloudSyncRoutes } from "../routes/cloud-sync.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import { createTeamFilesRoutes } from "../routes/team-files.ts";
 import { serveStatic } from "../static-files.ts";
@@ -39,10 +38,6 @@ beforeAll(async () => {
   const sent = join(dir, "sent.html");
   writeFileSync(sent, "<script>parent.location</script>");
   writeFileSync(join(dir, "index.html"), "<!doctype html><title>app</title>");
-  const cloudSync = createCloudSyncRoutes({
-    dataDir: dir, cloudHome: () => true,
-    lent: { stagedFile: () => ({ file: sent, size: 32, sha256: "0" }) } as never,
-  });
   const teamFiles = createTeamFilesRoutes({
     files: { open: () => ({ name: "page.html", size: 32, fd: openSync(sent, "r") }), stream: (fd: number) => { closeSync(fd); return Readable.from(["x".repeat(32)]); } } as never,
     actor: () => ({ person: "p", admin: true }), personName: () => undefined, botName: () => undefined,
@@ -61,7 +56,6 @@ beforeAll(async () => {
     const url = new URL(req.url!, "http://localhost");
     const path = url.pathname;
     applyIdentityHeaders(res, path);
-    if (path.startsWith("/api/sync/")) return void route(cloudSync, req, res, url);
     if (path.startsWith("/api/team-files/")) return void route(teamFiles, req, res, url);
     if (path.startsWith("/api/threads/")) return void route(chatApps, req, res, url);
     if (path.startsWith("/api/theme-assets/")) return void route(themes, req, res, url);
@@ -89,7 +83,6 @@ const headersOf = async (path: string) => {
 
 describe("the headers of server mode", () => {
   it.each([
-    ["cloud-sync", "/api/sync/folders/f/staged/00000000-0000-0000-0000-000000000000", "sandbox"],
     ["team-files", "/api/team-files/file?path=page.html", "sandbox; default-src 'none'"],
     ["chat-apps", "/api/threads/t/messages/m/app/download", "sandbox"],
     ["place-proxy", "/place", "sandbox; default-src 'none'"],

@@ -10,10 +10,8 @@ import { parseVisibility } from "../bot-visibility.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { personKey } from "../person-key.ts";
 import { serverEntries } from "./bot-access.ts";
-import type { createCloudRoutineAuthors } from "../cloud-lending.ts";
 import type { AppConfig } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
-import type { hostedModelPolicy } from "../hosted-models.ts";
 import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
 import type { DepartmentBotDefaults } from "../../shared/departments.ts";
@@ -39,28 +37,17 @@ export interface BotCreateRouteDeps {
   cfg: AppConfig;
   presetStore: Pick<PresetStore, "resolve">;
   orgInstallStatuses(): ReadonlyMap<string, OrgInstallStatus>;
-  /** A hosted (company) workspace: Full access comes only from its policy. */
-  hostedWorkspace: boolean;
-  hostedFullAccessRefusal: string;
   desktopManaged: boolean;
   /** The place a new bot works on when neither its request nor the New bot defaults name one: on the desktop app,
    * This computer, where it can use the person's own files and apps; undefined (Auto) everywhere else. */
   newBotComputer?(selection: ModelSelection): "local" | undefined;
   maxWorkspaceBots: number;
-  /** Whether this bot is paused: a Starter Cloud keeps only so many awake, and one made past them starts paused. */
-  paused(botId: string): boolean;
-  cloudOwnerKey: string | null;
-  hostedModels: ReturnType<typeof hostedModelPolicy>;
-  cloudRoutineAuthors: ReturnType<typeof createCloudRoutineAuthors> | null;
   routines(): RoutineManager | null;
   storedAvatarExists(avatarUrl: string): boolean;
   defaultSelection(): Promise<ModelSelection>;
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
-  cloudOwnerSession(auth: RequestAuth): boolean;
   wireBot(bot: BotRecord): WireBot;
-  /** A Team Cloud: a new bot records who created it, and may name who it reports to. */
-  team?: { name: string; people: { has(email: string): boolean } } | null;
-  /** The people of server mode: whoever makes a bot is its owner, by their key. Null in local mode and on a Team Cloud. */
+  /** The people of server mode: whoever makes a bot is its owner, by their key. Null in local mode. */
   serverPeople?: Pick<PeopleDirectory, "isActive"> | null;
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
   personaliseSetupCard?(bot: BotRecord): void;
@@ -113,10 +100,9 @@ function askedSettings(body: Record<string, unknown>): Record<string, unknown> {
 export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
   const {
     store, cfg, presetStore, orgInstallStatuses,
-    hostedWorkspace: HOSTED_WORKSPACE, hostedFullAccessRefusal: HOSTED_FULL_ACCESS_REFUSAL, desktopManaged: DESKTOP_MANAGED,
-    maxWorkspaceBots: MAX_WORKSPACE_BOTS, cloudOwnerKey: CLOUD_OWNER_KEY,
-    hostedModels, cloudRoutineAuthors,
-    storedAvatarExists, defaultSelection, checkedModelSelection, cloudOwnerSession, wireBot,
+    desktopManaged: DESKTOP_MANAGED,
+    maxWorkspaceBots: MAX_WORKSPACE_BOTS,
+    storedAvatarExists, defaultSelection, checkedModelSelection, wireBot,
   } = deps;
   return async ({ req, res, path, method, auth, json, readBody }) => {
     const routines = deps.routines();
@@ -151,7 +137,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
       if (auth.kind === "session" && !may(auth, "bots.manage")) {
-        const makes = deps.serverPeople ? may(auth, "bots.create") : Boolean(deps.team && auth.session.membershipAuthority === "team" && auth.session.email);
+        const makes = deps.serverPeople ? may(auth, "bots.create") : false;
         if (!makes) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
         const field = memberBotCreateViolation(body);
         if (field) return json(res, 403, { error: `forbidden: "${field}" is an admin's to set` });
@@ -177,7 +163,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       if (settings.approvalMode === "custom") {
         return json(res, 403, { error: "Custom approval requires the desktop permission flow. Use the bot creation dialog or choose another level for API creation." });
       }
-      if (settings.approvalMode === "full" && HOSTED_WORKSPACE) return json(res, 403, { error: HOSTED_FULL_ACCESS_REFUSAL });
       if (settings.computer === "local" && settings.approvalMode === "auto" && body.acknowledgeLocalAuto !== true) {
         return json(res, 400, { error: "Auto mode on this computer requires confirming the warning first (acknowledgeLocalAuto)" });
       }
@@ -222,15 +207,8 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           return json(res, 400, { error: "section must be at most 60 characters" });
         }
       }
-      const creator = auth.kind !== "session" ? undefined : deps.serverPeople ? personKey(auth.session) : auth.session.membershipAuthority === "team" ? auth.session.email : undefined;
-      let reportsTo: string | undefined;
-      if (body.reportsTo !== undefined && body.reportsTo !== null) {
-        if (!deps.team) return json(res, 400, userError("serverError.owner.teamOnly"));
-        if (typeof body.reportsTo !== "string" || !body.reportsTo.trim()) return json(res, 400, { error: "reportsTo must be an email" });
-        const email = body.reportsTo.trim().toLowerCase();
-        if (email !== creator?.toLowerCase() && !deps.team.people.has(email)) return json(res, 400, userError("serverError.owner.choose", { team: deps.team.name }));
-        reportsTo = email;
-      }
+      const creator = auth.kind === "session" && deps.serverPeople ? personKey(auth.session) : undefined;
+      if (body.reportsTo !== undefined && body.reportsTo !== null) return json(res, 400, userError("serverError.owner.teamOnly"));
       let selection: ModelSelection;
       if (body.modelSelection === undefined) {
         selection = await defaultSelection();
@@ -239,7 +217,6 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         if (!checked.ok) return json(res, checked.status, refusalBody(checked));
         selection = checked.selection;
       }
-      if (hostedModels && !hostedModels.allows(selection)) return json(res, 400, { error: hostedModels.error() });
       // The capacity check sits beside the synchronous write, after every await.
       if (store.bots.length >= MAX_WORKSPACE_BOTS) {
         return json(res, 409, { error: botLimitRefusal(MAX_WORKSPACE_BOTS) });
@@ -256,7 +233,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, modelSelection: selection,
         avatarId: settings.avatarId, toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody ?? look?.mascotBody,
         mascotMaterial: kept.id || settings.mascotMaterial !== undefined ? undefined : NEW_BOT_FINISH,
-        ...((deps.team || deps.serverPeople) && creator ? { createdBy: creator } : {}), ...(reportsTo ? { reportsTo } : {}),
+        ...(deps.serverPeople && creator ? { createdBy: creator } : {}),
         ...(audience ? { visibility: audience } : {}) }, { ...(kept.id ? { ...kept, seedMessages: false } : {}), settle: (made) => {
         const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, ...ordinary } = settings;
         store.patchBot(made.id, {
@@ -299,12 +276,9 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
             if ("error" in enabled) throw Object.assign(new Error(enabled.error), { status: 422 });
           }
         }
-        // On a Cloud home only the owner's devices create bots: its routines are theirs.
-        const ownersRoutines = CLOUD_OWNER_KEY && auth.kind === "session" && cloudOwnerSession(auth) ? CLOUD_OWNER_KEY : null;
         for (const routine of template.routines) {
           const created = routines!.create({ ...routine, botId: bot.id, enabled: false });
           createdRoutines.push({ id: created.id, enabled: routine.enabled !== false });
-          if (ownersRoutines) cloudRoutineAuthors?.wrote(created.id, ownersRoutines);
         }
       } catch (error) {
         for (const routine of createdRoutines) routines!.remove(routine.id);
@@ -327,7 +301,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       deps.personaliseSetupCard?.(bot);
       return json(res, 201, {
-        ...(warnings.length ? { warnings } : {}), ...(deps.paused(bot.id) ? { paused: true } : {}),
+        ...(warnings.length ? { warnings } : {}),
         bot: {
           ...wireBot(bot),
           messages: store.messagesFor(bot.threadId),

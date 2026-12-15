@@ -25,7 +25,7 @@ function owners(options: { active?: string[]; server?: boolean; opened?: Array<[
   const names: Record<string, string> = { [ANA]: "Ana", [DIEGO]: "Diego", [MIA]: "Mia" };
   const people = Object.entries(names).map(([key, name]) => ({ key, id: name.toLowerCase(), name, email: `${name.toLowerCase()}@acme.test` }));
   return createTeamOwners({
-    team: null, store: () => ({ bots: BOTS, bot: (id: string) => BOTS.find((bot) => bot.id === id) ?? null, patchBot: () => null }) as never,
+    store: () => ({ bots: BOTS, bot: (id: string) => BOTS.find((bot) => bot.id === id) ?? null, patchBot: () => null }) as never,
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", starters: { get: () => undefined, set: (thread, key) => { options.opened?.push([thread, key]); } },
     serverPeople: options.server === false ? null : { active: () => people.filter((one) => active.includes(one.key)), isActive: (key) => active.includes(key) },
     sees: (one, threadId) => threadId === "launch" && one.key !== MIA,

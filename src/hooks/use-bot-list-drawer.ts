@@ -9,8 +9,6 @@ export interface DrawerPlace {
   settingsOpen: boolean;
 }
 
-const KEEPS_LIST_OPEN = "[data-team-side]";
-
 interface DrawerState {
   open: boolean;
   /** What is on screen was reached from the list, so going back shows the list again. */
@@ -42,8 +40,8 @@ export function useBotListDrawer(place: DrawerPlace) {
     setState((s) => ({ ...s, open: true, first: false }));
   }, []);
   const hide = useCallback(() => setState((s) => ({ ...s, open: false, first: false })), []);
-  const noteAction = useCallback((event: SyntheticEvent) => {
-    if (!(event.target instanceof Element && event.target.closest(KEEPS_LIST_OPEN))) acted.current = true;
+  const noteAction = useCallback((_event: SyntheticEvent) => {
+    acted.current = true;
   }, []);
   const leave = useCallback(() => setState((s) => (s.open ? { open: false, fromList: true, first: false } : s)), []);
   useEffect(() => {

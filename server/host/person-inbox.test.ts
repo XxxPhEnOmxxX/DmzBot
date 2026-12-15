@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Notification } from "../../shared/notification.ts";
-import { ADA, key, BEN, CLEO, session, teamInbox } from "../testing/team-inbox-fixture.ts";
+import { key, BEN, CLEO, session, teamInbox } from "../testing/team-inbox-fixture.ts";
 import { PERSON_INBOX_FILE } from "./person-inbox.ts";
 
 const fixtures: Array<ReturnType<typeof teamInbox>> = [];
@@ -14,113 +14,6 @@ const ask = (botId: string, botName: string, threadId: string, kind: Notificatio
   ({ kind, botId, botName, threadId, title: `${botName} needs approval`, body: "Run: rm -rf ./build" });
 const card = (requestId: string) => ({ title: "Run a command?", subtitle: "rm -rf ./build", options: ["Allow", "Deny"], requestId, tool: "Bash", requestType: "permission" as const });
 
-describe("pending assistant answers", () => {
-  const pending = async (destination: "bot" | "person" | "room" = "bot") => {
-    let started!: () => void, finish!: (answer: string) => void;
-    const generating = new Promise<void>((resolve) => { started = resolve; });
-    const result = new Promise<string>((resolve) => { finish = resolve; });
-    const f = fixture({ representative: { busy: async () => [], timeZone: () => "UTC", generate: async () => { started(); return result; } } });
-    if (destination === "person") f.said("scout-main", "@Ben are you free tomorrow?", CLEO);
-    else expect(f.team.pass("scout", destination === "room" ? "room-thread" : "cleo-private", "Ben", "Are you free tomorrow?").status).toBe(200);
-    await generating;
-    const inbox = f.inboxOf(BEN).threadId;
-    const row = f.lines(inbox)[0]!;
-    const complete = async (answer = '{"answer":"Ben is free tomorrow."}') => {
-      finish(answer);
-      await new Promise<void>((resolve) => setImmediate(resolve));
-    };
-    return { f, inbox, row, complete };
-  };
-
-  it.each(['{"answer":"Ben is free tomorrow."}', '{"wait":true}'])("silently drops a result after the person replied (%s)", async (answer) => {
-    const { f, inbox, row, complete } = await pending();
-    expect(f.team.replyIn(session(BEN.email), inbox, row.id, "I am busy tomorrow.", { sendId: "manual-1" })?.status).toBe(202);
-    await complete(answer);
-    expect(f.continued).toEqual([expect.objectContaining({ relay: expect.objectContaining({ kind: "reply" }), text: expect.stringContaining("I am busy tomorrow.") })]);
-    expect(f.lines(inbox)[0]!.inbox!.answers).toEqual([expect.objectContaining({ by: "person", text: "I am busy tomorrow." })]);
-    expect(f.notified).toEqual([]);
-    f.restart();
-    expect(f.team.inbox.waiting(inbox)).toEqual([]);
-  });
-
-  it("silently drops a result after the person's Chief relayed their answer", async () => {
-    const { f, inbox, row, complete } = await pending();
-    f.said(inbox, "Tell Cleo I am busy tomorrow.", BEN);
-    expect(f.team.pass("bens-chief", inbox, "Cleo", "I am busy tomorrow.").status).toBe(200);
-    await complete();
-    expect(f.continued).toHaveLength(1);
-    expect(f.lines(inbox).find((line) => line.id === row.id)!.inbox!.answers).toEqual([expect.objectContaining({ by: "person", text: "I am busy tomorrow." })]);
-    expect(f.notified).toEqual([]);
-  });
-
-  it.each(["person", "room"] as const)("does not send a stale answer to the asking %s", async (destination) => {
-    const { f, inbox, row, complete } = await pending(destination);
-    expect(f.team.replyIn(session(BEN.email), inbox, row.id, "I am busy tomorrow.", {})?.status).toBe(202);
-    const before = f.lines(destination === "person" ? f.inboxOf(CLEO).threadId : "room-thread").slice();
-    const notified = f.notified.slice();
-    await complete();
-    expect(f.lines(destination === "person" ? f.inboxOf(CLEO).threadId : "room-thread")).toEqual(before);
-    expect(f.notified).toEqual(notified);
-    expect(f.lines(inbox)[0]!.inbox!.answers).toEqual([expect.objectContaining({ by: "person", text: "I am busy tomorrow." })]);
-  });
-
-  it.each(["done", "answered at origin", "forgotten", "deleted", "reassigned", "new starter", "archived", "stopped"])("silently drops a result when its inbox item is %s", async (change) => {
-    const { f, inbox, complete } = await pending();
-    const row = f.lines(inbox)[0]!;
-    if (change === "done") expect(f.team.inbox.markDone(key(BEN.email), row.id)).toBe("done");
-    else if (change === "answered at origin") f.said("cleo-private", "I am busy tomorrow.", BEN);
-    else if (change === "forgotten") f.team.inbox.forget(key(BEN.email));
-    else if (change === "deleted") f.deleteThread(inbox);
-    else if (change === "reassigned") f.bots.find((bot) => bot.id === "bens-chief")!.reportsTo = CLEO.email;
-    else if (change === "new starter") f.starters.set(inbox, key(CLEO.email));
-    else if (change === "archived") Object.assign(f.bots.find((bot) => bot.id === "bens-chief")!.tasks.find((task) => task.threadId === inbox)!, { archivedAt: Date.now() });
-    else f.team.stop();
-    await complete();
-    expect(f.continued).toEqual([]);
-    expect(f.notified).toEqual([]);
-    expect(f.lines(inbox).find((line) => line.id === row.id)?.inbox?.answers).toBeUndefined();
-  });
-
-  it("preserves the person's correction made during the assistant answer's write event", async () => {
-    const { f, inbox, row, complete } = await pending();
-    let replied = false;
-    const unsubscribe = f.store.onChange((change) => {
-      if (change.type !== "message.patch" || change.message.id !== row.id || replied || change.message.inbox?.answers?.at(-1)?.by !== "assistant") return;
-      replied = true;
-      expect(f.team.replyIn(session(BEN.email), inbox, row.id, "Actually, I am busy tomorrow.", { sendId: "correction-1" })?.status).toBe(202);
-    });
-    try {
-      await complete();
-      expect(replied).toBe(true);
-      expect(f.continued.map((one) => one.relay?.kind)).toEqual(["assistant", "reply"]);
-      expect(f.continued.at(-1)!.text).toContain("Actually, I am busy tomorrow.");
-      expect(f.lines(inbox)[0]!.inbox!.answers).toEqual([
-        expect.objectContaining({ by: "assistant", text: "Ben is free tomorrow." }),
-        expect.objectContaining({ by: "person", text: "Actually, I am busy tomorrow." }),
-      ]);
-      expect(f.notified).toEqual([]);
-      f.restart();
-      expect(f.team.inbox.view(key(BEN.email))!.rows[0]!.answers?.at(-1)).toMatchObject({ by: "person", text: "Actually, I am busy tomorrow." });
-    } finally { unsubscribe(); }
-  });
-
-  it("does not notify when shutdown begins during the assistant answer's write event", async () => {
-    const { f, inbox, row, complete } = await pending();
-    let stoppedDuringWrite = false;
-    const unsubscribe = f.store.onChange((change) => {
-      if (change.type !== "message.patch" || change.message.id !== row.id || stoppedDuringWrite || change.message.inbox?.answers?.at(-1)?.by !== "assistant") return;
-      stoppedDuringWrite = true;
-      f.team.stop();
-    });
-    try {
-      await complete();
-      expect(stoppedDuringWrite).toBe(true);
-      expect(f.continued.map((one) => one.relay?.kind)).toEqual(["assistant"]);
-      expect(f.lines(inbox)[0]!.inbox!.answers).toEqual([expect.objectContaining({ by: "assistant", text: "Ben is free tomorrow." })]);
-      expect(f.notified).toEqual([]);
-    } finally { unsubscribe(); }
-  });
-});
 
 describe("asks routed to a person", () => {
   it("copies an approval Ben owns into his inbox, sends the one notification from there, and answers the copy where it was asked", () => {
@@ -235,15 +128,6 @@ describe("what still waits on the person", () => {
     expect(f.team.inbox.wire("rep-shared"), "only the inbox says it is one").toEqual({});
   });
 
-  it("never counts what is only news: a message, a routine's report or a failure", () => {
-    const f = fixture();
-    f.team.pass("scout", "cleo-private", "Ben", "Can you review the deck?");
-    f.team.route({ kind: "done", botId: "scout", botName: "Scout", threadId: "ben-private", title: "Scout finished", body: "Daily digest: 3 new leads." }, { routine: true });
-    f.team.route({ kind: "routine-failed", botId: "reporter", botName: "Reporter", threadId: "rep-main", title: "Reporter's routine failed", body: "Timed out" });
-    const inbox = f.inboxOf(BEN).threadId;
-    expect(f.lines(inbox)).toHaveLength(3);
-    expect(f.team.inbox.openAsks(inbox)).toBe(0);
-  });
 
   it("keeps what is still open after a restart, and nothing that was settled", () => {
     const f = fixture();
@@ -268,94 +152,8 @@ describe("what still waits on the person", () => {
     expect(f.changed).toEqual([inbox]);
   });
 
-  it("lets a message answered where it came from leave Needs you and what the Chief is told waits, through a restart", () => {
-    const f = fixture();
-    const reply = f.store.appendMessage("scout-main", { role: "bot", kind: "text", text: "@Ben can you confirm the Q4 numbers?", turnId: "t1" });
-    f.store.patchMessage("scout-main", reply.id, { turnSucceeded: true });
-    const inbox = f.inboxOf(BEN).threadId;
-    expect(f.team.needsYou(session(BEN.email))).toEqual([expect.objectContaining({ kind: "message", from: "Scout", threadId: inbox })]);
-    expect(f.team.prompt("bens-chief", inbox, true)).toContain('Waiting on "Ben"\'s answer');
-    f.said("scout-main", "Cleo here, I'll leave it to Ben.", CLEO);
-    expect(f.team.needsYou(session(BEN.email)), "someone else's line answers nothing for Ben").toHaveLength(1);
-    f.said("scout-main", "Confirmed, the numbers are right.", BEN);
-    expect(f.team.needsYou(session(BEN.email))).toEqual([]);
-    expect(f.team.inbox.waiting(inbox)).toEqual([]);
-    expect(f.team.prompt("bens-chief", inbox, true)).not.toContain("Waiting on");
-    f.restart();
-    expect(f.team.needsYou(session(BEN.email))).toEqual([]);
-    expect(f.team.inbox.waiting(inbox)).toEqual([]);
-  });
 });
 
-describe("the inbox as its panel lists it", () => {
-  const approve = (requestId: string) => ({ title: "Approval needed", subtitle: "rm -rf ./build", options: ["Allow", "Deny"], requestId, tool: "Bash", requestType: "permission" as const });
-  const askOf = (f: ReturnType<typeof fixture>, threadId: string, made: ReturnType<typeof approve>) => {
-    const reporter = f.bots.find((bot) => bot.id === "reporter")!;
-    if (!reporter.tasks.some((task) => task.threadId === threadId)) reporter.tasks.push({ threadId, title: threadId });
-    const asked = f.store.appendMessage(threadId, { role: "bot", kind: "options", text: made.title, card: made });
-    f.team.route(ask("reporter", "Reporter", threadId));
-    return asked;
-  };
-  const tabs = (f: ReturnType<typeof fixture>) => Object.fromEntries((f.team.inbox.view(key(BEN.email))?.rows ?? []).map((row) => [row.text, row.tab]));
-
-  it("puts an open ask under Needs you, news under For your info, and what is settled or done under Done", () => {
-    const f = fixture();
-    f.team.pass("scout", "cleo-private", "Ben", "Can you review the deck?");
-    f.team.pass("reporter", "rep-main", "Ben", "The Q4 draft is ready.");
-    f.team.route({ kind: "done", botId: "scout", botName: "Scout", threadId: "ben-private", title: "Scout finished", body: "Daily digest: 3 new leads." }, { routine: true });
-    const approval = askOf(f, "rep-shared", approve("req-1"));
-    askOf(f, "rep-weekly", approve("req-2"));
-    const inbox = f.inboxOf(BEN).threadId;
-    const view = f.team.inbox.view(key(BEN.email))!;
-    expect(view).toMatchObject({ botId: "bens-chief", threadId: inbox });
-    expect(view.rows.map((row) => row.at)).toEqual(view.rows.map((row) => row.at).sort((a, b) => b - a));
-    expect(view.rows[0]).toMatchObject({ kind: "ask", tab: "needs-you", unread: true, card: { requestId: "req-2", tool: "Bash" }, from: { name: "Reporter" } });
-    expect(view.anchor, "the card in the chat sits under the newest ask").toBe(view.rows[0]!.id);
-    expect(tabs(f)).toEqual({
-      "Can you review the deck?": "info", "The Q4 draft is ready.": "info", "Daily digest: 3 new leads.": "info",
-      "Run: rm -rf ./build": "needs-you",
-    });
-    expect(view.rows.filter((row) => row.tab === "needs-you")).toHaveLength(2);
-
-    f.store.patchMessage("rep-shared", approval.id, { card: { ...approve("req-1"), answered: "allow" } });
-    const deck = view.rows.find((row) => row.text === "Can you review the deck?")!;
-    f.team.replyIn(session(BEN.email), inbox, deck.id, "Tonight.", {});
-    const report = view.rows.find((row) => row.text === "Daily digest: 3 new leads.")!;
-    expect(f.team.inbox.markDone(key(BEN.email), report.id)).toBe("done");
-    expect(f.team.inbox.markDone(key(BEN.email), view.rows[0]!.id), "an open ask is settled by answering it").toBe("an ask");
-    expect(f.team.inbox.markDone(key(CLEO.email), report.id), "only its own person").toBe("unknown");
-    const after = f.team.inbox.view(key(BEN.email))!.rows;
-    expect(after.filter((row) => row.tab === "needs-you").map((row) => row.card?.requestId)).toEqual(["req-2"]);
-    expect(after.filter((row) => row.tab === "info").map((row) => row.text)).toEqual(["The Q4 draft is ready."]);
-    expect(after.filter((row) => row.tab === "done")).toHaveLength(3);
-    expect(f.team.inbox.openAsks(inbox), "the badge counts what Needs you lists").toBe(1);
-  });
-
-  it("marks one line read, and tells the person's client each time what it lists changes", () => {
-    const f = fixture();
-    f.team.pass("scout", "cleo-private", "Ben", "Can you review the deck?");
-    const reply = f.store.appendMessage("scout-main", { role: "bot", kind: "text", text: "@Ben can you confirm the numbers?", turnId: "t1" });
-    f.store.patchMessage("scout-main", reply.id, { turnSucceeded: true });
-    const inbox = f.inboxOf(BEN).threadId;
-    const [deck, tag] = f.team.inbox.view(key(BEN.email))!.rows.slice().reverse();
-    const stamps = () => f.team.inbox.wire(inbox).inboxChangedAt ?? 0;
-    const before = stamps();
-    expect(f.team.inbox.markRead(key(BEN.email), deck!.id)).toBe(true);
-    expect(f.team.inbox.view(key(BEN.email))!.rows.find((row) => row.id === deck!.id)!.unread).toBe(false);
-    expect(f.team.inbox.view(key(BEN.email))!.rows.find((row) => row.id === tag!.id)!.unread).toBe(true);
-    expect(stamps()).toBeGreaterThan(before);
-    f.changed.length = 0;
-    f.said("scout-main", "Confirmed.", BEN);
-    expect(f.changed, "answered where it came from").toEqual([inbox]);
-    expect(tabs(f)["@Ben can you confirm the numbers?"]).toBe("done");
-    f.changed.length = 0;
-    f.team.inbox.markDone(key(BEN.email), deck!.id);
-    f.team.inbox.markRead(key(BEN.email), deck!.id);
-    expect(f.changed, "a second mark changes nothing").toEqual([inbox]);
-    expect(f.team.inbox.view(key(CLEO.email))?.rows ?? [], "Cleo's inbox holds nothing of Ben's").toEqual([]);
-    expect(f.team.inbox.view(key(ADA.email)), "no Chief, no DmzBot: no inbox").toBeNull();
-  });
-});
 
 describe("the inbox itself", () => {
   it("becomes the chat the person's brief was in, and moves when they crown another Chief", () => {
@@ -373,13 +171,6 @@ describe("the inbox itself", () => {
     expect(JSON.parse(readFileSync(join(f.dataDir, PERSON_INBOX_FILE), "utf8")).homes[key(BEN.email)].botId).toBe("reporter");
   });
 
-  it("forgets a person who left, and a deleted inbox", () => {
-    const f = fixture();
-    f.team.pass("scout", "scout-main", "Ben", "Hi");
-    f.team.inbox.forget(key(BEN.email));
-    expect(f.team.inbox.unseen(key(BEN.email))).toEqual([]);
-    expect(f.team.inbox.personOf(f.inboxOf(CLEO).threadId)).toBe(key(CLEO.email));
-  });
 });
 
 describe("what a confined conversation says", () => {

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { FolderDown, Github, Globe, Library, Loader2 } from "lucide-react";
+import { FolderDown, Github, Globe, Loader2 } from "lucide-react";
 
 import type { TemplateCard } from "../../shared/share-card";
 import { cn } from "@/lib/cn";
@@ -7,7 +7,7 @@ import { t } from "@/lib/i18n";
 import { exportTemplate } from "@/lib/template-share";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON } from "./AskCard";
 import type { PublishAction } from "./publish-template";
-import { TemplateButtons, TemplateCardBody, TemplateModal, TemplateNotes, TemplateRepoPublishDialog, useRepoPublishOffered, useTeamTemplatesOwner, useTemplateActions } from "./TemplateCard";
+import { TemplateButtons, TemplateCardBody, TemplateModal, TemplateNotes, TemplateRepoPublishDialog, useRepoPublishOffered, useTemplateActions } from "./TemplateCard";
 
 const deptActionChip = cn(ASK_CHIP, ASK_CHIP_IDLE);
 
@@ -15,7 +15,6 @@ const deptActionChip = cn(ASK_CHIP, ASK_CHIP_IDLE);
  * Publish waits for the name Published by starts with, and never runs for a card that can't be published. */
 function Shared({ card, action }: { card: TemplateCard; action?: PublishAction }) {
   const actions = useTemplateActions(card);
-  const team = useTeamTemplatesOwner();
   const repoOffered = useRepoPublishOffered();
   const [repo, setRepo] = useState(action === "repo");
   const pending = useRef(action === "repo" ? undefined : action);
@@ -26,8 +25,6 @@ function Shared({ card, action }: { card: TemplateCard; action?: PublishAction }
     pending.current = undefined;
     if (chosen === "community") {
       if (!card.fallback && !card.secret && card.status !== "published") void actions.publish();
-    } else if (chosen === "team") {
-      if (team) void actions.addToTeam(team);
     } else if (chosen === "save") void actions.save();
     else void actions.download();
   });
@@ -42,10 +39,6 @@ function Shared({ card, action }: { card: TemplateCard; action?: PublishAction }
         {repoOffered && <button type="button" data-template-repo onClick={() => setRepo(true)} disabled={actions.busy !== null} className={deptActionChip}>
           <Github size={14} aria-hidden="true" />{t("template.publishToRepo")}
         </button>}
-        {team && <button type="button" data-template-team onClick={() => void actions.addToTeam(team)} disabled={actions.busy !== null} className={deptActionChip}>
-          {actions.busy === "team" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Library size={14} aria-hidden="true" />}
-          {t("template.addToTeam", { team })}
-        </button>}
         {!actions.card.fallback && <button type="button" data-template-save onClick={() => void actions.save()} disabled={actions.busy !== null} className={deptActionChip}>
           {actions.busy === "save" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <FolderDown size={14} aria-hidden="true" />}
           {t("template.saveFolder")}
@@ -56,11 +49,10 @@ function Shared({ card, action }: { card: TemplateCard; action?: PublishAction }
   </>;
 }
 
-/** A department saved as a template: into the team's own templates first. Publishing to the community makes it public,
- * so it is a second step that shows what it does before it is done. */
+/** A department saved as a template: into a folder first. Publishing to the community makes it public, so it is a second
+ * step that shows what it does before it is done. */
 function DepartmentTemplate({ card }: { card: TemplateCard }) {
   const actions = useTemplateActions(card);
-  const team = useTeamTemplatesOwner();
   const repoOffered = useRepoPublishOffered();
   const [repo, setRepo] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -73,10 +65,7 @@ function DepartmentTemplate({ card }: { card: TemplateCard }) {
       <TemplateCardBody card={shown} />
     </div>
     {shown.status !== "gone" && !(publishing && shown.status === "draft") && <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-      {team && <button type="button" data-template-team onClick={() => void actions.addToTeam(team)} disabled={busy !== null} className={publicStep ? chip : ASK_PRIMARY_BUTTON}>
-        {busy === "team" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Library size={14} aria-hidden="true" />}{t("template.addToTeam", { team })}
-      </button>}
-      <button type="button" data-template-save onClick={() => void actions.save()} disabled={busy !== null} className={team || publicStep ? chip : ASK_PRIMARY_BUTTON}>
+      <button type="button" data-template-save onClick={() => void actions.save()} disabled={busy !== null} className={publicStep ? chip : ASK_PRIMARY_BUTTON}>
         {busy === "save" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <FolderDown size={14} aria-hidden="true" />}{t("template.saveFolder")}
       </button>
       {repoOffered && <button type="button" data-template-repo onClick={() => setRepo(true)} disabled={busy !== null} className={chip}>{t("template.publishToRepo")}</button>}

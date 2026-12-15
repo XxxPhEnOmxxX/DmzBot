@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bot as BotIcon, Check, ChevronLeft, ChevronRight, Cloud, Laptop, Loader2, Server } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { ipcErrorText, MY_CLOUD_TEAM } from "@/lib/cloud-send";
+import { ipcErrorText } from "@/lib/cloud-send";
 import { t } from "@/lib/i18n";
 import { botMoves, homeOf, livingPlaces, unreachable, type LivingPlace, type LivingPlaceKind, type PageOf } from "@/lib/lives-on";
 import { targetLine } from "@/lib/place-move";
@@ -254,7 +254,7 @@ export function LivesOnLine({ bot, align = "center" }: { bot: Bot; align?: "cent
     return () => { alive = false; off?.(); };
   }, []);
   if (places.length < 2 || isPlacedBot(bot)) return null;
-  const place = homeOf(bot, places, MY_CLOUD_TEAM);
+  const place = homeOf(places);
   if (!place) return null;
   const moves = place.here ? botMoves({ places, toCloud: move.can(bot), offers }) : [];
   const state = blockLine(place);

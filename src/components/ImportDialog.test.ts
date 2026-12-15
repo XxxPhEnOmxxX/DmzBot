@@ -38,7 +38,6 @@ const typeInto = (input: HTMLInputElement, value: string) => {
 };
 
 afterEach(() => { vi.clearAllMocks(); delete (window as { ogb?: unknown }).ogb; document.body.innerHTML = ""; place.state = {}; place.admin = null; });
-const onTeam = () => { place.state = { config: { team: { id: "t1", name: "Acme" } } }; place.admin = true; };
 
 describe("Import", () => {
   it("previews a pasted GitHub link, then adds it and says how many apps to connect", async () => {
@@ -69,42 +68,6 @@ describe("Import", () => {
     try {
       await vi.waitFor(() => expect(document.body.textContent).toContain("That GitHub folder has no bot.md or team.md."));
       expect(api).toHaveBeenCalledWith("/api/share/import?preview=1", { method: "POST", body: JSON.stringify({ url: LINK }) });
-    } finally { view.unmount(); }
-  });
-
-  it("lists the team's templates for its admins: name, kind, who added it; opens one and removes one", async () => {
-    onTeam();
-    const listed = [
-      { slug: "quill", name: "Quill", scope: "bot", tagline: "Writes outreach.", addedBy: "Olive", addedAt: Date.now() - 2 * 3_600_000 },
-      { slug: "sales-desk", name: "Sales desk", scope: "department", tagline: "", addedAt: Date.now() - 30_000 },
-    ];
-    api.mockImplementation(async (path: string) => path === "/api/share/library" ? { team: "Acme", templates: listed }
-      : path.startsWith("/api/share/library/") ? { ok: true } : { details });
-    const view = mount(createElement(ImportDialog, { onClose: vi.fn(), onAdded: vi.fn() }));
-    try {
-      await vi.waitFor(() => expect(document.body.textContent).toContain("From Acme's templates"));
-      const row = document.querySelector("[data-team-template=quill]")!;
-      expect(row.textContent).toContain("Quill");
-      expect(row.textContent).toContain("Bot");
-      expect(row.textContent).toContain("Added by Olive · 2 hr ago");
-      expect(document.querySelector("[data-team-template=sales-desk]")!.textContent).toContain("Department");
-      document.querySelector<HTMLButtonElement>("[aria-label='Remove Sales desk']")!.click();
-      await vi.waitFor(() => expect(document.querySelector("[data-team-template=sales-desk]")).toBeNull());
-      expect(api).toHaveBeenCalledWith("/api/share/library/sales-desk", { method: "DELETE" });
-      (row.querySelector("button") as HTMLButtonElement).click();
-      await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/share/import?preview=1", { method: "POST", body: JSON.stringify({ library: "quill" }) }));
-      await vi.waitFor(() => expect(document.body.textContent).toContain("Apps to connect"));
-    } finally { view.unmount(); }
-  });
-
-  it("shows no team list off a Team Cloud or to someone who isn't its owner or an admin", async () => {
-    place.state = { config: { team: { id: "t1", name: "Acme" } } };
-    place.admin = false;
-    const view = mount(createElement(ImportDialog, { onClose: vi.fn(), onAdded: vi.fn() }));
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(document.querySelector("[data-team-templates]")).toBeNull();
-      expect(api).not.toHaveBeenCalledWith("/api/share/library", undefined);
     } finally { view.unmount(); }
   });
 
@@ -141,26 +104,6 @@ describe("a department's Share", () => {
       button("Publish to community")!.click();
       await vi.waitFor(() => expect(document.body.textContent).toContain("View pull request"));
       expect(document.body.textContent).toContain("Copy link");
-    } finally { view.unmount(); }
-  });
-
-  it("adds it to the team's templates for an admin, and says when it replaced one", async () => {
-    onTeam();
-    let replaced = false;
-    api.mockImplementation(async (path: string) => {
-      if (path === "/api/share/export") return card;
-      const answer = { template: { slug: "sales-desk", name: "Sales desk", scope: "department", tagline: "", addedAt: 1 }, replaced };
-      replaced = true;
-      return answer;
-    });
-    const view = mount(createElement(ShareTemplateDialog, { target: { department: "Sales desk" }, onClose: vi.fn() }));
-    try {
-      await vi.waitFor(() => expect(button("Add to Acme's templates")).toBeTruthy());
-      button("Add to Acme's templates")!.click();
-      await vi.waitFor(() => expect(document.body.textContent).toContain("Added to Acme's templates"));
-      expect(api).toHaveBeenCalledWith("/api/share/tpl2/library", { method: "POST", body: "{}" });
-      button("Add to Acme's templates")!.click();
-      await vi.waitFor(() => expect(document.body.textContent).toContain("Replaced in Acme's templates. The previous one is kept."));
     } finally { view.unmount(); }
   });
 
@@ -203,19 +146,6 @@ describe("a department's Share", () => {
       await vi.waitFor(() => expect(document.body.textContent).toContain("Acme's rules turn GitHub off."));
       expect(button("Open Apps")).toBeUndefined();
       expect(document.body.textContent).not.toContain("Connect GitHub in Apps first.");
-    } finally { view.unmount(); }
-  });
-
-  it("offers no repository or team library to a team member", async () => {
-    place.state = { config: { team: { id: "t1", name: "Acme" } } };
-    place.admin = false;
-    api.mockResolvedValue(card);
-    const view = mount(createElement(ShareTemplateDialog, { target: { department: "Sales desk" }, onClose: vi.fn() }));
-    try {
-      await vi.waitFor(() => expect(button("Publish to community…")).toBeTruthy());
-      expect(button("Save folder…")).toBeTruthy();
-      expect(button("Your GitHub repo…")).toBeUndefined();
-      expect(button("Add to Acme's templates")).toBeUndefined();
     } finally { view.unmount(); }
   });
 

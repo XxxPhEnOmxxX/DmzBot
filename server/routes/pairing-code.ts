@@ -31,7 +31,7 @@ export async function createPairingCode(req: IncomingMessage, res: ServerRespons
     opened = deps.sessions.openPairing(requested.installation && !requested.renewal ? { ...requested, restore: true } : requested);
   } catch (error) {
     const refused = (error as { code?: unknown }).code;
-    if (refused === "cloud_personal" || refused === "installation_removed") return json(res, 403, { error: (error as Error).message, code: refused, ...userErrorFields(error) });
+    if (refused === "installation_removed") return json(res, 403, { error: (error as Error).message, code: refused, ...userErrorFields(error) });
     throw error;
   }
   const base = pairingLinkBase(deps.publicUrl(), auth.kind === "session" ? requestOrigin(req) : null);

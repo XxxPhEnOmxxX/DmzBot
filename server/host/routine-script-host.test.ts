@@ -3,15 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { cleanScript } from "../routine-input.ts";
-import { setScriptsRefused, TEAM_CLOUD_SCRIPTS } from "../routine-script-place.ts";
-import { scriptSha256 } from "../routine-script.ts";
-import type { Routine } from "../routines.ts";
-import { routineScriptChecks, routineScriptTools, type RoutineScriptHost } from "./routine-script-host.ts";
+import { routineScriptTools, type RoutineScriptHost } from "./routine-script-host.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
-  setScriptsRefused(null);
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -25,7 +20,7 @@ function host(over: Partial<RoutineScriptHost> = {}): RoutineScriptHost & { mint
     browserIntegration: async () => ({ integration: { env: { DMZ_BROWSER_TOKEN: "b" } } }),
     bot: (id) => (id === "own" ? { id, cwd: join(root, "own-folder") } : { id }),
     workspaceDir: (botId) => join(root, "bots", botId),
-    team: false, minted, ended, ...over,
+    minted, ended, ...over,
   };
 }
 
@@ -50,13 +45,4 @@ describe("a routine script's run on this server", () => {
     expect(h.ended).toEqual(["revoke routine-script-r1 gen-1", "release routine-script-r1"]);
   });
 
-  it("refuses scripts on a Team Cloud, when one is saved and when one already there runs", async () => {
-    const checks = routineScriptChecks(undefined, host({ team: true }));
-    expect(() => cleanScript({ code: "return;" })).toThrow(TEAM_CLOUD_SCRIPTS);
-    const code = "return { send: { prompt: 'x' } };";
-    const routine = { id: "r1", botId: "b", prompt: "Do it.", schedule: { type: "interval", everyMinutes: 5, anchorAt: 0 }, script: { code, sha256: scriptSha256(code), uses: [] } } as unknown as Routine;
-    expect(await checks.check(routine, { manual: false })).toMatchObject({ trouble: expect.stringContaining("Team Cloud"), script: { outcome: "failed" } });
-    routineScriptChecks(undefined, host());
-    expect(cleanScript({ code: "return;" })).toMatchObject({ uses: [] });
-  });
 });

@@ -105,9 +105,7 @@ describe("botMoves", () => {
 
 describe("homeOf", () => {
   const places = livingPlaces({ page: { kind: "computer" }, saved: [LOCAL, CLOUD], together: off });
-  it("is this page's place, or My Cloud once the bot moved there", () => {
-    expect(homeOf({}, places, "my-cloud")?.key).toBe("computer");
-    expect(homeOf({ movedTo: { state: "moving", team: { id: "my-cloud" } } }, places, "my-cloud")?.key).toBe("computer");
-    expect(homeOf({ movedTo: { state: "moved", team: { id: "my-cloud" } } }, places, "my-cloud")?.key).toBe("cloud");
+  it("is this page's place", () => {
+    expect(homeOf(places)?.key).toBe("computer");
   });
 });

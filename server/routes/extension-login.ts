@@ -56,7 +56,6 @@ export interface ExtensionLoginDeps {
   sessions: Pick<SessionRegistry, "openPairing" | "exchange" | "revoke" | "revokeInstallation">;
   /** `chrome-extension://<id>` origins DmzBot calls from. */
   extensionOrigins(): ReadonlySet<string>;
-  hosted: boolean;
   desktopManaged: boolean;
   /** Where a program on this machine may be a bot's shell rather than a person. */
   serviceLoopback(): boolean;
@@ -147,7 +146,6 @@ export function createExtensionLogin(deps: ExtensionLoginDeps) {
     if (!isJson(req)) return [415, "extension_login_bad_request", "send the sign-in request as JSON (content-type: application/json)"];
     const origin = header(req.headers.origin)?.toLowerCase();
     if (!origin || !deps.extensionOrigins().has(origin)) return [403, "extension_login_not_extension", "only DmzBot, the Chrome extension, signs in here"];
-    if (deps.hosted) return [403, "extension_login_hosted", "Sign in through the workspace portal."];
     if (!deps.desktopManaged) return [403, "extension_login_not_desktop", "DmzBot signs in through the DmzBot desktop app; this server is not run by it"];
     if (deps.serviceLoopback()) return [403, "extension_login_service_loopback", "on this shared server a program here may not ask to sign in"];
     if (isProxied(req) || !isLoopbackHost(header(req.headers.host))) return [403, "extension_login_remote", "DmzBot signs in only from the Chrome on this computer"];

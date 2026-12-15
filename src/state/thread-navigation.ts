@@ -4,7 +4,6 @@ import { openPersonWait, overtakenQuestions, restingOnPerson } from "../../share
 import { visibleMessages } from "./snapshot-navigation";
 import type { Action, AppState, Bot } from "./store";
 import { openOwnTeamChat, teamChats } from "./team-chats";
-import { teamThreadToOpen } from "./team-side";
 import { openFeedThread, roomFeedShows, type FeedRoom } from "@/lib/room-feed";
 
 interface NotificationThreadOwner extends Partial<FeedRoom> {
@@ -63,8 +62,6 @@ function openBotDestination(
   threadsShown: boolean,
   open: (threadId: string, switchTask: boolean) => void,
 ) {
-  const shared = teamThreadToOpen(bot, teamChats());
-  if (shared) return open(shared, true);
   if (openOwnTeamChat(dispatch, bot, (threadId) => open(threadId, true))) return;
   const opened = botOpensTo(bot, threadsShown);
   open(opened, opened !== bot.threadId);

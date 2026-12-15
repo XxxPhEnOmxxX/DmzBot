@@ -35,7 +35,7 @@ const HARNESS = "http://127.0.0.1:8799";
 const CHIEF = { DMZ_CHIEF_OF_STAFF: "1", DMZ_COMPUTER_SELECTION: "1" };
 const NON_CHIEF = { DMZ_CHIEF_OF_STAFF: "0", DMZ_COMPUTER_SELECTION: "1" };
 const FULLEST = { ...CHIEF, DMZ_SKILL_AUTHORING_ENABLED: "1", DMZ_SHARED_COMPUTERS_ENABLED: "1", DMZ_VOICE_NOTES: "1", DMZ_X_RESEARCH: "1",
-  DMZ_RESEARCH: "1", DMZ_TEAM_PEOPLE: "1", DMZ_TEAM_BOARD: "1", DMZ_IMAGE_GENERATION: "1", DMZ_APP_HOSTING: "1" };
+  DMZ_RESEARCH: "1", DMZ_TEAM_PEOPLE: "1", DMZ_IMAGE_GENERATION: "1", DMZ_APP_HOSTING: "1" };
 const agentsList = (env: Record<string, string>) => agentsToolList(env).listed as ListedTool[];
 const catalog = (tools: unknown) => tools as readonly ListedTool[];
 

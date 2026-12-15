@@ -91,30 +91,11 @@ then connecting with the code, then connected. `begin` ran once, with the
 default Admin. Screenshots are in `.dmz-scratch/verify-evidence/onboarding/`.
 
 Not covered here: the real Electron preload bridge and a real Admin enrolment
-(see [organization connection](organization-settings.md), not rerun for this
+(not rerun for this
 change), and a real hosted tenant's browser. The hosted beat set was rendered
 from a temporary preview entry, not reached through a hosted sign-in. The
 organization row now sits under Other ways on the first screen; its states are
 covered by the tests in the table.
-
-## A new Cloud's welcome
-
-```sh
-node --experimental-strip-types scripts/verify-cloud-welcome.ts
-```
-
-It launches the isolated fake-engine fixture and mounts the whole app
-(`scripts/testing/cloud-welcome-preview.tsx`) in a Vite preview whose
-session and config answer as a Cloud home's owner, with Claude signed out and
-the trial's Claude credit in the engine list. Open the printed `previewUrl`:
-
-- `?desktop=1` adds the reduced bridge a Cloud's page gets in the desktop app;
-  `?move=copy` or `?move=done` shows the one-time move on its way or landed
-  (6 bots, 142 chats, 4 routines).
-- `?step=engine`, `?step=files` or `?step=done` opens the welcome on that step;
-  `?skin=daylight` (or any skin) picks the skin.
-- `POST /__fixture/engines?mode=signed-in` (or `signed-out`, `credit`) changes
-  the engine list for the next load.
 
 ## Bring what you already use (Oct 16 2026)
 
@@ -147,7 +128,7 @@ window itself.
 ## Straight into the chat
 
 ```sh
-pnpm exec vitest run src/lib/onboarding.test.ts src/lib/default-bot.test.ts src/lib/corner-popup.test.ts src/components/onboarding src/components/HelperIntro.test.ts src/components/AppNotices.test.ts src/components/DmzBotWelcome.gate.test.ts src/components/TeamWelcome.test.ts
+pnpm exec vitest run src/lib/onboarding.test.ts src/lib/default-bot.test.ts src/lib/corner-popup.test.ts src/components/onboarding src/components/HelperIntro.test.ts src/components/AppNotices.test.ts src/components/DmzBotWelcome.gate.test.ts
 ```
 
 - `src/components/onboarding/WelcomeFlow.test.ts` renders the flow in
@@ -167,8 +148,6 @@ pnpm exec vitest run src/lib/onboarding.test.ts src/lib/default-bot.test.ts src/
   `src/components/onboarding/FirstConversationTour.test.ts` keeps its
   spotlights off; `src/components/DmzBotWelcome.gate.test.ts` keeps DmzBot's
   first-launch card for older installs only.
-- `src/components/TeamWelcome.test.ts` checks a teammate's finished welcome
-  counts What's new as seen.
 - `src/components/onboarding/GuidedTour.test.ts` and
   `src/components/onboarding/WelcomeGate.test.ts` check the app tour never
   starts by itself, also after a reload.

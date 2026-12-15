@@ -11,7 +11,6 @@ import { FakeBackend } from "../browser/testing/fake-chrome.ts";
 import { SCRIPT_TOOL } from "../browser/script-tool.ts";
 import { TOOL_LIST } from "../browser/tools.ts";
 import { browserEgress } from "../browser/egress/registry.ts";
-import { REDDIT_REFUSAL } from "../browser/egress/reddit.ts";
 import type { Audience } from "../audience.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import { BoxRequiredError } from "../bot-box/box.ts";
@@ -50,8 +49,8 @@ afterEach(async () => { await Promise.all(hosts.splice(0).map((host) => host.bro
 
 const turn = { threadId: "thread-1", generation: "gen-1" };
 
-function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = false, server = false, hosted = false, device, lendRefusal, holder, audienceOf, bots: botIds = ["scout"], browserBox, lentChrome, turnResources, browsersAtOnce, agentNetwork }: {
-  cloudHome?: boolean; server?: boolean; hosted?: boolean; device?: BrowserHostDeps["device"]; lendRefusal?: BrowserHostDeps["lendRefusal"]; holder?: (resource: string) => TurnOwner | undefined;
+function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = false, server = false, lendRefusal, holder, audienceOf, bots: botIds = ["scout"], browserBox, lentChrome, turnResources, browsersAtOnce, agentNetwork }: {
+  cloudHome?: boolean; server?: boolean; lendRefusal?: BrowserHostDeps["lendRefusal"]; holder?: (resource: string) => TurnOwner | undefined;
   audienceOf?: BrowserHostDeps["audienceOf"]; bots?: string[]; browserBox?: BrowserHostDeps["browserBox"];
   lentChrome?: BrowserHostDeps["lentChrome"]; turnResources?: BrowserHostDeps["turnResources"]; browsersAtOnce?: BrowserHostDeps["browsersAtOnce"]; agentNetwork?: BrowserHostDeps["agentNetwork"];
 } = {}) {
@@ -72,10 +71,7 @@ function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = fal
     activeInternalGenerationByThread: new Map([[turn.threadId, turn.generation]]),
     mintInternalCapability: (capability) => { minted.push(capability); return "capability-token"; },
     DESKTOP_MANAGED: !cloudHome && !server,
-    CLOUD_HOME: cloudHome ? { machineId: "m-1" } : null,
-    HOSTED_WORKSPACE: hosted,
     PORT: 4100,
-    device,
     lendRefusal,
     audienceOf,
     browserBox,
@@ -97,7 +93,6 @@ describe("the bots' browser host and the engine memory guard", () => {
       activeInternalGenerationByThread: new Map(),
       mintInternalCapability: () => "capability-token",
       DESKTOP_MANAGED: false,
-      CLOUD_HOME: { machineId: "m-1" },
       PORT: 4100,
       engineMemory: { useBrowsers: (browsers) => { told.push(browsers); } },
     });
@@ -225,15 +220,13 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
     expect(host.engineSummary({ kind: "unavailable", reason: "agent-browser is not installed", myChrome: true }).proxyConfigured).toBeUndefined();
   });
 
-  it("offers the owner's local-sites switch on a self-hosted server, but never on a shared company workspace", () => {
+  it("offers the owner's local-sites switch on a self-hosted server", () => {
     const unavailable = { kind: "unavailable" as const, reason: "agent-browser is not installed", myChrome: false };
-    for (const hosted of [false, true]) {
-      const { cfg, host } = setup("agent-browser", { server: true, hosted });
-      cfg.browserEngine = { engine: "agent-browser", egress: { localNetwork: true, allow: ["10.0.0.5"] } };
-      expect(host.engineSummary(unavailable).serverSites).toBe(hosted ? undefined : true);
-      expect(browserEgress.rules().localNetwork).toBe(!hosted);
-      expect(browserEgress.rules().allowed("10.0.0.5", 80)).toBe(!hosted);
-    }
+    const { cfg, host } = setup("agent-browser", { server: true });
+    cfg.browserEngine = { engine: "agent-browser", egress: { localNetwork: true, allow: ["10.0.0.5"] } };
+    expect(host.engineSummary(unavailable).serverSites).toBe(true);
+    expect(browserEgress.rules().localNetwork).toBe(true);
+    expect(browserEgress.rules().allowed("10.0.0.5", 80)).toBe(true);
     const desktop = setup("agent-browser");
     desktop.cfg.browserEngine = { engine: "agent-browser", egress: { allow: ["10.0.0.5"] } };
     expect(desktop.host.engineSummary(unavailable).serverSites).toBeUndefined();
@@ -294,36 +287,6 @@ describe("the agents' network in the bots' browser gate (server mode)", () => {
     expect(governed.agentNetwork?.()).toBe(source);
     expect(plain.who).toBeUndefined();
     expect(plain.agentNetwork).toBeUndefined();
-  });
-});
-
-describe("the person's lent computer's connection, for a bot's browser on My Cloud", () => {
-  it("is offered only while the last turn to hold that browser may use the lent computer", () => {
-    const configure = vi.spyOn(browserEgress, "configure");
-    const holders = new Map<string, TurnOwner>();
-    const upstream = { open: async () => ({ refused: "port" as const }) };
-    setup(undefined, { cloudHome: true, device: () => upstream, lendRefusal: (turn) => (turn.threadId === "owner-thread" ? null : "someone-else"), holder: (resource) => holders.get(resource) });
-    const device = configure.mock.lastCall![0].device!;
-    configure.mockRestore();
-    expect(device("bot-1"), "a browser no turn has held is the person's own").toBe(upstream);
-    holders.set("browser:bot-1", { threadId: "guest-thread", generation: "g1" });
-    expect(device("bot-1"), "held by a turn that may not use the lent computer").toBeNull();
-    holders.delete("browser:bot-1");
-    expect(device("bot-1"), "its pages stay off the computer after that turn ends").toBeNull();
-    expect(device("bot-2"), "another browser keeps its own verdict").toBe(upstream);
-    holders.set("browser:bot-1", { threadId: "owner-thread", generation: "g2" });
-    expect(device("bot-1")).toBe(upstream);
-    holders.delete("browser:bot-1");
-    expect(device("bot-1"), "and on it after the person's own turn ends").toBe(upstream);
-  });
-
-  it("is never offered to a browser a turn holds when the host can't tell who may use the lent computer", () => {
-    const configure = vi.spyOn(browserEgress, "configure");
-    const upstream = { open: async () => ({ refused: "port" as const }) };
-    setup(undefined, { cloudHome: true, device: () => upstream, holder: () => ({ threadId: "t", generation: "g" }) });
-    const device = configure.mock.lastCall![0].device!;
-    configure.mockRestore();
-    expect(device("bot-1")).toBeNull();
   });
 });
 
@@ -516,7 +479,6 @@ describe("My Chrome on My Cloud, through the person's lent Chrome", () => {
     const failed = { isError: true, content: [{ type: "text", text: "Element not found" }] };
     engine.mockResolvedValue(failed);
     expect(await call(builtIn, GUEST), "neither the someone-else nor the not-lent answer, and no guidance after").toEqual(failed);
-    expect(await call(builtIn, GUEST, { name: "agent_browser_open", arguments: { url: "https://www.reddit.com/" } }), "the Cloud's egress rule still applies").toEqual({ isError: true, content: [{ type: "text", text: REDDIT_REFUSAL }] });
     expect(engine).toHaveBeenCalledOnce();
   });
 
@@ -607,13 +569,7 @@ describe("configured My Chrome targets", () => {
 });
 
 describe("how long an unused browser stays open", () => {
-  it("is three minutes on a Cloud home and ten on a desktop, unless config.json sets it (0 for never, on a desktop only)", () => {
-    const cloud = setup(undefined, { cloudHome: true });
-    expect(cloud.host.browserIdleMs()).toBe(3 * 60_000);
-    cloud.cfg.browserEngine = { idleTimeoutMinutes: 20 };
-    expect(cloud.host.browserIdleMs()).toBe(20 * 60_000);
-    cloud.cfg.browserEngine = { idleTimeoutMinutes: 0 };
-    expect(cloud.host.browserIdleMs(), "a Cloud home keeps closing unused browsers").toBe(3 * 60_000);
+  it("is ten minutes on a desktop, unless config.json sets it (0 for never)", () => {
     const desktop = setup(undefined);
     expect(desktop.host.browserIdleMs()).toBe(10 * 60_000);
     desktop.cfg.browserEngine = { idleTimeoutMinutes: 0 };
@@ -675,15 +631,6 @@ describe("a deleted bot's browser", () => {
   const deleted = { type: "dmzbot:browser-bot-deleted" as const, requestId: "00000000-0000-4000-8000-000000000000", botId: "gone" };
   const closed = () => vi.mocked(closeBrowserSession).mock.calls.map(([binary, env]) => `${binary} ${env.AGENT_BROWSER_SESSION}`);
 
-  it("on a Cloud home, is closed and its sign-ins erased with the image's agent-browser", async () => {
-    engines();
-    const { host } = setup(undefined, { cloudHome: true });
-    expect(await host.eraseDeletedBrowser(deleted)).toBe(true);
-    expect(vi.mocked(clearBrowserSessionState).mock.calls.map(([binary, session]) => `${binary} ${session}`)).toEqual([`${PATH_ENGINE} bot-gone`]);
-    vi.mocked(clearBrowserSessionState).mockResolvedValue(false);
-    expect(await host.eraseDeletedBrowser(deleted)).toBe(false);
-  });
-
   it("elsewhere, is erased only with the agent-browser DmzBot installed, and otherwise just closed", async () => {
     engines();
     const { host } = setup(undefined);
@@ -695,19 +642,8 @@ describe("a deleted bot's browser", () => {
     expect(vi.mocked(clearBrowserSessionState).mock.calls.map(([binary, session]) => `${binary} ${session}`)).toEqual([`${MANAGED_ENGINE} bot-gone`]);
   });
 
-  it("on a Cloud home, is closed by the minute's sweep even after this run used it, and nobody else's browser is", async () => {
-    engines();
-    daemons(["bot-gone", "default", "work-own"]);
-    const { host } = setup(undefined, { cloudHome: true });
-    host.usedBrowserSessions.set("bot-gone", { command: PATH_ENGINE, env: {} });
-    host.browserSweep.start();
-    await vi.waitFor(() => expect(closed()).toContain(`${PATH_ENGINE} bot-gone`));
-    expect(closed()).toEqual([`${PATH_ENGINE} bot-gone`]);
-    await host.browserSweep.closeAll();
-  });
-
-  it("on a Team Cloud, is erased for every audience it had: each member's, each group chat's and the team's", async () => {
-    engines();
+  it("is erased for every audience it had: each member's, each group chat's and the team's", async () => {
+    engines({ managed: true });
     forgetAudiences();
     const { host } = setup(undefined, { cloudHome: true, audienceOf: teamAudiences });
     host.currentBrowserSession("gone", undefined, "member:p_ada");
@@ -719,19 +655,6 @@ describe("a deleted bot's browser", () => {
     const again = setup(undefined, { cloudHome: true, audienceOf: teamAudiences });
     expect(await again.host.eraseDeletedBrowser({ ...deleted, type: "dmzbot:browser-profile-deleted", botId: undefined, partitionId: "p-work" })).toBe(true);
     expect(vi.mocked(clearBrowserSessionState).mock.calls.map(([, session]) => session)).toEqual(["p-work", `p-work${ADA}`, `p-work${ROOM}`]);
-  });
-
-  it("on a Team Cloud, keeps each member's browser of a live bot open between turns, and closes a deleted bot's", async () => {
-    engines();
-    forgetAudiences();
-    daemons([`bot-scout${ADA}`, `bot-gone${ADA}`]);
-    const { host } = setup(undefined, { cloudHome: true, audienceOf: teamAudiences });
-    host.currentBrowserSession("scout", undefined, "member:p_ada");
-    for (const session of [`bot-scout${ADA}`, `bot-gone${ADA}`]) host.usedBrowserSessions.set(session, { command: PATH_ENGINE, env: {} });
-    host.browserSweep.start();
-    await vi.waitFor(() => expect(closed()).toContain(`${PATH_ENGINE} bot-gone${ADA}`));
-    expect(closed()).toEqual([`${PATH_ENGINE} bot-gone${ADA}`]);
-    await host.browserSweep.closeAll();
   });
 
   afterEach(() => forgetAudiences());

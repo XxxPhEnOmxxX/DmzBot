@@ -208,11 +208,6 @@ export function signInWithBrowserGrant(credential: string, attemptId: string, fe
   return pairWithCode({ code: credential, label: defaultDeviceLabel(), attemptId, browser: true }, fetchImpl);
 }
 
-export function cloudOwnerOf(session: unknown): string | null {
-  const record = Object(session) as { cloudHome?: unknown; owner?: unknown };
-  return record.cloudHome === true && typeof record.owner === "string" && record.owner ? record.owner : null;
-}
-
 async function postAuth(path: string, body: Record<string, unknown>, fetchImpl: typeof serverFetch): Promise<{ ok: true } | { ok: false; error: string }> {
   let res: Response;
   try {

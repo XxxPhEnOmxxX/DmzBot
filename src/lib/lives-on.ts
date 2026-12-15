@@ -101,8 +101,7 @@ export function botMoves({ places, toCloud, offers }: { places: readonly LivingP
   return moves;
 }
 
-/** The place a bot of this page lives in: My Cloud once it moved there, else the page's own. */
-export function homeOf(bot: { movedTo?: { state: string; team: { id: string } } | null }, places: readonly LivingPlace[], cloudTeam: string): LivingPlace | null {
-  if (bot.movedTo?.state === "moved" && bot.movedTo.team.id === cloudTeam) return places.find((place) => place.kind === "my-cloud") ?? null;
+/** The place a bot of this page lives in: the page's own. */
+export function homeOf(places: readonly LivingPlace[]): LivingPlace | null {
   return places.find((place) => place.here) ?? null;
 }

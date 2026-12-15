@@ -2018,3 +2018,71 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - um teste trava a volta: nada fora de `docs` cita `server/model-catalog` nem `models-dev.snapshot`;
   - os presets e as regras do Codex ficam no histórico (4854a985) para a 2026-12-14-27, se ela quiser um catálogo;
   - o único conflito novo com a 2026-12-13-06 é uma linha vizinha em `.gitattributes`; a 15-09 pode entrar antes ou depois dela. Code Review pelo #10.
+
+<a id="15-05-descartada"></a>
+
+## 2026-12-15 — Mudança 2026-12-15-05 descartada: não se reproduz
+
+- **Pergunta:** a 2026-12-15-05 dizia que a linha de atualização automática aparece com o atualizador em modo `manual`. O plano curto, só de leitura, mostrou que `AutoUpdatesRow` (`src/components/AppSettingsRows.tsx`) devolve `null` com o estado `manual` desde a 2026-12-09-04 (`45b25a9a`), e que `AutoUpdatesRow.dom.test.ts`, `SettingsModal.updates.test.ts` e `electron/updater.test.mjs` já travam isso. O achado leu só a montagem em `AppPages.tsx`.
+- **Citação:** à pergunta "Posso marcar a 15-05 como descartada, apontando o commit `45b25a9a` e os testes que já a cobrem?", o usuário respondeu "Sim".
+- **Escopo:** a 2026-12-15-05.
+- **Efeito:** a mudança fica `descartada`, sem código; se a opção existe quando o app ganhar uma fonte de atualização é decisão da 2026-12-12-06.
+
+<a id="e13-e-validacao-da-12-09"></a>
+
+## 2026-12-15 — E13 da 2026-12-12-09: imagens privadas no GHCR a partir do repositório público; validação sem VM 24.04 limpa
+
+- **Pergunta:** com o repositório público, o job `publish` do `docker.yml` recusa publicar, e sem imagem o `install.sh` não instala (opções a, b e c em [`#emendas-e14-a-e16-da-12-09`](#emendas-e14-a-e16-da-12-09)). A Tarefa 10 pede uma VM Ubuntu 24.04 limpa, que o usuário não tem.
+- **Citação:** "6 não tenho como providenciar essa vm ubuntu limpa"; "restante todas recomendações".
+- **Escopo:** o plano da 2026-12-12-09 (Tarefas 4, 5, 8 e 10).
+- **Efeito:**
+  - **E13 (opção b):** o job `publish` deixa de exigir repositório privado; as imagens `dmz` e `caddy` vão ao GHCR como pacotes **privados**, assinadas com cosign, com SBOM e scanner, e cada VM as baixa com o próprio token (Q226). A Tarefa 4 começa depois do merge da 2026-12-13-06, que também toca o `docker.yml`.
+  - **Validação sem VM 24.04 limpa:** a VM de desenvolvimento não tem virtualização aninhada (sem `/dev/kvm`). O e2e da Tarefa 8 roda num runner `ubuntu-24.04` do GitHub, que é uma VM 24.04 de verdade; a Tarefa 10 roda num contêiner de sistema LXD Ubuntu 24.04 nessa VM, com Docker dentro, e registra o que um contêiner não prova (kernel e AppArmor do host, que é 26.04). A prova numa VM 24.04 de cliente fica para a primeira instalação real.
+  - A renovação do certificado curinga fica com o usuário, na manhã de 16/12.
+  - Começar pelo grilling da 2026-12-14-23; a verificação das entregues começa pela 2026-12-15-04 e pela 2026-12-14-35; mockups do 6b, a conta da 2026-12-14-27 e o plano da 2026-12-14-30 esperam a raia do servidor chegar a elas.
+
+<a id="nc-6-da-13-06"></a>
+
+## 2026-12-15 — NC-6 da 2026-12-13-06: três commits da trilha A com o teste de vocabulário vermelho
+
+- **Pergunta:** o Code Review aprovou o grupo H da T7 (`7b7f05d593..62d40af9`) e apontou que `2695dfcd2f`, `8199829f50` e `3c448442b1` ficaram com um teste de vocabulário vermelho, corrigido em `62d40af9`; a NC-1 (`#t7-da-13-06`) disse que nenhum outro commit da trilha A podia ficar vermelho.
+- **Citação:** decisão do orquestrador, como na NC-1.
+- **Escopo:** 2026-12-13-06, trilha A.
+- **Efeito:**
+  - exceção à regra "cada commit verde" só para esses três commits, sem reescrever a história: a branch é local, a trilha B e a junção já partem dela, e `62d40af9` fecha o vermelho;
+  - daqui até o PR, nenhum commit das duas trilhas fica vermelho; o próximo caso volta ao executor para corrigir antes do relatório;
+  - os itens 10 e 11 da tabela saem na 13-06, como o usuário decidiu em [`#tabela-da-13-06`](#tabela-da-13-06) (retirar), apesar de a tabela do executor recomendar religar; o item 17 fica só com `electron/team-move.mjs`, porque `team-move-main.mjs` já saiu na T8 da trilha B.
+
+<a id="14-23-adiada"></a>
+
+## 2026-12-15 — 2026-12-14-23 adiada: sem grilling agora
+
+- **Pergunta:** o grilling da 2026-12-14-23 (agent-browser no modo servidor) estava como o próximo da lista de decisões do usuário.
+- **Citação:** "Não quero implementar navegador de bot agora".
+- **Escopo:** a 2026-12-14-23 e a ordem das decisões pendentes.
+- **Validade:** até o usuário pedir.
+- **Efeito:** a 2026-12-14-23 continua aberta, sem grilling nem execução; os levantamentos ficam guardados. No modo servidor os bots seguem com o motor Chrome que já existe; a versão de teste usa esse motor, fora da caixa enquanto valer [`#versao-de-teste-sem-caixa`](#versao-de-teste-sem-caixa). A emenda E14 da 2026-12-12-09 (provar o navegador dos bots dentro da caixa no Ubuntu 24.04) não muda, porque trata do Chrome que já existe, não do agent-browser.
+
+<a id="nc-7-e-nc-8-da-13-06"></a>
+
+## 2026-12-15 — NC-7 e NC-8 da 2026-12-13-06: reescrever a trilha B depois de `e949a59c`
+
+- **Pergunta:** o Code Review reprovou a trilha B (`e949a59c..9c5dea54`): a catraca `per-person-surfaces.dom.test.ts` fica vermelha em seis commits (NC-7) e `server/app-settings/places.test.ts` fica vermelho de `a1d3d57b` até a ponta, por uma chave `teamNews.*` que cita um lugar das Configurações que saiu (NC-8).
+- **Citação:** decisão do orquestrador, aplicando [`#nc-6-da-13-06`](#nc-6-da-13-06) ("o próximo caso volta ao executor").
+- **Escopo:** 2026-12-13-06, trilha B.
+- **Efeito:**
+  - sem nova exceção: a branch é local e sem push, e nada depois de `e949a59c` foi aprovado nem serve de base a outra branch, então o executor reescreve só `e949a59c..ponta` (fixup e reordenação, sem editor interativo);
+  - as chaves `teamNews.*` órfãs saem na trilha B, no commit que tira o último leitor delas ou antes do primeiro vermelho; a trilha A não as toca;
+  - critério: cada commit depois de `e949a59c` com typecheck, lint, `per-person-surfaces.dom.test.ts` e `places.test.ts` verdes; a árvore final igual à ponta atual menos as chaves órfãs; o Code Review confere pelo `git range-diff`.
+
+<a id="juncao-da-13-06-pelo-ci"></a>
+
+## 2026-12-15 — Junção da 2026-12-13-06: a prova dos testes é o CI completo do PR
+
+- **Pergunta:** o `vitest related` da junção das trilhas A e B arrasta quase toda a suíte (o diff toca `request-auth` e os drivers) e roda há mais de 40 min com 2 workers na VM; o CI completo faz o mesmo em paralelo, em menos tempo.
+- **Citação:** decisão do orquestrador, [`#ci-na-cabeca-da-fila`](#ci-na-cabeca-da-fila) e a regra de velocidade com qualidade.
+- **Escopo:** só o PR da 2026-12-13-06.
+- **Efeito:**
+  - localmente, a junção passa por typecheck, lint, catracas, `verification-docs`, `src/locales/`, `generate-locale --check`, `check:electron` e os testes dos arquivos que a junção mudou;
+  - a fila está vazia, então o PR já é a cabeça da fila: traz a origin/main, recebe `full-ci`, fica pronto e roda o CI completo enquanto o Code Review revê só a junção;
+  - o merge continua pedindo o APROVADO do Code Review e o CI verde (ADR 0006); falha no CI volta ao executor.

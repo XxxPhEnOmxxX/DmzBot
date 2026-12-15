@@ -7,12 +7,12 @@ const desktop = { host: { platform: "darwin" }, localComputer: { available: true
 
 describe("worksOnHintKey", () => {
   it("says how a shared computer is used when the list has no This computer", () => {
-    expect(worksOnChoices(null, remote).some(([mode]) => mode === "local")).toBe(false);
+    expect(worksOnChoices(remote).some(([mode]) => mode === "local")).toBe(false);
     expect(t(worksOnHintKey(null, remote))).toMatch(/desktop app isn't picked here: just ask the bot to use it\.$/);
   });
 
   it("keeps the plain line where This computer is offered", () => {
-    expect(worksOnChoices(null, desktop).some(([mode]) => mode === "local")).toBe(true);
+    expect(worksOnChoices(desktop).some(([mode]) => mode === "local")).toBe(true);
     expect(t(worksOnHintKey(null, desktop))).toBe("Choose where this bot works.");
   });
 

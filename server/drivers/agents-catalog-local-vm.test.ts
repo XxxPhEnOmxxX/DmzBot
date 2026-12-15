@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { availableTools, type CatalogProfile } from "./agents-catalog.ts";
 
 const PROFILE: CatalogProfile = {
-  skillAuthoring: false, sharedComputers: false, voiceNotes: false, cloudHome: false, chief: false, botId: "bot-scout",
+  skillAuthoring: false, sharedComputers: false, voiceNotes: false, chief: false, botId: "bot-scout",
 };
 
 describe("the Local VM's tools", () => {

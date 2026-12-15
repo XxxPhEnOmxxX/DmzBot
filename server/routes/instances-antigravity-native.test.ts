@@ -49,7 +49,6 @@ async function serve(registry: ProviderRegistry, cfg: AppConfig, extra: Partial<
     registry,
     sessions: { isLive: () => true },
     providerAuthSessions: new ProviderAuthSessions(),
-    hostedModels: false,
     providerConfigBusy: { get: () => busy, set: (value: boolean) => { busy = value; } },
     providerInstancesChanging: new Set<string>(),
     describeInstances: () => registry.describe(),

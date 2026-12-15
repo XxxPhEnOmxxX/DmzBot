@@ -3,8 +3,8 @@
 //   DMZ_CLOUD_VOICE_URL   + DMZ_CLOUD_VOICE_TOKEN    the ElevenLabs relay, ending in /v1
 //   DMZ_CLOUD_DECIDER_URL + DMZ_CLOUD_DECIDER_TOKEN  the Jev relay, a Jev base URL
 //   DMZ_CLOUD_AI_URL      + DMZ_CLOUD_AI_TOKEN       the trial's Claude credit, an OpenAI-compatible base URL
-//   DMZ_CLOUD_X_URL       + DMZ_CLOUD_X_TOKEN        the X research relay (a desktop gets its own over the parent port)
 //   DMZ_CLOUD_HOSTING_URL + DMZ_CLOUD_HOSTING_TOKEN  the app hosting relay, ending in /api/cloud/services/hosting/v1
+// X research's relay reaches a desktop over the parent port instead (applyIncludedXMessage).
 // The person's own key always wins and is resolved per request; an included token goes only to its relay and is never
 // written to config.json or reported to a client.
 import { JEV_DEFAULT_BASE_URL } from "./decider/jev.ts";
@@ -26,7 +26,6 @@ interface Included {
   voice: ServiceCredential | null;
   decider: ServiceCredential | null;
   ai: ServiceCredential | null;
-  x: ServiceCredential | null;
   hosting: ServiceCredential | null;
 }
 
@@ -41,7 +40,6 @@ const includedFrom = (env: NodeJS.ProcessEnv): Included => ({
   voice: includedService(env.DMZ_CLOUD_VOICE_URL, env.DMZ_CLOUD_VOICE_TOKEN),
   decider: includedService(env.DMZ_CLOUD_DECIDER_URL, env.DMZ_CLOUD_DECIDER_TOKEN),
   ai: trialCreditService(env.DMZ_CLOUD_AI_URL, env.DMZ_CLOUD_AI_TOKEN),
-  x: includedService(env.DMZ_CLOUD_X_URL, env.DMZ_CLOUD_X_TOKEN),
   hosting: relayOnlyService(env.DMZ_CLOUD_HOSTING_URL, env.DMZ_CLOUD_HOSTING_TOKEN),
 });
 
@@ -150,14 +148,14 @@ export function applyIncludedXMessage(message: unknown): boolean {
 /** What the app's Settings show (configStatus `xResearch`): included while a
  * credential is held; `unavailable` when the Admin said no to this desktop's
  * paid sign-in, so the card says so instead of connecting forever. */
-export function xResearchStatus(env: NodeJS.ProcessEnv = process.env): { included: boolean; unavailable?: true } {
-  if (xCredential(env)) return { included: true };
+export function xResearchStatus(): { included: boolean; unavailable?: true } {
+  if (xCredential()) return { included: true };
   return desktopXRefused ? { included: false, unavailable: true } : { included: false };
 }
 
-/** The plan's research credential: a Cloud home's included token, else a signed-in desktop's. */
-export function xCredential(env: NodeJS.ProcessEnv = process.env): ServiceCredential | null {
-  return (held ?? includedFrom(env)).x ?? desktopX;
+/** The plan's research credential: a signed-in desktop's. */
+export function xCredential(): ServiceCredential | null {
+  return desktopX;
 }
 
 export const TREG_API_DEFAULT = "https://treg.to";
@@ -177,5 +175,5 @@ export function tregProviderApi(env: NodeJS.ProcessEnv = process.env): string {
  * the plan's relay credential; null with neither, and then no bot is shown the tools. */
 export function researchCredential(ownKey: string | undefined, env: NodeJS.ProcessEnv = process.env): ServiceCredential | null {
   const own = ownKey?.trim();
-  return own ? { token: own, api: tregProviderApi(env), included: false } : xCredential(env);
+  return own ? { token: own, api: tregProviderApi(env), included: false } : xCredential();
 }

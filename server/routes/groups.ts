@@ -3,16 +3,12 @@ import { validateBotCwd } from "../bot-cwd.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
-import type { ThreadStarters } from "../thread-starters.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface GroupRouteDeps {
   store: Pick<Store, "bot" | "group" | "messagesFor" | "patchGroup" | "sections">;
-  cloudHome: boolean;
   /** A member may only put bots they can see in a room. */
   visibleFor(auth: RequestAuth): VisibleSet;
-  actorKey(auth: RequestAuth & { kind: "session" }): string;
-  threadStarters: Pick<ThreadStarters, "set">;
   createChannel(value: unknown): GroupRecord;
   publicGroupState(record: GroupRecord): WireGroup;
   /** A room as this person has read it (a Team Cloud); the room itself anywhere else. */
@@ -46,8 +42,7 @@ export function checkedGroupResponder(value: unknown, memberIds: string[]): Grou
 }
 
 export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
-  const { store, actorKey, threadStarters, createChannel, publicGroupState } = deps;
-  const CLOUD_HOME = deps.cloudHome;
+  const { store, createChannel, publicGroupState } = deps;
   return async ({ req, res, path, method, auth, json, readBody }) => {
     let m: RegExpMatchArray | null = null;
     const visible = deps.visibleFor(auth);
@@ -57,8 +52,6 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
       const hiddenMember = Array.isArray(body?.memberIds) ? body.memberIds.find((id: unknown) => typeof id === "string" && store.bot(id) && !visible.bot(id)) : undefined;
       if (hiddenMember) return json(res, 400, { error: `unknown channel member: ${String(hiddenMember)}` });
       const group = createChannel(body);
-      // On a Cloud home whoever opens a room names it (cloudThreadRefusal).
-      if (CLOUD_HOME && auth.kind === "session") threadStarters.set(group.threadId, actorKey(auth));
       return json(res, 201, { group: { ...own(publicGroupState(group)), messages: [] } } satisfies RoomCreateResponse);
     }
     if (method === "POST" && path === "/api/groups/default" && deps.ensureDefaultGroup) {
@@ -75,7 +68,6 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         }
         const result = deps.ensureDefaultGroup({ kind: "department", section });
         if ("error" in result) return json(res, result.status, { error: result.error });
-        if (result.created && CLOUD_HOME && auth.kind === "session") threadStarters.set(result.group.threadId, actorKey(auth));
         return json(res, result.created ? 201 : 200, {
           group: { ...own(publicGroupState(result.group)), messages: store.messagesFor(result.group.threadId) },
           created: result.created,
@@ -86,7 +78,6 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
       if (!visible.everything && !deps.visibleFor(auth).group(result.group.id)) {
         return json(res, 403, { error: "You do not have access to this team group" });
       }
-      if (result.created && CLOUD_HOME && auth.kind === "session") threadStarters.set(result.group.threadId, actorKey(auth));
       return json(res, result.created ? 201 : 200, {
         group: { ...own(publicGroupState(result.group)), messages: store.messagesFor(result.group.threadId) },
         created: result.created,
@@ -113,7 +104,6 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
         bulletin: typeof body?.bulletin === "string" ? body.bulletin : undefined,
       });
       if ("error" in result) return json(res, result.status, { error: result.error });
-      if (CLOUD_HOME && auth.kind === "session") threadStarters.set(result.group.threadId, actorKey(auth));
       return json(res, 201, { group: { ...own(publicGroupState(result.group)), messages: [] } } satisfies RoomCreateResponse);
     }
     m = path.match(/^\/api\/groups\/([\w-]+)\/setup$/);

@@ -37,15 +37,12 @@ export function ownsDefaultBot(bot: BotRecord | null | undefined, person: string
 
 /** The English intro: who DmzBot is, what it does here, and that it is looking around (its follow-up comes after, from
  * helper-followup.ts). Clients that know `helperIntro` say it in the viewer's own language. */
-export function helperIntroMessage(bot: Pick<BotRecord, "name" | "chiefOfStaff">, team?: string | null): Omit<Message, "id" | "at"> {
+export function helperIntroMessage(bot: Pick<BotRecord, "name" | "chiefOfStaff">): Omit<Message, "id" | "at"> {
   const title = bot.chiefOfStaff ? `Hey! I'm ${bot.name}. I'm new here.` : `Hi! I'm ${bot.name}, your helper for everything here.`;
   const subtitle = [
     bot.chiefOfStaff
       ? "I'm here to be your Chief of Staff. I can manage your other bots. Task me with anything. I'll make sure it gets to the right bot."
-      : team
-        ? "Ask me how to do anything here. I can set up bots, apps and routines with you."
-        : "Ask me how to do anything here. I can set up bots, apps and routines with you, and keep an eye on your day.",
-    team ? `On ${team}, I'm here for you and look after your own bots.` : "",
+      : "Ask me how to do anything here. I can set up bots, apps and routines with you, and keep an eye on your day.",
     "I'm taking a look around to see if there's anything I can pick up for you. I'll follow up in a moment.",
   ].filter(Boolean).join(" ");
   return { role: "bot", kind: "options", text: `${title} ${subtitle}`, helperIntro: true, card: { title, subtitle, options: [...HELPER_ASKS], fixedOptions: true } };
@@ -86,17 +83,17 @@ export function seededDmzBot(bots: readonly BotRecord[]): BotRecord | undefined 
 
 /** Puts the intro where its person sees it next: in its open conversation while nobody has written there, else at the
  * top of a new one, so no earlier message moves. */
-function introduce(store: DefaultBotStore, bot: BotRecord, team?: string | null): void {
+function introduce(store: DefaultBotStore, bot: BotRecord): void {
   const untouched = !store.messagesFor(bot.threadId).some((message) => message.role === "user");
   const threadId = untouched ? bot.threadId : store.createTask(bot.id, `What ${bot.name} can do`)?.threadId;
-  if (threadId) store.appendMessage(threadId, helperIntroMessage(bot, team));
+  if (threadId) store.appendMessage(threadId, helperIntroMessage(bot));
 }
 
 /** The first message a new DmzBot says instead of its intro. */
 export type DefaultBotIntro = (bot: BotRecord) => Omit<Message, "id" | "at">;
 
 /** A new DmzBot, with its intro as its first message. On a Team Cloud it is its member's alone. */
-export function createDefaultBot(store: DefaultBotStore, options: { person?: string; team?: string | null; chief?: (id: string) => void; intro?: DefaultBotIntro; opened?: (bot: BotRecord) => void } = {}): BotRecord {
+export function createDefaultBot(store: DefaultBotStore, options: { person?: string; chief?: (id: string) => void; intro?: DefaultBotIntro; opened?: (bot: BotRecord) => void } = {}): BotRecord {
   const person = personEntry(options.person ?? "");
   const taken = new Set(person ? [] : store.bots.map((bot) => bot.name.trim().toLowerCase()));
   const created = store.createBot({
@@ -106,7 +103,7 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
   }, { seedMessages: false, beforeShown: (made) => options.opened?.({ ...made, defaultBot: person ? { person } : {} }) });
   options.chief?.(created.id);
   const bot = store.patchBot(created.id, { defaultBot: person ? { person } : {} }) ?? created;
-  store.appendMessage(bot.threadId, options.intro?.(bot) ?? helperIntroMessage(bot, options.team));
+  store.appendMessage(bot.threadId, options.intro?.(bot) ?? helperIntroMessage(bot));
   return bot;
 }
 
@@ -115,7 +112,7 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
  * place with no Chief of Staff at all gets DmzBot as its Chief, so someone keeps an eye on the day; one that has a
  * Chief keeps it. */
 /** `opened`: a new one, before anyone is told of it, so its person's main chat is theirs from its first frame. */
-export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: string; person?: string; team?: string | null; opened?: (bot: BotRecord) => void }): BotRecord | null {
+export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: string; person?: string; opened?: (bot: BotRecord) => void }): BotRecord | null {
   const person = personEntry(options.person ?? "");
   const marked = store.bots.filter((bot) => bot.defaultBot && defaultBotPerson(bot) === person)
     .sort((a, b) => a.createdAt - b.createdAt);
@@ -131,9 +128,9 @@ export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: str
   if (adoptable) {
     bot = store.patchBot(adoptable.id, { defaultBot: {}, ...(adoptable.color === STARTER_COLOR ? { color: DEFAULT_BOT_COLOR } : {}) }) ?? adoptable;
     chief?.(bot.id);
-    introduce(store, bot, options.team);
+    introduce(store, bot);
   } else {
-    bot = createDefaultBot(store, { person, team: options.team, chief, opened: options.opened });
+    bot = createDefaultBot(store, { person, chief, opened: options.opened });
   }
   remember(options.dataDir, person, bot.id);
   return bot;

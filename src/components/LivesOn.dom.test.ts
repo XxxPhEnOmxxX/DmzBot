@@ -281,12 +281,6 @@ it("a server out of reach stays in Change, dimmed with its state", async () => {
   cloudSendPage.botMoveState.mockResolvedValue({ available: true, moving: [] });
 });
 
-it("a bot that moved to My Cloud lives there, with nothing to change here", async () => {
-  await renderLine({ ...SCOUT, movedTo: { state: "moved", team: { id: "my-cloud", name: "My Cloud" } } } as unknown as Bot);
-  expect(q("[data-lives-on]")!.textContent).toBe("Lives on My Cloud");
-  expect(q("[data-lives-on-change]")).toBeNull();
-});
-
 it("arrow keys stay in the place list, never on the rows it hides", async () => {
   // The ＋ menu walks its rows from its own onKeyDown, as Sidebar's does.
   const outer = vi.fn();

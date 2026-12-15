@@ -238,7 +238,7 @@ export function createOwnServerLinks({ localRequest, local, computer, own, envir
     retryNow() { retryAt.clear(); },
     /** How many server links this computer's server held at the last look, less those ended since. */
     linked: () => known.length,
-    /** The servers whose link held at the last look and asks them now (server-cloud-links.mjs). */
+    /** The servers whose link held at the last look and asks them now. */
     ready: () => ready.filter((one) => known.some((link) => keyOf(link) === one.key)),
     /** How a listed server's link stands, by its place key, for Settings to say: `linked`, `held` (its SSH tunnel is
      * down), `pairing` (asked again soon), or why the last pairing did not link it (`outdated`, `refused`, `unreached`,

@@ -116,14 +116,14 @@ describe("a mailbox's servers", () => {
   const service = () => {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-server-mode-mail-"));
     dirs.push(dataDir);
-    return createEmailService({ dataDir, publicOnly: false });
+    return createEmailService({ dataDir });
   };
 
   it("in server mode, the autoconfig file is never fetched from this machine or a private network", async () => {
     serverMode();
     names.set("autoconfig.acme.test", LOOPBACK);
     names.set("acme.test", PRIVATE[1]!);
-    const discover = liveDiscoverDeps(async () => true);
+    const discover = liveDiscoverDeps();
     expect(await discover.fetchText("https://autoconfig.acme.test/mail/config-v1.1.xml")).toBeNull();
     expect(await discover.fetchText("https://acme.test/.well-known/autoconfig/mail/config-v1.1.xml")).toBeNull();
     expect(await discover.fetchText(`https://${PRIVATE[0]}/mail/config-v1.1.xml`)).toBeNull();
@@ -132,7 +132,7 @@ describe("a mailbox's servers", () => {
 
   it("in local mode, the autoconfig file is fetched through the global fetch as before, never following a redirect", async () => {
     localMode();
-    expect(await liveDiscoverDeps(async () => true).fetchText("https://autoconfig.acme.test/mail/config-v1.1.xml")).toBe("ok");
+    expect(await liveDiscoverDeps().fetchText("https://autoconfig.acme.test/mail/config-v1.1.xml")).toBe("ok");
     expect(globalFetch.mock.calls.map(([url, init]) => [String(url), init?.redirect])).toEqual([["https://autoconfig.acme.test/mail/config-v1.1.xml", "error"]]);
   });
 

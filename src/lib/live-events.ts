@@ -1,7 +1,6 @@
 // EventSource hides SSE comment keepalives, so liveness comes from the server's visible `ping` frame.
 import { isDirectWebBrowser, websocketEvents } from "./websocket-events";
 import type { ServerFrame } from "../../shared/wire";
-import { cloudAsleep, markCloudAsleep, onCloudPower, sleepingFrame } from "./cloud-power";
 import type { LiveEventSourceLike } from "./relay-server";
 import { recordBotTextMessage, recordRuntimeEvent } from "./voice-latency-probe";
 import { noteTurnEvent } from "@/state/turn-status";
@@ -14,14 +13,14 @@ export const LIVE_EVENTS_RETRY_MAX_MS = 10_000;
 const RETRY_LIVE_EVENTS = "dmz:retry-live-events";
 
 /** What the page's live connection is doing, by a fixed word: the app's 30-second "still waiting" event names it. */
-export const LIVE_PHASES = ["idle", "opening", "open", "retrying", "offline", "hidden", "asleep"] as const;
+export const LIVE_PHASES = ["idle", "opening", "open", "retrying", "offline", "hidden"] as const;
 export type LivePhase = (typeof LIVE_PHASES)[number];
 let livePhaseNow: LivePhase = "idle";
 export function livePhase(): LivePhase {
   return livePhaseNow;
 }
 const holdReason = (platform: Pick<LiveEventsPlatform, "isOnline" | "isVisible">): LivePhase | null =>
-  !platform.isOnline() ? "offline" : !platform.isVisible() ? "hidden" : cloudAsleep() ? "asleep" : null;
+  !platform.isOnline() ? "offline" : !platform.isVisible() ? "hidden" : null;
 
 export function retryLiveEvents(): void {
   window.dispatchEvent(new Event(RETRY_LIVE_EVENTS));
@@ -293,9 +292,8 @@ export function openLiveEvents(
 
   let connect: () => void;
   const scheduleReconnect = () => {
-    // A Cloud home that went to sleep: reconnecting would wake it. The person's next action does (src/lib/cloud-power.ts).
     if (!stopped) livePhaseNow = holdReason(platform) ?? "retrying";
-    if (stopped || retryTimer !== null || !platform.isOnline() || !platform.isVisible() || cloudAsleep()) return;
+    if (stopped || retryTimer !== null || !platform.isOnline() || !platform.isVisible()) return;
     const exponent = Math.min(retryAttempt, 20);
     const delay = Math.min(retryMaxMs, retryMinMs * 2 ** exponent);
     retryAttempt += 1;
@@ -333,8 +331,8 @@ export function openLiveEvents(
   };
 
   connect = () => {
-    if (!stopped && !source) livePhaseNow = (!platform.isOnline() ? "offline" : cloudAsleep() ? "asleep" : null) ?? "opening";
-    if (stopped || source || !platform.isOnline() || cloudAsleep()) return;
+    if (!stopped && !source) livePhaseNow = !platform.isOnline() ? "offline" : "opening";
+    if (stopped || source || !platform.isOnline()) return;
     let current: LiveEventSourceLike;
     try {
       sourceScreens = screensWanted();
@@ -430,15 +428,6 @@ export function openLiveEvents(
         }
       }
 
-      if (sleepingFrame(frame as LiveFrame & { state?: unknown })) {
-        // The home agreed to sleep: close quietly (not a lost connection) and stay closed until the person is back. The
-        // cursor is past this frame by now, so waking never resumes before it: a Cloud that replays it would close us again.
-        clearRetry();
-        closeSource();
-        markCloudAsleep();
-        return;
-      }
-
       if (frame.kind !== "hello") {
         const split = replayThrough?.lastIndexOf(":") ?? -1;
         const replay = !!replayThrough && split > 0 && !!event.lastEventId
@@ -463,7 +452,7 @@ export function openLiveEvents(
 
   const recover = () => {
     // Background tabs suspend timers and network delivery: recover once on wake.
-    if (stopped || !platform.isOnline() || !platform.isVisible() || cloudAsleep()) return;
+    if (stopped || !platform.isOnline() || !platform.isVisible()) return;
     if (source && sourceIsSocket && !helloReceived) return;
     if (!source || shouldReconnectLiveEvents(lastHeardAt, platform.now(), staleMs)) {
       reconnectNow(source !== null);
@@ -478,7 +467,7 @@ export function openLiveEvents(
     if (platform.isVisible()) recover();
   };
   const onRetry = () => {
-    if (platform.isVisible() && !cloudAsleep()) reconnectNow(true);
+    if (platform.isVisible()) reconnectNow(true);
   };
 
   const onScreenWish = () => queueMicrotask(() => {
@@ -487,8 +476,6 @@ export function openLiveEvents(
   screenWishListeners.add(onScreenWish);
   connect();
   const staleTimer = setInterval(recover, staleCheckMs);
-  // The person is back after the Cloud slept: reconnect at once, which wakes it.
-  const stopPower = onCloudPower((asleep) => { updateHelloDeadline(); if (!asleep) reconnectNow(false); });
   platform.windowTarget?.addEventListener("online", onOnline);
   platform.windowTarget?.addEventListener("offline", updateHelloDeadline);
   platform.windowTarget?.addEventListener("focus", onFocus);
@@ -499,7 +486,6 @@ export function openLiveEvents(
     if (stopped) return;
     stopped = true;
     screenWishListeners.delete(onScreenWish);
-    stopPower();
     clearInterval(staleTimer);
     clearRetry();
     closeSource();

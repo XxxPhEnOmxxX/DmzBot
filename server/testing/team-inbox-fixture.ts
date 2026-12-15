@@ -99,19 +99,17 @@ export function teamInbox(options: { server?: boolean; team?: boolean; place?: b
   const audienceOf = (threadId: string): Audience => audiences.get(threadId) ?? (starters.has(threadId) ? memberAudience(starters.get(threadId)!) : "team");
   const changed: string[] = [];
   const make = () => createTeamMessages({
-    team: options.team === false || options.server ? null : { id: "team-acme", name: "Acme" },
-    ...(options.server ? { directory: { everyone: () => people.map(({ email, name, leftAt }) => ({ key: k(email), id: email, email, name, state: leftAt ? "disabled" as const : "active" as const })) } } : {}),
+    // The people are the directory's, by the key of their account; `team: false` is a place with none.
+    ...(options.team === false ? {} : { directory: { everyone: () => people.map(({ email, name, leftAt }) => ({ key: k(email), id: email, email, name, state: leftAt ? "disabled" as const : "active" as const })) } }),
     // A place that is no team's (this computer, or a Cloud of one person): its one inbox.
     ...(options.place ? { place: createPlaceInbox({ dataDir, store: store as never, openCards: () => [], live: () => false, viewer: () => ({ kind: "owner" }), sees: () => true,
-      mayAnswer: () => true, guestOf: () => null, guestName: () => undefined, handedBy: () => null, send: (notification) => { notified.push(notification); }, now: tick }) } : {}),
+      mayAnswer: () => true, handedBy: () => null, send: (notification) => { notified.push(notification); }, now: tick }) } : {}),
     ...(options.named ? { named: options.named } : {}),
     dataDir,
     now: tick,
     store: store as never,
     confined: (threadId) => (options.confined ?? []).includes(threadId),
     ...(options.departmentMembers ? { departmentMembers: () => options.departmentMembers! } : {}),
-    people: { everyone: () => people.map(({ email, role, leftAt }) => ({ email, role, firstSeenAt: 1, lastSeenAt: 1, ...(leftAt ? { leftAt } : {}) })) },
-    personName: (person) => people.find((one) => k(one.email) === person)?.name,
     audienceOf,
     starters: { get: (threadId) => starters.get(threadId), set: (threadId, person) => { starters.set(threadId, person); } },
     sees: (person) => ({

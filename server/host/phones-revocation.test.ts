@@ -13,6 +13,7 @@ import { dispatchRoutes } from "../routes/table.ts";
 import { SessionRegistry } from "../sessions.ts";
 import type { BotRecord } from "../store.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
+import type { CloudLendingTurn } from "../cloud-lending.ts";
 import { createPhones } from "./phones.ts";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -26,10 +27,12 @@ async function fixture() {
   const session = sessions.authenticate(paired.token)!;
   const bot = { id: "helper", name: "Helper", phoneApps: { calendar: "write" } } as BotRecord;
   const phones = createPhones({
-    dataDir: dir, shared: false, cloudHome: true, cloudOwnerKey: "owner", loopbackTrust: "owner", sharedMembership: () => false,
-    store: { bot: () => bot, groupByThread: () => undefined, messagesFor: () => [], appendMessage: (_thread, message) => ({ ...message, id: "message-1", at: message.at ?? Date.now() }) },
-    sessions, routines: () => null, ownerOrAdmin: () => true, cloudOwnerSession: () => true,
-    cloudLendingRefusal: () => null, cloudLendingTurn: () => { throw new Error("unused on Cloud home"); },
+    dataDir: dir, shared: false, loopbackTrust: "owner", sharedMembership: () => false,
+    store: { bot: () => bot, groupByThread: () => undefined, messagesFor: () => [{ id: "m1", role: "user" }] as never, appendMessage: (_thread, message) => ({ ...message, id: "message-1", at: message.at ?? Date.now() }) },
+    sessions, routines: () => null, ownerOrAdmin: () => true,
+    // The owner's own line asked for this turn, so its phone may be used.
+    cloudLendingTurn: () => ({ thread: [], request: { messageId: "m1", generations: new Set(["gen-1"]) }, generation: "gen-1", starters: [], reportsFromOthers: false,
+      ownerPerson: () => true, cardAnswerer: () => undefined, routineRun: () => null }) as unknown as CloudLendingTurn,
     originIsUser: () => true, request: () => undefined, nudge: () => {}, mint: () => "fixture-token", harnessUrl: "http://127.0.0.1:1", active: () => true,
   });
   let pollStarted!: () => void;

@@ -73,14 +73,12 @@ describe("where turns wait for room, and the one setting", () => {
     for (const value of [undefined, "", "auto", "-3", "2.5", "many"]) expect(turnsSetting(value)).toBe("auto");
   });
 
-  it("is on for a Cloud home and for a self-hosted Linux server in a container with a limit, never for the desktop app, and elsewhere only when asked for", () => {
+  it("is on for a self-hosted Linux server in a container with a limit, never for the desktop app, and elsewhere only when asked for", () => {
     const limited = () => true, open = () => false;
     expect(gateHost({}, "linux", limited)).toBe("server");
     expect(gateHost({}, "linux", open)).toBeNull();
     expect(gateHost({ DMZ_TURNS_MAX_RUNNING: "auto" }, "linux", open)).toBe("server");
     expect(gateHost({ DMZ_TURNS_MAX_RUNNING: "8" }, "linux", open)).toBe("server");
-    expect(gateHost({ DMZ_CLOUD_ROLE: "home" }, "linux", open)).toBe("cloud");
-    expect(gateHost({ DMZ_CLOUD_ROLE: "team", DMZ_TURNS_MAX_RUNNING: "off" }, "linux", open)).toBe("cloud");
     expect(gateHost({ DMZ_DESKTOP_PARENT: "1" }, "linux", limited)).toBeNull();
     expect(gateHost({ DMZ_DESKTOP_PARENT: "1", DMZ_TURNS_MAX_RUNNING: "4" }, "linux", limited)).toBeNull();
     expect(gateHost({ DMZ_TURNS_MAX_RUNNING: "off" }, "linux", limited)).toBeNull();
@@ -271,7 +269,7 @@ class FakeChild extends EventEmitter {
 
 /** A self-hosted server in a container: `pids` is its pids.max, each engine holds 44 against it, and memory is plentiful
  * unless the test says otherwise. */
-function server(options: { pids?: number | "max" | null; turns?: number | "auto"; total?: number; available?: number; perEngine?: number; host?: "server" | "cloud";
+function server(options: { pids?: number | "max" | null; turns?: number | "auto"; total?: number; available?: number; perEngine?: number; host?: "server";
   tree?: (pid: number) => TreeUse | null } = {}) {
   let clock = 1_800_000_000_000, nextPid = 1000;
   const children = new Map<number, FakeChild>();
@@ -323,17 +321,6 @@ describe("a self-hosted server's turns at once", () => {
     expect(server({ pids: "max", total: 2 * GB, available: 1 * GB }).memory.most()).toBe(2);
     expect(server({ pids: 512, turns: 3 }).memory.most()).toBe(3);
     expect(server({ pids: 512, turns: 40 }).memory.most()).toBe(40);
-  });
-
-  it("sets no number on a Cloud home, whose plan and memory decide as before, and reads no pids limit there", async () => {
-    const cloud = server({ pids: 128, host: "cloud" });
-    expect(cloud.memory.most()).toBeUndefined();
-    expect(cloud.memory.limited()).toBe(false);
-    for (const thread of ["a", "b", "c", "d", "e", "f"]) {
-      expect(await cloud.memory.admit(thread, new AbortController().signal, () => { throw new Error("no wait on a Cloud for pids"); })).toBe(true);
-      cloud.memory.turnStarted(thread); cloud.spawn(thread);
-    }
-    expect(cloud.memory.idleEnginesAllowed()).toBe(Infinity);
   });
 
   it("queues the turn past the number, saying it waits on this server, and starts it when one ends", async () => {
@@ -593,21 +580,6 @@ describe("a new engine that never comes up", () => {
     expect(s.budget.limit()).toBeNull();
     expect(s.memory.most()).toBe(before);
     expect(s.memory.counts().starvedEver).toBe(0);
-  });
-
-  it("is left alone on a Cloud home where nothing is short, an ACP engine that takes minutes to answer initialize among them", async () => {
-    vi.useFakeTimers();
-    const s = server({ host: "cloud" });
-    const fake = fakeInstance("customAcp", { engineAdmission: true });
-    (fake.instance.adapter as { sendTurn: (input: SendTurnInput) => Promise<unknown> }).sendTurn = async (input) => {
-      await input.engineAdmission?.("process"); s.spawn(input.threadId); return new Promise(() => {});
-    };
-    const decorated = withEngineMemory(fake.instance, s.memory);
-    decorated.adapter.onEvent(() => {});
-    void decorated.adapter.sendTurn({ threadId: "t1", text: "hi" } as SendTurnInput);
-    await vi.advanceTimersByTimeAsync(4 * 60_000);
-    expect(s.signals).toEqual([]);
-    expect(s.memory.stoppedForRoom("t1")).toBe(false);
   });
 
   it("is left alone under a real shortage while its processes still work or a child runs (npx installing), and stopped once they are idle", async () => {

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { cloudHomeLendingRefusal, cloudHomeOwnTurnRefusal, cloudLendingRefusalText, createCloudRoutineAuthors, handedOnForOwner, ownerOnlyConversation, requestCheckBack, routineFingerprint, teamLendingRefusal, type CloudLendingTurn } from "./cloud-lending.ts";
+import { cloudHomeLendingRefusal, cloudLendingRefusalText, createCloudRoutineAuthors, handedOnForOwner, ownerOnlyConversation, routineFingerprint, type CloudLendingTurn } from "./cloud-lending.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
 
 const OWNER = "p_owner", GUEST = "p_guest";
@@ -152,12 +152,8 @@ describe("work handed on inherits the lent computer only from an owner-started r
   it("a line a bot delivered is never vouched for, even in work that keeps the computer", () => {
     expect(cloudHomeLendingRefusal(handed({ thread: [said("m1", undefined, { peerAsk: { botId: "b2", forOwner: true } })] }))).toBe("someone-else");
   });
-  it("counts for the lent computer alone: writing memory, phones and going unwatched take the owner's own conversation", () => {
-    expect(cloudHomeOwnTurnRefusal(handed())).toBe("unproven");
-    // Even the owner's own line, in a thread a hand-off opened.
+  it("lets the owner's own line through, in a thread a hand-off opened", () => {
     expect(cloudHomeLendingRefusal(turn({ botOpened: true, openedForOwner: true }))).toBeNull();
-    expect(cloudHomeOwnTurnRefusal(turn({ botOpened: true, openedForOwner: true }))).toBe("someone-else");
-    expect(cloudHomeOwnTurnRefusal(turn({}))).toBeNull();
   });
 });
 
@@ -229,26 +225,5 @@ describe("cloudLendingRefusalText", () => {
   it("calls the computer what it is", () => {
     expect(cloudLendingRefusalText("unproven", { ...room, device: "PC" })).toContain("your PC");
     expect(cloudLendingRefusalText("unproven", { ...mac, device: "computer" })).not.toMatch(/\bMac\b/u);
-  });
-});
-
-describe("a team's one line about lent computers", () => {
-  it("says plainly that nobody's own computer serves the team, in the team's name, with no personal-Cloud words", () => {
-    expect(teamLendingRefusal("Acme")).toBe("Acme's bots never use anyone's own computer; they use Acme's cloud computer.");
-    expect(teamLendingRefusal("Acme")).not.toMatch(/conversations you start|My Cloud|server/i);
-  });
-});
-
-describe("the check-back a request works for (requestCheckBack)", () => {
-  const cb1 = { id: "cb1", ownerLine: "u1" }, cb2 = { id: "cb2", ownerLine: "u2" };
-  it("a wake keeps its own check-back", () => {
-    expect(requestCheckBack(cb2, cb1)).toEqual({ checkBack: cb2 });
-  });
-  it("a wake with no check-back of its own never takes an earlier one's", () => {
-    expect(requestCheckBack(null, cb1)).toEqual({});
-  });
-  it("a later continuation of the same request keeps the one it had, and nothing else invents one", () => {
-    expect(requestCheckBack(undefined, cb1)).toEqual({ checkBack: cb1 });
-    expect(requestCheckBack(undefined, undefined)).toEqual({});
   });
 });
