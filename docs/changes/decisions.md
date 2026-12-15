@@ -1865,3 +1865,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - NC-2 e NC-3: corrigidas em commits próprios antes do resto do grupo G.
   - NC-4: o plano vale ("os ramos marcados fica (12) ficam como estão"): o parâmetro e os ramos por pessoa da cadeia do GitHub voltam, com o `index.ts` passando o literal, como nos outros módulos 12.
   - NC-5: as três exclusões de produção entram na tabela de decisão do usuário da T7 para confirmar ou devolver; as exclusões de testes e a correção da linha 158 vão ao ledger da T7.
+
+<a id="paralelo-15-12-noite"></a>
+
+## 2026-12-15 — Mais mudanças em paralelo com a 13-06 e a 14-26
+
+- **Pergunta:** quais abertas correm junto com o que está em execução (13-06 nas duas trilhas, 14-26 PR 2b, 15-03, 15-06, 15-10), sem tocar os mesmos arquivos.
+- **Citação:** "14-16 agora, com o #5 (Recomendado), 15-07: página de apps conectados, 14-18: mensagens em inglês, 15-11 e 15-09 nos merges".
+- **Escopo:** 2026-12-14-16, 2026-12-15-07, 2026-12-14-18, 2026-12-15-11, 2026-12-15-09.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - a 14-16 começa já, pelo plano curto [#plano-da-14-16](#plano-da-14-16) depois da aprovação do usuário, com os fatos atualizados contra a `main` atual. A 13-06 mantém `cloud-sharing.ts` e as chaves marcadoras e não toca `audience.ts` nem `thread-starters.ts`; o conflito possível fica em `server/index.ts`, resolvido quando a 13-06 trouxer a `main`;
+  - a 15-07 e a 14-18 vão aos próximos executores livres. Nem as branches da 13-06 nem o plano da 14-26 tocam os seus arquivos;
+  - a 15-11 começa depois do merge da 15-10 (mesmo `wrapper.ts`), e o levantamento da 15-09 depois do merge da 15-06 (mesmo `server/model-catalog/`), com a decisão entre retirar e ligar indo ao usuário;
+  - o Code Review das novas é do #10.
