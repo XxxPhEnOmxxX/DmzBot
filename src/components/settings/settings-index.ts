@@ -83,7 +83,9 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     synonyms: ["vault", "password", "passwords", "login", "logins", "secrets", "1password", "2fa"] },
   { id: "usage", owner: "place", labelKey: "settings.page.spending", icon: Coins, when: byPermission("usage.manage", adminPage),
     synonyms: ["spending", "usage", "cost", "costs", "tokens", "money", "runs", "export csv"] },
-  { id: "transfer", owner: "place", labelKey: "settings.page.importExport", icon: ArrowLeftRight, when: byPermission("server.manage", adminPage),
+  { id: "transfer", owner: "place", labelKey: "settings.page.importExport", icon: ArrowLeftRight,
+    // Server mode has none: its backup is made outside the app, and what else is here reads this computer.
+    when: (ctx) => ctx.identity !== true && adminPage(ctx),
     synonyms: ["import", "export", "backup", "backups", "restore", "grok", "grok bot", "move from", "bring"] },
   { id: "storage", owner: "place", labelKey: "settings.page.storage", icon: HardDrive, when: (ctx) => ctx.storage === true && byPermission("server.manage", adminPage)(ctx),
     synonyms: ["storage", "disk", "disk space", "space", "full", "free space", "volume", "what uses space", "cache", "downloads"] },
@@ -114,7 +116,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "appearance", owner: "app", labelKey: "settings.section.appearance", icon: Palette, when: () => true,
     synonyms: ["appearance", "theme", "skin", "looks", "dark mode", "light mode", "font", "chat width", "layout", "threads", "pins"] },
   { id: "privacy", owner: "app", labelKey: "settings.general.privacy", icon: ShieldCheck, when: () => true,
-    synonyms: ["privacy", "off the grid", "stealth", "analytics", "usage analytics", "usage data", "telemetry", "tracking", "website icons", "favicons", "@devs", "check-in"] },
+    synonyms: ["privacy", "off the grid", "stealth", "analytics", "usage analytics", "usage data", "telemetry", "tracking", "website icons", "favicons", "check-in"] },
 ];
 
 export const OWNERS: readonly SettingsOwner[] = ["place", "account", "app"];
@@ -123,7 +125,7 @@ export const pageById = (id: SettingsPageId): SettingsPage => SETTINGS_PAGES.fin
 
 const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission>> = {
   people: "people.manage", profiles: "profiles.manage", security: "security.manage", audit: "audit.view",
-  ai: "providers.manage", usage: "usage.manage", devices: "server.manage", transfer: "server.manage", storage: "server.manage",
+  ai: "providers.manage", usage: "usage.manage", devices: "server.manage", storage: "server.manage",
   data: "server.manage", features: "server.manage", desktops: "bots.trust", vault: "connectors.manage",
 };
 
@@ -291,7 +293,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "notification-feed", page: "general", anchor: "notifications", labelKey: "settings.notificationFeed.title", sectionKey: "notifications.title", synonyms: ["feed", "bell", "notification history"] },
   { id: "startup", page: "general", anchor: "startup", labelKey: "settings.general.startup", when: desk, synonyms: ["open at login", "startup", "launch"] },
   { id: "analytics", page: "privacy", anchor: "privacy", labelKey: "settings.privacy.usageData.title", topFor: ["analytics", "usage analytics", "telemetry"],
-    synonyms: ["privacy", "usage data", "tracking", "website icons", "favicons", "icons", "@devs", "devs feedback", "bug reports"] },
+    synonyms: ["privacy", "usage data", "tracking", "website icons", "favicons", "icons"] },
   { id: "off-the-grid", page: "privacy", anchor: "privacy", labelKey: "settings.privacy.offTheGrid.title", topFor: ["off the grid", "stealth"],
     synonyms: ["privacy", "telemetry", "tracking", "analytics", "stealth", "send nothing"] },
   { id: "daily-checkin", page: "privacy", anchor: "privacy", labelKey: "settings.privacy.checkin.title", when: (ctx) => ctx.admin, synonyms: ["check-in", "daily check-in", "active installs", "install id"] },

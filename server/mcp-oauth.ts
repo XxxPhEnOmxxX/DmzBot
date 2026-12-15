@@ -8,6 +8,7 @@ import type { McpServerSpec } from "./contracts.ts";
 import { discoverMcpAuth, isMicrosoftIdentityIssuer, type McpAuthMetadata } from "./mcp-oauth-discovery.ts";
 import { McpOAuthStore, type McpOAuthRecord, type McpOAuthTokens } from "./mcp-oauth-store.ts";
 import type { McpOAuthClientConfig } from "./mcp-registry.ts";
+import { FIXED_BLOCK_CODE, serverFetch } from "./safe-fetch.ts";
 
 export type McpSignInPhase = "waiting" | "succeeded" | "failed" | "cancelled" | "expired";
 
@@ -202,7 +203,7 @@ async function postForm(
     fields.client_id = client.id;
     if (client.method === "client_secret_post" && client.secret) fields.client_secret = client.secret;
   }
-  const response = await fetch(url, {
+  const response = await serverFetch()(url, {
     method: "POST",
     headers,
     body: new URLSearchParams(fields).toString(),
@@ -219,7 +220,7 @@ async function postForm(
 }
 
 /** Failures before the connection opened: the request never left, so nothing was presented. */
-const NOT_CONNECTED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ENETDOWN", "UND_ERR_CONNECT_TIMEOUT"]);
+const NOT_CONNECTED = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ENETDOWN", "UND_ERR_CONNECT_TIMEOUT", FIXED_BLOCK_CODE]);
 function neverSent(error: unknown): boolean {
   const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
   return typeof code === "string" && NOT_CONNECTED.has(code);
@@ -549,7 +550,7 @@ export class McpOAuthManager {
 
   private async challenge(url: string): Promise<string | null> {
     try {
-      const response = await fetch(url, {
+      const response = await serverFetch()(url, {
         method: "POST",
         headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "DmzBot", version: "1" } } }),
@@ -571,7 +572,7 @@ export class McpOAuthManager {
         ? "This server signs in apps by a published app ID (a client ID metadata document), which DmzBot doesn't support yet."
         : "This server only signs in apps registered with it in advance. Edit the server and add that app's client ID under Sign-in app.");
     }
-    const response = await fetch(meta.registrationEndpoint, {
+    const response = await serverFetch()(meta.registrationEndpoint, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({

@@ -39,9 +39,9 @@ import { namedUploadPaths } from "../browser-upload.ts";
 import { createBrowserDaemons } from "./browser-daemons.ts";
 import type { BrowserSitesRef } from "../routes/browser-sites.ts";
 import { chromeLauncher } from "../browser/chrome/launcher.ts";
-import { LAUNCHER_SECCOMP_FD, browserLanguage, type LauncherBox } from "../browser/chrome/wrapper.ts";
+import { LAUNCHER_SECCOMP_FD, browserLanguage, launcherBoxed, type LauncherBox } from "../browser/chrome/wrapper.ts";
 import type { HostKind } from "../browser/chrome/flags.ts";
-import { browserEngineKind, browserPaneWanted, cloudDisplayWanted, type BrowserEngineKind } from "../browser/config.ts";
+import { agentBrowserRefusedField, browserEngineKind, browserPaneWanted, chromeEngineBoxed, cloudDisplayWanted, noteAgentBrowserRefusal, type AgentBrowserAsked, type BrowserEngineKind } from "../browser/config.ts";
 import { parseSocks5Proxy } from "../browser/egress/policy.ts";
 import { ChromeEngine, chromeTarget, LiveRouter, profileKey, RuntimeRouter } from "../browser/engines.ts";
 import { agentBrowserLoginFrames } from "../browser/login-frames.ts";
@@ -109,13 +109,13 @@ export interface BrowserHostDeps {
   /** Whose browser a conversation's turns use on a Team Cloud: the member's, the group chat's or the team's. Every
    * browser is the bot's own without it. */
   audienceOf?(threadId: string): Audience;
-  /** The box every Chrome of the bots' browsers runs in (a Team Cloud's), or none. */
+  /** The box every Chrome of the bots' browsers runs in (a Team Cloud's, and in server mode the Chrome engine's), or none. */
   browserBox?(seccompFd: number, ro: readonly string[]): LauncherBox | null;
   /** How many agent-browser browsers run at once; sized by this server's limits without it. */
   browsersAtOnce?(): number;
   /** A personal Cloud only: a bot's browser opens in the Cloud's browser sandbox (server/cloud-browser), the home's
    * otherwise. `used`: the cloud computers' idle path, which times the sandbox too. */
-  cloudBrowser?: { used(owner: string, windowMs: number): void; folder?(botId: string): string | null };
+  cloudBrowser?: { used(owner: string, windowMs: number): void; folder?(botId: string): string | null }; /** Server mode: the agents' network and who uses each session (host/agent-network.ts). */ agentNetwork?: Pick<EgressSetup, "who" | "agentNetwork">;
 }
 
 /** The lent computer's connection for a browser's pages, under the rule for everything it lends: only while the last
@@ -139,7 +139,6 @@ const BOT_SESSION = /^bot-[A-Za-z0-9_.-]+$/;
 export function sandboxInUse(runtime: Pick<BrowserRuntime, "working">, session: string): boolean {
   return runtime.working(session);
 }
-/** What the upload tool answers while the bot's browser runs on its cloud computer. */
 /** However short of room the server is, a bot's browser stays this long after its last use: a turn's next browser call is
  * seldom further apart. */
 const BROWSER_IDLE_FLOOR_MS = 60_000;
@@ -195,7 +194,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     onTiming: process.env.DMZ_BROWSER_TIMING === "1" ? (timing) => console.info(formatBrowserTiming(timing)) : undefined,
   });
   const browserBox = deps.browserBox;
-  const boxed = Boolean(browserBox?.(LAUNCHER_SECCOMP_FD, []));
+  const boxed = launcherBoxed(browserBox);
   if (browserBox) chromeLauncher.boxWith(() => browserBox(LAUNCHER_SECCOMP_FD, []));
   const agentBrowserLive = new BrowserLive({ runtime: agentBrowserRuntime, devTools: {
     url: (port) => relay(port, { action: "cdp_url" }, { timeoutMs: 5_000, maxBytes: 65_536 }).then((answer) => answer.data?.cdpUrl),
@@ -209,7 +208,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const paneLink = desktopPaneLink(DESKTOP_MANAGED);
   const chromeEngine = new ChromeEngine({
     dataDir: DATA_DIR,
-    host,
+    host, ...(chromeEngineBoxed() && browserBox ? { browserBox } : {}),
     ...(paneLink ? { pane: { backend: new PaneBackend(paneLink, DATA_DIR, (key) => browserEgress.open(key), { identity: () => cfg.browserEngine?.paneIdentity ?? "native" }), wanted: () => browserPaneWanted(cfg) } } : {}),
     egressPort: (key) => browserEgress.open(key),
     releaseEgress: (key, options) => browserEgress.release(key, options),
@@ -220,6 +219,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     held: (session) => !turnResources.free(`browser:${session}`),
     log: (line) => console.warn(line),
   });
+  noteAgentBrowserRefusal(cfg, (line) => console.warn(line));
   const lendRefusal = deps.lendRefusal ?? ((): LendRefusal => "unproven");
   const mayLend = (turn: TurnOwner) => lendRefusal(turn) === null;
   const lentChrome = deps.lentChrome;
@@ -410,7 +410,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   // workspace's network is the operator's, so its stored switch and allow-list are ignored, like DmzBot Cloud's.
   const hostedServer = egressHost === "server" && Boolean(deps.HOSTED_WORKSPACE);
   const sitesSwitch = egressHost === "server" && !hostedServer;
-  browserEgress.configure({ host: egressHost, config: () => (hostedServer ? undefined : cfg.browserEngine?.egress), ...(device ? { device } : {}) });
+  browserEgress.configure({ host: egressHost, config: () => (hostedServer ? undefined : cfg.browserEngine?.egress), ...(device ? { device } : {}), ...deps.agentNetwork });
   /** A live bot's, profile's or temporary browser of this data dir, for any audience. */
   const belongs = (session: string) => isTemporaryBrowserSession(session) || audiences.variants().some((suffix) =>
     store.bots.some((bot) => browserSessionId(bot.id + suffix, "") === session)
@@ -941,7 +941,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   function uploadPaths(files: ReadonlyArray<{ file: string; name: string | null }>, session: string, spec: Spec): Promise<string[]> {
     if (cloudBrowser?.attached(session)) return sandboxUploadPaths(files, session);
     const chrome = chromeTarget(session, spec);
-    const folder = boxed && !chrome ? join(browserProfileDirectory(session), "dmz-uploads") : join(DATA_DIR, "browser-uploads");
+    const folder = chrome ? chromeEngine.uploadFolder(chrome.key) : boxed ? join(browserProfileDirectory(session), "dmz-uploads") : join(DATA_DIR, "browser-uploads");
     return namedUploadPaths(files, folder, Date.now(), { everyFile: boxed || Boolean(chrome) });
   }
   /** The saved sign-ins of a bot's or a shared profile's browser, for one audience. */
@@ -967,7 +967,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     return { binaryPath: engine.binaryPath, session, env: browserSessionSpec(engine.binaryPath, session, profile, await browserEgress.open(session)).env, encryptionKey: browserEngineEncryptionKey() };
   }
   /** What Settings shows of the engine that runs bots' browsers here; My Chrome stays on agent-browser. */
-  function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; pane?: true; cookieImport?: true; noChrome?: true; serverSites?: boolean; proxyConfigured?: boolean; proxySaved?: boolean; idleTimeoutMinutes?: number } {
+  function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; pane?: true; cookieImport?: true; noChrome?: true; serverSites?: boolean; proxyConfigured?: boolean; proxySaved?: boolean; idleTimeoutMinutes?: number; agentBrowserRefused?: { asked: AgentBrowserAsked[]; key: string } } {
     const serverSites = sitesSwitch ? { serverSites: cfg.browserEngine?.egress?.localNetwork === true } : {};
     const engine = browserEngineKind(cfg);
     const proxyValue = cfg.browserEngine?.egress?.proxy;
@@ -982,7 +982,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       ...serverSites,
       ...(proxyConfigured ? { proxyConfigured: true } : {}),
       ...(proxySaved ? { proxySaved: true } : {}),
-      ...(idleTimeoutMinutes !== undefined ? { idleTimeoutMinutes } : {}),
+      ...(idleTimeoutMinutes !== undefined ? { idleTimeoutMinutes } : {}), ...agentBrowserRefusedField(cfg),
     };
   }
 

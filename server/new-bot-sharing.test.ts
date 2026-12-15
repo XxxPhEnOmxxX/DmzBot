@@ -8,6 +8,7 @@ import type { ModelSelection } from "./contracts.ts";
 import { createDefaultBot } from "./default-bot.ts";
 import { memberDeleteRefusal, SHARED_BOT_DELETE_REFUSAL } from "./host/member-bots.ts";
 import { privateUntilShared, sharedAsMaker, sharedUnlessRestricted, teamCreator } from "./new-bot-sharing.ts";
+import { personKeyOf } from "./person-key.ts";
 import { memberBotCreateViolation, memberBotPatchViolation, requiredScope, type RequestAuth } from "./request-auth.ts";
 import { Store, type BotRecord } from "./store.ts";
 
@@ -42,11 +43,16 @@ describe("how a new bot is shared", () => {
     expect(teamCreator({ kind: "loopback" } as unknown as RequestAuth)).toEqual({});
   });
 
+  it("on a server whoever makes a bot is recorded by their key, never by their address", () => {
+    const ana = { kind: "session", scopes: ["client"], session: { email: ADA, userId: "ana", identityPerson: true } } as unknown as RequestAuth;
+    expect(teamCreator(ana)).toEqual({ createdBy: personKeyOf("ana") });
+  });
+
   it("off a team a new bot carries no sharing and everyone sees it", () => {
     const bot = new Store(selection).createBot({ name: "Plain" });
     expect(bot.access).toBeUndefined();
     expect(bot.visibility).toBeUndefined();
-    expect(memberLevel(bot, MARTA)).toBe("chat");
+    expect(memberLevel(bot, { email: MARTA })).toBe("chat");
   });
 
   it("on a team a new bot is Only people added with nobody added, from the record that is first saved", () => {
@@ -55,12 +61,12 @@ describe("how a new bot is shared", () => {
     const bot = store.createBot({ name: "Quotes", createdBy: ADA }, { beforeShown: (made) => seen.push(made.access) });
     expect(seen).toEqual([PRIVATE]);
     expect(new Store(selection).bot(bot.id)).toMatchObject({ access: PRIVATE, visibility: { people: [ADA] } });
-    expect(memberLevel(bot, MARTA)).toBe("none");
-    expect(memberLevel(bot, RUI)).toBe("none");
+    expect(memberLevel(bot, { email: MARTA })).toBe("none");
+    expect(memberLevel(bot, { email: RUI })).toBe("none");
 
     const handed = store.createBot({ name: "Rui's", createdBy: ADA, reportsTo: RUI });
     expect(handed.visibility).toEqual({ people: [RUI] });
-    expect(memberLevel(handed, MARTA)).toBe("none");
+    expect(memberLevel(handed, { email: MARTA })).toBe("none");
 
     const nobodys = store.createBot({ name: "Imported by the machine" });
     expect(nobodys).toMatchObject({ access: PRIVATE, visibility: "admins" });
@@ -69,7 +75,7 @@ describe("how a new bot is shared", () => {
   it("on a team what the request chose wins, and a member's own DmzBot stays theirs alone", () => {
     const store = teamStore();
     expect(accessOf(store.createBot({ name: "Open", createdBy: ADA, visibility: "everyone" }))).toEqual({ everyone: "chat", people: {} });
-    expect(memberLevel(store.createBot({ name: "Listed", createdBy: ADA, visibility: { people: [MARTA] } }), MARTA)).toBe("chat");
+    expect(memberLevel(store.createBot({ name: "Listed", createdBy: ADA, visibility: { people: [MARTA] } }), { email: MARTA })).toBe("chat");
     const own = createDefaultBot(store, { person: MARTA, team: "Acme" });
     expect(own.visibility).toEqual({ people: [MARTA] });
     expect(own.access).toBeUndefined();
@@ -79,7 +85,7 @@ describe("how a new bot is shared", () => {
     const store = teamStore();
     store.seedIfEmpty({ defaultBot: false });
     expect(accessOf(store.bots[0]!)).toEqual({ everyone: "chat", people: {} });
-    expect(memberLevel(store.bots[0]!, MARTA)).toBe("chat");
+    expect(memberLevel(store.bots[0]!, { email: MARTA })).toBe("chat");
   });
 
   it("a bot a Chief makes is shared exactly as the Chief is, so the two can reach each other", () => {
@@ -88,7 +94,7 @@ describe("how a new bot is shared", () => {
     store.patchBot(mine.id, { chiefOfStaff: true });
     store.applyTeamSetup(setup(store.bot(mine.id)!, "private-helper"));
     expect(store.bot("private-helper")).toMatchObject({ access: PRIVATE, visibility: { people: [ADA] }, createdBy: ADA });
-    expect(memberLevel(store.bot("private-helper")!, MARTA)).toBe("none");
+    expect(memberLevel(store.bot("private-helper")!, { email: MARTA })).toBe("none");
 
     const shared = store.createBot({ name: "Team Chief", section: "Ops", createdBy: RUI, visibility: "everyone" });
     store.patchBot(shared.id, { chiefOfStaff: true, access: { everyone: "none", people: { [MARTA]: "chat" } }, visibility: { people: [RUI, MARTA] } });
@@ -105,10 +111,10 @@ describe("how a new bot is shared", () => {
     const now = Object.assign(new Store(selection), { newBotSharing: privateUntilShared });
     expect(now.bot(open.id)?.access).toBeUndefined();
     expect(accessOf(now.bot(open.id)!)).toEqual({ everyone: "chat", people: {} });
-    expect(memberLevel(now.bot(open.id)!, RUI)).toBe("chat");
-    expect(memberLevel(now.bot(listed.id)!, MARTA)).toBe("chat");
-    expect(memberLevel(now.bot(listed.id)!, RUI)).toBe("none");
-    expect(memberLevel(now.bot(admins.id)!, MARTA)).toBe("none");
+    expect(memberLevel(now.bot(open.id)!, { email: RUI })).toBe("chat");
+    expect(memberLevel(now.bot(listed.id)!, { email: MARTA })).toBe("chat");
+    expect(memberLevel(now.bot(listed.id)!, { email: RUI })).toBe("none");
+    expect(memberLevel(now.bot(admins.id)!, { email: MARTA })).toBe("none");
   });
 });
 
@@ -153,6 +159,14 @@ describe("a Team Cloud member's own bot", () => {
     expect(memberDeleteRefusal(session(RUI, ["client"]), own, true), "a session the team did not pair").toBe(refused);
     expect(memberDeleteRefusal(session(ADA, ["admin", "client"], "team"), { ...own, access: { everyone: "chat", people: {} } }, true)).toBeNull();
     expect(memberDeleteRefusal({ kind: "loopback" } as unknown as RequestAuth, own, false)).toBeNull();
+  });
+
+  it("in server mode is deleted by whoever manages bots, as the route table says, and by nobody else", () => {
+    const person = (permissions: string[], scopes: string[]) => ({ kind: "session", scopes, session: { email: RUI }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
+    const bot = { name: "Quotes", createdBy: RUI, access: { everyone: "chat" as const, people: {} }, visibility: "everyone" as const };
+    expect(memberDeleteRefusal(person(["bots.manage"], ["client"]), bot, false)).toBeNull();
+    expect(memberDeleteRefusal(person(["server.manage"], ["admin", "client"]), bot, false)).not.toBeNull();
+    expect(memberDeleteRefusal(person(["bots.create"], ["client"]), bot, false)).not.toBeNull();
   });
 });
 

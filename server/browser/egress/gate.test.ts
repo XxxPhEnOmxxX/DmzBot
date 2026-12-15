@@ -7,6 +7,7 @@ import type { NetworkInterfaceInfo } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LinkOpened } from "../../../electron/device-link-protocol.mjs";
+import { checkAgentConnection, type AgentNetwork, type AgentNetworkSource } from "../../agent-network/policy.ts";
 import { familiesInTurn, gateChromeFlags, openGate, resolveTarget, type EgressGate, type GateTarget } from "./gate.ts";
 import { ownAddresses, refusalFor, type EgressRules, type Refusal } from "./policy.ts";
 
@@ -481,6 +482,106 @@ describe("egress gate", () => {
     ]);
     expect(gateChromeFlags(4321, "linux").at(-1)).toBe("--password-store=basic");
     expect(gateChromeFlags(4321, "win32")).toHaveLength(4);
+  });
+});
+
+describe("egress gate with an admission step (the agents' network policy in server mode)", () => {
+  const desktopRules: EgressRules = { ...serverRules, host: "desktop" };
+
+  it("refuses what the admission refuses, after the policy and before connecting, and reports the reason", async () => {
+    const refusals: Array<[GateTarget, string]> = [];
+    const admitted: GateTarget[] = [];
+    const opened = await openGate({
+      decide: (target, addresses) => refusalFor(target, addresses, desktopRules, ownAddresses(interfaces())),
+      onRefusal: (target, reason) => refusals.push([target, reason]),
+      admit: (target) => { admitted.push(target); return { refused: "outside-policy" }; },
+    });
+    gates.push(opened);
+    const { code, socket } = await connectThrough(opened.port, domainTarget("localhost", 9));
+    socket.destroy();
+    expect(code).toBe(2);
+    expect(refusals).toEqual([[{ host: "localhost", port: 9 }, "outside-policy"]]);
+    expect(admitted).toEqual([{ host: "localhost", port: 9 }]);
+  });
+
+  it("is never asked for a destination the policy already refused", async () => {
+    let asked = 0;
+    const opened = await openGate({
+      decide: (target, addresses) => refusalFor(target, addresses, serverRules, ownAddresses(interfaces())),
+      admit: () => { asked += 1; return { reached: () => {} }; },
+    });
+    gates.push(opened);
+    const { socket } = await connectThrough(opened.port, ipv4Target("10.0.0.5", 443));
+    socket.destroy();
+    expect(asked).toBe(0);
+  });
+
+  it("says a destination was reached only once the connection is open", async () => {
+    const echo = NodeNet.createServer((socket) => socket.pipe(socket));
+    await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", resolve));
+    const echoPort = (echo.address() as NodeNet.AddressInfo).port;
+    const closed = NodeNet.createServer();
+    await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
+    const closedPort = (closed.address() as NodeNet.AddressInfo).port;
+    await new Promise<void>((resolve) => closed.close(() => resolve()));
+    const reached: number[] = [];
+    try {
+      const opened = await openGate({
+        decide: (target, addresses) => refusalFor(target, addresses, desktopRules, ownAddresses(interfaces())),
+        admit: (target) => ({ reached: () => reached.push(target.port) }),
+      });
+      gates.push(opened);
+      const open = await connectThrough(opened.port, ipv4Target("127.0.0.1", echoPort));
+      open.socket.destroy();
+      expect(open.code).toBe(0);
+      const refused = await connectThrough(opened.port, ipv4Target("127.0.0.1", closedPort));
+      refused.socket.destroy();
+      expect(refused.code).toBe(5);
+      expect(reached).toEqual([echoPort]);
+    } finally {
+      await new Promise<void>((resolve) => echo.close(() => resolve()));
+    }
+  });
+
+  it("goes on as decided when the policy's source fails to record or to report, and leaves no destination open", async () => {
+    const escaped: unknown[] = [];
+    const onEscape = (error: unknown) => { escaped.push(error); };
+    process.on("uncaughtException", onEscape);
+    process.on("unhandledRejection", onEscape);
+    const destinations = new Set<NodeNet.Socket>();
+    const echo = NodeNet.createServer((socket) => { destinations.add(socket); socket.on("close", () => destinations.delete(socket)); socket.pipe(socket); });
+    await new Promise<void>((resolve) => echo.listen(0, "127.0.0.1", resolve));
+    const echoPort = (echo.address() as NodeNet.AddressInfo).port;
+    let policy: AgentNetwork = { mode: "free", destinations: [] };
+    const fail = () => { throw Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }); };
+    const source: AgentNetworkSource = { policy: () => policy, botAllow: () => undefined, record: fail, denied: fail };
+    try {
+      const opened = await openGate({
+        decide: (target, addresses) => refusalFor(target, addresses, desktopRules, ownAddresses(interfaces())),
+        admit: (target) => {
+          const verdict = checkAgentConnection(target, { bot: "bot-a", person: "p_ana" }, source);
+          return verdict.allow ? { reached: verdict.reached } : { refused: verdict.reason };
+        },
+      });
+      gates.push(opened);
+      const open = await connectThrough(opened.port, ipv4Target("127.0.0.1", echoPort));
+      expect(open.code).toBe(0);
+      const echoed = new Promise<string>((resolve) => open.socket.once("data", (chunk: Buffer) => resolve(chunk.toString())));
+      open.socket.write("ping");
+      expect(await echoed).toBe("ping");
+      open.socket.destroy();
+      await vi.waitFor(() => expect(destinations.size).toBe(0));
+      policy = { mode: "allowlist", destinations: ["elsewhere.exemplo.com"] };
+      const refused = await connectThrough(opened.port, ipv4Target("127.0.0.1", echoPort));
+      refused.socket.destroy();
+      expect(refused.code).toBe(2);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(escaped).toEqual([]);
+    } finally {
+      process.off("uncaughtException", onEscape);
+      process.off("unhandledRejection", onEscape);
+      await new Promise<void>((resolve) => echo.close(() => resolve()));
+    }
   });
 });
 

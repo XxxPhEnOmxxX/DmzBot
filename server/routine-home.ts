@@ -1,4 +1,4 @@
-// Where a routine lives on a Team Cloud (docs/team-cloud.md "Routines"). One for a member's own DmzBot, or that names
+// Where a routine lives on a Team Cloud (docs/team-cloud.md "Routines") and on a server (ADR 0011, item 2.1). One for a member's own DmzBot, or that names
 // someone's private chat (the chat it was made in or the one it reports into), is that person's alone, as the chat is;
 // any other routine is its place's (the bot's, or its group chat's). The chat a routine opened for its own results is
 // not a place the person chose, so it does not make the routine theirs.
@@ -22,7 +22,7 @@ export interface RoutineHomeDeps {
 
 const id = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
 
-/** The person whose private chat the routine lives in; null for one of a shared place, and anywhere off a team. */
+/** The person whose private chat the routine lives in; null for one of a shared place. */
 export function routineHome(routine: RoutinePlace, deps: RoutineHomeDeps): string | null {
   const own = typeof routine.botId === "string" ? deps.ownBot?.(routine.botId) : null;
   if (own) return own;

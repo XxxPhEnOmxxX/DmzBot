@@ -7,6 +7,7 @@ import { BotPickerList } from "./BotPickerList";
 import { t } from "@/lib/i18n";
 import { imeComposing } from "@/lib/send-key";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useCanCustomizeNewBot } from "@/lib/use-permission";
 
 export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
   section?: string;
@@ -34,6 +35,7 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
   const title = rename ? t("team.rename") : managing ? t(initialMembers.current.size ? "team.manageBots" : "team.addBots") : moving ? t("team.moveTo", { name: section || t("team.noDepartment") }) : t("team.create");
   // A Lead, who is no admin, moves only the bots they can edit, by the route that checks it (/api/sidebar-sections/bots).
   const lead = useOwnerOrAdmin() === false;
+  const canCustomizeNewBot = useCanCustomizeNewBot();
   const candidates = state.bots.filter((bot) => !bot.hidden && !bot.defaultBot?.person && (managing || !moving || (bot.section?.trim() ?? "") !== section) && (!lead || !managing || bot.yourAccess === "edit"));
   const addBotIds = [...picked].filter(id => !initialMembers.current.has(id));
   const removeBotIds = [...initialMembers.current].filter(id => !picked.has(id));
@@ -103,7 +105,7 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
           <p className="mb-3 text-[13px] leading-relaxed text-ink-secondary">
             {managing ? t("team.manageIntroNoDepartment") : moving ? t("team.moveIntro") : t("team.createIntro")}
           </p>
-          {managing && <button disabled={saving || state.botCreationPending} onClick={createBot}
+          {managing && canCustomizeNewBot && <button disabled={saving || state.botCreationPending} onClick={createBot}
             className="mb-3 flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] text-accent hover:bg-raised disabled:opacity-40">
             <Plus size={14} />{t("sidebar.newBot")}
           </button>}

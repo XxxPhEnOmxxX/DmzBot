@@ -1,7 +1,8 @@
-// A Team Cloud member's own DmzBot: its main chat is that person's, the way a chat they open is. Security: so it is
+// A Team Cloud member's or server person's own DmzBot: its main chat is that person's, the way a chat they open is. Security: so it is
 // private to them, an admin included, and the notes it wrote into the bot's own folder before (which anyone who sees
 // the bot may read) move to their own layer the first time.
 import { layerId, memberAudience } from "../audience.ts";
+import { isPersonKey } from "../../shared/bot-access.ts";
 import { defaultBotPerson, type DefaultBotFields } from "../../shared/default-bot.ts";
 
 export interface DmzBotOwnChatDeps {
@@ -14,9 +15,10 @@ export interface DmzBotOwnChatDeps {
 export function createDmzBotOwnChat(deps: DmzBotOwnChatDeps) {
   /** Marks the main chat as its person's at once; the notes follow, before anything else writes there. */
   const claim = (bot: { id: string; threadId: string } & DefaultBotFields): Promise<unknown> | null => {
-    const email = defaultBotPerson(bot);
-    if (!email || deps.starters.get(bot.threadId) !== undefined) return null;
-    const person = deps.personKey(email);
+    const entry = defaultBotPerson(bot);
+    if (!entry || deps.starters.get(bot.threadId) !== undefined) return null;
+    // A server person's mark is already their key, with the case it has; only an address is turned into one.
+    const person = isPersonKey(entry) ? entry : deps.personKey(entry);
     deps.starters.set(bot.threadId, person);
     return deps.moveNotes(bot.id, layerId(bot.id, memberAudience(person)), person);
   };

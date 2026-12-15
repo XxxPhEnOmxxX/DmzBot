@@ -58,11 +58,17 @@ describe("a template's chat card in server mode", () => {
     expect(words).not.toContain("Publish");
     expect(words).not.toContain("Details");
   });
-  it("offers it to who may share", () => {
-    identity.permissions = ["content.share", "bots.manage"];
+  it("offers it to who manages bots, without content.share", () => {
+    identity.permissions = ["bots.manage"];
     const words = shown(draft);
     expect(words).toContain("Publish");
     expect(words).toContain("Details");
+  });
+  it("offers nothing to who holds only content.share", () => {
+    identity.permissions = ["content.share"];
+    const words = shown(draft);
+    expect(words).not.toContain("Publish");
+    expect(words).not.toContain("Details");
   });
 });
 

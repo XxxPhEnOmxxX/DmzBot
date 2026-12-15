@@ -44,7 +44,7 @@ const longProfile = "Coordenação regional de engenharia civil".slice(0, 40);
 const longPerson = "Maria Fernanda de Albuquerque Nogueira S".slice(0, 40);
 const longEmail = "maria.fernanda.de.albuquerque.nogueira.santos99@example.test";
 
-const everyday: Permission[] = ["bots.create", "content.share", "rooms.create", "routines.create", "connections.own"];
+const everyday: Permission[] = ["bots.create", "rooms.create", "routines.create", "connections.own"];
 // Whoever looks holds all but the two that only the server's administrator has: the editor shows them locked.
 const MINE = PERMISSIONS.filter((each) => each !== "server.manage" && each !== "bots.trust" && !(state === "noaccess" && each === "profiles.manage")
   && !(state === "notokens" && each === "tokens.create"));

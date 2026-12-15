@@ -20,7 +20,7 @@ import type { CloudSendNotice } from "../../../electron/cloud-send.mjs";
 import { openBot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useCloudName } from "./parts";
-import { useTeamPeople } from "@/state/team-people";
+import { useCloudTeamPeople } from "@/state/team-people";
 import { WelcomeBring, type BringOutcome } from "./WelcomeBring";
 import { WelcomeDone, WelcomeEngine, WelcomeFiles } from "./WelcomeSteps";
 
@@ -72,7 +72,7 @@ export function CloudWelcome() {
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const welcome = useCloudWelcome();
-  const people = useTeamPeople();
+  const people = useCloudTeamPeople();
   const record = withEarlyHints(state.config?.onboarding, welcome.early);
   const name = useCloudName();
   const [view, setView] = useState<WelcomeView>(() => requestedView(takeWelcomeRequest()) ?? welcomeView(record));

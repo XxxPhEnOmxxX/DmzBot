@@ -3,6 +3,7 @@
 import { visibilityFromAccess, type BotAccess } from "../shared/bot-access.ts";
 import { ownerEmail } from "../shared/bot-owner.ts";
 import type { BotVisibility } from "../shared/wire.ts";
+import { personKey } from "./person-key.ts";
 import type { RequestAuth } from "./request-auth.ts";
 
 export type NewBotSharing = { access?: BotAccess; visibility?: BotVisibility };
@@ -15,7 +16,7 @@ const restricted = (asked: BotVisibility | undefined): NewBotSharing => (asked &
 /** Anywhere but a Team Cloud: everyone who can sign in, unless the request restricted it. */
 export const sharedUnlessRestricted: NewBotSharingRule = (asked) => restricted(asked);
 
-/** A Team Cloud: a bot is its owner's until they share it, as a document is. A request that says who sees it wins, and
+/** Server mode and a Team Cloud: a bot is its owner's until it is shared, as a document is. A request that says who sees it wins, and
  * is kept as it always was. */
 export const privateUntilShared: NewBotSharingRule = (asked, owner) => {
   if (asked) return restricted(asked);
@@ -34,8 +35,10 @@ export const newBotOwner = (profile: { createdBy?: string; reportsTo?: string })
   return email ? ownerEmail(email) : null;
 };
 
-/** The Team Cloud member behind a request, recorded as the one who made what it makes; nothing anywhere else. */
+/** The person behind a request, recorded as the one who made what it makes: by key in server mode, a Team Cloud member
+ * by email; nothing in local mode. */
 export function teamCreator(auth: RequestAuth): { createdBy?: string } {
+  if (auth.kind === "session" && auth.session.identityPerson) return { createdBy: personKey(auth.session) };
   const email = auth.kind === "session" && auth.session.membershipAuthority === "team" ? auth.session.email : undefined;
   return email ? { createdBy: email } : {};
 }

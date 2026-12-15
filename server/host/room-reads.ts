@@ -105,7 +105,7 @@ const threadHoldKey = (threadId: string) => `held:${threadId}`;
 export type OwnGroupFrames = Map<string, Record<string, unknown> | null>;
 
 export interface PersonRoomsDeps {
-  /** Each person's own read line in each room, on a Team Cloud; null anywhere else, where a room reads the same for all. */
+  /** Each person's own read line in each room, in server mode; null anywhere else, where a room reads the same for all. */
   reads: RoomReads | null;
   store(): { activePath(threadId: string): readonly PathMessage[]; messagesFor(threadId: string): readonly PathMessage[]; botByThread(threadId: string): { id: string } | null | undefined };
   /** A bot's conversation more than one person reads (the team's, not someone's private chat). */
@@ -118,11 +118,11 @@ export interface PersonRoomsDeps {
   broadcast(payload: Record<string, unknown>, options: { person: string }): void;
 }
 
-/** Each person's view of a room (server/index.ts): its unread mark and read line as they read it, on a Team Cloud. */
+/** Each person's view of a room (server/index.ts): its unread mark and read line as they read it, in server mode. */
 export function createPersonRooms(deps: PersonRoomsDeps) {
   const { reads } = deps;
   const atOf = (threadId: string) => (id: string) => deps.store().messagesFor(threadId).find((message) => message.id === id)?.at;
-  /** A room's unread mark and read line as this person has read it, on a Team Cloud; the room as it is anywhere else. */
+  /** A room's unread mark and read line as this person has read it, in server mode; the room as it is anywhere else. */
   function groupForPerson(group: WireGroup, person: string | null): WireGroup {
     if (!reads || !person) return group;
     const currentPath = deps.store().activePath(group.threadId);
@@ -141,7 +141,7 @@ export function createPersonRooms(deps: PersonRoomsDeps) {
     const { lastReadMessageId: _shared, ...rest } = group;
     return { ...rest, tasks, unread, ...(currentRead ? { lastReadMessageId: currentRead } : {}) };
   }
-  /** A bot's shared conversation's unread mark and read line as this person read it, on a Team Cloud; the task as it is
+  /** A bot's shared conversation's unread mark and read line as this person read it, in server mode; the task as it is
    * anywhere else and for a private chat. Nobody's read line but their own goes out. */
   function taskForPerson<T extends { threadId: string; unread?: boolean; lastReadMessageId?: string; heldUnread?: string }>(task: T, person: string): T {
     if (!reads || !deps.shared(task.threadId)) return task;
@@ -172,7 +172,7 @@ export function createPersonRooms(deps: PersonRoomsDeps) {
       return ownGroups.get(person) ?? null;
     },
     /** Marks a room read or unread for the person signed in (server/routes/channels.ts `personMarkRoom`), told to their
-     * streams alone; absent anywhere but a Team Cloud. */
+     * streams alone; absent anywhere but server mode. */
     ...(reads ? { personMarkRoom: (auth: RequestAuth, room: GroupRecord, unread: boolean, threadId = room.threadId): WireGroup | null => {
       if (auth.kind !== "session") return null;
       const person = personKey(auth.session);

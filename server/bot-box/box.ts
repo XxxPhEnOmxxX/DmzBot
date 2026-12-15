@@ -3,7 +3,8 @@
 // with owner "bot") in bubblewrap by the plan (plan.ts). Nothing here changes a spawn when the box is off: the command,
 // its arguments and its environment go through untouched, so every host that is not a Cloud home behaves as before.
 // Security: with DMZ_BOT_BOX=required a box that could not start refuses each spawn it would have wrapped (wrap throws
-// BoxRequiredError), so a bot never runs unconfined on a server that asked for the box.
+// BoxRequiredError), so a bot never runs unconfined on a server that asked for the box. In server mode (DMZ_MODE=server)
+// a spawn that would hold a credential is refused too (brokered-spawn.ts, CredentialRefusedError).
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -15,10 +16,12 @@ import { SERVER_ROOT, resolveProxy } from "../proxy-paths.ts";
 import { bridgedCommand, usesNodeBridge, type BridgeTools } from "./bridge.ts";
 import { GITHUB_GRANT, boxGithubGit } from "../github/git-access.ts";
 import { brokerRewrite } from "./broker-env.ts";
-import { openCredentialBroker, type BrokerGrant, type CredentialBroker } from "./broker.ts";
+import { openCredentialBroker, type BrokerGrant, type CredentialBroker, type CredentialBrokerOptions } from "./broker.ts";
+import { assertProcessPlanIsBrokered } from "./brokered-spawn.ts";
+import { readServerMode } from "../identity/server-mode.ts";
 import { boxWanted, detectBox, podmanContainer, serverImage, type BoxDetection, type BoxKind } from "./detect.ts";
 import { BOX_WARN_ONLY_CHECKS, mustPassFailures, type BotSandboxReason, type BotSandboxStatus } from "../../shared/bot-sandbox.ts";
-import { openBoxEgressGate, type BoxEgressGate } from "./egress-gate.ts";
+import { openBoxEgressGate, type BoxAgentNetwork, type BoxEgressGate, type EgressGateOptions } from "./egress-gate.ts";
 import { networkRoute } from "../network-route.ts";
 import { boxEnvironment } from "./env.ts";
 import { openHarnessGate, type HarnessGate } from "./harness-gate.ts";
@@ -60,6 +63,20 @@ export interface WrappedSpawn {
 export type BoxAudienceScope = (input: { threadId: string; botId: string | null; sharedProcess: boolean }) => BoxAudience | null;
 
 /** What the box runtime offers the broker's callers: mint a conversation-bound grant (an MCP server's headers). */
+/** How the box's egress gate and broker are opened: in server mode under the fixed blocks and the agents' network policy,
+ * which knows each process by its broker token, with the network connectors left out of the egress gate; in local mode
+ * the connectors route the sites their admins listed. */
+export function boxGateOptions(
+  env: Record<string, string | undefined>,
+  network: Required<Pick<EgressGateOptions, "identify" | "agentNetwork">>,
+): { egress: Pick<EgressGateOptions, "fixedBlocks" | "upstream" | "identify" | "agentNetwork">; broker: Pick<CredentialBrokerOptions, "fixedBlocks"> } {
+  const serverMode = readServerMode(env);
+  return {
+    egress: serverMode ? { fixedBlocks: true, identify: network.identify, agentNetwork: network.agentNetwork } : { fixedBlocks: false, upstream: networkRoute },
+    broker: { fixedBlocks: serverMode },
+  };
+}
+
 export interface BoxBroker {
   port: number;
   mintForThread: CredentialBroker["mintForThread"];
@@ -84,7 +101,12 @@ export interface RunnerOptions {
   toolCaches?: boolean;
   /** Makes and marks a HOME's cache folder (tool-caches.ts ensureToolCacheRoot); a test passes its own. */
   cacheRoot?: (root: string) => boolean | null;
+  /** DMZ_MODE=server: every SERVER_MODE_SIGN_INS file is masked, and a spawn that would hold a credential is refused. */
+  serverMode?: boolean;
 }
+
+/** Whether the server minted a bearer for a live turn (server/index.ts, Task 16). */
+export type TurnBearerLookup = (value: string) => boolean;
 
 /** Wraps spawns for one setup (the server's, or a self-check fixture's). */
 export class BoxRunner {
@@ -92,6 +114,7 @@ export class BoxRunner {
   /** Paths a conversation's turns may write besides the bot's own folder (a member's or a room's memory layer on a Team Cloud). */
   private readonly lent = new Map<string, readonly string[]>();
   private audiences: BoxAudienceScope | null = null;
+  private mintedBearer: TurnBearerLookup | null = null;
 
   /** Each HOME's cache folder: the server's (true) or the person's own (false), asked once per folder. */
   private readonly cacheRoots = new Map<string, boolean>();
@@ -112,6 +135,9 @@ export class BoxRunner {
 
   /** A Team Cloud's audience rule for every box from now on; null takes it away. */
   scopeAudiences(scope: BoxAudienceScope | null): void { this.audiences = scope; }
+
+  /** Server mode: the turn's bearers pass only as the server minted them (brokered-spawn.ts). */
+  trustTurnBearers(lookup: TurnBearerLookup | null): void { this.mintedBearer = lookup; }
 
   /** The conversation and bot a spawn is for: its conversation folder's, else the conversation it runs in (a Team
    * Cloud's engine homes say) with the bot whose own folder it works in or names. */
@@ -160,7 +186,7 @@ export class BoxRunner {
     const request: BoxRequest = { ...given, ...(lent.length ? { rw: [...(given.rw ?? []), ...lent] } : {}), ...(audience ? { audience } : {}) };
     const extraFds: number[] = [];
     const seccomp = this.options.seccompFile && !this.options.setup.mutate?.has("no-seccomp") ? this.options.seccompFile : null;
-    const signIns = request.home ? undefined : signInMasks({ home: this.options.setup.home, dataDir: this.options.setup.dataDir, env: request.env, engine: request.engine });
+    const signIns = request.home ? undefined : signInMasks({ home: this.options.setup.home, dataDir: this.options.setup.dataDir, env: request.env, engine: request.engine, serverMode: this.options.serverMode });
     const plan = planBox({ ...this.options.setup, seccompFd: seccomp ? BOX_SECCOMP_FD : undefined }, request, signIns);
     const mutate = this.options.setup.mutate;
     const env = mutate?.has("env-all")
@@ -187,7 +213,18 @@ export class BoxRunner {
     if (process.versions.electron && usesNodeBridge(this.options.bridge, bridges, relay)) env.ELECTRON_RUN_AS_NODE = "1";
     const inner = bridgedCommand(this.options.bridge, bridges, request.command, request.args, relay);
     const brokered = this.broker(env, plan, request);
+    // Server mode: the proxy address names the process by its broker token, so the egress gate knows its bot.
+    if (this.options.serverMode && plan.net === "isolated" && brokered.token) {
+      const proxy = `http://dmz:${brokered.token}@127.0.0.1:${this.options.egressPort ?? BOX_EGRESS_PORT}`;
+      for (const name of BOX_PROXY_ENV) brokered.env[name] = proxy;
+    }
     try {
+      if (this.options.serverMode) {
+        assertProcessPlanIsBrokered({ plan, env: brokered.env }, {
+          home: this.options.setup.home, dataDir: this.options.setup.dataDir, configuredEnv: request.configured ? request.allowEnv ?? [] : [],
+          ...(this.mintedBearer ? { mintedBearer: this.mintedBearer } : {}),
+        });
+      }
       const vouched = (request.allowEnv ?? []).filter((name) => /(?:KEY|TOKEN|SECRET)$/.test(name) && brokered.env[name] !== undefined && brokered.env[name] === request.env[name]);
       const unbrokered = [...new Set([...brokered.unbrokered, ...vouched])];
       if (seccomp) extraFds.push(openSync(seccomp, "r"));
@@ -211,9 +248,14 @@ export class BoxRunner {
     const threadId = request.botThreads ? null : ids?.threadId ?? null;
     const minted = broker.mintForProcess({ botId: plan.botId, threadId, grants: {} });
     const rewrite = brokerRewrite(env, minted.token, broker.port);
-    broker.revoke(minted.token);
     const github = boxGithubGit(request.botThreads ? null : this.conversation(request).threadId, [request.cwd, request.conversationFolder].filter((folder): folder is string => Boolean(folder)));
-    if (!Object.keys(rewrite.grants).length && !github) return { env, token: null, release: () => {}, unbrokered: rewrite.unbrokered };
+    if (!Object.keys(rewrite.grants).length && !github) {
+      // Server mode: a process with no key keeps the token, which grants nothing and only names it to the egress gate.
+      if (this.options.serverMode) return { env, token: minted.token, release: () => broker.revoke(minted.token), unbrokered: rewrite.unbrokered };
+      broker.revoke(minted.token);
+      return { env, token: null, release: () => {}, unbrokered: rewrite.unbrokered };
+    }
+    broker.revoke(minted.token);
     const granted = broker.mintForProcess({ botId: plan.botId, threadId, grants: { ...rewrite.grants, ...(github ? { [GITHUB_GRANT]: github.grant } : {}) } });
     const again = brokerRewrite(env, granted.token, broker.port);
     const out = github ? { ...again.env, ...github.env({ port: broker.port, token: granted.token }) } : again.env;
@@ -340,6 +382,8 @@ export class BotBox {
   private unbrokered = new Set<string>();
   private started: StartOptions | null = null;
   private audiences: BoxAudienceScope | null = null;
+  private turnBearers: TurnBearerLookup | null = null;
+  private agentNetwork: BoxAgentNetwork | null = null;
   /** DMZ_BOT_BOX=required, and the server image (DMZ_SERVER_IMAGE=1): what start() was told. */
   private required = false;
   private shown = false;
@@ -394,9 +438,10 @@ export class BotBox {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     const egressSocket = join(dir, "egress.sock"), harnessSocket = join(dir, "harness.sock"), brokerSocket = join(dir, "broker.sock");
     for (const socket of [egressSocket, harnessSocket, brokerSocket]) rmSync(socket, { force: true });
-    this.egress = await openBoxEgressGate({ socketPath: egressSocket, upstream: networkRoute });
+    const gates = boxGateOptions(env, { identify: (token) => this.credentials?.identify(token) ?? null, agentNetwork: () => this.agentNetwork });
+    this.egress = await openBoxEgressGate({ socketPath: egressSocket, ...gates.egress });
     this.harness = await openHarnessGate({ socketPath: harnessSocket, port: options.port });
-    this.credentials = await openCredentialBroker({ socketPath: brokerSocket });
+    this.credentials = await openCredentialBroker({ socketPath: brokerSocket, ...gates.broker });
     this.seccompFile = writeSeccompFile(dir);
     const bridges: BoxBridge[] = [
       { name: "egress", port: BOX_EGRESS_PORT, socket: egressSocket },
@@ -409,9 +454,10 @@ export class BotBox {
       setup: { dataDir: options.dataDir, home: options.home, codeRoots: options.codeRoots ?? defaultCodeRoots(), engineRoots: options.engineRoots ?? engineInstallRoots(options.dataDir), bridges },
       denyEnv: options.denyEnv, seccompFile: this.seccompFile,
       broker: { port: BOX_BROKER_PORT, mintForProcess: this.credentials.mintForProcess, revoke: this.credentials.revoke },
-      toolCaches: toolCachesOn(env),
+      toolCaches: toolCachesOn(env), serverMode: readServerMode(env),
     });
     this.runner.scopeAudiences(this.audiences);
+    this.runner.trustTurnBearers(this.turnBearers);
     distrustHomePrograms(options.home, [options.dataDir], ["workspaces", "task-workspaces", "engine-homes", "team-files"].map((name) => join(options.dataDir, name)));
     resetPathCache();
     log(`bot box: on (bubblewrap, ${tools.socat ? "socat" : "node"} bridges, credential broker, seccomp ${this.seccompFile ? "on" : "unsupported here"})`);
@@ -475,8 +521,12 @@ export class BotBox {
 
   /** The box a bot's Chrome runs in: the system read-only, private /tmp and /run, the host's network (the browser's own
    * gate filters it), `ro` paths, and nothing of HOME or the data folder; the launcher binds the one profile it starts
-   * Chrome on. bubblewrap's options before `--`; null when turns are not boxed here. */
+   * Chrome on. bubblewrap's options before `--`; null when turns are not boxed here. Security: in server mode, where the
+   * box is required and refusing, it throws BoxRequiredError, and that Chrome must not start. */
   browserBox(seccompFd: number, ro: readonly string[]): { bwrap: string; options: string[]; seccomp: string | null } | null {
+    if (this.started && readServerMode(this.started.env ?? process.env) && (this.checkRefusal || this.refusing())) {
+      throw new BoxRequiredError(this.checkRefusal ? "self-check-failed" : this.detection.reason);
+    }
     if (!this.runner || !this.detection.tools) return null;
     const setup = { ...this.runner.setup, engineRoots: [] };
     const seccomp = this.seccompFile && !setup.mutate?.has("no-seccomp") ? this.seccompFile : null;
@@ -485,6 +535,15 @@ export class BotBox {
     const mounts = plan.mounts.filter((mount) => !(mount.kind === "bind" && mount.target === home) && !(mount.kind === "tmpfs" && mount.target === dataDir));
     return { bwrap: this.detection.tools.bwrap, options: bwrapArgs({ ...plan, mounts }), seccomp };
   }
+
+  /** Server mode: a turn's bearer in a spawn passes only as the server minted it; null leaves the minted format alone. Kept
+   * for a box started later. */
+  trustTurnBearers(lookup: TurnBearerLookup | null): void { this.turnBearers = lookup; this.runner?.trustTurnBearers(lookup); }
+
+  /** Server mode: the agents' network policy and who asked each conversation (server/index.ts, 2026-12-13-05's
+   * minimal wiring, then 2026-12-14-28), read at each new connection; until it is given, the egress gate refuses every
+   * connection. */
+  governNetwork(network: BoxAgentNetwork | null): void { this.agentNetwork = network; }
 
   /** On a Team Cloud: the audience rule for every box (server/host/team-box-scope.ts). Kept for a box started later. */
   scopeAudiences(scope: BoxAudienceScope | null): void { this.audiences = scope; this.runner?.scopeAudiences(scope); }

@@ -20,7 +20,7 @@ async function doctorOnce(ctx: VerbContext): Promise<VerbOutcome> {
   const client = await ctx.client();
   // A shared server lets a local caller without a session count its engines, not list them: in the server's container
   // (`docker compose exec dmz dmzbot doctor`, as deploy/update.sh runs it) that count is the answer.
-  const counted = (refusal: unknown) => (refusal as { status?: unknown })?.status === 403
+  const counted = (refusal: unknown) => [401, 403].includes((refusal as { status?: number })?.status ?? 0)
     ? client.json<Rec>("/api/health/engines").then((answer) => ({ counted: Number(answer?.engines) || 0 }), () => Promise.reject(refusal))
     : Promise.reject(refusal);
   const [rawHealth, models] = await Promise.all([client.tool("get_system_health", {}), client.tool("list_available_models", {}).catch(counted)]);

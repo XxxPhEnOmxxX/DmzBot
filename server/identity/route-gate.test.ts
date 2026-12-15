@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
+import { PERMISSIONS, TOKEN_PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
 import { judgeRoute, findRoute, routeIsAdministrative, type Caller } from "./route-gate.ts";
 import { ROUTE_PERMISSIONS } from "./route-permissions.ts";
 
 const person = (permissions: readonly Permission[], credential: "browser" | "token" = "browser"): Caller => ({ kind: "person", permissions: new Set(permissions), credential });
 const OWNER = person(PERMISSIONS);
-const MEMBER = person(["bots.create", "content.share", "rooms.create", "routines.create", "connections.own", "tokens.create"]);
+const MEMBER = person(["bots.create", "rooms.create", "routines.create", "connections.own", "tokens.create"]);
 const AUDITOR = person(["audit.view"]);
 const NOBODY = person([]);
 const STRANGER: Caller = { kind: "stranger" };
-const SERVICE: Caller = { kind: "service" };
+const TURN: Caller = { kind: "turn" };
 
 const status = (method: string, path: string, caller: Caller) => {
   const verdict = judgeRoute(method, path, caller);
@@ -19,7 +19,7 @@ const status = (method: string, path: string, caller: Caller) => {
 
 describe("each rule against each caller", () => {
   it("lets anyone through `public`, and only a signed-in person through `base`", () => {
-    for (const caller of [OWNER, NOBODY, STRANGER, SERVICE]) expect(status("POST", "/api/identity/sign-in", caller)).toBe("allow");
+    for (const caller of [OWNER, NOBODY, STRANGER, TURN]) expect(status("POST", "/api/identity/sign-in", caller)).toBe("allow");
     expect(status("GET", "/api/bots", MEMBER)).toBe("allow");
     expect(status("GET", "/api/bots", NOBODY)).toBe("allow");
     expect(status("GET", "/api/threads/x/messages", STRANGER)).toBe(401);
@@ -58,21 +58,70 @@ describe("each rule against each caller", () => {
     expect(status("GET", "/api/bots", person([], "token"))).toBe("allow");
   });
 
-  it("opens `service` to the service trust alone, and to the routes it shares with signed-in people", () => {
-    expect(status("POST", "/api/internal/threads", SERVICE)).toBe("allow");
-    expect(status("POST", "/api/internal/threads", OWNER)).toBe(403);
-    expect(status("POST", "/api/internal/threads", STRANGER)).toBe(401);
-    expect(status("GET", "/api/bots", SERVICE)).toBe("allow");
-    expect(status("GET", "/api/seats", SERVICE)).toBe("allow");
-    expect(status("GET", "/api/seats", AUDITOR)).toBe(403);
-    expect(status("GET", "/api/config", SERVICE)).toBe(403);
-    expect(status("GET", "/api/identity/people", SERVICE)).toBe(403);
+  it("counts the engines for anyone, and the seats for a person who may see usage", () => {
+    for (const caller of [OWNER, NOBODY, STRANGER, TURN]) expect(status("GET", "/api/health/engines", caller)).toBe("allow");
+    expect(status("GET", "/api/seats", person(["usage.manage"]))).toBe("allow");
+    expect(judgeRoute("GET", "/api/seats", AUDITOR)).toMatchObject({ allow: false, status: 403, permission: "usage.manage" });
+    expect(status("GET", "/api/seats", person(TOKEN_PERMISSIONS, "token"))).toBe(403);
+    for (const caller of [STRANGER, TURN]) expect(status("GET", "/api/seats", caller)).toBe(401);
+  });
+
+  it("closes the routes of the Cloud's Slack worker", () => {
+    for (const [method, path] of [["POST", "/api/bots/x/messages/guarded"], ["GET", "/api/bots/x/requests/y"], ["POST", "/api/bots/x/requests/y/interrupt"]] as const) {
+      for (const caller of [OWNER, MEMBER, STRANGER, TURN]) expect([path, judgeRoute(method, path, caller)]).toEqual([path, { allow: false, status: 404, code: "server_mode" }]);
+    }
+  });
+
+  it("opens the test builds' route to its own key, with the reason written down", () => {
+    expect(findRoute("POST", "/api/testing/internal-capability")).toMatchObject({ rule: "public", why: expect.stringContaining("404") });
+    expect(findRoute("GET", "/api/testing/internal-capability")?.rule).toBe("off");
+    expect(findRoute("POST", "/api/testing/org-library")?.rule).toBe("off");
+  });
+
+  it("opens `turn` to a turn's bearer alone: never a person, nor this machine's own trust", () => {
+    expect(status("POST", "/api/internal/threads", TURN)).toBe("allow");
+    for (const caller of [OWNER, NOBODY, person(PERMISSIONS, "token"), STRANGER]) {
+      expect(judgeRoute("POST", "/api/internal/threads", caller)).toEqual({ allow: false, status: 401 });
+    }
+  });
+
+  it("refuses an internal route without a line to a turn too, and one that is off to everyone", () => {
+    expect(judgeRoute("POST", "/api/internal/made-up", TURN)).toEqual({ allow: false, status: 403, code: "route_undeclared" });
+    expect(judgeRoute("DELETE", "/api/internal/threads", TURN)).toEqual({ allow: false, status: 403, code: "route_undeclared" });
+    expect(judgeRoute("POST", "/api/internal/made-up", OWNER)).toEqual({ allow: false, status: 401 });
+    for (const caller of [TURN, OWNER, STRANGER]) {
+      expect(judgeRoute("POST", "/api/internal/phone/claim", caller)).toEqual({ allow: false, status: 404, code: "server_mode" });
+    }
+  });
+
+  it("gives a turn's bearer nothing outside the internal routes but what is public", () => {
+    expect(status("GET", "/api/health", TURN)).toBe("allow");
+    for (const path of ["/api/bots", "/api/seats", "/api/identity/me", "/api/identity/people"]) expect([path, status("GET", path, TURN)]).toEqual([path, 401]);
   });
 
   it("answers 404 to everyone on an `off` route, with the reason", () => {
-    for (const caller of [OWNER, MEMBER, STRANGER, SERVICE]) {
+    for (const caller of [OWNER, MEMBER, STRANGER, TURN]) {
       expect(judgeRoute("POST", "/api/auth/pair", caller)).toEqual({ allow: false, status: 404, code: "server_mode" });
       expect(status("GET", "/api/cloud/plan", caller)).toBe(404);
+    }
+  });
+});
+
+describe("access to a bot", () => {
+  it("is given only by who manages bots", () => {
+    expect(judgeRoute("PUT", "/api/bots/x/access", MEMBER)).toMatchObject({ allow: false, status: 403, permission: "bots.manage" });
+    expect(status("PUT", "/api/bots/x/access", person(["bots.manage"]))).toBe("allow");
+  });
+
+  it("lets the owner route judge who hands a bot on, and many at once only who manages bots", () => {
+    expect(status("PUT", "/api/bots/x/reports-to", NOBODY)).toBe("allow");
+    expect(judgeRoute("PUT", "/api/team/reports-to", person(["server.manage"]))).toMatchObject({ allow: false, status: 403, permission: "bots.manage" });
+    expect(status("PUT", "/api/team/reports-to", person(["bots.manage"]))).toBe("allow");
+  });
+
+  it("is never asked for, and no conversation is shared", () => {
+    for (const [method, path] of [["POST", "/api/bots/x/access-request"], ["GET", "/api/bots/x/tasks/y/share"], ["POST", "/api/bots/x/tasks/y/share"]] as const) {
+      expect([method, path, judgeRoute(method, path, OWNER)]).toEqual([method, path, { allow: false, status: 404, code: "server_mode" }]);
     }
   });
 });
@@ -113,6 +162,12 @@ describe("what the table does not know", () => {
   });
 });
 
+describe("the backup of the whole server", () => {
+  it.each([["GET", "status"], ["POST", "export"], ["POST", "export-jobs"], ["GET", "export-jobs/x"], ["GET", "download/x"], ["POST", "upload"], ["POST", "preview"], ["POST", "restore"], ["POST", "client-state"]])("is off: %s %s", (method, path) => {
+    expect(findRoute(method, `/api/workspace-backup/${path}`)?.rule).toBe("off");
+  });
+});
+
 describe("the table", () => {
   it("never repeats a method and path", () => {
     const seen = new Set<string>();
@@ -129,7 +184,7 @@ describe("the table", () => {
     for (const entry of ROUTE_PERMISSIONS) {
       const rules = Array.isArray(entry.rule) ? entry.rule : [entry.rule];
       for (const rule of rules) {
-        if (!["public", "account", "base", "service", "off"].includes(rule as string)) expect(PERMISSIONS as readonly string[], entry.path).toContain(rule);
+        if (!["public", "account", "base", "turn", "off"].includes(rule as string)) expect(PERMISSIONS as readonly string[], entry.path).toContain(rule);
       }
     }
     for (const entry of ROUTE_PERMISSIONS.filter((one) => one.rule === "off")) expect(entry.why, entry.path).toBeTruthy();

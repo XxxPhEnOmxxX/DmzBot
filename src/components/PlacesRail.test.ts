@@ -346,7 +346,10 @@ it("Connect to another computer takes an address and a code typed apart: a code 
   expect(form.querySelector("[data-connect-problem]")).toBeNull();
   const button = form.querySelector("[data-own-server-connect]") as HTMLButtonElement;
   expect([button.disabled, button.textContent]).toEqual([false, "Connect to kitchen-box"]);
-  expect(form.textContent).toContain("npx dmzbot pair");
+  expect([...form.querySelectorAll("[data-server-command]")].map((line) => line.textContent)).toEqual(["pnpm dmz pair", "docker compose exec dmz dmzbot pair"]);
+  expect(form.textContent).toContain("From a checkout");
+  expect(form.textContent).toContain("In Docker or Podman");
+  expect(form.textContent).not.toContain("npx");
   workspaces.add.mockResolvedValueOnce({ outcome: "problem", problem: "unreachable", host: "192.168.1.20:8799" });
   await submit(form);
   expect(form.querySelector('[role="alert"]')?.textContent).toBe("Can't reach 192.168.1.20:8799. Check the server is running and reachable from this computer.");

@@ -11,11 +11,11 @@ app is open on that computer. It is one switch, and you can turn it off at any t
 ## What you need
 
 - A server of your own: one that only you sign in to, as its owner. That is a server started with
-  `npx dmzbot serve` (or the Docker or Podman install) with no members and at most one admin address. A team's
+  `pnpm dmz serve` (or the Docker or Podman install) with no members and at most one admin address. A team's
   server, a server other people sign in to, and a DmzBot Cloud are not "your own" for this: a Cloud lends by its own
   rules, from the DmzBot icon's menu.
 - The DmzBot desktop app on the computer you want to lend: Windows on an x64 PC, or macOS 13 or later.
-- The app paired with the server as its owner: on the server, run `npx dmzbot pair --label "My PC"` and use the code
+- The app paired with the server as its owner: on the server, run `pnpm dmz pair --label "My PC"` and use the code
   it prints (a `--phone` code can't lend a computer).
 
 ## Turn it on

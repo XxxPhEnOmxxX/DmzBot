@@ -170,10 +170,10 @@ export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks"> {
   lastProfileRequestId?: string;
   lastTeamSetupReceipt?: { requestId: string; result: TeamSetupResult };
   packageBase?: Partial<Record<AgentPart, PartPair>>;
-  assignedSkills?: string[];
+  assignedSkills?: string[]; /** Server mode: the bot's own destinations, which only narrow the server's policy (agent-network/policy.ts); off the wire until 2026-12-14-28. */ networkAllow?: string[];
 }
 
-export type BotWirePrivateKeys = "resumeCursors" | "home" | "mainThreadChoice" | "mainThreadKept" | "tasks" | "avatarUrl" | "approvalGrant" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "assignedSkills";
+export type BotWirePrivateKeys = "resumeCursors" | "home" | "mainThreadChoice" | "mainThreadKept" | "tasks" | "avatarUrl" | "approvalGrant" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "assignedSkills" | "networkAllow";
 export type BotWireProjection = Pick<BotRecord, Exclude<keyof BotRecord, BotWirePrivateKeys>>;
 export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection> & AssertSameKeys<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection>;
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
@@ -264,6 +264,8 @@ export class Store {
   private personName: () => string | undefined;
   /** How a new bot is shared; a Team Cloud sets its own rule. */
   newBotSharing: NewBotSharingRule = sharedUnlessRestricted;
+  /** Told of each conversation of a bot before anyone is (StoreChange); server mode records whose it is. */
+  threadStarted: (bot: BotRecord, threadId: string, how: { first?: true; copiedFrom?: string }) => void = () => {};
   private listeners = new Set<(change: StoreChange) => void>();
   readonly taskTitleChanges = new WeakMap<TaskRecord, symbol>(); private readonly threadOwners = createThreadOwnerIndex<{ threadId: string; updatedAt?: number; lastThreadOrderAt?: number }>();
   private registeringInitialSections = true;
@@ -1292,7 +1294,7 @@ export class Store {
       busy: false,
     }];
     // Persist before publishing or greeting, so an interrupted creation cannot inherit tools.
-    try { this.bots.unshift(bot); opts.settle?.(bot); this.saveBots(); } catch (error) {
+    try { this.bots.unshift(bot); this.threadStarted(bot, bot.threadId, { first: true }); opts.settle?.(bot); this.saveBots(); } catch (error) {
       const at = this.bots.findIndex((made) => made.id === bot.id); if (at >= 0) this.bots.splice(at, 1);
       if (opts.settle) try { this.saveBots(); } catch { console.warn(`store: bot ${bot.id} was not finished and may reappear on restart`); } finally { this.emit({ type: "bot.deleted", botId: bot.id }); }
       throw error;
@@ -1360,6 +1362,7 @@ export class Store {
     nextBots[chiefAt] = nextChief;
     this.saveBots(nextBots);
     this.bots = nextBots;
+    for (const [index, bot] of changed.entries()) if (request.operations[index]!.action === "create") this.threadStarted(bot, bot.threadId, { first: true });
     for (const bot of changed) {
       try { writeSoulMirror(bot.id, bot.soul ?? ""); } catch (error) {
         console.warn(`[bot-folder] could not refresh reviewed setup mirror for ${bot.id}: ${(error as Error).message}`);
@@ -2126,11 +2129,11 @@ export class Store {
       bot.tasks = [task, ...(bot.tasks ?? [])];
       if (activate) this.mirrorActiveTask(bot, task);
     });
-    beforeShown?.(task); this.emit({ type: "bot", botId });
+    beforeShown?.(task); this.threadStarted(bot, task.threadId, {}); this.emit({ type: "bot", botId });
     return task;
   }
 
-  forkTask(botId: string, sourceThreadId: string, messageId: string | undefined, branchLeafId?: string): TaskRecord | null {
+  forkTask(botId: string, sourceThreadId: string, messageId: string | undefined, branchLeafId?: string, beforeShown?: (task: TaskRecord) => void): TaskRecord | null {
     const bot = this.own(botId);
     const source = this.taskByThread(botId, sourceThreadId);
     if (!bot || !source) return null;
@@ -2138,7 +2141,7 @@ export class Store {
     const task = createBotFork(bot, source, this.activePath(sourceThreadId, branchLeafId), messageId,
       { mode: approvalModeFor(sourceView), alwaysAllow: sourceView.alwaysAllow ?? [] },
       (created) => this.commitBotChange(bot, "the forked thread", threadAdded(created), () => { bot.tasks = [created, ...(bot.tasks ?? [])]; }));
-    if (task) this.emit({ type: "bot", botId });
+    if (task) { beforeShown?.(task); this.threadStarted(bot, task.threadId, { copiedFrom: sourceThreadId }); this.emit({ type: "bot", botId }); }
     return task;
   }
 
@@ -2228,6 +2231,7 @@ export class Store {
       this.refreshBotActivity(bot);
     }));
     for (const id of deleted) this.deleteThreadRecord(id, true, botId);
+    if (bot.tasks[0] && !present.has(bot.tasks[0].threadId)) this.threadStarted(bot, bot.tasks[0].threadId, {}); // the fresh one above
     this.emit({ type: "bot", botId });
     return { bot, deleted, missing };
   }

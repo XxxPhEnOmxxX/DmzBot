@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { browserEngineConfigSchema, browserPaneWanted, cloudDisplayWanted } from "./config.ts";
+import { AGENT_BROWSER_OFF_KEY, agentBrowserServerModeRefusal, browserEngineConfigSchema, browserEngineKind, browserPaneWanted, cloudDisplayWanted } from "./config.ts";
 
 describe("browser engine proxy configuration", () => {
   it("accepts an unauthenticated SOCKS5 endpoint", () => {
@@ -48,5 +48,44 @@ describe("cloud display setting", () => {
 
   it("accepts only a boolean", () => {
     expect(browserEngineConfigSchema.safeParse({ cloudDisplay: "yes" }).success).toBe(false);
+  });
+});
+
+describe("the engine of the bots' browsers in server mode", () => {
+  const server = { DMZ_MODE: "server" };
+
+  it("is the Chrome engine, whatever config.json asks for", () => {
+    for (const cfg of [{}, { browserEngine: { engine: "agent-browser" as const } }, { browserEngine: { engine: "chrome" as const } }]) expect(browserEngineKind(cfg, server)).toBe("chrome");
+  });
+
+  it("stays as configured in local mode: agent-browser by default", () => {
+    expect(browserEngineKind({}, {})).toBe("agent-browser");
+    expect(browserEngineKind({ browserEngine: { engine: "agent-browser" } }, {})).toBe("agent-browser");
+    expect(browserEngineKind({ browserEngine: { engine: "chrome" } }, {})).toBe("chrome");
+  });
+
+  it("refuses agent-browser wherever it is asked for, and says where", () => {
+    const cfg = {
+      browserEngine: { engine: "agent-browser" as const, attachCdpUrl: "9222" },
+      browserProfiles: [{ id: "mine", name: "Mine", browser: "chrome" as const }, { id: "work", name: "Work" }],
+    };
+    const refusal = agentBrowserServerModeRefusal(cfg, { ...server, DMZ_AGENT_BROWSER_PATH: "/opt/agent-browser" })!;
+    expect(refusal).toMatchObject({ code: "agent-browser-off", asked: ["config", "env", "my-chrome", "attach"], key: AGENT_BROWSER_OFF_KEY });
+    expect(refusal.message).toMatch(/agent-browser is off in server mode/);
+    expect(refusal.message).toMatch(/Chrome engine/);
+    for (const named of ["browserEngine.engine", "DMZ_AGENT_BROWSER_PATH", "My Chrome", "browserEngine.attachCdpUrl"]) expect(refusal.message).toContain(named);
+    expect(refusal.message).not.toContain("/opt/agent-browser");
+  });
+
+  it("asks one thing at a time: each source alone is refused", () => {
+    expect(agentBrowserServerModeRefusal({ browserEngine: { engine: "agent-browser" } }, server)?.asked).toEqual(["config"]);
+    expect(agentBrowserServerModeRefusal({}, { ...server, DMZ_AGENT_BROWSER_PATH: "/x" })?.asked).toEqual(["env"]);
+    expect(agentBrowserServerModeRefusal({ browserProfiles: [{ id: "mine", name: "Mine", browser: "chrome" }] }, server)?.asked).toEqual(["my-chrome"]);
+    expect(agentBrowserServerModeRefusal({ browserEngine: { attachCdpUrl: "9222" } }, server)?.asked).toEqual(["attach"]);
+  });
+
+  it("has nothing to refuse when nothing asks for agent-browser, and nothing at all in local mode", () => {
+    expect(agentBrowserServerModeRefusal({ browserEngine: { engine: "chrome" }, browserProfiles: [{ id: "work", name: "Work" }] }, { ...server, DMZ_AGENT_BROWSER_PATH: " " })).toBeNull();
+    expect(agentBrowserServerModeRefusal({ browserEngine: { engine: "agent-browser" } }, { DMZ_AGENT_BROWSER_PATH: "/x" })).toBeNull();
   });
 });

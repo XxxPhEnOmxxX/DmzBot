@@ -1,20 +1,20 @@
 # Privacy and usage data
 
-DmzBot's privacy switches are in **Settings → Privacy**: **Off the grid** at the top, and the two detailed switches
-under it. This page says exactly what each one sends and what turning it off stops, lists every event and property the
-app's pages can send, and names every host DmzBot itself contacts. Nothing else is sent.
+**This build sends nothing.** It names no place to send usage data to (`ANALYTICS_TARGET` is `null` in
+`src/lib/analytics-target.ts`, `electron/analytics-target.mjs` and `server/analytics-target.ts`), so no page event,
+daily snapshot, desktop launch stage or daily check-in leaves the desktop app or a server, whatever the switches say,
+and posthog-js is never downloaded.
 
-**This build sends no usage events.** It names no PostHog project (`ANALYTICS_TARGET` is `null` in
-`src/lib/analytics-target.ts`, `electron/analytics-target.mjs` and `server/analytics-target.ts`), so the page events,
-the daily snapshot, the desktop app's launch stages and the daily check-in, from the desktop app or a server, are never
-sent, whatever the switches say, and posthog-js is never downloaded. The switches still govern website icons, @devs
-feedback and the engines' telemetry opt-outs.
+DmzBot's privacy switches are in **Settings → Privacy**: **Off the grid** at the top, and the two detailed switches
+under it. In this build they govern two things: the website icons the app does not ship, and the telemetry opt-outs
+DmzBot gives Gemini CLI, Qwen Code and Kimi CLI. The daily check-in switch is there and sends nothing. The events and
+properties further down are what the code would send in a build that names a place to send to. The page also names
+every host DmzBot itself contacts.
 
 ## Off the grid
 
-Off by default. Turned on, DmzBot sends nothing about you or how you use it: no usage data (no PostHog event from a
-page, the desktop app or a server), no daily check-in, no @devs feedback and no questions about reports sent earlier,
-and no website icons the app does not ship. The engines DmzBot starts get their telemetry opt-outs, as with usage data
+Off by default. Turned on, DmzBot sends nothing about you or how you use it, in any build: no usage data (no PostHog
+event from a page, the desktop app or a server), no daily check-in and no website icons the app does not ship. The engines DmzBot starts get their telemetry opt-outs, as with usage data
 off (Claude Code's are never set; see Engines' own telemetry).
 
 - **The detailed switches stay as you left them.** While Off the grid is on, Settings shows them off and greyed, with a
@@ -26,24 +26,21 @@ off (Claude Code's are never set; see Engines' own telemetry).
 - **On the first run** the welcome screen asks nothing about usage data while Off the grid is on.
 - `DO_NOT_TRACK=1` keeps its narrower meaning: usage data only (below). It does not turn on Off the grid, and the daily
   check-in still follows its own switch.
-- A @devs message while Off the grid is on gets one line saying so, with a link to the switch.
 
 ## The detailed switches
 
-| Switch | On by default | What it sends | Turning it off stops |
-| --- | --- | --- | --- |
-| **Share usage data and fetch website icons** | Yes, and asked on the first welcome screen | Anonymous product events from the app's pages (the Events table below), the daily snapshot of what is set up, and the desktop app's launch stages, to PostHog; @devs bug reports and their status questions, to DmzBot Cloud; requests for website icons the app does not ship, to `logos.composio.dev` and Google's favicon service | All of that. Gemini CLI, Qwen Code and Kimi CLI are told to turn their own telemetry off too (below) |
-| **Daily check-in** | Yes, in Settings only | One `app_active` event a day: a random install id, the app version, the operating system and the kind of app | The check-in, and its id is deleted |
+| Switch | On by default | In this build | In a build that names a place to send to | Turning it off stops |
+| --- | --- | --- | --- | --- |
+| **Share usage data and fetch website icons** | Yes, and asked on the first welcome screen | Requests for website icons the app does not ship, to `logos.composio.dev` and Google's favicon service | Also anonymous product events from the app's pages (the Events table below), the daily snapshot of what is set up, and the desktop app's launch stages, to PostHog | All of that. Gemini CLI, Qwen Code and Kimi CLI are told to turn their own telemetry off too (below) |
+| **Daily check-in** | Yes, in Settings only | Nothing | One `app_active` event a day: a random install id, the app version, the operating system and the kind of app | The check-in, and its id is deleted |
 
 ### Share usage data and fetch website icons
 
-- **Page events.** `posthog-js` loads only while the switch is on. With it off, the library is never downloaded and
+- **Page events**, none in this build. In a build that names a place to send to, `posthog-js` loads only while the
+  switch is on. With it off, the library is never downloaded and
   nothing is sent. Autocapture, pageviews, surveys and feature flags are off: events come only from the calls listed on
   this page, and switching it back on sends no event of its own.
-- **The desktop app's launch stages** (below).
-- **@devs feedback.** With the switch off, a message that tags @devs sends nothing; the chat says so in one line, with a
-  link to the switch. Reports that were still waiting to go are dropped unsent, and the server stops asking DmzBot Cloud
-  about reports it sent earlier until the switch is on again.
+- **The desktop app's launch stages** (below), none in this build.
 - **Website icons.** The marks of the apps DmzBot knows best (Gmail, Google Calendar, Sheets, Docs, Drive, GitHub,
   Notion, Linear, Jira, Figma, Stripe and some thirty more) ship inside the app and never need the network, and the AI
   providers' marks always did. Any other app's logo (`logos.composio.dev`) or site icon (`www.google.com/s2/favicons`)
@@ -56,17 +53,18 @@ off (Claude Code's are never set; see Engines' own telemetry).
 
 #### Where the switch is kept
 
-The server keeps it for itself, in `config.json` as `privacy.usageData`, and @devs and the engines follow that. Each page
+The server keeps it for itself, in `config.json` as `privacy.usageData`, and the engines follow that. Each page
 also keeps its own choice: the desktop app keeps the one for this computer's page, whichever port it is served on, and a
-browser keeps one in that page's storage. A page sends only while both its own choice and its server's are on. Whoever
+browser keeps one in that page's storage. A page fetches website icons, and in a build that names a place to send to sends its events, only while both its own
+choice and its server's are on. Whoever
 may change the server's settings changes both from Settings; anyone else changes only their own page's. A desktop app
-whose switch was turned off before this version tells its own server once, so @devs and the engines follow it too; a
+whose switch was turned off before this version tells its own server once, so the engines follow it too; a
 browser's earlier opt-out stays that browser's, and the server's switch is set in Settings.
 
 #### The first run
 
-The first welcome screen has one box, ticked: "Share anonymous usage data and fetch website icons". Until the box is
-answered, or the welcome ends without showing it (an AI is already working, or the place is hosted), nothing is sent:
+The first welcome screen has one box, ticked: "Share anonymous usage data and fetch website icons". In a build that
+names a place to send to, until the box is answered, or the welcome ends without showing it (an AI is already working, or the place is hosted), nothing is sent:
 the page's events and the desktop app's launch stages wait in memory. Left ticked, they go; unticked, they are dropped.
 An install that already kept a choice, or finished its welcome before this version, is not held.
 
@@ -108,7 +106,6 @@ Besides the AI providers, apps and servers you connect yourself (their own APIs,
 | `models.dev` | Model names and prices for some engines | Always; nothing about you is sent |
 | `backend.composio.dev` | Connected apps, while you connect or use one | Only when you use them |
 | The engines' own install sources (`registry.npmjs.org`, their release pages), `storage.googleapis.com` (the bots' Chrome for Testing) | Installing or updating an engine or the bots' browser | Only when you add or update one |
-| Cloudflare | `serve --tunnel`, a self-hosted server's public address | Only when you use it |
 | `boat.dev` | Managed cloud computers | Only when you use them |
 | ElevenLabs, Fish Audio and the other voice providers you pick | Speech and dictation | Only when you use them |
 

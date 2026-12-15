@@ -248,3 +248,17 @@ describe("the Higgsfield connection", () => {
     expect(spec?.headers).toEqual({ "x-other": "1", Authorization: "Bearer token-1" });
   });
 });
+
+describe("Higgsfield in server mode", () => {
+  it("reaches its server and its files through the fixed blocks: a server on this machine is refused and never asked", async () => {
+    fake = await startFakeHttpMcp({ tools: TOOLS });
+    configureHiggsfield({ ready: () => true, spec: async () => ({ type: "http", url: fake!.url, headers: {} }), sleep: async () => {} });
+    vi.stubEnv("DMZ_MODE", "server");
+    try {
+      await expect(generateHiggsfieldImage(request)).rejects.toThrow();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(fake.initializes).toEqual([]);
+  });
+});

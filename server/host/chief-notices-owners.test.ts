@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { personKeyOf } from "../person-key.ts";
 import { createChiefNotices } from "./chief-notices.ts";
+import { createTeamOwners } from "./team-owners.ts";
 
 const BOB = "p_bobbobbobbobbobbobbobb", OLIVE = "p_oliveoliveoliveoliveo";
 
@@ -56,5 +58,46 @@ describe("a Team Cloud Chief's notices", () => {
     f.notices.reportIncident({ kind: "failed", bot: f.fox as never, threadId: "fox-olive", detail: "Olive's draft failed" });
     expect(f.startTurn).not.toHaveBeenCalled();
     expect(f.notified).toEqual([expect.objectContaining({ kind: "incident", threadId: "fox-olive" })]);
+  });
+});
+
+describe("a server Chief's notices, wired through the bot owners", () => {
+  const ANA = personKeyOf("ana"), ana = { key: ANA, id: "ana", name: "Ana", email: "ana@acme.test" };
+
+  function server(reads: (threadId: string) => boolean) {
+    const bots = [
+      { id: "anas-chief", name: "Ana's Chief", chiefOfStaff: true, reportsTo: ANA, threadId: "chief-main", tasks: [] as Array<{ threadId: string; title: string }> },
+      { id: "fox", name: "Fox", reportsTo: ANA, threadId: "fox-main", tasks: [{ threadId: "fox-main", title: "Fox" }] },
+    ];
+    const starters = new Map<string, string>();
+    const store = {
+      bots, bot: (id: string) => bots.find((one) => one.id === id), tasks: (id: string) => bots.find((one) => one.id === id)?.tasks ?? [],
+      taskByThread: (id: string, threadId: string) => bots.find((one) => one.id === id)?.tasks.find((task) => task.threadId === threadId),
+      groupByThread: (threadId: string) => (threadId === "room-thread" ? { id: "r1", name: "Launch room" } : undefined),
+      createTask: (id: string, title: string) => { const task = { threadId: "notices-1", title }; bots.find((one) => one.id === id)!.tasks.push(task); return task; },
+      appendMessage: () => undefined, messagesFor: () => [], activePath: () => [],
+    };
+    const owners = createTeamOwners({
+      team: null, store: () => store as never, audienceOf: () => "team", starters: { get: (id) => starters.get(id), set: (id, key) => { starters.set(id, key); } },
+      serverPeople: { active: () => [ana], isActive: () => true }, sees: (_person, threadId) => reads(threadId),
+    });
+    const notified: unknown[] = [];
+    const startTurn = vi.fn(async (_botId: string, _text: string, _opts: { threadId: string }) => undefined);
+    const notices = createChiefNotices({ store: store as never, notify: (notification) => { notified.push(notification); }, threadBusy: () => false, botAtThreadCapacity: () => false,
+      groupTurnActive: () => false, startTurn, assignerOf: () => undefined, routing: owners.noticeRouting });
+    return { notices, notified, startTurn, fox: bots[1]! };
+  }
+
+  it("reach the owner's Chief from a room the owner reads", () => {
+    const f = server(() => true);
+    f.notices.reportIncident({ kind: "failed", bot: f.fox as never, threadId: "room-thread", detail: "the draft failed" });
+    expect(f.startTurn).toHaveBeenCalledTimes(1);
+  });
+
+  it("never carry a room the owner cannot read, its name or its lines, to the owner's notices chat", () => {
+    const f = server((threadId) => threadId !== "room-thread");
+    f.notices.reportIncident({ kind: "failed", bot: f.fox as never, threadId: "room-thread", detail: "the draft failed" });
+    expect(f.startTurn).not.toHaveBeenCalled();
+    expect(f.notified).toEqual([expect.objectContaining({ kind: "incident", threadId: "room-thread" })]);
   });
 });

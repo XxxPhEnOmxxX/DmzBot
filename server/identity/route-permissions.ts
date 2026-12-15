@@ -7,23 +7,24 @@
 //   The most specific line wins: a literal segment over `:name`, `:name` over `/*`, an exact path over a prefix.
 // - `rule`: who passes. A permission (or a list, any one of them) is the least that gets a person to the handler; the handler
 //   may ask for more by the resource or the field, never for less (ADR 0010, 3).
-// - `service`: the trust `service` reaches this route too (today's SERVICE_ALLOW, until 2026-12-13-05).
+//   `turn` is a bot's own routes: only a live turn's bearer passes, and internal-route-permissions.ts says what each one takes.
 // - `why`: set on a line that gives less than `CLIENT_ALLOW` gave a member, or that the spec singles out.
+// No line says where the request comes from: being on the server's machine is no credential (ADR 0012).
 import type { Permission } from "../../shared/identity/permissions.ts";
+import type { Method } from "./route-match.ts";
 
-export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-export type RouteRule = "public" | "account" | "base" | "service" | "off" | Permission | readonly Permission[];
+export type { Method };
+export type RouteRule = "public" | "account" | "base" | "turn" | "off" | Permission | readonly Permission[];
 export interface RouteEntry {
   methods: readonly Method[];
   path: string;
   rule: RouteRule;
-  service?: true;
   why?: string;
 }
 
 const ALL: readonly Method[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
-const row = (methods: readonly Method[], path: string, rule: RouteRule, extra: { service?: true; why?: string } = {}): RouteEntry => ({ methods, path, rule, ...extra });
-const base = (methods: readonly Method[], path: string, service = false): RouteEntry => row(methods, path, "base", service ? { service: true } : {});
+const row = (methods: readonly Method[], path: string, rule: RouteRule, extra: { why?: string } = {}): RouteEntry => ({ methods, path, rule, ...extra });
+const base = (methods: readonly Method[], path: string): RouteEntry => row(methods, path, "base");
 const need = (permission: Permission | readonly Permission[], path: string, methods: readonly Method[] = ALL, why?: string): RouteEntry => row(methods, path, permission, why ? { why } : {});
 const off = (path: string, why: string): RouteEntry => row(ALL, path, "off", { why });
 
@@ -44,7 +45,7 @@ export const PUBLIC_IDENTITY_POSTS = [
   "/api/identity/setup/code",
 ] as const;
 export type PublicIdentityPost = (typeof PUBLIC_IDENTITY_POSTS)[number];
-export const PUBLIC_GETS = ["/api/health", "/api/brand", "/.well-known/dmzbot/environment"] as const;
+export const PUBLIC_GETS = ["/api/health", "/api/health/engines", "/api/brand", "/.well-known/dmzbot/environment"] as const;
 
 export const publicIdentityPost = (path: string): PublicIdentityPost | null =>
   (PUBLIC_IDENTITY_POSTS as readonly string[]).includes(path) ? (path as PublicIdentityPost) : null;
@@ -55,8 +56,10 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // ── Without a session ────────────────────────────────────────────────────────────────────────────────────────────────
   ...PUBLIC_IDENTITY_POSTS.map((path) => row(["POST"], path, "public")),
   // /api/brand is the deployment's name and icon, which the sign-in page shows; nothing in it is secret (decision of 2026-12-12).
-  row(["GET"], "/api/health", "public", { service: true }),
-  row(["GET"], "/api/brand", "public", { service: true }),
+  row(["GET"], "/api/health", "public"),
+  // A count, with no name or version of an engine: what an update reads, without a credential, before it keeps a new version (deploy/update.sh).
+  row(["GET"], "/api/health/engines", "public"),
+  row(["GET"], "/api/brand", "public"),
   row(["GET"], "/.well-known/dmzbot/environment", "public"),
 
   // ── A person's own account ───────────────────────────────────────────────────────────────────────────────────────────
@@ -84,15 +87,14 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/app-triggers"),
   base(["POST"], "/api/attachments"),
   base(["DELETE"], "/api/attachments/:id"),
-  base(["GET"], "/api/attachments/:id", true),
-  base(["GET"], "/api/auth/session", true),
+  base(["GET"], "/api/attachments/:id"),
+  base(["GET"], "/api/auth/session"),
   base(["POST"], "/api/auth/stream-ticket"),
   base(["GET"], "/api/board"),
   base(["POST"], "/api/board/items"),
   base(["PATCH", "DELETE"], "/api/board/items/:id"),
-  base(["GET"], "/api/bots", true),
+  base(["GET"], "/api/bots"),
   base(["GET", "PATCH"], "/api/bots/:id"),
-  base(["POST"], "/api/bots/:id/access-request"),
   base(["POST"], "/api/bots/:id/active-branch"),
   base(["POST"], "/api/bots/:id/always-allow"),
   base(["POST"], "/api/bots/:id/apps/:id/context"),
@@ -123,7 +125,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/bots/:id/messages"),
   base(["POST"], "/api/bots/:id/messages/:id/edit"),
   base(["PATCH"], "/api/bots/:id/profile"),
-  base(["DELETE"], "/api/bots/:id/queue/:id", true),
+  base(["DELETE"], "/api/bots/:id/queue/:id"),
   base(["POST"], "/api/bots/:id/queue/:id/steer"),
   base(["POST"], "/api/bots/:id/read"),
   base(["PUT"], "/api/bots/:id/reports-to"),
@@ -138,7 +140,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/bots/:id/skill-review"),
   base(["GET"], "/api/bots/:id/slack-management"),
   base(["POST"], "/api/bots/:id/start-fresh"),
-  base(["POST"], "/api/bots/:id/tasks", true),
+  base(["POST"], "/api/bots/:id/tasks"),
   base(["POST", "PATCH", "DELETE"], "/api/bots/:id/tasks/:id"),
   base(["POST"], "/api/bots/:id/tasks/:id/forks"),
   base(["POST"], "/api/bots/:id/tasks/:id/title"),
@@ -212,7 +214,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/team-files/rename"),
   base(["GET"], "/api/team-map"),
   base(["GET"], "/api/team/people"),
-  base(["GET"], "/api/team/people/:id/picture"),
   base(["GET"], "/api/theme-assets/:id/:id"),
   base(ALL, "/api/themes"),
   base(ALL, "/api/themes/:id"),
@@ -225,14 +226,14 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/threads/:id/goals"),
   base(["GET"], "/api/threads/:id/job"),
   base(["POST"], "/api/threads/:id/job/:id/stop"),
-  base(["GET"], "/api/threads/:id/messages", true),
+  base(["GET"], "/api/threads/:id/messages"),
   base(["GET"], "/api/threads/:id/messages/:id/app"),
   base(["GET"], "/api/threads/:id/messages/:id/app/download"),
   base(["GET", "POST"], "/api/threads/:id/messages/:id/file"),
   base(["GET"], "/api/threads/:id/messages/:id/image"),
   base(["POST"], "/api/threads/:id/messages/:id/reactions"),
   base(["GET"], "/api/threads/:id/messages/:id/tool"),
-  base(["POST"], "/api/threads/:id/respond", true),
+  base(["POST"], "/api/threads/:id/respond"),
   base(["POST"], "/api/threads/:id/undo"),
   base(["GET"], "/api/today"),
   base(["POST"], "/api/tts/prepare"),
@@ -247,8 +248,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // ── Where the spec gives a member less than CLIENT_ALLOW did, or an everyday permission rules ────────────────────────
   need("bots.create", "/api/bots", ["POST"], "a member made a bot of their own on a Cloud; here only a profile with bots.create does"),
   need("bots.manage", "/api/bots/:id", ["DELETE"], "deleting a bot is configuring it"),
-  need("content.share", "/api/bots/:id/access", ["PUT"], "who may use a bot is sharing it"),
-  need("content.share", "/api/bots/:id/tasks/:id/share", ["GET", "POST"], "sharing a conversation"),
+  need("bots.manage", "/api/bots/:id/access", ["PUT"], "who may use a bot is for who manages bots to say, not for its owner"),
   need("rooms.create", "/api/groups", ["POST"], "a new room"),
   need("rooms.create", "/api/groups/default", ["POST"], "a new room"),
   need("rooms.create", "/api/groups/cross-department", ["POST"], "a new room"),
@@ -293,11 +293,9 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("connectors.manage", "/api/remote-teammates/*"),
   need("usage.manage", "/api/usage/*"),
   need("usage.manage", "/api/usage.csv"),
-  row(["GET"], "/api/seats", "usage.manage", { service: true }),
-  need("usage.manage", "/api/seats", ["POST", "PUT", "PATCH", "DELETE"]),
+  need("usage.manage", "/api/seats"),
   need(CONFIG_AREAS, "/api/config", ["POST", "PUT", "PATCH", "DELETE"], "each field asks for its own area's permission (route handler)"),
   need("server.manage", "/api/config/*"),
-  need("server.manage", "/api/workspace-backup/*"),
   need("server.manage", "/api/workspace/*"),
   need("server.manage", "/api/updates/*"),
   need("server.manage", "/api/diagnostics/*"),
@@ -331,6 +329,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("server.manage", "/api/bursts/*"),
   need("server.manage", "/api/inbox/*"),
   need("server.manage", "/api/team/*"),
+  need("bots.manage", "/api/team/reports-to", ["PUT"], "who owns many bots at once"),
   need("server.manage", "/api/threads/*"),
   need("server.manage", "/api/groups/*"),
   need("server.manage", "/api/tts/*"),
@@ -346,6 +345,10 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("bots.create", "/api/share/import", ["POST"], "importing a bot package makes a bot"),
 
   // ── Gone in server mode ──────────────────────────────────────────────────────────────────────────────────────────────
+  off("/api/bots/:id/access-request", "who manages bots gives access; nobody asks a bot's owner for it"),
+  off("/api/bots/:id/tasks/:id/share", "a person's conversation is theirs alone"),
+  off("/api/workspace-backup/*", "a backup carries everyone's private conversations; the server's is made outside the app (2026-12-12-09)"),
+  off("/api/team/people/:id/picture", "identity.db keeps no picture: the app shows initials"),
   off("/api/auth/pair", "pairing codes are local mode"),
   off("/api/pair", "pairing codes are local mode"),
   off("/pair/extension", "the one-click pairing page is local mode"),
@@ -377,12 +380,11 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/places/*", "Cloud, going away in 2026-12-13-06"),
   off("/api/desktop/*", "a lent computer, going away with Cloud"),
   off("/api/testing/*", "exists only in test builds"),
+  row(["POST"], "/api/testing/internal-capability", "public", { why: "checks the test builds' own key, and answers 404 without it" }),
+  off("/api/bots/:id/messages/guarded", "the Cloud's Slack worker, going away in 2026-12-13-06"),
+  off("/api/bots/:id/requests/:id", "the Cloud's Slack worker, going away in 2026-12-13-06"),
+  off("/api/bots/:id/requests/:id/interrupt", "the Cloud's Slack worker, going away in 2026-12-13-06"),
 
-  // ── The turn's own routes, for the shell of a bot (until 2026-12-13-05) ──────────────────────────────────────────────
-  row(ALL, "/api/internal/*", "service", { service: true }),
-  row(["POST"], "/api/bots/:id/messages/guarded", "service", { service: true }),
-  row(["GET"], "/api/bots/:id/requests/:id", "service", { service: true }),
-  row(["POST"], "/api/bots/:id/requests/:id/interrupt", "service", { service: true }),
-  row(["GET"], "/api/health/engines", "service", { service: true }),
-  row(["POST"], "/api/testing/internal-capability", "service", { service: true }),
+  // ── A bot's turn, by its bearer (ADR 0012): the permission of each route is in internal-route-permissions.ts ─────────
+  row(ALL, "/api/internal/*", "turn"),
 ];

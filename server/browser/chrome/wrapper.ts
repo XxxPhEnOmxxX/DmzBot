@@ -7,6 +7,7 @@ import { chmodSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import { writeFileAtomic } from "../../atomic.ts";
+import { BoxRequiredError } from "../../bot-box/box.ts";
 import { credentialStoreFlags } from "../egress/gate.ts";
 
 export interface Screen { width: number; height: number }
@@ -37,6 +38,17 @@ export interface LauncherBox {
 
 /** agent-browser hands Chrome only stdio (it speaks to it over a port), so 9 is free for the filter. */
 export const LAUNCHER_SECCOMP_FD = 9;
+
+/** Whether the launcher's Chrome runs in a box. A box required and missing (BoxRequiredError) counts: it refuses each
+ * Chrome as it starts, and never lets one run outside it. */
+export function launcherBoxed(box: ((seccompFd: number, ro: readonly string[]) => LauncherBox | null) | undefined): boolean {
+  try {
+    return Boolean(box?.(LAUNCHER_SECCOMP_FD, []));
+  } catch (error) {
+    if (error instanceof BoxRequiredError) return true;
+    throw error;
+  }
+}
 
 /** Headless Chrome 152–156 still keeps a renderer for its WebUI omnibox popups and reload button, which it never shows.
  * agent-browser 0.37 passes --disable-features=Translate and Chrome keeps only the last value of a switch, so Translate

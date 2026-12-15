@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
+import { personEntry } from "../shared/bot-access.ts";
 import { DEFAULT_BOT_COLOR, DEFAULT_BOT_NAME, defaultBotPerson } from "../shared/default-bot.ts";
 import { takeImportName } from "../shared/import-name.ts";
 import type { BotRecord, Message, Store } from "./store.ts";
@@ -30,8 +31,8 @@ export function defaultBotPatchRefusal(bot: BotRecord | null, body: Record<strin
   return body.hidden === true && bot?.defaultBot ? defaultBotRefusal(bot.name) : null;
 }
 
-export function ownsDefaultBot(bot: BotRecord | null | undefined, email: string | undefined): boolean {
-  return Boolean(email && bot?.defaultBot && defaultBotPerson(bot) === email.trim().toLowerCase());
+export function ownsDefaultBot(bot: BotRecord | null | undefined, person: string | undefined): boolean {
+  return Boolean(person && bot?.defaultBot && defaultBotPerson(bot) === personEntry(person));
 }
 
 /** The English intro: who DmzBot is, what it does here, and that it is looking around (its follow-up comes after, from
@@ -96,7 +97,7 @@ export type DefaultBotIntro = (bot: BotRecord) => Omit<Message, "id" | "at">;
 
 /** A new DmzBot, with its intro as its first message. On a Team Cloud it is its member's alone. */
 export function createDefaultBot(store: DefaultBotStore, options: { person?: string; team?: string | null; chief?: (id: string) => void; intro?: DefaultBotIntro; opened?: (bot: BotRecord) => void } = {}): BotRecord {
-  const person = options.person?.trim().toLowerCase() ?? "";
+  const person = personEntry(options.person ?? "");
   const taken = new Set(person ? [] : store.bots.map((bot) => bot.name.trim().toLowerCase()));
   const created = store.createBot({
     name: takeImportName(DEFAULT_BOT_NAME, taken),
@@ -115,7 +116,7 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
  * Chief keeps it. */
 /** `opened`: a new one, before anyone is told of it, so its person's main chat is theirs from its first frame. */
 export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: string; person?: string; team?: string | null; opened?: (bot: BotRecord) => void }): BotRecord | null {
-  const person = options.person?.trim().toLowerCase() ?? "";
+  const person = personEntry(options.person ?? "");
   const marked = store.bots.filter((bot) => bot.defaultBot && defaultBotPerson(bot) === person)
     .sort((a, b) => a.createdAt - b.createdAt);
   for (const extra of marked.slice(1)) store.patchBot(extra.id, { defaultBot: undefined, sidebarHidden: undefined });

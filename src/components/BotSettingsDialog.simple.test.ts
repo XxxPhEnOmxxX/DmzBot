@@ -20,6 +20,7 @@ const fixture = vi.hoisted(() => {
     advanced: false,
     setAdvanced: (() => {}) as (enabled: boolean) => void,
     ownerOrAdmin: false as boolean | null,
+    permissions: null as string[] | null,
     values: [] as unknown[],
     index: 0,
     own: 0,
@@ -68,8 +69,8 @@ vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/mcp-servers")>()),
   useMcpServers: () => ({ ...fixture.mcp, refresh: () => Promise.resolve(fixture.mcp.servers ?? []) }),
 }));
-// The local mode: the scope above speaks, and the identity read stays out of the mocked useState.
-vi.mock("@/identity/use-identity", () => ({ useIdentity: () => ({ status: "local" }), currentIdentity: () => ({ status: "local" }) }));
+// Local unless a test gives permissions (server mode): either way the identity read stays out of the mocked useState.
+vi.mock("@/identity/use-identity", () => ({ useIdentity: () => (fixture.permissions ? { status: "server", me: { permissions: fixture.permissions } } : { status: "local" }), currentIdentity: () => ({ status: "local" }) }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.ownerOrAdmin }));
 vi.mock("@/lib/app-links", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/app-links")>()),
@@ -293,6 +294,7 @@ beforeEach(() => {
   fixture.advanced = false;
   fixture.setAdvanced = vi.fn();
   fixture.ownerOrAdmin = false;
+  fixture.permissions = null;
   fixture.slackUrl = null;
   fresh();
   fixture.index = 0;
@@ -1023,6 +1025,20 @@ describe("the Bot settings page", () => {
     fixture.storeState = { ...fixture.storeState, config: {} };
     fixture.ownerOrAdmin = false;
     expect(visibility()).toBe(false);
+  });
+
+  it.each([
+    ["bots.manage", true],
+    ["content.share", false],
+  ] as const)("in server mode, has no Who can see it, and Who uses it only with bots.manage (%s): %s", (permission, offered) => {
+    fixture.permissions = [permission];
+    fixture.storeState = { ...fixture.storeState, config: {} };
+    openPopup = "access";
+    expect(sectionTitles(settingsPage(makeBot())).includes("Who can see it")).toBe(false);
+    expect(sectionTitles(settingsPage(makeBot())).includes("Who uses it")).toBe(offered);
+    fixture.advanced = true;
+    fresh();
+    expect(has(dialog(makeBot()), "data-bot-settings-section", "visibility")).toBe(offered);
   });
 
   it("links to the bot's own Slack app once it has one, in the Connect pop-up under Manage bot", () => {

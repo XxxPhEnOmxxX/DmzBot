@@ -1,7 +1,7 @@
 // The setup card under a new bot's greeting (server/setup-request.ts): POST is a pick (with its words) or "Something
 // else" (without), DELETE the x on the card or its chip. Open to anyone who may write in that conversation (client
 // scope, like sending a message): a pick does nothing a typed /setup could not.
-import { ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { askForSetup, cancelSetupRequest, type SetupRequestStore } from "../setup-request.ts";
 import type { Message } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -40,8 +40,8 @@ export function createSetupRequestRoutes(deps: SetupRequestRouteDeps): RouteHand
     const refused = deps.sendRefusal(auth, threadId);
     if (refused) return json(res, 403, { error: refused });
     if (method === "DELETE") {
-      // An owner or admin may clear someone else's, so one never strands the chat.
-      const outcome = cancelSetupRequest(deps.store, botId, threadId, deps.presser(auth), { admin: ownerOrAdmin(auth) });
+      // Whoever manages bots may clear someone else's, so one never strands the chat.
+      const outcome = cancelSetupRequest(deps.store, botId, threadId, deps.presser(auth), { admin: may(auth, "bots.manage") });
       if (outcome === "unknown") return json(res, 404, userError("serverError.setup.missingConversation"));
       if (outcome === "refused") return json(res, 403, userError("serverError.setup.stopOwner"));
       return json(res, 200, { ok: true });

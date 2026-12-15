@@ -1,5 +1,6 @@
 import { effectivePermissions, type Permission } from "../../shared/identity/permissions";
 import { currentIdentity, useIdentity } from "@/identity/use-identity";
+import { usePerPerson } from "@/state/per-person";
 import { useOwnerOrAdmin } from "./use-owner-or-admin";
 
 const holds = (given: Permission[], needed: Permission[]) => {
@@ -16,6 +17,23 @@ export function useCan(...permissions: Permission[]): boolean | null {
   // Until the first answer, the scope speaks: the server decides anyway, and the local mode never waits on /me.
   if (identity.status === "server") return holds(identity.me.permissions, permissions);
   return ownerOrAdmin;
+}
+
+export function useCanCustomizeNewBot(): boolean {
+  const perPerson = usePerPerson();
+  const managesBots = useCan("bots.manage");
+  return !perPerson || managesBots === true;
+}
+
+export function useNewBotMenus(teamSettingsAllowed: boolean | null, hasTeam: boolean) {
+  const perPerson = usePerPerson();
+  const canCreateBot = useCan("bots.create");
+  const canCustomizeNewBot = useCanCustomizeNewBot();
+  return {
+    showNewBot: perPerson ? canCreateBot === true : teamSettingsAllowed !== false || hasTeam,
+    showTemplateLibrary: perPerson ? canCustomizeNewBot : teamSettingsAllowed !== false,
+    canCustomizeNewBot,
+  };
 }
 
 /** For code outside React: whether server mode is known to refuse this person. The local mode never does here. */

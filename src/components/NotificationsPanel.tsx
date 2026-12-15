@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, AtSign, Bell, CheckCircle2, CircleHelp, HandHelping, Info, KeyRound, LogIn, Newspaper, Pin, RotateCcw, Trash2, Wallet, X, type LucideIcon } from "lucide-react";
-import { api, openThread, type Action } from "@/state/store";
+import { markNotificationRead, openNotification, postNotificationRead } from "@/state/notification-click";
 import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
@@ -45,6 +45,7 @@ export function notificationBotForAvatar<T extends { id: string }>(entry: { botI
 
 /** Null for an unknown or deleted thread, so the row falls back to the stored title. */
 export function notificationThreadName(entry: { botId: string; threadId: string }, state: ThreadLookupState): string | null {
+  if (!entry.threadId) return null;
   const group = state.groups.find(
     (candidate) => candidate.threadId === entry.threadId || (candidate.tasks ?? []).some((task) => task.threadId === entry.threadId),
   );
@@ -108,22 +109,6 @@ export function NotificationRail() {
   );
 }
 
-/** Marks entries read on the server; if that fails, reloads the feed so the UI shows what the server has. */
-export async function postNotificationRead(path: string, dispatch: (action: Action) => void): Promise<void> {
-  try {
-    await api(path, { method: "POST" });
-    return;
-  } catch {
-    // The resync below shows what the server kept.
-  }
-  try {
-    const { notifications } = await api<{ notifications?: unknown }>("/api/notifications");
-    if (Array.isArray(notifications)) dispatch({ type: "notificationsHydrated", notifications });
-  } catch {
-    // Offline: the next hydration corrects the badge.
-  }
-}
-
 export function NotificationsPanel() {
   const state = useStoreSelector((s) => ({
     notifications: s.notifications,
@@ -164,11 +149,8 @@ export function NotificationsPanel() {
   }, []);
 
   const openRow = (entry: NotificationLogEntry) => {
-    if (!entry.read) {
-      dispatch({ type: "notificationRead", id: entry.id });
-      void postNotificationRead(`/api/notifications/${entry.id}/read`, dispatch);
-    }
-    openThread(dispatch, { botId: entry.botId, threadId: entry.threadId }, store.state(), showThreads);
+    if (!entry.read) markNotificationRead(dispatch, entry.id);
+    openNotification(dispatch, entry, store.state(), showThreads);
     if (!state.notificationsPinned) dispatch({ type: "toggleNotifications", open: false });
   };
 

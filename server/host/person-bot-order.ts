@@ -1,5 +1,5 @@
-// The order of a Team Cloud's bots is each person's own (`bot-orders.json`): a User's reorder changes only their list.
-// Whoever has never ordered theirs sees the team's order, the one an Owner or Admin sets (the fleet's own order).
+// The order of the bots is each person's own (`bot-orders.json`): in server mode everyone's, the Owner included; on a Team
+// Cloud a User's, and an Owner's or Admin's is the team's. Whoever has never ordered theirs sees the fleet's own order.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -7,12 +7,14 @@ import { z } from "zod";
 import { reorderStable } from "../../shared/bot-order.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { personKey } from "../person-key.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 
 const BOT_ORDERS_FILE = "bot-orders.json";
 const fileSchema = z.object({ version: z.literal(1), orders: z.record(z.string(), z.array(z.string())) });
 
-export function createPersonBotOrder(dataDir: string) {
+export function createPersonBotOrder(dataDir: string, options: { perPerson?: boolean } = {}) {
+  /** An admin's order is the team's only on a Team Cloud. */
+  const theirOwn = (admin: boolean) => options.perPerson === true || !admin;
   const file = join(dataDir, BOT_ORDERS_FILE);
   let orders: Record<string, string[]> = {};
   try {
@@ -52,11 +54,11 @@ export function createPersonBotOrder(dataDir: string) {
       return next;
     },
     ownOrderFrame,
-    /** Whose own order a request reads and writes: a User's; null for an Owner's or Admin's, whose order is the team's. */
-    personOf: (auth: RequestAuth): string | null => (auth.kind === "session" && !auth.scopes.includes("admin") ? personKey(auth.session) : null),
-    /** A `bots.order` frame as a User's stream should get it; null when it goes as it is (an admin's stream included). */
-    streamFrame(client: { person?: { id: string; email?: string }; admin: boolean }, payload: Record<string, unknown>): Record<string, unknown> | null {
-      return client.person && !client.admin ? ownOrderFrame(personKey(client.person), payload) : null;
+    /** Whose own order a request reads and writes; null where it is the fleet's own. */
+    personOf: (auth: RequestAuth): string | null => (auth.kind === "session" && theirOwn(may(auth, "bots.manage")) ? personKey(auth.session) : null),
+    /** A `bots.order` frame as that person's stream should get it; null when it goes as it is. */
+    streamFrame(client: { person?: Parameters<typeof personKey>[0]; admin: boolean }, payload: Record<string, unknown>): Record<string, unknown> | null {
+      return client.person && theirOwn(client.admin) ? ownOrderFrame(personKey(client.person), payload) : null;
     },
     forgetPerson(person: string): void {
       if (!orders[person]) return;

@@ -90,6 +90,15 @@ export interface InstanceRouteDeps {
   teamHomes?(): boolean;
 }
 
+/** GET /api/health/engines: how many engines could start a bot now, never which. The check an update makes that the new
+ * version still can (deploy/update.sh), from a local caller without a session: SERVICE_ALLOW in local mode, anyone in server
+ * mode. Where the bots' sandbox is required and did not start, none can: an update that leads there is rolled back. */
+export async function countEngines(describe: () => Promise<unknown>, refusing: () => boolean = () => botBox.refusing()): Promise<{ app: "dmzbot"; engines: number; sandbox?: "refusing" }> {
+  if (refusing()) return { app: "dmzbot", engines: 0, sandbox: "refusing" };
+  const described = await describe();
+  return { app: "dmzbot", engines: Array.isArray(described) ? described.filter((instance) => Object(Object(instance).snapshot).state === "available").length : 0 };
+}
+
 /** The engines as a member (a client-scope session) sees them: names, models and capabilities, never the signed-in
  * account, CLI paths, sign-in commands or a server's address. */
 function memberInstances(described: unknown): unknown[] {
@@ -169,7 +178,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   const claudeUpdatesInFlight = new Set<string>();
   return async (ctx) => {
     const { req, res, url, path, method, auth, json, readBody } = ctx;
-    const claudeSignIn = () => claudeSignInForRequest(req, auth, deps.env ?? process.env, (deps.teamHomes ?? (() => engineHomes.active()))());
+    const claudeSignIn = () => claudeSignInForRequest(req, auth, deps.env ?? process.env, (deps.teamHomes ?? (() => engineHomes.ownSignIns()))());
     if (method === "GET" && path === "/api/instances/hidden") {
       const hidden = Object.entries(persistableInstanceConfigs(cfg)).filter(([, entry]) => entry.hidden === true);
       return json(res, 200, { instances: hidden.map(([instanceId, entry]) => ({ instanceId, driverKind: entry.driver, displayName: entry.displayName ?? BUILT_IN_DRIVERS.find((driver) => driver.driverKind === entry.driver)?.metadata.displayName ?? instanceId })) });
@@ -192,15 +201,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       if (address && fromPairedDevice(req, auth) && !isLoopback(new URL(address).hostname)) return json(res, 403, { error: PAIRED_DEVICE_REFUSAL.ollama });
       return json(res, 200, { status: address ? await probeOllama(address) : await findOllama() });
     }
-    // How many engines could start a bot now, never which: the check an update makes that the new version still can
-    // (deploy/update.sh), which a shared server lets a local caller without a session make (SERVICE_ALLOW).
-    // Where the bots' sandbox is required and did not start, none can: an update that leads there is rolled back.
-    if (method === "GET" && path === "/api/health/engines") {
-      if ((deps.boxRefusing ?? (() => botBox.refusing()))()) return json(res, 200, { app: "dmzbot", engines: 0, sandbox: "refusing" });
-      const described = await describeInstances();
-      const available = Array.isArray(described) ? described.filter((instance) => Object(Object(instance).snapshot).state === "available").length : 0;
-      return json(res, 200, { app: "dmzbot", engines: available });
-    }
+    if (method === "GET" && path === "/api/health/engines") return json(res, 200, await countEngines(describeInstances, deps.boxRefusing));
     const companyMutation = /^\/api\/instances\/(company\.[\w.-]+)(?:\/|$)/.exec(path);
     if (hostedModels && path.startsWith("/api/instances/") && method !== "GET") return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
     if (companyMutation && method !== "GET") return json(res, 403, { error: "Company accounts are read-only here. Manage this connection in desktop Settings." });

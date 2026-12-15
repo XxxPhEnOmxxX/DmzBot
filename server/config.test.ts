@@ -9,6 +9,7 @@ import { botThreadLimitText, defaultBotThreads, maxConcurrentBotThreads, maxConc
 import type { JsonValue } from "./schema.ts";
 import { imageSlots } from "./image-generation.ts";
 
+import { agentNetworkOf } from "./agent-network/policy.ts";
 import { cacheUntilConfigChanges,
   changedInstanceIds,
   customMcpServers,
@@ -949,6 +950,34 @@ describe("Automatic in Settings", () => {
     } finally {
       rmSync(path, { force: true });
     }
+  });
+});
+
+describe("the agents' network policy in config.json", () => {
+  it("is stored under agentNetwork, Livre when absent, and read back as saved", () => {
+    expect(agentNetworkOf({})).toEqual({ mode: "free", destinations: [] });
+    const policy = { mode: "allowlist" as const, destinations: ["api.exemplo.com", "*.exemplo.com:443"] };
+    expect(parseStoredConfig({ agentNetwork: policy }).agentNetwork).toEqual(policy);
+    expect(agentNetworkOf(parseStoredConfig({ agentNetwork: policy }))).toEqual(policy);
+    expect(() => parseStoredConfig({ agentNetwork: { mode: "open", destinations: [] } })).toThrow();
+  });
+
+  it("is saved whole, replacing the list, and the other settings stay", () => {
+    const path = join(DATA_DIR, "config.json");
+    mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(path, JSON.stringify({ xai: { key: "xai-fixture" } }));
+    try {
+      saveConfig({ agentNetwork: { mode: "allowlist", destinations: ["a.exemplo.com", "b.exemplo.com"] } });
+      saveConfig({ agentNetwork: { mode: "allowlist", destinations: ["c.exemplo.com"] } });
+      expect(loadConfig().agentNetwork).toEqual({ mode: "allowlist", destinations: ["c.exemplo.com"] });
+      expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ xai: { key: "xai-fixture" } });
+    } finally {
+      rmSync(path, { force: true });
+    }
+  });
+
+  it("is not a field of the general config patch: only its own route, under agents.network, changes it", () => {
+    expect(parseConfigPatch({ agentNetwork: { mode: "allowlist", destinations: [] } })).not.toHaveProperty("agentNetwork");
   });
 });
 

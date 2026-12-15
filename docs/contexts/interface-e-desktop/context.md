@@ -6,7 +6,7 @@
 | --- | --- |
 | Slug | `interface-e-desktop` |
 | Estado | complete |
-| Revisão | 2026-12-09 |
+| Revisão | 2026-12-14 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
@@ -27,6 +27,13 @@ Regra de divisão dentro de `electron/`: janela, rail, IPC, concessões locais e
 - **Bot panel e bot settings:** painel e configuração de um bot (`src/components/bot-panel/`, `src/components/bot-settings/`).
 - **Transcript:** a conversa renderizada (`src/lib/transcript-*`).
 - **Capabilities:** o que o desktop sabe fazer em cada plataforma (`electron/capabilities.cjs`, tipo `DesktopCapabilities` em `src/types/ogb.d.ts`).
+- **Dados por pessoa:** `usePerPerson()` (`src/state/per-person.ts`) diz se o servidor separa os dados por pessoa, isto é, se está no modo servidor. As superfícies de pessoa perguntam a ele, não a `config.team`, que fica para o que é do Cloud. Com ele ligado:
+  - a lista de conversas de um bot traz só as da pessoa, sem o seletor “Só eu” / “Equipe” e sem conversa compartilhada;
+  - aparecem a faixa de pessoas com presença, as menções a pessoas nas salas, “Precisa de você” e o “Sobre você” de cada uma, com iniciais no lugar da foto;
+  - o dono do bot é mostrado e trocado pelo menu do bot, por quem é dono ou tem `bots.manage` (`src/components/TeamOwner.tsx`);
+  - “Quem pode ver”, nas configurações do bot, é a lista de níveis por pessoa, só para `bots.manage` (`src/components/bot-settings/PersonAccessSection.tsx`);
+  - não aparece nenhum controle de compartilhar bot ou conversa, nem o pedido de acesso;
+  - um bot sem conversa da pessoa abre vazio, e só convida a escrever quem pode conversar (`src/components/ChatEmptyState.tsx`).
 - **Atualização manual:** estado `manual` do atualizador (`UpdaterState.status`), quando o build não tem origem de atualização (`electron/update-source.mjs`). Configurações → Atualizações mostra `settings.updates.manual`, sem botão nem switch automático, e o menu do perfil esconde a linha do app; a linha do servidor mostra `sidebar.update.manual` quando `/api/updates/check` responde `manual: true`.
 
 Invariantes:
@@ -35,6 +42,7 @@ Invariantes:
 - Páginas remotas recebem só um subconjunto de `window.ogb` (`remoteKeys` em `electron/preload.cjs`); `electron/bridge-contract.json` fixa os caminhos da ponte e `electron/preload-contract.node-test.mjs` o verifica.
 - A marca é a da MegaDmz: skins `midnight` (Marinho) e `daylight` (Marfim) em `src/lib/skins.ts`, texto em Avenir Next ou Arial sem fonte embutida, e ícones e assinatura gerados de `build/brand/*.svg` por `build/brand/render.mjs`. As regras visuais estão no [DESIGN.md](../../../DESIGN.md).
 - Existem só dois idiomas na interface: `en` (catálogo-base, fonte em `src/locales/en.json`, fallback universal) e `pt-br` (`pt-*` vai para ele). Cada tradução fica presa ao hash do inglês em `src/locales/source-hashes.json`, e `pnpm i18n:check` falha se o hash ficar defasado ([docs/localization.md](../../localization.md), [ADR 0008](../../architecture/decisions/0008-idiomas-da-interface.md)). Um terceiro idioma exige decisão nova.
+- Esconder um controle não é a proteção: o servidor recusa o mesmo pedido, e o cliente nunca recebe a conversa de outra pessoa.
 - Mudanças de interface seguem o [DESIGN.md](../../../DESIGN.md) e são conferidas em Marinho e Marfim, em largura ampla e estreita.
 
 ## Dados e segurança
@@ -45,7 +53,7 @@ Possuídos:
 - No Electron, em `userData`: estado de janela (`electron/window-state-file.mjs`), preferências do desktop (`electron/desktop-prefs.mjs`), ambientes (`electron/environments-file.mjs`) e credenciais cifradas em `credentials.bin` (`electron/secure-credentials.mjs`).
 - O lease do diretório de dados do servidor (`electron/data-dir-lease.mjs`) impede dois processos sobre o mesmo `~/.dmzbot`.
 
-Telemetria: o build não tem destino de eventos de uso (`ANALYTICS_TARGET = null` em `src/lib/analytics-target.ts` e `electron/analytics-target.mjs`). As telas não carregam o `posthog-js`, e o desktop não envia as etapas de abertura nem o check-in diário, nem cria ids para eles. O switch de dados de uso continua valendo para ícones de sites, relatórios @devs e o pedido aos engines para desligarem a própria telemetria. `scripts/testing/upstream-analytics-key.test.ts` impede a chave do PostHog do projeto de origem em todo o repositório. Sem biblioteca de times no build (`repositoryUrl: null`), a galeria de modelos diz isso e esconde o link do repositório.
+Telemetria: o build não tem destino de eventos de uso (`ANALYTICS_TARGET = null` em `src/lib/analytics-target.ts` e `electron/analytics-target.mjs`). As telas não carregam o `posthog-js`, e o desktop não envia as etapas de abertura nem o check-in diário, nem cria ids para eles. O switch de dados de uso continua valendo para ícones de sites e o pedido aos engines para desligarem a própria telemetria. `scripts/testing/upstream-analytics-key.test.ts` impede a chave do PostHog do projeto de origem em todo o repositório. Sem biblioteca de times no build (`repositoryUrl: null`), a galeria de modelos diz isso e esconde o link do repositório.
 
 Consumidos: snapshot inicial e frames ao vivo do servidor; nenhum dado de conversa é fonte de verdade no cliente. Credenciais nunca aparecem em log, captura ou argumento de processo.
 
@@ -78,11 +86,13 @@ Dívida conhecida, travada por `scripts/testing/file-size-ratchet.test.ts`:
 
 - `src/state/store.tsx` tem 3.240 linhas e `electron/main.mjs` tem 3.107.
 - Componentes acima de 1.000 linhas: `src/components/ComputerPanel.tsx`, `src/components/Sidebar.tsx`, `src/components/RoutineCalendarPage.tsx`, `src/components/LocalComputerSection.tsx`, `src/components/ChatView.tsx`, `src/components/PhoneSetupFlow.tsx`, `src/components/CursorAvatar.tsx`, `src/components/ChatMarkdown.tsx`.
-- Pastas planas grandes (`src/components/`, `src/lib/`) e 28 páginas `*-preview.html` de protótipo na raiz do repositório.
+- Pastas planas grandes (`src/components/`, `src/lib/`) e 24 páginas `*-preview.html` de protótipo na raiz do repositório.
 
 ## Trabalho vigente e índices
 
 Mudança 2026-12-12-19: os avatares dos bots são os 18 da coleção Estação Ipê, com artes e manifestos em `src/assets/bot-avatars/estacao-ipe/` e movimento em `src/lib/ipe-motion/`. `BotAvatar`, em `src/components/Avatar.tsx`, escolhe entre a foto e o personagem. `CursorAvatar.tsx` ficou só para as telas institucionais, até a mudança 2026-12-12-23. Para criar um avatar, siga o [guia](guia-avatares.md). Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
+
+Mudança 2026-12-13-04, dados por pessoa: [ADR 0011](../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md) e [spec](../servidor-e-conversas/specs/2026-12-13-dados-por-pessoa.md); regras visuais no [DESIGN.md](../../../DESIGN.md) §17 e galeria em `people-preview.html`.
 
 Nenhuma ADR própria deste contexto. Entregue: 2026-12-10-08, rebranding MegaDmz ([spec](specs/2026-12-10-rebranding-megadmz.md), [plano](plans/2026-12-10-rebranding-megadmz.md), [relatório](../../../.superpowers/sdd/2026-12-10-08-rebranding-megadmz/report.md)). Mudança entregue: 2026-12-09-01, remoção da menção à licença na tela Sobre (commit `76be2af`). Entregue: 2026-12-09-04, estado `manual` do atualizador (commit `f4ce0fe`, [relatório](../../../.superpowers/sdd/2026-12-09-04-desvincular-atualizacoes/report.md)). Entregue: 2026-12-09-05, telemetria das telas e do desktop sem destino (commit `b7dbd3a`). Estado de todas no [registro de mudanças](../../changes/README.md).
 

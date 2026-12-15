@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ADMINISTRATIVE_PERMISSIONS, type Permission } from "../../../shared/identity/permissions";
-import { setLocale } from "@/lib/i18n";
-import { ADVANCED_PAGES, deniedByPermission, fullContext, resolveSettingsTarget, SETTINGS_INDEX, visiblePages, type SettingsContext, type SettingsPageId } from "./settings-index";
+import { setLocale, t } from "@/lib/i18n";
+import { ADVANCED_PAGES, deniedByPermission, fullContext, resolveSettingsTarget, searchSettings, SETTINGS_INDEX, visiblePages, type SettingsContext, type SettingsPageId } from "./settings-index";
 import { SETTINGS_PAGE_IDS } from "./settings-pages";
 
 beforeEach(() => setLocale("en"));
@@ -16,7 +16,7 @@ const ids = (ctx: SettingsContext): SettingsPageId[] => visiblePages(ctx).map((p
 
 const PAGE_BY_PERMISSION: [SettingsPageId, Permission][] = [
   ["people", "people.manage"], ["profiles", "profiles.manage"], ["security", "security.manage"], ["audit", "audit.view"],
-  ["ai", "providers.manage"], ["usage", "usage.manage"], ["transfer", "server.manage"], ["storage", "server.manage"],
+  ["ai", "providers.manage"], ["usage", "usage.manage"], ["storage", "server.manage"],
   ["data", "server.manage"], ["features", "server.manage"], ["devices", "server.manage"], ["desktops", "bots.trust"], ["vault", "connectors.manage"],
 ];
 
@@ -49,6 +49,24 @@ describe("the pages by permission, in server mode", () => {
 
   it("counts a permission the profile gained, not the scope", () => {
     expect(ids(person(["audit.view"], { admin: false }))).toContain("audit");
+  });
+});
+
+describe("Import & export, in server mode", () => {
+  const everything = () => person([...ADMINISTRATIVE_PERMISSIONS]);
+  it("is there for nobody: backups are the infrastructure's, and the rest is this computer's", () => {
+    expect(ids(everything())).not.toContain("transfer");
+  });
+  it.each(["backups", "import", "transfer"] as const)("sends the %s link to the Overview, and not as a missing permission", (link) => {
+    expect(resolveSettingsTarget(link, everything())).toEqual({ page: "overview", missing: "transfer" });
+    expect(deniedByPermission("transfer", person([]))).toBe(false);
+  });
+});
+
+describe("a search for a backup, in server mode", () => {
+  it.each(["backup", "restore", "export"])("finds no Import & export under “%s”", (query) => {
+    const hits = searchSettings(query, person([...ADMINISTRATIVE_PERMISSIONS]), (entry) => t(entry.labelKey), (page) => t(page.labelKey));
+    expect(hits.filter((hit) => hit.entry.page === "transfer")).toEqual([]);
   });
 });
 

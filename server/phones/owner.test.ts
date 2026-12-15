@@ -113,6 +113,8 @@ describe("where the desktop owner's phones are offered", () => {
     // A request from this machine is a service (a hosted workspace's or a headless server's shell), not the owner.
     expect(desktopPhonesOffered({ sharedMembership: false, loopbackTrust: "service" })).toBe(false);
     expect(desktopPhonesOffered({ sharedMembership: true, loopbackTrust: "service" })).toBe(false);
+    // Server mode: a request from this machine is anyone's.
+    expect(desktopPhonesOffered({ sharedMembership: false, loopbackTrust: "none" })).toBe(false);
   });
 });
 

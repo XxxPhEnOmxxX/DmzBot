@@ -42,9 +42,27 @@ describe("one permission, one area", () => {
     }
   }, 120_000);
 
+  it("lists the people to any signed-in person, and serves no picture", async () => {
+    const cookie = server.cookieFor([]);
+    const listed = await server.answer("GET", "/api/team/people", cookie);
+    expect(listed.status).toBe(200);
+    const people = listed.body.people as Array<Record<string, unknown>>;
+    expect(people.length).toBeGreaterThan(0);
+    expect(Object.keys(people[0]!).sort()).toEqual(["email", "here", "key", "name"]);
+    expect(people[0]!.key).toMatch(/^p_[\w-]{22}$/);
+    const picture = await server.answer("GET", `/api/team/people/${String(people[0]!.key)}/picture`, cookie);
+    expect([picture.status, picture.body.code]).toEqual([404, "server_mode"]);
+  });
+
   it("keeps the owner's own pages out of a script token's reach, and answers a stranger 401", async () => {
     expect((await server.answer("GET", "/api/identity/people")).status).toBe(401);
     expect((await server.answer("GET", "/api/made-up", server.ownerCookie())).body.code).toBe("route_undeclared");
+  });
+
+  it("counts the seats for a person who holds usage.manage", async () => {
+    const counted = await server.answer("GET", "/api/seats", server.cookieFor(["usage.manage"]));
+    expect([counted.status, typeof counted.body.seats]).toEqual([200, "number"]);
+    expect((await server.answer("GET", "/api/seats", server.cookieFor(["server.manage"]))).body.permission).toBe("usage.manage");
   });
 
   it("refuses a WebSocket upgrade without the permission before the handshake", async () => {
@@ -55,14 +73,17 @@ describe("one permission, one area", () => {
 
   it("keeps what a bot may reach apart from how it looks: bots.manage alone cannot set a folder or Full approval", async () => {
     const cookie = server.cookieFor(["bots.manage"]);
+    const { id } = (await server.answer("POST", "/api/bots", server.ownerCookie(), {}, { name: "Trusted" })).body.bot as { id: string };
     for (const body of [{ cwd: "/tmp" }, { approvalMode: "full" }, { computer: "local" }, { vpsAlias: "x" }]) {
-      const { status, body: answer } = await server.answer("PATCH", "/api/bots/nobody", cookie, {}, body);
+      const { status, body: answer } = await server.answer("PATCH", `/api/bots/${id}`, cookie, {}, body);
       expect([JSON.stringify(body), status, answer.permission]).toEqual([JSON.stringify(body), 403, "bots.trust"]);
+      // An id no bot has answers like a bot hidden from the person, whatever the change asks for.
+      const missing = await server.answer("PATCH", "/api/bots/nobody", cookie, {}, body);
+      expect([JSON.stringify(body), missing.status, missing.body.error]).toEqual([JSON.stringify(body), 404, "no such bot"]);
     }
-    const { status, body } = await server.answer("PATCH", "/api/bots/nobody", cookie, {}, { name: "New name" });
-    expect([status, body.permission]).not.toEqual([403, "bots.trust"]);
+    expect((await server.answer("PATCH", `/api/bots/${id}`, cookie, {}, { name: "New name" })).status).toBe(200);
     const trusted = server.cookieFor(["bots.manage", "bots.trust"]);
-    expect((await server.answer("PATCH", "/api/bots/nobody", trusted, {}, { cwd: "/tmp" })).body.permission).not.toBe("bots.trust");
+    expect((await server.answer("PATCH", `/api/bots/${id}`, trusted, {}, { cwd: "/tmp" })).body.permission).not.toBe("bots.trust");
   });
 
   it("keeps a program apart from an address: connectors.manage adds an MCP by address, not by command", async () => {
@@ -140,7 +161,11 @@ describe("the event stream follows the permissions", () => {
     await whole.waitFor((e) => e.event === "hello");
     expect((await setLanguage("pt-br")).status).toBe(200);
     const [theirs, owners] = await Promise.all([areas.waitFor(isConfig), whole.waitFor(isConfig)]);
-    expect(theirs.data).toEqual(owners.data);
+    // All but "you": the profile is each person's own (ADR 0011), never the Owner's shown to someone else.
+    const { profile: theirProfile, ...theirSettings } = theirs.data, { profile: ownersProfile, ...ownersSettings } = owners.data;
+    expect(theirSettings).toEqual(ownersSettings);
+    expect(theirProfile).toMatchObject({ email: expect.stringMatching(/^person\d+@example\.test$/) });
+    expect(ownersProfile).toMatchObject({ email: "owner@example.test" });
     await setLanguage("en");
   }, 60_000);
 
@@ -150,7 +175,8 @@ describe("the event stream follows the permissions", () => {
     await usage.waitFor((e) => e.event === "hello");
     await audit.waitFor((e) => e.event === "hello");
     expect((await server.answer("PATCH", "/api/config", owner(), {}, { budgets: { monthlyUsd: 0.01 } })).status).toBe(200);
-    const created = await server.answer("POST", "/api/bots", owner(), {}, { name: "Teller" });
+    // Everyone's bot: the warning names a conversation of it, which only who reads that conversation is sent.
+    const created = await server.answer("POST", "/api/bots", owner(), {}, { name: "Teller", visibility: "everyone" });
     const bot = created.body.bot as { id: string; threadId: string };
     expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, owner(), {}, { text: "hello", threadId: bot.threadId, sendId: randomUUID() })).status).toBeLessThan(300);
     await usage.waitFor(isSpendWarning, 60_000);

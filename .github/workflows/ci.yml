@@ -420,10 +420,76 @@ jobs:
         # Forks dist-server/index.js, built by the packaged server step.
         run: pnpm exec electron scripts/smoke-login-handoff.cjs
 
+  bot-box:
+    needs: static
+    if: contains(needs.static.outputs.jobs, '"bot-box"')
+    # The suites that need a real bubblewrap box. The vitest shards have no
+    # bwrap and each of these skips there, so this job gives bubblewrap its
+    # box as the browser driver's job does and then proves, from vitest's own
+    # report, that every one of their tests ran and passed: a box that did not
+    # start skips them, and a skipped suite counts as a failure here.
+    name: bot box (real bubblewrap)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      BOX_SUITES: >-
+        server/bot-box/server-mode-box.linux.test.ts server/bot-box/command-line-paths.linux.test.ts server/bot-box/hardlink.linux.test.ts
+        server/bot-box/retained-upload.linux.test.ts server/bot-box/self-check.linux.test.ts server/bot-box/sign-in-masks.linux.test.ts
+        server/bot-box/tool-caches.linux.test.ts server/browser/chrome/launch.linux.test.ts server/bot-box/credential-ratchet.linux.test.ts
+        server/bot-box/fixed-blocks.linux.test.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Let bubblewrap build its box on this runner
+        # Ubuntu 24.04 restricts unprivileged user namespaces, and 25.04+
+        # confines what bubblewrap starts (AppArmor's bwrap-userns-restrict); a
+        # Linux server with the box has neither. The last line fails the job
+        # here, before any suite, when bubblewrap still cannot start.
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update && sudo apt-get install -y bubblewrap socat
+          if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi
+          bwrap --unshare-all --die-with-parent --ro-bind / / true
+      - name: The real-box suites, in a real box
+        # The Chrome engine's suite uses the runner's Google Chrome.
+        env:
+          DMZ_CDP_E2E: "1"
+        run: pnpm exec vitest run $BOX_SUITES --reporter=verbose --reporter=github-actions --reporter=json --outputFile.json="$RUNNER_TEMP/bot-box.json"
+      - name: Every real-box test ran and passed, none skipped
+        if: ${{ !cancelled() }}
+        env:
+          REPORT: ${{ runner.temp }}/bot-box.json
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const suites = process.env.BOX_SUITES.split(/\s+/).filter(Boolean);
+            let report;
+            try { report = JSON.parse(readFileSync(process.env.REPORT, "utf8")); } catch { console.error("No vitest report: the real-box suites did not run."); process.exit(1); }
+            const results = Array.isArray(report.testResults) ? report.testResults : [];
+            const bad = [];
+            for (const suite of suites) {
+              const result = results.find((entry) => String(entry.name).replaceAll("\\", "/").endsWith(`/${suite}`));
+              const statuses = (result?.assertionResults ?? []).map((test) => test.status);
+              const passed = statuses.filter((status) => status === "passed").length;
+              console.log(`${String(passed).padStart(3)}/${String(statuses.length).padEnd(3)} ${suite}`);
+              if (!result) bad.push(`${suite}: not in the report`);
+              else if (statuses.length === 0) bad.push(`${suite}: no test`);
+              else if (passed !== statuses.length) bad.push(`${suite}: ${statuses.length - passed} of ${statuses.length} tests did not pass (${[...new Set(statuses.filter((status) => status !== "passed"))].join(", ")})`);
+            }
+            if (bad.length) { console.error(`\n::error title=Real-box suites::${bad.join("; ")}`); process.exit(1); }
+          '
+
   gate:
     # One aggregation, not three queued runners doing the same check.
     name: CI
-    needs: [static, build, vitest, behavior-evals, packaged-server, windows-cua, electron-smokes]
+    needs: [static, build, vitest, behavior-evals, packaged-server, windows-cua, electron-smokes, bot-box]
     # Still report failed/skipped dependencies, but don't keep a superseded
     # workflow alive just to schedule its summary jobs. A run static's switches skip skips the gate too.
     if: ${{ !cancelled() && (github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on') }}

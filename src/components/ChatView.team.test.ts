@@ -13,12 +13,16 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true, useReactor: () => viewer.reactor, useSpeakerViewer: () => (viewer.reactor !== "user" ? viewer.reactor : null) }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
+const identity = vi.hoisted(() => ({ state: { status: "local" } as unknown }));
+vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => identity.state, currentIdentity: () => identity.state }));
 
 const { ChatView } = await import("./ChatView");
 const { setColorUserBubbles } = await import("@/lib/user-bubble-preference");
 const { BotEditorStore, initialState } = await import("@/state/store");
 const { t } = await import("@/lib/i18n");
 const { setAdvancedMode } = await import("@/lib/interface-mode");
+const { setTeamPeople } = await import("@/state/team-people");
+const { applyPresenceFrame } = await import("@/state/team-presence");
 
 let root: Root;
 let container: HTMLDivElement;
@@ -89,6 +93,27 @@ it.each([[false, "[data-chathead-privacy='shared']"], [true, "[data-chathead-sha
   draw(luna([], { onlyPeopleAdded: true }));
   expect(said()).toBe(t("team.sharedHeaderPeople"));
   setAdvancedMode(false);
+});
+
+it("shows who else has a bot's chat open in server mode, with no sharing headers, and nothing on a private one", () => {
+  identity.state = { status: "server", me: { person: { id: "u1", email: "ada@acme.test", name: "Ada" }, permissions: [] } };
+  const olive = { key: "p_Olive", email: "olive@acme.test", name: "Olive", role: "member" };
+  setTeamPeople({ people: [olive], me: null, admin: false, needsYou: [], presence: true, perPerson: true });
+  applyPresenceFrame({ kind: "thread.presence", threadId: "main", people: [olive.email] });
+  const faces = () => container.querySelector("[data-thread-presence]");
+  try {
+    draw(luna([]), {});
+    expect(faces()).not.toBeNull();
+    expect(container.querySelector("[data-chathead-privacy], [data-chathead-shared]")).toBeNull();
+    const [task] = luna([]).tasks!;
+    draw(luna([], { tasks: [{ ...task!, private: true }] }), {});
+    expect(faces()).toBeNull();
+    draw(luna([], { defaultBot: { person: "p_Ada" } } as Partial<Bot>), {});
+    expect(faces()).toBeNull();
+  } finally {
+    identity.state = { status: "local" };
+    setTeamPeople(null);
+  }
 });
 
 it("labels a tagged teammate's answer with its name, and leaves the chat's own bot unlabelled", () => {

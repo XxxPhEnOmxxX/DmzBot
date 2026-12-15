@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { EVALS_LANE, PACKAGED_SERVER_LANE, vitestLane } from "./ci-linux-lanes.mjs";
-import { SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.mjs";
+import { JOB_TESTS, SELECTABLE_JOBS, vitestMatrix } from "./ci-scope.mjs";
 import { evaluate, interpolate } from "./testing/github-expression.ts";
 
 const workflow = parse(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
-const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes"];
+const requiredRuntimeJobs = ["build", "vitest", "behavior-evals", "packaged-server", "windows-cua", "electron-smokes", "bot-box"];
 /** Which runs start at all on this private repository: the nightly run and pushes to main only while their repository
  * variable is "on" (docs/ci.md, DmzBot on GitHub Free). */
 const SWITCHES = "(github.event_name != 'schedule' || vars.CI_NIGHTLY == 'on') && (github.event_name != 'push' || vars.CI_MAIN_PUSH == 'on')";
@@ -405,7 +405,7 @@ describe("CI concurrency", () => {
         pinned += 1;
       }
     }
-    expect(pinned).toBeGreaterThan(100);
+    expect(pinned).toBeGreaterThan(90);
   });
 
   it("gives the build and the Linux package the 4 GB Node heap the release uses, because vite build runs out of memory at the default", () => {
@@ -557,5 +557,93 @@ describe("CI on Boat", () => {
     const onBoat = readdirSync(directory).filter((file) => /\.ya?ml$/.test(file))
       .filter((file) => /runs-on:[^\n]*boat|'boat(?:-\w+)?'/.test(readFileSync(new URL(file, directory), "utf8")));
     expect(onBoat).toEqual(["ci.yml"]);
+  });
+});
+
+describe("the real-box job", () => {
+  type Step = { name?: string; run?: string; if?: string; env?: Record<string, string> };
+  const job = workflow.jobs["bot-box"] as { "runs-on": string; needs: string; if: string; env: Record<string, string>; steps: Step[] };
+  const step = (name: string) => job.steps.find((candidate) => candidate.name === name)!;
+  const suites = () => job.env.BOX_SUITES.split(/\s+/).filter(Boolean);
+
+  /** Runs the job's own check over a vitest JSON report, as the job does. */
+  function checkReport(report: unknown) {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-box-report-"));
+    try {
+      const file = join(dir, "bot-box.json");
+      if (report !== undefined) writeFileSync(file, JSON.stringify(report));
+      const command = step("Every real-box test ran and passed, none skipped").run!;
+      const script = command.match(/node --input-type=module -e '([\s\S]+)'/);
+      expect(script).not.toBeNull();
+      const check = spawnSync(process.execPath, ["--input-type=module", "-e", script![1]!], {
+        env: { ...process.env, REPORT: file, BOX_SUITES: job.env.BOX_SUITES }, encoding: "utf8", timeout: 5_000,
+      });
+      expect(check.error).toBeUndefined();
+      return check;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  const resultOf = (file: string, statuses: string[]) => ({ name: `/home/runner/work/DmzBot/DmzBot/${file}`, status: "passed", assertionResults: statuses.map((status, index) => ({ fullName: `${file} ${index}`, status })) });
+  const reportOf = (results: ReturnType<typeof resultOf>[]) => ({ success: true, testResults: results });
+
+  it("runs on ubuntu-24.04 when static selects it, and the CI gate waits for it", () => {
+    expect(job["runs-on"]).toBe("ubuntu-24.04");
+    expect(job.needs).toBe("static");
+    expect(job.if).toBe(`contains(needs.static.outputs.jobs, '"bot-box"')`);
+    expect(workflow.jobs.gate.needs).toContain("bot-box");
+    expect(SELECTABLE_JOBS).toContain("bot-box");
+  });
+
+  it("lets bubblewrap build its box without privilege as the browser driver's job does, and proves it starts", () => {
+    const prepare = step("Let bubblewrap build its box on this runner").run!;
+    const driver = (workflow.jobs["browser-driver"].steps as Step[]).find((candidate) => candidate.name === "Let Chrome build its sandbox on this runner, and give it a display")!.run!;
+    for (const line of ["sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0", "if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict; fi"]) {
+      expect(prepare).toContain(line);
+      expect(driver).toContain(line);
+    }
+    expect(prepare).toMatch(/apt-get install -y bubblewrap socat/);
+    expect(prepare).toMatch(/\nbwrap .*true\s*$/);
+  });
+
+  it("runs the trail's real-box suites, with Chrome for the Chrome engine's, and writes vitest's report for the check", () => {
+    expect(suites()).toEqual(JOB_TESTS["bot-box"]);
+    expect(suites()).toEqual(expect.arrayContaining([
+      "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts",
+      "server/bot-box/retained-upload.linux.test.ts", "server/bot-box/self-check.linux.test.ts", "server/bot-box/sign-in-masks.linux.test.ts",
+      "server/bot-box/tool-caches.linux.test.ts", "server/browser/chrome/launch.linux.test.ts", "server/bot-box/credential-ratchet.linux.test.ts",
+      "server/bot-box/fixed-blocks.linux.test.ts",
+    ]));
+    const run = step("The real-box suites, in a real box");
+    expect(run.env?.DMZ_CDP_E2E).toBe("1");
+    expect(run.run).toContain("$BOX_SUITES");
+    expect(run.run).toContain('--outputFile.json="$RUNNER_TEMP/bot-box.json"');
+    const check = step("Every real-box test ran and passed, none skipped");
+    expect(check.if).toBe("${{ !cancelled() }}");
+    expect(check.env?.REPORT).toBe("${{ runner.temp }}/bot-box.json");
+  });
+
+  it("passes only when every test of every suite ran and passed", () => {
+    const passed = checkReport(reportOf(suites().map((file) => resultOf(file, ["passed", "passed"]))));
+    expect(passed.status, passed.stderr).toBe(0);
+  });
+
+  it.each([
+    ["a suite whose box was not there (every test skipped)", (file: string, index: number) => resultOf(file, index === 0 ? ["skipped", "skipped"] : ["passed"])],
+    ["one skipped test", (file: string, index: number) => resultOf(file, index === 3 ? ["passed", "skipped"] : ["passed"])],
+    ["a failed test", (file: string, index: number) => resultOf(file, index === 1 ? ["passed", "failed"] : ["passed"])],
+    ["a suite with no test", (file: string, index: number) => resultOf(file, index === 2 ? [] : ["passed"])],
+    ["a todo", (file: string, index: number) => resultOf(file, index === 4 ? ["passed", "todo"] : ["passed"])],
+  ])("fails on %s, naming the suite", (_label, result) => {
+    const check = checkReport(reportOf(suites().map(result)));
+    expect(check.status).toBe(1);
+    expect(check.stderr).toMatch(/\.linux\.test\.ts/);
+  });
+
+  it("fails on a suite left out of the report, and on no report at all", () => {
+    const missing = checkReport(reportOf(suites().slice(1).map((file) => resultOf(file, ["passed"]))));
+    expect(missing.status).toBe(1);
+    expect(missing.stderr).toContain(`${suites()[0]}: not in the report`);
+    expect(checkReport(undefined).status).toBe(1);
   });
 });

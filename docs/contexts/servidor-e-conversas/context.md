@@ -6,7 +6,7 @@
 | --- | --- |
 | Slug | `servidor-e-conversas` |
 | Estado | complete |
-| Revisão | 2026-12-13 |
+| Revisão | 2026-12-14 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
@@ -27,6 +27,11 @@ Arquivos soltos na raiz de `server/` sem grupo de prefixo pertencem a esta área
 - **Thread principal:** onde o bot abre e onde rotinas e resumos reportam (`server/main-thread.ts`).
 - **Admissão:** decide se e quando um turno entra (`server/admission.ts`). **Fila de steer e de canal:** envios feitos durante um turno esperam fora do transcript (`server/steer-queue.ts`, `server/channel-queue.ts`).
 - **Atribuição (assignment):** registro único de cada repasse de trabalho entre bots, com origem imutável e ciclo de vida próprio (`server/runtime/types.ts`).
+- **Dados por pessoa:** no modo servidor, conversas, memória e bots são de cada pessoa, pela chave de [Identidade e acesso](../identidade-e-acesso/context.md). Liga com `PER_PERSON` em `server/index.ts`, que é o modo servidor. `CLOUD_TEAM` liga só o que é do Cloud e não decide nenhuma regra daqui ([ADR 0011](../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md)). O modo local não separa nada.
+- **Audiência:** quem lê uma conversa no modo servidor, uma pessoa ou uma sala (`serverThreadAudience` em `server/audience.ts`). A pessoa é gravada quando a conversa começa (`server/host/conversation-person.ts`, em `thread-starters.json`).
+- **Dono do bot:** quem o criou, até uma troca; recebe as perguntas do bot (`server/bot-owners.ts`, `server/ask-routing.ts`).
+- **Acesso ao bot:** ver, conversar ou editar, por pessoa (`shared/bot-access.ts`). Um bot novo é só do dono e de quem tem `bots.manage`.
+- **DmzBot próprio:** cada pessoa do modo servidor tem o seu, criado na primeira requisição autenticada e nunca liberado a outra (`server/host/own-dmzbot.ts`).
 - **Rotina:** tarefa recorrente de um bot que roda como turno (`server/routines.ts`). **Rajada (burst):** vários filhos de um turno viram um resultado só (`server/burst/`).
 
 Invariantes:
@@ -35,6 +40,15 @@ Invariantes:
 - `server/runtime/store.ts` recusa linha de outro build em vez de ler pela metade. `server/message-db.ts` não valida na leitura: confia no JSON que ele mesmo gravou.
 - O que a versão N grava, a versão N-1 lê (`server/data-format.ts`; [CONTRIBUTING.md](../../../CONTRIBUTING.md), seção Changing how data is stored).
 - Testes e benchmarks recusam o diretório de dados real (`server/data-dir.ts`).
+- No modo servidor não há conversa de equipe:
+  - a conversa principal é de quem criou o bot; a que alguém abre, de quem a abriu;
+  - a que um bot abre a partir de uma sala ou de outra conversa é lida por quem lê a origem; se a origem não existe mais, ninguém a lê;
+  - a rotina nascida numa conversa privada é só da pessoa dessa conversa, com as execuções e os relatórios dela (`server/routine-home.ts`, `server/automation-destinations.ts`);
+  - a de qualquer outra rotina, de um webhook ou sem origem é de quem era dono do bot quando ela começou, e a troca de dono não a move; num bot sem dono, ninguém a lê;
+  - a de equipe gravada antes dessa regra é lida só pelo dono atual do bot.
+- Nenhuma permissão, nem o conjunto das administrativas, dá acesso à conversa privada de outra pessoa; a recusa é 404, igual à de uma conversa que não existe (`server/host/team-private.ts`). `bots.manage` vê e edita a configuração dos bots, não as conversas, e a prévia das instruções não leva o “Sobre você” de ninguém. O backup do workspace não existe no modo servidor, na API nem na tela: o arquivo levaria as conversas de todos.
+- Um turno lê a parte comum do bot e a própria audiência, e grava só na própria audiência. Seguem a audiência a camada de memória, a pasta de trabalho, o escopo de git, a casa do motor e o navegador (`server/host/cloud-team-host.ts`, `server/engine-homes/`). A consolidação de memória entre conversas fica desligada.
+- Só quem tem `bots.manage` muda o acesso a um bot. Trocam o dono o dono atual ou quem tem `bots.manage`, sempre para uma pessoa ativa, e a troca fica na Atividade (`owner.update`).
 - Nenhum módulo importa `server/index.ts`; rotas novas entram como módulo em `server/routes/`, e a ordem dos `bus.subscribe` continua em `server/index.ts` ([server/host/README.md](../../../server/host/README.md), [server/routes/README.md](../../../server/routes/README.md)).
 - Imports só de tipo usam `import type`, porque o servidor roda com type stripping.
 
@@ -45,6 +59,7 @@ Possuídos, em `~/.dmzbot` ou `DMZ_DATA_DIR` (`server/data-dir.ts`):
 - `messages.db` (SQLite): threads, mensagens, estado de thread, notificações, recibos de comando, lápides e arquivos de memória (`server/message-db.ts` e `server/message-db-*`).
 - `bots.json` e `groups.json` (`server/registry-store.ts`); `routines.json` (`server/routines.ts`).
 - `~/.dmzbot/events/`, um log NDJSON por thread, escrito pelo barramento (`server/harness/bus.ts`).
+- Por pessoa, no modo servidor, sempre pela chave e nunca pelo e-mail: `thread-starters.json` (de quem é cada conversa, até ela ser excluída), `people/<chave>/` (“Sobre você” e anexos enviados), `bot-orders.json`, `room-reads.json` e as camadas de memória `workspaces/<bot>--member-<chave>` e `--room-<id>`.
 - `~/.dmzbot/attachments/` (`server/attachments.ts`), `~/.dmzbot/themes/` (`server/themes/`) e `data-format.json`.
 - `config.json` (`server/config.ts`); as entradas `instances` e `mcpServers` têm formato definido por [Provedores e ferramentas](../provedores-e-ferramentas/context.md).
 
@@ -52,11 +67,18 @@ Consumidos: eventos dos drivers, estado de Cloud e conectores, e o ledger de uso
 
 Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TARGET = null` em `server/analytics-target.ts`), origem da flag de thread-rows (`THREAD_ROWS_FLAG_URL = null`, valendo só a cópia empacotada) nem biblioteca de times (`TEAM_LIBRARY_SOURCE = null`: catálogo vazio, time não encontrado e nenhum papel para o Chief). Importar um time por link do GitHub continua.
 
+Riscos abertos no modo servidor:
+
+- o loopback e a confiança `service`, que o shell de um bot usa, continuam lendo qualquer conversa; a 2026-12-13-05 os fecha;
+- `thread-starters.json` é regravado inteiro a cada conversa nova: um custo de desempenho, não de privacidade; a exclusão de conversas grava uma vez por lote (2026-12-14-12);
+- as tabelas de dados de um bot (`server/data/`, um banco por bot) são comuns a quem o usa: uma planilha carregada numa conversa privada é lida por quem mais tem o bot (2026-12-14-13).
+
 ## Contratos e relações
 
 - **HTTP:** `server/routes/` tem os módulos de rota. A maioria é montada por `ROUTES.push(...)` em `server/index.ts`; `server/routes/table.ts` lista só os poucos que não precisam de dependências. `server/index.ts` aplica o portão de autenticação de [Identidade e acesso](../identidade-e-acesso/context.md) (`server/request-auth.ts`) antes de percorrer a tabela. No modo servidor, a rota nova também precisa de uma linha em `server/identity/route-permissions.ts`; o portão dá o mínimo, e a checagem do recurso (bot, conversa, campo alterado) continua aqui, perguntando `may(auth, permissão)`.
 - **Feed ao vivo:** `server/routes/event-feed.ts` (WebSocket em `/api/events`), `server/sse-fanout.ts`, `server/host/event-stream-cursor.ts`, `server/host/sse-replay.ts`, `server/host/stream-authority.ts`.
-- **O que cada stream recebe** no modo servidor: o quadro de uma área (avisos de gasto em `usage.manage`, catálogo de apps em `connectors.manage`, chamadas ao vivo em `providers.manage`, o resto em `server.manage`) só chega a quem tem a permissão; a configuração vai com as seções das áreas da pessoa; o bot vai inteiro para `bots.manage`; o restante vai na forma de membro para quem não tem o escopo `admin`. Editar um perfil fecha os streams de quem está nele, e a reconexão volta com `resumed: false`.
+- **O que cada stream recebe** no modo servidor: o quadro de uma área (avisos de gasto em `usage.manage`, catálogo de apps em `connectors.manage`, chamadas ao vivo em `providers.manage`, o resto em `server.manage`) só chega a quem tem a permissão; a configuração vai com as seções das áreas da pessoa; o bot vai com a configuração inteira para `bots.manage`. Para todos, as conversas são só as que a pessoa lê, e a conversa selecionada ou principal de outra pessoa não vai nem pelo id. Editar um perfil fecha os streams de quem está nele, mudar quem enxerga um bot fecha os de todas as pessoas (mudar só o nível, não), e a reconexão com um cursor anterior volta com `resumed: false`.
+- **Pessoas no modo servidor:** `GET /api/team/people` lista as ativas por chave; `PUT /api/bots/:id/access` e `PUT /api/bots/:id/reports-to` recebem a chave; `GET` e `PUT /api/me` guardam o “Sobre você” de cada uma. Compartilhar conversa e pedir acesso estão fora (`off` na tabela de rotas).
 - **Contratos de fio** em `shared/`: `shared/wire.ts`, que reexporta os frames de `packages/phone-protocol/src/wire.ts`, mais `shared/notification.ts`, `shared/thread-link.ts` e os tipos `shared/room-*`, `shared/routine*`, `shared/bot-*` e `shared/team-*`.
 - **Eventos de runtime:** a união `RuntimeEvent` em `packages/phone-protocol/src/runtime-events.ts` tem 27 variantes: 26 definidas ali e `turn.progress`, que vem de `packages/phone-protocol/src/turn-progress.ts` e vai só ao vivo, nunca ao log. `shared/runtime-events.ts` reexporta tudo. O pacote fica em [Integrações e serviços auxiliares](../integracoes-e-servicos/context.md), mas o significado dos eventos é desta área. O código do barramento é de [Provedores e ferramentas](../provedores-e-ferramentas/context.md); o log que ele grava e a ordem dos consumidores são daqui.
 - **Produz:** `turn.wait_started`, `turn.wait_ended` e `context.summarizing` são publicados pelo próprio servidor; os demais vêm dos drivers.
@@ -66,7 +88,7 @@ Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TA
 
 Pontos de entrada:
 
-- `server/index.ts` (14.887 linhas).
+- `server/index.ts` (14.875 linhas).
 - `server/routes/table.ts`.
 - `server/runtime/index.ts`, que concentra as atribuições entre bots.
 
@@ -77,7 +99,7 @@ Código por grupo:
 - **Participantes e memória:** `server/bot-*`, `server/registry-*`, `server/team-*`, `server/department-*`, `server/person-*`, `server/peer-*`, `server/own-*`, `server/profile-*`, `server/memory-*` e `server/recall-*`.
 - **Automação e configuração:** `server/routine-*`, `server/automation-*`, `server/app-*` (apps e gatilhos de sala), `server/attachment-*`, `server/setup-*`, `server/config-*`, `server/data-*` e `server/default-*`.
 
-Testes: colocados ao lado do código, muitos `*.e2e.test.ts`. Fakes ficam em `server/testing/` e `server/runtime/testing/`. A regra é esperar pelo evento, nunca por sleep. Mudanças no servidor ou nas conversas são verificadas numa [fixture isolada](../../verification/README.md).
+Testes: colocados ao lado do código, muitos `*.e2e.test.ts`. Fakes ficam em `server/testing/` e `server/runtime/testing/`. A regra é esperar pelo evento, nunca por sleep. Mudanças no servidor ou nas conversas são verificadas numa [fixture isolada](../../verification/README.md). A privacidade por pessoa é provada por `server/identity/per-person.e2e.test.ts`, com o roteiro em [identity.md](../../verification/identity.md).
 
 Dívida conhecida:
 
@@ -86,10 +108,10 @@ Dívida conhecida:
 
   | Arquivo | Linhas |
   | --- | --- |
-  | `server/store.ts` | 2.240 |
+  | `server/store.ts` | 2.246 |
   | `server/routines.ts` | 1.528 |
   | `server/routine-requests.ts` | 1.445 |
-  | `server/config.ts` | 1.191 |
+  | `server/config.ts` | 1.186 |
 
 - **Divisão do prefixo `server/team-*`:** biblioteca, manifesto, backup e Slack da equipe são integrações hospedadas aqui, embora o resto do prefixo trate de sala e presença.
 - **Raiz de `server/`:** a maioria dos módulos é solta, e um agente encontra cada área pelo prefixo do nome.
@@ -98,6 +120,8 @@ Dívida conhecida:
 
 Mudança 2026-12-12-19: o bot guarda `avatarId`, separado da cor e da foto. `server/bot-look.ts` escolhe o menos usado quando ninguém define um, e `server/new-bot-default-avatar.ts` guarda o padrão de novos bots. Um perfil antigo, sem `avatarId`, recebe sempre o mesmo personagem, pela tabela de `shared/ipe-avatar.ts`. Ver [ADR 0007](../../architecture/decisions/0007-ipe-motion.md) e [plano](../interface-e-desktop/plans/2026-12-12-estacao-ipe.md).
 
-Nenhuma ADR, spec ou plano próprio deste contexto. Planos e specs herdados do upstream ficam em `docs/plans/` e `docs/specs/`.
+Mudança 2026-12-13-04, dados por pessoa no modo servidor: [ADR 0011](../../architecture/decisions/0011-dados-por-pessoa-no-modo-servidor.md), [spec](specs/2026-12-13-dados-por-pessoa.md), [plano](plans/2026-12-13-dados-por-pessoa.md) e [ledger](../../../.superpowers/sdd/2026-12-13-04-dados-por-pessoa/ledger.md). Ficaram para outras mudanças: a autoridade de quem criou a rotina, as rotinas de sala e as criadas pela tela sem conversa privada (2026-12-13-10), unidades da empresa (2026-12-13-11), conexões e webhooks por pessoa (2026-12-13-12) e conexão entre bots de pessoas diferentes (2026-12-13-14).
+
+Planos e specs herdados do upstream ficam em `docs/plans/` e `docs/specs/`.
 
 <!-- unidades: server/ shared/ server/host/ server/routes/ server/runtime/ server/board/ server/burst/ server/app-settings/ server/thread-rows/ server/themes/ server/local-apps/ server/git/ server/thread-* server/turn-* server/message-* server/room-* server/group-* server/chat-* server/process-* server/wait-* server/bot-* server/registry-* server/team-* server/department-* server/person-* server/peer-* server/own-* server/profile-* server/memory-* server/recall-* server/routine-* server/automation-* server/app-* server/attachment-* server/setup-* server/config-* server/data-* server/default-* -->

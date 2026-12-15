@@ -76,6 +76,10 @@ const remoteClient = () => typeof window !== "undefined" && window.ogb?.remoteCl
  * `name`: the person's own choice, in place of a suggested one. */
 async function createNewBot(section: string | undefined, bots: readonly Bot[], team: TeamPeople | null, request: typeof api,
   { name, chosen, template: read }: { name?: string; chosen?: Placement; template?: NewBotDefaults } = {}) {
+  if (serverDenies("bots.manage")) {
+    const { bot, paused } = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
+    return { bot, warnings: [] as string[], startsOnAsk: false, ...(paused ? { paused } : {}) };
+  }
   if (team?.admin === false) {
     const made = await request<{ bot: Bot; paused?: true }>("/api/bots", { method: "POST", body: JSON.stringify(name ? { name } : {}) });
     let bot = made.bot;
@@ -126,7 +130,8 @@ const failed = (action: Extract<Action, { type: "newBot" }>, dispatch: (action: 
  * with others opens on the Team side, in the chat they all read. */
 export async function makeNewBot(action: Extract<Action, { type: "newBot" }>, bots: readonly Bot[], dispatch: (action: Action) => void,
   showThreads: boolean, request: typeof api = api): Promise<void> {
-  const team = currentTeamPeople();
+  // A team's Cloud asks who the bot is for; in server mode it is its maker's.
+  const people = currentTeamPeople(), team = people?.perPerson ? null : people;
   let asked: { name: string; chosen: Placement; template?: NewBotDefaults; shared: boolean } | undefined;
   if (team && nameAsker) {
     dispatch({ type: "botCreationPending", on: false });

@@ -25,6 +25,7 @@ import { importExistingPeople } from "./import.ts";
 import { createMailQueue } from "./mail.ts";
 import { createOnboarding } from "./onboarding.ts";
 import { authorityOf, holds } from "./delegation.ts";
+import { createPeopleDirectory } from "./people-directory.ts";
 import { getPerson } from "./people.ts";
 import { publicIdentityPost } from "./route-permissions.ts";
 import { createReauth, requireSensitive } from "./reauth.ts";
@@ -133,6 +134,9 @@ export function createServerIdentity(options: ServerIdentityOptions) {
   return {
     routes,
 
+    /** Who has an account here, for the other contexts. */
+    people: createPeopleDirectory(db),
+
     /** Told with the people of a profile whenever its permissions or code rule change. */
     onPermissionsChanged: services.administration.onPermissionsChanged,
 
@@ -165,12 +169,12 @@ export function createServerIdentity(options: ServerIdentityOptions) {
         return true;
       }
       // Through the proxy, a stranger learns that the server is up and what it speaks, not what it runs. This
-      // machine's own tools keep the answers they read the app and its pid from.
+      // machine's own tools still read the app, and the pid by which `dmzbot serve` knows its own server; never the version.
+      if (method === "GET" && path === "/api/health") {
+        json(res, 200, isProxied(req) ? { ok: true } : { app: "dmzbot", pid: process.pid });
+        return true;
+      }
       if (method === "GET" && isProxied(req)) {
-        if (path === "/api/health") {
-          json(res, 200, { ok: true });
-          return true;
-        }
         if (path === "/.well-known/dmzbot/environment") {
           json(res, 200, { environmentId, label: serverName(), capabilities: { remoteSessions: true, identity: true } });
           return true;

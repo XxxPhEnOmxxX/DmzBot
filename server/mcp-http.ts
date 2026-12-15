@@ -5,6 +5,7 @@ import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 
 import type { RemoteMcpSpec } from "./contracts.ts";
+import { serverFetch } from "./safe-fetch.ts";
 
 export type McpHttpFailure = "network" | "status" | "protocol";
 
@@ -228,7 +229,8 @@ export class RemoteMcpClient {
 
   constructor(target: RemoteMcpSpec, options: { fetch?: typeof fetch; maxBytes?: number; onNotification?: (message: JsonRpcMessage) => void } = {}) {
     this.target = target;
-    this.fetchImpl = options.fetch ?? fetch;
+    // Server mode: through the fixed blocks, every redirect checked; a fetch passed in (a bot's broker) is kept.
+    this.fetchImpl = options.fetch ?? serverFetch();
     this.maxBytes = options.maxBytes ?? MAX_REMOTE_MCP_BYTES;
     this.onNotification = options.onNotification;
   }
