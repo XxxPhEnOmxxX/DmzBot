@@ -1477,3 +1477,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26.
 - **Validade:** até a entrega.
 - **Efeito:** a execução começa depois do merge da 2026-12-13-05 e da 2026-12-13-06, na ordem 1 (com o 2 em paralelo), 3, 4a, 4b, 6a, 5, 6b e 7; os mockups do 6b voltam ao usuário antes do código.
+
+<a id="q337-passo-2-em-paralelo"></a>
+
+## 2026-12-14 — Q337: passo 2 da 2026-12-14-26 em paralelo com a 2026-12-13-06
+
+- **Pergunta:** começar o passo 2 da 2026-12-14-26 (fixture no modo servidor e `pnpm dev` logado) logo depois do merge da 2026-12-13-05, em paralelo com a 2026-12-13-06, adiando o começo da 2026-12-12-09 para o fim do passo 2; e três frentes só de leitura: Code Review antecipado dos commits da 05 (#8), impacto da ADR 0016, da Q333 e da Q336 no plano da 2026-12-12-09 (#3) e triagem das observações do experimento da Q313 (#5).
+- **Citação:** "Pronto, tem meu ok".
+- **Escopo:** 2026-12-14-26, 2026-12-13-06, 2026-12-12-09 e 2026-12-13-05.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** registrado no [grilling da 14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). Depois do merge da 05, as vagas de teste vão às duas trilhas da 13-06 e ao passo 2 da 14-26 (a 14-24 entra na primeira vaga livre); a 12-09 começa ao fim do passo 2.
