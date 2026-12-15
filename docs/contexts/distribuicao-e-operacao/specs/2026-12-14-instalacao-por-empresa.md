@@ -30,6 +30,8 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 - Documentação viva do modo servidor (Q237).
 - Renovate para as dependências fixadas (A7).
 
+**Entra também** a cota de disco por instalação (Q219), pela emenda de 2026-12-14.
+
 **Fica fora**
 - O desktop cliente: 2026-12-14-22 (Q222).
 - Authenticode: sem mudança por enquanto (Q233).
@@ -46,6 +48,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 - `docker-compose.yml` e o compose que o `install.sh` escreve passam a definir `DMZ_MODE=server` e `DMZ_PUBLIC_URL=https://${DOMAIN}`; o pareamento deixa de ser o login (é `off` no modo servidor).
 - `compose.box.yaml` é sempre aplicado; `--no-sandbox` e `DMZ_BOT_BOX=0` são recusados pelo `install.sh` e pelo `update.sh` (Q62), e o servidor da 2026-12-13-05 já recusa subir sem caixa.
 - Limites: `mem_limit`, `cpus` e `pids_limit` nos serviços `dmz` e `caddy`, com padrões pela memória e CPU da VM conferidas pelo `install.sh` e ajustáveis pelo arquivo de parâmetros.
+- **Cota de disco (Q219, [emenda](../../../changes/decisions.md#emenda-da-12-09-e-14-21)):** a pasta de dados fica num sistema de arquivos próprio de tamanho fixo (`DATA_QUOTA_GB` no arquivo de parâmetros): um disco dedicado, se o operador indicar, ou uma imagem ext4 em `/var/lib/dmzbot/data.img` montada pelo systemd. O kernel garante o teto. O `install.sh` confere que o disco livre comporta a cota, a cópia de volta do `update.sh` e as cópias locais do backup, e recusa se não couber. O servidor lê o espaço da pasta de dados (`statfs`) periodicamente: em 80 % avisa quem tem `server.manage` (traduzido, uma vez por subida de faixa); em 95 % recusa uploads com uma frase traduzida; o resto segue até o teto do sistema de arquivos.
 - A porta 8800 não é publicada; `/hooks/*` passa pelo Caddy (A5).
 - O Podman (`deploy/podman/`) não muda de comportamento: o README e o cabeçalho passam a dizer que ele é para uso local e não para empresas.
 
@@ -65,7 +68,7 @@ Quem opera a Mega Dmz instala o DmzBot de uma empresa cliente numa VM limpa com 
 - **Imagem do Caddy:** `deploy/caddy/Dockerfile` com xcaddy em estágio de build, Caddy, Coraza (com CRS v4) e caddy-ratelimit em versões fixas, módulos conferidos por checksum (A7), base fixada por digest.
 - **`docker.yml`, job `publish`** (só em `release: published`, repositório privado, como hoje): publica `ghcr.io/<repo>` e `ghcr.io/<repo>-caddy` por digest; gera SBOM; roda o scanner de imagem e falha em vulnerabilidade crítica com correção disponível; assina cada digest com cosign sem chave (`id-token: write` só nesse job) e anexa o SBOM como atestação.
 - **Verificação na VM:** `install.sh` e `update.sh` só usam imagem por digest e, antes de subir, rodam `cosign verify` com a identidade fixa (o workflow `docker.yml` deste repositório, na tag da release) e o emissor do Actions; falha = recusa, sem fallback. O cosign é instalado pelo script por versão e checksum fixos.
-- **Credencial do GHCR por VM (Q226):** o token entra por arquivo ou entrada padrão (nunca por argumento de processo), vai para `/etc/dmzbot/ghcr-token` (600, root) e é usado com `docker login --password-stdin`. A Tarefa 0 confirma o tipo de token que o GHCR aceita para leitura de pacote privado e o documenta.
+- **Credencial do GHCR por VM (Q226):** o token entra por arquivo ou entrada padrão (nunca por argumento de processo), vai para `/etc/dmzbot/ghcr-token` (600, root) e é usado com `docker login --password-stdin`. O GHCR só aceita token clássico (PAT) com `read:packages` para pacote privado fora do Actions. **Por enquanto, sem conta técnica** ([decisão de 2026-12-14](../../../changes/decisions.md#token-classico-do-ghcr)): um token clássico da conta do usuário por VM, só com `read:packages`, com expiração definida e revogado ao desativar a VM. Risco aceito: o escopo vale para todo pacote que a conta enxerga, sem restrição por IP; um token vazado lê essas imagens até ser revogado, e a assinatura cosign segue impedindo imagem adulterada de subir. A doc do operador registra a data de troca de cada token.
 - **Pacote de provisionamento (fim do `curl | sudo sh`):** a release ganha o asset `dmzbot-deploy-<versão>.tar.gz` (scripts, modelo do Caddy, perfis da caixa), listado no `SHA256SUMS.txt` e assinado com cosign (blob). A doc manda baixar, conferir a assinatura e o checksum, e só então rodar.
 
 ### Provisionamento
@@ -129,6 +132,7 @@ As versões e checksums são fixados na Tarefa 0 e listados no ledger; nenhuma e
 | Q227, Q226, A7 | testes de workflow (`docker.yml` com `id-token: write` só no `publish`, assinatura, SBOM e scanner); e2e: imagem sem assinatura ou com assinatura de outro workflow é recusada; o token não aparece em `ps` nem em log |
 | Q236, M1 | e2e: o link do dono aparece só no terminal e vale para criar o dono |
 | Q235, Q230, B3 | e2e: saúde `{"ok":true}`; descritor com `shellApi` e sem versão |
+| Q219 (cota) | e2e: a pasta de dados num sistema de arquivos de tamanho fixo; `install.sh` recusa sem espaço; aviso em 80 % e upload recusado em 95 % |
 | Q234, Q65 | e2e: backup cifrado, rotação, cópia por comando, restore que revoga sessões |
 | Q64 | e2e: um `docker exec` aparece no registro do host |
 | Q238 | e2e no Actions de ponta a ponta; conferência à mão numa VM real, no relatório |

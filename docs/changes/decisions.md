@@ -1157,3 +1157,293 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-19.
 - **Validade:** até a entrega ou o descarte da 2026-12-14-19.
 - **Efeito:** o orquestrador confirmou a leitura (o modo de simulação marcava as três branches remotas como “seria apagada”) e rodou o script, que apagou as três (13-04, 14-12, 14-14). O PR #47 descreve a limpeza remota como passo do agente depois do merge (`pull-requests.md`, passo 8) e do gancho de início de sessão. O merge do PR #47 espera a reconfirmação da opção C ou a troca pela opção A.
+
+<a id="contratos-da-tarefa-14-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 14 da 2026-12-13-05 (trilha C)
+
+- **Pergunta:** quatro lacunas levantadas pela sessão da trilha C antes do código: a assinatura do `safeFetch`, quem passa a usá-lo, a porta de loopback dos bots no navegador e os bloqueios fixos no broker e no gate da caixa.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec da 05.
+- **Escopo:** 2026-12-13-05, Tarefa 14; a nova 2026-12-14-24.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. `safeFetch(url, init?: RequestInit & { maxRedirects? })`, compatível com `fetch`, conferindo cada salto e tirando credenciais ao trocar de origem; `isFixedBlock(address, own?)` com loopback, privado, link-local, metadados, reservado (198.18/15, IPv4 mapeado, NAT64, 6to4) e os endereços da própria máquina; a fábrica `createSafeFetch({ resolve, isBlocked })` para os testes; `serverFetch(env)` devolve `safeFetch` no modo servidor e `fetch` no local.
+  2. Usam `safeFetch` no modo servidor: o padrão do `RemoteMcpClient`, o de `withoutRedirects` em `mcp-url-checks`, o `fetchImpl` da Higgsfield **e o OAuth do MCP** (`mcp-oauth.ts`: descoberta e endpoints vindos dos metadados do servidor remoto, que são vetor direto de SSRF), que entra na posse da trilha C para a 14b. Um `fetch` passado explicitamente (o do broker) não muda. Ficam para a nova **2026-12-14-24** (correção, depois da 05): `mcp-public-url`, e-mail, vídeos e `connector-files` (e `remote-teammates`, se a 2026-12-14-11 ainda não o tiver retirado).
+  3. No modo servidor, `botPort`, `localNetwork` e `allow` não abrem nada no gate do navegador (`EgressRules.fixedBlocks`), e o preview do servidor de desenvolvimento do bot por `localhost` no navegador fica fechado ali.
+  4. `openCredentialBroker({ fixedBlocks, resolve })` resolve o host do grant, recusa com 403 `blocked_upstream` e fixa a conexão no endereço conferido; `openBoxEgressGate({ fixedBlocks })` ignora os conectores de rede e confere os bloqueios fixos antes de qualquer política (a da Tarefa 15 não os abre); `boxGateOptions(env)` puro e testado.
+  5. **Divisão:** 14a (bloqueios fixos nos três gates) e 14b (`safeFetch`, `serverFetch` e os pontos do item 2), cada uma com commit e revisão.
+
+<a id="14-19-c-e-job-de-caixa-real"></a>
+
+## 2026-12-14 — 2026-12-14-19 reconfirmada e job de caixa real na 2026-12-13-05
+
+- **Pergunta:** (1) com a [premissa corrigida](#correcao-da-premissa-da-14-19), manter a opção C da 2026-12-14-19 e fazer o merge do PR #47 depois da nova aprovação do Code Review, ou trocar pela A; (2) aprovar na 05 uma tarefa nova da trilha C com um job de CI que rode de verdade os testes de caixa real, bloqueando o merge desde o início.
+- **Citação:** "Prossiga com as recomendações".
+- **Escopo:** 2026-12-14-19 e 2026-12-13-05.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **2026-12-14-19:** opção C mantida; o PR #47 vai a merge pela ADR 0006 depois da aprovação do Code Review.
+  - **Tarefa 13c da 05 (trilha C, depois da Tarefa 14 e antes da 15):** um job no `ci.yml`, em `ubuntu-24.04`, com o preparo do job `browser-driver` (`kernel.apparmor_restrict_unprivileged_userns=0`, `bubblewrap` e `socat`), que roda os `*.linux.test.ts` de caixa real da trilha C (`server-mode-box`, `command-line-paths`, `hardlink`, `retained-upload`, `self-check`, `sign-in-masks`, `tool-caches`, `credential-ratchet.linux`) e o `launch.linux` com `DMZ_CDP_E2E=1`; o job bloqueia o merge desde o início (entra no resumo do CI que o merge exige) e prova que os testes rodaram com caixa, não pularam. O `ci.yml` entra na posse da trilha C para essa tarefa; o que falhar ao rodar de verdade é corrigido na própria 05. O plano da 05 recebe esta emenda no próximo intervalo da trilha A.
+
+<a id="grilling-da-14-11"></a>
+
+## 2026-12-14 — Rodada 1 da 2026-12-14-11
+
+- **Pergunta:** as Q239 a Q249 da 2026-12-14-11 (retirar o Tailscale), com alternativas e recomendação.
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-11; a Q246 também a 2026-12-13-06.
+- **Validade:** até a entrega da 2026-12-14-11.
+- **Efeito:** [grilling](../../.superpowers/sdd/2026-12-14-11-retirar-tailscale/grilling.md) com todas as recomendações. **Para a 2026-12-13-06 (Q246):** a Tarefa 1 dela inclui no inventário a retirada do handler `workspaces:tailscale-peers` com `electron/cloud-rail.mjs` e do uso dele no `PlaceAddSheet`, que passa a pedir o endereço; o plano da 13-06 recebe esta emenda antes da execução.
+
+<a id="token-classico-do-ghcr"></a>
+
+## 2026-12-14 — Token clássico do GHCR sem conta técnica (2026-12-12-09)
+
+- **Pergunta:** depois da pesquisa da Tarefa 0 da 2026-12-12-09 (o GHCR só aceita token clássico com `read:packages` para pacote privado fora do Actions), os prós e contras do token clássico e as alternativas: conta técnica com acesso só aos dois pacotes (recomendada), nenhuma credencial na VM, registro próprio ou imagens públicas.
+- **Citação:** "Vamos por enquanto utilizar token clássico sem conta técnica".
+- **Escopo:** 2026-12-12-09 (Q226).
+- **Validade:** até nova decisão do usuário ou a 2026-12-12-06.
+- **Efeito:** a credencial de cada VM é um token clássico da conta do usuário, só com `read:packages`, um por VM, com expiração definida e revogado ao desativar a VM; o restante da Q226 continua (arquivo só de root, `--password-stdin`, nunca em argumento nem em log). Risco aceito e registrado na spec: o escopo vale para todo pacote que a conta enxerga, sem restrição por IP. A spec e o grilling da 09 foram emendados.
+
+<a id="dependencias-da-12-09"></a>
+
+## 2026-12-14 — Dependências da 2026-12-12-09, spec e plano da 2026-12-14-11, e as correções 14-20 e 14-21
+
+- **Pergunta:** (1) as versões das dependências da 2026-12-12-09 levantadas na pesquisa da Tarefa 0, com `go.mod`/`go.sum` no repositório, o grype como scanner e a conferência do IP do cliente no e2e; (2) a [spec](../contexts/distribuicao-e-operacao/specs/2026-12-14-retirar-tailscale.md) e o [plano](../contexts/distribuicao-e-operacao/plans/2026-12-14-retirar-tailscale.md) da 2026-12-14-11; (3) a cota de disco, que a Q219 mandou para a 2026-12-12-09 e que a spec aprovada não tinha: emendar a 09 (A) ou mudança própria (B); (4) executar a 2026-12-14-21 agora com plano curto; (5) a 2026-12-14-20 só com os textos, depois da 2026-12-13-06.
+- **Citação:** "Prossigs" (às cinco recomendações listadas).
+- **Escopo:** 2026-12-12-09, 2026-12-14-11, 2026-12-14-20 e 2026-12-14-21.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  1. **Dependências aprovadas para a 2026-12-12-09** (fontes no ledger da Tarefa 0): imagem `caddy:2.11.9` e `caddy:2.11.9-builder` por digest de `linux/amd64`; xcaddy v0.4.7; coraza-caddy/v2 v2.7.0 (commit `989e2a80`, CRS v4.30.0 embutido, Coraza v3.8.1); caddy-ratelimit na pseudo-versão do commit `5625512f`; cosign v3.1.6 (sha256 do binário `318a99ad…94c6`) com `sigstore/cosign-installer` v4.1.4 por SHA e `cosign-release: v3.1.6`; `anchore/sbom-action` v0.24.4 e `anchore/scan-action` v7.4.3 por SHA (grype, só vulnerabilidade crítica com correção); `age` do Ubuntu (`universe`). Os módulos do Caddy entram com `go.mod` e `go.sum` versionados. O Trivy fica fora (action comprometida em 03/2026). O e2e confere que o Caddy vê o IP real do cliente em IPv4 e IPv6. O plano da 09 foi emendado.
+  2. **2026-12-14-11:** spec e plano aprovados como escritos (commit `1cb9427e22`).
+  3. **Cota de disco (A):** a 2026-12-12-09 é emendada (abaixo); a emenda volta ao usuário para aprovação.
+  4. **2026-12-14-21:** [plano curto](#plano-da-14-21) abaixo, para aprovação.
+  5. **2026-12-14-20:** só os textos (“Clouds e seus próprios servidores” e o título “Migrar do Grok Bot”), depois da 2026-12-13-06, que mexe nas mesmas telas e catálogos; a migração local fica.
+
+<a id="emenda-da-12-09-e-14-21"></a>
+
+### Emenda da 2026-12-12-09: cota de disco (para aprovação)
+
+- A pasta de dados fica num sistema de arquivos próprio de tamanho fixo (`DATA_QUOTA_GB`): disco dedicado, se o operador indicar, ou imagem ext4 em `/var/lib/dmzbot/data.img` montada pelo systemd; o kernel garante o teto.
+- O `install.sh` confere que o disco livre comporta a cota, a cópia de volta do `update.sh` e as cópias locais do backup, e recusa se não couber.
+- O servidor lê o espaço da pasta de dados (`statfs`): em 80 % avisa `server.manage` (traduzido, uma vez por subida de faixa); em 95 % recusa uploads com frase traduzida.
+- Entra na Tarefa 1 (pilha) e no e2e da Tarefa 8; spec e plano emendados no commit desta entrada.
+
+<a id="plano-da-14-21"></a>
+
+### Plano curto da 2026-12-14-21 (para aprovação)
+
+- **Por quê:** o texto de privacidade ainda cita o @devs, que saiu na 2026-12-09-10, e o do modo “fora da rede” cita o check-in diário, que também não existe mais. A conferência só de leitura achou os pontos e não viu colisão com a 2026-12-13-06; com a trilha B da 05, só textual nos catálogos.
+- **Pontos:** `server/app-settings/registry-window.ts:47-49`; as chaves `settings.privacy.usageData.subtitle` e `settings.privacy.offTheGrid.subtitle` em todos os catálogos; os sinônimos de busca em `src/components/settings/settings-index.ts:296`; `docs/analytics.md`; `apps/docs/.../analytics.mdx`.
+- **Tarefas:**
+  1. Worktree `.claude/worktrees/2026-12-14-21-privacidade-devs` e branch `dev/2026-12-14-21-privacidade-devs` da `main`; linha `em andamento`.
+  2. Conferir no código o que o produto de fato coleta e envia hoje (e se o check-in existe), e reescrever os textos para dizer só isso, em `en` e `pt-br`, sem @devs nem check-in; `node scripts/generate-locale.mjs --record-hashes` e `pnpm i18n:check`.
+  3. Teste que trava o texto: nenhum catálogo nem página de privacidade cita `@devs` ou o check-in.
+  4. `pnpm lint`; os testes focados com `--maxWorkers=2`; ledger curto e relatório; linha `entregue`; PR com `full-ci`; Code Review do #8; merge pela ADR 0006.
+
+<a id="cota-da-12-09-e-14-21-aprovadas"></a>
+
+## 2026-12-14 — Emenda da cota de disco da 2026-12-12-09 e plano curto da 2026-12-14-21 aprovados
+
+- **Pergunta:** a [emenda da cota de disco](#emenda-da-12-09-e-14-21) da 2026-12-12-09 e o [plano curto da 2026-12-14-21](#plano-da-14-21), com o #6 executando a 14-21 agora.
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-12-09 e 2026-12-14-21.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** a emenda da cota de disco entra na spec e no plano da 09 como escritos (commit `52e5ec50d2`); a 14-21 executa agora pelo plano curto, com o #6, e vai a merge pela ADR 0006 depois do Code Review.
+
+<a id="14-21-opcao-a-e-14-17-rodada-1"></a>
+
+## 2026-12-14 — 2026-12-14-21 pela opção A (premissa do check-in corrigida) e rodada 1 da 2026-12-14-17
+
+- **Pergunta:** (1) o #6 parou a 2026-12-14-21 antes do teste vermelho: a premissa do [plano curto](#plano-da-14-21) de que “o check-in diário não existe mais” é falsa. O interruptor “Check-in diário” existe em Configurações → Privacidade (`PrivacyRows.tsx`, `privacy.dailyCheckin`, `DMZ_DAILY_CHECKIN`, `server/daily-checkin.ts`) e só não envia nada porque `ANALYTICS_TARGET` é `null`. Opções: (A) só o @devs, com textos verdadeiros e o check-in citado porque existe; (B) também tirar o interruptor da tela; (C) remoção completa do check-in, como mudança própria. E se o @devs dos sinônimos de busca (`settings-index.ts:119`) e da mensagem de `server/host/mcp-config.ts:86` entra. (2) As perguntas Q250 a Q254 e Q258 a Q260 do [grilling da 2026-12-14-17](../../.superpowers/sdd/2026-12-14-17-limites-de-recursos-por-pessoa/grilling.md), já sem turnos.
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-21 e 2026-12-14-17.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  1. **2026-12-14-21, opção A:** o @devs sai de `usageData.subtitle`, `offTheGrid.subtitle`, `registry-window.ts:47-49`, dos sinônimos (`settings-index.ts:119` e `:296`), de `docs/analytics.md`, de `analytics.mdx` e da mensagem de `mcp-config.ts:86`. A documentação diz o que vale hoje: nada é enviado; o interruptor de dados de uso governa os ícones de sites e o pedido de não telemetria às CLIs Gemini, Qwen e Kimi; o check-in é um interruptor que nesta versão não envia nada. O teste trava o @devs e qualquer texto de privacidade que diga que algo é enviado; o check-in continua citado. A frase do plano curto “sem @devs nem check-in” fica substituída por esta.
+  2. **2026-12-14-17:** Q250 (teto de conexões só em `/api/events`, por pessoa), Q251 (fecha a mais antiga com motivo; a aba mostra “Aberto em outra janela” e religa ao ganhar o foco), Q252 (`usageCaps.resources` por perfil e pessoa, na tela da 2026-12-14-02, com Atividade), Q253 (dono isento de upload, teto de segurança de 50 conexões), Q254 (conexões com padrão seguro ajustável, perto de 10; upload sem limite até configurar), Q258 (bytes e arquivos por dia, opcionais, nas rotas de anexos, arquivos e `browser/upload`; recusa cedo pelo tamanho declarado e confere pelos bytes; a recusa diz quando volta), Q259 (no máximo 2 uploads simultâneos por pessoa em `browser/upload`), Q260 (depois da 2026-12-14-02, antes da 2026-12-13-06).
+
+<a id="spec-e-plano-da-14-17"></a>
+
+## 2026-12-14 — Spec e plano da 2026-12-14-17 aprovados
+
+- **Pergunta:** a [spec](../contexts/provedores-e-ferramentas/specs/2026-12-14-limites-de-recursos-por-pessoa.md) e o [plano](../contexts/provedores-e-ferramentas/plans/2026-12-14-limites-de-recursos-por-pessoa.md) da 2026-12-14-17 (conexões e upload por pessoa, sem turnos), com as decisões do orquestrador: `stream_replaced` e 4001, dia UTC, dois envios do navegador também para o dono, token de script conta para a pessoa dona.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-17.
+- **Validade:** até a entrega.
+- **Efeito:** spec e plano aprovados como escritos (commit `341974b3da`); executa depois da 2026-12-14-02 e antes da 2026-12-13-06.
+
+<a id="14-11-sem-compatibilidade"></a>
+
+## 2026-12-14 — 2026-12-14-11 sem compatibilidade com dados antigos
+
+- **Pergunta:** como o projeto está em desenvolvimento e não tem nenhuma instalação funcionando (lembrete do usuário), cortar da [spec](../contexts/distribuicao-e-operacao/specs/2026-12-14-retirar-tailscale.md) e do [plano](../contexts/distribuicao-e-operacao/plans/2026-12-14-retirar-tailscale.md) da 2026-12-14-11 o tratamento de dados antigos (tabela de compatibilidade: `cliStartup.access: "tailscale"`, marcas `tailscale-serve.marker` e `tailnet-serve.marker`, `desktopCompanionRemote`, rota `tailscale` do `companion-settings.json`, `routes: "local"`, kind `tailnet` aceito na leitura, recusa com frase de `--tailscale`), e abrir o grilling da 2026-12-14-22.
+- **Citação:** "Pode".
+- **Escopo:** 2026-12-14-11 (revê a Q244 e a Q245 e a decisão 1 da spec) e o grilling da 2026-12-14-22.
+- **Validade:** até a entrega da 2026-12-14-11.
+- **Efeito:** a spec e o plano da 14-11 perdem a seção de compatibilidade e os testes dela; o código só remove o que existe. Fica a salvaguarda da origem local do preload (Tarefa 4). A emenda dos documentos e o grilling da 14-22 são feitos na sessão seguinte do orquestrador.
+
+<a id="05-sem-compatibilidade"></a>
+
+## 2026-12-14 — 2026-12-13-05 sem compatibilidade com dados antigos
+
+- **Pergunta:** nenhuma; aplicação da regra do usuário à 2026-12-13-05, como na [14-11](#14-11-sem-compatibilidade).
+- **Citação:** "O projeto não tem nenhuma instalação funcionando: não planeje migração nem compatibilidade com dados antigos."
+- **Escopo:** 2026-12-13-05 e as specs e planos novos.
+- **Validade:** enquanto não houver instalação funcionando.
+- **Efeito:** a Tarefa 15 da 05 executa sem o teste “a versão anterior lê `config.json` e o registro do bot com os campos novos”; os campos seguem aditivos e opcionais. A spec e o plano da 05 são emendados no próximo intervalo da trilha A, com as outras emendas pendentes.
+
+<a id="contratos-da-tarefa-15-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 15 da 2026-12-13-05 (trilha C)
+
+- **Pergunta:** o gate da caixa tem um `egress.sock` só para todas as caixas e não sabe de que bot nem de que pessoa vem cada conexão (`server/bot-box/box.ts:194-196` e `:421-424`, `egress-gate.ts:22`), então não há como aplicar a lista por bot nem gravar bot e pessoa no registro de destinos. Opções do executor: (A) credencial do processo no proxy; (B) um socket por caixa; (C) só a política do servidor, contra a spec.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec da 05.
+- **Escopo:** 2026-12-13-05, Tarefa 15, e a ligação nas tarefas 16 e 17.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. **Caixa, opção A:** no modo servidor o `BoxRunner` põe em `HTTP_PROXY` e `HTTPS_PROXY` `http://dmz:<token>@127.0.0.1:3128`, com o token de processo que o broker já cunha (`mintForProcess`, com `botId` e `threadId`). O gate lê `Proxy-Authorization` (Basic), resolve bot e conversa pelo `lookup` do broker e **recusa a conexão sem identidade válida**. Nunca repassa `Proxy-Authorization` ao destino (nem no HTTP simples nem no `CONNECT`) e nunca o grava em log nem no registro. A catraca das credenciais da Tarefa 12 aceita esse token no `HTTP_PROXY`, com teste. O modo local não muda: sem credencial no proxy e sem consulta à política.
+  2. **Pessoa:** vem da conversa por um resolvedor injetado (`personOf(threadId) → string | null`), que a trilha A liga ao `turn-actor` na 16 ou na 17. Um processo sem conversa (`threadId` nulo) grava `person: null` e continua sujeito à política do servidor e à lista do bot.
+  3. **Navegador:** `EgressSetup` ganha `who(session) → { bot: string; person: string | null } | null`, injetado pela trilha A. `person` é a pessoa do turno que usa a sessão naquele momento, ou `null`. Sem `who` no modo servidor, a conexão é recusada.
+  4. **Divisão entre tarefas:** a Tarefa 15 entrega `policy.ts`, `destinations-log.ts`, a chave `agentNetwork` em `config.ts`, `networkAllow` no esquema do bot, os gates com a decisão e a identidade injetadas (lidas a cada conexão nova) e os testes. A leitura de `config.json` e do registro do bot até os gates e a ligação do `personOf` e do `who` ficam em `server/index.ts`, na 16 ou na 17 (trilha A).
+  5. **Risco aceito:** uma ferramenta dentro da caixa que ignora usuário e senha na URL do proxy fica sem rede no modo servidor (falha fechada). O e2e da Tarefa 20 confere `curl`, `git` e o `fetch` do Node; se um motor quebrar, volta como achado.
+
+<a id="contratos-da-tarefa-4-da-05"></a>
+
+## 2026-12-14 — Detalhes de contrato da Tarefa 4 da 2026-12-13-05 (trilha A)
+
+- **Pergunta:** três premissas do plano que não fecham com o código, levantadas pelo executor antes dos testes: (1) `dmzbot serve` só dá o servidor como pronto quando `GET /api/health` devolve o `pid` do filho (`server/cli.ts:245`), que o loopback só recebe pela confiança `service`, e essa resposta hoje traz a versão; (2) `dmzbot doctor` (`server/headless/commands.ts:23`) só recorre a `health/engines` com 403, e o loopback anônimo passa a receber 401; (3) `server/cli.ts` e `server/phones/owner.ts` não estão na lista da tarefa, mas a dica “dmzbot pair” e os telefones do dono dependem de `loopbackTrust()`.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec da 05.
+- **Escopo:** 2026-12-13-05, Tarefa 4.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. No modo servidor, a resposta pública direta de `GET /api/health` (sem proxy) é `{ app: "dmzbot", pid }`, sem versão; pelo proxy continua `{ ok: true }`. Mora em `beforeGate` (`server/identity/service.ts`).
+  2. `commands.ts` aceita 401 além de 403 para recorrer a `health/engines` (uma linha, com teste em `doctor.test.ts`); no modo local, um 401 com `health/engines` também recusado devolve a recusa original. O plano listava o arquivo como só leitura; esta é a única mudança nele.
+  3. `server/cli.ts` não mostra a dica de pareamento no modo servidor, e `server/phones/owner.ts` trata `"none"` como trata `"service"`; os dois entram na lista da tarefa.
+
+<a id="14-26-rodada-1-e-pausa"></a>
+
+## 2026-12-14 — Rodada 1 da 2026-12-14-26 e pausa das mudanças em execução
+
+- **Pergunta:** as perguntas Q295 a Q299 do [grilling da 2026-12-14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md) (trilha, destino do desktop, a 05 em andamento, desenvolvimento só no modo servidor, mudanças na espera).
+- **Citação:** "Todas recomendações, então podemos dar uma pausa em todas as mudanças que estão em execução para forcarmos nessa remoção, que pode até facilitar a execução das proximas mudanças".
+- **Escopo:** 2026-12-14-26; pausa da 2026-12-13-05 (trilhas A e C) e da 2026-12-14-21; a rodada 1 da 2026-12-14-22 fica suspensa.
+- **Validade:** até a rodada do grilling da 14-26 que decidir a retomada de cada mudança.
+- **Efeito:** as recomendações valem, com a Q297 trocada pela pausa. Os executores param onde estão, sem commit, descarte nem stash; o estado de cada worktree fica na nota do canvas. O PR da 14-21 não recebe push nem merge. O inventário da 14-26 continua.
+
+<a id="14-26-rodada-2"></a>
+
+## 2026-12-14 — Rodada 2 da 2026-12-14-26: retomada da 05, ordem, descartes e provedores
+
+- **Pergunta:** Q300 a Q310 do [grilling da 2026-12-14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md), a partir do inventário geral.
+- **Citação:** "Q306 sobre os provedores o modo servidor deve suportar todos normalmente / restante todas opções recomendadas".
+- **Escopo:** 2026-12-14-26, 2026-12-13-05, 2026-12-13-06, 2026-12-14-11, 2026-12-11-06, 2026-12-14-21 e a ordem das demais.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  1. **A 05 volta a andar já** (Q300), como está; a pausa da Q297 continua para as demais mudanças. Os executores retomam as tarefas 4 (trilha A) e 15 (trilha C) do ponto em que pararam.
+  2. **Ordem da raia do servidor** (Q301): 05 → 13-06 → 14-26; depois, 14-13, 14-02 e as demais, replanejadas sem o modo local. A 13-06 recebe emenda tirando dos critérios o que mantinha o modo local.
+  3. **Descartadas:** 2026-12-14-11 (absorvida pela 14-26) e 2026-12-11-06 (Q304).
+  4. **2026-12-14-21:** merge liberado pela ADR 0006 com o APROVADO do #8.
+  5. **Provedores (Q306, escolha do usuário):** o modo servidor deve suportar todos os provedores normalmente. Isso contraria a ADR 0012 (§4) e a recusa da Tarefa 12 da 05; a forma volta ao usuário na rodada 3 (Q311), antes da Tarefa 16 da 05, que liga a recusa.
+
+<a id="14-26-rodada-3"></a>
+
+## 2026-12-14 — Rodada 3 da 2026-12-14-26: testes, desenvolvimento, partes, desktop e provedores
+
+- **Pergunta:** Q311 a Q327 do [grilling da 2026-12-14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md), a partir dos inventários de testes e desenvolvimento e do desktop.
+- **Citação:** "Q311 o Owner que define o modelo de LLM com possibilidade de modelo de fallback / Q312 o Owner que que configura a conta e não precisa definir de que é a conta pois a conta pode ser da DMZBot ou do cliente / restante todas opções recomendadas".
+- **Escopo:** 2026-12-14-26, 2026-12-14-22 e 2026-12-12-09.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** as recomendações valem, menos a Q311 e a Q312, que ficam como escolhas do usuário: o Owner define o modelo e o modelo reserva de cada provedor e configura uma conta por provedor, sem registrar de quem ela é. Onde essa credencial fica (broker ou ambiente do processo do bot) volta ao usuário na Q328. A 2026-12-14-22 é descartada como linha própria e absorvida pela 14-26 (Q321). A 2026-12-12-09 volta depois da 05, em paralelo à 13-06 (Q327). O experimento da Q313 começa quando uma vaga de teste ficar livre.
+
+<a id="14-26-q328"></a>
+
+## 2026-12-14 — Q328: credenciais dos provedores sempre no broker e a 2026-12-14-27
+
+- **Pergunta:** a [Q328](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md): onde fica a credencial que o Owner configura (Q311 e Q312): (A) sempre no broker, que passa a cobrir os provedores que faltam numa mudança nova; (B) no processo do bot para os que o broker não cobre; (C) B agora e A depois.
+- **Citação:** "Q328 sim, e os motores de llm por assinatura como que vai ser configurado ?"
+- **Escopo:** 2026-12-14-26 e a nova 2026-12-14-27.
+- **Validade:** até a entrega da 2026-12-14-27.
+- **Efeito:** opção A. A ADR 0012 fica como está e a 05 não muda. A 2026-12-14-27 (feature) é registrada para levar ao broker todos os provedores que ele não cobre, com conta, modelo e modelo reserva configurados pelo Owner; executa logo depois da 05. A forma de configurar as assinaturas é decidida no grilling dela, depois de um inventário que confira, motor a motor, se a CLI aceita o broker.
+
+<a id="14-26-confirmada"></a>
+
+## 2026-12-14 — Entendimento da 2026-12-14-26 confirmado
+
+- **Pergunta:** o resumo do entendimento da 2026-12-14-26 depois das rodadas 1 a 3 e da Q328.
+- **Citação:** "Confirmo".
+- **Escopo:** 2026-12-14-26.
+- **Validade:** até a entrega.
+- **Efeito:** o [grilling](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md) autoriza a ADR, a spec e o plano. A ADR é escrita agora; a spec e o plano esperam o experimento da Q313 e voltam ao usuário para aprovação antes de qualquer código.
+
+<a id="q329-divisao-da-05"></a>
+
+## 2026-12-14 — Q329: a 2026-12-13-05 dividida e o modo local removido antes do resto dela
+
+- **Pergunta:** a [Q329](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md): entregar agora o que a 05 já fez e remover o modo local antes do resto dela, que seria replanejado sem o modo local; ou manter a 05 inteira antes da 13-06 e da 14-26.
+- **Citação:** "Sim gostei da recomendação".
+- **Escopo:** 2026-12-13-05, a nova 2026-12-14-28, 2026-12-13-06, 2026-12-14-26 e 2026-12-14-27.
+- **Validade:** até a entrega da 2026-12-14-28.
+- **Efeito:**
+  1. A **2026-12-13-05** termina com as tarefas 0 a 4 (trilha A) e 11 a 15 (trilha C), juntadas na branch da A, e vai a PR, CI, Code Review do #8 e merge pela ADR 0006. Os módulos da caixa e da rede entram sem efeito até a ligação. A spec e o plano dela são emendados para esse escopo no intervalo da trilha A, depois da Tarefa 4.
+  2. A **2026-12-14-28** (feature) recebe o resto: tarefas 5 a 10, 16, 17 e 20 a 23, mais as telas da trilha B (commits `dcfbd5a4ff` e `ea45ca97ab` na branch `dev/2026-12-13-05-autoridade-dos-agentes-interface`), replanejadas sem o modo local depois da 14-26. As decisões de contrato já tomadas (#contratos-da-tarefa-15-da-05 e outras) valem para ela.
+  3. Ordem: 05 → 13-06 → 14-26 → 14-28 → 14-27 (o inventário da 14-27 também espera a 14-26). A 12-09 segue em paralelo, na raia da distribuição.
+  4. Com isso, o modo servidor fica sem a caixa obrigatória até a 14-28, o que deixa a 14-26 ser desenvolvida no Windows. Não há instalação exposta.
+
+<a id="ligacao-minima-da-rede-na-05"></a>
+
+## 2026-12-14 — Tarefa 15 da 2026-12-13-05 aprovada e ligação mínima da rede na 05 reduzida
+
+- **Pergunta:** nenhuma ao usuário; ajuste do orquestrador à [Q329](#q329-divisao-da-05), dentro do plano aprovado da 05.
+- **Citação:** decisão do orquestrador na revisão do commit `3968a03ec1`.
+- **Escopo:** 2026-12-13-05 (escopo reduzido) e 2026-12-14-28.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. A Tarefa 15 (`3968a03ec1`) está aprovada pelo orquestrador; o Code Review do #8 vem no PR da 05.
+  2. Sem a ligação das tarefas 16 e 17, o gate da caixa e o do navegador recusam toda conexão no modo servidor (`no-policy` e `no-identity`), o que seria regressão em relação à `main`. A 05 reduzida ganha a **ligação mínima da rede** em `server/index.ts`, trecho das tarefas 16 e 17 já aprovado: `botBox.governNetwork({ source, personOf })` e `browserEgress.configure({ who, agentNetwork })`, com a política de `config.json` (Livre por padrão), a lista `networkAllow` do bot, o registro de destinos (`openDestinationsLog` na pasta de dados, com `prune`) e a pessoa pelo `turn-actor`. Ficam para a 2026-12-14-28: as rotas `GET`/`PUT /api/agent-network` e `GET /api/agent-network/destinations`, o `denied` para a Auditoria, `networkAllow` no fio e o resto das tarefas 16 e 17.
+  3. Risco levado à 14-28: no modo Livre o registro grava uma linha por conexão e `list()` relê até 90 dias a cada página; medir e, se pesar, agregar.
+
+<a id="q330-e-q331"></a>
+
+## 2026-12-14 — Q330 (motor reinicia quando muda quem pede) e Q331 (escopo da 2026-12-14-21)
+
+- **Pergunta:** (Q330) aceitar o efeito do commit `03f9a63db7` da 2026-12-13-05: a credencial do motor fica presa à pessoa que pediu o turno, e o processo do motor reinicia quando a próxima mensagem vem de outra pessoa; (Q331) incluir na 2026-12-14-21 os três textos achados pelo Code Review (`README.md:396-401`, `security/index.mdx:19`, `docs/contexts/interface-e-desktop/context.md:56`) e abrir correção própria para `troubleshooting/index.mdx:18-30` e `connected-servers.mdx:150`.
+- **Citação:** "Todas as recomendações".
+- **Escopo:** 2026-12-13-05, 2026-12-14-21 e a nova 2026-12-14-29.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** (Q330) aceito; o ledger da 05 cita esta entrada. (Q331) a 2026-12-14-21 recebe os três textos, a `main` atual na branch e um novo Code Review do #8 antes do merge pela ADR 0006; a 2026-12-14-29 fica `aberta`.
+
+<a id="turno-com-trust-service"></a>
+
+## 2026-12-14 — Auth do turno ainda com `trust: "service"` (achado do Code Review na Tarefa 4 da 2026-12-13-05)
+
+- **Pergunta:** o Code Review apontou (nit) que `server/request-auth.ts:858-861` dá à rota de regra `turn`, no modo servidor, `{ kind: "loopback", scopes: SERVICE_SCOPES, trust: "service" }`, contra a ADR 0012 §2.3. O executor mostrou que essa marca é o que impede o turno de ser tratado como dono em sete pontos (`ownerOrAdmin`/`may`, `department-access`, `boat-sign-in-host`, `claude-sign-in-viewer`, `git-credential`, `place-inbox`) e em `viewerFor`. Opções: (A) marca própria do turno; (B) `kind: "turn"` novo; (C) registrar e levar adiante.
+- **Citação:** decisão do orquestrador, a pedido do executor, dentro da spec da 05.
+- **Escopo:** 2026-12-13-05, 2026-12-14-26 e 2026-12-14-28.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** opção C. O comportamento atual já falha fechado (o turno nunca é dono). A 2026-12-14-26, que retira o loopback, a confiança `service` e `ownerOrAdmin` (Q308), define na spec a representação própria do auth do turno (um `kind` ou equivalente) e fecha o achado com teste; o ledger da 05 registra o achado como aberto com esta entrada.
+
+<a id="planos-da-14-24-e-da-14-29"></a>
+
+## 2026-12-14 — Planos curtos da 2026-12-14-24 e da 2026-12-14-29 aprovados
+
+- **Pergunta:** aprovar os planos curtos das duas correções, apresentados no chat.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-24 e 2026-12-14-29.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **2026-12-14-24** (depois do merge da 2026-12-13-05): testes vermelhos primeiro no modo servidor (loopback, rede privada e redirecionamento para eles); `server/connector-files.ts` (upload por `PUT`) e `server/email/discover.ts` (configuração automática) passam a `serverFetch(env)`; o download pelo link que o provedor devolve em `server/video-generation.ts` também; `server/mcp-public-url.ts` decide pela lista única (`isFixedBlock`); a conexão IMAP/SMTP confere o endereço resolvido antes de conectar se der sem dependência nova, senão o executor pergunta; `remote-teammates` fica fora (sai na 2026-12-14-26, Q305); modo local igual; checks rápidos, testes do que foi tocado, commit `fix(servidor)`.
+  - **2026-12-14-29** (depois do merge da 2026-12-14-21): os dois trechos entram no teste de privacidade que a 14-21 estende, vermelho, reescrita só com o que vale hoje (regra da opção A), verde, lint, commit `fix(interface)`, PR e Code Review do #8.
+
+<a id="code-review-da-tarefa-15"></a>
+
+## 2026-12-14 — Code Review da Tarefa 15 da 2026-12-13-05: correções
+
+- **Pergunta:** o Code Review reprovou `3968a03ec1` com dois achados: (1) `reached()` e `denied` chamam a fonte sem proteção, e uma falha de disco no registro de destinos derruba o servidor (HTTP simples da caixa) ou pendura o cliente (CONNECT e navegador); (2) no navegador, o caminho pelo computador de casa (`upstream` → `through`, `registry.ts:184`) passa antes do `admit`.
+- **Citação:** decisão do orquestrador sobre o relatório do #8.
+- **Escopo:** 2026-12-13-05, trilha C.
+- **Validade:** até o merge da 05.
+- **Efeito:**
+  1. `checkAgentConnection` protege `record` e `denied` com try/catch: falha do registro nunca derruba nem pendura a conexão (a conexão já decidida segue); teste com uma fonte que lança, nos dois gates.
+  2. No modo servidor, o gate do navegador não oferece o `upstream` pelo computador de casa: mesma regra do gate da caixa, onde os conectores ficam desligados no modo servidor; o empréstimo sai na 2026-12-14-26 (Q305). Teste: no modo servidor, um site de `opensFromHome` passa pelo `admit` e não pelo `through`.
+  3. As referências a "tasks 16 and 17" nos comentários novos passam a citar a 2026-12-14-28 (e a ligação mínima da 05). As linhas empacotadas e o teste de "as abertas terminam sozinhas" ficam como nits não obrigatórios.
