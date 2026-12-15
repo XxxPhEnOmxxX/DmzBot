@@ -75,8 +75,6 @@ function profiles(): Record<string, Record<string, string>> {
   all["default+hosting"] = { ...all.default!, DMZ_APP_HOSTING: "1" };
   all["skills+shared+voice+x+team+images+hosting+video"] = { ...all["skills+shared+voice+x+team+images+hosting"]!, DMZ_VIDEO_GENERATION: "1" };
   all["default+video"] = { ...all.default!, DMZ_VIDEO_GENERATION: "1" };
-  all["skills+shared+voice+x+team+board"] = { ...all["skills+shared+voice+x+team"]!, DMZ_TEAM_BOARD: "1" };
-  all["default+room+board"] = { ...all["default+room"]!, DMZ_TEAM_PEOPLE: "1", DMZ_TEAM_BOARD: "1" };
   all["default+tools-off"] = { ...all.default!, DMZ_TOOLS_OFF: "pages,meetings" };
   all["skills+teammates-off"] = { ...all.skills!, DMZ_TEAMMATE_SKILLS: "0" };
   return all;
@@ -126,8 +124,6 @@ const BUDGET_BASELINE: Record<string, number> = {
   "skills+shared+voice+x+team+images+hosting+video": 24663,
   "default+video": 18349,
   "default+tools-off": 16419,
-  "skills+shared+voice+x+team+board": 23393,
-  "default+room+board": 16987,
   "skills+teammates-off": 22112,
 };
 

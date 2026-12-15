@@ -13,7 +13,6 @@ import { ensureWorkspace, loadMemory, workspaceDir } from "../workspace.ts";
 import type { EngineHomes } from "../engine-homes/engine-homes.ts";
 import { storeThreads, type StoreBotThreads } from "../engine-homes/migrate.ts";
 import { createConversationPerson, type ConversationPersonDeps, type ThreadStart } from "./conversation-person.ts";
-import type { ConversationShares } from "./conversation-shares.ts";
 import { createTeamBoxScope, type TeamBoxBots, type TeamBoxScopeDeps } from "./team-box-scope.ts";
 import type { BoxAudienceScope } from "../bot-box/box.ts";
 import { provideGitAudience } from "../github/git-access.ts";
@@ -29,8 +28,6 @@ export interface CloudTeamHostDeps {
   markers: ReadonlySet<string>;
   /** The marker a server's conversation nobody reads is private to. */
   nobody?: string;
-  /** Conversations their people shared (host/conversation-shares.ts). */
-  shares?: Pick<ConversationShares, "audienceOf" | "readers" | "isShareKey">;
   language?: () => string | undefined;
   /** config.json's one profile. On a team it is nobody's: it is handed to the member whose address it names, then
    * cleared. */
@@ -64,12 +61,12 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   const people: PeopleAbout = createPeopleAbout(deps.dataDir);
   const nobody = deps.nobody ?? CLOUD_NOBODY_KEY;
   const server = !team && deps.perPerson ? createConversationPerson({ starters: deps.starters, markers: deps.markers, nobody, roomOf: (threadId) => deps.store.groupByThread(threadId)?.id, botOf: (threadId) => deps.store.botByThread?.(threadId) }) : null;
-  const audienceOf = (threadId: string): Audience => server ? server.audienceOf(threadId) : (team ? deps.shares?.audienceOf(threadId) : null)
-    ?? threadAudienceFrom({ room: deps.store.groupByThread(threadId)?.id, starter: deps.starters.get(threadId), markers: deps.markers });
+  const audienceOf = (threadId: string): Audience => server ? server.audienceOf(threadId)
+    : threadAudienceFrom({ room: deps.store.groupByThread(threadId)?.id, starter: deps.starters.get(threadId), markers: deps.markers });
   /** The person an audience is private to; a conversation shared with one person, or that nobody reads, is nobody's own. */
   const ownPerson = (audience: Audience): string | null => {
     const person = audienceMember(audience);
-    return person && person !== nobody && !deps.shares?.isShareKey(person) ? person : null;
+    return person && person !== nobody ? person : null;
   };
   if (separates) deps.engineHomes?.start({ dataDir: deps.dataDir, audienceOf, threads: () => storeThreads(deps.store.bots ?? []), ownAudience: (audience) => ownPerson(audience) !== null, commonSignIns: team === null });
   if (separates) deps.box?.scopeAudiences(createTeamBoxScope({ audienceOf, bots: () => deps.store.bots ?? [], ...(team && deps.teamFiles ? { teamFiles: deps.teamFiles } : {}) }));
@@ -226,7 +223,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     audiencesFor(viewer: Viewer): ThreadAudiences | undefined {
       if (!separates || (viewer.kind === "all" && viewer.email === undefined)) return undefined;
       const person = (viewer.kind === "member" ? viewer.person : undefined) ?? (viewer.email ? personKey({ id: "", email: viewer.email }) : null);
-      return { of: audienceOf, person, ...(team && deps.shares ? { readers: deps.shares.readers } : {}) };
+      return { of: audienceOf, person };
     },
     /** Whose browser a conversation's turns use: on a team its audience's (the member's, the group chat's or the team's),
      * the bot's own elsewhere. */

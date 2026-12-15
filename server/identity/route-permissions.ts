@@ -120,8 +120,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/bots/:id/library"),
   base(["GET"], "/api/bots/:id/memory/mine"),
   base(["GET", "PUT", "DELETE"], "/api/bots/:id/memory/mine/file"),
-  base(["GET", "POST"], "/api/bots/:id/memory/team"),
-  base(["DELETE"], "/api/bots/:id/memory/team/:id"),
   base(["POST"], "/api/bots/:id/messages"),
   base(["POST"], "/api/bots/:id/messages/:id/edit"),
   base(["PATCH"], "/api/bots/:id/profile"),
@@ -346,7 +344,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
 
   // ── Gone in server mode ──────────────────────────────────────────────────────────────────────────────────────────────
   off("/api/bots/:id/access-request", "who manages bots gives access; nobody asks a bot's owner for it"),
-  off("/api/bots/:id/tasks/:id/share", "a person's conversation is theirs alone"),
   off("/api/workspace-backup/*", "a backup carries everyone's private conversations; the server's is made outside the app (2026-12-12-09)"),
   off("/api/team/people/:id/picture", "identity.db keeps no picture: the app shows initials"),
   off("/api/auth/pair", "pairing codes are local mode"),
@@ -372,8 +369,6 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/fleet/*", "Cloud, going away in 2026-12-13-06"),
   off("/api/slack/team/*", "Cloud, going away in 2026-12-13-06"),
   off("/api/team-move-in/*", "Cloud, going away in 2026-12-13-06"),
-  off("/api/team/phone-pairing", "phones of a Team Cloud"),
-  off("/api/team/phones/*", "phones of a Team Cloud"),
   off("/api/phones/*", "phones of a Team Cloud"),
   off("/api/usb-phones/*", "phones of a Team Cloud"),
   off("/api/setup-import/*", "the import of a Cloud's setup"),

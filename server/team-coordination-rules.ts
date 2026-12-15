@@ -13,7 +13,6 @@ interface Held { rules: TeamCoordinationRules | null; fresh(): boolean }
 
 let held: Held = { rules: null, fresh: () => false };
 let roster: (() => TeamRoster) | null = null;
-let models: (() => NonNullable<TeamRoster["models"]>) | null = null;
 
 export function setTeamCoordinationRules(next: Held): void { held = next; }
 
@@ -27,8 +26,4 @@ export function teamCoordinationRules(): TeamCoordinationRules | null {
 }
 
 export function setTeamRoster(read: (() => TeamRoster) | null): void { roster = read; }
-export function setTeamModels(read: (() => NonNullable<TeamRoster["models"]>) | null): void { models = read; }
-export const teamRoster = (): TeamRoster | null => {
-  const read = roster?.();
-  return read ? { ...read, ...(models ? { models: models() } : {}) } : null;
-};
+export const teamRoster = (): TeamRoster | null => roster?.() ?? null;

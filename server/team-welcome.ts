@@ -6,7 +6,6 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
-import { teamMemberEmail } from "./cloud-team.ts";
 import { newestReadMarkOnly } from "../shared/cloud-hints.ts";
 
 const PERSON = /^p_[\w-]{22}$/;
@@ -31,8 +30,6 @@ export interface TeamWelcome {
 
 export interface TeamWelcomeStore {
   read(person: string): TeamWelcome;
-  /** The Admin's claim at a pairing: kept the first time it is said, never over an earlier one. */
-  invited(person: string, by: string): void;
   /** `welcomed`: they saw it now (kept the first time). `hints`: more finished steps. */
   save(person: string, change: { welcomed?: true; hints?: readonly string[] }, now?: number): TeamWelcome;
 }
@@ -57,11 +54,6 @@ export function createTeamWelcomeStore(dataDir: string): TeamWelcomeStore {
   const view = (kept: z.infer<typeof record>): TeamWelcome => ({ invitedBy: kept.invitedBy ?? null, welcomedAt: kept.welcomedAt ?? null, hints: kept.hints ?? [] });
   return {
     read: (person) => view(load(person)),
-    invited(person, by) {
-      const address = teamMemberEmail(by), kept = load(person);
-      if (!address || kept.invitedBy) return;
-      write(person, { ...kept, invitedBy: address });
-    },
     save(person, change, now = Date.now()) {
       const kept = load(person);
       const hints = newestReadMarkOnly([...new Set([...(kept.hints ?? []), ...(change.hints ?? []).filter((hint) => WELCOME_HINT.test(hint))])]).slice(0, MAX_HINTS);

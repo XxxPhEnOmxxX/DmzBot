@@ -20,7 +20,7 @@ export interface AgentsConversation {
   /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `appHosting`:
    * the plan's included app hosting reaches this server; `teammateSkills`: the server's setting, "off" leaving the
    * Chief's teammates action out. */
-  host: { skillAuthoring: boolean; skillBurger?: boolean; sharedComputers: boolean; cloudHome: boolean; team: boolean; voiceNotes: boolean; speech?: boolean; x: boolean; research: boolean; imageGeneration: boolean; videoGeneration?: boolean; meetings?: boolean; appHosting?: boolean; localVm: boolean; board?: boolean; teammateSkills?: TeammateSkillsMode };
+  host: { skillAuthoring: boolean; skillBurger?: boolean; sharedComputers: boolean; cloudHome: boolean; team: boolean; voiceNotes: boolean; speech?: boolean; x: boolean; research: boolean; imageGeneration: boolean; videoGeneration?: boolean; meetings?: boolean; appHosting?: boolean; localVm: boolean; teammateSkills?: TeammateSkillsMode };
 }
 
 /** What one turn may do. Its bearer carries this to the harness, which checks it on every call. */
@@ -47,7 +47,7 @@ export function agentsServerEnv(conversation: AgentsConversation, turn: AgentsTu
     DMZ_SKILL_BURGER: flag(host.skillBurger !== false),
     DMZ_MEMORY_ENABLED: flag(bot.memoryEnabled !== false),
     DMZ_SHARED_COMPUTERS_ENABLED: flag(host.sharedComputers),
-    DMZ_CLOUD_HOME: flag(host.cloudHome), DMZ_TEAM_PEOPLE: flag(host.team), DMZ_TEAM_BOARD: flag(host.board === true), DMZ_ROOM: flag(conversation.room),
+    DMZ_CLOUD_HOME: flag(host.cloudHome), DMZ_TEAM_PEOPLE: flag(host.team), DMZ_ROOM: flag(conversation.room),
     DMZ_VOICE_NOTES: flag(host.voiceNotes),
     DMZ_SPEECH: flag(host.speech === true),
     DMZ_X_RESEARCH: flag(host.x && bot.xResearch !== false),

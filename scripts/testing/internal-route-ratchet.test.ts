@@ -21,13 +21,10 @@ const MOUNTED: Readonly<Record<string, readonly string[]>> = {
   "meetings/": ["join", "status", "chat", "leave", "notes"],
   "lent/mcp/": ["a-server"],
   "mcp-http/": ["agents", "browser", "computer", "data", "email", "device"],
-  "board/": ["add", "list", "update"],
 };
 
 /** Addresses a caller fills in as it runs, as the reader of routes shows them: the routes they reach are named, or mounted, elsewhere. */
 const FILLED_IN: Readonly<Record<string, string>> = {
-  board: "the prefix of the board's routes, named without its slash (server/routes/board-tools.ts)",
-  "board/x": "a tool's call to one of the board's routes",
   "assignment-statusx": "a tool's call to assignment-status, with its query",
   modelsx: "a tool's call to models, with its query",
   x: "a tool's call to the route a map of names gives it",
@@ -69,7 +66,6 @@ describe("the table of internal routes", () => {
     const prefixes = new Set(sources.flatMap((text) => [...text.matchAll(/["'`]\/api\/internal\/([\w/-]+\/)["'`]/g)].map((hit) => hit[1]!)));
     // `connectors/` is how index.ts picks the kind of bearer; its routes are each named in full.
     prefixes.delete("connectors/");
-    prefixes.add("board/");
     expect([...prefixes].sort()).toEqual(Object.keys(MOUNTED).sort());
   });
 

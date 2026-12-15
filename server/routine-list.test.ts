@@ -450,7 +450,6 @@ describe("the server's own code", () => {
     "host/cloud-lending-turns.ts": 1,
     "cloud-home-settle.ts": 0,
     "cloud-send-kinds.ts": 0,
-    "team-move-in.ts": 0,
     "org-library-releases.ts": 0,
     "host/team-routines.ts": 0,
     "host/visibility-host.ts": 0,

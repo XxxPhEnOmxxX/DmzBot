@@ -12,7 +12,7 @@ const EXPECTED: readonly [TurnRule, readonly string[]][] = [
     "POST hook", "GET tool-result", "POST tool-result", "POST tool-timing", "POST options-card", "POST attach-file", "POST voice-note",
     "POST speech/generate", "POST images/generate", "POST images/edit", "POST videos/generate", "POST helpers/decide", "POST helpers/extract",
     "POST what-changed", "POST x/search", "POST x/user-posts", "POST x/post", "POST x/profile", "POST research/search", "POST research/endpoint",
-    "POST research/call", "GET engine-limits", "GET notifications", "POST notifications/read", "POST board/add", "POST board/list", "POST board/update",
+    "POST research/call", "GET engine-limits", "GET notifications", "POST notifications/read",
     "GET waits", "POST waits", "POST waits/cancel", "GET session-search", "GET session-read", "GET agents", "GET rooms", "GET room-targets",
     "GET threads", "POST threads", "POST threads/t-1/close", "GET assignment-status", "GET models", "GET skills", "GET team-setup-catalog",
     "GET team-library", "GET folders", "POST folders", "POST folders/move", "POST thread-title", "POST main-thread", "GET mcp-servers",

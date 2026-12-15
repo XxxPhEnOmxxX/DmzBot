@@ -71,10 +71,6 @@ function profiles(): Record<string, Profile> {
   // generate_video is mounted only while a video key is saved; the fullest profile carries it.
   all["skills+shared+voice+x+team+images+hosting+video"] = { env: { ...all["skills+shared+voice+x+team+images+hosting"]!.env, DMZ_VIDEO_GENERATION: "1" } };
   all["default+video"] = { env: { ...all.default!.env, DMZ_VIDEO_GENERATION: "1" } };
-  // Every Team Cloud bot has the three board tools, in a chat and in a room. The Team profiles without them, the fullest
-  // one among them, still pin the rest of the list but no longer ship as they are: see the Gemini check below.
-  all["skills+shared+voice+x+team+board"] = { env: { ...all["skills+shared+voice+x+team"]!.env, DMZ_TEAM_BOARD: "1" } };
-  all["default+room+board"] = { env: { ...all["default+room"]!.env, DMZ_TEAM_PEOPLE: "1", DMZ_TEAM_BOARD: "1" } };
   // A bot whose person turned groups off; the fullest profile has every group on.
   all["default+tools-off"] = { env: { ...all.default!.env, DMZ_TOOLS_OFF: "pages,meetings" } };
   // A server whose teammateSkills is "off": a Chief keeps its tools but skill_manage loses the teammates action.
@@ -89,7 +85,6 @@ const CHIEF_PROFILE_TARGET = " A Chief of Staff may pass for_bot_id (from list_b
 const CHIEF_SKILLS_TARGET = " A Chief of Staff may switch teammates' skills in one go (action teammates).";
 const TEAMWORK_TOOLS = ["list_room_targets", "coordinate_bots", "assignment_status", "list_bots", "list_rooms", "list_threads", "close_thread", "start_thread", "post_to_room"];
 const DMZBOT_TOOLS = ["list_unread_notifications", "mark_notifications_read"];
-const BOARD_TOOLS = ["board_add", "board_list", "board_update"];
 /** DmzBot's tools may make its list at most this much longer than the same Chief's without them. */
 const DMZBOT_ADDS = 0.02;
 const RESEARCH_TOOLS = ["x_search", "research_search", "research_endpoint", "research_call"];
@@ -240,7 +235,6 @@ describe("agents proxy tools/list golden", () => {
         if (profile.env.DMZ_CHIEF_OF_STAFF === "0" && (CHIEF_TARGET_TOOLS.includes(tool.name) || tool.name === "skill_manage")) continue;
         if (profile.env.DMZ_CHIEF === "1" && DMZBOT_TOOLS.includes(tool.name)) continue;
         if (profile.env.DMZ_TEAMMATE_SKILLS === "0" && tool.name === "skill_manage") continue;
-        if (profile.env.DMZ_TEAM_BOARD === "1" && BOARD_TOOLS.includes(tool.name)) continue;
         expect(JSON.stringify(tool), `${name}: ${tool.name}`).toBe(full.get(tool.name));
       }
     }
@@ -297,18 +291,8 @@ describe("agents proxy tools/list golden", () => {
     }
   });
 
-  it("mounts the three board tools where the harness says (every Team Cloud bot), in a chat and in a room, and adds nothing else", () => {
-    const names = (wire: string) => toolsOf(wire).map((tool) => tool.name);
-    expect(names(wires["skills+shared+voice+x+team+board"]!).filter((tool) => !BOARD_TOOLS.includes(tool))).toEqual(names(wires["skills+shared+voice+x+team"]!));
-    expect(names(wires["default+room+board"]!).filter((tool) => !BOARD_TOOLS.includes(tool))).toEqual(names(wires["default+room"]!));
-    for (const [name, profile] of Object.entries(PROFILES)) {
-      for (const tool of BOARD_TOOLS) expect(names(wires[name]!).includes(tool), `${name}: ${tool}`).toBe(profile.env.DMZ_TEAM_BOARD === "1");
-    }
-  });
-
-  it("fits a Team Cloud's real fullest list, the board tools included, under Gemini's list budget with every name kept", async () => {
-    const tools = toolsOf(await toolsListWire(PROXY_SOURCE, { ...PROFILES[FULL]!.env, DMZ_TEAM_BOARD: "1" })) as Array<Tool & { inputSchema?: unknown }>;
-    for (const tool of BOARD_TOOLS) expect(tools.map((one) => one.name)).toContain(tool);
+  it("fits the real fullest list under Gemini's list budget with every name kept", async () => {
+    const tools = toolsOf(await toolsListWire(PROXY_SOURCE, PROFILES[FULL]!.env)) as Array<Tool & { inputSchema?: unknown }>;
     const gemini = toolSchemaProfile("gemini")!;
     const fitted = fitToolListForBudget(tools, gemini);
     expect(Buffer.byteLength(JSON.stringify(fitted), "utf8")).toBeLessThanOrEqual(gemini.maxListBytes!);

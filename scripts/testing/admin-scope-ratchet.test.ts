@@ -10,7 +10,7 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/cli-pairing.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/cloud-owner.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/helper-followup.ts", 1, "the place's own DmzBot, which only local mode has; a server person never takes it"],
-  ["server/index.ts", 10, "a key or command as the owner: 2026-12-13-05 (2); Cloud owner and move-in: 2026-12-13-06 (6); a team login card: 2026-12-13-12 (1); the whole form of a stream frame, in local mode and for who holds every administrative permission, conversations filtered apart (1)"],
+  ["server/index.ts", 9, "a key or command as the owner: 2026-12-13-05 (2); Cloud owner and move-in: 2026-12-13-06 (6); the whole form of a stream frame, in local mode and for who holds every administrative permission, conversations filtered apart (1)"],
   ["server/live-access.ts", 1, "the Codex Live call is loopback-only (desktop)"],
   ["server/own-home.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/person-key.ts", 1, "the paired devices of a server of one person's own, for lent computers: only local mode has them"],
@@ -29,7 +29,6 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/routes/bot-patch.ts", 1, "paired device (companion) branch of local mode"],
   ["server/routes/cli-login.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/cloud-sync.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/routes/conversation-share.ts", 1, "sharing a conversation, a Team Cloud's alone: 2026-12-13-06"],
   ["server/routes/email-sign-in.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/github-sign-in.ts", 1, "signs in the owner's own GitHub; a person's own connections are 2026-12-13-12"],
   ["server/routes/local-apps.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
@@ -38,7 +37,6 @@ const REMAINING: ReadonlyArray<readonly [string, number, string]> = [
   ["server/routes/share-computer.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/shared-computers.ts", 2, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/team-owners.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
-  ["server/routes/team-phone.ts", 1, "a route the table closes in server mode (pairing, Cloud, phones, desktop): only local mode runs it"],
   ["server/routes/threads.ts", 1, "the owner opening a file outside the bot's folders: 2026-12-13-05"],
 ];
 

@@ -7,7 +7,8 @@
 | 0 | feita: merge da `main` local `bfd394477a` (com a 05) no commit `3fff4151a2`; testes da tarefa verdes (seção “Tarefas 0 e 2”) |
 | 1 | inventário feito sobre a `main` local `bb272d3814`, antes do merge da 05 (autorizado pelo usuário em 2026-12-14); dúvidas D1 a D8 respondidas: Q341 a Q348 do grilling (todas pela recomendação) |
 | 2 | commit da recusa num módulo, para revisão do orquestrador (seção “Tarefas 0 e 2”) |
-| 3 a 13 | pendentes |
+| 3 | commit do que só o Team Cloud fazia, para revisão do orquestrador (seção “Tarefa 3”) |
+| 4 a 13 | pendentes |
 
 ## Tarefa 1: inventário
 
@@ -137,8 +138,10 @@ Ramos fora de arquivos com nome do Cloud (resolver pelo valor de hoje):
 | `server/host/conversation-shares.ts` | **sai** | T3 | `createConversationShares({ team: Boolean(CLOUD_TEAM) })`; 04: `conversationShares` = Cloud (06); usos em `index.ts` e `host/cloud-team-host.ts` viram “sem compartilhamento” | `conversation-shares.test.ts` |
 | `server/team-tiers.ts` | **sai** | T3 | só `cloud-team-policy.ts` define os tiers; o ramo de tier de `host/team-connections-host.ts` sai (ver cuidado da 12 na seção de dúvidas, D5) | `team-tiers.test.ts` |
 | `server/cloud-team-roster.ts` | **sai** | T3 | `startCloudTeamRoster` retorna sem `cloudHome.team` (`:120`) | `cloud-team-roster.test.ts` |
-| `server/cloud-team-policy.ts` | fica (parcial: ramo sai) | T3 | `startCloudTeamPolicy` retorna sem `cloudHome.team` (`:336`): sai; `remoteAccessPaths(false)` é usado pelo modo local (`index.ts:12421`) e fica (14-26), com `TEAM_PHONE_PAIRING_PATH` se ainda servir | ficam: `cloud-team-policy.test.ts` |
-| `server/cloud-team-admin.ts` | fica (parcial: ramo sai) | T3 | `teamAdminSummary` e `CLOUD_TEAM_ADMIN_PATH` saem; os tipos (`ConnectionHealthWord`, `ConnectionStatus`, `PersonConnectionState`, `TeamAdminSummary`) ficam para `host/connection-health-host.ts` | — |
+| `server/drivers/agents-board-tools.ts` | **sai** | T3 | lado dos bots do quadro (`board_add`, `board_list`, `board_update`), com a flag `board` do catálogo (`agents-catalog-profile.ts`, `agents-catalog.ts`, `agents-call.ts`), `DMZ_TEAM_BOARD` (`agents-turn.ts`, `bot-box/env.ts`, `agents-mcp-env.ts`), os nomes em `agents-tool-groups.ts` e `agent-tool-policy.ts`, as rotas internas `board/*` e `ROOM_SPLIT_PROMPT`; achado na T3, fora da D8 ([decisão](../../../docs/changes/decisions.md#quadro-dos-bots-na-t3)) | os testes de agentes perdem só os perfis e casos do quadro |
+| `server/host/member-own-bot.ts` | **sai** | T3 | só servia à saída de membro (`team-member-left.ts` `stopBot`/`deleteBot`); achado na T3, decisão do orquestrador em 2026-12-15 | — |
+| `server/cloud-team-policy.ts` | fica (parcial: ramo sai) | T3 | `startCloudTeamPolicy` retorna sem `cloudHome.team` (`:336`): sai; `remoteAccessPaths(false)` é usado pelo modo local (`index.ts:12421`) e fica (14-26), com `TEAM_PHONE_PAIRING_PATH` se ainda servir. Na T3 ficaram `remoteAccessPaths(team)`, com o parâmetro até a T7 (escolha 3), e `CLOUD_TEAM_POLICY_CHANGED_PATH`, que `routes/cloud-signed.ts` importa, até a T4 (escolha 1) | ficam: `cloud-team-policy.test.ts` (só o caso de `remoteAccessPaths`) |
+| `server/cloud-team-admin.ts` | fica (parcial: ramo sai) | T3 | `teamAdminSummary` e `CLOUD_TEAM_ADMIN_PATH` saem na T4, não na T3: `routes/cloud-signed.ts` e `cloud-signed-team-admin.test.ts` (T4) ainda os importam (escolha 1 da T3); o `index.ts` deixou de usá-los na T3; os tipos (`ConnectionHealthWord`, `ConnectionStatus`, `PersonConnectionState`, `TeamAdminSummary`) ficam para `host/connection-health-host.ts` | — |
 | `server/cloud-team.ts` | fica (parcial: ramo sai) | T3+T7 | tipos `CloudTeam`/`TeamRole` usados pelo modo servidor (`host/team-owners.ts`, `host/team-messages.ts`, `routes/team-owners.ts`, `routes/bot-access.ts` e outros); saem `personalMoveRefusal`, `memberLoginRefusal`, `teamMemberEmail`, `parseMemberClaim`, `teamRoleScopes`, `teamSessionExpiresAt`, `isTeamRole` quando o último consumidor sair (o de `sessions.ts` é 14-26) | ficam: `cloud-team.test.ts` |
 | `server/routes/team-phone.ts` | fica (parcial: ramo sai) | T3 | rotas `/api/team/phone-pairing` e `/api/team/phones` devolvem `PASS` sem `team` (`:63,75`): saem; `sessionMember` fica (usado por `routes/github-sign-in.ts`, `routes/mcp-servers.ts`, `routes/team-connections.ts`); entrada `REMAINING` (1) | ficam: `team-phone.test.ts` |
 | `server/team-welcome.ts` | fica (parcial: ramo sai) | T3 | o armazenamento atende `GET /api/me` e `PUT /api/me/welcome` (linha `base`, modo servidor); sai o `invited` das rotas assinadas | ficam: `team-welcome.test.ts` |
@@ -400,13 +403,13 @@ Testes que **ficam e perdem casos** do Cloud (mudar o mínimo, na tarefa do mód
 | --- | --- | --- | --- |
 | `off("/api/cloud/*")` `:359` | `routes/cloud-signed.ts`, `cloud-power.ts`, `cloud-woke.ts`, `cloud-team-policy.ts`, `cloud-team-roster.ts`, `cloud-home.ts` (`/health`, `/pairing`), `cloud-diagnose.ts`, `cloud-team-admin.ts`, `host/team-away.ts`, `team-slack.ts` (`/machines/slack`) | T3/T4 | só com `cloudHome`; os caminhos `/api/cloud/pages/token` e `/api/cloud/community/submissions` são chamadas de saída (D3) |
 | `off("/api/sync/*")` `:363` | `routes/cloud-sync.ts` | T4 | `cloudHome()` (`:37`) |
-| `off("/api/slack/team/*")` `:371` | `routes/team-slack.ts` | T3 | |
-| `off("/api/team-move-in/*")` `:372` | `team-move-in.ts` | T3 | `CLOUD_TEAM ?` |
+| `off("/api/slack/team/*")` `:371` | `routes/team-slack.ts` | T9 (handler saiu na T3; o cliente ainda nomeia a rota) | |
+| `off("/api/team-move-in/*")` `:372` | `team-move-in.ts` | T9 (handler saiu na T3; o cliente ainda nomeia a rota) | `CLOUD_TEAM ?` |
 | `off("/api/team/phone-pairing")` `:373`, `off("/api/team/phones/*")` `:374` | `routes/team-phone.ts` | T3 | `PASS` sem `team` (`:63,75`) |
 | `off("/api/bots/:id/tasks/:id/share")` `:347` | `routes/conversation-share.ts` | T3 | 404 sem `team` (`:93-94`) |
 | `base(["GET","POST"], "/api/bots/:id/memory/team")` `:120`, `base(["DELETE"], "/api/bots/:id/memory/team/:id")` `:121` | `routes/conversation-share.ts` | T3 | idem |
 | `need("server.manage", "/api/starter/*")` `:313` | `routes/starter-awake.ts` | T4 | Starter Cloud |
-| `base(["GET"], "/api/board")` `:90`, `base(["POST"], "/api/board/items")` `:91`, `base(["PATCH","DELETE"], "/api/board/items/:id")` `:92` | `routes/board.ts` (e `routes/board-tools.ts`, rota interna) | T3, se D8 confirmar | `PASS` sem `on()` = `Boolean(CLOUD_TEAM)` (`routes/board.ts:67`, `board/wiring.ts:63`) |
+| `base(["GET"], "/api/board")` `:90`, `base(["POST"], "/api/board/items")` `:91`, `base(["PATCH","DELETE"], "/api/board/items/:id")` `:92` | `routes/board.ts` (e `routes/board-tools.ts`, rota interna) | T9 (o handler saiu na T3; a linha fica enquanto `src/` chamar a rota: a catraca exige uma linha para todo caminho que o cliente nomeia) | `PASS` sem `on()` = `Boolean(CLOUD_TEAM)` (`routes/board.ts:67`, `board/wiring.ts:63`) |
 
 **Ficam (modo local, 14-26)** apesar do motivo “Cloud, going away in 2026-12-13-06” que a 05 escreveu (o texto do motivo pode passar a citar a 14-26): `/api/cloud-send/*` `:360`, `/api/cloud-connections/*` `:361`, `/api/cloud-move/*` `:362`, `/api/shared-computers/*` `:364`, `/api/bot-link/*` `:365`, `/api/bot-moves/*` `:366`, `/api/move/*` `:367`, `/api/fleet/*` `:370`, `/api/places/*` `:378`, `/api/desktop/*` `:379`, `/api/phones/*` `:375`, `/api/usb-phones/*` `:376`, `/api/setup-import/*` `:377`. `bot-moves` é criado quando `!CLOUD_HOME && !HOSTED_WORKSPACE` (`index.ts:12008`), ou seja, no modo local.
 
@@ -543,3 +546,53 @@ Executor: Claude Code #4, 2026-12-15, no worktree da trilha A.
 - **Catraca:** `server/index.ts` em `file-size-ratchet` desce de 14915 para 14866.
 - **Gate:** `pnpm lint` e `pnpm typecheck` verdes. Os 17 arquivos tocados e as catracas (`admin-scope`, `route-permission`, `file-size`) mais `test-box-hook` e `proxy-paths` (leem `bundle-server.mjs`) tiveram 204 testes passando, 10 pulados e 4 falhas. As 4 falhas são de `sign-in-masks.test.ts` (`linkSharedCodexHome` devolve `false`; links simbólicos no Windows) e **anteriores à mudança**: as mesmas 4 falham com a árvore em `3fff4151a2`, sem as mudanças da tarefa.
 - **Fica para a T4/T7:** comentários que citam os arquivos retirados (`bot-box/tool-caches.ts`, `browser/memory-cgroup.ts`, `cache-sweep/units.ts`, `perf/disk-categories.ts`, `cloud-clock.ts`, `host/unattended-turns.ts`, `electron/data-dir-lease.mjs`); os casos de texto do `Dockerfile` e de `deploy/fly/` em `cloud-home.test.ts` e `docker-image.test.ts` ficam até a T10.
+
+## Tarefa 3: execução
+
+Executor: Claude Code #4, 2026-12-15, no worktree da trilha A.
+
+**Vermelho e verde.** A tarefa só retira código; não há teste novo. O vermelho foram as catracas, que pediram cada acerto:
+- `admin-scope`: “lower 10 to 9” no `index.ts` (saiu a checagem do cartão de login do Team), e `conversation-share.ts` e `team-phone.ts` para 0;
+- `route-permission`: sete caminhos que `src/` ainda nomeia;
+- `internal-route`: o prefixo `board/`.
+O verde está no gate.
+
+**Saem:**
+- **Arquivos das linhas T3:** `team-move-in.ts`, `team-slack.ts`, `host/team-slack-host.ts`, `routes/team-slack.ts`, `host/team-join-host.ts`, `host/team-member-left.ts`, `host/team-away.ts`, `host/team-away-host.ts`, `host/team-away-events.ts`, `host/team-vault-report.ts`, `host/team-memory-saves.ts`, `routes/conversation-share.ts`, `host/conversation-shares.ts`, `team-tiers.ts` e `cloud-team-roster.ts`, com os testes da coluna “Testes”.
+- **Quadro (Q348):** `server/board/` inteiro e `routes/board.ts` e `routes/board-tools.ts`, com os testes.
+- **Lado dos bots do quadro** ([decisão](../../../docs/changes/decisions.md#quadro-dos-bots-na-t3)): `drivers/agents-board-tools.ts`, a flag `board`, `DMZ_TEAM_BOARD`, os nomes das ferramentas em `agents-tool-groups.ts` e `agent-tool-policy.ts`, as rotas internas `board/*` e `ROOM_SPLIT_PROMPT`.
+- **`host/member-own-bot.ts`** (decisão do orquestrador).
+
+**Ficam parciais:**
+- `cloud-team-policy.ts` fica com `remoteAccessPaths` e `CLOUD_TEAM_POLICY_CHANGED_PATH`.
+- `cloud-team-admin.ts` fica inteiro até a T4 (escolha 1).
+- `cloud-team.ts` perde `personalMoveRefusal` e `memberLoginRefusal`.
+- `routes/team-phone.ts` fica com `sessionMember` e `TEAM_PHONE_PAIRING_PATH`.
+- `team-welcome.ts` perde `invited`.
+- `team-coordination-rules.ts` perde `setTeamModels`.
+- `routes/cloud-send.ts` perde `refusal` e `scope`.
+- O ramo de tier sai de `host/team-connections-host.ts` (Q345), com `conversationPerson`, que só o tier usava, e com o filtro e a recusa de tier em `routes/team-connections.ts`.
+
+**Fiação que ficava em arquivos que ficam:**
+- `routes/channels.ts`: `boardReply` e `boardAddressed`;
+- `host/team-presence-host.ts`: `sharedWithOne`;
+- `host/cloud-team-host.ts`: `shares`;
+- `host/team-routines.ts`: o tipo de `TeamMemberLeftDeps`; o `leaving` fica para a 10 (escolha 4);
+- `memoryLayerRecords` passa para `host/delete-leftovers.ts` (escolha 2).
+
+**Tabela de rotas:**
+- Saem as linhas de `/api/bots/:id/memory/team*`, `/api/bots/:id/tasks/:id/share` e `/api/team/phone-pairing` e `/api/team/phones/*`.
+- Ficam até a T9 as de `/api/board*`, `/api/slack/team/*` e `/api/team-move-in/*`: o cliente ainda as nomeia, e a catraca exige uma linha para cada caminho que ele nomeia.
+
+**Catracas:** `REMAINING` (`index.ts` de 10 para 9; saem as entradas de `conversation-share.ts` e `team-phone.ts`), `file-size` (`index.ts` de 14866 para 14851), `internal-route`, os goldens do catálogo (saem os perfis `+board`) e `routine-list.test.ts` (sai a entrada de `team-move-in.ts`).
+
+**Gate:**
+- `pnpm lint` e `pnpm typecheck` verdes.
+- Os 41 arquivos de teste tocados, com as catracas `admin-scope`, `route-permission`, `file-size` e `internal-route`: 886 testes passaram e nenhum falhou.
+- Uma rodada extra, com os testes que leem o texto do `index.ts` e de outros arquivos editados, foi interrompida pelo Claude Code por falta de memória na máquina. Antes disso, ela registrou falhas em dois arquivos não tocados: `drivers/chat-mcp-tools.test.ts` (3: link simbólico no Windows e servidor por `npx`) e `direct-coordination.e2e.test.ts` (1, “peers list cuts the teammate off mid-turn”). Esse e2e entrou porque o vitest filtra os caminhos por substring. Não conferi na base se essas falhas são anteriores à mudança.
+
+**Fica para depois:**
+- Comentários que citam arquivos retirados (`host/team-routines.ts:4` e outros);
+- os opcionais sem quem os passe, como `readers` em `bot-visibility.ts`;
+- a regra de `team-policy.json` em `workspace-backup-policy.ts`;
+- as chaves do catálogo (T10).

@@ -120,7 +120,7 @@ describe("access to a bot", () => {
   });
 
   it("is never asked for, and no conversation is shared", () => {
-    for (const [method, path] of [["POST", "/api/bots/x/access-request"], ["GET", "/api/bots/x/tasks/y/share"], ["POST", "/api/bots/x/tasks/y/share"]] as const) {
+    for (const [method, path] of [["POST", "/api/bots/x/access-request"]] as const) {
       expect([method, path, judgeRoute(method, path, OWNER)]).toEqual([method, path, { allow: false, status: 404, code: "server_mode" }]);
     }
   });
