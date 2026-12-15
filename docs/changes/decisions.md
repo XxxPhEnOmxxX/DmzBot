@@ -1530,3 +1530,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26, 2026-12-12-09 e 2026-12-13-06.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** Q338 a Q340 no [grilling da 14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md); Q341 a Q348 no grilling da 13-06 (branch `dev/2026-12-13-06-retirar-cloud`). O orquestrador emenda o plano da 12-09 (emendas do levantamento de impacto e a tarefa “VM de teste”), o plano da 14-26 (Podman no `update.sh` no passo 5.2, `importExistingPeople` no 4a.8, `DMZ_MODE=server` ignorado no 4b.1, Q340) e o plano da 13-06 (correções do inventário e Q341 a Q348). As tarefas de remoção da 13-06 seguem depois do merge da 2026-12-13-05.
+
+<a id="plano-da-14-32"></a>
+
+## 2026-12-14 — Correção 2026-12-14-32 registrada, com plano curto aprovado
+
+- **Pergunta:** registrar a correção dos dois achados do Code Review do PR #51, com o plano curto: reescrever a linha dos avisos em `apps/docs/content/docs/security/index.mdx:18` com o que vale hoje (esta versão não baixa avisos); completar a lista “What is still third party” de `self-hosting/index.mdx` com os hosts de `docs/analytics.md`; ver se o teste `analytics-docs` pode afirmar a coerência com a tabela de hosts (vermelho e verde) ou registrar por que não; gate, PR e Code Review do #8; executa o #6.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-32.
+- **Validade:** até a entrega.
+- **Efeito:** a 14-32 fica `aberta` e começa já. As outras linhas de `security/index.mdx` (celular, computador local, backends do Cloud) ficam para a 2026-12-13-06 e o passo 7 da 2026-12-14-26.
