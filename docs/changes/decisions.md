@@ -1851,3 +1851,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-15-03.
 - **Validade:** até a entrega da 15-03.
 - **Efeito:** o teste passa a resolver a raiz a partir do caminho real, em 2 linhas, no mesmo PR; qualquer outro teste com a mesma suposição volta ao orquestrador antes de mudar.
+
+<a id="t7-revisao-do-8"></a>
+
+## 2026-12-15 — 2026-12-13-06, T7: o que fazer com o REPROVADO do Code Review (32929cd735..b2be019874)
+
+- **Pergunta:** o Code Review reprovou os grupos A a E da T7 com cinco não conformidades: NC-1, dois commits intermediários (`80de6b1a`, `b55cd621`) sem compilar, só em testes de `src/`; NC-2, a catraca `admin-scope` vermelha desde `dde4ce1f`; NC-3, `server/routes/bot-skills.test.ts` em CRLF; NC-4, a cadeia do GitHub perdeu o ramo por pessoa, marcado "fica (12)"; NC-5, exclusões fora do quadro (`host/no-terminal.ts`, `host/access-requests.ts`, `routine-script-place.ts` e testes) sem registro.
+- **Citação:** decisão do orquestrador nas NC-1 a NC-4; a NC-5 vai ao usuário.
+- **Escopo:** 2026-12-13-06, trilha A.
+- **Validade:** até a junção das trilhas.
+- **Efeito:**
+  - NC-1: sem reescrever a história (a trilha B saiu de `70837e02e4`, depois dos dois commits, e a reescrita desalinharia a junção). Exceção à regra "cada commit compila" só para `80de6b1a` e `b55cd621`, porque a branch é local e o commit seguinte de cada um compila; nenhum outro commit da trilha A pode ficar vermelho.
+  - NC-2 e NC-3: corrigidas em commits próprios antes do resto do grupo G.
+  - NC-4: o plano vale ("os ramos marcados fica (12) ficam como estão"): o parâmetro e os ramos por pessoa da cadeia do GitHub voltam, com o `index.ts` passando o literal, como nos outros módulos 12.
+  - NC-5: as três exclusões de produção entram na tabela de decisão do usuário da T7 para confirmar ou devolver; as exclusões de testes e a correção da linha 158 vão ao ledger da T7.
