@@ -1530,3 +1530,26 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26, 2026-12-12-09 e 2026-12-13-06.
 - **Validade:** até a entrega de cada uma.
 - **Efeito:** Q338 a Q340 no [grilling da 14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md); Q341 a Q348 no grilling da 13-06 (branch `dev/2026-12-13-06-retirar-cloud`). O orquestrador emenda o plano da 12-09 (emendas do levantamento de impacto e a tarefa “VM de teste”), o plano da 14-26 (Podman no `update.sh` no passo 5.2, `importExistingPeople` no 4a.8, `DMZ_MODE=server` ignorado no 4b.1, Q340) e o plano da 13-06 (correções do inventário e Q341 a Q348). As tarefas de remoção da 13-06 seguem depois do merge da 2026-12-13-05.
+
+<a id="plano-da-14-32"></a>
+
+## 2026-12-14 — Correção 2026-12-14-32 registrada, com plano curto aprovado
+
+- **Pergunta:** registrar a correção dos dois achados do Code Review do PR #51, com o plano curto: reescrever a linha dos avisos em `apps/docs/content/docs/security/index.mdx:18` com o que vale hoje (esta versão não baixa avisos); completar a lista “What is still third party” de `self-hosting/index.mdx` com os hosts de `docs/analytics.md`; ver se o teste `analytics-docs` pode afirmar a coerência com a tabela de hosts (vermelho e verde) ou registrar por que não; gate, PR e Code Review do #8; executa o #6.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-32.
+- **Validade:** até a entrega.
+- **Efeito:** a 14-32 fica `aberta` e começa já. As outras linhas de `security/index.mdx` (celular, computador local, backends do Cloud) ficam para a 2026-12-13-06 e o passo 7 da 2026-12-14-26.
+
+<a id="job-bot-box-da-05"></a>
+
+## 2026-12-14 — Testes da caixa que o job novo da 05 expôs
+
+- **Pergunta:** o job `bot-box` (novo na 2026-12-13-05) roda pela primeira vez com caixa real duas suítes vindas do OpenMausBot que nunca rodaram no CI e falham: `tool-caches.linux.test.ts` (a pasta `workspaces/bot-a` que o plano monta não existe no teste) e `self-check.linux.test.ts` (o teste espera que a mutação `share-net` reprove `host-loopback-unreachable` e `no-direct-internet`, mas `self-check.ts:132` desliga essas duas checagens quando a mutação é `share-net`). O executor recomendou ajustar só os testes; no segundo caso, o ajuste faria a mutação esperar nada.
+- **Citação:** decisão do orquestrador.
+- **Escopo:** 2026-12-13-05.
+- **Validade:** até a entrega.
+- **Efeito:**
+  1. `tool-caches`: o teste cria a pasta (só teste).
+  2. `self-check`: não se enfraquece o teste. A mutação existe para provar que cada checagem consegue reprovar uma caixa fraca; esperar nada deixaria sem prova as duas checagens de rede isolada. Corrige-se o `self-check`: as duas checagens rodam sempre (`isolatedNet` deixa de depender da mutação, que só existe em teste; a partida real já roda com rede isolada), e o comentário contraditório do teste sai. Se o CI mostrar que a rede compartilhada quebra outras checagens, o executor para e a escolha volta ao usuário.
+  3. Desvio aceito, registrado no ledger da 05.

@@ -29,6 +29,22 @@ function eventRows(docs: string): string[] {
 
 const read = (path: string) => readFileSync(new URL(path, ROOT), "utf8").replace(/\r\n/g, "\n");
 
+const section = (text: string, heading: string) => {
+  const start = text.indexOf(`\n${heading}\n`);
+  if (start < 0) return "";
+  const end = text.indexOf("\n## ", start + 1);
+  return text.slice(start, end === -1 ? undefined : end);
+};
+const HOST = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+
+/** The hosts named in the first column of the "## What DmzBot itself contacts" table. */
+function contactedHosts(docs: string): string[] {
+  return section(docs, "## What DmzBot itself contacts").split("\n")
+    .filter((line) => line.startsWith("| ") && !/^\|\s*(Host|-)/.test(line))
+    .flatMap((line) => [...line.split("|")[1]!.matchAll(/`([^`]+)`/g)].map((match) => match[1]!))
+    .filter((name) => HOST.test(name));
+}
+
 describe("docs/analytics.md", () => {
   it("has an Events row for every event the app sends, and for no other", () => {
     const events = sentEvents();
@@ -42,5 +58,13 @@ describe("docs/analytics.md", () => {
     const docs = read("docs/analytics.md");
     const site = read("apps/docs/content/docs/security/analytics.mdx");
     expect(site.slice(site.indexOf("\n---\n", 3) + "\n---\n".length)).toBe(docs.slice(docs.indexOf("\n") + 1));
+  });
+
+  it("names every host it lists in the self-hosting page's third-party list", () => {
+    const hosts = contactedHosts(read("docs/analytics.md"));
+    expect(hosts).toEqual(expect.arrayContaining(["models.dev", "raw.githubusercontent.com"]));
+    const list = section(read("apps/docs/content/docs/self-hosting/index.mdx"), "## What is still third party");
+    expect(list).not.toBe("");
+    expect(hosts.filter((host) => !list.includes(`\`${host}\``))).toEqual([]);
   });
 });
