@@ -2131,3 +2131,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **`{permission}`:** o cliente troca um id conhecido de `PERMISSIONS` por `permission.<id>.name` em `serverErrorText`.
   - **Entram** as recusas 400 e 404 de `server/routes/usage-caps.ts`; **ficam fora** a Bot API, as recusas de permissão fora de gasto, limite, upload e perfis, os formatos en-US de outros módulos e as frases de disco da 2026-12-12-09 trilha B.
   - Testes vermelhos primeiro, como no plano; o `source-hashes.json` se regenera com `--record-hashes` se conflitar com a 12-09. Code Review pelo #10.
+
+<a id="15-11-descartada"></a>
+
+## 2026-12-15 — Mudança 2026-12-15-11 descartada: o lançador do Chrome no Windows sai com o modo local
+
+- **Pergunta:** o caso do Windows do plano [`#plano-da-15-11`](#plano-da-15-11) falhou (PR #69, execução 49673599323): sem o lançador `.exe`, a reserva `.cmd` não abre o Chrome pelo agent-browser 0.45.0 e o bot fica sem navegador. A correção proposta era cair no navegador do motor.
+- **Citação:** "No caso o modo client utiliza o navegador da maquina"; à pergunta "Posso descartar a 2026-12-15-11 […]? Isso fecha o PR #69 sem merge.", o usuário respondeu "Sim, descartar".
+- **Escopo:** a 2026-12-15-11.
+- **Efeito:**
+  - a mudança fica `descartada`, sem código: com a 2026-12-14-26 o instalador do Windows não leva servidor nem motor de navegador ([spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md)), e o navegador dos bots roda no servidor da empresa; o lançador do Windows só serve ao modo local, que sai;
+  - o PR #69 fecha sem merge; o teste do Windows e o ajuste de `verify-browser-identity.ts` ficam no histórico do PR;
+  - quem desenvolve o modo servidor no Windows sem o `.exe` segue sem navegador do bot até a 2026-12-14-26; não há instalação em uso.
