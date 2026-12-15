@@ -1,0 +1,310 @@
+// Every key, address and recipient here is made up for the test.
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+const DEPLOY = join(import.meta.dirname, "..", "..", "deploy");
+const BACKUP = join(DEPLOY, "backup.sh");
+const RESTORE = join(DEPLOY, "restore.sh");
+const posix = process.platform !== "win32";
+const RECIPIENT = "age1fakerecipientforthistest";
+const SQLITE = "SQLite format 3\0";
+
+// Stand-ins for what the VM has: docker compose (exec runs here, with /data mapped to the install's data folder),
+// sqlite3 inside the container, age, and a copy command. Each writes what it was asked to a log.
+const FAKES: Record<string, string> = {
+  docker: `#!/bin/bash
+printf 'docker %s\\n' "$*" >> "$FAKE_LOG"
+[ "$1" = compose ] || exit 64
+shift
+case $1 in
+  exec)
+    [ -e "$FAKE_STATE/down" ] && { echo 'service "dmz" is not running' >&2; exit 1; }
+    shift; [ "$1" = -T ] && shift; [ "$1" = dmz ] || exit 64; shift
+    args=(); for a in "$@"; do case $a in /data/*) args+=("$PWD/data\${a#/data}") ;; *) args+=("$a") ;; esac; done
+    exec "\${args[@]}" ;;
+  stop) [ "$2" = dmz ] || exit 64; touch "$FAKE_STATE/down" ;;
+  up) rm -f "$FAKE_STATE/down" ;;
+  run) printf 'revoke saw: %s\\n' "$(cat "$PWD/data/marker")" >> "$FAKE_LOG"; exit "\${FAKE_REVOKE_EXIT:-0}" ;;
+  *) exit 64 ;;
+esac
+`,
+  sqlite3: `#!/bin/sh
+printf 'sqlite3 %s\\n' "$*" >> "$FAKE_LOG"
+[ "$1" = -bail ] && shift
+case $2 in '.backup "'*'"') out=\${2#.backup \\"}; cp "$1" "\${out%\\"}" ;; *) exit 64 ;; esac
+`,
+  age: `#!/bin/sh
+printf 'age %s\\n' "$*" >> "$FAKE_LOG"
+if [ "$1" = -d ]; then
+  [ "$2" = -i ] || exit 64
+  want=$(sed -n 's/^FAKE-AGE-SECRET-KEY //p' "$3")
+  [ "$(head -n 1 "$4")" = "fake-age $want" ] || { echo "age: error: no identity matched any of the recipients" >&2; exit 1; }
+  tail -n +2 "$4"
+else
+  [ "$1" = -r ] && [ "$3" = -o ] || exit 64
+  { printf 'fake-age %s\\n' "$2"; cat; } > "$4"
+fi
+`,
+  df: `#!/bin/sh
+[ "$1" = -B1 ] && [ "$2" = --output=avail ] && [ -d "$3" ] && [ $# -eq 3 ] || { echo "df: not as GNU df takes it: $*" >&2; exit 1; }
+printf 'Avail\n%s\n' "\${FAKE_DF_AVAIL:-1000000000000000}"
+`,
+  "copy-off": `#!/bin/sh
+printf 'copy-off %s\\n' "$*" >> "$FAKE_LOG"
+exit "\${FAKE_COPY_EXIT:-0}"
+`,
+};
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+/** Every file under `dir` with its content. */
+function tree(dir: string, prefix = ""): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const name of readdirSync(dir).sort()) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) Object.assign(files, tree(path, `${prefix}${name}/`));
+    else files[`${prefix}${name}`] = readFileSync(path, "utf8");
+  }
+  return files;
+}
+
+function put(path: string, content: string) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+
+/** An installed VM: its data folder with three SQLite databases (one beside its WAL), a `.db` that is not SQLite and
+ * other files, and install.env as the installer leaves it. */
+function vm(params: Record<string, string> = {}) {
+  const root = mkdtempSync(join(tmpdir(), "dmz-backup-"));
+  dirs.push(root);
+  const install = join(root, "opt");
+  const data = join(install, "data");
+  const bin = join(root, "bin");
+  const state = join(root, "state");
+  const backups = join(root, "backups");
+  mkdirSync(state);
+  for (const [name, body] of Object.entries(FAKES)) {
+    put(join(bin, name), body);
+    chmodSync(join(bin, name), 0o755);
+  }
+  put(join(data, ".dmzbot", "identity.db"), `${SQLITE}people and sessions`);
+  put(join(data, ".dmzbot", "server.db"), `${SQLITE}conversations`);
+  put(join(data, ".dmzbot", "server.db-wal"), "a write not yet in the database");
+  put(join(data, "my bot", "memory.db"), `${SQLITE}a bot's memory`);
+  put(join(data, "workspace", "notes.db"), "not a database, only named like one");
+  put(join(data, "workspace", "readme.txt"), "hello");
+  put(join(data, "marker"), "before");
+  // The data folder is a filesystem of its own on the VM (the disk quota), with ext4's lost+found at its root.
+  mkdirSync(join(data, "lost+found"));
+  const env = { AGE_RECIPIENT: RECIPIENT, ...params };
+  put(join(install, "install.env"), `DOMAIN=dmz.example.test\n${Object.entries(env).map(([key, value]) => `${key}=${value}`).join("\n")}\n`);
+  chmodSync(join(install, "install.env"), 0o600);
+  const log = join(root, "log");
+  writeFileSync(log, "");
+  const key = join(root, "key.txt");
+  const base = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: log, FAKE_STATE: state, DMZ_INSTALL_DIR: install, DMZ_BACKUP_DIR: backups };
+  const run = (script: string, args: string[], extra: Record<string, string> = {}, input?: string, cwd?: string) => {
+    const result = spawnSync("bash", [script, ...args], { env: { ...base, ...extra }, encoding: "utf8", input, cwd });
+    return { code: result.status, out: `${result.stdout}${result.stderr}` };
+  };
+  return {
+    root, install, data, backups, key,
+    backup: (extra: Record<string, string> = {}) => run(BACKUP, [], extra),
+    restore: (args: string[], extra: Record<string, string> = {}, input?: string, cwd?: string) => run(RESTORE, args, extra, input, cwd),
+    log: () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
+    clearLog: () => writeFileSync(log, ""),
+    writeKey: (recipient = RECIPIENT) => writeFileSync(key, `FAKE-AGE-SECRET-KEY ${recipient}\n`),
+    down: () => existsSync(join(state, "down")),
+    /** The names inside a backup, read as the fake age wrote it. */
+    members: (file: string) => spawnSync("bash", ["-c", 'tail -n +2 "$1" | tar -tf -', "list", file], { encoding: "utf8" }).stdout.trim().split("\n").sort(),
+  };
+}
+
+const daily = (machine: ReturnType<typeof vm>) => existsSync(join(machine.backups, "daily")) ? readdirSync(join(machine.backups, "daily")).sort() : [];
+const weekly = (machine: ReturnType<typeof vm>) => existsSync(join(machine.backups, "weekly")) ? readdirSync(join(machine.backups, "weekly")).sort() : [];
+
+describe.skipIf(!posix)("deploy/backup.sh", () => {
+  it("copies each SQLite database online, tars it with the other files, and encrypts it to the age recipient", () => {
+    const machine = vm();
+    const result = machine.backup({ DMZ_BACKUP_DAY: "2026-12-15" });
+    expect(result.out).toContain("dmzbot-2026-12-15.tar.age");
+    expect(result.code).toBe(0);
+
+    expect(statSync(machine.backups).mode & 0o777).toBe(0o700);
+    const file = join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, "utf8").split("\n")[0]).toBe(`fake-age ${RECIPIENT}`);
+    const snapshots = machine.log().filter((line) => line.startsWith("sqlite3 ")).sort();
+    expect(snapshots).toHaveLength(3);
+    for (const db of [".dmzbot/identity.db", ".dmzbot/server.db", "my bot/memory.db"]) expect(snapshots.some((line) => line.includes(`/data/${db} .backup`))).toBe(true);
+
+    const members = machine.members(file).filter((name) => !name.endsWith("/"));
+    expect(members).toEqual([
+      "databases/.dmzbot/identity.db", "databases/.dmzbot/server.db", "databases/my bot/memory.db",
+      "data/marker", "data/workspace/notes.db", "data/workspace/readme.txt",
+      "dmzbot-backup",
+    ].sort());
+    expect(machine.members(file), "the filesystem's own lost+found stays out").not.toContain("data/lost+found/");
+    expect(readdirSync(machine.backups).sort(), "nothing in the clear is left beside the backups").toEqual([".lock", "daily", "weekly"]);
+  });
+
+  it("keeps 7 daily and 4 weekly backups, the weekly one being the last of its week", () => {
+    const machine = vm();
+    const days = Array.from({ length: 30 }, (_, at) => new Date(Date.UTC(2026, 10, 1 + at)).toISOString().slice(0, 10));
+    for (const day of days) expect(machine.backup({ DMZ_BACKUP_DAY: day }).code).toBe(0);
+
+    expect(daily(machine)).toEqual(days.slice(-7).map((day) => `dmzbot-${day}.tar.age`));
+    // 1 November 2026 is a Sunday, the end of ISO week 44; 30 November is the Monday that starts week 49.
+    expect(weekly(machine)).toEqual(["dmzbot-2026-W46.tar.age", "dmzbot-2026-W47.tar.age", "dmzbot-2026-W48.tar.age", "dmzbot-2026-W49.tar.age"]);
+    const inode = (folder: string, name: string) => statSync(join(machine.backups, folder, `dmzbot-${name}.tar.age`)).ino;
+    expect(inode("weekly", "2026-W49")).toBe(inode("daily", "2026-11-30"));
+    expect(inode("weekly", "2026-W48")).toBe(inode("daily", "2026-11-29"));
+  });
+
+  it("hands the encrypted file to BACKUP_COPY_COMMAND, and keeps it here when the copy fails, without printing the command", () => {
+    const machine = vm({ BACKUP_COPY_COMMAND: "'copy-off --token not-a-real-secret remote:dmz'" });
+    const file = join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age");
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15" }).code).toBe(0);
+    expect(machine.log()).toContain(`copy-off --token not-a-real-secret remote:dmz ${file}`);
+
+    const failed = machine.backup({ DMZ_BACKUP_DAY: "2026-12-16", FAKE_COPY_EXIT: "3" });
+    expect(failed.code).not.toBe(0);
+    expect(failed.out).toContain("BACKUP_COPY_COMMAND");
+    expect(failed.out).toContain("exit 3");
+    expect(failed.out).not.toContain("not-a-real-secret");
+    expect(daily(machine)).toEqual(["dmzbot-2026-12-15.tar.age", "dmzbot-2026-12-16.tar.age"]);
+  });
+
+  it.each([
+    ["install.env can be changed by others", (machine: ReturnType<typeof vm>) => chmodSync(join(machine.install, "install.env"), 0o622), "install.env"],
+    ["there is no AGE_RECIPIENT", (machine: ReturnType<typeof vm>) => writeFileSync(join(machine.install, "install.env"), "DOMAIN=dmz.example.test\n", { mode: 0o600 }), "AGE_RECIPIENT"],
+  ])("runs nothing when %s", (_, change, named) => {
+    const machine = vm();
+    change(machine);
+    const result = machine.backup();
+    expect(result.code).toBe(1);
+    expect(result.out).toContain(named);
+    expect(machine.log()).toEqual([]);
+    expect(daily(machine)).toEqual([]);
+  });
+
+  it("writes a new backup only when its partition has the data's size and 5 GiB free, and keeps the ones it has", () => {
+    const machine = vm();
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-14" }).code).toBe(0);
+    const used = Number(spawnSync("du", ["-sx", "-B1", machine.data], { encoding: "utf8" }).stdout.split("\t")[0]);
+    const needed = used + 5 * 1024 ** 3;
+    machine.clearLog();
+
+    const refused = machine.backup({ DMZ_BACKUP_DAY: "2026-12-15", FAKE_DF_AVAIL: String(needed - 1) });
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain("5 GiB");
+    expect(refused.out).toContain(machine.backups);
+    expect(machine.log(), "no database was copied").toEqual([]);
+    expect(daily(machine)).toEqual(["dmzbot-2026-12-14.tar.age"]);
+    expect(weekly(machine)).toEqual(["dmzbot-2026-W51.tar.age"]);
+    expect(readdirSync(machine.backups).filter((name) => name.startsWith(".stage"))).toEqual([]);
+
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15", FAKE_DF_AVAIL: String(needed) }).code).toBe(0);
+    expect(daily(machine)).toEqual(["dmzbot-2026-12-14.tar.age", "dmzbot-2026-12-15.tar.age"]);
+  });
+
+  it("writes nothing when the server does not answer, and leaves no copy in the clear", () => {
+    const machine = vm();
+    writeFileSync(join(machine.root, "state", "down"), "");
+    const result = machine.backup();
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("docker compose");
+    expect(daily(machine)).toEqual([]);
+    expect(readdirSync(machine.backups).filter((name) => name.startsWith(".stage"))).toEqual([]);
+  });
+});
+
+describe.skipIf(!posix)("deploy/restore.sh", () => {
+  /** A VM with one backup of its data as it was, and the data changed since. */
+  function backedUp() {
+    const machine = vm();
+    const before = tree(machine.data);
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15" }).code).toBe(0);
+    writeFileSync(join(machine.data, "marker"), "after");
+    writeFileSync(join(machine.data, "workspace", "new.txt"), "made after the backup");
+    machine.clearLog();
+    return { machine, before, file: join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age") };
+  }
+  const docker = (lines: string[]) => lines.filter((line) => line.startsWith("docker ") || line.startsWith("revoke ")).filter((line) => !line.startsWith("docker compose exec"));
+
+  it("stops the server, puts the data back, ends every restored session, starts again, and removes the key", () => {
+    const { machine, before, file } = backedUp();
+    machine.writeKey();
+    const mountPoint = statSync(machine.data).ino;
+    const result = machine.restore([file, "--identity-file", machine.key]);
+    expect(result.code, result.out).toBe(0);
+
+    expect(docker(machine.log())).toEqual([
+      "docker compose stop dmz",
+      "docker compose run --rm --no-deps -T dmz dmzbot identity sessions revoke --all",
+      "revoke saw: before",
+      "docker compose up -d",
+    ]);
+    const { [".dmzbot/server.db-wal"]: _wal, ...withoutWal } = before;
+    expect(tree(machine.data)).toEqual(withoutWal);
+    expect(statSync(machine.data).ino, "the data folder itself stays, as a mount point must").toBe(mountPoint);
+    expect(existsSync(join(machine.data, "lost+found"))).toBe(true);
+    const aside = readdirSync(machine.install).filter((name) => name.startsWith("data.before-restore-"));
+    expect(aside).toHaveLength(1);
+    expect(tree(join(machine.install, aside[0]!))["marker"]).toBe("after");
+    expect(result.out).toContain(aside[0]);
+    expect(existsSync(machine.key), "the private key does not stay on the VM").toBe(false);
+    expect(readdirSync(machine.install).filter((name) => name.startsWith(".restore"))).toEqual([]);
+  });
+
+  it("takes the backup and the key by paths relative to where it was run", () => {
+    const { machine } = backedUp();
+    machine.writeKey();
+    const result = machine.restore(["backups/daily/dmzbot-2026-12-15.tar.age", "--identity-file", "key.txt"], {}, undefined, machine.root);
+    expect(result.code, result.out).toBe(0);
+    expect(readFileSync(join(machine.data, "marker"), "utf8")).toBe("before");
+    expect(existsSync(machine.key)).toBe(false);
+  });
+
+  it("reads the key from standard input when it is -", () => {
+    const { machine, file } = backedUp();
+    const result = machine.restore([file, "--identity-file", "-"], {}, `FAKE-AGE-SECRET-KEY ${RECIPIENT}\n`);
+    expect(result.code, result.out).toBe(0);
+    expect(readFileSync(join(machine.data, "marker"), "utf8")).toBe("before");
+  });
+
+  it("touches nothing when the key does not open the backup, and still removes the key", () => {
+    const { machine, file } = backedUp();
+    machine.writeKey("age1someoneelse");
+    const result = machine.restore([file, "--identity-file", machine.key]);
+    expect(result.code).toBe(1);
+    expect(docker(machine.log())).toEqual([]);
+    expect(readFileSync(join(machine.data, "marker"), "utf8")).toBe("after");
+    expect(existsSync(machine.key)).toBe(false);
+    expect(readdirSync(machine.install).filter((name) => name.startsWith(".restore"))).toEqual([]);
+  });
+
+  it("leaves the server stopped when the restored sessions could not be ended, and says how to go on", () => {
+    const { machine, file } = backedUp();
+    machine.writeKey();
+    const result = machine.restore([file, "--identity-file", machine.key], { FAKE_REVOKE_EXIT: "1" });
+    expect(result.code).toBe(1);
+    expect(docker(machine.log()).at(-1)).toBe("revoke saw: before");
+    expect(machine.down()).toBe(true);
+    expect(result.out).toContain("identity sessions revoke --all");
+    expect(result.out).toContain("data.before-restore-");
+    expect(existsSync(machine.key)).toBe(false);
+  });
+
+  it.each([[[]], [["only-a-file.tar.age"]], [["--identity-file", "key.txt"]], [["a", "b", "--identity-file", "key.txt"]]])(
+    "explains a wrong command %j", (args) => {
+      expect(vm().restore(args).code).toBe(2);
+    });
+});

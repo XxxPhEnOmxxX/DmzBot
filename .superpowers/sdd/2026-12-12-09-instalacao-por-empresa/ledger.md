@@ -12,6 +12,7 @@ Branch da trilha A: `dev/2026-12-12-09-instalacao-a`, a partir da `origin/main` 
 | --- | --- | --- |
 | 0. Base e dependências (trilha A: versões e checksums) | `a9fb32ac` | — (conferência) |
 | 2. Imagem do Caddy | `eacc4c20` | `scripts/docker-image.test.ts`, "the Caddy image of a company's VM": 4 testes vermelhos (`ENOENT` em `deploy/caddy/Dockerfile` e `go.mod`) |
+| 7. Backup e restore, parte da trilha A (sem a ligação no `install.sh`) | `4fdeda0e`, `d3ee3294` | `server/identity/cli.test.ts` (2 vermelhos); `scripts/testing/deploy-backup.test.ts` (14 vermelhos com os scripts ausentes; depois, 1 de caminho relativo e 2 de ponto de montagem) |
 
 ## Tarefa 0 (trilha A)
 
@@ -77,3 +78,37 @@ A `caddy:2.11.9` roda como root, sem `User`. A camada dela traz `/usr/sbin/setca
   - `scripts/docker-image.test.ts`: 32 de 32.
   - `pnpm exec vitest run scripts/ --maxWorkers=2`: 1090 passaram e 8 falharam, em `scripts/testing/deploy-update-podman.test.ts` (6) e `scripts/testing/update-runner.test.ts` (2). As mesmas 8 falham num worktree sem a 12-09. São do ambiente, não da mudança: a VM roda os testes como root, e o `update.sh` do Podman recusa root ("run it as that user, without sudo").
 - **`shellcheck`.** Não se aplica: a trilha A não tocou em script de shell.
+
+## Tarefa 7, parte da trilha A
+
+- **`identity sessions revoke --all`** (`server/identity/cli.ts`, `4fdeda0e`).
+  - Encerra toda sessão viva com `session_revoked`, numa transação. Uma já encerrada guarda o seu motivo.
+  - Grava um `sessions.ended` por pessoa na auditoria, com ator `cli`.
+  - Como os outros comandos, pede `DMZ_MODE=server` e recusa se não houver `identity.db`.
+  - Não reaproveita `sessions revoke`, `devices` nem `account` de `server/cli.ts` (E8).
+  - Também entra em `server/cli-usage.ts` e no charter da identidade.
+- **`deploy/backup.sh`** (`d3ee3294`):
+  - Descobre os bancos pelo cabeçalho `SQLite format 3` de cada `*.db` sob `data/`, não por uma lista fixa (E8). Um `.db` que não é SQLite vai como arquivo comum.
+  - Copia cada banco com `sqlite3 .backup` dentro do contêiner `dmz` em execução (`docker compose exec -T`).
+  - Junta os bancos com os demais arquivos num tar (`data/` sem os bancos, com seus `-wal`, `-shm` e `-journal`, e sem `lost+found`; `databases/` com as cópias), cifra com `age -r` e grava em `/var/backups/dmzbot` (700).
+  - Rotação: guarda 7 diárias e 4 semanais. A semanal é um hardlink da última diária da semana ISO.
+  - `BACKUP_COPY_COMMAND` recebe o caminho como último argumento. Se falhar, sai com erro e o arquivo local fica, sem imprimir o comando.
+  - Recusa se o `install.env` não for do usuário que roda o script ou se outros puderem escrever nele, porque ele nomeia o comando que o root roda.
+  - Tem `flock` contra duas execuções ao mesmo tempo.
+- **`deploy/restore.sh`** (`d3ee3294`):
+  - Primeiro decifra e confere o formato. Se a chave estiver errada ou o arquivo não for um backup, não muda nada.
+  - Depois para o `dmz`, troca o **conteúdo** da pasta de dados (a pasta e o `lost+found` ficam, porque ela é um sistema de arquivos próprio da cota) e guarda os dados anteriores em `data.before-restore-<hora>`.
+  - Revoga as sessões com `docker compose run --rm --no-deps -T dmz dmzbot identity sessions revoke --all` e sobe com `up -d`.
+  - Se a revogação falhar, o servidor fica parado e a mensagem diz o comando e onde estão os dados anteriores.
+  - A chave (arquivo, ou `-` pela entrada padrão, numa cópia em `/dev/shm`) é apagada no fim, com sucesso ou falha.
+- **Espaço dos backups** (decisão do orquestrador, 2026-12-15: o `install.sh` não reserva espaço para as cópias, e a constante `BACKUP_LOCAL_COPIES` da trilha B sai). Antes de copiar os bancos, o `backup.sh` confere se o livre na partição de `/var/backups/dmzbot` (`df -B1 --output=avail`) é pelo menos o que `data/` usa (`du -sx -B1`) mais 5 GiB. Se não for, sai com erro sem gravar nada (o timer fica `failed`, com a mensagem no journal) e mantém as cópias que já existem. A rotação segue igual: 7 diárias e 4 semanais. Teste vermelho antes: "writes a new backup only when its partition has the data's size and 5 GiB free". A conferência com o `df` real achou que `-P` e `--output` não andam juntos, e o `df` falso passou a recusar o que o real recusa.
+- **Gate:**
+  - `deploy-backup.test.ts`: 15 de 15.
+  - `server/identity/` com `cli-printed-commands` e `headless/main`: 42 arquivos, 592 testes.
+  - `pnpm typecheck` e `pnpm lint`: saída 0.
+  - `shellcheck` 0.12.0 (tarball conferido pelo sha256 da release): limpo nos dois scripts.
+- **Prova com binários reais** (`age` 1.2.1 e `sqlite3` 3.46.1 do apt da VM; só o `docker` falso):
+  - Uma linha que só estava no WAL, com o banco aberto por outro processo, entrou no backup. A volta passou no `integrity_check` e encerrou as sessões.
+  - A chave relativa foi apagada. Essa prova achou um defeito de caminho relativo, que virou teste.
+  - O mesmo vale com a pasta de dados numa imagem ext4 montada em loop.
+- **O que fica fora:** a unidade e o timer do systemd e o registro do operador (`auditd`, retenção do `sshd`), que são da trilha B. O `shellcheck` dos dois scripts no CI (`server-installer.yml`) fica para quem tocar no workflow (Tarefa 8). O e2e real na VM é da Tarefa 8.
