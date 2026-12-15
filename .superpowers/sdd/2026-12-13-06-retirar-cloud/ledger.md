@@ -984,3 +984,11 @@ Itens de `src/` fora do quadro que servem só ao Cloud ou ficaram sem uso. A T9 
 **Itens 7 e 17 (b):**
 - **7:** não há cliente de `/api/bots/<id>/browser-sign-ins/{backups,restore}` em `src/`, `electron/`, `companion/` ou `packages/`, nem no histórico (`git log -S browser-sign-ins`). A nota da T5 (“o cliente ainda as chama”) não confere, e não há o que tirar na B.
 - **17:** `team-move-main.mjs` e `team-move-bring.node-test.mjs` já saíram na T8 (`ed795fa7`). `team-move.mjs` é o motor de fases e diário de `place-move.mjs` e `bot-move-main.mjs`, que ficam; este ledger o marca “fica (modo local, 14-26)”. O orquestrador decidiu (2026-12-15) que `team-move.mjs` fica, para a 14-26. Não há mais o que tirar do item 17 na B.
+
+**Gate (2026-12-15)**, com `--maxWorkers=2`:
+- `tsc -b`, `pnpm lint` e `pnpm typecheck` verdes depois de cada commit. `generate-locale --check` também verde.
+- `vitest related` do bloco 1 (`63d4a08c`): 8430 testes passaram em 776 arquivos.
+- `vitest related` dos blocos 2 a 6 (`01f02c3d..a2ecac8b`): 8714 testes passaram, 1 foi pulado e 1 falhou, em 792 arquivos.
+  - A falha era a catraca de `per-person-surfaces.dom.test`: `StoragePage` não lê mais as pessoas do time. Saiu da lista em `cd1c4ea1`, que passa (25/25).
+- Nas duas rodadas, `pdf-viewer.dom.test.ts` não carregou (“Denied ID … pdf.worker”). A falha vem do `node_modules` em link simbólico do worktree temporário onde as rodadas correram. No worktree da branch o arquivo passa (2/2).
+- **Falha anterior, fora do escopo:** `SettingsModal.keys.dom.test.ts`, no caso “lists it by name and section and lands on its row, focused (Advanced: false)”. Já falha em `70837e02`, a base da trilha, antes da T8.
