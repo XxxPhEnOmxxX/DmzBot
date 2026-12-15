@@ -1573,3 +1573,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-30.
 - **Validade:** até a entrega.
 - **Efeito:** a 2026-12-14-30 passa a feature, com a opção B da proposta como ponto de partida. Grilling curto, spec e plano em arquivo quando a 2026-12-14-26 chegar ao passo 7; a conferência do executor sobre tarefas e rotinas criadas por quem gerencia sem ler entra no mesmo grilling, salvo se mostrar divergência do prometido, que vira correção à parte.
+
+<a id="q351-a-q358"></a>
+
+## 2026-12-15 — Q351, Q352 e Q354 a Q358: permissões do 4b.4 e ordem da 14-28
+
+- **Pergunta:** Q351 e Q352 (resumo da manhã e login do GitHub do servidor com `server.manage`), da tabela do 4b.4; Q354 a Q358, do insumo para replanejar a 2026-12-14-28 (Tarefa 7 da 05 no 4b.4; retirar “age como o dono”; trilhas A e C da 14-28 depois do 4b; assinaturas recusadas até a 14-27; verificação da 14-28 na VM da 12-09).
+- **Citação:** "Todas recomendações".
+- **Escopo:** 2026-12-14-26 e 2026-12-14-28.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:** respostas no [grilling da 14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/grilling.md). O plano da 14-26 ganha no 4b.4 as permissões, a Tarefa 7 da 05 e a retirada de “age como o dono”, e no 4a.8 `share-computer.ts` e `lan-share.ts`; a catraca `admin` espera a segunda passada da tabela. A ADR 0016 §4.3 registra o começo das trilhas A e C da 14-28 depois do 4b (Q356). O plano da 14-28 é escrito pelo orquestrador com o insumo do executor antes do merge do 4b.

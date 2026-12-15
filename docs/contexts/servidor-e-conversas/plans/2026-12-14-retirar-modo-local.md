@@ -176,6 +176,7 @@ Uma tarefa e um commit por folha, `refactor(<contexto>): retirar <folha> (2026-1
    - O `SessionRecord` vai para `server/identity/` antes.
    - `server/identity/sessions.ts` e o teste dele ficam.
    - `importExistingPeople` (`server/identity/service.ts:77`), que importa a lista de e-mails para o `identity.db`, sai junto com ela.
+   - Saem também `server/routes/share-computer.ts` e `server/lan-share.ts`, que abrem pareamento pela rede de casa (tabela do 4b.4, §2.3).
    - Só entra depois do merge da 2026-12-12-09, que tira a lista do instalador (Q340). Se a 12-09 atrasar, o 4a sai sem o 4a.8, e o item passa ao 4b, antes do 4b.1.
 7. **4a.9:** Tailscale (M1 §4.6).
 
@@ -195,8 +196,10 @@ Arquivos: M1 §4.7. Um commit por item, compilando, nesta ordem:
 2. **4b.2:** `DESKTOP_MANAGED` sai dos 29 arquivos.
 3. **4b.3:** sai o loopback confiável (`resolveLoopbackTrust`, `LOOPBACK`, `localBrowserTrust`, `DMZ_DEV_TRUST_LOCAL_BROWSER`); nenhum `kind: "loopback"` fica em `server/`.
 4. **4b.4:** saem a confiança `service` e `SERVICE_ALLOW`, e também os escopos e `requiredScope`.
-   - Cada um dos 16 usos de `ownerOrAdmin` e `mayOrAdminScope` vira `may(auth, "<permissão>")`. A tabela uso → permissão vai ao ledger antes do código; uma permissão que não existir em `shared/identity/permissions.ts` faz o executor parar e perguntar.
-   - `admin-scope-ratchet` chega a zero e sai.
+   - Cada um dos 16 usos de `ownerOrAdmin` e `mayOrAdminScope` vira `may(auth, "<permissão>")`. A tabela uso → permissão já está pronta (scratch local `C:/Users/isaqu/Desktop/DmzBot/.superpowers/sdd/2026-12-14-26-retirar-modo-local/tabela-4b4-ownerOrAdmin.md`) e vai ao ledger antes do código, com as decisões: `today.ts` com as três permissões que a chamada nomeia; `window-prefs` com `server.manage`; o arquivo fora das pastas com `bots.trust` (Q119); o resumo da manhã e a presença com `server.manage` (Q351); o login do GitHub do servidor com `server.manage` (Q352). Uma permissão que não existir em `shared/identity/permissions.ts` faz o executor parar e perguntar.
+   - As checagens `admin` da Tarefa 7 da 2026-12-13-05 entram aqui com as permissões já decididas na Q119 e na Q113 (Q354): `canManageCommandAllowlist` com `bots.trust`; a revisão do dono em `bot-messages.ts` com `connectors.manage`, e também `bots.trust` quando o MCP é por comando.
+   - Sai o código da chave “age como o dono” (rota de marcar, cerca, leitura e `actsAsOwner` do `BotApiManager`); o campo gravado passa a ser ignorado (Q355).
+   - `admin-scope-ratchet` conta também `scopes.includes("admin")` (41 ocorrências na ref da 05, a maioria saindo nas folhas do 4a e na 13-06). A segunda passada da tabela classifica as que sobrevivem, e este item é emendado com ela antes do 4b. A catraca chega a zero e sai.
 5. **4b.5:** sai o atalho do CLI do dono (`cliOwnerToken`, `x-dmzbot-cli*`, `DMZ_CLI_OWNER_STDIN`).
 6. **4b.6:** o descritor público perde `remoteSessions`, `install`, `extension` e `jobs`.
 7. **4b.7:** a fixture perde `serverMode` e a lista de `DMZ_DEV_TRUST_LOCAL_BROWSER`; `fixture-mode-ratchet` sai, com os testes do modo local que restavam.
