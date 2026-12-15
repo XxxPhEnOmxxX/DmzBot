@@ -2027,3 +2027,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Citação:** à pergunta "Posso marcar a 15-05 como descartada, apontando o commit `45b25a9a` e os testes que já a cobrem?", o usuário respondeu "Sim".
 - **Escopo:** a 2026-12-15-05.
 - **Efeito:** a mudança fica `descartada`, sem código; se a opção existe quando o app ganhar uma fonte de atualização é decisão da 2026-12-12-06.
+
+<a id="e13-e-validacao-da-12-09"></a>
+
+## 2026-12-15 — E13 da 2026-12-12-09: imagens privadas no GHCR a partir do repositório público; validação sem VM 24.04 limpa
+
+- **Pergunta:** com o repositório público, o job `publish` do `docker.yml` recusa publicar, e sem imagem o `install.sh` não instala (opções a, b e c em [`#emendas-e14-a-e16-da-12-09`](#emendas-e14-a-e16-da-12-09)). A Tarefa 10 pede uma VM Ubuntu 24.04 limpa, que o usuário não tem.
+- **Citação:** "6 não tenho como providenciar essa vm ubuntu limpa"; "restante todas recomendações".
+- **Escopo:** o plano da 2026-12-12-09 (Tarefas 4, 5, 8 e 10).
+- **Efeito:**
+  - **E13 (opção b):** o job `publish` deixa de exigir repositório privado; as imagens `dmz` e `caddy` vão ao GHCR como pacotes **privados**, assinadas com cosign, com SBOM e scanner, e cada VM as baixa com o próprio token (Q226). A Tarefa 4 começa depois do merge da 2026-12-13-06, que também toca o `docker.yml`.
+  - **Validação sem VM 24.04 limpa:** a VM de desenvolvimento não tem virtualização aninhada (sem `/dev/kvm`). O e2e da Tarefa 8 roda num runner `ubuntu-24.04` do GitHub, que é uma VM 24.04 de verdade; a Tarefa 10 roda num contêiner de sistema LXD Ubuntu 24.04 nessa VM, com Docker dentro, e registra o que um contêiner não prova (kernel e AppArmor do host, que é 26.04). A prova numa VM 24.04 de cliente fica para a primeira instalação real.
+  - A renovação do certificado curinga fica com o usuário, na manhã de 16/12.
+  - Começar pelo grilling da 2026-12-14-23; a verificação das entregues começa pela 2026-12-15-04 e pela 2026-12-14-35; mockups do 6b, a conta da 2026-12-14-27 e o plano da 2026-12-14-30 esperam a raia do servidor chegar a elas.
