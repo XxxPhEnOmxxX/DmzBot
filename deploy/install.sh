@@ -34,6 +34,14 @@ settings() {
   MIN_CPUS=2
   MIN_MEMORY_MB=3500
   MIN_DISK_GB=20
+  # The data folder's own file system (check_quota). DATA_COPIES: the free disk it asks for, in quotas: the image, an
+  # update's copy of the data and one backup's worth. deploy/backup.sh guards its own room past that (2026-12-12-09).
+  DATA_IMAGE=/var/lib/dmzbot/data.img
+  DATA_QUOTA_MAX_GB=50
+  DATA_QUOTA_MIN_GB=10
+  DATA_MARGIN_GB=5
+  DATA_COPIES=3
+  QUOTA_GB=""
   MAX_CLOCK_SKEW_S=300
   HEALTH_WAIT_S="${DMZ_INSTALL_HEALTH_WAIT_S:-240}"
   HTTPS_WAIT_S="${DMZ_INSTALL_HTTPS_WAIT_S:-180}"
@@ -252,6 +260,56 @@ check_disk() {
   else
     fix "This server has only $least GB free at $least_place. DmzBot needs at least $MIN_DISK_GB GB: free some space or add a disk."
   fi
+}
+
+# The data folder's own file system (2026-12-12-09, Q219): its size is the install's quota, held by the kernel. Free disk
+# beside it holds an update's copy of the data and a backup. QUOTA_GB: the size this run uses.
+check_quota() {
+  data="$INSTALL_DIR/data"
+  # A disk already below DmzBot's minimum was named by check_disk: one fix is enough.
+  [ "${least:-0}" -ge "$MIN_DISK_GB" ] || return 0
+  if mountpoint -q "$data" 2>/dev/null; then ok "data disk: a file system of its own"; return; fi
+  disk=${DATA_DISK:-$(env_value DATA_DISK)}
+  asked=${DATA_QUOTA_GB:-$(env_value DATA_QUOTA_GB)}
+  free=$(free_gb "$(existing_parent "$SYSROOT$(dirname "$DATA_IMAGE")")")
+  case "$free" in '' | *[!0-9]*) free=0 ;; esac
+  if [ -n "$disk" ]; then
+    held=$(blkid -p "$disk" 2>/dev/null || true)
+    if [ -n "$held" ]; then
+      fix "DATA_DISK=$disk already holds something ($held). The installer formats only an empty disk, with no file system or partitions: name another, or empty it yourself."
+      return
+    fi
+    bytes=$(lsblk -bdno SIZE "$disk" 2>/dev/null || true)
+    case "$bytes" in '' | *[!0-9]*) fix "DATA_DISK=$disk is not a disk this server has. Name one lsblk lists."; return ;; esac
+    QUOTA_GB=$((bytes / 1073741824))
+    [ -z "$asked" ] || note "DATA_DISK is set, so the data's size is that disk's ($QUOTA_GB GB): DATA_QUOTA_GB=$asked is not used."
+    need=$(((DATA_COPIES - 1) * QUOTA_GB + DATA_MARGIN_GB))
+    if [ "$free" -lt "$need" ]; then
+      fix "DATA_DISK=$disk ($QUOTA_GB GB) needs $need GB free beside it (an update's copy and a backup, and $DATA_MARGIN_GB GB), and this server has $free GB. Free some space."
+      return
+    fi
+    ok "data disk: $disk, $QUOTA_GB GB of its own"
+    return
+  fi
+  if [ -n "$asked" ]; then
+    case "$asked" in '' | *[!0-9]*) fix "DATA_QUOTA_GB must be a whole number of GB, at least $DATA_QUOTA_MIN_GB."; return ;; esac
+    if [ "$asked" -lt "$DATA_QUOTA_MIN_GB" ]; then fix "DATA_QUOTA_GB must be a whole number of GB, at least $DATA_QUOTA_MIN_GB."; return; fi
+    need=$((DATA_COPIES * asked + DATA_MARGIN_GB))
+    if [ "$free" -lt "$need" ]; then
+      fix "DATA_QUOTA_GB=$asked needs $need GB free (the file system, an update's copy and a backup, and $DATA_MARGIN_GB GB beside them), and this server has $free GB. Lower it or free some space."
+      return
+    fi
+    QUOTA_GB=$asked
+  else
+    # The largest size the free disk holds with its copies, up to DATA_QUOTA_MAX_GB.
+    QUOTA_GB=$(((free - DATA_MARGIN_GB) / DATA_COPIES))
+    [ "$QUOTA_GB" -le "$DATA_QUOTA_MAX_GB" ] || QUOTA_GB=$DATA_QUOTA_MAX_GB
+    if [ "$QUOTA_GB" -lt "$DATA_QUOTA_MIN_GB" ]; then
+      fix "This server has $free GB free, and DmzBot's data needs a file system of at least $DATA_QUOTA_MIN_GB GB, with room beside it for an update's copy and a backup ($((DATA_COPIES * DATA_QUOTA_MIN_GB + DATA_MARGIN_GB)) GB in all). Free some space or add a disk."
+      return
+    fi
+  fi
+  ok "data disk: $QUOTA_GB GB of its own"
 }
 
 # DOCKER_STATE: ready, or missing (the one thing the installer offers to install), or broken (the person fixes it).
@@ -601,6 +659,7 @@ preflight() {
   check_memory
   check_docker
   check_disk
+  check_quota
   check_ports
   check_userns
   check_sandbox
@@ -978,6 +1037,62 @@ prepare_data() {
   chown "$owner:$group" "$INSTALL_DIR/data"
 }
 
+# Puts the data folder on its own file system (check_quota sized it): an ext4 image, or DATA_DISK when named, mounted by
+# a systemd unit that Docker waits for at boot, so the server never starts on the bare folder beneath. A folder already
+# mounted is left as it is; one with files and no mount stops the install, and nothing is moved.
+prepare_data_volume() {
+  data="$INSTALL_DIR/data"
+  if mountpoint -q "$data" 2>/dev/null; then return; fi
+  if [ -n "$(find "$data" -mindepth 1 -maxdepth 1 2>/dev/null | head -n 1)" ]; then
+    fail "$data has files and is not on a file system of its own. Nothing was moved: move them out, or empty the folder, and run this again."
+  fi
+  owner=$(data_owner)
+  disk=${DATA_DISK:-$(env_value DATA_DISK)}
+  if [ -n "$disk" ]; then
+    what=$disk options=defaults
+    mkfs.ext4 -q -F -m 0 -L dmzbot-data "$disk" || fail "DATA_DISK=$disk could not be formatted (the message is above). Nothing else was changed."
+    set_env DATA_DISK "$disk"
+  else
+    what=$DATA_IMAGE options=loop
+    image="$SYSROOT$DATA_IMAGE"
+    # An image from an earlier run is kept as it is: its size is the one written in .env.
+    if [ ! -f "$image" ]; then
+      mkdir -p "$(dirname "$image")"
+      chmod 700 "$(dirname "$image")"
+      fallocate -l "${QUOTA_GB}G" "$image" || fail "The data's file system ($DATA_IMAGE, $QUOTA_GB GB) could not be made (the message is above)."
+      chmod 600 "$image"
+      mkfs.ext4 -q -F -m 0 -L dmzbot-data "$image" || fail "The data's file system ($DATA_IMAGE) could not be formatted (the message is above)."
+    fi
+    set_env DATA_QUOTA_GB "$QUOTA_GB"
+  fi
+  unit=$(systemd-escape --path --suffix=mount "$data")
+  make_folders "$SYSROOT/etc/systemd/system" "$SYSROOT/etc/systemd/system/docker.service.d"
+  write_file "$SYSROOT/etc/systemd/system/$unit" <<UNIT
+# Written by DmzBot's installer (deploy/install.sh): DmzBot's data on a file system of its own (DATA_QUOTA_GB).
+[Unit]
+Description=DmzBot's data folder
+Before=docker.service
+
+[Mount]
+What=$what
+Where=$data
+Type=ext4
+Options=$options
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  write_file "$SYSROOT/etc/systemd/system/docker.service.d/dmzbot-data.conf" <<CONF
+# Written by DmzBot's installer (deploy/install.sh): Docker starts DmzBot only once its data folder is mounted.
+[Unit]
+RequiresMountsFor=$data
+CONF
+  { systemctl daemon-reload && systemctl enable --now "$unit"; } >/dev/null 2>&1 ||
+    fail "The data's file system could not be mounted on $data (see: systemctl status $unit)."
+  chown "$owner" "$data"
+  chmod 700 "$data"
+}
+
 wait_healthy() {
   waited=0
   while [ "$waited" -lt "$HEALTH_WAIT_S" ]; do
@@ -1034,6 +1149,7 @@ install_server() {
   place_update
   prepare_sandbox
   prepare_data
+  prepare_data_volume
   place_button
   say "Starting DmzBot..."
   compose_quietly up -d --remove-orphans || fail "DmzBot could not be started (Docker's message is above). Fix that, then run this again."

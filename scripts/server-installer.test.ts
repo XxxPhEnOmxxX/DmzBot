@@ -54,6 +54,14 @@ const STUBS: Record<string, string> = {
   uname: 'echo "$FAKE_ARCH"',
   nproc: 'echo "$FAKE_CPUS"',
   sleep: 'echo "sleep $*" >> "$FAKE_LOG"',
+  // The data folder's own file system (2026-12-12-09, Q219): a mount is "made" when systemctl starts its unit.
+  systemctl: `echo "systemctl $*" >> "$FAKE_LOG"; case "$*" in "enable --now "*.mount) : > "$FAKE_LOG.mounted" ;; esac`,
+  "systemd-escape": `for last; do :; done; printf '%s.mount\\n' "$(printf '%s' "$last" | sed 's|^/||; s|/$||; s|/|-|g')"`,
+  mountpoint: `[ -n "\${FAKE_MOUNTED:-}" ] || [ -e "$FAKE_LOG.mounted" ]`,
+  fallocate: `echo "fallocate $*" >> "$FAKE_LOG"; for last; do :; done; : > "$last"`,
+  "mkfs.ext4": 'echo "mkfs.ext4 $*" >> "$FAKE_LOG"',
+  blkid: `echo "blkid $*" >> "$FAKE_LOG"; printf '%s' "\${FAKE_BLKID:-}"`,
+  lsblk: 'echo "${FAKE_DISK_BYTES:-107374182400}"',
   df: 'echo "Filesystem 1024-blocks Used Available Capacity Mounted on"; echo "/dev/sda1 0 0 $((FAKE_FREE_GB * 1048576)) 10% /"',
   ss: `case "$*" in *":80") printf '%s' "\${FAKE_SS_80:-}" ;; *":443") printf '%s' "\${FAKE_SS_443:-}" ;; esac`,
   getent: 'for address in ${FAKE_DNS:-}; do echo "$address STREAM $2"; done',
@@ -191,7 +199,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     const marker = join(dir, "ran");
     const bin = join(dir, "bin");
     mkdirSync(bin);
-    for (const name of [...REAL_TOOLS.filter((tool) => tool !== "sh"), "docker", "curl", "id", "uname", "nproc", "df", "ss", "getent", "ip", "date", "sleep"]) {
+    for (const name of [...REAL_TOOLS.filter((tool) => tool !== "sh"), "docker", "curl", "id", "uname", "nproc", "df", "ss", "getent", "ip", "date", "sleep", "systemctl", "systemd-escape", "mountpoint", "fallocate", "mkfs.ext4", "blkid", "lsblk"]) {
       writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "${marker}"\n`);
       chmodSync(join(bin, name), 0o755);
     }
@@ -358,7 +366,7 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     expect(second.status).toBe(0);
     // The limits the first run sized stay where they were: a run again keeps a value already set.
     expect(readFileSync(env, "utf8").split("\n").filter((line) => /^[A-Z_]+=/.test(line))).toEqual([
-      "DMZ_MEM_LIMIT=6886m", "DMZ_CPUS=4", "DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com", "DOMAIN=bots.example.com", "DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152", "COMPOSE_FILE=compose.yaml:compose.box.yaml",
+      "DMZ_MEM_LIMIT=6886m", "DMZ_CPUS=4", "DATA_QUOTA_GB=25", "DMZ_SIGNIN_SMTP_URL=smtps://mail.example.com", "DOMAIN=bots.example.com", "DMZ_IMAGE=ghcr.io/xxxphenomxxx/dmzbot:v0.1.152", "COMPOSE_FILE=compose.yaml:compose.box.yaml",
     ]);
     expect(readFileSync(join(first.install, "compose.yaml"), "utf8")).toContain("name: dmzbot");
     expect(readFileSync(join(first.install, "data", "messages.db"), "utf8")).toBe("chats");
@@ -677,6 +685,72 @@ describe.skipIf(!posix)("deploy/install.sh", () => {
     for (const text of [written, manual]) expect(text).not.toContain("network_mode");
     expect(written).toContain("- ./data:/data");
     expect(written).not.toContain("build:");
+  });
+});
+
+describe("the data folder's own file system (DATA_QUOTA_GB)", () => {
+  const sysroot = (result: { dir: string }) => join(result.dir, "sysroot");
+  const unitOf = (install: string) => `${`${install}/data`.replace(/^\//, "").replace(/\//g, "-")}.mount`;
+
+  it("puts the data folder on an ext4 image of its own, sized by the free disk, mounted by systemd before Docker", () => {
+    // 80 GB free: (80 - 5) / 3 = 25 GB, below the 50 GB cap.
+    const result = run(["--domain", "bots.example.com"]);
+    expect(result.status, result.all).toBe(0);
+    const image = join(sysroot(result), "var", "lib", "dmzbot", "data.img");
+    expect(result.calls).toContain(`fallocate -l 25G ${image}`);
+    expect(result.calls).toContain(`mkfs.ext4 -q -F -m 0 -L dmzbot-data ${image}`);
+    expect(readFileSync(join(result.install, ".env"), "utf8")).toContain("DATA_QUOTA_GB=25\n");
+    const unit = readFileSync(join(sysroot(result), "etc", "systemd", "system", unitOf(result.install)), "utf8");
+    for (const line of ["What=/var/lib/dmzbot/data.img", `Where=${result.install}/data`, "Type=ext4", "Options=loop"]) expect(unit).toContain(`${line}\n`);
+    expect(readFileSync(join(sysroot(result), "etc", "systemd", "system", "docker.service.d", "dmzbot-data.conf"), "utf8")).toContain(`RequiresMountsFor=${result.install}/data\n`);
+    expect(result.calls).toContain(`systemctl enable --now ${unitOf(result.install)}`);
+    // Mounted before the server starts on it.
+    expect(result.calls.findIndex((call) => call.startsWith("systemctl enable --now"))).toBeLessThan(result.calls.indexOf("docker compose up -d --remove-orphans"));
+    expect(result.stdout).toContain("ok    data disk: 25 GB of its own");
+  });
+
+  it("caps the default at 50 GB, refuses under 10 GB, and keeps a value written before", () => {
+    const big = run(["--domain", "bots.example.com"], { env: { FAKE_FREE_GB: "500" } });
+    expect(readFileSync(join(big.install, ".env"), "utf8")).toContain("DATA_QUOTA_GB=50\n");
+    const small = run(["--check", "--domain", "bots.example.com"], { env: { FAKE_FREE_GB: "34" } });
+    expect(small.status).toBe(1);
+    expect(small.fixes).toContain("This server has 34 GB free, and DmzBot's data needs a file system of at least 10 GB, with room beside it for an update's copy and a backup (35 GB in all). Free some space or add a disk.");
+    // Run again on a fuller disk, already mounted: the size written stays, and nothing is made again.
+    const again = run([], { env: { FAKE_FREE_GB: "30" } }, { dir: big.dir });
+    expect(again.status, again.all).toBe(0);
+    expect(readFileSync(join(big.install, ".env"), "utf8")).toContain("DATA_QUOTA_GB=50\n");
+    expect(again.calls.some((call) => call.startsWith("fallocate") || call.startsWith("mkfs"))).toBe(false);
+  });
+
+  it("refuses a size the free disk cannot hold with an update's copy and a backup", () => {
+    const result = run(["--domain", "bots.example.com"], { env: { FAKE_FREE_GB: "100", DATA_QUOTA_GB: "40" } });
+    expect(result.status).toBe(1);
+    expect(result.fixes).toContain("DATA_QUOTA_GB=40 needs 125 GB free (the file system, an update's copy and a backup, and 5 GB beside them), and this server has 100 GB. Lower it or free some space.");
+    expect(result.calls.some((call) => call.startsWith("fallocate"))).toBe(false);
+  });
+
+  it("formats DATA_DISK only when it holds nothing, and then ignores DATA_QUOTA_GB, saying so", () => {
+    const disk = run(["--domain", "bots.example.com"], { env: { DATA_DISK: "/dev/sdb", DATA_QUOTA_GB: "30", FAKE_DISK_BYTES: String(20 * 1024 ** 3) } });
+    expect(disk.status, disk.all).toBe(0);
+    expect(disk.calls).toContain("mkfs.ext4 -q -F -m 0 -L dmzbot-data /dev/sdb");
+    expect(disk.calls.some((call) => call.startsWith("fallocate"))).toBe(false);
+    expect(readFileSync(join(sysroot(disk), "etc", "systemd", "system", unitOf(disk.install)), "utf8")).toContain("What=/dev/sdb\n");
+    expect(disk.stdout).toContain("note  DATA_DISK is set, so the data's size is that disk's (20 GB): DATA_QUOTA_GB=30 is not used.");
+    const used = run(["--domain", "bots.example.com"], { env: { DATA_DISK: "/dev/sdb", FAKE_BLKID: '/dev/sdb: UUID="1" TYPE="ext4"' } });
+    expect(used.status).toBe(1);
+    expect(used.fixes).toContain('DATA_DISK=/dev/sdb already holds something (/dev/sdb: UUID="1" TYPE="ext4"). The installer formats only an empty disk, with no file system or partitions: name another, or empty it yourself.');
+    expect(used.calls.some((call) => call.startsWith("mkfs"))).toBe(false);
+  });
+
+  it("refuses a data folder with files that is not on its own file system, and moves nothing", () => {
+    const first = run(["--domain", "bots.example.com"]);
+    rmSync(join(first.dir, "calls.log.mounted"));
+    writeFileSync(join(first.install, "data", "messages.db"), "chats");
+    const again = run([], {}, { dir: first.dir });
+    expect(again.status).toBe(1);
+    expect(again.stderr).toContain(`${first.install}/data has files and is not on a file system of its own. Nothing was moved: move them out, or empty the folder, and run this again.`);
+    expect(readFileSync(join(first.install, "data", "messages.db"), "utf8")).toBe("chats");
+    expect(again.calls.some((call) => call.startsWith("mkfs") || call.startsWith("systemctl enable"))).toBe(false);
   });
 });
 
