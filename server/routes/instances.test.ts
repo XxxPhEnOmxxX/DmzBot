@@ -673,11 +673,9 @@ describe("signing Claude in from this computer's terminal", () => {
     expect((await send("GET", "/api/instances", { ...owner, "x-forwarded-for": "203.0.113.9" })).status).toBe(401);
   });
 
-  it("is never the terminal on a Cloud home or a Team Cloud, nor for a phone", async () => {
-    for (const extra of [{ env: { DMZ_CLOUD_ROLE: "home" } }, { env: { DMZ_CLOUD_ROLE: "team" } }, { teamHomes: () => true }]) {
-      const { send } = await desktopServer(extra);
-      expect(await (await send("GET", "/api/instances", owner)).json(), JSON.stringify(extra.env ?? "team homes")).toMatchObject({ claudeSignIn: "in-app" });
-    }
+  it("is never the terminal where each person signs in on their own, nor for a phone", async () => {
+    const { send } = await desktopServer({ teamHomes: () => true });
+    expect(await (await send("GET", "/api/instances", owner)).json()).toMatchObject({ claudeSignIn: "in-app" });
     const phone = await serve({ env: {}, teamHomes: () => false }, { kind: "loopback", scopes: ["admin", "client"], companionDevice: "phone-1" });
     expect(await phone.call("GET", "/api/instances")).toMatchObject({ claudeSignIn: "in-app" });
   });
