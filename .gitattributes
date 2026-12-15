@@ -44,11 +44,6 @@ scripts/tighten-ratchets.mjs text eol=lf
 # on Windows fails every one of those checks for a reason that has nothing to do with the wire.
 companion/src/e2e/vectors/** text eol=lf
 
-# scripts/docker-image.test.ts matches the edge's Caddy configs line by line with "\n", and Caddy reads them as written;
-# a CRLF checkout on Windows fails every match for a reason that has nothing to do with the edge.
-deploy/fly/Caddyfile* text eol=lf
-deploy/fly/*.caddy text eol=lf
-
 # Imported by scripts/sync-phone-protocol.test.mjs through vitest, which fails with "Invalid or unexpected token" on a
 # file that starts with a shebang and has CRLF line endings (a Windows checkout), as with tighten-ratchets.mjs above.
 scripts/sync-phone-protocol.mjs text eol=lf

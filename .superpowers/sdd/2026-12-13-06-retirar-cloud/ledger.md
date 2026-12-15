@@ -892,3 +892,24 @@ O plano e o ledger não o cobriam. `server/included-services.ts:44` lê `DMZ_CLO
 **Depende da junção:** `electron/diagnostics.mjs:46` lista `DMZ_CLOUD_X_TOKEN` (trilha B).
 
 **Achado:** as outras entradas de `includedFrom` (`DMZ_CLOUD_BOAT_*`, `VOICE`, `DECIDER`, `AI` e `HOSTING`) estão na mesma situação, sem efeito depois de `holdIncludedServices`. Ficam fora deste item, e a decisão é do orquestrador.
+
+### T10, a imagem e a borda (Q342, `refactor(plataforma)`)
+
+- **`Dockerfile`:** saem os estágios `edge`, `tunnel` e `cloud-home`, e o cabeçalho deixa de citar o Cloud Pro e o alvo `cloud-home`. O estágio `cloud-home` já não montava desde a T2 (`test -f /app/dist-server/cloud-home-start.js`). Ficam `build`, `runtime` e `server`, sem mudança nas instruções do `server`. O `chmod -R go-w` do build fica e só muda o comentário dele: é o que o teste "ships the app files once" exige.
+- **`deploy/fly/` sai inteiro:** `Caddyfile`, `Caddyfile.tls`, `Caddyfile.tunnel`, `edge-routes.caddy` e `fly.toml`.
+- **`scripts/docker-image.test.ts`:**
+  - saem os casos só do Cloud home: a borda e o modelo do Fly, e a nova instalação dos motores quando um não sobe;
+  - nos casos mistos, sai a metade do `cloud-home`: o papel da imagem, o alvo, as camadas, o Caddy e o `cloudflared`, o contrato de execução, o HOME no volume e a chave dos motores;
+  - a lista das pastas descartáveis perde `/tmp/uv-install`, que só o Cloud home criava;
+  - 26 testes verdes na VM.
+- **Ajustes de passagem:**
+  - `.github/workflows/docker.yml`: a varredura das imagens perde `uv-install`;
+  - `.gitattributes`: saem as regras de `deploy/fly/`;
+  - `.dockerignore`: só o comentário;
+  - `.oss-scanner/threat_model.md`: sai o ponto do Cloud home ("runs in three places"), e a lista de alvos perde `deploy/fly/Caddyfile`.
+- **Gate:** `pnpm lint` e `pnpm typecheck` verdes. `docker-image`, `ci-scope`, `podman-containerfile`, `build-model-catalog` e `container-computer` passam: 5 arquivos, 380 testes.
+- **Evidência que só o CI dá:** o build da imagem. Fica para o PR da 13-06; o orquestrador libera o full-ci no rascunho.
+- **Achados sem mudança:**
+  - `scripts/prepare-cloudflared.mjs` fica: o desktop o usa (`package.json`, `after-pack.mjs` e os workflows);
+  - a fixture de `scripts/testing/deploy-update.test.ts:58` ainda tem o campo `cloudHomeImage` no manifesto do canal: conferir na T10 se o manifesto real ainda o lê;
+  - o ponto "Hosted or shared workspaces" do modelo de ameaças (T6) e os charters ficam para a T11 depois da junção.
