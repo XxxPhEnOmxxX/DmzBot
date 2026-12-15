@@ -394,13 +394,13 @@ see [Other model providers](apps/docs/content/docs/providers/model-providers.mdx
 
 ## Privacy
 
-Settings → Privacy starts with **Off the grid** (off by default, or `DMZ_OFF_THE_GRID=1` on a server): on, DmzBot sends
-nothing about you or how you use it. Under it are two switches, both on by default. **Share usage data and fetch website icons** sends anonymous
-product events, @devs bug reports and requests for icons the app does not ship; turning it off also asks Gemini CLI,
-Qwen Code and Kimi CLI to turn off their own telemetry. **Daily check-in** sends one anonymous event a day so active installs can be counted. Never
-keys, names, addresses or conversations. On a server, `DMZ_TELEMETRY=0` or `DO_NOT_TRACK=1` turns the first off for every
-page, and `DMZ_DAILY_CHECKIN=0` the second. [`docs/analytics.md`](docs/analytics.md) lists everything each one sends and
-every host DmzBot contacts.
+This build sends nothing: it names no place to send usage data to. Settings → Privacy starts with **Off the grid** (off
+by default, or `DMZ_OFF_THE_GRID=1` on a server): on, DmzBot sends nothing about you or how you use it, in any build.
+Under it are two switches, both on by default. **Share usage data and fetch website icons** governs the requests for
+website icons the app does not ship; turning it off stops them and asks Gemini CLI, Qwen Code and Kimi CLI to turn off
+their own telemetry. **Daily check-in** is a switch that sends nothing in this build. On a server, `DMZ_TELEMETRY=0` or
+`DO_NOT_TRACK=1` turns the first off for every page, and `DMZ_DAILY_CHECKIN=0` the second.
+[`docs/analytics.md`](docs/analytics.md) says what each one controls and lists every host DmzBot contacts.
 
 ## Run from a terminal or on a server
 
