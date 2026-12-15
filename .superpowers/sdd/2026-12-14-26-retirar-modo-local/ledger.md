@@ -10,8 +10,9 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
 | --- | --- | --- |
 | 2.1 | `1a9e5257cb` | Ver “Tarefa 2.1” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos. |
 | 2.2 | `db402113e9` | Ver “Tarefa 2.2” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos. |
-| 2.2, correção | `dc436128da` | Ver “Correção da 2.2: prazos do lançador” abaixo. |
-| 2.3 | este commit | Ver “Tarefa 2.3” abaixo. |
+| 2.2, correção | `dc436128da` | Conforme na revisão do orquestrador. |
+| 2.3 | `c5419d8dde` | Ver “Tarefa 2.3” abaixo. Conforme na revisão do orquestrador, com os quatro desvios aceitos (o `ui launch` no modo servidor é da 2.5). |
+| 2.4 | este commit | Ver “Tarefa 2.4” abaixo. |
 
 ### Conferência antes da 2.1
 
@@ -111,3 +112,31 @@ Branch: `dev/2026-12-14-26-p2-fixture` (worktree `.claude/worktrees/2026-12-14-2
   2. Os arquivos do plano para a 2.3 (`runControlDmz` e `scripts/mcp-server.ts`) não precisaram mudar. O `ui flag` mora em `scripts/testing/control-dmz-ui.ts`, e foi esse o arquivo tocado.
   3. O `cookie` do handle é escrito por quem monta o handle. O teste escreve o `ui.json` na pasta de dados da fixture. `ui launch` (`launchUi`) ainda sobe a fixture no modo local e não grava o cookie: ligar o modo servidor nele não está no plano da 2.3, e a decisão fica com o orquestrador.
   4. "Bot com `instance`" e outras configurações não têm verbo: um teste que precise deles usa `api()` do handle, que vai com a sessão desde a 2.2.
+
+### Tarefa 2.4: catraca da fixture
+
+- **Arquivo:** novo `scripts/testing/fixture-mode-ratchet.test.ts`.
+- **Regra** (`startsLocalServer`, exportada e coberta por casos unitários):
+  - sobe servidor o arquivo que **chama** um lançador (`launchVerificationServer`, `launchRestartableServer`, `useIndexServer`, `launchOwnHomeFixture`, `launchUi`, `verificationServerArgs`) ou que faz `spawn(process.execPath, [...])` sobre `server/index.ts`, `dist-server/index.js`, `serve` ou `launch`;
+  - já migrou o arquivo que diz `serverMode: true`, chama `startIdentityServer` ou põe `DMZ_MODE: "server"`;
+  - contam os arquivos de teste rastreados (`git ls-files`, `*.test.{ts,tsx,mts,mjs,js}`); os `.node-test.mjs` do Electron ficam fora.
+- **A lista é gerada pelo próprio arquivo:** `DMZ_FIXTURE_RATCHET_WRITE=1 pnpm exec vitest run scripts/testing/fixture-mode-ratchet.test.ts` reescreve `STILL_LOCAL` com o que a regra acha, e o diff é a revisão. Rodar de novo não muda nada.
+- **O teste falha:**
+  - com arquivo novo que sobe servidor sem `serverMode`;
+  - com arquivo listado que migrou ou deixou de existir (a mensagem manda tirá-lo da lista, como recomenda o mapa de conflitos 13-06 × passo 2, I3 (c));
+  - com a lista fora de ordem ou repetida;
+  - se `server/cloud-home.test.ts` entrar na lista.
+- **Vermelho:** com `STILL_LOCAL` vazia, `AssertionError: start these servers with serverMode: true (or startIdentityServer): expected [ …(439) ] to deeply equal []`.
+- **Verde:**
+  - depois da escrita, a catraca passa 7 de 7. A lista tem 439 arquivos, idêntica à que um script do scratch gerou separadamente;
+  - `pnpm lint` exit 0 e `pnpm typecheck` exit 0;
+  - com `--maxWorkers=2 --no-file-parallelism`: a catraca, `file-size-ratchet`, `tighten-ratchets`, `ci-scope`, `ci-workflow` e `pre-push-check`, 6 arquivos, 326 testes verdes e 3 pulados.
+- **Conferência dos prováveis falsos positivos de `scripts/` e `src/` (M1 §3.1):** a regex larga do inventário pega 26 arquivos ali.
+  - **Ficam fora: 17.** Destes, 16 só citam o texto do ponto de entrada: `ci-scope`, `ipe-catalog`, `packaged-native-modules`, `pre-push-check`, `release-ci`, `verify-engines-ui`, as catracas `admin-scope`, `file-size`, `get-side-effect`, `identity-public-route`, `index-route` e `internal-route`, `tighten-ratchets`, `verification-docs`, `src/components/lazy-screens` e `src/locales/server-lines`. O 17º, `scripts/control-dmz.test.ts`, já é do modo servidor.
+  - **Ficam na lista: 9,** que sobem servidor de fato (conferido por arquivo): `key-readback.e2e`, `browser-evidence.e2e`, `browser-input.e2e`, `cline-ui.e2e`, `mobile-code-blocks-ui.e2e`, `new-group-chat-ui.e2e`, `team-computers-fixture`, `web-app-ui.e2e` e `automations-journey.ui.e2e`.
+- **`server/cloud-home.test.ts`:** a regra não o conta, porque ele só cita `/app/dist-server/index.js` como texto; um caso da catraca confere isso.
+- **13-06:** nenhum dos 439 está entre os testes que a 13-06 apaga (`sai`, ledger dela no `3fff4151a2`). A remoção dela não toca a lista.
+- **Desvios e limites:**
+  1. São 439, não os 387 do M1 §3.1. A regra conta por chamada e não por menção, e soma `launchOwnHomeFixture`, `launchUi`, `serve` e `launch`; a árvore também cresceu desde o inventário. Já estão no modo servidor e ficam fora os 8 de `startIdentityServer` e `server/identity/{authorization,routes,server-mode}.e2e`.
+  2. Escapam da contagem os arquivos que sobem servidor por outro caminho. Por exemplo: `server/cloud-home-refused.test.ts` e `hosted-workspace-refused.test.ts` (o ponto de entrada vem numa variável; são testes de partida recusada), testes que sobem um script de prévia (`team-computers-ui.e2e`) e os testes do `companion/`. O inventário já aceitava esse limite.
+  3. A granularidade é o arquivo: um arquivo com um lançamento no modo servidor e outro no modo local conta como migrado.
