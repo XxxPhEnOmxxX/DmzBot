@@ -1012,7 +1012,7 @@ describe("the Bot settings page", () => {
     }
   });
 
-  it("offers Who can see it in the Access pop-up for an owner or admin of a self-hosted web home, once its config is in, and for nobody on a team", () => {
+  it("offers Who can see it in the Access pop-up for an owner or admin of a self-hosted web home, once its config is in", () => {
     openPopup = "access";
     const visibility = () => sectionTitles(settingsPage(makeBot({ visibility: "admins" }))).includes("Who can see it");
     fixture.ownerOrAdmin = true;
@@ -1020,9 +1020,6 @@ describe("the Bot settings page", () => {
     fixture.storeState = { ...fixture.storeState, config: {} };
     expect(visibility()).toBe(true);
     expect(ofType(settingsPage(makeBot()), VisibilitySection)).toBeDefined();
-    fixture.storeState = { ...fixture.storeState, config: { team: { name: "Acme" } } };
-    expect(visibility()).toBe(false);
-    fixture.storeState = { ...fixture.storeState, config: {} };
     fixture.ownerOrAdmin = false;
     expect(visibility()).toBe(false);
   });

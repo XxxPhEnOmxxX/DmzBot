@@ -33,7 +33,6 @@ import { BOT_PANEL_ID, sidePanelCls, useSidePanelLeave } from "./bot-panel/side-
 import { sidePanelSectionBodyCls } from "./bot-panel/rows";
 import { HistoryRollbackDialog, useBotHistory, useBotOverview } from "./bot-settings/useBotOverview";
 import { useCan } from "@/lib/use-permission";
-import { ShareBotButton, useTeamName } from "./bot-access/ShareBotButton";
 import { usePerPerson } from "@/state/per-person";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
@@ -55,11 +54,11 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const linkedSection = !collapsed && !state.botSettingsExpandRemembered ? section : null;
   const slackUrl = useSlackManagementUrl(bot.id);
   const ownerOrAdmin = useCan("bots.manage");
-  const teamName = useTeamName(), perPerson = usePerPerson(), showsPersonAccess = useShowsPersonAccess();
+  const perPerson = usePerPerson(), showsPersonAccess = useShowsPersonAccess();
   const showsVault = useShowsBotVault();
   const sections = BOT_SECTIONS
     .filter((entry) => entry.id !== "slack" || slackUrl !== null)
-    .filter((entry) => entry.id !== "visibility" || (perPerson ? showsPersonAccess : !window.ogb && ownerOrAdmin === true && !teamName))
+    .filter((entry) => entry.id !== "visibility" || (perPerson ? showsPersonAccess : !window.ogb && ownerOrAdmin === true))
     .filter((entry) => entry.id !== "vault" || showsVault);
   // Connected apps load only once the person searches; their names find the Access section.
   const searchApps = useBotApps(bot, q !== "");
@@ -206,7 +205,6 @@ export function BotSettingsDialog({ bot, overlay = false }: {
             {bot.name}
           </span>
           <span className="flex shrink-0 items-center gap-1">
-            <ShareBotButton bot={bot} className="rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink" />
             <button
               type="button"
               onClick={() => dispatch({ type: "toggleSettings", open: false })}

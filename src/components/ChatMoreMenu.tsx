@@ -23,7 +23,6 @@ import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { MainThreadMark } from "./SidebarRowMarkers";
 import { isArchived, mainThreadFirst, orderedThreadList, threadRowActions } from "./SidebarThreadRow";
 import { openBotSettings } from "./bot-panel/panel-link";
-import { ShareBotButton, useTeamName } from "./bot-access/ShareBotButton";
 import { UsageBars } from "./EngineUsage";
 import { PUBLISH_ITEM, usePublishItem } from "./publish-template";
 import { api } from "@/state/api";
@@ -251,16 +250,6 @@ const exportItems = (items: SidebarMenuItem[]): SidebarMenuItem[] => [
   })),
 ];
 
-/** The ⋯ in a team bot's Share dialog: Publish, and this conversation copied or downloaded. */
-export function ExportMore({ bot }: { bot: Bot }) {
-  const { items } = useChatMoreItems(bot);
-  return (
-    <SidebarPopoverMenu items={exportItems(items)} ariaLabel={t("chat.more")} align="end" triggerTitle={t("chat.more")}
-      triggerClassName="flex shrink-0 rounded-md p-1.5 text-ink-secondary hover:bg-ink/[0.06] hover:text-ink aria-expanded:bg-ink/[0.06]"
-      renderTrigger={() => <MoreHorizontal size={16} aria-hidden="true" />} />
-  );
-}
-
 /** The same menu as the chat header's plain ⋯ in Advanced mode, opening on hover below the header. */
 export function ChatHeaderMenu({ bot }: { bot: Bot }): JSX.Element {
   const { items, on } = useChatMoreItems(bot);
@@ -292,12 +281,7 @@ const startsGroup = (items: SidebarMenuItem[]) => items.map((item, index) => ({ 
 
 /** The bot panel's one ⋯: this bot's settings, this thread's actions, then Publish and this thread copied or downloaded. */
 export function PanelMoreMenu({ bot, className, place = "home" }: PanelMoreProps): JSX.Element {
-  const team = useTeamName();
-  const menu = <PanelMoreSheet key={bot.threadId} bot={bot} className={className} place={place} />;
-  if (!team) return menu;
-  const share = <ShareBotButton bot={bot} className={className} headerMenu={<ExportMore key={bot.threadId} bot={bot} />} />;
-  // The first page reads gear, ⋯, Share from its start edge; an inner page's header ends on ⋯.
-  return place === "home" ? <>{menu}{share}</> : <>{share}{menu}</>;
+  return <PanelMoreSheet key={bot.threadId} bot={bot} className={className} place={place} />;
 }
 
 /** `home`: a round button at the panel's start, opening from that edge. `page`: an inner page's header button at its end,
