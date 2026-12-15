@@ -1,12 +1,6 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { agree, CLOCK_FD_ENV, CLOCK_MAX_STEP_MS, CLOCK_STEP_MS, clockKicker, clockSources, createCloudClock, readClock, type ClockClocks } from "./cloud-clock.ts";
-import { clockFacts, createClockKeeper, hasEffectiveCapability } from "./cloud-clock-keeper.ts";
+import { agree, CLOCK_FD_ENV, clockKicker, clockSources, createCloudClock, readClock, type ClockClocks } from "./cloud-clock.ts";
 import { CLOUD_PAIRING_SKEW_S, cloudRequestSignature, createCloudRequestVerifier } from "./cloud-home.ts";
-import { createCloudPower } from "./cloud-power.ts";
 import { planOccurrence } from "./routine-catch-up.ts";
 
 const SIX_HOURS = 6 * 3_600_000;
@@ -101,44 +95,6 @@ describe("a home a resume left behind, with no jump to notice", () => {
     expect(home.pairing.verify(w.sign(undefined, START + 60_000))).toMatchObject({ ok: false, error: "stale_request" });
   });
 
-  it("is set forward by the supervisor, which measures for itself, and the server then sees a wake and a right clock", async () => {
-    const w = world(), home = homeClock(w), set: number[] = [], lines: string[] = [];
-    const keeper = createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: w.fetcher, clocks: w.clocks, log: (line) => lines.push(line),
-      set: (wallMs) => { set.push(wallMs); w.state.wall = wallMs; return { ok: true }; } });
-    const pipe = new PassThrough();
-    keeper.listen(pipe);
-    let woke = 0;
-    const dir = mkdtempSync(join(tmpdir(), "dmz-cloud-clock-"));
-    const power = createCloudPower({ dataDir: dir, now: w.clocks.wall, broadcast: () => {}, onWoke: () => { woke += 1; }, probes: {
-      turn: () => false, run: () => false, handoff: () => false, liveCall: () => false, computer: () => false, maintenance: () => false, nextDueAt: () => null } });
-    try {
-      w.suspend(SIX_HOURS);
-      power.tick();
-      expect(woke).toBe(0);
-      home.health.verify(w.sign());
-      await home.clock.check();
-      expect(home.kicks).toHaveLength(1);
-      // The server's line is only a reason to look: the supervisor measures again and sets the true time.
-      pipe.write("check\n");
-      await new Promise((resolve) => setImmediate(resolve));
-      await keeper.check();
-      expect(set).toHaveLength(1);
-      expect(Math.abs(set[0]! - w.state.truth)).toBeLessThanOrEqual(1_000);
-      expect(lines.at(-1)).toMatch(/360 min behind \(3 hosts agree\); set forward/);
-      // A step bigger than the resume jump: cloud-power's tick calls it a wake, so the server's wake handling runs.
-      expect(CLOCK_STEP_MS).toBeGreaterThan(20_000);
-      power.tick();
-      expect(woke).toBe(1);
-      home.clock.woke();
-      await home.clock.check();
-      expect(Math.abs(home.clock.report().errorMs!)).toBeLessThanOrEqual(1_000);
-      expect(home.health.verify(w.sign())).toEqual({ ok: true });
-    } finally {
-      power.close();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   it("forgets no nonce when the clock is set forward: a read let through just before can't be replayed just after", async () => {
     const w = world(), home = homeClock(w);
     w.suspend(SIX_HOURS);
@@ -149,161 +105,6 @@ describe("a home a resume left behind, with no jump to notice", () => {
     w.state.wall += SIX_HOURS;
     w.pass(1_000);
     expect(home.health.verify(read)).toMatchObject({ ok: false, error: "replayed_request" });
-  });
-});
-
-describe("what can't move the clock", () => {
-  it("an old signed request replayed: it starts a measurement, which finds the clock right", async () => {
-    const w = world(), home = homeClock(w);
-    w.pass(SIX_HOURS);
-    expect(home.health.verify(w.sign(undefined, START))).toMatchObject({ ok: false, error: "stale_request" });
-    await home.clock.check();
-    expect(home.kicks).toEqual([]);
-    expect(Math.abs(home.clock.report().errorMs!)).toBeLessThanOrEqual(1_000);
-    expect(home.health.verify(w.sign(undefined, START))).toMatchObject({ ok: false, error: "stale_request" });
-    // And the supervisor, asked as often as anyone likes, sets nothing.
-    const set: number[] = [];
-    const keeper = createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: w.fetcher, clocks: w.clocks, log: () => {}, set: (ms) => { set.push(ms); return { ok: true }; } });
-    await keeper.check();
-    expect(set).toEqual([]);
-  });
-
-  it("hosts that disagree: nothing is measured, set or let through", async () => {
-    const w = world(), home = homeClock(w);
-    w.state.skew[ADMIN] = SIX_HOURS;
-    w.state.skew[RELAY] = -SIX_HOURS;
-    home.health.verify(w.sign(undefined, w.state.truth + SIX_HOURS));
-    await home.clock.check();
-    expect(home.kicks).toEqual([]);
-    expect(home.clock.report().errorMs).toBeNull();
-    expect(home.health.verify(w.sign(undefined, w.state.truth + SIX_HOURS))).toMatchObject({ ok: false, error: "stale_request" });
-    expect(home.lines.at(-1)).toMatch(/hosts disagree/);
-    const set: number[] = [];
-    await createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: w.fetcher, clocks: w.clocks, log: () => {}, set: (ms) => { set.push(ms); return { ok: true }; } }).check();
-    expect(set).toEqual([]);
-  });
-
-  it("the two other hosts agreeing without the Admin: nothing is set", async () => {
-    const w = world(), set: number[] = [], lines: string[] = [];
-    w.state.skew[ACCOUNTS] = SIX_HOURS;
-    w.state.skew[RELAY] = SIX_HOURS;
-    await createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: w.fetcher, clocks: w.clocks, log: (line) => lines.push(line), set: (ms) => { set.push(ms); return { ok: true }; } }).check();
-    expect(set).toEqual([]);
-    expect(lines).toEqual(["cloud home: clock not checked (the hosts disagree); left as it is"]);
-  });
-
-  it("one host alone, or cached answers: too few to agree", async () => {
-    const w = world(), set: number[] = [];
-    w.suspend(SIX_HOURS);
-    w.state.down.add(ACCOUNTS);
-    w.state.cached.add(RELAY);
-    const lines: string[] = [];
-    await createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: w.fetcher, clocks: w.clocks, log: (line) => lines.push(line), set: (ms) => { set.push(ms); return { ok: true }; } }).check();
-    expect(set).toEqual([]);
-    expect(lines).toEqual(["cloud home: clock not checked (too few hosts answered); left as it is"]);
-  });
-
-  it("a clock ahead is reported and never set back; the Admin's reads are judged by the measured time", async () => {
-    const w = world(), home = homeClock(w), set: number[] = [], lines: string[] = [];
-    w.state.wall += SIX_HOURS;
-    home.health.verify(w.sign());
-    await home.clock.check();
-    expect(home.kicks).toEqual([]);
-    expect(home.clock.report().errorMs).toBeLessThan(-SIX_HOURS + 1_000);
-    expect(home.health.verify(w.sign())).toEqual({ ok: true });
-    expect(home.pairing.verify(w.sign())).toMatchObject({ ok: false, error: "stale_request" });
-    // Signed to fit the clock that is ahead: refused, since no such time has come yet.
-    expect(home.health.verify(w.sign(undefined, w.state.wall))).toMatchObject({ ok: false, error: "stale_request" });
-    await createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: w.fetcher, clocks: w.clocks, log: (line) => lines.push(line), set: (ms) => { set.push(ms); return { ok: true }; } }).check();
-    expect(set).toEqual([]);
-    expect(lines).toEqual(["cloud home: the clock is 360 min ahead; only a clock behind is set, so it is left as it is"]);
-  });
-
-  it("one host with a wrong clock: the Admin and the other host agree, and the clock is set", async () => {
-    const w = world(), set: number[] = [], lines: string[] = [];
-    w.suspend(SIX_HOURS);
-    w.state.skew[RELAY] = -SIX_HOURS;
-    await createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: w.fetcher, clocks: w.clocks, log: (line) => lines.push(line), set: (ms) => { set.push(ms); return { ok: true }; } }).check();
-    expect(set).toHaveLength(1);
-    expect(Math.abs(set[0]! - w.state.truth)).toBeLessThanOrEqual(1_000);
-    expect(lines.at(-1)).toMatch(/360 min behind \(2 hosts agree\); set forward/);
-  });
-
-  it("a clock the platform sets right during the measurement is not stepped again (no overshoot), and a partial one gets the true time", async () => {
-    // Six hours behind; the platform puts the wall clock right while the hosts are being asked.
-    const w = world(), set: number[] = [], lines: string[] = [];
-    w.suspend(SIX_HOURS);
-    let corrected = false;
-    const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
-      // After every request went out, before the answers are read.
-      const answer = await w.fetcher(input, init);
-      await Promise.resolve();
-      if (!corrected) { corrected = true; w.state.wall = w.state.truth; }
-      return answer;
-    }) as typeof fetch;
-    await createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: fetcher, clocks: w.clocks, log: (line) => lines.push(line), set: (ms) => { set.push(ms); return { ok: true }; } }).check();
-    expect(set).toEqual([]);
-    expect(lines.at(-1)).toMatch(/set right meanwhile/);
-    // Corrected only part of the way (to an hour behind) meanwhile: stepped to the true time, not six hours past it.
-    const p = world(), partial: number[] = [];
-    p.suspend(SIX_HOURS);
-    let once = false;
-    const halfway = (async (input: string | URL | Request, init?: RequestInit) => {
-      const answer = await p.fetcher(input, init);
-      await Promise.resolve();
-      if (!once) { once = true; p.state.wall = p.state.truth - 3_600_000; }
-      return answer;
-    }) as typeof fetch;
-    await createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: halfway, clocks: p.clocks, log: () => {}, set: (ms) => { partial.push(ms); return { ok: true }; } }).check();
-    expect(partial).toHaveLength(1);
-    expect(Math.abs(partial[0]! - p.state.truth)).toBeLessThanOrEqual(1_000);
-  });
-
-  it("an error larger than any suspend (two weeks) is not believed: nothing set, nothing let through on it", async () => {
-    const w = world(), home = homeClock(w), set: number[] = [], lines: string[] = [];
-    w.suspend(CLOCK_MAX_STEP_MS + 86_400_000);
-    home.health.verify(w.sign());
-    await home.clock.check();
-    expect(home.kicks).toEqual([]);
-    expect(home.clock.report().errorMs).toBeNull();
-    expect(home.health.verify(w.sign())).toMatchObject({ ok: false, error: "stale_request" });
-    expect(home.lines.at(-1)).toMatch(/more than any suspend; not believed/);
-    await createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: w.fetcher, clocks: w.clocks, log: (line) => lines.push(line), set: (ms) => { set.push(ms); return { ok: true }; } }).check();
-    expect(set).toEqual([]);
-    expect(lines.at(-1)).toMatch(/more than any suspend; not believed/);
-    // Just under it: set.
-    const near = world(), nearSet: number[] = [];
-    near.suspend(CLOCK_MAX_STEP_MS - 3_600_000);
-    await createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: true, fetch: near.fetcher, clocks: near.clocks, log: () => {}, set: (ms) => { nearSet.push(ms); return { ok: true }; } }).check();
-    expect(nearSet).toHaveLength(1);
-  });
-
-  it("a machine that may not set its clock: told once, the measurement still reported", async () => {
-    const w = world(), lines: string[] = [], set: number[] = [];
-    w.suspend(SIX_HOURS);
-    const keeper = createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: false, fetch: w.fetcher, clocks: w.clocks, log: (line) => lines.push(line), set: (ms) => { set.push(ms); return { ok: true }; } });
-    await keeper.check();
-    w.pass(120_000);
-    await keeper.check();
-    expect(set).toEqual([]);
-    expect(lines).toEqual(["cloud home: the clock is 360 min behind and this machine can't set it (no CAP_SYS_TIME); a restart sets it"]);
-  });
-
-  it("measures at most once a minute, however often it is asked", async () => {
-    const w = world(), home = homeClock(w);
-    w.suspend(SIX_HOURS);
-    for (let i = 0; i < 5; i += 1) home.health.verify(w.sign());
-    await home.clock.check();
-    for (let i = 0; i < 5; i += 1) home.health.verify(w.sign(undefined, START));
-    await home.clock.check();
-    expect(w.state.asked).toHaveLength(3);
-    const keeper = createClockKeeper({ origins: [ADMIN, ACCOUNTS, RELAY], canSet: false, fetch: w.fetcher, clocks: w.clocks, log: () => {} });
-    const pipe = new PassThrough();
-    keeper.listen(pipe);
-    pipe.write("check\ncheck\nsomething else\n2026-01-01\ncheck\n");
-    await new Promise((resolve) => setImmediate(resolve));
-    await keeper.check();
-    expect(w.state.asked).toHaveLength(6);
   });
 });
 
@@ -320,14 +121,6 @@ describe("after the clock is set forward six hours", () => {
 });
 
 describe("the supervisor's side of the machine", () => {
-  it("reads CAP_SYS_TIME from the effective set, and what the machine offers for time", () => {
-    expect(hasEffectiveCapability("CapInh:\t0000000000000000\nCapEff:\t000001ffffffffff\n", 25)).toBe(true);
-    expect(hasEffectiveCapability("CapEff:\t00000000a80425fb\n", 25)).toBe(false);
-    const files: Record<string, string> = { "/sys/devices/system/clocksource/clocksource0/current_clocksource": "kvm-clock\n", "/proc/self/status": "CapEff:\t000001ffffffffff\n" };
-    expect(clockFacts((path) => files[path] ?? "", (path) => path === "/dev/ptp0")).toEqual({ source: "kvm-clock", ptp: true, canSet: true });
-    expect(clockFacts(() => "", () => false)).toEqual({ source: "unknown", ptp: false, canSet: false });
-  });
-
   it("hands the server a pipe only through its own variable, taken out of the environment, and never a stray descriptor", () => {
     const env: NodeJS.ProcessEnv = { [CLOCK_FD_ENV]: "2" };
     expect(clockKicker(env)).toBeNull();

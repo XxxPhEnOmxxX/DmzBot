@@ -1,6 +1,6 @@
-export function hostedWorkspaceConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.DMZ_ADMIN_URL !== undefined || env.DMZ_ADMIN_WORKSPACE !== undefined || env.DMZ_ADMIN_MEMBERSHIP !== undefined;
-}
+import { hostedWorkspaceConfigured } from "./retired-modes.ts";
+
+export { hostedWorkspaceConfigured };
 
 /** A partial setting is never standalone. */
 export function hostedWorkspaceConfiguration(env: NodeJS.ProcessEnv = process.env): { admin: URL; tenant: URL; workspace: string; portalMembership: boolean } | null {

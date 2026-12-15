@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EngineMemory, type EngineCap } from "../engine-memory.ts";
-import { serverEnvironmentAllowed } from "../cloud-home-start.ts";
 import { EXCLUDED } from "../workspace-backup.ts";
 import { CLOUD_LIMITS_FILE, CLOUD_TURN_CAP_ENV, createCloudTurnCap, TurnCapLedger, turnCapSaid, turnCapSetting, turnCapSize, useCloudTurnCap } from "./cloud-turn-cap.ts";
 
@@ -59,7 +58,6 @@ describe("how many turns a Cloud runs at once", () => {
 
   it("is a name a Cloud home's server may be given, and never one a bot's box sees", () => {
     expect(CLOUD_TURN_CAP_ENV).toBe("DMZ_CLOUD_TURN_CAP");
-    expect(serverEnvironmentAllowed(CLOUD_TURN_CAP_ENV)).toBe(true);
   });
 });
 

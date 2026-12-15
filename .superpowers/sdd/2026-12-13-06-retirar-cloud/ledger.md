@@ -4,9 +4,10 @@
 
 | Tarefa | Estado |
 | --- | --- |
-| 0 | pendente (depois do merge da 2026-12-13-05) |
+| 0 | feita: merge da `main` local `bfd394477a` (com a 05) no commit `3fff4151a2`; testes da tarefa verdes (seção “Tarefas 0 e 2”) |
 | 1 | inventário feito sobre a `main` local `bb272d3814`, antes do merge da 05 (autorizado pelo usuário em 2026-12-14); dúvidas D1 a D8 respondidas: Q341 a Q348 do grilling (todas pela recomendação) |
-| 2 a 13 | pendentes; nenhuma exclusão antes das respostas |
+| 2 | commit da recusa num módulo, para revisão do orquestrador (seção “Tarefas 0 e 2”) |
+| 3 a 13 | pendentes |
 
 ## Tarefa 1: inventário
 
@@ -69,7 +70,7 @@ Ramos fora de arquivos com nome do Cloud (resolver pelo valor de hoje):
 | `server/cloud-home-start.ts` | **sai** | T2 | supervisor do Cloud home; sem importador de produção; entrada em `scripts/bundle-server.mjs:94` e no estágio `cloud-home` do `Dockerfile` (T10) | — |
 | `server/cloud-home.ts` | **sai** | T2+T4 | `CLOUD_HOME_KEYS`, `CLOUD_MODE_REFUSAL` e `cloudHomeConfigured` vão para `retired-modes.ts` (T2); o resto (configuração, pareamento assinado, volume) só com `CLOUD_HOME` (T4). `readSignedBody` é usado por `routes/pair-extension.ts` (14-26) e `cloudPairingSignature` por `scripts/launch-team-board.ts`: mover/retirar junto. Consumidores de `cloudHomeConfigured` (`browser/egress/gate.ts`, `claude-sign-in-viewer.ts`, `drivers/acp/opencode-go.ts`, `drivers/chat-mcp-tools.ts`, `drivers/codex-account-home.ts`, `drivers/codex-errors.ts`, `drivers/codex-update.ts`, `hosted-models.ts`, `routes/cloud-sync.ts`) perdem o ramo (sempre falso) | `cloud-home-address.test.ts`, `cloud-home-refused.test.ts`, `cloud-home.test.ts` |
 | `server/cloud-secrets-boot.ts` | **sai** | T2 | `BOOT_CLOUD_SECRETS` lê o fd de `DMZ_CLOUD_SECRETS_FD`, que só o supervisor do Cloud passa (`index.ts:692`) | — |
-| `server/cloud-secrets.ts` | **sai** | T2 | só `cloud-home.ts` e `cloud-secrets-boot.ts` | — |
+| `server/cloud-secrets.ts` | fica (parcial) | T2 | D-T2a ([decisão](../../../docs/changes/decisions.md#d-t2a-da-13-06)): sai o ramo do descritor (`takeCloudSecrets`, `CLOUD_SECRETS_FD_ENV`, `cloudHomeSecrets`, `withoutCloudSecrets`), que só o supervisor usava; fica `CLOUD_HOME_SECRET_KEYS`, porque `index.ts` tira essas variáveis do `process.env` em toda partida, depois de `holdIncludedServices` guardar os tokens dos serviços incluídos (comportamento vivo fora do Cloud) | — |
 | `server/cloud-clock-keeper.ts` | **sai** | T2 | só `cloud-home-start.ts` | — |
 | `server/cloud-clock.ts` | **sai** | T4 | relógio assinado do Admin; consumidores todos do Cloud, menos `pages/access.ts` (ver dúvida D3) | `cloud-clock-signing.test.ts`, `cloud-clock.test.ts` |
 | `server/cloud-power.ts` | **sai** | T4 | `registerCloudPower` só com `CLOUD_HOME` (`index.ts:14740`); `answerAsleep`/`backgroundWhileAsleep`/`cloudPowerNow` em `routes/bot-computers.ts`, `routes/threads.ts` (fica), `routes/bot-link.ts`, `routes/shared-computers.ts` (14-26) e `sharedComputers.wokeAt` (`index.ts:690`) viram o ramo “acordado” | `cloud-power.test.ts` |
@@ -515,3 +516,30 @@ A 13-06 não retira nada disto; o que for só do Cloud dentro desses arquivos (r
 **D8. Team Board (`server/board/` e rotas `/api/board*`), achado fora do critério por nome.** Evidência: `createTeamBoard({ team: Boolean(CLOUD_TEAM) })` (`index.ts:11337`) e `const on = () => deps.team` (`board/wiring.ts:63`); as rotas respondem `PASS` sem `on()` (`routes/board.ts:1-2,67`) e a ferramenta interna responde 404 “Work items exist only on a Team Cloud” (`routes/board-tools.ts:258`). Mas as linhas `base` (`route-permissions.ts:90-92`) estão no modo servidor, e o cliente busca `/api/board` em `src/components/room-feed/use-room-work.ts:29`, hook que a 04 marcou para ligar no modo servidor (T11), hoje recebendo 404. Arquivos: `server/board/{dispatcher,host,state,store,wiring}.ts`, `server/routes/board.ts`, `server/routes/board-tools.ts` e os testes; `shared/board.ts` e `packages/phone-protocol/src/board.ts` (tipos de `src/lib/room-work.ts`); `docs/team-board.md`, `docs/verification/team-board.md`, `scripts/launch-team-board.ts`. Recomendação: sai (T3 no servidor; na T9, a busca de `use-room-work.ts` e o que só ela mostra; os tipos de `shared/` na T10), porque só um Team Cloud liga o quadro. Alternativa: fica para uma mudança que religue o quadro pela pessoa, como a 10, a 11 e a 12.
 
 Pontos a conferir na tarefa, sem dúvida de escopo: `host/idle-reclaim.ts` (o que sobra sem `idleReclaimNote`), `host/lending-lifts.ts` (`changedWords`, `handedInSince` fora do bloco), `shared/cloud-hints.ts` (`TEAM_PERSONAL_HINTS`, `TEAM_LEFT_REFUSAL`), as entradas de `REMAINING` de `routes/team-phone.ts` e `routes/team-owners.ts`, e `server/cloud-home-address.test.ts`.
+
+## Tarefas 0 e 2: execução
+
+Executor: Claude Code #4, 2026-12-15, no worktree da trilha A.
+
+**Tarefa 0.**
+- `git merge main` com a `main` local em `bfd394477a`: commit `3fff4151a2`. Dois conflitos, só em índices, resolvidos assim (aceito pelo orquestrador):
+  - `docs/architecture/decisions/README.md`: as linhas da `main` (0011 a 0017), com a linha da 0013 desta branch;
+  - `docs/changes/README.md`: as linhas 04 e 05 da `main` (entregues); a linha da 06 com o texto da `main` e o estado e os links desta branch.
+- `pnpm install --frozen-lockfile`: ok.
+- `pnpm vitest run --maxWorkers=2` da tarefa: 44 arquivos, 653 testes passaram e 5 foram pulados.
+
+**Tarefa 2.**
+- **Vermelho:** `server/retired-modes.test.ts` antes do módulo: `Error: Cannot find module './retired-modes.ts'` (1 arquivo falhou, nenhum teste rodou).
+- **Verde:** `retired-modes.test.ts` (12 casos), `cloud-home-refused.test.ts` (só `index.ts`; o caso de `cloud-home-start.ts` saiu com ele) e `hosted-workspace-refused.test.ts` (com `DMZ_HOSTED_MODELS` e `DMZ_HOSTED_MODEL_TOKEN`, Q344): 18 testes passaram.
+- **Módulo:** `server/retired-modes.ts` guarda `CLOUD_HOME_KEYS`, `CLOUD_MODE_REFUSAL`, `cloudHomeConfigured`, `hostedWorkspaceConfigured` e `retiredModeRefusal(env)`. `cloud-home.ts` e `enterprise.ts` reexportam os nomes, e os consumidores não mudam até a T4 e a T6. O `index.ts` chama a função uma vez, no ponto da recusa do Cloud, e o bloco da recusa do workspace hospedado sai.
+- **Saem:** `server/cloud-home-start.ts`, `server/cloud-clock-keeper.ts` e `server/cloud-secrets-boot.ts`. Sai também a entrada `cloud-home-start.ts` de `scripts/bundle-server.mjs`.
+- **Fica parcial:** `cloud-secrets.ts` (D-T2a). `CLOUD_ENV` passa a ser o `process.env`, e o aviso de segredos “start it with cloud-home-start” sai com o descritor.
+- **Testes que perdem casos** (aviso aceito pelo orquestrador; nenhum arquivo de teste apagado):
+  - `cloud-home.test.ts`, `cloud-home-address.test.ts` e `cloud-clock.test.ts` perdem os casos do supervisor e do relógio dele;
+  - `host/cloud-turn-cap.test.ts` perde a linha de `serverEnvironmentAllowed`;
+  - `every-bot-process.test.ts` e `windows-hide.test.ts` perdem as entradas dos dois arquivos;
+  - `scripts/docker-image.test.ts` perde o caso que importava `cloudHomeChildEnvironments`;
+  - `sign-in-masks.test.ts` troca o import de `edgeCertificateStorage` pelo caminho literal `.dmz-edge/caddy`.
+- **Catraca:** `server/index.ts` em `file-size-ratchet` desce de 14915 para 14866.
+- **Gate:** `pnpm lint` e `pnpm typecheck` verdes. Os 17 arquivos tocados e as catracas (`admin-scope`, `route-permission`, `file-size`) mais `test-box-hook` e `proxy-paths` (leem `bundle-server.mjs`) tiveram 204 testes passando, 10 pulados e 4 falhas. As 4 falhas são de `sign-in-masks.test.ts` (`linkSharedCodexHome` devolve `false`; links simbólicos no Windows) e **anteriores à mudança**: as mesmas 4 falham com a árvore em `3fff4151a2`, sem as mudanças da tarefa.
+- **Fica para a T4/T7:** comentários que citam os arquivos retirados (`bot-box/tool-caches.ts`, `browser/memory-cgroup.ts`, `cache-sweep/units.ts`, `perf/disk-categories.ts`, `cloud-clock.ts`, `host/unattended-turns.ts`, `electron/data-dir-lease.mjs`); os casos de texto do `Dockerfile` e de `deploy/fly/` em `cloud-home.test.ts` e `docker-image.test.ts` ficam até a T10.

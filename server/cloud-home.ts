@@ -11,14 +11,12 @@ import { performance } from "node:perf_hooks";
 import type { Surface } from "../shared/wire.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import type { CloudClockGate } from "./cloud-clock.ts";
-import { hostedWorkspaceConfigured } from "./enterprise.ts";
+import { cloudHomeConfigured, hostedWorkspaceConfigured } from "./retired-modes.ts";
 import { parseMemberClaim, teamMemberEmail, teamRoleScopes, type CloudTeam } from "./cloud-team.ts";
 import { isLoopbackHost } from "./request-auth.ts";
 import { formatPairingCode, type SessionRegistry } from "./sessions.ts";
 import { isInstallation } from "../shared/session-end.ts";
 
-/** Any of these switches the server into Cloud home mode; then all are required. */
-export const CLOUD_HOME_KEYS = ["DMZ_CLOUD_ROLE", "DMZ_CLOUD_MACHINE_ID", "DMZ_CLOUD_ADMIN_URL", "DMZ_CLOUD_BOOTSTRAP_SECRET"] as const;
 /** A platform model gateway's settings: a Cloud home logs one warning, and neither it nor anything it starts sees them. */
 export const CLOUD_IGNORED_KEYS = ["DMZ_HOSTED_MODEL_URL", "DMZ_HOSTED_MODEL_TOKEN", "DMZ_HOSTED_MODELS"] as const;
 export const CLOUD_PAIRING_PATH = "/api/cloud/pairing";
@@ -54,10 +52,6 @@ export interface CloudHomeConfig {
   warnings: string[];
 }
 
-export const CLOUD_MODE_REFUSAL = `Cloud mode is not available in DmzBot. Remove ${CLOUD_HOME_KEYS.join(", ")} from the server's environment, then start it again.`;
-export function cloudHomeConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return CLOUD_HOME_KEYS.some((key) => env[key] !== undefined);
-}
 
 function invalid(why: string): never {
   throw new Error(`Cloud home configuration is invalid: ${why}.`);
@@ -124,7 +118,8 @@ function cloudTeamConfiguration(env: NodeJS.ProcessEnv): CloudTeam {
   return { id, name, ...(TEAM_LANGUAGE.test(language) ? { language } : {}) };
 }
 
-export { CLOUD_HOME_SECRET_KEYS, CLOUD_SECRETS_FD_ENV, cloudHomeSecrets, takeCloudSecrets, withoutCloudSecrets } from "./cloud-secrets.ts";
+export { CLOUD_HOME_KEYS, CLOUD_MODE_REFUSAL, cloudHomeConfigured } from "./retired-modes.ts";
+export { CLOUD_HOME_SECRET_KEYS } from "./cloud-secrets.ts";
 
 export function withoutIgnoredCloudKeys(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const kept = { ...env };

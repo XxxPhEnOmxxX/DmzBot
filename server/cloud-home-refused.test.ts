@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { CLOUD_HOME_KEYS } from "./cloud-home.ts";
+import { CLOUD_HOME_KEYS } from "./retired-modes.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -37,7 +37,7 @@ async function start(entry: string, extra: NodeJS.ProcessEnv): Promise<{ code: n
   }
 }
 
-describe.each(["index.ts", "cloud-home-start.ts"])("%s configured for Cloud mode", (entry) => {
+describe.each(["index.ts"])("%s configured for Cloud mode", (entry) => {
   it.each([
     ["DMZ_CLOUD_ROLE", { DMZ_CLOUD_ROLE: "home" }],
     ["DMZ_CLOUD_ADMIN_URL", { DMZ_CLOUD_ADMIN_URL: "https://admin.example.test" }],

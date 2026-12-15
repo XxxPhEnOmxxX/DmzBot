@@ -70,8 +70,6 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/cli-setup.ts": [{ calls: { spawn: 1 }, held: "server", why: "the CLI's own setup" }],
   "server/cli-updates.ts": [{ calls: { execCli: 1 }, held: "server", why: "an engine's version for updates" }],
   "server/cli.ts": [{ calls: { spawn: 2 }, held: "server", why: "the dmz CLI starting the server" }],
-  "server/cloud-clock-keeper.ts": [{ calls: { spawnSync: 1 }, held: "server", why: "a Cloud home's clock" }],
-  "server/cloud-home-start.ts": [{ calls: { spawn: 3, spawnSync: 2, spawnWithOomScore: 3 }, held: "server", why: "a Cloud home's start" }],
   "server/drivers/acp/browser-auth.ts": [{ calls: { spawnCli: 1 }, held: "bot", why: "an ACP engine's sign-in by browser, run as the bot" }],
   "server/drivers/acp/core.ts": [{ calls: { spawnCli: 2 }, held: "bot", why: "ACP engines: the turn and the background call" }],
   "server/drivers/acp/custom-model-catalog.ts": [{ calls: { spawnCli: 1 }, held: "bot", why: "an ACP engine's model list, run as the bot" }],
