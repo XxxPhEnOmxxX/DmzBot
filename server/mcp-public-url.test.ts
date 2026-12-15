@@ -22,6 +22,7 @@ describe("publicMcpUrl", () => {
     "https://mcp.example.com./mcp?team=acme",
     "https://34.117.59.81/mcp",
     "https://[2606:4700:4700::1111]/mcp",
+    "https://[::ffff:0:34.117.59.81]/mcp",
   ])("counts %s as public", async (url) => {
     await expect(publicMcpUrl(url, lookup)).resolves.toBe(true);
   });
@@ -37,6 +38,9 @@ describe("publicMcpUrl", () => {
     "https://[::ffff:127.0.0.1]/mcp",
     "https://[fec0::1]/mcp",
     "https://[fec0:0:0:ffff::1]/mcp",
+    "https://[::ffff:0:127.0.0.1]/mcp",
+    "https://[::ffff:0:10.0.0.1]/mcp",
+    "https://[::ffff:0:169.254.169.254]/mcp",
     "https://printer.local/mcp",
     "https://wiki.internal/mcp",
     "https://nas.lan/mcp",

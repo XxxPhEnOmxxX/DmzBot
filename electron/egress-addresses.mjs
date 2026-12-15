@@ -32,6 +32,8 @@ const METADATA = new BlockList();
 for (const address of ["169.254.169.254", "fd00:ec2::254", "100.100.100.200"]) METADATA.addAddress(address, family(address));
 
 const NAT64 = subnets([["64:ff9b::", 96]]);
+// IPv4-translated (SIIT, RFC 2765): a stateless translator on the way delivers it to the IPv4 address it carries.
+const IPV4_TRANSLATED = subnets([["::ffff:0:0:0", 96]]);
 const SIX_TO_FOUR = subnets([["2002::", 16]]);
 
 /** The sixteen-bit groups of an IPv6 address, which may end in dotted IPv4. */
@@ -47,9 +49,9 @@ function ipv6Groups(address) {
   return [...left, ...Array(fill).fill("0"), ...right].map((group) => Number.parseInt(group, 16));
 }
 
-/** The IPv4 address a NAT64 or 6to4 address stands for, which a translator will route to. */
+/** The IPv4 address a NAT64, IPv4-translated or 6to4 address stands for, which a translator will route to. */
 export function embeddedIPv4(address) {
-  const at = NAT64.check(address, "ipv6") ? 6 : SIX_TO_FOUR.check(address, "ipv6") ? 1 : -1;
+  const at = NAT64.check(address, "ipv6") || IPV4_TRANSLATED.check(address, "ipv6") ? 6 : SIX_TO_FOUR.check(address, "ipv6") ? 1 : -1;
   if (at === -1) return undefined;
   const groups = ipv6Groups(address);
   const high = groups[at] ?? 0;
