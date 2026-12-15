@@ -2086,3 +2086,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - localmente, a junção passa por typecheck, lint, catracas, `verification-docs`, `src/locales/`, `generate-locale --check`, `check:electron` e os testes dos arquivos que a junção mudou;
   - a fila está vazia, então o PR já é a cabeça da fila: traz a origin/main, recebe `full-ci`, fica pronto e roda o CI completo enquanto o Code Review revê só a junção;
   - o merge continua pedindo o APROVADO do Code Review e o CI verde (ADR 0006); falha no CI volta ao executor.
+
+<a id="doze-verificadas-em-lote"></a>
+
+## 2026-12-15 — 12 mudanças marcadas como verificadas em lote
+
+- **Pergunta:** as mudanças `entregue` do registro esperam a conferência do usuário.
+- **Citação:** "Pode marcar essas 12 aí como verificadas".
+- **Escopo:** as 12 `entregue` do registro neste momento: 2026-12-13-06, 2026-12-14-16, 2026-12-14-24, 2026-12-14-35, 2026-12-15-01, 2026-12-15-02, 2026-12-15-03, 2026-12-15-04, 2026-12-15-06, 2026-12-15-07, 2026-12-15-09 e 2026-12-15-10.
+- **Validade:** só para essas mudanças.
+- **Efeito:** passam a `verificada` por delegação do usuário, **sem teste no ambiente funcional**: dispensa de teste não é teste aprovado (AGENTS.md). O `clean-branches` lê o registro da `origin/main`, então a marcação vale depois do próximo merge de PR que leve esta entrada.
