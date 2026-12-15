@@ -1976,3 +1976,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - e-mail de login por uma caixa local (os códigos são lidos e repassados pelo dono), sem entrega real, até a troca por um SMTP com domínio verificado;
   - uma atualização pode exigir recriar a pasta de dados, porque a 2026-12-14-26 retira o que a instalação de hoje usa; sem migração nem compatibilidade;
   - fora do teste por ora: limites por pessoa (2026-12-14-02, 2026-12-14-17), agent-browser (2026-12-14-23), rotinas com a autoridade de quem as criou (2026-12-13-10) e o controle de computador, que ainda não foi provado no modo servidor; o cliente Windows fica por último.
+
+<a id="versao-de-teste-sem-caixa"></a>
+
+## 2026-12-15 — Versão de teste sem a caixa dos bots, para a assinatura do Claude conversar
+
+- **Pergunta:** no modo servidor, um bot só parte quando a caixa dele não mostra credencial além da do broker (ADR 0012 §3, `server/bot-box/brokered-spawn.ts`); o login por assinatura grava `.claude/.credentials.json`, e o bot recusa. A assinatura passa pelo broker só com a 2026-12-14-27. O usuário não tem chave de API agora e quer conversar com os bots hoje.
+- **Citação:** "Não tenho api key agora"; à proposta de desligar a caixa só nesta instalação e registrar a exceção, "Prossiga".
+- **Escopo:** só a instalação de [`#versao-de-teste`](#versao-de-teste); o produto e a ADR 0012 não mudam.
+- **Validade:** até a 2026-12-14-27 entrar ou até haver uma chave de API; aí a caixa volta como obrigatória e a instalação é refeita.
+- **Efeito:**
+  - exceção à ADR 0012 §3 nesta instalação: a caixa dos bots fica desligada, e o processo de cada bot roda com o usuário do serviço, vendo a pasta de dados, as sessões e as chaves;
+  - o acesso continua aberto (decisão de `#versao-de-teste`), sem dados nem chaves reais da empresa nesse ambiente;
+  - a exceção estreita do AppArmor para o Chrome da caixa pode ficar carregada, para a caixa voltar sem refazê-la.
