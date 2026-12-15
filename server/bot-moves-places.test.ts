@@ -25,9 +25,8 @@ type Kind = keyof typeof TEAMS;
 const KINDS: Kind[] = ["computer", "server", "office"];
 const ACME = { id: "0b6f8e52-9d6c-4f0e-8f43-2f0c3cf8c1d2", name: "Acme" };
 
-/** One place's server, with Scout live there or not there at all, its routine, webhook and app event. `cloud`: My Cloud's
- * side (`selfKind` "cloud"), which names no place of the person's own. */
-function place(kind: Kind | "cloud", { scout = "none" as "live" | "none", takesMove = true } = {}) {
+/** One place's server, with Scout live there or not there at all, its routine, webhook and app event. */
+function place(kind: Kind, { scout = "none" as "live" | "none", takesMove = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-move-places-"));
   dirs.push(dir);
   let clock = 10 * MINUTE;
@@ -124,16 +123,14 @@ describe("a server of the person's own as a place a bot moves to and from", () =
     expect(live(garage)).toBe(true);
   });
 
-  it("takes part in a move only while nobody else can sign in, read at every ask; My Cloud takes a computer's bot as before and no server's yet", () => {
+  it("takes part in a move only while nobody else can sign in, read at every ask", () => {
     for (const kind of ["computer", "server"] as const) {
       const here = place(kind, { takesMove: false });
       expect([here.moves.refusal(), here.moves.arrivalRefusal(TEAMS.office.id), here.moves.arrivalRefusal(kind === "server" ? TEAMS.computer.id : TEAMS.server.id)]).toEqual([NOT_ONE_OWNER, NOT_ONE_OWNER, NOT_ONE_OWNER]);
       here.open.takesMove = true;
       expect([here.moves.refusal(), here.moves.arrivalRefusal(TEAMS.office.id)]).toEqual([null, null]);
     }
-    const cloud = place("cloud", { takesMove: false });
-    expect([cloud.moves.arrivalRefusal(TEAMS.computer.id), cloud.moves.arrivalRefusal(TEAMS.server.id), cloud.moves.refusal()]).toEqual([null, "My Cloud does not take a bot from a server yet.", NOT_ONE_OWNER]);
-    const bare = createBotMoves({ store: { bot: () => null, patchBot: () => null }, routines: () => null, webhooks: () => null, appEvents: () => null, waits: () => null, busy: () => false });
+    const bare = createBotMoves({ store: { bot: () => null, patchBot: () => null }, routines: () => null, webhooks: () => null, appEvents: () => null, waits: () => null, busy: () => false, selfKind: "server" });
     expect(bare.refusal(), "a place that was never told it is one person's takes none").toBe(NOT_ONE_OWNER);
   });
 });
@@ -183,7 +180,7 @@ describe("pointing a line at where its bot lives now", () => {
     expect(coming.moves.repoint("scout", TEAMS.server.id, TEAMS.office), "a bot coming back").toEqual({ refused: "Scout is not a line that says where it lives." });
     expect(scoutOf(coming)!.movedTo).toMatchObject({ team: TEAMS.server, back: true });
 
-    const inTeam = place("cloud", { scout: "live" });
+    const inTeam = place("office", { scout: "live" });
     await inTeam.moves.hold("scout", ACME);
     inTeam.moves.moved("scout", ACME);
     expect(inTeam.moves.repoint("scout", ACME.id, TEAMS.server), "its routines are gone from here: it never comes back by a pointer").toEqual({ refused: "A line is pointed only at another place of your own." });

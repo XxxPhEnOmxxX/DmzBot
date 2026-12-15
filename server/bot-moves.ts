@@ -13,7 +13,7 @@
 //
 // A hold that asks to lapse (`lapse`) lets the bot go on by itself unless it is held again within HOLD_LAPSE_MS: the
 // computer that runs a move may sleep half-way, and the bot then goes on working where it is. Only the hold of a bot
-// leaving My Cloud or a server of the person's own lapses, and such a place is the side that switches first, so before
+// leaving a server of the person's own lapses, and such a place is the side that switches first, so before
 // its switch the bot is live there and nowhere else. A computer's hold, and a returning hold anywhere, never lapses: by
 // the time it would, the other side may already have switched, and letting go then would make two live copies, or none.
 //
@@ -24,7 +24,7 @@
 //
 // The invariant, at every point of any order of holds, copies, switches, arrivals, lapses, crashes and retries the two
 // sides can see: the bot is never live in two places. It is live in none only while a move holds it: paused at its place
-// until the move goes on or (My Cloud's hold) lapses, or between the two switch steps, from where the move only goes
+// until the move goes on or (a server's hold) lapses, or between the two switch steps, from where the move only goes
 // forward. Between moves it is live in exactly one, and a try always finishes (bot-moves.test.ts, "the invariant").
 import type { BotMovedTo } from "../shared/wire.ts";
 import { peerKey } from "./bot-link/protocol.ts";
@@ -60,10 +60,9 @@ export interface BotMovesDeps {
   /** A turn or a routine run of this bot is going. */
   busy(botId: string): boolean;
   now?: () => number;
-  /** What this server is: My Cloud (the default), one of the person's computers, or a server of their own. On a computer
-   * or a server what arrives keeps webhooks, app events and new command MCP servers off; only a computer's hold never
-   * lapses. */
-  selfKind?: "computer" | "server" | "cloud";
+  /** What this server is: one of the person's computers, or a server of their own. What arrives keeps webhooks, app
+   * events and new command MCP servers off; only a computer's hold never lapses. */
+  selfKind: "computer" | "server";
   /** Nobody but its one owner can sign in here (own-home.ts takesMove). Read on every ask. */
   takesMove?(): boolean;
   /** This server's environment id: a move never names the place it is asked at. */
@@ -118,9 +117,7 @@ export function assertBotHere(bot: Pick<BotRecord, "name"> & { movedTo?: BotMove
 
 export function createBotMoves(deps: BotMovesDeps) {
   const now = deps.now ?? Date.now;
-  const selfKind = deps.selfKind ?? "cloud";
-  /** A computer or a server of the person's own runs what it mounts as the person: what arrives is switched on with care. */
-  const guarded = selfKind !== "cloud";
+  const selfKind = deps.selfKind;
   const selfTeam = deps.self ? `${SERVER_TEAM_PREFIX}s${peerKey(deps.self)}` : null;
   let closed = false;
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -219,21 +216,20 @@ export function createBotMoves(deps: BotMovesDeps) {
     const routines = named(deps.routines()?.listRoutines(), bot.id, keys, "routine");
     const webhooks = named(deps.webhooks()?.list(), bot.id, keys, "webhook");
     const appEvents = named(deps.appEvents()?.list(), bot.id, keys, "app-event");
-    const mcpServers = guarded ? newCommandServers(bot, held.had) : [];
+    // A computer or a server of the person's own runs what it mounts as the person: what arrives is switched on with care.
+    const mcpServers = newCommandServers(bot, held.had);
     return { v: 1, from: held.team, hold: held.at, at: now(), place: selfKind,
-      on: { routines, webhooks: guarded ? [] : webhooks, appEvents: guarded ? [] : appEvents },
-      offHere: { webhooks: guarded ? webhooks : [], appEvents: guarded ? appEvents : [], mcpServers } };
+      on: { routines, webhooks: [], appEvents: [] },
+      offHere: { webhooks, appEvents, mcpServers } };
   }
 
   const moves = {
     selfKind,
     /** Why no move between the person's places begins here now, or null: someone else can sign in. */
     refusal: (): string | null => (deps.takesMove?.() ? null : NOT_ONE_OWNER),
-    /** Why a bot from that place is not made here by a move (POST /api/bots `arriving`), or null. My Cloud takes one
-     * from a computer whoever else has a link to it, as it always did, and none from a server yet. */
+    /** Why a bot from that place is not made here by a move (POST /api/bots `arriving`), or null. */
     arrivalRefusal(teamId: string): string | null {
       if (teamId === selfTeam) return "A bot does not move to the place it is in.";
-      if (selfKind === "cloud") return serverTeam(teamId) ? "My Cloud does not take a bot from a server yet." : null;
       return moves.refusal();
     },
     /** The bot stops here for the move: no turns, its automations off and its waits cancelled. Busy while it answers; a
@@ -242,7 +238,7 @@ export function createBotMoves(deps: BotMovesDeps) {
     //
     // For the engine that runs a move (slice B): holding again after a lapse is not a renewal but a new hold, with a new
     // `at`, and the bot may have worked in between; whenever the `at` it gets back changes, the move copies again before
-    // it switches. `lapse` is honoured only on My Cloud's hold of a bot leaving it (see the top of this file).
+    // it switches. `lapse` is honoured only on a server's hold of a bot leaving it (see the top of this file).
     async hold(botId: string, team: Team, { lapse = false, back = false }: { lapse?: boolean; back?: boolean } = {}): Promise<HoldAnswer> {
       const bot = deps.store.bot(botId);
       if (!bot) return { refused: "This bot is no longer here." };
@@ -331,7 +327,7 @@ export function createBotMoves(deps: BotMovesDeps) {
       if (!personalTeam(held.team.id) || held.team.id !== team.id) return { refused: botMoveRefusal(bot)! };
       // A try to bring it back that stopped left the newer side's fields on its line: command servers it did not use here
       // before stay off.
-      if (guarded) switchOffServers(bot, newCommandServers(bot, held.had));
+      switchOffServers(bot, newCommandServers(bot, held.had));
       set(botId, undefined, { hidden: false });
       return { released: true };
     },

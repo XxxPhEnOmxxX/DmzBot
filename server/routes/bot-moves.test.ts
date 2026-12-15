@@ -23,7 +23,7 @@ const ACME = { id: "0b6f8e52-9d6c-4f0e-8f43-2f0c3cf8c1d2", name: "Acme" };
 const OWNER = { kind: "session", scopes: ["admin"], owner: true } as unknown as RequestAuth;
 const ADMIN = { kind: "session", scopes: ["admin"] } as unknown as RequestAuth;
 
-function fixture(selfKind: "computer" | "server" | "cloud", { takesMove = true } = {}) {
+function fixture(selfKind: "computer" | "server", { takesMove = true } = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-move-routes-"));
   dirs.push(dataDir);
   const open = { takesMove };
@@ -77,7 +77,7 @@ describe("a move with a server of the person's own asks with states of its own",
   });
 
   it("the older states never take a server's id, on any kind of place: 400, nothing held, no routine removed", async () => {
-    for (const kind of ["computer", "server", "cloud"] as const) {
+    for (const kind of ["computer", "server"] as const) {
       const fx = fixture(kind);
       for (const body of [{ state: "moving" }, { state: "moving", lapse: true }, { state: "returning" }, { state: "moved" }, { state: "arrived", on: [] }]) {
         const { state, ...more } = body;
@@ -106,7 +106,7 @@ describe("a move with a server of the person's own asks with states of its own",
     expect(fx.removed).toEqual([]);
   });
 
-  it("a server takes only the place states; a computer and My Cloud keep the ones they had", async () => {
+  it("a server takes only the place states; a computer keeps the ones it had", async () => {
     const garage = fixture("server");
     for (const state of ["moving", "returning", "moved"]) expect((await garage.post(state, LAPTOP)).status).toBe(400);
     expect((await garage.post("arrived", LAPTOP, { on: [] })).status).toBe(400);
@@ -116,10 +116,10 @@ describe("a move with a server of the person's own asks with states of its own",
     expect((await garage.ask("DELETE", "/api/bot-moves/scout")).body).toEqual({ v: 1, released: true });
     expect(live(garage.scout())).toBe(true);
 
-    const cloud = fixture("cloud", { takesMove: false });
-    expect((await cloud.post("moving", ACME, {}, ADMIN)).status).toBe(200);
-    expect((await cloud.post("moved", ACME, {}, ADMIN)).status).toBe(200);
-    expect(cloud.removed, "into a team, as before").toEqual(["scout"]);
+    const laptop = fixture("computer", { takesMove: false });
+    expect((await laptop.post("moving", ACME, {}, ADMIN)).status).toBe(200);
+    expect((await laptop.post("moved", ACME, {}, ADMIN)).status).toBe(200);
+    expect(laptop.removed, "into a team, as before").toEqual(["scout"]);
   });
 
   it("a bot arrives on a server held, is made live by place-arrived, and the computer's line of it comes back by `back`", async () => {

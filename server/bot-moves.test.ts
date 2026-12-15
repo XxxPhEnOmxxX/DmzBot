@@ -42,12 +42,13 @@ function setup({ busy = false, waits = null as WaitManager | null } = {}) {
     waits: () => waits,
     busy: () => busy,
     now: () => 1_000,
+    selfKind: "computer",
   });
   return { moves, bots, routines, hooks, events, removed };
 }
 const on = (list: Array<{ id: string; enabled: boolean }>) => Object.fromEntries(list.map((entry) => [entry.id, entry.enabled]));
 
-describe("My Cloud holding a bot while it moves into a team", () => {
+describe("this computer holding a bot while it moves into a team", () => {
   it("takes no turns and switches off its automations, keeping which were on; holding it again changes nothing", async () => {
     const { moves, bots, routines, hooks, events } = setup();
     expect(await moves.hold("scout", ACME)).toEqual({ movedTo: { team: ACME, state: "moving", at: 1_000, held: ["routine:brief", "webhook:hook", "app-event:mail"] } });
@@ -113,7 +114,7 @@ describe("a bot moving from this computer to a server of the person's own", () =
       store: { bot: (id) => (bots.get(id) as unknown as BotRecord) ?? null, patchBot: (id, patch) => Object.assign(bots.get(id)!, patch) as unknown as BotRecord, groups,
         patchGroup: (id, patch) => Object.assign(groups.find((group) => group.id === id)!, patch) },
       routines: () => ({ listRoutines: () => routines as never, update: (id: string, patch: { enabled?: boolean }) => Object.assign(routines.find((routine) => routine.id === id)!, patch) as never, removeForBot: (botId: string) => { removed.push(botId); } }),
-      webhooks: () => null, appEvents: () => null, waits: () => null, busy: () => false,
+      webhooks: () => null, appEvents: () => null, waits: () => null, busy: () => false, selfKind: "computer",
     });
     return { moves, bots, groups, routines, removed };
   }
@@ -185,7 +186,7 @@ describe("a bot coming back from a server of the person's own to this computer, 
         removeForBot: (botId: string) => { removed.push(botId); } }),
       webhooks: () => ({ list: () => hooks as never, update: (id: string, patch: unknown) => Object.assign(hooks.find((hook) => hook.id === id)!, patch as object) as never }),
       appEvents: () => ({ list: () => events as never, update: async (id: string, patch: unknown) => Object.assign(events.find((event) => event.id === id)!, patch as object) as never }),
-      waits: () => null, busy: () => busy, now: () => clock, selfKind: computer ? "computer" as const : "cloud" as const,
+      waits: () => null, busy: () => busy, now: () => clock, selfKind: computer ? "computer" as const : "server" as const,
       mcp: () => ({ all: ["notes", "shell", "docs"], command: ["notes", "shell"] }),
       arrivals: arrivalsFile(dir),
       stays: () => ({ logins: 2, secrets: 1, onePassword: true, connections: ["linear"] }),
@@ -270,7 +271,7 @@ describe("a bot coming back from a server of the person's own to this computer, 
     expect(scoutOf(fresh.bots).mcpServers).toEqual(["docs"]);
   });
 
-  it("on My Cloud, a bot leaving for a computer keeps its routines there, off, and the answer says what stays; going there again switches on all that was on", async () => {
+  it("on a server of the person's own, a bot leaving for a computer keeps its routines there, off, and the answer says what stays; going there again switches its routines on, its webhooks and app events stay off", async () => {
     const cloud = place({ computer: false, scout: "live" });
     cloud.routines[0]!.enabled = true;
     cloud.hooks[0]!.enabled = true;
@@ -284,8 +285,8 @@ describe("a bot coming back from a server of the person's own to this computer, 
     const again = place({ computer: false });
     await again.moves.hold("scout", LAPTOP, { back: true });
     const arrived = await again.moves.arrived("scout", LAPTOP, ["routine:brief", "webhook:orders", "app-event:mail"]);
-    expect(arrived).toMatchObject({ arrived: { place: "cloud", on: { routines: [{ id: "brief" }], webhooks: [{ id: "orders" }], appEvents: [{ id: "mail" }] }, offHere: { webhooks: [], appEvents: [], mcpServers: [] } } });
-    expect([again.routines[0]!.enabled, again.hooks[0]!.enabled, again.events[0]!.enabled, live(scoutOf(again.bots))]).toEqual([true, true, true, true]);
+    expect(arrived).toMatchObject({ arrived: { place: "server", on: { routines: [{ id: "brief" }], webhooks: [], appEvents: [] }, offHere: { webhooks: [{ id: "orders" }], appEvents: [{ id: "mail" }] } } });
+    expect([again.routines[0]!.enabled, again.hooks[0]!.enabled, again.events[0]!.enabled, live(scoutOf(again.bots))]).toEqual([true, false, false, true]);
   });
 
   it("a lapsing hold not renewed lets the bot go on where it is, as it was; renewed, it holds; one that moved never lapses", async () => {
@@ -460,7 +461,7 @@ describe("a bot coming back from a server of the person's own to this computer, 
           get bots() { return [...bots.values()] as never; },
         },
         routines: () => null, webhooks: () => null, appEvents: () => null, waits: () => null,
-        busy: () => false, now: () => clock, selfKind: "cloud", lapseCheckMs: 15_000,
+        busy: () => false, now: () => clock, selfKind: "server", lapseCheckMs: 15_000,
       });
       expect(setIntervalSpy).not.toHaveBeenCalled();
 
