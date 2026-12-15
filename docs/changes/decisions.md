@@ -1957,7 +1957,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 ## 2026-12-15 — Achados da 2026-12-15-07: restos do serviço gerenciado e a chave da Composio no app instalado
 
 - **Pergunta:** a 2026-12-15-07 reescreve só a página de apps conectados. O executor e o Code Review acharam, fora do escopo: a interface e outras páginas ainda apontam para o serviço gerenciado ou para um rótulo que não existe; o modo `managed` ficou como código morto; e o app instalado apaga a chave pessoal da Composio na partida.
-- **Citação:** decisão do orquestrador de registrar; a trilha proposta vai ao usuário com a próxima prestação de contas.
-- **Escopo:** 2026-12-15-14 e 2026-12-15-15; as chamadas do X de `server/included-services.ts` (`DMZ_CLOUD_X_URL`/`TOKEN`) ficam com a 2026-12-13-06 (T10), que retira o que só serve ao Cloud.
+- **Citação:** "Não quero registrar mais mudanças agora, realmente é obrigátorio fazer isso agora ?"
+- **Escopo:** os dois achados; as chamadas do X de `server/included-services.ts` (`DMZ_CLOUD_X_URL`/`TOKEN`) ficam com a 2026-12-13-06 (T10), que retira o que só serve ao Cloud.
 - **Validade:** até a entrega de cada uma.
-- **Efeito:** registradas como `aberta`, sem executor. A página da 15-07 deixa de prometer guarda segura da chave; o comportamento muda só na 15-15.
+- **Efeito:** os dois achados não entram no registro agora: ficam anotados aqui como candidatos (restos do serviço gerenciado na interface, nas páginas `self-hosted-composio.mdx`, `troubleshooting/connected-apps.mdx` e `github-sign-in.mdx` e no código morto do modo `managed`; e a chave pessoal da Composio apagada na partida do app instalado por `secureComposioConfig()`), para registro quando o usuário pedir. A página da 15-07 deixa de prometer guarda segura da chave.
