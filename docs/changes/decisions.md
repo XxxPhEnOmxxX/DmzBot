@@ -1422,3 +1422,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-13-05, 2026-12-14-26 e 2026-12-14-28.
 - **Validade:** até a entrega da 2026-12-14-26.
 - **Efeito:** opção C. O comportamento atual já falha fechado (o turno nunca é dono). A 2026-12-14-26, que retira o loopback, a confiança `service` e `ownerOrAdmin` (Q308), define na spec a representação própria do auth do turno (um `kind` ou equivalente) e fecha o achado com teste; o ledger da 05 registra o achado como aberto com esta entrada.
+
+<a id="planos-da-14-24-e-da-14-29"></a>
+
+## 2026-12-14 — Planos curtos da 2026-12-14-24 e da 2026-12-14-29 aprovados
+
+- **Pergunta:** aprovar os planos curtos das duas correções, apresentados no chat.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-14-24 e 2026-12-14-29.
+- **Validade:** até a entrega de cada uma.
+- **Efeito:**
+  - **2026-12-14-24** (depois do merge da 2026-12-13-05): testes vermelhos primeiro no modo servidor (loopback, rede privada e redirecionamento para eles); `server/connector-files.ts` (upload por `PUT`) e `server/email/discover.ts` (configuração automática) passam a `serverFetch(env)`; o download pelo link que o provedor devolve em `server/video-generation.ts` também; `server/mcp-public-url.ts` decide pela lista única (`isFixedBlock`); a conexão IMAP/SMTP confere o endereço resolvido antes de conectar se der sem dependência nova, senão o executor pergunta; `remote-teammates` fica fora (sai na 2026-12-14-26, Q305); modo local igual; checks rápidos, testes do que foi tocado, commit `fix(servidor)`.
+  - **2026-12-14-29** (depois do merge da 2026-12-14-21): os dois trechos entram no teste de privacidade que a 14-21 estende, vermelho, reescrita só com o que vale hoje (regra da opção A), verde, lint, commit `fix(interface)`, PR e Code Review do #8.
