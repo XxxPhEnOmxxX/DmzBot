@@ -57,6 +57,7 @@ Rodada 1: o usuário aceitou todas as recomendações e, na Q297, escolheu pausa
 | Q334 | As telas de `src/` que importam módulos do desktop que saem (trilho e lugares, empréstimo, organização e backups, instalação de servidores) saem no passo 6a; o passo 7 fica com o resto da interface, os catálogos e a documentação. Revê a Q320 só nisso. |
 | Q335 | Aceita a janela sem desktop entre o passo 4 e o 6a, sem release nela; os testes de CI que sobem o servidor embutido saem no passo 4; o 6a vem logo depois do 4, antes do passo 5. |
 | Q336 | A 2026-12-12-09 tem prioridade em `deploy/`: o passo 5 vem depois das tarefas de `deploy/` dela, e o 6b espera a Tarefa 6 dela (`shellApi`); os passos 2, 3, 4 e 6a não dependem dela. |
+| Q337 | O passo 2 da 14-26 (fixture e desenvolvimento) começa logo depois do merge da 2026-12-13-05, em paralelo com a 2026-12-13-06; a 2026-12-12-09 começa quando o passo 2 terminar. Os demais passos seguem depois da 13-06. Revê a Q327 e a Q329 só nisso. |
 
 ## Fora do escopo
 
