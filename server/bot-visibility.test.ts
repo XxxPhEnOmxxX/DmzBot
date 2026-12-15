@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { BOT_MANAGERS_KEY } from "./audience.ts";
 import {
   audienceWithin,
   intersectAudience,
@@ -573,6 +574,16 @@ describe("a Team Cloud's audiences", () => {
     expect(plain().bot("adas-maus")).toBe(false);
     active = true;
     expect([manager().bot("adas-maus"), manager().level("adas-maus")], "reactivated, it is hers alone again").toEqual([false, "none"]);
+  });
+
+  it("a server's conversation whose person was lost is read by whoever manages bots and reads the bot, and by nobody else", () => {
+    const lost = (threadId: string) => (["t-pub-2", "t-hr", "t-gone"].includes(threadId) ? `member:${BOT_MANAGERS_KEY}` as const : audienceOf(threadId));
+    const set = (viewer: Viewer, person: string) => new VisibleSet(bots, groups, viewer, undefined, { of: lost, person });
+    const ben = set({ kind: "member", email: "ben@example.test", person: BEN_KEY, manages: true }, BEN_KEY);
+    const bob = set({ kind: "member", email: "bob@example.test", person: BEN_KEY }, BEN_KEY);
+    expect([ben.thread("t-pub-2"), ben.thread("t-hr")], "Ben manages bots, and reads Pub but not HR").toEqual([true, false]);
+    expect([bob.thread("t-pub-2"), bob.thread("t-hr")]).toEqual([false, false]);
+    expect([ben.hides("t-pub-2"), ben.hides("t-gone")], "one no bot has any more is nobody's").toEqual([false, true]);
   });
 
   it("a bot's reorder is no bot's route", () => {

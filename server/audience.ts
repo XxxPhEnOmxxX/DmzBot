@@ -2,11 +2,16 @@
 // `room:<id>` (whoever sees the room) or `member:<person>` (that person only: an Admin is no exception). A turn reads
 // only inputs whose audience includes everyone who will see its answer, and writes only into its own audience. On a My
 // Cloud one person uses everything, so every audience there is the team's and nothing here changes what that Cloud does.
+import { createHash } from "node:crypto";
+
 import { isPersonKey } from "../shared/bot-access.ts";
 
 export type Audience = "team" | `room:${string}` | `member:${string}`;
 
 export const TEAM_AUDIENCE: Audience = "team";
+/** The audience a server's conversation is private to once its person was lost: whoever has bots.manage and reads the
+ * bot (bot-visibility.ts). Never a person. */
+export const BOT_MANAGERS_KEY = `p_${createHash("sha256").update("bot-managers").digest("base64url").slice(0, 22)}`;
 const ID = /^[\w-]{1,200}$/;
 
 export function roomAudience(groupId: string): Audience {
@@ -114,9 +119,10 @@ export interface ServerConversations {
 }
 
 /** A conversation's audience on a server, where the team has none (ADR 0011, items 2.1 and 2.7): a room's is the room's;
- * one a person opened or was recorded on is theirs; one a bot opened from a room or another conversation has that one's;
- * any other, kept from before anybody was recorded, is the bot's owner's, as of now. Security invariant: what resolves to
- * none of these (its source is gone, the bot has no owner, no bot has it) is private to nobody, never to everyone. */
+ * one a person opened or was recorded on is theirs; one a bot opened from a room or another conversation has that one's.
+ * Security invariant: one of a person's bot whose person was lost (thread-starters.json damaged or a save lost before a
+ * restart) is whoever manages bots and reads the bot's, never the bot's owner's; what resolves to none of these (its
+ * source is gone, the bot has no owner, no bot has it) is private to nobody, never to everyone. */
 export function serverThreadAudience(threadId: string, at: ServerConversations): Audience {
   const followed = new Set<string>();
   for (let id = threadId; !followed.has(id);) {
@@ -128,8 +134,8 @@ export function serverThreadAudience(threadId: string, at: ServerConversations):
     if (!conversation) break;
     if (conversation.openedFrom === undefined) {
       const { owner } = conversation;
-      // One marked as nobody's was opened for nobody, which the owner is not.
-      return starter === undefined && owner !== null && isPersonKey(owner) ? memberAudience(owner) : memberAudience(at.nobody);
+      // One marked as nobody's was opened for nobody, which whoever manages bots is not either.
+      return starter === undefined && owner !== null && isPersonKey(owner) ? memberAudience(BOT_MANAGERS_KEY) : memberAudience(at.nobody);
     }
     followed.add(id);
     id = conversation.openedFrom;
