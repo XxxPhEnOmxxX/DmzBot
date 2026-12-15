@@ -41,10 +41,6 @@ export interface TeamOwnerRouteDeps {
   presence?(email: string): PersonPresence;
 }
 
-
-
-
-
 export function createTeamOwnerRoutes(deps: TeamOwnerRouteDeps): RouteHandler {
   const recordOwner = (auth: RequestAuth, bot: BotRecord, previous: string | null | undefined) => {
     const now = botOwner(bot);

@@ -323,7 +323,6 @@ describe("a self-hosted server's turns at once", () => {
     expect(server({ pids: 512, turns: 40 }).memory.most()).toBe(40);
   });
 
-
   it("queues the turn past the number, saying it waits on this server, and starts it when one ends", async () => {
     const s = server({ pids: 4096, turns: 2 });
     expect(await s.start("a")).toBe(true);
@@ -582,7 +581,6 @@ describe("a new engine that never comes up", () => {
     expect(s.memory.most()).toBe(before);
     expect(s.memory.counts().starvedEver).toBe(0);
   });
-
 
   it("is left alone under a real shortage while its processes still work or a child runs (npx installing), and stopped once they are idle", async () => {
     vi.useFakeTimers();

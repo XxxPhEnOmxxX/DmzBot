@@ -18,6 +18,8 @@ describe("the passkey notice a bot gets", () => {
     expect(notice).toContain("this Google account wants a passkey");
     expect(notice.indexOf("Choose \"Try another way\" on this page")).toBeLessThan(notice.indexOf("connected apps"));
     expect(notice).toContain("take a snapshot to see them), or use the person's own computer's browser");
+    // The Cloud's shared computers are gone: the notice never sends the bot to them again.
+    expect(notice).not.toContain("list_shared_computers");
     expect(passkeyNotice("microsoft", "server")).toContain("\"Other ways to sign in\"");
   });
 
