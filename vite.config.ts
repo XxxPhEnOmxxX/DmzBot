@@ -9,6 +9,7 @@ import { devProxy, readDevSession } from "./scripts/dev-proxy.ts";
 import { DurationSequencer } from "./scripts/testing/duration-sequencer.ts";
 import { defaultDataDir } from "./server/data-dir.ts";
 import { hostE2eOnly, portableE2eFiles } from "./scripts/testing/host-e2e.ts";
+import { testTempRoot } from "./server/testing/global-setup.ts";
 import { hostTimeout } from "./server/testing/host-timeout.ts";
 
 // The About dialog's version, inlined at build time: the preload bridge is
@@ -19,6 +20,9 @@ const { version } = JSON.parse(
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 const workers = Number(process.env.DMZ_VITEST_WORKERS) || 1;
+// Where this run's workers (and the children that inherit their environment) find their temp folder: server/testing/global-setup.ts
+// creates it before the first file and removes it after the last.
+const tempRoot = testTempRoot();
 const page = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
 /** The window's rail of places loads /rail: rail.html, its own small page, in development as from the server. */
@@ -87,6 +91,8 @@ export default defineConfig(({ command }) => ({
     // DMZ_VITEST_SKIP the slow e2e files a pull request leaves to main (prDeferredE2e in scripts/ci-scope.mjs).
     exclude: [...configDefaults.exclude, ...(hostE2eOnly() ? portableE2eFiles(root, include) : []),
       ...(process.env.DMZ_VITEST_SKIP ?? "").split(/\s+/).filter(Boolean)],
+    globalSetup: ["server/testing/global-setup.ts"],
+    env: { TEMP: tempRoot, TMP: tempRoot, TMPDIR: tempRoot },
     setupFiles: ["server/testing/setup.ts", "src/testing/all-locales.ts"],
     // One file at a time by default: the suite spawns fake provider CLIs and real
     // harness servers, which a laptop feels. CI sets its runner's count (scripts/ci-scope.mjs).
