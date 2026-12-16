@@ -458,7 +458,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const threadId = body.threadId ?? group.threadId;
       const trigger = usageTriggerFor(auth);
       try {
-        assertWithinBudget(cfg, DATA_DIR);
+        assertWithinBudget(cfg, DATA_DIR, undefined, conversationLanguage(threadId));
       } catch (error) {
         return json(res, 409, { error: error instanceof Error ? error.message : String(error), code: "spend_cap", ...userErrorFields(error) });
       }

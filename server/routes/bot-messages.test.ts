@@ -21,7 +21,7 @@ import { Store, type Message } from "../store.ts";
 import { sendingSession } from "../sending-sessions.ts";
 import { ownWindowLine } from "../own-window-sends.ts";
 import { typedWords } from "../typed-sends.ts";
-import { USER_ERROR } from "../user-errors.ts";
+import { USER_ERROR, userErrorThrown } from "../user-errors.ts";
 import { BROWSER_PAGE_SOURCE, BROWSER_TAB_SOURCE } from "../browser-page.ts";
 import { createBotMessageRoutes, type BotMessageRouteDeps } from "./bot-messages.ts";
 import { dispatchRoutes } from "./table.ts";
@@ -221,6 +221,28 @@ describe("POST /api/threads/:id/respond skill batches", () => {
     expect(resolveSkillRequest).toHaveBeenCalledWith(expect.objectContaining({
       botId: f.bot.id, threadId: f.threadId, requestId: "batch", behavior: "allow", decisions, reviewedSha256ByStage,
     }));
+  });
+});
+
+describe("POST /api/threads/:id/respond, a late answer at the spend limit", () => {
+  it("refuses with the key and the amount for the person's language, not only the English", async () => {
+    let f!: Awaited<ReturnType<typeof fixture>>;
+    f = await fixture({
+      requestBehavior: (value: unknown) => value === "answer" ? value : null,
+      answeredIn: (thread: string) => thread,
+      cardAnswerRefusal: () => null,
+      answeringCardAs: async (_auth: unknown, _thread: string, _request: string, work: () => Promise<unknown>) => await work(),
+      resolveAndSendTrust: () => false,
+      resolveSkillRequest: () => ({ claimed: false }),
+      sendSkillResolution: () => false,
+      harnessCardOutcome: async () => null,
+      botForThread: (botId: string) => f.store.bot(botId),
+      answerRequest: async () => "unavailable",
+      deliverLateQuestionAnswer: async () => { throw Object.assign(userErrorThrown("serverError.spend.limitReached", { limit: "US$\u00a05,00" }), { status: 409, code: "spend_cap" }); },
+    });
+    f.store.appendMessage(f.threadId, { role: "bot", kind: "options", card: { title: "Q", subtitle: "Send it?", options: ["Yes", "No"], requestId: "q1", requestType: "question" } });
+    const answer = await f.respond({ requestId: "q1", behavior: "answer", message: "Yes" });
+    expect(answer).toMatchObject({ status: 409, body: { errorKey: "serverError.spend.limitReached", errorParams: { limit: "US$\u00a05,00" } } });
   });
 });
 

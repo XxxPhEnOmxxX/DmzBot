@@ -6985,7 +6985,7 @@ async function acceptDirectSend(
 
 const personReplies = createPersonReplies({
   store, sendSequencer, messageSender, usageTriggerFor, groupThreadIsWorking, startGroupTurn, startOrQueueDirectMessage,
-  assertWithinBudget: () => assertWithinBudget(cfg, DATA_DIR),
+  assertWithinBudget: (threadId) => assertWithinBudget(cfg, DATA_DIR, undefined, threadLanguage(threadId)),
 });
 const deliverLateQuestionAnswer: typeof personReplies.deliverLateQuestionAnswer = async (auth, threadId, requestId, answer, cardMessage, owner, via, callId) =>
   askCards.answerParked(threadId, requestId, answer) ? { queued: false } : personReplies.deliverLateQuestionAnswer(auth, threadId, requestId, answer, cardMessage, owner, via, callId);

@@ -44,7 +44,7 @@ import { noteTypedSend } from "../typed-sends.ts";
 import { engineSessionOutdated, startFresh } from "../fresh-start.ts";
 import { parseMentionPicks } from "../../shared/room-mentions.ts";
 import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
-import { refusalBody, refusalText, userError } from "../user-errors.ts";
+import { refusalBody, refusalText, userError, userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type { ReviewReport } from "../skill-review.ts";
 import { refineFocus } from "../review-signals.ts";
@@ -743,7 +743,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
             const reply = await deliverLateQuestionAnswer(auth, bot.threadId, requestId, answer, pending, bot);
             return json(res, 200, { ok: true, outcome: "answered", late: true, ...(reply.queued ? { queued: true } : {}) });
           } catch (error) {
-            return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued" });
+            return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued", ...userErrorFields(error) });
           }
         }
         return json(res, 200, { ok: true, outcome });
@@ -870,7 +870,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
             const reply = await deliverLateQuestionAnswer(auth, threadId, requestId, answer, pending, owner);
             return json(res, 200, { ok: true, outcome: "answered", late: true, ...(reply.queued ? { queued: true } : {}) });
           } catch (error) {
-            return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued" });
+            return json(res, 409, { error: error instanceof Error ? error.message : "the late answer could not be queued", ...userErrorFields(error) });
           }
         }
         return json(res, 200, { ok: true, outcome });
