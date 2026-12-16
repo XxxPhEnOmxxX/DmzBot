@@ -9,13 +9,11 @@ import type { ReleaseEntry } from "../../../shared/release-notes";
 import type { UpdaterState } from "@/lib/updater";
 import type { Announcements } from "./use-announcements";
 
-const f = vi.hoisted(() => ({ found: null as unknown as Announcements, dispatch: vi.fn(), state: { config: {} as Record<string, unknown> }, remembered: vi.fn() }));
+const f = vi.hoisted(() => ({ found: null as unknown as Announcements, dispatch: vi.fn(), state: { config: {} as Record<string, unknown> } }));
 vi.mock("./use-announcements", () => ({ useAnnouncements: () => f.found }));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: f.state, dispatch: f.dispatch }), api: vi.fn() }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/components/Avatar", () => ({ MascotAvatar: () => null }));
-vi.mock("../lazy-screens", () => ({ GrokMoveDialog: () => createElement("div", { "data-grok-move-dialog": "" }) }));
-vi.mock("@/lib/announcement-history", async original => ({ ...await original<typeof import("@/lib/announcement-history")>(), rememberNoticeSeen: f.remembered }));
 const { AnnouncementsPage } = await import("./AnnouncementsPage");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -47,16 +45,14 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root?.unmount()); root = null; host.remove(); vi.unstubAllGlobals(); delete (window as { ogb?: unknown }).ogb; });
 
 describe("Announcements", () => {
-  it("lists everything announced here, newest first, each with its date and words; the ModelGo offer and the Product Hunt launch are not in it", async () => {
+  it("lists everything announced here, newest first, each with its date and words; the ModelGo offer, the Product Hunt launch and the Grok Bot move are not in it", async () => {
     f.found = found(desktop);
     await open();
     expect(document.querySelector("h1")?.textContent).toBe("Announcements");
-    expect(rows().map(row => row.dataset.announcementItem)).toEqual([card.id, "grok-move-2026-11"]);
-    const grok = rows()[1]!;
-    expect(grok.querySelector("time")?.getAttribute("datetime")).toBe("2026-11-04T00:00:00.000Z");
-    expect(grok.textContent).toContain("Nov 4, 2026");
+    expect(rows().map(row => row.dataset.announcementItem)).toEqual([card.id]);
+    expect(rows()[0]!.querySelector("time")).not.toBeNull();
     expect(document.querySelector("[data-announcement-ended]")).toBeNull();
-    expect(document.body.textContent).not.toMatch(/ModelGo|Product Hunt/i);
+    expect(document.body.textContent).not.toMatch(/ModelGo|Product Hunt|Grok Bot/i);
   });
 
   it("a card's button does what its own notice did", async () => {
@@ -74,14 +70,6 @@ describe("Announcements", () => {
     f.found = found(browser, { unread: true });
     await open();
     expect(markRead).toHaveBeenCalledTimes(1);
-  });
-
-  it("a popup's row opens the popup again, outside the notice queue", async () => {
-    f.found = found(browser);
-    await open();
-    await click(rows().find(row => row.dataset.announcementItem === "grok-move-2026-11")?.querySelector("button"));
-    await click(document.querySelector("[data-grok-move-popup] [data-primary]"));
-    expect(document.querySelector("[data-grok-move-dialog]"), "Let's start opens the move, as from the popup").not.toBeNull();
   });
 
   it("shows a card's words in the person's language", async () => {
@@ -107,7 +95,7 @@ describe("Announcements", () => {
       desktopApp({ status: "idle" });
       f.found = withReleases();
       await open();
-      expect(rows().map(each => each.dataset.announcementItem).slice(0, 4)).toEqual(["release-0.1.175", card.id, "release-0.1.173", "grok-move-2026-11"]);
+      expect(rows().map(each => each.dataset.announcementItem).slice(0, 3)).toEqual(["release-0.1.175", card.id, "release-0.1.173"]);
       const latest = row("0.1.175");
       expect(latest.querySelector("time")?.textContent).toBe("Nov 21, 2026");
       expect(latest.textContent).toContain("What's new in 0.1.175");

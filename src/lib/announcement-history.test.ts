@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/state/store", () => ({ api: vi.fn() }));
 import { api } from "@/state/store";
 import { EMPTY_ONBOARDING, type OnboardingStatus } from "@/lib/onboarding";
-import { GROK_MOVE_NOTICE, TEAMS_NOTICE } from "@/lib/notices";
+import { TEAMS_NOTICE } from "@/lib/notices";
 import { announcementHistory, announcementsReadAt, announcementsUnread, BUILT_IN_ANNOUNCEMENTS, firstListedVersion, markAnnouncementsRead, READ_BASELINE, readMark,
   withDownloadedUpdate, type HistoryFacts, type PersonRecord } from "./announcement-history";
 import type { ReleaseEntry } from "../../shared/release-notes";
@@ -26,23 +26,15 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the built-in announcements", () => {
-  it("are one registry, each with its notice id, a date and its words: only the Grok Bot move", () => {
-    expect(ids(desktopHere)).toEqual([GROK_MOVE_NOTICE]);
-    for (const entry of BUILT_IN_ANNOUNCEMENTS) expect(Number.isFinite(Date.parse(entry.date)), entry.id).toBe(true);
-  });
-
-  it("list only what was for this person here, by each one's own rules", () => {
-    expect(ids({ ...desktopHere, branded: true }), "a branded build: nothing").toEqual([]);
-    expect(ids({ ...desktopHere, organization: true }), "an organization's desktop: nothing").toEqual([]);
-    expect(ids({ ...desktopHere, organization: null }), "while that is read, nothing").toEqual([]);
-    expect(ids({ ...desktopHere, remote: true }), "a desktop that is another computer's client: nothing").toEqual([]);
+  it("are one registry, now empty: the Grok Bot move, the last one, is gone", () => {
+    expect(BUILT_IN_ANNOUNCEMENTS).toEqual([]);
+    expect(ids(desktopHere)).toEqual([]);
   });
 
   it("the ModelGo offer and the Product Hunt launch are not announcements any more: they list nothing and raise no dot", () => {
     const gone = ["modelgo-offer-2026-11", "product-hunt-launch-2026-10", "boat-credit-2026-11"];
     const items = announcementHistory({ facts: desktopHere, cards: [], feedUpdatedAt: null, now: NOW });
     for (const id of gone) expect(items.map(item => item.id)).not.toContain(id);
-    expect(BUILT_IN_ANNOUNCEMENTS.map(entry => entry.id)).toEqual([GROK_MOVE_NOTICE]);
     for (const id of gone) storage.set(id, "1");
     const kept: PersonRecord = { record: record([...gone, readMark(NOW)]), desktopSeen: gone };
     expect(announcementsUnread(items, kept)).toBe(false);
@@ -51,7 +43,7 @@ describe("the built-in announcements", () => {
   it("a card from the file sits by its starts, else by when the file changed, among them", () => {
     const cards = [card("later", { starts: "2026-11-20T00:00:00Z" }), card("undated"), card("old", { starts: "2026-10-20T00:00:00Z" })];
     expect(ids(desktopHere, cards, Date.parse("2026-11-12T00:00:00Z")))
-      .toEqual(["later", "undated", GROK_MOVE_NOTICE, "old"]);
+      .toEqual(["later", "undated", "old"]);
   });
 });
 
@@ -88,8 +80,7 @@ describe("releases", () => {
 
   it("sit in the same newest-first timeline by their dates; a branded build lists none", () => {
     const order = listed(desktopHere).map(item => item.id);
-    expect(order.slice(0, 5)).toEqual(["release-0.1.175", "later", "release-0.1.173", "release-0.1.155", GROK_MOVE_NOTICE]);
-    expect(order.at(-1)).toBe(GROK_MOVE_NOTICE);
+    expect(order).toEqual(["release-0.1.175", "later", "release-0.1.173", "release-0.1.155"]);
     expect(listed({ ...desktopHere, branded: true }).some(item => item.source === "release")).toBe(false);
   });
 
@@ -154,7 +145,7 @@ describe("a Team Cloud's personal record", () => {
     expect(teamPersonalHint(TEAMS_NOTICE)).toBe(true);
     expect(teamPersonalHint(readMark(NOW))).toBe(true);
     expect(teamPersonalHint("announcements-read-x")).toBe(false);
-    expect(teamPersonalHint(GROK_MOVE_NOTICE), "other notices stay the team's").toBe(false);
+    expect(teamPersonalHint("two-places"), "other notices stay the team's").toBe(false);
     expect(newestReadMarkOnly(["a", readMark(5), readMark(9), "b", readMark(7)])).toEqual(["a", readMark(9), "b"]);
     expect(readMarkOf(["a"])).toBeNull();
     const own = [TEAMS_NOTICE, readMark(9)], team = ["tour-finished", TEAMS_NOTICE, readMark(3)];

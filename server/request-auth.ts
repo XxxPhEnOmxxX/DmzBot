@@ -777,8 +777,6 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   // server's URL or arguments hold.
   if (upper === "GET" && (/^\/api\/webhooks\/[\w-]+\/address$/.test(path) || /^\/api\/(?:bots\/[\w-]+\/)?local-computer$/.test(path) ||
     path === "/api/mcp/servers")) return true;
-  // Hands out what a Grok Bot wrote about the person, from their Downloads folder.
-  if (upper === "GET" && path === "/api/setup-import/grok") return true;
   // Tells how many chats answer and asks npm for engine and AI app versions: Update all's and Settings', never a local program's.
   if (path === "/api/updates/engines" || path === "/api/updates/clis") return true;
   // Holds this server's restart for an update: the updater's (Update all or the quiet install), never a local program's.
