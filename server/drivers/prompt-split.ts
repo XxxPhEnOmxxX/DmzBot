@@ -198,3 +198,80 @@ export function withVolatileNote(text: string, volatile: string, launch = false)
   const note = `<system-reminder>\n${body}\n</system-reminder>`;
   return text ? `${note}\n\n${text}` : note;
 }
+
+/** One volatile section of a turn's system prompt (SendTurnInput.systemVolatileSections). */
+export type VolatileSection = NonNullable<SendTurnInput["systemVolatileSections"]>[number];
+
+/** What a conversation holds of each volatile section: its label and a digest of its text, by section id. */
+export type VolatileSectionPrints = Record<string, { label: string; digest: string }>;
+
+export interface VolatileSectionChanges {
+  /** Sections new or changed since the conversation's copy, in prompt order. */
+  changed: VolatileSection[];
+  /** Labels of the sections the conversation holds that the turn no longer has. */
+  withdrawn: string[];
+}
+
+/** The turn's volatile sections, when they make up exactly the volatile half it carries; null sends the whole half. */
+export function volatileSectionsOf(turn: Pick<SendTurnInput, "systemVolatile" | "systemVolatileSections">): VolatileSection[] | null {
+  const sections = turn.systemVolatileSections;
+  if (!Array.isArray(sections) || typeof turn.systemVolatile !== "string") return null;
+  if (new Set(sections.map((section) => section.id)).size !== sections.length) return null;
+  return sections.map((section) => section.text).join("") === turn.systemVolatile ? sections : null;
+}
+
+export function volatileSectionPrints(sections: readonly VolatileSection[]): VolatileSectionPrints {
+  return Object.fromEntries(sections.map((section) => [section.id, { label: section.label, digest: digest(section.text) }]));
+}
+
+/** `resend`: ids sent again even when unchanged, as the mentions of a turn that tags teammates. */
+export function volatileSectionChanges(
+  sections: readonly VolatileSection[],
+  held: VolatileSectionPrints,
+  resend: readonly string[] = [],
+): VolatileSectionChanges {
+  const now = new Set(sections.map((section) => section.id));
+  return {
+    changed: sections.filter((section) => held[section.id]?.digest !== digest(section.text) || resend.includes(section.id)),
+    withdrawn: Object.entries(held).filter(([id]) => !now.has(id)).map(([, held]) => held.label),
+  };
+}
+
+export const VOLATILE_SECTIONS_NOTE_PREFIX =
+  "These parts of your instructions changed. Each one replaces your earlier copy of the same part; the parts not named here still stand as they were.";
+
+/** The changed sections, each under its label, and the withdrawn ones by label; empty when nothing changed. */
+export function volatileSectionsNote({ changed, withdrawn }: VolatileSectionChanges): string {
+  if (!changed.length && !withdrawn.length) return "";
+  const parts = changed.map((section) => `[${section.label}]\n${section.text.trim()}`);
+  if (withdrawn.length) parts.push(`These parts are no longer in your instructions; disregard your earlier copy of them: ${withdrawn.join(", ")}.`);
+  return `${VOLATILE_SECTIONS_NOTE_PREFIX}\n\n${parts.join("\n\n")}`;
+}
+
+/** volatileSectionsNote as a reminder in a Claude turn, like withVolatileNote; `text` alone when nothing changed. */
+export function withVolatileSectionsNote(text: string, changes: VolatileSectionChanges): string {
+  const body = volatileSectionsNote(changes);
+  if (!body) return text;
+  const note = `<system-reminder>\n${body}\n</system-reminder>`;
+  return text ? `${note}\n\n${text}` : note;
+}
+
+/** The prints of the sections a turn lists, or null when it lists none, so the next warm turn sends the whole half. */
+export function listedSectionPrints(turn: Pick<SendTurnInput, "systemVolatile" | "systemVolatileSections">): VolatileSectionPrints | null {
+  const sections = volatileSectionsOf(turn);
+  return sections && volatileSectionPrints(sections);
+}
+
+/** What a turn on a warm Claude process sends: section by section once the conversation holds a listed copy
+ * (`held.sections`), else the whole volatile half when it changed or the turn tags teammates, as when it launched. */
+export function warmVolatileText(
+  turn: Pick<SendTurnInput, "text" | "systemVolatile" | "systemVolatileSections" | "mentionTurn">,
+  held: { volatile: string | null; sections: VolatileSectionPrints | null },
+): string {
+  const volatile = turn.systemVolatile ?? "", sections = volatileSectionsOf(turn);
+  if (sections && held.sections && held.volatile !== null) {
+    return withVolatileSectionsNote(turn.text, volatileSectionChanges(sections, held.sections, turn.mentionTurn ? ["mentions"] : []));
+  }
+  const same = !turn.mentionTurn && (volatile === held.volatile || (held.volatile === null && !volatile.trim()));
+  return same ? turn.text : withVolatileNote(turn.text, volatile, held.volatile === null);
+}

@@ -10,6 +10,10 @@ import {
   volatileContextNote,
   withContextNote,
   writePromptSplitReceipt,
+  volatileSectionChanges,
+  volatileSectionPrints,
+  volatileSectionsNote,
+  volatileSectionsOf,
 } from "./prompt-split.ts";
 import type { PromptSplitReceipt } from "./prompt-split.ts";
 
@@ -196,4 +200,47 @@ it("tells a session that holds the stable half that the volatile half was cleare
   const previous = promptSplitFingerprints("stable one", "the open task");
   expect(splitSessionNote("stable two", "", previous).note).toContain("have been cleared");
   expect(splitSessionNote("stable two", "", promptSplitFingerprints("stable one", "")).note).toBe("");
+});
+
+describe("volatile sections", () => {
+  const availability = { id: "availability", label: "Team availability", text: "\n\nAda is free." };
+  const mentions = { id: "mentions", label: "Mentions", text: "\n\nTagged: @Testy" };
+  const memory = { id: "memory", label: "Memory", text: "\n\nLikes tea." };
+
+  it("names only the sections that changed, each as the new copy of its part", () => {
+    const held = volatileSectionPrints([availability, mentions, memory]);
+    const changes = volatileSectionChanges([{ ...availability, text: "\n\nAda is busy." }, mentions, memory], held);
+    expect(changes.changed.map((section) => section.id)).toEqual(["availability"]);
+    expect(changes.withdrawn).toEqual([]);
+    const note = volatileSectionsNote(changes);
+    expect(note).toContain("Team availability");
+    expect(note).toContain("Ada is busy.");
+    expect(note).toContain("replaces");
+    expect(note).not.toContain("Tagged: @Testy");
+    expect(note).not.toContain("Likes tea.");
+  });
+
+  it("says nothing when no section changed, and resends the mentions of a tagged turn alone", () => {
+    const held = volatileSectionPrints([availability, mentions, memory]);
+    expect(volatileSectionsNote(volatileSectionChanges([availability, mentions, memory], held))).toBe("");
+    const tagged = volatileSectionChanges([availability, mentions, memory], held, ["mentions"]);
+    expect(tagged.changed.map((section) => section.id)).toEqual(["mentions"]);
+  });
+
+  it("announces a section taken out by its label, and sends a new one whole", () => {
+    const held = volatileSectionPrints([availability, mentions, memory]);
+    const plan = { id: "plan", label: "Plan", text: "\n\nStep 1." };
+    const changes = volatileSectionChanges([availability, memory, plan], held);
+    expect(changes.changed.map((section) => section.id)).toEqual(["plan"]);
+    expect(changes.withdrawn).toEqual(["Mentions"]);
+    const note = volatileSectionsNote(changes);
+    expect(note).toContain("Step 1.");
+    expect(note).toMatch(/no longer[^\n]*Mentions/i);
+  });
+
+  it("uses the sections only when they make up the volatile half the turn carries", () => {
+    expect(volatileSectionsOf({ systemVolatile: availability.text + mentions.text, systemVolatileSections: [availability, mentions] })).toEqual([availability, mentions]);
+    expect(volatileSectionsOf({ systemVolatile: availability.text, systemVolatileSections: [availability, mentions] })).toBeNull();
+    expect(volatileSectionsOf({ systemVolatile: availability.text })).toBeNull();
+  });
 });
