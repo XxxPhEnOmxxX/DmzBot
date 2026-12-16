@@ -2328,3 +2328,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - substitui [#windows-no-ci](#windows-no-ci): variável `CI_WINDOWS=off` em 2026-12-16; nenhum job do Windows do `ci.yml` roda, e o rótulo `windows` deixa de valer;
   - o aviso `verify Windows locally` do job `static` não trava o PR: a verificação local do Windows fica dispensada, e o corpo do PR registra "Windows não verificado" com o motivo do aviso. Dispensa de teste não é teste aprovado;
   - a exceção de [#browser-identity-windows-vermelho](#browser-identity-windows-vermelho) fica sem efeito enquanto o job não roda.
+
+<a id="plano-da-16-06"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-06: doze shards Linux no CI
+
+- **Pergunta:** aprovar o plano curto para encurtar o gate completo depois de [#windows-fora-do-ci](#windows-fora-do-ci). Com os tempos de três execuções reais, a simulação leva o shard mais longo de 461 s para 340 s de testes; atualizar os pesos não ajuda.
+- **Citação:** "Prossiga dispare outro sonnet 5.5 medium para executar".
+- **Escopo:** 2026-12-16-06; uma sessão separada com o Sonnet 5.5, em esforço médio, executa, e o orquestrador planeja e revisa antes do push.
+- **Validade:** até a entrega da 2026-12-16-06.
+- **Efeito:**
+  - `VITEST_SHARDS["ubuntu-latest"]` passa de 8 para 12; Windows, macOS e os subconjuntos não mudam;
+  - os testes que fixam o número mudam primeiro; `docs/ci.md`, o modelo de PR e os comentários acompanham; `pull-requests.md` deixa de chamar o repositório de privado e com cota paga;
+  - fora: dividir os testes mais lentos e atualizar os pesos;
+  - aceite: o CI completo do próprio PR abaixo de 11 minutos, contra 12 a 13 de antes; se não ficar, o resultado volta ao usuário antes do merge.
