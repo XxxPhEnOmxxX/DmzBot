@@ -2157,3 +2157,27 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - substitui o item 5 de `#dependencias-da-12-09` quanto ao Grok: a 2026-12-14-20 fica com os textos de Cloud do grupo de servidores em Dispositivos;
   - executa antes do passo 4a da 2026-12-14-26, com spec curta e plano em arquivo para aprovação do usuário; o grilling são as perguntas acima e as decisões do orquestrador abaixo;
   - **decisões do orquestrador:** a regra de backup de `grok-connector-key` fica (o arquivo pode existir em dados antigos; apagar dado é mudança separada); o id `grok-move-2026-11` fica em `DESKTOP_NOTICES` como retirado, como o `boat-credit-2026-11`; `removeOldCursorSignIn` sai junto, porque não há instalação em uso; os dados que a importação gravou nos bots ficam como dado comum deles.
+
+<a id="foco-na-14-26"></a>
+
+## 2026-12-15 — Foco na retirada do modo local depois da 12-09, da 14-18 e da 14-20
+
+- **Pergunta:** com 22 mudanças abertas e o time dividido, em que concentrar os executores.
+- **Citação:** "Após essas finalizarem 2026-12-12-09 2026-12-14-18 2026-12-14-20 vamos focar só na retirada do modo local"; à pergunta se a 2026-12-15-14 entra no foco, "Entra no foco".
+- **Escopo:** 2026-12-14-26, 2026-12-15-14 e as demais abertas.
+- **Validade:** até a entrega da 2026-12-14-26 ou até o usuário mudar.
+- **Efeito:**
+  - a 2026-12-12-09, a 2026-12-14-18 e a 2026-12-14-20 terminam; nenhuma outra mudança começa a execução;
+  - a 2026-12-15-14 conta como preparação do passo 4a da 2026-12-14-26 e segue (spec e plano ao usuário, execução antes do 4a);
+  - o plano curto da 2026-12-15-12, já feito só de leitura, fica guardado sem execução;
+  - os executores que ficam livres vão à 2026-12-14-26: os lotes do passo 3 e o preparo só de leitura dos passos seguintes, sem tocar arquivo de passo em execução.
+
+<a id="spec-e-plano-da-15-14"></a>
+
+## 2026-12-16 — Spec e plano da 2026-12-15-14 aprovados
+
+- **Pergunta:** aprovar a spec curta e o plano em arquivo da retirada do Grok Bot (branch `dev/2026-12-15-14-retirar-grok-bot`, commit `1871d5a9`): quatro commits (interface, servidor e `shared/`, desktop e scripts, documentação), cada um com a guarda `scripts/testing/grok-bot-retired.test.ts` vermelha antes, no molde da 2026-12-15-09; a lista de anúncios embutidos vazia, sem a variante `modal` nem a marca `grok`; a linha do registro ligada à spec no fechamento.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-15-14.
+- **Validade:** até a entrega da 2026-12-15-14.
+- **Efeito:** a execução começa pelo plano, antes do passo 4a da 2026-12-14-26; a guarda de ausência é exceção aceita à regra "retirada pura não ganha teste de ausência" dos planos da 13-06 e da 14-26, como na 15-09; gate inteiro de remoção e Code Review pelo primeiro revisor livre.
