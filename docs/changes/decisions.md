@@ -2244,3 +2244,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   6. gate local (`pnpm lint`, `pnpm typecheck`, testes focados) e CI verdes.
 - **Depois do merge e da atualização do ambiente de teste:** o orquestrador repete a análise e compara com 2026-12-15; meta: lembrete médio de ~13 KB para ~1–2 KB nas conversas entre bots.
 - **Execução:** um executor, branch `dev/2026-12-16-01-prompt-volatil-por-secao` em worktree próprio, um PR, aprovação do Code Review antes do merge; efeitos externos só push da branch, PR e CI.
+
+<a id="escopo-da-16-01-todos-os-providers"></a>
+
+## 2026-12-16 — 2026-12-16-01 vale para todos os providers
+
+- **Citação:** “Quero que seja em todos os providers”, em 2026-12-16, depois de o orquestrador recomendar manter só o Claude.
+- **Escopo:** 2026-12-16-01; substitui o “Fora do escopo: os demais drivers” do [plano curto](#plano-da-16-01). Continua uma mudança só, trilha ajuste, um executor, um PR.
+- **Efeito no plano:**
+  - parte 1 (medição): cada driver que recebe do engine cache escrito ou raciocínio passa a gravá-los; o que o engine não informa fica sem valor, sem estimativa;
+  - parte 3 (seções) em todos os drivers que recebem `systemVolatile`: a comparação por seção fica num ponto comum em `server/drivers/prompt-split.ts`, usado pelo Claude (`claude.ts`), pelo ACP (`acp/session-system.ts`), pelo Pi (`pi-prompt.ts`), pelo Muse (`muse-code.ts`), pelo Codex (`codex-instructions.ts`/`codex.ts`) e pelo OpenAI-chat (`openai-chat.ts`/`openai-chat-replay.ts`); Antigravity e Grok são conferidos e entram se entregarem o bloco volátil;
+  - os recibos e impressões digitais guardados em disco passam a ser por seção; um recibo antigo, só com o bloco inteiro, vale como ausente e leva ao bloco completo uma vez;
+  - ordem dos commits: medição, skill, seções no Claude, helper comum com ACP/Pi/Muse, Codex, OpenAI-chat, Antigravity/Grok;
+  - critério de aceite 3 e 4 valem para cada driver, com a CLI ou o servidor falso dele; o `verify-dmz` continua com o motor falso.
