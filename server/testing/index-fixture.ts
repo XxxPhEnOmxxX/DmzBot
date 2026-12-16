@@ -64,13 +64,13 @@ export async function mintTestCapability(
   baseUrl: string,
   botId: string,
   threadId: string,
-  options: { kind?: "agents" | "connectors" | "computer"; skillAuthoring?: boolean; deliversSavedFiles?: boolean } = {},
+  options: { kind?: "agents" | "connectors" | "computer"; skillAuthoring?: boolean; deliversSavedFiles?: boolean; key?: string } = {},
 ): Promise<string> {
   const response = await fetch(`${baseUrl}/api/testing/internal-capability`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "x-dmzbot-test-capability": TEST_CAPABILITY_KEY,
+      "x-dmzbot-test-capability": options.key ?? TEST_CAPABILITY_KEY,
     },
     body: JSON.stringify({
       botId,
@@ -260,21 +260,29 @@ export const api = async (method: string, path: string, body?: unknown): Promise
   return { status: res.status, body: await res.json() };
 };
 
+/** A server-mode fixture as its owner asks it: this file's server, or one a test launched with
+ * `DMZ_TEST_INTERNAL_CAPABILITY_KEY` set to `capabilityKey`. */
+export interface OwnedFixture {
+  url: string;
+  api: (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>;
+  capabilityKey: string;
+}
+
 /** Server mode: bots of a department, which nobody owns. A person's bot is always theirs, and its Chief is theirs too
  * (shared/bot-owner.ts, chiefScope); a Chief nobody owns, as the server's first bot is (Store.seedIfEmpty), makes bots
- * nobody owns (Store.applyTeamSetup). The seeded "Test bot A" is that Chief here, for as long as this takes. */
-export const departmentBots = async (...names: string[]): Promise<any[]> => {
-  const chief = "test-bot-a";
+ * nobody owns (Store.applyTeamSetup). `chief` is that bot here, for as long as this takes. */
+export const departmentBotsOn = async ({ url, api, capabilityKey }: OwnedFixture, chief: string, ...names: string[]): Promise<any[]> => {
   const task = await api("POST", `/api/bots/${chief}/tasks`, { title: "Department bots" });
   expect(task.status, JSON.stringify(task.body)).toBe(201);
   const { threadId } = task.body.task;
   expect((await api("PATCH", `/api/bots/${chief}`, { chiefOfStaff: true, approvalMode: "auto" })).status).toBe(200);
   try {
-    await ownerAsks({ botId: chief }, threadId);
-    const token = await mintTestCapability(BASE, chief, threadId);
+    await asksAndStops(api, { botId: chief }, threadId);
+    const token = await mintTestCapability(url, chief, threadId, { key: capabilityKey });
     const ids: string[] = [];
     for (const name of names) {
-      const made = await serverFetch("/api/internal/create-bot", {
+      // The bot's own capability goes straight, as the engine sends it.
+      const made = await fetch(`${url}/api/internal/create-bot`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ fromBotId: chief, fromThreadId: threadId, name, role: "Fixture", instructions: "Wait." }),
@@ -293,6 +301,12 @@ export const departmentBots = async (...names: string[]): Promise<any[]> => {
   }
 };
 
+/** `departmentBotsOn` this file's server, with the seeded "Test bot A" as the Chief nobody owns. */
+export const departmentBots = async (...names: string[]): Promise<any[]> => {
+  if (!owner) throw new Error("departmentBots needs useIndexServer({ serverMode: true })");
+  return departmentBotsOn({ url: BASE, api, capabilityKey: TEST_CAPABILITY_KEY }, "test-bot-a", ...names);
+};
+
 /** A conversation's saved title: a bot's main thread shows as Main on the wire until a person names it. */
 export const storedTitle = (botId: string, threadId: string): string | undefined => {
   try {
@@ -307,6 +321,10 @@ export const storedTitle = (botId: string, threadId: string): string | undefined
  * (server/host/testing-turn.ts); a conversation no person wrote in gives its turn no permission at all. */
 export const ownerAsks = async (target: { botId: string } | { groupId: string }, threadId: string, text = "Go ahead."): Promise<void> => {
   if (!owner) throw new Error("ownerAsks needs useIndexServer({ serverMode: true })");
+  await asksAndStops(api, target, threadId, text);
+};
+
+async function asksAndStops(api: OwnedFixture["api"], target: { botId: string } | { groupId: string }, threadId: string, text = "Go ahead."): Promise<void> {
   const base = "botId" in target ? `/api/bots/${target.botId}` : `/api/groups/${target.groupId}`;
   const sent = await api("POST", `${base}/messages`, { text, threadId });
   expect(sent.status, JSON.stringify(sent.body)).toBe(202);
@@ -317,7 +335,7 @@ export const ownerAsks = async (target: { botId: string } | { groupId: string },
       ? (state.bots as Array<{ id: string; busy?: boolean }>).find((bot) => bot.id === target.botId)?.busy === true
       : Boolean((state.groups as Array<{ id: string; busyBotId?: string | null }>).find((group) => group.id === target.groupId)?.busyBotId);
   }, { timeout: 10_000, interval: 20 }).toBe(false);
-};
+}
 
 export const releaseTurn = async (botId: string) => {
   writeFileSync(fakeClaudeRelease, "release");
