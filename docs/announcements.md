@@ -161,11 +161,11 @@ that use it.
   in the browser, in the desktop app's own record for every page its window shows (My Cloud's included), and in the
   workspace's record. On a Team Cloud the workspace record is the whole team's, so there it uses only the first two.
 - **One card on screen, through the notice queue.** A remote card comes after everything else in
-  `src/lib/notices.ts`'s queue that is due: the Grok Bot move, the What's new popup, the product-updates question, bots
+  `src/lib/notices.ts`'s queue that is due: the What's new popup, the product-updates question, bots
   in two places, the Cloud trial and account notices, and the built-in partner offers; only the GitHub star comes
   after it. It may also follow the launch's first notice in the same launch, once that notice is closed, after the
   product-updates question, so it reaches people on their next launch rather than some later one. It never replaces a card still on screen, and never goes ahead of a notice someone
-  has to act on (the Grok Bot move, a trial's notice, the account's card), even one left for a later launch: it waits for
+  has to act on (a trial's notice, the account's card), even one left for a later launch: it waits for
   that launch and follows it there.
 - **At most one remote card a launch**, and **at most one `sponsor` card in any 7 days** per person (counted from the day
   one was shown).
@@ -274,7 +274,7 @@ pages get no cards whatever `main` holds. The server's tests hand the store a fa
 
 The app has no built-in sponsor offer and no launch announcement of its own. The ModelGo offer (a corner card, a What's new
 slide and a row on the Announcements page) and the Product Hunt launch card were removed with the 2026-12-12-04 change;
-what the page lists today from the app itself is the Grok Bot move. ModelGo stays a provider: its row in Settings → AI, its
+the page lists nothing of the app's own today. ModelGo stays a provider: its row in Settings → AI, its
 key, and its option among the ways to connect an AI on a first run (`ModelgoOption`, with no Sponsor label). Their notice
 ids (`modelgo-offer-2026-11`, `modelgo-offer-2026-12`) are not in the queue any more; they stay in
 `electron/desktop-prefs.mjs` and `packages/phone-protocol/src/cloud-hints.ts` so a desktop or a Team Cloud on an older

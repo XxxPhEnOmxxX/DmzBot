@@ -55,4 +55,10 @@ describe("the retired Grok Bot move", () => {
   it("is gone from the desktop and the measuring scripts: the installer asks for nothing for it, its id stays only where it is retired", () => {
     expect([...naming(() => true, ["grok-move-2026-11"]), ...naming((file) => file === "electron-builder.yml", ["Grok Bot"])]).toEqual([]);
   });
+
+  it("is gone from the documentation site: no page for it, and no page links to it or names Grok Bot", () => {
+    const site = (file: string) => file.startsWith("apps/docs/");
+    const left = files().filter((file) => site(file) && file.endsWith("/move-from-grok-bot.mdx") && read(file) !== null);
+    expect([...left, ...naming(site, ["move-from-grok-bot", "Grok Bot"])]).toEqual([]);
+  });
 });
