@@ -32,7 +32,7 @@ it("moves the bot and restores the sign-in mode on the first start, once", async
   const log = openSync(logPath, "a", 0o600);
   try {
     child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-      cwd: ROOT, env: verificationServerEnvironment({}, DATA_DIR, port), stdio: ["ignore", log, log],
+      cwd: ROOT, env: verificationServerEnvironment({}, DATA_DIR, port, { serverMode: true }), stdio: ["ignore", log, log],
     });
   } finally { closeSync(log); }
   await vi.waitFor(async () => {

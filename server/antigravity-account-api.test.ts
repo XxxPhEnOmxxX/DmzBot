@@ -1,4 +1,6 @@
 // Real server and provider registry; only synthetic Google profiles and ACP.
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson, seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -15,9 +17,14 @@ let child: ChildProcess | undefined;
 let home: string, base: string, cli: string, logPath: string;
 const evidence: unknown[] = [];
 function tokenPath(id: string) { return join(home, "providers", "antigravity", createHash("sha256").update(id).digest("hex"), "antigravity-acp", "acp_token.json"); }
+/** As the owner, unless the call brings its own session (a bearer or a cookie), or the server has no owner yet. */
+function request(url: string, init: RequestInit, headers: Record<string, string>) {
+  return headers.authorization || !owner ? fetch(url, init) : fixtureFetch(url, init, owner.auth);
+}
+let owner: FixtureOwner | undefined;
 async function api(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-  const response = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...headers },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15_000) });
+  const response = await request(`${base}${path}`, { method, headers: { "content-type": "application/json", ...headers },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(15_000) }, headers);
   evidence.push({ method, path, status: response.status });
   return { status: response.status, body: await response.json() as Record<string, any> };
 }
@@ -25,7 +32,7 @@ async function launch(port: number) {
   const log = openSync(logPath, "a", 0o600);
   try {
     child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-      cwd: ROOT, env: verificationServerEnvironment({}, home, port), stdio: ["ignore", log, log],
+      cwd: ROOT, env: verificationServerEnvironment({}, home, port, { serverMode: true }), stdio: ["ignore", log, log],
     });
   } finally { closeSync(log); }
   await vi.waitFor(async () => {
@@ -53,6 +60,7 @@ await import(${JSON.stringify(pathToFileURL(join(ROOT, "server/testing/fake-acp-
     "google-original": { driver: "antigravityAgent", displayName: "Original Google", config: { cli, fullAuto: true }, environment: { GOOGLE_API_KEY: "synthetic-do-not-copy" } },
   } }));
   await launch(port);
+  owner = seedOwner(home, base);
 }, 30_000);
 afterAll(async () => {
   await waitForExit(child, { signal: "SIGTERM" });
@@ -70,10 +78,9 @@ it("validates account requests and does not allow client-only sessions to add pr
     expect((await api("POST", "/api/instances/antigravity-accounts", body)).status).toBe(400);
   }
   expect((await api("POST", "/api/instances/antigravity-accounts", {}, { "content-type": "text/plain" })).status).toBe(415);
-  const pairing = await api("POST", "/api/auth/pairing", { scopes: ["client"] });
-  const paired = await api("POST", "/api/auth/pair", { code: pairing.body.code, label: "Non-admin fixture" });
-  expect(paired.status).toBe(200);
-  expect((await api("POST", "/api/instances/antigravity-accounts", { displayName: "Work", sourceInstanceId: "google-original" }, { authorization: `Bearer ${paired.body.token}` })).status).toBe(403);
+  // Server mode: where a device paired with the `client` scope, a member signs in.
+  const member = seedFixturePerson(home, base, { profile: "member" });
+  expect((await member.api("POST", "/api/instances/antigravity-accounts", { displayName: "Work", sourceInstanceId: "google-original" })).status).toBe(403);
   expect(readFileSync(join(home, "config.json"), "utf8")).toBe(saved);
 });
 

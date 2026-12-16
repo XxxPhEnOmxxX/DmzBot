@@ -1,3 +1,4 @@
+// Stays in local mode: in server mode the bulk delete route answers 404 to everyone (finding A2, 2026-12-14-26).
 // POSIX only: the fake engines are shebang scripts.
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

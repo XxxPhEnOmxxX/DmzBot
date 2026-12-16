@@ -10,12 +10,12 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 it("keeps an ACP partial reply in the transcript across graceful shutdown and restart", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, ["cline"]);
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, ["cline"], undefined, undefined, undefined, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   const port = Number(new URL(url).port);
   let server = fixture.child;
   const start = async () => {
-    const env = verificationServerEnvironment({}, dataDir, port);
+    const env = verificationServerEnvironment({}, dataDir, port, { serverMode: true });
     const log = openSync(logPath, "a", 0o600);
     // Windows child.kill("SIGTERM") terminates immediately without running Node's signal handlers.
     const bootstrap = `process.on('message', message => { if (message === 'stop') process.emit('SIGTERM'); });
@@ -37,7 +37,7 @@ it("keeps an ACP partial reply in the transcript across graceful shutdown and re
       await waitForExit(server, { signal: "SIGTERM" });
     }
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   try {
     await stop();
     const configPath = join(dataDir, "config.json");

@@ -1,3 +1,4 @@
+// Stays in local mode: the servers it starts are `serve`, `serve --lan` and `serve --domain`, each about the local pairing code and link; the rest starts none.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

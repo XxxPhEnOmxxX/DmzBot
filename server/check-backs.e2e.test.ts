@@ -9,18 +9,21 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("wakes the same bot in the same conversation at its time with no human action, and Cancel stops another", async () => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-check-backs-"));
   const gate = join(folder, "finish");
   // The check-backs' clock moves on a minute once the turn has ended (server/testing/check-back-clock-hooks.mjs), not the wall clock.
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.0.76", DMZ_TEST_CHECK_BACK_CLOCK: "1" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.0.76", DMZ_TEST_CHECK_BACK_CLOCK: "1" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    const init = {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    };
+    // A turn's own capability goes straight in, with no one's session beside it.
+    const response = token ? await fetch(fixture.info.url + path, init) : await fixtureFetch(fixture.info.url + path, init, fixture.auth!);
     const result = await response.json() as any;
     evidence.push({ method, path, body, status: response.status, result });
     expect(response.status, JSON.stringify(result)).toBe(expected);
@@ -47,7 +50,7 @@ it("wakes the same bot in the same conversation at its time with no human action
     const transcript = async (): Promise<any[]> => (await api("GET", `/api/threads/${bot.threadId}/messages?limit=100`)).messages;
     const lines = async () => (await transcript()).filter((m) => m.checkBack).map((m) => m.checkBack);
 
-    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Merge it, then check CI in a minute", "--url", fixture.info.url]);
+    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Merge it, then check CI in a minute"], { env: fixture.auth!.env });
     const asked = await turnToken();
     const made = await api("POST", "/api/internal/check-backs", { when: "in 1 minute", note: "see if CI passed" }, 201, asked);
     expect(made.text).toMatch(/check-back id [\w-]+/);
@@ -100,9 +103,9 @@ it("wakes the same bot in the same conversation at its time with no human action
 it("sets a check-back through the real tool call on a bot at Ask, with no card and no question", async () => {
   const fixture = await launchVerificationServer({
     FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([{ server: "agents", name: "check_back", input: { when: "in 2 hours", note: "see if the client replied" } }]),
-  });
+  }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(fixture.info.url + path, { method, headers: { "content-type": "application/json", origin: fixture.info.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(fixture.info.url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   try {
@@ -110,8 +113,8 @@ it("sets a check-back through the real tool call on a bot at Ask, with no card a
     expect(made.status).toBe(201);
     const bot = made.body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" })).status).toBe(200);
-    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Chase the client in two hours if they haven't replied", "--url", fixture.info.url]);
-    await runControlDmz(["wait", "--bot", bot.id, "--timeout", "60", "--url", fixture.info.url]);
+    await runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "Chase the client in two hours if they haven't replied"], { env: fixture.auth!.env });
+    await runControlDmz(["wait", "--bot", bot.id, "--timeout", "60"], { env: fixture.auth!.env });
     const rows = (await api("GET", `/api/threads/${bot.threadId}/messages?limit=100`)).body.messages as any[];
     expect(rows.filter((m) => m.checkBack).map((m) => m.checkBack)).toMatchObject([{ status: "pending", note: "see if the client replied" }]);
     expect(rows.filter((m) => m.kind === "options" || m.card)).toEqual([]);

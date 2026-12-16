@@ -1,5 +1,6 @@
 // Real isolated server + native Claude permission broker. No real model calls,
 // user profiles, shell commands or live application data are used.
+import { seedFixturePerson } from "./testing/server-fixture.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, rmSync } from "node:fs";
@@ -12,15 +13,13 @@ import { launchVerificationServer, verificationServerEnvironment } from "../scri
 import { waitForExit } from "./testing/cleanup.ts";
 
 it("remembers real permission requests, scopes and revokes grants, and preserves them across restart", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   const sockets: Socket[] = [];
   let restarted: ChildProcess | undefined;
-  const api = async (method: string, path: string, body?: unknown, status = 200, token?: string) => {
-    const response = await fetch(url + path, { method, headers: {
-      origin: url, "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}),
-    }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000) });
-    const result = await response.json() as any;
+  const api = async (method: string, path: string, body?: unknown, status = 200, as?: { cookie: string }) => {
+    const response = await fixture.api!(method, path, body, { ...(as ? { as } : {}), signal: AbortSignal.timeout(10_000) });
+    const result = response.body as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(result)}`).toBe(status);
     return result;
   };
@@ -75,11 +74,13 @@ it("remembers real permission requests, scopes and revokes grants, and preserves
     expect(candidate.command).toBe(command);
     expect(candidate.cwd).toBe((await api("GET", rulesPath)).context.cwd);
 
-    const pairing = await api("POST", "/api/auth/pairing", { label: "Member fixture", scopes: ["client"] });
-    const paired = await api("POST", "/api/auth/pair", { code: pairing.code });
-    await api("GET", rulesPath, undefined, 403, paired.token);
-    await api("POST", rulesPath, candidate, 403, paired.token);
-    await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: first.id, behavior: "allow", rememberCommand: true }, 403, paired.token);
+    // Server mode: a member (where a `client` device was paired) sees neither the owner's rules nor their conversation.
+    const member = seedFixturePerson(dataDir, url, { profile: "member" });
+    await api("GET", rulesPath, undefined, 403, member);
+    await api("POST", rulesPath, candidate, 403, member);
+    await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: first.id, behavior: "allow", rememberCommand: true }, 404, member);
+    expect((await card(bot.threadId, first.id)).answered).toBeFalsy();
+    expect(first.answer()).toBeUndefined();
     expect((await api("GET", rulesPath)).rules).toEqual([]);
     expect((await api("POST", `/api/threads/${bot.threadId}/respond`, { requestId: first.id, behavior: "allow", rememberCommand: true })).outcome).toBe("allowed-once");
     expect(await first.reply).toMatchObject({ id: first.id, behavior: "allow" });
@@ -138,7 +139,7 @@ it("remembers real permission requests, scopes and revokes grants, and preserves
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang" }, dataDir, Number(new URL(url).port)),
+      env: verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang" }, dataDir, Number(new URL(url).port), { serverMode: true }),
       stdio: ["ignore", log, log],
     });
     closeSync(log);

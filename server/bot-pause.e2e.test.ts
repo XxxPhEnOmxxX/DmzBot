@@ -6,22 +6,20 @@ import { launchVerificationServer, runControlDmz, type VerificationServer } from
 
 let fixture: VerificationServer;
 const call = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(fixture.info.url + path, {
-    method, headers: { "content-type": "application/json", origin: fixture.info.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  return { status: response.status, body: await response.json().catch(() => ({})) as Record<string, any> };
+  const answer = await fixture.api!(method, path, body);
+  return { status: answer.status, body: answer.body as Record<string, any> };
 };
 const ok = async (method: string, path: string, body?: unknown) => {
   const answer = await call(method, path, body);
   expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
   return answer.body;
 };
-const newBot = async (name: string) => (await runControlDmz(["new-bot", "--name", name, "--url", fixture.info.url]) as { bot: { id: string; activeTaskId: string } }).bot;
+const newBot = async (name: string) => (await runControlDmz(["new-bot", "--name", name], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } }).bot;
 const send = (bot: { id: string; activeTaskId: string }, text: string) => call("POST", `/api/bots/${bot.id}/messages`, { text, threadId: bot.activeTaskId, sendId: randomUUID() });
 const busy = async (botId: string) => ((await ok("GET", "/api/bots")).bots as Array<{ id: string; tasks?: Array<{ busy?: boolean }> }>)
   .find((bot) => bot.id === botId)?.tasks?.some((task) => task.busy) === true;
 
-beforeAll(async () => { fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }); }, 120_000);
+beforeAll(async () => { fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }); }, 120_000);
 afterAll(async () => { await fixture?.close(); });
 
 it("pausing a bot stops its running work and refuses new work until it is resumed", async () => {

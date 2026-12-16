@@ -1,5 +1,6 @@
 // Real server + injected MCP tools; only the provider's planning is scripted.
 // Persisted Full grants below belong exclusively to this stopped fixture.
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, writeFileSync } from "node:fs";
@@ -11,8 +12,12 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 
-it("applies requested Full Access workflows through MCP without duplicate approvals, and the same changes apply in an Ask task with Undo", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
+/** The whole journey. Server mode has no guarded send (off("/api/bots/:id/messages/guarded") in route-permissions.ts),
+ * so there a plain send stands in and what only a guarded receipt shows is asserted in local mode. */
+async function journey(serverMode: boolean) {
+  const fixture = serverMode
+    ? await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true })
+    : await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: false });
   const { url, dataDir, logPath } = fixture.info;
   const planPath = join(dataDir, "room-plan.json");
   const plans: Record<string, { turns: any[] }> = {};
@@ -22,16 +27,19 @@ it("applies requested Full Access workflows through MCP without duplicate approv
   const providerTurns = (): any[] => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
   const api = async (method: string, path: string, body?: unknown, status = 200, token?: string) => {
-    const response = await fetch(`${url}${path}`, { method,
-      headers: { "content-type": "application/json", origin: url, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    // In server mode a turn's capability token goes straight to the server; everything else is the owner's.
+    const owners = serverMode && !token;
+    const sent = { method,
+      headers: { "content-type": "application/json", ...(owners ? {} : { origin: url }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(10_000),
-    });
+    };
+    const response = owners ? await fixtureFetch(`${url}${path}`, sent, fixture.auth!) : await fetch(`${url}${path}`, sent);
     const result = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(result)}`).toBe(status);
     if (method !== "GET") evidence.push({ method, path, body, status: response.status, result });
     return result;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: serverMode ? fixture.auth!.env : { DMZBOT_URL: url } }) as Promise<any>;
   const bots = async () => (await api("GET", "/api/bots")).bots as any[];
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];
   const unanswered = async (threadId: string) => (await messages(threadId)).filter(message => message.card && !message.card.answered && !message.card.dismissed);
@@ -42,7 +50,7 @@ it("applies requested Full Access workflows through MCP without duplicate approv
     (plans[bot.id] ??= { turns: [] }).turns.push({ steps, reply });
     if (options.resumeReply) plans[bot.id].turns.push({ reply: options.resumeReply });
     writeFileSync(planPath, JSON.stringify(plans));
-    const guardedInput = options.guarded ? { threadId, text, sendId: randomUUID(), expectedApprovalMode: options.guarded,
+    const guardedInput = options.guarded && !serverMode ? { threadId, text, sendId: randomUUID(), expectedApprovalMode: options.guarded,
       expectedActiveLeafId: (await api("GET", `/api/threads/${threadId}/messages?limit=1`)).activeLeafId } : undefined;
     const accepted = guardedInput ? await api("POST", `/api/bots/${bot.id}/messages/guarded`, guardedInput, 202)
       : await cli("send", "--bot", bot.id, "--task", threadId, "--text", text);
@@ -83,6 +91,7 @@ it("applies requested Full Access workflows through MCP without duplicate approv
       XDG_CONFIG_HOME: join(dataDir, ".config"), XDG_CACHE_HOME: join(dataDir, ".cache"),
       XDG_DATA_HOME: join(dataDir, ".local", "share"), HERMES_HOME: join(dataDir, ".hermes"),
       TEMP: join(dataDir, "tmp"), TMP: join(dataDir, "tmp"), TMPDIR: join(dataDir, "tmp"),
+      ...(serverMode ? { ...serverModeEnvironment(process.env), DMZ_MODE: "server" } : {}),
       DMZ_PORT: new URL(url).port, DMZ_WEBHOOK_PORT: String(Number(new URL(url).port) + 1), PATH: dirname(process.execPath),
       FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_DUMP: fixture.fixtureDumpPath,
     });
@@ -97,14 +106,20 @@ it("applies requested Full Access workflows through MCP without duplicate approv
       catch { return false; }
     }, { timeout: 20_000 }).toBe(true);
   };
+  // `new-bot --section` is refused to a session's token: the owner creates through the API, and the bot's thread stands for the active one.
+  const seededBot = async (name: string, section: string) => {
+    if (!serverMode) return (await cli("new-bot", "--name", name, "--section", section)).bot;
+    const { bot } = await api("POST", "/api/bots", { name, section }, 201);
+    return { ...bot, activeTaskId: bot.threadId };
+  };
   try {
-    const chief = (await cli("new-bot", "--name", "Clive", "--section", "Operations")).bot;
+    const chief = await seededBot("Clive", "Operations");
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });
     const ask = (await api("POST", `/api/bots/${chief.id}/tasks`, { title: "Ask sibling" }, 201)).task;
-    const peer = (await cli("new-bot", "--name", "Ada", "--section", "Operations")).bot;
+    const peer = await seededBot("Ada", "Operations");
     // Ada's own level is an explicit Ask, so the Chief's Full has something to raise.
     await api("PATCH", `/api/bots/${peer.id}`, { approvalMode: "ask" });
-    const inverse = (await cli("new-bot", "--name", "Thread Full", "--section", "Private")).bot;
+    const inverse = await seededBot("Thread Full", "Private");
     const modelSelection = chief.modelSelection;
     await api("PATCH", "/api/config", { features: { skillAuthoring: true } });
 
@@ -123,12 +138,14 @@ it("applies requested Full Access workflows through MCP without duplicate approv
     savedInverse.tasks.find((task: any) => task.threadId === inverse.activeTaskId).approvalMode = "full";
     writeRegistry(dataDir, { bots: savedBots });
     await restart();
-    expect((await api("GET", "/api/health")).capabilities).toMatchObject({ guardedFullAccess: 1 });
-    expect((await api("GET", "/api/health")).capabilities.sharedWorkspaceFullAccess).toBeUndefined();
-    const request = { threadId: chief.activeTaskId, text: "WRONG_MODE_MUST_NOT_RUN", sendId: randomUUID(),
-      expectedActiveLeafId: (await api("GET", `/api/threads/${chief.activeTaskId}/messages?limit=1`)).activeLeafId };
-    expect((await api("POST", `/api/bots/${chief.id}/messages/guarded`, request, 409)).code).toBe("guarded_permissions");
-    expect((await api("POST", `/api/bots/${chief.id}/messages/guarded`, { ...request, threadId: ask.threadId, expectedApprovalMode: "full", expectedActiveLeafId: null }, 409)).code).toBe("guarded_permissions");
+    if (!serverMode) {
+      expect((await api("GET", "/api/health")).capabilities).toMatchObject({ guardedFullAccess: 1 });
+      expect((await api("GET", "/api/health")).capabilities.sharedWorkspaceFullAccess).toBeUndefined();
+      const request = { threadId: chief.activeTaskId, text: "WRONG_MODE_MUST_NOT_RUN", sendId: randomUUID(),
+        expectedActiveLeafId: (await api("GET", `/api/threads/${chief.activeTaskId}/messages?limit=1`)).activeLeafId };
+      expect((await api("POST", `/api/bots/${chief.id}/messages/guarded`, request, 409)).code).toBe("guarded_permissions");
+      expect((await api("POST", `/api/bots/${chief.id}/messages/guarded`, { ...request, threadId: ask.threadId, expectedApprovalMode: "full", expectedActiveLeafId: null }, 409)).code).toBe("guarded_permissions");
+    }
     await api("POST", `/api/bots/${chief.id}/tasks`, { title: "No operator grant", approvalMode: "full" }, 403);
     expect(providerTurns()).toHaveLength(0);
     evidence.push({ setup: "fixture-only persisted modes", restartedPid: restarted?.pid, modes: [
@@ -261,15 +278,22 @@ it("applies requested Full Access workflows through MCP without duplicate approv
     plans[peer.id].turns.push({ gateFile: gate, readyFile: peerWorking, reply: "The gated check finished" });
     writeFileSync(planPath, JSON.stringify(plans));
     const pendingInput = { threadId: interrupted.threadId, text: "Coordinate the gated restart check.", sendId: randomUUID(), expectedActiveLeafId: null, expectedApprovalMode: "full" };
-    const pendingReceipt = await api("POST", `/api/bots/${chief.id}/messages/guarded`, pendingInput, 202);
     const pendingRoute = `/api/bots/${chief.id}/requests/${pendingInput.sendId}?threadId=${interrupted.threadId}`;
-    await expect.poll(async () => {
-      const snapshot = await api("GET", pendingRoute);
-      return snapshot.phase === "waiting" && snapshot.messages.some((message: any) => message.turnTerminal && message.turnSucceeded);
-    }, { timeout: 25_000 }).toBe(true);
-    const beforeSnapshot = await api("GET", pendingRoute);
-    expect(beforeSnapshot.messages[0]).toMatchObject({ id: pendingReceipt.message.id, requestPending: true });
-    expect(beforeSnapshot.executionId).toEqual(expect.any(String));
+    let pendingReceipt: any;
+    let beforeSnapshot: any;
+    if (serverMode) {
+      await cli("send", "--bot", chief.id, "--task", interrupted.threadId, "--text", pendingInput.text);
+      await expect.poll(async () => (await messages(interrupted.threadId)).some(message => message.text === "Assigned the restart check"), { timeout: 25_000 }).toBe(true);
+    } else {
+      pendingReceipt = await api("POST", `/api/bots/${chief.id}/messages/guarded`, pendingInput, 202);
+      await expect.poll(async () => {
+        const snapshot = await api("GET", pendingRoute);
+        return snapshot.phase === "waiting" && snapshot.messages.some((message: any) => message.turnTerminal && message.turnSucceeded);
+      }, { timeout: 25_000 }).toBe(true);
+      beforeSnapshot = await api("GET", pendingRoute);
+      expect(beforeSnapshot.messages[0]).toMatchObject({ id: pendingReceipt.message.id, requestPending: true });
+      expect(beforeSnapshot.executionId).toEqual(expect.any(String));
+    }
     // Ada's turn is running in its engine. Ada's request can still be queued
     // when the Chief's turn ends, and a restart then cuts nothing: it simply
     // runs once afterwards, with nothing to say about a restart.
@@ -285,15 +309,17 @@ it("applies requested Full Access workflows through MCP without duplicate approv
     expect(JSON.stringify(rerun.prompt)).toContain("this turn continues it");
     expect(review).toMatchObject({ botId: chief.id, threadId: interrupted.threadId, resumed: true });
     expect(JSON.stringify(review.prompt)).toContain("A restart cut these teammates' turns: Ada (resumed once in place");
-    const recovered = await api("GET", pendingRoute);
-    expect(recovered).toMatchObject({ phase: "untracked", activeTurnId: null });
-    expect(recovered.executionId).not.toBe(beforeSnapshot.executionId);
-    expect(recovered.messages[0]).toMatchObject({ id: pendingReceipt.message.id, requestPending: true });
-    expect(recovered.messages.some((message: any) => message.turnTerminal && message.text === "Assigned the restart check" && message.turnSucceeded)).toBe(true);
-    expect((await api("GET", guardedRoutes.get(inverse.activeTaskId)!)).phase).toBe("settled");
+    if (!serverMode) {
+      const recovered = await api("GET", pendingRoute);
+      expect(recovered).toMatchObject({ phase: "untracked", activeTurnId: null });
+      expect(recovered.executionId).not.toBe(beforeSnapshot.executionId);
+      expect(recovered.messages[0]).toMatchObject({ id: pendingReceipt.message.id, requestPending: true });
+      expect(recovered.messages.some((message: any) => message.turnTerminal && message.text === "Assigned the restart check" && message.turnSucceeded)).toBe(true);
+      expect((await api("GET", guardedRoutes.get(inverse.activeTaskId)!)).phase).toBe("settled");
+    }
     await new Promise(resolve => setTimeout(resolve, 250));
     expect(providerTurns()).toHaveLength(beforeRestart + 2);
-    evidence.push({ restartWhileAwaiting: { phase: recovered.phase, teammateRerunOnce: true, chiefResumedOnce: true, completedRequestStillSettled: true } });
+    evidence.push({ restartWhileAwaiting: { teammateRerunOnce: true, chiefResumedOnce: true } });
     expect(readFileSync(logPath, "utf8")).not.toMatch(/ReferenceError|change listener threw|Unexpected extra fixture turn/);
   } finally {
     await waitForExit(restarted, { signal: "SIGTERM" });
@@ -305,4 +331,14 @@ it("applies requested Full Access workflows through MCP without duplicate approv
     console.info(JSON.stringify({ logPath, evidencePath }));
     await fixture.close();
   }
+}
+
+it("applies requested Full Access workflows through MCP without duplicate approvals, and the same changes apply in an Ask task with Undo", async () => {
+  await journey(true);
+}, 150_000);
+
+// Local mode only, leaves with step 4: guarded sends and their receipts, and the capabilities /api/health names (server
+// mode's says only that the server is up: A9, 2026-12-14-26).
+it("applies requested Full Access workflows through MCP without duplicate approvals, and the same changes apply in an Ask task with Undo, in local mode", async () => {
+  await journey(false);
 }, 150_000);

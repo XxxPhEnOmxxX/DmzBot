@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { noHostContainerEnv } from "./testing/container-env.ts";
 import { workerPort } from "./testing/worker-port.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -40,14 +42,8 @@ posixOnly("conversation branching e2e (fake ACP fleet)", () => {
   let home: string;
   let stderr = "";
 
-  const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-    const res = await fetch(`${BASE}${path}`, {
-      method,
-      headers: body ? { "content-type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    return { status: res.status, body: await res.json() };
-  };
+  let owner: FixtureOwner;
+  const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => owner.api(method, path, body);
 
   const getBot = async (id: string) =>
     (await api("GET", "/api/bots")).body.bots.find((b: any) => b.id === id);
@@ -87,6 +83,7 @@ posixOnly("conversation branching e2e (fake ACP fleet)", () => {
       USERPROFILE: home,
       DMZ_PORT: String(PORT),
       ...noHostContainerEnv(home),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
     };
     if (process.env.PATH) env.PATH = process.env.PATH;
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
@@ -107,6 +104,7 @@ posixOnly("conversation branching e2e (fake ACP fleet)", () => {
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       await new Promise((r) => setTimeout(r, 150));
     }
+    owner = seedOwner(join(home, ".dmzbot"), BASE);
   }, 30_000);
 
   afterAll(async () => {

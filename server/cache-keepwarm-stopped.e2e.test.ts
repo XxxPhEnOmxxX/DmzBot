@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { WireBot } from "../shared/wire.ts";
 import type { RoutineRun } from "./routines.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("preserves a stopped cache window's diagnostics in the task projection after an automated turn", async () => {
   const fixture = await launchVerificationServer({
@@ -11,14 +12,14 @@ it("preserves a stopped cache window's diagnostics in the task projection after 
     DMZ_TEST_KEEPWARM_CLOCK: "1",
     FAKE_CLAUDE_CONTEXT_TOKENS: "100000",
     FAKE_CLAUDE_PING_USAGE: JSON.stringify({ input_tokens: 4, cache_read_input_tokens: 100_000, cache_creation_input_tokens: 10_000, output_tokens: 3 }),
-  }, undefined, undefined, undefined, { scripted: true });
+  }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
-  const control = (...args: string[]) => runControlDmz([...args, "--url", url]);
+  const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
   const api = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json();
     expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result as T;

@@ -24,15 +24,19 @@ afterEach(async () => {
   fixture = undefined;
 });
 
-function appApi(url: string) {
+function appApi() {
   return async (method: string, path: string, body?: unknown, status?: number) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const value = await response.json() as any;
+    const response = await fixture!.api!(method, path, body);
+    const value = response.body as any;
     if (status !== undefined) expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     else expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBeLessThan(300);
     return value;
   };
 }
+
+/** The person's own conversation: in server mode a post to a bot that also has an API thread must name it. */
+const personsThread = async (api: ReturnType<typeof appApi>, botId: string): Promise<string> =>
+  ((await api("GET", "/api/bots")).bots as any[]).find((one) => one.id === botId).tasks.find((task: any) => !task.botApi).threadId;
 
 const call = async (endpoint: string, key: string, body: unknown) => {
   const response = await fetch(endpoint, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -44,10 +48,10 @@ const sh = (command: string) => new Promise<string>((resolve, reject) => {
 });
 
 it("answers the card's own curl with the bot's reply, and refuses a wrong key, an API that is off, and an eleventh call in a minute", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
-  const api = appApi(url);
-  const bot = (await runControlDmz(["new-bot", "--name", "Scout", "--url", url]) as any).bot;
+  const api = appApi();
+  const bot = (await runControlDmz(["new-bot", "--name", "Scout"], { env: fixture.auth!.env }) as any).bot;
   const port = Number(new URL(url).port);
 
   // Off by default, and the card's address is the webhook receiver's.
@@ -95,10 +99,10 @@ it("answers the card's own curl with the bot's reply, and refuses a wrong key, a
 }, hostTimeout(180_000));
 
 it.each(["ask", "full", "auto"])("a bot at %s stops at the approval: nothing answers it, and the call says needs_approval", async (level) => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" });
-  const { url, dataDir } = fixture.info;
-  const api = appApi(url);
-  const bot = (await runControlDmz(["new-bot", "--name", "Careful", "--url", url]) as any).bot;
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const { dataDir } = fixture.info;
+  const api = appApi();
+  const bot = (await runControlDmz(["new-bot", "--name", "Careful"], { env: fixture.auth!.env }) as any).bot;
   await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: level });
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
 
@@ -139,10 +143,10 @@ it.each(["ask", "full", "auto"])("a bot at %s stops at the approval: nothing ans
 
 it("stays on Ask when the person sets the whole bot to Full access afterwards", async () => {
   // Each turn relaunches the fake engine, so its command line shows the level this turn really runs at.
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_EXIT_AFTER_TURN: "1" });
-  const { url, dataDir } = fixture.info;
-  const api = appApi(url);
-  const bot = (await runControlDmz(["new-bot", "--name", "Flipped", "--url", url]) as any).bot;
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_EXIT_AFTER_TURN: "1" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const { dataDir } = fixture.info;
+  const api = appApi();
+  const bot = (await runControlDmz(["new-bot", "--name", "Flipped"], { env: fixture.auth!.env }) as any).bot;
   await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" });
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
   const first = await call(on.url, on.key, { message: "First" });
@@ -155,10 +159,10 @@ it("stays on Ask when the person sets the whole bot to Full access afterwards", 
 }, hostTimeout(90_000));
 
 it("a saved command rule never answers for a call: the card waits for the person", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" });
-  const { url, dataDir } = fixture.info;
-  const api = appApi(url);
-  const bot = (await runControlDmz(["new-bot", "--name", "Ruled", "--url", url]) as any).bot;
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const { dataDir } = fixture.info;
+  const api = appApi();
+  const bot = (await runControlDmz(["new-bot", "--name", "Ruled"], { env: fixture.auth!.env }) as any).bot;
   await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" });
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
   const pending = call(on.url, on.key, { message: "Run the fixture", wait: 20 }).catch((error: unknown) => ({ status: 0, body: { error: String(error) } }));
@@ -178,12 +182,12 @@ it("a saved command rule never answers for a call: the card waits for the person
 }, hostTimeout(90_000));
 
 it("tells the model nothing about the person or their work, works in no folder of theirs, and stays out of their later turns", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" });
-  const { url, dataDir } = fixture.info;
-  const api = appApi(url);
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const { dataDir } = fixture.info;
+  const api = appApi();
   const project = join(dataDir, "the-persons-project");
   mkdirSync(project, { recursive: true });
-  const bot = (await runControlDmz(["new-bot", "--name", "Fenced", "--url", url]) as any).bot;
+  const bot = (await runControlDmz(["new-bot", "--name", "Fenced"], { env: fixture.auth!.env }) as any).bot;
   await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "full", applyToAllThreads: true, cwd: project, soul: "Answer in one line, standing-instruction-marker." });
   await api("PATCH", "/api/config", { profile: { name: "Ada", aboutMe: "about-the-person-marker" } });
   const read = () => JSON.parse(readFileSync(join(dataDir, "fake-claude-dump.json"), "utf8"));
@@ -210,7 +214,7 @@ it("tells the model nothing about the person or their work, works in no folder o
   expect(realpathSync(launch.cwd)).not.toBe(realpathSync(project));
 
   // The person's next turn hears nothing of it.
-  await api("POST", `/api/bots/${bot.id}/messages`, { text: "persons-next-marker" });
+  await api("POST", `/api/bots/${bot.id}/messages`, { threadId: await personsThread(api, bot.id), text: "persons-next-marker" });
   await expect.poll(() => JSON.stringify(read().prompt).includes("persons-next-marker"), { timeout: hostTimeout(20_000) }).toBe(true);
   const next = read();
   expect(JSON.stringify(next.systemPrompt)).not.toContain("api-call-marker");
@@ -218,15 +222,17 @@ it("tells the model nothing about the person or their work, works in no folder o
 }, hostTimeout(120_000));
 
 it("a failed call reports to no Chief, whose turn has tools, while a person's own failed turn still does", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "api-error", FAKE_CLAUDE_API_ERROR: "This request is not valid" });
-  const { url } = fixture.info;
-  const api = appApi(url);
-  const bot = (await runControlDmz(["new-bot", "--name", "Worker", "--url", url]) as any).bot;
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "api-error", FAKE_CLAUDE_API_ERROR: "This request is not valid" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const api = appApi();
+  // Server mode reports a failure only to the Chief of the person who asked, and the starter Chief is nobody's.
+  const owners = (await api("POST", "/api/bots", { name: "Owner chief" })).bot;
+  await api("PATCH", `/api/bots/${owners.id}`, { chiefOfStaff: true });
+  const bot = (await api("POST", "/api/bots", { name: "Worker" })).bot;
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
   const bots = async () => (await api("GET", "/api/bots")).bots as any[];
-  const chief = (await bots()).find((one) => one.chiefOfStaff);
-  expect(chief, "the fixture has a Chief").toBeTruthy();
-  const reports = async () => (await bots()).find((one) => one.id === chief.id).tasks.filter((task: any) => task.title === INCIDENTS_THREAD_TITLE);
+  // Server mode has a Chief per person, beside the starter, which is nobody's: look in every one of them.
+  expect((await bots()).some((one) => one.chiefOfStaff), "the fixture has a Chief").toBe(true);
+  const reports = async () => (await bots()).filter((one) => one.chiefOfStaff).flatMap((one) => one.tasks).filter((task: any) => task.title === INCIDENTS_THREAD_TITLE);
 
   const failed = await call(on.url, on.key, { message: "caller-words-marker", wait: 20 });
   expect(failed.status).toBe(502);
@@ -234,17 +240,16 @@ it("a failed call reports to no Chief, whose turn has tools, while a person's ow
   expect(await reports()).toEqual([]);
 
   // The control: the same failure from a person reaches the Chief, so the silence above means something.
-  await api("POST", `/api/bots/${bot.id}/messages`, { text: "persons-own-words" });
+  await api("POST", `/api/bots/${bot.id}/messages`, { threadId: await personsThread(api, bot.id), text: "persons-own-words" });
   await expect.poll(async () => (await reports()).length, { timeout: hostTimeout(45_000) }).toBeGreaterThan(0);
   const lines = (await api("GET", `/api/threads/${(await reports())[0].threadId}/messages`)).messages;
   expect(JSON.stringify(lines)).not.toContain("caller-words-marker");
 }, hostTimeout(120_000));
 
 it("gives a caller fixed words and a person the Bot API's reason when the engine is too old to confine the call", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.200" });
-  const { url } = fixture.info;
-  const api = appApi(url);
-  const bot = (await runControlDmz(["new-bot", "--name", "Dated", "--url", url]) as any).bot;
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.200" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const api = appApi();
+  const bot = (await runControlDmz(["new-bot", "--name", "Dated"], { env: fixture.auth!.env }) as any).bot;
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
   const failed = await call(on.url, on.key, { message: "Hello", wait: 20 });
   expect(failed.status).toBe(502);
@@ -258,10 +263,9 @@ it("gives a caller fixed words and a person the Bot API's reason when the engine
 }, hostTimeout(60_000));
 
 it("says it is still working when the reply takes longer than the caller will wait", async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" });
-  const { url } = fixture.info;
-  const api = appApi(url);
-  const bot = (await runControlDmz(["new-bot", "--name", "Slow", "--url", url]) as any).bot;
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const api = appApi();
+  const bot = (await runControlDmz(["new-bot", "--name", "Slow"], { env: fixture.auth!.env }) as any).bot;
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
   expect(await call(on.url, on.key, { message: "Think about it", wait: 1 })).toMatchObject({ status: 202, body: { status: "working", thread: expect.any(String) } });
 }, hostTimeout(60_000));
@@ -270,11 +274,11 @@ it("a Retry in the app on a caller's line runs it again as the call: the caller'
   const replies = mkdtempSync(join(tmpdir(), "dmz-bot-api-retry-"));
   onTestFinished(() => rmSync(replies, { recursive: true, force: true }));
   const replyState = join(replies, "replies");
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_REPLIES: JSON.stringify(["first answer", "retried answer", "edited answer"]), FAKE_CLAUDE_REPLY_STATE: replyState });
-  const { url, dataDir } = fixture.info;
-  const api = appApi(url);
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_REPLIES: JSON.stringify(["first answer", "retried answer", "edited answer"]), FAKE_CLAUDE_REPLY_STATE: replyState }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const { dataDir } = fixture.info;
+  const api = appApi();
   const read = () => JSON.parse(readFileSync(join(dataDir, "fake-claude-dump.json"), "utf8"));
-  const bot = (await runControlDmz(["new-bot", "--name", "Again", "--url", url]) as any).bot;
+  const bot = (await runControlDmz(["new-bot", "--name", "Again"], { env: fixture.auth!.env }) as any).bot;
   const on = await api("POST", `/api/bots/${bot.id}/bot-api`, { enabled: true });
   const first = await call(on.url, on.key, { message: "retry-call-marker" });
   expect(first.body).toEqual({ reply: "first answer", thread: expect.any(String) });

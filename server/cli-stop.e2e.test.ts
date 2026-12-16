@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 function alive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch { return false; }
@@ -12,12 +13,12 @@ describe.skipIf(process.platform === "win32")("Stop through the isolated server"
   // Stop interrupts Claude Code's turn and keeps its process for the next message; a CLI that does not end the turn
   // within INTERRUPT_SETTLE_MS is stopped, with every process it started.
   it.each([false, true])("ends the turn on Stop, keeping the process unless it ignores the interrupt (ignores: %s)", async (ignoresInterrupt) => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
     const evidence: unknown[] = [{ fixture: fixture.info, ignoresInterrupt }];
     const pids: number[] = [];
     const control = async (args: string[]) => {
-      const command = [...args, "--url", fixture.info.url];
-      const result = await runControlDmz(command) as any;
+      const command = [...args];
+      const result = await runControlDmz(command, { env: fixture.auth!.env }) as any;
       evidence.push({ command, result });
       return result;
     };
@@ -43,9 +44,9 @@ describe.skipIf(process.platform === "win32")("Stop through the isolated server"
         `process.env.FAKE_CLAUDE_SLOW_FINISH_GATE = ${JSON.stringify(gate)};`,
         `await import(${JSON.stringify(fake)});`,
       ].join("\n"), { mode: 0o700 });
-      const configured = await fetch(`${fixture.info.url}/api/instances/claude`, {
+      const configured = await fixtureFetch(`${fixture.info.url}/api/instances/claude`, {
         method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ cli: wrapper }),
-      });
+      }, fixture.auth!);
       evidence.push({ method: "PATCH", path: "/api/instances/claude", body: { cli: wrapper }, status: configured.status });
       expect(configured.status).toBe(200);
       const created = await control(["new-bot", "--name", "Stop fixture"]);
