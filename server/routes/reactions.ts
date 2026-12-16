@@ -2,6 +2,7 @@ import { normalizeReaction, REACTIONS, type Reaction, type ReactionDelivery } fr
 import type { Reactor } from "../reactions.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Message } from "../store.ts";
+import { userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface ReactionRouteDeps {
@@ -25,7 +26,7 @@ export function createReactionRoutes(deps: ReactionRouteDeps): RouteHandler {
     } catch (error) {
       const { status, code } = error as { status?: unknown; code?: unknown };
       if (typeof status !== "number") throw error;
-      return json(res, status, { error: error instanceof Error ? error.message : String(error), ...(typeof code === "string" ? { code } : {}) });
+      return json(res, status, { error: error instanceof Error ? error.message : String(error), ...(typeof code === "string" ? { code } : {}), ...userErrorFields(error) });
     }
   };
 }
