@@ -166,6 +166,7 @@ const STILL_LOCAL: readonly string[] = [
   "server/places-elsewhere.e2e.test.ts",
   "server/places/place-new-bot.e2e.test.ts",
   "server/places/place-servers.e2e.test.ts",
+  "server/portable-hermes.e2e.test.ts",
   "server/post-to-room.test.ts",
   "server/postiz.e2e.test.ts",
   "server/prepared-threads.e2e.test.ts",
