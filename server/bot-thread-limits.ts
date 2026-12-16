@@ -1,6 +1,7 @@
 // How many threads one bot runs at once.
 import { boxMemory } from "./box-memory.ts";
 import { engineMemory } from "./engine-memory.ts";
+import { userError, userErrorThrown } from "./user-errors.ts";
 
 export const MAX_CONCURRENT_BOT_THREADS = 16;
 const DEFAULT_THREADS_FLOOR = 3, BYTES_PER_DEFAULT_THREAD = 2 * 1024 ** 3;
@@ -28,5 +29,15 @@ export function maxConcurrentChildThreads(cfg: SavedThreads, host: BotThreadsHos
 }
 
 export function botThreadLimitText(cfg: SavedThreads, host: BotThreadsHost = botThreadsHost()): string {
-  return `this bot has reached its limit of ${maxConcurrentBotThreads(cfg, host)} parallel threads — wait for one to finish`;
+  return userError("serverError.turn.threadLimit", { limit: maxConcurrentBotThreads(cfg, host) }).error;
+}
+
+/** A turn refused at the bot's parallel threads (409, `thread_limit`), with the key a client words it by. */
+export function botThreadLimitRefusal(cfg: SavedThreads, host: BotThreadsHost = botThreadsHost()): Error {
+  return Object.assign(userErrorThrown("serverError.turn.threadLimit", { limit: maxConcurrentBotThreads(cfg, host) }), { status: 409, code: "thread_limit" });
+}
+
+/** A turn refused because its conversation is already working, or its bot is in a channel (409, `thread_busy`). */
+export function turnBusyRefusal(where: "thread" | "room"): Error {
+  return Object.assign(userErrorThrown(where === "thread" ? "serverError.turn.threadBusy" : "serverError.turn.roomBusy"), { status: 409, code: "thread_busy" });
 }

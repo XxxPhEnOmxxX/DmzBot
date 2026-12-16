@@ -312,6 +312,8 @@ describe("CI outputs", () => {
       "server/host/outside-lineage.test.ts",
       "server/memory-move.test.ts",
       "server/skill-switch.test.ts",
+      "server/spend.test.ts",
+      "server/host/usage-cap-gate.test.ts",
     ]);
     expect(out.vitest_matrix.include).toEqual([1, 2].map((shard) => ({
       os: "ubuntu-latest", part: `locale tests ${shard}/2`, shard, shards: 2,

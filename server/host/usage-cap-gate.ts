@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { lineLocale, usdText } from "../language.ts";
 import { codedLine, type RoutineLine, type RoutineLineKey } from "../routine-lines.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { hostTimeZone } from "../turn-clock.ts";
@@ -64,12 +65,13 @@ const NAME: Record<`${CapState["scope"]}:${CapState["period"]}`, { line: ServerL
   "bot:month": { line: "server.usageCap.name.botMonth", part: "routines.server.part.capBotMonth" },
 };
 
-export const capAmount = (unit: CapState["unit"], value: number): string =>
-  unit === "usd" ? `$${value.toFixed(2)}` : `${Math.round(value).toLocaleString("en-US")} tokens`;
+/** In the format of the line's language (`language`; English by default): "5,000 tokens", "5.000 tokens". */
+export const capAmount = (unit: CapState["unit"], value: number, language?: string): string =>
+  unit === "usd" ? usdText(value, 2, language) : `${Math.round(value).toLocaleString(lineLocale(language))} tokens`;
 
-/** Host-local with its zone: the period itself rolls over at midnight UTC. */
-export function capResets(at: number, timeZone = hostTimeZone()): string {
-  return `${new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone })} (${timeZone})`;
+/** Host-local with its zone, in the format of the line's language: the period itself rolls over at midnight UTC. */
+export function capResets(at: number, language?: string, timeZone = hostTimeZone()): string {
+  return `${new Date(at).toLocaleString(lineLocale(language), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone })} (${timeZone})`;
 }
 
 export function createUsageCapGate(deps: {
@@ -110,7 +112,7 @@ export function createUsageCapGate(deps: {
   const nameOf = (state: CapState, language?: string) =>
     serverLine(language, NAME[`${state.scope}:${state.period}`].line, { bot: deps.botName(state.botId ?? "") ?? "" });
   const refusedWords = (state: CapState, language?: string) => serverLine(language, "server.usageCap.refused",
-    { cap: nameOf(state, language), limit: capAmount(state.unit, state.limit), resets: capResets(state.resetsAt) });
+    { cap: nameOf(state, language), limit: capAmount(state.unit, state.limit, language), resets: capResets(state.resetsAt, language) });
 
   /** Marks the cap's 80% line or reached notice as said for this period; true the first time. */
   const first = (state: CapState, what: "warn" | "reached"): boolean => {
@@ -129,7 +131,7 @@ export function createUsageCapGate(deps: {
     if (state.reached) {
       if (!first(state, "reached")) return;
       const language = deps.language?.();
-      const params = { cap: nameOf(state, language), limit: capAmount(state.unit, state.limit), resets: capResets(state.resetsAt) };
+      const params = { cap: nameOf(state, language), limit: capAmount(state.unit, state.limit, language), resets: capResets(state.resetsAt, language) };
       deps.log(`usage cap reached: ${state.id} ${capAmount(state.unit, state.used)} of ${capAmount(state.unit, state.limit)}; ${stops === "everything" ? "all new work" : "unattended work"} waits until ${new Date(state.resetsAt).toISOString()}`);
       deps.notice(state.botId ?? aboutBotId, serverLine(language, "server.usageCap.noticeTitle"),
         serverLine(language, stops === "everything" ? "server.usageCap.noticeEverything" : "server.usageCap.noticeUnattended", params));
@@ -156,7 +158,8 @@ export function createUsageCapGate(deps: {
     routineSkip(botId, routineId) {
       const state = blocking(botId, false);
       if (!state) return null;
-      const params = { why: NAME[`${state.scope}:${state.period}`].part, amount: capAmount(state.unit, state.limit), resets: capResets(state.resetsAt) };
+      const params = { why: NAME[`${state.scope}:${state.period}`].part, amount: capAmount(state.unit, state.limit), resets: capResets(state.resetsAt),
+        resetsAt: state.resetsAt, timeZone: hostTimeZone(), amountUnit: state.unit, amountValue: state.limit };
       // One row per routine, cap and period: two routines under one cap never share (or misfile) a row.
       return {
         behind: `cap:${routineId}:${state.id}:${state.periodKey}`.replace(/[^\w:-]/g, "-").slice(0, 160), resetsAt: state.resetsAt,

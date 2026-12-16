@@ -2,6 +2,7 @@ import { isCitationAttachment, serializeCitation, type CitationAttachment } from
 import { randomUuid } from "./random-uuid.ts";
 import { FILE_MAX_BYTES } from "../../shared/upload-limits.ts";
 import { serverFetch } from "./relay-server.ts";
+import type { ServerTextParams } from "../../shared/server-text.ts";
 export { dataContextFor, type DataContext, type DataViewContext } from "../../shared/data-context.ts";
 
 export type PasteAttachment = {
@@ -143,7 +144,7 @@ export type AttachProblem =
   | { kind: "too-large"; name: string; limitMb: number }
   | { kind: "unsupported"; names: string[] }
   | { kind: "image-limit"; names: string[] }
-  | { kind: "upload-failed"; name: string; reason: string };
+  | ({ kind: "upload-failed"; name: string; reason: string } & UploadRefusal);
 
 type TooLarge = Extract<AttachProblem, { kind: "too-large" }>;
 
@@ -308,6 +309,14 @@ function retryableUploadStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
+/** The key and values a refused upload's body names its words by, for the app to say them in the person's language. */
+type UploadRefusal = { errorKey?: string; errorParams?: ServerTextParams };
+function uploadRefusal(value: unknown): UploadRefusal {
+  const { errorKey, errorParams } = Object(value) as { errorKey?: unknown; errorParams?: unknown };
+  if (typeof errorKey !== "string" || !errorKey.startsWith("serverError.")) return {};
+  return { errorKey, ...(errorParams && typeof errorParams === "object" && !Array.isArray(errorParams) ? { errorParams: errorParams as ServerTextParams } : {}) };
+}
+
 async function uploadWithRetry<T>(url: string, init: RequestInit): Promise<T> {
   for (let attempt = 0; attempt < UPLOAD_ATTEMPTS; attempt += 1) {
     let response: Response;
@@ -324,7 +333,7 @@ async function uploadWithRetry<T>(url: string, init: RequestInit): Promise<T> {
         continue;
       }
       const detail = (await response.json().catch(() => ({ error: response.statusText }))) as { error?: string };
-      throw Object.assign(new Error(detail.error ?? "upload failed"), { status: response.status });
+      throw Object.assign(new Error(detail.error ?? "upload failed"), { status: response.status, ...uploadRefusal(detail) });
     }
     try {
       return await response.json() as T;
@@ -834,7 +843,7 @@ export async function intakeFiles<T extends DroppedFile & { type: string }>(
   });
   const failed = (file: T, err: unknown): { uploadError: AttachProblem; uploadErrorText: string } => ({
     uploadError: err instanceof AttachError ? err.problem
-      : { kind: "upload-failed", name: file.name, reason: err instanceof Error ? err.message : "upload failed" },
+      : { kind: "upload-failed", name: file.name, reason: err instanceof Error ? err.message : "upload failed", ...uploadRefusal(err) },
     uploadErrorText: `${file.name}: ${err instanceof Error ? err.message : "upload failed"}`,
   });
   const results = await Promise.all(files.map(async (file): Promise<{
