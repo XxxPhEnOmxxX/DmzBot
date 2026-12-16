@@ -2285,6 +2285,30 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a correção é em `server/usage-trace/recorder.ts`, com as chaves de provider erradas ou ausentes (decisão do orquestrador, dentro do plano);
   - campo opcional `cacheWrite?: number` em `thread.token-usage.updated` (`packages/phone-protocol/src/runtime-events.ts`, reexportado por `shared/runtime-events.ts`), aditivo: quem não o conhece ignora; cada driver que recebe o cache escrito do engine o preenche, e o recorder grava; sem derivar de `contextTokens`.
 
+<a id="plano-da-16-04"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-04: ferramentas nativas na seleção dos bots Claude
+
+- **Citação:** "Vamos prosseguir com ela, como ela vai funcionar ?" e "Aprovo", em 2026-12-16, ao plano abaixo. Abre uma exceção ao [foco na retirada do modo local](#foco-na-14-26) e passa à frente da 2026-12-12-09.
+- **Trilha:** ajuste; sem rota, tabela nem campo novo.
+- **Fato de base:** a documentação do Claude Code diz que um nome sem parênteses em `--disallowedTools` tira a ferramenta do contexto do modelo, e que `--tools` deixa só as nativas listadas (`[]` tira todas); as ferramentas MCP não mudam. O driver já usa os dois (`server/drivers/claude.ts`, `server/drivers/claude-unusable-tools.ts`).
+- **Escopo:**
+  1. `shared/tool-scope-support.ts`: `claudeAgent` passa a aceitar a seleção de nativas e de MCP;
+  2. driver do Claude: excluir `native:<nome>` acrescenta o nome às ferramentas negadas; permitir só algumas nativas, ou nenhuma, vira a lista de `tools`; excluir `native:*` vira a lista vazia; a exclusão sempre vence;
+  3. a seleção só restringe: a lista de um turno de convidado (`GUEST_CLAUDE_TOOLS`) e a da conta (`config.tools`, `config.disallowedTools`) continuam valendo, por interseção; as ferramentas que nenhum bot usa continuam fora;
+  4. tela (`ToolSelectionCard`): some o aviso de que o Claude não limita nativas, o exemplo passa a ser do Claude, e um nome nativo não reconhecido gera um aviso que não impede salvar;
+  5. `docs/tool-selection.md` e os textos nos catálogos de idioma.
+- **Fora do escopo:** Codex e os demais motores, escolha por caixas de seleção, catálogo e perfis (2026-12-16-03).
+- **Critérios de aceite:**
+  1. com `native:WebSearch` excluída, o CLI recebe a ferramenta como negada; com só `native:Read` permitida, recebe só ela; com `native:*` excluída, nenhuma nativa, e as MCP permitidas continuam;
+  2. um bot sem seleção lança o CLI com os mesmos argumentos de hoje;
+  3. turno de convidado e conta com lista própria nunca ganham ferramenta pela seleção;
+  4. mudar a seleção vale no turno seguinte, com o processo da conversa relançado e a conversa retomada;
+  5. a tela avisa do nome não reconhecido;
+  6. tokens do prompt medidos antes e depois com o CLI real, e o resultado no PR;
+  7. gate local e CI verdes.
+- **Execução:** depois do merge da 2026-12-16-01, que toca `server/drivers/claude.ts`; Sonnet 5.5 em sessão separada, teste primeiro, branch `dev/2026-12-16-04-nativas-no-claude`, um PR; o agente principal planeja, revisa, mede e faz o merge.
+
 <a id="descarte-da-16-02"></a>
 
 ## 2026-12-16 — 2026-12-16-02 descartada
