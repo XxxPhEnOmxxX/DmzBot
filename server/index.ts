@@ -7513,7 +7513,7 @@ async function beginTurn(
           ...(phoneOffered ? ["phoneMcp"] : []),
           ...(skillAuthoring ? ["skillAuthoring"] : []),
         ],
-        skills,
+        skills, store.bots.map((candidate) => candidate.name),
       );
       setup.lap("context"); if (phoneOffered && !linkLimited) integrations.phone = phoneIntegration(bot.id, threadId, dispatchClaimId);
       if (bot.composio !== false && composio.configured(cfg) && instance.adapter.capabilities.composioMcp === true) {
@@ -9350,12 +9350,12 @@ async function runClaimedGroupMemberTurn(
     selectBundledSkills(
       roomContext,
       phoneOffered ? ["phoneMcp"] : [],
-      skills,
+      skills, store.bots.map((candidate) => candidate.name),
     ),
     selectBundledSkills(
       latestUser?.text ?? "",
       skillAuthoring ? ["skillAuthoring"] : [],
-      skills,
+      skills, store.bots.map((candidate) => candidate.name),
     ),
   );
   if (phoneOffered) integrations.phone = phoneIntegration(bot.id, threadId, internalGeneration);

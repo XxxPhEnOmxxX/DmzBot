@@ -115,12 +115,26 @@ export function mergeSkills(bundled: readonly BundledSkill[], user: readonly Bun
   return [...byId.values()];
 }
 
+const MENTION = /@[\p{L}\p{N}_.-]+/gu;
+const escaped = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** The text without the bots it names as a mention (`@DmzBot`, `What @DmzBot said`) or as the speaker of a line
+ * (`DmzBot: …` in a room window), so a bot named after the app does not read as a question about the app. */
+export function withoutBotNames(text: string, botNames: readonly string[] = []): string {
+  let rest = text.replace(MENTION, " ");
+  for (const name of new Set(botNames.map((value) => value.trim()).filter(Boolean))) {
+    rest = rest.replace(new RegExp(`(^|\\n)[ \\t]*${escaped(name)}:`, "giu"), "$1 ");
+  }
+  return rest;
+}
+
 export function selectBundledSkills(
   text: string,
   capabilities: Iterable<string>,
   skills: readonly BundledSkill[],
+  botNames: readonly string[] = [],
 ): BundledSkill[] {
-  const haystack = text.toLowerCase();
+  const haystack = withoutBotNames(text, botNames).toLowerCase();
   const available = new Set(capabilities);
   return skills.filter(({ manifest }) =>
     manifest.defaultEnabled &&
