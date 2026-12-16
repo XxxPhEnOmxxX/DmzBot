@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { billableFor, priceFor, type PriceList } from "./prices.ts";
+import "./server-line-packs.ts";
 import { assertWithinBudget, monthToDateSpend, noteSpend, resetSpendAlertsForTests, resetSpendCacheForTests, spendAlertText, spendState, takeSpendAlert, type SpendState } from "./spend.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { appendUsage, flushUsageLedger } from "./usage-ledger.ts";
@@ -114,6 +115,22 @@ describe("spend against a monthly cap", () => {
       expect.objectContaining({ status: 409, code: "spend_cap", message: expect.stringContaining("$8.00"), resetsAt: Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1) }),
     );
   });
+
+  it("refuses in words a client says in the person's language, naming who may raise the limit by their permission", async () => {
+    appendUsage(dataDir, row("2026-09-02T00:00:00.000Z", 8));
+    await flushUsageLedger(dataDir);
+    const refusal = (language?: string) => {
+      try { assertWithinBudget({ budgets: { monthlyUsd: 8 } }, dataDir, now, language); } catch (error) { return error as Error & Record<string, unknown>; }
+      throw new Error("not refused");
+    };
+    expect(refusal()).toMatchObject({
+      message: "this installation has reached its monthly spend limit of $8.00 — someone with Usage and limits can raise it under Settings → Spending",
+      errorKey: "serverError.spend.limitReached",
+      errorParams: { limit: "$8.00" },
+    });
+    // The English stays the English; only the amount a Portuguese reader sees is in their format.
+    expect(refusal("pt-br")).toMatchObject({ message: refusal().message, errorKey: "serverError.spend.limitReached", errorParams: { limit: "US$\u00a08,00" } });
+  });
 });
 
 describe("spend notices", () => {
@@ -161,6 +178,18 @@ describe("spend notices", () => {
       body: "$81.50 of $100.00 spent this month (2026-09). New turns stop when the limit is reached.",
     });
     expect(spendAlertText("cap", state({ spentUsd: 100.004, percent: 100, exceeded: true })).body)
-      .toBe("$100.00 of $100.00 spent this month (2026-09). New turns are refused until an admin raises the limit under Settings → Spending.");
+      .toBe("$100.00 of $100.00 spent this month (2026-09). New turns are refused until someone with Usage and limits raises the limit under Settings → Spending.");
+  });
+
+  it("words the notice in the app's language, with its amounts and month in that language's format", () => {
+    expect(spendAlertText("warn", state({ spentUsd: 81.5, percent: 81, warn: true }), "pt-br")).toEqual({
+      title: "Os gastos chegaram a 81% do limite mensal",
+      body: "US$\u00a081,50 de US$\u00a0100,00 gastos neste mês (setembro de 2026). Novas sessões param quando o limite for atingido.",
+    });
+    expect(spendAlertText("cap", state({ spentUsd: 100.004, percent: 100, exceeded: true }), "pt-br")).toEqual({
+      title: "Limite mensal de gastos atingido",
+      body: "US$\u00a0100,00 de US$\u00a0100,00 gastos neste mês (setembro de 2026). Novas sessões são recusadas até que quem tem Consumo e limites aumente o limite em Configurações → Gastos.",
+    });
+    expect(spendAlertText("cap", state({ exceeded: true }), "en")).toEqual(spendAlertText("cap", state({ exceeded: true })));
   });
 });

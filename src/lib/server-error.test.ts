@@ -26,6 +26,14 @@ describe("a refusal the server names by key", () => {
     expect((refused as ApiError).body?.error).toBe("this bot is working in channel Launch");
   });
 
+  it("names a missing permission as the profiles screen does, and leaves anything else in that place as sent", () => {
+    const missing = (permission: string) => serverErrorText({ errorKey: "serverError.identity.permission", errorParams: { permission } }, "fallback");
+    expect(missing("usage.manage")).toBe("forbidden: your profile does not include Usage and limits");
+    setLocale("pt-br");
+    expect(missing("usage.manage")).toBe("Proibido: o seu perfil não inclui Consumo e limites.");
+    expect(missing("not.aPermission")).toBe("Proibido: o seu perfil não inclui not.aPermission.");
+  });
+
   it("words a lockout's end on this device's clock, not the server's", () => {
     const until = new Date(2026, 10, 7, 11, 19).getTime();
     expect(serverErrorText({ errorKey: "serverError.pair.tooMany", errorParams: { seconds: 300, until, time: "03:19 UTC" } }, "fallback"))

@@ -20,7 +20,7 @@ import { roomThreadSummaries } from "../message-db-thread-summaries.ts";
 import type { RoomThreadCloser, RoomThreadOwner, RoomThreadSummariesResponse } from "../../shared/room-threads.ts";
 import { messageTextRefusal } from "../message-text.ts";
 import { prepareRoomPointed, roomPickBots, type RoomPick } from "../room-pointed.ts";
-import { refusalBody } from "../user-errors.ts";
+import { refusalBody, userErrorFields } from "../user-errors.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
 import { personOf, promptWithReply, type PersonName } from "../replies.ts";
 import { clientGroupPatchViolation, may, requestSource, type RequestAuth } from "../request-auth.ts";
@@ -458,9 +458,9 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const threadId = body.threadId ?? group.threadId;
       const trigger = usageTriggerFor(auth);
       try {
-        assertWithinBudget(cfg, DATA_DIR);
+        assertWithinBudget(cfg, DATA_DIR, undefined, conversationLanguage(threadId));
       } catch (error) {
-        return json(res, 409, { error: error instanceof Error ? error.message : String(error), code: "spend_cap" });
+        return json(res, 409, { error: error instanceof Error ? error.message : String(error), code: "spend_cap", ...userErrorFields(error) });
       }
       const ownsThread = group.dm
         ? group.threadId === threadId

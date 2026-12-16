@@ -161,6 +161,15 @@ describe("spend cap and prices through real turns", () => {
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ code: "spend_cap", error: expect.stringContaining("$0.015") });
 
+    // A room's refusal carries the amount in the language of its conversation; the English stays as it is.
+    const other = (await control(["new-bot", "--name", "Cap probe two"])).bot.id as string;
+    const room = (await (await api("/api/groups", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Cap room", memberIds: [botId, other] }) })).json() as any).group;
+    expect((await put({ language: "pt-br" })).status).toBe(200);
+    const refusedInRoom = await api(`/api/groups/${room.id}/messages`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "anyone?" }) });
+    expect(refusedInRoom.status).toBe(409);
+    expect(await refusedInRoom.json()).toMatchObject({ code: "spend_cap", error: expect.stringContaining("$0.015"), errorKey: "serverError.spend.limitReached", errorParams: { limit: expect.stringMatching(/^US\$\s0,0\d/) } });
+    expect((await put({ language: "" })).status).toBe(200);
+
     const usage = (await (await api("/api/usage?groupBy=bot")).json()) as any;
     expect(usage.budget).toMatchObject({ monthlyUsd: 0.015, exceeded: true, warn: true });
     expect(usage.budget.spentUsd).toBeCloseTo(0.02, 6);

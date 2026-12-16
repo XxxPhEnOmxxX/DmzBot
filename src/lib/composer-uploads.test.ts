@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { discardUnsentUpload, releaseAttachmentImagePreview } from "./composer-attachments";
+import { discardUnsentUpload, fileAttachmentFromFile, releaseAttachmentImagePreview } from "./composer-attachments";
 import { getDraftAttachments, setDraftAttachments } from "./drafts";
 import { uploadDraftImage } from "./composer-uploads";
 
@@ -52,6 +52,17 @@ function pendingUpload() {
 }
 
 describe("draft image uploads", () => {
+  it("keeps the key and values of the server's refusal of a file beside its English, for the app to word it", async () => {
+    const refuse = (body: object) => vi.stubGlobal("fetch", vi.fn(async () => Response.json(body, { status: 413 })));
+    const upload = () => fileAttachmentFromFile(new File(["x"], "notes.txt", { type: "text/plain" }), true);
+    refuse({ error: "file exceeds 104857600 bytes", errorKey: "serverError.attachments.fileTooLarge", errorParams: { bytes: 104857600 } });
+    await expect(upload()).rejects.toMatchObject({
+      status: 413, message: "file exceeds 104857600 bytes", errorKey: "serverError.attachments.fileTooLarge", errorParams: { bytes: 104857600 },
+    });
+    refuse({ error: "file exceeds 104857600 bytes", errorKey: "chat.notice.stalled" });
+    await expect(upload()).rejects.not.toHaveProperty("errorKey");
+  });
+
   it("discards a completed upload removed while its preview was still uploading", async () => {
     const revoke = vi.spyOn(URL, "revokeObjectURL");
     const pending = pendingUpload();

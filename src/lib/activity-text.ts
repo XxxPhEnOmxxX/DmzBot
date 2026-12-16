@@ -1,5 +1,6 @@
 import { en, type LocaleKey } from "@/locales";
 import { activeLocale, intlLocale, t, tFromServer } from "@/lib/i18n";
+import { usdText } from "@/lib/usage";
 import type { Message } from "@/state/store";
 import { formatServerText, isReferenceParam, type ServerTextParams } from "../../shared/server-text";
 
@@ -26,6 +27,9 @@ function wordedParams(params: ServerTextParams | undefined): ServerTextParams | 
   if (typeof params.resetsAt === "number" && typeof params.timeZone === "string") {
     const when = new Intl.DateTimeFormat(intlLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: params.timeZone }).format(params.resetsAt);
     worded.resets = `${when} (${params.timeZone})`;
+  }
+  if (typeof params.amountValue === "number" && (params.amountUnit === "usd" || params.amountUnit === "tokens")) {
+    worded.amount = params.amountUnit === "usd" ? usdText(params.amountValue, 2) : `${Math.round(params.amountValue).toLocaleString(intlLocale())} tokens`;
   }
   return worded;
 }

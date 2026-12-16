@@ -11,6 +11,7 @@ const START_FAILURE = {
   "serverError.engine.signedOut": "chat.notice.engineSignedOut",
   "serverError.engine.ownSignIn": "chat.notice.engineOwnSignIn",
   "serverError.engine.ownSignInShared": "chat.notice.engineOwnSignInShared",
+  "serverError.spend.limitReached": "chat.notice.spendLimit",
 } as const;
 
 export function startFailureText(error: unknown): ServerText | undefined {
