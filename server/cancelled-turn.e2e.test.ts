@@ -6,6 +6,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { STOPPED_TURN_NAME } from "../shared/client-cancel.ts";
 import { unaskedStopMessage } from "./harness/unasked-stop.ts";
 import { roomRetryRequest } from "../src/lib/room-retry.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const CANCELLED = "The request was cancelled by the client.";
 const PARTIAL = "Partial answer before the stop.";
@@ -60,17 +61,17 @@ it("says in words that a turn nobody stopped was cut off, and retries the room r
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("fixture provider address missing");
-  const fixture = await launchVerificationServer().catch(async (error) => {
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
     upstream.closeAllConnections();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
     throw error;
   });
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result;

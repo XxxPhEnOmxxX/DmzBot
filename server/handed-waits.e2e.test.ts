@@ -7,6 +7,7 @@ import { launchVerificationServer, runControlDmz, type VerificationServer } from
 import { WAIT_MESSAGES } from "./routes/waits.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 describe("waits set by work a bot handed on", () => {
   let fixture: VerificationServer;
@@ -14,10 +15,10 @@ describe("waits set by work a bot handed on", () => {
   let source: any;
   let peer: any;
   const call = async (method: string, path: string, body?: unknown, token?: string) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : { origin: fixture.info.url }) },
+    const response = await fixtureFetch(fixture.info.url + path, {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   const api = async (method: string, path: string, body?: unknown, token?: string) => {
@@ -25,7 +26,7 @@ describe("waits set by work a bot handed on", () => {
     expect(status, `${method} ${path}: ${JSON.stringify(value)}`).toBeLessThan(300);
     return value;
   };
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
   const file = (threadId: string, extension: string) => join(fixture.info.dataDir, `${threadId}.${extension}`);
   const finish = (threadId: string) => writeFileSync(file(threadId, "gate"), "finish isolated turn");
   const token = async (threadId: string) => {
@@ -54,7 +55,7 @@ describe("waits set by work a bot handed on", () => {
 
   beforeEach(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-handed-waits-"));
-    fixture = await launchVerificationServer();
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
     source = (await control(["new-bot", "--name", "Wait owner"]) as any).bot;
     peer = (await control(["new-bot", "--name", "Wait peer"]) as any).bot;
     const wrapper = join(fixture.info.dataDir, "handed-gated.mjs");

@@ -6,19 +6,29 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 
 it("moves the Sent-to row through claimed, working, waiting on a teammate and done, and the work conversation shows the same", async () => {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  // A department is an admin's to set, so the owner's session creates these bots, not the token the verbs carry.
+  const sectionBot = async (name: string, section: string): Promise<any> => {
+    const made = await session.api!("POST", "/api/bots", { name, section });
+    if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
+    return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
+  };
+  const send = async (path: string, options: RequestInit = {}): Promise<any> => {
+    const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
+    if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
+    return answer.body;
+  };
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = (path: string, init?: { method: string; body: unknown }) =>
-    request(path, init ? { method: init.method, body: JSON.stringify(init.body) } : {}, session.info.url) as Promise<any>;
+    send(path, init ? { method: init.method, body: JSON.stringify(init.body) } : {}) as Promise<any>;
   const plan = join(session.info.dataDir, "room-plan.json");
   const coderGate = join(session.info.dataDir, "coder-gate"), writerGate = join(session.info.dataDir, "writer-gate");
   try {
-    const lead = (await cli("new-bot", "--name", "Lead", "--section", "Team")).bot;
-    const coder = (await cli("new-bot", "--name", "Coder", "--section", "Team")).bot;
-    const writer = (await cli("new-bot", "--name", "Writer", "--section", "Team")).bot;
+    const lead = (await sectionBot("Lead", "Team")).bot;
+    const coder = (await sectionBot("Coder", "Team")).bot;
+    const writer = (await sectionBot("Writer", "Team")).bot;
     await api(`/api/bots/${lead.id}`, { method: "PATCH", body: { chiefOfStaff: true, managedSections: ["Team"], acknowledgePeerScope: true } });
     writeFileSync(plan, JSON.stringify({
       [lead.id]: { steps: [{ arguments: { bot_ids: [coder.id], message: "Build the page" } }], reply: "Asked Coder", resumeReply: "All done" },

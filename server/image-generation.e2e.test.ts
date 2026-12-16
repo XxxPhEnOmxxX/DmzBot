@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import { startFakeImageApi, type FakeImageApi } from "./testing/fake-image-api.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const botSchema = z.object({ bot: z.object({ id: z.string(), activeTaskId: z.string() }) });
 const waitSchema = z.object({ status: z.string() });
@@ -43,10 +43,15 @@ interface ImageFixture {
 
 async function withImageFixture(test: (f: ImageFixture) => Promise<void>) {
   // A fake image URL exported in the shell would configure Custom in every fixture.
-  const session = await launchVerificationServer({ ...process.env, DMZ_FAKE_IMAGE_API_URL: undefined }, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } });
+  const session = await launchVerificationServer({ ...process.env, DMZ_FAKE_IMAGE_API_URL: undefined }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const ownerRequest = async (path: string, options: RequestInit = {}): Promise<any> => {
+    const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
+    if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
+    return answer.body;
+  };
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env });
   const api = (path: string, body?: unknown, method = "POST") =>
-    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url);
+    ownerRequest(path, body === undefined ? {} : { method, body: JSON.stringify(body) });
   let images: FakeImageApi | undefined;
   const dataDir = session.info.dataDir;
   const planPath = join(dataDir, "room-plan.json");
@@ -55,10 +60,10 @@ async function withImageFixture(test: (f: ImageFixture) => Promise<void>) {
     await test({
       images,
       api,
-      typed: (path, body) => request(path, { method: "POST", body: JSON.stringify(body), headers: { origin: new URL(session.info.url).origin } }, session.info.url),
-      upload: async (bytes) => z.object({ path: z.string() }).parse(await request("/api/attachments", {
-        method: "POST", body: new Uint8Array(bytes), headers: { "content-type": "image/png", origin: new URL(session.info.url).origin },
-      }, session.info.url)).path,
+      typed: (path, body) => ownerRequest(path, { method: "POST", body: JSON.stringify(body) }),
+      upload: async (bytes) => z.object({ path: z.string() }).parse(await (await fixtureFetch(`${session.info.url}/api/attachments`, {
+        method: "POST", body: new Uint8Array(bytes), headers: { "content-type": "image/png" },
+      }, session.auth!)).json()).path,
       configure: async (patch) => { await api("/api/config", patch, "PUT"); },
       newBot: async (name) => botSchema.parse(await cli("new-bot", "--name", name)).bot,
       ask: async (bot, text) => {

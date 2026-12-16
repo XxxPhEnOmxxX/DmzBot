@@ -4,18 +4,22 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import type { WireMessage } from "../shared/wire.ts";
 import { withoutTurnClock } from "./testing/turn-clock-text.ts";
 
 const OLD = /OLD_SECRET_ALPHA|OLD_BETA_REPLY|OLD_DELTA_REPLY|OLD_GAMMA_MORE|Earlier conversation summary/;
 
 async function setup(extraEnv: NodeJS.ProcessEnv) {
-  const fixture = await launchVerificationServer({ ...process.env, ...extraEnv }, undefined, undefined, undefined, undefined, ["codex"]);
-  const control = async (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const fixture = await launchVerificationServer({ ...process.env, ...extraEnv }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+  const ownerRequest = async (path: string, options: RequestInit = {}): Promise<any> => {
+    const answer = await fixture.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
+    if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
+    return answer.body;
+  };
+  const control = async (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const bot = (await control("new-bot", "--name", "Fresh probe")).bot;
   const thread: string = bot.activeTaskId;
-  const api = (path: string, options: RequestInit = {}) => request(path, options, fixture.info.url);
+  const api = (path: string, options: RequestInit = {}) => ownerRequest(path, options);
   const messages = async () => (await api(`/api/threads/${thread}/messages?limit=200`) as { messages: WireMessage[] }).messages;
   const settled = async () => expect((await control("wait", "--bot", bot.id, "--task", thread, "--timeout", "30")).status).toBe("settled");
   const dump = () => JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));

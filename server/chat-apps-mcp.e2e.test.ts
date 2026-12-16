@@ -12,6 +12,7 @@ import { APP_EXTENSION_KEY } from "../shared/app.ts";
 import { CSP_META_PREFIX } from "../shared/app-frame/document.ts";
 import { APP_ONLY_REFUSAL } from "./mcp-app-observer.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const FAKE_APP = fileURLToPath(new URL("./testing/fake-stdio-app-server.ts", import.meta.url));
 const BOARD_URI = "ui://fake-app/board.html";
@@ -20,14 +21,16 @@ it("learns a server's apps, observes its tool call into an app row, and runs its
   const scratch = mkdtempSync(join(tmpdir(), "dmz-chat-apps-mcp-"));
   const gate = join(scratch, "finish");
   const frames = join(scratch, "frames.jsonl");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [];
   let engineSide: ChildProcessWithoutNullStreams | undefined;
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    const init = {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    };
+    // A turn's own capability goes straight in, with no one's session beside it.
+    const response = token ? await fetch(fixture.info.url + path, init) : await fixtureFetch(fixture.info.url + path, init, fixture.auth!);
     const result = await response.json() as any;
     evidence.push({ method, path, status: response.status, result: path.endsWith("/app") ? { ...result, srcdoc: `${String(result.srcdoc).slice(0, 200)}…` } : result });
     expect(response.status, JSON.stringify(result).slice(0, 400)).toBe(expected);

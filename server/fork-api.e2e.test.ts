@@ -2,25 +2,21 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 it("forks bot and room conversations through the public API and keeps a fork after source deletion", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const dump = join(fixture.info.dataDir, "fake-claude-dump.json");
   const { url } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
-      method,
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: response.status, body: await response.json() as any };
+    return fixture.api!(method, path, body);
   };
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=200`)).body.messages as Array<{ id: string; role: string; kind: string; text?: string }>;
 
   try {
-    const bot = (await runControlDmz(["new-bot", "--name", "Fork Tester", "--url", url]) as any).bot;
+    const bot = (await runControlDmz(["new-bot", "--name", "Fork Tester"], { env: fixture.auth!.env }) as any).bot;
     const sourceThreadId = bot.activeTaskId as string;
     const botForkPath = `/api/bots/${bot.id}/tasks/${sourceThreadId}/forks`;
     const blankThread = await api("POST", `/api/bots/${bot.id}/tasks`, { select: false });
@@ -50,7 +46,7 @@ it("forks bot and room conversations through the public API and keeps a fork aft
     expect((await messages(forkThreadId)).map((message) => message.id)).toEqual(sourceMessages.slice(0, sourceMessages.findIndex((message) => message.id === anchor.id) + 1).map((message) => message.id));
     expect((await api("GET", `/api/search?q=Plan%20the%20release&threadId=${forkThreadId}`)).body.hits.some((hit: { messageId: string }) => hit.messageId === anchor.id)).toBe(true);
     expect((await api("POST", `/api/bots/${bot.id}/tasks/${sourceThreadId}/forks`, { messageId: "missing" })).status).toBe(404);
-    const uploaded = await fetch(url + "/api/attachments", { method: "POST", headers: { "content-type": "image/png" }, body: PNG });
+    const uploaded = await fixtureFetch(url + "/api/attachments", { method: "POST", headers: { "content-type": "image/png" }, body: PNG }, fixture.auth!);
     expect(uploaded.status).toBe(201);
     const imagePath = (await uploaded.json() as { path: string }).path;
     const repliesBeforeImage = (await messages(sourceThreadId)).filter((message) => message.role === "bot" && message.kind === "text").length;
@@ -78,9 +74,9 @@ it("forks bot and room conversations through the public API and keeps a fork aft
     });
     expect((await api("DELETE", `/api/bots/${bot.id}/tasks/${sourceThreadId}`)).status).toBe(200);
     expect((await messages(forkThreadId)).some((message) => message.id === anchor.id)).toBe(true);
-    const inheritedImage = await fetch(url + `/api/threads/${imageFork.body.task.threadId}/messages/${imageMessage.id}/file`, {
+    const inheritedImage = await fixtureFetch(url + `/api/threads/${imageFork.body.task.threadId}/messages/${imageMessage.id}/file`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: imagePath }),
-    });
+    }, fixture.auth!);
     const imageBytes = Buffer.from(await inheritedImage.arrayBuffer());
     expect(inheritedImage.status, imageBytes.toString()).toBe(200);
     expect(imageBytes).toEqual(PNG);
@@ -90,7 +86,7 @@ it("forks bot and room conversations through the public API and keeps a fork aft
     expect(prompt).toContain("Plan the release");
     expect(prompt).toContain("Continue the fork");
 
-    const room = (await runControlDmz(["new-channel", "--name", "Fork Room", "--members", bot.id, "--url", url]) as any).channel;
+    const room = (await runControlDmz(["new-channel", "--name", "Fork Room", "--members", bot.id], { env: fixture.auth!.env }) as any).channel;
     const roomThreadId = room.activeTaskId as string;
     const roomForkPath = `/api/groups/${room.id}/tasks/${roomThreadId}/forks`;
     expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "Room question", threadId: roomThreadId })).status).toBe(202);

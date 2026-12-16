@@ -253,8 +253,8 @@ describe("control-dmz isolated verification loop", () => {
       XAI_API_KEY: "must-not-reach-the-fixture",
       FAKE_CLAUDE_PROBE: "fixture-scripting-knob",
     };
-    const session = await launchVerificationServer(parentEnv);
-    const env = { DMZBOT_URL: session.info.url };
+    const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    const env = session.auth!.env;
     try {
       const doctor = await runControlDmz(["doctor"], { env }) as any;
       expect(doctor.ok).toBe(true);
@@ -280,6 +280,7 @@ describe("control-dmz isolated verification loop", () => {
     expect(existsSync(session.info.logPath)).toBe(true);
   }, 30_000);
 
+  // Local launcher only: in server mode the launcher reads as the seeded owner through node:http, which this fetch spy cannot delay.
   it("allows slow starter reads and renames within the fixture launch deadline", async () => {
     const fetch = globalThis.fetch;
     const delayed: string[] = [];
@@ -293,7 +294,7 @@ describe("control-dmz isolated verification loop", () => {
     });
     let session: Awaited<ReturnType<typeof launchVerificationServer>> | undefined;
     try {
-      session = await launchVerificationServer();
+      session = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: false });
       expect(delayed).toEqual(["/api/bots", expect.stringMatching(/^\/api\/bots\/[^/]+\/profile$/)]);
       const response = await fetch(`${session.info.url}/api/bots`);
       const body = await response.json() as { bots: Array<{ name: string }> };
@@ -308,8 +309,8 @@ describe("control-dmz isolated verification loop", () => {
     const session = await launchVerificationServer({
       ...process.env,
       FAKE_CLAUDE_TOOL_CALLS: '[{"name":"Bash","input":{"command":"pnpm control:dmz doctor","password":"fixture-secret"},"output":{"text":"fixture healthy","api_key":"fixture-output-secret"},"ok":true},{"name":"Bash","input":{"command":"false"},"output":"fixture command failed","ok":false}]',
-    });
-    const env = { DMZBOT_URL: session.info.url };
+    }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    const env = session.auth!.env;
     try {
       const created = await runControlDmz(["new-bot", "--name", "Tool Script Probe"], { env }) as any;
       const botId = created.bot.id as string;
@@ -325,9 +326,9 @@ describe("control-dmz isolated verification loop", () => {
         expect(message.tool).not.toHaveProperty("input");
         expect(message.tool).not.toHaveProperty("output");
       }
-      const response = await fetch(`${session.info.url}/api/threads/${encodeURIComponent(created.bot.activeTaskId)}/messages?limit=20`);
-      expect(response.ok).toBe(true);
-      const rendererTranscript = await response.json() as { messages: Array<{ kind: string; tool?: { input?: string; output?: string } }> };
+      const response = await session.api!("GET", `/api/threads/${encodeURIComponent(created.bot.activeTaskId)}/messages?limit=20`);
+      expect(response.status).toBe(200);
+      const rendererTranscript = response.body as { messages: Array<{ kind: string; tool?: { input?: string; output?: string } }> };
       const recorded = rendererTranscript.messages.filter((message) => message.kind === "activity");
       expect(recorded[0].tool?.input).toContain("pnpm control:dmz doctor");
       expect(recorded[0].tool?.output).toContain("fixture healthy");

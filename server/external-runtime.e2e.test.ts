@@ -12,6 +12,7 @@ import { ENVELOPE_MARK } from "./runtime/envelope.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const TOKEN = "external-runtime-fixture-token-0123456789abcdef";
 
@@ -21,11 +22,11 @@ let base = "";
 const evidence: Array<{ method: string; path: string; status: number }> = [];
 
 const api = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
-  const response = await fetch(`${base}${path}`, {
+  const response = await fixtureFetch(`${base}${path}`, {
     method,
     headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }, fixture.auth!);
   evidence.push({ method, path, status: response.status });
   return { status: response.status, body: await response.json() as any };
 };
@@ -46,7 +47,7 @@ const latestTurnText = (): string => {
 };
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer();
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   data = fixture.info.dataDir;
   base = fixture.info.url;
 }, 30_000);
@@ -79,7 +80,7 @@ async function delayedBody(path: string, body: unknown) {
 
 function bridge(botId: string, threadId: string) {
   const child = spawn(process.execPath, [fileURLToPath(new URL("./drivers/agents-proxy.ts", import.meta.url))], {
-    env: { ...verificationServerEnvironment({}, data, Number(new URL(base).port)),
+    env: { ...verificationServerEnvironment({}, data, Number(new URL(base).port), { serverMode: true }),
       DMZ_HARNESS_URL: base, DMZ_BOT_ID: botId, DMZ_THREAD_ID: threadId,
       DMZ_COMMS_TOKEN: TOKEN, DMZ_EXTERNAL_RUNTIME: "1" },
     stdio: ["pipe", "pipe", "pipe"],

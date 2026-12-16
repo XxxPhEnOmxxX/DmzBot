@@ -14,6 +14,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { failedTurnCause } from "../shared/failed-turn.ts";
 import { lastNonReceipt } from "../src/lib/receipts.ts";
 import { openSse } from "./testing/sse.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const CALLS = 12;
 const NOTE = "[DmzBot: this exact call has failed the same way 5 times in a row: “Bash: git status”. Change approach, or stop and report what is blocking.]";
@@ -32,22 +33,22 @@ it("leaves a stuck turn alone when off; on, tells it at 5 in a row and stops it 
     FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
     FAKE_CLAUDE_STEER_RECEIVED: received,
     FAKE_CLAUDE_TOOL_CALLS: JSON.stringify(Array.from({ length: CALLS }, () => ({ name: "Bash", input: { command: "git status" }, ok: false, output: OUTPUT }))),
-  }).catch((error) => {
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch((error) => {
     rmSync(scratch, { recursive: true, force: true });
     throw error;
   });
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result;
   };
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[];
-  const stream = await openSse(`${fixture.info.url}/api/events`, { origin: fixture.info.url });
+  const stream = await openSse(`${fixture.info.url}/api/events`, {}, { as: fixture.auth! });
   /** The thread's rows as they were appended, each once. */
   const rows = (threadId: string) => [...new Map(stream.frames
     .filter((frame) => frame.kind === "message" && frame.threadId === threadId && frame.message?.id)

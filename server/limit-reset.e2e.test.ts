@@ -13,6 +13,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const codex = { instanceId: "codex", model: "gpt-fake-default" };
 const jsonLines = (path: string): unknown[] => existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
@@ -49,17 +50,17 @@ async function withLimitFixture(setup: { recovery?: unknown; features?: Record<s
     if (setup.secondClaude) config.instances.claudeWork = { ...config.instances.claude, displayName: "Second Claude sign-in" };
     if (setup.recovery) config.automaticRecovery = setup.recovery;
     if (setup.features) config.features = { ...config.features, ...setup.features };
-  });
+  }, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   const limitedFile = join(dataDir, "claude-limited.json");
   const promptsFile = join(dataDir, "claude-prompts.jsonl");
   const evidence: unknown[] = [{ url, setup }];
   let server: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown, expectedStatus?: number) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, fixture.auth!);
     const result = await response.json();
     const context = `${method} ${path}: ${JSON.stringify(result)}`;
     if (expectedStatus === undefined) expect(response.ok, context).toBe(true);
@@ -67,7 +68,7 @@ async function withLimitFixture(setup: { recovery?: unknown; features?: Record<s
     return result;
   };
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]) as any;
+    const result = await runControlDmz(args, { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
@@ -83,7 +84,7 @@ async function withLimitFixture(setup: { recovery?: unknown; features?: Record<s
     };
     const start = async () => {
       const log = openSync(logPath, "a", 0o600);
-      const env = verificationServerEnvironment(serverEnv, dataDir, Number(new URL(url).port));
+      const env = verificationServerEnvironment(serverEnv, dataDir, Number(new URL(url).port), { serverMode: true });
       server = spawn(process.execPath, verificationServerArgs(env), { cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log] });
       closeSync(log);
       await ready();
@@ -460,7 +461,7 @@ it.each([
     const threadId = bot.activeTaskId;
     if (recovering) await api("PUT", "/api/config", { automaticRecovery: { enabled: true, backup: bot.modelSelection } });
     // The fixture's starter bot is on the same Claude with no backup too, so the one notice names both as bots that can't run.
-    const told = "Verification fixture is signed out on this computer. Sign in again in Settings → AI to keep using it. Until then Kai and Fixture Starter can't run: they have no backup.";
+    const told = "Verification fixture is signed out on this computer. Sign in again in Settings → AI to keep using it. Until then Kai, DmzBot and Fixture Starter can't run: they have no backup.";
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "Draft the launch plan");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("needs-user");
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "Are you there?");

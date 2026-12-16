@@ -1,4 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,6 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { workerPort } from "./testing/worker-port.ts";
+
+/** The server's owner, once it answers. */
+let owner: FixtureOwner;
+const asOwner = (url: string, init: Parameters<typeof fixtureFetch>[1] = {}) => fixtureFetch(url, init, owner.auth);
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const fake = (name: string) => join(SERVER_DIR, "testing", name);
@@ -40,7 +46,7 @@ posixOnly("work digest e2e (every fake engine)", () => {
   const started = () => join(home, "acp.started");
 
   const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-    const res = await fetch(`${BASE}${path}`, {
+    const res = await asOwner(`${BASE}${path}`, {
       method,
       headers: body ? { "content-type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
@@ -82,7 +88,7 @@ posixOnly("work digest e2e (every fake engine)", () => {
     };
     writeFileSync(join(home, ".dmzbot", "config.json"), JSON.stringify({ instances }));
 
-    const env: NodeJS.ProcessEnv = { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), HOME: home, USERPROFILE: home, DMZ_PORT: String(PORT) };
+    const env: NodeJS.ProcessEnv = { ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), HOME: home, USERPROFILE: home, ...serverModeEnvironment(process.env), DMZ_MODE: "server", DMZ_PORT: String(PORT) };
     if (process.env.PATH) env.PATH = process.env.PATH;
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
@@ -99,6 +105,7 @@ posixOnly("work digest e2e (every fake engine)", () => {
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}. stderr:\n${stderr}`);
       await new Promise((r) => setTimeout(r, 150));
     }
+    owner = seedOwner(join(home, ".dmzbot"), BASE);
   }, 30_000);
 
   afterAll(async () => {

@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLAUDE = join(ROOT, "server/testing/fake-claude-cli.ts");
@@ -23,6 +25,7 @@ describe("taking control never waits for the screen preview", () => {
   let base = "";
   let child: ChildProcess | null = null;
   let output = "";
+  let owner: FixtureOwner;
   let relay: Server;
   const rows: Row[] = [];
   const shots: string[] = [];
@@ -30,10 +33,10 @@ describe("taking control never waits for the screen preview", () => {
   let releaseShots = () => {};
 
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(base + path, {
+    const response = await fixtureFetch(base + path, {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, owner.auth);
     return { status: response.status, body: await response.json().catch(() => null) as any };
   };
   const apiOk = async (method: string, path: string, body?: unknown) => {
@@ -124,6 +127,7 @@ describe("taking control never waits for the screen preview", () => {
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
         DMZ_BOAT_API: `${relayBase}/relay/api/box/v1`,
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -133,6 +137,7 @@ describe("taking control never waits for the screen preview", () => {
       if (child!.exitCode !== null) throw new Error(`the server exited:\n${output}`);
       try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
     }, Boolean, 30_000);
+    owner = seedOwner(data, base);
   }, 60_000);
 
   afterAll(async () => {

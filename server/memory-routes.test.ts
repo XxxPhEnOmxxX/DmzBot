@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import { hashMemoryText } from "./memory-store.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 interface Reply {
   status: number;
@@ -18,17 +19,17 @@ describe("memory routes through an isolated HTTP fixture", () => {
   let botId = "";
   let threadId = "";
   const api = async (method: string, path: string, body?: unknown): Promise<Reply> => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method,
-      headers: { "content-type": "application/json", origin: fixture.info.url },
+      headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     return { status: response.status, body: await response.json() };
   };
   const workspace = () => join(fixture.info.dataDir, "workspaces", botId);
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer();
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
     // A CLI stand-in that, on a real turn, drops a topic file into the workspace named by memory-target.txt, as a file tool would.
     const target = join(fixture.info.dataDir, "memory-target.txt");
     const wrapper = join(fixture.info.dataDir, "memory-fixture.mjs");
@@ -178,19 +179,28 @@ describe("memory routes through an isolated HTTP fixture", () => {
   });
 
   it("journals what a turn wrote with a file tool as the bot's, tied to the chat", async () => {
-    mkdirSync(join(workspace(), "memory"), { recursive: true });
+    // A person's own conversation writes into their layer of the bot; no route reads that layer's journal (finding B3b).
+    const { botId: layer, workspacePath } = (await api("GET", `/api/bots/${botId}/memory/mine`)).body;
+    expect(layer).not.toBe(botId);
+    mkdirSync(join(workspacePath, "memory"), { recursive: true });
+    writeFileSync(join(fixture.info.dataDir, "memory-target.txt"), join(workspacePath, "memory", "learned.md"));
     expect((await api("POST", `/api/bots/${botId}/messages`, { threadId, text: "remember that I like short replies" })).status).toBe(202);
     await expect.poll(async () => {
       const bots = (await api("GET", "/api/bots?messages=1")).body.bots;
       return bots.find((bot: { id: string }) => bot.id === botId)?.busy;
     }, { timeout: 15_000 }).toBe(false);
-    expect(readFileSync(join(workspace(), "memory", "learned.md"), "utf8")).toContain("short replies");
-    await expect.poll(async () => {
-      const { entries } = (await api("GET", `/api/bots/${botId}/memory/journal`)).body;
-      return entries.find((entry: { path: string }) => entry.path === "memory/learned.md");
+    expect(readFileSync(join(workspacePath, "memory", "learned.md"), "utf8")).toContain("short replies");
+    await expect.poll(() => {
+      try {
+        return readFileSync(join(fixture.info.dataDir, "memory-journal", `${layer}.ndjson`), "utf8").split("\n").filter(Boolean)
+          .map((line) => JSON.parse(line) as { path: string }).find((entry) => entry.path === "memory/learned.md");
+      } catch { return undefined; }
     }, { timeout: 5_000 }).toMatchObject({ kind: "created", actor: "bot", via: "turn", threadId, added: 1 });
-    const overview = await api("GET", `/api/bots/${botId}/memory`);
+    const overview = await api("GET", `/api/bots/${botId}/memory/mine`);
     expect(overview.body.topics.map((t: { path: string }) => t.path)).toContain("memory/learned.md");
+    // The bot's shared memory is not written by it.
+    expect(existsSync(join(workspace(), "memory", "learned.md"))).toBe(false);
+    writeFileSync(join(fixture.info.dataDir, "memory-target.txt"), join(workspace(), "memory", "learned.md"));
   });
 
   it("disables memory prompts and automatic logs for a bot without deleting existing files", async () => {
@@ -206,7 +216,7 @@ describe("memory routes through an isolated HTTP fixture", () => {
     writeFileSync(target, join(fixture.info.dataDir, "scratch.txt"));
 
     expect((await api("POST", `/api/bots/${botId}/messages`, { threadId, text: "Memory is off in this fixture." })).status).toBe(202);
-    await runControlDmz(["wait", "--bot", botId, "--timeout", "30"], { env: { DMZBOT_URL: fixture.info.url } });
+    await runControlDmz(["wait", "--bot", botId, "--timeout", "30"], { env: fixture.auth!.env });
     const dump = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")) as { systemPrompt?: string };
     expect(dump.systemPrompt).not.toContain("Your memory (MEMORY.md)");
     expect(dump.systemPrompt).not.toContain("Use memory_update");

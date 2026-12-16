@@ -7,18 +7,19 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
 import { DATA_ROUTES, DATA_TOOL_NAMES, type DataCard, type DataSheet } from "../../shared/data-surface.ts";
 import { waitForExit } from "../testing/cleanup.ts";
+import { fixtureFetch } from "../testing/fixture-fetch.ts";
 
 const CAPABILITY_KEY = "data-surface-e2e-capability";
 
 it("loads, queries, shows, pages, renders and exports through the real server", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   let server: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown, status = 200, headers: Record<string, string> = {}) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url, ...headers },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json", ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(60_000),
-    });
+    }, fixture.auth!);
     const text = await response.text();
     expect(response.status, `${method} ${path}: ${text.slice(0, 400)}`).toBe(status);
     return text ? JSON.parse(text) as any : null;
@@ -29,7 +30,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("../index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("../..", import.meta.url)),
-      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY },
+      env: { ...verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), DMZ_TEST_INTERNAL_CAPABILITY_KEY: CAPABILITY_KEY },
       stdio: ["ignore", log, log],
     });
     closeSync(log);
@@ -37,7 +38,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
       try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
     }, { timeout: 30_000 }).toBe(true);
 
-    const { bot } = await runControlDmz(["new-bot", "--name", "Data bot", "--url", url]) as { bot: { id: string; activeTaskId: string } };
+    const { bot } = await runControlDmz(["new-bot", "--name", "Data bot"], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
     const threadId = bot.activeTaskId;
 
     const regions = ["north", "south", "west"];
@@ -113,7 +114,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     };
     const envelope = (prompt: string) => prompt.match(/<data-context>.*?<\/data-context>/g) ?? [];
     const settled = async () => {
-      const outcome = await runControlDmz(["wait", "--bot", bot.id, "--task", threadId, "--timeout", "60", "--url", url]) as { status: string };
+      const outcome = await runControlDmz(["wait", "--bot", bot.id, "--task", threadId, "--timeout", "60"], { env: fixture.auth!.env }) as { status: string };
       expect(outcome.status, JSON.stringify(outcome)).toBe("settled");
     };
     const draftSql = "SELECT region FROM sales WHERE";
@@ -153,7 +154,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     expect(page.columns.map((column: { name: string }) => column.name)).toEqual(["region", "total"]);
     expect(page.rows[0][1]).toBe(String(Math.max(...regions.map((_, r) => Array.from({ length: 300 }, (_, i) => i % 3 === r ? (i % 17) + 1 : 0).reduce((a, b) => a + b, 0)))));
 
-    const image = await fetch(url + DATA_ROUTES.image(bot.id, chartCard.data.id) + "?format=svg", { headers: { origin: url } });
+    const image = await fixtureFetch(url + DATA_ROUTES.image(bot.id, chartCard.data.id) + "?format=svg", {}, fixture.auth!);
     expect(image.status).toBe(200);
     expect(image.headers.get("content-type")).toMatch(/svg/);
     expect(await image.text()).toMatch(/<svg/);
@@ -180,7 +181,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
       expect(workbook.isError, workbook.text).toBe(false);
       expect(readFileSync(workbook.data.path).subarray(0, 2).toString()).toBe("PK");
       // A second instance proves cached extensions load again, without relying on the exporter's LOAD.
-      const { bot: reader } = await runControlDmz(["new-bot", "--name", "Workbook reader", "--url", url]) as { bot: { id: string; activeTaskId: string } };
+      const { bot: reader } = await runControlDmz(["new-bot", "--name", "Workbook reader"], { env: fixture.auth!.env }) as { bot: { id: string; activeTaskId: string } };
       const readerToken = await api("POST", "/api/testing/internal-capability", { botId: reader.id, threadId: reader.activeTaskId, kind: "data" }, 201, { "x-dmzbot-test-capability": CAPABILITY_KEY });
       const reloaded = await call("data_load", { source: workbook.data.path, name: "workbook_sales" }, readerToken.token);
       expect(reloaded.isError, reloaded.text).toBe(false);

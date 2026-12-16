@@ -7,6 +7,8 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { CONTROL_PLANE_ENV, PROVIDER_CREDENTIAL_ENV, WORKSPACE_CREDENTIAL_ENV } from "./config.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 
@@ -25,15 +27,11 @@ const kept = { HTTPS_PROXY: "http://proxy.example.test:3128", NO_PROXY: "localho
 let home: string;
 let base: string;
 let child: ChildProcess;
+let owner: FixtureOwner;
 let log = "";
 
 async function post(path: string, body: unknown) {
-  const response = await fetch(`${base}${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  return { status: response.status, body: await response.json().catch(() => null) as any };
+  return owner.api("POST", path, body);
 }
 
 /** `node <stub>` plus fixed arguments, as a wrapper string the Engines panel
@@ -84,6 +82,7 @@ else if (args.at(-1) === "--version") console.log("9.9.9 (Claude Code)");
       ...(process.env.PATHEXT ? { PATHEXT: process.env.PATHEXT } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home, USERPROFILE: home, DMZ_DATA_DIR: dataDir, DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       ...kept,
       ...secrets,
     },
@@ -101,6 +100,7 @@ else if (args.at(-1) === "--version") console.log("9.9.9 (Claude Code)");
     if (Date.now() > deadline) throw new Error(`the server did not start:\n${log}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  owner = seedOwner(dataDir, base);
 }, 30_000);
 
 afterAll(async () => {

@@ -11,6 +11,7 @@ import { launchVerificationServer, runControlDmz, type VerificationServer } from
 import { AUTOMATION_REPLY_PROMPT } from "./system-prompt.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 let fixture: VerificationServer | undefined;
 let events: SseRecorder | undefined;
@@ -31,25 +32,22 @@ type ScriptEntry = {
 };
 
 async function server(env: NodeJS.ProcessEnv = {}) {
-  fixture = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer({ ...process.env, ...env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown, status?: number) => {
-    const response = await fetch(`${url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const value = await response.json() as any;
+    const response = await fixture!.api!(method, path, body);
+    const value = response.body as any;
     if (status === undefined) expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBeLessThan(300);
     else expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: fixture!.auth!.env }) as Promise<any>;
   const { bot } = await cli("new-bot", "--name", "Pepper");
   const main = bot.activeTaskId as string;
   const planPath = join(dataDir, "room-plan.json");
   const script = (entries: ScriptEntry[], others: Record<string, ScriptEntry[]> = {}) => writeFileSync(planPath, JSON.stringify(
     Object.fromEntries(Object.entries({ [bot.id]: entries, ...others }).map(([id, each]) => [id, { script: each }]))));
-  events = await openSse(`${url}/api/events`, { origin: url });
+  events = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[];
   const lines = async (threadId = main) => (await messages(threadId)).filter((message) => message.automation);
   const runs = async () => (await api("GET", "/api/routines")).runs as any[];
@@ -63,6 +61,9 @@ async function server(env: NodeJS.ProcessEnv = {}) {
   const reported = (id: string, state: string) => expect.poll(async () => (await run(id))?.report?.state, { timeout: 30_000 }).toBe(state);
   const savedBot = async () => (await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.id === bot.id);
   const notified = () => events!.frames.filter((frame) => frame.kind === "notify").map((frame) => frame.notification as { kind: string; threadId: string; body: string; routine?: true });
+  /** Server mode: what a run sends its person lands in their inbox, their own DmzBot chat, and the notification about it
+   * opens there (host/person-inbox.ts). */
+  const inbox = async () => (await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.name === "DmzBot").threadId as string;
   const header = (name: string) => `Routine ${JSON.stringify(name)} — do this now:`;
   /** Rows about these conversations in the workspace Chief's incidents conversation. */
   const chiefRows = async (...threadIds: string[]) => (await Promise.all((await api("GET", "/api/bots")).bots
@@ -75,7 +76,7 @@ async function server(env: NodeJS.ProcessEnv = {}) {
     expect(turn, `no turn answered with ${key}`).toBeTruthy();
     return `${turn!.system}\n${JSON.stringify(turn!.prompt)}`.includes(AUTOMATION_REPLY_PROMPT.trim());
   };
-  return { url, dataDir, api, cli, bot, main, script, messages, lines, runs, run, routine, runNow, settled, reported, savedBot, notified, header, chiefRows, toldOnlyReplyLeaves };
+  return { url, dataDir, api, cli, bot, main, inbox, script, messages, lines, runs, run, routine, runNow, settled, reported, savedBot, notified, header, chiefRows, toldOnlyReplyLeaves };
 }
 
 /** The run's permission broker, reached the way the CLI's proxy reaches it; what it answers lands in the returned list. */
@@ -130,7 +131,7 @@ it("reports each run into the main chat as the bot's own line, writes nothing fo
   }
   expect(saved.tasks.find((task: any) => task.threadId === s.main).unread, "a report that needs nothing from the person leaves the chat out of To review").toBe(false);
   const done = s.notified().filter((notification) => notification.kind === "done");
-  expect(done).toEqual([expect.objectContaining({ threadId: s.main, body: "Inbox watch: Acme replied: they need the invoice by Friday." })]);
+  expect(done).toEqual([expect.objectContaining({ threadId: await s.inbox(), body: "Inbox watch: Acme replied: they need the invoice by Friday." })]);
   expect(done[0], "a Run now is not a scheduled report").not.toHaveProperty("routine");
   for (const key of ["first", "second", "third"]) expect(s.toldOnlyReplyLeaves(key)).toBe(true);
   const transcript = await s.messages(all[1].threadId);
@@ -148,7 +149,7 @@ it("marks the notice of a run its schedule started as a scheduled report", async
   await s.reported(id, "posted");
   expect(await s.run(id)).toMatchObject({ triggerSource: "schedule" });
   await expect.poll(() => s.notified().some((notification) => notification.kind === "done"), { timeout: 10_000 }).toBe(true);
-  expect(s.notified().filter((notification) => notification.kind === "done")).toEqual([expect.objectContaining({ threadId: s.main, body: "Morning digest: Two new orders overnight.", routine: true })]);
+  expect(s.notified().filter((notification) => notification.kind === "done")).toEqual([expect.objectContaining({ threadId: await s.inbox(), body: "Morning digest: Two new orders overnight.", routine: true })]);
 }, 120_000);
 
 it("opens a file a run linked in its report from the chat it reported to", async () => {
@@ -162,9 +163,9 @@ it("opens a file a run linked in its report from the chat it reported to", async
   const { threadId } = await s.run(id);
   writeFileSync(join(s.dataDir, "task-workspaces", s.bot.id, threadId, "summary.md"), "Three new orders.");
   const [report] = await s.lines();
-  const open = (thread: string, messageId: string) => fetch(`${s.url}/api/threads/${thread}/messages/${messageId}/file`, {
-    method: "POST", headers: { "content-type": "application/json", origin: s.url }, body: JSON.stringify({ path: "summary.md" }),
-  });
+  const open = (thread: string, messageId: string) => fixtureFetch(`${s.url}/api/threads/${thread}/messages/${messageId}/file`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "summary.md" }),
+  }, fixture!.auth!);
   const opened = await open(s.main, report.id);
   expect(opened.status).toBe(200);
   expect(await opened.text()).toBe("Three new orders.");
@@ -219,7 +220,8 @@ it("copies a question a run waits on into the main chat, and the answer given th
   expect(copy.automation).toMatchObject({ runId: id, needsYou: true, executionThreadId: threadId, name: "Inbox watch" });
   const original = (await s.messages(threadId)).find((message) => message.card?.requestId === copy.card.requestId);
   expect(original).toBeTruthy();
-  expect(s.notified().some((notification) => notification.kind === "question" && notification.threadId === s.main)).toBe(true);
+  const inbox = await s.inbox();
+  expect(s.notified().some((notification) => notification.kind === "question" && notification.threadId === inbox)).toBe(true);
 
   await s.api("POST", `/api/threads/${s.main}/respond`, { requestId: copy.card.requestId, behavior: "answer", message: "Work" });
   await expect.poll(() => answers.find((answer) => answer.id === "which-account"), { timeout: 20_000 }).toMatchObject({ t: "answer", ok: true, content: [{ type: "text", text: expect.stringContaining("Work") }] });
@@ -277,7 +279,8 @@ it("asks the person in the main chat when a run needs them, and their answer the
     kind: "text", text: "I drafted a reply to Acme's invoice question.\nShould I send it?",
     automation: expect.objectContaining({ needsYou: true, name: "Acme replies" }),
   })]);
-  expect(s.notified().filter((notification) => notification.threadId === s.main).map((notification) => [notification.kind, notification.body]))
+  const inbox = await s.inbox();
+  expect(s.notified().filter((notification) => notification.threadId === inbox).map((notification) => [notification.kind, notification.body]))
     .toContainEqual(["question", "Acme replies: Should I send it?"]);
   await s.cli("send", "--bot", s.bot.id, "--task", s.main, "--text", "Yes, send it.");
   await s.cli("wait", "--bot", s.bot.id, "--task", s.main, "--timeout", "20");
@@ -368,7 +371,8 @@ it("reports an outside event's run into a chat of its own, not the main chat", a
   expect(await s.lines()).toEqual([]);
   expect(await s.lines(done.resultsThreadId)).toEqual([expect.objectContaining({ text: "Drafted a follow-up for Ada.", automation: expect.objectContaining({ trigger: "webhook", name: "Sales form leads" }) })]);
   expect(s.toldOnlyReplyLeaves("lead")).toBe(true);
-  const leadNotices = s.notified().filter((notification) => notification.kind === "done" && notification.threadId === done.resultsThreadId);
+  const inbox = await s.inbox();
+  const leadNotices = s.notified().filter((notification) => notification.kind === "done" && notification.threadId === inbox);
   expect(leadNotices, "an outside event's run is not a scheduled report").toEqual([expect.objectContaining({ body: "Sales form leads: Drafted a follow-up for Ada." })]);
   expect(leadNotices[0]).not.toHaveProperty("routine");
   const saved = await s.savedBot();
@@ -453,12 +457,10 @@ it("says in the main chat, once per run of failures, that an automation could no
 }, 120_000);
 
 it("tells the main chat about a run missed while the computer was off, which has no conversation of its own", async () => {
-  const restartable = await launchRestartableServer({ scripted: true });
-  const api = async (method: string, path: string, body?: unknown) => (await fetch(`${restartable.url}${path}`, {
-    method, headers: { "content-type": "application/json", origin: restartable.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })).json() as Promise<any>;
+  const restartable = await launchRestartableServer({ scripted: true, serverMode: true });
+  const api = async (method: string, path: string, body?: unknown) => (await restartable.api!(method, path, body)).body as any;
   try {
-    const { bot } = await runControlDmz(["new-bot", "--name", "Pepper", "--url", restartable.url]) as any;
+    const { bot } = await runControlDmz(["new-bot", "--name", "Pepper"], { env: restartable.auth!.env }) as any;
     const main = bot.activeTaskId as string;
     const { routine } = await api("POST", "/api/routines", {
       name: "Inbox watch", prompt: "Do the Inbox watch check.", botId: bot.id,
@@ -508,12 +510,10 @@ it("brings the files a run sent with attach_file into its report", async () => {
 
 it("leaves the images a run's tools returned in the run, and reports the files it sent", async () => {
   const calls = join(mkdtempSync(join(tmpdir(), "dmz-report-files-")), "tool-calls.json");
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls });
-  const { url, dataDir } = fixture.info;
-  const api = async (method: string, path: string, body?: unknown) => (await fetch(`${url}${path}`, {
-    method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })).json() as Promise<any>;
-  const { bot } = await runControlDmz(["new-bot", "--name", "Pepper", "--url", url]) as any;
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  const { dataDir } = fixture.info;
+  const api = async (method: string, path: string, body?: unknown) => (await fixture!.api!(method, path, body)).body as any;
+  const { bot } = await runControlDmz(["new-bot", "--name", "Pepper"], { env: fixture.auth!.env }) as any;
   const folder = join(dataDir, "workspaces", bot.id);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "brief.pdf"), "%PDF-brief");

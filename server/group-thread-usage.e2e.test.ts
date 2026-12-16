@@ -2,13 +2,14 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { appendUsage, flushUsageLedger } from "./usage-ledger.ts";
 import type { WireBot, WireGroup } from "../shared/wire.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("projects historical usage, clears it on thread switch, and refreshes after a real fixture turn", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
-  const control = (...args: string[]) => runControlDmz([...args, "--url", url]);
+  const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
   const post = async (path: string, body = {}) => {
-    const response = await fetch(url + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const response = await fixtureFetch(url + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, fixture.auth!);
     const result = await response.json() as { group: WireGroup };
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result.group;
@@ -17,7 +18,7 @@ it("projects historical usage, clears it on thread switch, and refreshes after a
     const bot = (await control("new-bot", "--name", "Usage fixture") as { bot: Pick<WireBot, "id" | "name"> & { activeTaskId: string } }).bot;
     const group = (await control("new-channel", "--name", "Usage room", "--members", bot.id) as { channel: Pick<WireGroup, "id" | "name"> & { activeTaskId: string } }).channel;
     const read = async () => {
-      const response = await fetch(url + "/api/bots?messages=0");
+      const response = await fixtureFetch(url + "/api/bots?messages=0", {}, fixture.auth!);
       const state = await response.json() as { groups: WireGroup[] };
       return state.groups.find(item => item.id === group.id)!;
     };

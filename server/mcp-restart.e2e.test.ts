@@ -8,18 +8,19 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 
 it("restart keeps the key and replaces the warm process, and so does turning the server off and on in one turn", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-mcp-restart-"));
   const gate = join(scratch, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown, token?: string) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    const response = await fixtureFetch(fixture.info.url + path, {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   const dump = () => JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));

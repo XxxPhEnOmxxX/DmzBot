@@ -8,17 +8,20 @@ import { BOT_HTML_CSP } from "../shared/app-frame/csp.ts";
 import { CSP_META_PREFIX } from "../shared/app-frame/document.ts";
 import { APP_SAMPLES } from "../shared/app-samples.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("shows, replaces and serves a bot's page, and carries its context and its message to the engine", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-chat-apps-"));
   const gate = join(gates, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    const init = {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    };
+    // A turn's own capability goes straight in, with no one's session beside it.
+    const response = token ? await fetch(fixture.info.url + path, init) : await fixtureFetch(fixture.info.url + path, init, fixture.auth!);
     const result = await response.json() as any;
     evidence.push({ method, path, status: response.status, result: path.endsWith("/app") ? { ...result, srcdoc: `${String(result.srcdoc).slice(0, 200)}…` } : result });
     expect(response.status, JSON.stringify(result).slice(0, 400)).toBe(expected);
@@ -90,7 +93,7 @@ it("shows, replaces and serves a bot's page, and carries its context and its mes
 
     const after = await transcript();
     expect(after.find((message) => message.id === shown.messageId).app.context).toMatchObject({ text: "The counter shows 3 cups.", delivered: true });
-    const exported = await (await fetch(`${fixture.info.url}/api/threads/${bot.threadId}/export`, { headers: { origin: fixture.info.url } })).text();
+    const exported = await (await fixtureFetch(`${fixture.info.url}/api/threads/${bot.threadId}/export`, {}, fixture.auth!)).text();
     expect(exported).toContain("[App] Coffee");
   } finally {
     const evidencePath = `${fixture.info.logPath}.chat-apps.json`;

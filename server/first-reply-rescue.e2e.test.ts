@@ -6,23 +6,24 @@ import { expect, it, vi } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("posts one rescue notice into a silent first reply, readable as plain text, and settles it when the reply starts", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-first-reply-"));
   const release = join(scratch, "release");
   const fixture = await launchVerificationServer({
     ...process.env, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, DMZ_FIRST_REPLY_NOTICE_MS: "1500",
-  });
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
-  const control = (args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string) => {
-    const response = await fetch(`${url}${path}`, { method, headers: { origin: url } });
+    const response = await fixtureFetch(`${url}${path}`, { method }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result;
   };
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];
-  const stream = await openSse(`${url}/api/events`, { origin: url });
+  const stream = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
   try {
     const { bot } = await control(["new-bot", "--name", "Maus"]);
     const threadId = bot.activeTaskId;

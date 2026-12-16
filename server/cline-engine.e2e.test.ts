@@ -2,19 +2,20 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("offers configured Cline to Chief team setup and runs a Cline specialist in the isolated server", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, ["cline"]);
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, ["cline"], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
   const plan = join(dataDir, "room-plan.json");
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
     const result = await response.json();
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result as any;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   try {
     const chief = (await cli("new-bot", "--name", "Fixture Chief")).bot;
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true });

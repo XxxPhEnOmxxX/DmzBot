@@ -1,5 +1,7 @@
 // Exercise the harness caller that constructs browser integrations: a direct
 // driver test would miss a browser MCP environment replacing its augmented PATH.
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
@@ -22,15 +24,16 @@ describe.skipIf(process.platform === "win32")("Codex browser turns with a minima
   let browser: string;
   let base: string;
   let child: ChildProcess;
+  let owner: FixtureOwner;
   let events: SseRecorder;
   let stderr = "";
 
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${base}${path}`, {
+    const response = await fixtureFetch(`${base}${path}`, {
       method,
       headers: body === undefined ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    }, owner.auth);
     return { status: response.status, body: await response.json() as any };
   };
 
@@ -69,6 +72,7 @@ describe.skipIf(process.platform === "win32")("Codex browser turns with a minima
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         PATH: FINDER_PATH, HOME: home, DMZ_DATA_DIR: data, DMZ_PORT: String(port),
         DMZ_AGENT_BROWSER_PATH: browser, VITEST: "1",
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -83,7 +87,8 @@ describe.skipIf(process.platform === "win32")("Codex browser turns with a minima
         if (output.includes(`dmzbot server on ${base}`)) { clearTimeout(timer); resolve(); }
       });
     });
-    events = await openSse(`${base}/api/events`);
+    owner = seedOwner(data, base);
+    events = await openSse(`${base}/api/events`, {}, { as: owner.auth });
   }, 30_000);
 
   afterAll(async () => {

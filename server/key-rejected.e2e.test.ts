@@ -2,7 +2,6 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { fixtureApi } from "../scripts/testing/preview-fixture.ts";
 import { openSse } from "./testing/sse.ts";
 
 const BAD = "fixture-revoked-key";
@@ -32,10 +31,14 @@ it("a key the provider rejects stops showing Ready until it changes or works aga
   await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
   const address = provider.address();
   if (!address || typeof address === "string") throw new Error("fixture provider has no port");
-  const fixture = await launchVerificationServer();
-  const api = fixtureApi(fixture.info.url);
-  const sse = await openSse(`${fixture.info.url}/api/events`);
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const api = async (method: string, path: string, body?: unknown): Promise<any> => {
+    const answer = await fixture.api!(method, path, body);
+    if (answer.status >= 300) throw new Error(`${method} ${path}: ${JSON.stringify(answer.body)}`);
+    return answer.body;
+  };
+  const sse = await openSse(`${fixture.info.url}/api/events`, {}, { as: fixture.auth! });
+  const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const snapshot = async () => (await api("GET", "/api/instances")).instances
     .find((instance: { instanceId: string }) => instance.instanceId === "openaiCompat").snapshot;
   try {

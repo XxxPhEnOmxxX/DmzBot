@@ -5,23 +5,24 @@ import { expect, it } from "vitest";
 import { runControlDmz } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 // Automations on a real server, through the calls the Automations page makes: switched off and back on, both kinds work
 // and a schedule runs on time afterwards; a one-time schedule whose time passed says so instead of running again; a
 // deleted bot's automations go with it and never run; automations whose bot is already gone are removed at the next
 // start.
 it("turns schedules and webhooks back on, removes a deleted bot's automations, and clears orphans at start", async () => {
-  const server = await launchRestartableServer();
+  const server = await launchRestartableServer({ serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${server.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: server.url },
+    const response = await fixtureFetch(`${server.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, server.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
-  const newBot = async (name: string) => ((await runControlDmz(["new-bot", "--name", name, "--url", server.url])) as { bot: { id: string } }).bot.id;
+  const newBot = async (name: string) => ((await runControlDmz(["new-bot", "--name", name], { env: server.auth!.env })) as { bot: { id: string } }).bot.id;
   const state = async () => ({ ...(await api("GET", "/api/routines")), ...(await api("GET", "/api/webhooks")) }) as { routines: any[]; runs: any[]; webhooks: any[] };
   const send = (address: string, body: unknown) => fetch(address, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   try {

@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { readRegistry } from "./testing/registry.ts";
@@ -15,11 +14,15 @@ it("replays received teammate requests as historical input after an instance swi
   try {
     writeFileSync(planPath, "{}");
     session = await launchVerificationServer({ ...process.env, FAKE_CODEX_MODE: "resume", FAKE_CODEX_ROOM_PLAN: planPath,
-    }, undefined, undefined, undefined, undefined, ["codex"]);
+    }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
     const { info } = session;
-    const cli = (...args: string[]) => runControlDmz([...args, "--url", info.url]) as Promise<any>;
-    const api = (path: string, body?: unknown, method = "POST") => request(path,
-      body === undefined ? {} : { method, body: JSON.stringify(body) }, info.url) as Promise<any>;
+    const cli = (...args: string[]) => runControlDmz(args, { env: session!.auth!.env }) as Promise<any>;
+    const ownerRequest = async (path: string, options: RequestInit = {}): Promise<any> => {
+      const answer = await session!.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
+      if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
+      return answer.body;
+    };
+    const api = (path: string, body?: unknown, method = "POST") => ownerRequest(path, body === undefined ? {} : { method, body: JSON.stringify(body) }) as Promise<any>;
     const sender = (await cli("new-bot", "--name", "Sender")).bot;
     const receiver = (await cli("new-bot", "--name", "Receiver")).bot;
     const codex = (await cli("models")).instances.find((item: any) => item.instanceId === "codex");
