@@ -22,10 +22,13 @@ describe("promptHalves", () => {
     expect(promptHalves({ system: "all", systemStable: "keep", systemVolatile: "swap" })).toEqual({
       stable: "keep",
       volatile: "swap",
+      sections: null,
     });
-    expect(promptHalves({ system: "all" })).toEqual({ stable: null, volatile: "" });
-    expect(promptHalves({ system: "all", systemStable: "keep" })).toEqual({ stable: null, volatile: "" });
-    expect(promptHalves({ system: "all", systemVolatile: "swap" })).toEqual({ stable: null, volatile: "" });
+    const swap = { id: "memory", label: "Memory", text: "swap" };
+    expect(promptHalves({ system: "all", systemStable: "keep", systemVolatile: "swap", systemVolatileSections: [swap] }).sections).toEqual([swap]);
+    expect(promptHalves({ system: "all" })).toEqual({ stable: null, volatile: "", sections: null });
+    expect(promptHalves({ system: "all", systemStable: "keep" })).toEqual({ stable: null, volatile: "", sections: null });
+    expect(promptHalves({ system: "all", systemVolatile: "swap" })).toEqual({ stable: null, volatile: "", sections: null });
   });
 });
 
@@ -242,5 +245,56 @@ describe("volatile sections", () => {
     expect(volatileSectionsOf({ systemVolatile: availability.text + mentions.text, systemVolatileSections: [availability, mentions] })).toEqual([availability, mentions]);
     expect(volatileSectionsOf({ systemVolatile: availability.text, systemVolatileSections: [availability, mentions] })).toBeNull();
     expect(volatileSectionsOf({ systemVolatile: availability.text })).toBeNull();
+  });
+});
+
+describe("split prompts by volatile section", () => {
+  const availability = (who: string) => ({ id: "availability", label: "Team availability", text: `\n\n${who}` });
+  const mentions = { id: "mentions", label: "Mentions", text: "\n\nTagged: @Testy" };
+  const memory = { id: "memory", label: "Memory", text: "\n\nlikes tea" };
+  const volatile = (sections: ReadonlyArray<{ text: string }>) => sections.map((section) => section.text).join("");
+  const note = (sections: Parameters<typeof volatileSectionPrints>[0], previous: PromptSplitReceipt | null, tagged = false) =>
+    splitSessionNote("stable rules.", volatile(sections), previous, tagged, 0, sections);
+
+  it("sends the whole half first, then only the changed sections, the mentions of a tagged turn and a withdrawn notice", () => {
+    const first = note([availability("Ada is free"), mentions, memory], null);
+    for (const part of ["Ada is free", "Tagged: @Testy", "likes tea"]) expect(first.note).toContain(part);
+    expect(first.receipt.sections).toEqual(volatileSectionPrints([availability("Ada is free"), mentions, memory]));
+    const changed = note([availability("Ada is busy"), mentions, memory], first.receipt);
+    expect(changed.note).toContain("Ada is busy");
+    expect(changed.note).not.toContain("Tagged: @Testy");
+    expect(changed.note).not.toContain("likes tea");
+    expect(note([availability("Ada is busy"), mentions, memory], changed.receipt).note).toBe("");
+    const tagged = note([availability("Ada is busy"), mentions, memory], changed.receipt, true);
+    expect(tagged.note).toContain("Tagged: @Testy");
+    expect(tagged.note).not.toContain("Ada is busy");
+    const withdrawn = note([availability("Ada is busy"), mentions], changed.receipt);
+    expect(withdrawn.note).toMatch(/no longer[^\n]*Memory/i);
+    expect(withdrawn.note).not.toContain("Ada is busy");
+  });
+
+  it("takes a receipt without sections as absent: the whole prompt once, then by section", () => {
+    const sections = [availability("Ada is free"), mentions];
+    const old = promptSplitFingerprints("stable rules.", volatile(sections));
+    const full = splitSessionPrompt("stable rules.", volatile(sections), old, "stable rules." + volatile(sections), "hi", false, 0, sections);
+    expect(full.text).toBe("stable rules." + volatile(sections) + "\n\nhi");
+    expect(full.receipt.sections).toBeDefined();
+    expect(splitSessionPrompt("stable rules.", volatile(sections), full.receipt, "unused", "again", false, 0, sections).text).toBe("again");
+  });
+
+  it("keeps the whole-half comparison for a turn without the section list", () => {
+    const first = note([availability("Ada is free"), mentions], null);
+    const whole = splitSessionNote("stable rules.", volatile([availability("Ada is busy"), mentions]), first.receipt);
+    expect(whole.note).toContain("replaces any earlier copy");
+    for (const part of ["Ada is busy", "Tagged: @Testy"]) expect(whole.note).toContain(part);
+    expect(whole.receipt.sections).toBeUndefined();
+  });
+
+  it("round-trips the section prints in a receipt", () => {
+    const scope = `test-${randomUUID()}`;
+    const receipt = { ...promptSplitFingerprints("s", "v"), sections: volatileSectionPrints([mentions]) };
+    writePromptSplitReceipt(scope, "k", receipt);
+    expect(readPromptSplitReceipt(scope, "k")).toEqual(receipt);
+    deletePromptSplitReceipt(scope, "k");
   });
 });

@@ -10,16 +10,18 @@ import type { SendTurnInput } from "../contracts.ts";
 export interface PromptHalves {
   stable: string | null;
   volatile: string;
+  /** The volatile half by section (volatileSectionsOf), or null to compare it whole. */
+  sections: VolatileSection[] | null;
 }
 
 export function promptHalves(
-  turn: Pick<SendTurnInput, "system" | "systemStable" | "systemVolatile">,
+  turn: Pick<SendTurnInput, "system" | "systemStable" | "systemVolatile" | "systemVolatileSections">,
 ): PromptHalves {
   const { systemStable, systemVolatile } = turn;
   if (typeof systemStable !== "string" || typeof systemVolatile !== "string") {
-    return { stable: null, volatile: "" };
+    return { stable: null, volatile: "", sections: null };
   }
-  return { stable: systemStable, volatile: systemVolatile };
+  return { stable: systemStable, volatile: systemVolatile, sections: volatileSectionsOf(turn) };
 }
 
 export const VOLATILE_CONTEXT_NOTE_PREFIX =
@@ -45,6 +47,9 @@ export interface PromptSplitReceipt {
   turnsSinceFull?: number;
   lastUsed?: number;
   peakUsed?: number;
+  /** Each volatile section the session holds, when the turn that recorded it listed them; a receipt without them is taken
+   * as absent by a turn that lists its sections, which then sends the whole prompt once. */
+  sections?: VolatileSectionPrints;
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -62,7 +67,7 @@ export function readPromptSplitReceipt(scope: string, key: string): PromptSplitR
   try {
     const raw = JSON.parse(readFileSync(receiptPath(scope, key), "utf8")) as unknown;
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-      const record = raw as { stable?: unknown; volatile?: unknown; turnsSinceFull?: unknown; lastUsed?: unknown; peakUsed?: unknown };
+      const record = raw as { stable?: unknown; volatile?: unknown; turnsSinceFull?: unknown; lastUsed?: unknown; peakUsed?: unknown; sections?: unknown };
       if (typeof record.stable === "string" && typeof record.volatile === "string") {
         return {
           stable: record.stable,
@@ -70,6 +75,7 @@ export function readPromptSplitReceipt(scope: string, key: string): PromptSplitR
           ...(typeof record.turnsSinceFull === "number" ? { turnsSinceFull: record.turnsSinceFull } : {}),
           ...(typeof record.lastUsed === "number" && record.lastUsed > 0 ? { lastUsed: record.lastUsed } : {}),
           ...(typeof record.peakUsed === "number" && record.peakUsed > 0 ? { peakUsed: record.peakUsed } : {}),
+          ...(isSectionPrints(record.sections) ? { sections: record.sections } : {}),
         };
       }
     }
@@ -94,23 +100,31 @@ interface SplitTurn {
   receipt: PromptSplitReceipt;
 }
 
+export const isSectionPrints = (value: unknown): value is VolatileSectionPrints =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value) && Object.values(value as object).every((entry) =>
+    entry && typeof entry === "object" && typeof (entry as { label?: unknown }).label === "string" && typeof (entry as { digest?: unknown }).digest === "string");
+
 function splitTurn(
   stable: string,
   volatile: string,
-  previous: PromptSplitReceipt | null,
+  held: PromptSplitReceipt | null,
   perTurnVolatile: boolean,
   reAnchorAfterTurns: number,
+  sections: readonly VolatileSection[] | null,
 ): SplitTurn {
-  const fingerprints = promptSplitFingerprints(stable, volatile);
+  const previous = sections && held && !held.sections ? null : held;
+  const fingerprints = { ...promptSplitFingerprints(stable, volatile), ...(sections ? { sections: volatileSectionPrints(sections) } : {}) };
   const turnsSinceFull = typeof previous?.turnsSinceFull === "number" ? previous.turnsSinceFull : 0;
   const reAnchor = reAnchorAfterTurns > 0 && previous !== null && turnsSinceFull >= reAnchorAfterTurns;
   if (previous === null || previous.stable !== fingerprints.stable || reAnchor) {
     const hadVolatile = previous !== null && previous.volatile !== EMPTY_FINGERPRINT;
     return { full: true, note: volatileContextNote(volatile, hadVolatile), receipt: { ...fingerprints, turnsSinceFull: 0 } };
   }
-  const note = previous.volatile === fingerprints.volatile && !perTurnVolatile
-    ? ""
-    : volatileContextNote(volatile, previous.volatile !== EMPTY_FINGERPRINT);
+  const note = sections && previous.sections
+    ? volatileSectionsNote(volatileSectionChanges(sections, previous.sections, perTurnVolatile ? ["mentions"] : []))
+    : previous.volatile === fingerprints.volatile && !perTurnVolatile
+      ? ""
+      : volatileContextNote(volatile, previous.volatile !== EMPTY_FINGERPRINT);
   return { full: false, note, receipt: { ...fingerprints, turnsSinceFull: turnsSinceFull + 1 } };
 }
 
@@ -141,8 +155,9 @@ export function splitSessionPrompt(
   text: string,
   perTurnVolatile = false,
   reAnchorAfterTurns = 0,
+  sections: readonly VolatileSection[] | null = null,
 ): { text: string; receipt: PromptSplitReceipt } {
-  const turn = splitTurn(stable, volatile, previous, perTurnVolatile, reAnchorAfterTurns);
+  const turn = splitTurn(stable, volatile, previous, perTurnVolatile, reAnchorAfterTurns, sections);
   if (!turn.full) return { text: withContextNote(turn.note, text), receipt: turn.receipt };
   return { text: fullSystem ? fullSystem + "\n\n" + text : text, receipt: turn.receipt };
 }
@@ -155,8 +170,9 @@ export function splitSessionNote(
   previous: PromptSplitReceipt | null,
   perTurnVolatile = false,
   reAnchorAfterTurns = 0,
+  sections: readonly VolatileSection[] | null = null,
 ): { note: string; receipt: PromptSplitReceipt } {
-  const { note, receipt } = splitTurn(stable, volatile, previous, perTurnVolatile, reAnchorAfterTurns);
+  const { note, receipt } = splitTurn(stable, volatile, previous, perTurnVolatile, reAnchorAfterTurns, sections);
   return { note, receipt };
 }
 
