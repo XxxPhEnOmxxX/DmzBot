@@ -195,7 +195,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/deepseek-variants.e2e.test.ts",
   "server/default-bot.e2e.test.ts",
   "server/delta-context.e2e.test.ts",
-  "server/department-wall.e2e.test.ts",
   "server/desktop-computer.e2e.test.ts",
   "server/desktop-updates.e2e.test.ts",
   "server/digest-control.e2e.test.ts",

@@ -270,7 +270,8 @@ export interface OwnedFixture {
 
 /** Server mode: bots of a department, which nobody owns. A person's bot is always theirs, and its Chief is theirs too
  * (shared/bot-owner.ts, chiefScope); a Chief nobody owns, as the server's first bot is (Store.seedIfEmpty), makes bots
- * nobody owns (Store.applyTeamSetup). `chief` is that bot here, for as long as this takes. */
+ * nobody owns (Store.applyTeamSetup). `chief` is that bot here, for as long as this takes, and is left holding no Chief
+ * role afterwards, whatever it held before: a launched server's starter bot is a Chief already. */
 export const departmentBotsOn = async ({ url, api, capabilityKey }: OwnedFixture, chief: string, ...names: string[]): Promise<any[]> => {
   const task = await api("POST", `/api/bots/${chief}/tasks`, { title: "Department bots" });
   expect(task.status, JSON.stringify(task.body)).toBe(201);
