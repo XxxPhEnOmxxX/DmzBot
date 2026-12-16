@@ -38,10 +38,12 @@ current conversation.
 Context occupancy comes from the latest visible reading in the current
 conversation, regardless of the requested usage period.
 
-Exact cap totals are available to owner-only conversations on a single-user
-server or personal Cloud. In shared conversations, `capsComplete: false` means
-exact headroom is unavailable. If a cap would refuse unattended work, the tool
-still shows that cap's configured limit, `reached: true` and reset time.
+On a server with sign-in, the exact cap totals are told only in a person's own
+private conversation, when that person and the bot's owner both hold
+`usage.manage`. Everywhere else `capsComplete: false` means the amounts are
+left out: each cap shows `percentUsed`, rounded down to the nearest 10. If a
+cap would refuse unattended work, the tool shows that cap's configured limit,
+`reached: true` and reset time.
 
 ## What a reached cap stops
 

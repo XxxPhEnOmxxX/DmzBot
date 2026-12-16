@@ -13,7 +13,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
 import { appendUsage } from "./usage-ledger.ts";
 
-it("tells a turn in server mode only a reached cap, never the exact headroom, and keeps restricted usage out of a member's turn", async () => {
+it("tells exact headroom in the owner's private turn, only how full the cap is in a member's, and keeps restricted usage out of it", async () => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-bot-usage-e2e-"));
   const gate = join(folder, "finish");
   let fixture: VerificationServer | undefined;
@@ -68,12 +68,13 @@ it("tells a turn in server mode only a reached cap, never the exact headroom, an
     expect(JSON.parse(subscription.text)).toEqual({ accounts: expect.any(Array) });
     const before = await callUsageLimitsTool({ client }, { scope: "bot", period: "month", thread: "this" });
     expect(before.isError).toBeUndefined();
-    // Exact headroom is told only on a one-person server, which server mode never is: see the local block below.
-    expect(JSON.parse(before.text)).toMatchObject({ totals: { turns: 1, input: 10, output: 2 }, caps: [], capsComplete: false });
+    expect(JSON.parse(before.text)).toMatchObject({
+      totals: { turns: 1, input: 10, output: 2 }, caps: [{ used: 12, remaining: 12, reached: false }], capsComplete: true,
+    });
 
     await setCap(12);
     const reached = await callUsageLimitsTool({ client }, { scope: "bot", period: "month" });
-    expect(JSON.parse(reached.text).caps).toEqual([{ scope: "bot", period: "month", unit: "tokens", limit: 12, reached: true, resetsAt: expect.any(Number) }]);
+    expect(JSON.parse(reached.text)).toMatchObject({ caps: [{ used: 12, remaining: 0, reached: true, resetsAt: expect.any(Number) }] });
     await finishTurn();
     expect((await client.apiResponse(botUsagePath)).status).toBe(401);
     unlinkSync(gate);
@@ -108,15 +109,17 @@ it("tells a turn in server mode only a reached cap, never the exact headroom, an
       return JSON.parse(result.text);
     };
     const beforePrivateUsage = await sharedUsage();
-    expect(beforePrivateUsage).toMatchObject({ totals: { turns: expect.any(Number) }, caps: [], capsComplete: false });
+    const shareOnly = [{ scope: "bot", period: "month", unit: "tokens", percentUsed: expect.any(Number), reached: false, resetsAt: nextMonth.getTime() }];
+    expect(beforePrivateUsage).toMatchObject({ totals: { turns: expect.any(Number) }, capsComplete: false });
+    expect(beforePrivateUsage.caps).toEqual(shareOnly);
     expect(await appendUsage(dataDir, {
       at: new Date().toISOString(), botId: scout.id, botName: "Scout", threadId: group.threadId, instanceId: "test-account",
       driverKind: "claude", model: "fixture", input: 100_000, output: 2, costUsd: 1, trigger: { kind: "owner" },
     })).toBe(true);
-    expect(await sharedUsage()).toEqual(beforePrivateUsage);
+    expect(await sharedUsage()).toEqual({ ...beforePrivateUsage, caps: shareOnly });
 
     expect((await request(`/api/groups/${group.id}`, { method: "PATCH", body: JSON.stringify({ memberIds: [scout.id] }) })).status).toBe(200);
-    expect(await sharedUsage()).toEqual(beforePrivateUsage);
+    expect(await sharedUsage()).toEqual({ ...beforePrivateUsage, caps: shareOnly });
 
     await setCap(12);
     expect(await sharedUsage()).toEqual({
@@ -130,7 +133,7 @@ it("tells a turn in server mode only a reached cap, never the exact headroom, an
   }
 }, hostTimeout(60_000));
 
-// Local mode only, leaves with step 4: exact cap headroom needs a one-person server (own-home.ts), and the chat-only device is a pairing.
+// Local mode only, leaves with step 4: the chat-only device is a pairing.
 it("shows exact headroom to a solo turn and keeps restricted usage out of a chat-only device's turn, in local mode", async () => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-bot-usage-e2e-"));
   const gate = join(folder, "finish");
@@ -227,15 +230,17 @@ it("shows exact headroom to a solo turn and keeps restricted usage out of a chat
       return JSON.parse(result.text);
     };
     const beforePrivateUsage = await sharedUsage();
-    expect(beforePrivateUsage).toMatchObject({ totals: { turns: expect.any(Number) }, caps: [], capsComplete: false });
+    const shareOnly = [{ scope: "bot", period: "month", unit: "tokens", percentUsed: expect.any(Number), reached: false, resetsAt: nextMonth.getTime() }];
+    expect(beforePrivateUsage).toMatchObject({ totals: { turns: expect.any(Number) }, capsComplete: false });
+    expect(beforePrivateUsage.caps).toEqual(shareOnly);
     expect(await appendUsage(dataDir, {
       at: new Date().toISOString(), botId: scout.id, botName: "Scout", threadId: group.threadId, instanceId: "test-account",
       driverKind: "claude", model: "fixture", input: 100_000, output: 2, costUsd: 1, trigger: { kind: "owner" },
     })).toBe(true);
-    expect(await sharedUsage()).toEqual(beforePrivateUsage);
+    expect(await sharedUsage()).toEqual({ ...beforePrivateUsage, caps: shareOnly });
 
     expect((await request(`/api/groups/${group.id}`, { method: "PATCH", body: JSON.stringify({ memberIds: [scout.id] }) })).status).toBe(200);
-    expect(await sharedUsage()).toEqual(beforePrivateUsage);
+    expect(await sharedUsage()).toEqual({ ...beforePrivateUsage, caps: shareOnly });
 
     await setCap(12);
     expect(await sharedUsage()).toEqual({
