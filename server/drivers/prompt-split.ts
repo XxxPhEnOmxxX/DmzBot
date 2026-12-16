@@ -265,6 +265,42 @@ export function heldVolatileNote(halves: PromptHalves, held: { volatile?: string
   return unchanged ? "" : volatileContextNote(volatile, Boolean(held.volatile));
 }
 
+/** What one request-per-turn message actually carried of the volatile half. `partial`: only the changed sections
+ * (`sections`) and the withdrawn ids; otherwise the whole half, with the prints of every section its turn listed. */
+export interface CarriedVolatile {
+  volatile?: string;
+  sections?: VolatileSectionPrints;
+  partial?: boolean;
+  withdrawn?: string[];
+}
+
+/** The record of a message that carries `note`, against what the conversation held (see heldVolatileNote). */
+export function carriedVolatile(halves: PromptHalves, held: { volatile?: string; sections?: VolatileSectionPrints }, mentionTurn: boolean): CarriedVolatile {
+  const volatile = halves.volatile.trim();
+  if (!halves.sections) return { volatile };
+  if (!held.sections || held.volatile === undefined) return { volatile, sections: volatileSectionPrints(halves.sections) };
+  const { changed } = volatileSectionChanges(halves.sections, held.sections, mentionTurn ? ["mentions"] : []);
+  const now = new Set(halves.sections.map((section) => section.id));
+  return { volatile, partial: true, sections: volatileSectionPrints(changed), withdrawn: Object.keys(held.sections).filter((id) => !now.has(id)) };
+}
+
+/** What the model holds of the volatile half, from the messages found in the replayed window, in order: a whole block
+ * replaces everything, a partial one updates its sections; a partial one with no whole block before it is no base. */
+export function heldFromWindow(records: readonly CarriedVolatile[]): { volatile?: string; sections?: VolatileSectionPrints } {
+  let held: { volatile?: string; sections?: VolatileSectionPrints } = {};
+  for (const record of records) {
+    if (record.volatile === undefined) continue;
+    if (!record.partial) {
+      held = { volatile: record.volatile, ...(record.sections ? { sections: record.sections } : {}) };
+    } else if (held.sections) {
+      const sections = { ...held.sections, ...record.sections };
+      for (const id of record.withdrawn ?? []) delete sections[id];
+      held = { volatile: record.volatile, sections };
+    }
+  }
+  return held;
+}
+
 export const VOLATILE_SECTIONS_NOTE_PREFIX =
   "These parts of your instructions changed. Each one replaces your earlier copy of the same part; the parts not named here still stand as they were.";
 

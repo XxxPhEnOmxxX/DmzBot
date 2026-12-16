@@ -1074,6 +1074,47 @@ describe("OpenAICompatDriver", () => {
       await done();
     });
 
+    it("counts only the volatile sections that are in the replayed window", async () => {
+      const { send, done } = await fixture();
+      type Section = { id: string; label: string; text: string };
+      const section = (id: string, label: string, text: string): Section => ({ id, label, text: `\n\n${text}` });
+      const memory = section("memory", "Memory", "likes quiet hours");
+      const free = section("availability", "Team availability", "Ada is free"), busy = section("availability", "Team availability", "Ada is busy");
+      const ask = async (text: string, sections: Section[], transcript: Array<{ role: "user" | "assistant"; text: string }>) =>
+        (await send({ text, volatile: sections.map((part) => part.text).join(""), sections, transcript })).at(-1).content as string;
+      const user = (text: string) => ({ role: "user" as const, text }), reply = { role: "assistant" as const, text: "hi" };
+      const whole = await ask("t1", [free, memory], []);
+      expect(whole).toContain("Ada is free");
+      expect(whole).toContain("likes quiet hours");
+      const partial = await ask("t2", [busy, memory], [user("t1"), reply]);
+      expect(partial).toContain("Ada is busy");
+      expect(partial).not.toContain("likes quiet hours");
+      // The first turn left the window: the second only updated one part, so the memory goes again with the current availability.
+      const third = await ask("t3", [busy, memory], [reply, user("t2"), reply]);
+      expect(third).toContain("Ada is busy");
+      expect(third).toContain("likes quiet hours");
+      expect(await ask("t4", [busy, memory], [reply, user("t2"), reply, user("t3"), reply])).toBe("t4");
+      await done();
+    });
+
+    it("sends again the sections of a note that is no longer in the window while its whole block is", async () => {
+      const { send, done } = await fixture();
+      type Section = { id: string; label: string; text: string };
+      const section = (id: string, label: string, text: string): Section => ({ id, label, text: `\n\n${text}` });
+      const memory = section("memory", "Memory", "likes quiet hours");
+      const free = section("availability", "Team availability", "Ada is free"), busy = section("availability", "Team availability", "Ada is busy");
+      const ask = async (text: string, sections: Section[], transcript: Array<{ role: "user" | "assistant"; text: string }>) =>
+        (await send({ text, volatile: sections.map((part) => part.text).join(""), sections, transcript })).at(-1).content as string;
+      const user = (text: string) => ({ role: "user" as const, text }), reply = { role: "assistant" as const, text: "hi" };
+      await ask("t1", [free, memory], []);
+      await ask("t2", [busy, memory], [user("t1"), reply]);
+      // The transcript no longer matches the second message (it was edited), but the first one is still there.
+      const third = await ask("t3", [busy, memory], [user("t1"), reply, user("t2 edited"), reply]);
+      expect(third).toContain("Ada is busy");
+      expect(third).not.toContain("likes quiet hours");
+      await done();
+    });
+
     it("re-delivers the note once the message that carried it leaves the replayed window", async () => {
       const { send, done } = await fixture();
       await send({ text: "hello", volatile: "Memory: likes tea.", transcript: [] });
