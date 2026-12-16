@@ -15,12 +15,15 @@ export const SELECTABLE_JOBS = [
 
 // The server imports Electron and renderer modules, and the macOS smokes run
 // the packaged server inside Electron, so a server change and a desktop change
-// can affect the same checks.
+// can affect the same checks, except the Linux package: building the installer
+// takes longer than any shard, so a server change leaves it to full-ci and the
+// full lane.
 const SERVER_CHECKS = [
   "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server", "electron-smokes",
-  "ui-smoke", "browser-identity", "browser-driver", "package-linux", "bot-box",
+  "ui-smoke", "browser-identity", "browser-driver", "bot-box",
 ];
-const EVERY_CHECK = [...SERVER_CHECKS, "windows-cua", "cloudflared-linux-arm64"];
+const DESKTOP_CHECKS = [...SERVER_CHECKS, "package-linux"];
+const EVERY_CHECK = [...DESKTOP_CHECKS, "windows-cua", "cloudflared-linux-arm64"];
 
 /** What a pull request's change in each area can affect. */
 export const AREA_CHECKS = {
@@ -33,9 +36,9 @@ export const AREA_CHECKS = {
   // A test runs in the shards and in any job that names it (JOB_TESTS), nowhere else: no other code loads a test file.
   "script-tests": ["linux-tests", "host-tests"],
   server: SERVER_CHECKS,
-  desktop: SERVER_CHECKS,
+  desktop: DESKTOP_CHECKS,
   // The Windows CUA job starts these the way the installed app does, then lends the PC's screen through them.
-  "windows-computer-control": [...SERVER_CHECKS, "windows-cua"],
+  "windows-computer-control": [...DESKTOP_CHECKS, "windows-cua"],
   // The announcements file and its pictures: static validates them (scripts/check-announcements.mjs), and nothing else
   // reads them but the server's bundled copy, which that check covers.
   announcements: [],

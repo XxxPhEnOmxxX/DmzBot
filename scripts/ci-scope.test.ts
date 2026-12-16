@@ -22,7 +22,8 @@ const ALL = ["macos-latest", "ubuntu-latest", "windows-latest"];
 const PR = ["ubuntu-latest", "windows-latest"];
 const LINUX = ["ubuntu-latest"];
 const MAIN = ["ubuntu-latest", "windows-latest"];
-const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box"];
+const SERVER_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "browser-driver", "bot-box"];
+const DESKTOP_JOBS = ["build", "vitest", "behavior-evals", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "package-linux", "browser-driver", "bot-box"];
 const temporaryDirectories: string[] = [];
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0)) rmSync(directory, { recursive: true, force: true });
@@ -197,8 +198,8 @@ describe("CI path scope", () => {
       expect(selectCiScope([file]).checks).toContain("windows-cua");
     });
 
-  it.each([["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["index.html"], ["rail.html"]])("runs the server's checks for the desktop's %j", (file) => {
-    expect(selectCiScope([file])).toEqual({ areas: ["desktop"], checks: checks("server") });
+  it.each([["electron/main.mjs"], ["build/icon.icns"], ["electron-builder.yml"], ["index.html"], ["rail.html"]])("runs the server's checks and the Linux package for the desktop's %j", (file) => {
+    expect(selectCiScope([file])).toEqual({ areas: ["desktop"], checks: [...checks("server"), "package-linux"].sort() });
   });
 
   it("runs nothing beyond static, which validates them, for the announcements file, its schema and pictures", () => {
@@ -624,9 +625,17 @@ describe("jobs that load only part of the server", () => {
     expect(reached("server/index.ts")).toEqual(["browser-identity", "behavior-evals"]);
     const scope = selectCiScope(["server/index.ts"], { reach });
     expect(scope.checks).not.toContain("browser-driver");
-    for (const job of ["build", "linux-tests", "packaged-server", "electron-smokes", "ui-smoke", "package-linux", "browser-identity", "behavior-evals"]) {
+    for (const job of ["build", "linux-tests", "packaged-server", "electron-smokes", "ui-smoke", "browser-identity", "behavior-evals"]) {
       expect(scope.checks, job).toContain(job);
     }
+  });
+
+  it("builds the Linux package for the desktop app, its packaging and full-ci, not for a server change alone", () => {
+    const packages = (...files: string[]) => selectCiScope(files, { reach }).checks.includes("package-linux");
+    for (const file of ["server/index.ts", "shared/activity.ts", "companion/README.txt", "deploy/install.sh", "Dockerfile", "src/App.tsx"]) expect(packages(file), file).toBe(false);
+    for (const file of ["electron/main.cjs", "electron/cua.cjs", "build/icon.png", "electron-builder.yml", "pnpm-lock.yaml", "scripts/bundle-server.mjs", "scripts/verify-linux-package.mjs", ".github/workflows/ci.yml"]) expect(packages(file), file).toBe(true);
+    expect(packages("server/index.ts", "electron/main.cjs")).toBe(true);
+    expect(FULL_SCOPE.checks).toContain("package-linux");
   });
 
   it("runs behavior evals for a file only its typecheck reads, through a type-only import", () => {
@@ -1050,6 +1059,7 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
   }
 
   const serverJobs = (oses: string[]) => ({ jobs: SERVER_JOBS, vitest_os: oses, packaged_server_os: oses, vitest_matrix: vitestMatrix(oses, { lane: "pr" }) });
+  const desktopJobs = (oses: string[]) => ({ ...serverJobs(oses), jobs: DESKTOP_JOBS });
 
   it("runs the Windows jobs for a changed line that names Windows, and says why", async () => {
     const { directory, payload } = serverChange('if (process.platform === "win32") quote();\n');
@@ -1069,7 +1079,7 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
 
   it("runs the Windows jobs for the desktop app's installer", async () => {
     const { directory, payload } = serverChange("app\n", "electron-builder.yml");
-    expect((await runPullRequest(directory, payload)).output).toEqual(serverJobs(PR));
+    expect((await runPullRequest(directory, payload)).output).toEqual(desktopJobs(PR));
   });
 
   it("runs the Windows jobs for the label the pull request has now, so a re-run after labelling runs them", async () => {
@@ -1166,7 +1176,7 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
     it("runs a change that can break Windows on Linux only, and says to verify Windows locally and why", async () => {
       const { directory, payload } = serverChange("app\n", "electron-builder.yml");
       const { output, stdout, stderr } = await runPullRequest(directory, payload, off);
-      expect(output).toEqual(serverJobs(LINUX));
+      expect(output).toEqual(desktopJobs(LINUX));
       expect(stdout).toContain("CI scope: no Windows job, because the CI_WINDOWS repository variable is not on: verify Windows locally (electron-builder.yml)");
       expect(stderr).toBe("");
     });
@@ -1207,7 +1217,7 @@ describe("CI scope CLI on a pull request's Windows jobs", () => {
 
     it("keeps the Windows jobs while the variable is on", async () => {
       const { directory, payload } = serverChange("app\n", "electron-builder.yml");
-      expect((await runPullRequest(directory, payload, { DMZ_CI_WINDOWS: "on" })).output).toEqual(serverJobs(PR));
+      expect((await runPullRequest(directory, payload, { DMZ_CI_WINDOWS: "on" })).output).toEqual(desktopJobs(PR));
     });
   });
 });
