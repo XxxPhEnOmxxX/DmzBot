@@ -59,7 +59,7 @@ it("a circle per place, with its initials on its colour; the place on screen is 
   expect(host.querySelector('[data-rail-place="c"]')?.getAttribute("aria-label")).toBe("Client C: setting up, Cloud");
   expect(host.querySelector('[data-rail-place="pending:c-b"]')?.getAttribute("aria-label")).toBe("Client B: waiting for payment, Cloud");
   expect(host.querySelector("[data-rail-more-button]")).toBeNull();
-  expect(host.querySelector("[data-rail-add]")?.getAttribute("aria-label")).toBe("Add a Cloud or your own server");
+  expect(host.querySelector("[data-rail-add]")?.getAttribute("aria-label")).toBe("Add your own server");
 });
 
 it("marks the place on screen with a pill on the rail's edge, a short one on hover for a place that opens, and no ring round a tile", async () => {
