@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 type Selection = { instanceId: string; model: string; variant?: string };
 type Receipt = { method: string; sessionId?: string; marker?: string; model?: string; variant?: string; configId?: string; value?: string };
@@ -12,7 +13,7 @@ const engineId = "custom-model-fixture";
 const selection = (model: string, variant?: string): Selection => ({ instanceId: engineId, model, ...(variant ? { variant } : {}) });
 
 it("discovers custom ACP models and preserves independent bot and thread choices through native RPC and restart", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   const nativeDir = join(dataDir, "custom-acp-models");
   mkdirSync(nativeDir);
@@ -23,16 +24,16 @@ it("discovers custom ACP models and preserves independent bot and thread choices
   const evidence: unknown[] = [{ fixture: fixture.info, provider: "synthetic custom ACP, no network" }];
   let restarted: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(`${url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(result)}`).toBe(status);
     return result;
   };
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]) as any;
+    const result = await runControlDmz(args, { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
@@ -41,7 +42,7 @@ it("discovers custom ACP models and preserves independent bot and thread choices
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {

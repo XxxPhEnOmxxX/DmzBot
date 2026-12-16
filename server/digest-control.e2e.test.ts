@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { WireMessage } from "../shared/wire.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("records independent turns and room speakers through the shared control fixture", async () => {
   const fixture = await launchVerificationServer({
@@ -11,15 +12,15 @@ it("records independent turns and room speakers through the shared control fixtu
     ...process.env,
     FAKE_CLAUDE_HOOKS: "1",
     FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([{ name: "Bash", id: "reused-tool-id", input: { command: "echo receipt" }, output: "receipt", ok: true }]),
-  });
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const control = async (args: string[]) => {
-    const result = await runControlDmz([...args, "--url", fixture.info.url]);
+    const result = await runControlDmz(args, { env: fixture.auth!.env });
     evidence.push({ command: args, result });
     return result as any;
   };
   const messages = async (threadId: string) => {
-    const response = await fetch(`${fixture.info.url}/api/threads/${threadId}/messages?limit=50`);
+    const response = await fixtureFetch(`${fixture.info.url}/api/threads/${threadId}/messages?limit=50`, {}, fixture.auth!);
     expect(response.ok).toBe(true);
     return (await response.json() as { messages: WireMessage[] }).messages;
   };
