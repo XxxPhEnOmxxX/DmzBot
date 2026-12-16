@@ -1910,6 +1910,21 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - os PRs já prontos (#60, #62 e #64) seguem como estão;
   - registrada direto na `main` local, sem PR, a pedido do usuário; sobe com o próximo merge da `main` numa branch de PR.
 
+<a id="sem-maestri"></a>
+
+## 2026-12-16 — O Maestri sai do fluxo de desenvolvimento
+
+- **Pergunta:** o usuário deixou de usar o Maestri como orquestrador e quer tirar do fluxo o que ele introduziu.
+- **Citação:** "Não vou usar mais o maestri e quero tirar todas as alterações que ele implementou no nosso fluxo de desenvolvimento".
+- **Escopo:** `AGENTS.md` (seção Git), `docs/changes/pull-requests.md`, `docs/ci.md` e a ADR 0006.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:**
+  - saem a aprovação obrigatória de um agente de Code Review para o merge, a fila de merge do orquestrador, a regra de marcar pronto só na cabeça da fila e o CI completo só nela; o merge continua pelo agente, com os requisitos do item 1 da ADR 0006;
+  - a re-execução única continua, e quando o mesmo teste falha de novo o agente leva ao usuário, não ao orquestrador;
+  - substitui, no que conflita, as entradas [plano da 15-01](#plano-da-15-01) e [CI na cabeça da fila](#ci-na-cabeca-da-fila), e a divisão de papéis orquestrador, executor e Code Review do canvas; as entradas antigas ficam como histórico;
+  - a pasta `.maestri/` (só os papéis do canvas, nunca versionada) é apagada do checkout.
+- **Entrega:** direto na `main`, sem PR, a pedido do usuário em 2026-12-16: "Pode já executar direto sem pr a de tirar o maestri".
+
 <a id="uma-conta-e-ssh"></a>
 
 ## 2026-12-15 — Os agentes numa conta só e o SSH da VM sem penalidade para a origem dos agentes
@@ -2181,3 +2196,164 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-15-14.
 - **Validade:** até a entrega da 2026-12-15-14.
 - **Efeito:** a execução começa pelo plano, antes do passo 4a da 2026-12-14-26; a guarda de ausência é exceção aceita à regra "retirada pura não ganha teste de ausência" dos planos da 13-06 e da 14-26, como na 15-09; gate inteiro de remoção e Code Review pelo primeiro revisor livre.
+
+<a id="preparo-4a-pontos-do-3b"></a>
+
+## 2026-12-16 — Preparo do passo 4a da 2026-12-14-26: o que muda no 3b
+
+- **Pergunta:** o preparo só de leitura do 4a (`preparo-4a.md` §6, scratch) achou testes que o preparo do 3b conta como migrantes, mas cujo módulo sai no 4a, e oito testes que usam o `SessionRegistry` de `server/sessions.ts`, que sai na 4a.8.
+- **Citação:** decisão do orquestrador, dentro de [`#preparo-3b-3c-da-14-26`](#preparo-3b-3c-da-14-26) e do critério de M1 §3.2.
+- **Escopo:** 2026-12-14-26, PRs 3b e 3c.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - `bot-move-places.e2e` (L2, sai com a 4a.5) e `email-signin` (L3, sai com a 4a.8) não migram: entram no ledger com o passo que os leva, como manda `#preparo-3b-3c-da-14-26`;
+  - os oito testes de L2, L3, L6 e L7 que usam o `SessionRegistry` passam ao ajudante de sessão da fixture que o 3a cria (pareamento → sessão); o que não couber nele volta ao orquestrador, sem ajudante novo;
+  - os demais pontos do preparo (divisão do 4a em fases e executores, folhas que se reduzem, `pair`, `desktopMainMover`, `desktop-viewer`, `cli-reach`) se decidem quando o 4a começar, contra a `main` de então.
+
+<a id="14-18-installation"></a>
+
+## 2026-12-16 — 2026-12-14-18: "installation" no inglês do limite de gasto
+
+- **Pergunta:** as chaves novas `chat.notice.spendLimit` e `serverError.spend.limitReached` levam ao catálogo o inglês de sempre de `server/spend.ts` ("this workspace has reached its monthly spend limit…"), e o catálogo proíbe "workspace" (`words.test.ts`, `everyday-words.test.ts`). O executor também perguntou se `chat.error.askOwnerSpendLimit` ("Ask the owner…") entra.
+- **Citação:** decisão do orquestrador, dentro de [`#plano-da-14-18`](#plano-da-14-18) e da regra de vocabulário do catálogo.
+- **Escopo:** 2026-12-14-18; uma linha de `server/incidents.e2e.test.ts` (lote L4 do 3b da 2026-12-14-26).
+- **Validade:** até a entrega da 2026-12-14-18.
+- **Efeito:**
+  - o inglês passa a "this installation has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending", igual no catálogo, no `error` e na linha guardada; sem exceção na regra de vocabulário;
+  - a 14-18 ajusta a linha de `server/incidents.e2e.test.ts` que espera o texto antigo; o 3b parte da `main` com ela, ou resolve o conflito de uma linha ficando com o texto novo;
+  - `chat.error.askOwnerSpendLimit` muda só o texto, para quem tem Consumo e limites; o critério do botão em `FailedTurnFix.tsx` (`useOwnerOrAdmin`) fica, porque sai no passo 7.3 da 2026-12-14-26.
+
+<a id="vermelho-herdado-da-12-09-a"></a>
+
+## 2026-12-16 — 2026-12-12-09, trilha A: o vermelho herdado de `verification-docs` fica sem reescrever
+
+- **Pergunta:** o Code Review aprovou `6df283a3..d2f9904f` da trilha A e apontou que o caso "docs/verification recipes cite things that exist" ficou vermelho de `82699cd7` (Tarefa 9, num intervalo já aprovado) até `a8342de8`, que o corrige; a branch já está no GitHub. Apontou também que uma imagem reprovada pelo scanner fica no pacote privado sem assinatura até a Tarefa 5 verificar a assinatura na VM.
+- **Citação:** decisão do orquestrador, como em [`#nc-6-da-13-06`](#nc-6-da-13-06).
+- **Escopo:** 2026-12-12-09, trilha A; a release.
+- **Validade:** até a entrega da 2026-12-12-09.
+- **Efeito:**
+  - exceção à regra "cada commit verde" para os commits de `82699cd7` a `fd0fe75f`, sem reescrever: a branch foi empurrada e a correção está no próprio intervalo; o APROVADO do Code Review vale com ela;
+  - nenhum outro commit das duas trilhas fica vermelho; o próximo caso volta ao executor antes do relatório, e o gate de cada tarefa inclui `verification-docs`;
+  - nenhuma release é publicada antes da Tarefa 5 (o `install.sh` e o `update.sh` verificam a assinatura);
+  - a trilha A não vira PR sozinha: o smoke do `docker.yml` precisa do `dbb82edf` da trilha B, e as duas se juntam na Tarefa 8.
+
+<a id="plano-da-16-01"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-01: prompt volátil por seção
+
+- **Origem:** análise de consumo de tokens no ambiente de teste (VM, 2026-12-15, 14:54–23:29 UTC, só leitura de `usage/2026-12.jsonl` e `native/*.ndjson`): ~91M tokens de entrada no Sonnet, 68% em turnos disparados por bots, limite de 5 horas atingido 20 vezes; 191 de 204 mensagens aos bots levaram o bloco volátil inteiro (70% dos bytes enviados), e cópias antigas dele ocupam ~11k tokens por chamada na mediana (p90 39k, máx. 70k); a skill `dmzbot-docs` (~7 KB) entrou em 154 delas porque o termo `dmzbot` casa com o nome do bot; o registro de uso grava `cacheWrite` e `reasoning` sempre 0.
+- **Citação:** “Quero que estejam todos em uma mudança só” e “Confirmo” (trilha ajuste, registro e delegação a um executor), em 2026-12-16.
+- **Trilha:** ajuste; o campo novo de `SendTurnInput` é opcional e interno, sem tabela, tela nem fronteira nova.
+- **Escopo, em três partes, commits separados, nesta ordem:**
+  1. medição: `server/drivers/claude.ts` e `server/usage-ledger.ts` repassam ao registro `cache_creation_input_tokens` e os tokens de raciocínio;
+  2. skill: `server/skill-library.ts` e/ou `skills/dmzbot-docs/manifest.json` — menções e nomes de bots não ativam a `dmzbot-docs`; perguntas sobre o app continuam ativando;
+  3. seções: `server/system-prompt.ts` e `server/index.ts` passam a lista das seções voláteis (`id`, rótulo, texto) num campo opcional de `SendTurnInput` (`server/contracts.ts`); `server/drivers/claude.ts` e `server/drivers/prompt-split.ts` guardam a impressão digital de cada seção na sessão viva e, num processo quente, enviam só as seções alteradas, com rótulo e a regra de que substituem a cópia anterior, e um aviso para a seção retirada.
+- **Fica como hoje (bloco completo):** processo novo, depois de compactação, sessão reiniciada e turno sem a lista de seções.
+- **Fora do escopo:** os demais drivers (Codex, ACP, Pi, OpenAI-chat) e levar as impressões digitais através de um relançamento do processo.
+- **Critérios de aceite:**
+  1. o registro de uso grava cache escrito e raciocínio de um turno do Claude;
+  2. recado entre bots com “@DmzBot” não carrega a skill; “como configuro o DmzBot?” carrega;
+  3. processo quente: só a disponibilidade mudou → a mensagem leva só essa seção; nada mudou → sem lembrete; turno de menção → só as menções; seção removida → aviso de retirada;
+  4. processo novo e pós-compactação enviam o bloco completo e o prefixo cacheado não muda;
+  5. verificação ponta a ponta na fixture isolada (`verify-dmz`): conversa entre dois bots com motor falso;
+  6. gate local (`pnpm lint`, `pnpm typecheck`, testes focados) e CI verdes.
+- **Depois do merge e da atualização do ambiente de teste:** o orquestrador repete a análise e compara com 2026-12-15; meta: lembrete médio de ~13 KB para ~1–2 KB nas conversas entre bots.
+- **Execução:** um executor, branch `dev/2026-12-16-01-prompt-volatil-por-secao` em worktree próprio, um PR, aprovação do Code Review antes do merge; efeitos externos só push da branch, PR e CI.
+
+<a id="escopo-da-16-01-todos-os-providers"></a>
+
+## 2026-12-16 — 2026-12-16-01 vale para todos os providers
+
+- **Citação:** “Quero que seja em todos os providers”, em 2026-12-16, depois de o orquestrador recomendar manter só o Claude.
+- **Escopo:** 2026-12-16-01; substitui o “Fora do escopo: os demais drivers” do [plano curto](#plano-da-16-01). Continua uma mudança só, trilha ajuste, um executor, um PR.
+- **Efeito no plano:**
+  - parte 1 (medição): cada driver que recebe do engine cache escrito ou raciocínio passa a gravá-los; o que o engine não informa fica sem valor, sem estimativa;
+  - parte 3 (seções) em todos os drivers que recebem `systemVolatile`: a comparação por seção fica num ponto comum em `server/drivers/prompt-split.ts`, usado pelo Claude (`claude.ts`), pelo ACP (`acp/session-system.ts`), pelo Pi (`pi-prompt.ts`), pelo Muse (`muse-code.ts`), pelo Codex (`codex-instructions.ts`/`codex.ts`) e pelo OpenAI-chat (`openai-chat.ts`/`openai-chat-replay.ts`); Antigravity e Grok são conferidos e entram se entregarem o bloco volátil;
+  - os recibos e impressões digitais guardados em disco passam a ser por seção; um recibo antigo, só com o bloco inteiro, vale como ausente e leva ao bloco completo uma vez;
+  - ordem dos commits: medição, skill, seções no Claude, helper comum com ACP/Pi/Muse, Codex, OpenAI-chat, Antigravity/Grok;
+  - critério de aceite 3 e 4 valem para cada driver, com a CLI ou o servidor falso dele; o `verify-dmz` continua com o motor falso.
+
+<a id="medicao-da-16-01"></a>
+
+## 2026-12-16 — 2026-12-16-01: medição pelo registrador e campo `cacheWrite` no evento de uso
+
+- **Origem:** relatório do executor (`relatorios/2026-12-16-01-executor.md`): o `cacheWrite` zerado vem de `server/usage-trace/recorder.ts`, que conhece o provider `claude` e não `claudeAgent`, e não conhece Pi, ACP, Muse nem Antigravity; o raciocínio do Claude é só estimativa do CLI.
+- **Citação:** “Siga com a melhor opção para a solução”, em 2026-12-16, sobre o campo no evento de uso.
+- **Escopo:** 2026-12-16-01, parte 1 (medição).
+- **Efeito:**
+  - o Claude grava o cache escrito e fica sem `reasoning`; o critério 1 passa a ser “cache escrito do Claude e raciocínio de quem o informa”;
+  - a correção é em `server/usage-trace/recorder.ts`, com as chaves de provider erradas ou ausentes (decisão do orquestrador, dentro do plano);
+  - campo opcional `cacheWrite?: number` em `thread.token-usage.updated` (`packages/phone-protocol/src/runtime-events.ts`, reexportado por `shared/runtime-events.ts`), aditivo: quem não o conhece ignora; cada driver que recebe o cache escrito do engine o preenche, e o recorder grava; sem derivar de `contextTokens`.
+
+<a id="plano-da-16-02"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-02 e registro da 2026-12-16-03
+
+- **Origem:** pedido do usuário de delimitar as ferramentas de cada bot e de ter uma ferramenta para um bot configurar as de outros, “isso se já não existir”. Levantamento do orquestrador: a tela já tem a seleção de ferramentas (`toolScope`, Allow/Exclude com `native:*`, `mcp:<servidor>:<ferramenta>`) e as skills nativas por bot; a `app_settings` só alcança os 5 grupos de `toolsOff` (`bots.tools`), `bots.settings` e `bots.skills`, com `bots.manage` e `bots.trust` para ampliar. A 2026-12-13-12 cobre só recursos externos (Q262), sem sobreposição.
+- **Citação:** “Prossiga”, em 2026-12-16, às recomendações: um bot restringe livremente e amplia só com `bots.trust`; registrar a 16-02 como ajuste, já, e a 16-03 como feature, começando pelo grilling.
+- **2026-12-16-02 (ajuste), escopo:**
+  - duas entradas novas por bot na `app_settings` (`server/app-settings/`), em um ou vários bots de uma vez, como `bots.tools`: a seleção de ferramentas (`toolScope`, validada como na tela, `shared/tool-scope.ts`) e as skills nativas do Claude Code (`server/native-skill-choices.ts`);
+  - permissão: `bots.manage`; um valor que amplia o que o bot alcança (tirar de Exclude, pôr em Allow, voltar a “todas as ferramentas”, religar uma skill nativa) também exige `bots.trust` (`settingNeeds` em `server/app-settings/permissions.ts`);
+  - aplica na hora, com Desfazer e a linha em Atividade, como as entradas existentes; o efeito vale a partir do próximo turno do bot;
+  - um valor que deixaria o bot sem conseguir rodar (motor que não confirma a configuração MCP estrita exigida por `toolScope` em `server/drivers/claude.ts`) é recusado com o motivo;
+  - documentação: `docs/tool-selection.md` ganha como pedir a um bot; sem tool nova e sem mudar o schema de `app_settings` (o `tools/list` dos agentes é fixado por `server/drivers/agents-catalog-wire.test.ts`).
+- **Critérios de aceite:**
+  1. com `bots.manage`, um bot exclui `native:edit` de outro bot pela `app_settings` e o próximo turno do outro bot sai sem Edit (CLI falso do Claude);
+  2. a mesma chamada sem `bots.manage` é recusada; ampliar sem `bots.trust` é recusado, restringir não;
+  3. desligar uma skill nativa pela `app_settings` vale no próximo turno; religar exige `bots.trust`;
+  4. vários bots numa chamada; Desfazer volta o valor anterior; a linha aparece em Atividade;
+  5. valor inválido (seletor desconhecido, curinga parcial) é recusado com a mensagem da tela;
+  6. gate local e CI verdes; verificação na fixture isolada (`verify-dmz`).
+- **Execução:** executor #2, branch `dev/2026-12-16-02-ferramentas-por-app-settings`, um PR, revisão do Code Review; independente da 2026-12-16-01 (arquivos diferentes).
+- **2026-12-16-03 (feature):** perfis de ferramentas por papel e sugestões pelo uso; grilling com o usuário antes da spec; levantamento só de leitura pelo executor #5 enquanto isso; avaliar a relação com a 2026-12-13-11 (estrutura da empresa).
+
+<a id="mcp-na-16-02"></a>
+
+## 2026-12-16 — 2026-12-16-02 inclui os servidores MCP do bot
+
+- **Citação:** “Nessa mudança de ferramentas deve incluir mcps também”, em 2026-12-16.
+- **Escopo:** 2026-12-16-02.
+- **Efeito no plano:**
+  - além dos seletores `mcp:<servidor>:<ferramenta>` do `toolScope`, que já fazem parte da seleção, a `app_settings` passa a cobrir quais servidores MCP o bot recebe (`Bot.mcpServers`, o cartão Servidores MCP do bot; ausente = todos), em um ou vários bots;
+  - tirar um servidor restringe (`bots.manage`); dar um servidor ao bot, ou voltar a “todos”, amplia e exige também `bots.trust`;
+  - fica fora: criar, configurar, autenticar ou remover servidores MCP, que seguem pela ferramenta `mcp_server`;
+  - critério de aceite novo: um bot tira um servidor MCP de outro pela `app_settings` e o próximo turno do outro sai sem esse servidor; dar o servidor sem `bots.trust` é recusado.
+
+<a id="impedimentos-da-16-02"></a>
+
+## 2026-12-16 — Impedimentos da 2026-12-16-02, catálogo na 16-03 e registro da 16-04
+
+- **Origem:** relatório do executor #2 (`relatorios/2026-12-16-02-executor.md`): (1) o Claude só aceita seleção de MCP (`shared/tool-scope-support.ts:7`); excluir `native:` faz o turno falhar em `assertToolScopeSupported`; (2) `server/routes/bot-patch.ts` recusa com 409 toda ampliação de `toolScope` e `mcpServers` vinda de loopback sem Origin enquanto algum bot trabalha, o que inclui a `app_settings` e o Desfazer de uma restrição. E o pedido do usuário: “a seleção tem que ficar em um catálogo estruturado e organizado”.
+- **Citação:** “Todas recomendações”, em 2026-12-16.
+- **Efeito:**
+  - impedimento 1, opção A: a 16-02 mantém o escopo; nos motores com seleção nativa a exclusão de `native:` vale; num bot Claude ela é recusada com o motivo da tela, e o critério 1 passa a ser: num bot Claude, excluir uma ferramenta MCP (`mcp:<servidor>:<ferramenta>`) tira-a do próximo turno; num motor com seleção nativa (Pi, driver falso), excluir `native:edit` a tira; o mesmo valor num bot Claude é recusado;
+  - o suporte a nativas no Claude vira a 2026-12-16-04 (ajuste), depois do merge da 2026-12-16-01;
+  - impedimento 2, opção B: pela `app_settings` um bot só restringe (`toolScope`, `mcpServers`, skills nativas); ampliar e desfazer uma restrição ficam na tela, com a pessoa; a invariante da rota não muda; os critérios 2, 3 e 4 e o da `mcp-na-16-02` passam a exigir a recusa de toda ampliação vinda da `app_settings`, com o motivo apontando a tela, e o Desfazer da entrada é recusado do mesmo modo quando amplia; `bots.trust` não entra nesta mudança;
+  - catálogo: a 2026-12-16-03 cria o catálogo estruturado (nativas do motor, ferramentas do DmzBot por grupo, servidores MCP e suas ferramentas, skills; descrição e custo aproximado em tokens), base dos perfis por papel; a relação com o catálogo de recursos externos da 2026-12-13-12 se decide no grilling dela; na 16-02, o `get` das entradas novas devolve as opções disponíveis para o bot agrupadas por essas origens, sem dado novo.
+
+<a id="windows-fora-do-ci"></a>
+
+## 2026-12-16 — O Windows sai do CI até o fim das mudanças (`CI_WINDOWS=off`)
+
+- **Pergunta:** como deixar o gate completo mais rápido. Nas execuções medidas, o CI levou de 12 a 13 minutos sem Windows e 23 e 34 minutos com ele, porque os shards do Windows são mais lentos e ocupam a cota de jobs simultâneos.
+- **Citação:** "Eu quero tirar o windows pois não vamos usar client windows por agora isso será lá pro final de todas as mudanças".
+- **Escopo:** o CI de todos os PRs, e a verificação do Windows antes de marcar pronto.
+- **Validade:** até o trabalho do cliente Windows começar, no fim das mudanças; aí `CI_WINDOWS` volta a `on` e uma execução completa mostra o que quebrou no intervalo.
+- **Efeito:**
+  - substitui [#windows-no-ci](#windows-no-ci): variável `CI_WINDOWS=off` em 2026-12-16; nenhum job do Windows do `ci.yml` roda, e o rótulo `windows` deixa de valer;
+  - o aviso `verify Windows locally` do job `static` não trava o PR: a verificação local do Windows fica dispensada, e o corpo do PR registra "Windows não verificado" com o motivo do aviso. Dispensa de teste não é teste aprovado;
+  - a exceção de [#browser-identity-windows-vermelho](#browser-identity-windows-vermelho) fica sem efeito enquanto o job não roda.
+
+<a id="plano-da-16-06"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-06: doze shards Linux no CI
+
+- **Pergunta:** aprovar o plano curto para encurtar o gate completo depois de [#windows-fora-do-ci](#windows-fora-do-ci). Com os tempos de três execuções reais, a simulação leva o shard mais longo de 461 s para 340 s de testes; atualizar os pesos não ajuda.
+- **Citação:** "Prossiga dispare outro sonnet 5.5 medium para executar".
+- **Escopo:** 2026-12-16-06; uma sessão separada com o Sonnet 5.5, em esforço médio, executa, e o orquestrador planeja e revisa antes do push.
+- **Validade:** até a entrega da 2026-12-16-06.
+- **Efeito:**
+  - `VITEST_SHARDS["ubuntu-latest"]` passa de 8 para 12; Windows, macOS e os subconjuntos não mudam;
+  - os testes que fixam o número mudam primeiro; `docs/ci.md`, o modelo de PR e os comentários acompanham; `pull-requests.md` deixa de chamar o repositório de privado e com cota paga;
+  - fora: dividir os testes mais lentos e atualizar os pesos;
+  - aceite: o CI completo do próprio PR abaixo de 11 minutos, contra 12 a 13 de antes; se não ficar, o resultado volta ao usuário antes do merge.

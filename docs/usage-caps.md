@@ -1,8 +1,8 @@
 # Usage caps
 
 A server that runs many bots unattended can use a lot before anyone looks.
-Usage caps let its owner set a limit on a day's and a month's usage, for the
-whole server and for each bot. None is set by default: a server whose owner sets nothing behaves as it always has.
+Usage caps let someone with the **Usage and limits** permission set a limit on a day's and a month's usage, for the
+whole server and for each bot. None is set by default: a server where nobody sets one behaves as it always has.
 
 ## What can be capped
 
@@ -96,14 +96,14 @@ Each piece of work the cap keeps from starting leaves one line:
   reason in place (`409`, code `spend_cap`).
 
 **At reset:** nothing is announced. When the UTC day or month rolls over,
-or the owner raises or removes the cap, covered work starts again by itself:
+or someone with Usage and limits raises or removes the cap, covered work starts again by itself:
 the next scheduled run runs, the next call is answered. Repeating runs
 skipped meanwhile are not made up; a one-time run that waited runs now.
 
 ## Where it is set
 
-**Settings → Usage → Usage caps**, shown to the owner only (the `admin`
-scope; on a Team Cloud, its admins). The card shows each cap's use now, and
+**Settings → Usage → Usage caps**, shown to people with the Usage and limits
+permission (`usage.manage`). The card shows each cap's use now, and
 saves `stops`, the server's caps and each bot's.
 
 `config.json`, for a server with no screen:
@@ -131,7 +131,7 @@ field; a value that is not a number is ignored:
 
 Per-bot caps are set in Settings or `config.json` only.
 
-The API, for the owner:
+The API, for someone with Usage and limits:
 
 - `GET /api/usage/caps`: `{ stops, savedStops, server, bots, env, caps }`,
   where `stops` is the choice in force and `savedStops` the one `config.json`
@@ -147,7 +147,7 @@ The API, for the owner:
 ## With the monthly spend limit
 
 The **Monthly spend limit** (`budgets.monthlyUsd`) is unchanged: it stops every kind of turn, has its own
-warning level, and notifies admins at the warning and at the limit. Both read
+warning level, and notifies people with Usage and limits at the warning and at the limit. Both read
 the same totals from the same engine (`server/usage-caps.ts`). When both are
 set, each applies on its own, and whichever is reached first stops the work
 it covers. A Bot API call it refuses answers `429` with a `Retry-After`

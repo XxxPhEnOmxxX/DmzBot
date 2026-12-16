@@ -6,7 +6,7 @@ import {
 } from "../../shared/side-question.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { sideConversationFull, type SideConversations } from "../side-conversations.ts";
-import { userError } from "../user-errors.ts";
+import { userError, userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export const SIDE_QUESTION_PATH = "/api/side-question";
@@ -85,7 +85,7 @@ export function createSideQuestionRoutes(deps: SideQuestionDeps): RouteHandler {
     } catch (error) {
       if (res.writableEnded || res.destroyed) return;
       const spendCap = error instanceof Error && "code" in error && error.code === "spend_cap";
-      return json(res, spendCap ? 409 : 502, spendCap ? { error: error.message, code: "spend_cap" } : userError("serverError.sideQuestion.failed"));
+      return json(res, spendCap ? 409 : 502, spendCap ? { error: error.message, code: "spend_cap", ...userErrorFields(error) } : userError("serverError.sideQuestion.failed"));
     } finally {
       if (side) answering.delete(side.id);
       res.off("close", gone);

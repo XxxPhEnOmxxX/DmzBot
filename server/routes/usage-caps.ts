@@ -4,6 +4,7 @@ import { CAP_FIELDS, usageCapsSchema, type CapLimits, type UsageCapsConfig } fro
 import type { UsageCapView } from "../host/usage-cap-gate.ts";
 import { schemaIssue } from "../schema.ts";
 import { may } from "../request-auth.ts";
+import { userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface UsageCapRouteDeps {
@@ -11,8 +12,6 @@ export interface UsageCapRouteDeps {
   botExists(botId: string): boolean;
   save(caps: UsageCapsConfig): void;
 }
-
-const OWNER_ONLY = "Only the owner of this server can see or change its usage caps.";
 
 /** Zero and empty mean no cap, so neither is kept. */
 function setLimits(limits: CapLimits | undefined): CapLimits {
@@ -27,13 +26,14 @@ function setLimits(limits: CapLimits | undefined): CapLimits {
 export function createUsageCapRoutes(deps: UsageCapRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path !== "/api/usage/caps" || (method !== "GET" && method !== "PUT")) return PASS;
-    if (!may(auth, "usage.manage")) return void json(res, 403, { error: OWNER_ONLY });
+    if (!may(auth, "usage.manage")) return void json(res, 403, userError("serverError.identity.permission", { permission: "usage.manage" }));
     res.setHeader("cache-control", "no-store");
     if (method === "GET") return void json(res, 200, deps.view());
     const parsed = usageCapsSchema.safeParse(await readBody(req, 65_536).catch(() => null));
-    if (!parsed.success) return void json(res, 400, { error: schemaIssue(parsed.error, "Send stops (unattended or everything), server and bots, each cap a number of dollars or tokens.") });
+    // The English keeps the schema's own words; the key gives a client the sentence to show in the person's language.
+    if (!parsed.success) return void json(res, 400, { error: schemaIssue(parsed.error, userError("serverError.usageCaps.invalid").error), errorKey: "serverError.usageCaps.invalid" });
     const unknown = Object.keys(parsed.data.bots ?? {}).find((botId) => !deps.botExists(botId));
-    if (unknown) return void json(res, 404, { error: `No such bot: ${unknown}` });
+    if (unknown) return void json(res, 404, userError("serverError.usageCaps.noSuchBot", { bot: unknown }));
     const bots = Object.fromEntries(Object.entries(parsed.data.bots ?? {}).map(([botId, limits]) => [botId, setLimits(limits)] as const).filter(([, limits]) => Object.keys(limits).length));
     deps.save({ stops: parsed.data.stops ?? "unattended", server: setLimits(parsed.data.server), bots });
     json(res, 200, deps.view());
