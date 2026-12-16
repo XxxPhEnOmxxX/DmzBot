@@ -2285,6 +2285,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a correção é em `server/usage-trace/recorder.ts`, com as chaves de provider erradas ou ausentes (decisão do orquestrador, dentro do plano);
   - campo opcional `cacheWrite?: number` em `thread.token-usage.updated` (`packages/phone-protocol/src/runtime-events.ts`, reexportado por `shared/runtime-events.ts`), aditivo: quem não o conhece ignora; cada driver que recebe o cache escrito do engine o preenche, e o recorder grava; sem derivar de `contextTokens`.
 
+<a id="descarte-da-16-02"></a>
+
+## 2026-12-16 — 2026-12-16-02 descartada
+
+- **Citação:** "Quero remover essa mudança 16-02".
+- **Escopo:** 2026-12-16-02; nada dela chegou à `main` nem ao GitHub.
+- **Efeito:**
+  - as entradas [plano](#plano-da-16-02), [MCP na 16-02](#mcp-na-16-02) e a parte da 16-02 em [impedimentos](#impedimentos-da-16-02) ficam só como histórico;
+  - um bot continua sem restringir as ferramentas de outros pela `app_settings`; a pessoa faz isso na tela;
+  - a 2026-12-16-03 e a 2026-12-16-04 continuam abertas; a 16-03 dependia da 16-02, e essa dependência se revê no grilling dela.
+
 <a id="plano-da-16-02"></a>
 
 ## 2026-12-16 — Plano curto da 2026-12-16-02 e registro da 2026-12-16-03
