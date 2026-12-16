@@ -103,7 +103,6 @@ const ALLOWED: Record<string, string> = {
   "connectors.composioDashboard.hint": "shown only with the person's own Composio key: their account on composio.dev, by its name",
   "connectors.composioPersonal.using": "shown only with the person's own personal Composio key: Composio For You is that service's own name",
   "connectors.disconnectForYou": "shown only with the person's own personal Composio key: names composio.dev, where the same app goes",
-  "devicesPage.map.servers": "the device map's narrow column header, which the owner asked to keep short; the list under it says your own servers",
 };
 
 const prefixes = Object.values(EVERYDAY_PREFIXES).flat();

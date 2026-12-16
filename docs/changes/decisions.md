@@ -2018,3 +2018,166 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - um teste trava a volta: nada fora de `docs` cita `server/model-catalog` nem `models-dev.snapshot`;
   - os presets e as regras do Codex ficam no histórico (4854a985) para a 2026-12-14-27, se ela quiser um catálogo;
   - o único conflito novo com a 2026-12-13-06 é uma linha vizinha em `.gitattributes`; a 15-09 pode entrar antes ou depois dela. Code Review pelo #10.
+
+<a id="15-05-descartada"></a>
+
+## 2026-12-15 — Mudança 2026-12-15-05 descartada: não se reproduz
+
+- **Pergunta:** a 2026-12-15-05 dizia que a linha de atualização automática aparece com o atualizador em modo `manual`. O plano curto, só de leitura, mostrou que `AutoUpdatesRow` (`src/components/AppSettingsRows.tsx`) devolve `null` com o estado `manual` desde a 2026-12-09-04 (`45b25a9a`), e que `AutoUpdatesRow.dom.test.ts`, `SettingsModal.updates.test.ts` e `electron/updater.test.mjs` já travam isso. O achado leu só a montagem em `AppPages.tsx`.
+- **Citação:** à pergunta "Posso marcar a 15-05 como descartada, apontando o commit `45b25a9a` e os testes que já a cobrem?", o usuário respondeu "Sim".
+- **Escopo:** a 2026-12-15-05.
+- **Efeito:** a mudança fica `descartada`, sem código; se a opção existe quando o app ganhar uma fonte de atualização é decisão da 2026-12-12-06.
+
+<a id="e13-e-validacao-da-12-09"></a>
+
+## 2026-12-15 — E13 da 2026-12-12-09: imagens privadas no GHCR a partir do repositório público; validação sem VM 24.04 limpa
+
+- **Pergunta:** com o repositório público, o job `publish` do `docker.yml` recusa publicar, e sem imagem o `install.sh` não instala (opções a, b e c em [`#emendas-e14-a-e16-da-12-09`](#emendas-e14-a-e16-da-12-09)). A Tarefa 10 pede uma VM Ubuntu 24.04 limpa, que o usuário não tem.
+- **Citação:** "6 não tenho como providenciar essa vm ubuntu limpa"; "restante todas recomendações".
+- **Escopo:** o plano da 2026-12-12-09 (Tarefas 4, 5, 8 e 10).
+- **Efeito:**
+  - **E13 (opção b):** o job `publish` deixa de exigir repositório privado; as imagens `dmz` e `caddy` vão ao GHCR como pacotes **privados**, assinadas com cosign, com SBOM e scanner, e cada VM as baixa com o próprio token (Q226). A Tarefa 4 começa depois do merge da 2026-12-13-06, que também toca o `docker.yml`.
+  - **Validação sem VM 24.04 limpa:** a VM de desenvolvimento não tem virtualização aninhada (sem `/dev/kvm`). O e2e da Tarefa 8 roda num runner `ubuntu-24.04` do GitHub, que é uma VM 24.04 de verdade; a Tarefa 10 roda num contêiner de sistema LXD Ubuntu 24.04 nessa VM, com Docker dentro, e registra o que um contêiner não prova (kernel e AppArmor do host, que é 26.04). A prova numa VM 24.04 de cliente fica para a primeira instalação real.
+  - A renovação do certificado curinga fica com o usuário, na manhã de 16/12.
+  - Começar pelo grilling da 2026-12-14-23; a verificação das entregues começa pela 2026-12-15-04 e pela 2026-12-14-35; mockups do 6b, a conta da 2026-12-14-27 e o plano da 2026-12-14-30 esperam a raia do servidor chegar a elas.
+
+<a id="nc-6-da-13-06"></a>
+
+## 2026-12-15 — NC-6 da 2026-12-13-06: três commits da trilha A com o teste de vocabulário vermelho
+
+- **Pergunta:** o Code Review aprovou o grupo H da T7 (`7b7f05d593..62d40af9`) e apontou que `2695dfcd2f`, `8199829f50` e `3c448442b1` ficaram com um teste de vocabulário vermelho, corrigido em `62d40af9`; a NC-1 (`#t7-da-13-06`) disse que nenhum outro commit da trilha A podia ficar vermelho.
+- **Citação:** decisão do orquestrador, como na NC-1.
+- **Escopo:** 2026-12-13-06, trilha A.
+- **Efeito:**
+  - exceção à regra "cada commit verde" só para esses três commits, sem reescrever a história: a branch é local, a trilha B e a junção já partem dela, e `62d40af9` fecha o vermelho;
+  - daqui até o PR, nenhum commit das duas trilhas fica vermelho; o próximo caso volta ao executor para corrigir antes do relatório;
+  - os itens 10 e 11 da tabela saem na 13-06, como o usuário decidiu em [`#tabela-da-13-06`](#tabela-da-13-06) (retirar), apesar de a tabela do executor recomendar religar; o item 17 fica só com `electron/team-move.mjs`, porque `team-move-main.mjs` já saiu na T8 da trilha B.
+
+<a id="14-23-adiada"></a>
+
+## 2026-12-15 — 2026-12-14-23 adiada: sem grilling agora
+
+- **Pergunta:** o grilling da 2026-12-14-23 (agent-browser no modo servidor) estava como o próximo da lista de decisões do usuário.
+- **Citação:** "Não quero implementar navegador de bot agora".
+- **Escopo:** a 2026-12-14-23 e a ordem das decisões pendentes.
+- **Validade:** até o usuário pedir.
+- **Efeito:** a 2026-12-14-23 continua aberta, sem grilling nem execução; os levantamentos ficam guardados. No modo servidor os bots seguem com o motor Chrome que já existe; a versão de teste usa esse motor, fora da caixa enquanto valer [`#versao-de-teste-sem-caixa`](#versao-de-teste-sem-caixa). A emenda E14 da 2026-12-12-09 (provar o navegador dos bots dentro da caixa no Ubuntu 24.04) não muda, porque trata do Chrome que já existe, não do agent-browser.
+
+<a id="nc-7-e-nc-8-da-13-06"></a>
+
+## 2026-12-15 — NC-7 e NC-8 da 2026-12-13-06: reescrever a trilha B depois de `e949a59c`
+
+- **Pergunta:** o Code Review reprovou a trilha B (`e949a59c..9c5dea54`): a catraca `per-person-surfaces.dom.test.ts` fica vermelha em seis commits (NC-7) e `server/app-settings/places.test.ts` fica vermelho de `a1d3d57b` até a ponta, por uma chave `teamNews.*` que cita um lugar das Configurações que saiu (NC-8).
+- **Citação:** decisão do orquestrador, aplicando [`#nc-6-da-13-06`](#nc-6-da-13-06) ("o próximo caso volta ao executor").
+- **Escopo:** 2026-12-13-06, trilha B.
+- **Efeito:**
+  - sem nova exceção: a branch é local e sem push, e nada depois de `e949a59c` foi aprovado nem serve de base a outra branch, então o executor reescreve só `e949a59c..ponta` (fixup e reordenação, sem editor interativo);
+  - as chaves `teamNews.*` órfãs saem na trilha B, no commit que tira o último leitor delas ou antes do primeiro vermelho; a trilha A não as toca;
+  - critério: cada commit depois de `e949a59c` com typecheck, lint, `per-person-surfaces.dom.test.ts` e `places.test.ts` verdes; a árvore final igual à ponta atual menos as chaves órfãs; o Code Review confere pelo `git range-diff`.
+
+<a id="juncao-da-13-06-pelo-ci"></a>
+
+## 2026-12-15 — Junção da 2026-12-13-06: a prova dos testes é o CI completo do PR
+
+- **Pergunta:** o `vitest related` da junção das trilhas A e B arrasta quase toda a suíte (o diff toca `request-auth` e os drivers) e roda há mais de 40 min com 2 workers na VM; o CI completo faz o mesmo em paralelo, em menos tempo.
+- **Citação:** decisão do orquestrador, [`#ci-na-cabeca-da-fila`](#ci-na-cabeca-da-fila) e a regra de velocidade com qualidade.
+- **Escopo:** só o PR da 2026-12-13-06.
+- **Efeito:**
+  - localmente, a junção passa por typecheck, lint, catracas, `verification-docs`, `src/locales/`, `generate-locale --check`, `check:electron` e os testes dos arquivos que a junção mudou;
+  - a fila está vazia, então o PR já é a cabeça da fila: traz a origin/main, recebe `full-ci`, fica pronto e roda o CI completo enquanto o Code Review revê só a junção;
+  - o merge continua pedindo o APROVADO do Code Review e o CI verde (ADR 0006); falha no CI volta ao executor.
+
+<a id="doze-verificadas-em-lote"></a>
+
+## 2026-12-15 — 12 mudanças marcadas como verificadas em lote
+
+- **Pergunta:** as mudanças `entregue` do registro esperam a conferência do usuário.
+- **Citação:** "Pode marcar essas 12 aí como verificadas".
+- **Escopo:** as 12 `entregue` do registro neste momento: 2026-12-13-06, 2026-12-14-16, 2026-12-14-24, 2026-12-14-35, 2026-12-15-01, 2026-12-15-02, 2026-12-15-03, 2026-12-15-04, 2026-12-15-06, 2026-12-15-07, 2026-12-15-09 e 2026-12-15-10.
+- **Validade:** só para essas mudanças.
+- **Efeito:** passam a `verificada` por delegação do usuário, **sem teste no ambiente funcional**: dispensa de teste não é teste aprovado (AGENTS.md). O `clean-branches` lê o registro da `origin/main`, então a marcação vale depois do próximo merge de PR que leve esta entrada.
+
+<a id="preparo-3b-3c-da-14-26"></a>
+
+## 2026-12-15 — Pontos do preparo dos PRs 3b e 3c da 2026-12-14-26
+
+- **Pergunta:** os preparos só de leitura dos lotes L2 a L4 (`preparo-3b.md` §7) e L5 a L8 (`preparo-3c.md` §8), refeitos sobre a `main` sem o Cloud, deixaram pontos para o orquestrador.
+- **Citação:** decisão do orquestrador, dentro do plano aprovado (Passo 3) e do critério de M1 §3.2 ("não migra quem testa um módulo que sai").
+- **Escopo:** 2026-12-14-26, passo 3.
+- **Efeito:**
+  - **Boat** (`cloud-computer-*.e2e` e `hosted-desktop.e2e` no L2/L4, `openai-boat.e2e` no L5): o Boat fica (Q341 a Q348), então migram no lote. Se o Boat não subir no modo servidor, o arquivo passa a `serverMode: false` explícito com o motivo, e o achado vem ao orquestrador; não se esconde a falha.
+  - **Candidatos a não migrar** (`cli-service-trust.e2e`, `bot-link-servers.e2e`, a parte local de `cli.test`, `host-lazy-claim.e2e`, `hosted-workspace-refused`, `speech-generation.e2e`, `self-hosted-speaker-labels.e2e`): vale o critério de M1 §3.2, aplicado pelo executor arquivo a arquivo; quem testa módulo que sai nos passos 4 a 6 não migra e entra no ledger com o passo que o leva; o resto migra.
+  - **Arquivos mistos** (`request-auth.e2e`, `headless/connect-existing-file.e2e`): a parte que vale no modo servidor migra no lote; a parte local fica num bloco próprio com `serverMode: false` até o passo que a retira (4 ou 5).
+  - **Equivalentes da Q318:** cada um ganha um e2e no modo servidor, além dos testes de unidade de `request-auth-identity.test.ts`: pareamento e `service` no L2, o token do desktop no L3.
+  - **Ajudantes novos da fixture** (pareamento → sessão) e o SSE no modo servidor entram no 3a, que já é o único PR que troca a fixture compartilhada; 3b e 3c não criam ajudante sem passar pelo orquestrador.
+  - **Divisão do 3b:** executor A com o L2 e executor B com o L3 e o L4, em paralelo, em branches auxiliares locais; a `STILL_LOCAL` da catraca se regenera na junção.
+  - **`runtime-roots.e2e`** vai no commit do L5.
+
+<a id="plano-da-14-18"></a>
+
+## 2026-12-15 — Plano curto da 2026-12-14-18 e a ordem com a 2026-12-14-02
+
+- **Pergunta:** o plano curto só de leitura da 2026-12-14-18 (mensagens de gasto, limite, upload e perfis em inglês fixo ou com nome técnico) deixou oito pontos; o registro diz que ela executa depois da 2026-12-14-02, que está parada atrás da 2026-12-14-13.
+- **Citação:** decisão do orquestrador, dentro de [`#trilha-da-14-18-e-roteiro`](#trilha-da-14-18-e-roteiro) ("com plano curto do orquestrador") e de [`#paralelo-15-12-noite`](#paralelo-15-12-noite), em que o usuário mandou a 14-18 ao próximo executor livre.
+- **Escopo:** 2026-12-14-18 e 2026-12-14-02.
+- **Validade:** até a entrega da 2026-12-14-18.
+- **Efeito:**
+  - **Ordem:** a 14-18 vai antes da 14-02. A 14-02 parte da `main` com as mensagens e os formatos por idioma prontos, e as frases novas dela (Q214) seguem o mesmo padrão; `personRefusal` usa `capAmount` e `capResets` com o idioma.
+  - **Padrão:** sem mecanismo novo. Linhas do servidor por `serverLine` (`spendAlertText` com o idioma do app, como os avisos de teto), recusas HTTP por `userError`/`userErrorFields` com chaves `serverError.*`, linha de turno falho por `failedTurnTool(…, { text })` com `chat.notice.spendLimit`, num ajudante único fora do `server/index.ts`; `capAmount` e `capResets` recebem o idioma por `byLanguage`; `buildSpendNotification` não muda (a 2026-12-12-09 trilha B acrescenta outra função ao lado).
+  - **Inglês:** as frases em inglês ficam como estão, exceto o trecho com "admin" ou "owner", para não conflitar com os testes que o lote 3c da 2026-12-14-26 migra; o formato `en` de valores e datas não muda.
+  - **Quem decide:** as frases nomeiam a permissão pela tela de perfis: "quem tem Consumo e limites" / "someone with Usage and limits".
+  - **Moeda e datas em pt-BR:** `Intl` com USD ("US$ 12,50") e datas pt-BR.
+  - **Atalho `spend-limit`:** reconhecido só por `nameCode`, sem compatibilidade com a linha antiga em inglês (não há instalação em uso).
+  - **`{permission}`:** o cliente troca um id conhecido de `PERMISSIONS` por `permission.<id>.name` em `serverErrorText`.
+  - **Entram** as recusas 400 e 404 de `server/routes/usage-caps.ts`; **ficam fora** a Bot API, as recusas de permissão fora de gasto, limite, upload e perfis, os formatos en-US de outros módulos e as frases de disco da 2026-12-12-09 trilha B.
+  - Testes vermelhos primeiro, como no plano; o `source-hashes.json` se regenera com `--record-hashes` se conflitar com a 12-09. Code Review pelo #10.
+
+<a id="15-11-descartada"></a>
+
+## 2026-12-15 — Mudança 2026-12-15-11 descartada: o lançador do Chrome no Windows sai com o modo local
+
+- **Pergunta:** o caso do Windows do plano [`#plano-da-15-11`](#plano-da-15-11) falhou (PR #69, execução 49673599323): sem o lançador `.exe`, a reserva `.cmd` não abre o Chrome pelo agent-browser 0.45.0 e o bot fica sem navegador. A correção proposta era cair no navegador do motor.
+- **Citação:** "No caso o modo client utiliza o navegador da maquina"; à pergunta "Posso descartar a 2026-12-15-11 […]? Isso fecha o PR #69 sem merge.", o usuário respondeu "Sim, descartar".
+- **Escopo:** a 2026-12-15-11.
+- **Efeito:**
+  - a mudança fica `descartada`, sem código: com a 2026-12-14-26 o instalador do Windows não leva servidor nem motor de navegador ([spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md)), e o navegador dos bots roda no servidor da empresa; o lançador do Windows só serve ao modo local, que sai;
+  - o PR #69 fecha sem merge; o teste do Windows e o ajuste de `verify-browser-identity.ts` ficam no histórico do PR;
+  - quem desenvolve o modo servidor no Windows sem o `.exe` segue sem navegador do bot até a 2026-12-14-26; não há instalação em uso.
+
+<a id="grok-bot-sai"></a>
+
+## 2026-12-15 — A migração do Grok Bot sai inteira, numa remoção própria (2026-12-15-14)
+
+- **Pergunta:** a 2026-12-14-20 trocaria só o título “Migrar do Grok Bot”, com a migração local ficando ([`#dependencias-da-12-09`](#dependencias-da-12-09), item 5). A sobra apontada na 2026-12-09-10 era o aviso da primeira abertura. O levantamento só de leitura mostrou que a função tem também o conector “DmzBot MCP” (`hand_off_task`, `task_status`), inerte desde a 2026-12-09-10 por depender do serviço de apps conectados, e que a 2026-12-14-26 tira as rotas no passo 4a.5, mas deixa a interface até o 6a ou o 7.
+- **Citação:** "Quero remover o aviso e a função de importar do grok bot"; às perguntas de trilha e do conector, "Sim, remoção" e "Sai junto".
+- **Escopo:** a nova 2026-12-15-14; a 2026-12-14-20; a 2026-12-14-26 (passo 4a.5).
+- **Validade:** até a entrega da 2026-12-15-14.
+- **Efeito:**
+  - **2026-12-15-14**, remoção, Interface e desktop (toca Integrações e serviços auxiliares): saem o aviso e o anúncio, a importação, as rotas `/api/setup-import/grok*`, o conector e o handoff, as chaves `grokMove.*` e `settings.import.grok*`, a página `move-from-grok-bot` e o evento `grok_move_popup`; a rota genérica `/api/setup-import` fica para o 4a.5 da 14-26;
+  - substitui o item 5 de `#dependencias-da-12-09` quanto ao Grok: a 2026-12-14-20 fica com os textos de Cloud do grupo de servidores em Dispositivos;
+  - executa antes do passo 4a da 2026-12-14-26, com spec curta e plano em arquivo para aprovação do usuário; o grilling são as perguntas acima e as decisões do orquestrador abaixo;
+  - **decisões do orquestrador:** a regra de backup de `grok-connector-key` fica (o arquivo pode existir em dados antigos; apagar dado é mudança separada); o id `grok-move-2026-11` fica em `DESKTOP_NOTICES` como retirado, como o `boat-credit-2026-11`; `removeOldCursorSignIn` sai junto, porque não há instalação em uso; os dados que a importação gravou nos bots ficam como dado comum deles.
+
+<a id="foco-na-14-26"></a>
+
+## 2026-12-15 — Foco na retirada do modo local depois da 12-09, da 14-18 e da 14-20
+
+- **Pergunta:** com 22 mudanças abertas e o time dividido, em que concentrar os executores.
+- **Citação:** "Após essas finalizarem 2026-12-12-09 2026-12-14-18 2026-12-14-20 vamos focar só na retirada do modo local"; à pergunta se a 2026-12-15-14 entra no foco, "Entra no foco".
+- **Escopo:** 2026-12-14-26, 2026-12-15-14 e as demais abertas.
+- **Validade:** até a entrega da 2026-12-14-26 ou até o usuário mudar.
+- **Efeito:**
+  - a 2026-12-12-09, a 2026-12-14-18 e a 2026-12-14-20 terminam; nenhuma outra mudança começa a execução;
+  - a 2026-12-15-14 conta como preparação do passo 4a da 2026-12-14-26 e segue (spec e plano ao usuário, execução antes do 4a);
+  - o plano curto da 2026-12-15-12, já feito só de leitura, fica guardado sem execução;
+  - os executores que ficam livres vão à 2026-12-14-26: os lotes do passo 3 e o preparo só de leitura dos passos seguintes, sem tocar arquivo de passo em execução.
+
+<a id="spec-e-plano-da-15-14"></a>
+
+## 2026-12-16 — Spec e plano da 2026-12-15-14 aprovados
+
+- **Pergunta:** aprovar a spec curta e o plano em arquivo da retirada do Grok Bot (branch `dev/2026-12-15-14-retirar-grok-bot`, commit `1871d5a9`): quatro commits (interface, servidor e `shared/`, desktop e scripts, documentação), cada um com a guarda `scripts/testing/grok-bot-retired.test.ts` vermelha antes, no molde da 2026-12-15-09; a lista de anúncios embutidos vazia, sem a variante `modal` nem a marca `grok`; a linha do registro ligada à spec no fechamento.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-15-14.
+- **Validade:** até a entrega da 2026-12-15-14.
+- **Efeito:** a execução começa pelo plano, antes do passo 4a da 2026-12-14-26; a guarda de ausência é exceção aceita à regra "retirada pura não ganha teste de ausência" dos planos da 13-06 e da 14-26, como na 15-09; gate inteiro de remoção e Code Review pelo primeiro revisor livre.
