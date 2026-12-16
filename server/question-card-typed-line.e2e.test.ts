@@ -6,27 +6,29 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { CARD_SETTLE_MS } from "./host/ask-cards.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const POLL = { timeout: 30_000, interval: 100 };
 type Row = { id: string; role: string; kind: string; text?: string; replyToId?: string;
   card?: { requestId?: string; answered?: string; answeredText?: string; dismissed?: boolean } };
 
-function client(url: string) {
+function client(fixture: Awaited<ReturnType<typeof launchVerificationServer>>) {
+  const { url } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json", },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000) }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).body.messages as Row[];
   const openCard = async (threadId: string) => (await messages(threadId)).find((row) => row.card?.requestId && !row.card.answered && !row.card.dismissed);
-  const control = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const control = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   return { api, messages, openCard, control };
 }
 
 it("in the bot's own chat, a line typed while its ask_user card waits answers the card with exactly those words, and a retry changes nothing", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
-  const { api, messages, openCard, control } = client(url);
+  const { api, messages, openCard, control } = client(fixture);
   try {
     const { bot } = await control("new-bot", "--name", "Asker");
     const threadId = bot.activeTaskId as string;
@@ -68,8 +70,8 @@ it("in the bot's own chat, a line typed while its ask_user card waits answers th
 it("in the bot's own chat, a line typed while Claude's own question of several parts waits leaves the card open, and is steered into the turn", async () => {
   const logs = mkdtempSync(join(tmpdir(), "typed-line-"));
   const steerLog = join(logs, "steered.jsonl");
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_STEER_LOG: steerLog });
-  const { api, messages, openCard, control } = client(fixture.info.url);
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_STEER_LOG: steerLog }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const { api, messages, openCard, control } = client(fixture);
   let socket: Socket | undefined;
   try {
     const { bot } = await control("new-bot", "--name", "Several");
