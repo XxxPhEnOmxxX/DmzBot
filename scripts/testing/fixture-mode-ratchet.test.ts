@@ -247,7 +247,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/legacy-migration.test.ts",
   "server/limit-handoff.e2e.test.ts",
   "server/limit-reset.e2e.test.ts",
-  "server/live-approval.e2e.test.ts",
   "server/live-azure-access.e2e.test.ts",
   "server/live-call.e2e.test.ts",
   "server/live-config-auth.e2e.test.ts",
@@ -260,9 +259,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/mcp-selection.e2e.test.ts",
   "server/mcp-sign-in-card.e2e.test.ts",
   "server/memory-capture-restart.e2e.test.ts",
-  "server/memory-evidence-repeat.e2e.test.ts",
-  "server/memory-layer.e2e.test.ts",
-  "server/memory-room-capture.e2e.test.ts",
   "server/memory-routes.test.ts",
   "server/mistral-key-flow.test.ts",
   "server/model-variant-return.e2e.test.ts",
@@ -481,6 +477,7 @@ const MIXED_LOCAL: readonly string[] = [
   "server/index-8.test.ts: 1",
   "server/index-9.test.ts: 1",
   "server/index.test.ts: 1",
+  "server/memory-layer.e2e.test.ts: 1",
 ];
 
 const writing = process.env.DMZ_FIXTURE_RATCHET_WRITE === "1";
