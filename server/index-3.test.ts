@@ -8,12 +8,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
-import { api, boatRouteCalls, boatStubPort, child, claudePrompts, COMPUTER_FREE_NOTE, COMPUTER_WAIT_CEILING_MS, deferredGate, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, home, managedBoatCreateBodies, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, reachForComputer, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { openSse } from "./testing/sse.ts";
+import { api, BASE, boatRouteCalls, boatStubPort, child, claudePrompts, COMPUTER_FREE_NOTE, COMPUTER_WAIT_CEILING_MS, deferredGate, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, home, managedBoatCreateBodies, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, reachForComputer, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
-useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
+  useIndexServer({ serverMode: true });
   afterEach(drainSharedServer);
 
   it("searches transcripts and exports a conversation", async () => {
@@ -197,77 +198,6 @@ describe("harness HTTP API", () => {
     expect(deleted.status).toBe(200);
     const after = await api("GET", "/api/bots");
     expect(after.body.bots.find((b: { id: string }) => b.id === bot.id)).toBeUndefined();
-  });
-
-  it("broadcasts browser install start, Chrome failure, and a clean retry with the binary present", async () => {
-    const failureMarker = join(home, "browser-clear-fails");
-    const stream = await events();
-    try {
-      writeFileSync(failureMarker, "fail");
-      for (const headers of [{ "content-type": "application/x-www-form-urlencoded" }, { "content-type": "text/plain" }, { "content-type": "application/jsonp" }, undefined]) {
-        const refused = await serverFetch(`/api/browser-engine/install`, { method: "POST", headers, body: headers ? "x=1" : undefined });
-        expect(refused.status).toBe(415);
-      }
-      expect(stream.frames.some((frame) => frame.kind === "config" && frame.browserEngine?.installing === true)).toBe(false);
-      expect((await api("POST", "/api/browser-engine/install", {})).status).toBe(202);
-      const start = await stream.until((frame) => frame.kind === "config" && frame.browserEngine?.installing === true);
-      expect(start.browserEngine).toMatchObject({ kind: "engine", installing: true });
-      expect(start.browserEngine).not.toHaveProperty("installError");
-      const failed = await stream.until((frame) => frame.kind === "config" && frame.browserEngine?.installError);
-      expect(failed.browserEngine).toMatchObject({ kind: "engine", installError: expect.stringMatching(/install exited 1/) });
-      expect(failed.browserEngine.installing).not.toBe(true);
-      rmSync(failureMarker);
-      stream.frames.splice(0);
-      expect((await api("POST", "/api/browser-engine/install", {})).status).toBe(202);
-      const retry = await stream.until((frame) => frame.kind === "config" && frame.browserEngine?.installing === true);
-      expect(retry.browserEngine).not.toHaveProperty("installError");
-      await stream.until((frame) => frame.kind === "config" && frame.browserEngine?.kind === "engine" && !frame.browserEngine.installing && !frame.browserEngine.installError);
-    } finally {
-      rmSync(failureMarker, { force: true });
-      stream.close();
-    }
-  });
-
-  it.each([
-    ["bot", "key-write"], ["bot", "engine-exit"],
-    ["profile", "key-write"], ["profile", "engine-exit"],
-  ])("keeps failed browser %s cleanup pending without crashing (%s)", async (target, failure) => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    const id = target === "bot" ? bot.id : `cleanup-${failure}`;
-    if (target === "profile") {
-      expect((await api("PATCH", "/api/config", { browserProfiles: [{ id, name: "Cleanup fixture" }] })).status).toBe(200);
-      expect((await api("PATCH", `/api/bots/${bot.id}`, { browserProfile: id })).status).toBe(200);
-    }
-    const key = join(home, ".dmzbot", "browser-engine-key");
-    const backup = `${key}.fixture-backup`;
-    const failureMarker = join(home, "browser-clear-fails");
-    const hadKey = existsSync(key);
-    if (failure === "key-write") {
-      if (hadKey) renameSync(key, backup);
-      mkdirSync(key); // deterministic EISDIR, even when the fixture runs as root
-    } else {
-      writeFileSync(failureMarker, "fail");
-    }
-    const journal = () => JSON.parse(readFileSync(join(home, ".dmzbot", "browser-cleanups.json"), "utf8")) as Array<{ id: string; phase: string }>;
-    try {
-      const deleted = target === "bot"
-        ? await api("DELETE", `/api/bots/${bot.id}`)
-        : await api("PATCH", "/api/config", { browserProfiles: [] });
-      expect(deleted.status).toBe(503);
-      expect(deleted.body.error).toMatch(/could not confirm.*browser data was erased/i);
-      expect(journal()).toContainEqual(expect.objectContaining({ id, phase: "committed" }));
-      expect((await api("GET", "/api/health")).status).toBe(200);
-      expect(child.exitCode).toBeNull();
-    } finally {
-      if (failure === "key-write") {
-        rmSync(key, { recursive: true });
-        if (hadKey) renameSync(backup, key);
-      } else {
-        rmSync(failureMarker);
-      }
-    }
-    await expect.poll(() => journal().some((request) => request.id === id), { timeout: 8_000 }).toBe(false);
-    if (target === "profile") expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(200);
   });
 
   it("clears an explicit computer to Auto and refuses passive Auto Boat provisioning", async () => {
@@ -573,7 +503,7 @@ describe("harness HTTP API", () => {
         (group: { id: string }) => group.id === roomId,
       )), { timeout: 5_000 }).toMatch(/Waiting for its turn on this computer/);
       expect(claudePrompts().length - promptBaseline, "the room's speaker ran from the start too").toBe(3);
-      expect((await api("POST", `/api/bots/${botIds[0]}/interrupt`, {})).status).toBe(200);
+      expect((await api("POST", `/api/bots/${botIds[0]}/interrupt`, { threadId: firstThread })).status).toBe(200);
       await idle(botIds[0]);
 
       await expect.poll(async () => JSON.stringify((await api("GET", "/api/bots?messages=30")).body.groups.find(
@@ -597,7 +527,7 @@ describe("harness HTTP API", () => {
       fx.managedBoatRows = [];
       managedBoatCreatedIds.clear();
       rmSync(fakeClaudeDump, { force: true });
-      expect((await api("POST", `/api/bots/${botIds[0]}/messages`, { text: "do not create a replacement" })).status).toBe(202);
+      expect((await api("POST", `/api/bots/${botIds[0]}/messages`, { text: "do not create a replacement", threadId: firstThread })).status).toBe(202);
       void reachForComputer();
       await expect.poll(async () => JSON.stringify((await api("GET", "/api/bots?messages=30")).body.bots.find(
         (bot: { id: string }) => bot.id === botIds[0],
@@ -901,4 +831,82 @@ describe("harness HTTP API", () => {
     }
     expectStoppedTestServerCleanly(isolatedChild, isolatedStderr);
   }, 75_000);
+});
+
+// Local mode until the step of 2026-12-14-26 each case names.
+describe("harness HTTP API in local mode", () => {
+  useIndexServer({ serverMode: false });
+  afterEach(drainSharedServer);
+
+  // agent-browser is off in server mode (server/browser/config.ts, agentBrowserOff): local until step 4.
+  it("broadcasts browser install start, Chrome failure, and a clean retry with the binary present", async () => {
+    const failureMarker = join(home, "browser-clear-fails");
+    const stream = await openSse(`${BASE}/api/events`);
+    try {
+      writeFileSync(failureMarker, "fail");
+      for (const headers of [{ "content-type": "application/x-www-form-urlencoded" }, { "content-type": "text/plain" }, { "content-type": "application/jsonp" }, undefined]) {
+        const refused = await fetch(`${BASE}/api/browser-engine/install`, { method: "POST", headers, body: headers ? "x=1" : undefined });
+        expect(refused.status).toBe(415);
+      }
+      expect(stream.frames.some((frame) => frame.kind === "config" && frame.browserEngine?.installing === true)).toBe(false);
+      expect((await api("POST", "/api/browser-engine/install", {})).status).toBe(202);
+      const start = await stream.until((frame) => frame.kind === "config" && frame.browserEngine?.installing === true);
+      expect(start.browserEngine).toMatchObject({ kind: "engine", installing: true });
+      expect(start.browserEngine).not.toHaveProperty("installError");
+      const failed = await stream.until((frame) => frame.kind === "config" && frame.browserEngine?.installError);
+      expect(failed.browserEngine).toMatchObject({ kind: "engine", installError: expect.stringMatching(/install exited 1/) });
+      expect(failed.browserEngine.installing).not.toBe(true);
+      rmSync(failureMarker);
+      stream.frames.splice(0);
+      expect((await api("POST", "/api/browser-engine/install", {})).status).toBe(202);
+      const retry = await stream.until((frame) => frame.kind === "config" && frame.browserEngine?.installing === true);
+      expect(retry.browserEngine).not.toHaveProperty("installError");
+      await stream.until((frame) => frame.kind === "config" && frame.browserEngine?.kind === "engine" && !frame.browserEngine.installing && !frame.browserEngine.installError);
+    } finally {
+      rmSync(failureMarker, { force: true });
+      stream.close();
+    }
+  });
+
+  it.each([
+    ["bot", "key-write"], ["bot", "engine-exit"],
+    ["profile", "key-write"], ["profile", "engine-exit"],
+  ])("keeps failed browser %s cleanup pending without crashing (%s)", async (target, failure) => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    const id = target === "bot" ? bot.id : `cleanup-${failure}`;
+    if (target === "profile") {
+      expect((await api("PATCH", "/api/config", { browserProfiles: [{ id, name: "Cleanup fixture" }] })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${bot.id}`, { browserProfile: id })).status).toBe(200);
+    }
+    const key = join(home, ".dmzbot", "browser-engine-key");
+    const backup = `${key}.fixture-backup`;
+    const failureMarker = join(home, "browser-clear-fails");
+    const hadKey = existsSync(key);
+    if (failure === "key-write") {
+      if (hadKey) renameSync(key, backup);
+      mkdirSync(key); // deterministic EISDIR, even when the fixture runs as root
+    } else {
+      writeFileSync(failureMarker, "fail");
+    }
+    const journal = () => JSON.parse(readFileSync(join(home, ".dmzbot", "browser-cleanups.json"), "utf8")) as Array<{ id: string; phase: string }>;
+    try {
+      const deleted = target === "bot"
+        ? await api("DELETE", `/api/bots/${bot.id}`)
+        : await api("PATCH", "/api/config", { browserProfiles: [] });
+      expect(deleted.status).toBe(503);
+      expect(deleted.body.error).toMatch(/could not confirm.*browser data was erased/i);
+      expect(journal()).toContainEqual(expect.objectContaining({ id, phase: "committed" }));
+      expect((await api("GET", "/api/health")).status).toBe(200);
+      expect(child.exitCode).toBeNull();
+    } finally {
+      if (failure === "key-write") {
+        rmSync(key, { recursive: true });
+        if (hadKey) renameSync(backup, key);
+      } else {
+        rmSync(failureMarker);
+      }
+    }
+    await expect.poll(() => journal().some((request) => request.id === id), { timeout: 8_000 }).toBe(false);
+    if (target === "profile") expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(200);
+  });
 });

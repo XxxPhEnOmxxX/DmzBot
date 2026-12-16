@@ -602,8 +602,12 @@ describe("harness HTTP API", () => {
     const saved = await api("PUT", "/api/config?secretStorage=external", {
       composio: { apiKey: "ak_good" },
       opencodeGo: { apiKey: "opencode-external" },
+      profile: { name: "External Store", aboutMe: "Keeps keys outside." },
     });
     expect(saved.status).toBe(200);
+    // The person's own profile, not the server's; its name is the account's (host/cloud-team-host.ts, saveMemberProfile).
+    expect(saved.body.profile).toMatchObject({ email: "owner@acme.test", aboutMe: "Keeps keys outside." });
+    expect(saved.body.profile.name).not.toBe("External Store");
     expect(saved.body.composio).toEqual({ configured: true, mode: "self-hosted", personalKeysOff: true });
     expect(saved.body.opencodeGo).toEqual({ configured: true, last4: "rnal", providerKeys: [] });
     expect(JSON.stringify(saved.body)).not.toContain("ak_good");
@@ -611,6 +615,7 @@ describe("harness HTTP API", () => {
     const disk = JSON.parse(readFileSync(join(home, ".dmzbot", "config.json"), "utf8"));
     expect(disk.composio).toMatchObject({ apiKey: "", sessionId: "trs_config_test" });
     expect(disk.opencodeGo).toEqual({ apiKey: "" });
+    expect(disk.profile).toBeUndefined();
     expect(JSON.stringify(disk)).not.toContain("ak_good");
     expect(JSON.stringify(disk)).not.toContain("opencode-external");
 
@@ -655,25 +660,33 @@ describe("harness HTTP API", () => {
   it("keeps connecting an app from its card an admin's, though members reach the card's authorize for MCP sign-ins", async () => {
     expect((await api("PUT", "/api/config", { composio: { apiKey: "ak_good" } })).status).toBe(200);
     const bot = (await api("POST", "/api/bots")).body.bot;
+    const member = asPerson();
+    let room: { id: string; threadId: string } | undefined;
     try {
-      const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
+      // The card sits in a room the member reads, so what refuses them is the permission, not the conversation.
+      expect((await api("PATCH", `/api/bots/${bot.id}`, { visibility: { people: [personKeyOf(member.person.id)] } })).status).toBe(200);
+      room = (await api("POST", "/api/groups", { name: "Connector room", memberIds: [bot.id] })).body.group as { id: string; threadId: string };
+      const { threadId } = room;
+      const token = await mintTestCapability(BASE, bot.id, threadId, { kind: "connectors" });
       const requested = await serverFetch(`/api/internal/connectors/request`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify({ botId: bot.id, threadId: bot.threadId, resumeKey: "member-authorize-fixture", items: [{ slug: "gmail" }] }),
+        body: JSON.stringify({ botId: bot.id, threadId, resumeKey: "member-authorize-fixture", items: [{ slug: "gmail" }] }),
       });
       const [cardId] = ((await requested.json()) as { messageIds: string[] }).messageIds;
-      const member = asPerson();
-      // The member is given the bot, yet the card sits in the owner's own conversation, which nobody else reads.
-      expect((await api("PATCH", `/api/bots/${bot.id}`, { visibility: { people: [personKeyOf(member.person.id)] } })).status).toBe(200);
-      const cardNow = async () => ((await api("GET", `/api/threads/${bot.threadId}/messages`)).body.messages as any[]).find((message) => message.id === cardId).connector;
+      const cardNow = async (as = api) => ((await as("GET", `/api/threads/${threadId}/messages`)).body.messages as any[]).find((message) => message.id === cardId).connector;
       const untouched = await cardNow();
+      expect(await cardNow(member.api)).toMatchObject({ slug: "gmail" });
       const before = connectorLinkRequests.length;
-      const asMember = await member.api("POST", `/api/bots/${bot.id}/connector-cards/${cardId}/authorize`, { threadId: bot.threadId });
-      expect(asMember).toEqual({ status: 404, body: { error: "no such conversation" } });
+      const asMember = await member.api("POST", `/api/bots/${bot.id}/connector-cards/${cardId}/authorize`, { threadId });
+      expect(asMember).toEqual({
+        status: 403,
+        body: { error: "forbidden: this session lacks the admin scope", errorKey: "serverError.auth.lacksScope", errorParams: { scope: "admin" } },
+      });
       expect(connectorLinkRequests).toHaveLength(before);
       expect(await cardNow()).toEqual(untouched);
     } finally {
+      if (room) await api("DELETE", `/api/groups/${room.id}`);
       await api("DELETE", `/api/bots/${bot.id}`);
     }
   });

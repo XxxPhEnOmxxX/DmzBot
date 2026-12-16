@@ -260,6 +260,39 @@ export const api = async (method: string, path: string, body?: unknown): Promise
   return { status: res.status, body: await res.json() };
 };
 
+/** Server mode: bots of a department, which nobody owns. A person's bot is always theirs, and its Chief is theirs too
+ * (shared/bot-owner.ts, chiefScope); a Chief nobody owns, as the server's first bot is (Store.seedIfEmpty), makes bots
+ * nobody owns (Store.applyTeamSetup). The seeded "Test bot A" is that Chief here, for as long as this takes. */
+export const departmentBots = async (...names: string[]): Promise<any[]> => {
+  const chief = "test-bot-a";
+  const task = await api("POST", `/api/bots/${chief}/tasks`, { title: "Department bots" });
+  expect(task.status, JSON.stringify(task.body)).toBe(201);
+  const { threadId } = task.body.task;
+  expect((await api("PATCH", `/api/bots/${chief}`, { chiefOfStaff: true, approvalMode: "auto" })).status).toBe(200);
+  try {
+    await ownerAsks({ botId: chief }, threadId);
+    const token = await mintTestCapability(BASE, chief, threadId);
+    const ids: string[] = [];
+    for (const name of names) {
+      const made = await serverFetch("/api/internal/create-bot", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ fromBotId: chief, fromThreadId: threadId, name, role: "Fixture", instructions: "Wait." }),
+      });
+      const body = await made.json() as { id?: string };
+      expect(made.status, JSON.stringify(body)).toBe(201);
+      ids.push(body.id!);
+    }
+    const bots = (await api("GET", "/api/bots?messages=0")).body.bots as Array<{ id: string; createdBy?: string }>;
+    const made = ids.map((id) => bots.find((bot) => bot.id === id)!);
+    for (const bot of made) expect(bot.createdBy).toBeUndefined();
+    return made;
+  } finally {
+    await api("PATCH", `/api/bots/${chief}`, { chiefOfStaff: false, approvalMode: "ask" });
+    await api("DELETE", `/api/bots/${chief}/tasks/${threadId}`);
+  }
+};
+
 /** A conversation's saved title: a bot's main thread shows as Main on the wire until a person names it. */
 export const storedTitle = (botId: string, threadId: string): string | undefined => {
   try {

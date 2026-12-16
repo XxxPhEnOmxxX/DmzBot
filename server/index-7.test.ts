@@ -9,13 +9,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { type PhoneSecretContext } from "./phone-secret.ts";
-import { api, BASE, chiefRoomRequest, delayedJsonBody, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, home, mintTestCapability, ownerAsks, PHONE_SECRET_TEST_IDENTITY, readJsonFileWhenReady, releaseTurn, ROOT, sealPhoneSecretForTest, SERVER_DIR, serverFetch, TEST_CAPABILITY_KEY, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
-import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
-import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { api, asPerson, BASE, chiefRoomRequest, delayedJsonBody, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, home, mintTestCapability, ownerAsks, PHONE_SECRET_TEST_IDENTITY, readJsonFileWhenReady, releaseTurn, ROOT, sealPhoneSecretForTest, SERVER_DIR, serverFetch, TEST_CAPABILITY_KEY, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { proxyHeaders } from "./testing/fixture-fetch.ts";
 import type { SseRecorder } from "./testing/sse.ts";
-useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
+  useIndexServer({ serverMode: true });
   afterEach(drainSharedServer);
 
   it("answers a sign-in finished while its turn still runs once that turn ends, and never after a Stop", async () => {
@@ -269,6 +268,7 @@ describe("harness HTTP API", () => {
           sent.on("error", reject);
           sent.end(body);
         });
+      const asOwner = proxyHeaders(asPerson({ email: "owner@acme.test" }));
       const request = (reason: string) => unpooled("POST", "/api/internal/request-credential",
         { authorization: `Bearer ${token}`, "content-type": "application/json" },
         JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, credentialId: "openaiImageApiKey", reason }));
@@ -289,7 +289,7 @@ describe("harness HTTP API", () => {
         lockDb.close();
       }
 
-      const card = async (id: string) => (await unpooled("GET", "/api/bots?messages=20")).body.bots
+      const card = async (id: string) => (await unpooled("GET", "/api/bots?messages=20", asOwner)).body.bots
         .find((candidate: { id: string }) => candidate.id === bot.id)?.messages
         .find((message: { id: string }) => message.id === id);
       expect((await card(firstCard.messageId))?.secret?.superseded).toBeUndefined();
@@ -305,6 +305,289 @@ describe("harness HTTP API", () => {
     }
   });
 
+  it("reports a failed routine once, not twice", async () => {
+    // A routine reports through onDispatchError too, so this pins the count, not merely the presence.
+    let botId: string | undefined;
+    let routineId: string | undefined;
+    let stream: SseRecorder | undefined;
+    try {
+      expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
+      const bot = (await api("POST", "/api/bots")).body.bot;
+      botId = bot.id;
+      expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" })).status).toBe(200);
+      const created = await api("POST", "/api/routines", {
+        name: "Cloud check",
+        prompt: "look at the cloud desktop",
+        target: "bot",
+        botId: bot.id,
+        runOn: "computer",
+        enabled: true,
+        schedule: { type: "daily", time: "10:00", weekdays: [1, 2, 3, 4, 5] },
+      });
+      expect(created.status).toBe(201);
+      routineId = created.body.routine.id;
+      stream = await events();
+      await stream.until((frame) => frame.kind === "hello");
+      expect((await api("POST", `/api/routines/${created.body.routine.id}/run`)).status).toBe(201);
+      await stream.until(
+        (frame) =>
+          frame.kind === "notify" &&
+          frame.notification?.kind === "routine-failed" &&
+          frame.notification?.botId === bot.id,
+        5_000,
+      );
+      const buzzes = stream.frames.filter(
+        (frame: { kind?: string; notification?: { kind?: string; botId?: string } }) =>
+          frame.kind === "notify" && frame.notification?.botId === bot.id,
+      );
+      expect(buzzes.map((frame: { notification: { kind: string } }) => frame.notification.kind)).toEqual([
+        "routine-failed",
+      ]);
+    } finally {
+      stream?.close();
+      if (routineId) await api("DELETE", `/api/routines/${routineId}`);
+      if (botId) await api("DELETE", `/api/bots/${botId}`);
+      await api("PUT", "/api/config", { box: { token: "" } });
+    }
+  });
+
+  it("creates a fully configured bot in one request and greets with its final name", async () => {
+    const created = await api("POST", "/api/bots", {
+      name: "  Pathfinder  ",
+      title: "Researcher",
+      description: "Maps the problem before acting.",
+      section: "  Work  ",
+      modelSelection: { instanceId: "  ghost  ", model: "  ghost-1  ", effort: "high" },
+    });
+    expect(created.status).toBe(201);
+    const bot = created.body.bot;
+    try {
+      expect(bot).toMatchObject({
+        name: "Pathfinder",
+        title: "Researcher",
+        description: "Maps the problem before acting.",
+        section: "Work",
+        modelSelection: { instanceId: "ghost", model: "ghost-1", effort: "high" },
+      });
+      expect(bot.messages[0].text).toContain("Pathfinder");
+      expect(bot.messages[0].text).not.toContain("Maus");
+    } finally {
+      await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+
+  it("opts MCP-style model writes into the current live catalog without narrowing general writes", async () => {
+    const instances = (await api("GET", "/api/instances")).body.instances;
+    const claude = instances.find((instance: { instanceId: string }) => instance.instanceId === "claude");
+    expect(claude.snapshot.state).toBe("available");
+    const customModel = `${claude.models.default}-custom`;
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    try {
+      const general = await api("PATCH", `/api/bots/${bot.id}`, {
+        modelSelection: { instanceId: "claude", model: customModel },
+      });
+      expect(general.status).toBe(200);
+      expect(general.body.bot.modelSelection.model).toBe(customModel);
+
+      const strictPatch = await api("PATCH", `/api/bots/${bot.id}`, {
+        modelSelection: { instanceId: "claude", model: customModel },
+        requireAvailableModel: true,
+      });
+      expect(strictPatch.status).toBe(400);
+      expect(strictPatch.body.error).toMatch(/not offered/i);
+
+      const beforeIds = (await api("GET", "/api/bots?messages=0")).body.bots.map(
+        (candidate: { id: string }) => candidate.id,
+      );
+      const strictCreate = await api("POST", "/api/bots", {
+        name: "Should not exist",
+        modelSelection: { instanceId: "claude", model: customModel },
+        requireAvailableModel: true,
+      });
+      expect(strictCreate.status).toBe(400);
+      const afterIds = (await api("GET", "/api/bots?messages=0")).body.bots.map(
+        (candidate: { id: string }) => candidate.id,
+      );
+      expect(afterIds).toEqual(beforeIds);
+
+      expect((await api("PATCH", `/api/bots/${bot.id}`, {
+        requireAvailableModel: "yes",
+      })).status).toBe(400);
+      expect((await api("POST", "/api/bots", {
+        name: "Missing selection",
+        requireAvailableModel: true,
+      })).status).toBe(400);
+    } finally {
+      await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+
+  it("rejects incomplete model selections instead of persisting a broken bot", async () => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    try {
+      const missingModel = await api("PATCH", `/api/bots/${bot.id}`, {
+        modelSelection: { instanceId: "ghost" },
+      });
+      expect(missingModel.status).toBe(400);
+      expect(missingModel.body.error).toContain("modelSelection.model");
+
+      const missingInstance = await api("PATCH", `/api/bots/${bot.id}`, {
+        modelSelection: { model: "ghost-1" },
+      });
+      expect(missingInstance.status).toBe(400);
+      expect(missingInstance.body.error).toContain("modelSelection.instanceId");
+
+      const reread = (await api("GET", "/api/bots?messages=0")).body.bots.find(
+        (candidate: { id: string }) => candidate.id === bot.id,
+      );
+      expect(reread.modelSelection).toEqual(bot.modelSelection);
+    } finally {
+      await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+
+  it("switches a bot's selected task without stopping its running task", async () => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    let runningTask = bot.threadId;
+    try {
+      const instances = (await api("GET", "/api/instances")).body.instances;
+      const claude = instances.find((instance: { instanceId: string }) => instance.instanceId === "claude");
+      expect(claude.snapshot.state).toBe("available");
+      expect((await api("PATCH", `/api/bots/${bot.id}`, {
+        modelSelection: { instanceId: "claude", model: claude.models.default },
+      })).status).toBe(200);
+
+      const originalTask = bot.threadId;
+      const created = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Running task" });
+      expect(created.status).toBe(201);
+      runningTask = created.body.task.threadId;
+      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "keep running", threadId: runningTask })).status).toBe(202);
+
+      await expect.poll(async () => {
+        const state = (await api("GET", "/api/bots?messages=0")).body.bots.find(
+          (candidate: { id: string }) => candidate.id === bot.id,
+        );
+        return state?.busy;
+      }).toBe(true);
+
+      const switched = await api("POST", `/api/bots/${bot.id}/tasks/${originalTask}`);
+      expect(switched.status).toBe(200);
+      const current = (await api("GET", "/api/bots?messages=0")).body.bots.find(
+        (candidate: { id: string }) => candidate.id === bot.id,
+      );
+      expect(current.threadId).toBe(originalTask);
+      expect(current.tasks.find((task: { threadId: string }) => task.threadId === runningTask)?.busy).toBe(true);
+      expect(current.tasks.find((task: { threadId: string }) => task.threadId === originalTask)?.busy).toBe(false);
+      expect((await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: runningTask })).status).toBe(200);
+      await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.bots.find(
+        (candidate: { id: string }) => candidate.id === bot.id,
+      )?.tasks.find((task: { threadId: string }) => task.threadId === runningTask)?.busy).toBe(false);
+    } finally {
+      await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: runningTask });
+      await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+
+  it.each(["tasks", "active-branch"])("rechecks bot state after a delayed body for %s", async (operation) => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    const claude = (await api("GET", "/api/instances")).body.instances.find(
+      (instance: { instanceId: string }) => instance.instanceId === "claude",
+    );
+    expect((await api("PATCH", `/api/bots/${bot.id}`, {
+      modelSelection: { instanceId: "claude", model: claude.models.default },
+    })).status).toBe(200);
+    const before = (await api("GET", "/api/bots")).body.bots.find(
+      (candidate: { id: string }) => candidate.id === bot.id,
+    );
+    const held = await delayedJsonBody("POST", `/api/bots/${bot.id}/${operation}`,
+      operation === "tasks" ? { title: "Delayed task" } : { messageId: before.messages[0].id });
+    try {
+      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "keep running" })).status).toBe(202);
+      await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.bots.find(
+        (candidate: { id: string }) => candidate.id === bot.id,
+      )?.busy).toBe(true);
+      const completed = await held.finish();
+      const current = (await api("GET", "/api/bots")).body.bots.find(
+        (candidate: { id: string }) => candidate.id === bot.id,
+      );
+      if (operation === "tasks") {
+        expect(completed.status).toBe(201);
+        expect(current.threadId).toBe(completed.body.task.threadId);
+        expect(current.tasks).toHaveLength(before.tasks.length + 1);
+        expect(completed.body.bot.modelSelection).toEqual(before.modelSelection);
+        expect(completed.body.task.modelSelection).toEqual(before.modelSelection);
+        expect(completed.body.task.busy).toBe(false);
+      } else {
+        expect(completed.status).toBe(409);
+        expect(completed.body.error).toMatch(/working/i);
+        expect(current.threadId).toBe(before.threadId);
+        expect(current.tasks).toHaveLength(before.tasks.length);
+      }
+      expect(current.tasks.find((task: { threadId: string }) => task.threadId === before.threadId)?.busy).toBe(true);
+      const running = (await api("GET", `/api/threads/${before.threadId}/messages`)).body;
+      expect(running.activeLeafId).not.toBe(before.messages[0].id);
+      expect(running.messages.some((message: { text?: string }) => message.text === "keep running")).toBe(true);
+    } finally {
+      held.close();
+      await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: before.threadId });
+      await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+
+  it.each(["POST", "PATCH"])("rechecks channel state after a delayed body for %s tasks", async (method) => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    const claude = (await api("GET", "/api/instances")).body.instances.find(
+      (instance: { instanceId: string }) => instance.instanceId === "claude",
+    );
+    expect((await api("PATCH", `/api/bots/${bot.id}`, {
+      modelSelection: { instanceId: "claude", model: claude.models.default },
+    })).status).toBe(200);
+    const room = (await api("POST", "/api/groups", {
+      name: "Delayed task changes",
+      memberIds: [bot.id],
+      setup: { bulletin: "", defaultResponder: { kind: "member", botId: bot.id } },
+    })).body.group;
+    const held = await delayedJsonBody(method,
+      `/api/groups/${room.id}/tasks${method === "PATCH" ? `/${room.threadId}` : ""}`,
+      { title: "Delayed task" });
+    try {
+      expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "keep running" })).status).toBe(202);
+      await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.groups.find(
+        (candidate: { id: string }) => candidate.id === room.id,
+      )?.working).toBe(true);
+      const finished = await held.finish();
+      const current = (await api("GET", "/api/bots?messages=0")).body.groups.find(
+        (candidate: { id: string }) => candidate.id === room.id,
+      );
+      const running = current.tasks.find((task: { threadId: string }) => task.threadId === room.threadId);
+      expect(running.working).toBe(true);
+      if (method === "POST") {
+        expect(finished.status).toBe(201);
+        expect(current.tasks).toHaveLength(2);
+      } else {
+        // A person may rename a thread while its turn runs; the turn's own titles leave that name alone.
+        expect(finished.status).toBe(200);
+        expect(current.tasks).toHaveLength(1);
+        expect(running).toMatchObject({ title: "Delayed task", titleMode: "manual" });
+      }
+    } finally {
+      held.close();
+      await api("POST", `/api/groups/${room.id}/interrupt`, {});
+      await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.groups.find(
+        (candidate: { id: string }) => candidate.id === room.id,
+      )?.working, { timeout: 5_000 }).toBe(false);
+      await api("DELETE", `/api/groups/${room.id}`);
+      await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+});
+
+// Local mode until the step of 2026-12-14-26 each case names.
+describe("harness HTTP API in local mode", () => {
+  useIndexServer({ serverMode: false });
+  afterEach(drainSharedServer);
+
+  // A paired phone hands the key to the desktop app that embeds the server (process.parentPort), which a server-mode server does not have: local until step 4.
   it("keeps credential-card ownership stable while an encrypted phone save is in flight", async () => {
     const isolatedHome = mkdtempSync(join(tmpdir(), "dmz-phone-secret-races-"));
     const isolatedData = join(isolatedHome, ".dmzbot");
@@ -395,7 +678,6 @@ describe("harness HTTP API", () => {
           DMZ_PORT: String(isolatedPort),
           DMZ_WEBHOOK_PORT: String(isolatedPort + 1),
           DMZ_STATIC_DIR: isolatedStatic,
-          ...serverModeEnvironment(process.env),
           FAKE_CLAUDE_MODE: "hang",
           FAKE_CLAUDE_DUMP: isolatedDump,
           DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
@@ -404,10 +686,17 @@ describe("harness HTTP API", () => {
       },
     );
     isolatedChild.stderr!.on("data", (chunk) => (isolatedStderr += chunk));
-    // Server mode: the owner, seeded into the isolated server's identity.db on its first request; a restart keeps them.
-    let isolatedOwner: FixtureOwner | undefined;
-    const isolatedApi = (method: string, path: string, body?: unknown) =>
-      (isolatedOwner ??= seedOwner(isolatedData, `http://127.0.0.1:${isolatedPort}`)).api(method, path, body);
+    const isolatedApi = async (method: string, path: string, body?: unknown): Promise<{
+      status: number;
+      body: any;
+    }> => {
+      const response = await fetch(`http://127.0.0.1:${isolatedPort}${path}`, {
+        method,
+        headers: body ? { "content-type": "application/json" } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return { status: response.status, body: await response.json() };
+    };
     const requestCredential = async (
       botId: string,
       threadId: string,
@@ -433,7 +722,7 @@ describe("harness HTTP API", () => {
     const earlyProvisionStatuses: number[] = [];
 
     try {
-      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });
+      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr);
       const createBot = async () => (await isolatedApi("POST", "/api/bots", {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
         requireAvailableModel: true,
@@ -663,280 +952,4 @@ describe("harness HTTP API", () => {
     }
     expectStoppedTestServerCleanly(isolatedChild, isolatedStderr);
   }, 45_000);
-
-  it("reports a failed routine once, not twice", async () => {
-    // A routine reports through onDispatchError too, so this pins the count, not merely the presence.
-    let botId: string | undefined;
-    let routineId: string | undefined;
-    let stream: SseRecorder | undefined;
-    try {
-      expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
-      const bot = (await api("POST", "/api/bots")).body.bot;
-      botId = bot.id;
-      expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" })).status).toBe(200);
-      const created = await api("POST", "/api/routines", {
-        name: "Cloud check",
-        prompt: "look at the cloud desktop",
-        target: "bot",
-        botId: bot.id,
-        runOn: "computer",
-        enabled: true,
-        schedule: { type: "daily", time: "10:00", weekdays: [1, 2, 3, 4, 5] },
-      });
-      expect(created.status).toBe(201);
-      routineId = created.body.routine.id;
-      stream = await events();
-      await stream.until((frame) => frame.kind === "hello");
-      expect((await api("POST", `/api/routines/${created.body.routine.id}/run`)).status).toBe(201);
-      await stream.until(
-        (frame) =>
-          frame.kind === "notify" &&
-          frame.notification?.kind === "routine-failed" &&
-          frame.notification?.botId === bot.id,
-        5_000,
-      );
-      const buzzes = stream.frames.filter(
-        (frame: { kind?: string; notification?: { kind?: string; botId?: string } }) =>
-          frame.kind === "notify" && frame.notification?.botId === bot.id,
-      );
-      expect(buzzes.map((frame: { notification: { kind: string } }) => frame.notification.kind)).toEqual([
-        "routine-failed",
-      ]);
-    } finally {
-      stream?.close();
-      if (routineId) await api("DELETE", `/api/routines/${routineId}`);
-      if (botId) await api("DELETE", `/api/bots/${botId}`);
-      await api("PUT", "/api/config", { box: { token: "" } });
-    }
-  });
-
-  it("creates a fully configured bot in one request and greets with its final name", async () => {
-    const created = await api("POST", "/api/bots", {
-      name: "  Pathfinder  ",
-      title: "Researcher",
-      description: "Maps the problem before acting.",
-      section: "  Work  ",
-      modelSelection: { instanceId: "  ghost  ", model: "  ghost-1  ", effort: "high" },
-    });
-    expect(created.status).toBe(201);
-    const bot = created.body.bot;
-    try {
-      expect(bot).toMatchObject({
-        name: "Pathfinder",
-        title: "Researcher",
-        description: "Maps the problem before acting.",
-        section: "Work",
-        modelSelection: { instanceId: "ghost", model: "ghost-1", effort: "high" },
-      });
-      expect(bot.messages[0].text).toContain("Pathfinder");
-      expect(bot.messages[0].text).not.toContain("Maus");
-    } finally {
-      await api("DELETE", `/api/bots/${bot.id}`);
-    }
-  });
-
-  it("opts MCP-style model writes into the current live catalog without narrowing general writes", async () => {
-    const instances = (await api("GET", "/api/instances")).body.instances;
-    const claude = instances.find((instance: { instanceId: string }) => instance.instanceId === "claude");
-    expect(claude.snapshot.state).toBe("available");
-    const customModel = `${claude.models.default}-custom`;
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    try {
-      const general = await api("PATCH", `/api/bots/${bot.id}`, {
-        modelSelection: { instanceId: "claude", model: customModel },
-      });
-      expect(general.status).toBe(200);
-      expect(general.body.bot.modelSelection.model).toBe(customModel);
-
-      const strictPatch = await api("PATCH", `/api/bots/${bot.id}`, {
-        modelSelection: { instanceId: "claude", model: customModel },
-        requireAvailableModel: true,
-      });
-      expect(strictPatch.status).toBe(400);
-      expect(strictPatch.body.error).toMatch(/not offered/i);
-
-      const beforeIds = (await api("GET", "/api/bots?messages=0")).body.bots.map(
-        (candidate: { id: string }) => candidate.id,
-      );
-      const strictCreate = await api("POST", "/api/bots", {
-        name: "Should not exist",
-        modelSelection: { instanceId: "claude", model: customModel },
-        requireAvailableModel: true,
-      });
-      expect(strictCreate.status).toBe(400);
-      const afterIds = (await api("GET", "/api/bots?messages=0")).body.bots.map(
-        (candidate: { id: string }) => candidate.id,
-      );
-      expect(afterIds).toEqual(beforeIds);
-
-      expect((await api("PATCH", `/api/bots/${bot.id}`, {
-        requireAvailableModel: "yes",
-      })).status).toBe(400);
-      expect((await api("POST", "/api/bots", {
-        name: "Missing selection",
-        requireAvailableModel: true,
-      })).status).toBe(400);
-    } finally {
-      await api("DELETE", `/api/bots/${bot.id}`);
-    }
-  });
-
-  it("rejects incomplete model selections instead of persisting a broken bot", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    try {
-      const missingModel = await api("PATCH", `/api/bots/${bot.id}`, {
-        modelSelection: { instanceId: "ghost" },
-      });
-      expect(missingModel.status).toBe(400);
-      expect(missingModel.body.error).toContain("modelSelection.model");
-
-      const missingInstance = await api("PATCH", `/api/bots/${bot.id}`, {
-        modelSelection: { model: "ghost-1" },
-      });
-      expect(missingInstance.status).toBe(400);
-      expect(missingInstance.body.error).toContain("modelSelection.instanceId");
-
-      const reread = (await api("GET", "/api/bots?messages=0")).body.bots.find(
-        (candidate: { id: string }) => candidate.id === bot.id,
-      );
-      expect(reread.modelSelection).toEqual(bot.modelSelection);
-    } finally {
-      await api("DELETE", `/api/bots/${bot.id}`);
-    }
-  });
-
-  it("switches a bot's selected task without stopping its running task", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    let runningTask = bot.threadId;
-    try {
-      const instances = (await api("GET", "/api/instances")).body.instances;
-      const claude = instances.find((instance: { instanceId: string }) => instance.instanceId === "claude");
-      expect(claude.snapshot.state).toBe("available");
-      expect((await api("PATCH", `/api/bots/${bot.id}`, {
-        modelSelection: { instanceId: "claude", model: claude.models.default },
-      })).status).toBe(200);
-
-      const originalTask = bot.threadId;
-      const created = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Running task" });
-      expect(created.status).toBe(201);
-      runningTask = created.body.task.threadId;
-      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "keep running" })).status).toBe(202);
-
-      await expect.poll(async () => {
-        const state = (await api("GET", "/api/bots?messages=0")).body.bots.find(
-          (candidate: { id: string }) => candidate.id === bot.id,
-        );
-        return state?.busy;
-      }).toBe(true);
-
-      const switched = await api("POST", `/api/bots/${bot.id}/tasks/${originalTask}`);
-      expect(switched.status).toBe(200);
-      const current = (await api("GET", "/api/bots?messages=0")).body.bots.find(
-        (candidate: { id: string }) => candidate.id === bot.id,
-      );
-      expect(current.threadId).toBe(originalTask);
-      expect(current.tasks.find((task: { threadId: string }) => task.threadId === runningTask)?.busy).toBe(true);
-      expect(current.tasks.find((task: { threadId: string }) => task.threadId === originalTask)?.busy).toBe(false);
-      expect((await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: runningTask })).status).toBe(200);
-      await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.bots.find(
-        (candidate: { id: string }) => candidate.id === bot.id,
-      )?.tasks.find((task: { threadId: string }) => task.threadId === runningTask)?.busy).toBe(false);
-    } finally {
-      await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: runningTask });
-      await api("DELETE", `/api/bots/${bot.id}`);
-    }
-  });
-
-  it.each(["tasks", "active-branch"])("rechecks bot state after a delayed body for %s", async (operation) => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    const claude = (await api("GET", "/api/instances")).body.instances.find(
-      (instance: { instanceId: string }) => instance.instanceId === "claude",
-    );
-    expect((await api("PATCH", `/api/bots/${bot.id}`, {
-      modelSelection: { instanceId: "claude", model: claude.models.default },
-    })).status).toBe(200);
-    const before = (await api("GET", "/api/bots")).body.bots.find(
-      (candidate: { id: string }) => candidate.id === bot.id,
-    );
-    const held = await delayedJsonBody("POST", `/api/bots/${bot.id}/${operation}`,
-      operation === "tasks" ? { title: "Delayed task" } : { messageId: before.messages[0].id });
-    try {
-      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "keep running" })).status).toBe(202);
-      await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.bots.find(
-        (candidate: { id: string }) => candidate.id === bot.id,
-      )?.busy).toBe(true);
-      const completed = await held.finish();
-      const current = (await api("GET", "/api/bots")).body.bots.find(
-        (candidate: { id: string }) => candidate.id === bot.id,
-      );
-      if (operation === "tasks") {
-        expect(completed.status).toBe(201);
-        expect(current.threadId).toBe(completed.body.task.threadId);
-        expect(current.tasks).toHaveLength(before.tasks.length + 1);
-        expect(completed.body.bot.modelSelection).toEqual(before.modelSelection);
-        expect(completed.body.task.modelSelection).toEqual(before.modelSelection);
-        expect(completed.body.task.busy).toBe(false);
-      } else {
-        expect(completed.status).toBe(409);
-        expect(completed.body.error).toMatch(/working/i);
-        expect(current.threadId).toBe(before.threadId);
-        expect(current.tasks).toHaveLength(before.tasks.length);
-      }
-      expect(current.tasks.find((task: { threadId: string }) => task.threadId === before.threadId)?.busy).toBe(true);
-      const running = (await api("GET", `/api/threads/${before.threadId}/messages`)).body;
-      expect(running.activeLeafId).not.toBe(before.messages[0].id);
-      expect(running.messages.some((message: { text?: string }) => message.text === "keep running")).toBe(true);
-    } finally {
-      held.close();
-      await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: before.threadId });
-      await api("DELETE", `/api/bots/${bot.id}`);
-    }
-  });
-
-  it.each(["POST", "PATCH"])("rechecks channel state after a delayed body for %s tasks", async (method) => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    const claude = (await api("GET", "/api/instances")).body.instances.find(
-      (instance: { instanceId: string }) => instance.instanceId === "claude",
-    );
-    expect((await api("PATCH", `/api/bots/${bot.id}`, {
-      modelSelection: { instanceId: "claude", model: claude.models.default },
-    })).status).toBe(200);
-    const room = (await api("POST", "/api/groups", {
-      name: "Delayed task changes",
-      memberIds: [bot.id],
-      setup: { bulletin: "", defaultResponder: { kind: "member", botId: bot.id } },
-    })).body.group;
-    const held = await delayedJsonBody(method,
-      `/api/groups/${room.id}/tasks${method === "PATCH" ? `/${room.threadId}` : ""}`,
-      { title: "Delayed task" });
-    try {
-      expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "keep running" })).status).toBe(202);
-      await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.groups.find(
-        (candidate: { id: string }) => candidate.id === room.id,
-      )?.working).toBe(true);
-      const finished = await held.finish();
-      const current = (await api("GET", "/api/bots?messages=0")).body.groups.find(
-        (candidate: { id: string }) => candidate.id === room.id,
-      );
-      const running = current.tasks.find((task: { threadId: string }) => task.threadId === room.threadId);
-      expect(running.working).toBe(true);
-      if (method === "POST") {
-        expect(finished.status).toBe(201);
-        expect(current.tasks).toHaveLength(2);
-      } else {
-        // A person may rename a thread while its turn runs; the turn's own titles leave that name alone.
-        expect(finished.status).toBe(200);
-        expect(current.tasks).toHaveLength(1);
-        expect(running).toMatchObject({ title: "Delayed task", titleMode: "manual" });
-      }
-    } finally {
-      held.close();
-      await api("POST", `/api/groups/${room.id}/interrupt`, {});
-      await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.groups.find(
-        (candidate: { id: string }) => candidate.id === room.id,
-      )?.working, { timeout: 5_000 }).toBe(false);
-      await api("DELETE", `/api/groups/${room.id}`);
-      await api("DELETE", `/api/bots/${bot.id}`);
-    }
-  });
 });

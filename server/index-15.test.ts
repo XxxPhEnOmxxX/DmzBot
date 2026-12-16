@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SIGN_IN_PROMPT } from "./system-prompt.ts";
 import { api, BASE, delayedJsonBody, fakeClaudeDump, home, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer({ serverMode: true });
 
 describe("bot memory API", () => {
+  useIndexServer({ serverMode: true });
   const workspaceOf = (botId: string) => join(home, ".dmzbot", "workspaces", botId);
 
   it("lets a bot attach a file it made, and serves it only through that message", async () => {
@@ -286,7 +286,7 @@ describe("bot memory API", () => {
     }
   });
 
-  it("tells a room when a bot recalls from its private chat, once per source thread", async () => {
+  it("recalls nothing of a private chat in a room, nor of a room in a private chat", async () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     const room = (await api("POST", "/api/groups", { name: "Ops", memberIds: [bot.id] })).body.group;
     try {
@@ -318,59 +318,37 @@ describe("bot memory API", () => {
 
       const first = await searchFrom(roomThreadId);
       expect(first.status).toBe(200);
-      const firstHits = ((await first.json()) as { hits: Array<Record<string, unknown>> }).hits;
-      expect(firstHits).toHaveLength(1);
-      expect(firstHits[0]).toMatchObject({ threadId: privateThreadId, current: false, crossed: true });
-
-      const announced = await roomActivity();
-      expect(announced).toHaveLength(1);
-      expect(announced[0]!.tool?.name).toContain("recalled 1 message from its private chat with you");
-
-      expect((await searchFrom(roomThreadId)).status).toBe(200);
-      expect(await roomActivity()).toHaveLength(1);
-
-      const read = await serverFetch(
-        `/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(roomThreadId)}&threadId=${encodeURIComponent(privateThreadId)}&messageId=${encodeURIComponent(String(firstHits[0]!.messageId))}`,
-        { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, roomThreadId)}` } },
-      );
-      expect(read.status).toBe(200);
-      expect(await read.json()).toMatchObject({ crossed: true });
-      expect(await roomActivity()).toHaveLength(1);
+      // Security invariant of a server: a room's turn reads nothing of a person's chat, nor the chat's of the room (server/audience.ts, mayRead).
+      expect(((await first.json()) as { hits: unknown[] }).hits).toEqual([]);
+      expect(await roomActivity()).toHaveLength(0);
 
       const own = await searchFrom(privateThreadId);
       expect(own.status).toBe(200);
       const ownHits = ((await own.json()) as { hits: Array<Record<string, unknown>> }).hits;
-      expect(ownHits[0]).toMatchObject({ current: true, crossed: false });
-      expect(await roomActivity()).toHaveLength(1);
+      expect(ownHits[0]).toMatchObject({ threadId: privateThreadId, current: true, crossed: false });
+      const readFrom = async (fromThreadId: string, threadId: string, messageId: unknown) =>
+        serverFetch(
+          `/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(fromThreadId)}&threadId=${encodeURIComponent(threadId)}&messageId=${encodeURIComponent(String(messageId))}`,
+          { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, fromThreadId)}` } },
+        );
+      expect((await readFrom(privateThreadId, privateThreadId, ownHits[0]!.messageId)).status).toBe(200);
+      expect((await readFrom(roomThreadId, privateThreadId, ownHits[0]!.messageId)).status).toBe(404);
 
       expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "The deploy checklist was signed off" })).status).toBe(202);
       await api("POST", `/api/groups/${room.id}/interrupt`, {});
-      const roomHits = ((await (await searchFrom(privateThreadId, "deploy checklist signed")).json()) as { hits: Array<Record<string, unknown>> }).hits;
-      expect(roomHits[0]).toMatchObject({ threadId: roomThreadId, room: "Ops" });
-      const roomRead = await serverFetch(
-        `/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(privateThreadId)}&threadId=${encodeURIComponent(roomThreadId)}&messageId=${encodeURIComponent(String(roomHits[0]!.messageId))}`,
-        { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, privateThreadId)}` } },
-      );
-      expect(roomRead.status).toBe(200);
-      expect(await roomRead.json()).toMatchObject({ text: "The deploy checklist was signed off", crossed: false });
+      const inRoom = ((await (await searchFrom(roomThreadId, "deploy checklist signed")).json()) as { hits: Array<Record<string, unknown>> }).hits;
+      expect(inRoom[0]).toMatchObject({ threadId: roomThreadId, room: "Ops", current: true });
+      expect(((await (await searchFrom(privateThreadId, "deploy checklist signed")).json()) as { hits: unknown[] }).hits).toEqual([]);
+      expect((await readFrom(privateThreadId, roomThreadId, inRoom[0]!.messageId)).status).toBe(404);
 
       const otherRoom = (await api("POST", "/api/groups", { name: "Launch", memberIds: [bot.id] })).body.group;
       try {
-        const otherThreadId = otherRoom.threadId as string;
-        const fromOther = ((await (await searchFrom(otherThreadId, "deploy checklist signed")).json()) as { hits: Array<Record<string, unknown>> }).hits;
-        expect(fromOther[0]).toMatchObject({ threadId: roomThreadId, crossed: false });
-        const across = await serverFetch(
-          `/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(otherThreadId)}&threadId=${encodeURIComponent(roomThreadId)}&messageId=${encodeURIComponent(String(fromOther[0]!.messageId))}`,
-          { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, otherThreadId)}` } },
-        );
-        expect(across.status).toBe(200);
-        expect(await across.json()).toMatchObject({ crossed: false });
-        const otherDump = await api("GET", `/api/threads/${otherThreadId}/export?format=json`);
-        expect(((otherDump.body.messages ?? []) as Array<{ kind?: string; tool?: { name?: string } }>)
-          .filter((message) => message.kind === "activity" && /recalled/.test(message.tool?.name ?? ""))).toEqual([]);
+        expect(((await (await searchFrom(otherRoom.threadId, "deploy checklist signed")).json()) as { hits: unknown[] }).hits).toEqual([]);
+        expect((await readFrom(otherRoom.threadId, roomThreadId, inRoom[0]!.messageId)).status).toBe(404);
       } finally {
         await api("DELETE", `/api/groups/${otherRoom.id}`);
       }
+      expect(await roomActivity()).toHaveLength(0);
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);
       await api("DELETE", `/api/groups/${room.id}`);
@@ -533,7 +511,7 @@ describe("bot memory API", () => {
     }
   });
 
-  it("session_search by time lists the bot's recent messages, its rooms included, and only its own", async () => {
+  it("session_search by time lists the conversation's own recent messages, never a room's in a chat nor a chat's in a room", async () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     const other = (await api("POST", "/api/bots", {})).body.bot;
     let groupId: string | null = null;
@@ -571,11 +549,11 @@ describe("bot memory API", () => {
       expect(recent.status).toBe(200);
       const { hits } = (await recent.json()) as { hits: Array<Record<string, unknown>> };
       const texts = hits.map((hit) => String(hit.snippet));
-      expect(texts.some((text) => text.includes("Standup: what did everyone do yesterday?"))).toBe(true);
+      // Security invariant of a server: the room's lines stay in the room (server/audience.ts, mayRead).
+      expect(texts.some((text) => text.includes("Standup: what did everyone do yesterday?"))).toBe(false);
       expect(texts.some((text) => text.includes("Please reconcile the September invoices"))).toBe(true);
       expect(texts.some((text) => text.includes("Not this bot's business"))).toBe(false);
-      const roomHit = hits.find((hit) => hit.threadId === roomThreadId)!;
-      expect(roomHit).toMatchObject({ room: "Standup", crossed: false, current: false });
+      expect(hits.every((hit) => hit.threadId === bot.threadId)).toBe(true);
       expect(hits.find((hit) => hit.threadId === bot.threadId)).toMatchObject({ current: true });
       for (let index = 1; index < hits.length; index += 1) expect(Number(hits[index - 1]!.at)).toBeGreaterThanOrEqual(Number(hits[index]!.at));
 
@@ -588,8 +566,9 @@ describe("bot memory API", () => {
       expect(oneDay.hits.map((hit) => String(hit.snippet)).some((text) => text.includes("Please reconcile the September invoices"))).toBe(true);
 
       const fromRoom = (await (await search({ since: "1d" }, bot.id, roomThreadId)).json()) as { hits: Array<Record<string, unknown>> };
-      expect(fromRoom.hits.find((hit) => hit.threadId === bot.threadId)).toMatchObject({ crossed: true });
-      expect(fromRoom.hits.find((hit) => hit.threadId === roomThreadId)).toMatchObject({ crossed: false, current: true });
+      expect(fromRoom.hits.length).toBeGreaterThan(0);
+      expect(fromRoom.hits.every((hit) => hit.threadId === roomThreadId)).toBe(true);
+      expect(fromRoom.hits[0]).toMatchObject({ room: "Standup", crossed: false, current: true });
 
       expect((await search({ since: "soon" })).status).toBe(400);
       expect((await search({ q: "x", until: "later" })).status).toBe(400);
@@ -961,6 +940,174 @@ describe("bot memory API", () => {
       expect((await api("GET", "/api/bots/does-not-exist/overview")).status).toBe(404);
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+});
+
+// Local mode until the step of 2026-12-14-26 each case names.
+describe("bot memory API in local mode", () => {
+  useIndexServer({ serverMode: false });
+
+  // Only local mode lets a turn read across conversations: on a server each is its person's or its room's (server/audience.ts, mayRead).
+  it("tells a room when a bot recalls from its private chat, once per source thread", async () => {
+    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const room = (await api("POST", "/api/groups", { name: "Ops", memberIds: [bot.id] })).body.group;
+    try {
+      expect((await api("PATCH", `/api/bots/${bot.id}`, {
+        modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
+      })).status).toBe(200);
+      const privateThreadId = bot.threadId as string;
+      const roomThreadId = room.threadId as string;
+
+      expect((await api("POST", `/api/bots/${bot.id}/messages`, {
+        text: "The pricing page audit found three broken links",
+      })).status).toBe(202);
+      await api("POST", `/api/bots/${bot.id}/interrupt`);
+      await expect.poll(async () => {
+        const state = (await api("GET", "/api/bots?messages=0")).body;
+        return state.bots.find((candidate: { id: string }) => candidate.id === bot.id)?.busy;
+      }, { timeout: 5_000 }).toBe(false);
+
+      const searchFrom = async (fromThreadId: string, q = "audit broken links") =>
+        fetch(
+          `${BASE}/api/internal/session-search?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(fromThreadId)}&q=${encodeURIComponent(q)}`,
+          { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, fromThreadId)}` } },
+        );
+      const roomActivity = async () => {
+        const dump = await api("GET", `/api/threads/${roomThreadId}/export?format=json`);
+        const messages = (dump.body.messages ?? []) as Array<{ kind?: string; tool?: { name?: string } }>;
+        return messages.filter((message) => message.kind === "activity" && /recalled/.test(message.tool?.name ?? ""));
+      };
+
+      const first = await searchFrom(roomThreadId);
+      expect(first.status).toBe(200);
+      const firstHits = ((await first.json()) as { hits: Array<Record<string, unknown>> }).hits;
+      expect(firstHits).toHaveLength(1);
+      expect(firstHits[0]).toMatchObject({ threadId: privateThreadId, current: false, crossed: true });
+
+      const announced = await roomActivity();
+      expect(announced).toHaveLength(1);
+      expect(announced[0]!.tool?.name).toContain("recalled 1 message from its private chat with you");
+
+      expect((await searchFrom(roomThreadId)).status).toBe(200);
+      expect(await roomActivity()).toHaveLength(1);
+
+      const read = await fetch(
+        `${BASE}/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(roomThreadId)}&threadId=${encodeURIComponent(privateThreadId)}&messageId=${encodeURIComponent(String(firstHits[0]!.messageId))}`,
+        { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, roomThreadId)}` } },
+      );
+      expect(read.status).toBe(200);
+      expect(await read.json()).toMatchObject({ crossed: true });
+      expect(await roomActivity()).toHaveLength(1);
+
+      const own = await searchFrom(privateThreadId);
+      expect(own.status).toBe(200);
+      const ownHits = ((await own.json()) as { hits: Array<Record<string, unknown>> }).hits;
+      expect(ownHits[0]).toMatchObject({ current: true, crossed: false });
+      expect(await roomActivity()).toHaveLength(1);
+
+      expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "The deploy checklist was signed off" })).status).toBe(202);
+      await api("POST", `/api/groups/${room.id}/interrupt`, {});
+      const roomHits = ((await (await searchFrom(privateThreadId, "deploy checklist signed")).json()) as { hits: Array<Record<string, unknown>> }).hits;
+      expect(roomHits[0]).toMatchObject({ threadId: roomThreadId, room: "Ops" });
+      const roomRead = await fetch(
+        `${BASE}/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(privateThreadId)}&threadId=${encodeURIComponent(roomThreadId)}&messageId=${encodeURIComponent(String(roomHits[0]!.messageId))}`,
+        { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, privateThreadId)}` } },
+      );
+      expect(roomRead.status).toBe(200);
+      expect(await roomRead.json()).toMatchObject({ text: "The deploy checklist was signed off", crossed: false });
+
+      const otherRoom = (await api("POST", "/api/groups", { name: "Launch", memberIds: [bot.id] })).body.group;
+      try {
+        const otherThreadId = otherRoom.threadId as string;
+        const fromOther = ((await (await searchFrom(otherThreadId, "deploy checklist signed")).json()) as { hits: Array<Record<string, unknown>> }).hits;
+        expect(fromOther[0]).toMatchObject({ threadId: roomThreadId, crossed: false });
+        const across = await fetch(
+          `${BASE}/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(otherThreadId)}&threadId=${encodeURIComponent(roomThreadId)}&messageId=${encodeURIComponent(String(fromOther[0]!.messageId))}`,
+          { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, otherThreadId)}` } },
+        );
+        expect(across.status).toBe(200);
+        expect(await across.json()).toMatchObject({ crossed: false });
+        const otherDump = await api("GET", `/api/threads/${otherThreadId}/export?format=json`);
+        expect(((otherDump.body.messages ?? []) as Array<{ kind?: string; tool?: { name?: string } }>)
+          .filter((message) => message.kind === "activity" && /recalled/.test(message.tool?.name ?? ""))).toEqual([]);
+      } finally {
+        await api("DELETE", `/api/groups/${otherRoom.id}`);
+      }
+    } finally {
+      await api("POST", `/api/bots/${bot.id}/interrupt`);
+      await api("DELETE", `/api/groups/${room.id}`);
+      await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+
+  it("session_search by time lists the bot's recent messages, its rooms included, and only its own", async () => {
+    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const other = (await api("POST", "/api/bots", {})).body.bot;
+    let groupId: string | null = null;
+    try {
+      for (const b of [bot, other]) {
+        expect((await api("PATCH", `/api/bots/${b.id}`, {
+          modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
+        })).status).toBe(200);
+      }
+      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "Please reconcile the September invoices" })).status).toBe(202);
+      await api("POST", `/api/bots/${bot.id}/interrupt`);
+      expect((await api("POST", `/api/bots/${other.id}/messages`, { text: "Not this bot's business" })).status).toBe(202);
+      await api("POST", `/api/bots/${other.id}/interrupt`);
+      // mentions-only: the room line is stored without starting a turn
+      const created = await api("POST", "/api/groups", {
+        name: "Standup", memberIds: [bot.id, other.id],
+        setup: { bulletin: "", defaultResponder: { kind: "mentions" } },
+      });
+      expect(created.status).toBe(201);
+      groupId = created.body.group.id as string;
+      const roomThreadId = created.body.group.threadId as string;
+      expect((await api("POST", `/api/groups/${groupId}/messages`, { text: "Standup: what did everyone do yesterday?" })).status).toBe(202);
+      await expect.poll(async () => {
+        const state = (await api("GET", "/api/bots?messages=0")).body;
+        return state.bots.some((candidate: { id: string; busy?: boolean }) => [bot.id, other.id].includes(candidate.id) && candidate.busy);
+      }, { timeout: 5_000 }).toBe(false);
+
+      const search = async (params: Record<string, string>, fromBotId = bot.id, fromThreadId = bot.threadId) =>
+        fetch(
+          `${BASE}/api/internal/session-search?${new URLSearchParams({ fromBotId, fromThreadId, ...params })}`,
+          { headers: { authorization: `Bearer ${await mintTestCapability(BASE, fromBotId, fromThreadId)}` } },
+        );
+
+      const recent = await search({ since: "1d" });
+      expect(recent.status).toBe(200);
+      const { hits } = (await recent.json()) as { hits: Array<Record<string, unknown>> };
+      const texts = hits.map((hit) => String(hit.snippet));
+      expect(texts.some((text) => text.includes("Standup: what did everyone do yesterday?"))).toBe(true);
+      expect(texts.some((text) => text.includes("Please reconcile the September invoices"))).toBe(true);
+      expect(texts.some((text) => text.includes("Not this bot's business"))).toBe(false);
+      const roomHit = hits.find((hit) => hit.threadId === roomThreadId)!;
+      expect(roomHit).toMatchObject({ room: "Standup", crossed: false, current: false });
+      expect(hits.find((hit) => hit.threadId === bot.threadId)).toMatchObject({ current: true });
+      for (let index = 1; index < hits.length; index += 1) expect(Number(hits[index - 1]!.at)).toBeGreaterThanOrEqual(Number(hits[index]!.at));
+
+      const worded = (await (await search({ q: "reconcile invoices", since: "1d" })).json()) as { hits: Array<{ threadId: string }> };
+      expect(worded.hits.map((hit) => hit.threadId)).toEqual([bot.threadId]);
+      const future = (await (await search({ since: String(Date.now() + 60_000) })).json()) as { hits: unknown[] };
+      expect(future.hits).toEqual([]);
+
+      const oneDay = (await (await search({ since: "today", until: "today" })).json()) as { hits: Array<{ snippet: string }> };
+      expect(oneDay.hits.map((hit) => String(hit.snippet)).some((text) => text.includes("Please reconcile the September invoices"))).toBe(true);
+
+      const fromRoom = (await (await search({ since: "1d" }, bot.id, roomThreadId)).json()) as { hits: Array<Record<string, unknown>> };
+      expect(fromRoom.hits.find((hit) => hit.threadId === bot.threadId)).toMatchObject({ crossed: true });
+      expect(fromRoom.hits.find((hit) => hit.threadId === roomThreadId)).toMatchObject({ crossed: false, current: true });
+
+      expect((await search({ since: "soon" })).status).toBe(400);
+      expect((await search({ q: "x", until: "later" })).status).toBe(400);
+      expect((await search({})).status).toBe(400);
+    } finally {
+      await api("POST", `/api/bots/${bot.id}/interrupt`);
+      await api("POST", `/api/bots/${other.id}/interrupt`);
+      if (groupId) await api("DELETE", `/api/groups/${groupId}`).catch(() => undefined);
+      await api("DELETE", `/api/bots/${bot.id}`);
+      await api("DELETE", `/api/bots/${other.id}`);
     }
   });
 });

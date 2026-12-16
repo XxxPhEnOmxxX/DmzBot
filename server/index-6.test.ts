@@ -9,7 +9,8 @@ import { freePortBlock } from "./testing/ports.ts";
 import { createTeamManifest } from "./team-manifest.ts";
 import { api, BASE, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, mintTestCapability, readJsonFileWhenReady, releaseTurn, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
-import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { personKeyOf } from "./person-key.ts";
+import { ownerAt, seedIdentity } from "./testing/server-fixture.ts";
 import type { SseRecorder } from "./testing/sse.ts";
 useIndexServer({ serverMode: true });
 
@@ -101,6 +102,10 @@ describe("harness HTTP API", () => {
         { threadId: "custom-thread-own", title: "Own Custom", createdAt: 5, resumeCursors: {}, approvalMode: "custom", autoApprove: false },
       ] };
     writeFileSync(join(isolatedData, "bots.json"), JSON.stringify([...trustedBots, carrier, customThread]));
+    // Server mode shows a conversation to its person alone: these are the owner's.
+    const owner = seedIdentity({ dataDir: isolatedData, people: [{ profile: "owner" }] })[0]!;
+    const conversations = [...trustedBots, carrier, customThread].flatMap((bot) => [bot.threadId, ...("tasks" in bot ? bot.tasks.map((task) => task.threadId) : [])]);
+    writeFileSync(join(isolatedData, "thread-starters.json"), JSON.stringify(Object.fromEntries(conversations.map((id) => [id, personKeyOf(owner.person.id)]))));
 
     let isolatedStderr = "";
     const isolatedChild = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
@@ -122,10 +127,7 @@ describe("harness HTTP API", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
     isolatedChild.stderr!.on("data", (chunk) => (isolatedStderr += chunk));
-    // Server mode: the owner, seeded into the isolated server's identity.db on its first request; a restart keeps them.
-    let isolatedOwner: FixtureOwner | undefined;
-    const isolatedApi = (method: string, path: string, body?: unknown) =>
-      (isolatedOwner ??= seedOwner(isolatedData, `http://127.0.0.1:${isolatedPort}`)).api(method, path, body);
+    const isolatedApi = ownerAt(owner, `http://127.0.0.1:${isolatedPort}`).api;
 
     try {
       await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });

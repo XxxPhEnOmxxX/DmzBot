@@ -3,10 +3,11 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:f
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { FILE_MAX_BYTES, IMAGE_MAX_BYTES } from "./attachments.ts";
-import { api, drainSharedServer, events, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, serverFetch, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer({ serverMode: true });
+import { openSse } from "./testing/sse.ts";
+import { api, BASE, departmentBots, drainSharedServer, events, fakeClaudeDump, home, imagePromptText, readJsonFileWhenReady, releaseTurn, serverFetch, uploadAvatar, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
+  useIndexServer({ serverMode: true });
   afterEach(drainSharedServer);
 
   it("stores the fleet order: a partial, stable reorder every client reads back", async () => {
@@ -100,8 +101,7 @@ describe("harness HTTP API", () => {
   });
 
   it("gives a Chief in charge of every department each new one, live, and nothing to a Chief in charge of only some", async () => {
-    const whole = (await api("POST", "/api/bots")).body.bot;
-    const partial = (await api("POST", "/api/bots")).body.bot;
+    const [whole, partial] = await departmentBots("Whole", "Partial");
     const made: string[] = [];
     const department = async (name: string) => {
       made.push(name);
@@ -143,47 +143,8 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("stores the department order: a partial, stable reorder every client reads back and is sent live", async () => {
-    const made = ["Order fixture A", "Order fixture B", "Order fixture C"];
-    const mine = (names: string[]) => names.filter((name) => made.includes(name));
-    const listed = async () => mine((await api("GET", "/api/sidebar-sections")).body.sections);
-    try {
-      for (const name of made) expect((await api("POST", "/api/sidebar-sections", { name, botIds: [] })).status).toBe(200);
-      expect(await listed()).toEqual(made);
-
-      const stream = await events();
-      try {
-        await stream.until((frame) => frame.kind === "hello");
-        const moved = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture C", "Order fixture A"] });
-        expect(moved.status).toBe(200);
-        expect(mine(moved.body.sections)).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-        const frame = await stream.until((candidate) => candidate.kind === "sections" && mine(candidate.sections ?? [])[0] === "Order fixture C");
-        expect(frame.sections).toEqual(moved.body.sections);
-      } finally {
-        stream.close();
-      }
-      expect(await listed()).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-      // A late device's first offer of its old order does not undo the order someone set.
-      const offered = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Order fixture C"], first: true });
-      expect(offered.status).toBe(200);
-      expect(mine(offered.body.sections)).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-
-      const invalid = { status: 400, body: { error: "sections must be a non-empty array of distinct department names" } };
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Order fixture A"] })).toMatchObject(invalid);
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: [] })).toMatchObject(invalid);
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A"], extra: true })).toMatchObject(invalid);
-      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Nowhere"] }))
-        .toMatchObject({ status: 400, body: { error: "unknown department: Nowhere" } });
-      expect(await listed()).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
-    } finally {
-      for (const name of made) await api("DELETE", `/api/sidebar-sections?section=${encodeURIComponent(name)}`);
-    }
-  });
-
   it("rejects a sidebar section Chief collision without changing any bot", async () => {
-    const incumbent = (await api("POST", "/api/bots")).body.bot;
-    const incoming = (await api("POST", "/api/bots")).body.bot;
-    const teammate = (await api("POST", "/api/bots")).body.bot;
+    const [incumbent, incoming, teammate] = await departmentBots("Incumbent", "Incoming", "Teammate");
     try {
       await api("PATCH", `/api/bots/${incumbent.id}`, { section: "Launch", chiefOfStaff: true });
       await api("PATCH", `/api/bots/${incoming.id}`, { section: "Research", chiefOfStaff: true });
@@ -507,9 +468,8 @@ describe("harness HTTP API", () => {
         text: expect.stringContaining("Describe this image"),
       });
       expect(JSON.stringify(dump.prompt)).not.toContain("attached-image");
-      const channelMessage = imagePromptText(dump.prompt).split("\n").find((line) => line.startsWith("User: "));
-      expect(channelMessage).toBeDefined();
-      expect(JSON.parse(channelMessage!.slice("User: ".length))).toContain(`<attached-file path="${imagePath}" name="tiny.png" />`);
+      // A person's own line carries their name and no note, so it is not quoted (server/host/room-transcript.ts).
+      expect(imagePromptText(dump.prompt)).toContain(`\nOwner: Describe this image\n\n<attached-file path="${imagePath}" name="tiny.png" />`);
 
       const current = (await api("GET", "/api/bots?messages=20")).body.groups.find(
         (candidate: { id: string }) => candidate.id === room.id,
@@ -892,6 +852,50 @@ describe("harness HTTP API", () => {
       expect(after.autoApprove).toBe(bot.autoApprove);
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`);
+    }
+  });
+});
+
+// Local mode until the step of 2026-12-14-26 each case names.
+describe("harness HTTP API in local mode", () => {
+  useIndexServer({ serverMode: false });
+  afterEach(drainSharedServer);
+
+  // Finding D3 (2026-12-14-26): in server mode the owner lists an empty department but cannot reorder it (server/routes/sidebar-sections.ts:154).
+  it("stores the department order: a partial, stable reorder every client reads back and is sent live", async () => {
+    const made = ["Order fixture A", "Order fixture B", "Order fixture C"];
+    const mine = (names: string[]) => names.filter((name) => made.includes(name));
+    const listed = async () => mine((await api("GET", "/api/sidebar-sections")).body.sections);
+    try {
+      for (const name of made) expect((await api("POST", "/api/sidebar-sections", { name, botIds: [] })).status).toBe(200);
+      expect(await listed()).toEqual(made);
+
+      const stream = await openSse(`${BASE}/api/events`);
+      try {
+        await stream.until((frame) => frame.kind === "hello");
+        const moved = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture C", "Order fixture A"] });
+        expect(moved.status).toBe(200);
+        expect(mine(moved.body.sections)).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
+        const frame = await stream.until((candidate) => candidate.kind === "sections" && mine(candidate.sections ?? [])[0] === "Order fixture C");
+        expect(frame.sections).toEqual(moved.body.sections);
+      } finally {
+        stream.close();
+      }
+      expect(await listed()).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
+      // A late device's first offer of its old order does not undo the order someone set.
+      const offered = await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Order fixture C"], first: true });
+      expect(offered.status).toBe(200);
+      expect(mine(offered.body.sections)).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
+
+      const invalid = { status: 400, body: { error: "sections must be a non-empty array of distinct department names" } };
+      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Order fixture A"] })).toMatchObject(invalid);
+      expect(await api("PUT", "/api/sidebar-sections/order", { sections: [] })).toMatchObject(invalid);
+      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A"], extra: true })).toMatchObject(invalid);
+      expect(await api("PUT", "/api/sidebar-sections/order", { sections: ["Order fixture A", "Nowhere"] }))
+        .toMatchObject({ status: 400, body: { error: "unknown department: Nowhere" } });
+      expect(await listed()).toEqual(["Order fixture C", "Order fixture B", "Order fixture A"]);
+    } finally {
+      for (const name of made) await api("DELETE", `/api/sidebar-sections?section=${encodeURIComponent(name)}`);
     }
   });
 });

@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { openSse } from "./testing/sse.ts";
 import { api, BASE, drainSharedServer, events, fakeClaudeDump, fakeDockerFixture, fakeDockerLog, fakeSshLog, fakeSshUnavailable, fakeVpsFixture, home, managedVpsNameForFixture, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, storedMessageCount, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
+  useIndexServer({ serverMode: true });
   afterEach(drainSharedServer);
 
   it("never removes an unmanaged container that squats on a bot's exact Local VM name", async () => {
@@ -716,6 +717,8 @@ describe("harness HTTP API", () => {
       const orphanThreadId = z.object({
         task: z.object({ threadId: z.string() }),
       }).parse(orphanSource.body).task.threadId;
+      // The bot's own engine is "ghost", so the owner's line needs one that runs in this conversation.
+      expect((await api("PATCH", `/api/bots/${bot.id}/tasks/${orphanThreadId}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
       await ownerAsks({ botId: bot.id }, orphanThreadId);
       const orphanToken = await mintTestCapability(BASE, bot.id, orphanThreadId);
       const orphanHeaders = {
@@ -744,13 +747,7 @@ describe("harness HTTP API", () => {
       expect((await api("DELETE", `/api/bots/${bot.id}/tasks/${orphanThreadId}`)).status).toBe(200);
       expect(storedMessageCount(orphanThreadId)).toBe(0);
 
-      const orphanRun = await api("POST", `/api/routines/${orphanRoutineId}/run`);
-      expect(orphanRun.status).toBe(201);
-      await expect.poll(async () => {
-        const runs = (await api("GET", "/api/routines")).body.runs;
-        return runs.find((run: { id: string }) => run.id === orphanRun.body.run.id)?.status;
-      }, { timeout: 5_000 }).toBe("failed");
-      expect(storedMessageCount(orphanThreadId)).toBe(0);
+      // Running it without its source is asserted in local mode below (finding D10).
 
       // Calendar-created routines may predate chat-card redaction.
       const fakeSecret = `Bearer ${"a".repeat(24)}`;
@@ -927,6 +924,419 @@ describe("harness HTTP API", () => {
       await api("DELETE", `/api/bots/${chief.id}`);
       if (teammateId) await api("DELETE", `/api/bots/${teammateId}`);
       if (outsiderId) await api("DELETE", `/api/bots/${outsiderId}`);
+    }
+  });
+});
+
+// Local mode until the step of 2026-12-14-26 each case names.
+describe("harness HTTP API in local mode", () => {
+  useIndexServer({ serverMode: false });
+  afterEach(drainSharedServer);
+
+  // Finding D10 (2026-12-14-26): in server mode a routine whose source conversation was deleted is hidden from its owner, who can no longer run it (404, server/bot-visibility.ts, routineVisible).
+  it("applies a bot's own chat-created trigger and a teammate's at once, each with its card", async () => {
+    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    let routineId = "";
+    let orphanRoutineId = "";
+    let legacyRoutineId = "";
+    try {
+      const selected = await api("PATCH", `/api/bots/${bot.id}`, {
+        approvalMode: "ask",
+        modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
+      });
+      expect(selected.status).toBe(200);
+
+      rmSync(fakeClaudeDump, { force: true });
+      expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "prepare a routine" })).status).toBe(202);
+      const dump = await readJsonFileWhenReady<{
+        mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } };
+      }>(fakeClaudeDump);
+      expect(dump.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN).toMatch(/^[a-f0-9]{48}$/);
+      expect((await api("POST", `/api/bots/${bot.id}/interrupt`)).status).toBe(200);
+      await expect.poll(async () => {
+        const state = (await api("GET", "/api/bots")).body;
+        return state.bots.find((candidate: { id: string }) => candidate.id === bot.id)?.busy;
+      }, { timeout: 5_000 }).toBe(false);
+      const token = await mintTestCapability(BASE, bot.id, bot.threadId);
+      const internalHeaders = {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      };
+
+      const before = await fetch(
+        `${BASE}/api/internal/triggers?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
+        { headers: internalHeaders },
+      );
+      expect(before.status).toBe(200);
+      expect(z.object({ triggers: z.array(z.unknown()) }).parse(await before.json()).triggers).toEqual([]);
+
+      const unavailableCloud = await fetch(`${BASE}/api/internal/trigger-requests`, {
+        method: "POST",
+        headers: internalHeaders,
+        body: JSON.stringify({
+          fromBotId: bot.id,
+          fromThreadId: bot.threadId,
+          action: "create",
+          kind: "schedule",
+          routine: {
+            name: "Cloud brief",
+            instructions: "Summarize today's priorities in the Cloud VM.",
+            schedule: { type: "weekly", time: "09:00", weekdays: ["monday"] },
+            runOn: "cloud",
+          },
+        }),
+      });
+      expect(unavailableCloud.status).toBe(409);
+      expect(await unavailableCloud.json()).toMatchObject({
+        error: expect.stringMatching(/^Bots here can get their own cloud desktops from Boat, a paid service\. Connect your Boat account in AI › Other services\./),
+      });
+
+      const proposed = await fetch(`${BASE}/api/internal/trigger-requests`, {
+        method: "POST",
+        headers: internalHeaders,
+        body: JSON.stringify({
+          fromBotId: bot.id,
+          fromThreadId: bot.threadId,
+          action: "create",
+          kind: "schedule",
+          routine: {
+            name: "Weekday brief",
+            instructions: "Summarize the priorities for today.",
+            schedule: {
+              type: "weekly",
+              time: "09:00",
+              weekdays: ["monday", "tuesday", "wednesday", "thursday", "friday"],
+            },
+            runOn: "computer",
+            durationMinutes: 30,
+          },
+        }),
+      });
+      expect(proposed.status).toBe(201);
+      const proposal = z.object({ requestId: z.string(), state: z.literal("applied"), appliedBy: z.literal("self"), result: z.object({ resultId: z.string() }).passthrough() })
+        .passthrough().parse(await proposed.json());
+      routineId = proposal.result.resultId;
+      const state = (await api("GET", "/api/bots")).body;
+      const card = state.bots
+        .find((candidate: { id: string }) => candidate.id === bot.id)
+        ?.messages.find((message: { card?: { requestId?: string } }) => message.card?.requestId === proposal.requestId);
+      expect(card?.card).toMatchObject({
+        tool: "schedule_routine",
+        answered: "allow",
+        autoApplied: true,
+        routineRequest: { botId: bot.id, threadId: bot.threadId, resultId: routineId, undo: { name: "Weekday brief" } },
+      });
+      await expect.poll(async () => {
+        const decisions = (await api("GET", "/api/decisions")).body.decisions;
+        return decisions
+          .filter((decision: { requestId?: string }) => decision.requestId === proposal.requestId)
+          .map((decision: { decision: string; source: string }) => `${decision.decision}:${decision.source}`)
+          .sort();
+      }).toEqual(["auto-approved:self"]);
+
+      const after = await api("GET", "/api/routines");
+      const confirmedRoutine = after.body.routines.find((routine: { id: string }) => routine.id === routineId);
+      expect(confirmedRoutine).toMatchObject({
+        botId: bot.id,
+        sourceThreadId: bot.threadId,
+      });
+      const duplicate = await api("POST", `/api/threads/${bot.threadId}/respond`, {
+        requestId: proposal.requestId,
+        behavior: "allow",
+      });
+      expect(duplicate.body.alreadySettled).toBe(true);
+      expect((await api("GET", "/api/routines")).body.routines
+        .filter((routine: { botId: string }) => routine.botId === bot.id)).toHaveLength(1);
+
+      const badTarget = await fetch(`${BASE}/api/internal/trigger-requests`, {
+        method: "POST",
+        headers: internalHeaders,
+        body: JSON.stringify({
+          fromBotId: bot.id,
+          fromThreadId: bot.threadId,
+          action: "create",
+          kind: "schedule",
+          forBotId: "bot-that-does-not-exist",
+          routine: {
+            name: "Nowhere brief",
+            instructions: "Should never be scheduled.",
+            schedule: { type: "weekly", time: "09:00", weekdays: ["monday"] },
+            runOn: "computer",
+          },
+        }),
+      });
+      expect(badTarget.status).toBe(404);
+      expect(z.object({ error: z.string() }).parse(await badTarget.json()).error).toMatch(/list_bots/);
+
+      const teammate = (await api("POST", "/api/bots", {})).body.bot;
+      const crossProposed = await fetch(`${BASE}/api/internal/trigger-requests`, {
+        method: "POST",
+        headers: internalHeaders,
+        body: JSON.stringify({
+          fromBotId: bot.id,
+          fromThreadId: bot.threadId,
+          action: "create",
+          kind: "schedule",
+          forBotId: teammate.id,
+          routine: {
+            name: "Teammate brief",
+            instructions: "Summarize for the teammate every weekday.",
+            schedule: { type: "weekly", time: "08:30", weekdays: ["monday"] },
+            runOn: "computer",
+            durationMinutes: 30,
+          },
+        }),
+      });
+      expect(crossProposed.status).toBe(201);
+      // Applied at once for a teammate too (Triggers v2): no card waits on the person.
+      const crossProposal = z.object({ requestId: z.string(), state: z.literal("applied"), result: z.object({ resultId: z.string() }).passthrough() }).passthrough().parse(await crossProposed.json());
+      const crossState = (await api("GET", "/api/bots")).body;
+      const crossCard = crossState.bots
+        .find((candidate: { id: string }) => candidate.id === bot.id)
+        ?.messages.find((message: { card?: { requestId?: string } }) => message.card?.requestId === crossProposal.requestId);
+      expect(crossCard?.card.title).toContain(`for @${teammate.name}`);
+      const crossRoutine = (await api("GET", "/api/routines")).body.routines
+        .find((routine: { id: string }) => routine.id === crossProposal.result.resultId);
+      expect(crossRoutine).toMatchObject({ botId: teammate.id, sourceThreadId: bot.threadId, enabled: true });
+      expect((await api("PATCH", `/api/bots/${teammate.id}`, {
+        modelSelection: { instanceId: "ghost", model: "unavailable-fixture" },
+      })).status).toBe(200);
+      expect((await api("POST", `/api/bots/${teammate.id}/read`, { threadId: teammate.threadId })).status).toBe(200);
+      const crossEvents = await openSse(`${BASE}/api/events`);
+      let crossRun;
+      try {
+        crossRun = await api("POST", `/api/routines/${crossRoutine.id}/run`);
+        const failedNotice = await crossEvents.until(
+          (frame) => frame.kind === "notify" && frame.notification?.kind === "routine-failed",
+          5_000,
+        );
+        expect(failedNotice.notification).toMatchObject({ botId: teammate.id, threadId: teammate.threadId });
+      } finally {
+        crossEvents.close();
+      }
+      expect(crossRun.status).toBe(201);
+      await expect.poll(async () => {
+        const destination = (await api("GET", `/api/threads/${teammate.threadId}/messages`)).body;
+        return destination.messages.filter(
+          (message: { automation?: { runId?: string; failed?: true } }) =>
+            message.automation?.runId === crossRun.body.run.id && message.automation?.failed === true,
+        );
+      }, { timeout: 5_000 }).toHaveLength(1);
+      expect((await api("GET", `/api/threads/${bot.threadId}/messages`)).body.messages.some(
+        (message: { automation?: { runId?: string }; routineRun?: { runId?: string } }) =>
+          message.automation?.runId === crossRun.body.run.id || message.routineRun?.runId === crossRun.body.run.id,
+      )).toBe(false);
+      const crossStateAfterRun = (await api("GET", "/api/bots?messages=0")).body;
+      expect(crossStateAfterRun.bots.find((candidate: { id: string }) => candidate.id === teammate.id)
+        ?.tasks.find((task: { threadId: string }) => task.threadId === teammate.threadId)?.unread).toBe(true);
+
+      expect((await api("PATCH", `/api/bots/${teammate.id}`, { section: "Private routine work" })).status).toBe(200);
+      const movedRun = await api("POST", `/api/routines/${crossRoutine.id}/run`);
+      expect(movedRun.status).toBe(201);
+      await expect.poll(async () => {
+        const runs = (await api("GET", "/api/routines")).body.runs;
+        return runs.find((run: { id: string }) => run.id === movedRun.body.run.id)?.status;
+      }, { timeout: 5_000 }).toBe("failed");
+      expect((await api("GET", `/api/threads/${bot.threadId}/messages`)).body.messages.some(
+        (message: { automation?: { runId?: string }; routineRun?: { runId?: string } }) =>
+          message.automation?.runId === movedRun.body.run.id || message.routineRun?.runId === movedRun.body.run.id,
+      )).toBe(false);
+      await api("DELETE", `/api/bots/${teammate.id}`);
+
+      // The fixture turn is hung: once stopped, the ghost provider forces a deterministic dispatch failure.
+      expect((await api("POST", `/api/bots/${bot.id}/interrupt`)).status).toBe(200);
+      await expect.poll(async () => {
+        const current = (await api("GET", "/api/bots?messages=0")).body.bots
+          .find((candidate: { id: string }) => candidate.id === bot.id);
+        return Boolean(current?.busy);
+      }, { timeout: 5_000 }).toBe(false);
+      expect((await api("PATCH", `/api/bots/${bot.id}`, {
+        modelSelection: { instanceId: "ghost", model: "unavailable-fixture" },
+      })).status).toBe(200);
+      const sibling = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Unrelated selected thread" });
+      expect(sibling.status).toBe(201);
+      expect((await api("POST", `/api/bots/${bot.id}/read`, { threadId: bot.threadId })).status).toBe(200);
+
+      const routineEvents = await openSse(`${BASE}/api/events`);
+      try {
+        const queued = await api("POST", `/api/routines/${routineId}/run`);
+        expect(queued.status).toBe(201);
+        const failedNotice = await routineEvents.until(
+          (frame) =>
+            frame.kind === "notify" &&
+            frame.notification?.kind === "routine-failed" &&
+            frame.notification?.botId === bot.id,
+          5_000,
+        );
+        expect(failedNotice.notification.threadId).toBe(bot.threadId);
+
+        await expect.poll(async () => (await api("GET", "/api/routines")).body.runs
+          .find((run: { id: string }) => run.id === queued.body.run.id)?.status, { timeout: 5_000 }).toBe("failed");
+        const current = (await api("GET", "/api/bots")).body.bots
+          .find((candidate: { id: string }) => candidate.id === bot.id);
+        expect(current.tasks.find((task: { threadId: string }) => task.threadId === bot.threadId)?.unread).toBe(true);
+        expect(current.tasks.find((task: { threadId: string }) => task.threadId === sibling.body.task.threadId)?.unread).toBeFalsy();
+        // Made in this chat: no card per run, and the failure is one line there.
+        const chatLines = (await api("GET", `/api/threads/${bot.threadId}/messages`)).body.messages as Array<{
+          kind?: string; routineRun?: { runId?: string }; automation?: { runId?: string; failed?: true };
+        }>;
+        expect(chatLines.filter((message) => message.kind === "routine.run" && message.routineRun?.runId === queued.body.run.id)).toHaveLength(0);
+        expect(chatLines.filter((message) => message.automation?.runId === queued.body.run.id && message.automation?.failed)).toHaveLength(1);
+        const failedRun = (await api("GET", "/api/routines")).body.runs.find((run: { id: string }) => run.id === queued.body.run.id);
+        expect(failedRun).toMatchObject({ routineId, routineName: "Weekday brief", status: "failed" });
+        expect(failedRun.threadId).not.toBe(bot.threadId);
+
+        expect((await api("POST", `/api/bots/${bot.id}/read`, { threadId: bot.threadId })).status).toBe(200);
+        expect((await api("POST", `/api/routine-runs/${queued.body.run.id}/seen`)).status).toBe(200);
+        const afterSeen = (await api("GET", "/api/bots?messages=0")).body.bots
+          .find((candidate: { id: string }) => candidate.id === bot.id);
+        expect(afterSeen.unread).toBe(false);
+
+        const refreshedToken = await mintTestCapability(BASE, bot.id, bot.threadId);
+        const refreshedHeaders = {
+          authorization: `Bearer ${refreshedToken}`,
+          "content-type": "application/json",
+        };
+        const grounded = await fetch(
+          `${BASE}/api/internal/triggers?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
+          { headers: refreshedHeaders },
+        );
+        const groundedBody = z.object({
+          triggers: z.array(z.object({
+            id: z.string(),
+            latestRun: z.object({
+              status: z.string(),
+              scheduledFor: z.string().nullable(),
+              startedAt: z.string().nullable(),
+              finishedAt: z.string().nullable(),
+              output: z.string().nullable(),
+              error: z.string().nullable(),
+              executionThreadId: z.string().nullable(),
+            }).nullable(),
+          }).passthrough()),
+        }).parse(await grounded.json());
+        expect(groundedBody.triggers.find((routine) => routine.id === routineId)?.latestRun).toMatchObject({
+          status: "failed",
+          startedAt: expect.any(String),
+          finishedAt: expect.any(String),
+          error: expect.stringMatching(/provider instance "ghost" is unavailable/i),
+          executionThreadId: failedRun.threadId,
+        });
+      } finally {
+        routineEvents.close();
+      }
+
+      const orphanSource = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Temporary routine source" });
+      expect(orphanSource.status).toBe(201);
+      const orphanThreadId = z.object({
+        task: z.object({ threadId: z.string() }),
+      }).parse(orphanSource.body).task.threadId;
+      const orphanToken = await mintTestCapability(BASE, bot.id, orphanThreadId);
+      const orphanHeaders = {
+        authorization: `Bearer ${orphanToken}`,
+        "content-type": "application/json",
+      };
+      const orphanProposalResponse = await fetch(`${BASE}/api/internal/trigger-requests`, {
+        method: "POST",
+        headers: orphanHeaders,
+        body: JSON.stringify({
+          fromBotId: bot.id,
+          fromThreadId: orphanThreadId,
+          action: "create",
+          kind: "schedule",
+          routine: {
+            name: "Orphan-safe brief",
+            instructions: "Summarize without recreating the deleted source.",
+            schedule: { type: "weekly", time: "09:00", weekdays: ["monday"] },
+            runOn: "computer",
+          },
+        }),
+      });
+      expect(orphanProposalResponse.status).toBe(201);
+      const orphanProposal = z.object({ result: z.object({ resultId: z.string() }).passthrough() }).passthrough().parse(await orphanProposalResponse.json());
+      orphanRoutineId = orphanProposal.result.resultId;
+      expect((await api("DELETE", `/api/bots/${bot.id}/tasks/${orphanThreadId}`)).status).toBe(200);
+      expect(storedMessageCount(orphanThreadId)).toBe(0);
+
+      const orphanRun = await api("POST", `/api/routines/${orphanRoutineId}/run`);
+      expect(orphanRun.status).toBe(201);
+      await expect.poll(async () => {
+        const runs = (await api("GET", "/api/routines")).body.runs;
+        return runs.find((run: { id: string }) => run.id === orphanRun.body.run.id)?.status;
+      }, { timeout: 5_000 }).toBe("failed");
+      expect(storedMessageCount(orphanThreadId)).toBe(0);
+
+      // Calendar-created routines may predate chat-card redaction.
+      const fakeSecret = `Bearer ${"a".repeat(24)}`;
+      const fakeNameSecret = `sk-proj-${"b".repeat(24)}`;
+      const legacy = await api("POST", "/api/routines", {
+        name: `Legacy ${fakeNameSecret}`,
+        continuity: true,
+        runOnStartup: true,
+        prompt: `${fakeSecret}\n${"Review the archive. ".repeat(180)}`,
+        botId: bot.id,
+        runOn: "computer",
+        enabled: false,
+        schedule: {
+          type: "interval",
+          everyMinutes: 15,
+          anchorAt: Date.parse("2026-08-28T10:00:00Z"),
+          weekdays: [1, 3, 5],
+          window: { start: "09:00", end: "17:00" },
+          endsAt: Date.parse("2026-09-30T18:00:00Z"),
+        },
+      });
+      legacyRoutineId = legacy.body.routine.id;
+      const finalToken = await mintTestCapability(BASE, bot.id, bot.threadId);
+      const finalHeaders = {
+        authorization: `Bearer ${finalToken}`,
+        "content-type": "application/json",
+      };
+      const listed = await fetch(
+        `${BASE}/api/internal/triggers?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
+        { headers: finalHeaders },
+      );
+      expect(listed.status).toBe(200);
+      const listedBody = z.object({
+        triggers: z.array(z.object({
+          id: z.string(),
+          instructions: z.string(),
+          instructionsTruncated: z.boolean(),
+        }).passthrough()),
+      }).parse(await listed.json());
+      const legacyResult = listedBody.triggers.find((routine) => routine.id === legacyRoutineId)!;
+      expect(legacyResult.continuity).toBe(true);
+      expect(legacyResult.runOnStartup).toBe(true);
+      expect(legacyResult.instructions).not.toContain(fakeSecret);
+      expect(legacyResult.name).not.toContain(fakeNameSecret);
+      expect(legacyResult.instructions).toContain("redacted");
+      expect(legacyResult.instructionsTruncated).toBe(true);
+      expect(legacyResult.schedule).toEqual({
+        type: "interval",
+        everyMinutes: 15,
+        anchorAt: "2026-08-28T10:00:00.000Z",
+        weekdays: ["monday", "wednesday", "friday"],
+        window: { start: "09:00", end: "17:00" },
+        endsAt: "2026-09-30T18:00:00.000Z",
+      });
+
+      const wrongThread = await fetch(`${BASE}/api/internal/trigger-requests`, {
+        method: "POST",
+        headers: finalHeaders,
+        body: JSON.stringify({
+          fromBotId: bot.id,
+          fromThreadId: "not-this-bots-thread",
+          action: "pause",
+          triggerId: routineId,
+        }),
+      });
+      expect(wrongThread.status).toBe(403);
+    } finally {
+      if (legacyRoutineId) await api("DELETE", `/api/routines/${legacyRoutineId}`);
+      if (orphanRoutineId) await api("DELETE", `/api/routines/${orphanRoutineId}`);
+      if (routineId) await api("DELETE", `/api/routines/${routineId}`);
+      await api("POST", `/api/bots/${bot.id}/interrupt`);
+      await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
 });

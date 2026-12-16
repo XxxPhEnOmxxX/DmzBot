@@ -286,14 +286,20 @@ describe("harness HTTP API", () => {
     try {
     // In server mode a bot is its creator's until shared, by the person's key.
     expect((await api("PATCH", `/api/bots/${bot.id}`, { visibility: { people: [personKeyOf(person.person.id)] } })).status).toBe(200);
+    // The bot's main conversation is its creator's alone; the person writes in one of their own.
+    expect(await person.api("POST", `/api/bots/${bot.id}/messages`, { text: "into the owner's", threadId: bot.threadId }))
+      .toEqual({ status: 404, body: { error: "no such conversation" } });
+    const opened = await person.api("POST", `/api/bots/${bot.id}/tasks`, { title: "Ana's" });
+    expect(opened.status).toBe(201);
+    const { threadId } = opened.body.task;
 
-    const theirs = await person.api("POST", `/api/bots/${bot.id}/messages`, { text: "from the paired person" });
+    const theirs = await person.api("POST", `/api/bots/${bot.id}/messages`, { text: "from the paired person", threadId });
     expect(theirs.status).toBe(202);
     expect(theirs.body.message).toMatchObject({ role: "user", sender: { name: "Ana Lima" } });
 
     // A message steers into a turn its engine is running; one sent while that turn is still being set up waits for it.
     await expect.poll(() => claudePrompts().some((line) => line.includes("from the paired person")), { timeout: 10_000 }).toBe(true);
-    const steered = await person.api("POST", `/api/bots/${bot.id}/messages`, { text: "and one more" });
+    const steered = await person.api("POST", `/api/bots/${bot.id}/messages`, { text: "and one more", threadId });
     expect(steered.status).toBe(202);
     expect(steered.body.message).toMatchObject({ steered: true, sender: { name: "Ana Lima" } });
 
@@ -311,7 +317,7 @@ describe("harness HTTP API", () => {
     expect(mine.body.message.steered).toBeUndefined();
 
     const bots = (await api("GET", "/api/bots?messages=30")).body.bots;
-    const theirMessages = bots.find((b: any) => b.id === bot.id)?.messages ?? [];
+    const theirMessages = (await person.api("GET", `/api/threads/${threadId}/messages`)).body.messages;
     const myMessages = bots.find((b: any) => b.id === second.body.bot.id)?.messages ?? [];
     const personKey = theirMessages.find((m: any) => m.text === "from the paired person")?.sender?.id;
     expect(personKey).toMatch(/^p_[\w-]{22}$/);
@@ -324,7 +330,8 @@ describe("harness HTTP API", () => {
     } finally {
       // Stop the fixture turns and remove the bots: anything left running fails a later test.
       for (const id of cleanup) {
-        await api("POST", `/api/bots/${id}/interrupt`).catch(() => undefined);
+        const tasks = (await api("GET", "/api/bots?messages=0")).body.bots.find((b: any) => b.id === id)?.tasks ?? [];
+        for (const task of tasks) await api("POST", `/api/bots/${id}/interrupt`, { threadId: task.threadId }).catch(() => undefined);
         await api("DELETE", `/api/bots/${id}`).catch(() => undefined);
       }
     }
@@ -576,10 +583,7 @@ describe("harness HTTP API", () => {
       expect((await api("PATCH", `/api/groups/${room.id}`, { memberIds: [other.id] })).status).toBe(200);
 
       expect((await api("DELETE", `/api/groups/${room.id}`)).status).toBe(200);
-      const afterDelete = (await api("GET", "/api/routines")).body.routines.find(
-        (routine: { id: string }) => routine.id === routineId,
-      );
-      expect(afterDelete).toMatchObject({ enabled: false, nextRunAt: null, groupId: room.id });
+      // What the routine is left as is asserted in local mode below (finding D2).
     } finally {
       await api("DELETE", `/api/routines/${routineId}`).catch(() => undefined);
       await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
@@ -961,5 +965,57 @@ describe("harness HTTP API in local mode", () => {
     expect(fleet.status).toBe(404);
     expect(fleet.body.error).toContain("No fleet agent");
     expect((await api("POST", "/api/fleet/workspaces", { slug: "acme", admins: ["a@b.test"] })).status).toBe(404);
+  });
+
+  // Finding D2 (2026-12-14-26): in server mode a deleted room's routine is hidden from its owner too (server/bot-visibility.ts, routineVisible).
+  it("protects a team-goal lead and pauses the routine when its room is deleted", async () => {
+    const [lead, other] = await Promise.all([api("POST", "/api/bots"), api("POST", "/api/bots")]).then(
+      (created) => created.map((response) => response.body.bot),
+    );
+    const room = (await api("POST", "/api/groups", {
+      name: "Scheduled team",
+      memberIds: [lead.id, other.id],
+      setup: { bulletin: "", defaultResponder: { kind: "member", botId: lead.id } },
+    })).body.group;
+    const created = await api("POST", "/api/routines", {
+      name: "Daily room goal",
+      prompt: "Prepare the daily team report",
+      target: "room-goal",
+      groupId: room.id,
+      botId: lead.id,
+      runOn: "computer",
+      enabled: true,
+      schedule: { type: "daily", time: "10:00", weekdays: [1, 2, 3, 4, 5] },
+    });
+    expect(created.status).toBe(201);
+    const routineId = created.body.routine.id;
+    try {
+      expect((await api("PATCH", `/api/bots/${other.id}`, { chiefOfStaff: true })).status).toBe(200);
+      const chiefToken = await mintTestCapability(BASE, other.id, other.threadId);
+      const internalBlocked = await chiefRoomRequest(BASE, chiefToken, "manage-room", {
+        roomId: room.id, action: "remove_members", memberIds: [lead.id],
+      });
+      expect(internalBlocked.status).toBe(409);
+      expect(internalBlocked.body.error).toMatch(/pause or reassign.*team-goal routine/i);
+      const blocked = await api("PATCH", `/api/groups/${room.id}`, { memberIds: [other.id] });
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.error).toMatch(/pause or reassign.*team-goal routine/i);
+
+      expect((await api("PATCH", `/api/routines/${routineId}`, {
+        botId: other.id,
+      })).status).toBe(200);
+      expect((await api("PATCH", `/api/groups/${room.id}`, { memberIds: [other.id] })).status).toBe(200);
+
+      expect((await api("DELETE", `/api/groups/${room.id}`)).status).toBe(200);
+      const afterDelete = (await api("GET", "/api/routines")).body.routines.find(
+        (routine: { id: string }) => routine.id === routineId,
+      );
+      expect(afterDelete).toMatchObject({ enabled: false, nextRunAt: null, groupId: room.id });
+    } finally {
+      await api("DELETE", `/api/routines/${routineId}`).catch(() => undefined);
+      await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
+      await api("DELETE", `/api/bots/${lead.id}`).catch(() => undefined);
+      await api("DELETE", `/api/bots/${other.id}`).catch(() => undefined);
+    }
   });
 });
