@@ -401,11 +401,71 @@ Só com `useIndexServer({ serverMode: true })`, sem outra mudança, um arquivo p
 | **só o dono/administrador** | `index-13` (conectar um app pelo cartão é do administrador, e o membro só alcança a autorização), `index-16` (anexos privados e imagens só da mensagem certa) | ficam, com o membro e o administrador semeados |
 | **navegador remoto com cookie** | `index-16`: vídeo acima do limite numa sessão de navegador remoto | a sessão da pessoa semeada pelo proxy |
 
-### Não migram (bloco próprio com `serverMode: false`, `decisions.md#preparo-3b-3c-da-14-26`, arquivos mistos)
+### Não migram (bloco próprio com `serverMode: false`, `decisions.md#preparo-3b-3c-da-14-26`)
 
-Lista preliminar, conferida caso a caso no commit do lote:
-- `index`:
-  - a autoridade de loopback;
-  - a tela da frota (`/api/fleet` sai no passo 4, M1 §4.2).
-- `index-9`: a renovação da instalação por pareamento.
-- `index-11`: os casos da VM local (contêiner local, que sai no passo 4, M1 §4.2) e o celular pareado que pede a VM local.
+Corpo igual ao de antes do lote. O bloco sai no 4b, salvo o que a coluna da direita exige antes.
+
+| Arquivo | Caso | Motivo | Sai com |
+| --- | --- | --- | --- |
+| `index` | autoridade de loopback; tela da frota; `/api/health` com o estático | só existem no modo local | passo 4 (M1 §4.2, §4.7) |
+| `index-2` | nome da pessoa no aviso | achado D6 | decisão do D6 |
+| `index-3`, `index-11` | instalação e limpeza do agent-browser (5 e 2 execuções) | agent-browser desligado no modo servidor | passo 4 |
+| `index-7` | dono do cartão de credencial durante o salvamento cifrado do telefone | quem salva é o desktop que embute o servidor (`process.parentPort`); sem ele o pedido fica sem resposta | passo 4 |
+| `index-9` | renovação da instalação por pareamento | o pareamento não existe no modo servidor | passo 4 |
+| `index-9` | 7 casos de MCP por URL e OAuth (8 falhas com o `wip`) | o MCP e o OAuth falsos ficam no loopback, que `server/safe-fetch.ts` bloqueia | **pendência da Q318, abaixo** |
+| `index-11` | VM local; celular pareado que a pede | Local VM e pareamento | passo 4 (M1 §4.2) |
+| `index-15` | os 2 casos que cruzam conversas | no modo servidor o desenho é o oposto; ver desvios | passo 4 |
+| `index`, `index-4`, `index-5`, `index-8`, `index-11`, `index-12`, `index-14` | achados D1 a D5, D7, D8 e D10 | ver achados | decisão de cada achado |
+
+### Pendência obrigatória antes do 4b (Q318)
+
+O 4b.7 apaga os blocos locais. Estas invariantes ficaram só neles (`index-9`) e precisam de um equivalente no modo servidor **antes**:
+1. o OAuth de um MCP só se completa na sessão de administrador que o começou: outra sessão recebe 404, o membro 403;
+2. o cabeçalho secreto de um MCP por URL nunca volta numa resposta;
+3. o token e o `clientSecret` do OAuth nunca voltam numa resposta, e o arquivo dos tokens é 0600;
+4. o retorno do OAuth com estado forjado ou repetido é recusado (400), e o já usado também (409).
+
+### Achados (nenhum produto mudado)
+
+| Id | O que acontece no modo servidor | Evidência |
+| --- | --- | --- |
+| D1 | apagada a conversa, o dono não devolve mais o computador que tomou por ela | `POST /api/bots/:id/computer/control` `release` → 404 `no such conversation`; `server/host/team-private.ts:21` |
+| D2 | a rotina de uma sala apagada some para o dono | `DELETE /api/routines/:id` → 404 `no such routine`; `server/bot-visibility.ts`, `routineVisible` |
+| D3 | o dono lista um departamento vazio, mas não o ordena | `GET /api/sidebar-sections` → `["Probe C"]`; `PUT …/order` com ele → 400 `unknown department: Probe C`; `server/routes/sidebar-sections.ts:101,154` |
+| D4 | a saudação do bot novo não diz o nome da pessoa | `Hi, I'm Scout. What would you like me to do?`; `server/index.ts:2571` lê `cfg.profile`, que o modo servidor não grava |
+| D5 | apagado o bot, a auditoria dele fica mascarada até para o dono | a mesma linha de `GET /api/decisions` antes: `botId`, `rule: "composio"`, resumo; depois: `botId: "private"`, `threadId: ""`, sem regra nem resumo; `server/host/private-records.ts`, `decisionRow`. **Confirmado** |
+| D6 | o aviso não traz o nome da pessoa | `server/index.ts:2595`, `people: () => []` |
+| D7 | **todo passo de objetivo de uma sala age por ninguém** e perde as permissões, mesmo quando o dono o pediu | `mcp__computer__screenshot` do membro → `This action needs the permission bots.trust`. `runGroupGoalStep` (`server/index.ts:10201`) não passa `operation` a `runGroupMemberTurn`, e `turnActors.roomTurn` (`:9272`) recebe `undefined`. Visto com um log temporário: `turnActorOf` → `null` no líder e no membro. Contraria `server/host/turn-actor.ts:96` ("or the goal that line set") e o caso de `turn-actor.test.ts`, que chama `roomTurn` direto. Falha fechada: não abre acesso |
+| D8 | no `usage.csv`, o custo das respostas de configuração de um bot perde a conversa até para o dono | linha `…,Bookkeeper,claude-haiku-5-5,claudeAgent,Bot to bot,…,reported,,,`: a conversa `setup-suggestions-…` não é de ninguém; `usageRow` |
+| D9 | trocar o modelo em massa dá 409 num bot com mais de uma conversa | `PATCH /api/bots/:id` `{modelSelection, keepThreadModels:true}` → 409 `This bot has more than one thread…`. `src/lib/team-bulk-settings.ts:107` monta esse corpo sem `threadId`, e `TeamSettingsDialog.tsx:89` o envia assim. Pedido provado; a tela não foi aberta |
+| D10 | apagada a conversa de origem de uma rotina, o dono não a executa mais | `POST /api/routines/:id/run` → 404; mesma raiz aparente do D2 |
+| D11 | `profile.name` de `GET` e `PUT /api/config` vem vazio mesmo com nome na conta | `""` para Ana Souza, e `/api/me` devolve `Ana Souza`; `memberProfile` (`server/host/cloud-team-host.ts:89`) não lê a conta |
+
+D1, D2, D5 e D10 parecem ter uma raiz só: conversa ou sala apagada passa a não ser de ninguém, nem de quem era. É leitura do código, não prova.
+
+### Desvios
+
+- **Bots sem dono** (caso B; `index-4`, `index-5` ×2, `index-10`): o modo servidor os cria por caminho real. O primeiro bot do servidor nasce sem dono (`Store.seedIfEmpty`), e o Chief sem dono cria bots sem dono (`Store.applyTeamSetup`). `departmentBots` (`index-fixture.ts`) segue esse caminho por `POST /api/internal/create-bot`, com um bot semeado como Chief enquanto cria, e confere que `createdBy` não veio.
+- **`index-15`**: no modo servidor, sala, conversa privada e outra sala não se leem (`server/audience.ts`, `mayRead`). Os 2 casos afirmam isso: busca vazia, leitura 404 nos três sentidos e nenhum aviso.
+- **`index-13`, "member authorize"**: o cartão foi para uma sala que o membro lê, e a recusa voltou a ser o 403 `lacksScope` (`admin`). O `wip` aceitava um 404, que não provava a permissão.
+- **`index-13`, perfil no cofre externo**: a asserção voltou; o perfil é o da pessoa e não vai ao disco da configuração.
+- **`index-14`, perfil**: o nome e o endereço enviados não valem; a conta manda.
+- **Rota desconhecida** (`route_undeclared`): a recusa padrão é de `server/identity/route-gate.ts:36,41`, coberta por `identity/route-gate.test.ts:89`, `identity/authorization.e2e.test.ts:59` e `identity/internal-routes.e2e.test.ts:113`.
+- **`index-5`, imagem na sala**: a linha da pessoa traz o nome dela, sem aspas JSON. As aspas só entram com uma nota de origem (`server/host/room-transcript.ts:65`), como a do pedido por loopback.
+- **`index-12`, `index-8`, `index-14`, `index`**: a parte que o achado quebra saiu do caso no modo servidor e está inteira no bloco local.
+
+### Catraca dos arquivos mistos (commit próprio)
+
+- `STILL_LOCAL` só vê arquivos sem nenhum marcador do modo servidor. `MIXED_LOCAL` lista os que têm o marcador e ainda lançam um servidor local, com quantos `serverMode: false` (fora de comentário).
+- Falha com arquivo misto novo ou contagem maior, e pede para regenerar quando ela cai. O mesmo comando escreve as duas listas; o 4b esvazia a nova.
+- **Vermelho visto**: os testes sem a implementação; um `serverMode: false` a mais no `index-16` (arquivo novo) e no `index-15` (1 → 2), desfeitos depois.
+- **Desvio da proposta**: o arquivo também precisa lançar um servidor. Sem isso entravam 4 testes de unidade que só passam a opção a uma função (`bot-box/credential-ratchet`, `bot-box/sign-in-masks`, `browser/egress/registry`, `host/agent-network`).
+- **Limites**: um lançamento sem `serverMode` num arquivo já marcado escapa das duas listas (fecha no 3d). Comentário é retirado sem parser: `/* */` e `//` no começo da linha ou depois de espaço; um ` //` dentro de um texto esconderia o resto daquela linha.
+
+### Verificação final
+
+Um arquivo por vez (`--maxWorkers=2 --no-file-parallelism`), na árvore dos commits finais, em duas metades de cerca de 7 min 30 s: **368 passaram e 1 falhou**. Passam: `index` 28, `-2` 29, `-3` 15, `-4` 13, `-5` 18, `-6` 13, `-7` 16, `-8` 34, `-9` 22, `-10` 29, `-11` 27, `-12` 12, `-13` 20, `-14` 22, `-15` 27, `-16` 43. A conta inclui os casos que rodam nos dois modos.
+
+**Intermitente**: `index-16`, "sends browser-visible heartbeats…", `expected 182 to be 181`. Outro evento entrou entre o `hello` e a mudança que o teste faz; qual foi não se sabe. O caso falhou em 1 de 4 rodadas completas do arquivo e passou em 5 isoladas; a última completa deu 44 de 44. O arquivo não mudou depois do `wip`, e a asserção ficou como está. Não foi comparado com a `origin/main`.
+
+Fixture (`server-fixture`, `fixture-fetch`, `sse`) e catraca: 24 de 24. `oxlint --deny-warnings .` e os três `tsc` do `typecheck`: 0. Importadores e suíte ampla ficam para o GitHub Actions.
