@@ -98,8 +98,8 @@ it("makes DmzBot a new install's first bot, never deleted, hidden by its switch,
   }
 }, 120_000);
 
-// Local block (finding B6): in server mode a person's DmzBot is refused the notification tools from the start, as in a
-// shared workspace, so only the local server shows what it may do before sign-in members join.
+// Local block, leaves with the local mode: the whole feed of a personal install. Server mode is proved in
+// identity/own-dmzbot-notifications.e2e.test.ts.
 it("lets DmzBot read the unread notifications and mark finished work read, not once sign-in members share the workspace, and gives no other bot the tools", async () => {
   const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const api = async (path: string) => (await (await fetch(`${fixture.info.url}${path}`, { signal: AbortSignal.timeout(10_000) })).json()) as any;
