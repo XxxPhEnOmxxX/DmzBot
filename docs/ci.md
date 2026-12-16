@@ -495,7 +495,7 @@ When a PR's run is red only in tests the change does not touch (neither the
 test file nor the module it covers), the agent re-runs the failed jobs once,
 without asking (`gh run rerun <id> --failed`), and records it on the PR
 (`AGENTS.md`, Git; ADR 0006, item 7). If the same test fails again, the agent
-stops and takes it to the orchestrator; listing the test in
+stops and takes it to the user; listing the test in
 `ci-retry-list.json` is a separate, test-only fix. A test the change touches
 is never re-run. Starting a new workflow run still needs the user's request.
 
