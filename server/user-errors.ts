@@ -83,7 +83,7 @@ export const USER_ERROR = {
   "serverError.sideQuestion.failed": "Couldn't get an answer. Try again.",
   "serverError.sideQuestion.ended": "This side conversation has ended. Close it and ask again.",
   "serverError.sideQuestion.full": "This side conversation is full. Turn it into a fork to keep going.",
-  "serverError.spend.limitReached": "this workspace has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending",
+  "serverError.spend.limitReached": "this installation has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending",
   "serverError.usageCaps.invalid": "Send stops (unattended or everything), server and bots, each cap a number of dollars or tokens.",
   "serverError.usageCaps.noSuchBot": "No such bot: {bot}",
   "serverError.turn.threadBusy": "this thread is already working — interrupt it first",

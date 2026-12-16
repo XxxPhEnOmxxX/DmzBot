@@ -124,7 +124,7 @@ describe("spend against a monthly cap", () => {
       throw new Error("not refused");
     };
     expect(refusal()).toMatchObject({
-      message: "this workspace has reached its monthly spend limit of $8.00 — someone with Usage and limits can raise it under Settings → Spending",
+      message: "this installation has reached its monthly spend limit of $8.00 — someone with Usage and limits can raise it under Settings → Spending",
       errorKey: "serverError.spend.limitReached",
       errorParams: { limit: "$8.00" },
     });

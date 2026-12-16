@@ -12,7 +12,7 @@ export const CHAT_NOTICE = {
   "chat.notice.imageRouteFallback": "The image model is unavailable, so this turn used the main model.",
   "chat.notice.cutOffByRestart": "{name} was cut off by a restart; resuming",
   "chat.notice.stalled": "no activity for {minutes} minutes — the turn was stopped",
-  "chat.notice.spendLimit": "this workspace has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending",
+  "chat.notice.spendLimit": "this installation has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending",
   "chat.notice.stalledCommand": "the command `{command}` ran for {minutes} minutes without finishing and looks stuck — the turn was stopped",
   "chat.notice.unattendedTooLong": "this turn had nobody waiting on it and worked for {minutes} minutes, its limit — the turn was stopped",
   "chat.notice.unattendedRequests": "this turn had nobody waiting on it and made {count} requests to its AI, its limit — the turn was stopped",

@@ -31,7 +31,7 @@ vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 const { FailedTurnRow } = await import("./ChatView");
 
 const CREDITS = "Your OpenRouter account is out of credits. Add credits with OpenRouter, then run it again.";
-const SPEND_WORDS = "this workspace has reached its monthly spend limit of $5.00 — someone with Usage and limits can raise it under Settings → Spending";
+const SPEND_WORDS = "this installation has reached its monthly spend limit of $5.00 — someone with Usage and limits can raise it under Settings → Spending";
 // The row the server stores for its own spend-cap refusal: the English, and the notice's key beside it.
 const spendRow = (words = SPEND_WORDS) => failedTurnTool(words, { text: { key: "chat.notice.spendLimit", params: { limit: "$5.00" } } });
 const show = (tool: NonNullable<Message["tool"]>, room = false) =>
@@ -76,7 +76,7 @@ describe("a failed turn one setting fixes", () => {
     fixture.admin = false;
     const member = show(spendRow());
     expect(buttons(member)).toEqual([]);
-    expect(member).toContain("Ask the owner to raise the spend limit.");
+    expect(member).toContain("Ask someone with Usage and limits to raise the spend limit.");
   });
 
   it.each([

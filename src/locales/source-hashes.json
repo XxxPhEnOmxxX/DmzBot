@@ -1358,7 +1358,6 @@
       "chat.error.connectOwnAi": "105d53e0fc8b9d8f5d17d6af44d537d9ad264e8e231eb49d5d571ba1b492ebde",
       "chat.error.switchModel": "1f9189b2dc364a6490eba2dc6ac13977562ebe20f6d9cd648376bf28fee354f8",
       "chat.error.openSpending": "4e80753ff51d004936f8df044acefef809bbf60f4481ef64abe3b20031249b38",
-      "chat.error.askOwnerSpendLimit": "99e9049015fc7575e17457d032f8b046f6c8186e9a74197217d6ff21110a1dd8",
       "chat.error.raiseSpendLimitAdvanced": "8e1bf852e4a0db22f110115971472a0bc33b54f69c6db2dd4f5a8a9699ac2daa",
       "cloudPhone.action": "6d0b934b91beb27299ce08dc076a16805ce3cae918de0d271d2bea4a7ec9e708",
       "cloudPhone.failed": "f549181fa4b8fced2ee50a43de8f8ecf2abfd6e182ec1cbb98c1d394bb7a4d81",
@@ -13696,8 +13695,6 @@
       "server.spend.warnBody": "0aa9667a4d85f9634c038a44546b2bbec10094e6d5584ddf1f05eca096a3e1a3",
       "server.spend.capTitle": "ecaeb35933507176705387f6d36e9a402035b6645f9f402f197c791118617757",
       "server.spend.capBody": "36a0c477277d577651141643f3a80492dd2f1a764371888784dbb53874ad68bf",
-      "chat.notice.spendLimit": "964af90496022a5cba8ed580b2df67536facaf6692bef0f5a9dc10a76b384c28",
-      "serverError.spend.limitReached": "964af90496022a5cba8ed580b2df67536facaf6692bef0f5a9dc10a76b384c28",
       "serverError.usageCaps.invalid": "0dbf54b55e56b9cc0cce07f03353bcc3755b5dce101b9b090b1b212671291808",
       "serverError.usageCaps.noSuchBot": "3d65b6ecda3a36c0980be352c8ee2cb84e336360bb8a4a734b95f091fb2e2be5",
       "server.usageCap.refused": "b048900dce0f933c327227fe918d6b7dd4d04baadf2aced105b8eaa9d582acb6",
@@ -13708,7 +13705,10 @@
       "serverError.attachments.storageFullNoClear": "54a999c0ad3741aab4a472d64964db5e569186cf7f3bc637a043013d0f5794fc",
       "serverError.attachments.fileTooLarge": "39e6db88c8502e4b8b5dbf68b6ae357a0034a7ba85d07f4f684342b796c88e7b",
       "serverError.attachments.limitedTo": "3460c50851e3333d17cc681f45c8fe2935ea78a0b85424bd716ef0ce47a0bcb5",
-      "serverError.attachments.imageTooLarge": "f5b8a2ddb887a7ad79acd94162ea9958428777ef19923af58e96e470bacfd0c1"
+      "serverError.attachments.imageTooLarge": "f5b8a2ddb887a7ad79acd94162ea9958428777ef19923af58e96e470bacfd0c1",
+      "chat.error.askOwnerSpendLimit": "66ae2f35b49e9481f2213d3ea6b4b63c728dcf667a1a59ccc7551fb0b1bc6915",
+      "chat.notice.spendLimit": "ddd3bbf787385e9b8b84d250c8ea741b074a69a5188f6f24531cdac1d131af56",
+      "serverError.spend.limitReached": "ddd3bbf787385e9b8b84d250c8ea741b074a69a5188f6f24531cdac1d131af56"
     }
   }
 }
