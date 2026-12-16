@@ -104,13 +104,9 @@ const STILL_LOCAL: readonly string[] = [
   "scripts/testing/web-app-ui.e2e.test.ts",
   "scripts/testing/workspace-backup-ui.e2e.test.ts",
   "server/admin-activity.e2e.test.ts",
-  "server/agents-bridge.e2e.test.ts",
   "server/antigravity-account-api.test.ts",
   "server/app-settings.e2e.test.ts",
   "server/automation-reports.e2e.test.ts",
-  "server/boot-readiness.e2e.test.ts",
-  "server/bot-api-as-owner.e2e.test.ts",
-  "server/bot-api.e2e.test.ts",
   "server/bot-link-own.e2e.test.ts",
   "server/bot-link-servers.e2e.test.ts",
   "server/bot-link.e2e.test.ts",
@@ -451,6 +447,7 @@ const STILL_LOCAL: readonly string[] = [
 /** "file: n" of each file that runs in server mode and still launches n local servers. */
 // prettier-ignore
 const MIXED_LOCAL: readonly string[] = [
+  "server/bot-api-as-owner.e2e.test.ts: 1",
   "server/bot-thread-frames.e2e.test.ts: 1",
   "server/bot-usage.e2e.test.ts: 1",
   "server/chief-rooms.e2e.test.ts: 1",
