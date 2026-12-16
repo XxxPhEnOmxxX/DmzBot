@@ -2131,3 +2131,187 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **`{permission}`:** o cliente troca um id conhecido de `PERMISSIONS` por `permission.<id>.name` em `serverErrorText`.
   - **Entram** as recusas 400 e 404 de `server/routes/usage-caps.ts`; **ficam fora** a Bot API, as recusas de permissão fora de gasto, limite, upload e perfis, os formatos en-US de outros módulos e as frases de disco da 2026-12-12-09 trilha B.
   - Testes vermelhos primeiro, como no plano; o `source-hashes.json` se regenera com `--record-hashes` se conflitar com a 12-09. Code Review pelo #10.
+
+<a id="15-11-descartada"></a>
+
+## 2026-12-15 — Mudança 2026-12-15-11 descartada: o lançador do Chrome no Windows sai com o modo local
+
+- **Pergunta:** o caso do Windows do plano [`#plano-da-15-11`](#plano-da-15-11) falhou (PR #69, execução 49673599323): sem o lançador `.exe`, a reserva `.cmd` não abre o Chrome pelo agent-browser 0.45.0 e o bot fica sem navegador. A correção proposta era cair no navegador do motor.
+- **Citação:** "No caso o modo client utiliza o navegador da maquina"; à pergunta "Posso descartar a 2026-12-15-11 […]? Isso fecha o PR #69 sem merge.", o usuário respondeu "Sim, descartar".
+- **Escopo:** a 2026-12-15-11.
+- **Efeito:**
+  - a mudança fica `descartada`, sem código: com a 2026-12-14-26 o instalador do Windows não leva servidor nem motor de navegador ([spec](../contexts/servidor-e-conversas/specs/2026-12-14-retirar-modo-local.md)), e o navegador dos bots roda no servidor da empresa; o lançador do Windows só serve ao modo local, que sai;
+  - o PR #69 fecha sem merge; o teste do Windows e o ajuste de `verify-browser-identity.ts` ficam no histórico do PR;
+  - quem desenvolve o modo servidor no Windows sem o `.exe` segue sem navegador do bot até a 2026-12-14-26; não há instalação em uso.
+
+<a id="grok-bot-sai"></a>
+
+## 2026-12-15 — A migração do Grok Bot sai inteira, numa remoção própria (2026-12-15-14)
+
+- **Pergunta:** a 2026-12-14-20 trocaria só o título “Migrar do Grok Bot”, com a migração local ficando ([`#dependencias-da-12-09`](#dependencias-da-12-09), item 5). A sobra apontada na 2026-12-09-10 era o aviso da primeira abertura. O levantamento só de leitura mostrou que a função tem também o conector “DmzBot MCP” (`hand_off_task`, `task_status`), inerte desde a 2026-12-09-10 por depender do serviço de apps conectados, e que a 2026-12-14-26 tira as rotas no passo 4a.5, mas deixa a interface até o 6a ou o 7.
+- **Citação:** "Quero remover o aviso e a função de importar do grok bot"; às perguntas de trilha e do conector, "Sim, remoção" e "Sai junto".
+- **Escopo:** a nova 2026-12-15-14; a 2026-12-14-20; a 2026-12-14-26 (passo 4a.5).
+- **Validade:** até a entrega da 2026-12-15-14.
+- **Efeito:**
+  - **2026-12-15-14**, remoção, Interface e desktop (toca Integrações e serviços auxiliares): saem o aviso e o anúncio, a importação, as rotas `/api/setup-import/grok*`, o conector e o handoff, as chaves `grokMove.*` e `settings.import.grok*`, a página `move-from-grok-bot` e o evento `grok_move_popup`; a rota genérica `/api/setup-import` fica para o 4a.5 da 14-26;
+  - substitui o item 5 de `#dependencias-da-12-09` quanto ao Grok: a 2026-12-14-20 fica com os textos de Cloud do grupo de servidores em Dispositivos;
+  - executa antes do passo 4a da 2026-12-14-26, com spec curta e plano em arquivo para aprovação do usuário; o grilling são as perguntas acima e as decisões do orquestrador abaixo;
+  - **decisões do orquestrador:** a regra de backup de `grok-connector-key` fica (o arquivo pode existir em dados antigos; apagar dado é mudança separada); o id `grok-move-2026-11` fica em `DESKTOP_NOTICES` como retirado, como o `boat-credit-2026-11`; `removeOldCursorSignIn` sai junto, porque não há instalação em uso; os dados que a importação gravou nos bots ficam como dado comum deles.
+
+<a id="foco-na-14-26"></a>
+
+## 2026-12-15 — Foco na retirada do modo local depois da 12-09, da 14-18 e da 14-20
+
+- **Pergunta:** com 22 mudanças abertas e o time dividido, em que concentrar os executores.
+- **Citação:** "Após essas finalizarem 2026-12-12-09 2026-12-14-18 2026-12-14-20 vamos focar só na retirada do modo local"; à pergunta se a 2026-12-15-14 entra no foco, "Entra no foco".
+- **Escopo:** 2026-12-14-26, 2026-12-15-14 e as demais abertas.
+- **Validade:** até a entrega da 2026-12-14-26 ou até o usuário mudar.
+- **Efeito:**
+  - a 2026-12-12-09, a 2026-12-14-18 e a 2026-12-14-20 terminam; nenhuma outra mudança começa a execução;
+  - a 2026-12-15-14 conta como preparação do passo 4a da 2026-12-14-26 e segue (spec e plano ao usuário, execução antes do 4a);
+  - o plano curto da 2026-12-15-12, já feito só de leitura, fica guardado sem execução;
+  - os executores que ficam livres vão à 2026-12-14-26: os lotes do passo 3 e o preparo só de leitura dos passos seguintes, sem tocar arquivo de passo em execução.
+
+<a id="spec-e-plano-da-15-14"></a>
+
+## 2026-12-16 — Spec e plano da 2026-12-15-14 aprovados
+
+- **Pergunta:** aprovar a spec curta e o plano em arquivo da retirada do Grok Bot (branch `dev/2026-12-15-14-retirar-grok-bot`, commit `1871d5a9`): quatro commits (interface, servidor e `shared/`, desktop e scripts, documentação), cada um com a guarda `scripts/testing/grok-bot-retired.test.ts` vermelha antes, no molde da 2026-12-15-09; a lista de anúncios embutidos vazia, sem a variante `modal` nem a marca `grok`; a linha do registro ligada à spec no fechamento.
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-15-14.
+- **Validade:** até a entrega da 2026-12-15-14.
+- **Efeito:** a execução começa pelo plano, antes do passo 4a da 2026-12-14-26; a guarda de ausência é exceção aceita à regra "retirada pura não ganha teste de ausência" dos planos da 13-06 e da 14-26, como na 15-09; gate inteiro de remoção e Code Review pelo primeiro revisor livre.
+
+<a id="preparo-4a-pontos-do-3b"></a>
+
+## 2026-12-16 — Preparo do passo 4a da 2026-12-14-26: o que muda no 3b
+
+- **Pergunta:** o preparo só de leitura do 4a (`preparo-4a.md` §6, scratch) achou testes que o preparo do 3b conta como migrantes, mas cujo módulo sai no 4a, e oito testes que usam o `SessionRegistry` de `server/sessions.ts`, que sai na 4a.8.
+- **Citação:** decisão do orquestrador, dentro de [`#preparo-3b-3c-da-14-26`](#preparo-3b-3c-da-14-26) e do critério de M1 §3.2.
+- **Escopo:** 2026-12-14-26, PRs 3b e 3c.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - `bot-move-places.e2e` (L2, sai com a 4a.5) e `email-signin` (L3, sai com a 4a.8) não migram: entram no ledger com o passo que os leva, como manda `#preparo-3b-3c-da-14-26`;
+  - os oito testes de L2, L3, L6 e L7 que usam o `SessionRegistry` passam ao ajudante de sessão da fixture que o 3a cria (pareamento → sessão); o que não couber nele volta ao orquestrador, sem ajudante novo;
+  - os demais pontos do preparo (divisão do 4a em fases e executores, folhas que se reduzem, `pair`, `desktopMainMover`, `desktop-viewer`, `cli-reach`) se decidem quando o 4a começar, contra a `main` de então.
+
+<a id="14-18-installation"></a>
+
+## 2026-12-16 — 2026-12-14-18: "installation" no inglês do limite de gasto
+
+- **Pergunta:** as chaves novas `chat.notice.spendLimit` e `serverError.spend.limitReached` levam ao catálogo o inglês de sempre de `server/spend.ts` ("this workspace has reached its monthly spend limit…"), e o catálogo proíbe "workspace" (`words.test.ts`, `everyday-words.test.ts`). O executor também perguntou se `chat.error.askOwnerSpendLimit` ("Ask the owner…") entra.
+- **Citação:** decisão do orquestrador, dentro de [`#plano-da-14-18`](#plano-da-14-18) e da regra de vocabulário do catálogo.
+- **Escopo:** 2026-12-14-18; uma linha de `server/incidents.e2e.test.ts` (lote L4 do 3b da 2026-12-14-26).
+- **Validade:** até a entrega da 2026-12-14-18.
+- **Efeito:**
+  - o inglês passa a "this installation has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending", igual no catálogo, no `error` e na linha guardada; sem exceção na regra de vocabulário;
+  - a 14-18 ajusta a linha de `server/incidents.e2e.test.ts` que espera o texto antigo; o 3b parte da `main` com ela, ou resolve o conflito de uma linha ficando com o texto novo;
+  - `chat.error.askOwnerSpendLimit` muda só o texto, para quem tem Consumo e limites; o critério do botão em `FailedTurnFix.tsx` (`useOwnerOrAdmin`) fica, porque sai no passo 7.3 da 2026-12-14-26.
+
+<a id="vermelho-herdado-da-12-09-a"></a>
+
+## 2026-12-16 — 2026-12-12-09, trilha A: o vermelho herdado de `verification-docs` fica sem reescrever
+
+- **Pergunta:** o Code Review aprovou `6df283a3..d2f9904f` da trilha A e apontou que o caso "docs/verification recipes cite things that exist" ficou vermelho de `82699cd7` (Tarefa 9, num intervalo já aprovado) até `a8342de8`, que o corrige; a branch já está no GitHub. Apontou também que uma imagem reprovada pelo scanner fica no pacote privado sem assinatura até a Tarefa 5 verificar a assinatura na VM.
+- **Citação:** decisão do orquestrador, como em [`#nc-6-da-13-06`](#nc-6-da-13-06).
+- **Escopo:** 2026-12-12-09, trilha A; a release.
+- **Validade:** até a entrega da 2026-12-12-09.
+- **Efeito:**
+  - exceção à regra "cada commit verde" para os commits de `82699cd7` a `fd0fe75f`, sem reescrever: a branch foi empurrada e a correção está no próprio intervalo; o APROVADO do Code Review vale com ela;
+  - nenhum outro commit das duas trilhas fica vermelho; o próximo caso volta ao executor antes do relatório, e o gate de cada tarefa inclui `verification-docs`;
+  - nenhuma release é publicada antes da Tarefa 5 (o `install.sh` e o `update.sh` verificam a assinatura);
+  - a trilha A não vira PR sozinha: o smoke do `docker.yml` precisa do `dbb82edf` da trilha B, e as duas se juntam na Tarefa 8.
+
+<a id="plano-da-16-01"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-01: prompt volátil por seção
+
+- **Origem:** análise de consumo de tokens no ambiente de teste (VM, 2026-12-15, 14:54–23:29 UTC, só leitura de `usage/2026-12.jsonl` e `native/*.ndjson`): ~91M tokens de entrada no Sonnet, 68% em turnos disparados por bots, limite de 5 horas atingido 20 vezes; 191 de 204 mensagens aos bots levaram o bloco volátil inteiro (70% dos bytes enviados), e cópias antigas dele ocupam ~11k tokens por chamada na mediana (p90 39k, máx. 70k); a skill `dmzbot-docs` (~7 KB) entrou em 154 delas porque o termo `dmzbot` casa com o nome do bot; o registro de uso grava `cacheWrite` e `reasoning` sempre 0.
+- **Citação:** “Quero que estejam todos em uma mudança só” e “Confirmo” (trilha ajuste, registro e delegação a um executor), em 2026-12-16.
+- **Trilha:** ajuste; o campo novo de `SendTurnInput` é opcional e interno, sem tabela, tela nem fronteira nova.
+- **Escopo, em três partes, commits separados, nesta ordem:**
+  1. medição: `server/drivers/claude.ts` e `server/usage-ledger.ts` repassam ao registro `cache_creation_input_tokens` e os tokens de raciocínio;
+  2. skill: `server/skill-library.ts` e/ou `skills/dmzbot-docs/manifest.json` — menções e nomes de bots não ativam a `dmzbot-docs`; perguntas sobre o app continuam ativando;
+  3. seções: `server/system-prompt.ts` e `server/index.ts` passam a lista das seções voláteis (`id`, rótulo, texto) num campo opcional de `SendTurnInput` (`server/contracts.ts`); `server/drivers/claude.ts` e `server/drivers/prompt-split.ts` guardam a impressão digital de cada seção na sessão viva e, num processo quente, enviam só as seções alteradas, com rótulo e a regra de que substituem a cópia anterior, e um aviso para a seção retirada.
+- **Fica como hoje (bloco completo):** processo novo, depois de compactação, sessão reiniciada e turno sem a lista de seções.
+- **Fora do escopo:** os demais drivers (Codex, ACP, Pi, OpenAI-chat) e levar as impressões digitais através de um relançamento do processo.
+- **Critérios de aceite:**
+  1. o registro de uso grava cache escrito e raciocínio de um turno do Claude;
+  2. recado entre bots com “@DmzBot” não carrega a skill; “como configuro o DmzBot?” carrega;
+  3. processo quente: só a disponibilidade mudou → a mensagem leva só essa seção; nada mudou → sem lembrete; turno de menção → só as menções; seção removida → aviso de retirada;
+  4. processo novo e pós-compactação enviam o bloco completo e o prefixo cacheado não muda;
+  5. verificação ponta a ponta na fixture isolada (`verify-dmz`): conversa entre dois bots com motor falso;
+  6. gate local (`pnpm lint`, `pnpm typecheck`, testes focados) e CI verdes.
+- **Depois do merge e da atualização do ambiente de teste:** o orquestrador repete a análise e compara com 2026-12-15; meta: lembrete médio de ~13 KB para ~1–2 KB nas conversas entre bots.
+- **Execução:** um executor, branch `dev/2026-12-16-01-prompt-volatil-por-secao` em worktree próprio, um PR, aprovação do Code Review antes do merge; efeitos externos só push da branch, PR e CI.
+
+<a id="escopo-da-16-01-todos-os-providers"></a>
+
+## 2026-12-16 — 2026-12-16-01 vale para todos os providers
+
+- **Citação:** “Quero que seja em todos os providers”, em 2026-12-16, depois de o orquestrador recomendar manter só o Claude.
+- **Escopo:** 2026-12-16-01; substitui o “Fora do escopo: os demais drivers” do [plano curto](#plano-da-16-01). Continua uma mudança só, trilha ajuste, um executor, um PR.
+- **Efeito no plano:**
+  - parte 1 (medição): cada driver que recebe do engine cache escrito ou raciocínio passa a gravá-los; o que o engine não informa fica sem valor, sem estimativa;
+  - parte 3 (seções) em todos os drivers que recebem `systemVolatile`: a comparação por seção fica num ponto comum em `server/drivers/prompt-split.ts`, usado pelo Claude (`claude.ts`), pelo ACP (`acp/session-system.ts`), pelo Pi (`pi-prompt.ts`), pelo Muse (`muse-code.ts`), pelo Codex (`codex-instructions.ts`/`codex.ts`) e pelo OpenAI-chat (`openai-chat.ts`/`openai-chat-replay.ts`); Antigravity e Grok são conferidos e entram se entregarem o bloco volátil;
+  - os recibos e impressões digitais guardados em disco passam a ser por seção; um recibo antigo, só com o bloco inteiro, vale como ausente e leva ao bloco completo uma vez;
+  - ordem dos commits: medição, skill, seções no Claude, helper comum com ACP/Pi/Muse, Codex, OpenAI-chat, Antigravity/Grok;
+  - critério de aceite 3 e 4 valem para cada driver, com a CLI ou o servidor falso dele; o `verify-dmz` continua com o motor falso.
+
+<a id="medicao-da-16-01"></a>
+
+## 2026-12-16 — 2026-12-16-01: medição pelo registrador e campo `cacheWrite` no evento de uso
+
+- **Origem:** relatório do executor (`relatorios/2026-12-16-01-executor.md`): o `cacheWrite` zerado vem de `server/usage-trace/recorder.ts`, que conhece o provider `claude` e não `claudeAgent`, e não conhece Pi, ACP, Muse nem Antigravity; o raciocínio do Claude é só estimativa do CLI.
+- **Citação:** “Siga com a melhor opção para a solução”, em 2026-12-16, sobre o campo no evento de uso.
+- **Escopo:** 2026-12-16-01, parte 1 (medição).
+- **Efeito:**
+  - o Claude grava o cache escrito e fica sem `reasoning`; o critério 1 passa a ser “cache escrito do Claude e raciocínio de quem o informa”;
+  - a correção é em `server/usage-trace/recorder.ts`, com as chaves de provider erradas ou ausentes (decisão do orquestrador, dentro do plano);
+  - campo opcional `cacheWrite?: number` em `thread.token-usage.updated` (`packages/phone-protocol/src/runtime-events.ts`, reexportado por `shared/runtime-events.ts`), aditivo: quem não o conhece ignora; cada driver que recebe o cache escrito do engine o preenche, e o recorder grava; sem derivar de `contextTokens`.
+
+<a id="plano-da-16-02"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-02 e registro da 2026-12-16-03
+
+- **Origem:** pedido do usuário de delimitar as ferramentas de cada bot e de ter uma ferramenta para um bot configurar as de outros, “isso se já não existir”. Levantamento do orquestrador: a tela já tem a seleção de ferramentas (`toolScope`, Allow/Exclude com `native:*`, `mcp:<servidor>:<ferramenta>`) e as skills nativas por bot; a `app_settings` só alcança os 5 grupos de `toolsOff` (`bots.tools`), `bots.settings` e `bots.skills`, com `bots.manage` e `bots.trust` para ampliar. A 2026-12-13-12 cobre só recursos externos (Q262), sem sobreposição.
+- **Citação:** “Prossiga”, em 2026-12-16, às recomendações: um bot restringe livremente e amplia só com `bots.trust`; registrar a 16-02 como ajuste, já, e a 16-03 como feature, começando pelo grilling.
+- **2026-12-16-02 (ajuste), escopo:**
+  - duas entradas novas por bot na `app_settings` (`server/app-settings/`), em um ou vários bots de uma vez, como `bots.tools`: a seleção de ferramentas (`toolScope`, validada como na tela, `shared/tool-scope.ts`) e as skills nativas do Claude Code (`server/native-skill-choices.ts`);
+  - permissão: `bots.manage`; um valor que amplia o que o bot alcança (tirar de Exclude, pôr em Allow, voltar a “todas as ferramentas”, religar uma skill nativa) também exige `bots.trust` (`settingNeeds` em `server/app-settings/permissions.ts`);
+  - aplica na hora, com Desfazer e a linha em Atividade, como as entradas existentes; o efeito vale a partir do próximo turno do bot;
+  - um valor que deixaria o bot sem conseguir rodar (motor que não confirma a configuração MCP estrita exigida por `toolScope` em `server/drivers/claude.ts`) é recusado com o motivo;
+  - documentação: `docs/tool-selection.md` ganha como pedir a um bot; sem tool nova e sem mudar o schema de `app_settings` (o `tools/list` dos agentes é fixado por `server/drivers/agents-catalog-wire.test.ts`).
+- **Critérios de aceite:**
+  1. com `bots.manage`, um bot exclui `native:edit` de outro bot pela `app_settings` e o próximo turno do outro bot sai sem Edit (CLI falso do Claude);
+  2. a mesma chamada sem `bots.manage` é recusada; ampliar sem `bots.trust` é recusado, restringir não;
+  3. desligar uma skill nativa pela `app_settings` vale no próximo turno; religar exige `bots.trust`;
+  4. vários bots numa chamada; Desfazer volta o valor anterior; a linha aparece em Atividade;
+  5. valor inválido (seletor desconhecido, curinga parcial) é recusado com a mensagem da tela;
+  6. gate local e CI verdes; verificação na fixture isolada (`verify-dmz`).
+- **Execução:** executor #2, branch `dev/2026-12-16-02-ferramentas-por-app-settings`, um PR, revisão do Code Review; independente da 2026-12-16-01 (arquivos diferentes).
+- **2026-12-16-03 (feature):** perfis de ferramentas por papel e sugestões pelo uso; grilling com o usuário antes da spec; levantamento só de leitura pelo executor #5 enquanto isso; avaliar a relação com a 2026-12-13-11 (estrutura da empresa).
+
+<a id="mcp-na-16-02"></a>
+
+## 2026-12-16 — 2026-12-16-02 inclui os servidores MCP do bot
+
+- **Citação:** “Nessa mudança de ferramentas deve incluir mcps também”, em 2026-12-16.
+- **Escopo:** 2026-12-16-02.
+- **Efeito no plano:**
+  - além dos seletores `mcp:<servidor>:<ferramenta>` do `toolScope`, que já fazem parte da seleção, a `app_settings` passa a cobrir quais servidores MCP o bot recebe (`Bot.mcpServers`, o cartão Servidores MCP do bot; ausente = todos), em um ou vários bots;
+  - tirar um servidor restringe (`bots.manage`); dar um servidor ao bot, ou voltar a “todos”, amplia e exige também `bots.trust`;
+  - fica fora: criar, configurar, autenticar ou remover servidores MCP, que seguem pela ferramenta `mcp_server`;
+  - critério de aceite novo: um bot tira um servidor MCP de outro pela `app_settings` e o próximo turno do outro sai sem esse servidor; dar o servidor sem `bots.trust` é recusado.
+
+<a id="impedimentos-da-16-02"></a>
+
+## 2026-12-16 — Impedimentos da 2026-12-16-02, catálogo na 16-03 e registro da 16-04
+
+- **Origem:** relatório do executor #2 (`relatorios/2026-12-16-02-executor.md`): (1) o Claude só aceita seleção de MCP (`shared/tool-scope-support.ts:7`); excluir `native:` faz o turno falhar em `assertToolScopeSupported`; (2) `server/routes/bot-patch.ts` recusa com 409 toda ampliação de `toolScope` e `mcpServers` vinda de loopback sem Origin enquanto algum bot trabalha, o que inclui a `app_settings` e o Desfazer de uma restrição. E o pedido do usuário: “a seleção tem que ficar em um catálogo estruturado e organizado”.
+- **Citação:** “Todas recomendações”, em 2026-12-16.
+- **Efeito:**
+  - impedimento 1, opção A: a 16-02 mantém o escopo; nos motores com seleção nativa a exclusão de `native:` vale; num bot Claude ela é recusada com o motivo da tela, e o critério 1 passa a ser: num bot Claude, excluir uma ferramenta MCP (`mcp:<servidor>:<ferramenta>`) tira-a do próximo turno; num motor com seleção nativa (Pi, driver falso), excluir `native:edit` a tira; o mesmo valor num bot Claude é recusado;
+  - o suporte a nativas no Claude vira a 2026-12-16-04 (ajuste), depois do merge da 2026-12-16-01;
+  - impedimento 2, opção B: pela `app_settings` um bot só restringe (`toolScope`, `mcpServers`, skills nativas); ampliar e desfazer uma restrição ficam na tela, com a pessoa; a invariante da rota não muda; os critérios 2, 3 e 4 e o da `mcp-na-16-02` passam a exigir a recusa de toda ampliação vinda da `app_settings`, com o motivo apontando a tela, e o Desfazer da entrada é recusado do mesmo modo quando amplia; `bots.trust` não entra nesta mudança;
+  - catálogo: a 2026-12-16-03 cria o catálogo estruturado (nativas do motor, ferramentas do DmzBot por grupo, servidores MCP e suas ferramentas, skills; descrição e custo aproximado em tokens), base dos perfis por papel; a relação com o catálogo de recursos externos da 2026-12-13-12 se decide no grilling dela; na 16-02, o `get` das entradas novas devolve as opções disponíveis para o bot agrupadas por essas origens, sem dado novo.
