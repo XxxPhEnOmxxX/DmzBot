@@ -2181,3 +2181,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-15-14.
 - **Validade:** até a entrega da 2026-12-15-14.
 - **Efeito:** a execução começa pelo plano, antes do passo 4a da 2026-12-14-26; a guarda de ausência é exceção aceita à regra "retirada pura não ganha teste de ausência" dos planos da 13-06 e da 14-26, como na 15-09; gate inteiro de remoção e Code Review pelo primeiro revisor livre.
+
+<a id="preparo-4a-pontos-do-3b"></a>
+
+## 2026-12-16 — Preparo do passo 4a da 2026-12-14-26: o que muda no 3b
+
+- **Pergunta:** o preparo só de leitura do 4a (`preparo-4a.md` §6, scratch) achou testes que o preparo do 3b conta como migrantes, mas cujo módulo sai no 4a, e oito testes que usam o `SessionRegistry` de `server/sessions.ts`, que sai na 4a.8.
+- **Citação:** decisão do orquestrador, dentro de [`#preparo-3b-3c-da-14-26`](#preparo-3b-3c-da-14-26) e do critério de M1 §3.2.
+- **Escopo:** 2026-12-14-26, PRs 3b e 3c.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - `bot-move-places.e2e` (L2, sai com a 4a.5) e `email-signin` (L3, sai com a 4a.8) não migram: entram no ledger com o passo que os leva, como manda `#preparo-3b-3c-da-14-26`;
+  - os oito testes de L2, L3, L6 e L7 que usam o `SessionRegistry` passam ao ajudante de sessão da fixture que o 3a cria (pareamento → sessão); o que não couber nele volta ao orquestrador, sem ajudante novo;
+  - os demais pontos do preparo (divisão do 4a em fases e executores, folhas que se reduzem, `pair`, `desktopMainMover`, `desktop-viewer`, `cli-reach`) se decidem quando o 4a começar, contra a `main` de então.
