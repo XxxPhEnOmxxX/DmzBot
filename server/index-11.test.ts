@@ -9,10 +9,12 @@ import { z } from "zod";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { computerPrompt, SIGN_IN_PROMPT } from "./system-prompt.ts";
-import { BASE, FAKE_CLAUDE_CLI, ROOT, SERVER_DIR, api, asPairedPerson, boatPromptBodies, drainSharedServer, expectStoppedTestServerCleanly, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, asPairedPerson, BASE, boatPromptBodies, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 describe("harness HTTP API", () => {
+  useIndexServer({ serverMode: true });
   afterEach(drainSharedServer);
 
   it("refuses to delete a bot while one of its routines is active", async () => {
@@ -210,7 +212,7 @@ describe("harness HTTP API", () => {
         blockedFolder = true;
       }
       if (mode === "changed" || mode === "stop") writeFileSync(gate, files[0]!);
-      pending = fetch(`${BASE}/api/internal/browser/mcp`, {
+      pending = serverFetch(`/api/internal/browser/mcp`, {
         method: "POST", headers: {
           "content-type": "application/json",
           authorization: `Bearer ${dump.mcpConfig.mcpServers.browser.env.DMZ_MCP_TOKEN_BROWSER}`,
@@ -253,7 +255,7 @@ describe("harness HTTP API", () => {
       rmSync(fakeClaudeDump, { force: true });
       expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "stay active" })).status).toBe(202);
       const dump = await readJsonFileWhenReady<{ mcpConfig: { mcpServers: { agents: { env: { DMZ_COMMS_TOKEN: string } } } } }>(fakeClaudeDump);
-      const asked = await fetch(`${BASE}/api/internal/computer/select`, {
+      const asked = await serverFetch(`/api/internal/computer/select`, {
         headers: { authorization: `Bearer ${dump.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN}` },
       });
       expect(asked.status).toBe(200);
@@ -535,6 +537,7 @@ describe("harness HTTP API", () => {
           DMZ_PORT: String(isolatedPort),
           DMZ_WEBHOOK_PORT: String(isolatedPort + 1),
           DMZ_STATIC_DIR: isolatedStatic,
+          ...serverModeEnvironment(process.env),
           // macOS caps socket paths at 103 bytes, so a real agent-browser cannot name its socket under this HOME.
           DMZ_AGENT_BROWSER_PATH: join(isolatedHome, "missing-agent-browser"),
           FAKE_CLAUDE_MODE: "hang",
@@ -544,17 +547,13 @@ describe("harness HTTP API", () => {
       },
     );
     isolatedChild.stderr!.on("data", (chunk) => (isolatedStderr += chunk));
-    const isolatedApi = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-      const response = await fetch(`http://127.0.0.1:${isolatedPort}${path}`, {
-        method,
-        headers: body ? { "content-type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      return { status: response.status, body: await response.json() };
-    };
+    // Server mode: the owner, seeded into the isolated server's identity.db on its first request; a restart keeps them.
+    let isolatedOwner: FixtureOwner | undefined;
+    const isolatedApi = (method: string, path: string, body?: unknown) =>
+      (isolatedOwner ??= seedOwner(isolatedData, `http://127.0.0.1:${isolatedPort}`)).api(method, path, body);
 
     try {
-      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr);
+      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });
       await expect.poll(() => JSON.parse(
         readFileSync(join(isolatedData, "browser-cleanups.json"), "utf8"),
       ), { timeout: 5_000 }).toEqual([]);
@@ -736,90 +735,6 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("lets a phone paired directly with Full access ask for the Local VM desktop under its lease, and nobody else", async () => {
-    const previous = (await api("GET", "/api/config")).body.localVm;
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    const lease = "phone-lease-0123456789";
-    const owner = await asPairedPerson("Owner's phone");
-    const chatOnlyWindow = await api("POST", "/api/auth/pairing", { scopes: ["client"] });
-    const chatOnlyPaired = await fetch(`${BASE}/api/auth/pair`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: chatOnlyWindow.body.code }),
-    });
-    const chatOnlyToken = ((await chatOnlyPaired.json()) as any).token as string;
-    const asChatOnly = async (method: string, path: string, payload?: unknown) => {
-      const res = await fetch(`${BASE}${path}`, {
-        method, headers: { authorization: `Bearer ${chatOnlyToken}`, ...(payload ? { "content-type": "application/json" } : {}) },
-        body: payload ? JSON.stringify(payload) : undefined,
-      });
-      return { status: res.status, body: await res.json() as any };
-    };
-    const join = `/api/bots/${bot.id}/local-computer/join?controlLeaseId=${lease}`;
-    const target = `local/bot-${createHash("sha256").update(bot.id).digest("hex")}`;
-    const proxy = `/api/desktop-viewer/${target}?botId=${bot.id}&controlLeaseId=${lease}`;
-    try {
-      expect((await api("PATCH", "/api/config", { localVm: { ...previous, mode: "per-bot" } })).status).toBe(200);
-      expect((await asChatOnly("POST", `/api/bots/${bot.id}/computer/control`, { action: "take", controlLeaseId: lease })).status).toBe(403);
-      expect((await asChatOnly("POST", join, {})).status).toBe(403);
-      expect((await asChatOnly("GET", proxy)).status).toBe(403);
-      expect((await asChatOnly("POST", `/api/bots/${bot.id}/computer/viewer-close`, {})).status).toBe(403);
-
-      const unheld = await owner.call("POST", join, {});
-      expect(unheld.status).toBe(409);
-      expect(unheld.body.error).toMatch(/take control/i);
-      const unheldProxy = await owner.call("GET", proxy);
-      expect(unheldProxy.status).toBe(409);
-      expect(unheldProxy.body.error).toMatch(/take control/i);
-
-      expect((await owner.call("POST", `/api/bots/${bot.id}/computer/control`, { action: "take", controlLeaseId: lease })).body)
-        .toMatchObject({ held: true, owned: true });
-      const notReady = await owner.call("POST", join, {});
-      expect(notReady.status).toBe(409);
-      expect(notReady.body.error).not.toMatch(/take control/i);
-      expect(notReady.body.joinUrl).toBeUndefined();
-      expect(notReady.body.socketPath).toBeUndefined();
-      const boundProxy = await owner.call("GET", proxy);
-      expect(boundProxy.status).toBe(409);
-      expect(boundProxy.body.error).not.toMatch(/take control/i);
-      expect((await owner.call("GET", `/api/desktop-viewer/${target}?botId=${bot.id}&controlLeaseId=phone-lease-9876543210`)).status).toBe(409);
-
-      expect((await owner.call("POST", `/api/bots/${bot.id}/computer/viewer-close`, {})).body).toEqual({ closed: false });
-      await owner.call("POST", `/api/bots/${bot.id}/computer/control`, { action: "release", controlLeaseId: lease });
-      expect((await owner.call("GET", proxy)).status).toBe(409);
-    } finally {
-      await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release" }).catch(() => undefined);
-      await api("PATCH", "/api/config", { localVm: previous }).catch(() => undefined);
-      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
-    }
-  });
-
-  it.each([
-    { testedMode: "shared", refusal: expect.not.stringMatching(/take control|pool mode|per-bot Local VM/i) },
-    { testedMode: "pool", refusal: "Phone control is not available in pool mode. Select shared or per-bot mode in Settings → Desktops & browser." },
-  ])("answers Local VM phone joins in $testedMode mode for direct and companion callers past the mode check only when it is not pool", async ({ testedMode, refusal }) => {
-    const { mode, maxInstances } = (await api("GET", "/api/config")).body.localVm;
-    const previous = { mode, maxInstances };
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    const owner = await asPairedPerson("Pool viewer phone");
-    const lease = "phone-pool-lease-0123456789";
-    try {
-      expect((await api("PATCH", "/api/config", { localVm: { ...previous, mode: testedMode } })).status).toBe(200);
-      expect((await owner.call("POST", `/api/bots/${bot.id}/computer/control`, { action: "take", controlLeaseId: lease })).body.owned).toBe(true);
-      const join = `/api/bots/${bot.id}/local-computer/join?controlLeaseId=${lease}`;
-      // This suite's container runtime is unavailable, so a join past the mode and lease checks stops at readiness.
-      for (const response of [await owner.call("POST", join, {}), await api("POST", join, {})]) {
-        expect(response.status).toBe(409);
-        expect(response.body.error).toEqual(refusal);
-        expect(response.body.joinUrl).toBeUndefined();
-        expect(response.body.socketPath).toBeUndefined();
-        expect(response.body.password).toBeUndefined();
-      }
-    } finally {
-      await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release", controlLeaseId: lease });
-      await api("PATCH", "/api/config", { localVm: previous });
-      await api("DELETE", `/api/bots/${bot.id}`);
-    }
-  });
-
   it("keeps shared Local VM mode by default and resolves isolated targets per bot when enabled", async () => {
     const first = (await api("POST", "/api/bots")).body.bot;
     const second = (await api("POST", "/api/bots")).body.bot;
@@ -846,7 +761,7 @@ describe("harness HTTP API", () => {
     expect(firstStatus.body.container_name).not.toBe(secondStatus.body.container_name);
     expect(firstStatus.body.workspace_path).not.toBe(secondStatus.body.workspace_path);
 
-    const inventory = await fetch(`${BASE}/api/local-computer/instances`);
+    const inventory = await serverFetch(`/api/local-computer/instances`);
     expect(inventory.status).toBe(200);
     expect(inventory.headers.get("cache-control")).toBe("private, no-store");
     const inventoryBody = await inventory.json() as any;
@@ -925,6 +840,96 @@ describe("harness HTTP API", () => {
     } finally {
       await api("PATCH", "/api/config", { localVm: { mode: "shared", maxInstances: 2, idleTimeoutMinutes: 480 } }).catch(() => undefined);
       await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
+    }
+  });
+});
+
+// Local mode until step 4 of 2026-12-14-26 takes it out: a phone's pairing (M1 §4.3, §4.5) and the Local VM (M1 §4.2) are not in server mode.
+describe("harness HTTP API in local mode", () => {
+  useIndexServer({ serverMode: false });
+  afterEach(drainSharedServer);
+
+  it("lets a phone paired directly with Full access ask for the Local VM desktop under its lease, and nobody else", async () => {
+    const previous = (await api("GET", "/api/config")).body.localVm;
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    const lease = "phone-lease-0123456789";
+    const owner = await asPairedPerson("Owner's phone");
+    const chatOnlyWindow = await api("POST", "/api/auth/pairing", { scopes: ["client"] });
+    const chatOnlyPaired = await serverFetch(`/api/auth/pair`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: chatOnlyWindow.body.code }),
+    });
+    const chatOnlyToken = ((await chatOnlyPaired.json()) as any).token as string;
+    const asChatOnly = async (method: string, path: string, payload?: unknown) => {
+      const res = await serverFetch(`${path}`, {
+        method, headers: { authorization: `Bearer ${chatOnlyToken}`, ...(payload ? { "content-type": "application/json" } : {}) },
+        body: payload ? JSON.stringify(payload) : undefined,
+      });
+      return { status: res.status, body: await res.json() as any };
+    };
+    const join = `/api/bots/${bot.id}/local-computer/join?controlLeaseId=${lease}`;
+    const target = `local/bot-${createHash("sha256").update(bot.id).digest("hex")}`;
+    const proxy = `/api/desktop-viewer/${target}?botId=${bot.id}&controlLeaseId=${lease}`;
+    try {
+      expect((await api("PATCH", "/api/config", { localVm: { ...previous, mode: "per-bot" } })).status).toBe(200);
+      expect((await asChatOnly("POST", `/api/bots/${bot.id}/computer/control`, { action: "take", controlLeaseId: lease })).status).toBe(403);
+      expect((await asChatOnly("POST", join, {})).status).toBe(403);
+      expect((await asChatOnly("GET", proxy)).status).toBe(403);
+      expect((await asChatOnly("POST", `/api/bots/${bot.id}/computer/viewer-close`, {})).status).toBe(403);
+
+      const unheld = await owner.call("POST", join, {});
+      expect(unheld.status).toBe(409);
+      expect(unheld.body.error).toMatch(/take control/i);
+      const unheldProxy = await owner.call("GET", proxy);
+      expect(unheldProxy.status).toBe(409);
+      expect(unheldProxy.body.error).toMatch(/take control/i);
+
+      expect((await owner.call("POST", `/api/bots/${bot.id}/computer/control`, { action: "take", controlLeaseId: lease })).body)
+        .toMatchObject({ held: true, owned: true });
+      const notReady = await owner.call("POST", join, {});
+      expect(notReady.status).toBe(409);
+      expect(notReady.body.error).not.toMatch(/take control/i);
+      expect(notReady.body.joinUrl).toBeUndefined();
+      expect(notReady.body.socketPath).toBeUndefined();
+      const boundProxy = await owner.call("GET", proxy);
+      expect(boundProxy.status).toBe(409);
+      expect(boundProxy.body.error).not.toMatch(/take control/i);
+      expect((await owner.call("GET", `/api/desktop-viewer/${target}?botId=${bot.id}&controlLeaseId=phone-lease-9876543210`)).status).toBe(409);
+
+      expect((await owner.call("POST", `/api/bots/${bot.id}/computer/viewer-close`, {})).body).toEqual({ closed: false });
+      await owner.call("POST", `/api/bots/${bot.id}/computer/control`, { action: "release", controlLeaseId: lease });
+      expect((await owner.call("GET", proxy)).status).toBe(409);
+    } finally {
+      await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release" }).catch(() => undefined);
+      await api("PATCH", "/api/config", { localVm: previous }).catch(() => undefined);
+      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
+    }
+  });
+
+  it.each([
+    { testedMode: "shared", refusal: expect.not.stringMatching(/take control|pool mode|per-bot Local VM/i) },
+    { testedMode: "pool", refusal: "Phone control is not available in pool mode. Select shared or per-bot mode in Settings → Desktops & browser." },
+  ])("answers Local VM phone joins in $testedMode mode for direct and companion callers past the mode check only when it is not pool", async ({ testedMode, refusal }) => {
+    const { mode, maxInstances } = (await api("GET", "/api/config")).body.localVm;
+    const previous = { mode, maxInstances };
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    const owner = await asPairedPerson("Pool viewer phone");
+    const lease = "phone-pool-lease-0123456789";
+    try {
+      expect((await api("PATCH", "/api/config", { localVm: { ...previous, mode: testedMode } })).status).toBe(200);
+      expect((await owner.call("POST", `/api/bots/${bot.id}/computer/control`, { action: "take", controlLeaseId: lease })).body.owned).toBe(true);
+      const join = `/api/bots/${bot.id}/local-computer/join?controlLeaseId=${lease}`;
+      // This suite's container runtime is unavailable, so a join past the mode and lease checks stops at readiness.
+      for (const response of [await owner.call("POST", join, {}), await api("POST", join, {})]) {
+        expect(response.status).toBe(409);
+        expect(response.body.error).toEqual(refusal);
+        expect(response.body.joinUrl).toBeUndefined();
+        expect(response.body.socketPath).toBeUndefined();
+        expect(response.body.password).toBeUndefined();
+      }
+    } finally {
+      await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release", controlLeaseId: lease });
+      await api("PATCH", "/api/config", { localVm: previous });
+      await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
 });

@@ -15,8 +15,10 @@ import { Aes256Gcm, CipherSuite, DhkemP256HkdfSha256, HkdfSha256 } from "@hpke/c
 import { afterAll, beforeAll, expect,  } from "vitest";
 import { z } from "zod";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
-import { serverModeEnvironment } from "./fixture-fetch.ts";
-import { seedFixturePerson, seedOwner, type FixtureOwner, type FixturePerson, type SeedPerson } from "./server-fixture.ts";
+import { fixtureFetch, proxyHeaders, serverModeEnvironment, type FixtureCaller } from "./fixture-fetch.ts";
+import { ownerAt, seedFixturePerson, seedIdentity, type FixtureOwner, type FixturePerson, type SeedPerson } from "./server-fixture.ts";
+import { personKeyOf } from "../person-key.ts";
+import { openSse, type SseRecorder } from "./sse.ts";
 import { PHONE_SECRET_INFO, phoneSecretAAD, type PhoneSecretContext } from "../phone-secret.ts";
 import { workerPort } from "./worker-port.ts";
 
@@ -206,6 +208,7 @@ export const waitForIsolatedServer = async (
   serverChild: ChildProcess,
   port: number,
   capturedStderr: () => string,
+  { serverMode = false }: { serverMode?: boolean } = {},
 ): Promise<void> => {
   const deadline = Date.now() + 20_000;
   let lastObservedHealth = "none";
@@ -221,7 +224,8 @@ export const waitForIsolatedServer = async (
       if (response.status === 200) {
         const health = await response.json() as { app?: unknown; pid?: unknown; static?: unknown };
         lastObservedHealth = JSON.stringify(health);
-        if (health.app === "dmzbot" && health.pid === serverChild.pid && health.static === true) return;
+        // Server mode tells this machine its app and pid only (server/identity/service.ts), never the static flag.
+        if (health.app === "dmzbot" && health.pid === serverChild.pid && (serverMode || health.static === true)) return;
       }
     } catch {
     }
@@ -233,6 +237,18 @@ export const waitForIsolatedServer = async (
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 };
+
+/** `fetch` of this file's server at `path`: in server mode through the reverse proxy, as the owner unless `as` names
+ * someone else (`null` for nobody); in local mode straight, as before. A request that carries its own `authorization`
+ * (a bot's capability) goes straight in both, with no one's session beside it, unless `as` is given. */
+export const serverFetch = (path: string, init: RequestInit = {}, as?: FixtureCaller): Promise<Response> =>
+  owner && (as !== undefined || !new Headers(init.headers).has("authorization"))
+    ? fixtureFetch(`${BASE}${path}`, init, as === undefined ? owner.auth : as)
+    : fetch(`${BASE}${path}`, init);
+
+/** This file's server's event stream at `path` (with its query), read as `serverFetch` would ask. */
+export const events = (path = "/api/events", headers: Record<string, string> = {}, as?: FixtureCaller): Promise<SseRecorder> =>
+  openSse(`${BASE}${path}`, headers, owner ? { as: as === undefined ? owner.auth : as } : {});
 
 export const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
   if (owner) return owner.api(method, path, body);
@@ -251,6 +267,23 @@ export const storedTitle = (botId: string, threadId: string): string | undefined
   } catch {
     return undefined;
   }
+};
+
+/** Server mode: the owner writes in a bot's or a room's conversation, and the turn that starts is stopped at once. A bot's
+ * capability minted there then acts for the owner, for in server mode a turn acts for whoever asked
+ * (server/host/testing-turn.ts); a conversation no person wrote in gives its turn no permission at all. */
+export const ownerAsks = async (target: { botId: string } | { groupId: string }, threadId: string, text = "Go ahead."): Promise<void> => {
+  if (!owner) throw new Error("ownerAsks needs useIndexServer({ serverMode: true })");
+  const base = "botId" in target ? `/api/bots/${target.botId}` : `/api/groups/${target.groupId}`;
+  const sent = await api("POST", `${base}/messages`, { text, threadId });
+  expect(sent.status, JSON.stringify(sent.body)).toBe(202);
+  await api("POST", `${base}/interrupt`, { threadId });
+  await expect.poll(async () => {
+    const state = (await api("GET", "/api/bots?messages=0")).body;
+    return "botId" in target
+      ? (state.bots as Array<{ id: string; busy?: boolean }>).find((bot) => bot.id === target.botId)?.busy === true
+      : Boolean((state.groups as Array<{ id: string; busyBotId?: string | null }>).find((group) => group.id === target.groupId)?.busyBotId);
+  }, { timeout: 10_000, interval: 20 }).toBe(false);
 };
 
 export const releaseTurn = async (botId: string) => {
@@ -310,9 +343,12 @@ export const delayedJsonBody = async (
   headers: Record<string, string> = {},
 ) => {
   const raw = JSON.stringify(body);
+  // In server mode the owner's request goes through the proxy; a bot's own capability (`authorization`) goes as it is.
+  const asOwner = owner && !Object.keys(headers).some((name) => name.toLowerCase() === "authorization");
   const req = request(`${BASE}${path}`, {
     method,
     headers: {
+      ...(asOwner ? proxyHeaders(owner!.auth) : {}),
       "content-type": "application/json",
       "content-length": Buffer.byteLength(raw),
       expect: "100-continue",
@@ -385,7 +421,7 @@ export const storedMessageCount = (threadId: string): number => {
 };
 
 export const uploadAvatar = async (mime = "image/png"): Promise<string> => {
-  const response = await fetch(`${BASE}/api/attachments`, {
+  const response = await serverFetch("/api/attachments", {
     method: "POST",
     headers: { "content-type": mime },
     body: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
@@ -406,6 +442,12 @@ export const statusWithHeaders = (headers: Record<string, string>): Promise<numb
     req.on("error", reject);
     req.end();
   });
+
+/** Every conversation the fixture wrote into `dataDir` before the start: each bot's and room's, and their tasks'. */
+function seededThreads(dataDir: string): string[] {
+  const read = (file: string) => JSON.parse(readFileSync(join(dataDir, file), "utf8")) as Array<{ threadId: string; tasks?: Array<{ threadId: string }> }>;
+  return [...read("bots.json"), ...read("groups.json")].flatMap((owner) => [owner.threadId, ...(owner.tasks ?? []).map((task) => task.threadId)]);
+}
 
 /** Starts this file's server before its first test and stops it after its last.
  *
@@ -568,9 +610,10 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
           id: "test-linked-file-room",
           threadId: "test-linked-file-room-thread",
           name: "Linked file room",
-          // Bot A authored the stored links before being removed from this room.
-          memberIds: ["test-bot-b"],
-          defaultResponder: { kind: "member", botId: "test-bot-b" },
+          // Bot A authored the stored links before being removed from this room. Its one member is a bot that exists:
+          // in server mode a room with none is nobody's to see (bot-visibility.ts).
+          memberIds: ["test-bot-seed"],
+          defaultResponder: { kind: "member", botId: "test-bot-seed" },
           bulletin: "",
           unread: false,
           createdAt: 5,
@@ -1320,6 +1363,13 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
       stdio: ["ignore", "pipe", "pipe"],
     });
 
+    // Server mode: the owner is seeded before the start, and every conversation this fixture wrote is theirs, as if they
+    // had started it. Otherwise a conversation with no person is nobody's, and nobody may read it (ADR 0011).
+    const seededOwner = options.serverMode ? seedIdentity({ dataDir: join(home, ".dmzbot"), people: [{ profile: "owner" }] })[0]! : null;
+    if (seededOwner) writeFileSync(join(home, ".dmzbot", "thread-starters.json"), JSON.stringify(Object.fromEntries(
+      seededThreads(join(home, ".dmzbot")).map((threadId) => [threadId, personKeyOf(seededOwner.person.id)]),
+    )));
+
     // Only this file's own server counts as up: a port another process already listens on answers health too, and
     // the tests would then run against that server. Such a start exits on EADDRINUSE and goes again on new ports.
     for (let attempt = 1; ; attempt++) {
@@ -1328,15 +1378,19 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
       child.stderr!.on("data", (c) => (stderr += c));
       const deadline = Date.now() + 20_000;
       let up = false;
+      let lastHealth = "none";
       while (!up) {
         try {
-          const res = await fetch(`${BASE}/api/health`);
-          if (res.ok) up = ((await res.json()) as { pid?: unknown }).pid === child.pid;
-        } catch {
+          const res = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(5_000) });
+          const health = await res.text();
+          lastHealth = `${res.status} ${health.slice(0, 200)}`;
+          if (res.ok) up = (JSON.parse(health) as { pid?: unknown }).pid === child.pid;
+        } catch (error) {
+          lastHealth = error instanceof Error ? error.message : String(error);
         }
         if (up) break;
         if (child.exitCode !== null || child.signalCode !== null) break;
-        if (Date.now() > deadline) throw new Error(`server never came up. stderr:\n${stderr}`);
+        if (Date.now() > deadline) throw new Error(`server never came up (last health: ${lastHealth}). stderr:\n${stderr}`);
         await new Promise((r) => setTimeout(r, 150));
       }
       if (up) break;
@@ -1349,7 +1403,7 @@ export function useIndexServer(options: { starterChief?: boolean; serverMode?: b
       }
       throw new Error(`server exited ${child.exitCode ?? child.signalCode}. stderr:\n${stderr}`);
     }
-    if (options.serverMode) owner = seedOwner(join(home, ".dmzbot"), BASE);
+    if (seededOwner) owner = ownerAt(seededOwner, BASE);
     if (!options.starterChief) {
       for (const bot of (await api("GET", "/api/bots?messages=0")).body.bots as Array<{ id: string; chiefOfStaff?: boolean }>) {
         if (bot.chiefOfStaff) expect((await api("PATCH", `/api/bots/${bot.id}`, { chiefOfStaff: false })).status).toBe(200);

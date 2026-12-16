@@ -3,9 +3,8 @@ import { EMAIL_TOOLS } from "./email/tools.ts";
 import { readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { openSse } from "./testing/sse.ts";
-import { BASE, WEBHOOK_BASE, api, connectorRelayCalls, deferredGate, drainSharedServer, fakeClaudeDump, fx, home, mintTestCapability, readJsonFileWhenReady, useIndexServer, waitForConnectorRows } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, BASE, connectorRelayCalls, deferredGate, drainSharedServer, events, fakeClaudeDump, fx, home, mintTestCapability, readJsonFileWhenReady, serverFetch, useIndexServer, waitForConnectorRows, WEBHOOK_BASE } from "./testing/index-fixture.ts";
+useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
@@ -23,7 +22,7 @@ describe("harness HTTP API", () => {
       })).status).toBe(200);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
       const call = async (frame: unknown, bearer = token) => {
-        const response = await fetch(`${BASE}/api/internal/connectors/mcp`, {
+        const response = await serverFetch(`/api/internal/connectors/mcp`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${bearer}` },
           body: JSON.stringify(frame),
@@ -134,7 +133,7 @@ describe("harness HTTP API", () => {
       })).status).toBe(200);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { kind: "connectors" });
       const call = async (frame: unknown) => {
-        const response = await fetch(`${BASE}/api/internal/connectors/mcp`, {
+        const response = await serverFetch(`/api/internal/connectors/mcp`, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
           body: JSON.stringify(frame),
@@ -453,7 +452,7 @@ describe("harness HTTP API", () => {
       });
       expect(renamed.body.task).not.toHaveProperty("resumeCursors");
 
-      const stream = await openSse(`${BASE}/api/events`);
+      const stream = await events();
       try {
         await api("PATCH", `/api/bots/${botId}`, { unread: true });
         const frame = await stream.until((f) => f.kind === "bot");
@@ -480,10 +479,9 @@ describe("harness HTTP API", () => {
     expect(ok.body.total).toEqual({ runtime: expect.any(Number), native: expect.any(Number) });
   });
 
-  it("404s unknown routes with the route in the error", async () => {
-    const res = await api("GET", "/api/definitely-not-a-route");
-    expect(res.status).toBe(404);
-    expect(res.body.error).toContain("/api/definitely-not-a-route");
+  it("refuses unknown routes as undeclared, before any 404", async () => {
+    // Server mode refuses a route its table does not declare (server/identity/route-gate.ts).
+    expect(await api("GET", "/api/definitely-not-a-route")).toMatchObject({ status: 403, body: { code: "route_undeclared" } });
   });
 });
 

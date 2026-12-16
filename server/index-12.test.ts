@@ -3,9 +3,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { openSse } from "./testing/sse.ts";
-import { BASE, api, drainSharedServer, fakeClaudeDump, fakeDockerFixture, fakeDockerLog, fakeSshLog, fakeSshUnavailable, fakeVpsFixture, home, managedVpsNameForFixture, mintTestCapability, readJsonFileWhenReady, storedMessageCount, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, BASE, drainSharedServer, events, fakeClaudeDump, fakeDockerFixture, fakeDockerLog, fakeSshLog, fakeSshUnavailable, fakeVpsFixture, home, managedVpsNameForFixture, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, storedMessageCount, useIndexServer } from "./testing/index-fixture.ts";
+useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
@@ -320,7 +319,7 @@ describe("harness HTTP API", () => {
       expect(firstDump.mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN).toMatch(/^[a-f0-9]{48}$/);
       const token = await mintTestCapability(BASE, second.id, room.threadId);
 
-      const requested = await fetch(`${BASE}/api/internal/request-credential`, {
+      const requested = await serverFetch(`/api/internal/request-credential`, {
         method: "POST",
         headers: {
           authorization: `Bearer ${token}`,
@@ -349,8 +348,8 @@ describe("harness HTTP API", () => {
         threadId: room.threadId,
       });
       expect(wrongOwner.status).toBe(404);
-      const wrongOwnerPhone = await fetch(
-        `${BASE}/api/bots/${first.id}/secret-cards/${messageId}/provide`,
+      const wrongOwnerPhone = await serverFetch(
+        `/api/bots/${first.id}/secret-cards/${messageId}/provide`,
         {
           method: "POST",
           headers: {
@@ -449,14 +448,14 @@ describe("harness HTTP API", () => {
         "content-type": "application/json",
       };
 
-      const before = await fetch(
-        `${BASE}/api/internal/triggers?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
+      const before = await serverFetch(
+        `/api/internal/triggers?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
         { headers: internalHeaders },
       );
       expect(before.status).toBe(200);
       expect(z.object({ triggers: z.array(z.unknown()) }).parse(await before.json()).triggers).toEqual([]);
 
-      const unavailableCloud = await fetch(`${BASE}/api/internal/trigger-requests`, {
+      const unavailableCloud = await serverFetch(`/api/internal/trigger-requests`, {
         method: "POST",
         headers: internalHeaders,
         body: JSON.stringify({
@@ -477,7 +476,7 @@ describe("harness HTTP API", () => {
         error: expect.stringMatching(/^Bots here can get their own cloud desktops from Boat, a paid service\. Connect your Boat account in AI › Other services\./),
       });
 
-      const proposed = await fetch(`${BASE}/api/internal/trigger-requests`, {
+      const proposed = await serverFetch(`/api/internal/trigger-requests`, {
         method: "POST",
         headers: internalHeaders,
         body: JSON.stringify({
@@ -534,7 +533,7 @@ describe("harness HTTP API", () => {
       expect((await api("GET", "/api/routines")).body.routines
         .filter((routine: { botId: string }) => routine.botId === bot.id)).toHaveLength(1);
 
-      const badTarget = await fetch(`${BASE}/api/internal/trigger-requests`, {
+      const badTarget = await serverFetch(`/api/internal/trigger-requests`, {
         method: "POST",
         headers: internalHeaders,
         body: JSON.stringify({
@@ -555,7 +554,7 @@ describe("harness HTTP API", () => {
       expect(z.object({ error: z.string() }).parse(await badTarget.json()).error).toMatch(/list_bots/);
 
       const teammate = (await api("POST", "/api/bots", {})).body.bot;
-      const crossProposed = await fetch(`${BASE}/api/internal/trigger-requests`, {
+      const crossProposed = await serverFetch(`/api/internal/trigger-requests`, {
         method: "POST",
         headers: internalHeaders,
         body: JSON.stringify({
@@ -588,7 +587,7 @@ describe("harness HTTP API", () => {
         modelSelection: { instanceId: "ghost", model: "unavailable-fixture" },
       })).status).toBe(200);
       expect((await api("POST", `/api/bots/${teammate.id}/read`, { threadId: teammate.threadId })).status).toBe(200);
-      const crossEvents = await openSse(`${BASE}/api/events`);
+      const crossEvents = await events();
       let crossRun;
       try {
         crossRun = await api("POST", `/api/routines/${crossRoutine.id}/run`);
@@ -643,7 +642,7 @@ describe("harness HTTP API", () => {
       expect(sibling.status).toBe(201);
       expect((await api("POST", `/api/bots/${bot.id}/read`, { threadId: bot.threadId })).status).toBe(200);
 
-      const routineEvents = await openSse(`${BASE}/api/events`);
+      const routineEvents = await events();
       try {
         const queued = await api("POST", `/api/routines/${routineId}/run`);
         expect(queued.status).toBe(201);
@@ -683,8 +682,8 @@ describe("harness HTTP API", () => {
           authorization: `Bearer ${refreshedToken}`,
           "content-type": "application/json",
         };
-        const grounded = await fetch(
-          `${BASE}/api/internal/triggers?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
+        const grounded = await serverFetch(
+          `/api/internal/triggers?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
           { headers: refreshedHeaders },
         );
         const groundedBody = z.object({
@@ -717,12 +716,13 @@ describe("harness HTTP API", () => {
       const orphanThreadId = z.object({
         task: z.object({ threadId: z.string() }),
       }).parse(orphanSource.body).task.threadId;
+      await ownerAsks({ botId: bot.id }, orphanThreadId);
       const orphanToken = await mintTestCapability(BASE, bot.id, orphanThreadId);
       const orphanHeaders = {
         authorization: `Bearer ${orphanToken}`,
         "content-type": "application/json",
       };
-      const orphanProposalResponse = await fetch(`${BASE}/api/internal/trigger-requests`, {
+      const orphanProposalResponse = await serverFetch(`/api/internal/trigger-requests`, {
         method: "POST",
         headers: orphanHeaders,
         body: JSON.stringify({
@@ -778,8 +778,8 @@ describe("harness HTTP API", () => {
         authorization: `Bearer ${finalToken}`,
         "content-type": "application/json",
       };
-      const listed = await fetch(
-        `${BASE}/api/internal/triggers?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
+      const listed = await serverFetch(
+        `/api/internal/triggers?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(bot.threadId)}`,
         { headers: finalHeaders },
       );
       expect(listed.status).toBe(200);
@@ -806,7 +806,7 @@ describe("harness HTTP API", () => {
         endsAt: "2026-09-30T18:00:00.000Z",
       });
 
-      const wrongThread = await fetch(`${BASE}/api/internal/trigger-requests`, {
+      const wrongThread = await serverFetch(`/api/internal/trigger-requests`, {
         method: "POST",
         headers: finalHeaders,
         body: JSON.stringify({
@@ -852,12 +852,13 @@ describe("harness HTTP API", () => {
         enabled: true,
         schedule: { type: "daily", time: "08:00", weekdays: [1] },
       })).body.routine;
+      await ownerAsks({ botId: chief.id }, chief.threadId);
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       const internalHeaders = {
         authorization: `Bearer ${token}`,
         "content-type": "application/json",
       };
-      const post = (body: Record<string, unknown>) => fetch(`${BASE}/api/internal/trigger-requests`, {
+      const post = (body: Record<string, unknown>) => serverFetch(`/api/internal/trigger-requests`, {
         method: "POST",
         headers: internalHeaders,
         body: JSON.stringify(body),

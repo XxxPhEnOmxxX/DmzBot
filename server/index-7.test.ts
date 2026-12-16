@@ -8,10 +8,12 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
-import { openSse } from "./testing/sse.ts";
 import { type PhoneSecretContext } from "./phone-secret.ts";
-import { BASE, FAKE_CLAUDE_CLI, PHONE_SECRET_TEST_IDENTITY, ROOT, SERVER_DIR, TEST_CAPABILITY_KEY, api, chiefRoomRequest, delayedJsonBody, drainSharedServer, expectStoppedTestServerCleanly, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, releaseTurn, sealPhoneSecretForTest, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, BASE, chiefRoomRequest, delayedJsonBody, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, home, mintTestCapability, ownerAsks, PHONE_SECRET_TEST_IDENTITY, readJsonFileWhenReady, releaseTurn, ROOT, sealPhoneSecretForTest, SERVER_DIR, serverFetch, TEST_CAPABILITY_KEY, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import type { SseRecorder } from "./testing/sse.ts";
+useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
@@ -35,7 +37,7 @@ describe("harness HTTP API", () => {
         await readJsonFileWhenReady(fakeClaudeDump);
         rmSync(fakeClaudeDump, { force: true });
         const token = await mintTestCapability(BASE, bot.id, bot.threadId);
-        const requested = await fetch(`${BASE}/api/internal/request-sign-in`, {
+        const requested = await serverFetch(`/api/internal/request-sign-in`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, site: "example.com" }),
@@ -93,7 +95,7 @@ describe("harness HTTP API", () => {
       await readJsonFileWhenReady(fakeClaudeDump);
       rmSync(fakeClaudeDump, { force: true });
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
-      const requested = await fetch(`${BASE}/api/internal/request-sign-in`, {
+      const requested = await serverFetch(`/api/internal/request-sign-in`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, site: "https://accounts.example.com/login", reason: "The invoices are behind a login." }),
@@ -154,8 +156,9 @@ describe("harness HTTP API", () => {
       const bot = (await api("POST", "/api/bots")).body.bot;
       botId = bot.id;
       const fill = async () => {
+        await ownerAsks({ botId: bot.id }, bot.threadId);
         const token = await mintTestCapability(BASE, bot.id, bot.threadId);
-        const response = await fetch(`${BASE}/api/internal/fill-login`, {
+        const response = await serverFetch(`/api/internal/fill-login`, {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
           body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId }),
@@ -184,7 +187,7 @@ describe("harness HTTP API", () => {
       const bot = (await api("POST", "/api/bots")).body.bot;
       botId = bot.id;
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
-      const response = await fetch(`${BASE}/api/internal/request-sign-in`, {
+      const response = await serverFetch(`/api/internal/request-sign-in`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ fromBotId: bot.id, fromThreadId: bot.threadId, site: "example.com" }),
@@ -205,7 +208,7 @@ describe("harness HTTP API", () => {
       const bot = (await api("POST", "/api/bots")).body.bot;
       botId = bot.id;
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
-      const request = (reason: string) => fetch(`${BASE}/api/internal/request-credential`, {
+      const request = (reason: string) => serverFetch(`/api/internal/request-credential`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({
@@ -392,6 +395,7 @@ describe("harness HTTP API", () => {
           DMZ_PORT: String(isolatedPort),
           DMZ_WEBHOOK_PORT: String(isolatedPort + 1),
           DMZ_STATIC_DIR: isolatedStatic,
+          ...serverModeEnvironment(process.env),
           FAKE_CLAUDE_MODE: "hang",
           FAKE_CLAUDE_DUMP: isolatedDump,
           DMZ_TEST_INTERNAL_CAPABILITY_KEY: TEST_CAPABILITY_KEY,
@@ -400,17 +404,10 @@ describe("harness HTTP API", () => {
       },
     );
     isolatedChild.stderr!.on("data", (chunk) => (isolatedStderr += chunk));
-    const isolatedApi = async (method: string, path: string, body?: unknown): Promise<{
-      status: number;
-      body: any;
-    }> => {
-      const response = await fetch(`http://127.0.0.1:${isolatedPort}${path}`, {
-        method,
-        headers: body ? { "content-type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      return { status: response.status, body: await response.json() };
-    };
+    // Server mode: the owner, seeded into the isolated server's identity.db on its first request; a restart keeps them.
+    let isolatedOwner: FixtureOwner | undefined;
+    const isolatedApi = (method: string, path: string, body?: unknown) =>
+      (isolatedOwner ??= seedOwner(isolatedData, `http://127.0.0.1:${isolatedPort}`)).api(method, path, body);
     const requestCredential = async (
       botId: string,
       threadId: string,
@@ -436,7 +433,7 @@ describe("harness HTTP API", () => {
     const earlyProvisionStatuses: number[] = [];
 
     try {
-      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr);
+      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });
       const createBot = async () => (await isolatedApi("POST", "/api/bots", {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
         requireAvailableModel: true,
@@ -671,7 +668,7 @@ describe("harness HTTP API", () => {
     // A routine reports through onDispatchError too, so this pins the count, not merely the presence.
     let botId: string | undefined;
     let routineId: string | undefined;
-    let stream: Awaited<ReturnType<typeof openSse>> | undefined;
+    let stream: SseRecorder | undefined;
     try {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
       const bot = (await api("POST", "/api/bots")).body.bot;
@@ -688,7 +685,7 @@ describe("harness HTTP API", () => {
       });
       expect(created.status).toBe(201);
       routineId = created.body.routine.id;
-      stream = await openSse(`${BASE}/api/events`);
+      stream = await events();
       await stream.until((frame) => frame.kind === "hello");
       expect((await api("POST", `/api/routines/${created.body.routine.id}/run`)).status).toBe(201);
       await stream.until(

@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, w
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SIGN_IN_PROMPT } from "./system-prompt.ts";
-import { BASE, api, delayedJsonBody, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, BASE, delayedJsonBody, fakeClaudeDump, home, mintTestCapability, ownerAsks, readJsonFileWhenReady, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
+useIndexServer({ serverMode: true });
 
 describe("bot memory API", () => {
   const workspaceOf = (botId: string) => join(home, ".dmzbot", "workspaces", botId);
@@ -19,8 +19,9 @@ describe("bot memory API", () => {
       writeFileSync(join(workspace, "budget.xlsx"), xlsx);
       writeFileSync(join(workspace, "song.mp3"), "ID3-fake-audio");
       writeFileSync(join(workspace, "page.html"), "<script>alert(1)</script>");
+      await ownerAsks({ botId: bot.id }, bot.threadId);
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
-      const attach = (body: unknown) => fetch(`${BASE}/api/internal/attach-file`, {
+      const attach = (body: unknown) => serverFetch(`/api/internal/attach-file`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify(body),
@@ -46,7 +47,7 @@ describe("bot memory API", () => {
       });
       expect(messages[1]!.attachments![0]).toMatchObject({ kind: "file", name: "song.mp3", mime: "audio/mpeg" });
 
-      const serve = (messageId: string, path: string) => fetch(`${BASE}/api/threads/${bot.threadId}/messages/${messageId}/file`, {
+      const serve = (messageId: string, path: string) => serverFetch(`/api/threads/${bot.threadId}/messages/${messageId}/file`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path }),
@@ -84,7 +85,7 @@ describe("bot memory API", () => {
       const afterRefusals = await api("GET", `/api/threads/${bot.threadId}/export?format=json`);
       expect((afterRefusals.body.messages as Array<{ attachments?: unknown[] }>).filter((message) => message.attachments?.length)).toHaveLength(2);
 
-      const exec = await fetch(`${BASE}/api/internal/vm-exec`, {
+      const exec = await serverFetch(`/api/internal/vm-exec`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ command: "ls" }),
@@ -109,7 +110,7 @@ describe("bot memory API", () => {
       writeFileSync(join(workspace, "Site.TAR.GZ"), tarball);
       writeFileSync(join(workspace, "bundle.cab"), "MSCF");
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
-      const attach = (body: unknown) => fetch(`${BASE}/api/internal/attach-file`, {
+      const attach = (body: unknown) => serverFetch(`/api/internal/attach-file`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify(body),
@@ -125,7 +126,7 @@ describe("bot memory API", () => {
         .filter((entry) => entry.attachments?.length);
       expect(message!.attachments).toEqual([expect.objectContaining({ kind: "file", name: "Site.TAR.gz", mime: "application/gzip" })]);
 
-      const served = await fetch(`${BASE}/api/threads/${bot.threadId}/messages/${message!.id}/file`, {
+      const served = await serverFetch(`/api/threads/${bot.threadId}/messages/${message!.id}/file`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path: message!.attachments![0]!.path }),
@@ -143,7 +144,7 @@ describe("bot memory API", () => {
   it("delivers a file a host engine's turn saved outside its folders by copy, and nothing else from there", async () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     try {
-      const attachWith = (token: string, path: string) => fetch(`${BASE}/api/internal/attach-file`, {
+      const attachWith = (token: string, path: string) => serverFetch(`/api/internal/attach-file`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ path }),
@@ -177,14 +178,14 @@ describe("bot memory API", () => {
       expect(delivered).toHaveLength(1);
       const copy = delivered[0]!.attachments![0]!.path;
       expect(readFileSync(join(designs, "PREVIEW.jpg"), "utf8")).toBe("jpeg-this-turn");
-      const served = await fetch(`${BASE}/api/threads/${bot.threadId}/messages/${delivered[0]!.id}/file`, {
+      const served = await serverFetch(`/api/threads/${bot.threadId}/messages/${delivered[0]!.id}/file`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path: copy }),
       });
       expect(served.status).toBe(200);
       expect(Buffer.from(await served.arrayBuffer()).toString()).toBe("jpeg-this-turn");
-      expect((await fetch(`${BASE}/api/threads/${bot.threadId}/messages/${delivered[0]!.id}/file`, {
+      expect((await serverFetch(`/api/threads/${bot.threadId}/messages/${delivered[0]!.id}/file`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path: join(designs, "PREVIEW.jpg") }),
@@ -197,7 +198,7 @@ describe("bot memory API", () => {
   it("delivers any readable file at Full access on a self-hosted install, and only there", async () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     try {
-      const attachWith = (token: string, path: string) => fetch(`${BASE}/api/internal/attach-file`, {
+      const attachWith = (token: string, path: string) => serverFetch(`/api/internal/attach-file`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ path }),
@@ -233,7 +234,7 @@ describe("bot memory API", () => {
       mkdirSync(workspace, { recursive: true });
       writeFileSync(join(workspace, "song.mp3"), "ID3-fake-audio");
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
-      const attach = () => fetch(`${BASE}/api/internal/attach-file`, {
+      const attach = () => serverFetch(`/api/internal/attach-file`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ path: "song.mp3" }),
@@ -257,7 +258,7 @@ describe("bot memory API", () => {
       writeFileSync(join(workspace, "chart.png"), png);
       writeFileSync(join(workspace, "notes.txt"), "not an attachment of that message");
       const token = await mintTestCapability(BASE, bot.id, bot.threadId);
-      const attached = await fetch(`${BASE}/api/internal/attach-file`, {
+      const attached = await serverFetch(`/api/internal/attach-file`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({ path: "chart.png" }),
@@ -269,7 +270,7 @@ describe("bot memory API", () => {
       const image = message.attachments![0]!;
       expect(image).toMatchObject({ kind: "image", mime: "image/png" });
 
-      const serve = (path: string) => fetch(`${BASE}/api/threads/${bot.threadId}/messages/${message.id}/file`, {
+      const serve = (path: string) => serverFetch(`/api/threads/${bot.threadId}/messages/${message.id}/file`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ path }),
@@ -305,8 +306,8 @@ describe("bot memory API", () => {
       }, { timeout: 5_000 }).toBe(false);
 
       const searchFrom = async (fromThreadId: string, q = "audit broken links") =>
-        fetch(
-          `${BASE}/api/internal/session-search?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(fromThreadId)}&q=${encodeURIComponent(q)}`,
+        serverFetch(
+          `/api/internal/session-search?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(fromThreadId)}&q=${encodeURIComponent(q)}`,
           { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, fromThreadId)}` } },
         );
       const roomActivity = async () => {
@@ -328,8 +329,8 @@ describe("bot memory API", () => {
       expect((await searchFrom(roomThreadId)).status).toBe(200);
       expect(await roomActivity()).toHaveLength(1);
 
-      const read = await fetch(
-        `${BASE}/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(roomThreadId)}&threadId=${encodeURIComponent(privateThreadId)}&messageId=${encodeURIComponent(String(firstHits[0]!.messageId))}`,
+      const read = await serverFetch(
+        `/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(roomThreadId)}&threadId=${encodeURIComponent(privateThreadId)}&messageId=${encodeURIComponent(String(firstHits[0]!.messageId))}`,
         { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, roomThreadId)}` } },
       );
       expect(read.status).toBe(200);
@@ -346,8 +347,8 @@ describe("bot memory API", () => {
       await api("POST", `/api/groups/${room.id}/interrupt`, {});
       const roomHits = ((await (await searchFrom(privateThreadId, "deploy checklist signed")).json()) as { hits: Array<Record<string, unknown>> }).hits;
       expect(roomHits[0]).toMatchObject({ threadId: roomThreadId, room: "Ops" });
-      const roomRead = await fetch(
-        `${BASE}/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(privateThreadId)}&threadId=${encodeURIComponent(roomThreadId)}&messageId=${encodeURIComponent(String(roomHits[0]!.messageId))}`,
+      const roomRead = await serverFetch(
+        `/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(privateThreadId)}&threadId=${encodeURIComponent(roomThreadId)}&messageId=${encodeURIComponent(String(roomHits[0]!.messageId))}`,
         { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, privateThreadId)}` } },
       );
       expect(roomRead.status).toBe(200);
@@ -358,8 +359,8 @@ describe("bot memory API", () => {
         const otherThreadId = otherRoom.threadId as string;
         const fromOther = ((await (await searchFrom(otherThreadId, "deploy checklist signed")).json()) as { hits: Array<Record<string, unknown>> }).hits;
         expect(fromOther[0]).toMatchObject({ threadId: roomThreadId, crossed: false });
-        const across = await fetch(
-          `${BASE}/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(otherThreadId)}&threadId=${encodeURIComponent(roomThreadId)}&messageId=${encodeURIComponent(String(fromOther[0]!.messageId))}`,
+        const across = await serverFetch(
+          `/api/internal/session-read?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(otherThreadId)}&threadId=${encodeURIComponent(roomThreadId)}&messageId=${encodeURIComponent(String(fromOther[0]!.messageId))}`,
           { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, otherThreadId)}` } },
         );
         expect(across.status).toBe(200);
@@ -413,8 +414,8 @@ describe("bot memory API", () => {
       expect(next.status).toBe(201);
       const laterThreadId = next.body.task.threadId as string;
       const search = async (q: string, fromThreadId = laterThreadId, fromBotId = bot.id) =>
-        fetch(
-          `${BASE}/api/internal/session-search?fromBotId=${encodeURIComponent(fromBotId)}&fromThreadId=${encodeURIComponent(fromThreadId)}&q=${encodeURIComponent(q)}`,
+        serverFetch(
+          `/api/internal/session-search?fromBotId=${encodeURIComponent(fromBotId)}&fromThreadId=${encodeURIComponent(fromThreadId)}&q=${encodeURIComponent(q)}`,
           { headers: { authorization: `Bearer ${await mintTestCapability(BASE, fromBotId, fromThreadId)}` } },
         );
 
@@ -430,8 +431,8 @@ describe("bot memory API", () => {
       expect(theirs.hits.map((hit) => hit.threadId)).toEqual([other.threadId]);
 
       const read = async (threadId: string, messageId: string, fromBotId = bot.id, fromThreadId = laterThreadId) =>
-        fetch(
-          `${BASE}/api/internal/session-read?fromBotId=${encodeURIComponent(fromBotId)}&fromThreadId=${encodeURIComponent(fromThreadId)}&threadId=${encodeURIComponent(threadId)}&messageId=${encodeURIComponent(messageId)}`,
+        serverFetch(
+          `/api/internal/session-read?fromBotId=${encodeURIComponent(fromBotId)}&fromThreadId=${encodeURIComponent(fromThreadId)}&threadId=${encodeURIComponent(threadId)}&messageId=${encodeURIComponent(messageId)}`,
           { headers: { authorization: `Bearer ${await mintTestCapability(BASE, fromBotId, fromThreadId)}` } },
         );
       const whole = await read(firstThreadId, String(hits[0]!.messageId));
@@ -446,7 +447,7 @@ describe("bot memory API", () => {
 
       expect((await search("audit", other.threadId)).status).toBe(403);
       expect((await search("")).status).toBe(400);
-      expect((await fetch(`${BASE}/api/internal/session-search?fromBotId=${bot.id}&q=audit`)).status).toBe(401);
+      expect((await serverFetch(`/api/internal/session-search?fromBotId=${bot.id}&q=audit`)).status).toBe(401);
     } finally {
       await api("POST", `/api/bots/${bot.id}/interrupt`);
       await api("POST", `/api/bots/${other.id}/interrupt`);
@@ -561,8 +562,8 @@ describe("bot memory API", () => {
       }, { timeout: 5_000 }).toBe(false);
 
       const search = async (params: Record<string, string>, fromBotId = bot.id, fromThreadId = bot.threadId) =>
-        fetch(
-          `${BASE}/api/internal/session-search?${new URLSearchParams({ fromBotId, fromThreadId, ...params })}`,
+        serverFetch(
+          `/api/internal/session-search?${new URLSearchParams({ fromBotId, fromThreadId, ...params })}`,
           { headers: { authorization: `Bearer ${await mintTestCapability(BASE, fromBotId, fromThreadId)}` } },
         );
 

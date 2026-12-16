@@ -7,10 +7,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
-import { openSse } from "./testing/sse.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
-import { BASE, COMPUTER_WAIT_CEILING_MS, FAKE_CLAUDE_CLI, ROOT, SERVER_DIR, api, boatRouteCalls, boatStubPort, claudePrompts, deferredGate, drainSharedServer, expectStoppedTestServerCleanly, fakeClaudeDump, fx, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, readJsonFileWhenReady, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, BASE, boatRouteCalls, boatStubPort, claudePrompts, COMPUTER_WAIT_CEILING_MS, deferredGate, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
@@ -81,6 +82,7 @@ describe("harness HTTP API", () => {
         DMZ_PORT: String(isolatedPort),
         DMZ_WEBHOOK_PORT: String(isolatedPort + 1),
         DMZ_STATIC_DIR: isolatedStatic,
+        ...serverModeEnvironment(process.env),
         DMZ_BOAT_API: `http://127.0.0.1:${boatStubPort}`,
         DMZ_COMPUTER_WAIT_MAX_MS: String(COMPUTER_WAIT_CEILING_MS),
         DMZ_COMPUTER_CALL_WAIT_MS: "500",
@@ -88,14 +90,10 @@ describe("harness HTTP API", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
     isolatedChild.stderr!.on("data", (chunk) => (isolatedStderr += chunk));
-    const isolatedApi = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-      const response = await fetch(`http://127.0.0.1:${isolatedPort}${path}`, {
-        method,
-        headers: body ? { "content-type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      return { status: response.status, body: await response.json() };
-    };
+    // Server mode: the owner, seeded into the isolated server's identity.db on its first request; a restart keeps them.
+    let isolatedOwner: FixtureOwner | undefined;
+    const isolatedApi = (method: string, path: string, body?: unknown) =>
+      (isolatedOwner ??= seedOwner(isolatedData, `http://127.0.0.1:${isolatedPort}`)).api(method, path, body);
     const promptsOnGoalBox = () => {
       expect(boatRouteCalls.filter((call) => call.method === "POST" && call.path === "/sandboxes/bx_parkedsk/prompt")).toHaveLength(0);
       return claudePrompts(join(isolatedHome, "desktop-prompts.jsonl")).length;
@@ -119,7 +117,7 @@ describe("harness HTTP API", () => {
     let workerId = "";
     let roomId = "";
     try {
-      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr);
+      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });
       fx.managedBoatCreateMode = "success";
       fx.managedBoatCreateId = "bx_parkedsk";
       expect((await isolatedApi("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
@@ -337,7 +335,7 @@ describe("harness HTTP API", () => {
         { id: "bx_jkmnpqrs", name: "someone-elses-box", state: "idle", desktopUrl: "secret-foreign-url" },
       ];
 
-      const listed = await fetch(`${BASE}/api/computers/boxes`);
+      const listed = await serverFetch(`/api/computers/boxes`);
       expect(listed.status).toBe(200);
       expect(listed.headers.get("cache-control")).toBe("private, no-store");
       const inventory = await listed.json() as any;
@@ -367,9 +365,9 @@ describe("harness HTTP API", () => {
       expect((await api("POST", "/api/computers/boxes/bx_23456789/delete", { confirmName: managedName })).status).toBe(409);
       expect((await api("POST", `/api/bots/${bot.id}/computer/control`, { action: "release" })).status).toBe(200);
 
-      const noJson = await fetch(`${BASE}/api/computers/boxes/bx_23456789/sleep`, { method: "POST" });
+      const noJson = await serverFetch(`/api/computers/boxes/bx_23456789/sleep`, { method: "POST" });
       expect(noJson.status).toBe(415);
-      const nullConfirmation = await fetch(`${BASE}/api/computers/boxes/bx_23456789/delete`, {
+      const nullConfirmation = await serverFetch(`/api/computers/boxes/bx_23456789/delete`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: "null",
@@ -523,7 +521,7 @@ describe("harness HTTP API", () => {
       // Applies at Ask too: the Chief's own deletion request runs the guarded lifecycle, with no card.
       const token = await mintTestCapability(BASE, chief.id, chief.threadId);
       fx.managedBoatDeleteGate = deferredGate();
-      const deleting = fetch(`${BASE}/api/internal/bot-deletion-requests`, {
+      const deleting = serverFetch(`/api/internal/bot-deletion-requests`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
         body: JSON.stringify({
@@ -872,7 +870,7 @@ describe("harness HTTP API", () => {
       await api("PATCH", `/api/bots/${incoming.id}`, { section: "Research" });
       await api("PATCH", `/api/bots/${teammate.id}`, { section: "Personal" });
 
-      const stream = await openSse(`${BASE}/api/events`);
+      const stream = await events();
       try {
         await stream.until((frame) => frame.kind === "hello");
         const created = await api("POST", "/api/sidebar-sections", {

@@ -2,11 +2,10 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { openSse } from "./testing/sse.ts";
 import { STARTER_COLORS } from "./bot-look.ts";
 import { DEFAULT_MASCOT_BODY } from "../shared/bot-body.ts";
-import { BASE, api, boatRouteCalls, drainSharedServer, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, setupAnswersDump, setupAnswersFile, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, boatRouteCalls, drainSharedServer, events, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, serverFetch, setupAnswersDump, setupAnswersFile, useIndexServer } from "./testing/index-fixture.ts";
+useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
@@ -22,13 +21,13 @@ describe("harness HTTP API", () => {
       expect((await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: bot.threadId })).status).toBe(200);
       expect((await api("POST", `/api/groups/${room.id}/interrupt`, { threadId: room.threadId })).status).toBe(200);
       for (const route of [`/api/bots/${bot.id}/interrupt`, `/api/groups/${room.id}/interrupt`]) {
-        const compatibleNull = await fetch(`${BASE}${route}`, {
+        const compatibleNull = await serverFetch(`${route}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: "null",
         });
         expect(compatibleNull.status).toBe(200);
-        const rejectedArray = await fetch(`${BASE}${route}`, {
+        const rejectedArray = await serverFetch(`${route}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: "[]",
@@ -472,7 +471,7 @@ describe("harness HTTP API", () => {
   it("a new bot greets its person by first name and is announced in its chosen look, or a fresh one, from the first frame", async () => {
     const before = (await api("GET", "/api/config")).body.profile?.name ?? "";
     expect((await api("PUT", "/api/config", { profile: { name: "Marina Reis" } })).status).toBe(200);
-    const stream = await openSse(`${BASE}/api/events`);
+    const stream = await events();
     let id = "";
     try {
       await stream.until((frame) => frame.kind === "hello");
@@ -520,7 +519,7 @@ describe("harness HTTP API", () => {
       expect(seen.prompt).toContain("Bot name: Bookkeeper");
       expect(seen.prompt).not.toContain("Marina");
       const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-      const usage = await (await fetch(`${BASE}/api/usage.csv?from=${day(-1)}&to=${day(1)}`)).text();
+      const usage = await (await serverFetch(`/api/usage.csv?from=${day(-1)}&to=${day(1)}`)).text();
       expect(usage.split("\n").some((line) => line.includes("Bookkeeper") && line.includes(",setup-suggestions-"))).toBe(true);
 
       rmSync(setupAnswersFile, { force: true });
@@ -731,7 +730,7 @@ describe("harness HTTP API", () => {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
       const teams = (await api("GET", "/api/team-computers")).body.computers.length;
       boatRouteCalls.length = 0;
-      const none = await fetch(`${BASE}/api/computers/usage`);
+      const none = await serverFetch(`/api/computers/usage`);
       expect(none.status).toBe(200);
       expect(none.headers.get("cache-control")).toBe("private, no-store");
       expect(await none.json()).toEqual({ cloudComputers: 0, teamComputers: teams });
@@ -743,7 +742,7 @@ describe("harness HTTP API", () => {
         { id: "bx_jkmnpqrs", name: "someone-elses-box", state: "idle" },
       ];
       boatRouteCalls.length = 0;
-      const counted = await fetch(`${BASE}/api/computers/usage`);
+      const counted = await serverFetch(`/api/computers/usage`);
       expect(counted.status).toBe(200);
       expect(counted.headers.get("cache-control")).toBe("private, no-store");
       expect(await counted.json()).toEqual({ cloudComputers: 1, teamComputers: teams });

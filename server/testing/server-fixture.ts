@@ -77,8 +77,12 @@ export function seedFixturePerson(dataDir: string, url: string, input: SeedPerso
 
 /** Seeds the owner of the server-mode fixture that keeps `dataDir` and listens at `url`. */
 export function seedOwner(dataDir: string, url: string): FixtureOwner {
-  const owner = seedFixturePerson(dataDir, url, { profile: "owner" });
-  return { auth: { cookie: owner.cookie, token: owner.token, env: { DMZBOT_URL: url, DMZBOT_TOKEN: owner.token } }, api: owner.api };
+  return ownerAt(seedIdentity({ dataDir, people: [{ profile: "owner" }] })[0]!, url);
+}
+
+/** The owner already seeded (before the server started, say), once the server listens at `url`. */
+export function ownerAt(owner: SeededPerson, url: string): FixtureOwner {
+  return { auth: { cookie: owner.cookie, token: owner.token, env: { DMZBOT_URL: url, DMZBOT_TOKEN: owner.token } }, api: fixtureApi(url, owner) };
 }
 
 /** Writes `people` into the identity.db of `dataDir`, in order. */

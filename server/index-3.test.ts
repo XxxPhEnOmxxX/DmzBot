@@ -7,10 +7,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
-import { openSse } from "./testing/sse.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
-import { BASE, COMPUTER_FREE_NOTE, COMPUTER_WAIT_CEILING_MS, FAKE_CLAUDE_CLI, ROOT, SERVER_DIR, api, boatRouteCalls, boatStubPort, child, claudePrompts, deferredGate, drainSharedServer, expectStoppedTestServerCleanly, fakeClaudeDump, fx, home, managedBoatCreateBodies, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, reachForComputer, readJsonFileWhenReady, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { api, boatRouteCalls, boatStubPort, child, claudePrompts, COMPUTER_FREE_NOTE, COMPUTER_WAIT_CEILING_MS, deferredGate, drainSharedServer, events, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, home, managedBoatCreateBodies, managedBoatCreatedIds, managedBoatDeleteConfirmations, managedBoatNameForFixture, reachForComputer, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+useIndexServer({ serverMode: true });
 
 describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
@@ -36,7 +37,7 @@ describe("harness HTTP API", () => {
     expect(scoped.body.hits.every((candidate: { threadId: string }) => candidate.threadId === bot.threadId)).toBe(true);
     expect((await api("GET", "/api/search?q=hello&threadId=missing-thread")).status).toBe(404);
 
-    const markdown = await fetch(`${BASE}/api/threads/${bot.threadId}/export`);
+    const markdown = await serverFetch(`/api/threads/${bot.threadId}/export`);
     expect(markdown.status).toBe(200);
     expect(markdown.headers.get("content-type")).toContain("text/markdown");
     expect(markdown.headers.get("content-disposition")).toContain("attachment");
@@ -200,11 +201,11 @@ describe("harness HTTP API", () => {
 
   it("broadcasts browser install start, Chrome failure, and a clean retry with the binary present", async () => {
     const failureMarker = join(home, "browser-clear-fails");
-    const stream = await openSse(`${BASE}/api/events`);
+    const stream = await events();
     try {
       writeFileSync(failureMarker, "fail");
       for (const headers of [{ "content-type": "application/x-www-form-urlencoded" }, { "content-type": "text/plain" }, { "content-type": "application/jsonp" }, undefined]) {
-        const refused = await fetch(`${BASE}/api/browser-engine/install`, { method: "POST", headers, body: headers ? "x=1" : undefined });
+        const refused = await serverFetch(`/api/browser-engine/install`, { method: "POST", headers, body: headers ? "x=1" : undefined });
         expect(refused.status).toBe(415);
       }
       expect(stream.frames.some((frame) => frame.kind === "config" && frame.browserEngine?.installing === true)).toBe(false);
@@ -364,7 +365,7 @@ describe("harness HTTP API", () => {
       expect(await record()).toBeUndefined();
       expect(boatRouteCalls.every(call => call.method === "GET")).toBe(true);
 
-      const denied = await fetch(`${BASE}/api/team-computers`, {
+      const denied = await serverFetch(`/api/team-computers`, {
         method: "POST", headers: { "content-type": "application/json", origin: "https://untrusted.invalid" },
         body: JSON.stringify({ requestId, name: "Build machine", acknowledgeCost: true }),
       });
@@ -736,6 +737,7 @@ describe("harness HTTP API", () => {
         DMZ_PORT: String(isolatedPort),
         DMZ_WEBHOOK_PORT: String(isolatedPort + 1),
         DMZ_STATIC_DIR: isolatedStatic,
+        ...serverModeEnvironment(process.env),
         DMZ_BOAT_API: `http://127.0.0.1:${boatStubPort}`,
         FAKE_CLAUDE_MODE: "hang",
         FAKE_CLAUDE_USES_CLOUD_COMPUTER: "1",
@@ -747,14 +749,10 @@ describe("harness HTTP API", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
     isolatedChild.stderr!.on("data", (chunk) => (isolatedStderr += chunk));
-    const isolatedApi = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-      const response = await fetch(`http://127.0.0.1:${isolatedPort}${path}`, {
-        method,
-        headers: body ? { "content-type": "application/json" } : undefined,
-        body: body ? JSON.stringify(body) : undefined,
-      });
-      return { status: response.status, body: await response.json() };
-    };
+    // Server mode: the owner, seeded into the isolated server's identity.db on its first request; a restart keeps them.
+    let isolatedOwner: FixtureOwner | undefined;
+    const isolatedApi = (method: string, path: string, body?: unknown) =>
+      (isolatedOwner ??= seedOwner(isolatedData, `http://127.0.0.1:${isolatedPort}`)).api(method, path, body);
     const promptsOnParkBox = () => {
       expect(boatRouteCalls.filter((call) => call.method === "POST" && call.path === "/sandboxes/bx_parkdskt/prompt")).toHaveLength(0);
       return claudePrompts(join(isolatedHome, "desktop-prompts.jsonl")).length;
@@ -766,7 +764,7 @@ describe("harness HTTP API", () => {
     let roomBotId = "";
     let roomId = "";
     try {
-      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr);
+      await waitForIsolatedServer(isolatedChild, isolatedPort, () => isolatedStderr, { serverMode: true });
       fx.managedBoatCreateMode = "success";
       fx.managedBoatCreateId = "bx_parkdskt";
       expect((await isolatedApi("PUT", "/api/config", { box: { token: "box_route" } })).status).toBe(200);
