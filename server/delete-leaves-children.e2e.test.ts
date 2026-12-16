@@ -7,31 +7,36 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 
 it("deleting a conversation leaves the pinned, running and ordinary conversations it opened on other bots", async () => {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
-  const base = session.info.url;
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: base } }) as Promise<any>;
-  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, base) as Promise<any>;
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+  const api = async (path: string, body?: unknown, method = "POST") => {
+    const answer = await session.api!(body === undefined ? "GET" : method, path, body);
+    if (answer.status >= 300) throw new Error(`${method} ${path}: ${answer.status} ${JSON.stringify(answer.body)}`);
+    return answer.body;
+  };
   const bot = async (id: string) => (await api("/api/bots")).bots.find((candidate: any) => candidate.id === id);
-  const remove = (botId: string, threadId: string) => fetch(`${base}/api/bots/${botId}/tasks/${threadId}`, { method: "DELETE" });
+  const remove = (botId: string, threadId: string) => session.api!("DELETE", `/api/bots/${botId}/tasks/${threadId}`);
   const rows = (threadId: string) => {
     const db = new DatabaseSync(join(session.info.dataDir, "messages.db"), { readOnly: true });
     try { return Number((db.prepare("SELECT COUNT(*) AS n FROM messages WHERE thread_id = ?").get(threadId) as { n: number }).n); } finally { db.close(); }
   };
   const gate = join(session.info.dataDir, "sent-work-ready");
   try {
-    const chief = (await cli("new-bot", "--name", "Clive", "--section", "Leadership")).bot;
-    const lead = (await cli("new-bot", "--name", "Engineering lead", "--section", "Engineering")).bot;
-    const reviewer = (await cli("new-bot", "--name", "Reviewer", "--section", "Engineering")).bot;
+    // Server mode seeds an ownerless Chief in charge of every department; the Chiefs under test are these.
+    const starter = (await api("/api/bots")).bots.find((candidate: any) => candidate.name === "Fixture Starter");
+    await api(`/api/bots/${starter.id}`, { chiefOfStaff: false }, "PATCH");
+    const chief = (await api("/api/bots", { name: "Clive", section: "Leadership" })).bot;
+    const lead = (await api("/api/bots", { name: "Engineering lead", section: "Engineering" })).bot;
+    const reviewer = (await api("/api/bots", { name: "Reviewer", section: "Engineering" })).bot;
     await api(`/api/bots/${chief.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true }, "PATCH");
     writeFileSync(join(session.info.dataDir, "room-plan.json"), JSON.stringify({
       [chief.id]: { steps: [{ arguments: { bot_ids: [lead.id], message: "Own the release and send final QA to Reviewer.", thread: "new", reply: "none" } }], reply: "Release sent" },
       [lead.id]: { steps: [{ arguments: { bot_ids: [reviewer.id], message: "Own final release QA.", thread: "new", reply: "none" } }], reply: "QA sent onward" },
       [reviewer.id]: { gateFile: gate, reply: "Release QA complete" },
     }));
-    const root = chief.activeTaskId as string;
+    const root = chief.threadId as string;
     await cli("send", "--bot", chief.id, "--task", root, "--text", "Please have Engineering ship the release. Own the result.");
     expect((await cli("wait", "--bot", chief.id, "--task", root, "--timeout", "30")).status).toBe("settled");
     await expect.poll(async () => (await bot(reviewer.id))?.busy, { timeout: 30_000 }).toBe(true);
@@ -48,7 +53,7 @@ it("deleting a conversation leaves the pinned, running and ordinary conversation
     // Deleting the running conversation directly is refused.
     const direct = await remove(reviewer.id, qaThread.threadId);
     expect(direct.status).toBe(409);
-    expect(((await direct.json()) as { error?: string }).error).toContain("running");
+    expect(direct.body.error).toContain("running");
 
     // Deleting the conversation that opened them removes that one only.
     expect((await remove(chief.id, root)).status).toBe(200);

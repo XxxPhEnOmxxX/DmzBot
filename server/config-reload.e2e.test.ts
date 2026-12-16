@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 
+// The menu's route answers only the desktop's own main process, which a company server does not have: it stays in local
+// mode until step 4 removes it. That the desktop's capability grants nothing in server mode is identity/desktop-token.e2e.
 describe("Reload Settings in the desktop app's menu", () => {
   let fixture: VerificationServer;
   const owner = randomBytes(32).toString("base64url");
@@ -20,7 +22,8 @@ describe("Reload Settings in the desktop app's menu", () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": owner } });
     try {
-      fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner });
+      fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_DESKTOP_OWNER_TOKEN: owner },
+        undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     } finally {
       globalThis.fetch = realFetch;
     }
@@ -52,12 +55,28 @@ describe("Reload Settings in the desktop app's menu", () => {
     expect((await call("POST", "/api/config/reload", { "x-dmzbot-desktop-owner": "" })).status).toBe(403);
   });
 
+
+});
+
+describe("Reload Settings on SIGHUP", () => {
+  let fixture: VerificationServer;
+  const SECRET = "sk-e2e-never-shown-77";
+  const file = () => join(fixture.info.dataDir, "config.json");
+  const saved = () => { try { return JSON.parse(readFileSync(file(), "utf8")) as Record<string, unknown>; } catch { return {}; } };
+
+  beforeAll(async () => {
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  });
+  afterAll(async () => {
+    await fixture?.close();
+  });
+
   it.skipIf(process.platform === "win32")("reloads safe config.json edits on SIGHUP without restarting the server process", async () => {
     writeFileSync(file(), JSON.stringify({ ...saved(), everyBotRules: "Answer via SIGHUP." }, null, 2));
     process.kill(fixture.info.pid, "SIGHUP");
     let config: Record<string, unknown> = {};
     for (const deadline = Date.now() + 5_000; Date.now() < deadline; await new Promise((r) => setTimeout(r, 50))) {
-      config = (await call("GET", "/api/config")).body;
+      config = (await fixture.api!("GET", "/api/config")).body;
       if (config.everyBotRules === "Answer via SIGHUP.") break;
     }
     expect(config.everyBotRules).toBe("Answer via SIGHUP.");
@@ -73,7 +92,7 @@ describe("Reload Settings in the desktop app's menu", () => {
     }
     expect(logText).toContain("config: reload ignored (json:");
     expect(logText).not.toContain(SECRET);
-    expect((await call("GET", "/api/config")).body.everyBotRules).toBe("Answer via SIGHUP.");
+    expect((await fixture.api!("GET", "/api/config")).body.everyBotRules).toBe("Answer via SIGHUP.");
     expect(fixture.child.exitCode).toBeNull();
     writeFileSync(file(), good);
   });

@@ -8,15 +8,15 @@ import { removeTempDir } from "./testing/cleanup.ts";
 it("Chief creation uses the workspace default or a validated explicit model without inheriting permissions", async () => {
   const temp = mkdtempSync(join(tmpdir(), "dmz-create-model-"));
   const gate = join(temp, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, ["codex"]);
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
-    const response = await fetch(fixture.info.url + path, { method,
-      headers: { "content-type": "application/json", origin: fixture.info.url,
-        ...(token ? { authorization: `Bearer ${token}` } : {}) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const result = await response.json() as any;
-    expect(response.status, JSON.stringify(result)).toBe(expected);
-    return result;
+    // The bot's own capability goes as the engine sends it; everything else is the owner, through the proxy.
+    const answer = token
+      ? await fetch(fixture.info.url + path, { method, headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }) }).then(async (response) => ({ status: response.status, body: await response.json() as any }))
+      : await fixture.api!(method, path, body);
+    expect(answer.status, JSON.stringify(answer.body)).toBe(expected);
+    return answer.body;
   };
   try {
     const instances = (await api("GET", "/api/instances")).instances;
