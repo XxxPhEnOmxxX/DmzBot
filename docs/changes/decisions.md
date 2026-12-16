@@ -2367,3 +2367,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-15-14.
 - **Validade:** até a entrega da 2026-12-15-14.
 - **Efeito:** na VM ficam lint, typecheck, catálogos, `check:electron`, os testes alterados pela mudança, `src/locales/` e a guarda; o resto roda no PR com `full-ci`, e o merge segue exigindo o CI verde. Dispensa de teste não é teste aprovado.
+
+<a id="retirada-nao-piora-respostas"></a>
+
+## 2026-12-16 — A retirada do modo local não pode piorar as respostas
+
+- **Pergunta:** nenhuma; requisito trazido pelo usuário durante o passo 3b da 2026-12-14-26.
+- **Citação:** "Essa remoção do modo local não deve impactar na qualidade das respostas".
+- **Escopo:** 2026-12-14-26.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:** cada achado diz se afeta respostas. O que afeta é levado ao usuário com proposta de correção antes do passo 4b, que apaga o modo local.
