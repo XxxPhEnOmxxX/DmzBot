@@ -66,6 +66,29 @@ Todas vêm de decisão já tomada. A spec da 05 continua valendo no resto.
 2. **Rotas da tabela.** As linhas de `route-permissions.ts` que a C precisa (rotas de login por assinatura `off`) a C lista no ledger, e a A as aplica na 16d. A C não toca a tabela.
 3. **B → A.** A B junta depois do merge do P1 (tarefas 5, 10, 16 e 17 na `main`), numa branch nova saída da `main`; ver “PR P2”.
 
+## PR P0 — Tarefa 10 antes do 4b da 14-26
+
+**Estado:** proposta, à espera de aprovação. Origem: [#respostas-antes-do-4b](../../../changes/decisions.md#respostas-antes-do-4b). Vale a Tarefa 10 abaixo, com estas diferenças; aprovada, ela sai do P1.
+
+| Ponto | Como fica no P0 |
+| --- | --- |
+| Pré-condições da Tarefa 0 | Não se aplicam: o modo local ainda existe. Toda regra nova vale só no modo servidor (`identity` presente), e o 4b retira a condição |
+| Modo local | Não ganha autor, pausa nem aviso; um teste por tipo de item o confirma |
+| Tela | Sem mudança. Até a trilha B, a leitura da API responde `enabled: false` num item pausado por autoridade, e o botão de reativar de hoje, que já envia `enabled: true`, é o “Reativar e assumir” |
+| Eventos de app | Entram: usam `webhooks.create`, como os webhooks, e hoje também agem sem pessoa |
+| Auditoria | Só os ids `agents.work-paused`, `agents.work-resumed` e `agents.work-taken`; o resto do grupo `agents` fica na Tarefa 5 |
+| Rotina de meta de sala | Depende da 2026-12-16-07, porque o passo de meta perde a pessoa; fora do P0 |
+| Tamanho dos arquivos | A regra vai para um módulo novo em `server/host/`; `server/index.ts` e `server/routines.ts` só ligam as peças |
+
+**Passos,** cada um com teste vermelho antes e commit próprio:
+1. `createdBy` na criação, pela pessoa ou pelo agente movido por ela, e `authorOf`; o turno age pelo autor.
+2. Pausa antes do disparo e na mudança de perfil ou de estado da pessoa; item sem autor pausado com `no-author`; volta sozinha.
+3. Reativar é assumir; rotina privada não é assumida (Q221).
+4. Avisos e Auditoria.
+5. E2e no modo servidor: a rotina do Diego cria um bot com as permissões dele; sem `routines.create`, pausa; com a permissão de volta, roda.
+
+**Entrega:** branch `dev/2026-12-14-28-autoria-de-rotinas`, saída da `main`, um PR com `full-ci`, ledger e relatório. A linha da 2026-12-14-28 segue `em andamento` depois do merge. Pode correr em paralelo com o 3c e o 3d; entra antes do 4b. Sem migração nem dependência nova: os campos são opcionais.
+
 ## PR P1 — servidor e caixa (trilhas A e C)
 
 ### Tarefa 0: base e conferência (orquestrador)
