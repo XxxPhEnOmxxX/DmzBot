@@ -4,7 +4,9 @@
 //
 // The list is written by this file, never by hand:
 //   DMZ_FIXTURE_RATCHET_WRITE=1 pnpm exec vitest run scripts/testing/fixture-mode-ratchet.test.ts
-// rewrites STILL_LOCAL to what `startsLocalServer` finds in the tracked test files; the diff is the review.
+// rewrites STILL_LOCAL to what `startsLocalServer` finds in the tracked test files, and MIXED_LOCAL to the files in server
+// mode that still launch a local server, with how many (`localLaunches`); the diff is the review. MIXED_LOCAL only goes
+// down too, and step 4b empties it. A launch that says no mode, in a file that counts as moved, escapes both lists.
 //
 // What counts as starting a server is the inventory's rule, by call site rather than by mention: a call of one of the
 // launchers, or a spawn of node on the server's entry (`server/index.ts`, `dist-server/index.js`), on `serve` or on
@@ -21,9 +23,25 @@ const LAUNCHER = /\b(?:launchVerificationServer|launchRestartableServer|useIndex
 const SPAWN = /spawn(?:Sync)?\(\s*process\.execPath\s*,\s*\[[^\]]*?(?:["'/]index\.ts["']|server\/index\.ts|dist-server\/index\.js|["'](?:serve|launch)["'])/;
 const SERVER_MODE = /serverMode:\s*true|\bstartIdentityServer\(|DMZ_MODE:\s*["']server["']/;
 
+const startsServer = (source: string): boolean => LAUNCHER.test(source) || SPAWN.test(source);
+
 /** Whether a test file's source starts a server, and none of it in server mode. */
 export function startsLocalServer(source: string): boolean {
-  return (LAUNCHER.test(source) || SPAWN.test(source)) && !SERVER_MODE.test(source);
+  return startsServer(source) && !SERVER_MODE.test(source);
+}
+
+const withoutComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+
+/** How many local servers a file that also runs in server mode still asks for. */
+export function localLaunches(source: string): number {
+  return startsServer(source) && SERVER_MODE.test(source) ? (withoutComments(source).match(/serverMode:\s*false/g) ?? []).length : 0;
+}
+
+/** The entries of `now` whose file `list` does not name, or names with a lower count. */
+export function grownMixed(list: readonly string[], now: readonly string[]): string[] {
+  const split = (entry: string): [string, number] => [entry.slice(0, entry.lastIndexOf(": ")), Number(entry.slice(entry.lastIndexOf(": ") + 2))];
+  const allowed = new Map(list.map(split));
+  return now.filter((entry) => { const [file, count] = split(entry); return count > (allowed.get(file) ?? 0); });
 }
 
 function trackedTests(): string[] {
@@ -34,6 +52,13 @@ function trackedTests(): string[] {
 
 function stillLocalNow(): string[] {
   return trackedTests().filter((file) => startsLocalServer(readFileSync(new URL(file, ROOT), "utf8"))).sort();
+}
+
+function mixedLocalNow(): string[] {
+  return trackedTests().flatMap((file) => {
+    const count = localLaunches(readFileSync(new URL(file, ROOT), "utf8"));
+    return count ? [`${file}: ${count}`] : [];
+  }).sort();
 }
 
 // prettier-ignore
@@ -230,22 +255,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/image-route.e2e.test.ts",
   "server/incidents.e2e.test.ts",
   "server/independent-threads-api.test.ts",
-  "server/index-10.test.ts",
-  "server/index-11.test.ts",
-  "server/index-12.test.ts",
-  "server/index-13.test.ts",
-  "server/index-14.test.ts",
-  "server/index-15.test.ts",
-  "server/index-16.test.ts",
-  "server/index-2.test.ts",
-  "server/index-3.test.ts",
-  "server/index-4.test.ts",
-  "server/index-5.test.ts",
-  "server/index-6.test.ts",
-  "server/index-7.test.ts",
-  "server/index-8.test.ts",
-  "server/index-9.test.ts",
-  "server/index.test.ts",
   "server/instance-icons.e2e.test.ts",
   "server/key-rejected.e2e.test.ts",
   "server/late-question-source.e2e.test.ts",
@@ -476,13 +485,30 @@ const STILL_LOCAL: readonly string[] = [
   "server/zip-short-reads.e2e.test.ts",
 ];
 
+/** "file: n" of each file that runs in server mode and still launches n local servers. */
+// prettier-ignore
+const MIXED_LOCAL: readonly string[] = [
+  "server/index-11.test.ts: 1",
+  "server/index-12.test.ts: 1",
+  "server/index-14.test.ts: 1",
+  "server/index-15.test.ts: 1",
+  "server/index-2.test.ts: 1",
+  "server/index-3.test.ts: 1",
+  "server/index-4.test.ts: 1",
+  "server/index-5.test.ts: 1",
+  "server/index-7.test.ts: 1",
+  "server/index-8.test.ts: 1",
+  "server/index-9.test.ts: 1",
+  "server/index.test.ts: 1",
+];
+
 const writing = process.env.DMZ_FIXTURE_RATCHET_WRITE === "1";
 if (writing) {
-  const text = readFileSync(SELF, "utf8");
-  const open = text.indexOf("const STILL_LOCAL: readonly string[] = [\n") + "const STILL_LOCAL: readonly string[] = [\n".length;
-  const close = text.indexOf("];", open);
-  const lines = stillLocalNow().map((file) => `  ${JSON.stringify(file)},\n`).join("");
-  writeFileSync(SELF, text.slice(0, open) + lines + text.slice(close));
+  const rewritten = (text: string, name: string, entries: readonly string[]): string => {
+    const head = `const ${name}: readonly string[] = [\n`, open = text.indexOf(head) + head.length;
+    return text.slice(0, open) + entries.map((entry) => `  ${JSON.stringify(entry)},\n`).join("") + text.slice(text.indexOf("];", open));
+  };
+  writeFileSync(SELF, rewritten(rewritten(readFileSync(SELF, "utf8"), "STILL_LOCAL", stillLocalNow()), "MIXED_LOCAL", mixedLocalNow()));
 }
 
 describe("the test files still in local mode", () => {
@@ -530,5 +556,43 @@ describe("what counts as starting a local server", () => {
     expect(startsLocalServer(`await launchVerificationServer(env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });`)).toBe(false);
     expect(startsLocalServer(`const server = await startIdentityServer();`)).toBe(false);
     expect(startsLocalServer(`spawn(process.execPath, [join(SERVER_DIR, "index.ts")], { env: { DMZ_MODE: "server" } })`)).toBe(false);
+  });
+});
+
+describe("the server-mode files that keep a local block", () => {
+  const now = mixedLocalNow();
+  const list: readonly string[] = writing ? now : MIXED_LOCAL;
+
+  it("gains no file and no launch: a local block only leaves", () => {
+    expect(grownMixed(list, now), "start these servers with serverMode: true").toEqual([]);
+  });
+
+  it("keeps no count higher than the file has", () => {
+    const found = new Set(now);
+    expect(list.filter((entry) => !found.has(entry)), "take these down (DMZ_FIXTURE_RATCHET_WRITE=1 rewrites MIXED_LOCAL)").toEqual([]);
+  });
+});
+
+describe("what counts as a local launch in a server-mode file", () => {
+  it("is each serverMode: false of a file that also runs in server mode", () => {
+    const server = `useIndexServer({ serverMode: true });`;
+    expect(localLaunches(server)).toBe(0);
+    expect(localLaunches(`${server}\nuseIndexServer({ serverMode: false });\nlaunchUi({ serverMode:false });`)).toBe(2);
+    expect(localLaunches(`useIndexServer({ serverMode: false });`), "such a file is in STILL_LOCAL").toBe(0);
+  });
+
+  it("is none in a file that starts no server and only hands the option to a function", () => {
+    expect(localLaunches(`createHost({ serverMode: true });\ncreateHost({ serverMode: false });`)).toBe(0);
+  });
+
+  it("is never one a comment mentions", () => {
+    expect(localLaunches(`useIndexServer({ serverMode: true }); // not serverMode: false\n/* serverMode: false */\n// serverMode: false`)).toBe(0);
+  });
+
+  it("refuses a new file and a higher count, and lets a count fall", () => {
+    const list = ["server/a.test.ts: 1", "server/b.test.ts: 2"];
+    expect(grownMixed(list, ["server/a.test.ts: 1", "server/b.test.ts: 1"])).toEqual([]);
+    expect(grownMixed(list, ["server/a.test.ts: 2", "server/b.test.ts: 2"])).toEqual(["server/a.test.ts: 2"]);
+    expect(grownMixed(list, [...list, "server/c.test.ts: 1"])).toEqual(["server/c.test.ts: 1"]);
   });
 });

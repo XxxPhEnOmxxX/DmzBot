@@ -2,33 +2,37 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { openSse } from "./testing/sse.ts";
 import { STARTER_COLORS } from "./bot-look.ts";
 import { DEFAULT_MASCOT_BODY } from "../shared/bot-body.ts";
-import { BASE, api, boatRouteCalls, drainSharedServer, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, setupAnswersDump, setupAnswersFile, useIndexServer } from "./testing/index-fixture.ts";
-useIndexServer();
+import { openSse } from "./testing/sse.ts";
+import { api, BASE, boatRouteCalls, drainSharedServer, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, serverFetch, setupAnswersDump, setupAnswersFile, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
+  useIndexServer({ serverMode: true });
   afterEach(drainSharedServer);
 
   it("refuses to interrupt a conversation after its active task changed", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     const room = (await api("POST", "/api/groups", { name: "Exact stop", memberIds: [bot.id] })).body.group;
     try {
-      const wrongBot = await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: "old-task" });
+      // A conversation the person sees, of another bot or room; one that is nobody's answers as a missing one.
+      const wrongBot = await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: room.threadId });
       expect(wrongBot.status).toBe(409);
-      const wrongRoom = await api("POST", `/api/groups/${room.id}/interrupt`, { threadId: "old-task" });
+      const wrongRoom = await api("POST", `/api/groups/${room.id}/interrupt`, { threadId: bot.threadId });
       expect(wrongRoom.status).toBe(409);
+      for (const route of [`/api/bots/${bot.id}/interrupt`, `/api/groups/${room.id}/interrupt`]) {
+        expect(await api("POST", route, { threadId: "old-task" })).toEqual({ status: 404, body: { error: "no such conversation" } });
+      }
       expect((await api("POST", `/api/bots/${bot.id}/interrupt`, { threadId: bot.threadId })).status).toBe(200);
       expect((await api("POST", `/api/groups/${room.id}/interrupt`, { threadId: room.threadId })).status).toBe(200);
       for (const route of [`/api/bots/${bot.id}/interrupt`, `/api/groups/${room.id}/interrupt`]) {
-        const compatibleNull = await fetch(`${BASE}${route}`, {
+        const compatibleNull = await serverFetch(`${route}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: "null",
         });
         expect(compatibleNull.status).toBe(200);
-        const rejectedArray = await fetch(`${BASE}${route}`, {
+        const rejectedArray = await serverFetch(`${route}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: "[]",
@@ -47,14 +51,14 @@ describe("harness HTTP API", () => {
     try {
       const wrongBot = await api("POST", `/api/bots/${bot.id}/messages`, {
         text: "Do not reroute me",
-        threadId: "old-task",
+        threadId: room.threadId,
       });
       expect(wrongBot.status).toBe(409);
       expect(wrongBot.body.error).toMatch(/switched tasks/i);
 
       const wrongRoom = await api("POST", `/api/groups/${room.id}/messages`, {
         text: "Do not reroute me",
-        threadId: "old-task",
+        threadId: bot.threadId,
       });
       expect(wrongRoom.status).toBe(409);
       expect(wrongRoom.body.error).toMatch(/switched tasks/i);
@@ -359,9 +363,9 @@ describe("harness HTTP API", () => {
       expect((await api("POST", `/api/bots/${bot.id}/tasks/${onScreen.threadId}?messages=0`)).body.bot.threadId).toBe(onScreen.threadId);
 
       expect((await api("PATCH", `/api/bots/${bot.id}`, { keepThreadModels: true })).status).toBe(400);
-      expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude("team-pick"), keepThreadModels: "yes" })).status).toBe(400);
+      expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude("team-pick"), keepThreadModels: "yes", threadId: onScreen.threadId })).status).toBe(400);
       for (const model of ["team-pick", "team-start"]) {
-        const team = await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude(model), keepThreadModels: true });
+        const team = await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude(model), keepThreadModels: true, threadId: onScreen.threadId });
         expect(team.status, model).toBe(200);
         expect(team.body.bot.modelSelection.model).toBe(model);
         expect(thread(team.body.bot, onScreen.threadId), model).toEqual({ model: "thread-pick", follows: false });
@@ -369,7 +373,7 @@ describe("harness HTTP API", () => {
         expect(thread(team.body.bot, follower.threadId), model).toEqual({ model, follows: true });
         expect(thread(team.body.bot, bot.threadId), model).toEqual({ model, follows: true });
       }
-      const panel = await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude("panel-pick") });
+      const panel = await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: claude("panel-pick"), threadId: onScreen.threadId });
       expect(panel.status).toBe(200);
       expect(thread(panel.body.bot, onScreen.threadId)).toEqual({ model: "panel-pick", follows: true });
       expect(thread(panel.body.bot, own.threadId)).toEqual({ model: "thread-pick", follows: false });
@@ -469,30 +473,6 @@ describe("harness HTTP API", () => {
     }
   });
 
-  it("a new bot greets its person by first name and is announced in its chosen look, or a fresh one, from the first frame", async () => {
-    const before = (await api("GET", "/api/config")).body.profile?.name ?? "";
-    expect((await api("PUT", "/api/config", { profile: { name: "Marina Reis" } })).status).toBe(200);
-    const stream = await openSse(`${BASE}/api/events`);
-    let id = "";
-    try {
-      await stream.until((frame) => frame.kind === "hello");
-      const bot = (await api("POST", "/api/bots", { name: "Scout", useDefaults: false, settings: { color: "purple", mascotBody: "star" } })).body.bot;
-      id = bot.id;
-      expect(bot.messages[0].text).toBe("Hi Marina, I'm Scout. What would you like me to do?");
-      const announced = await stream.until((frame) => frame.kind === "bot" && frame.bot?.id === id);
-      expect(announced.bot).toMatchObject({ color: "purple", mascotBody: "star" });
-      const plain = (await api("POST", "/api/bots", { name: "Wren", useDefaults: false })).body.bot;
-      await api("DELETE", `/api/bots/${plain.id}`);
-      const fresh = (await stream.until((frame) => frame.kind === "bot" && frame.bot?.id === plain.id)).bot;
-      expect(fresh.mascotBody).toBe(DEFAULT_MASCOT_BODY);
-      expect(STARTER_COLORS).toContain(fresh.color);
-    } finally {
-      stream.close();
-      if (id) await api("DELETE", `/api/bots/${id}`);
-      await api("PUT", "/api/config", { profile: { name: before } });
-    }
-  });
-
   it("writes a new bot's setup answers with its own engine on Haiku 5.5 without thinking, and keeps the fixed ones when that fails", async () => {
     const before = (await api("GET", "/api/config")).body.profile?.name ?? "";
     const answers = ["Sort my receipts", "Check my unpaid invoices", "Draft a payment reminder", "Find a missing expense", "Remind me of tax deadlines"];
@@ -520,8 +500,9 @@ describe("harness HTTP API", () => {
       expect(seen.prompt).toContain("Bot name: Bookkeeper");
       expect(seen.prompt).not.toContain("Marina");
       const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-      const usage = await (await fetch(`${BASE}/api/usage.csv?from=${day(-1)}&to=${day(1)}`)).text();
-      expect(usage.split("\n").some((line) => line.includes("Bookkeeper") && line.includes(",setup-suggestions-"))).toBe(true);
+      // Which conversation it was for is asserted in local mode below (finding D8).
+      const usage = await (await serverFetch(`/api/usage.csv?from=${day(-1)}&to=${day(1)}`)).text();
+      expect(usage.split("\n").some((line) => line.includes("Bookkeeper") && line.includes(",claude-haiku-5-5,"))).toBe(true);
 
       rmSync(setupAnswersFile, { force: true });
       const other = await create("Gardener");
@@ -731,7 +712,7 @@ describe("harness HTTP API", () => {
       expect((await api("PUT", "/api/config", { box: { token: "" } })).status).toBe(200);
       const teams = (await api("GET", "/api/team-computers")).body.computers.length;
       boatRouteCalls.length = 0;
-      const none = await fetch(`${BASE}/api/computers/usage`);
+      const none = await serverFetch(`/api/computers/usage`);
       expect(none.status).toBe(200);
       expect(none.headers.get("cache-control")).toBe("private, no-store");
       expect(await none.json()).toEqual({ cloudComputers: 0, teamComputers: teams });
@@ -743,7 +724,7 @@ describe("harness HTTP API", () => {
         { id: "bx_jkmnpqrs", name: "someone-elses-box", state: "idle" },
       ];
       boatRouteCalls.length = 0;
-      const counted = await fetch(`${BASE}/api/computers/usage`);
+      const counted = await serverFetch(`/api/computers/usage`);
       expect(counted.status).toBe(200);
       expect(counted.headers.get("cache-control")).toBe("private, no-store");
       expect(await counted.json()).toEqual({ cloudComputers: 1, teamComputers: teams });
@@ -911,6 +892,80 @@ describe("harness HTTP API", () => {
       fx.managedBoatRows = [];
       if (botId) await api("DELETE", `/api/bots/${botId}`).catch(() => undefined);
       await api("PUT", "/api/config", { box: { token: "" } }).catch(() => undefined);
+    }
+  });
+});
+
+// Local mode until the step of 2026-12-14-26 each case names.
+describe("harness HTTP API in local mode", () => {
+  useIndexServer({ serverMode: false });
+  afterEach(drainSharedServer);
+
+  // Finding D4 (2026-12-14-26): in server mode the greeting names nobody (server/index.ts:2571 reads cfg.profile, which server mode never writes).
+  it("a new bot greets its person by first name and is announced in its chosen look, or a fresh one, from the first frame", async () => {
+    const before = (await api("GET", "/api/config")).body.profile?.name ?? "";
+    expect((await api("PUT", "/api/config", { profile: { name: "Marina Reis" } })).status).toBe(200);
+    const stream = await openSse(`${BASE}/api/events`);
+    let id = "";
+    try {
+      await stream.until((frame) => frame.kind === "hello");
+      const bot = (await api("POST", "/api/bots", { name: "Scout", useDefaults: false, settings: { color: "purple", mascotBody: "star" } })).body.bot;
+      id = bot.id;
+      expect(bot.messages[0].text).toBe("Hi Marina, I'm Scout. What would you like me to do?");
+      const announced = await stream.until((frame) => frame.kind === "bot" && frame.bot?.id === id);
+      expect(announced.bot).toMatchObject({ color: "purple", mascotBody: "star" });
+      const plain = (await api("POST", "/api/bots", { name: "Wren", useDefaults: false })).body.bot;
+      await api("DELETE", `/api/bots/${plain.id}`);
+      const fresh = (await stream.until((frame) => frame.kind === "bot" && frame.bot?.id === plain.id)).bot;
+      expect(fresh.mascotBody).toBe(DEFAULT_MASCOT_BODY);
+      expect(STARTER_COLORS).toContain(fresh.color);
+    } finally {
+      stream.close();
+      if (id) await api("DELETE", `/api/bots/${id}`);
+      await api("PUT", "/api/config", { profile: { name: before } });
+    }
+  });
+
+  // Finding D8 (2026-12-14-26): in server mode the cost of a bot's setup answers loses its conversation even for the bot's owner (server/host/private-records.ts, usageRow).
+  it("writes a new bot's setup answers with its own engine on Haiku 5.5 without thinking, and keeps the fixed ones when that fails", async () => {
+    const before = (await api("GET", "/api/config")).body.profile?.name ?? "";
+    const answers = ["Sort my receipts", "Check my unpaid invoices", "Draft a payment reminder", "Find a missing expense", "Remind me of tax deadlines"];
+    const ids: string[] = [];
+    const greeting = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=50`)).body.messages[0];
+    const create = async (name: string) => {
+      const created = await api("POST", "/api/bots", { name, modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, requireAvailableModel: true });
+      expect(created.status).toBe(201);
+      ids.push(created.body.bot.id);
+      return created.body.bot;
+    };
+    expect((await api("PUT", "/api/config", { profile: { name: "Marina Reis" }, features: { smartSetupChoices: true } })).status).toBe(200);
+    try {
+      writeFileSync(setupAnswersFile, `${JSON.stringify(answers)}\n`);
+      rmSync(setupAnswersDump, { force: true });
+      const bot = await create("Bookkeeper");
+      expect(bot.messages[0]).toMatchObject({ setupOffer: true, setupChoicesPending: true });
+      await expect.poll(async () => (await greeting(bot.threadId)).setupChoicesPending ?? null, { timeout: 10_000 }).toBeNull();
+      expect((await greeting(bot.threadId)).setupChoices).toEqual(answers);
+      const seen = await readJsonFileWhenReady<{ argv: string[]; env: Record<string, string | undefined>; prompt: string }>(setupAnswersDump);
+      expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("claude-haiku-5-5");
+      expect(JSON.parse(seen.argv[seen.argv.indexOf("--settings") + 1]!)).toEqual({ alwaysThinkingEnabled: false, disableAllHooks: true });
+      expect(seen.argv).not.toContain("--effort");
+      expect(seen.env.MAX_THINKING_TOKENS).toBeUndefined();
+      expect(seen.prompt).toContain("Bot name: Bookkeeper");
+      expect(seen.prompt).not.toContain("Marina");
+      const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+      const usage = await (await fetch(`${BASE}/api/usage.csv?from=${day(-1)}&to=${day(1)}`)).text();
+      expect(usage.split("\n").some((line) => line.includes("Bookkeeper") && line.includes(",setup-suggestions-"))).toBe(true);
+
+      rmSync(setupAnswersFile, { force: true });
+      const other = await create("Gardener");
+      expect(other.messages[0].setupChoicesPending).toBe(true);
+      await expect.poll(async () => (await greeting(other.threadId)).setupChoicesPending ?? null, { timeout: 10_000 }).toBeNull();
+      expect((await greeting(other.threadId)).setupChoices).toEqual(other.messages[0].setupChoices);
+    } finally {
+      rmSync(setupAnswersFile, { force: true });
+      for (const id of ids) await api("DELETE", `/api/bots/${id}`);
+      await api("PUT", "/api/config", { profile: { name: before }, features: { smartSetupChoices: false } });
     }
   });
 });

@@ -34,10 +34,20 @@ export type FixtureCaller = { cookie: string } | null;
 /** `as` overrides whose request it is; `signal` gives it up, as it would a `fetch`. */
 export type FixtureApi = (method: string, path: string, body?: unknown, options?: { as?: FixtureCaller; signal?: AbortSignal }) => Promise<FixtureAnswer>;
 
+/** What the company's reverse proxy hands the server with a request from `caller`: the public host, origin and scheme,
+ * and the person's session cookie, or none for `null`. */
+export function proxyHeaders(caller: FixtureCaller): Record<string, string> {
+  const publicUrl = new URL(FIXTURE_PUBLIC_URL);
+  return {
+    host: publicUrl.host, origin: publicUrl.origin, "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.7",
+    "sec-fetch-site": "same-origin",
+    ...(caller ? { cookie: caller.cookie } : {}),
+  };
+}
+
 /** `api(method, path, body, { as })` against the server listening at `url`, as `person` unless `as` says otherwise. */
 export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
   const { hostname, port } = new URL(url);
-  const publicUrl = new URL(FIXTURE_PUBLIC_URL);
   return (method, path, body, options = {}) => new Promise<FixtureAnswer>((resolve, reject) => {
     const caller = options.as === undefined ? person : options.as;
     const text = body === undefined ? undefined : JSON.stringify(body);
@@ -45,9 +55,7 @@ export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
       host: hostname, port: Number(port), method, path, timeout: 30_000,
       ...(options.signal ? { signal: options.signal } : {}),
       headers: {
-        host: publicUrl.host, origin: publicUrl.origin, "x-forwarded-proto": "https", "x-forwarded-for": "203.0.113.7",
-        "sec-fetch-site": "same-origin",
-        ...(caller ? { cookie: caller.cookie } : {}),
+        ...proxyHeaders(caller),
         ...(text === undefined ? {} : { "content-type": "application/json", "content-length": String(Buffer.byteLength(text)) }),
       },
     }, (res) => {
@@ -64,5 +72,45 @@ export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
     req.on("timeout", () => req.destroy(new Error(`${method} ${path} did not answer`)));
     req.on("error", reject);
     req.end(text);
+  });
+}
+
+/** `fetch(url, init)` through the reverse proxy as `caller` (`null` for nobody), for a test that reads more of the answer
+ * than `api()` gives: its headers, a byte range, a binary body. The test's own headers win over the proxy's; a redirect
+ * is answered, never followed; the body is read whole, so a stream goes through `openSse`. */
+export function fixtureFetch(url: string, init: RequestInit, caller: FixtureCaller): Promise<Response> {
+  const { hostname, port, pathname, search } = new URL(url);
+  const own: Record<string, string> = {};
+  new Headers(init.headers).forEach((value, name) => { own[name] = value; });
+  const body = init.body;
+  if (body != null && typeof body !== "string" && !(body instanceof Uint8Array) && !(body instanceof ArrayBuffer)) {
+    throw new Error("fixtureFetch sends a string or bytes as the body");
+  }
+  const bytes = body == null ? undefined : typeof body === "string" ? Buffer.from(body) : Buffer.from(body instanceof ArrayBuffer ? new Uint8Array(body) : body);
+  return new Promise<Response>((resolve, reject) => {
+    const req = request({
+      host: hostname, port: Number(port), method: init.method ?? "GET", path: pathname + search, timeout: 30_000,
+      ...(init.signal ? { signal: init.signal } : {}),
+      headers: {
+        ...proxyHeaders(caller),
+        ...(bytes === undefined ? {} : { "content-length": String(bytes.length) }),
+        ...own,
+      },
+    }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on("data", (chunk: Buffer) => chunks.push(chunk));
+      res.on("end", () => {
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(res.headers)) {
+          for (const one of Array.isArray(value) ? value : value === undefined ? [] : [value]) headers.append(name, one);
+        }
+        const status = res.statusCode ?? 0;
+        resolve(new Response([101, 204, 205, 304].includes(status) ? null : Buffer.concat(chunks), { status, statusText: res.statusMessage ?? "", headers }));
+      });
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error(`${init.method ?? "GET"} ${pathname} did not answer`)));
+    req.on("error", reject);
+    req.end(bytes);
   });
 }
