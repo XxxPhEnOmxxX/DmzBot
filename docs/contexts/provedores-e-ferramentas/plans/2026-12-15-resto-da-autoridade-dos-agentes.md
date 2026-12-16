@@ -74,7 +74,7 @@ Todas vêm de decisão já tomada. A spec da 05 continua valendo no resto.
 | --- | --- |
 | Pré-condições da Tarefa 0 | Não se aplicam: o modo local ainda existe. Toda regra nova vale só no modo servidor (`identity` presente), e o 4b retira a condição |
 | Modo local | Não ganha autor, pausa nem aviso; um teste por tipo de item o confirma |
-| Tela | Sem mudança. Até a trilha B, a leitura da API responde `enabled: false` num item pausado por autoridade, e o botão de reativar de hoje, que já envia `enabled: true`, é o “Reativar e assumir” |
+| Tela | Uma mudança só: “Retomar tudo” pula item com `pausedReason`, para ninguém assumir rotinas sem querer. Motivo da pausa e texto do botão ficam na trilha B. Até a trilha B, a leitura da API responde `enabled: false` num item pausado por autoridade, e o botão de reativar de hoje, que já envia `enabled: true`, é o “Reativar e assumir” |
 | Eventos de app | Entram: usam `webhooks.create`, como os webhooks, e hoje também agem sem pessoa |
 | Auditoria | Só os ids `agents.work-paused`, `agents.work-resumed` e `agents.work-taken`; o resto do grupo `agents` fica na Tarefa 5 |
 | Rotina de meta de sala | Depende da 2026-12-16-07, porque o passo de meta perde a pessoa; fora do P0 |
