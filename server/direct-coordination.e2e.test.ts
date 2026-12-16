@@ -722,10 +722,11 @@ it("lets a bot make one of its own threads its main thread, never a teammate's",
   expect(await mainOf(f.lead.id)).toBe(leadMain);
 }), 45_000);
 
-// Local block: the probe posts to a room from the Chief's private chat, which server mode refuses. Pending before 4b.
-it("does not treat self-opened work or an abandoned human branch as new human authority", () => localFixture(async f => {
+it("does not treat self-opened work or an abandoned human branch as new human authority", () => fixture(async f => {
   await f.api("/api/config", { threads: { maxConcurrentPerBot: 1 } }, "PUT");
   const room = (await f.cli("new-channel", "--name", "Updates", "--members", f.chief.id, "--section", "Leadership")).channel;
+  // The first turn is born in a second room: a room post from a person's private chat is refused outright.
+  const asking = (await f.cli("new-channel", "--name", "Asking", "--members", f.chief.id, "--section", "Leadership")).channel;
   const post = (message: string, expectError = false) => ({ tool: "post_to_room", arguments: { group_id: room.id, message }, expectError });
   f.plan[f.chief.id] = { turns: [
     { steps: [post("First update"), post("Second update"), { tool: "start_thread", arguments: { title: "Independent job", message: "Continue the separate check." } }], reply: "Opened the independent job" },
@@ -735,7 +736,7 @@ it("does not treat self-opened work or an abandoned human branch as new human au
     { steps: [post("A real user explicitly asked for this update")], reply: "Posted the requested update" },
   ] };
   f.save();
-  await f.cli("send", "--bot", f.chief.id, "--task", f.chief.activeTaskId, "--text", "Post two updates and open one independent check.");
+  await f.api(`/api/groups/${asking.id}/messages`, { text: "Clive, post two updates and open one independent check." });
   await expect.poll(() => f.evidence().length, { timeout: 20_000 }).toBe(2);
   const chief = (await f.api("/api/bots")).bots.find((bot: any) => bot.id === f.chief.id);
   const child = chief.tasks.find((task: any) => task.title === "Independent job");
