@@ -130,6 +130,8 @@ export const VITEST_SUBSETS = {
       "server/host/outside-lineage.test.ts",
       "server/memory-move.test.ts",
       "server/skill-switch.test.ts",
+      "server/spend.test.ts",
+      "server/host/usage-cap-gate.test.ts",
     ],
     shards: 2,
     nodeTests: true,
