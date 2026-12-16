@@ -278,6 +278,9 @@ describe("container images", () => {
       expect(workflow.permissions).toEqual({ contents: "read" });
       expect(workflow.jobs["build-and-smoke"].permissions).toBeUndefined();
       expect(workflow.jobs.publish.permissions).toEqual({ contents: "read", packages: "write", "id-token": "write" });
+      // The job's token, which can write packages, stays out of the checkout's .git/config.
+      const checkout = (workflow.jobs.publish.steps as Publish[]).find((step) => step.uses?.startsWith("actions/checkout@"))!;
+      expect(checkout.with).toEqual({ "persist-credentials": false });
     });
 
     it("builds the caller's pinned commit when release.yml calls it", () => {
