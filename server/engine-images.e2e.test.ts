@@ -1,5 +1,7 @@
 // The real server with a synthetic Codex on its own ChatGPT login, whose image tool makes two pictures each turn: what
 // lands in a person's reply, what a routine's turn gets, and what the bot is told. No real engine or account.
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +13,10 @@ import { ENGINE_IMAGE_DROPPED } from "./engine-images.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { workerPort } from "./testing/worker-port.ts";
 
+/** The server's owner, once it answers. */
+let owner: FixtureOwner;
+const asOwner = (url: string, init: Parameters<typeof fixtureFetch>[1] = {}) => fixtureFetch(url, init, owner.auth);
+
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const fake = join(root, "server", "testing", "fake-codex-app-server.ts");
 const port = workerPort(18900, 10_000);
@@ -20,7 +26,7 @@ let child: ChildProcess;
 let stderr = "";
 
 const api = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(`${base}${path}`, {
+  const response = await asOwner(`${base}${path}`, {
     method, headers: body ? { "content-type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -43,13 +49,13 @@ beforeAll(async () => {
     },
   }));
   child = spawn(process.execPath, [join(root, "server", "index.ts")], {
-    cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_DATA_DIR: join(home, ".dmzbot"), DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1) },
+    cwd: root, env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_DATA_DIR: join(home, ".dmzbot"), ...serverModeEnvironment(process.env), DMZ_MODE: "server", DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1) },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stderr!.on("data", (data) => { stderr += data; });
   const deadline = Date.now() + 20_000;
   for (;;) {
-    try { if ((await fetch(`${base}/api/health`)).ok) return; } catch {}
+    try { if ((await fetch(`${base}/api/health`)).ok) { owner = seedOwner(join(home, ".dmzbot"), base); return; } } catch {}
     if (Date.now() > deadline || child.exitCode !== null) throw new Error(`server failed: ${stderr.slice(-2000)}`);
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
