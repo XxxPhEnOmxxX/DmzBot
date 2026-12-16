@@ -120,7 +120,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/cli-login.e2e.test.ts",
   "server/cli-service-trust.e2e.test.ts",
   "server/cli.test.ts",
-  "server/comms.test.ts",
   "server/computer-take-control.e2e.test.ts",
   "server/config-reload.e2e.test.ts",
   "server/connected-app-tools.e2e.test.ts",
