@@ -6,24 +6,25 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const root = join(import.meta.dirname, "..");
 const secret = "sk-ant-abcdefghijklmnop";
 
 it("persists parallel Claude subagents with parent links and redaction across a server restart", async () => {
   const parentEnv = { ...process.env, FAKE_CLAUDE_MODE: "subagents" };
-  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: false });
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: false }, [], undefined, undefined, undefined, { serverMode: true });
   let restarted: ChildProcess | undefined;
   try {
     const { url, dataDir } = session.info;
-    const control = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+    const control = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
     const bot = (await control("new-bot", "--name", "Parent")).bot as any;
     const threadId = bot.activeTaskId as string;
     await control("send", "--bot", bot.id, "--text", "inspect and plan");
     expect(await control("wait", "--bot", bot.id, "--timeout", "40")).toMatchObject({ status: "settled" });
 
     const read = async () => {
-      const response = await fetch(`${url}/api/threads/${threadId}/messages?limit=100`);
+      const response = await fixtureFetch(`${url}/api/threads/${threadId}/messages?limit=100`, {}, session.auth!);
       expect(response.status).toBe(200);
       return ((await response.json()) as { messages: any[] }).messages;
     };
@@ -55,7 +56,7 @@ it("persists parallel Claude subagents with parent links and redaction across a 
     expect(readFileSync(join(dataDir, "native", `${threadId}.ndjson`), "utf8")).not.toContain(secret);
 
     await waitForExit(session.child, { signal: "SIGTERM" });
-    const environment = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
+    const environment = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true });
     const log = openSync(session.info.logPath, "a", 0o600);
     restarted = spawn(process.execPath, verificationServerArgs(environment), { cwd: root, env: environment, stdio: ["ignore", log, log] });
     closeSync(log);

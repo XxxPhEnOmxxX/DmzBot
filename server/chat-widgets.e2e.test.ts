@@ -8,25 +8,27 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { widgetActions, type WidgetRoot } from "../shared/widget.ts";
 import { WIDGET_SAMPLES } from "../shared/widget-samples.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("shows, replaces and answers a widget on a bot's own conversation, once per press", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-chat-widgets-"));
   const gate = join(gates, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url,
-        ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    const init = {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    };
+    // A turn's own capability goes straight in, with no one's session beside it.
+    const response = token ? await fetch(fixture.info.url + path, init) : await fixtureFetch(fixture.info.url + path, init, fixture.auth!);
     const result = await response.json() as any;
     evidence.push({ method, path, body, status: response.status, result });
     expect(response.status, JSON.stringify(result)).toBe(expected);
     return result;
   };
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", fixture.info.url]) as any;
+    const result = await runControlDmz(args, { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
@@ -143,7 +145,7 @@ it("shows, replaces and answers a widget on a bot's own conversation, once per p
       kind: "widget", text: shown.text, widget: { v: 1, rev: 1, root: { type: "Card", title: "New routine: release check" }, settled: { ref: "confirm", sendId } },
     });
     expect(listed.find((message) => message.id === first.message.id)).toMatchObject({ role: "user", replyToId: draft.messageId });
-    const exported = await (await fetch(`${fixture.info.url}/api/threads/${bot.threadId}/export`, { headers: { origin: fixture.info.url } })).text();
+    const exported = await (await fixtureFetch(`${fixture.info.url}/api/threads/${bot.threadId}/export`, {}, fixture.auth!)).text();
     expect(exported).toContain(`**Scout:**\n\n${shown.text}\n`);
     expect(exported).toContain("Create routine\nRuns on: Every day");
   } finally {
@@ -158,18 +160,19 @@ it("shows, replaces and answers a widget on a bot's own conversation, once per p
 it("queues a widget press as its own turn while the bot is busy, with its full payload", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-widget-press-own-turn-"));
   const gate = join(gates, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.270" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
-    const response = await fetch(fixture.info.url + path, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url,
-        ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    const init = {
+      method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    };
+    // A turn's own capability goes straight in, with no one's session beside it.
+    const response = token ? await fetch(fixture.info.url + path, init) : await fixtureFetch(fixture.info.url + path, init, fixture.auth!);
     const result = await response.json() as any;
     expect(response.status, JSON.stringify(result)).toBe(expected);
     return result;
   };
-  const control = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const control = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   const dump = () => JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8"));
   const turnPrompt = (): string => {
     const content = dump().prompt?.message?.content;
