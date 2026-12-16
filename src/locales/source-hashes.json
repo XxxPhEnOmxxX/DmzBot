@@ -454,7 +454,6 @@
       "server.usageCap.name.serverMonth": "b12ed87bc1369361433587d3de23f359264db81ace6f1662a6de5b602d8bcef7",
       "server.usageCap.name.botDay": "1ee447b48ae96cfba2ae1c6e30c03911a757e9ced41878eea7672a72a48fd771",
       "server.usageCap.name.botMonth": "46046f040fe6dd92a8d0b396031f6d60baccb6cae9dff6532111dab8c037526a",
-      "server.usageCap.refused": "c691cf140eb43cbba4d30d3cfefe92201bd46f99c9452cacc3bce0a6fd676090",
       "server.usageCap.noticeTitle": "03e949569669b310c759762e97a1a6a565f89336caa085665351f53df275542f",
       "server.usageCap.noticeUnattended": "1742e3a01876740777a21493d2f1a9e3469a3b4d2845eb618b76fc0f22c02d43",
       "server.usageCap.noticeEverything": "e282bdc4127c13afd02742cb6f5c80202e8a006eb2b5a74befd56377568015b6",
@@ -13698,7 +13697,18 @@
       "server.spend.capTitle": "ecaeb35933507176705387f6d36e9a402035b6645f9f402f197c791118617757",
       "server.spend.capBody": "36a0c477277d577651141643f3a80492dd2f1a764371888784dbb53874ad68bf",
       "chat.notice.spendLimit": "964af90496022a5cba8ed580b2df67536facaf6692bef0f5a9dc10a76b384c28",
-      "serverError.spend.limitReached": "964af90496022a5cba8ed580b2df67536facaf6692bef0f5a9dc10a76b384c28"
+      "serverError.spend.limitReached": "964af90496022a5cba8ed580b2df67536facaf6692bef0f5a9dc10a76b384c28",
+      "serverError.usageCaps.invalid": "0dbf54b55e56b9cc0cce07f03353bcc3755b5dce101b9b090b1b212671291808",
+      "serverError.usageCaps.noSuchBot": "3d65b6ecda3a36c0980be352c8ee2cb84e336360bb8a4a734b95f091fb2e2be5",
+      "server.usageCap.refused": "b048900dce0f933c327227fe918d6b7dd4d04baadf2aced105b8eaa9d582acb6",
+      "serverError.turn.threadBusy": "b31c9940ccaff114967786c3a5f21a9604fa8ce8f7d9ac74310e2cd232931210",
+      "serverError.turn.roomBusy": "97eabb8f315d796fe6beb6395881aef38029dde5402a101b21f4fb5faaacf930",
+      "serverError.turn.threadLimit": "01f19908076d9818bc8ab3a49f27d6f52edb460ab738429819c3b420eb182bdc",
+      "serverError.attachments.storageFull": "47d100f65d085eaca30728655bb6c525ebb96023f5c2e171a59504b20dd3d5ac",
+      "serverError.attachments.storageFullNoClear": "54a999c0ad3741aab4a472d64964db5e569186cf7f3bc637a043013d0f5794fc",
+      "serverError.attachments.fileTooLarge": "39e6db88c8502e4b8b5dbf68b6ae357a0034a7ba85d07f4f684342b796c88e7b",
+      "serverError.attachments.limitedTo": "3460c50851e3333d17cc681f45c8fe2935ea78a0b85424bd716ef0ce47a0bcb5",
+      "serverError.attachments.imageTooLarge": "f5b8a2ddb887a7ad79acd94162ea9958428777ef19923af58e96e470bacfd0c1"
     }
   }
 }

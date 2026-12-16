@@ -15,6 +15,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { link, unlink } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { placePath } from "./app-settings/places.ts";
+import { USER_ERROR } from "./user-errors.ts";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const fs = await importOriginal<typeof import("node:fs/promises")>();
@@ -134,7 +136,9 @@ describe("saveImage", () => {
   it("rejects unsupported mimes, empty bodies, and oversize bodies", () => {
     expect(() => saveImage(Buffer.from("x"), "image/svg+xml")).toThrow(/unsupported image type/);
     expect(() => saveImage(Buffer.alloc(0), "image/png")).toThrow(/empty/);
-    expect(() => saveImage(Buffer.alloc(IMAGE_MAX_BYTES + 1), "image/png")).toThrow(/exceeds/);
+    expect(() => saveImage(Buffer.alloc(IMAGE_MAX_BYTES + 1), "image/png")).toThrow(expect.objectContaining({
+      status: 413, message: `image exceeds ${IMAGE_MAX_BYTES} bytes`, errorKey: "serverError.attachments.imageTooLarge", errorParams: { bytes: IMAGE_MAX_BYTES },
+    }));
   });
 
   it("makes UUID-keyed image retries idempotent without changing legacy callers", () => {
@@ -269,6 +273,10 @@ describe("aggregate attachment storage", () => {
     } catch (error) {
       expect(error).toMatchObject({ status: 507 });
       expect(error).toHaveProperty("message", "attachments storage is full (512 MB limit). Clear old attachments in Settings → Data → Storage (shown in Advanced mode; the switch is at the bottom of Settings).");
+      // The key a client words it by in the person's language, beside that English.
+      expect(error).toMatchObject({ errorKey: "serverError.attachments.storageFull", errorParams: { limit: "512 MB" } });
+      // The way there is Settings' own (shared/settings-places.ts), as a bot names it.
+      expect(USER_ERROR["serverError.attachments.storageFull"]).toContain(`Clear old attachments in ${placePath("storage")}.`);
     }
     expect(existsSync(referenced.path)).toBe(true);
     expect(statSync(referenced.path).size).toBe(ATTACHMENTS_MAX_BYTES);
@@ -538,6 +546,15 @@ describe("saveNamedAttachment", () => {
 
     await expect(saveNamedAttachment("../escape.png", chunks)).rejects.toThrow(/filename/);
   });
+
+  it("refuses an attachment over the file limit with the key a client words it by", async () => {
+    const chunks = (async function* () {
+      yield Buffer.from("x");
+    })();
+    await expect(saveNamedAttachment("big.bin", chunks, FILE_MAX_BYTES + 1)).rejects.toMatchObject({
+      status: 413, message: `attachments are limited to ${FILE_MAX_BYTES} bytes`, errorKey: "serverError.attachments.limitedTo", errorParams: { bytes: FILE_MAX_BYTES },
+    });
+  });
 });
 
 describe("parseAudioRange", () => {
@@ -690,7 +707,9 @@ describe("shared files", () => {
       yield Buffer.from("partial");
       yield Buffer.alloc(FILE_MAX_BYTES);
     }
-    await expect(saveFile(tooLarge(), "large.pdf", "application/pdf")).rejects.toMatchObject({ status: 413 });
+    await expect(saveFile(tooLarge(), "large.pdf", "application/pdf")).rejects.toMatchObject({
+      status: 413, message: `file exceeds ${FILE_MAX_BYTES} bytes`, errorKey: "serverError.attachments.fileTooLarge", errorParams: { bytes: FILE_MAX_BYTES },
+    });
     expect(readdirSync(ATTACHMENTS_DIR)).toEqual([]);
   });
 
