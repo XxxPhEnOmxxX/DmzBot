@@ -9,9 +9,12 @@ import { describe, expect, it } from "vitest";
 const ROOT = new URL("../../", import.meta.url);
 const SELF = "scripts/testing/grok-bot-retired.test.ts";
 const HISTORY = ["docs/", ".superpowers/", "announcements/releases.json"];
-/** The tests that check a name is gone, by the name they check. */
-const CHECKS_ABSENCE: Record<string, readonly string[]> = {
+/** Names left on purpose, by file: a test that checks the name is gone, or a word that only looks like one. */
+const LEFT_ON_PURPOSE: Record<string, readonly string[]> = {
   "src/components/settings/settings-index.test.ts": ["dmzbot-mcp"],
+  "server/routes/setup-import.test.ts": ["/api/setup-import/grok"],
+  // A folder name in a test of a bot's own folder, nothing of the move's.
+  "server/bot-box/turn-bot-folder.test.ts": ["grok-import"],
 };
 
 const files = (): string[] =>
@@ -27,7 +30,7 @@ const read = (file: string): string | null => {
 const naming = (where: (file: string) => boolean, names: readonly string[]): string[] =>
   files().filter(where).flatMap((file) => {
     const text = read(file);
-    return text === null ? [] : names.filter((name) => text.includes(name) && !CHECKS_ABSENCE[file]?.includes(name)).map((name) => `${file}: ${name}`);
+    return text === null ? [] : names.filter((name) => text.includes(name) && !LEFT_ON_PURPOSE[file]?.includes(name)).map((name) => `${file}: ${name}`);
   });
 
 describe("the retired Grok Bot move", () => {
@@ -36,5 +39,12 @@ describe("the retired Grok Bot move", () => {
     const interfaceFile = (file: string) => file.startsWith("src/") || file.startsWith("scripts/testing/") || file.startsWith("electron/clean-workspace");
     expect([...left, ...naming(interfaceFile, ["GrokMovePopup", "GrokMoveDialog", "GrokConnector", "GrokBotMark", "lib/grok-move",
       "GROK_MOVE_NOTICE", "GROK_MOVE_POPUP", "grokMove.", "settings.import.grok", "grok_move_popup", "dmzbot-mcp"])]).toEqual([]);
+  });
+
+  it("is gone from the server: no routes, no connector, no handoff, nothing read from this computer for it", () => {
+    const left = files().filter((file) =>
+      /^server\/(grok-(assets|history|link|local|move-mcp|move)|host\/grok-handoff|testing\/grok-cache)\.|^shared\/grok-(import|link)\./.test(file));
+    expect([...left, ...naming(() => true, ["/api/setup-import/grok", "grok-link", "grok-move-mcp", "grok-handoff", "grok-local", "grok-history",
+      "grok-assets", "grok-import", "removeOldCursorSignIn"])]).toEqual([]);
   });
 });

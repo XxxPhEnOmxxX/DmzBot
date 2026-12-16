@@ -51,7 +51,6 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/built-in-instances.test.ts",
   "server/cancelled-turn.e2e.test.ts",
   "server/drafts.test.ts",
-  "server/host/grok-handoff.test.ts",
   "server/host/session-bearer.e2e.test.ts",
   "server/identity/authorization.e2e.test.ts",
   "server/identity/internal-routes.e2e.test.ts",
