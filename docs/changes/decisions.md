@@ -1910,6 +1910,20 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - os PRs já prontos (#60, #62 e #64) seguem como estão;
   - registrada direto na `main` local, sem PR, a pedido do usuário; sobe com o próximo merge da `main` numa branch de PR.
 
+<a id="sem-maestri"></a>
+
+## 2026-12-16 — O Maestri sai do fluxo de desenvolvimento
+
+- **Pergunta:** o usuário deixou de usar o Maestri como orquestrador e quer tirar do fluxo o que ele introduziu.
+- **Citação:** "Não vou usar mais o maestri e quero tirar todas as alterações que ele implementou no nosso fluxo de desenvolvimento".
+- **Escopo:** `AGENTS.md` (seção Git), `docs/changes/pull-requests.md`, `docs/ci.md` e a ADR 0006.
+- **Validade:** até nova decisão do usuário.
+- **Efeito:**
+  - saem a aprovação obrigatória de um agente de Code Review para o merge, a fila de merge do orquestrador, a regra de marcar pronto só na cabeça da fila e o CI completo só nela; o merge continua pelo agente, com os requisitos do item 1 da ADR 0006;
+  - a re-execução única continua, e quando o mesmo teste falha de novo o agente leva ao usuário, não ao orquestrador;
+  - substitui, no que conflita, as entradas [plano da 15-01](#plano-da-15-01) e [CI na cabeça da fila](#ci-na-cabeca-da-fila), e a divisão de papéis orquestrador, executor e Code Review do canvas; as entradas antigas ficam como histórico;
+  - a pasta `.maestri/` (só os papéis do canvas, nunca versionada) é apagada do checkout.
+
 <a id="uma-conta-e-ssh"></a>
 
 ## 2026-12-15 — Os agentes numa conta só e o SSH da VM sem penalidade para a origem dos agentes
