@@ -159,7 +159,7 @@ export function createUsageCapGate(deps: {
       const state = blocking(botId, false);
       if (!state) return null;
       const params = { why: NAME[`${state.scope}:${state.period}`].part, amount: capAmount(state.unit, state.limit), resets: capResets(state.resetsAt),
-        resetsAt: state.resetsAt, timeZone: hostTimeZone() };
+        resetsAt: state.resetsAt, timeZone: hostTimeZone(), amountUnit: state.unit, amountValue: state.limit };
       // One row per routine, cap and period: two routines under one cap never share (or misfile) a row.
       return {
         behind: `cap:${routineId}:${state.id}:${state.periodKey}`.replace(/[^\w:-]/g, "-").slice(0, 160), resetsAt: state.resetsAt,

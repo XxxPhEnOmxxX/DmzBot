@@ -137,7 +137,8 @@ describe("the usage cap gate", () => {
     expect(skip.words(1)).toEqual({ text: `Skipped: the daily usage cap for all bots (1,000 tokens) is reached. Runs start again after ${resets}`,
       // resetsAt and timeZone: the reader's app words the reset time in its own language, as other routine lines do.
       codes: { errorCode: "routines.server.capSkippedOne", errorParams: { why: "routines.server.part.capServerDay", amount: "1,000 tokens", resets,
-        resetsAt: Date.parse("2026-09-16T00:00:00Z"), timeZone: hostTimeZone() } } });
+        resetsAt: Date.parse("2026-09-16T00:00:00Z"), timeZone: hostTimeZone(),
+        amountUnit: "tokens", amountValue: 1_000 } } });
     expect(skip.words(3).text).toBe(`Skipped 3 runs: the daily usage cap for all bots (1,000 tokens) is reached. Runs start again after ${resets}`);
     expect(open.runText("a", "webhook")).toContain("Not started: the daily usage cap for all bots (1,000 tokens) is reached.");
     expect(open.runText("a", "manual")).toBeNull();
