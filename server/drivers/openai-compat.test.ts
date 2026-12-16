@@ -973,7 +973,8 @@ describe("OpenAICompatDriver", () => {
       });
       const recorder = recordEvents(inst.adapter);
       let turns = 0;
-      const send = async (input: { text: string; volatile: string; transcript: Array<{ role: "user" | "assistant"; text: string }>; threadId?: string; mentionTurn?: boolean; recalled?: string }) => {
+      const send = async (input: { text: string; volatile: string; transcript: Array<{ role: "user" | "assistant"; text: string }>; threadId?: string; mentionTurn?: boolean; recalled?: string;
+        sections?: Array<{ id: string; label: string; text: string }> }) => {
         const threadId = input.threadId ?? "thread-replay";
         const settled = ++turns;
         await inst.adapter.sendTurn({
@@ -985,6 +986,7 @@ describe("OpenAICompatDriver", () => {
           transcript: input.transcript,
           ...(input.mentionTurn ? { mentionTurn: true } : {}),
           ...(input.recalled ? { recalled: input.recalled } : {}),
+          ...(input.sections ? { systemVolatileSections: input.sections } : {}),
         });
         await recorder.until((e) => e.type === "turn.completed" && e.threadId === threadId &&
           recorder.events.filter((x) => x.type === "turn.completed").length >= settled);
@@ -1033,6 +1035,42 @@ describe("OpenAICompatDriver", () => {
         role: "user",
         content: "The DmzBot context notes from earlier in this conversation have been cleared; the standing instructions still apply.\n\nagain",
       });
+      await done();
+    });
+
+    it("carries only the volatile sections that changed, the mentions of a tagged turn and a withdrawn notice", async () => {
+      const { send, done } = await fixture();
+      type Section = { id: string; label: string; text: string };
+      const section = (id: string, label: string, text: string): Section => ({ id, label, text: `\n\n${text}` });
+      const transcript: Array<{ role: "user" | "assistant"; text: string }> = [];
+      const turn = async (text: string, sections: Section[] | null, mentionTurn = false) => {
+        const volatile = (sections ?? [free, mentions, memory]).map((part) => part.text).join("");
+        const messages = await send({ text, volatile, transcript: [...transcript], ...(sections ? { sections } : {}), mentionTurn });
+        transcript.push({ role: "user", text }, { role: "assistant", text: "hi" });
+        return messages.at(-1).content as string;
+      };
+      const mentions = section("mentions", "Mentions", "Tagged: @Testy"), memory = section("memory", "Memory", "likes quiet hours");
+      const free = section("availability", "Team availability", "Ada is free"), busy = section("availability", "Team availability", "Ada is busy");
+      // A turn sent before the sections were listed: the whole half once, then by section.
+      expect(await turn("first", null)).toContain("Ada is free");
+      const whole = await turn("second", [free, mentions, memory]);
+      for (const part of ["Ada is free", "Tagged: @Testy", "likes quiet hours"]) expect(whole).toContain(part);
+      expect(await turn("third", [free, mentions, memory])).toBe("third");
+      const changed = await turn("fourth", [busy, mentions, memory]);
+      expect(changed).toContain("Ada is busy");
+      expect(changed).not.toContain("Tagged: @Testy");
+      expect(changed).not.toContain("likes quiet hours");
+      const tagged = await turn("fifth", [busy, mentions, memory], true);
+      expect(tagged).toContain("Tagged: @Testy");
+      expect(tagged).not.toContain("Ada is busy");
+      const withdrawn = await turn("sixth", [busy, mentions]);
+      expect(withdrawn).toMatch(/no longer[^\n]*Memory/i);
+      expect(withdrawn).not.toContain("Ada is busy");
+      // Once the message that carried them leaves the replayed window, every section goes again.
+      const trimmed = await send({ text: "seventh", volatile: busy.text + mentions.text, sections: [busy, mentions],
+        transcript: [{ role: "assistant", text: "[12 earlier messages omitted from this context; full history remains in the app.]" }] });
+      expect(trimmed.at(-1).content).toContain("Ada is busy");
+      expect(trimmed.at(-1).content).toContain("Tagged: @Testy");
       await done();
     });
 

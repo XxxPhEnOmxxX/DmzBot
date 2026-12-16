@@ -13,7 +13,7 @@ import { chatToolLimitFor, chatToolLimitKey } from "../tool-count-limit.ts";
 import { conversationServerRank } from "../tool-usage.ts";
 import { modelContextWindow } from "../model-context-window.ts";
 import { assertImageTransport, chatImageBudget, chatToolImages, chatUserContent, type ChatContentPart } from "./chat-images.ts";
-import { promptHalves, volatileContextNote, withContextNote } from "./prompt-split.ts";
+import { promptHalves, volatileContextNote, volatileSectionChanges, volatileSectionPrints, volatileSectionsNote, withContextNote } from "./prompt-split.ts";
 import { createChatToolApproval, refusal } from "./chat-tool-approval.ts";
 import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, CUT_REPLY_NOTE, cutReplyContinues, cutReplyWillContinue, object, redactAskQuestions, replayableToolCalls, toolArguments, type ChatToolCall } from "./openai-chat-protocol.ts";
 import { ContinuedReply, MaskedDeltas, maskSecretHalves } from "./cut-reply-text.ts";
@@ -449,14 +449,19 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     const transcript = turn.transcript ?? [];
     const replay = conversations.replay(conversationKey(turn), transcript, model);
     const volatile = halves.volatile.trim();
-    const note = halves.stable === null || (!turn.mentionTurn && replay.volatile === volatile) ? ""
+    // By section when this turn and the message that last carried the half both list them; otherwise the half whole.
+    const changes = halves.sections && replay.sections && replay.volatile !== undefined
+      ? volatileSectionChanges(halves.sections, replay.sections, turn.mentionTurn ? ["mentions"] : []) : null;
+    const note = halves.stable === null ? "" : changes ? volatileSectionsNote(changes)
+      : !turn.mentionTurn && replay.volatile === volatile && !(halves.sections && replay.volatile !== undefined) ? ""
       : volatileContextNote(volatile, Boolean(replay.volatile));
+    const sections = halves.sections ? { sections: volatileSectionPrints(halves.sections) } : {};
     const textOnly = (text: string) => !options.computerUse || seesImages(turn) || !(turn.images?.length || turn.videos?.length) ? text
       : `${text}\n\n${TEXT_ONLY_ATTACHMENT_NOTE}`;
     const userTurn = note ? { ...turn, text: withContextNote(note, turn.text) } : turn;
     const content = options.computerUse && seesImages(turn) ? chatUserContent(userTurn) : textOnly(userTurn.text);
     const kept = turn.recalled ? turn.text.replace(`${turn.recalled}\n\n`, "") : turn.text;
-    const record = replay.record({ text: kept, sent: textOnly(userTurn.text), ...(note ? { volatile } : {}) });
+    const record = replay.record({ text: kept, sent: textOnly(userTurn.text), ...(note ? { volatile, ...sections } : {}) });
     const system = halves.stable ?? turn.system;
     return { messages: [...(system ? [{ role: "system" as const, content: system }] : []), ...replay.history, { role: "user", content }], record };
   };
