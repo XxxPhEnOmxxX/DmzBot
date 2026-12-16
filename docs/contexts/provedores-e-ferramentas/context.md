@@ -85,7 +85,6 @@ Pontos de entrada: `server/drivers/builtIn.ts`, `server/harness/registry.ts`, `s
 Código por grupo:
 
 - **Drivers e engines:** `server/drivers/`, `server/harness/`, `server/harness-*`, `server/engine-*`, `server/engine-homes/`, `server/claude-*`, `server/grok-*`, `server/provider-*`, `server/model-*`, `server/model-catalog/`, `server/model-manifest/` e `server/fixtures/`.
-  - Exceção: `server/grok-link.ts` e `server/grok-move-mcp.ts` são o conector Grok Bot, de [Integrações e serviços auxiliares](../integracoes-e-servicos/context.md).
 - **Ferramentas:** `server/mcp-*`, `server/tool-*` e `server/agents-*`.
   - Browser: `server/browser/` e `server/browser-*`.
   - Computer-use: `server/computer-*`, `server/desktop-*`, `server/local-*`, `server/box-*`, `server/bot-box/` e `server/saved-steps/`. A ferramenta `local-computer` e o que só a servia saem pela 2026-12-14-26 (passo 4a); `server/computer-*` fica.

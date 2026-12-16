@@ -10,7 +10,6 @@ const EVERYDAY_PREFIXES: Record<string, readonly string[]> = {
   ],
   "notifications and alerts": ["attention.", "notifications.", "error.", "readyBots.", "app.loading."],
   "the sidebar and the switcher": ["sidebar."],
-  "moving from Grok Bot": ["grokMove."],
   "the rail of Clouds and its ＋": ["rail."],
   "a place's color, in Settings": ["placeLook."],
   "the bot panel": [
@@ -88,8 +87,6 @@ const PENDING_WORDS: readonly Word[] = [
 ];
 
 const ALLOWED: Record<string, string> = {
-  "grokMove.connect.where": "names the Server URL field of Grok Bot's own form, where the link is pasted",
-  "grokMove.connector.where": "names the Server URL field of Grok Bot's own form, where the link is pasted",
   "sidebar.servers": "the switcher's own Servers list, renamed with the one-workspace switcher",
   "sidebar.switchServer": "the switcher's own Servers list, renamed with the one-workspace switcher",
   "sidebar.switchServerError": "points at the app menu's Server menu",
@@ -103,7 +100,6 @@ const ALLOWED: Record<string, string> = {
   "connectors.composioDashboard.hint": "shown only with the person's own Composio key: their account on composio.dev, by its name",
   "connectors.composioPersonal.using": "shown only with the person's own personal Composio key: Composio For You is that service's own name",
   "connectors.disconnectForYou": "shown only with the person's own personal Composio key: names composio.dev, where the same app goes",
-  "devicesPage.map.servers": "the device map's narrow column header, which the owner asked to keep short; the list under it says your own servers",
 };
 
 const prefixes = Object.values(EVERYDAY_PREFIXES).flat();

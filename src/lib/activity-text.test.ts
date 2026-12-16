@@ -98,6 +98,30 @@ describe("a routine run's coded error and attention", () => {
   });
 });
 
+describe("a routine skipped at a usage cap", () => {
+  const english = (amount: string) => `Skipped: the daily usage cap for all bots (${amount}) is reached. Runs start again after Sep 16, 12:00 AM (UTC)`;
+  const stored = (amount: string, extra: Record<string, string | number>) => ({ why: "routines.server.part.capServerDay", amount, resets: "Sep 16, 12:00 AM (UTC)",
+    resetsAt: Date.UTC(2026, 8, 16), timeZone: "UTC", ...extra });
+
+  it("words the cap's number in the reader's format, while the stored English stays the English", () => {
+    setLocale("pt-br");
+    expect(routineLineText("routines.server.capSkippedOne", english("5,000 tokens"), stored("5,000 tokens", { amountUnit: "tokens", amountValue: 5000 })))
+      .toContain("(5.000 tokens)");
+    expect(routineLineText("routines.server.capSkippedOne", english("$12.50"), stored("$12.50", { amountUnit: "usd", amountValue: 12.5 })))
+      .toMatch(/\(US\$\s12,50\)/);
+    expect(routineLineText("routines.server.capSkippedMany", `Skipped 3 runs: the daily usage cap for all bots ($12.50) is reached. Runs start again after Sep 16, 12:00 AM (UTC)`,
+      { count: 3, ...stored("$12.50", { amountUnit: "usd", amountValue: 12.5 }) })).toMatch(/\(US\$\s12,50\)/);
+  });
+
+  it("keeps a row saved before these fields as it was, and the English when the number was changed", () => {
+    setLocale("pt-br");
+    expect(routineLineText("routines.server.capSkippedOne", english("5,000 tokens"), stored("5,000 tokens", {}))).toContain("(5,000 tokens)");
+    expect(routineLineText("routines.server.capSkippedOne", english("9,999 tokens"), stored("5,000 tokens", { amountUnit: "tokens", amountValue: 5000 }))).toBe(english("9,999 tokens"));
+    setLocale("en");
+    expect(routineLineText("routines.server.capSkippedOne", english("5,000 tokens"), stored("5,000 tokens", { amountUnit: "tokens", amountValue: 5000 }))).toBe(english("5,000 tokens"));
+  });
+});
+
 describe("data that looks like a catalog key", () => {
   it("is shown as written: only the params a line declares as references are looked up", () => {
     setLocale("pt-br");

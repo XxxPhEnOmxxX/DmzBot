@@ -33,6 +33,15 @@ describe("attachment notices", () => {
     expect(attachNoticeText([{ kind: "upload-failed", name: "c.pdf", reason: "disk full" }])).toBe("c.pdf: não foi possível enviar. Motivo: disk full");
   });
 
+  it("word the server's refusal of an upload by its key, and keep the reason as sent for a key the app does not know", () => {
+    setLocale("pt-br");
+    const refused = { kind: "upload-failed" as const, name: "c.pdf", reason: "attachments storage is full (512 MB limit)" };
+    expect(attachNoticeText([{ ...refused, errorKey: "serverError.attachments.storageFullNoClear", errorParams: { limit: "512 MB" } }]))
+      .toBe("c.pdf: não foi possível enviar. Motivo: O armazenamento de anexos está cheio (limite de 512 MB).");
+    expect(attachNoticeText([{ ...refused, errorKey: "serverError.not.aKey" }]))
+      .toBe("c.pdf: não foi possível enviar. Motivo: attachments storage is full (512 MB limit)");
+  });
+
   it("carry an oversized image's limit through intake, keeping the English message on the error", async () => {
     const error = new AttachError("big.png", 10 * 1024 * 1024);
     expect(error).toMatchObject({ message: "big.png exceeds 10 MB", status: 413, problem: { kind: "too-large", name: "big.png", limitMb: 10 } });

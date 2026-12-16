@@ -223,6 +223,8 @@ export type RuntimeEvent = RuntimeEventBase &
         /** The part of `output` spent reasoning, where the engine reports it. A per-call report carries the call's own
          * message id in `itemId`, repeated on every frame of that call. */
         reasoning?: number;
+        /** The prompt tokens written to the provider's cache, where the engine reports them; absent where it does not. */
+        cacheWrite?: number;
       }
     // `setup`: fixed by installing or configuring something, not by retrying.
     // `terminal`: the complete turn failed, not a transient error.

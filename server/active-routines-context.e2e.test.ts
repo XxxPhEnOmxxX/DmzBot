@@ -61,6 +61,12 @@ it("shows a work conversation's interval monitor and stop rule in main chat, the
     const state = JSON.parse(readback.slice(readback.indexOf("\n") + 1));
     expect(state).toMatchObject({ id: monitor.id, enabled: false, nextRunAt: null });
     const after = await turn(main, "Confirm the final fixture state.", { reply: "The monitor remains paused." });
-    expect(after.system).not.toContain('"id":"' + monitor.id + '"');
+    // The fake agent cannot take a section out of the first whole block, so it keeps the earlier copy; what proves the model
+    // is told is the withdrawal notice by label, and that nothing the later notes add carries the routine's id.
+    const notice = /These parts are no longer in your instructions; disregard your earlier copy of them: [^\n]*Active automations/;
+    const at = after.system.search(notice);
+    expect(at, after.system).toBeGreaterThan(-1);
+    expect(after.system.slice(after.system.lastIndexOf("These parts of your instructions changed."))).not.toContain(monitor.id);
+    expect(after.system.slice(at)).not.toContain(monitor.id);
   } finally { await fixture.close(); }
 }, 90_000);

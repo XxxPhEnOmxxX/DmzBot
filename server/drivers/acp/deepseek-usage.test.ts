@@ -39,8 +39,8 @@ function sessionLog(id: string): string {
 describe("deepseekStepUsage", () => {
   it("includes cache reads and writes in input and counts an omitted cache read as zero", () => {
     expect(deepseekStepUsage(message(2, { inputTokens: 200, outputTokens: 40, cacheReadTokens: 1000, cacheWriteTokens: 5 })))
-      .toEqual({ turn: 2, input: 1205, output: 40, cachedInput: 1000 });
-    expect(deepseekStepUsage(step(2, 1200, 40))).toEqual({ turn: 2, input: 1200, output: 40, cachedInput: 0 });
+      .toEqual({ turn: 2, input: 1205, output: 40, cachedInput: 1000, cacheWrite: 5 });
+    expect(deepseekStepUsage(step(2, 1200, 40))).toEqual({ turn: 2, input: 1200, output: 40, cachedInput: 0, cacheWrite: 0 });
   });
 
   it("ignores other records and usage it cannot read", () => {
@@ -56,6 +56,12 @@ describe("sumDeepSeekSteps", () => {
   it("is null when no call reported a token", () => {
     expect(sumDeepSeekSteps([deepseekStepUsage(step(0, 0, 0))!])).toBeNull();
     expect(sumDeepSeekSteps([])).toBeNull();
+  });
+
+  it("sums the cache the calls wrote, and reports none when they wrote none", () => {
+    const written = deepseekStepUsage(message(1, { inputTokens: 200, outputTokens: 40, cacheWriteTokens: 5 }))!;
+    expect(sumDeepSeekSteps([written, written])).toMatchObject({ cacheWrite: 10 });
+    expect(sumDeepSeekSteps([deepseekStepUsage(step(1, 10, 1))!])).not.toHaveProperty("cacheWrite");
   });
 });
 

@@ -552,6 +552,36 @@ describe("ACP turns (fake CLI)", () => {
     expect(await send("fifth", "")).toBe("fifth");
   });
 
+  it("rides only the volatile sections that changed, the mentions of a tagged turn and a withdrawn notice", async () => {
+    const dump = join(scratch, "acp-prompt-sections.json");
+    process.env.FAKE_ACP_DUMP = dump;
+    process.env.FAKE_ACP_DUMP_PROMPT = "1";
+    await create();
+    const threadId = "t-acp-prompt-sections-" + randomUUID();
+    const section = (id: string, label: string, text: string) => ({ id, label, text: `\n\n${text}` });
+    const send = async (text: string, sections: Array<{ id: string; label: string; text: string }>, mentionTurn = false) => {
+      const volatile = sections.map((part) => part.text).join("");
+      const { turnId } = await instance.adapter.sendTurn({ threadId, text, system: "Standing rules." + volatile, systemStable: "Standing rules.",
+        systemVolatile: volatile, systemVolatileSections: sections, ...(mentionTurn ? { mentionTurn } : {}) });
+      await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      return (JSON.parse(readFileSync(dump + ".prompt.json", "utf8")) as Array<{ type: string; text: string }>)[0]?.text ?? "";
+    };
+    const mentions = section("mentions", "Mentions", "Tagged: @Testy"), memory = section("memory", "Memory", "likes quiet hours");
+    const free = section("availability", "Team availability", "Ada is free"), busy = section("availability", "Team availability", "Ada is busy");
+    expect(await send("first", [free, mentions, memory])).toBe("Standing rules." + free.text + mentions.text + memory.text + "\n\nfirst");
+    const changed = await send("second", [busy, mentions, memory]);
+    expect(changed).toContain("Ada is busy");
+    expect(changed).not.toContain("Tagged: @Testy");
+    expect(changed).not.toContain("likes quiet hours");
+    expect(await send("third", [busy, mentions, memory])).toBe("third");
+    const tagged = await send("fourth", [busy, mentions, memory], true);
+    expect(tagged).toContain("Tagged: @Testy");
+    expect(tagged).not.toContain("Ada is busy");
+    const withdrawn = await send("fifth", [busy, mentions]);
+    expect(withdrawn).toMatch(/no longer[^\n]*Memory/i);
+    expect(withdrawn).not.toContain("Ada is busy");
+  });
+
   it("re-anchors the full prompt after eight bare turns on one native session", async () => {
     const dump = join(scratch, "acp-prompt-reanchor.json");
     process.env.FAKE_ACP_DUMP = dump;
@@ -580,7 +610,7 @@ describe("ACP turns (fake CLI)", () => {
 
   // usage() sets the context sizes the fake reports next turn; send() returns the prompt the agent received.
   const FULL = "Standing rules.\n\nMemory: likes quiet hours.";
-  const usageThread = async (name: string) => {
+  const usageThread = async (name: string, bySection = false) => {
     const dump = join(scratch, `acp-${name}.json`);
     const usageFile = join(scratch, `acp-${name}-usage.json`);
     process.env.FAKE_ACP_DUMP = dump;
@@ -597,6 +627,7 @@ describe("ACP turns (fake CLI)", () => {
         system: FULL,
         systemStable: "Standing rules.",
         systemVolatile: "Memory: likes quiet hours.",
+        ...(bySection ? { systemVolatileSections: [{ id: "memory", label: "Memory", text: "Memory: likes quiet hours." }] } : {}),
       });
       expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok });
       return (JSON.parse(readFileSync(dump + ".prompt.json", "utf8")) as Array<{ type: string; text: string }>)[0]?.text;
@@ -606,6 +637,18 @@ describe("ACP turns (fake CLI)", () => {
 
   it("re-anchors the full prompt on the turn after the reported context collapses", async () => {
     const { usage, send } = await usageThread("compaction");
+    expect(await send("turn 1")).toBe(FULL + "\n\nturn 1");
+    usage(100000);
+    expect(await send("turn 2")).toBe("turn 2");
+    usage(120000, 45000);
+    expect(await send("turn 3")).toBe("turn 3");
+    usage();
+    expect(await send("turn 4")).toBe(FULL + "\n\nturn 4");
+    expect(await send("turn 5")).toBe("turn 5");
+  });
+
+  it("re-anchors the full prompt after a context collapse when the turn lists its volatile sections", async () => {
+    const { usage, send } = await usageThread("compaction-sections", true);
     expect(await send("turn 1")).toBe(FULL + "\n\nturn 1");
     usage(100000);
     expect(await send("turn 2")).toBe("turn 2");

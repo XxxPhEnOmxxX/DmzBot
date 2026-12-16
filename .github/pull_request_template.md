@@ -35,7 +35,7 @@ Conferência na tela (se houver interface): <!-- larguras, temas, estados -->
 
 <!-- O que a linha "CI scope:" do job static escolheu, ou o label usado. -->
 
-- **Seleção:** <!-- ex.: server -> build, vitest (8 shards Linux), behavior evals, packaged server, ui-smoke… -->
+- **Seleção:** <!-- ex.: server -> build, vitest (12 shards Linux), behavior evals, packaged server, ui-smoke… -->
 - **Label:** <!-- full-ci (obrigatório em feature e remoção) | nenhum -->
 - **Fica de fora:** <!-- Windows (verificado localmente) e macOS enquanto CI_WINDOWS e CI_MACOS não forem on; e2e lentos adiados (sem full-ci) -->
 - **Execução:** <!-- link do run, commit testado, verde ou os jobs vermelhos e a classificação de cada falha -->

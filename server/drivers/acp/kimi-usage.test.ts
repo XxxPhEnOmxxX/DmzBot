@@ -36,9 +36,9 @@ function agentLog(sessionId: string, agent = "main"): string {
 describe("kimiStepUsage", () => {
   it("adds the cache read back into input, and leaves the cache unknown when Kimi has none", () => {
     expect(kimiStepUsage(JSON.parse(stepEnd(0, 1, { inputOther: 200, output: 40, inputCacheRead: 1000, inputCacheCreation: 5 }))))
-      .toEqual({ turnId: "0", input: 1205, output: 40, cachedInput: 1000 });
+      .toEqual({ turnId: "0", input: 1205, output: 40, cachedInput: 1000, cacheWrite: 5 });
     expect(kimiStepUsage(JSON.parse(stepEnd(0, 1, { inputOther: 1200, output: 40, inputCacheCreation: 0 }))))
-      .toEqual({ turnId: "0", input: 1200, output: 40, cachedInput: undefined });
+      .toEqual({ turnId: "0", input: 1200, output: 40, cachedInput: undefined, cacheWrite: 0 });
   });
 
   it("ignores other records and a usage it cannot read", () => {
@@ -60,6 +60,16 @@ describe("sumKimiSteps", () => {
       { turnId: "0", input: 100, output: 10, cachedInput: 50 },
       { turnId: "0", input: 120, output: 12, cachedInput: undefined },
     ])).toEqual({ input: 220, output: 22 });
+  });
+});
+
+describe("sumKimiSteps cache writes", () => {
+  it("sums the cache the calls wrote, and reports none when they wrote none", () => {
+    expect(sumKimiSteps([
+      { turnId: "0", input: 100, output: 10, cachedInput: 50, cacheWrite: 30 },
+      { turnId: "0", input: 120, output: 12, cachedInput: 60, cacheWrite: 7 },
+    ])).toMatchObject({ cacheWrite: 37 });
+    expect(sumKimiSteps([{ turnId: "0", input: 100, output: 10, cachedInput: 50, cacheWrite: 0 }])).not.toHaveProperty("cacheWrite");
   });
 });
 

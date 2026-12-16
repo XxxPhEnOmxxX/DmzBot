@@ -2,9 +2,11 @@
 // (usage-caps.ts) and adds its own warning threshold, admin notifications and a stop on every kind of turn.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { SPEND_LIMIT_REFUSAL } from "../shared/setting-fixes.ts";
 import type { AppConfig } from "./config.ts";
+import { lineLocale, usdText } from "./language.ts";
+import { serverLine } from "./server-lines.ts";
 import { CAP_WARN_PERCENT, measure, monthKeyOf, noteUsage, periodEnd, resetUsageTotalsForTests, usageTotals } from "./usage-caps.ts";
+import { userError } from "./user-errors.ts";
 
 export interface SpendState {
   month: string;
@@ -38,19 +40,32 @@ export function spendState(
   return { month: monthKeyOf(now), monthlyUsd, spentUsd, percent, warnAtPercent, warn, exceeded: reached };
 }
 
-function usd(value: number): string {
-  return Number.isInteger(Math.round(value * 1000) / 10) ? value.toFixed(2) : value.toFixed(3);
+function usd(value: number, language?: string): string {
+  return usdText(value, Number.isInteger(Math.round(value * 1000) / 10) ? 2 : 3, language);
 }
 
+/** "2026-09" as English has it, else the month by name ("setembro de 2026"). */
+function monthText(month: string, language: string | undefined): string {
+  const locale = lineLocale(language), [year, index] = month.split("-").map(Number);
+  return locale === "en-US" || !year || !index
+    ? month
+    : new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(Date.UTC(year, index - 1, 1));
+}
+
+/** `language`: the conversation's. Only the amount a client fills into the refusal is written for it; the English (the
+ * error's message, a stored row's name) stays as it is. */
 export function assertWithinBudget(
   cfg: Pick<AppConfig, "budgets">,
   dataDir: string,
   now = new Date(),
+  language?: string,
 ): void {
   const state = spendState(cfg, dataDir, now);
   if (!state?.exceeded) return;
+  const { error, errorKey } = userError("serverError.spend.limitReached", { limit: usd(state.monthlyUsd) });
   throw Object.assign(
-    new Error(`${SPEND_LIMIT_REFUSAL} of $${usd(state.monthlyUsd)} — an admin can raise it under Settings → Spending`),
+    new Error(error),
+    { errorKey, errorParams: { limit: usd(state.monthlyUsd, language) } },
     // When the month rolls over and work may start again: a Bot API caller is told it as Retry-After.
     { status: 409, code: "spend_cap", resetsAt: periodEnd("month", now) },
   );
@@ -111,9 +126,10 @@ export function resetSpendAlertsForTests(): void {
   unsavedMarks.clear();
 }
 
-export function spendAlertText(alert: SpendAlert, state: SpendState): { title: string; body: string } {
-  const spent = `$${state.spentUsd.toFixed(2)} of $${usd(state.monthlyUsd)} spent this month (${state.month})`;
+/** The notice to who holds usage.manage, in `language`: the app's, as the usage cap notices are. */
+export function spendAlertText(alert: SpendAlert, state: SpendState, language?: string): { title: string; body: string } {
+  const params = { spent: usdText(state.spentUsd, 2, language), limit: usd(state.monthlyUsd, language), month: monthText(state.month, language), percent: state.percent };
   return alert === "cap"
-    ? { title: "Monthly spend limit reached", body: `${spent}. New turns are refused until an admin raises the limit under Settings → Spending.` }
-    : { title: `Spend is at ${state.percent}% of the monthly limit`, body: `${spent}. New turns stop when the limit is reached.` };
+    ? { title: serverLine(language, "server.spend.capTitle"), body: serverLine(language, "server.spend.capBody", params) }
+    : { title: serverLine(language, "server.spend.warnTitle", params), body: serverLine(language, "server.spend.warnBody", params) };
 }
