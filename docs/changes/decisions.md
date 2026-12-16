@@ -2221,3 +2221,26 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - nenhum outro commit das duas trilhas fica vermelho; o próximo caso volta ao executor antes do relatório, e o gate de cada tarefa inclui `verification-docs`;
   - nenhuma release é publicada antes da Tarefa 5 (o `install.sh` e o `update.sh` verificam a assinatura);
   - a trilha A não vira PR sozinha: o smoke do `docker.yml` precisa do `dbb82edf` da trilha B, e as duas se juntam na Tarefa 8.
+
+<a id="plano-da-16-01"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-01: prompt volátil por seção
+
+- **Origem:** análise de consumo de tokens no ambiente de teste (VM, 2026-12-15, 14:54–23:29 UTC, só leitura de `usage/2026-12.jsonl` e `native/*.ndjson`): ~91M tokens de entrada no Sonnet, 68% em turnos disparados por bots, limite de 5 horas atingido 20 vezes; 191 de 204 mensagens aos bots levaram o bloco volátil inteiro (70% dos bytes enviados), e cópias antigas dele ocupam ~11k tokens por chamada na mediana (p90 39k, máx. 70k); a skill `dmzbot-docs` (~7 KB) entrou em 154 delas porque o termo `dmzbot` casa com o nome do bot; o registro de uso grava `cacheWrite` e `reasoning` sempre 0.
+- **Citação:** “Quero que estejam todos em uma mudança só” e “Confirmo” (trilha ajuste, registro e delegação a um executor), em 2026-12-16.
+- **Trilha:** ajuste; o campo novo de `SendTurnInput` é opcional e interno, sem tabela, tela nem fronteira nova.
+- **Escopo, em três partes, commits separados, nesta ordem:**
+  1. medição: `server/drivers/claude.ts` e `server/usage-ledger.ts` repassam ao registro `cache_creation_input_tokens` e os tokens de raciocínio;
+  2. skill: `server/skill-library.ts` e/ou `skills/dmzbot-docs/manifest.json` — menções e nomes de bots não ativam a `dmzbot-docs`; perguntas sobre o app continuam ativando;
+  3. seções: `server/system-prompt.ts` e `server/index.ts` passam a lista das seções voláteis (`id`, rótulo, texto) num campo opcional de `SendTurnInput` (`server/contracts.ts`); `server/drivers/claude.ts` e `server/drivers/prompt-split.ts` guardam a impressão digital de cada seção na sessão viva e, num processo quente, enviam só as seções alteradas, com rótulo e a regra de que substituem a cópia anterior, e um aviso para a seção retirada.
+- **Fica como hoje (bloco completo):** processo novo, depois de compactação, sessão reiniciada e turno sem a lista de seções.
+- **Fora do escopo:** os demais drivers (Codex, ACP, Pi, OpenAI-chat) e levar as impressões digitais através de um relançamento do processo.
+- **Critérios de aceite:**
+  1. o registro de uso grava cache escrito e raciocínio de um turno do Claude;
+  2. recado entre bots com “@DmzBot” não carrega a skill; “como configuro o DmzBot?” carrega;
+  3. processo quente: só a disponibilidade mudou → a mensagem leva só essa seção; nada mudou → sem lembrete; turno de menção → só as menções; seção removida → aviso de retirada;
+  4. processo novo e pós-compactação enviam o bloco completo e o prefixo cacheado não muda;
+  5. verificação ponta a ponta na fixture isolada (`verify-dmz`): conversa entre dois bots com motor falso;
+  6. gate local (`pnpm lint`, `pnpm typecheck`, testes focados) e CI verdes.
+- **Depois do merge e da atualização do ambiente de teste:** o orquestrador repete a análise e compara com 2026-12-15; meta: lembrete médio de ~13 KB para ~1–2 KB nas conversas entre bots.
+- **Execução:** um executor, branch `dev/2026-12-16-01-prompt-volatil-por-secao` em worktree próprio, um PR, aprovação do Code Review antes do merge; efeitos externos só push da branch, PR e CI.
