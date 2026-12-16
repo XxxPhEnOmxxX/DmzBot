@@ -2269,3 +2269,25 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - o Claude grava o cache escrito e fica sem `reasoning`; o critério 1 passa a ser “cache escrito do Claude e raciocínio de quem o informa”;
   - a correção é em `server/usage-trace/recorder.ts`, com as chaves de provider erradas ou ausentes (decisão do orquestrador, dentro do plano);
   - campo opcional `cacheWrite?: number` em `thread.token-usage.updated` (`packages/phone-protocol/src/runtime-events.ts`, reexportado por `shared/runtime-events.ts`), aditivo: quem não o conhece ignora; cada driver que recebe o cache escrito do engine o preenche, e o recorder grava; sem derivar de `contextTokens`.
+
+<a id="plano-da-16-02"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-02 e registro da 2026-12-16-03
+
+- **Origem:** pedido do usuário de delimitar as ferramentas de cada bot e de ter uma ferramenta para um bot configurar as de outros, “isso se já não existir”. Levantamento do orquestrador: a tela já tem a seleção de ferramentas (`toolScope`, Allow/Exclude com `native:*`, `mcp:<servidor>:<ferramenta>`) e as skills nativas por bot; a `app_settings` só alcança os 5 grupos de `toolsOff` (`bots.tools`), `bots.settings` e `bots.skills`, com `bots.manage` e `bots.trust` para ampliar. A 2026-12-13-12 cobre só recursos externos (Q262), sem sobreposição.
+- **Citação:** “Prossiga”, em 2026-12-16, às recomendações: um bot restringe livremente e amplia só com `bots.trust`; registrar a 16-02 como ajuste, já, e a 16-03 como feature, começando pelo grilling.
+- **2026-12-16-02 (ajuste), escopo:**
+  - duas entradas novas por bot na `app_settings` (`server/app-settings/`), em um ou vários bots de uma vez, como `bots.tools`: a seleção de ferramentas (`toolScope`, validada como na tela, `shared/tool-scope.ts`) e as skills nativas do Claude Code (`server/native-skill-choices.ts`);
+  - permissão: `bots.manage`; um valor que amplia o que o bot alcança (tirar de Exclude, pôr em Allow, voltar a “todas as ferramentas”, religar uma skill nativa) também exige `bots.trust` (`settingNeeds` em `server/app-settings/permissions.ts`);
+  - aplica na hora, com Desfazer e a linha em Atividade, como as entradas existentes; o efeito vale a partir do próximo turno do bot;
+  - um valor que deixaria o bot sem conseguir rodar (motor que não confirma a configuração MCP estrita exigida por `toolScope` em `server/drivers/claude.ts`) é recusado com o motivo;
+  - documentação: `docs/tool-selection.md` ganha como pedir a um bot; sem tool nova e sem mudar o schema de `app_settings` (o `tools/list` dos agentes é fixado por `server/drivers/agents-catalog-wire.test.ts`).
+- **Critérios de aceite:**
+  1. com `bots.manage`, um bot exclui `native:edit` de outro bot pela `app_settings` e o próximo turno do outro bot sai sem Edit (CLI falso do Claude);
+  2. a mesma chamada sem `bots.manage` é recusada; ampliar sem `bots.trust` é recusado, restringir não;
+  3. desligar uma skill nativa pela `app_settings` vale no próximo turno; religar exige `bots.trust`;
+  4. vários bots numa chamada; Desfazer volta o valor anterior; a linha aparece em Atividade;
+  5. valor inválido (seletor desconhecido, curinga parcial) é recusado com a mensagem da tela;
+  6. gate local e CI verdes; verificação na fixture isolada (`verify-dmz`).
+- **Execução:** executor #2, branch `dev/2026-12-16-02-ferramentas-por-app-settings`, um PR, revisão do Code Review; independente da 2026-12-16-01 (arquivos diferentes).
+- **2026-12-16-03 (feature):** perfis de ferramentas por papel e sugestões pelo uso; grilling com o usuário antes da spec; levantamento só de leitura pelo executor #5 enquanto isso; avaliar a relação com a 2026-12-13-11 (estrutura da empresa).
