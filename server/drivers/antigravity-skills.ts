@@ -96,8 +96,13 @@ export function stageAntigravitySkills(turn: SendTurnInput, profile: string): Se
     }
     stagedFiles.push(join(target, "SKILL.md"));
     rememberStagedSource(join(target, "SKILL.md"), file);
+    const staged = JSON.stringify(join(target, "SKILL.md"));
     for (const field of PROMPT_FIELDS) {
-      if (result[field] !== undefined) result[field] = result[field]!.replaceAll(quoted, JSON.stringify(join(target, "SKILL.md")));
+      if (result[field] !== undefined) result[field] = result[field]!.replaceAll(quoted, staged);
+    }
+    // The listed sections are the volatile half's parts, so they change with it.
+    if (result.systemVolatileSections) {
+      result.systemVolatileSections = result.systemVolatileSections.map((section) => ({ ...section, text: section.text.replaceAll(quoted, staged) }));
     }
   }
   result.skillFiles = stagedFiles;

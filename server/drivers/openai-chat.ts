@@ -13,7 +13,7 @@ import { chatToolLimitFor, chatToolLimitKey } from "../tool-count-limit.ts";
 import { conversationServerRank } from "../tool-usage.ts";
 import { modelContextWindow } from "../model-context-window.ts";
 import { assertImageTransport, chatImageBudget, chatToolImages, chatUserContent, type ChatContentPart } from "./chat-images.ts";
-import { promptHalves, volatileContextNote, withContextNote } from "./prompt-split.ts";
+import { carriedVolatile, heldVolatileNote, promptHalves, withContextNote } from "./prompt-split.ts";
 import { createChatToolApproval, refusal } from "./chat-tool-approval.ts";
 import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, CUT_REPLY_NOTE, cutReplyContinues, cutReplyWillContinue, object, redactAskQuestions, replayableToolCalls, toolArguments, type ChatToolCall } from "./openai-chat-protocol.ts";
 import { ContinuedReply, MaskedDeltas, maskSecretHalves } from "./cut-reply-text.ts";
@@ -48,6 +48,7 @@ interface Usage {
   input: number;
   output: number;
   cachedInput?: number;
+  reasoning?: number;
 }
 export interface Completion {
   text: string;
@@ -68,7 +69,7 @@ interface CompletionJson extends ProviderBody {
     delta?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown; reasoning_details?: unknown; tool_calls?: unknown; function_call?: unknown };
     finish_reason?: string | null;
   }>;
-  usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; cost?: number };
+  usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number }; cost?: number };
   /** Groq reports streaming usage in its final x_groq envelope. */
   x_groq?: { usage?: CompletionJson["usage"] };
 }
@@ -135,10 +136,11 @@ interface RuntimeOptions<Config> {
   localConcurrency?: number;
 }
 const usageFrom = (usage: CompletionJson["usage"]): Usage | null => {
-  const cachedInput = usage?.prompt_tokens_details?.cached_tokens;
+  const cachedInput = usage?.prompt_tokens_details?.cached_tokens, reasoning = usage?.completion_tokens_details?.reasoning_tokens;
   return usage
     ? { input: usage.prompt_tokens ?? 0, output: usage.completion_tokens ?? 0,
-        ...(typeof cachedInput === "number" && Number.isFinite(cachedInput) && cachedInput >= 0 ? { cachedInput } : {}) }
+        ...(typeof cachedInput === "number" && Number.isFinite(cachedInput) && cachedInput >= 0 ? { cachedInput } : {}),
+        ...(typeof reasoning === "number" && Number.isFinite(reasoning) && reasoning >= 0 ? { reasoning } : {}) }
     : null;
 };
 
@@ -446,15 +448,13 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     const halves = promptHalves(turn);
     const transcript = turn.transcript ?? [];
     const replay = conversations.replay(conversationKey(turn), transcript, model);
-    const volatile = halves.volatile.trim();
-    const note = halves.stable === null || (!turn.mentionTurn && replay.volatile === volatile) ? ""
-      : volatileContextNote(volatile, Boolean(replay.volatile));
+    const note = heldVolatileNote(halves, replay, Boolean(turn.mentionTurn));
     const textOnly = (text: string) => !options.computerUse || seesImages(turn) || !(turn.images?.length || turn.videos?.length) ? text
       : `${text}\n\n${TEXT_ONLY_ATTACHMENT_NOTE}`;
     const userTurn = note ? { ...turn, text: withContextNote(note, turn.text) } : turn;
     const content = options.computerUse && seesImages(turn) ? chatUserContent(userTurn) : textOnly(userTurn.text);
     const kept = turn.recalled ? turn.text.replace(`${turn.recalled}\n\n`, "") : turn.text;
-    const record = replay.record({ text: kept, sent: textOnly(userTurn.text), ...(note ? { volatile } : {}) });
+    const record = replay.record({ text: kept, sent: textOnly(userTurn.text), ...(note ? carriedVolatile(halves, replay, Boolean(turn.mentionTurn)) : {}) });
     const system = halves.stable ?? turn.system;
     return { messages: [...(system ? [{ role: "system" as const, content: system }] : []), ...replay.history, { role: "user", content }], record };
   };
@@ -695,6 +695,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             usage.input += completion.usage.input;
             usage.output += completion.usage.output;
             if (completion.usage.cachedInput !== undefined) usage.cachedInput = (usage.cachedInput ?? 0) + completion.usage.cachedInput;
+            if (completion.usage.reasoning !== undefined) usage.reasoning = (usage.reasoning ?? 0) + completion.usage.reasoning;
             hasUsage = true;
             room?.measured(messages, tools.definitions, completion.usage.input);
             // A request bigger than the refused window went through: the server was given more context since.

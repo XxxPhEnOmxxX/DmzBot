@@ -436,6 +436,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
               input: call.input,
               output: call.output,
               ...(call.cachedInput === undefined ? {} : { cachedInput: call.cachedInput }),
+              ...(call.cacheWrite === undefined ? {} : { cacheWrite: call.cacheWrite }),
               contextTokens: call.contextTokens,
               ...(typeof contextWindow === "number" && contextWindow > 0 ? { contextWindow } : {}),
             });

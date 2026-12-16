@@ -196,7 +196,7 @@ describe("Codex instruction receipts", () => {
     });
     // A tripped sync acknowledges nothing, so the fresh session's own receipt starts from its initial block.
     const tripped = await syncCodexInstructions(key, "native", `${rules}??`, "", true, request);
-    expect(tripped).toEqual({ deliverVolatile: false, hadVolatile: false, deliverRoster: false, hadRoster: false, commitVolatile: null, resetSession: true });
+    expect(tripped).toEqual({ deliverVolatile: false, hadVolatile: false, volatileNote: "", deliverRoster: false, hadRoster: false, commitVolatile: null, resetSession: true });
     expect(request).toHaveBeenCalledTimes(1);
   });
 
@@ -210,7 +210,7 @@ describe("Codex instruction receipts", () => {
     const unchanged = await syncCodexInstructions(key, "native", "rules", "", true, request);
     expect(unchanged.resetSession).toBe(false);
     const edited = await syncCodexInstructions(key, "native", "rules v2", "", true, request);
-    expect(edited).toEqual({ deliverVolatile: false, hadVolatile: false, deliverRoster: false, hadRoster: false, commitVolatile: null, resetSession: true });
+    expect(edited).toEqual({ deliverVolatile: false, hadVolatile: false, volatileNote: "", deliverRoster: false, hadRoster: false, commitVolatile: null, resetSession: true });
     expect(request).not.toHaveBeenCalled();
     expect(JSON.parse(readFileSync(path, "utf8")).injected).toBe(CODEX_INJECTED_CHAR_LIMIT + 1);
   });
@@ -313,6 +313,30 @@ describe("Codex instruction receipts", () => {
     const edit2 = await syncCodexInstructions(key, "native", `${rules}!!${rosterV2}`, "memory v1", true, request, false, true, { roster: rosterV2, configUpdated: true });
     expect(edit2.resetSession).toBe(false);
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps each volatile section on the receipt and delivers every one again after compaction", async () => {
+    const key = randomUUID();
+    const request = vi.fn().mockResolvedValue({});
+    const memory = { id: "memory", label: "Memory", text: "\n\nlikes tea" }, mentions = { id: "mentions", label: "Mentions", text: "\n\nTagged: @Testy" };
+    const sync = async (sections: Array<typeof memory>, resumed = true) => {
+      const result = await syncCodexInstructions(key, "native", "Rules.", sections.map((part) => part.text).join(""), resumed, request, false, true, { sections });
+      result.commitVolatile?.();
+      return result;
+    };
+    expect((await sync([memory, mentions], false)).volatileNote).toContain("likes tea");
+    expect(JSON.parse(readFileSync(receiptPath(key, "native"), "utf8")).sections).toMatchObject({ memory: { label: "Memory" }, mentions: { label: "Mentions" } });
+    expect(await sync([memory, mentions])).toMatchObject({ deliverVolatile: false });
+    const changed = await sync([{ ...memory, text: "\n\nlikes coffee" }, mentions]);
+    expect(changed.volatileNote).toContain("[Memory]\nlikes coffee");
+    expect(changed.volatileNote).not.toContain("Tagged: @Testy");
+
+    noteCodexCompaction(key, "native");
+    expect(JSON.parse(readFileSync(receiptPath(key, "native"), "utf8")).sections).toBeUndefined();
+    const after = await sync([{ ...memory, text: "\n\nlikes coffee" }, mentions]);
+    expect(after.deliverVolatile).toBe(true);
+    expect(after.volatileNote).toContain("likes coffee");
+    expect(after.volatileNote).toContain("Tagged: @Testy");
   });
 
   it("does not let commitVolatile overwrite a compaction reset that occurred before turn acceptance", async () => {

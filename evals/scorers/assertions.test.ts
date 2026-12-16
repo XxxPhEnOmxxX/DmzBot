@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluateAssertions } from "./assertions.ts";
+import { VOLATILE_SECTIONS_NOTE_PREFIX } from "../../server/drivers/prompt-split.ts";
 import type { Assertion } from "../types.ts";
 import type { WorldSnapshot } from "./snapshot.ts";
 
@@ -94,6 +95,25 @@ describe("evaluateAssertions", () => {
         expect(evaluateAssertions([{ kind: "systemPromptIncludes", bot: "chief", turn: 0, includes: pinned }], { ...world, turns: [turn] })[0].pass).toBe(false);
         expect(evaluateAssertions([{ kind: "systemPromptOmits", bot: "chief", turn: 0, omits: pinned }], { ...world, turns: [turn] })[0].pass).toBe(true);
       }
+    }
+  });
+
+  it("accepts the volatile reminder by section with the same guarantees as the whole one", () => {
+    const pinned = "Assignments you already sent are still outstanding";
+    const raw = "Also use UTF-8";
+    const bySection = (body: string) => `<system-reminder>\n${VOLATILE_SECTIONS_NOTE_PREFIX}\n\n[Team notes]\n${body}\n</system-reminder>`;
+    const cases = [
+      { text: bySection(pinned) + "\n\n" + raw, inputs: [raw], pass: true },
+      { text: bySection(pinned) + "\n\n" + raw, inputs: [raw, bySection(pinned) + "\n\n" + raw], pass: false },
+      { text: bySection(pinned) + "\n\n" + raw, inputs: [], pass: false },
+      { text: raw + "\n\n" + bySection(pinned), inputs: [raw], pass: false },
+      { text: "The user quoted: " + bySection(pinned), inputs: ["The user quoted: " + bySection(pinned)], pass: false },
+      { text: bySection("A different instruction") + "\n\n" + raw, inputs: [raw], pass: false },
+    ];
+    for (const example of cases) {
+      const turn = { ...world.turns[0], system: "plain", prompt: JSON.stringify({ type: "user", message: { role: "user", content: example.text } }) };
+      const snapshot = { ...world, turns: [turn], threads: { [turn.threadId]: example.inputs.map(text => ({ role: "user", text })) } };
+      expect(evaluateAssertions([{ kind: "instructionsInclude", bot: "chief", turn: 0, includes: pinned }], snapshot)[0].pass, example.text).toBe(example.pass);
     }
   });
 

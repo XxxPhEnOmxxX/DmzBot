@@ -2357,3 +2357,13 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - os testes que fixam o número mudam primeiro; `docs/ci.md`, o modelo de PR e os comentários acompanham; `pull-requests.md` deixa de chamar o repositório de privado e com cota paga;
   - fora: dividir os testes mais lentos e atualizar os pesos;
   - aceite: o CI completo do próprio PR abaixo de 11 minutos, contra 12 a 13 de antes; se não ficar, o resultado volta ao usuário antes do merge.
+
+<a id="testes-da-15-14-no-ci"></a>
+
+## 2026-12-16 — Os testes dos módulos relacionados da 2026-12-15-14 rodam no CI
+
+- **Pergunta:** dispensar, no gate local da 15-14, os testes que importam os módulos mudados e deixar essa cobertura para o CI completo do PR. Na VM, uma rodada ampla de cerca de 1 h e outra de cerca de 20 min foram encerradas sem terminar.
+- **Citação:** "Esses testes locais está demorando demais rode eles no github actions".
+- **Escopo:** 2026-12-15-14.
+- **Validade:** até a entrega da 2026-12-15-14.
+- **Efeito:** na VM ficam lint, typecheck, catálogos, `check:electron`, os testes alterados pela mudança, `src/locales/` e a guarda; o resto roda no PR com `full-ci`, e o merge segue exigindo o CI verde. Dispensa de teste não é teste aprovado.

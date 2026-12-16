@@ -1,3 +1,5 @@
+import { VOLATILE_SECTIONS_NOTE_PREFIX } from "../drivers/prompt-split.ts";
+
 // The volatile half of a bot's instructions rides in a new session's first
 // user message (prompt-split.ts withVolatileNote, launch form) so the system
 // prompt file stays the same for every session of the bot, and in a warm
@@ -6,6 +8,9 @@
 // the model receives them.
 const LAUNCH_NOTE = /^<system-reminder>\nThis part of your instructions changes from turn to turn, so it arrives here instead of in the system prompt\. It replaces any earlier copy:\n\n([\s\S]*?)\n<\/system-reminder>(?:\n\n)?/;
 const CHANGED_NOTE = /^<system-reminder>\nThis part of your instructions changed since this session started\. It replaces the earlier copy:\n\n([\s\S]*?)\n<\/system-reminder>(?:\n\n)?/;
+
+// By section (prompt-split.ts volatileSectionsNote): only the parts that changed, each replacing its earlier copy.
+const SECTIONS_NOTE = new RegExp(`^<system-reminder>\\n(${VOLATILE_SECTIONS_NOTE_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n\\n[\\s\\S]*?)\\n</system-reminder>(?:\\n\\n)?`);
 
 function splitNote<T>(pattern: RegExp, prompt: T): { note: string | null; prompt: T } {
   const message = (prompt as { message?: { content?: unknown } } | null)?.message;
@@ -32,6 +37,9 @@ export function splitLaunchNote<T>(prompt: T): { note: string | null; prompt: T 
   return splitNote(LAUNCH_NOTE, prompt);
 }
 
-export function splitChangedNote<T>(prompt: T): { note: string | null; prompt: T } {
-  return splitNote(CHANGED_NOTE, prompt);
+/** `partial`: the note is by section, so it adds to the instructions already held instead of replacing them. */
+export function splitChangedNote<T>(prompt: T): { note: string | null; prompt: T; partial: boolean } {
+  const whole = splitNote(CHANGED_NOTE, prompt);
+  if (whole.note !== null) return { ...whole, partial: false };
+  return { ...splitNote(SECTIONS_NOTE, prompt), partial: true };
 }

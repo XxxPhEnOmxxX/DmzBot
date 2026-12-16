@@ -84,10 +84,16 @@ const STALE_MS = 30 * 60_000;
 /** An expected start that never came (a refused dispatch, a held room member) must not adopt a later turn. */
 const EXPECT_TTL_MS = 60_000;
 
-/** Claude reports each model call; Codex a thread's running total; the OpenAI-style chat engines a turn's running total. */
-const PER_CALL = new Set(["claude"]);
+/** Claude and pi report each model call; Codex a thread's running total; the OpenAI-style chat engines a turn's running
+ * total, and the ACP agents a prompt's total, beside context-only reports. Muse's session/tokenUsage is not classified. */
+const PER_CALL = new Set(["claudeAgent", "piAgent"]);
 const THREAD_TOTALS = new Set(["codex"]);
-const TURN_TOTALS = new Set(["grok", "groq", "greenference", "modelgo", "cerebras", "mistral", "minimax", "meta", "openai-compat"]);
+const TURN_TOTALS = new Set([
+  "grok", "groq", "greenference", "modelgo", "cerebras", "mistral", "minimax", "meta", "openai-compat",
+  "antigravityAgent", "clineAgent", "commandCodeAgent", "copilotAgent", "customAcp", "deepseekAgent", "devinAgent", "droidAgent",
+  "geminiAgent", "grokAgent", "hermesAgent", "kimiAgent", "kiroAgent", "minimaxCodeAgent", "mistralVibeAgent", "ompAgent",
+  "opencodeGo", "qoderAgent", "qwenAgent",
+]);
 const MAX_LINKS = 5_000;
 const ENDED_GRACE_MS = 120_000;
 const RECEIPT_SLACK_MS = 3_000;
@@ -110,6 +116,7 @@ function addTokens(step: StepSpan, delta: TraceTokens): void {
   into.input += delta.input;
   into.cachedInput += delta.cachedInput;
   into.output += delta.output;
+  if (delta.cacheWrite !== undefined) into.cacheWrite = (into.cacheWrite ?? 0) + delta.cacheWrite;
   if (delta.reasoning !== undefined) into.reasoning = (into.reasoning ?? 0) + delta.reasoning;
   step.tokens = into;
 }
@@ -120,6 +127,7 @@ function difference(now: TraceTokens, before: TraceTokens): TraceTokens | null {
     input: now.input - before.input,
     cachedInput: Math.max(0, now.cachedInput - before.cachedInput),
     output: now.output - before.output,
+    ...(now.cacheWrite !== undefined ? { cacheWrite: Math.max(0, now.cacheWrite - (before.cacheWrite ?? 0)) } : {}),
     ...(now.reasoning !== undefined ? { reasoning: Math.max(0, now.reasoning - (before.reasoning ?? 0)) } : {}),
   };
 }
@@ -231,6 +239,7 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
     if (event.contextTokens !== undefined) turn.contextTokens = event.contextTokens;
     if (event.contextWindow !== undefined) turn.contextWindow = event.contextWindow;
     const reported: TraceTokens = { input: event.input, cachedInput: event.cachedInput ?? 0, output: event.output,
+      ...(typeof event.cacheWrite === "number" ? { cacheWrite: event.cacheWrite } : {}),
       ...(typeof event.reasoning === "number" ? { reasoning: event.reasoning } : {}) };
     const callId = event.itemId;
     let step = callId ? turn.stepByCall.get(callId) : undefined;
@@ -251,14 +260,14 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
     if (event.input > 0 || event.output > 0) turn.sawTokens = true;
     if (PER_CALL.has(turn.provider)) {
       if (event.input <= 0 && event.output <= 0) return;
-      const cacheWrite = Math.max(0, (event.contextTokens ?? event.input) - event.input);
-      step.tokens = { ...reported, output: Math.max(step.tokens?.output ?? 0, reported.output), ...(cacheWrite ? { cacheWrite } : {}) };
+      step.tokens = { ...reported, output: Math.max(step.tokens?.output ?? 0, reported.output) };
     } else if (THREAD_TOTALS.has(turn.provider)) {
       const before = threadTotals.get(turn.threadId);
       threadTotals.set(turn.threadId, reported);
       const delta = before && difference(reported, before);
       if (delta) addTokens(step, delta);
     } else if (TURN_TOTALS.has(turn.provider)) {
+      if (event.input <= 0 && event.output <= 0) return;
       const delta = difference(reported, turn.turnTotals ?? zero());
       turn.turnTotals = reported;
       if (delta) addTokens(step, delta);
@@ -379,7 +388,7 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
       const values = turn.steps.map(pick).filter((value): value is number => typeof value === "number");
       return values.length ? values.reduce((total, value) => total + value, 0) : undefined;
     };
-    const cacheWrite = PER_CALL.has(turn.provider) ? sum((step) => step.tokens?.cacheWrite) : undefined;
+    const cacheWrite = sum((step) => step.tokens?.cacheWrite);
     const reasoning = sum((step) => step.tokens?.reasoning);
     return {
       turnId: turn.turnId,

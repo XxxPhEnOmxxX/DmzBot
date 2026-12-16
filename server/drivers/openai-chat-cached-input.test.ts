@@ -47,7 +47,7 @@ it.each(cases)("books $name through runtime events into the ledger and caps", as
     if (request.url !== "/v1/chat/completions" || request.method !== "POST") { response.writeHead(404); response.end(); return; }
     for await (const _part of request) {}
     const round = rounds++, last = round > 0;
-    const usage = { prompt_tokens: 1_000, completion_tokens: 100,
+    const usage = { prompt_tokens: 1_000, completion_tokens: 100, completion_tokens_details: { reasoning_tokens: 30 },
       ...(cached[round] === undefined ? {} : { prompt_tokens_details: { cached_tokens: cached[round] } }) };
     const message = last ? { role: "assistant", content: "The notes are ready." } : {
       role: "assistant", content: null,
@@ -87,13 +87,13 @@ it.each(cases)("books $name through runtime events into the ledger and caps", as
   const booked = readUsage(dataDir, { from: new Date(now.getTime() - 1), to: new Date(now.getTime() + 1) });
   expect(booked).toHaveLength(1);
   expect(booked[0]!.costUsd).toBeCloseTo(cost, 10);
-  expect(booked[0]).toMatchObject({ input: 2_000, output: 200, usageStatus: expected === undefined ? "partial" : "complete" });
+  expect(booked[0]).toMatchObject({ input: 2_000, output: 200, reasoning: 60, usageStatus: expected === undefined ? "partial" : "complete" });
   if (expected === undefined) expect(booked[0]).not.toHaveProperty("cachedInput");
   else expect(booked[0]!.cachedInput).toBe(expected);
   expect(usageTotals(dataDir, now).server.day).toEqual({ usd: cost, tokens });
   const updates = events.events.filter((event) => event.type === "thread.token-usage.updated");
   expect(updates).toHaveLength(2);
-  expect(updates.at(-1)).toMatchObject({ input: 2_000, output: 200, contextTokens: 1_100 });
+  expect(updates.at(-1)).toMatchObject({ input: 2_000, output: 200, reasoning: 60, contextTokens: 1_100 });
   if (expected === undefined) expect(updates.at(-1)).not.toHaveProperty("cachedInput");
   else expect(updates.at(-1)).toHaveProperty("cachedInput", expected);
 });

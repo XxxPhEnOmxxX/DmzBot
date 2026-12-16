@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { DATA_DIR } from "../config.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import type { CodexApprovalParams } from "./codex-approval-config.ts";
+import { isSectionPrints, volatileContextNote, volatileSectionChanges, volatileSectionPrints, volatileSectionsNote, type VolatileSection, type VolatileSectionPrints } from "./prompt-split.ts";
 
 export const CODEX_LINUX_SANDBOX_NOTE =
   "Shell commands here run in Codex's Linux sandbox: root-owned files appear owned by nobody (uid 65534) and the network may be blocked, so ssh and git over SSH can fail with \"Bad owner or permissions on /etc/ssh/...\". That is usually the sandbox, not a host fault: run them through an approved escalation outside the sandbox before calling it one.";
@@ -32,6 +33,9 @@ const EMPTY_DIGEST = digest("");
 export interface CodexInstructionReceipt {
   instructions: string;
   volatile?: string;
+  /** Each volatile section the thread holds, when the turn that delivered the volatile half listed them; a receipt without
+   * them makes a turn that lists its sections deliver the whole half once. */
+  sections?: VolatileSectionPrints;
   roster?: string;
   launchedInstructions?: string;
   launchedRoster?: string;
@@ -45,11 +49,15 @@ export interface SyncCodexInstructionsOptions {
   roster?: string;
   /** True when this turn passed `developerInstructions` to `thread/start` or `thread/resume` (updating what survives compaction). */
   configUpdated?: boolean;
+  /** The volatile half by section (SendTurnInput.systemVolatileSections), or null to compare it whole. */
+  sections?: readonly VolatileSection[] | null;
 }
 
 export interface SyncCodexInstructionsResult {
   deliverVolatile: boolean;
   hadVolatile: boolean;
+  /** What the turn carries of the volatile half when deliverVolatile: the changed sections, or the whole half. */
+  volatileNote: string;
   deliverRoster: boolean;
   hadRoster: boolean;
   commitVolatile: (() => void) | null;
@@ -89,6 +97,7 @@ function parseReceipt(raw: string | undefined): CodexInstructionReceipt | null {
         return {
           instructions: record.instructions,
           ...(typeof record.volatile === "string" && isFingerprint(record.volatile) ? { volatile: record.volatile } : {}),
+          ...(isSectionPrints(record.sections) ? { sections: record.sections } : {}),
           ...(typeof record.roster === "string" && isFingerprint(record.roster) ? { roster: record.roster } : {}),
           ...(typeof record.launchedInstructions === "string" && isFingerprint(record.launchedInstructions) ? { launchedInstructions: record.launchedInstructions } : {}),
           ...(typeof record.launchedRoster === "string" && isFingerprint(record.launchedRoster) ? { launchedRoster: record.launchedRoster } : {}),
@@ -180,7 +189,7 @@ export async function syncCodexInstructions(
     // Superseded blocks stay in the thread until codex compacts, so another injection would only push the
     // provider's system prompt past its cap; the driver's fresh-session recovery is the only cleanup. Only a changed
     // block is injected, so a thread whose first block alone is that long is not reset on every turn.
-    return { deliverVolatile: false, hadVolatile, deliverRoster: false, hadRoster, commitVolatile: null, resetSession: true };
+    return { deliverVolatile: false, hadVolatile, volatileNote: "", deliverRoster: false, hadRoster, commitVolatile: null, resetSession: true };
   }
   if (instructionsChanged) {
     // Codex 0.153.4 keeps the old initial developer message until compaction, so an update is appended
@@ -206,7 +215,13 @@ export async function syncCodexInstructions(
   const deliverRoster = !rosterDeliveredInDeveloper && (
     previous?.roster !== undefined ? previous.roster !== rosterFingerprint : roster !== ""
   );
-  const deliverVolatile = !resumed || previous?.volatile !== volatileFingerprint || mentionTurn;
+  const sections = options?.sections ?? null, sectionPrints = sections ? volatileSectionPrints(sections) : undefined;
+  const changes = sections && resumed && previous?.sections && previous.volatile !== undefined
+    ? volatileSectionChanges(sections, previous.sections, mentionTurn ? ["mentions"] : []) : null;
+  const deliverVolatile = changes
+    ? changes.changed.length > 0 || changes.withdrawn.length > 0
+    : !resumed || previous?.volatile !== volatileFingerprint || mentionTurn || (sections !== null && previous?.sections === undefined);
+  const volatileNote = changes ? volatileSectionsNote(changes) : volatileContextNote(volatile, hadVolatile);
   const launchedInstructions = configUpdated
     ? fingerprint
     : previous?.launchedInstructions ?? (previous ? (legacyUnchanged ? fingerprint : previous.instructions) : undefined);
@@ -234,6 +249,7 @@ export async function syncCodexInstructions(
     const persisted: CodexInstructionReceipt = {
       ...acknowledged,
       ...(resumed && !instructionsChanged && previous?.volatile !== undefined ? { volatile: previous.volatile } : {}),
+      ...(resumed && !instructionsChanged && previous?.sections !== undefined ? { sections: previous.sections } : {}),
     };
     mkdirSync(directory, { recursive: true });
     writeFileAtomic(path, JSON.stringify(persisted), { mode: 0o600 });
@@ -244,6 +260,7 @@ export async function syncCodexInstructions(
     instructionsChanged ||
     legacyUnchanged ||
     previous?.volatile !== volatileFingerprint ||
+    JSON.stringify(sectionPrints) !== JSON.stringify(previous?.sections) ||
     finalRoster !== previous?.roster;
   const compactionEpoch = compactionEpochs.get(path) ?? 0;
   const commitVolatile = !needsCommit
@@ -253,10 +270,11 @@ export async function syncCodexInstructions(
         const committed: CodexInstructionReceipt = {
           ...acknowledged,
           volatile: volatileFingerprint,
+          ...(sectionPrints ? { sections: sectionPrints } : {}),
           ...(finalRoster !== undefined ? { roster: finalRoster } : {}),
         };
         mkdirSync(directory, { recursive: true });
         writeFileAtomic(path, JSON.stringify(committed), { mode: 0o600 });
       };
-  return { deliverVolatile, hadVolatile, deliverRoster, hadRoster, commitVolatile, resetSession: false };
+  return { deliverVolatile, hadVolatile, volatileNote, deliverRoster, hadRoster, commitVolatile, resetSession: false };
 }
