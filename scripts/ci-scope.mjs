@@ -448,7 +448,7 @@ export function withoutWindows(scope, oses) {
 // shard runs one file at a time: four took 24 minutes each on average in November 2026, and about one in eight hit
 // the 30-minute cap, so macOS runs five. The account runs five macOS jobs at a time; the full lane's other macOS jobs
 // (the smokes, browser identity and the browser driver) wait for a free one.
-export const VITEST_SHARDS = { "macos-latest": 5, "ubuntu-latest": 8, "windows-latest": 8 };
+export const VITEST_SHARDS = { "macos-latest": 5, "ubuntu-latest": 12, "windows-latest": 8 };
 
 // Test files at once on each platform's runner (DMZ_VITEST_WORKERS, vite.config.ts). A Linux shard mostly waits on real
 // servers and fake engines: its 4 vCPU sat 70% idle one file at a time, and four files take a third of the time. A

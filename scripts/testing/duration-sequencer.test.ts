@@ -58,8 +58,8 @@ describe("vitest shard balance", () => {
     expect(Math.max(...loads) / mean, `recorded seconds per shard: ${loads.join(", ")}`).toBeLessThan(1.05);
   });
 
-  it("runs every test file in exactly one shard for one to eight shards", async () => {
-    for (let count = 1; count <= 8; count++) {
+  it("runs every test file in exactly one shard for one to twelve shards", async () => {
+    for (let count = 1; count <= 12; count++) {
       const shards = await split(DurationSequencer, FILES, count);
       expect(shards.flat().sort(), `${count} shards`).toEqual(FILES);
     }
@@ -68,7 +68,7 @@ describe("vitest shard balance", () => {
   it("never puts two of the slowest files in one shard while a shard is free", async () => {
     const slowest = Object.entries(WEIGHTS).sort(([, a], [, b]) => b - a).map(([file]) => file);
     const nodeTests = NODE_TESTS_SECONDS[process.platform] ? 1 : 0;
-    for (let count = 2; count <= 8; count++) {
+    for (let count = 2; count <= 12; count++) {
       const shards = await split(DurationSequencer, FILES, count);
       const owners = slowest.slice(0, count - nodeTests).map((file) => shards.findIndex((shard) => shard.includes(file)));
       expect(new Set(owners).size, `${count} shards: ${slowest.slice(0, count).join(", ")}`).toBe(count - nodeTests);
