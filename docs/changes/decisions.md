@@ -2377,3 +2377,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Escopo:** 2026-12-14-26.
 - **Validade:** até a entrega da 2026-12-14-26.
 - **Efeito:** cada achado diz se afeta respostas. O que afeta é levado ao usuário com proposta de correção antes do passo 4b, que apaga o modo local.
+
+<a id="respostas-antes-do-4b"></a>
+
+## 2026-12-16 — Três correções de respostas antes do passo 4b
+
+- **Pergunta:** (1) rotinas e webhooks agem sem pessoa e perdem ferramentas, e a correção está na 2026-12-14-28, planejada para depois da 2026-12-14-26: antecipar só essa parte; (2) o DmzBot da pessoa não nasce Chief e não lê nem marca notificações: liberar as notificações, porque nascer Chief é escolha de produto; (3) o bot só sabe do teto de gasto quando ele já foi atingido: informar a folga.
+- **Citação:** "Aprovo", em resposta a "Você aprova as três recomendações?".
+- **Escopo:** 2026-12-14-28 (só a Tarefa 10), 2026-12-16-21 e 2026-12-16-22.
+- **Validade:** até a entrega das três, antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - a Tarefa 10 da 2026-12-14-28 (rotinas e webhooks com autor) sai antes do 4b; o resto dela continua depois da 2026-12-14-26;
+  - a 2026-12-16-21 corrige só as notificações (B6); o DmzBot da pessoa continua sem nascer Chief (B5);
+  - a 2026-12-16-22 faz o bot receber a folga do teto no modo servidor (A1);
+  - a aprovação é da direção e da ordem; o plano de cada correção ainda vai ao usuário.
