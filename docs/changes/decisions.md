@@ -2257,3 +2257,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - os recibos e impressões digitais guardados em disco passam a ser por seção; um recibo antigo, só com o bloco inteiro, vale como ausente e leva ao bloco completo uma vez;
   - ordem dos commits: medição, skill, seções no Claude, helper comum com ACP/Pi/Muse, Codex, OpenAI-chat, Antigravity/Grok;
   - critério de aceite 3 e 4 valem para cada driver, com a CLI ou o servidor falso dele; o `verify-dmz` continua com o motor falso.
+
+<a id="medicao-da-16-01"></a>
+
+## 2026-12-16 — 2026-12-16-01: medição pelo registrador e campo `cacheWrite` no evento de uso
+
+- **Origem:** relatório do executor (`relatorios/2026-12-16-01-executor.md`): o `cacheWrite` zerado vem de `server/usage-trace/recorder.ts`, que conhece o provider `claude` e não `claudeAgent`, e não conhece Pi, ACP, Muse nem Antigravity; o raciocínio do Claude é só estimativa do CLI.
+- **Citação:** “Siga com a melhor opção para a solução”, em 2026-12-16, sobre o campo no evento de uso.
+- **Escopo:** 2026-12-16-01, parte 1 (medição).
+- **Efeito:**
+  - o Claude grava o cache escrito e fica sem `reasoning`; o critério 1 passa a ser “cache escrito do Claude e raciocínio de quem o informa”;
+  - a correção é em `server/usage-trace/recorder.ts`, com as chaves de provider erradas ou ausentes (decisão do orquestrador, dentro do plano);
+  - campo opcional `cacheWrite?: number` em `thread.token-usage.updated` (`packages/phone-protocol/src/runtime-events.ts`, reexportado por `shared/runtime-events.ts`), aditivo: quem não o conhece ignora; cada driver que recebe o cache escrito do engine o preenche, e o recorder grava; sem derivar de `contextTokens`.
