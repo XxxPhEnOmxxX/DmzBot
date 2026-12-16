@@ -105,7 +105,6 @@ const STILL_LOCAL: readonly string[] = [
   "scripts/testing/workspace-backup-ui.e2e.test.ts",
   "server/admin-activity.e2e.test.ts",
   "server/app-settings.e2e.test.ts",
-  "server/automation-reports.e2e.test.ts",
   "server/bot-link-own.e2e.test.ts",
   "server/bot-link-servers.e2e.test.ts",
   "server/bot-link.e2e.test.ts",
