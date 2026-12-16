@@ -6,11 +6,20 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import { rebuiltSessionNotice } from "./resume-recovery.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { openSse } from "./testing/sse.ts";
+import { request } from "../scripts/mcp-server.ts";
+
+/** The control verbs. A department is an admin's to set, so the owner's session creates a bot given one, not the token. */
+async function verbs(session: Awaited<ReturnType<typeof launchVerificationServer>>, args: string[]): Promise<any> {
+  const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  if (args[0] !== "new-bot" || !flag("--section")) return runControlDmz(args, { env: session.auth!.env });
+  const made = await session.api!("POST", "/api/bots", { name: flag("--name"), section: flag("--section") });
+  if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
+  return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
+}
 
 /** A fixture turn's launch instructions plus its own message, where changed parts arrive when the process was kept warm. */
 const told = (turn: any): string => {
@@ -32,7 +41,52 @@ async function fixture(test: (f: any) => Promise<void>, fakeEnv: NodeJS.ProcessE
 }
 
 async function fixtureSession(test: (f: any) => Promise<void>, fakeEnv: NodeJS.ProcessEnv) {
-  const session = await launchVerificationServer({ ...process.env, ...fakeEnv }, undefined, undefined, undefined, { scripted: true });
+  const session = await launchVerificationServer({ ...process.env, ...fakeEnv }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const ownerRequest = async (path: string, options: RequestInit = {}): Promise<any> => {
+    const answer = await session.api!(options.method ?? "GET", path, options.body === undefined ? undefined : JSON.parse(String(options.body)));
+    if (answer.status >= 300) throw Object.assign(new Error(`${answer.status} ${JSON.stringify(answer.body)}`), { status: answer.status });
+    return answer.body;
+  };
+  const cli = (...args: string[]) => verbs(session, args) as Promise<any>;
+  const api = (path: string, body?: unknown, method = "POST") => ownerRequest(path, body === undefined ? {} : { method, body: JSON.stringify(body) }) as Promise<any>;
+  try {
+    const chief = (await cli("new-bot", "--name", "Clive", "--section", "Leadership")).bot;
+    const lead = (await cli("new-bot", "--name", "Engineering lead", "--section", "Engineering")).bot;
+    const specialist = (await cli("new-bot", "--name", "Reviewer", "--section", "Engineering")).bot;
+    await api(`/api/bots/${chief.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true }, "PATCH");
+    const planPath = join(session.info.dataDir, "room-plan.json");
+    const plan: Record<string, any> = {
+      [chief.id]: { steps: [{ arguments: { bot_ids: [lead.id], message: "Implement and independently verify the CSV export" } }], reply: "Assigned to Engineering", resumeReply: "The requested CSV export is implemented and verified" },
+      [lead.id]: { steps: [{ arguments: { bot_ids: [specialist.id], message: "Independently verify the CSV export" } }], reply: "Sent for verification", resumeReply: "Implemented and reviewer confirmed checks" },
+      [specialist.id]: { reply: "CSV boundary cases verified" },
+    };
+    const save = () => writeFileSync(planPath, JSON.stringify(plan));
+    const nodes = () => readHandoffs(session.info.dataDir);
+    const eventsOf = (id: string): string[] => {
+      const db = new DatabaseSync(join(session.info.dataDir, "runtime.db"), { readOnly: true });
+      try {
+        return (db.prepare("SELECT kind FROM assignment_events WHERE assignment_id = ? ORDER BY id").all(id) as Array<{ kind: string }>).map(row => row.kind);
+      } finally { db.close(); }
+    };
+    const evidence = () => existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
+    const messages = async (threadId: string) => (await api(`/api/threads/${threadId}/messages`)).messages;
+    const start = async () => { save(); return cli("send", "--bot", chief.id, "--task", chief.activeTaskId, "--text", "Please have Engineering build and independently verify a CSV export. Own the result."); };
+    const wait = () => cli("wait", "--bot", chief.id, "--task", chief.activeTaskId, "--timeout", "30");
+    await test({ session, cli, api, chief, lead, specialist, plan, save, start, wait, nodes, eventsOf, evidence, messages });
+  } finally { await session.close(); }
+}
+
+/** The server as local mode runs it, for the cases the server mode cannot hold yet; with DMZ_TEST_DESKTOP_OWNER_TOKEN, as the desktop app runs it. */
+async function localFixture(test: (f: any) => Promise<void>, fakeEnv: NodeJS.ProcessEnv = {}) {
+  const desktopOwner = fakeEnv.DMZ_TEST_DESKTOP_OWNER_TOKEN;
+  const realFetch = globalThis.fetch;
+  if (desktopOwner) globalThis.fetch = (input, init = {}) => realFetch(input, { ...init,
+    headers: { ...Object.fromEntries(new Headers(init.headers)), "x-dmzbot-desktop-owner": desktopOwner } });
+  try { await localFixtureSession(test, fakeEnv); } finally { globalThis.fetch = realFetch; }
+}
+
+async function localFixtureSession(test: (f: any) => Promise<void>, fakeEnv: NodeJS.ProcessEnv) {
+  const session = await launchVerificationServer({ ...process.env, ...fakeEnv }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: false });
   const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
   try {
@@ -239,7 +293,7 @@ it("coordinates a lead and its specialist from ordinary chat, returns to Clive, 
 }), 45_000);
 
 it("shows a settled delegation and its resume in the parent thread, and notifies once, with the answer", () => fixture(async f => {
-  const stream = await openSse(`${f.session.info.url}/api/events`);
+  const stream = await openSse(`${f.session.info.url}/api/events`, {}, { as: f.session.auth! });
   try {
     await f.start();
     expect((await f.wait()).status).toBe("settled");
@@ -267,7 +321,8 @@ it("shows a settled delegation and its resume in the parent thread, and notifies
   } finally { stream.close(); }
 }), 45_000);
 
-it.each(["resume", "stop", "failed resume", "failed root"] as const)("keeps a guarded Chief request exact through coordination and %s", action => fixture(async f => {
+// Local block: the guarded route is off in server mode (server/identity/route-permissions.ts).
+it.each(["resume", "stop", "failed resume", "failed root"] as const)("keeps a guarded Chief request exact through coordination and %s", action => localFixture(async f => {
   const threadId = f.chief.activeTaskId;
   const sendId = randomUUID();
   const route = `/api/bots/${f.chief.id}/requests/${sendId}`;
@@ -540,7 +595,7 @@ it("keeps a thread \"new\" opened open when a person wrote in it before its resu
   ] };
   f.plan[f.lead.id] = { turns: [{ gateFile: gate, reply: "JOINED_RESULT verified" }, { reply: "JOINED_RESULT noted" }] };
   const leadTask = async (threadId: string) => (await f.api("/api/bots")).bots.find((bot: any) => bot.id === f.lead.id).tasks.find((task: any) => task.threadId === threadId);
-  const stream = await openSse(`${f.session.info.url}/api/events`);
+  const stream = await openSse(`${f.session.info.url}/api/events`, {}, { as: f.session.auth! });
   await f.start();
   await expect.poll(() => f.nodes().find((node: any) => node.botId === f.lead.id)?.status, { timeout: 15_000 }).toBe("running");
   const child = f.nodes().find((node: any) => node.botId === f.lead.id);
@@ -667,7 +722,8 @@ it("lets a bot make one of its own threads its main thread, never a teammate's",
   expect(await mainOf(f.lead.id)).toBe(leadMain);
 }), 45_000);
 
-it("does not treat self-opened work or an abandoned human branch as new human authority", () => fixture(async f => {
+// Local block: the probe posts to a room from the Chief's private chat, which server mode refuses. Pending before 4b.
+it("does not treat self-opened work or an abandoned human branch as new human authority", () => localFixture(async f => {
   await f.api("/api/config", { threads: { maxConcurrentPerBot: 1 } }, "PUT");
   const room = (await f.cli("new-channel", "--name", "Updates", "--members", f.chief.id, "--section", "Leadership")).channel;
   const post = (message: string, expectError = false) => ({ tool: "post_to_room", arguments: { group_id: room.id, message }, expectError });
@@ -809,10 +865,46 @@ it("continues one recipient thread for every follow-up from the same conversatio
   expect((await leadTasks()).find((task: any) => task.threadId === f.lead.activeTaskId)).not.toHaveProperty("closedBy");
 }, { FAKE_CLAUDE_VERSION: "2.1.270" }), 90_000);
 
+it("hands a follow-up sent while the teammate still works to its running turn, and one result comes back", () => fixture(async f => {
+  const gate = join(f.session.info.dataDir, "first-request.gate");
+  f.plan[f.lead.id] = { turns: [{ gateFile: gate, reply: "Export implemented, with the header row" }] };
+  f.plan[f.chief.id] = { turns: [
+    { steps: [{ arguments: { bot_ids: [f.lead.id], message: "Implement the CSV export" } }], reply: "Assigned the build" },
+    { steps: [{ arguments: { bot_ids: [f.lead.id], message: "Also add a header row to that export" } }], reply: "Sent the change" },
+    { reply: "Reviewed" },
+  ] };
+  const chiefTurns = () => f.evidence().filter((turn: any) => turn.botId === f.chief.id);
+  const stream = await openSse(`${f.session.info.url}/api/events`, {}, { as: f.session.auth! });
+  await f.start();
+  await expect.poll(() => f.nodes().find((node: any) => node.botId === f.lead.id)?.status, { timeout: 15_000 }).toBe("running");
+  await expect.poll(() => chiefTurns().length, { timeout: 15_000 }).toBe(1);
+  await f.api(`/api/bots/${f.chief.id}/messages`, { text: "Change of plan: the export also needs a header row.", threadId: f.chief.activeTaskId });
+  await expect.poll(() => chiefTurns().length, { timeout: 20_000 }).toBe(2);
+  expect(told(chiefTurns()[1])).toContain("send the change to the same teammate with coordinate_bots");
+  const [running, ...others] = f.nodes().filter((node: any) => node.botId === f.lead.id);
+  expect(others, "the change started no second job").toEqual([]);
+  expect(sendReceipts(f, f.chief.id)[1]).toMatchObject({ outcome: "injected", threadId: running.threadId, requestId: running.id });
+  expect((await f.messages(running.threadId)).filter((message: any) => message.peerAsk?.name === "Clive" && message.text === "Also add a header row to that export"))
+    .toHaveLength(1);
+  writeFileSync(gate, "go");
+  expect((await f.wait()).status).toBe("settled");
+  await expect.poll(() => f.nodes().filter((node: any) => node.parentId).every((node: any) => node.status === "completed"), { timeout: 15_000 }).toBe(true);
+  const leadTurns = f.evidence().filter((turn: any) => turn.botId === f.lead.id);
+  expect(leadTurns.map((turn: any) => [turn.turnIndex, turn.threadId])).toEqual([[0, running.threadId]]);
+  expect((await f.api("/api/bots")).bots.find((bot: any) => bot.id === f.lead.id).tasks).toHaveLength(2);
+  await stream.until(frame => frame.kind === "bot" && frame.bot?.id === f.lead.id
+    && frame.bot.tasks?.find((task: any) => task.threadId === running.threadId)?.closedBy);
+  const closed = stream.frames.filter(frame => frame.kind === "bot" && frame.bot?.id === f.lead.id)
+    .map(frame => Boolean(frame.bot.tasks?.find((task: any) => task.threadId === running.threadId)?.closedBy));
+  stream.close();
+  expect(closed.filter((now, at) => now && !closed[at - 1])).toHaveLength(1);
+}), 60_000);
+
+// Local block: server mode refuses to run inside the desktop app, and its environment names no self-update kind.
 it.each<[string, NodeJS.ProcessEnv]>([
   ["a headless server", {}],
   ["the desktop app", { DMZ_TEST_DESKTOP_OWNER_TOKEN: randomBytes(32).toString("base64url") }],
-])("on %s, hands a follow-up sent while the teammate still works to its running turn, and one result comes back", (_where, env) => fixture(async f => {
+])("on %s, hands a follow-up sent while the teammate still works to its running turn, and one result comes back", (_where, env) => localFixture(async f => {
   expect((await f.api("/.well-known/dmzbot/environment", undefined, "GET")).capabilities.selfUpdate)
     .toBe(env.DMZ_TEST_DESKTOP_OWNER_TOKEN ? "desktop-managed" : "operator");
   const gate = join(f.session.info.dataDir, "first-request.gate");
@@ -1154,7 +1246,7 @@ it("withholds direct results when the sender's peers list cuts the teammate off 
   f.plan[f.lead.id] = { readyFile: ready, gateFile: gate, reply: "PRIVATE_ENGINEERING_RESULT" };
   await f.start();
   await expect.poll(() => existsSync(ready), { timeout: 15_000 }).toBe(true);
-  await f.api(`/api/bots/${f.chief.id}`, { visibility: "admins" }, "PATCH");
+  await f.api(`/api/bots/${f.chief.id}`, { visibility: "everyone" }, "PATCH");
   writeFileSync(gate, "finish the private work after the teammate was cut off");
   expect((await f.wait()).status).toBe("settled");
   const resumed = f.evidence().find((turn: any) => turn.botId === f.chief.id && turn.resumed);
@@ -1179,7 +1271,7 @@ it("retains returned direct reports for follow-up turns but rechecks reach befor
   await f.api(`/api/bots/${f.chief.id}/messages/${followup.id}/edit`, { threadId: f.chief.activeTaskId, text: "Check the earlier engineering report" });
   expect((await f.wait()).status).toBe("settled");
   expect(f.evidence().filter((turn: any) => turn.botId === f.chief.id).at(-1).prompt.message.content).toContain("PRIVATE_ENGINEERING_FACT_8347");
-  await f.api(`/api/bots/${f.chief.id}`, { visibility: "admins" }, "PATCH");
+  await f.api(`/api/bots/${f.chief.id}`, { visibility: "everyone" }, "PATCH");
   f.plan[f.chief.id] = { reply: "Access removed", expectContextIncludes: ["Teammate result withheld"] };
   f.save();
   const edited = (await f.messages(f.chief.activeTaskId)).findLast((message: any) => message.role === "user");

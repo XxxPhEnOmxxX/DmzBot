@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { runControlDmz } from "../scripts/control-dmz.ts";
 import { openRuntimeStore } from "./runtime/store.ts";
 import type { Assignment } from "./runtime/types.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
 
 const CHILD_TITLE = "Ledger check";
@@ -14,20 +15,20 @@ const CHILD_ID = "child-cut";
 const ROOT_ID = "root-cut";
 
 it("reports a twice-cut own thread when a restart opens the coordinator, without reading ownThreads too early", async () => {
-  const server = await launchRestartableServer();
+  const server = await launchRestartableServer({ serverMode: true });
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${server.url}${path}`, {
+    const response = await fixtureFetch(`${server.url}${path}`, {
       method,
-      headers: { "content-type": "application/json", origin: server.url },
+      headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, server.auth!);
     const value = await response.json() as { task: { threadId: string } };
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBeGreaterThanOrEqual(200);
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBeLessThan(300);
     return value;
   };
   try {
-    const { bot } = await runControlDmz(["new-bot", "--name", "Scout", "--url", server.url]) as { bot: { id: string } };
+    const { bot } = await runControlDmz(["new-bot", "--name", "Scout"], { env: server.auth!.env }) as { bot: { id: string } };
     const parent = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Parent brief" })).task;
     const child = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: CHILD_TITLE })).task;
     expect(parent.threadId).not.toBe(child.threadId);
@@ -64,7 +65,7 @@ it("reports a twice-cut own thread when a restart opens the coordinator, without
       const log = segment();
       const coordinatorErrors = log.split("\n").filter((line) =>
         line.startsWith("coordinator:") && (line.includes("threw") || /Cannot access '[^']+' before initialization/.test(line)));
-      const response = await fetch(`${server.url}/api/threads/${parent.threadId}/messages?limit=100`, { headers: { origin: server.url } });
+      const response = await fixtureFetch(`${server.url}/api/threads/${parent.threadId}/messages?limit=100`, {}, server.auth!);
       const body = response.ok ? await response.json() as { messages?: Array<{ roomRequest?: { id?: string; phase?: string }; tool?: { name?: string; ok?: boolean } }> } : { messages: [] };
       const results = (body.messages ?? []).filter((message) => message.roomRequest?.id === CHILD_ID && message.roomRequest.phase === "result");
       return {
