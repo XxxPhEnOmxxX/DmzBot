@@ -1,4 +1,6 @@
 // Real HTTP server, disposable home, fake CLI; OAuth stops before its callback.
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -19,12 +21,18 @@ let base: string;
 let logPath: string;
 const evidence: Array<{ method: string; path: string; status: number }> = [];
 
+/** As the server-mode owner, unless the call brings its own bearer (a local block's paired admin, or nobody's yet). */
+function request(url: string, init: RequestInit, headers: Record<string, string>) {
+  return headers.authorization || !owner ? fetch(url, init) : fixtureFetch(url, init, owner.auth);
+}
+let owner: FixtureOwner | undefined;
+
 async function api(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-  const response = await fetch(`${base}${path}`, {
+  const response = await request(`${base}${path}`, {
     method, headers: { "content-type": "application/json", ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(10_000),
-  });
+  }, headers);
   evidence.push({ method, path: path.split("?")[0], status: response.status });
   return { status: response.status, body: await response.json() as Record<string, any>, headers: response.headers };
 }
@@ -47,7 +55,8 @@ function expectSignedOut(instance: Record<string, any>) {
   expect(JSON.stringify(instance)).not.toMatch(/access_token|refresh_token|id_token|code_verifier|credentials\.json/);
 }
 
-beforeAll(async () => {
+async function boot({ serverMode }: { serverMode: boolean }) {
+  owner = undefined;
   home = mkdtempSync(join(tmpdir(), "dmz-chatgpt-api-"));
   mkdirSync(join(home, "tmp"));
   const port = await freePortBlock([0, 1]);
@@ -61,7 +70,7 @@ beforeAll(async () => {
   const log = openSync(logPath, "a", 0o600);
   try {
     child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-      cwd: ROOT, env: verificationServerEnvironment({}, home, port), stdio: ["ignore", log, log],
+      cwd: ROOT, env: verificationServerEnvironment({}, home, port, { serverMode }), stdio: ["ignore", log, log],
     });
   } finally { closeSync(log); }
   await vi.waitFor(async () => {
@@ -70,18 +79,22 @@ beforeAll(async () => {
     expect(health.status).toBe(200);
     expect((await health.json() as { pid: number }).pid).toBe(child!.pid);
   }, { timeout: 20_000, interval: 100 });
-}, 30_000);
+  if (serverMode) owner = seedOwner(home, base);
+}
 
-afterAll(async () => {
+async function stop() {
   await waitForExit(child, { signal: "SIGTERM" });
   if (logPath) {
     writeFileSync(`${logPath}.requests.json`, JSON.stringify(evidence, null, 2));
     console.info(JSON.stringify({ url: base, logPath, evidencePath: `${logPath}.requests.json` }));
   }
   if (home) await removeTempDir(home);
-});
+}
 
 describe("ChatGPT plan accounts over isolated HTTP", () => {
+  beforeAll(() => boot({ serverMode: true }), 30_000);
+  afterAll(stop);
+
   it("starts signed out with an empty live catalog and rejects invalid account names without saving", async () => {
     const list = await api("GET", "/api/instances");
     expect(list.status).toBe(200);
@@ -94,6 +107,41 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
     expect((await api("POST", "/api/instances/chatgpt-accounts", { displayName: "Wrong type" }, { "content-type": "text/plain" })).status).toBe(415);
     expect(readFileSync(join(home, "config.json"), "utf8")).toBe(saved);
   });
+
+  // Server mode: every request arrives through the reverse proxy, so this browser sign-in can never start (finding A4,
+  // 2026-12-14-26); who owns a flow once started stays in the local block below, until step 4 takes it.
+  it("refuses this browser sign-in to the owner of a server, however the request arrives", async () => {
+    const refused = await api("POST", "/api/instances/chatgpt/auth/start", {});
+    expect(refused.status).toBe(403);
+    expect(refused.body.error).toMatch(/^Continue with ChatGPT on the computer running \S+: this sign-in finishes in a browser there\./);
+    expect(refused.body).not.toHaveProperty("auth");
+    const direct = await fetch(`${base}/api/instances/chatgpt/auth/start`, {
+      method: "POST", headers: { "content-type": "application/json", cookie: owner!.auth.cookie, origin: base }, body: "{}",
+    });
+    expect([401, 403]).toContain(direct.status);
+  });
+
+  it("renames and removes an added account, but never the built-in one", async () => {
+    const created = await api("POST", "/api/instances/chatgpt-accounts", { displayName: "Side plan" });
+    expect(created.status).toBe(201);
+    const id = created.body.instanceId as string;
+    const renamed = await api("PATCH", `/api/instances/${id}`, { displayName: "Client plan" });
+    expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
+    expect(renamed.body.instances.find((row: { instanceId: string }) => row.instanceId === id).displayName).toBe("Client plan");
+    expect((await api("PATCH", `/api/instances/${id}`, { configDir: "/elsewhere" })).status).toBe(400);
+    expect((await api("DELETE", "/api/instances/chatgpt")).status).toBe(400);
+    const removed = await api("DELETE", `/api/instances/${id}`);
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+    expect(removed.body.instances.some((row: { instanceId: string }) => row.instanceId === id)).toBe(false);
+    expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).instances).not.toHaveProperty(id);
+    expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).instances).toHaveProperty("chatgpt");
+  });
+});
+
+// Local mode only, leaves with step 4: the flows of this sign-in exist only on the computer running the server.
+describe("ChatGPT plan sign-in on a local server", () => {
+  beforeAll(() => boot({ serverMode: false }), 30_000);
+  afterAll(stop);
 
   it("keeps account entries and locally generated sign-in flows separate and owned by their admin sessions", async () => {
     const ids: string[] = [];
@@ -159,21 +207,5 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
       expect(refused.body.error).toMatch(/^Continue with ChatGPT on the computer running \S+: this sign-in finishes in a browser there\./);
       expect(refused.body).not.toHaveProperty("auth");
     }
-  });
-
-  it("renames and removes an added account, but never the built-in one", async () => {
-    const created = await api("POST", "/api/instances/chatgpt-accounts", { displayName: "Side plan" });
-    expect(created.status).toBe(201);
-    const id = created.body.instanceId as string;
-    const renamed = await api("PATCH", `/api/instances/${id}`, { displayName: "Client plan" });
-    expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
-    expect(renamed.body.instances.find((row: { instanceId: string }) => row.instanceId === id).displayName).toBe("Client plan");
-    expect((await api("PATCH", `/api/instances/${id}`, { configDir: "/elsewhere" })).status).toBe(400);
-    expect((await api("DELETE", "/api/instances/chatgpt")).status).toBe(400);
-    const removed = await api("DELETE", `/api/instances/${id}`);
-    expect(removed.status, JSON.stringify(removed.body)).toBe(200);
-    expect(removed.body.instances.some((row: { instanceId: string }) => row.instanceId === id)).toBe(false);
-    expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).instances).not.toHaveProperty(id);
-    expect(JSON.parse(readFileSync(join(home, "config.json"), "utf8")).instances).toHaveProperty("chatgpt");
   });
 });

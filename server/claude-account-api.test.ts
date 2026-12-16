@@ -1,11 +1,14 @@
 // Real HTTP boundary, disposable home/data, synthetic Claude accounts only.
+import { createHash } from "node:crypto";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { ownerAt, seedIdentity, type FixtureOwner } from "./testing/server-fixture.ts";
+import { audienceHomeKey } from "./engine-homes/layout.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { SessionRegistry } from "./sessions.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { openSse } from "./testing/sse.ts";
@@ -16,22 +19,33 @@ let home: string;
 let dataDir: string;
 let cli: string;
 let base: string;
-let clientToken: string;
+let member: { cookie: string };
+/** The owner's person key, as their bots carry it: in server mode a turn runs in that person's engine home. */
+let ownerKey: string;
 let child: ChildProcess;
 let stderr = "";
 
+/** As the owner, unless the call brings its own session (a bearer or a cookie), or the server has no owner yet. */
+function request(url: string, init: RequestInit, headers: Record<string, string>) {
+  return headers.authorization || !owner ? fetch(url, init) : fixtureFetch(url, init, owner.auth);
+}
+let owner: FixtureOwner | undefined;
 async function api(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
-  const response = await fetch(`${base}${path}`, {
+  const response = await request(`${base}${path}`, {
     method,
     headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  }, headers);
   return { status: response.status, body: await response.json() as any };
 }
 
 function saved() {
   return JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8"));
 }
+
+/** Where the owner's turns on the account kept in `configDir` find its Claude folder (engine-homes/layout.ts). */
+const turnDir = (configDir: string) => join(dataDir, "engine-homes", audienceHomeKey(`member:${ownerKey}`), ".dmz-folders",
+  `CLAUDE_CONFIG_DIR-${createHash("sha256").update(configDir).digest("hex").slice(0, 12)}`);
 
 async function addAccount(displayName: string) {
   const response = await api("POST", "/api/instances/claude-accounts", { displayName });
@@ -45,6 +59,7 @@ async function addBot(instanceId: string) {
     name: "Fixture bot", modelSelection: { instanceId, model: MODEL }, requireAvailableModel: true,
   });
   expect(response.status, JSON.stringify(response.body)).toBe(201);
+  ownerKey = response.body.bot.createdBy;
   return response.body.bot;
 }
 
@@ -53,6 +68,7 @@ async function addBotOn(instanceId: string, model: string) {
     name: "Endpoint bot", modelSelection: { instanceId, model }, requireAvailableModel: true,
   });
   expect(response.status, JSON.stringify(response.body)).toBe(201);
+  ownerKey = response.body.bot.createdBy;
   return response.body.bot;
 }
 
@@ -103,10 +119,6 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
       },
     },
   }));
-  const sessions = new SessionRegistry({ file: join(dataDir, "sessions.json") });
-  const paired = sessions.exchange({ code: sessions.openPairing({ scopes: ["client"] }).code, label: "Fixture client", source: "fixture" });
-  if (!paired.ok) throw new Error("fixture session failed");
-  clientToken = paired.token;
   const port = await freePortBlock([0, 1]);
   base = `http://127.0.0.1:${port}`;
   const offlinePrelude = `data:text/javascript,${encodeURIComponent('let refreshes = 0; globalThis.fetch = async (url) => String(url).startsWith("https://catalog-fixture.example/") ? Response.json({ data: [{ id: "model-a" }, { id: "model-b" }] }) : String(url).startsWith("https://growing-fixture.example/") ? Response.json({ data: [{ id: "model-a" }, ...(refreshes++ ? [{ id: "model-new" }] : [])] }) : new Response("offline fixture", { status: 503 });')}`;
@@ -119,6 +131,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home, USERPROFILE: home, DMZ_DATA_DIR: dataDir,
       DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), DMZ_SSE_HEARTBEAT_MS: "50",
+      ...serverModeEnvironment(process.env),
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -131,6 +144,9 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
     if (Date.now() > deadline) throw new Error(`fixture did not start: ${stderr}`);
     await new Promise(resolve => setTimeout(resolve, 100));
   }
+  const [seededOwner, seededMember] = seedIdentity({ dataDir, people: [{ profile: "owner" }, { profile: "member" }] });
+  owner = ownerAt(seededOwner!, base);
+  member = seededMember!;
 }, 30_000);
 
 afterAll(async () => {
@@ -154,7 +170,7 @@ describe("Claude account HTTP API", () => {
       for (const [launched, model] of [[first, "model-a"], [second, "model-b"]] as const) {
         expect((await api("POST", `/api/bots/${launched.id}/messages`, { text: "which model" })).status).toBe(202);
         await idle(launched.id);
-        const spawn = JSON.parse(readFileSync(join(saved().instances[id].config.configDir, "spawn.json"), "utf8"));
+        const spawn = JSON.parse(readFileSync(join(turnDir(saved().instances[id].config.configDir), "spawn.json"), "utf8"));
         expect(spawn.argv[spawn.argv.indexOf("--model") + 1]).toBe(model);
       }
     }
@@ -241,7 +257,7 @@ describe("Claude account HTTP API", () => {
     for (const baseUrl of ["http://gateway.example/v1", "https://user:secret@gateway.example/v1", "invalid"]) {
       expect((await api("POST", "/api/instances/codex-endpoint", { ...fields, baseUrl })).status).toBe(400);
     }
-    expect((await api("POST", "/api/instances/codex-endpoint", fields, { authorization: `Bearer ${clientToken}` })).status).toBe(403);
+    expect((await api("POST", "/api/instances/codex-endpoint", fields, { cookie: member.cookie })).status).toBe(403);
   });
 
   it("creates beside an invalid saved directory and repairs that unused shadow without accepting invalid replacements", async () => {
@@ -309,7 +325,7 @@ describe("Claude account HTTP API", () => {
     expect((await api("DELETE", `/api/instances/${first.id}`)).status).toBe(409);
     expect((await api("POST", `/api/bots/${firstBot.id}/messages`, { text: "record fixture history" })).status).toBe(202);
     await idle(firstBot.id);
-    expect((await bot(firstBot.id)).messages.some((message: any) => message.text === `account:${basename(first.dir)}`)).toBe(true);
+    expect((await bot(firstBot.id)).messages.some((message: any) => message.text === `account:${basename(turnDir(first.dir))}`)).toBe(true);
     expect((await api("PATCH", `/api/bots/${firstBot.id}/model`, { instanceId: second.id, model: MODEL })).status).toBe(200);
     expect((await api("POST", `/api/bots/${firstBot.id}/tasks`, { title: "New empty task" })).status).toBe(201);
     expect((await bot(firstBot.id)).modelSelection.instanceId).toBe(second.id);
@@ -322,14 +338,14 @@ describe("Claude account HTTP API", () => {
     const active = await addAccount("Running account");
     const sibling = await addAccount("Idle sibling");
     const runningBot = await addBot(active.id);
-    mkdirSync(active.dir, { recursive: true });
-    writeFileSync(join(active.dir, "hang"), "fixture only");
-    const stream = await openSse(`${base}/api/events`);
+    mkdirSync(turnDir(active.dir), { recursive: true });
+    writeFileSync(join(turnDir(active.dir), "hang"), "fixture only");
+    const stream = await openSse(`${base}/api/events`, {}, { as: owner!.auth });
     try {
       await stream.until(frame => frame.kind === "hello");
       expect((await api("POST", `/api/bots/${runningBot.id}/messages`, { text: "remain active" })).status).toBe(202);
-      await expect.poll(() => existsSync(join(active.dir, "spawn.json")), { timeout: 10_000 }).toBe(true);
-      const originalPid = JSON.parse(readFileSync(join(active.dir, "spawn.json"), "utf8")).pid;
+      await expect.poll(() => existsSync(join(turnDir(active.dir), "spawn.json")), { timeout: 10_000 }).toBe(true);
+      const originalPid = JSON.parse(readFileSync(join(turnDir(active.dir), "spawn.json"), "utf8")).pid;
       expect((await bot(runningBot.id)).busy).toBe(true);
       expect((await api("PATCH", `/api/instances/${active.id}`, { cli })).status).toBe(409);
       expect((await api("PATCH", `/api/instances/${sibling.id}`, { displayName: "Changed sibling" })).status).toBe(200);
@@ -337,14 +353,14 @@ describe("Claude account HTTP API", () => {
       expect((await api("DELETE", `/api/instances/${sibling.id}`)).status).toBe(200);
       expect((await bot(runningBot.id)).busy).toBe(true);
       expect(() => process.kill(originalPid, 0)).not.toThrow();
-      expect(JSON.parse(readFileSync(join(active.dir, "spawn.json"), "utf8")).pid).toBe(originalPid);
+      expect(JSON.parse(readFileSync(join(turnDir(active.dir), "spawn.json"), "utf8")).pid).toBe(originalPid);
       expect((await api("POST", `/api/bots/${runningBot.id}/interrupt`, {})).status).toBe(200);
       await idle(runningBot.id);
-      unlinkSync(join(active.dir, "hang"));
+      unlinkSync(join(turnDir(active.dir), "hang"));
       expect((await api("POST", `/api/bots/${runningBot.id}/messages`, { text: "reply after interruption" })).status).toBe(202);
-      await stream.until(frame => frame.kind === "message" && frame.threadId === runningBot.threadId && frame.message?.text === `account:${basename(active.dir)}`);
+      await stream.until(frame => frame.kind === "message" && frame.threadId === runningBot.threadId && frame.message?.text === `account:${basename(turnDir(active.dir))}`);
       await idle(runningBot.id);
-      expect((await bot(runningBot.id)).messages.some((message: any) => message.text === `account:${basename(active.dir)}`)).toBe(true);
+      expect((await bot(runningBot.id)).messages.some((message: any) => message.text === `account:${basename(turnDir(active.dir))}`)).toBe(true);
     } finally {
       stream.close();
       await api("POST", `/api/bots/${runningBot.id}/interrupt`, {});
@@ -388,7 +404,7 @@ describe("Claude account HTTP API", () => {
     expect((await api("POST", `/api/bots/${endpointBot.id}/messages`, { text: "which host" })).status).toBe(202);
     await idle(endpointBot.id);
     const directory = saved().instances[id].config.configDir as string;
-    const spawn = JSON.parse(readFileSync(join(directory, "spawn.json"), "utf8"));
+    const spawn = JSON.parse(readFileSync(join(turnDir(directory), "spawn.json"), "utf8"));
     expect(spawn.env).toMatchObject({
       ANTHROPIC_BASE_URL: "https://api.deepseek.test/anthropic",
       ANTHROPIC_MODEL: "deepseek-chat",
@@ -398,7 +414,7 @@ describe("Claude account HTTP API", () => {
     expect(spawn.env.ANTHROPIC_BASE_URL).not.toBe("https://user-settings.test");
     const model = spawn.argv[spawn.argv.indexOf("--model") + 1];
     expect(model).toBe("deepseek-chat");
-    expect((await bot(endpointBot.id)).messages.some((message: any) => message.text === `account:${basename(directory)}`)).toBe(true);
+    expect((await bot(endpointBot.id)).messages.some((message: any) => message.text === `account:${basename(turnDir(directory))}`)).toBe(true);
 
     const edited = await api("PATCH", `/api/instances/${id}/claude-endpoint`, { model: "deepseek-reasoner", opusModel: "" });
     expect(edited.status, JSON.stringify(edited.body)).toBe(200);
@@ -433,7 +449,7 @@ describe("Claude account HTTP API", () => {
       ["PATCH", `/api/instances/${target.id}`, { displayName: "Blocked" }],
     ] as const) {
       expect((await api(method, path, body, { "content-type": "text/plain" })).status).toBe(415);
-      const malformed = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json" }, body: "{" });
+      const malformed = await fixtureFetch(`${base}${path}`, { method, headers: { "content-type": "application/json" }, body: "{" }, owner!.auth);
       expect(malformed.status).toBe(400);
     }
     for (const body of [{}, { displayName: " " }, { displayName: "x".repeat(81) }, { displayName: "Bad\nname" }, { displayName: "Valid", environment: {} }]) {
@@ -452,7 +468,7 @@ describe("Claude account HTTP API", () => {
       ["PATCH", `/api/instances/${target.id}`, { displayName: "Client blocked" }],
       ["DELETE", `/api/instances/${target.id}`, undefined],
     ] as const) {
-      expect((await api(method, path, body, { authorization: `Bearer ${clientToken}` })).status).toBe(403);
+      expect((await api(method, path, body, { cookie: member.cookie })).status).toBe(403);
     }
     expect(saved().instances[target.id].displayName).toBe("Validation account");
   });
