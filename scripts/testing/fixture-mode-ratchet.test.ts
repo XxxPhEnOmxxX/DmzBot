@@ -178,13 +178,11 @@ const STILL_LOCAL: readonly string[] = [
   "server/comms.test.ts",
   "server/computer-engine-removal.e2e.test.ts",
   "server/computer-take-control.e2e.test.ts",
-  "server/connected-app-tools.e2e.test.ts",
   "server/control-dmz.test.ts",
   "server/coordinator-restart-report.e2e.test.ts",
   "server/data-format.test.ts",
   "server/decider-rooms.e2e.test.ts",
   "server/decision-log-wiring.test.ts",
-  "server/default-bot.e2e.test.ts",
   "server/delta-context.e2e.test.ts",
   "server/desktop-computer.e2e.test.ts",
   "server/desktop-updates.e2e.test.ts",
@@ -445,6 +443,8 @@ const STILL_LOCAL: readonly string[] = [
 // prettier-ignore
 const MIXED_LOCAL: readonly string[] = [
   "server/config-reload.e2e.test.ts: 1",
+  "server/connected-app-tools.e2e.test.ts: 1",
+  "server/default-bot.e2e.test.ts: 1",
   "server/folder-pages.e2e.test.ts: 1",
   "server/index-11.test.ts: 1",
   "server/index-12.test.ts: 1",

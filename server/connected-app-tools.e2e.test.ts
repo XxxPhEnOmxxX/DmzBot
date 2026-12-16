@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { startFakeConnectedApps } from "./testing/fake-connected-apps.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 type Bridge = { command: string; args: string[]; env: Record<string, string> };
 
@@ -33,11 +34,11 @@ async function ask(bridge: Bridge, call: { name: string; arguments: Record<strin
 }
 
 /** The app's HTTP API at `url`, expecting `expected` back. */
-const apiOn = (url: string) => async (method: string, path: string, body?: unknown, expected = 200) => {
-  const response = await fetch(url + path, {
-    method, headers: { "content-type": "application/json", origin: url },
+const apiOn = (fixture: Awaited<ReturnType<typeof launchVerificationServer>>) => async (method: string, path: string, body?: unknown, expected = 200) => {
+  const response = await fixtureFetch(fixture.info.url + path, {
+    method, headers: { "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  }, fixture.auth!);
   const result = await response.json() as any;
   expect(response.status, `${method} ${path}: ${JSON.stringify(result).slice(0, 400)}`).toBe(expected);
   return result;
@@ -54,8 +55,8 @@ it("a bot given Gmail by its app switch reaches gmail.search_emails by name on C
   const fixture = await launchVerificationServer({
     ...process.env, ...apps.env,
     FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_ACP_HANG_ON: "Find Ada's mail again",
-  }, undefined, undefined, undefined, undefined, ["cline"]);
-  const api = apiOn(fixture.info.url);
+  }, undefined, undefined, undefined, undefined, ["cline"], undefined, undefined, undefined, { serverMode: true });
+  const api = apiOn(fixture);
   try {
     const bot = (await api("POST", "/api/bots", { name: "Paul" }, 201)).bot;
     // The record an Apps switch left before it also wrote the tool list: Gmail on by scope, no tool granted.
@@ -103,8 +104,8 @@ it("a bot with HighLevel read only runs HighLevel's reads, which name the resour
   const gate = join(scratch, "finish");
   const fixture = await launchVerificationServer({
     ...process.env, ...apps.env, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
-  });
-  const api = apiOn(fixture.info.url);
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const api = apiOn(fixture);
   try {
     const bot = (await api("POST", "/api/bots", { name: "Boomer" }, 201)).bot;
     await api("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorTools: { highlevel_mcp: { tools: "*" } }, connectorScopes: { apps: { highlevel_mcp: "read" } } });
@@ -133,6 +134,18 @@ it("a bot with HighLevel read only runs HighLevel's reads, which name the resour
   }
 }, 120_000);
 
+const localApiOn = (url: string) => async (method: string, path: string, body?: unknown, expected = 200) => {
+  const response = await fetch(url + path, {
+    method, headers: { "content-type": "application/json", origin: url },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const result = await response.json() as any;
+  expect(response.status, `${method} ${path}: ${JSON.stringify(result).slice(0, 400)}`).toBe(expected);
+  return result;
+};
+
+// Local block: server mode refuses the loopback address the fake connected-apps service gives for the upload, so this
+// case (the hidden-file refusal included) stays on the local server until a step brings an upload host it accepts.
 it("a bot's Google Drive upload of a file in its working folder reaches Composio as an uploaded file; another path goes as it is and a hidden file is refused", async () => {
   const apps = await startFakeConnectedApps();
   apps.connected = { googledrive: true };
@@ -140,8 +153,8 @@ it("a bot's Google Drive upload of a file in its working folder reaches Composio
   const gate = join(scratch, "finish");
   const fixture = await launchVerificationServer({
     ...process.env, ...apps.env, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
-  });
-  const api = apiOn(fixture.info.url);
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
+  const api = localApiOn(fixture.info.url);
   try {
     const bot = (await api("POST", "/api/bots", { name: "Drive" }, 201)).bot;
     await api("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorTools: { googledrive: { tools: "*" } } });
@@ -199,8 +212,8 @@ it("a bot in a room receives the composio connected apps instructions and connec
   const fixture = await launchVerificationServer({
     ...process.env, ...apps.env,
     FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
-  });
-  const api = apiOn(fixture.info.url);
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const api = apiOn(fixture);
   try {
     const bot = (await api("POST", "/api/bots", { name: "RoomBot" }, 201)).bot;
     await api("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorTools: { gmail: { tools: "*" } }, connectorScopes: { apps: { gmail: "read" } } });
