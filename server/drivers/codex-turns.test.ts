@@ -691,6 +691,42 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(turnText(fourth)).toContain("fourth");
   });
 
+  it("delivers only the volatile sections that changed, the mentions of a tagged turn and a withdrawn notice", async () => {
+    await fx.create({ mode: "resume" });
+    type Section = { id: string; label: string; text: string };
+    const section = (id: string, label: string, text: string): Section => ({ id, label, text: `\n\n${text}` });
+    let serial = 0;
+    const send = async (text: string, sections: Section[] | null, volatile = (sections ?? []).map((part) => part.text).join(""), mentionTurn = false) => {
+      const dump = join(fx.scratch, `sections-${++serial}.json`);
+      process.env.FAKE_CODEX_DUMP = dump;
+      const { turnId } = await fx.instance.adapter.sendTurn({
+        threadId: "t-volatile-sections", text, system: "Stable rules.", systemStable: "Stable rules.", systemVolatile: volatile,
+        ...(sections ? { systemVolatileSections: sections } : {}), ...(serial > 1 ? { resumeCursor: "codex-thread-1" } : {}), ...(mentionTurn ? { mentionTurn } : {}),
+      });
+      await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+      const calls = JSON.parse(readFileSync(dump, "utf8")).calls as Array<{ method: string; params: Record<string, unknown> }>;
+      expect(calls.some((call) => call.method === "thread/inject_items")).toBe(false);
+      return (calls.find((call) => call.method === "turn/start")?.params?.input as Array<{ text?: string }> | undefined)?.[0]?.text ?? "";
+    };
+    const mentions = section("mentions", "Mentions", "Tagged: @Testy"), memory = section("memory", "Memory", "likes quiet hours");
+    const free = section("availability", "Team availability", "Ada is free"), busy = section("availability", "Team availability", "Ada is busy");
+    // A receipt from before the sections: the whole half once, then by section.
+    expect(await send("first", null, free.text + mentions.text + memory.text)).toContain("Ada is free");
+    const whole = await send("second", [free, mentions, memory]);
+    for (const part of ["Ada is free", "Tagged: @Testy", "likes quiet hours"]) expect(whole).toContain(part);
+    expect(await send("third", [free, mentions, memory])).toBe("third");
+    const changed = await send("fourth", [busy, mentions, memory]);
+    expect(changed).toContain("Ada is busy");
+    expect(changed).not.toContain("Tagged: @Testy");
+    expect(changed).not.toContain("likes quiet hours");
+    const tagged = await send("fifth", [busy, mentions, memory], undefined, true);
+    expect(tagged).toContain("Tagged: @Testy");
+    expect(tagged).not.toContain("Ada is busy");
+    const withdrawn = await send("sixth", [busy, mentions]);
+    expect(withdrawn).toMatch(/no longer[^\n]*Memory/i);
+    expect(withdrawn).not.toContain("Ada is busy");
+  });
+
   it("delivers team roster updates in-turn without injecting developer blocks or resetting the session", async () => {
     await fx.create({ mode: "resume" });
     const baseRules = "x".repeat(35_000);
