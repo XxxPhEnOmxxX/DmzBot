@@ -674,3 +674,25 @@ A8 não é achado novo: está nas pendências, abaixo.
 - Junção com `--no-ff` das branches `p3b-testes` e `p3b-testes-aux` sobre a `origin/main` `a90bc369`. Ledger e relatório somam as duas seções (conferido: nenhuma linha de nenhum dos lados ficou de fora); a catraca saiu de `DMZ_FIXTURE_RATCHET_WRITE=1`.
 - Delegação a duas sessões executoras, a pedido do usuário; 24 arquivos do lote da B passaram à A para encurtar o prazo.
 - Achados sem número próprio no registro: ver o relatório. As letras A e B ficam como identificadores; não há renumeração.
+
+## PR 3c — executora B
+
+Branch `dev/2026-12-14-26-p3c-testes-aux`. Lote: L6 (sem `runtime-roots.e2e`) e L7. A lista foi refeita pela `STILL_LOCAL` de `c008d02d`: 51 arquivos em L6 e 61 em L7, os mesmos nomes do preparo.
+
+### Achados (nenhum produto mudado)
+
+| Id | O que acontece no modo servidor | Evidência | Afeta respostas |
+| --- | --- | --- | --- |
+| C1 | enquanto um trabalho delegado roda numa sala, a execução não é de ninguém: quem pediu não adianta linha nela (403 `waits_its_turn`) e, pela regra de `mayStop`, qualquer um que converse na sala pode pará-la (lido no código, não provado) | `server/room-steer-addressee.e2e.test.ts` no modo servidor, com o pedido pela sessão do dono: `POST …/queue/:id/steer` → 403. `server/index.ts:3551` cria a operação do trabalho delegado com `handedFor`, sem `requestMessageId`; `askerOf`, em `server/host/run-owner.ts`, só lê `requestMessageId` em sala | sim: a correção de quem pediu não entra no turno em andamento, só no seguinte |
+
+### Ficam locais
+
+| Arquivo | Motivo | Sai com |
+| --- | --- | --- |
+| `server/room-steer-addressee.e2e.test.ts` | achado C1 | correção do C1 |
+
+### Asserções trocadas
+
+- `skill-commands.e2e`: o shell do bot, sem sessão, deixava a linha chegar ao motor sem rodar a skill; no modo servidor a rota responde 401 e nada chega ao motor. A pessoa pareada virou o dono, pela sessão.
+- `usage-ledger-api`: não há `kind: "owner"` no modo servidor; a linha do dono é `kind: "user"` com o endereço dele. A pessoa do celular pareado virou uma administradora com quem o bot é compartilhado, em conversa própria; o cliente `client` virou um membro, com os mesmos 403.
+- `task-cwd-api`: a sessão `client` virou um membro com quem o bot é compartilhado; os dois 403 e o 201 ficam iguais.
