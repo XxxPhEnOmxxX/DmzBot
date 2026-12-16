@@ -3,10 +3,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
-import { fixtureApi } from "../scripts/testing/preview-fixture.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { openSse } from "./testing/sse.ts";
 import { isTitleCall } from "./testing/title-call.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("Mistral keys persist, rotate, clear and reach real HTTP turns without leaking into public state", async () => {
   const received: string[] = [];
@@ -35,13 +35,17 @@ it("Mistral keys persist, rotate, clear and reach real HTTP turns without leakin
   await new Promise<void>((resolve) => provider.listen(0, "127.0.0.1", resolve));
   const address = provider.address();
   if (!address || typeof address === "string") throw new Error("fixture provider has no port");
-  const fixture = await launchVerificationServer();
-  const api = fixtureApi(fixture.info.url);
-  const sse = await openSse(`${fixture.info.url}/api/events`);
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const api = async (method: string, path: string, body?: unknown): Promise<any> => {
+    const answer = await fixture.api!(method, path, body);
+    if (answer.status >= 300) throw new Error(`${method} ${path}: ${JSON.stringify(answer.body)}`);
+    return answer.body;
+  };
+  const sse = await openSse(`${fixture.info.url}/api/events`, {}, { as: fixture.auth! });
   try {
-    const missing = await fetch(`${fixture.info.url}/api/keys/test`, {
+    const missing = await fixtureFetch(`${fixture.info.url}/api/keys/test`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: "mistral" }),
-    });
+    }, fixture.auth!);
     expect(missing.status).toBe(400);
     const configPath = join(fixture.info.dataDir, "config.json");
     const config = JSON.parse(readFileSync(configPath, "utf8"));
@@ -55,9 +59,9 @@ it("Mistral keys persist, rotate, clear and reach real HTTP turns without leakin
     expect(await api("POST", "/api/keys/test", { provider: "mistral", url: `http://127.0.0.1:${address.port}/v1` }))
       .toEqual({ ok: true, check: "models", models: ["fixture-model"] });
     for (const key of ["", "   ", 123]) {
-      const response = await fetch(`${fixture.info.url}/api/keys/test`, {
+      const response = await fixtureFetch(`${fixture.info.url}/api/keys/test`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ provider: "mistral", key }),
-      });
+      }, fixture.auth!);
       expect(response.status).toBe(400);
     }
     const { bot } = await api("POST", "/api/bots", {
