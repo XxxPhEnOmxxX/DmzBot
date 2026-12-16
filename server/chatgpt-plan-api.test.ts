@@ -108,7 +108,7 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
     expect(readFileSync(join(home, "config.json"), "utf8")).toBe(saved);
   });
 
-  // Server mode: every request arrives through the reverse proxy, so this browser sign-in can never start (finding A4,
+  // Server mode: every request arrives through the reverse proxy, so a browser sign-in can never start (finding A4,
   // 2026-12-14-26); who owns a flow once started stays in the local block below, until step 4 takes it.
   it("refuses this browser sign-in to the owner of a server, however the request arrives", async () => {
     const refused = await api("POST", "/api/instances/chatgpt/auth/start", {});
@@ -118,7 +118,7 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
     const direct = await fetch(`${base}/api/instances/chatgpt/auth/start`, {
       method: "POST", headers: { "content-type": "application/json", cookie: owner!.auth.cookie, origin: base }, body: "{}",
     });
-    expect([401, 403]).toContain(direct.status);
+    expect(direct.status).toBe(403);
   });
 
   it("renames and removes an added account, but never the built-in one", async () => {
