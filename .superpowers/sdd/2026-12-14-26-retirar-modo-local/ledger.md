@@ -474,7 +474,7 @@ Fixture (`server-fixture`, `fixture-fetch`, `sse`) e catraca: 24 de 24. `oxlint 
 
 Branch `dev/2026-12-14-26-p3b-testes`, saída da `origin/main` `a90bc369`. Lote L2 (preparo, seção 6): os mesmos 73 arquivos de `STILL_LOCAL` que o preparo lista. Sem código de produto, sem asserção de segurança afrouxada.
 
-**Fechado** (16/12, último commit de teste `95c7f994`): 93 arquivos (os 73 do L2 e 20 do fim do lote da B). 76 saíram de `STILL_LOCAL` (13 deles com bloco local, em `MIXED_LOCAL`); 17 seguem locais, com o motivo abaixo.
+**Fechado** (16/12, último commit de teste `c0a437d6`): 97 arquivos (os 73 do L2 e 24 do lote da B). 80 saíram de `STILL_LOCAL` (15 deles com bloco local, em `MIXED_LOCAL`); 17 seguem locais, com o motivo abaixo.
 
 ### Achados (nenhum produto mudado)
 
@@ -489,6 +489,7 @@ Branch `dev/2026-12-14-26-p3b-testes`, saída da `origin/main` `a90bc369`. Lote 
 | A7 | o Chief é de uma pessoa e não alcança bot que menos gente vê; o cartão do caso de `chief-shared-department-bot` não nasce. Regra deliberada | `server/peer-roster.ts:73-78` (`hasAuthority`), `:85-88` (`canManageSetup`), `:135-138` (`peerAllowed`), `:154-155` (`canReach`); no modo servidor o bot nasce privado | não verificado |
 | A9 | quem usa o modo servidor chega sempre pelo proxy, então `/api/health` responde só `{ok:true}`: sem resumo do doctor e sem `capabilities`. `supportsIpe()` dá falso, e a galeria, a edição de avatar e o `avatarId` de bot novo ficam desligados | `server/identity/service.ts:173-175`; `src/state/ipe-capability.ts:20-21`, `src/components/IpeGallery.tsx:38`, `avatar-editing.tsx:28`, `src/lib/create-configured-bot.ts:27,43`. Por leitura, não visto na tela | não |
 | A10 | a captura de memória vai para a camada da pessoa, e a recusa dela não aparece no `upkeep` do bot; a chave "nunca usar o ajudante" é respeitada | `helper-model.e2e`; não há rota `memory/mine/upkeep` | não |
+| A11 | o quadro `live.call` "ended" não chega a ninguém quando o bot é excluído durante a chamada: cai no `default` de `frameForMember`, e o bot já não é visível | `server/bot-visibility.ts` (`frameForMember`); `live-call.e2e`, "leaves no row…": o stream recebe `bot.deleted` e nunca o fim da chamada. Efeito na tela não verificado | não |
 
 A8 não é achado novo: está nas pendências, abaixo.
 
@@ -507,6 +508,9 @@ A8 não é achado novo: está nas pendências, abaixo.
 | `chat-pages` | publicação da página | o modo servidor não roda dentro do app de desktop, que dá o acesso de publicação | não |
 | `cloud-computer-lazy` | 1 caso: rotina na nuvem registra a causa da falha | A8 | **sim** |
 | `browser-live-routes` | 503 "Install the browser" | o motor no servidor é outro | não |
+| `live-call` | relato de um worker pela `messages/guarded` | rota desligada por desenho | não |
+| `live-call` | fim da chamada de um bot excluído | A11 | não |
+| `control-dmz` | leituras lentas do lançador | o dono semeado pede por `node:http`, que o espião de `fetch` não atrasa | não |
 | `doctor` | relatório do doctor em `/api/health` | A9 | não |
 | `full-access-workflows` | o percurso com `messages/guarded`, os recibos e as capacidades | rota desligada por desenho (`route-permissions.ts:371`; `server-mode.e2e.test.ts:137`); A9 | não |
 | `helper-model` | nota da captura recusada | A10 | não |
@@ -535,6 +539,8 @@ A8 não é achado novo: está nas pendências, abaixo.
 - `helper-model`: gatilho do turno `owner` → `user`; a memória é lida na camada da pessoa.
 - `comms`: o caso de criar o operador começa por mensagem do dono, não por rotina (A8). Afeta respostas: ver A8.
 - `chief-shared` não mudou (ficou local).
+- `live-call`: quem responde o cartão por voz é `session`, não `loopback` (3 asserções). Afeta respostas: não.
+- Os quatro recebidos da B: `computer-take-control`, `control-dmz`, `data-format`, `live-call`.
 
 ### Pendências antes do 4b
 
@@ -599,3 +605,4 @@ A8 não é achado novo: está nas pendências, abaixo.
 - `engine-status-reads`, "detects a slow CLI": estoura 20 s na VM também com o arquivo original.
 - `email-draft-card`: uma falha de tempo na subida em três execuções.
 - A catraca não reconhece `...serverModeEnvironment(...)`: os arquivos que sobem por `spawn` levam `DMZ_MODE: "server"` ao lado.
+- `control-dmz`, "drives a real fake-engine turn": falha nesta VM também com o original, porque o `dsh` está em `/usr/bin` e o `deepseek` aparece como disponível. Com a lista ajustada numa cópia temporária, o resto do caso passa no modo servidor.

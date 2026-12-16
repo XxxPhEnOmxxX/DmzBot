@@ -189,11 +189,11 @@ Nenhum corrigido neste PR; a evidência de cada um está no ledger.
 
 ## PR 3b — executora A
 
-Só testes; nenhum código de produto. 93 arquivos: os 73 do lote L2 e 20 do fim do lote da executora B. 76 saíram da lista do modo local (13 ainda com um bloco local) e 17 seguem locais, cada um com o motivo na minha seção do ledger. No conjunto das duas branches, o número final da catraca sai do comando dela depois da junção.
+Só testes; nenhum código de produto. 97 arquivos: os 73 do lote L2 e 24 do lote da executora B. 80 saíram da lista do modo local (15 ainda com um bloco local) e 17 seguem locais, cada um com o motivo na minha seção do ledger. No conjunto das duas branches, o número final da catraca sai do comando dela depois da junção.
 
 **O que afeta respostas:** A8 (rotina e webhook agem sem pessoa e ficam sem as ferramentas com permissão), A1 (o bot não sabe a folga do teto de gasto) e, por desenho, A6, a sala sem id na conversa privada e a chave de API que não age como o dono. Não verificado: A4, A5 no `AGENTS.md` do Codex, A7 e o destino dos avisos de rotina.
 
-**Outros achados:** A2 (excluir conversas em massa dá 404), A3 (arquivo de departamentos ilegível derruba a subida), A9 (a interface perde as capacidades de `/api/health`), A10.
+**Outros achados:** A2 (excluir conversas em massa dá 404), A3 (arquivo de departamentos ilegível derruba a subida), A9 (a interface perde as capacidades de `/api/health`), A10, A11 (o fim de uma chamada de bot excluído não chega à tela).
 
 **Falta antes do 4b:** os equivalentes de `card-answerers`, `bot-visibility` e `admin-activity` (tabela no ledger), os dois de Q318 e o do dono do fluxo de login.
 
