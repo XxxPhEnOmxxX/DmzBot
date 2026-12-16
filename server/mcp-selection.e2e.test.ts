@@ -124,7 +124,7 @@ it("validates MCP grants, saves live changes, refuses client sessions and rechec
     expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["notes", "notes"] })).body.bot.mcpServers).toEqual(["notes"]);
     expect((await api("PATCH", `/api/bots/${bot.id}`, { title: "Unrelated edit" })).body.bot.mcpServers).toEqual(["notes"]);
     expect((await api("PATCH", `/api/bots/${idle.id}`, { mcpServers: [] })).status).toBe(200);
-    // Server mode pairs no device: a paired client is a seeded member, a paired admin a seeded owner session to revoke.
+    // Server mode pairs no device: a paired client is a seeded member, a paired admin a seeded admin.
     const person = (profile: string) => seedFixturePerson(dataDir, url, { profile });
     const client = person("member");
     const clientHeaders = { cookie: client.cookie };
@@ -165,7 +165,8 @@ it("validates MCP grants, saves live changes, refuses client sessions and rechec
     try {
       // The import mutex proves the first request authenticated and entered its body reader before revocation.
       await expect.poll(async () => (await api("POST", "/api/mcp/servers/import", { json: "{}" })).status).toBe(409);
-      expect((await api("POST", "/api/auth/logout", {}, { cookie: admin.cookie })).status).toBe(200);
+      // The owner ends the admin's sessions while their request is still in its body.
+      expect((await api("POST", `/api/identity/people/${admin.person.id}/sign-out`, {})).status).toBe(200);
     } finally {
       finishBody();
     }
