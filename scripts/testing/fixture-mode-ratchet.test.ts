@@ -214,7 +214,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/legacy-migration.test.ts",
   "server/live-azure-access.e2e.test.ts",
   "server/live-call.e2e.test.ts",
-  "server/long-running-chief.e2e.test.ts",
   "server/mcp-sign-in-card.e2e.test.ts",
   "server/memory-capture-restart.e2e.test.ts",
   "server/model-variant-return.e2e.test.ts",
@@ -437,6 +436,7 @@ const MIXED_LOCAL: readonly string[] = [
   "server/index-8.test.ts: 1",
   "server/index-9.test.ts: 1",
   "server/index.test.ts: 1",
+  "server/long-running-chief.e2e.test.ts: 1",
   "server/main-thread.e2e.test.ts: 2",
   "server/memory-layer.e2e.test.ts: 1",
 ];
