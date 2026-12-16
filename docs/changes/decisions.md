@@ -2207,3 +2207,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - o inglês passa a "this installation has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending", igual no catálogo, no `error` e na linha guardada; sem exceção na regra de vocabulário;
   - a 14-18 ajusta a linha de `server/incidents.e2e.test.ts` que espera o texto antigo; o 3b parte da `main` com ela, ou resolve o conflito de uma linha ficando com o texto novo;
   - `chat.error.askOwnerSpendLimit` muda só o texto, para quem tem Consumo e limites; o critério do botão em `FailedTurnFix.tsx` (`useOwnerOrAdmin`) fica, porque sai no passo 7.3 da 2026-12-14-26.
+
+<a id="vermelho-herdado-da-12-09-a"></a>
+
+## 2026-12-16 — 2026-12-12-09, trilha A: o vermelho herdado de `verification-docs` fica sem reescrever
+
+- **Pergunta:** o Code Review aprovou `6df283a3..d2f9904f` da trilha A e apontou que o caso "docs/verification recipes cite things that exist" ficou vermelho de `82699cd7` (Tarefa 9, num intervalo já aprovado) até `a8342de8`, que o corrige; a branch já está no GitHub. Apontou também que uma imagem reprovada pelo scanner fica no pacote privado sem assinatura até a Tarefa 5 verificar a assinatura na VM.
+- **Citação:** decisão do orquestrador, como em [`#nc-6-da-13-06`](#nc-6-da-13-06).
+- **Escopo:** 2026-12-12-09, trilha A; a release.
+- **Validade:** até a entrega da 2026-12-12-09.
+- **Efeito:**
+  - exceção à regra "cada commit verde" para os commits de `82699cd7` a `fd0fe75f`, sem reescrever: a branch foi empurrada e a correção está no próprio intervalo; o APROVADO do Code Review vale com ela;
+  - nenhum outro commit das duas trilhas fica vermelho; o próximo caso volta ao executor antes do relatório, e o gate de cada tarefa inclui `verification-docs`;
+  - nenhuma release é publicada antes da Tarefa 5 (o `install.sh` e o `update.sh` verificam a assinatura);
+  - a trilha A não vira PR sozinha: o smoke do `docker.yml` precisa do `dbb82edf` da trilha B, e as duas se juntam na Tarefa 8.
