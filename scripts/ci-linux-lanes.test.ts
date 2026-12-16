@@ -24,13 +24,13 @@ describe("Linux lanes", () => {
       ...shards.map((entry) => `vitest (ubuntu-latest, ${entry.part})`), EVALS_LANE.name, PACKAGED_SERVER_LANE.name,
     ]);
     expect(lanes[0]).toEqual({
-      name: "vitest (ubuntu-latest, shard 1/8)",
+      name: "vitest (ubuntu-latest, shard 1/12)",
       env: { DMZ_VITEST_RETRY_LOG: "/t/retries.jsonl", DMZ_VITEST_E2E: "all", DMZ_VITEST_SUBSET: "", DMZ_VITEST_SKIP: "", DMZ_VITEST_WORKERS: 4, DMZ_TEST_WORKER_BASE: "0" },
-      commands: ["pnpm exec vitest run  --shard=1/8 --reporter=default --reporter=github-actions", "pnpm test:electron"],
+      commands: ["pnpm exec vitest run  --shard=1/12 --reporter=default --reporter=github-actions", "pnpm test:electron"],
     });
-    expect(lanes.slice(1, 8).every((lane) => lane.commands.length === 1)).toBe(true);
+    expect(lanes.slice(1, 12).every((lane) => lane.commands.length === 1)).toBe(true);
     // One loopback for every lane: each lane's workers come after the workers of the lanes before it.
-    expect(lanes.map((lane) => lane.env.DMZ_TEST_WORKER_BASE)).toEqual(["0", "4", "8", "12", "16", "20", "24", "28", "32", "33"]);
+    expect(lanes.map((lane) => lane.env.DMZ_TEST_WORKER_BASE)).toEqual(["0", "4", "8", "12", "16", "20", "24", "28", "32", "36", "40", "44", "48", "49"]);
   });
 
   it("runs a subset's files and leaves out what the plan leaves out", () => {

@@ -6,7 +6,7 @@ Guia do fluxo de uma mudança no GitHub. As regras estão no [`AGENTS.md`](../..
 
 1. **Registro.** A mudança entra em [`README.md`](README.md) como `aberta`, com a trilha proposta.
 2. **Branch.** Com o plano aprovado, a mudança passa a `em andamento` e ganha um worktree com a branch `dev/<id-da-mudança>-<slug>`, criada a partir da `main` atual.
-3. **Rascunho.** O primeiro commit vai junto com o push da branch e o PR em rascunho, com o título no formato dos commits e o corpo do [modelo](../../.github/pull_request_template.md). Cada push no rascunho roda só o job `static` (lint, catálogos, testes do CI, guardas de fonte), cerca de US$ 0,05. Empurre no fim de cada tarefa do plano, não a cada commit. Logo depois de abrir o PR, o agente liga o Auto-fix, sem perguntar: é obrigatório, e acorda a sessão em falha no CI, conflito e comentário de revisão. O GitHub não o exige e ele vale só para a sessão que o ligou. Num agente sem Auto-fix, o equivalente é acompanhar o CI até o merge.
+3. **Rascunho.** O primeiro commit vai junto com o push da branch e o PR em rascunho, com o título no formato dos commits e o corpo do [modelo](../../.github/pull_request_template.md). Cada push no rascunho roda só o job `static` (lint, catálogos, testes do CI, guardas de fonte). Empurre no fim de cada tarefa do plano, não a cada commit. Logo depois de abrir o PR, o agente liga o Auto-fix, sem perguntar: é obrigatório, e acorda a sessão em falha no CI, conflito e comentário de revisão. O GitHub não o exige e ele vale só para a sessão que o ligou. Num agente sem Auto-fix, o equivalente é acompanhar o CI até o merge.
 4. **Gate local.** `pnpm lint`, `pnpm typecheck` e os testes focados do que foi tocado, mais a conferência na tela quando houver interface. Se o job `static` pediu `verify Windows locally`, também a [verificação do Windows](#verificação-do-windows). A suíte inteira não roda na máquina, salvo pedido.
 5. **Branch atualizada.** Antes de marcar pronto, traga a `main` atual com `git merge main` (sem rebase, porque reescrever a branch publicada exige push forçado) e rode de novo o gate local se a `main` trouxe algo que toca a mudança.
 6. **Pronto, uma vez.** Só quando o orquestrador chama a mudança à cabeça da fila de merge (passo 8; [ADR 0006](../architecture/decisions/0006-merge-pelo-agente.md), itens 4 e 6). Antes, com o Auto-fix ligado, commite o ledger e o relatório (feature e remoção) e a linha da mudança como `entregue`, com o link do PR. Depois, `gh pr ready`, que pede a execução completa do CI e não faz o merge. Para segurar a mudança, deixe-a em rascunho. Em feature e remoção, aplique antes o label `full-ci`. Essa execução roda no Linux os jobs que o `ci-scope` escolhe para a mudança; Windows e macOS ficam de fora enquanto as variáveis estiverem desligadas. Acompanhe com `gh pr checks` e `gh run view`, que só leem.
@@ -55,6 +55,8 @@ Vale para todas as trilhas, feature e remoção incluídas: a verificação do W
 
 Registre cada comando, o commit e o resultado literal na tabela de gate local do PR. Uma falha que só acontece no Windows segue a mesma classificação do CI vermelho.
 
+Enquanto valer [decisions.md#windows-fora-do-ci](decisions.md#windows-fora-do-ci), esta verificação está dispensada: o PR registra "Windows não verificado" com o motivo do aviso.
+
 ## Ledger
 
 Em feature e remoção, o ledger (`.superpowers/sdd/<id>-<slug>/ledger.md`) abre com os links da spec, do plano e do grilling e com uma linha de estado no GitHub:
@@ -77,13 +79,11 @@ Quem retoma lê, nesta ordem: o registro de mudanças, o ledger, `gh pr view <n>
 
 ## Custo do Actions
 
-O repositório é privado, no plano Free: US$ 12 por mês, debitados por minuto (Linux US$ 0,006, Windows US$ 0,010, macOS US$ 0,062), e o Actions para quando a cota acaba. Por isso três disparos caros ficam desligados até uma variável do repositório (Settings → Secrets and variables → Actions → Variables) valer `on`:
+O repositório é público e os runners padrão do GitHub são gratuitos nele, então o Actions não cobra por minuto. Três disparos pesados ficam desligados até uma variável do repositório (Settings → Secrets and variables → Actions → Variables) valer `on`:
 
-| Variável | Liga | Estimativa por execução |
-| --- | --- | --- |
-| `CI_NIGHTLY` | a rodada noturna, com todas as plataformas | cerca de US$ 12 com macOS; cerca de US$ 1,10 só no Linux |
-| `CI_MAIN_PUSH` | a execução de cada push na `main` (lane main) | cerca de US$ 3 com macOS e Windows; cerca de US$ 0,70 só no Linux |
-| `CI_MACOS` | o job de smokes do macOS e os shards do macOS | cerca de US$ 1,25 a mais em cada execução que os seleciona |
-| `CI_WINDOWS` | os jobs do Windows quando a mudança pode quebrá-lo, com `full-ci`, na `main` e na noturna | cerca de US$ 0,90 a mais num PR; cerca de US$ 1,40 com `full-ci` |
-
-As estimativas vêm das durações de `docs/ci.md`, não de execuções deste repositório; a primeira mudança no fluxo mede as reais. Um PR pronto que toca o servidor custa cerca de US$ 0,80, só no Linux.
+| Variável | Liga |
+| --- | --- |
+| `CI_NIGHTLY` | a rodada noturna, com todas as plataformas |
+| `CI_MAIN_PUSH` | a execução de cada push na `main` (lane main) |
+| `CI_MACOS` | o job de smokes do macOS e os shards do macOS |
+| `CI_WINDOWS` | os jobs do Windows quando a mudança pode quebrá-lo, com `full-ci`, na `main` e na noturna; desligada por [decisions.md#windows-fora-do-ci](decisions.md#windows-fora-do-ci) |

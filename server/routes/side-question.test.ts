@@ -6,6 +6,7 @@ import type { TextGenerationOptions } from "../contracts.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createSideConversations, type SideConversation } from "../side-conversations.ts";
 import { createSideJobs, type SideJobBot, type SideJobInstance } from "../side-jobs.ts";
+import { userErrorThrown } from "../user-errors.ts";
 import { createSideQuestionRoutes, type SideQuestionDeps } from "./side-question.ts";
 import { PASS, type RouteContext } from "./table.ts";
 
@@ -146,6 +147,15 @@ describe("POST /api/side-question", () => {
     const { context, sent } = request(ask("Hello"));
     await createSideQuestionRoutes(routes)(context);
     expect(sent).toMatchObject({ status: 502, body: { errorKey: "serverError.sideQuestion.failed" } });
+  });
+
+  it("refuses at the monthly spend limit in words the app says in the person's language", async () => {
+    const capped: SideJobInstance = { ...engine("claude", "claudeAgent").instance, generateText: async () => {
+      throw Object.assign(userErrorThrown("serverError.spend.limitReached", { limit: "$5.00" }), { status: 409, code: "spend_cap" });
+    } };
+    const { context, sent } = request(ask("Hello"));
+    await createSideQuestionRoutes(deps("claude", sideJobs([capped])))(context);
+    expect(sent).toMatchObject({ status: 409, body: { code: "spend_cap", errorKey: "serverError.spend.limitReached", errorParams: { limit: "$5.00" } } });
   });
 
   it("caps the answer's length, and refuses a full conversation before paying for another answer", async () => {
