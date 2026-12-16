@@ -27,7 +27,7 @@ function client(fixture: Awaited<ReturnType<typeof launchVerificationServer>>) {
 
 it("in the bot's own chat, a line typed while its ask_user card waits answers the card with exactly those words, and a retry changes nothing", async () => {
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
-  const { url, dataDir } = fixture.info;
+  const { dataDir } = fixture.info;
   const { api, messages, openCard, control } = client(fixture);
   try {
     const { bot } = await control("new-bot", "--name", "Asker");
