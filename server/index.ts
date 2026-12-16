@@ -7513,7 +7513,7 @@ async function beginTurn(
           ...(phoneOffered ? ["phoneMcp"] : []),
           ...(skillAuthoring ? ["skillAuthoring"] : []),
         ],
-        skills,
+        skills, store.bots.map((candidate) => candidate.name),
       );
       setup.lap("context"); if (phoneOffered && !linkLimited) integrations.phone = phoneIntegration(bot.id, threadId, dispatchClaimId);
       if (bot.composio !== false && composio.configured(cfg) && instance.adapter.capabilities.composioMcp === true) {
@@ -8057,7 +8057,7 @@ async function beginTurn(
         transcript,
         system: prompt.text,
         systemStable: prompt.stable,
-        systemVolatile: prompt.volatile, systemRoster: prompt.roster,
+        systemVolatile: prompt.volatile, systemVolatileSections: prompt.volatileSections, systemRoster: prompt.roster,
         mentionTurn: tagged.length > 0,
         integrations,
         ...(integrations.browser && browserIsThePlace(turnSurfacePlan(bot, undefined, threadId, true)) ? { preloadBrowserTools: true } : {}),
@@ -9350,12 +9350,12 @@ async function runClaimedGroupMemberTurn(
     selectBundledSkills(
       roomContext,
       phoneOffered ? ["phoneMcp"] : [],
-      skills,
+      skills, store.bots.map((candidate) => candidate.name),
     ),
     selectBundledSkills(
       latestUser?.text ?? "",
       skillAuthoring ? ["skillAuthoring"] : [],
-      skills,
+      skills, store.bots.map((candidate) => candidate.name),
     ),
   );
   if (phoneOffered) integrations.phone = phoneIntegration(bot.id, threadId, internalGeneration);
@@ -9891,7 +9891,7 @@ async function runClaimedGroupMemberTurn(
         ...(roomGuestConfined ? { guestConfined: true, confinedWhy: confinedWhy(threadId) } : {}),
         system: roomSystem.text,
         systemStable: roomSystem.stable,
-        systemVolatile: roomSystem.volatile,
+        systemVolatile: roomSystem.volatile, systemVolatileSections: roomSystem.volatileSections,
         cwd, ...(worksInWorkspace || roomGuestConfined ? {} : { toolResultFolder: messageFileRootsForThread(readyBot.id, threadId).find((root) => root !== ATTACHMENTS_DIR) }),
         integrations,
         ...(integrations.browser && browserIsThePlace(roomPlan) ? { preloadBrowserTools: true } : {}),

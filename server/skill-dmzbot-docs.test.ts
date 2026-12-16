@@ -36,6 +36,22 @@ describe("dmzbot-docs skill guide", () => {
     }
   });
 
+  it("stays out when the app's name is only a bot's mention or speaker label, and mounts for a question about the app", () => {
+    const named = (text: string) => selectBundledSkills(text, [], skills, ["DmzBot", "Writer Bot"]).map((skill) => skill.manifest.id);
+    for (const text of [
+      'What @DmzBot said: "The chart is ready."',
+      "[From @DmzBot (bot): report on assignment a1: done]\nThat is @DmzBot's own account.",
+      "@DmzBot can you chart our signups by month?",
+      "DmzBot: I finished the chart.\nAna: thanks!",
+      "Writer Bot: draft is in.\nDmzBot: reviewing it now.",
+    ]) {
+      expect(named(text), text).not.toContain("dmzbot-docs");
+    }
+    for (const text of ["como configuro o DmzBot?", "Ana: como configuro o DmzBot?", "@Writer Bot where are DmzBot settings kept?"]) {
+      expect(named(text), text).toContain("dmzbot-docs");
+    }
+  });
+
   it("keeps the guide short, names the data folder, and every page it names exists", () => {
     expect(guide.split("\n").length).toBeLessThanOrEqual(110);
     expect(guide).toContain("~/.dmzbot/");

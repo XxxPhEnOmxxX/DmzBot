@@ -96,7 +96,7 @@ export function buildSystemPrompt(
   agents?: { env?: Record<string, string | undefined> },
   /** `pagesOff`: the person turned off this bot's Pages and apps tools, so it has no publish_page. */
   opts?: { replyStyle?: ReplyStyle; rules?: string; pagesOff?: boolean },
-): { text: string; sections: PromptSection[]; stable: string; volatile: string; roster: string } {
+): { text: string; sections: PromptSection[]; stable: string; volatile: string; roster: string; volatileSections: Array<{ id: string; label: string; text: string }> } {
   const ordered: PromptPart[] = [
     { id: "persona", label: "Identity", text: persona },
     { id: "every-bot-rules", label: "Rules for every bot", text: everyBotRulesPrompt(opts?.rules) },
@@ -114,7 +114,8 @@ export function buildSystemPrompt(
   const halves = (volatile: boolean) =>
     sections.filter((section) => VOLATILE_SECTIONS.has(section.id) === volatile).map((section) => section.text).join("");
   const roster = sections.find((section) => section.id === ROSTER_SECTION)?.text ?? "";
-  return { text: sections.map((section) => section.text).join(""), sections, stable: halves(false), volatile: halves(true), roster };
+  const volatileSections = sections.filter((section) => VOLATILE_SECTIONS.has(section.id)).map(({ id, label, text }) => ({ id, label, text }));
+  return { text: sections.map((section) => section.text).join(""), sections, stable: halves(false), volatile: halves(true), roster, volatileSections };
 }
 
 // "box" is Boat's persisted kind literal.

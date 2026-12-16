@@ -35,6 +35,7 @@ export function claudeCallUsage(session: object, event: { type?: unknown; messag
   return {
     type: "thread.token-usage.updated" as const, ...(call.id ? { itemId: call.id } : {}),
     input: count(fresh) + count(read), output: count(output), ...(typeof read === "number" ? { cachedInput: read } : {}),
+    ...(typeof written === "number" ? { cacheWrite: written } : {}),
     contextTokens: count(fresh) + count(read) + count(written),
   };
 }

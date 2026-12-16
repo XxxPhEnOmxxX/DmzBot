@@ -147,7 +147,7 @@ export async function runRoomHandoffAgent(argv: string[], planPath: string, prom
   const launchNote = splitLaunchNote(prompt);
   const changedNote = splitChangedNote(launchNote.prompt);
   prompt = changedNote.prompt;
-  volatileNote = launchNote.note ?? changedNote.note ?? volatileNote;
+  volatileNote = launchNote.note ?? (changedNote.partial && changedNote.note !== null && volatileNote ? `${volatileNote}\n\n${changedNote.note}` : changedNote.note) ?? volatileNote;
   const launchSystem = launch?.system ?? readAtLaunch(arg("--append-system-prompt-file"));
   const system = volatileNote && typeof launchSystem === "string" ? `${launchSystem}\n\n${volatileNote}` : launchSystem;
   // Claude snapshots the launch-time system prompt; later instructions arrive in the user message.

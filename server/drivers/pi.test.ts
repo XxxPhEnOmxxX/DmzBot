@@ -602,6 +602,61 @@ describe("PiDriver turns (fake CLI)", () => {
       .toBe("Context from DmzBot updated since this conversation started; it replaces any earlier copy:\n\nMemory: moved to Toronto.\n\nthird");
   });
 
+  it("sends pi only the volatile sections that changed, the mentions of a tagged turn and a withdrawn notice", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-pi-sections-"));
+    const dump = join(dir, "dump.jsonl");
+    await create(undefined, { FAKE_PI_DUMP: dump });
+    const threadId = "t-pi-sections-" + randomUUID();
+    const prompts = () =>
+      readFileSync(dump, "utf8").split("\n").filter(Boolean)
+        .map((line) => JSON.parse(line) as { prompt?: { message?: string } })
+        .filter((row) => row.prompt).map((row) => row.prompt!.message!);
+    const section = (id: string, label: string, text: string) => ({ id, label, text: `\n\n${text}` });
+    const send = async (text: string, sections: Array<{ id: string; label: string; text: string }>, cursor?: string, mentionTurn = false) => {
+      const volatile = sections.map((part) => part.text).join("");
+      const { turnId } = await instance.adapter.sendTurn({
+        threadId, text, system: "Standing rules." + volatile, systemStable: "Standing rules.", systemVolatile: volatile, systemVolatileSections: sections,
+        ...(cursor ? { resumeCursor: cursor } : {}), ...(mentionTurn ? { mentionTurn } : {}),
+      });
+      await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+      const session = recorder.events.find((e) => e.type === "session.started" && e.turnId === turnId) as { sessionId: string };
+      return { message: prompts().at(-1)!, cursor: session.sessionId };
+    };
+    const mentions = section("mentions", "Mentions", "Tagged: @Testy"), memory = section("memory", "Memory", "likes quiet hours");
+    const first = await send("first", [section("availability", "Team availability", "Ada is free"), mentions, memory]);
+    for (const part of ["Ada is free", "Tagged: @Testy", "likes quiet hours"]) expect(first.message).toContain(part);
+    const changed = await send("second", [section("availability", "Team availability", "Ada is busy"), mentions, memory], first.cursor);
+    expect(changed.message).toContain("Ada is busy");
+    expect(changed.message).not.toContain("Tagged: @Testy");
+    expect(changed.message).not.toContain("likes quiet hours");
+    expect((await send("third", [section("availability", "Team availability", "Ada is busy"), mentions, memory], first.cursor)).message).toBe("third");
+    const tagged = await send("fourth", [section("availability", "Team availability", "Ada is busy"), mentions, memory], first.cursor, true);
+    expect(tagged.message).toContain("Tagged: @Testy");
+    expect(tagged.message).not.toContain("Ada is busy");
+    const withdrawn = await send("fifth", [section("availability", "Team availability", "Ada is busy"), mentions], first.cursor);
+    expect(withdrawn.message).toMatch(/no longer[^\n]*Memory/i);
+    expect(withdrawn.message).not.toContain("Ada is busy");
+  });
+
+  it("re-sends every volatile section after pi compaction", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-pi-sections-compaction-"));
+    const dump = join(dir, "dump.jsonl");
+    await create("compaction", { FAKE_PI_DUMP: dump });
+    const threadId = "t-pi-sections-compaction-" + randomUUID();
+    const sections = [{ id: "availability", label: "Team availability", text: "\n\nAda is free" }, { id: "memory", label: "Memory", text: "\n\nlikes quiet hours" }];
+    const volatile = sections.map((part) => part.text).join("");
+    let cursor: string | undefined;
+    for (const text of ["first", "second"]) {
+      const { turnId } = await instance.adapter.sendTurn({ threadId, text, system: "Standing rules." + volatile, systemStable: "Standing rules.", systemVolatile: volatile,
+        systemVolatileSections: sections, ...(cursor ? { resumeCursor: cursor } : {}) });
+      await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+      cursor ??= (recorder.events.find((e) => e.type === "session.started" && e.turnId === turnId) as { sessionId: string }).sessionId;
+    }
+    const sent = readFileSync(dump, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as { prompt?: { message?: string } })
+      .filter((row) => row.prompt).map((row) => row.prompt!.message!);
+    for (const part of ["Ada is free", "likes quiet hours"]) expect(sent.at(-1)).toContain(part);
+  });
+
   it("re-sends the volatile half after pi compaction summarizes the session", async () => {
     const dir = mkdtempSync(join(tmpdir(), "dmz-pi-compaction-"));
     const dump = join(dir, "dump.jsonl");

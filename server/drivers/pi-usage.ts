@@ -9,6 +9,7 @@ export interface PiMessageUsage {
   input: number;
   output: number;
   cachedInput?: number;
+  cacheWrite?: number;
   contextTokens: number;
 }
 
@@ -24,6 +25,7 @@ export function piMessageUsage(usage: PiUsage | undefined): PiMessageUsage | und
     input: (fresh ?? 0) + (cacheRead ?? 0),
     output: output ?? 0,
     ...(cacheRead === undefined ? {} : { cachedInput: cacheRead }),
+    ...(cacheWrite === undefined ? {} : { cacheWrite }),
     contextTokens: (fresh ?? 0) + (cacheRead ?? 0) + (cacheWrite ?? 0),
   };
 }
