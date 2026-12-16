@@ -13,6 +13,10 @@ const HISTORY = ["docs/", ".superpowers/", "announcements/releases.json"];
 const LEFT_ON_PURPOSE: Record<string, readonly string[]> = {
   "src/components/settings/settings-index.test.ts": ["dmzbot-mcp"],
   "server/routes/setup-import.test.ts": ["/api/setup-import/grok"],
+  "src/lib/notices.test.ts": ["grok-move-2026-11"],
+  // The retired id stays accepted from an older page, and the test of that list says so.
+  "electron/desktop-prefs.mjs": ["grok-move-2026-11"],
+  "electron/desktop-prefs.node-test.mjs": ["grok-move-2026-11"],
   // A folder name in a test of a bot's own folder, nothing of the move's.
   "server/bot-box/turn-bot-folder.test.ts": ["grok-import"],
 };
@@ -46,5 +50,9 @@ describe("the retired Grok Bot move", () => {
       /^server\/(grok-(assets|history|link|local|move-mcp|move)|host\/grok-handoff|testing\/grok-cache)\.|^shared\/grok-(import|link)\./.test(file));
     expect([...left, ...naming(() => true, ["/api/setup-import/grok", "grok-link", "grok-move-mcp", "grok-handoff", "grok-local", "grok-history",
       "grok-assets", "grok-import", "removeOldCursorSignIn"])]).toEqual([]);
+  });
+
+  it("is gone from the desktop and the measuring scripts: the installer asks for nothing for it, its id stays only where it is retired", () => {
+    expect([...naming(() => true, ["grok-move-2026-11"]), ...naming((file) => file === "electron-builder.yml", ["Grok Bot"])]).toEqual([]);
   });
 });

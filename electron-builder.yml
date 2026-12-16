@@ -137,7 +137,6 @@ mac:
     NSBonjourServices:
       - _dmzbot._tcp
     NSScreenCaptureUsageDescription: DmzBot uses Screen Recording so bots can see this Mac before acting.
-    NSDownloadsFolderUsageDescription: DmzBot looks in Downloads for the file your Grok Bot saved when you move it here.
   # Notarization runs manually after the build (notarytool + staple),
   # mirroring the BlueyLite ship_release.sh flow.
   notarize: false
