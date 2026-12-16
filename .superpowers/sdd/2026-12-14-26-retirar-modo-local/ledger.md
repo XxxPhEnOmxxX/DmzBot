@@ -469,3 +469,51 @@ Um arquivo por vez (`--maxWorkers=2 --no-file-parallelism`), na árvore dos comm
 **Intermitente**: `index-16`, "sends browser-visible heartbeats…", `expected 182 to be 181`. Outro evento entrou entre o `hello` e a mudança que o teste faz; qual foi não se sabe. O caso falhou em 1 de 4 rodadas completas do arquivo e passou em 5 isoladas; a última completa deu 44 de 44. O arquivo não mudou depois do `wip`, e a asserção ficou como está. Não foi comparado com a `origin/main`.
 
 Fixture (`server-fixture`, `fixture-fetch`, `sse`) e catraca: 24 de 24. `oxlint --deny-warnings .` e os três `tsc` do `typecheck`: 0. Importadores e suíte ampla ficam para o GitHub Actions.
+
+## PR 3b — executora A
+
+Branch `dev/2026-12-14-26-p3b-testes`, saída da `origin/main` `a90bc369`. Lote L2 (preparo, seção 6): os mesmos 73 arquivos de `STILL_LOCAL` que o preparo lista. Sem código de produto, sem asserção de segurança afrouxada.
+
+**Onde está** (16/12, 7 commits, último `fe233ca8`): 50 de 73 resolvidos.
+
+### Achados (nenhum produto mudado)
+
+| Id | O que acontece no modo servidor | Evidência | Afeta respostas |
+| --- | --- | --- | --- |
+| A1 | nenhum bot, nem o do dono, recebe a folga exata do teto de gasto; só o teto já atingido. Com o 4b a função deixa de existir. Decisão do usuário | `server/index.ts:11923` (`canReadCapTotals` exige `ownHome.ownServer()`); `server/index.ts:807` (`sharedMembership()` sempre verdadeiro com `PER_PERSON`) | **sim**: o bot deixa de saber quanto falta |
+| A2 | excluir conversas em massa dá 404 `no such conversation` para todos, em bot e em sala, com ids válidos ou corpo vazio | provado com o dono no próprio bot; leitura do código: `requestThreadIds` (`server/bot-visibility.ts:456`) toma o `delete` de `/tasks/delete` por id de conversa, e `server/host/team-private.ts` o esconde. Atinge `src/components/BulkSelectBar.tsx:12` e `server/headless/fleet.ts:268` | não |
+| A3 | `section-contexts.json` ilegível derruba o servidor na subida (no local ele segue). Não precisa de endereço antigo no `visibility`: basta um bot com `visibility` e sem `access`, como o `DmzBot` do dono numa instalação nova, no primeiro reinício. Depois de um reinício bom, com `access` gravado em todos, o mesmo arquivo ilegível não derrubou | `server/host/person-sharing.ts:25-29` → `patchBot` → `saveBots` → `section-context.ts:153`; sondas nos dois estados | não |
+| A4 | o login no navegador do plano ChatGPT é recusado a todos (403; o pedido direto, sem proxy, também dá 403). Só perde quem roda do código-fonte: instalação empacotada ou Docker entra por código de dispositivo (`server/drivers/codex-account-home.ts:33-42`), o Codex aceita chave de API por endpoint próprio e cada pessoa tem o seu login (`own-auth`). Conta do plano com `credentials.json` já gravado segue em `browser-pkce` e não consegue entrar de novo | `server/routes/instances.ts:470`; leitura do código para os outros caminhos | não verificado |
+| A5 | aceito como desenho (charter de Servidor e conversas): o turno usa a casa do motor da pessoa, não o `configDir` da conta. Só a credencial (Claude: `.credentials.json`) e, no Codex, `auth.json` e `config.toml` são ligados (`server/engine-homes/layout.ts:65-77`). `CLAUDE.md` e `settings.json` da pasta da conta: no turno isolado, que é o padrão, não entram nem no modo local (`--setting-sources project`, `server/drivers/claude.ts:714`); só com `DMZ_CLAUDE_INHERIT_USER_CONFIG=1` deixam de chegar. `AGENTS.md` de um `CODEX_HOME` próprio não é ligado | leitura de `engine-homes` e dos drivers, sem teste | Claude no padrão: não; com a variável: sim; `AGENTS.md` do Codex: não verificado |
+
+### Blocos locais (saem no passo 4)
+
+| Arquivo | O que ficou local | Motivo | Afeta respostas |
+| --- | --- | --- | --- |
+| `bot-usage` | folga exata do teto; celular só de conversa | A1; o pareamento não existe. No servidor, o membro semeado não vê a conversa do dono (ADR 0011; o caso antigo afirmava que via) | sim (A1) |
+| `bot-thread-frames` | quadros `frames=thread` | stream de pessoa ignora o parâmetro e recebe o quadro inteiro (`server/index.ts:4457`); o caso do servidor afirma o quadro inteiro | não |
+| `chief-rooms` | a sala listada com id numa conversa privada | no servidor a conversa privada não posta em sala: o prompt traz `This is a private chat` e nenhum id (ADR 0011) | **sim**: muda o prompt e o que o bot pode fazer, por desenho |
+| `bot-api-as-owner` | chave que age como o dono | `botApiAsOwnerAvailable`: nunca no modo servidor; o caso do servidor afirma a recusa | **sim**: o turno por API não ganha o nível do dono |
+| `chatgpt-plan-api` | dono do fluxo de login iniciado; recusa por cabeçalho de proxy | A4 | não |
+| `computer-engine-removal` | 1 caso: servidor segue com o arquivo de departamentos ilegível | A3 | não |
+| `bulk-delete-tasks` | o arquivo inteiro | A2 | não |
+
+### Asserções de prompt ou de contexto trocadas
+
+- `chief-rooms`: `room.id` presente → ausente, com `This is a private chat` (acima).
+- `bot-api`: o relato de falha é procurado nos Chiefs de qualquer pessoa, e o caso cria o Chief do dono: o Chief inicial é de ninguém. Afeta respostas: não (mesma regra, outro Chief).
+- `acp-recovery`: o caso cria o Chief do dono pelo mesmo motivo. Afeta respostas: não.
+- `claude-account-api`: `spawn.json` e a resposta `account:<pasta>` vêm da pasta da casa da pessoa (A5). As asserções são as mesmas.
+- `boot-readiness`: 1 bot → 2 (o inicial e o Chief do dono). Afeta respostas: não.
+
+### Pendências de segurança antes do 4b
+
+1. **Dono do fluxo de login** (`chatgpt-plan-api`): o isolamento por dono está provado sem depender do modo (`server/provider-auth-sessions.test.ts:67`), mas nenhum teste do modo servidor prova que a rota usa a sessão da pessoa como dono (`server/routes/instances.ts:399`).
+2. **`card-answerers`, `bot-visibility`, `admin-activity`** seguem em `STILL_LOCAL` (decisão de `exec-16-01`): tabela por invariante depois dos outros arquivos.
+3. **Q318 do L2**: equivalente no modo servidor de pareamento → sessão e de `DMZ_LOOPBACK_TRUST=service` → 401 (`cli-service-trust` sai no 4b). A escrever.
+
+### Notas de execução
+
+- `automations-lifecycle`: o limite de 10 s dos passos 1 a 5 estoura sob carga; o original, em modo local, falhou 3 de 3 na mesma máquina. Instabilidade anterior, asserção intacta.
+- `agents-bridge`: na primeira execução um servidor não ficou pronto (log perdido com a pasta temporária); passou na seguinte. Hipótese não provada: colisão de porta com a execução da B.
+
