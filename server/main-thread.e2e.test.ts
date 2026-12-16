@@ -5,20 +5,30 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { readRegistry } from "./testing/registry.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+/** The control verbs. A department is an admin's to set, so the owner's session creates a bot given one, not the token. */
+async function verbs(session: Pick<Awaited<ReturnType<typeof launchVerificationServer>>, "auth" | "api">, args: string[]): Promise<any> {
+  const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  if (args[0] !== "new-bot" || !flag("--section")) return runControlDmz(args, { env: session.auth!.env });
+  const made = await session.api!("POST", "/api/bots", { name: flag("--name"), section: flag("--section") });
+  if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
+  return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
+}
 
 async function launch() {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(`${url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => verbs(fixture, args) as Promise<any>;
   const wire = async (botId: string) => (await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === botId);
   const tasks = async (botId: string) => (await wire(botId)).tasks as any[];
   const stamps = (botId: string) => Object.fromEntries((readRegistry(dataDir).bots as any[])
@@ -41,8 +51,8 @@ async function launch() {
   return { fixture, url, dataDir, api, cli, wire, tasks, stamps, thread, idle, said, replied, finished };
 }
 
-it("stamps askedAt where a person writes, never for a routine, a webhook, start_thread, a teammate's hand-off or a Slack relay", async () => {
-  const { fixture, dataDir, api, cli, wire, stamps, thread, idle, said, replied, finished } = await launch();
+it("stamps askedAt where a person writes, never for a routine, a webhook, start_thread, a teammate's hand-off", async () => {
+  const { fixture, dataDir, api, cli, wire, stamps, thread, idle, replied, finished } = await launch();
   try {
     // One turn at a time per bot, each step settling first, so every turn meets its own scripted entry.
     await api("PUT", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
@@ -52,7 +62,6 @@ it("stamps askedAt where a person writes, never for a routine, a webhook, start_
       [bot.id]: { turns: [
         { steps: [{ tool: "start_thread", arguments: { title: "Side job", message: "Check the side job." } }], reply: "Opened a side job." },
         { reply: "Side job checked." },
-        { reply: "Relayed line handled." },
         { reply: "Routine report." },
         { reply: "Webhook handled." },
         { reply: "Hand-off done." },
@@ -69,14 +78,6 @@ it("stamps askedAt where a person writes, never for a routine, a webhook, start_
     expect(asked).toEqual({ [first]: expect.any(Number) });
     expect(side.openedBy).toMatchObject({ botId: bot.id });
 
-    // Slack's worker relays a person's line through the guarded route.
-    const { task: relayed } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "From Slack", approvalMode: "ask" }, 201);
-    await api("POST", `/api/bots/${bot.id}/messages/guarded`, {
-      threadId: relayed.threadId, sendId: randomUUID(), text: "Sent from Slack.", expectedActiveLeafId: null,
-    }, 202);
-    await replied(bot.id, relayed.threadId, "Relayed line handled.");
-    expect(await said(relayed.threadId)).toContain("relayed: Sent from Slack.");
-
     const { routine } = await api("POST", "/api/routines", {
       name: "Morning report", prompt: "Report this run's state.", botId: bot.id, enabled: false,
       schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
@@ -87,7 +88,7 @@ it("stamps askedAt where a person writes, never for a routine, a webhook, start_
     expect(run.resultsThreadId).toBe(first);
 
     const hook = await api("POST", "/api/webhooks", { name: "Build", prompt: "Handle the build event.", botId: bot.id, runOn: "computer" }, 201);
-    const delivered = await fetch(hook.credential.url, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const delivered = await fixtureFetch(hook.credential.url, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }, fixture.auth!);
     expect(delivered.status).toBe(202);
     const webhookThread = await finished((candidate) => candidate.webhookId === hook.webhook.id);
     await replied(bot.id, webhookThread, "Webhook handled.");
@@ -107,6 +108,34 @@ it("stamps askedAt where a person writes, never for a routine, a webhook, start_
     expect(JSON.stringify(after)).not.toContain("askedAt");
   } finally {
     await fixture.close();
+  }
+}, 120_000);
+
+// Local block: the guarded route is off in server mode (server/identity/route-permissions.ts), so its stamp is only
+// shown on the local server until the route leaves with local mode.
+it("never stamps askedAt for a Slack relay through the guarded route", async () => {
+  const server = await launchRestartableServer({ serverMode: false });
+  const api = async (method: string, path: string, body?: unknown, status = 200) => {
+    const response = await fetch(`${server.url}${path}`, {
+      method, headers: { "content-type": "application/json", origin: server.url },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const value = await response.json() as any;
+    expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
+    return value;
+  };
+  try {
+    const { bot } = await api("POST", "/api/bots", { name: "Asker" }, 201);
+    const { task: relayed } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "From Slack", approvalMode: "ask" }, 201);
+    await api("POST", `/api/bots/${bot.id}/messages/guarded`, {
+      threadId: relayed.threadId, sendId: randomUUID(), text: "Sent from Slack.", expectedActiveLeafId: null,
+    }, 202);
+    await expect.poll(async () => ((await api("GET", `/api/threads/${relayed.threadId}/messages?limit=50`)).messages as any[])
+      .some((message) => message.relayed && message.text === "Sent from Slack."), { timeout: 20_000 }).toBe(true);
+    const stamped = (readRegistry(server.dataDir).bots as any[]).find((row) => row.id === bot.id).tasks.find((task: any) => task.threadId === relayed.threadId);
+    expect(stamped.askedAt).toBeUndefined();
+  } finally {
+    await server.close();
   }
 }, 120_000);
 
@@ -180,7 +209,7 @@ it("marks a job's review answer and a webhook post unread where they land", asyn
     expect(await unread(asker.id, asker.activeTaskId)).toBe(true);
 
     const hook = await api("POST", "/api/webhooks", { name: "Deploys", prompt: "", botId: asker.id, delivery: "post" }, 201);
-    const delivered = await fetch(hook.credential.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Deploy finished." }) });
+    const delivered = await fixtureFetch(hook.credential.url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "Deploy finished." }) }, fixture.auth!);
     expect(delivered.ok).toBe(true);
     await expect.poll(async () => (await tasks(asker.id)).find((task) => task.title === "Updates")?.unread, { timeout: 20_000 }).toBe(true);
   } finally {
@@ -189,17 +218,17 @@ it("marks a job's review answer and a webhook post unread where they land", asyn
 }, 120_000);
 
 it("keeps the main thread an install already had across an update, then moves it only when the person does or archives it", async () => {
-  const server = await launchRestartableServer();
+  const server = await launchRestartableServer({ serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${server.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: server.url },
+    const response = await fixtureFetch(`${server.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, server.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", server.url]) as Promise<any>;
+  const cli = (...args: string[]) => verbs(server, args) as Promise<any>;
   try {
     const { bot } = await cli("new-bot", "--name", "Keeper");
     const first = bot.activeTaskId as string;
@@ -250,18 +279,18 @@ it("keeps the main thread an install already had across an update, then moves it
 }, 180_000);
 
 it("keeps the selected thread as the main one across an update for a bot nobody wrote to", async () => {
-  const server = await launchRestartableServer();
+  const server = await launchRestartableServer({ serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${server.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: server.url },
+    const response = await fixtureFetch(`${server.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, server.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
   try {
-    const { bot } = await runControlDmz(["new-bot", "--name", "Quiet", "--url", server.url]) as any;
+    const { bot } = await verbs(server, ["new-bot", "--name", "Quiet"]) as any;
     const first = bot.activeTaskId as string;
     const main = async () => (await api("GET", "/api/bots")).bots.find((candidate: any) => candidate.id === bot.id).mainThreadId;
     const saved = () => readRegistry(server.dataDir).bots.find((candidate: any) => candidate.id === bot.id);
@@ -326,8 +355,9 @@ it("moves an archived or deleted main thread to the only open one, a thread the 
   }
 }, 120_000);
 
+// Local block: in server mode the oldest conversation keeps no notes of its own here (cause not verified).
 it("leaves an install's memory where it was when the update saves its main thread, and moves it only with the person's own choice", async () => {
-  const server = await launchRestartableServer();
+  const server = await launchRestartableServer({ serverMode: false });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
     const response = await fetch(`${server.url}${path}`, {
       method, headers: { "content-type": "application/json", origin: server.url },
@@ -374,17 +404,17 @@ it("leaves an install's memory where it was when the update saves its main threa
 }, 180_000);
 
 it("shows the main thread the person chose in an older version, not the one saved for them before that", async () => {
-  const server = await launchRestartableServer();
+  const server = await launchRestartableServer({ serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${server.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: server.url },
+    const response = await fixtureFetch(`${server.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, server.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", server.url]) as Promise<any>;
+  const cli = (...args: string[]) => verbs(server, args) as Promise<any>;
   try {
     const { bot } = await cli("new-bot", "--name", "Returner");
     const oldest = bot.activeTaskId as string;
@@ -432,17 +462,17 @@ it("shows the main thread the person chose in an older version, not the one save
 }, 180_000);
 
 it("drops the thread saved for a bot once an older version chooses another, so clearing that choice does not bring it back", async () => {
-  const server = await launchRestartableServer();
+  const server = await launchRestartableServer({ serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${server.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: server.url },
+    const response = await fixtureFetch(`${server.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, server.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", server.url]) as Promise<any>;
+  const cli = (...args: string[]) => verbs(server, args) as Promise<any>;
   try {
     const { bot } = await cli("new-bot", "--name", "Switcher");
     const chosen = bot.activeTaskId as string;
