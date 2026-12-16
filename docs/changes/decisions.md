@@ -2291,3 +2291,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   6. gate local e CI verdes; verificação na fixture isolada (`verify-dmz`).
 - **Execução:** executor #2, branch `dev/2026-12-16-02-ferramentas-por-app-settings`, um PR, revisão do Code Review; independente da 2026-12-16-01 (arquivos diferentes).
 - **2026-12-16-03 (feature):** perfis de ferramentas por papel e sugestões pelo uso; grilling com o usuário antes da spec; levantamento só de leitura pelo executor #5 enquanto isso; avaliar a relação com a 2026-12-13-11 (estrutura da empresa).
+
+<a id="mcp-na-16-02"></a>
+
+## 2026-12-16 — 2026-12-16-02 inclui os servidores MCP do bot
+
+- **Citação:** “Nessa mudança de ferramentas deve incluir mcps também”, em 2026-12-16.
+- **Escopo:** 2026-12-16-02.
+- **Efeito no plano:**
+  - além dos seletores `mcp:<servidor>:<ferramenta>` do `toolScope`, que já fazem parte da seleção, a `app_settings` passa a cobrir quais servidores MCP o bot recebe (`Bot.mcpServers`, o cartão Servidores MCP do bot; ausente = todos), em um ou vários bots;
+  - tirar um servidor restringe (`bots.manage`); dar um servidor ao bot, ou voltar a “todos”, amplia e exige também `bots.trust`;
+  - fica fora: criar, configurar, autenticar ou remover servidores MCP, que seguem pela ferramenta `mcp_server`;
+  - critério de aceite novo: um bot tira um servidor MCP de outro pela `app_settings` e o próximo turno do outro sai sem esse servidor; dar o servidor sem `bots.trust` é recusado.
