@@ -20,7 +20,7 @@ const dataDir = () => {
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 let serial = 0;
-function event(threadId: string, turnId: string | undefined, ms: number, body: Record<string, unknown>, provider = "claude"): RuntimeEvent {
+function event(threadId: string, turnId: string | undefined, ms: number, body: Record<string, unknown>, provider = "claudeAgent"): RuntimeEvent {
   return { eventId: `e${++serial}`, provider, threadId, ...(turnId ? { turnId } : {}), createdAt: new Date(T0 + ms).toISOString(), ...body } as RuntimeEvent;
 }
 const started = (thread: string, turn: string, ms: number, provider?: string) => event(thread, turn, ms, { type: "turn.started" }, provider);
@@ -44,9 +44,9 @@ describe("trace recorder", () => {
     const dir = dataDir();
     const recorder = createTraceRecorder({ dataDir: dir });
     recorder.observe(started("chief", "t1", 0));
-    recorder.observe(usage("chief", "t1", 2_000, { itemId: "msg_1", input: 500, cachedInput: 400, output: 3, contextTokens: 520 }));
+    recorder.observe(usage("chief", "t1", 2_000, { itemId: "msg_1", input: 500, cachedInput: 400, cacheWrite: 20, output: 3, contextTokens: 520 }));
     recorder.observe(tool("chief", "t1", 2_100, "toolu_1", "WebSearch", { query: "pricing pages" }));
-    recorder.observe(usage("chief", "t1", 2_150, { itemId: "msg_1", input: 500, cachedInput: 400, output: 40, contextTokens: 520 }));
+    recorder.observe(usage("chief", "t1", 2_150, { itemId: "msg_1", input: 500, cachedInput: 400, cacheWrite: 20, output: 40, contextTokens: 520 }));
     recorder.observe(done("chief", "t1", 7_500, "toolu_1"));
     recorder.observe(usage("chief", "t1", 9_000, { itemId: "msg_2", input: 600, cachedInput: 500, output: 20, contextTokens: 600 }));
     recorder.observe(completed("chief", "t1", 9_500));
@@ -65,6 +65,14 @@ describe("trace recorder", () => {
     expect(spans.find((span) => span.kind === "tool")).toMatchObject({
       name: "WebSearch", detail: "pricing pages", startedAt: T0 + 2_100, endedAt: T0 + 7_500, status: "ok", timedBy: "engine",
     });
+  });
+
+  it("books only the cache write the engine reports, never one guessed from the context size", () => {
+    const recorder = createTraceRecorder({ dataDir: dataDir() });
+    recorder.observe(started("chat", "t1", 0));
+    recorder.observe(usage("chat", "t1", 1_000, { itemId: "msg_1", input: 500, cachedInput: 400, output: 10, contextTokens: 900 }));
+    recorder.observe(completed("chat", "t1", 2_000));
+    expect(recorder.settle("chat")).not.toHaveProperty("cacheWrite");
   });
 
   it("links a delegated turn, a resumed turn and a room handoff to the turns that started them", () => {
