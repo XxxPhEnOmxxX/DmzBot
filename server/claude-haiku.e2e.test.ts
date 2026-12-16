@@ -3,16 +3,12 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 
 it("offers Haiku 5.5 and sends a saved selection to the Claude CLI", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.296" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_VERSION: "2.1.296" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const selection = { instanceId: "claude", model: "claude-haiku-5-5" };
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]);
+  const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env });
   try {
-    const response = await fetch(`${fixture.info.url}/api/bots`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: "Haiku fixture", modelSelection: selection, requireAvailableModel: true }),
-    });
-    const created = await response.json() as { bot: { id: string; threadId: string; modelSelection: unknown } };
+    const response = await fixture.api!("POST", "/api/bots", { name: "Haiku fixture", modelSelection: selection, requireAvailableModel: true });
+    const created = response.body as { bot: { id: string; threadId: string; modelSelection: unknown } };
     expect(response.status, JSON.stringify(created)).toBe(201);
     expect(created.bot.modelSelection).toEqual(selection);
     const { bot } = created;
