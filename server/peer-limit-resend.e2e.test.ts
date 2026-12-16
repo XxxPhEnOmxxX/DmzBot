@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const LIMIT = "You've hit your weekly limit · resets Oct 12 at 2:30pm (Asia/Calcutta)";
 const BACKUP_REPLY = "done from fake codex";
@@ -25,23 +26,23 @@ async function withHandoffFixture(helperPlan: Record<string, unknown>, check: (f
   control: (...args: string[]) => Promise<any>;
   dataDir: string; codexTurns: () => any[]; turns: () => any[]; chief: any; specialist: any; brief: string; evidence: unknown[];
 }) => Promise<void>) {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, ["codex"]);
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, ["codex"], undefined, undefined, undefined, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   const codexDump = join(dataDir, "codex-dump.json");
   const planPath = join(dataDir, "room-plan.json");
   const evidence: unknown[] = [{ url }];
   let server: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json", },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, fixture.auth!);
     const result: any = await response.json();
     expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result;
   };
   const control = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]) as any;
+    const result = await runControlDmz([...args], { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };
@@ -55,7 +56,7 @@ async function withHandoffFixture(helperPlan: Record<string, unknown>, check: (f
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: true }), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {
@@ -68,8 +69,13 @@ async function withHandoffFixture(helperPlan: Record<string, unknown>, check: (f
     // The starter Chief would answer a failed run with a turn of its own; stepped down, only the turns under test run.
     const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; chiefOfStaff?: boolean }> };
     await api("PATCH", `/api/bots/${bots.find((bot) => bot.chiefOfStaff)!.id}`, { chiefOfStaff: false });
-    const { bot: chief } = await control("new-bot", "--name", "Limit Chief", "--section", "Leadership");
-    const { bot: specialist } = await control("new-bot", "--name", "Limit specialist", "--section", "Engineering");
+    // Naming a department is the administrator's, which the fixture's script token is not: the owner's session makes these.
+    const newBot = async (name: string, section: string) => {
+      const { bot } = await api("POST", "/api/bots", { name, section });
+      return { ...bot, activeTaskId: bot.threadId };
+    };
+    const chief = await newBot("Limit Chief", "Leadership");
+    const specialist = await newBot("Limit specialist", "Engineering");
     await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true });
     const own = (await api("GET", "/api/bots")).bots.find((entry: any) => entry.id === specialist.id).modelSelection;
     await api("PATCH", `/api/bots/${specialist.id}/tasks/${specialist.activeTaskId}`, { modelSelection: { ...own, instanceId: "helper" }, updateBotDefault: true });
