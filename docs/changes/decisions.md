@@ -2303,3 +2303,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - tirar um servidor restringe (`bots.manage`); dar um servidor ao bot, ou voltar a “todos”, amplia e exige também `bots.trust`;
   - fica fora: criar, configurar, autenticar ou remover servidores MCP, que seguem pela ferramenta `mcp_server`;
   - critério de aceite novo: um bot tira um servidor MCP de outro pela `app_settings` e o próximo turno do outro sai sem esse servidor; dar o servidor sem `bots.trust` é recusado.
+
+<a id="impedimentos-da-16-02"></a>
+
+## 2026-12-16 — Impedimentos da 2026-12-16-02, catálogo na 16-03 e registro da 16-04
+
+- **Origem:** relatório do executor #2 (`relatorios/2026-12-16-02-executor.md`): (1) o Claude só aceita seleção de MCP (`shared/tool-scope-support.ts:7`); excluir `native:` faz o turno falhar em `assertToolScopeSupported`; (2) `server/routes/bot-patch.ts` recusa com 409 toda ampliação de `toolScope` e `mcpServers` vinda de loopback sem Origin enquanto algum bot trabalha, o que inclui a `app_settings` e o Desfazer de uma restrição. E o pedido do usuário: “a seleção tem que ficar em um catálogo estruturado e organizado”.
+- **Citação:** “Todas recomendações”, em 2026-12-16.
+- **Efeito:**
+  - impedimento 1, opção A: a 16-02 mantém o escopo; nos motores com seleção nativa a exclusão de `native:` vale; num bot Claude ela é recusada com o motivo da tela, e o critério 1 passa a ser: num bot Claude, excluir uma ferramenta MCP (`mcp:<servidor>:<ferramenta>`) tira-a do próximo turno; num motor com seleção nativa (Pi, driver falso), excluir `native:edit` a tira; o mesmo valor num bot Claude é recusado;
+  - o suporte a nativas no Claude vira a 2026-12-16-04 (ajuste), depois do merge da 2026-12-16-01;
+  - impedimento 2, opção B: pela `app_settings` um bot só restringe (`toolScope`, `mcpServers`, skills nativas); ampliar e desfazer uma restrição ficam na tela, com a pessoa; a invariante da rota não muda; os critérios 2, 3 e 4 e o da `mcp-na-16-02` passam a exigir a recusa de toda ampliação vinda da `app_settings`, com o motivo apontando a tela, e o Desfazer da entrada é recusado do mesmo modo quando amplia; `bots.trust` não entra nesta mudança;
+  - catálogo: a 2026-12-16-03 cria o catálogo estruturado (nativas do motor, ferramentas do DmzBot por grupo, servidores MCP e suas ferramentas, skills; descrição e custo aproximado em tokens), base dos perfis por papel; a relação com o catálogo de recursos externos da 2026-12-13-12 se decide no grilling dela; na 16-02, o `get` das entradas novas devolve as opções disponíveis para o bot agrupadas por essas origens, sem dado novo.
