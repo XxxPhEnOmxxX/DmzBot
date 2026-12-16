@@ -2,7 +2,12 @@ export interface PromptTokenUsage {
   input: number;
   output: number;
   cachedInput?: number;
+  /** Absent where the agent does not report them (ACP `thoughtTokens`, `cachedWriteTokens`). */
+  reasoning?: number;
+  cacheWrite?: number;
 }
+
+const reported = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
 /** The token usage a prompt reply reports: opencode 1.18.18 at the result root, grok and gemini under `_meta`. */
 export function promptTokenUsage(result: any): PromptTokenUsage | null {
@@ -17,5 +22,7 @@ export function promptTokenUsage(result: any): PromptTokenUsage | null {
     input: cachedRead !== null && exclusive ? input + cachedRead : input,
     output,
     ...(cachedRead !== null ? { cachedInput: exclusive ? cachedRead : Math.min(cachedRead, input) } : {}),
+    ...(reported(usage.thoughtTokens) ? { reasoning: usage.thoughtTokens } : {}),
+    ...(reported(usage.cachedWriteTokens) ? { cacheWrite: usage.cachedWriteTokens } : {}),
   };
 }

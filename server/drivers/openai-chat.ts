@@ -48,6 +48,7 @@ interface Usage {
   input: number;
   output: number;
   cachedInput?: number;
+  reasoning?: number;
 }
 export interface Completion {
   text: string;
@@ -68,7 +69,7 @@ interface CompletionJson extends ProviderBody {
     delta?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown; reasoning_details?: unknown; tool_calls?: unknown; function_call?: unknown };
     finish_reason?: string | null;
   }>;
-  usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; cost?: number };
+  usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; completion_tokens_details?: { reasoning_tokens?: number }; cost?: number };
   /** Groq reports streaming usage in its final x_groq envelope. */
   x_groq?: { usage?: CompletionJson["usage"] };
 }
@@ -135,10 +136,11 @@ interface RuntimeOptions<Config> {
   localConcurrency?: number;
 }
 const usageFrom = (usage: CompletionJson["usage"]): Usage | null => {
-  const cachedInput = usage?.prompt_tokens_details?.cached_tokens;
+  const cachedInput = usage?.prompt_tokens_details?.cached_tokens, reasoning = usage?.completion_tokens_details?.reasoning_tokens;
   return usage
     ? { input: usage.prompt_tokens ?? 0, output: usage.completion_tokens ?? 0,
-        ...(typeof cachedInput === "number" && Number.isFinite(cachedInput) && cachedInput >= 0 ? { cachedInput } : {}) }
+        ...(typeof cachedInput === "number" && Number.isFinite(cachedInput) && cachedInput >= 0 ? { cachedInput } : {}),
+        ...(typeof reasoning === "number" && Number.isFinite(reasoning) && reasoning >= 0 ? { reasoning } : {}) }
     : null;
 };
 
@@ -695,6 +697,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             usage.input += completion.usage.input;
             usage.output += completion.usage.output;
             if (completion.usage.cachedInput !== undefined) usage.cachedInput = (usage.cachedInput ?? 0) + completion.usage.cachedInput;
+            if (completion.usage.reasoning !== undefined) usage.reasoning = (usage.reasoning ?? 0) + completion.usage.reasoning;
             hasUsage = true;
             room?.measured(messages, tools.definitions, completion.usage.input);
             // A request bigger than the refused window went through: the server was given more context since.

@@ -94,6 +94,7 @@ interface StepUsage {
   output: number;
   /** Undefined when the provider did not say how much input came from its cache. */
   cachedInput: number | undefined;
+  cacheWrite?: number;
 }
 
 /** A `step.end` loop event's usage. Kimi counts `inputOther` without the cache read, so input adds it back. */
@@ -110,6 +111,7 @@ export function kimiStepUsage(record: unknown): StepUsage | null {
     input: other + (count(usage.inputCacheCreation) ?? 0) + (cachedInput ?? 0),
     output,
     cachedInput,
+    cacheWrite: count(usage.inputCacheCreation),
   };
 }
 
@@ -121,15 +123,16 @@ function mainTurnEnded(record: unknown): { turnId: string | undefined } | null {
 
 /** Sums the steps; null when no call reported a token, since Kimi writes zeros for a provider that reported none. */
 export function sumKimiSteps(steps: readonly StepUsage[], last?: StepUsage): KimiPromptTokens | null {
-  let input = 0, output = 0, cachedInput: number | undefined = 0;
+  let input = 0, output = 0, cachedInput: number | undefined = 0, cacheWrite = 0;
   for (const step of steps) {
     input += step.input;
     output += step.output;
     cachedInput = cachedInput === undefined || step.cachedInput === undefined ? undefined : cachedInput + step.cachedInput;
+    cacheWrite += step.cacheWrite ?? 0;
   }
   if (input + output <= 0) return null;
   const context = last ? last.input + last.output : 0;
-  return { input, output, ...(cachedInput !== undefined ? { cachedInput } : {}), ...(context > 0 ? { contextTokens: context } : {}) };
+  return { input, output, ...(cachedInput !== undefined ? { cachedInput } : {}), ...(cacheWrite > 0 ? { cacheWrite } : {}), ...(context > 0 ? { contextTokens: context } : {}) };
 }
 
 /**

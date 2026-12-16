@@ -84,10 +84,16 @@ const STALE_MS = 30 * 60_000;
 /** An expected start that never came (a refused dispatch, a held room member) must not adopt a later turn. */
 const EXPECT_TTL_MS = 60_000;
 
-/** Claude reports each model call; Codex a thread's running total; the OpenAI-style chat engines a turn's running total. */
-const PER_CALL = new Set(["claudeAgent"]);
+/** Claude and pi report each model call; Codex a thread's running total; the OpenAI-style chat engines a turn's running
+ * total, and the ACP agents a prompt's total, beside context-only reports. Muse's session/tokenUsage is not classified. */
+const PER_CALL = new Set(["claudeAgent", "piAgent"]);
 const THREAD_TOTALS = new Set(["codex"]);
-const TURN_TOTALS = new Set(["grok", "groq", "greenference", "modelgo", "cerebras", "mistral", "minimax", "meta", "openai-compat"]);
+const TURN_TOTALS = new Set([
+  "grok", "groq", "greenference", "modelgo", "cerebras", "mistral", "minimax", "meta", "openai-compat",
+  "antigravityAgent", "clineAgent", "commandCodeAgent", "copilotAgent", "customAcp", "deepseekAgent", "devinAgent", "droidAgent",
+  "geminiAgent", "grokAgent", "hermesAgent", "kimiAgent", "kiroAgent", "minimaxCodeAgent", "mistralVibeAgent", "ompAgent",
+  "opencodeGo", "qoderAgent", "qwenAgent",
+]);
 const MAX_LINKS = 5_000;
 const ENDED_GRACE_MS = 120_000;
 const RECEIPT_SLACK_MS = 3_000;
@@ -261,6 +267,7 @@ export function createTraceRecorder(options: { dataDir: string; now?: () => numb
       const delta = before && difference(reported, before);
       if (delta) addTokens(step, delta);
     } else if (TURN_TOTALS.has(turn.provider)) {
+      if (event.input <= 0 && event.output <= 0) return;
       const delta = difference(reported, turn.turnTotals ?? zero());
       turn.turnTotals = reported;
       if (delta) addTokens(step, delta);

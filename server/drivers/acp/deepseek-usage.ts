@@ -26,6 +26,7 @@ interface StepUsage {
   input: number;
   output: number;
   cachedInput: number;
+  cacheWrite: number;
 }
 
 const count = (value: unknown): number | undefined =>
@@ -38,20 +39,21 @@ export function deepseekStepUsage(record: unknown): StepUsage | null {
   const data = value.data, usage = data?.usage;
   const input = count(usage?.inputTokens), output = count(usage?.outputTokens);
   if (input === undefined || output === undefined) return null;
-  const cachedInput = count(usage?.cacheReadTokens) ?? 0;
-  return { turn: data?.turn, input: input + cachedInput + (count(usage?.cacheWriteTokens) ?? 0), output, cachedInput };
+  const cachedInput = count(usage?.cacheReadTokens) ?? 0, cacheWrite = count(usage?.cacheWriteTokens) ?? 0;
+  return { turn: data?.turn, input: input + cachedInput + cacheWrite, output, cachedInput, cacheWrite };
 }
 
 export function sumDeepSeekSteps(steps: readonly StepUsage[], last?: StepUsage): DeepSeekPromptTokens | null {
-  let input = 0, output = 0, cachedInput = 0;
+  let input = 0, output = 0, cachedInput = 0, cacheWrite = 0;
   for (const step of steps) {
     input += step.input;
     output += step.output;
     cachedInput += step.cachedInput;
+    cacheWrite += step.cacheWrite;
   }
   if (input + output === 0) return null;
   const context = last ? last.input + last.output : 0;
-  return { input, output, cachedInput, ...(context > 0 ? { contextTokens: context } : {}) };
+  return { input, output, cachedInput, ...(cacheWrite > 0 ? { cacheWrite } : {}), ...(context > 0 ? { contextTokens: context } : {}) };
 }
 
 async function sessionWorkspace(sessions: string, sessionId: string): Promise<string | undefined> {

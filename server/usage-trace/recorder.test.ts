@@ -75,6 +75,28 @@ describe("trace recorder", () => {
     expect(recorder.settle("chat")).not.toHaveProperty("cacheWrite");
   });
 
+  it("books a pi turn's calls, each reported once with the cache it wrote", () => {
+    const recorder = createTraceRecorder({ dataDir: dataDir() });
+    recorder.observe(started("pi", "t1", 0, "piAgent"));
+    recorder.observe(usage("pi", "t1", 1_000, { input: 500, cachedInput: 400, cacheWrite: 50, output: 10, contextTokens: 550 }, "piAgent"));
+    recorder.observe(tool("pi", "t1", 1_100, "call_1", "bash"));
+    recorder.observe(done("pi", "t1", 1_500, "call_1"));
+    recorder.observe(usage("pi", "t1", 2_000, { input: 600, cachedInput: 500, cacheWrite: 20, output: 30, contextTokens: 620 }, "piAgent"));
+    recorder.observe(completed("pi", "t1", 2_500));
+    expect(recorder.settle("pi")).toMatchObject({ steps: 2, cacheWrite: 70 });
+  });
+
+  it.each(["kimiAgent", "geminiAgent", "antigravityAgent", "customAcp"])("books an ACP turn's reported totals for %s, skipping context-only reports", (provider) => {
+    const recorder = createTraceRecorder({ dataDir: dataDir() });
+    recorder.observe(started("acp", "t1", 0, provider));
+    recorder.observe(usage("acp", "t1", 500, { input: 0, output: 0, contextTokens: 9_000 }, provider));
+    recorder.observe(usage("acp", "t1", 1_000, { input: 800, cachedInput: 300, cacheWrite: 40, output: 90, reasoning: 25 }, provider));
+    recorder.observe(usage("acp", "t1", 1_200, { input: 0, output: 0, contextTokens: 9_900 }, provider));
+    recorder.observe(usage("acp", "t1", 1_500, { input: 800, cachedInput: 300, cacheWrite: 40, output: 90, reasoning: 25 }, provider));
+    recorder.observe(completed("acp", "t1", 2_000));
+    expect(recorder.settle("acp")).toMatchObject({ cacheWrite: 40, reasoning: 25 });
+  });
+
   it("links a delegated turn, a resumed turn and a room handoff to the turns that started them", () => {
     const recorder = createTraceRecorder({ dataDir: dataDir() });
     recorder.observe(started("chief", "c1", 0));
