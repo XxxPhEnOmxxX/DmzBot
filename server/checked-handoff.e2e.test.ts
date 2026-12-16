@@ -1,12 +1,19 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import { coordinateMessageMax } from "./too-long.ts";
 
 // A worker hands its result to a checker with the person's request and source: both must arrive whole, or the check
 // compares against something the person never gave.
+
+/** The owner's request to this fixture, as the MCP client's `request` makes it: the JSON answer, or a failed test. */
+async function asOwner(session: VerificationServer, path: string, options: RequestInit = {}): Promise<any> {
+  const response = await fixtureFetch(session.info.url + path, options, session.auth!);
+  expect(response.ok, `${path}: ${response.status}`).toBe(true);
+  return response.json();
+}
 
 const told = (turn: any): string => {
   const content = turn.prompt?.message?.content;
@@ -14,9 +21,9 @@ const told = (turn: any): string => {
 };
 
 async function fixture(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
-  const api = (path: string, options: RequestInit = {}) => request(path, options, session.info.url) as Promise<any>;
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+  const api = (path: string, options: RequestInit = {}) => asOwner(session, path, options);
   try {
     const worker = (await cli("new-bot", "--name", "Nib")).bot;
     const checker = (await cli("new-bot", "--name", "Vera")).bot;
@@ -90,8 +97,8 @@ it("refuses a report-back thread brief longer than a hand-off carries instead of
 
 it("says which other provider's AI a checker would start on only when asked: null with one provider, the other with two", async () => {
   for (const extra of [[], ["codex"]] as const) {
-    const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [...extra]);
-    const api = (path: string) => request(path, {}, session.info.url) as Promise<any>;
+    const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, [...extra], undefined, undefined, undefined, { serverMode: true });
+    const api = (path: string) => asOwner(session, path);
     try {
       const plain = await api("/api/bot-defaults");
       expect(plain.modelSelection.instanceId).toBe("claude");
