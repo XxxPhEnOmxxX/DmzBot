@@ -253,6 +253,18 @@ export function volatileSectionChanges(
   };
 }
 
+/** The note a request-per-turn driver puts on the newest message, against what the message that last carried the volatile
+ * half held: by section when the turn and that message both list them, otherwise the half whole; empty when nothing changed. */
+export function heldVolatileNote(halves: PromptHalves, held: { volatile?: string; sections?: VolatileSectionPrints }, mentionTurn: boolean): string {
+  if (halves.stable === null) return "";
+  const volatile = halves.volatile.trim();
+  if (halves.sections && held.sections && held.volatile !== undefined) {
+    return volatileSectionsNote(volatileSectionChanges(halves.sections, held.sections, mentionTurn ? ["mentions"] : []));
+  }
+  const unchanged = !mentionTurn && held.volatile === volatile && !(halves.sections && held.volatile !== undefined);
+  return unchanged ? "" : volatileContextNote(volatile, Boolean(held.volatile));
+}
+
 export const VOLATILE_SECTIONS_NOTE_PREFIX =
   "These parts of your instructions changed. Each one replaces your earlier copy of the same part; the parts not named here still stand as they were.";
 

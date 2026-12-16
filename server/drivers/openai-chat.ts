@@ -13,7 +13,7 @@ import { chatToolLimitFor, chatToolLimitKey } from "../tool-count-limit.ts";
 import { conversationServerRank } from "../tool-usage.ts";
 import { modelContextWindow } from "../model-context-window.ts";
 import { assertImageTransport, chatImageBudget, chatToolImages, chatUserContent, type ChatContentPart } from "./chat-images.ts";
-import { promptHalves, volatileContextNote, volatileSectionChanges, volatileSectionPrints, volatileSectionsNote, withContextNote } from "./prompt-split.ts";
+import { heldVolatileNote, promptHalves, volatileSectionPrints, withContextNote } from "./prompt-split.ts";
 import { createChatToolApproval, refusal } from "./chat-tool-approval.ts";
 import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, CUT_REPLY_NOTE, cutReplyContinues, cutReplyWillContinue, object, redactAskQuestions, replayableToolCalls, toolArguments, type ChatToolCall } from "./openai-chat-protocol.ts";
 import { ContinuedReply, MaskedDeltas, maskSecretHalves } from "./cut-reply-text.ts";
@@ -449,12 +449,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
     const transcript = turn.transcript ?? [];
     const replay = conversations.replay(conversationKey(turn), transcript, model);
     const volatile = halves.volatile.trim();
-    // By section when this turn and the message that last carried the half both list them; otherwise the half whole.
-    const changes = halves.sections && replay.sections && replay.volatile !== undefined
-      ? volatileSectionChanges(halves.sections, replay.sections, turn.mentionTurn ? ["mentions"] : []) : null;
-    const note = halves.stable === null ? "" : changes ? volatileSectionsNote(changes)
-      : !turn.mentionTurn && replay.volatile === volatile && !(halves.sections && replay.volatile !== undefined) ? ""
-      : volatileContextNote(volatile, Boolean(replay.volatile));
+    const note = heldVolatileNote(halves, replay, Boolean(turn.mentionTurn));
     const sections = halves.sections ? { sections: volatileSectionPrints(halves.sections) } : {};
     const textOnly = (text: string) => !options.computerUse || seesImages(turn) || !(turn.images?.length || turn.videos?.length) ? text
       : `${text}\n\n${TEXT_ONLY_ATTACHMENT_NOTE}`;
