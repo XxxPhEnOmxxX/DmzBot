@@ -10,7 +10,7 @@ import { launchRestartableServer, type RestartableServer } from "./testing/resta
 const ASK = { tool: "request_credential", arguments: { label: "Mailbox password", reason: "To read the mail.", delivery: "ref" } };
 
 async function scenario(test: (f: Awaited<ReturnType<typeof fixture>>) => Promise<void>): Promise<void> {
-  const server = await launchRestartableServer({ scripted: true });
+  const server = await launchRestartableServer({ scripted: true, serverMode: true });
   try {
     await test(await fixture(server));
   } finally {
@@ -19,12 +19,11 @@ async function scenario(test: (f: Awaited<ReturnType<typeof fixture>>) => Promis
 }
 
 async function fixture(server: RestartableServer) {
-  const { url, planPath, dataDir } = server;
+  const { planPath, dataDir } = server;
   const api = async (path: string, body?: unknown, method = body === undefined ? "GET" : "POST") => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const parsed = await response.json() as any;
-    expect(response.status, `${method} ${path}: ${JSON.stringify(parsed)}`).toBeLessThan(300);
-    return parsed;
+    const answer = await server.api!(method, path, body);
+    expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
+    return answer.body as any;
   };
   const bot = (await api("/api/bots", { name: "Postie" })).bot;
   const chief = (await api("/api/bots", { name: "Clive" })).bot;

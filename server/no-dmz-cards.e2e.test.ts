@@ -5,19 +5,21 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const key = "no-dmz-cards-capability";
 let fixture: VerificationServer;
 let child: ChildProcess;
 
 const api = async (method: string, path: string, body?: unknown, token?: string) => {
-  const response = await fetch(fixture.info.url + path, {
-    method, headers: { "content-type": "application/json", origin: fixture.info.url, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+  // A bot's internal route carries its capability and no person; every other request is the owner's.
+  const response = await fixtureFetch(fixture.info.url + path, {
+    method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000),
-  });
+  }, token ? null : fixture.auth!);
   return { status: response.status, body: await response.json() as any };
 };
 const mint = async (botId: string, threadId: string) => {
@@ -48,28 +50,29 @@ const decided = async (requestId: string, level: "full" | "auto") => {
 };
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer();
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const port = Number(new URL(fixture.info.url).port);
   for (const name of ["Full Chief", "Auto Chief", "Full Mate", "Auto Mate"]) {
-    const created = await api("POST", "/api/bots", { name, section: name.startsWith("Full") ? "Full team" : "Auto team" });
+    // Open to everyone, as every bot was in local mode: a private bot's team shares no memory.
+    const created = await api("POST", "/api/bots", { name, section: name.startsWith("Full") ? "Full team" : "Auto team", visibility: "everyone" });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
   }
-  for (const name of ["Full Chief", "Auto Chief"]) expect((await api("PATCH", `/api/bots/${(await bot(name)).id}`, { chiefOfStaff: true })).status).toBe(200);
-  for (const name of ["Auto Chief", "Auto Mate"]) expect((await api("PATCH", `/api/bots/${(await bot(name)).id}`, { approvalMode: "auto" })).status).toBe(200);
+    for (const name of ["Auto Chief", "Auto Mate"]) expect((await api("PATCH", `/api/bots/${(await bot(name)).id}`, { approvalMode: "auto" })).status).toBe(200);
   await waitForExit(fixture.child, { signal: "SIGTERM" });
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...verificationServerEnvironment({}, fixture.info.dataDir, port), DMZ_TEST_INTERNAL_CAPABILITY_KEY: key },
+    env: { ...verificationServerEnvironment({}, fixture.info.dataDir, port, { serverMode: true }), DMZ_TEST_INTERNAL_CAPABILITY_KEY: key },
     stdio: ["ignore", log, log],
   });
   closeSync(log);
   const deadline = Date.now() + 20_000;
-  while (Date.now() < deadline) {
-    try { if ((await fetch(fixture.info.url + "/api/health")).ok) return; } catch {}
-    await new Promise((resolve) => setTimeout(resolve, 20));
+  let up = false;
+  while (!up && Date.now() < deadline) {
+    try { up = (await fetch(fixture.info.url + "/api/health")).ok; } catch {}
+    if (!up) await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  throw new Error(`server did not start; see ${fixture.info.logPath}`);
+  if (!up) throw new Error(`server did not start; see ${fixture.info.logPath}`);
 }, 60_000);
 
 afterAll(async () => {
@@ -84,6 +87,15 @@ it("creates new bots at Full access by default, and keeps the narrower level a p
 });
 
 describe.each([["Full", "full"], ["Auto", "auto"]] as const)("a bot at %s", (prefix, level) => {
+  // Server mode keeps one Chief per person, so each level promotes its own; a bot's capability acts for whoever wrote in
+  // the conversation, so the owner asks it for the work first.
+  beforeAll(async () => {
+    const chief = await bot(`${prefix} Chief`);
+    expect((await api("PATCH", `/api/bots/${chief.id}`, { chiefOfStaff: true })).status).toBe(200);
+    expect((await api("POST", `/api/bots/${chief.id}/messages`, { text: "Set things up.", threadId: chief.threadId })).status).toBe(202);
+    await vi.waitFor(async () => { if ((await bot(`${prefix} Chief`)).busy) throw new Error("the Chief is still working"); }, { timeout: 20_000, interval: 100 });
+  }, 60_000);
+
   it("changes its own profile and working folder, and a teammate's profile, with Undo on each", async () => {
     const chief = await bot(`${prefix} Chief`);
     const mate = await bot(`${prefix} Mate`);
@@ -147,17 +159,23 @@ describe.each([["Full", "full"], ["Auto", "auto"]] as const)("a bot at %s", (pre
 
   it("saves a team fact with no card, and Undo takes it back out", async () => {
     const chief = await bot(`${prefix} Chief`);
-    const token = await mint(chief.id, chief.threadId);
-    const saved = await api("POST", "/api/internal/team-memory", { fromBotId: chief.id, fromThreadId: chief.threadId,
+    // A private chat publishes no section memory in server mode, so the fact is saved from a room.
+    const room = await api("POST", "/api/groups", { name: `${prefix} room`, memberIds: [chief.id, (await bot(`${prefix} Mate`)).id],
+      setup: { bulletin: "", defaultResponder: { kind: "member", botId: chief.id } } });
+    expect(room.status, JSON.stringify(room.body)).toBe(201);
+    const threadId = room.body.group.threadId as string;
+    expect((await api("POST", `/api/groups/${room.body.group.id}/messages`, { text: "Note our goals." })).status).toBe(202);
+    const token = await mint(chief.id, threadId);
+    const saved = await api("POST", "/api/internal/team-memory", { fromBotId: chief.id, fromThreadId: threadId,
       kind: "term", name: `${prefix} OKR`, detail: "The quarter's three goals." }, token);
     expect(saved.status, JSON.stringify(saved.body)).toBe(201);
     expect(saved.body.state).toBe("applied");
     const section = encodeURIComponent(`${prefix} team`);
     const terms = async () => ((await api("GET", `/api/team-memory?section=${section}`)).body.entries as any[]).filter((entry) => entry.status === "accepted").map((entry) => entry.name);
     expect(await terms()).toContain(`${prefix} OKR`);
-    await notice(chief.threadId, saved.body.requestId);
+    await notice(threadId, saved.body.requestId);
     await decided(saved.body.requestId, level);
-    expect((await undo(chief.threadId, saved.body.requestId)).body).toMatchObject({ ok: true, undone: true });
+    expect((await undo(threadId, saved.body.requestId)).body).toMatchObject({ ok: true, undone: true });
     expect(await terms()).not.toContain(`${prefix} OKR`);
   });
 });

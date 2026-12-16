@@ -1,13 +1,14 @@
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("applies independent creation templates through the real isolated HTTP routes", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const data = await response.json() as any;
     expect(response.status, JSON.stringify(data)).toBe(status);
     return data;
@@ -45,7 +46,8 @@ it("applies independent creation templates through the real isolated HTTP routes
     expect(optOut.title).toBe("");
     expect((await api("GET", `/api/bots/${optOut.id}/skills`)).skills).toHaveLength(0);
     const restricted = (await api("POST", "/api/bots", { useDefaults: false, name: "Restricted draft", visibility: "admins" }, 201)).bot;
-    expect(restricted.visibility).toBe("admins");
+    // Server mode keeps what a person creates restricted to them by key.
+    expect(restricted.visibility).toEqual({ people: [expect.any(String)] });
     const beforeInvalid = (await api("GET", "/api/bots")).bots.length;
     await api("POST", "/api/bots", { name: "Invalid audience", visibility: { people: 42 } }, 400);
     expect((await api("GET", "/api/bots")).bots.length).toBe(beforeInvalid);
