@@ -19,11 +19,11 @@ too) into areas, and runs only the jobs some area can affect:
 | docs | `*.md` at the root, everything under `docs/` and `apps/docs/`, `.github/FUNDING.yml` | lint, the docs tests (the three vitest files that read the docs) on Linux |
 | locales | `src/locales/*.json` except `en.json`, `src/locales/*.test.ts` | the build, the locale tests: every `src/` test and `scripts/generate-locale.test.mjs` in two Linux shards, with the Electron node tests |
 | web | the rest of `src/`, `public/`, the root `*-preview.html` pages | the build, the renderer tests (every `src/`, `scripts/` and `electron/` test, the `*.ui.e2e` journeys, and the tests elsewhere that load or read a renderer file, `RENDERER_TESTS_ELSEWHERE`) in two Linux shards with the Electron node tests, the renderer smoke |
-| web shared | `src/locales/en.json`, `src/locales/index.ts`, `src/testing/all-locales.ts` | the build, the eight Linux shards, the renderer smoke |
+| web shared | `src/locales/en.json`, `src/locales/index.ts`, `src/testing/all-locales.ts` | the build, the twelve Linux shards, the renderer smoke |
 | script tests | `scripts/**/*.test.*` | the Linux shards (and Windows', see Windows), and a job that runs the changed test itself (`JOB_TESTS`: the renderer smoke, browser identity) |
-| server | `server/`, `shared/`, `companion/`, `evals/`, `skills/`, `deploy/`, the composio broker, the Dockerfile, and the renderer files the server or a smoke loads | the build, Linux shards (and Windows', see Windows), packaged server, the macOS smokes, renderer smoke, Linux package; behavior evals, browser identity and the browser driver only when the change touches a file their tests load (below) |
-| Windows computer control | the `electron/` modules that start computer control and lend a PC's screen: `cua`, `cua-failure`, `cua-connection`, `capabilities`, `screen-status`, `shared-cua-connection`, `shared-computer-access`, `lent-screen-tools`, `lent-screen-failures`, `paced-typing` | the same as server, and Windows CUA |
-| desktop | the rest of `electron/`, `build/`, `electron-builder.yml`, `index.html` | the same as server |
+| server | `server/`, `shared/`, `companion/`, `evals/`, `skills/`, `deploy/`, the composio broker, the Dockerfile, and the renderer files the server or a smoke loads | the build, Linux shards (and Windows', see Windows), packaged server, the macOS smokes, renderer smoke; behavior evals, browser identity and the browser driver only when the change touches a file their tests load (below) |
+| Windows computer control | the `electron/` modules that start computer control and lend a PC's screen: `cua`, `cua-failure`, `cua-connection`, `capabilities`, `screen-status`, `shared-cua-connection`, `shared-computer-access`, `lent-screen-tools`, `lent-screen-failures`, `paced-typing` | the same as desktop, and Windows CUA |
+| desktop | the rest of `electron/`, `build/`, `electron-builder.yml`, `index.html` | the same as server, and the Linux package |
 | control plane | `cloudflare/control-plane/` | the control-plane job |
 | announcements | `announcements/`: the cards file, its JSON Schema and pictures | nothing beyond `static`, which validates them |
 | everything | anything else: `.github/` workflows, `package.json`, the lockfile and workspace, tsconfig, vite and vitest config, `third_party/`, `scripts/` code, unknown paths | every job |
@@ -64,13 +64,17 @@ run the union of their jobs. Why the mapping is what it is:
   selects that job whatever its area. The packaged Linux app, the macOS smokes
   and the renderer smoke start the whole server, so
   every server change runs them.
+- A server change alone leaves out the Linux package: building the installer
+  takes about ten minutes, longer than any shard. It runs for the desktop app,
+  the packaging, the dependencies, the scripts and `full-ci`, so a server change
+  that breaks only the installed Linux app shows in the next such run.
 - A renderer change runs the renderer's tests on two shards instead of the
-  whole suite on eight. Every test loads `src/testing/all-locales.ts` and
+  whole suite on twelve. Every test loads `src/testing/all-locales.ts` and
   `src/locales/index.ts` (vite.config.ts's setup), and tests across the server
-  read English, so those three files run the eight shards.
+  read English, so those three files run the twelve shards.
   `scripts/ci-scope.test.ts` fails when a test outside `src/`, `scripts/` and
   `electron/` loads or reads a renderer file without being listed. A change to
-  both the renderer and another catalog runs the eight shards, since both
+  both the renderer and another catalog runs the twelve shards, since both
   subsets would run every `src/` test.
 - English (`en.json`) is the text every test reads, so it is web shared. Other
   catalogs are read only by `src/` tests, the locale generator's test and an
@@ -126,7 +130,7 @@ sets (`laneOf` in `scripts/ci-scope.mjs`):
 | Event | Lane | What runs |
 | --- | --- | --- |
 | `pull_request` | its areas | the table above, with Linux shards (less the slow e2e files the change does not reach, Slow e2e files below), and Windows jobs, in four shards, only for a change that can break Windows (Windows below) |
-| `push` to main, `merge_group` | main | static (lint and the CI checks), the build, the eight Linux and eight Windows shards with the Electron node tests, the macOS smokes job, behavior evals, the Linux and Windows packaged server smokes, the open-source edition, the control plane, the renderer smoke and Linux and Windows browser identity |
+| `push` to main, `merge_group` | main | static (lint and the CI checks), the build, the twelve Linux and eight Windows shards with the Electron node tests, the macOS smokes job, behavior evals, the Linux and Windows packaged server smokes, the open-source edition, the control plane, the renderer smoke and Linux and Windows browser identity |
 | `schedule` (nightly, 21:17 UTC), `workflow_dispatch` (manual runs, the release branch's CI that `prepare-release.yml` starts, and the release lane) | full | every job on every platform: also the Windows and macOS shards, the Windows packaged server and Windows CUA smokes, Windows and macOS browser identity, the browser driver on all three, the Linux package and the Linux ARM64 installer |
 
 The main lane runs Linux, Windows and one macOS job. The macOS shards, the
@@ -165,8 +169,8 @@ run in the Windows Vitest/Electron jobs.
 
 ## Vitest shards
 
-The slowest shard sets how long a PR and a release wait. Linux and Windows run
-eight shards each, macOS five (the full lane only); `scripts/ci-scope.mjs`
+The slowest shard sets how long a PR and a release wait. Linux runs twelve
+shards, Windows eight, macOS five (the full lane only); `scripts/ci-scope.mjs`
 builds the matrix. A pull request that runs Windows (unless it is labelled
 `full-ci`) runs it in four shards of four files at once (`PR_VITEST_SHARDS`,
 `PR_VITEST_WORKERS`): eight shards of
@@ -242,10 +246,10 @@ $env:DMZ_VITEST_WORKERS = "2"
 pnpm exec vitest run --shard=3/8
 ```
 
-The full Linux shard 3/8 uses a POSIX shell:
+The full Linux shard 3/12 uses a POSIX shell:
 
 ```sh
-DMZ_VITEST_E2E=all DMZ_VITEST_SUBSET= DMZ_VITEST_WORKERS=4 pnpm exec vitest run --shard=3/8
+DMZ_VITEST_E2E=all DMZ_VITEST_SUBSET= DMZ_VITEST_WORKERS=4 pnpm exec vitest run --shard=3/12
 ```
 
 Docs and locale jobs select smaller file lists and have their own shard
@@ -356,7 +360,7 @@ run's gate reports. Marking it ready (`ready_for_review`) starts CI with the
 checks its change selects. The static job reads the draft state and labels
 from GitHub when it runs, so a re-run after marking it ready sees it.
 
-To run every check a pull request can run (every job, the eight Linux and
+To run every check a pull request can run (every job, the twelve Linux and
 eight Windows shards) whatever it changes, a draft or not, add the `full-ci`
 label and re-run the CI workflow (or push). As with `windows`, adding the label
 alone starts nothing.
@@ -545,7 +549,7 @@ instead (Settings → Secrets and variables → Actions → Variables; anything 
   get on GitHub, and the tests that skip without `ffmpeg` on GitHub run
   against Boat's older one.
 - **One loopback for every lane.** On GitHub each shard has a machine; here
-  eight shards' workers are all numbered 1 to 4, so they picked the same test
+  twelve shards' workers are all numbered 1 to 4, so they picked the same test
   ports, and servers of one shard answered another's tests (403 "came through
   a proxy", pairing 401s, `EADDRINUSE`, a different suite each run).
   `ci-linux-lanes.mjs` gives each lane `DMZ_TEST_WORKER_BASE`, which numbers

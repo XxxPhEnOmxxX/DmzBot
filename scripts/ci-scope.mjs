@@ -15,12 +15,15 @@ export const SELECTABLE_JOBS = [
 
 // The server imports Electron and renderer modules, and the macOS smokes run
 // the packaged server inside Electron, so a server change and a desktop change
-// can affect the same checks.
+// can affect the same checks, except the Linux package: building the installer
+// takes longer than any shard, so a server change leaves it to full-ci and the
+// full lane.
 const SERVER_CHECKS = [
   "build", "linux-tests", "host-tests", "behavior-evals", "packaged-server", "electron-smokes",
-  "ui-smoke", "browser-identity", "browser-driver", "package-linux", "bot-box",
+  "ui-smoke", "browser-identity", "browser-driver", "bot-box",
 ];
-const EVERY_CHECK = [...SERVER_CHECKS, "windows-cua", "cloudflared-linux-arm64"];
+const DESKTOP_CHECKS = [...SERVER_CHECKS, "package-linux"];
+const EVERY_CHECK = [...DESKTOP_CHECKS, "windows-cua", "cloudflared-linux-arm64"];
 
 /** What a pull request's change in each area can affect. */
 export const AREA_CHECKS = {
@@ -33,9 +36,9 @@ export const AREA_CHECKS = {
   // A test runs in the shards and in any job that names it (JOB_TESTS), nowhere else: no other code loads a test file.
   "script-tests": ["linux-tests", "host-tests"],
   server: SERVER_CHECKS,
-  desktop: SERVER_CHECKS,
+  desktop: DESKTOP_CHECKS,
   // The Windows CUA job starts these the way the installed app does, then lends the PC's screen through them.
-  "windows-computer-control": [...SERVER_CHECKS, "windows-cua"],
+  "windows-computer-control": [...DESKTOP_CHECKS, "windows-cua"],
   // The announcements file and its pictures: static validates them (scripts/check-announcements.mjs), and nothing else
   // reads them but the server's bundled copy, which that check covers.
   announcements: [],
@@ -130,6 +133,8 @@ export const VITEST_SUBSETS = {
       "server/host/outside-lineage.test.ts",
       "server/memory-move.test.ts",
       "server/skill-switch.test.ts",
+      "server/spend.test.ts",
+      "server/host/usage-cap-gate.test.ts",
     ],
     shards: 2,
     nodeTests: true,
@@ -446,7 +451,7 @@ export function withoutWindows(scope, oses) {
 // shard runs one file at a time: four took 24 minutes each on average in November 2026, and about one in eight hit
 // the 30-minute cap, so macOS runs five. The account runs five macOS jobs at a time; the full lane's other macOS jobs
 // (the smokes, browser identity and the browser driver) wait for a free one.
-export const VITEST_SHARDS = { "macos-latest": 5, "ubuntu-latest": 8, "windows-latest": 8 };
+export const VITEST_SHARDS = { "macos-latest": 5, "ubuntu-latest": 12, "windows-latest": 8 };
 
 // Test files at once on each platform's runner (DMZ_VITEST_WORKERS, vite.config.ts). A Linux shard mostly waits on real
 // servers and fake engines: its 4 vCPU sat 70% idle one file at a time, and four files take a third of the time. A

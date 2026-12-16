@@ -1923,6 +1923,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a re-execução única continua, e quando o mesmo teste falha de novo o agente leva ao usuário, não ao orquestrador;
   - substitui, no que conflita, as entradas [plano da 15-01](#plano-da-15-01) e [CI na cabeça da fila](#ci-na-cabeca-da-fila), e a divisão de papéis orquestrador, executor e Code Review do canvas; as entradas antigas ficam como histórico;
   - a pasta `.maestri/` (só os papéis do canvas, nunca versionada) é apagada do checkout.
+- **Entrega:** direto na `main`, sem PR, a pedido do usuário em 2026-12-16: "Pode já executar direto sem pr a de tirar o maestri".
 
 <a id="uma-conta-e-ssh"></a>
 
@@ -2329,3 +2330,30 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - o suporte a nativas no Claude vira a 2026-12-16-04 (ajuste), depois do merge da 2026-12-16-01;
   - impedimento 2, opção B: pela `app_settings` um bot só restringe (`toolScope`, `mcpServers`, skills nativas); ampliar e desfazer uma restrição ficam na tela, com a pessoa; a invariante da rota não muda; os critérios 2, 3 e 4 e o da `mcp-na-16-02` passam a exigir a recusa de toda ampliação vinda da `app_settings`, com o motivo apontando a tela, e o Desfazer da entrada é recusado do mesmo modo quando amplia; `bots.trust` não entra nesta mudança;
   - catálogo: a 2026-12-16-03 cria o catálogo estruturado (nativas do motor, ferramentas do DmzBot por grupo, servidores MCP e suas ferramentas, skills; descrição e custo aproximado em tokens), base dos perfis por papel; a relação com o catálogo de recursos externos da 2026-12-13-12 se decide no grilling dela; na 16-02, o `get` das entradas novas devolve as opções disponíveis para o bot agrupadas por essas origens, sem dado novo.
+
+<a id="windows-fora-do-ci"></a>
+
+## 2026-12-16 — O Windows sai do CI até o fim das mudanças (`CI_WINDOWS=off`)
+
+- **Pergunta:** como deixar o gate completo mais rápido. Nas execuções medidas, o CI levou de 12 a 13 minutos sem Windows e 23 e 34 minutos com ele, porque os shards do Windows são mais lentos e ocupam a cota de jobs simultâneos.
+- **Citação:** "Eu quero tirar o windows pois não vamos usar client windows por agora isso será lá pro final de todas as mudanças".
+- **Escopo:** o CI de todos os PRs, e a verificação do Windows antes de marcar pronto.
+- **Validade:** até o trabalho do cliente Windows começar, no fim das mudanças; aí `CI_WINDOWS` volta a `on` e uma execução completa mostra o que quebrou no intervalo.
+- **Efeito:**
+  - substitui [#windows-no-ci](#windows-no-ci): variável `CI_WINDOWS=off` em 2026-12-16; nenhum job do Windows do `ci.yml` roda, e o rótulo `windows` deixa de valer;
+  - o aviso `verify Windows locally` do job `static` não trava o PR: a verificação local do Windows fica dispensada, e o corpo do PR registra "Windows não verificado" com o motivo do aviso. Dispensa de teste não é teste aprovado;
+  - a exceção de [#browser-identity-windows-vermelho](#browser-identity-windows-vermelho) fica sem efeito enquanto o job não roda.
+
+<a id="plano-da-16-06"></a>
+
+## 2026-12-16 — Plano curto da 2026-12-16-06: doze shards Linux no CI
+
+- **Pergunta:** aprovar o plano curto para encurtar o gate completo depois de [#windows-fora-do-ci](#windows-fora-do-ci). Com os tempos de três execuções reais, a simulação leva o shard mais longo de 461 s para 340 s de testes; atualizar os pesos não ajuda.
+- **Citação:** "Prossiga dispare outro sonnet 5.5 medium para executar".
+- **Escopo:** 2026-12-16-06; uma sessão separada com o Sonnet 5.5, em esforço médio, executa, e o orquestrador planeja e revisa antes do push.
+- **Validade:** até a entrega da 2026-12-16-06.
+- **Efeito:**
+  - `VITEST_SHARDS["ubuntu-latest"]` passa de 8 para 12; Windows, macOS e os subconjuntos não mudam;
+  - os testes que fixam o número mudam primeiro; `docs/ci.md`, o modelo de PR e os comentários acompanham; `pull-requests.md` deixa de chamar o repositório de privado e com cota paga;
+  - fora: dividir os testes mais lentos e atualizar os pesos;
+  - aceite: o CI completo do próprio PR abaixo de 11 minutos, contra 12 a 13 de antes; se não ficar, o resultado volta ao usuário antes do merge.
