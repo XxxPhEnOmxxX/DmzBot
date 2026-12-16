@@ -226,7 +226,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/group-thread-usage.e2e.test.ts",
   "server/guarded-messages-api.test.ts",
   "server/handed-waits.e2e.test.ts",
-  "server/handoff-in-my-folder.e2e.test.ts",
   "server/headless-cli.e2e.test.ts",
   "server/headless-export-filenames.e2e.test.ts",
   "server/headless/connect-existing-file.e2e.test.ts",
