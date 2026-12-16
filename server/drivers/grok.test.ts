@@ -27,6 +27,7 @@ describe("GrokDriver turns (fake fetch)", () => {
   let script: Array<{ status?: number; sse?: string }> = [];
   let calls = 0;
   let requestedModels: string[] = [];
+  let bodies: Array<{ messages: Array<{ role: string; content: string }> }> = [];
 
   const create = async () => {
     instance = await GrokDriver.create({
@@ -45,8 +46,10 @@ describe("GrokDriver turns (fake fetch)", () => {
     previousFetch = globalThis.fetch;
     calls = 0;
     requestedModels = [];
+    bodies = [];
     globalThis.fetch = (async (_url, init) => {
       requestedModels.push((JSON.parse(String(init?.body)) as { model: string }).model);
+      bodies.push(JSON.parse(String(init?.body)));
       const step = script.shift();
       calls++;
       if (!step || step.sse !== undefined) return sseResponse(step?.sse ?? SSE_BODY("done from fake grok"));
@@ -79,6 +82,27 @@ describe("GrokDriver turns (fake fetch)", () => {
       itemType: "assistant_text",
       text: "done from fake grok",
     });
+  });
+
+  it("sends only the volatile sections that changed since the message that last carried them", async () => {
+    await create();
+    const memory = (text: string) => ({ id: "memory", label: "Memory", text: `\n\n${text}` });
+    const mentions = { id: "mentions", label: "Mentions", text: "\n\nTagged: @Testy" };
+    const transcript: Array<{ role: "user" | "assistant"; text: string }> = [];
+    const send = async (text: string, sections: Array<typeof mentions>) => {
+      const done = recorder.events.filter((event) => event.type === "turn.completed").length;
+      const volatile = sections.map((part) => part.text).join("");
+      await instance.adapter.sendTurn({ threadId: "t-sections", text, system: "Rules." + volatile, systemStable: "Rules.", systemVolatile: volatile,
+        systemVolatileSections: sections, transcript: [...transcript] });
+      await recorder.until(() => recorder.events.filter((event) => event.type === "turn.completed").length > done);
+      transcript.push({ role: "user", text }, { role: "assistant", text: "done from fake grok" });
+      return bodies.at(-1)!.messages.at(-1)!.content;
+    };
+    expect(await send("first", [memory("likes tea"), mentions])).toContain("Tagged: @Testy");
+    expect(await send("second", [memory("likes tea"), mentions])).toBe("second");
+    const changed = await send("third", [memory("likes coffee"), mentions]);
+    expect(changed).toContain("[Memory]\nlikes coffee");
+    expect(changed).not.toContain("Tagged: @Testy");
   });
 
   it("records the resolved default model in native diagnostics", async () => {
