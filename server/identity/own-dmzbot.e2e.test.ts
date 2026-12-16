@@ -126,7 +126,8 @@ describe("a person's own DmzBot and a Chief's powers on a server", () => {
   it("holds them for the person who manages bots, not for one who does not, and loses them with the permission", async () => {
     const manager = server.cookieFor(["bots.manage"]);
     const plain = server.cookieFor([]);
-    expect(await toolSwitchOf(plain)).toEqual({ DMZ_CHIEF_OF_STAFF: "0", DMZ_CHIEF: "0" });
+    // DMZ_CHIEF shows only the notification pair, which reads its own person's list.
+    expect(await toolSwitchOf(plain)).toEqual({ DMZ_CHIEF_OF_STAFF: "0", DMZ_CHIEF: "1" });
     expect(await toolSwitchOf(manager)).toEqual({ DMZ_CHIEF_OF_STAFF: "1", DMZ_CHIEF: "1" });
 
     const id = server.profileOf(manager);
@@ -134,6 +135,6 @@ describe("a person's own DmzBot and a Chief's powers on a server", () => {
     const profile = (listed.body.profiles as { id: string; name: string; updatedAt: number }[]).find((item) => item.id === id)!;
     const saved = await server.answer("PATCH", `/api/identity/profiles/${id}`, server.ownerCookie(), {}, { name: profile.name, requiresCode: false, permissions: ["audit.view"], updatedAt: profile.updatedAt });
     expect(saved.status).toBe(200);
-    expect(await toolSwitchOf(manager)).toEqual({ DMZ_CHIEF_OF_STAFF: "0", DMZ_CHIEF: "0" });
+    expect(await toolSwitchOf(manager)).toEqual({ DMZ_CHIEF_OF_STAFF: "0", DMZ_CHIEF: "1" });
   }, 180_000);
 });
