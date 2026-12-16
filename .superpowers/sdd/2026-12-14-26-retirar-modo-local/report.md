@@ -121,7 +121,7 @@ Depois do merge do PR #58, um PR pequeno fechou o risco que o Code Review do #10
 
 Vermelho antes da implementação (3 falharam); depois, 14 de 14, mais `verification-docs` e `file-size-ratchet`, com lint e typecheck exit 0.
 
-## Passo 3 — PR 3a: lote L1 e ajudantes da fixture
+## Passo 3 — PR 3a: lote L1 e ajudantes da fixture (PR [#76](https://github.com/XxxPhEnOmxxX/DmzBot/pull/76))
 
 ### Resultado
 
