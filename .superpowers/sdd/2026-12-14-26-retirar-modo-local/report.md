@@ -187,13 +187,15 @@ Nenhum corrigido neste PR; a evidência de cada um está no ledger.
 
 **Achados D1 a D11:** cada um espera decisão. Os casos que eles quebram voltam ao modo servidor com a correção.
 
-## PR 3b — executora A
 
-Só testes; nenhum código de produto. 97 arquivos: os 73 do lote L2 e 24 do lote da executora B. 80 saíram da lista do modo local (15 ainda com um bloco local) e 17 seguem locais, cada um com o motivo na minha seção do ledger. No conjunto das duas branches, o número final da catraca sai do comando dela depois da junção.
 
-**O que afeta respostas:** A8 (rotina e webhook agem sem pessoa e ficam sem as ferramentas com permissão), A1 (o bot não sabe a folga do teto de gasto) e, por desenho, A6, a sala sem id na conversa privada e a chave de API que não age como o dono. Não verificado: A4, A5 no `AGENTS.md` do Codex, A7 e o destino dos avisos de rotina.
+## PR 3b — executora B (lotes L3 e L4)
 
-**Outros achados:** A2 (excluir conversas em massa dá 404), A3 (arquivo de departamentos ilegível derruba a subida), A9 (a interface perde as capacidades de `/api/health`), A10, A11 (o fim de uma chamada de bot excluído não chega à tela).
+Branch `dev/2026-12-14-26-p3b-testes-aux`, sem push. Só testes e a catraca; nenhum código de produto.
 
-**Falta antes do 4b:** os equivalentes de `card-answerers`, `bot-visibility` e `admin-activity` (tabela no ledger), os dois de Q318 e o do dono do fluxo de login.
-
+- Os arquivos do lote passaram para o modo servidor; o que não passou ficou em bloco `serverMode: false` ou local, com o motivo no ledger (seção "PR 3b — executora B").
+- Arquivo novo: `server/independent-threads-security.e2e.test.ts`, com três invariantes de segurança que só rodavam no servidor local.
+- Passaram à exec-3b-A, sem toque: a lista de 20 arquivos combinada no meio do passo e, no fim, `computer-take-control`, `control-dmz`, `data-format` e `live-call`.
+- Achados B1 a B8 no ledger, cada um com a marca "afeta respostas". Afetam: B1, B2, B3b, B3c, B5, B6 e B8.
+- Pendências antes do 4b: B1, B4, B7, B8; "só um admin entra no provedor" (`mcp-sign-in-card`); aprovação negada e sem resposta chegando ao Chief (`long-running-chief`); upload de app conectado de ponta a ponta.
+- Verificação: cada grupo de arquivos rodado na VM com `--maxWorkers=2`; lint, typecheck e catraca. Suíte ampla não rodou (fica para o GitHub Actions).

@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { WireBot } from "../shared/wire.ts";
+import { layerId, roomAudience } from "./audience.ts";
 import { CAPTURE_MARKER } from "./memory-capture.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("captures a member bot's room turn into its memory, sourced to the room, once Learn from group chats is on", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "dmz-room-capture-"));
@@ -14,14 +16,14 @@ it("captures a member bot's room turn into its memory, sourced to the room, once
   writeFileSync(routes, JSON.stringify({
     [CAPTURE_MARKER]: JSON.stringify([{ text: "The garden launch moved to Friday", kind: "decision", confidence: 0.9 }]),
   }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: textLog });
-  const env = { DMZBOT_URL: fixture.info.url };
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: textLog }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const env = fixture.auth!.env;
   const api = async <T = any>(path: string, method = "GET", body?: unknown): Promise<T> => {
-    const response = await fetch(fixture.info.url + path, {
+    const response = await fixtureFetch(fixture.info.url + path, {
       method,
       headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json() as T;
     expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result;
@@ -52,10 +54,17 @@ it("captures a member bot's room turn into its memory, sourced to the room, once
     await api(`/api/groups/${group.id}/messages`, "POST", { text: "Lead, the garden launch moved to Friday." });
     await runControlDmz(["wait", "--bot", lead.id, "--timeout", "30"], { env });
 
-    await expect.poll(async () => (await api<{ text: string }>(`/api/bots/${lead.id}/memory/file?path=MEMORY.md`)).text, { timeout: 30_000 })
+    // A room turn is captured into the bot's layer for that room, never its shared memory or the person's own layer.
+    // No route reads a room's layer: it comes from the data folder.
+    const layer = layerId(lead.id, roomAudience(group.id));
+    const inRoom = (path: string) => { try { return readFileSync(join(fixture.info.dataDir, path), "utf8"); } catch { return ""; } };
+    await expect.poll(() => inRoom(`workspaces/${layer}/MEMORY.md`), { timeout: 30_000 })
       .toMatch(/- \d{4}-\d{2}-\d{2} · from room "Garden room" \(noticed\) · The garden launch moved to Friday/);
+    expect((await api<{ text: string }>(`/api/bots/${lead.id}/memory/file?path=MEMORY.md`)).text).not.toContain("The garden launch moved to Friday");
+    expect((await api<{ text: string }>(`/api/bots/${lead.id}/memory/mine/file?path=MEMORY.md`)).text).not.toContain("The garden launch moved to Friday");
+    // Everyone signed in speaks in a room under their own name, the owner too.
     const prompt = capturePrompt();
-    expect(prompt).toContain("Person: Lead, the garden launch moved to Friday.");
+    expect(prompt).toContain("Owner (another person): Lead, the garden launch moved to Friday.");
     expect(prompt).toContain('This is a group chat ("room") Lead is a member of.');
   } finally {
     await fixture.close();
@@ -71,15 +80,14 @@ it("captures a Codex member bot's room turn through Codex's own background call"
   writeFileSync(routes, JSON.stringify({
     [CAPTURE_MARKER]: JSON.stringify([{ text: "The orchard tour moved to Monday", kind: "decision", confidence: 0.9 }]),
   }));
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes, FAKE_CODEX_TEXT_LOG: textLog },
-    undefined, undefined, undefined, undefined, ["codex"]);
-  const env = { DMZBOT_URL: fixture.info.url };
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes, FAKE_CODEX_TEXT_LOG: textLog }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+  const env = fixture.auth!.env;
   const api = async <T = any>(path: string, method = "GET", body?: unknown): Promise<T> => {
-    const response = await fetch(fixture.info.url + path, {
+    const response = await fixtureFetch(fixture.info.url + path, {
       method,
       headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = await response.json() as T;
     expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result;
@@ -104,13 +112,20 @@ it("captures a Codex member bot's room turn through Codex's own background call"
     await api(`/api/groups/${group.id}/messages`, "POST", { text: "Lead, the orchard tour moved to Monday." });
     await runControlDmz(["wait", "--bot", lead.id, "--timeout", "30"], { env });
 
-    await expect.poll(async () => (await api<{ text: string }>(`/api/bots/${lead.id}/memory/file?path=MEMORY.md`)).text, { timeout: 30_000 })
+    // A room turn is captured into the bot's layer for that room, never its shared memory or the person's own layer.
+    // No route reads a room's layer: it comes from the data folder.
+    const layer = layerId(lead.id, roomAudience(group.id));
+    const inRoom = (path: string) => { try { return readFileSync(join(fixture.info.dataDir, path), "utf8"); } catch { return ""; } };
+    await expect.poll(() => inRoom(`workspaces/${layer}/MEMORY.md`), { timeout: 30_000 })
       .toMatch(/- \d{4}-\d{2}-\d{2} · from room "Orchard room" \(noticed\) · The orchard tour moved to Monday/);
+    expect((await api<{ text: string }>(`/api/bots/${lead.id}/memory/file?path=MEMORY.md`)).text).not.toContain("The orchard tour moved to Monday");
+    expect((await api<{ text: string }>(`/api/bots/${lead.id}/memory/mine/file?path=MEMORY.md`)).text).not.toContain("The orchard tour moved to Monday");
     const capture = execCalls().find((call) => call.prompt.includes(CAPTURE_MARKER));
-    expect(capture?.prompt).toContain("Person: Lead, the orchard tour moved to Monday.");
+    expect(capture?.prompt).toContain("Owner (another person): Lead, the orchard tour moved to Monday.");
     expect(capture?.argv).toEqual(expect.arrayContaining(["exec", "--ignore-user-config", "--ephemeral"]));
 
-    await expect.poll(async () => (await api<{ entries: Array<{ path: string; actor: string; via: string; threadId?: string }> }>(`/api/bots/${lead.id}/memory/journal`)).entries
+    await expect.poll(() => inRoom(`memory-journal/${layer}.ndjson`).split("\n").filter(Boolean)
+      .map((line) => JSON.parse(line) as { path: string; actor: string; via: string; threadId?: string })
       .filter((entry) => entry.path.startsWith("memory/log/")), { timeout: 10_000 })
       .toEqual([expect.objectContaining({ actor: "bot", via: "turn", threadId: group.threadId })]);
   } finally {

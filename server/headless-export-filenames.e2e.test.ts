@@ -10,11 +10,11 @@ import { waitForExit } from "./testing/cleanup.ts";
 
 it("exports long linked document names with their file types, including folder entries and collisions", async () => {
   const parentEnv = { ...process.env };
-  const fixture = await launchVerificationServer(parentEnv);
+  const fixture = await launchVerificationServer(parentEnv, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
   try {
-    const { bot } = await runControlDmz(["new-bot", "--name", "Report Writer", "--url", url]) as any;
+    const { bot } = await runControlDmz(["new-bot", "--name", "Report Writer"], { env: fixture.auth!.env }) as any;
     await waitForExit(fixture.child, { signal: "SIGTERM" });
     const workspace = join(dataDir, "workspaces", bot.id);
     const documents = [
@@ -41,7 +41,7 @@ it("exports long linked document names with their file types, including folder e
     } finally {
       db.close();
     }
-    const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port));
+    const env = verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true });
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, verificationServerArgs(env), {
       cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log],
@@ -51,10 +51,10 @@ it("exports long linked document names with their file types, including folder e
       try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; }
       catch { return false; }
     }, { timeout: 30_000 }).toBe(true);
-    expect(await runControlDmz(["doctor", "--url", url])).toMatchObject({ ok: true });
+    expect(await runControlDmz(["doctor"], { env: fixture.auth!.env })).toMatchObject({ ok: true });
 
     const out = join(dataDir, "exported-reports");
-    const result = await runControlDmz(["export", "--thread", bot.activeTaskId, "--out", out, "--url", url]) as any;
+    const result = await runControlDmz(["export", "--thread", bot.activeTaskId, "--out", out], { env: fixture.auth!.env }) as any;
     expect(result.skipped).toEqual([]);
     expect(result.files).toHaveLength(documents.length);
     expect(new Set(result.files.map((file: any) => file.file)).size).toBe(documents.length);

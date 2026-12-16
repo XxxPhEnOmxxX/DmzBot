@@ -5,12 +5,13 @@ import { performance } from "node:perf_hooks";
 import { setImmediate } from "node:timers/promises";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("keeps independent fixture chats and health requests usable during queued history scans", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const control = async (args: string[]) => {
-    const result = await runControlDmz([...args, "--url", fixture.info.url]);
+    const result = await runControlDmz(args, { env: fixture.auth!.env });
     evidence.push({ command: args, result });
     return result;
   };
@@ -38,7 +39,7 @@ it("keeps independent fixture chats and health requests usable during queued his
     let signalSaturation!: () => void;
     const saturated = new Promise<void>(resolve => { signalSaturation = resolve; });
     const scans = Array.from({ length: 16 }, async () => {
-      const response = await fetch(`${fixture.info.url}/api/search?q=absent-benchmark-query`);
+      const response = await fixtureFetch(`${fixture.info.url}/api/search?q=absent-benchmark-query`, {}, fixture.auth!);
       const body = await response.json();
       if (response.status === 503) {
         expect(body).toEqual({ error: "Search is busy. Try again shortly." });
@@ -66,7 +67,7 @@ it("keeps independent fixture chats and health requests usable during queued his
         expect.objectContaining({ role: "bot", text: "hello from fake claude" }),
       ]) });
       await control(["messages", "--bot", bot.id, "--limit", "10"]);
-      const response = await fetch(`${fixture.info.url}/api/search?q=concurrent-search-probe&threadId=${bot.threadId}`);
+      const response = await fixtureFetch(`${fixture.info.url}/api/search?q=concurrent-search-probe&threadId=${bot.threadId}`, {}, fixture.auth!);
       expect(response.status).toBe(200);
       const body = await response.json() as { hits: { threadId: string; onActivePath: boolean }[] };
       expect(body.hits.length).toBeGreaterThan(0);

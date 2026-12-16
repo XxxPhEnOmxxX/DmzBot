@@ -8,6 +8,16 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+/** The control verbs. A department is an admin's to set, so the owner's session creates a bot given one, not the token. */
+async function verbs(session: Pick<Awaited<ReturnType<typeof launchVerificationServer>>, "auth" | "api">, args: string[]): Promise<any> {
+  const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+  if (args[0] !== "new-bot" || !flag("--section")) return runControlDmz(args, { env: session.auth!.env });
+  const made = await session.api!("POST", "/api/bots", { name: flag("--name"), section: flag("--section") });
+  if (made.status >= 300) throw new Error(`new bot: ${made.status} ${JSON.stringify(made.body)}`);
+  return { bot: { ...made.body.bot, activeTaskId: made.body.bot.threadId } };
+}
 
 const LIMIT_LINE = "stopped on a teammate's AI usage limit";
 const BRIEF = "CHECK_THE_FIXTURE_REPORT_7L";
@@ -27,26 +37,25 @@ async function withLimitedHandoff(setup: { continueAfterLimit: boolean; chief: u
   const usageFile = join(usageDir, "plan-usage.json");
   writeFileSync(usageFile, JSON.stringify({ providers: [] }));
   // The engines under test are in config.json before the server's one start.
-  const fixture = await launchVerificationServer({ DMZ_TEST_LIMIT_CLOCK: "1", DMZ_TEST_RESUME_CLOCK: "1", DMZ_TEST_PLAN_USAGE_FILE: usageFile },
-    undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, (config, dataDir) => {
+  const fixture = await launchVerificationServer({ DMZ_TEST_LIMIT_CLOCK: "1", DMZ_TEST_RESUME_CLOCK: "1", DMZ_TEST_PLAN_USAGE_FILE: usageFile }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, (config, dataDir) => {
       config.instances.helper = { ...config.instances.claude, displayName: "Helper Claude",
         environment: { ...config.instances.claude.environment, FAKE_CLAUDE_LIMITED_FILE: join(dataDir, "helper-limited.json") } };
       if (setup.sameSubscriptionBackup) config.instances.helperWork = { ...config.instances.helper, displayName: "Second Helper sign-in" };
       if (setup.continueAfterLimit) config.features = { ...config.features, continueAfterLimit: true };
-    });
+    }, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   const planPath = join(dataDir, "room-plan.json");
   const limitedFile = join(dataDir, "helper-limited.json");
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, fixture.auth!);
     const result: any = await response.json();
     expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
     return result;
   };
-  const control = async (...args: string[]) => await runControlDmz([...args, "--url", url]) as any;
+  const control = async (...args: string[]) => await verbs(fixture, args) as any;
   try {
     // The starter Chief would answer a failed run with a turn of its own; stepped down, only the turns under test run.
     const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; chiefOfStaff?: boolean }> };

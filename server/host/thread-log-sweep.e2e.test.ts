@@ -5,15 +5,16 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../../scripts/control-dmz.ts";
 import { readRegistry } from "../testing/registry.ts";
 import { AGE_MS, sweepThreadLogs } from "./thread-log-sweep.ts";
+import { fixtureFetch } from "../testing/fixture-fetch.ts";
 
 // Cloud homes, where this runs, are Linux; Windows refuses a rename over a log the server may hold open.
 it.skipIf(process.platform === "win32")("a conversation whose logs were trimmed and cut still resumes its engine session and keeps its transcript", async () => {
   // Each turn's engine exits once it answers, so the next turn relaunches it with --resume.
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_EXIT_AFTER_TURN: "1" });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_EXIT_AFTER_TURN: "1" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   try {
-    const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+    const control = (args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      const response = await fixtureFetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
       expect(response.ok).toBe(true);
       return response.json() as Promise<any>;
     };

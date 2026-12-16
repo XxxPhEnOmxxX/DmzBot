@@ -3,18 +3,20 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import type { LiveSettings } from "../shared/wire.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 describe("Live credential config authorization", () => {
   it("refuses paired client replacement and clearing while preserving owner/admin settings writes", async () => {
-    const fixture = await launchVerificationServer();
+    const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
     const remote = { "x-forwarded-for": "198.51.100.18", "x-forwarded-proto": "https" };
     const api = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
-      const response = await fetch(`${fixture.info.url}${path}`, {
+      const response = await fixtureFetch(`${fixture.info.url}${path}`, {
         method,
         headers: { "content-type": "application/json", ...headers },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(10_000),
-      });
+      }, fixture.auth!);
       return { status: response.status, body: await response.json() as {
         code?: string; token?: string; error?: string; scopes?: string[]; live?: LiveSettings;
       } };
@@ -22,19 +24,12 @@ describe("Live credential config authorization", () => {
     const persistedLive = () => (JSON.parse(readFileSync(join(fixture.info.dataDir, "config.json"), "utf8")) as {
       live?: { key?: string; voice?: string; idleMinutes?: number };
     }).live;
-    const pair = async (scopes: string[]) => {
-      const opened = await api("POST", "/api/auth/pairing", { scopes });
-      expect(opened.status).toBe(200);
-      const paired = await api("POST", "/api/auth/pair", { code: opened.body.code, label: "Live auth fixture" }, remote);
-      expect(paired.status).toBe(200);
-      expect(paired.body.token).toBeTypeOf("string");
-      return { ...remote, authorization: `Bearer ${paired.body.token}` };
-    };
+    // Server mode pairs no device: a paired client is a seeded member, a paired admin a seeded admin.
+    const pair = async (scopes: string[]) => ({ ...remote, cookie: seedFixturePerson(fixture.info.dataDir, fixture.info.url, { profile: scopes.includes("admin") ? "admin" : "member" }).cookie });
 
     try {
       const client = await pair(["client"]);
       const admin = await pair(["admin", "client"]);
-      expect((await api("GET", "/api/auth/session", undefined, client)).body.scopes).toEqual(["client"]);
 
       expect((await api("PATCH", "/api/config", { live: { key: "fixture-live-owner" } })).status).toBe(200);
       expect((await api("PUT", "/api/config", { live: { key: "fixture-live-admin" } }, admin)).status).toBe(200);
@@ -44,7 +39,7 @@ describe("Live credential config authorization", () => {
         for (const path of ["/api/config", "/api/config?secretStorage=external"]) {
           for (const key of ["fixture-live-client", ""]) {
             const refused = await api(method, path, { live: { key } }, client);
-            expect(refused).toMatchObject({ status: 403, body: { error: expect.stringContaining("lacks the admin scope") } });
+            expect(refused).toMatchObject({ status: 403, body: { error: expect.stringContaining("your profile does not include providers.manage") } });
             expect(readFileSync(join(fixture.info.dataDir, "config.json"), "utf8")).toBe(before);
           }
         }

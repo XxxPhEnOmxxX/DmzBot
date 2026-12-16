@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import type { ContextBreakdown } from "../shared/context-breakdown.ts";
 
 const answer = {
@@ -17,21 +16,26 @@ const answer = {
 };
 
 async function setup(extraEnv: NodeJS.ProcessEnv) {
-  const fixture = await launchVerificationServer({ ...process.env, ...extraEnv }, undefined, undefined, undefined, undefined, ["codex"]);
-  const control = async (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const fixture = await launchVerificationServer({ ...process.env, ...extraEnv }, undefined, undefined, undefined, undefined, ["codex"], undefined, undefined, undefined, { serverMode: true });
+  const control = async (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
+  const api = async (path: string, body?: unknown) => {
+    const answer = await fixture.api!(body === undefined ? "GET" : "POST", path, body);
+    if (answer.status >= 300) throw new Error(`${path}: ${answer.status} ${JSON.stringify(answer.body)}`);
+    return answer.body;
+  };
   const bot = (await control("new-bot", "--name", "Context probe").catch(async (error) => {
     await fixture.close();
     throw error;
   })).bot;
   const thread: string = bot.activeTaskId;
-  const post = (action: string) => request(`/api/bots/${bot.id}/${action}`, { method: "POST", body: JSON.stringify({ threadId: thread }) }, fixture.info.url);
+  const post = (action: string) => api(`/api/bots/${bot.id}/${action}`, { threadId: thread });
   const context = () => post("context") as Promise<{ threadId: string; breakdown: ContextBreakdown | null }>;
   const send = async (text: string) => {
     await control("send", "--bot", bot.id, "--task", thread, "--text", text);
     expect((await control("wait", "--bot", bot.id, "--task", thread, "--timeout", "30")).status).toBe("settled");
   };
   const settled = async () => expect((await control("wait", "--bot", bot.id, "--task", thread, "--timeout", "30")).status).toBe("settled");
-  const records = () => (request(`/api/threads/${thread}/messages`, {}, fixture.info.url) as Promise<any>).then((r) => r.messages.filter((m: any) => m.kind === "compaction"));
+  const records = () => api(`/api/threads/${thread}/messages`).then((r) => r.messages.filter((m: any) => m.kind === "compaction"));
   const close = async () => { try { await fixture.close(); } finally { expect(existsSync(fixture.info.dataDir)).toBe(false); } };
   return { thread, post, context, send, settled, records, close };
 }

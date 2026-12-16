@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch, proxyHeaders } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
 
 const FAKE_MCP = fileURLToPath(new URL("./testing/fake-mcp-server.ts", import.meta.url));
 const command = { command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP] };
@@ -16,26 +18,28 @@ async function withFixture(mode: string, run: (helpers: {
   dump: () => Promise<Dump>;
   clearDump: () => void;
   url: string;
+  dataDir: string;
   evidence: unknown[];
 }) => Promise<void>) {
-  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: mode });
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: mode }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [{ fixture: fixture.info }];
   try {
     await run({
       url: fixture.info.url,
+      dataDir: fixture.info.dataDir,
       evidence,
       api: async (method, path, body, headers = {}) => {
-        const response = await fetch(`${fixture.info.url}${path}`, {
+        const response = await fixtureFetch(`${fixture.info.url}${path}`, {
           method, headers: { "content-type": "application/json", ...headers },
           ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        });
+        }, fixture.auth!);
         const result = { status: response.status, body: await response.json() };
         // Session responses contain bearer tokens; retain only their status.
         evidence.push({ method, path, status: result.status, ...(path.startsWith("/api/auth/") ? {} : { body: result.body }) });
         return result;
       },
       control: async (args) => {
-        const result = await runControlDmz([...args, "--url", fixture.info.url]);
+        const result = await runControlDmz(args, { env: fixture.auth!.env });
         evidence.push({ command: args, result });
         return result;
       },
@@ -111,7 +115,7 @@ it("imports atomically and mounts the selected MCP servers in fresh direct and r
 }, 90_000);
 
 it("validates MCP grants, saves live changes, refuses client sessions and rechecks delayed imports after revocation", async () => {
-  await withFixture("hang", async ({ api, control, dump, clearDump, url, evidence }) => {
+  await withFixture("hang", async ({ api, control, dump, clearDump, url, dataDir, evidence }) => {
     const { bot } = await control(["new-bot", "--name", "Working fixture"]) as { bot: Bot };
     const { bot: idle } = await control(["new-bot", "--name", "Idle fixture"]) as { bot: Bot };
     for (const mcpServers of ["notes", [""], ["bad.name"], ["agents"], [1], Array.from({ length: 101 }, (_, i) => `server-${i}`)]) {
@@ -120,20 +124,21 @@ it("validates MCP grants, saves live changes, refuses client sessions and rechec
     expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["notes", "notes"] })).body.bot.mcpServers).toEqual(["notes"]);
     expect((await api("PATCH", `/api/bots/${bot.id}`, { title: "Unrelated edit" })).body.bot.mcpServers).toEqual(["notes"]);
     expect((await api("PATCH", `/api/bots/${idle.id}`, { mcpServers: [] })).status).toBe(200);
-    const pair = async (scopes: string[]) => {
-      const opened = await api("POST", "/api/auth/pairing", { scopes });
-      return (await api("POST", "/api/auth/pair", { code: opened.body.code, label: "Fixture client" })).body;
-    };
-    const client = await pair(["client"]);
-    const clientHeaders = { authorization: `Bearer ${client.token}` };
+    // Server mode pairs no device: a paired client is a seeded member, a paired admin a seeded admin.
+    const person = (profile: string) => seedFixturePerson(dataDir, url, { profile });
+    const client = person("member");
+    const clientHeaders = { cookie: client.cookie };
+    // The member sees the bot, so the refusal is about what they may change in it.
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { visibility: "everyone" })).status).toBe(200);
     expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: [] }, clientHeaders)).status).toBe(403);
     expect((await api("POST", "/api/mcp/servers/import", { json: "{}" }, clientHeaders)).status).toBe(403);
     await control(["send", "--bot", bot.id, "--text", "Stay active."]);
     await dump();
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: [] }, { origin: url })).status).toBe(200);
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["notes"] }, { origin: url })).status).toBe(200);
-    expect((await api("PATCH", `/api/bots/${idle.id}`, { mcpServers: null })).status).toBe(409);
-    expect((await api("PATCH", `/api/bots/${idle.id}`, { mcpServers: ["notes"] }, { origin: url })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: [] })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["notes"] })).status).toBe(200);
+    // While a turn runs, a program on this computer (the bot's own shell) changes no grant: without a sign-in it is nobody.
+    expect((await fetch(`${url}/api/bots/${idle.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ mcpServers: null }) })).status).toBe(401);
+    expect((await api("PATCH", `/api/bots/${idle.id}`, { mcpServers: ["notes"] })).status).toBe(200);
     await control(["interrupt", "--bot", bot.id]);
     // Stopping a deliberately hung provider can report failed; the permission boundary needs the turn idle.
     expect((await control(["wait", "--bot", bot.id, "--timeout", "30"])).target.busy).toBe(false);
@@ -142,16 +147,16 @@ it("validates MCP grants, saves live changes, refuses client sessions and rechec
     clearDump();
     await control(["send-channel", "--channel", channel.id, "--text", "Stay active in the room."]);
     await dump();
-    expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["notes"] }, { origin: url })).status).toBe(200);
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { mcpServers: ["notes"] })).status).toBe(200);
     await control(["interrupt", "--channel", channel.id]);
     await control(["wait", "--channel", channel.id, "--timeout", "30"]);
     await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.bots.find((row: Bot) => row.id === bot.id)?.busy).toBe(false);
-    const admin = await pair(["client", "admin"]);
+    const admin = person("admin");
     const body = JSON.stringify({ json: JSON.stringify({ late: command }) });
     let finishBody!: () => void;
     const lateResponse = new Promise<number>((resolve, reject) => {
       const req = request(`${url}/api/mcp/servers/import`, {
-        method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), authorization: `Bearer ${admin.token}` },
+        method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), ...proxyHeaders(admin) },
       }, (res) => { res.resume(); res.on("end", () => resolve(res.statusCode!)); });
       req.on("error", reject);
       req.write(body.slice(0, 1));
@@ -160,7 +165,8 @@ it("validates MCP grants, saves live changes, refuses client sessions and rechec
     try {
       // The import mutex proves the first request authenticated and entered its body reader before revocation.
       await expect.poll(async () => (await api("POST", "/api/mcp/servers/import", { json: "{}" })).status).toBe(409);
-      expect((await api("DELETE", `/api/auth/sessions/${admin.session.id}`)).status).toBe(200);
+      // The owner ends the admin's sessions while their request is still in its body.
+      expect((await api("POST", `/api/identity/people/${admin.person.id}/sign-out`, {})).status).toBe(200);
     } finally {
       finishBody();
     }
