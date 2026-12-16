@@ -33,10 +33,15 @@ pnpm exec vitest run server/default-bot.test.ts server/default-bot.e2e.test.ts \
   unread, has no mark-all, and says what it marked and what it left. A `done`
   item is the bot's final reply and may end in a question: the list's text says
   such an item is the person's, to be marked read only if they said so.
-  Personal installs only (refused on any team server); no other bot may call
-  them. The list is annotated read-only like the other reviewed reads.
+  On a personal install it is the whole feed. In server mode it is the list the
+  DmzBot's own person sees in the app, with read marks of their own, and only in
+  a turn they asked for in their own private conversation; that takes no
+  `bots.manage`. No other bot may call them. The list is annotated read-only like the other reviewed reads.
   `server/drivers/agents-catalog-wire.test.ts` budgets the `+dmzbot` profiles,
   each within 2% of the same Chief's list without them.
+- `server/identity/own-dmzbot-notifications.e2e.test.ts`: two people on a real
+  server; each DmzBot lists only its own person's notifications, and marking one
+  read leaves the other person's as they were.
 - `server/team-setup-requests.test.ts` ("DmzBot's Chief-level team setup"):
   it adds specialists like a Chief but never changes who the Chief is.
 - `src/components/DmzBotWelcome.test.ts` and `src/lib/default-bot.test.ts`:

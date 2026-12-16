@@ -41,9 +41,11 @@ export function chiefLevel(bot: ({ chiefOfStaff?: boolean } & DefaultBotFields) 
 
 type RoleBot = ({ chiefOfStaff?: boolean } & DefaultBotFields) | null | undefined;
 
-/** The person's DmzBot holding a Chief's powers: the only bot shown its notification tools. */
+/** The only bot shown the notification tools: the person's DmzBot. In server mode that takes no Chief's powers, because
+ * the tools read only that person's own list (dmzbot-notifications.ts). */
 export function holdsDmzBotTools<T extends NonNullable<RoleBot>>(bot: T | null | undefined): bot is T {
-  return Boolean(bot?.defaultBot) && chiefLevel(bot);
+  if (!bot?.defaultBot) return false;
+  return personManages ? isPersonKey(bot.defaultBot.person?.trim() ?? "") : chiefLevel(bot);
 }
 
 /** The role switches a bot's agents tools are listed under: the Chief-only tools, and DmzBot's notification pair. */
