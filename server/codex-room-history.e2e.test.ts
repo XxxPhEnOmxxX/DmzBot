@@ -48,7 +48,7 @@ beforeAll(async () => {
   } }));
   child = spawn(process.execPath, [join(root, "server", "index.ts")], {
     cwd: root,
-    env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_DATA_DIR: dataDir, CODEX_HOME: join(home, ".codex"), DMZ_PORT: String(port), ...serverModeEnvironment(process.env) },
+    env: { ...process.env, HOME: home, USERPROFILE: home, DMZ_DATA_DIR: dataDir, CODEX_HOME: join(home, ".codex"), DMZ_PORT: String(port), ...serverModeEnvironment(process.env), DMZ_MODE: "server" },
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stderr!.on("data", (data) => { stderr += data; });

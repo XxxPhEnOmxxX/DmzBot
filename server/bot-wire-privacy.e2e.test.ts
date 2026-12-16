@@ -52,7 +52,7 @@ describe("bot wire privacy against the real server", () => {
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data,
         APPDATA: join(home, "appdata"), LOCALAPPDATA: join(home, "localappdata"),
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
-        ...serverModeEnvironment(process.env),
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       },
       stdio: ["ignore", "pipe", "pipe"],
     });

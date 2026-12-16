@@ -1,5 +1,7 @@
 // A cloud computer turns itself off after use. One stub plays the Admin's Boat relay and records every call, and the
 // server's idle window is cut from ten minutes to IDLE_MS, so each journey can say exactly when a computer went to sleep.
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, type Server } from "node:http";
@@ -36,11 +38,12 @@ describe("a cloud computer goes to sleep after use and wakes on the next", () =>
   const calls: Call[] = [];
   const boxId = (n: number) => `bx_${"23456789abcdefgh"[n]}3456789`;
 
+  let owner: FixtureOwner;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(base + path, {
+    const response = await fixtureFetch(base + path, {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, owner.auth);
     return { status: response.status, body: await response.json().catch(() => null) as any };
   };
   const apiOk = async (method: string, path: string, body?: unknown) => {
@@ -83,6 +86,7 @@ describe("a cloud computer goes to sleep after use and wakes on the next", () =>
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: home, USERPROFILE: home, DMZ_DATA_DIR: data, TEMP: home, TMP: home, TMPDIR: home,
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
         DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
         DMZ_BOAT_API: `${relayBase}/relay/api/box/v1`,
         DMZ_CLOUD_COMPUTER_IDLE_MS: String(IDLE_MS),
@@ -96,6 +100,7 @@ describe("a cloud computer goes to sleep after use and wakes on the next", () =>
       if (child!.exitCode !== null) throw new Error(`the server exited:\n${output}`);
       try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
     }, Boolean, 30_000);
+    owner = seedOwner(data, base);
   }
 
   beforeAll(async () => {

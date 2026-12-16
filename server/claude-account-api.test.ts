@@ -131,7 +131,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home, USERPROFILE: home, DMZ_DATA_DIR: dataDir,
       DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), DMZ_SSE_HEARTBEAT_MS: "50",
-      ...serverModeEnvironment(process.env),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });

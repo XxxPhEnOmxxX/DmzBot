@@ -82,7 +82,7 @@ else if (args.at(-1) === "--version") console.log("9.9.9 (Claude Code)");
       ...(process.env.PATHEXT ? { PATHEXT: process.env.PATHEXT } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home, USERPROFILE: home, DMZ_DATA_DIR: dataDir, DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
-      ...serverModeEnvironment(process.env),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       ...kept,
       ...secrets,
     },

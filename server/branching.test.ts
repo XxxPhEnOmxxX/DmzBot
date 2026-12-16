@@ -83,7 +83,7 @@ posixOnly("conversation branching e2e (fake ACP fleet)", () => {
       USERPROFILE: home,
       DMZ_PORT: String(PORT),
       ...noHostContainerEnv(home),
-      ...serverModeEnvironment(process.env),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
     };
     if (process.env.PATH) env.PATH = process.env.PATH;
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
