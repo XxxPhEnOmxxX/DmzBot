@@ -9,7 +9,7 @@ import { announcementConditions, announcementPlan, announcementPlatform, announc
   reportAnnouncement, useAnnouncementCards, type SeenRecord } from "@/lib/announcements";
 import { brandStatus } from "@/lib/brand";
 import { cornerPopupWaits, firstChatQuiet, firstReplyPending } from "@/lib/corner-popup";
-import { ANNOUNCEMENT_NOTICE, dismissNotice, GROK_MOVE_NOTICE, launchNotice, markLaunchNotice, nextNotice, noticeSeen, TOGETHER_NOTICE, SIMPLE_MODE_NOTICE, STAR_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
+import { ANNOUNCEMENT_NOTICE, dismissNotice, launchNotice, markLaunchNotice, nextNotice, noticeSeen, TOGETHER_NOTICE, SIMPLE_MODE_NOTICE, STAR_NOTICE, TWO_PLACES_NOTICE, usedBefore, WHATS_NEW_COVERS, WHATS_NEW_NOTICE } from "@/lib/notices";
 import { rememberNoticeSeen } from "@/lib/announcement-history";
 import { useTwoPlaces } from "@/lib/two-places";
 import { togetherSlideShown, useTogetherNoticeDrawn, useTogetherNoticeDue } from "@/lib/places-together";
@@ -26,8 +26,6 @@ import { useUpdaterState } from "@/lib/updater";
 import { activeLocale, t } from "@/lib/i18n";
 import { AnnouncementCard, announcementPlaceAction } from "./AnnouncementCard";
 import { useMoveQuiet } from "./CloudSendStrip";
-import { GrokMovePopup, reportGrokMovePopup, type GrokMovePopupAction } from "./GrokMovePopup";
-import { GrokMoveDialog } from "./lazy-screens";
 import { LinkButton, NoticeCard, NoticeToast, NotNowButton } from "./NoticeCard";
 import { useDesktopNotices, useOtherDialogOpen } from "./notice-dialogs";
 import { localDesktopPage } from "./onboarding/welcome-viewer";
@@ -47,9 +45,6 @@ function StarCard({ onDismiss }: { onDismiss: () => void }) {
     </div>
   </NoticeCard>;
 }
-
-/** A first run lands in its Chief's chat, whose first messages arrive one at a time; the Grok Bot popup follows them. */
-const FIRST_MESSAGES_MS = 6_000;
 
 export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { quiet?: boolean; viewer?: WelcomeViewer | null; now?: () => number }) {
   const {
@@ -76,9 +71,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   const [toast, setToast] = useState<string | null>(null);
   const [simpleShown, setSimpleShown] = useState(false);
   const [announcementShown, setAnnouncementShown] = useState<string | null>(null);
-  const [grokShown, setGrokShown] = useState(false);
-  const [grokOpen, setGrokOpen] = useState(false);
-  const [grokLanded, setGrokLanded] = useState(false);
   const updater = useUpdaterState();
   const moving = useMoveQuiet(now);
   const dmzBot = useDmzBotWelcomeDue(viewer);
@@ -136,19 +128,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
   // DmzBot's first-launch card goes first: the popup waits while it is due, and skips a launch the card used.
   const afterWelcome = welcomeFinishedThisLaunch() || launchDialogShown() === "dmzbot" || firstChat;
   const dmzBotFirst = dmzBot.due;
-  // The Grok Bot popup: once for everyone who can add a bot, the one thing a first chat may be interrupted by. Nothing reads
-  // this computer for it: GrokMoveDialog does that, once opened.
-  const grokDue = !remote && viewer?.canSave !== false && brandStatus().source !== "file" && organization !== true && moving !== true
-    && launchDialogShown() !== "dmzbot" && !noticeSeen(record, GROK_MOVE_NOTICE) && !desktopState?.seen.includes(GROK_MOVE_NOTICE);
-  const grokBlocked = useOtherDialogOpen(grokDue) || liveCall;
-  const grokLanding = welcomeFinishedThisLaunch() && !grokLanded;
-  useEffect(() => {
-    if (!grokDue || !grokLanding || waits) return;
-    const timer = setTimeout(() => setGrokLanded(true), FIRST_MESSAGES_MS);
-    return () => clearTimeout(timer);
-  }, [grokDue, grokLanding, waits]);
-  const grokNow = !grokDue ? false
-    : !viewer || (desktop && !desktopState) || organization === null || firstChat === null || dmzBotFirst || moving === null || grokLanding || grokBlocked ? null : true;
   // What's new: once some bot has answered, the launch a new install's welcome finished in included. Never in the launch
   // DmzBot's card took, over a first run's own screens or another dialog, during a live call or a move.
   const whatsNewNow = !whatsNewOwed || moving || firstChat === true || launchDialogShown() === "dmzbot" ? false
@@ -171,10 +150,9 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     .then(config => dispatch({ type: "configStatus", config })).catch(() => {}) };
   const launch = launchNotice();
   // After a closed popup only an announcement card may follow in this launch (nextNotice's FOLLOWERS); nothing else does.
-  const notice = waits ? null
-    : firstChatQuietNow ? (grokNow === true && (launch === null || launch === GROK_MOVE_NOTICE) ? GROK_MOVE_NOTICE : null)
-    : localDesktop || whatsNewOwed || simpleDue || announcementNow !== false || twoFact !== false || togetherFact !== false || grokNow !== false ? nextNotice({
-    [GROK_MOVE_NOTICE]: grokNow,
+  // A first chat's quiet is interrupted by nothing.
+  const notice = waits || firstChatQuietNow ? null
+    : localDesktop || whatsNewOwed || simpleDue || announcementNow !== false || twoFact !== false || togetherFact !== false ? nextNotice({
     [WHATS_NEW_NOTICE]: whatsNewNow,
     // Never in the launch whose welcome just finished, nor over DmzBot's first-launch card.
     [SIMPLE_MODE_NOTICE]: !simpleDue || afterWelcome === true ? false : afterWelcome === null || dmzBotFirst || simpleBlocked ? null : true,
@@ -189,7 +167,7 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
     if (!shownKey || !notice) return;
     markLaunchNotice(notice);
     // The popups own this launch: DmzBot's first-launch card waits for a later one.
-    if (shownKey === GROK_MOVE_NOTICE || shownKey === SIMPLE_MODE_NOTICE || shownKey === WHATS_NEW_NOTICE) markLaunchDialog("notices");
+    if (shownKey === SIMPLE_MODE_NOTICE || shownKey === WHATS_NEW_NOTICE) markLaunchDialog("notices");
     if (shownKey === SIMPLE_MODE_NOTICE && !simpleShown) {
       setSimpleShown(true);
       if (SIMPLE_ONLY || advancedBack) reportNewLook("shown", advancedBack);
@@ -201,9 +179,6 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
       if (announcement.kind === "sponsor") rememberSponsorDay(seenRecord, now(), remembering);
     } else if (shownKey === TOGETHER_NOTICE) {
       setTogetherOpen(true);
-    } else if (shownKey === GROK_MOVE_NOTICE && !grokShown) {
-      setGrokShown(true);
-      reportGrokMovePopup("shown");
     }
   }, [shownKey]);
 
@@ -213,18 +188,8 @@ export function AppNotices({ quiet = false, viewer = null, now = Date.now }: { q
       .then(config => dispatch({ type: "configStatus", config })).catch(() => {});
   };
   const close = () => { setClosed(true); };
-  if (grokOpen) return <GrokMoveDialog onClose={() => setGrokOpen(false)} />;
   if (toast) return <NoticeToast text={toast} onDone={() => setToast(null)} />;
   if (!notice) return null;
-
-  if (notice === GROK_MOVE_NOTICE) {
-    const done = (action: GrokMovePopupAction) => {
-      reportGrokMovePopup(action); close(); save(GROK_MOVE_NOTICE);
-      void desktop?.seen(GROK_MOVE_NOTICE).catch(() => {});
-      if (action === "start") setGrokOpen(true);
-    };
-    return <GrokMovePopup onDone={done} />;
-  }
 
   const writer = { desktop, saved: (config: ConfigStatus) => dispatch({ type: "configStatus", config }) };
 

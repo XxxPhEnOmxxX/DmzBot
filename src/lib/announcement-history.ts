@@ -3,7 +3,7 @@
 // cards from the project's announcements file come from src/lib/announcements.ts.
 import { useSyncExternalStore } from "react";
 import type { OnboardingStatus } from "@/lib/onboarding";
-import { dismissNotices, GROK_MOVE_NOTICE, noticeSeen } from "@/lib/notices";
+import { dismissNotices, noticeSeen } from "@/lib/notices";
 import type { LocaleKey } from "@/locales";
 import type { ConfigStatus } from "@/state/config-status";
 import { api } from "@/state/store";
@@ -23,9 +23,8 @@ export interface HistoryFacts {
   canSave: boolean;
 }
 
-export type HistoryMark = "grok";
-/** A popup the Announcements page opens again. */
-export type HistoryModal = "grok-move";
+/** A built-in announcement's mark (src/components/announcements/AnnouncementsPage.tsx BUILT_IN_MARK). None is left. */
+export type HistoryMark = never;
 export type HistoryAction = { open_url: string };
 export interface HistoryButton { label: LocaleKey; action: HistoryAction }
 
@@ -38,18 +37,14 @@ export interface BuiltInAnnouncement {
   body: LocaleKey;
   mark: HistoryMark;
   for(facts: HistoryFacts): boolean;
-  /** A popup opens again; a card shows its buttons, the first one primary. */
-  open: { modal: HistoryModal } | { buttons: readonly HistoryButton[] };
+  /** A card shows its buttons, the first one primary. */
+  open: { buttons: readonly HistoryButton[] };
   /** An offer's end (epoch ms): after it, Ended in place of its buttons. */
   until?: number | null;
 }
 
-const everywhere = (facts: HistoryFacts) => !facts.branded && facts.organization === false;
-
-export const BUILT_IN_ANNOUNCEMENTS: readonly BuiltInAnnouncement[] = [
-  { id: GROK_MOVE_NOTICE, date: "2026-11-04", title: "settings.import.grokTitle", body: "grokMove.popup.body", mark: "grok",
-    for: facts => everywhere(facts) && !facts.remote && facts.canSave, open: { modal: "grok-move" } },
-];
+/** The Grok Bot move, the last one, left in 2026-12-15-14: its id stays seen where it was recorded. */
+export const BUILT_IN_ANNOUNCEMENTS: readonly BuiltInAnnouncement[] = [];
 
 /** Where the person stands before they ever open Announcements: everything up to the newest announcement before Teams
  * counts as read, so only Teams raises the dot for people who used the app before it. */

@@ -2,7 +2,6 @@ import { t } from "@/lib/i18n";
 import { AdminOnly } from "../../AdminOnly";
 import { CloudKeepHere } from "../../CloudKeepHere";
 import { CompanyBackupSettings } from "../../CompanyBackupSettings";
-import { GrokConnectorPart } from "../../GrokConnector";
 import { ImportSettings } from "../../ImportSettings";
 import { SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
 import { WorkspaceBackupSettings } from "../../WorkspaceBackupSettings";
@@ -17,7 +16,6 @@ function MoveSection() {
 export function ImportExportPage() {
   return <AdminOnly permission="server.manage">
     <WorkspaceBackupSettings layout={({ importRow, exportRow }) => <>
-      <GrokConnectorPart />
       <SettingsGroup label={t("settings.data.bringIn")} block="bring-in">
         <ImportSettings>{importRow}</ImportSettings>
       </SettingsGroup>
