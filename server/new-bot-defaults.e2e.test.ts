@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
+import { openIdentityDb } from "./identity/db.ts";
+import { findPerson } from "./identity/people.ts";
+import { personKeyOf } from "./person-key.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("applies independent creation templates through the real isolated HTTP routes", async () => {
@@ -47,7 +50,10 @@ it("applies independent creation templates through the real isolated HTTP routes
     expect((await api("GET", `/api/bots/${optOut.id}/skills`)).skills).toHaveLength(0);
     const restricted = (await api("POST", "/api/bots", { useDefaults: false, name: "Restricted draft", visibility: "admins" }, 201)).bot;
     // Server mode keeps what a person creates restricted to them by key.
-    expect(restricted.visibility).toEqual({ people: [expect.any(String)] });
+    const identity = openIdentityDb(fixture.info.dataDir);
+    const creator = personKeyOf(findPerson(identity, "owner@acme.test")!.id);
+    identity.close();
+    expect(restricted.visibility).toEqual({ people: [creator] });
     const beforeInvalid = (await api("GET", "/api/bots")).bots.length;
     await api("POST", "/api/bots", { name: "Invalid audience", visibility: { people: 42 } }, 400);
     expect((await api("GET", "/api/bots")).bots.length).toBe(beforeInvalid);

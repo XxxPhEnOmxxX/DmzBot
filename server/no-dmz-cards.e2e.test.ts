@@ -160,6 +160,9 @@ describe.each([["Full", "full"], ["Auto", "auto"]] as const)("a bot at %s", (pre
   it("saves a team fact with no card, and Undo takes it back out", async () => {
     const chief = await bot(`${prefix} Chief`);
     // A private chat publishes no section memory in server mode, so the fact is saved from a room.
+    const refused = await api("POST", "/api/internal/team-memory", { fromBotId: chief.id, fromThreadId: chief.threadId,
+      kind: "term", name: `${prefix} private`, detail: "Said in private." }, await mint(chief.id, chief.threadId));
+    expect([refused.status, refused.body.error]).toEqual([403, expect.stringContaining("restricted conversations cannot publish section-wide memory")]);
     const room = await api("POST", "/api/groups", { name: `${prefix} room`, memberIds: [chief.id, (await bot(`${prefix} Mate`)).id],
       setup: { bulletin: "", defaultResponder: { kind: "member", botId: chief.id } } });
     expect(room.status, JSON.stringify(room.body)).toBe(201);

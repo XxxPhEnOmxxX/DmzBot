@@ -73,6 +73,11 @@ it("pausing every bot stops what the routines spend, each due run leaving its ro
   expect(modelRequests() - spentUnpaused).toBe(1);
   expect((await send(bots[0]!, "Still paused?")).status).toBe(409);
   expect((await call("POST", "/api/paused", { kind: "all", id: "x", paused: true })).status).toBe(400);
+  const anonymous = await fixtureFetch(`${fixture.info.url}/api/paused`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "all", paused: true }),
+  }, null);
+  expect(anonymous.status).toBe(401);
+  expect((await ok("GET", "/api/config")).pausedByPerson?.all).toBeUndefined();
   const again = await call("POST", "/api/paused", { kind: "all", paused: true });
   expect(again.status).toBe(200);
   expect(again.body).toMatchObject({ all: true });
