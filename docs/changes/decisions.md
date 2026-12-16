@@ -2391,3 +2391,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a 2026-12-16-21 corrige só as notificações (B6); o DmzBot da pessoa continua sem nascer Chief (B5);
   - a 2026-12-16-22 faz o bot receber a folga do teto no modo servidor (A1);
   - a aprovação é da direção e da ordem; o plano de cada correção ainda vai ao usuário.
+
+<a id="planos-da-16-21-e-16-22"></a>
+
+## 2026-12-16 — Planos curtos da 2026-12-16-21 e da 2026-12-16-22
+
+- **Pergunta:** aprovar os dois planos, incluindo mostrar só o percentual do teto a quem não tem `usage.manage`.
+- **Citação:** "Aprovo, mas isso é totalmente ajustável e escalável depois?"; depois da resposta, "Prossiga".
+- **Escopo:** 2026-12-16-21 e 2026-12-16-22, cada uma em PR próprio, depois do merge do PR #77.
+- **Validade:** até a entrega das duas.
+- **Efeito:**
+  - **16-21:** o DmzBot lista e marca só as notificações que a própria pessoa vê no app, com a marca de lida dela; só na conversa privada e em turno pedido por ela; aprovações, perguntas e falhas seguem sem poder ser marcadas pelo chat;
+  - **16-22:** em conversa privada, com `usage.manage`, o bot recebe os valores exatos do teto; nos demais casos, só o percentual usado, sem valores; teto atingido segue avisado como antes;
+  - teste vermelho antes, no modo servidor, com uma segunda pessoa que não pode ver os dados da primeira; sem migração nem dependência nova;
+  - os dois limites de escala já existentes viram a 2026-12-16-24 e a 2026-12-16-25, sem plano aprovado.
