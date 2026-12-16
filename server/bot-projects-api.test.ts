@@ -5,17 +5,18 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 describe("organizational folders through an isolated HTTP fixture", () => {
   let fixture: VerificationServer;
   let models: string[];
   const evidence: unknown[] = [];
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method,
-      headers: { "content-type": "application/json", origin: fixture.info.url },
+      headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = { status: response.status, body: await response.json() as any };
     evidence.push({ method, path, body, result });
     return result;
@@ -25,7 +26,7 @@ describe("organizational folders through an isolated HTTP fixture", () => {
   const persistedBot = (botId: string) => JSON.parse(readFileSync(join(fixture.info.dataDir, "bots.json"), "utf8")).find((bot: any) => bot.id === botId);
 
   beforeAll(async () => {
-    fixture = await launchVerificationServer();
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
     const wrapper = join(fixture.info.dataDir, "project-fixture.mjs");
     writeFileSync(wrapper, [
       "#!/usr/bin/env node",

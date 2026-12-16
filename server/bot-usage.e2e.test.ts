@@ -13,7 +13,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
 import { appendUsage } from "./usage-ledger.ts";
 
-it("shows exact headroom to a solo turn and keeps restricted usage out of a member's turn", async () => {
+it("tells a turn in server mode only a reached cap, never the exact headroom, and keeps restricted usage out of a member's turn", async () => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-bot-usage-e2e-"));
   const gate = join(folder, "finish");
   let fixture: VerificationServer | undefined;
