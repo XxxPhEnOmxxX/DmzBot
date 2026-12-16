@@ -220,7 +220,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/instance-icons.e2e.test.ts",
   "server/key-rejected.e2e.test.ts",
   "server/legacy-migration.test.ts",
-  "server/limit-handoff.e2e.test.ts",
   "server/limit-reset.e2e.test.ts",
   "server/live-azure-access.e2e.test.ts",
   "server/live-call.e2e.test.ts",

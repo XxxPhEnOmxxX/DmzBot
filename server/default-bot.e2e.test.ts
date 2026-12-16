@@ -47,6 +47,7 @@ it("makes DmzBot a new install's first bot, never deleted, hidden by its switch,
     expect((await api("PATCH", `/api/bots/${starter.id}`, { chiefOfStaff: false })).status).toBe(200);
     // In server mode each person has their own DmzBot, not born as Chief (finding B5): the person makes it Chief.
     expect(maus).toMatchObject({ color: "chrome", defaultBot: { person: expect.any(String) } });
+    expect(maus.chiefOfStaff).toBeFalsy();
     expect((await api("PATCH", `/api/bots/${maus.id}`, { chiefOfStaff: true })).status).toBe(200);
     expect(maus.messages.map((message: any) => [message.kind, message.helperIntro])).toEqual([["options", true]]);
 

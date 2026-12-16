@@ -144,9 +144,58 @@ const localApiOn = (url: string) => async (method: string, path: string, body?: 
   return result;
 };
 
-// Local block: server mode refuses the loopback address the fake connected-apps service gives for the upload, so this
-// case (the hidden-file refusal included) stays on the local server until a step brings an upload host it accepts.
-it("a bot's Google Drive upload of a file in its working folder reaches Composio as an uploaded file; another path goes as it is and a hidden file is refused", async () => {
+it("a bot's Google Drive upload passes a path that is not its file as it is, and refuses a hidden file", async () => {
+  const apps = await startFakeConnectedApps();
+  apps.connected = { googledrive: true };
+  const scratch = mkdtempSync(join(tmpdir(), "dmz-app-tools-"));
+  const gate = join(scratch, "finish");
+  const fixture = await launchVerificationServer({
+    ...process.env, ...apps.env, FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate,
+  }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const api = apiOn(fixture);
+  try {
+    const bot = (await api("POST", "/api/bots", { name: "Drive" }, 201)).bot;
+    await api("PATCH", `/api/bots/${bot.id}`, { composio: true, connectorTools: { googledrive: { tools: "*" } } });
+    await api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.threadId, text: "Put the report in my Drive", sendId: "drive-upload-e2e-0001" }, 202);
+    let dump: any;
+    await expect.poll(() => {
+      try { dump = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")); } catch { return false; }
+      return Boolean(dump.mcpConfig?.mcpServers?.composio);
+    }, { timeout: 20_000 }).toBe(true);
+    const upload = (file: string) => ask(dump.mcpConfig.mcpServers.composio, {
+      name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GOOGLEDRIVE_UPLOAD_FILE", arguments: { file_to_upload: file } }] },
+    });
+
+    // A path that is not one of the bot's files goes to the app as it is: only Composio can say what it means there.
+    const outside = join(scratch, "elsewhere.pdf");
+    writeFileSync(outside, "not the bot's");
+    const passed = (await upload(outside)).answer;
+    expect(passed.result.isError).not.toBe(true);
+    expect(apps.calls.at(-1)).toMatchObject({ tool: "GOOGLEDRIVE_UPLOAD_FILE", arguments: { file_to_upload: outside } });
+    expect(apps.uploads).toHaveLength(0);
+
+    // A hidden folder, even inside the bot's own folder, never goes out.
+    const hidden = join(fixture.info.dataDir, "workspaces", bot.id, ".secrets", "token.txt");
+    mkdirSync(dirname(hidden), { recursive: true });
+    writeFileSync(hidden, "secret");
+    const before = apps.calls.length;
+    const refused = (await upload(hidden)).answer;
+    expect(refused.result.isError).toBe(true);
+    expect(refused.result.content[0].text).toContain("hidden folder or in the app's own data");
+    expect(refused.result.content[0].text).toContain("Nothing was written to Google Drive");
+    expect(apps.calls.length, "the call never reached Composio").toBe(before);
+    expect(apps.uploads).toHaveLength(0);
+    writeFileSync(gate, "");
+  } finally {
+    await fixture.close();
+    await apps.close();
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}, 120_000);
+
+// Local block: the upload goes out through the server's guarded fetch, which in server mode refuses the loopback
+// address the fake connected-apps service gives for its storage.
+it("a bot's Google Drive upload of a file in its working folder reaches Composio as an uploaded file", async () => {
   const apps = await startFakeConnectedApps();
   apps.connected = { googledrive: true };
   const scratch = mkdtempSync(join(tmpdir(), "dmz-app-tools-"));
@@ -177,25 +226,6 @@ it("a bot's Google Drive upload of a file in its working folder reaches Composio
     expect(apps.uploads[0]!.bytes?.toString()).toBe("%PDF-1.4 the report");
     expect(apps.calls.at(-1)).toMatchObject({ tool: "GOOGLEDRIVE_UPLOAD_FILE", arguments: { file_to_upload: { name: "report.pdf", mimetype: "application/pdf", s3key: "fake-files/1" } } });
 
-    // A path that is not one of the bot's files goes to the app as it is: only Composio can say what it means there.
-    const outside = join(scratch, "elsewhere.pdf");
-    writeFileSync(outside, "not the bot's");
-    const passed = (await upload(outside)).answer;
-    expect(passed.result.isError).not.toBe(true);
-    expect(apps.calls.at(-1)).toMatchObject({ tool: "GOOGLEDRIVE_UPLOAD_FILE", arguments: { file_to_upload: outside } });
-    expect(apps.uploads).toHaveLength(1);
-
-    // A hidden folder, even inside the bot's own folder, never goes out.
-    const hidden = join(fixture.info.dataDir, "workspaces", bot.id, ".secrets", "token.txt");
-    mkdirSync(dirname(hidden), { recursive: true });
-    writeFileSync(hidden, "secret");
-    const before = apps.calls.length;
-    const refused = (await upload(hidden)).answer;
-    expect(refused.result.isError).toBe(true);
-    expect(refused.result.content[0].text).toContain("hidden folder or in the app's own data");
-    expect(refused.result.content[0].text).toContain("Nothing was written to Google Drive");
-    expect(apps.calls.length, "the call never reached Composio").toBe(before);
-    expect(apps.uploads).toHaveLength(1);
     writeFileSync(gate, "");
   } finally {
     await fixture.close();
