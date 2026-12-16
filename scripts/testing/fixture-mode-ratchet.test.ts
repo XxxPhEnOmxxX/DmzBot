@@ -197,7 +197,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/full-access-workflows.e2e.test.ts",
   "server/grok-sign-in-api.test.ts",
   "server/group-goal-run-one-on-one.e2e.test.ts",
-  "server/group-goal-run.e2e.test.ts",
   "server/group-goal-wait-cap.e2e.test.ts",
   "server/group-local-vm.e2e.test.ts",
   "server/guarded-messages-api.test.ts",

@@ -2,7 +2,8 @@
 // its frame's files load through the token route with no sign-in, another bot can't show that folder, and publishing the
 // folder gives the same card its link. One loopback stub stands in for the pages service; no model is called.
 // Publishing uses the DmzBot account the desktop is signed in to (server/pages/access.ts), which a company server has no
-// way to hold: those steps run only in the local block, until step 4 removes them with the desktop parent.
+// way to hold (finding B1): those steps run only in the local block, which stays until it is decided how a company server
+// publishes pages.
 import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
