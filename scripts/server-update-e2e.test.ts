@@ -1,10 +1,22 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 
 const ROOT = join(import.meta.dirname, "..");
 const e2e = readFileSync(join(ROOT, "deploy", "e2e", "update.sh"), "utf8");
+const installer = readFileSync(join(ROOT, "deploy", "install.sh"), "utf8");
 const workflow = readFileSync(join(ROOT, ".github", "workflows", "server-update-e2e.yml"), "utf8");
+
+/** The compose file a script writes through the quoted heredoc that `opener` starts: its text, as written. */
+function composeIn(script: string, opener: string): any {
+  const at = script.indexOf(opener);
+  expect(at, `no ${opener}`).toBeGreaterThan(-1);
+  const body = script.slice(script.indexOf("\n", at) + 1);
+  const end = body.indexOf("\nCOMPOSE\n");
+  expect(end, `no end to ${opener}`).toBeGreaterThan(-1);
+  return parse(body.slice(0, end));
+}
 
 describe("the update e2e", () => {
   it("never pulls a published image: the script takes its repository from the workflow", () => {
@@ -25,5 +37,23 @@ describe("the update e2e", () => {
     expect(workflow).toContain("LABEL org.opencontainers.image.version=");
     expect(workflow).toContain("E2E_REPO=localhost:5000/dmzbot");
     expect(workflow).not.toContain("ghcr.io");
+  });
+
+  // Only the workflow, with Docker, runs the stand-in; here it is held to what the installer writes, wherever update.sh
+  // and the server meet: the server makes its socket in the edge volume (as USER dmzbot, so the volume's mode matters),
+  // and update.sh and the healthcheck ask there (Q235).
+  it("stands in for the installer's compose.yaml with the same edge volume, socket, mode and healthcheck", () => {
+    const written = composeIn(installer, `write_file "$INSTALL_DIR/compose.yaml" <<'COMPOSE'`);
+    const standIn = composeIn(e2e, `cat >"$DIR/compose.yaml" <<'COMPOSE'`);
+    expect(written.volumes.edge.driver_opts).toEqual({ type: "tmpfs", device: "tmpfs", o: "mode=1777,size=1m" });
+    expect(standIn.volumes.edge).toEqual(written.volumes.edge);
+    expect(written.services.dmz.volumes).toContain("edge:/run/dmzbot");
+    expect(standIn.services.dmz.volumes).toContain("edge:/run/dmzbot");
+    for (const name of ["DMZ_TUNNEL_SOCKET", "DMZ_MODE"]) {
+      expect(written.services.dmz.environment[name], name).toEqual(expect.any(String));
+      expect(standIn.services.dmz.environment[name], name).toBe(written.services.dmz.environment[name]);
+    }
+    expect(written.services.dmz.healthcheck.test).toEqual(expect.arrayContaining(["CMD-SHELL"]));
+    expect(standIn.services.dmz.healthcheck.test).toEqual(written.services.dmz.healthcheck.test);
   });
 });

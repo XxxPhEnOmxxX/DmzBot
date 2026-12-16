@@ -125,7 +125,13 @@ services:
       - ./caddy/data:/data
       - ./caddy/config:/config
 volumes:
+  # As the installer's: the image has no /run/dmzbot, and a plain volume there is root's 0755, where the server (USER
+  # dmzbot) could not make its socket.
   edge:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: mode=1777,size=1m
 COMPOSE
   owner=$(docker run --rm --network none --entrypoint id "$REPO:v$FROM" -u)
   mkdir -m 700 "$DIR/data" && chown "$owner:$owner" "$DIR/data"
