@@ -10,6 +10,7 @@ import {
 } from "./data-format.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { LOGINS_FILE, LOGINS_KEY_FILE } from "./vault-store.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 
 const ROOT = join(import.meta.dirname, "..");
 const { version: VERSION } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string };
@@ -215,6 +216,7 @@ describe("a server starting on a data folder", () => {
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: dir, USERPROFILE: dir, DMZ_DATA_DIR: join(dir, "data"), DMZ_PORT: String(await freePortBlock([0, 1])),
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
       },
       stdio: ["ignore", "ignore", "pipe"],
     });
