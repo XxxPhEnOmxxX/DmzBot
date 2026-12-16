@@ -2194,3 +2194,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - `bot-move-places.e2e` (L2, sai com a 4a.5) e `email-signin` (L3, sai com a 4a.8) não migram: entram no ledger com o passo que os leva, como manda `#preparo-3b-3c-da-14-26`;
   - os oito testes de L2, L3, L6 e L7 que usam o `SessionRegistry` passam ao ajudante de sessão da fixture que o 3a cria (pareamento → sessão); o que não couber nele volta ao orquestrador, sem ajudante novo;
   - os demais pontos do preparo (divisão do 4a em fases e executores, folhas que se reduzem, `pair`, `desktopMainMover`, `desktop-viewer`, `cli-reach`) se decidem quando o 4a começar, contra a `main` de então.
+
+<a id="14-18-installation"></a>
+
+## 2026-12-16 — 2026-12-14-18: "installation" no inglês do limite de gasto
+
+- **Pergunta:** as chaves novas `chat.notice.spendLimit` e `serverError.spend.limitReached` levam ao catálogo o inglês de sempre de `server/spend.ts` ("this workspace has reached its monthly spend limit…"), e o catálogo proíbe "workspace" (`words.test.ts`, `everyday-words.test.ts`). O executor também perguntou se `chat.error.askOwnerSpendLimit` ("Ask the owner…") entra.
+- **Citação:** decisão do orquestrador, dentro de [`#plano-da-14-18`](#plano-da-14-18) e da regra de vocabulário do catálogo.
+- **Escopo:** 2026-12-14-18; uma linha de `server/incidents.e2e.test.ts` (lote L4 do 3b da 2026-12-14-26).
+- **Validade:** até a entrega da 2026-12-14-18.
+- **Efeito:**
+  - o inglês passa a "this installation has reached its monthly spend limit of {limit} — someone with Usage and limits can raise it under Settings → Spending", igual no catálogo, no `error` e na linha guardada; sem exceção na regra de vocabulário;
+  - a 14-18 ajusta a linha de `server/incidents.e2e.test.ts` que espera o texto antigo; o 3b parte da `main` com ela, ou resolve o conflito de uma linha ficando com o texto novo;
+  - `chat.error.askOwnerSpendLimit` muda só o texto, para quem tem Consumo e limites; o critério do botão em `FailedTurnFix.tsx` (`useOwnerOrAdmin`) fica, porque sai no passo 7.3 da 2026-12-14-26.
