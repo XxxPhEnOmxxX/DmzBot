@@ -13,7 +13,8 @@ import { serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { ThemeTool } from "../themes/tool.ts";
 import { cardElsewhere, cardNotInRoom, cardShownStatus, SETTINGS_CARDS } from "./cards.ts";
-import { settingNeeds, settingPermission } from "./permissions.ts";
+import { settingsAs, type SettingsAs } from "./owner-scope.ts";
+import { OWNER_SETTINGS, settingNeeds, settingPermission } from "./permissions.ts";
 import type { TakenPicture } from "./picture-file.ts";
 import { advancedOnlyPlace, findPlaces, placePath, placesList } from "./places.ts";
 import { findSettings, personOnly, type SettingEntry, type WritableEntry } from "./registry.ts";
@@ -60,6 +61,8 @@ interface Undoable {
   entry: WritableEntry;
   before: unknown;
   after: string;
+  /** Server mode: whose call it was. */
+  as?: SettingsAs;
 }
 
 export type UndoResult =
@@ -77,7 +80,7 @@ export interface AppSettingsDeps {
   ownerRefusal?(turn: Turn): TurnOwnerRefusal | null;
   guestDriven(threadId: string): boolean;
   /** Server mode: replaces turnOwner and ownerRefusal, and keeps values out of conversations others read. */
-  server?: Pick<ServerTurn, "refusal" | "shows" | "decidedBy">;
+  server?: Pick<ServerTurn, "refusal" | "shows" | "decidedBy" | "ownBot" | "person">;
   /** The turn answers a routine, webhook or other automation, owner-written ones included: no lasting move onto this computer. */
   automated?(turn: Turn): boolean;
   /** The secret card, as request_credential posts it. */
@@ -161,7 +164,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
       card: { title: serverLine(language, "server.appSettings.changed", { label: entry.label }), subtitle: shown.before === undefined ? shown.after : `${notSet(shown.before)} → ${notSet(shown.after)}`,
         options: [], requestId, tool: TOOL, fixedOptions: true, appSettingRequest, answered: "allow", dismissed: true, autoApplied: true },
     });
-    undoable.set(requestId, { entry, before, after });
+    undoable.set(requestId, { entry, before, after, as: settingsAs.getStore() });
     // Security invariant: in server mode the log, which `audit.view` reads, names the setting and never its value.
     const summary = deps.server ? entry.id : `${entry.id}: ${said(shown)}`;
     const actor = deps.server?.decidedBy(turn);
@@ -181,7 +184,8 @@ export function createAppSettings(deps: AppSettingsDeps) {
     if (entry.tier === "owner-only") return refuse(403, personOnly(entry.label, entry.where));
     const perBot = entry.where === "bot-settings";
     // A secret has no card from here in server mode, whoever asks.
-    const notOwner = deps.server && entry.tier === "secret" ? "shared" : notOwners(turn);
+    let notOwner = deps.server && entry.tier === "secret" ? "shared" : notOwners(turn);
+    if (notOwner === "server-permission" && OWNER_SETTINGS.has(entry.id) && deps.server?.ownBot(turn)) notOwner = null;
     if (notOwner) {
       const why = whyNotOwners(notOwner, placePath(entry.where), perBot);
       if (isServerRefusal(notOwner)) return refuse(403, `Nothing changed. ${why}`);
@@ -279,18 +283,37 @@ export function createAppSettings(deps: AppSettingsDeps) {
   return {
     /** What a call takes of a turn on a server; the local mode never asks. `find` takes nothing and leaves out what
      * `mayRead` refuses; places and the guide say where things are, never a value. */
-    needs(body: Record<string, unknown>): Permission[] {
+    needs(body: Record<string, unknown>, turn?: Turn): Permission[] {
       if (body.action === "find" || body.action === "places" || body.action === "about") return [];
       const entry = (body.action === "get" || body.action === "set") && typeof body.id === "string" ? byId.get(body.id) : undefined;
       if (!entry) return ["server.manage"];
+      // What an owner asks about their own bot takes no permission here: the write itself checks it.
+      if (turn && OWNER_SETTINGS.has(entry.id) && deps.server?.ownBot(turn)) return [];
       const parsed = body.action === "set" && entry.tier === "safe" ? parseValue(entry, body.value) : null;
       return settingNeeds(entry.id, parsed?.success ? parsed.data : undefined);
     },
 
-    async handle(body: Record<string, unknown>, turn: Turn, mayRead: (permission: Permission) => boolean = () => true): Promise<{ status: number; body: Record<string, unknown> }> {
+    handle(body: Record<string, unknown>, turn: Turn, mayRead: (permission: Permission) => boolean = () => true): Promise<{ status: number; body: Record<string, unknown> }> {
+      const person = deps.server?.person(turn);
+      if (!person) return handle(body, turn, mayRead);
+      // A change takes server.manage or owning every bot it reaches; a reading shows others' bots to whoever manages them.
+      const ownOnly = body.action === "set" ? deps.server!.refusal(turn) !== null : !mayRead("bots.manage") && !mayRead("server.manage");
+      return settingsAs.run({ person, ownOnly }, () => handle(body, turn, mayRead));
+    },
+
+    /** Undo on an applied card: restores the value read before the change, unless it changed since. */
+    async undo(args: { threadId: string; requestId: string; may?(permission: Permission): boolean; person?: string | null }): Promise<UndoResult> {
+      const as = undoable.get(args.requestId)?.as;
+      if (!as) return undo(args);
+      return settingsAs.run({ ...as, ownOnly: as.ownOnly && !args.may?.("server.manage") }, () => undo(args));
+    },
+  };
+
+  async function handle(body: Record<string, unknown>, turn: Turn, mayRead: (permission: Permission) => boolean): Promise<{ status: number; body: Record<string, unknown> }> {
       if (body.action === "find") {
         const query = typeof body.query === "string" ? body.query : "";
-        const hits = findSettings(entries.filter((entry) => mayRead(settingPermission(entry.id))), query, FIND_LIMIT).map((entry) => describe(entry, shows(turn)));
+        const own = Boolean(deps.server?.ownBot(turn));
+        const hits = findSettings(entries.filter((entry) => mayRead(settingPermission(entry.id)) || (own && OWNER_SETTINGS.has(entry.id))), query, FIND_LIMIT).map((entry) => describe(entry, shows(turn)));
         if (hits.length) return reply(200, { text: JSON.stringify(hits) });
         const places = findPlaces(query);
         return reply(200, { text: `No setting you can change matches ${JSON.stringify(query)}.${places.length ? ` Where the person finds it in the app: ${places.join("; ")}.` : " Try other words, or use action places."}` });
@@ -316,17 +339,18 @@ export function createAppSettings(deps: AppSettingsDeps) {
       }
       if (typeof body.action === "string" && THEME_ACTIONS.includes(body.action)) return theme(turn, body);
       return refuse(400, `action must be find, get, set, show_card, places, ${THEME_ACTIONS.join(", ")}.`);
-    },
+    }
 
-    /** Undo on an applied card: restores the value read before the change, unless it changed since. */
-    async undo(args: { threadId: string; requestId: string; may?(permission: Permission): boolean }): Promise<UndoResult> {
+  async function undo(args: { threadId: string; requestId: string; may?(permission: Permission): boolean; person?: string | null }): Promise<UndoResult> {
       const message = store.messagesFor(args.threadId).find((candidate) => candidate.card?.requestId === args.requestId && candidate.card.appSettingRequest);
       const current = message?.card;
       if (!message || !current) return { claimed: false };
       if (current.undone) return { claimed: true, state: "already_undone" };
       const change = undoable.get(args.requestId);
       if (!change || current.answered !== "allow") return { claimed: true, state: "invalid", error: "This change can't be undone here.", status: 409 };
-      if (deps.server && !mayUndo(change, args.may)) return { claimed: true, state: "invalid", error: "Undoing this takes a permission you don't have. Nothing changed.", status: 403 };
+      // Their own change on their own bots is theirs to undo while the bots still are (checked at the write).
+      const theirs = change.as?.ownOnly && args.person === change.as.person;
+      if (deps.server && !theirs && !mayUndo(change, args.may)) return { claimed: true, state: "invalid", error: "Undoing this takes a permission you don't have. Nothing changed.", status: 403 };
       const currentTag = change.entry.undoTag ? change.entry.undoTag(change.before) : change.entry.read();
       if (currentTag !== change.after) return { claimed: true, state: "invalid", error: UNDO_STALE, status: 409, stale: true };
       const refusal = change.before === undefined ? "The earlier value is not one that can be set back." : await change.entry.write(change.before);
@@ -337,8 +361,7 @@ export function createAppSettings(deps: AppSettingsDeps) {
       undoable.delete(args.requestId);
       store.patchMessage(args.threadId, message.id, { card: { ...current, undone: true } });
       return { claimed: true, state: "undone" };
-    },
-  };
+    }
 }
 
 /** Server mode: whoever clicks Undo needs what making the change and setting the earlier value back take, as of now. */

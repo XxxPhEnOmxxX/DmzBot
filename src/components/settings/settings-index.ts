@@ -78,7 +78,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     synonyms: ["all bots", "bots", "about you", "about me", "profile", "new bots", "defaults", "effort", "limits", "rules"] },
   { id: "desktops", owner: "place", labelKey: "settings.page.desktops", icon: Monitor, when: advancedOnly(byPermission("bots.trust", adminPage)),
     synonyms: ["bot desktops", "computer", "desktop", "desktops", "browser", "built-in browser", "proxy", "socks5", "private desktop", "sandbox", "docker", "podman", "container", "vps", "own server", "cloud desktops"] },
-  { id: "vault", owner: "place", labelKey: "settings.section.vault", icon: LockKeyhole, when: byPermission("connectors.manage", notClient),
+  { id: "vault", owner: "place", labelKey: "settings.section.vault", icon: LockKeyhole, when: notClient,
     synonyms: ["vault", "password", "passwords", "login", "logins", "secrets", "1password", "2fa"] },
   { id: "usage", owner: "place", labelKey: "settings.page.spending", icon: Coins, when: byPermission("usage.manage", adminPage),
     synonyms: ["spending", "usage", "cost", "costs", "tokens", "money", "runs", "export csv"] },
@@ -125,7 +125,7 @@ export const pageById = (id: SettingsPageId): SettingsPage => SETTINGS_PAGES.fin
 const PAGE_PERMISSION: Partial<Record<SettingsPageId, Permission>> = {
   people: "people.manage", profiles: "profiles.manage", security: "security.manage", audit: "audit.view",
   ai: "providers.manage", usage: "usage.manage", devices: "server.manage", storage: "server.manage",
-  data: "server.manage", features: "server.manage", desktops: "bots.trust", vault: "connectors.manage",
+  data: "server.manage", features: "server.manage", desktops: "bots.trust",
 };
 
 /** Whether a page is missing for this person only because of a permission; a page this place does not have is not. */

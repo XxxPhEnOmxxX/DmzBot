@@ -17,6 +17,11 @@ const AREAS = new Map<string, Permission>([
   ...of("connectors.manage", ["mcp.callTimeoutMinutes", "keys.composioApiKey"]),
 ]);
 
+/** The rows the owner of a bot also sets by asking it, about their own bots and without `server.manage` (2026-12-17-32);
+ * which fields of a bot is request-auth.ts's one list, checked at the write (owner-scope.ts). */
+export const OWNER_SETTINGS: ReadonlySet<string> = new Set(["bots.order", "bots.pinned", "bots.name", "bots.color", "bots.model", "bots.archived",
+  "bots.tools", "bots.settings", "bots.picture", "bots.skills"]);
+
 export const settingPermission = (id: string): Permission => AREAS.get(id) ?? "server.manage";
 
 /** What giving a setting this value takes: its area, and `bots.trust` when the value lets a bot reach further. */
