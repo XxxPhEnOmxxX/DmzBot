@@ -28,6 +28,8 @@ export interface ThreadAudiences {
   routineHome?(routine: RoutineRef): string | null;
   /** The two people a conversation shared with one person is read by (host/conversation-shares.ts), else null. */
   readers?(threadId: string): readonly string[] | null;
+  /** Server mode: a deleted room whose routines this person still has. */
+  roomGone?(groupId: string): boolean;
 }
 
 export type RoutineRef = { botId?: unknown; groupId?: unknown; name?: unknown; sourceThreadId?: unknown; resultsThreadId?: unknown };
@@ -387,6 +389,11 @@ export class VisibleSet {
     for (const bot of this.bots.values()) if (this.bot(bot.id)) shown.add(key(bot.section));
     for (const group of this.groups.values()) if (this.group(group.id)) shown.add(key(group.section));
     return all.filter((section) => shown.has(key(section)));
+  }
+
+  /** A deleted room whose routines the viewer still has (host/deleted-owners.ts). */
+  goneRoom(groupId: string): boolean {
+    return this.audiences?.roomGone?.(groupId) ?? false;
   }
 
   /** A routine that lives in someone's private chat is theirs alone in server mode: no other member and no admin. */
@@ -751,7 +758,7 @@ export function webhookVisible(value: { botId?: unknown; groupId?: unknown }, vi
 export function routineVisible(value: RoutineRef, visible: VisibleSet): boolean {
   if (visible.everything) return true;
   if (!visible.routineShown(value)) return false;
-  if (typeof value.groupId === "string" && value.groupId) return visible.group(value.groupId);
+  if (typeof value.groupId === "string" && value.groupId) return visible.group(value.groupId) || visible.goneRoom(value.groupId);
   return typeof value.botId === "string" && visible.bot(value.botId);
 }
 
