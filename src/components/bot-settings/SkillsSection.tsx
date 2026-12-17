@@ -209,8 +209,12 @@ export function useManagedSkills(bot: Bot) {
     setError("");
     setNote("");
     try {
-      const result = (await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}/all-bots`, { method: "POST" })) as { kept?: string[] };
-      if (result.kept?.length) setNote(t("skills.allBots.kept", { names: result.kept.join(", ") }));
+      const result = (await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}/all-bots`, { method: "POST" })) as { kept?: string[]; off?: string[] };
+      const said = [
+        ...(result.kept?.length ? [t("skills.allBots.kept", { names: result.kept.join(", ") })] : []),
+        ...(result.off?.length ? [t("skills.allBots.flaggedOff", { names: result.off.join(", ") })] : []),
+      ];
+      if (said.length) setNote(said.join(" "));
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("skills.allBots.failed"));
