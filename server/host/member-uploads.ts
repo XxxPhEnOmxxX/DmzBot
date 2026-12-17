@@ -46,7 +46,7 @@ export function createUploadOwners(dataDir: string) {
  * the identity database). */
 export function uploadsFor(owners: ReturnType<typeof createUploadOwners>, modes: { perPerson: boolean }) {
   const uploaderOf = (auth: RequestAuth) => auth.kind === "session" ? personKey(auth.session)
-    : auth.companionDevice ? `companion:${auth.companionDevice}` : "local";
+    : auth.kind === "loopback" && auth.companionDevice ? `companion:${auth.companionDevice}` : "local";
   const rememberedOf = (auth: RequestAuth) => {
     if (auth.kind !== "session") return undefined;
     const remembered = modes.perPerson && auth.session.identityPerson === true;

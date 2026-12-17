@@ -139,7 +139,10 @@ it("fails a routine that crashes again on its retry, says so, and never retries 
 it("starts a routine whose tool server is dead once, not twice: one request to the AI, and the run row says why it failed", async () => {
   const s = await server();
   const requests = join(s.dataDir, "claude-requests.ndjson");
-  const sent = () => { try { return readFileSync(requests, "utf8").split("\n").filter(Boolean).length; } catch { return 0; } };
+  const lines = () => { try { return readFileSync(requests, "utf8").split("\n").filter(Boolean); } catch { return []; } };
+  // The owner has no Chief of Staff, so their DmzBot hears of the failure in a turn of its own: counted apart from the routine's.
+  const isReport = (line: string) => line.includes("incident report");
+  const sent = () => lines().filter((line) => !isReport(line)).length, told = () => lines().filter(isReport);
   s.engine("api-error", { FAKE_CLAUDE_API_ERROR: DEAD_TOOL_SERVER, FAKE_CLAUDE_PROMPTS: requests });
   const { id } = await s.runNow((await s.routine()).id);
   await expect.poll(async () => (await s.run(id))?.status, { timeout: hostTimeout(30_000) }).toBe("failed");
@@ -150,6 +153,8 @@ it("starts a routine whose tool server is dead once, not twice: one request to t
   await new Promise((resolve) => setTimeout(resolve, 5_000));
   expect(await s.run(id)).toMatchObject({ status: "failed" });
   expect(sent()).toBe(1);
+  expect(told()).toHaveLength(1);
+  expect(told()[0]).toContain("Inbox bot");
   expect((await s.prompts(failed.threadId)).filter((text) => text.includes(ROUTINE_HEADER))).toHaveLength(1);
 
   s.engine("api-error", { FAKE_CLAUDE_PROMPTS: requests });

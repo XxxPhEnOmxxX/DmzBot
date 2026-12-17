@@ -62,3 +62,20 @@ Próximo: merge do PR 1 após o CI. PRs 2 e 3 em sessão nova, pela passagem do 
 | Bots de Minhas conexões; permissão ao responder o cartão | ed012713e7 | `server-own-card-key.test.ts` (vermelho antes) |
 | e2e no servidor real | d03fc1cfcd | `identity/personal-mcp.e2e.test.ts`; sem a ligação `vaultSecret` do `index.ts`, o caso da chave cai |
 | Cartão que muda servidor MCP pede a permissão de quem responde | 32db08a457 | `routes/bot-messages-mcp.test.ts` (vermelho antes), `server-own-card-key.test.ts` |
+
+## PR 4: GitHub de cada pessoa (branch `dev/2026-12-17-21-github-proprio`)
+
+Os commits até 44709b953d são de outra sessão; a ordem vermelho e verde deles não foi conferida na passagem. Os dois últimos são desta.
+
+| Tarefa | Commit | Teste |
+|---|---|---|
+| Login por pessoa; o git só o usa em turno dela | 65101ad27e | `git-actor.test.ts`, `sign-in-person.test.ts`, `person-github.test.ts` |
+| Ligação no servidor; desativar apaga o login | 76739a4c40 | `person-github-host.test.ts` |
+| Conversa com GitHub da pessoa não divide o processo do motor | 2a41eacd4c | `acp/shared-process.test.ts` |
+| Tela: desconectar não revoga no github.com; motivo de não conectar | 1a44bf66c0, d52f5e4043 | `GithubPersonCard.dom.test.ts`, `github-per-person.e2e.test.ts` |
+| Conectar ou desconectar vale no turno seguinte; desconectar corta o token na hora | 9affef4880 | `claude-turns-4`, `codex-turns-5`, `pi-warm`, `git-actor` |
+| `connections.own` basta; `bots.manage` sozinho não entra | c0f1178c6d | `route-gate.test.ts` |
+| A caixa do bot não mostra o login | 44709b953d | `credential-ratchet.test.ts` |
+| Junção da `main` com os PRs 1 e 2, 17-38 e 17-39 | 68c358a1a8 | não é tarefa; quatro conflitos, unidos |
+| Releitura do `also` noutra linha | 95cdb68bd2 | `request-auth-also.test.ts`, que usava a linha do GitHub |
+| Cartão do GitHub na tela do membro sem `bots.manage` | 18dafe7f14 | `AppsScreen.dom.test.ts` (vermelho antes) |

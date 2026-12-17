@@ -11,6 +11,8 @@ import type { Viewer, ViewerOutput } from "./core.ts";
 const MAX_FRAME = 3 * 1024 * 1024;
 const MAX_BUFFER = 4 * 1024 * 1024;
 const HEARTBEAT_MS = 10_000;
+/** A level changed without the audience moving announces nothing: the views ask again, as the v2 ones do. */
+const RECHECK_MS = 5_000;
 const VIEWERS_TOTAL = 8;
 const VIEWERS_PER_SESSION = 2;
 /** The v1 viewer's frames: at most 1280 pixels wide, as before, whatever the screen's scale. */
@@ -28,6 +30,8 @@ export interface LiveOpenOptions {
   /** The person watching, whose hold this view shares on any device; the owner when unset. */
   person?: string;
   isCurrent: () => boolean;
+  /** Whether the person may still operate the browser; absent, a view that operates keeps doing so. */
+  mayOperate?: () => boolean;
   res: ServerResponse;
   /** The panel's size in CSS pixels, which the page fills from the start. */
   size?: { width: number; height: number } | null;
@@ -40,6 +44,7 @@ interface V1Viewer {
   readonly owner: string;
   readonly person: string;
   readonly isCurrent: () => boolean;
+  readonly mayOperate?: () => boolean;
   readonly res: ServerResponse;
   core: Viewer | null;
   closed: boolean;
@@ -52,6 +57,7 @@ interface V1Viewer {
   pending: Extract<ViewerOutput, { type: "frame" }> | null;
   heartbeat?: ReturnType<typeof setInterval>;
   drainTimer?: ReturnType<typeof setTimeout>;
+  recheck?: ReturnType<typeof setInterval>;
   pendingActions: number;
   restarting: boolean;
 }
@@ -113,7 +119,7 @@ export class LiveV1 {
   #control(viewer: V1Viewer): void {
     const state = viewer.core?.controlState();
     if (!state) return;
-    this.#send(viewer, { type: "control", held: state.held, owned: state.owned, controlling: state.controlling });
+    this.#send(viewer, { type: "control", ...(viewer.mayOperate?.() === false ? { canOperate: false } : {}), held: state.held, owned: state.owned, controlling: state.controlling });
   }
 
   #controlAll(session: string): void {
@@ -198,7 +204,7 @@ export class LiveV1 {
     }, WAITING_AFTER_MS);
     waiting.unref?.();
     try {
-      const core = await this.#service.attachViewer(target, { owner: options.owner, person: viewer.person, botId: viewer.botId, canOperate: true, ...LO_TIER, pace: "lo", pointer: false, ...(options.size ? { size: options.size } : {}) }, (output) => this.#output(viewer, output));
+      const core = await this.#service.attachViewer(target, { owner: options.owner, person: viewer.person, botId: viewer.botId, canOperate: viewer.mayOperate?.() !== false, ...LO_TIER, pace: "lo", pointer: false, ...(options.size && viewer.mayOperate?.() !== false ? { size: options.size } : {}) }, (output) => this.#output(viewer, output));
       (viewer as { id: string }).id = core.id;
       viewer.core = core;
       if (!this.#current(viewer)) {
@@ -220,6 +226,8 @@ export class LiveV1 {
         this.#send(viewer, { type: "heartbeat" });
       }, HEARTBEAT_MS);
       viewer.heartbeat.unref?.();
+      viewer.recheck = setInterval(() => this.#lowered(viewer), RECHECK_MS);
+      viewer.recheck.unref?.();
     } catch (error) {
       clearTimeout(waiting);
       console.warn("browser-live:", error);
@@ -238,12 +246,23 @@ export class LiveV1 {
     try { return viewer.isCurrent(); } catch { return false; }
   }
 
+  /** A person lowered to watching keeps the view and loses their hold: the server refuses their actions, the release
+   * among them, so it lets go for them. */
+  #lowered(viewer: V1Viewer): void {
+    if (viewer.mayOperate?.() !== false || !viewer.core?.controlState().controlling) return;
+    void viewer.core.input({ type: "releaseControl" }).then(() => this.#controlAll(viewer.session), () => undefined);
+  }
+
+  /** Who may do what changed: lets go of every hold whose person may now only watch. */
+  recheck(): void { for (const viewer of this.#viewers.values()) this.#lowered(viewer); }
+
   /** `purposeful`: the server closed it; otherwise a hold of its person waits the grace for their next view. */
   #close(viewer: V1Viewer, endResponse = true, purposeful = false): void {
     if (viewer.closed) return;
     viewer.closed = true;
     if (viewer.id) this.#viewers.delete(viewer.id);
     clearInterval(viewer.heartbeat);
+    clearInterval(viewer.recheck);
     clearTimeout(viewer.drainTimer);
     viewer.pending?.ack();
     viewer.sent?.ack();

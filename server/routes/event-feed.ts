@@ -13,7 +13,7 @@ export function createEventFeed(upgrades: Upgrades, everyMs: number, sessionLive
   upgrades.route(path => path === "/api/events");
   const sockets = new WebSocketServer({ noServer: true, clientTracking: false, perMessageDeflate: false, maxPayload: 128 });
   return (req: IncomingMessage, res: ServerResponse, auth: RequestAuth, subscribe: (writer: EventWriter) => void, onClose: () => void): void => {
-    const live = () => auth.kind === "loopback" || sessionLive(auth.session.id);
+    const live = () => auth.kind === "session" ? sessionLive(auth.session.id) : auth.kind === "loopback";
     const pending = upgrades.pending(req);
     if (!pending) {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", "x-accel-buffering": "no" });

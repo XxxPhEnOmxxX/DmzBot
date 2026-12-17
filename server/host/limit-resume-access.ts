@@ -18,11 +18,12 @@ const KINDS: Record<EngineLimit["driver"], string> = { claude: "Claude", codex: 
 
 export function createLimitResumeAccess(deps: LimitResumeDeps) {
   /** A signed-in person without `providers.manage`; the local mode has no such person. */
-  const member = (auth: RequestAuth): boolean => auth.kind === "session" && Boolean(auth.principal) && !may(auth, "providers.manage");
+  const member = (auth: RequestAuth): boolean => auth.kind === "turn" || (auth.kind === "session" && Boolean(auth.principal) && !may(auth, "providers.manage"));
   return {
     member,
     /** Why this person may not continue or release this conversation; null when they may. */
     refusal(auth: RequestAuth, botId: string, threadId: string): { status: number; error: string } | null {
+      if (auth.kind === "turn") return { status: 403, error: "Only who asked for this work, or the bot's owner, can do this." };
       if (auth.kind !== "session" || !auth.principal) return null;
       const visible = deps.visibleFor(auth);
       if (!visible.bot(botId) || !visible.thread(threadId)) return { status: 404, error: "no such conversation" };

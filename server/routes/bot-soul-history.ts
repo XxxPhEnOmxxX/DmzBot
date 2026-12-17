@@ -3,7 +3,8 @@ import type { WireBot } from "../../shared/wire.ts";
 import { readSoulDrift, soulFile, writeSoulMirror } from "../bot-folder.ts";
 import type { BotOverview } from "../bot-overview.ts";
 import { parseBotProfilePatch } from "../bot-profile.ts";
-import { routineRunVisible, routineVisible, type VisibleSet } from "../bot-visibility.ts";
+import { routineRunVisible, routineVisible, webhookVisible, type VisibleSet } from "../bot-visibility.ts";
+import type { WebhookTrigger } from "../webhooks.ts";
 import { profileRevision, profileSnapshot } from "../profile-revision.ts";
 import { flushProfileHistory, readHistory, recordProfileChange, soulChanges } from "../profile-versions.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -17,7 +18,7 @@ export interface BotSoulHistoryRouteDeps {
   wireBot(bot: BotRecord): WireBot;
   broadcastBot(bot: WireBot): void;
   previewSystemPrompt(bot: BotRecord): unknown;
-  botOverview(bot: BotRecord, shown: { routine(routine: Routine): boolean; run(run: RoutineRun): boolean }): Promise<BotOverview>;
+  botOverview(bot: BotRecord, shown: { routine(routine: Routine): boolean; run(run: RoutineRun): boolean; webhook?(webhook: WebhookTrigger): boolean }): Promise<BotOverview>;
 }
 
 export function createBotSoulHistoryRoutes(deps: BotSoulHistoryRouteDeps): RouteHandler {
@@ -92,7 +93,7 @@ export function createBotSoulHistoryRoutes(deps: BotSoulHistoryRouteDeps): Route
       const bot = store.bot(m[1]!);
       if (!bot) return json(res, 404, { error: "no such bot" });
       const visible = deps.visibleFor(auth);
-      return json(res, 200, await deps.botOverview(bot, { routine: (routine) => routineVisible(routine, visible), run: (run) => routineRunVisible(run, visible) }));
+      return json(res, 200, await deps.botOverview(bot, { routine: (routine) => routineVisible(routine, visible), run: (run) => routineRunVisible(run, visible), webhook: (webhook) => webhookVisible(webhook, visible) }));
     }
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/history$/);

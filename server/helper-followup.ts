@@ -23,7 +23,7 @@ export const helperFollowupBody = z.object({
 export function mayFollowUp(bot: BotRecord, auth: RequestAuth): boolean {
   const person = defaultBotPerson(bot);
   const serverPerson = auth.kind === "session" && auth.principal !== undefined;
-  if (!person) return !serverPerson && auth.scopes.includes("admin");
+  if (!person) return !serverPerson && auth.kind !== "turn" && auth.scopes.includes("admin");
   if (auth.kind !== "session") return false;
   return (auth.session.identityPerson ? personKey(auth.session) : auth.session.email?.trim().toLowerCase()) === person;
 }

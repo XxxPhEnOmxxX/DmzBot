@@ -50,7 +50,7 @@ export class AppTriggerError extends Error {
 }
 
 type ConnectedApps = Record<string, { connected: boolean; accounts: Array<{ id: string; alias?: string; status: string }> }>;
-type Frame = { kind: "app-trigger"; botId: string; trigger: AppTrigger } | { kind: "app-trigger.deleted"; triggerId: string }
+type Frame = { kind: "app-trigger"; botId: string; trigger: AppTrigger; formerAuthor?: string } | { kind: "app-trigger.deleted"; triggerId: string }
   | { kind: "app-trigger.attempt"; botId: string; attempt: AppEventAttempt } | { kind: "app-trigger.service"; service: AppTriggerService };
 
 export interface AppTriggerManagerOptions {
@@ -67,7 +67,7 @@ export interface AppTriggerManagerOptions {
   /** The account ids of an app a bot may use, from its Access settings; undefined when it may use every account. */
   accountLimit?: (botId: string, app: string) => string[] | undefined;
   runs: {
-    enqueue(input: { webhookId: string; webhookName: string; prompt: string; botId: string; runOn: RoutineRunOn; deliveryId: string; receivedAt: number; eventSource: "app"; sameConversation?: boolean; resultsThreadId?: string }): { id: string };
+    enqueue(input: { createdBy?: string; webhookId: string; webhookName: string; prompt: string; botId: string; runOn: RoutineRunOn; deliveryId: string; receivedAt: number; eventSource: "app"; sameConversation?: boolean; resultsThreadId?: string }): { id: string };
     merge(triggerId: string, eventId: string, sameConversation: boolean, merge: (prompt: string) => string | null, resultsThreadId?: string): { id: string } | null;
     receipt(triggerId: string, eventId: string): { id: string } | null;
     pending(triggerId: string): number;
@@ -377,7 +377,7 @@ export class AppTriggerManager {
       config = triggerConfig(type, Object.fromEntries(Object.entries(base).filter(([, value]) => value !== undefined)), filter);
     }
     const next = { ...patch, config: patch.restoreConfig ?? (patch.config === undefined ? trigger.config : config) };
-    const claimed = this.options.authority?.editing("app", trigger, { botIds: [trigger.botId], enabled: patch.enabled, changed: differs(trigger, { ...trigger, ...next }, ["prompt", "runOn", "filter", "config", "sameConversation", "preferredThreadId"].filter((key) => (next as Record<string, unknown>)[key] !== undefined)) }, by);
+    const was = trigger.createdBy, claimed = this.options.authority?.editing("app", trigger, { botIds: [trigger.botId], enabled: patch.enabled, changed: differs(trigger, { ...trigger, ...next }, ["prompt", "runOn", "filter", "config", "sameConversation", "preferredThreadId"].filter((key) => (next as Record<string, unknown>)[key] !== undefined)) }, by);
     await this.exclusive(async () => {
       if (options.protectInstructions) {
         const refusal = instructionsUpdateRefusal(trigger.prompt, patch.prompt);
@@ -414,7 +414,7 @@ export class AppTriggerManager {
       }
       this.save();
     });
-    this.emitTrigger(trigger);
+    this.emitTrigger(trigger, was === trigger.createdBy ? undefined : was);
     this.wake();
     return publicTrigger(trigger);
   }
@@ -499,7 +499,7 @@ export class AppTriggerManager {
     }
     const eventId = `test_${randomUUID()}`;
     const run = this.options.runs.enqueue({
-      webhookId: trigger.id, webhookName: trigger.name, botId: trigger.botId, runOn: trigger.runOn, deliveryId: eventId, receivedAt: this.now(),
+      ...(trigger.createdBy ? { createdBy: trigger.createdBy } : {}), webhookId: trigger.id, webhookName: trigger.name, botId: trigger.botId, runOn: trigger.runOn, deliveryId: eventId, receivedAt: this.now(),
       eventSource: "app", resultsThreadId: this.resultsThreadId(trigger), sameConversation: trigger.sameConversation, prompt: eventPrompt(trigger.prompt, eventBlock(trigger, { id: eventId, receivedAt: this.now(), test: true, data })),
     });
     return { via: "here", runId: run.id };
@@ -607,7 +607,7 @@ export class AppTriggerManager {
           continue;
         }
         runId = this.options.runs.enqueue({
-          webhookId: trigger.id, webhookName: trigger.name, prompt: eventPrompt(trigger.prompt, block), botId: trigger.botId,
+          ...(trigger.createdBy ? { createdBy: trigger.createdBy } : {}), webhookId: trigger.id, webhookName: trigger.name, prompt: eventPrompt(trigger.prompt, block), botId: trigger.botId,
           runOn: trigger.runOn, deliveryId: event.id, receivedAt: event.receivedAt, eventSource: "app",
           resultsThreadId, sameConversation: trigger.sameConversation,
         }).id;
@@ -876,8 +876,8 @@ export class AppTriggerManager {
     if (this.unreadable) throw new AppTriggerError("Saved app automations could not be read. Repair app-triggers.json before changing them.", 503);
   }
 
-  private emitTrigger(trigger: StoredTrigger): void {
-    this.options.emit?.({ kind: "app-trigger", botId: trigger.botId, trigger: publicTrigger(trigger) });
+  private emitTrigger(trigger: StoredTrigger, formerAuthor?: string): void {
+    this.options.emit?.({ kind: "app-trigger", botId: trigger.botId, trigger: publicTrigger(trigger), ...(formerAuthor ? { formerAuthor } : {}) });
   }
 
   private sleep(ms: number, signal: AbortSignal): Promise<void> {

@@ -133,7 +133,7 @@ async function serve({ flag = true, mode = "", devices = DEVICES, adbPath, serve
       upgrades,
       hold: { get held() { return hold.held; }, take: hold.take, release: hold.release, used: hold.used, watched: (open) => { hold.watched(open); watched.add(open); } },
       enabled: () => made.flag.on,
-      live: (auth) => auth.kind === "loopback" || sessions.isLive(auth.session.id),
+      live: (auth) => auth.kind !== "session" || sessions.isLive(auth.session.id),
       dataDir: home,
       serverFile: async () => {
         made.serverFileAsks += 1;
