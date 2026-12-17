@@ -2595,3 +2595,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - o nome, o prompt, a agenda e o estado da rotina deixam de aparecer aos colegas que usam o mesmo bot; o autor sempre a vê, e quem tem `bots.manage` continua podendo pausá-la ou assumi-la;
   - as execuções seguem só do autor (2026-12-17-39), e as rotinas de sala não mudam.
+
+<a id="webhooks-chief-e-sites-internos"></a>
+
+## 2026-12-17 — Webhooks só do autor, tentativas em nome de quem pediu e sites internos no navegador
+
+- **Pergunta:** "Posso seguir com as quatro propostas acima?" As propostas: (1) tirar da tela a opção de sites internos, que não tem efeito, e desenhar a liberação por endereço exato junto com a do Postiz; (2) webhooks e gatilhos de app com a mesma regra das rotinas; (3) a segunda tentativa automática de quem tem Chief próprio em nome de quem fez o pedido; (4) preparar o desenho da tentativa mandada pelo próprio Chief.
+- **Citação:** "Sim"
+- **Escopo:** 2026-12-17-46 a 2026-12-17-49 e 2026-12-17-44.
+- **Validade:** até a entrega de cada uma, todas antes do passo 4b da 2026-12-14-26; a regra dos webhooks e gatilhos é permanente no modo servidor.
+- **Efeito:**
+  - **2026-12-17-46:** nome, instruções e estado de webhook e gatilho de app aparecem só ao autor e a quem tem `bots.manage`;
+  - **2026-12-17-47:** a tentativa automática age por quem fez o pedido que falhou;
+  - **2026-12-17-48:** só o desenho está aprovado; ele volta ao usuário antes do código;
+  - **2026-12-17-49:** a chave sem efeito sai da tela já; a liberação do endereço exato, inclusive a prévia do site que o bot está montando, é desenhada com a da 2026-12-17-44 e volta ao usuário antes do código. Até lá, o bloqueio dos [contratos da Tarefa 14](#contratos-da-tarefa-14-da-05) continua.
