@@ -74,8 +74,10 @@ export interface UpkeepDeps {
   conversations?: (botId: string, since: number) => DreamConversation[];
   /** The one bot that dreams tonight, if any: its ideas go into the person's brief. */
   dreamer?: () => string | undefined;
-  /** A person's own DmzBot whose dream is for their brief's ideas alone: it reads their chats and writes no memory. */
+  /** A person's own DmzBot, whose dream is for their brief's ideas alone: it reads their chats and writes no memory. */
   personal?: (botId: string) => boolean;
+  /** Such a bot that dreams tonight too: its person's brief is on and no spend or usage cap holds unattended work. */
+  alsoDreams?: (botId: string) => boolean;
   quietMs: () => number;
   tidyHour: () => number;
   writing?: <T>(botId: string, write: () => T) => T | Promise<T>;
@@ -827,7 +829,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
   function dreamDue(botId: string): boolean {
     const current = now();
     const saved = loaded().bots[botId];
-    if ((deps.dreamer?.() !== botId && !deps.personal?.(botId)) || !deps.conversations || current.getHours() < deps.tidyHour()) return false;
+    if ((deps.dreamer?.() !== botId && !deps.alsoDreams?.(botId)) || !deps.conversations || current.getHours() < deps.tidyHour()) return false;
     if (saved?.lastDream && memoryDate(new Date(saved.lastDream.at)) >= memoryDate(current)) return false;
     return deps.conversations(botId, dreamSince(botId, current.getTime())).length >= DREAM_MIN_CONVERSATIONS;
   }

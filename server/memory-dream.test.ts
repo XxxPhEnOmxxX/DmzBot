@@ -235,6 +235,7 @@ describe("dreaming in the upkeep loop", () => {
 
   let dreamer: string | undefined;
   let personal = false;
+  let mayDream = true;
   const upkeep = (conversations = true) => createMemoryUpkeep({
     bots: () => [BOT],
     bot: (id) => (id === BOT.id ? BOT : undefined),
@@ -247,12 +248,14 @@ describe("dreaming in the upkeep loop", () => {
     tidyHour: () => 3,
     dreamer: () => dreamer,
     personal: () => personal,
+    alsoDreams: () => personal && mayDream,
     now: () => clock,
   });
 
   beforeEach(() => {
     dreamer = undefined;
     personal = false;
+    mayDream = true;
     closeMessageDb();
     rmSync(DATA_DIR, { recursive: true, force: true });
     rmSync(WORKSPACES_DIR, { recursive: true, force: true });
@@ -331,6 +334,18 @@ describe("dreaming in the upkeep loop", () => {
     expect(memory()).toBe(before);
     expect(aboutMeAdded).toEqual([]);
     expect(upkeep().ideas(BOT.id)).toMatchObject({ ideas: ["Keep a short-draft checklist as a skill"], threads: ["a", "b"] });
+  });
+
+  it("of a person's own DmzBot runs on the loop only while it may", async () => {
+    personal = true;
+    mayDream = false;
+    const loop = upkeep();
+    await loop.tick();
+    expect(prompts).toEqual([]);
+    mayDream = true;
+    answers.push('{"ideas": []}');
+    await loop.tick();
+    expect(prompts).toHaveLength(1);
   });
 
   it("keeps what the dream learned in the notes but adds nothing to About me while the bot's switch for that is off", async () => {

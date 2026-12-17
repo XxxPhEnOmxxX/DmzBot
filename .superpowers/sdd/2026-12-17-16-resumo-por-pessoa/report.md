@@ -32,3 +32,13 @@ também juntava, pela leitura do código, as execuções das rotinas de todos.
 - Sem `routines.create` não há resumo; com a permissão, ele é criado no acesso seguinte. A tela não tem botão que o ofereça.
 - Excluir a rotina desliga o resumo de vez; pausar e reativar seguem como em qualquer rotina.
 - As ideias custam uma chamada ao modelo do bot por pessoa e por noite, só com o resumo ligado e duas conversas ou mais.
+
+## Teto de gasto do sonho
+
+- O sonho da noite de um DmzBot de pessoa só começa se o trabalho sem ninguém esperando pode gastar: limite mensal e
+  tetos de uso do servidor e do bot (`maySpend` em `server/index.ts`; `dreams` em `server/host/person-briefs.ts`).
+- A chamada confere o limite mensal outra vez (`booked` em `server/side-jobs.ts`) e é lançada no uso do bot da pessoa,
+  então conta nos tetos.
+- Achado anterior à mudança, não corrigido: os demais trabalhos de memória (arrumação e captura) contam como "alguém
+  esperando" (`assertWithinBudget` de `createSideJobs`, `server/index.ts`), e um teto de uso que para só o trabalho
+  automático não os segura.

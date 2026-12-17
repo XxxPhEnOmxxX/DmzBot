@@ -19,7 +19,7 @@ const selection = () => ({ instanceId: "claude", model: "claude-sonnet-5" });
 function start(options: { dreamt?: { threads?: string[] } } = {}) {
   const store = new Store(selection);
   const bot = store.bots.find((one) => one.defaultBot?.person === ANA) ?? ensureDefaultBot(store, { dataDir: DATA_DIR, person: ANA })!;
-  const state = { active: true, permissions: new Set<Permission>(["routines.create"]), reads: [] as string[], unreadable: new Set<string>() };
+  const state = { active: true, permissions: new Set<Permission>(["routines.create"]), reads: [] as string[], unreadable: new Set<string>(), capped: false };
   let routines: RoutineManager | null = null;
   const proactive = createProactive({
     store, cfg: {} as AppConfig, dataDir: DATA_DIR, routines: () => routines,
@@ -42,6 +42,7 @@ function start(options: { dreamt?: { threads?: string[] } } = {}) {
       visible: () => ({ everything: false, thread: (id: string) => !state.unreadable.has(id), bot: () => true, group: () => true, routineShown: () => true, goneRoom: () => false }) as never,
       needsYou: () => [],
       privateTo: () => ANA,
+      maySpend: () => !state.capped,
     },
   });
   const authority = createAutomationAuthority({ people: { permissionsOf: () => (state.active ? state.permissions : null) } });
@@ -100,9 +101,12 @@ describe("a person's brief", () => {
 
   it("shows the ideas of their own DmzBot, while they read every chat the dream read", async () => {
     const server = start({ dreamt: { threads: ["chat-1", "chat-2"] } });
-    expect(server.people.dreamer(server.bot.id)).toBeNull();
+    expect(server.people.dreams(server.bot.id)).toBe(false);
     await server.arrive();
-    expect(server.people.dreamer(server.bot.id)).toBe(ANA);
+    expect(server.people.dreams(server.bot.id)).toBe(true);
+    server.state.capped = true;
+    expect(server.people.dreams(server.bot.id), "a reached cap holds the night's model call").toBe(false);
+    server.state.capped = false;
     expect(server.cards()).toContain("weekly orchid note");
     server.state.unreadable.add("chat-2");
     server.people.changed();

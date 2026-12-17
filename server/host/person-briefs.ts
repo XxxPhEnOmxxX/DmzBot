@@ -37,6 +37,8 @@ export interface PeopleForBriefs {
   needsYou(viewer: TodayViewer): NeedsYouItem[];
   /** The person a conversation is private to, else null. */
   privateTo(threadId: string): string | null;
+  /** Whether unattended work may spend for this bot now: the monthly limit and the usage caps. */
+  maySpend(botId: string): boolean;
 }
 
 export interface PersonBriefsDeps extends PeopleForBriefs {
@@ -175,10 +177,10 @@ export function createPersonBriefs(deps: PersonBriefsDeps) {
     tick(): void {
       for (const person of known()) briefOf(person).tick();
     },
-    /** Whose DmzBot dreams tonight for its ideas: only while their brief is on. */
-    dreamer(botId: string): string | null {
+    /** Whether this DmzBot dreams tonight for its ideas: only while its person's brief is on and it may spend. */
+    dreams(botId: string): boolean {
       const person = personOf(botId);
-      return person && watching(person) ? person : null;
+      return person !== null && watching(person) && deps.maySpend(botId);
     },
   };
 }
