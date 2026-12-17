@@ -1,0 +1,23 @@
+# Relatório: PR P0 da 2026-12-14-28
+
+## O que mudou (só no modo servidor)
+
+- Rotina, webhook e evento de app gravam `createdBy`, dado pelo servidor; o do pedido é ignorado. O turno da execução age pelo autor.
+- Sem autor, autor inativo ou sem `routines.create`/`webhooks.create`: o item pausa com `pausedReason` antes de disparar e na mudança de perfil ou pessoa; volta sozinho só para o mesmo autor.
+- Mudar o que o item faz ou reativar o pausado exige permissão e edição do bot, e passa a autoria; rotina privada alheia não é assumida. Bot e cartão não reativam.
+- Aviso na Caixa de entrada de quem gere bots e do autor (privada: sem nome), grupo "agents" na Auditoria, e "Retomar tudo" deixa de fora o pausado por autoridade.
+- A regra fica em `server/host/automation-authority.ts` e `automation-notices.ts`. `server/index.ts` não cresceu.
+
+## Verificação (na VM, só o da mudança)
+
+- E2e novo `server/identity/automation-authorship.e2e.test.ts`: 4/4. Unidade `automation-authority.test.ts` e `automation-notices.test.ts`: verdes. E2e, assumir e "Retomar tudo" foram vistos vermelhos antes da correção; os quatro de disparo, com a checagem desligada depois; os de aviso não têm vermelho anterior à implementação.
+- Vizinhos: 796 passaram e 1 falhou em `per-person.e2e.test.ts:760`; sozinho o arquivo deu 44/44. Depois do e2e: `ci-scope` e catraca de tamanho, 229 verdes; autoridade e avisos, 19 verdes.
+- `pnpm typecheck`, `pnpm lint` e `pnpm i18n:check` limpos.
+- O e2e novo teve um `ECONNRESET` em `POST /api/bots` na preparação, uma vez; a repetição passou.
+
+## Não provado
+
+- Tela em navegador (Caixa de entrada, Auditoria, "Retomar tudo").
+- Evento de app com o serviço de apps conectados: só unidade.
+- Rotina privada no servidor real: só unidade.
+- A suíte inteira: fica no GitHub Actions.
