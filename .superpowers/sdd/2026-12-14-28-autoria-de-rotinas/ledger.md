@@ -11,6 +11,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-15-resto-da-autorida
 | 5. E2e no modo servidor | e5866550 |
 | Revisão: `origin/main` (PRs #80 e #81), sem conflito | be2767d6 |
 | Revisão: autor sem acesso ao bot pausa | 619b0326 |
+| CI do PR #84: continuação depois do limite do provedor | 33103607 |
 
 ## Decisões tomadas na execução
 
@@ -23,6 +24,7 @@ Plano: docs/contexts/provedores-e-ferramentas/plans/2026-12-15-resto-da-autorida
 - Item desligado por uma pessoa não recebe motivo de pausa e não volta sozinho.
 - Rotina privada é a que mora na conversa privada de alguém. Webhooks e eventos de app não têm essa noção.
 - Um aviso por pessoa para tudo o que pausa na mesma passada.
+- A continuação de um turno parado não é automação da pessoa: só o servidor a marca (`continuation`), o autor é a pessoa do turno ou da cadeia (depois de um reinício, quem escreveu a última linha de pessoa da conversa), e ela exige pessoa ativa e acesso ao bot, sem `routines.create`. Mudar o que ela faz a torna rotina comum. Sem pessoa, fica pausada e não acorda ninguém. Custo se errado: a continuação roda com autor errado depois de um reinício numa conversa em que várias pessoas escrevem.
 - Revisão do orquestrador: o autor precisa poder conversar com o bot (nível `chat`, a mesma visibilidade da conversa); sem isso o item pausa com `author-lacks-access`. Confere no disparo e quando o compartilhamento do bot muda; mudança só na lista de um departamento aparece no disparo.
 
 ## Achados fora do escopo

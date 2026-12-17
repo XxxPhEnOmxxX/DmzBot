@@ -16,6 +16,11 @@
 - `pnpm typecheck`, `pnpm lint` e `pnpm i18n:check` limpos.
 - O e2e novo teve um `ECONNRESET` em `POST /api/bots` na preparação, uma vez; a repetição passou.
 
+## Depois do CI do PR #84
+
+- A autoria quebrou "continuar depois do limite do provedor" (`limit-reset.e2e`, 3 casos, e `limit-handoff.e2e`, 2): os dois rodam em modo servidor desde o 3c, e o pedido ia sem pessoa. Vistos vermelhos na VM e verdes depois da correção, com as unidades novas (vizinhos 612/612).
+- Outras execuções do servidor: retornos marcados, esperas, esperas repassadas, rotinas proativas, rotina sem resposta e reunião não são rotinas com autor ou passaram nos testes; a exceção é a "Keep an eye on my day", que nasce pausada (achado E1).
+
 ## Não provado
 
 - Tela em navegador (Caixa de entrada, Auditoria, "Retomar tudo").
