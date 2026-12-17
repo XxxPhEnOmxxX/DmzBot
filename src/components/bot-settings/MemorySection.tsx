@@ -63,7 +63,7 @@ interface Conflict {
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function localizedTidySummary(report: Parameters<typeof tidySummary>[0]): string {
+export function localizedTidySummary(report: Parameters<typeof tidySummary>[0]): string {
   const parts: string[] = [];
   const add = (count: number | undefined, one: "memory.upkeep.summary.archived.one" | "memory.upkeep.summary.merged.one" | "memory.upkeep.summary.crossed.one" | "memory.upkeep.summary.filed.one", many: "memory.upkeep.summary.archived.many" | "memory.upkeep.summary.merged.many" | "memory.upkeep.summary.crossed.many" | "memory.upkeep.summary.filed.many") => {
     if (count) parts.push(t(count === 1 ? one : many, { count }));
@@ -696,7 +696,8 @@ export function MemoryJournalList({
   rows: MemoryJournalRow[] | null;
   botName: string;
   reverting: string | null;
-  onRevert: (row: MemoryJournalRow) => void;
+  /** Absent for someone who may read the history and not change it. */
+  onRevert?: (row: MemoryJournalRow) => void;
   now?: number;
 }) {
   useMinuteTick();
@@ -721,7 +722,7 @@ export function MemoryJournalList({
                   </>
                 )}
               </div>
-              {row.canRevert ? (
+              {!onRevert ? null : row.canRevert ? (
                 <button
                   type="button"
                   disabled={reverting !== null}
