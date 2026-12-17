@@ -2481,3 +2481,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - desativar a pessoa revoga as conexões dela;
   - a instalação usa um id próprio, sorteado uma vez e mantido pela 2026-12-13-12 (emenda à Q270);
   - a tela avisa a quem conecta que quem controla a conta Composio da empresa alcança as conexões por fora do DmzBot.
+
+<a id="cinco-pontos-antes-do-4b"></a>
+
+## 2026-12-17 — Cinco pontos de paridade e privacidade antes do passo 4b
+
+- **Pergunta:** "Você aprova esses cinco pontos?", sobre: conexões próprias só com a caixa de isolamento ligada; dono poder apagar o próprio bot quando ninguém mais tiver conversas com ele; quem gerencia bots deixar de ver decisões de conversas privadas alheias; skill em todos os bots da própria pessoa, inclusive os futuros; "lembre disso" de qualquer membro na sala.
+- **Citação:** "Aprovo"
+- **Escopo:** 2026-12-17-21, 2026-12-17-25, 2026-12-17-27, 2026-12-17-28 e 2026-12-17-29.
+- **Validade:** até a entrega da 2026-12-14-26; tudo antes do passo 4b.
+- **Efeito:**
+  1. **Conexões próprias (17-21):** só funcionam em servidor com a caixa de isolamento (`DMZ_BOT_BOX`) ligada; sem ela, a tela diz o motivo e nada conecta.
+  2. **Apagar o próprio bot (17-29):** o dono apaga sem `bots.manage` quando ninguém mais tem conversas com o bot; havendo conversas de outra pessoa, continua exigindo `bots.manage`.
+  3. **Atividade do bot (17-25):** quem tem `bots.manage` deixa de ver decisões tomadas em conversas privadas de outras pessoas.
+  4. **Skill em todos os bots (17-27):** volta para os bots da própria pessoa, inclusive os que ela criar depois; nunca alcança bot alheio.
+  5. **Memória da sala (17-28):** "lembre disso" de qualquer membro que lê a sala grava na memória da sala; desfazer e arrumar seguem com `bots.manage`. Altera, só para a camada de sala, o item 2 da decisão sobre a Q195 (2026-12-13-05, Tarefa 3).
