@@ -208,6 +208,7 @@ const MIXED_LOCAL: readonly string[] = [
   "server/routine-results.e2e.test.ts: 1",
   "server/shared-user-profile.e2e.test.ts: 1",
   "server/spend-cap-api.test.ts: 1",
+  "server/testing/fixture-default.test.ts: 2",
 ];
 
 const writing = process.env.DMZ_FIXTURE_RATCHET_WRITE === "1";
