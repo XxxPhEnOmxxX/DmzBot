@@ -193,3 +193,21 @@ describe("the table", () => {
     expect(routeIsAdministrative("GET", "/api/made-up")).toBe(false);
   });
 });
+
+describe("a line that asks for a second permission too (`also`)", () => {
+  const MANAGER = person(["connections.own", "bots.manage"]);
+  it.each([
+    ["GET", "/api/github/sign-in"], ["POST", "/api/github/sign-in/start"],
+    ["POST", "/api/instances/claude/own-auth/start"], ["GET", "/api/instances/claude/own-auth/status"],
+  ])("keeps %s %s to whoever holds both, as before connections.own counted for a member", (method, path) => {
+    expect(status(method, path, MEMBER)).toBe(403);
+    expect(status(method, path, person(["bots.manage"]))).toBe(403);
+    expect(status(method, path, MANAGER)).toBe("allow");
+    expect(judgeRoute(method, path, MEMBER)).toMatchObject({ code: "permission", permission: "bots.manage" });
+  });
+
+  it("asks nothing more of a member's own connections", () => {
+    expect(status("GET", "/api/team/my-connections", MEMBER)).toBe("allow");
+    expect(status("PUT", "/api/team/my-connections/bots/x", MEMBER)).toBe("allow");
+  });
+});

@@ -46,7 +46,7 @@ export interface ChatAppRouteDeps {
   connectors?: {
     gate: ConnectorGate;
     /** Whose own connections the viewer's calls use, where each person connects their own; null elsewhere. */
-    person(auth: RequestAuth): string | null;
+    person(auth: RequestAuth, botId: string): string | null;
     /** May this viewer have the bot act: a viewer who may only read its conversations may not. */
     mayAct(auth: RequestAuth, botId: string): boolean;
     /** Would a turn of this bot in this conversation run a change without asking. */
@@ -151,7 +151,7 @@ export function createChatAppRoutes(deps: ChatAppRouteDeps): RouteHandler {
         apps, ...(deps.data ? { data: deps.data } : {}), ...(deps.dataOff ? { dataOff: deps.dataOff } : {}), ...(linked ? { connectors: linked.gate } : {}),
       }, {
         botId: bot.id, threadId, messageId: row.id, method: body.method as PageRpcMethod, params: isRecord(body.params) ? body.params : {},
-        ...(connectorCall && linked ? { viewer: { person: linked.person(auth), fullAccess: () => linked.fullAccess(bot.id, threadId) } } : {}),
+        ...(connectorCall && linked ? { viewer: { person: linked.person(auth, bot.id), fullAccess: () => linked.fullAccess(bot.id, threadId) } } : {}),
       });
       return json(res, answer.status, answer.body);
     }

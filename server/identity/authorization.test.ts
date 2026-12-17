@@ -101,7 +101,7 @@ describe("scopes from permissions", () => {
     expect(scopesForPermissions(new Set(PERMISSIONS))).toEqual(["admin", "client"]);
     expect(scopesForPermissions(new Set(ADMINISTRATIVE_PERMISSIONS.slice(1)))).toEqual(["client"]);
     expect(scopesForPermissions(new Set())).toEqual(["client"]);
-    expect([...effectivePermissions(new Set(["bots.create", "connections.own", "webhooks.create"] as Permission[]))]).toEqual(["bots.create"]);
+    expect([...effectivePermissions(new Set(["bots.create", "connections.own", "webhooks.create"] as Permission[]))]).toEqual(["bots.create", "connections.own"]);
   });
 });
 
