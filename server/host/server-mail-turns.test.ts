@@ -59,6 +59,13 @@ const text = (result: EmailToolResult) => result.content[0]!.text;
 const SEND = { to: ["cy@example.test"], subject: "Hi", text: "Body" };
 
 describe("a person's mailbox in a turn", () => {
+  it("lists Email's tools for the grant editor where a person may connect a mailbox, and none where nobody may", async () => {
+    const { host, state } = await setup();
+    expect(host.toolListing()?.email.map((tool) => tool.name)).toContain("EMAIL_LIST_MAILBOXES");
+    state.available = false;
+    expect(host.toolListing()).toBeNull();
+  });
+
   it("serves her own turn, on her bot", async () => {
     const { mounted, call, host, bot, turn } = await setup(MAILBOXES);
     expect(mounted("anas", "ana-chat")).toBe(true);
