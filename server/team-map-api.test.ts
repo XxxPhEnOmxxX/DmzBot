@@ -39,8 +39,8 @@ it("shows coordinate_bots work on the team map while it runs, with ids only", as
   }
 }, 45_000);
 
-// The server-mode side of team-setup.e2e, which stays in local mode: a person has one Chief, whatever the team.
-it("keeps one Chief per person across teams", async () => {
+// The server-mode side of team-setup.e2e, which stays in local mode: a person has one Chief in each team.
+it("keeps one Chief per person in each team", async () => {
   const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   try {
     const api = async (method: string, path: string, body?: unknown) => {
@@ -56,7 +56,7 @@ it("keeps one Chief per person across teams", async () => {
     await api("PATCH", `/api/bots/${first.id}`, { chiefOfStaff: true });
     expect(await chiefs()).toEqual([first.id]);
     await api("PATCH", `/api/bots/${second.id}`, { chiefOfStaff: true });
-    expect(await chiefs()).toEqual([second.id]);
+    expect((await chiefs()).sort()).toEqual([first.id, second.id].sort());
   } finally {
     await fixture.close();
   }

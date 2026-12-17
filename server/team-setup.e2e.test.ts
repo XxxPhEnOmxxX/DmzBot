@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
-// Local mode: the setup names a second Chief in another team, which server mode refuses: there a person has one Chief (shared/bot-owner.ts, chiefScope).
+// Local mode: the setup names a second Chief in another team, where nobody owns a bot (shared/bot-owner.ts, chiefScope).
 it("Clive sets up multi-provider teams at Ask with no card, keeps existing threads through setup and deletion, and adds a specialist it picked itself at once, with an Undo", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-team-setup-gates-"));
   const gate = join(gates, "finish");

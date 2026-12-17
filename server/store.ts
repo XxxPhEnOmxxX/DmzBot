@@ -1627,8 +1627,8 @@ export class Store {
     return bot ? this.roomActivities.busyIn(botId, threadId) || (bot.tasks ?? []).some((task) => task.busy) : this.bot(botId)?.busy === true;
   }
 
-  /** Makes `id` its scope's one Chief (its owner's on a Team Cloud, else its department's), or with no `id` leaves
-   * `section` without one. */
+  /** Makes `id` its scope's one Chief (its department's, and where bots have owners, its owner's there), or with no
+   * `id` leaves `section` without one. */
   setChiefOfStaff(id: string | null, section?: string | null): BotRecord[] | null {
     const selected = id ? this.own(id) : null;
     if (id && !selected) return null;
