@@ -1,17 +1,18 @@
 import { existsSync, readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("opens each run of a routine with its own model in the run's thread, and refuses a model it cannot check", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, { method,
-      headers: { "content-type": "application/json", origin: fixture.info.url },
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, { method,
+      headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   try {
     const { bot } = await cli("new-bot", "--name", "Routine model fixture");
     const own = { instanceId: bot.modelSelection.instanceId, model: `${bot.modelSelection.model}-routine` };

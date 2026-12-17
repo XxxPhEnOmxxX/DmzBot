@@ -5,9 +5,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { SessionRegistry } from "./sessions.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { workerPort } from "./testing/worker-port.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { openSse } from "./testing/sse.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
@@ -19,14 +21,14 @@ const posixOnly = describe.skipIf(process.platform === "win32");
 let child: ChildProcess;
 let home: string;
 let log = "";
-let token = "";
+let owner: FixtureOwner;
 
 const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fixtureFetch(`${BASE}${path}`, {
     method,
-    headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+    headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  }, owner.auth);
   return { status: res.status, body: await res.json().catch(() => ({})) };
 };
 
@@ -40,38 +42,6 @@ async function waitFor<T>(read: () => Promise<T | null | undefined> | T | null |
   }
 }
 
-function openStream() {
-  const controller = new AbortController();
-  const frames: any[] = [];
-  const state: { hello: any } = { hello: null };
-  void (async () => {
-    try {
-      const res = await fetch(`${BASE}/api/events`, { headers: { authorization: `Bearer ${token}` }, signal: controller.signal });
-      const reader = res.body!.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let end: number;
-        while ((end = buffer.indexOf("\n\n")) >= 0) {
-          const chunk = buffer.slice(0, end);
-          buffer = buffer.slice(end + 2);
-          for (const line of chunk.split("\n")) {
-            if (!line.startsWith("data: ")) continue;
-            const frame = JSON.parse(line.slice(6));
-            if (frame.kind === "hello") state.hello = frame;
-            else if (frame.kind !== "ping") frames.push(frame);
-          }
-        }
-      }
-    } catch {
-    }
-  })();
-  return { frames, ready: () => waitFor(() => state.hello, 10_000), close: () => controller.abort() };
-}
-
 posixOnly("a routine run's task on the event stream", () => {
   beforeAll(async () => {
     chmodSync(FAKE_CLI, 0o755);
@@ -82,16 +52,13 @@ posixOnly("a routine run's task on the event stream", () => {
       signIn: { admins: [OWNER], members: [] },
       instances: { grok: { driver: "customAcp", environment: { FAKE_ACP_MODELS: "fake-model" }, config: { cli: FAKE_CLI, fullAuto: false } } },
     }));
-    const registry = new SessionRegistry({ file: join(data, "sessions.json"), emailScopes: () => ["admin", "client"] });
-    token = registry.issue({ label: "Owner's laptop", email: OWNER, scopes: ["admin", "client"] }).token;
-    registry.close();
 
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
       env: {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
-        HOME: home, DMZ_PORT: String(PORT), DMZ_WEBHOOK_PORT: String(PORT + 1),
+        HOME: home, ...serverModeEnvironment(process.env), DMZ_MODE: "server", DMZ_PORT: String(PORT), DMZ_WEBHOOK_PORT: String(PORT + 1),
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -105,6 +72,7 @@ posixOnly("a routine run's task on the event stream", () => {
       }
     }, 20_000);
     if (!up) throw new Error(`server never came up:\n${log}`);
+    owner = seedOwner(data, BASE);
   }, 40_000);
 
   afterAll(async () => {
@@ -132,9 +100,9 @@ posixOnly("a routine run's task on the event stream", () => {
     });
     expect(routine.status, JSON.stringify(routine.body)).toBe(201);
 
-    const stream = openStream();
+    const stream = await openSse(`${BASE}/api/events`, {}, { as: owner.auth });
     try {
-      expect(await stream.ready()).not.toBeNull();
+      await stream.until((frame) => frame.kind === "hello");
       expect((await api("POST", `/api/routines/${routine.body.routine.id}/run`)).status).toBeLessThan(300);
 
       const finished = await waitFor(() => stream.frames.find((frame) =>

@@ -8,12 +8,15 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { writeFileAtomic } from "./atomic.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { seedOwner } from "./testing/server-fixture.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 let child: ChildProcess;
+let owner: ReturnType<typeof seedOwner>;
 let fixtureHome = "";
 let base = "";
 let stateFile = "";
@@ -59,8 +62,8 @@ rl.on('close', () => process.exit(0));
 
 const vmState = (state: Record<string, unknown> = {}) => writeFileAtomic(stateFile, JSON.stringify(state));
 const api = async (method: string, path: string, body?: unknown, expectedStatus?: number) => {
-  const r = await fetch(base + path, { method, headers: { "content-type": "application/json", origin: base },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const r = await fixtureFetch(base + path, { method, headers: { "content-type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, owner.auth);
   const result = await r.json() as any;
   if (expectedStatus !== undefined) expect(r.status, `${method} ${path}: ${JSON.stringify(result)}`).toBe(expectedStatus);
   else expect(r.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
@@ -164,6 +167,8 @@ beforeAll(async () => {
       DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1), DMZ_STATIC_DIR: ui,
       DMZ_TEST_VM_STATE: stateFile, DMZ_EXTRA_PATH: fakebin,
       DMZ_USER_DATA: join(fixtureHome, "user-data"),
+      ...serverModeEnvironment(process.env),
+      DMZ_MODE: "server",
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -174,6 +179,7 @@ beforeAll(async () => {
     if (child.exitCode !== null) throw new Error(stderr);
     try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
   }, Boolean);
+  owner = seedOwner(data, base);
   await api("PATCH", "/api/config", { openaiCompat: { key: "fixture-key", url: `http://127.0.0.1:${upstreamPort}/v1`, model: "fixture-model" } });
   // Chief first makes the seeded bot its team's Chief, which answers a teammate's failed run with a Problems to look at turn
   // of its own on Claude: its dump would stand in for the turn under test. Stepped down, each dump is the test's own.

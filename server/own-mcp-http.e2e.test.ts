@@ -2,21 +2,22 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("gives an engine that takes MCP servers by URL DmzBot's own tools as endpoints, no proxy process each, every one listed and callable", async () => {
-  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, ["customAcp", "omp"]);
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, ["customAcp", "omp"], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000) });
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json", },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000) }, fixture.auth!);
     const result = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(result)}`).toBe(200);
     return result;
   };
   let bot!: { id: string; threadId: string; activeTaskId?: string };
   const cli = async (...args: string[]) => {
-    const result = await runControlDmz([...args, "--url", url]) as any;
+    const result = await runControlDmz([...args], { env: fixture.auth!.env }) as any;
     evidence.push({ command: args, result });
     return result;
   };

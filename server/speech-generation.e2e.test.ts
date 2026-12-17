@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { z } from "zod";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { wavBytes } from "./testing/audio-fixtures.ts";
 import { readWav } from "./tts/deepseek.ts";
 import { listSystemVoices } from "./tts/system-voices.ts";
@@ -26,9 +26,13 @@ const messagesSchema = z.object({ messages: z.array(z.object({ role: z.string(),
 
 /** Runs one scripted generate_speech call in a person's chat turn, and answers what the bot was told. */
 async function speakInATurn(tts: Record<string, unknown>, text: string) {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } });
-  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url);
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env });
+  const api = async (path: string, body?: unknown, method = "POST") => {
+    const answered = await fixtureFetch(session.info.url + path, body === undefined ? {} : { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, session.auth!);
+    expect(answered.ok, `${method} ${path} ${answered.status}`).toBe(true);
+    return answered.json();
+  };
   const planPath = join(session.info.dataDir, "room-plan.json");
   try {
     await api("/api/config", { tts }, "PUT");

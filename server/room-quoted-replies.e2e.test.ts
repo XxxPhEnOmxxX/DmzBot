@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import type { Message } from "./store.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 type Bot = { id: string; name: string };
 type Room = { id: string; threadId: string };
@@ -15,15 +16,15 @@ let replyContent = "I received your message.";
 let routingFailure = false;
 
 const api = async (method: string, path: string, body?: unknown) => {
-  const response = await fetch(fixture.info.url + path, {
-    method, headers: { "content-type": "application/json", origin: fixture.info.url },
+  const response = await fixtureFetch(fixture.info.url + path, {
+    method, headers: { "content-type": "application/json", },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  }, fixture.auth!);
   const result = await response.json() as Record<string, any>;
   expect(response.ok, `${method} ${path}: ${JSON.stringify(result)}`).toBe(true);
   return result;
 };
-const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
 const messages = async (room: Room) => (await api("GET", `/api/threads/${room.threadId}/messages?limit=200`)).messages as Message[];
 
 beforeAll(async () => {
@@ -55,7 +56,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
   const address = upstream.address();
   if (!address || typeof address === "string") throw new Error("fixture provider address missing");
-  fixture = await launchVerificationServer();
+  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const endpoint = `http://127.0.0.1:${address.port}`;
   // The key check uses the saved base URL, so the fixture's URL is saved first and the key never reaches the real service.
   await api("PATCH", "/api/config", {

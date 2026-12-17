@@ -13,6 +13,9 @@ import { verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { registryDbPath } from "./registry-db.ts";
 import { readGenerationFile, writeGenerationFile } from "./registry-generation.ts";
 import { readRegistryStop, REGISTRY_STOP_EXIT_CODE, REGISTRY_STOP_FILE } from "./registry-stop.ts";
+import { personKeyOf } from "./person-key.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedIdentity, type SeededPerson } from "./testing/server-fixture.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { handFlip, rowsOf } from "./testing/flipped-folder.ts";
 import { freePortBlock } from "./testing/ports.ts";
@@ -21,6 +24,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLI = join(ROOT, "server/testing/fake-claude-cli.ts");
 const homes: string[] = [];
 const children: ChildProcess[] = [];
+const owners = new Map<string, SeededPerson>();
 
 afterEach(async () => {
   for (const child of children.splice(0)) await waitForExit(child, { signal: "SIGTERM" });
@@ -36,11 +40,21 @@ function freshHome(): string {
 }
 
 /** Starts the real server on `home` and waits until it answers, or until it exits. */
+/** Server mode: a conversation with no person is nobody's and nobody reads it (ADR 0011), so the ones the stopped server
+ * wrote are handed to the fixture's owner, the way useIndexServer does (server/testing/index-fixture.ts). */
+function handToOwner(home: string, owner: SeededPerson): void {
+  const read = (file: string) => existsSync(join(home, file))
+    ? JSON.parse(readFileSync(join(home, file), "utf8")) as Array<{ threadId: string; tasks?: Array<{ threadId: string }> }> : [];
+  const threads = [...read("bots.json"), ...read("groups.json")].flatMap((one) => [one.threadId, ...(one.tasks ?? []).map((task) => task.threadId)]);
+  writeFileSync(join(home, "thread-starters.json"), JSON.stringify(Object.fromEntries(threads.map((id) => [id, personKeyOf(owner.person.id)]))));
+}
+
 async function boot(home: string, extra: NodeJS.ProcessEnv = {}) {
+  if (!owners.has(home)) owners.set(home, seedIdentity({ dataDir: home, people: [{ profile: "owner" }] })[0]!);
   const port = await freePortBlock([0, 1]);
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-    cwd: ROOT, env: { ...verificationServerEnvironment(process.env, home, port), ...extra }, stdio: ["ignore", "pipe", "pipe"],
+    cwd: ROOT, env: { ...verificationServerEnvironment(process.env, home, port, { serverMode: true }), ...extra }, stdio: ["ignore", "pipe", "pipe"],
   });
   children.push(child);
   let output = "";
@@ -51,7 +65,7 @@ async function boot(home: string, extra: NodeJS.ProcessEnv = {}) {
     try { return (await fetch(`${base}/api/health`)).ok ? "ready" : "waiting"; } catch { return "waiting"; }
   }, { timeout: 60_000, interval: 50 }).not.toBe("waiting");
   const bots = async () => {
-    const response = await fetch(`${base}/api/bots?messages=0`, { headers: { origin: base } });
+    const response = await fixtureFetch(`${base}/api/bots?messages=0`, {}, owners.get(home)!);
     expect(response.status).toBe(200);
     return ((await response.json()) as { bots: { id: string; name: string; threadId: string; tasks?: { threadId: string; title?: string }[] }[] }).bots;
   };
@@ -68,6 +82,10 @@ function doctor(home: string, ...args: string[]) {
 /** A folder a real server made, flipped by hand once that server has stopped. */
 async function flippedHome(): Promise<{ home: string; threads: string[]; database: string; generation: number }> {
   const home = freshHome();
+  const made = await boot(home);
+  await made.bots();
+  await made.stop();
+  handToOwner(home, owners.get(home)!);
   const first = await boot(home);
   expect(first.exitCode).toBeNull();
   const threads = (await first.bots()).flatMap((bot) => (bot.tasks ?? []).map((task) => task.threadId)).sort();

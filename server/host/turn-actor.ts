@@ -107,6 +107,12 @@ export function createTurnActors(records: TurnRecords) {
     },
     /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
     workActorOf: (workId: string): string | null => (records.enabled ? actorOf(chainOrigin(workId)) : null),
+    /** A turn a routine, webhook or app event began, however many hand-offs later. */
+    byAutomation(threadId: string, generation: string): boolean {
+      let origin = turns.get(keyOf(threadId, generation));
+      while (origin?.kind === "handoff") origin = origin.from;
+      return origin?.kind === "author";
+    },
     turnActorOf(threadId: string, generation: string): string | null {
       const origin = turns.get(keyOf(threadId, generation));
       return origin ? actorOf(origin) : null;
