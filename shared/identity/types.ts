@@ -66,6 +66,11 @@ export const setupCodeRequestSchema = z.strictObject({ token, code });
 export const reauthRequestSchema = z.strictObject({ password });
 export const changePasswordRequestSchema = z.strictObject({ currentPassword: password, newPassword: password });
 export const changeEmailRequestSchema = z.strictObject({ email });
+/** A person's own name: runs of spaces, tabs and line breaks become one space, and no control or direction mark stays. */
+export const changeNameRequestSchema = z.strictObject({
+  name: z.string().max(400).transform((raw) => raw.replace(/\s+/g, " ").trim())
+    .pipe(name.refine((value) => !/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(value), "control characters")),
+});
 export const createTokenRequestSchema = z.strictObject({
   name,
   days: z.union([z.literal(30), z.literal(60), z.literal(90)]),

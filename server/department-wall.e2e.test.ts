@@ -19,7 +19,7 @@ it("hands work across departments only through their Chiefs, refuses the rest by
   };
   const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => api(path, options?.body ? JSON.parse(String(options.body)) : undefined, options?.method)) as Promise<any>;
   try {
-    // Each department's Chief is nobody's: a person holds one Chief only (shared/bot-owner.ts, chiefScope).
+    // Each department's Chief is nobody's, so it answers for its department (shared/bot-owner.ts, chiefScope).
     const starter = (await api("/api/bots")).bots.find((candidate: any) => candidate.name === "Fixture Starter");
     const [atlas, scout, sage, finder] = await departmentBotsOn({ url: session.info.url, api: session.api!, capabilityKey: CAPABILITY_KEY },
       starter.id, "Atlas", "Scout", "Sage", "Finder");

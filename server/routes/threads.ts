@@ -12,7 +12,7 @@ import {
 } from "../attachments.ts";
 import { saveXmindUpload, XMIND_MIME } from "../xmind.ts";
 import { deliveredCopy } from "../bot-attachment.ts";
-import { memberGroup, type Viewer, type VisibleSet } from "../bot-visibility.ts";
+import { roomForViewer, type Viewer, type VisibleSet } from "../bot-visibility.ts";
 import { readDepartmentMeta } from "../section-context.ts";
 import { pageBotTasks } from "../thread-paging.ts";
 import { asksForThreadPages, narrowedBot } from "./thread-pages.ts";
@@ -70,6 +70,7 @@ export interface ThreadRouteDeps {
   groupFor?(auth: RequestAuth, group: WireGroup): WireGroup;
   /** The bots in this person's own order (a Team Cloud's User); the team's order anywhere else. */
   botOrderFor?(auth: RequestAuth, bots: readonly BotRecord[]): readonly BotRecord[];
+  groupOrderFor?(auth: RequestAuth, groups: Store["groups"]): Store["groups"];
   visibleTo(viewer: Viewer): VisibleSet;
   /** A Team Cloud: gives a member their own DmzBot once, before their first list of bots. */
   memberDefaultBot?(email: string): unknown;
@@ -135,10 +136,10 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         botQueuedMessages: visible.everything ? queued : Object.fromEntries(Object.entries(queued).filter(([threadId]) => visible.thread(threadId))),
         sections: visible.sections(store.sections),
         departmentMeta: visible.everything || !visible.member ? readDepartmentMeta() : readDepartmentMeta(visible.sections(store.sections)),
-        groups: store.groups.filter((g) => visible.group(g.id)).map((g) => {
+        groups: (deps.groupOrderFor?.(auth, store.groups) ?? store.groups).filter((g) => visible.group(g.id)).map((g) => {
           const group = publicGroupState(g);
           const room = { ...(deps.groupFor?.(auth, group) ?? group), ...messagePage(g.threadId, limit) };
-          return visible.everything || !visible.member ? room : memberGroup(room);
+          return visible.everything ? room : roomForViewer(room, visible);
         }),
         computerControl: Object.fromEntries(
           shownBots.map((bot) => {
