@@ -59,6 +59,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/memory-history.e2e.test.ts",
   "server/identity/automation-chat.e2e.test.ts",
   "server/identity/automation-others-notices.e2e.test.ts",
+  "server/identity/automation-others-webhooks.e2e.test.ts",
   "server/identity/own-dmzbot-incidents.e2e.test.ts",
   "server/identity/routine-author-list.e2e.test.ts",
   "server/identity/automation-authorship.e2e.test.ts",
