@@ -42,3 +42,11 @@ também juntava, pela leitura do código, as execuções das rotinas de todos.
 - Achado anterior à mudança, não corrigido: os demais trabalhos de memória (arrumação e captura) contam como "alguém
   esperando" (`assertWithinBudget` de `createSideJobs`, `server/index.ts`), e um teto de uso que para só o trabalho
   automático não os segura.
+
+## Vistos nas capturas, anteriores à mudança e não corrigidos
+
+- A mensagem de acompanhamento do DmzBot (`helperIntro.followup.offer`) oferece conectar e-mail e calendário, o que um
+  membro não consegue no modo servidor até a 2026-12-17-21.
+- O motivo de uma execução que falhou aparece em inglês no cartão e na conversa em pt-BR
+  (`routines.server.overOwnLimit`, `server/routine-lines.ts`).
+
