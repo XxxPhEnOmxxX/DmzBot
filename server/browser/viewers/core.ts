@@ -77,8 +77,7 @@ export interface ViewerOptions {
   owner: string;
   /** Whose hold this view shares, on any device: their account's key, the owner when unset. */
   person?: string;
-  /** The bot whose view this is: a hold taken from it is that bot's. */
-  botId?: string;
+  botId?: string; // the bot whose view this is: a hold taken from it is that bot's
   canOperate: boolean;
   /** The largest frame this viewer can use, in device pixels. */
   maxWidth: number;
@@ -162,9 +161,7 @@ export class Viewer {
     this.#hub = hub;
     this.#push = push;
     this.options = {
-      owner: options.owner,
-      person: options.person ?? options.owner,
-      botId: options.botId ?? "",
+      owner: options.owner, person: options.person ?? options.owner, botId: options.botId ?? "",
       canOperate: options.canOperate,
       maxWidth: Math.max(1, Math.round(options.maxWidth)),
       maxHeight: Math.max(1, Math.round(options.maxHeight)),
