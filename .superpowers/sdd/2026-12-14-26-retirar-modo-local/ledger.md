@@ -985,3 +985,30 @@ Lido em `dev/2026-12-16-07-autor-nas-salas` (6f347588), 17/12, só leitura. Nada
 - Nada visto na tela. A varredura de chamadas de `src/` erra o método em parte dos casos; só usei os vereditos reconferidos um a um.
 - "Membro comum" significa alguém sem as permissões administrativas; o que cada perfil da empresa recebe pode mudar o alcance de C-03, C-04 e C-11 a C-14.
 - Não conferi, uma a uma, todas as chaves da ponte `ogb` que saem nem as telas de sites autenticados e de anexos por arrastar.
+
+## 3d: o que o L10 e o L9 deixaram sem prova (17/12)
+
+### Scripts que ficam locais e esperam decisão
+
+- `scripts/verify-mcp-sign-in.ts` e `scripts/verify-postiz.ts`: esperam o PR 2 da 17-21, que muda o login e a chave de MCP.
+- `scripts/verify-whop.ts`: prova hoje, com sessão pareada, o cartão do Whop e do Agentcard conectando por OAuth com o endereço colado de volta (falha ao salvar, cancelar, negar, repetir, revogar, o token nunca chega ao navegador). No modo servidor: a sessão do dono pelo proxy, o retorno pelo endereço público em vez da caixa de colar, e as mesmas asserções.
+- `scripts/verify-websocket-feed.ts`: prova hoje que uma sessão pareada de escopo `client` recebe o mesmo por SSE e WebSocket (perfil sem e-mail, repetição, batimento) e que revogá-la fecha o socket e recusa a reconexão. No modo servidor: a sessão de um membro pelo proxy, com o que ele não pode ver ausente, e o fim da sessão dele fechando o socket.
+
+### Não provados por inteiro na VM
+
+| Script | Motivo |
+| --- | --- |
+| `verify-data`, `verify-connected-apps`, `verify-provider-setup` | rodam até o primeiro comando de navegador; agent-browser não instalado |
+| `verify-organization-settings` | Electron sem tela |
+| `verify-bot-contact-cards`, `verify-x-connector` | sem playwright; param no import depois da fixture |
+| `verify-codex-browser-acceptance`, `verify-codex-search-acceptance`, `verify-codex-surface-live` | motor real e cota; só typecheck |
+| `verify-browser-live` | binários de navegador informados à mão; só typecheck |
+| `verify-live-reply`, `testing/team-computers-preview` | precisam de agent-browser; só typecheck |
+| `verify-pi-shell-timeouts` | precisa do Pi CLI; só typecheck |
+| `evals/live/*`, `evals/tool-choice`, `evals/tool-cues` | motor real; só typecheck |
+
+Os 36 e2e de UI do L9 não rodaram na VM (precisam de agent-browser). Só `team-computers-fixture.test.ts` rodou. A prova é o ui-smoke do CI, num commit a reverter antes do merge.
+
+### Fica local por regra do modo servidor
+
+- `scripts/testing/key-readback.e2e.test.ts`: o Postiz falso está em `127.0.0.1`, e o `safeFetch` do modo servidor nunca alcança a própria máquina (`server/safe-fetch.ts`). O cartão ainda aceita o endereço (`server/index.ts:11853`, `loopback: true`) e só na checagem responde que não alcançou.
