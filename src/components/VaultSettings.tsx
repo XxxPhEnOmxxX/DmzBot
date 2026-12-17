@@ -7,6 +7,7 @@ import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { addLogin, changeLogin, deleteLogin, disconnectOnePassword, grantOnePasswordItem, grantVault, refreshOnePassword } from "@/lib/logins";
 import { relativeTime } from "@/lib/memory";
+import { usePerPerson } from "@/state/per-person";
 import { useCan } from "@/lib/use-permission";
 import { deleteSecret, listVault } from "@/lib/vault";
 import { Segmented } from "./bot-panel/rows";
@@ -54,15 +55,15 @@ function rowsOf(logins: LoginSummary[], secrets: Array<VaultSecret | LinkedSecre
 
 /** Whether a bot's settings offer its Vault: the same people the Vault page shows anything to, on this server. */
 export function useShowsBotVault(): boolean {
-  const ownerOrAdmin = useCan("connectors.manage"), team = useStoreSelector((s) => Boolean(s.config?.team));
-  return window.ogb?.remoteClient?.active !== true && (ownerOrAdmin !== false || team);
+  const ownerOrAdmin = useCan("connectors.manage"), team = useStoreSelector((s) => Boolean(s.config?.team)), perPerson = usePerPerson();
+  return window.ogb?.remoteClient?.active !== true && (ownerOrAdmin !== false || team || perPerson);
 }
 
 /** With `botId`, one bot's view: only what that bot may use, and anything added starts kept to it. */
 export function VaultSettings({ botId }: { botId?: string } = {}) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), allBots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
   const ownerOrAdmin = useCan("connectors.manage");
-  const member = ownerOrAdmin === false && Boolean(state.config?.team);
+  const perPerson = usePerPerson(), member = ownerOrAdmin === false && (perPerson || Boolean(state.config?.team));
   const bots = allBots.map((bot) => ({ id: bot.id, name: bot.name }));
   const newItemBots: LoginBots = botId ? [botId] : "all";
   const [logins, setLogins] = useState<LoginSummary[] | null>(null);
@@ -222,7 +223,7 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
         <div className="min-w-0 flex-1">
           <div dir="auto" className="truncate text-[13px] font-medium text-ink" title={secret.name}>{secret.name}</div>
           <div className="mt-0.5 text-[12px] leading-snug text-ink-tertiary">
-            {[t(sourceKey(secret)), whoLine(secret.bots, secret.source === "linked" ? secret.onePassword : undefined), used(secret.lastUsedAt)].join(" · ")}
+            {[...(secret.source !== "linked" && secret.own ? [t("settings.vault.secret.onlyYours")] : []), t(sourceKey(secret)), whoLine(secret.bots, secret.source === "linked" ? secret.onePassword : undefined), used(secret.lastUsedAt)].join(" · ")}
           </div>
         </div>
         {secret.source !== "linked" && rowButtons(secret.id, "secret", secret.name, () => startEdit(secret.id))}
