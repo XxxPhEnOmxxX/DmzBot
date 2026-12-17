@@ -234,7 +234,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/sign-in-code.e2e.test.ts",
   "server/speech-generation.e2e.test.ts",
   "server/steer-e2e.test.ts",
-  "server/steer-queue.test.ts",
   "server/surface-pins.e2e.test.ts",
   "server/tailnet-listener.e2e.test.ts",
   "server/talk-server.e2e.test.ts",
