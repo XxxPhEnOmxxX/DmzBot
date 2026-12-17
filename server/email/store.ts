@@ -2,7 +2,7 @@
 // rest encrypted on a desktop and on a Cloud home alike. No route, card, bot or log ever gets a password back; the box
 // hides the data folder, so no bot's shell can open these files.
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -57,7 +57,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export class EmailStore {
   private readonly file: string;
   private readonly keyFile: string;
-  private cache: StoreFile | null = null;
+  private cache: { of: string; data: StoreFile } | null = null;
   private unreadableWarned = false;
 
   constructor(dataDir: string) {
@@ -77,10 +77,17 @@ export class EmailStore {
     return key;
   }
 
+  /** Which file is on disk now: a store removed or written by another instance is read again. */
+  private stamp(): string {
+    const found = statSync(this.file, { throwIfNoEntry: false });
+    return found ? `${found.ino}:${found.mtimeMs}:${found.size}` : "";
+  }
+
   private read(): StoreFile {
-    if (this.cache) return this.cache;
+    const of = this.stamp();
+    if (this.cache?.of === of) return this.cache.data;
     let data = EMPTY;
-    if (existsSync(this.file)) {
+    if (of) {
       const key = this.key(false);
       try {
         if (!key) throw new Error("missing key");
@@ -92,7 +99,7 @@ export class EmailStore {
         this.unreadableWarned = true;
       }
     }
-    this.cache = data;
+    this.cache = { of, data };
     return data;
   }
 
@@ -101,7 +108,7 @@ export class EmailStore {
     const key = this.key(true)!;
     mkdirSync(join(this.file, ".."), { recursive: true });
     writeFileAtomic(this.file, encryptBrowserState(JSON.stringify(parsed), key), { mode: 0o600 });
-    this.cache = parsed;
+    this.cache = { of: this.stamp(), data: parsed };
   }
 
   list(): readonly EmailAccount[] {
@@ -121,7 +128,7 @@ export class EmailStore {
     const kept = this.list().filter((account) => !same(account.address, address));
     if (kept.length === this.list().length) return false;
     if (kept.length) this.write(kept);
-    else { this.cache = EMPTY; rmSync(this.file, { force: true }); }
+    else rmSync(this.file, { force: true });
     return true;
   }
 
