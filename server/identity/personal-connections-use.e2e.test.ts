@@ -139,4 +139,15 @@ describe("a person's own Gmail on a server", () => {
     expect(fake.toolCalls).toHaveLength(before);
     await finish();
   }, 120_000);
+
+  it("takes her account away when she is deactivated, with the server running, and leaves the company's", async () => {
+    const owner = server.ownerCookie();
+    const people = (await server.answer("GET", "/api/identity/people", owner)).body.people as Array<{ id: string; email: string }>;
+    const hers = () => fake.accounts.filter((account) => account.user_id === anasUser);
+    const others = fake.accounts.length - hers().length;
+    expect(hers()).toHaveLength(1);
+    expect((await server.answer("PATCH", `/api/identity/people/${people.find((one) => one.email === "person1@example.test")!.id}`, owner, {}, { state: "disabled" })).status).toBe(200);
+    await expect.poll(() => hers().length, { timeout: 20_000 }).toBe(0);
+    expect(fake.accounts).toHaveLength(others);
+  }, 60_000);
 });
