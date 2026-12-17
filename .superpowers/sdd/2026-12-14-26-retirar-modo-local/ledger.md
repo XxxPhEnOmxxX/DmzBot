@@ -674,3 +674,117 @@ A8 não é achado novo: está nas pendências, abaixo.
 - Junção com `--no-ff` das branches `p3b-testes` e `p3b-testes-aux` sobre a `origin/main` `a90bc369`. Ledger e relatório somam as duas seções (conferido: nenhuma linha de nenhum dos lados ficou de fora); a catraca saiu de `DMZ_FIXTURE_RATCHET_WRITE=1`.
 - Delegação a duas sessões executoras, a pedido do usuário; 24 arquivos do lote da B passaram à A para encurtar o prazo.
 - Achados sem número próprio no registro: ver o relatório. As letras A e B ficam como identificadores; não há renumeração.
+
+## Inventário de paridade: modo local → modo servidor
+
+Lido em `dev/2026-12-16-07-autor-nas-salas` (6f347588), 17/12, só leitura. Nada de produto, commit ou push.
+
+**Legenda da prova.** `tabela`: veredito obtido executando `findRoute()` sobre a tabela real (prova a recusa da rota, não o que a tela mostra). `ledger`: visto por e2e ou sonda registrada no ledger da 14-26 (não repeti). `lido`: só leitura do código. Nada foi visto na tela.
+
+**Classes.** (a) retirada aprovada; (b) privacidade ou permissão; (c) perda sem decisão; (d) em correção ou registrada. Onde fiquei na dúvida entre (b) e (c), está em (c) com o porquê.
+
+### (c) Perda sem decisão
+
+| Id | O que a pessoa fazia → o que acontece no servidor | Onde | Prova | Menor correção, tamanho |
+| --- | --- | --- | --- | --- |
+| C-01 | No app de desktop, cuidar da conta → a página Conta mostra a versão local: sem trocar senha ou e-mail, sem sessões e aparelhos, sem tokens de script e sem sair. `IdentityAccount` só aparece no navegador | `src/components/settings/pages/AccountPages.tsx:19,40` | lido | condição `!ctx.desktop` deixar de valer no modo servidor, e rever o bloco local; **pequeno** |
+| C-02 | Cartão do X na página Apps → `GET /api/x/status` não tem regra: 403 `route_undeclared`, também para o dono | `server/routes/x-connector.ts:9`; `src/components/XCard.tsx:63` | tabela + ledger (C3) | uma linha em `route-permissions.ts`; **pequeno** |
+| C-03 | Ligar e usar chamada de voz → `/api/live/*` inteiro pede `providers.manage`; membro comum não abre chamada. Dúvida com (b): a regra é de "área de provedores", sem decisão sobre usar a chamada | `route-permissions.ts:277`; `src/lib/live-call-media.ts:262,308` | tabela | regras `base` para `session`, `call`, `call/end` e `relay`, com o gasto conferido no handler; **pequeno** (segurança a revisar) |
+| C-04 | Ditar ou mandar áudio para transcrição pelo serviço (Fish) → `POST /api/tts/transcribe` pede `server.manage`, enquanto `speak`, `prepare` e `voices` são `base`. Não é a voz local da Q307 | `route-permissions.ts:329`; `src/lib/fish-speech.ts:157` | tabela | regra `base`; **pequeno** |
+| C-05 | Chamada de voz pelo Codex CLI da máquina → `localLiveCodex` só responde com desktop dono do servidor. Dúvida com (a) Q307 ("voz e ditado locais") | `server/live-codex.ts:31-37` | lido | aceitar o Codex `own-auth` da pessoa no servidor; **médio** |
+| C-06 | Foto da pessoa → rota desligada e a tela do modo servidor não tem campo de foto (só nome, e-mail e "Sobre você"). O comentário da tabela não é decisão do usuário | `route-permissions.ts:343`; `src/components/ProfileSettings.tsx:164-184` | lido + tabela | campo de foto sobre `ownProfile`, que já aceita `avatarUrl`; conferir quem mais vê; **médio** |
+| C-07 | Mudar o próprio nome → o nome é o da conta, só exibido; não há rota para a pessoa trocá-lo | `server/routes/me.ts:36`; `ProfileSettings.tsx:164`; `DisplayNameSetting.tsx:14` | lido | rota em `/api/identity/me` e campo na Conta; **pequeno** |
+| C-08 | Resumo do dia e "Keep an eye on my day", pelo DmzBot, sem configurar → todo DmzBot tem pessoa e é excluído de `proactiveOwner`; só um Chief comum recebe, um para o servidor inteiro; sem Chief não há resumo, e com Chief inicial sem dono ninguém lê (E1, ainda a levar ao usuário) | `server/host/proactive-owner.ts:8-16`; `server/host/proactive.ts:268-290`; `server/host/brief.ts:208` | lido (ledger E1) | resumo por pessoa, no DmzBot dela, com as conexões dela (liga com a 13-12); **grande** |
+| C-09 | Vários Chiefs, um por departamento → todo bot tem dono, e o limite vira um Chief por pessoa. Parte volta com a 13-11 (um por unidade), mas a mesma pessoa continuar com um só não está decidido ali | `shared/bot-owner.ts:24-38` | ledger (`team-map-api`, `team-setup.e2e`) | escopo do Chief por dono **e** departamento, dentro da 13-11; **médio** |
+| C-10 | Histórico e desfazer da memória do bot sobre a pessoa e da sala; botão de arrumar → as rotas `journal`, `revert`, `tidy` e `upkeep` só atendem o bot base. A decisão de 17/12 adia ("pedem tela") sem id próprio, e a 16-15 só leva a arrumação automática | `route-permissions.ts:333`; `src/lib/memory.ts:183-248`; `decisions.md:2419` | lido | registrar a mudança com tela; **médio** |
+| C-11 | Dono de um bot, sem `bots.manage`: configurar o próprio bot (memória base, SOUL, skills, histórico e rollback, prompt, visão geral, atividade, avatar gerado) → `/api/bots/*` pede `bots.manage`. Dúvida com (b): a ADR 0011 §3 dá a configuração a `bots.manage`, mas não diz que o dono do próprio bot a perde | `route-permissions.ts:333`; `server/request-auth.ts:691` | tabela | decisão de produto; liberar ao dono no portão por recurso; **médio** |
+| C-12 | Itens do dia a dia num bot, sem `bots.manage`: criar, renomear e apagar projetos (pastas de conversa), apagar passos salvos e tarefas preparadas, "seguir o modelo" nas conversas → mesmo 403 | `src/state/store.tsx:2586-2608`; `src/components/SavedStepsChip.tsx:18` | tabela | linhas `base` com a checagem de dono no handler; **pequeno** |
+| C-13 | Salas, sem `server.manage`: apagar a sala que criou, reordenar salas, segurar a fila (`holds`) → 403 | `route-permissions.ts:328`; `src/state/store.tsx:2536,2699`; `SidebarRoomDrag.tsx:27` | tabela | regra por criador da sala no handler; ordem por pessoa como a dos bots; **pequeno** (ordem: médio) |
+| C-14 | Cancelar o "vou voltar a isso" que o próprio bot marcou; continuar ou soltar depois do limite do provedor → pedem `server.manage` e `providers.manage` | `route-permissions.ts:312,278`; `CheckBackLine.tsx:40`; `lib/limit-resets.ts:47` | tabela | liberar ao dono da conversa; **pequeno** |
+| C-15 | Importar o que já tinha no Claude Code, Codex etc. (skills, ferramentas, instruções) → `/api/setup-import` desligado e a página Importar e exportar some inteira. A Q305 aprovou o backup, não esta importação | `route-permissions.ts:366`; `settings-index.ts` (`transfer`); `ImportSettings.tsx` | lido + tabela | importar por envio de arquivos da máquina da pessoa; **grande** |
+| C-16 | Importar os cookies do próprio navegador para o navegador do bot → depende de `ogb.browserCookies`, fora das 11 chaves | `src/components/browser/cookie-import.tsx:17-19`; `BrowserPanel.tsx:368` | lido | upload de cookies pelo cliente, ou ponte nova (contra a Q324); **grande** |
+| C-17 | Painel nativo do navegador no desktop (e passkeys nele; anexar ao meu Chrome) → sobra a tela transmitida do servidor. Dúvida com (a) Q296 e Q307, que não o nomeiam | `BrowserPanel.tsx:68`; `server/host/browser.ts:162,450,457` | lido | decisão do usuário; a tela transmitida já cobre o uso básico; **grande** se voltar |
+| C-18 | Nível de aprovação "Custom" (restrições escritas pela pessoa) → só muda pelo canal privado do desktop empacotado; no servidor, 403 | `server/routes/bot-patch.ts:614-625`; `useBotSettingsDerived.ts:77`; `thread-approval.tsx:24` | lido | caminho HTTP com `bots.trust`; **médio** (segurança a revisar) |
+| C-19 | Departamento vazio aparece na barra → `GET /api/bots` o omite (a 16-12 trata só de reordenar) | `server/routes/threads.ts:136`; `server/bot-visibility.ts:383` | ledger (C4) | incluir os vazios que a pessoa administra; **pequeno** |
+| C-20 | Apagar conversa numa janela atualiza as outras → nenhum fluxo recebe `thread.deleted` (a 16-08 não o cita; "raiz provável" é hipótese) | `server/bot-visibility.ts:658` | ledger (C7) | decidir a audiência antes de esconder a conversa; **pequeno** |
+| C-21 | Aviso de login no meio da sala e pergunta de um colega levavam à sala ou à conversa → vão para a caixa do DmzBot da pessoa | teste `notification-routing` | ledger (E5) | destino na própria conversa quando a pessoa a lê; **pequeno** |
+
+### (a) Retirada já aprovada
+
+| O que a pessoa fazia | No servidor | Onde | Prova | Pergunta |
+| --- | --- | --- | --- | --- |
+| Celular, app Android, pareamento e códigos | rotas `off` | `route-permissions.ts` (`/api/pair`, `/api/auth/pairing/*`, `/api/phones/*`) | tabela | Q303, Q308 |
+| Nuvem pessoal, lugares, mover bot, computador emprestado, bot-link | rotas `off` | idem (`/api/cloud*`, `/api/places/*`, `/api/shared-computers/*`, `/api/bot-link/*`) | tabela | Q305, Q334 |
+| Backup e restauração do workspace; backups da organização | rotas `off`, feito fora do app | `route-permissions.ts:342`; `ImportExportPage.tsx` | tabela | Q305 |
+| Extensão do Chrome, meetbot, VM local, frota, MCP emprestado | saem | idem | tabela | Q305 |
+| Bot agindo no computador da pessoa: CUA, controle de tela, voz e ditado locais, pasta escolhida na máquina dela | a pasta vira caminho digitado no servidor | `AccessSection.tsx:52`; `RoomWorkingFolder.tsx:19` | lido | Q307, Q296 |
+| Servidor embutido; pacotes macOS, Linux e npm | desktop só cliente | — | — | Q296, Q326 |
+| Registros, diagnóstico, abrir ao iniciar, atualização dentro dos Ajustes | menu nativo | — | — | Q323 |
+| Nome vindo do pareamento | nome da conta | `server/index.ts:773` | lido | Q303 |
+| Chave "age como o dono" | sai | — | — | Q355 |
+
+### (b) Privacidade ou permissão
+
+| O que muda | Onde | Prova | Base |
+| --- | --- | --- | --- |
+| "Sobre você" não entra em sala, e o que se aprende na sala não vai para ele | `server/host/cloud-team-host.ts` (`learnAbout`) | ledger (B3c) | ADR 0011; decisão `#correcoes-antes-do-4b-em-paralelo` |
+| Conversa privada não escreve em sala; Chief só alcança o que o dono dele vê; bot nasce privado | `server/peer-roster.ts:73-155` | ledger (A7) | ADR 0011 |
+| Só `bots.manage` libera o acesso a um bot; o dono não compartilha | `route-permissions.ts` (`/api/bots/:id/access`) | tabela | ADR 0011 |
+| Token de script age como a pessoa (mensagem chega sem a marca de API) | `server/routes/channels.ts` | ledger (E4) | decisão do usuário de 17/12 |
+| Bot não muda ajuste do servidor a pedido de quem não tem `server.manage` | `server/app-settings/host.ts:172` | ledger (A6) | ADR 0012; 17-01 |
+| Dispensar linha do resumo e abri-lo pela presença pedirão `server.manage` (ainda não no código) | `server/routes/today.ts` | lido | Q351 |
+| Áreas administrativas (provedores, Apps e MCP da empresa, cofre, uso, departamentos, biblioteca, modelos de equipe, compartilhar pacote) pedem a permissão do perfil | `route-permissions.ts` | tabela | ADR 0010 |
+| Login do GitHub no servidor pede `server.manage` | idem | tabela | Q352 (vira `connections.own` na 13-12) |
+| Atividade dos Ajustes vira a página Auditoria (`audit.view`) | `DataPages.tsx:29`; `settings-index.ts` | lido | ADR 0010 |
+| DmzBot da pessoa não nasce Chief | `server/default-bot.ts:126` | ledger (B5) | decisão `#respostas-antes-do-4b` |
+| Duas pessoas na mesma conversa privada: não existe | — | ledger | ADR 0011 |
+
+### (d) Em correção ou já registrada
+
+| Diferença | Id | Onde | Prova |
+| --- | --- | --- | --- |
+| Meta de sala e trabalho repassado sem pessoa | 16-07 (entregue) | — | e2e meu |
+| Rotina, controle e itens de conversa ou sala apagada ficam de ninguém | 16-08 | ledger D1, D2, D10 | ledger |
+| Troca de modelo em vários bots dá 409 (e o `PATCH` de um bot com várias conversas, C6) | 16-09 (C6 só em parte) | `server/routes/bot-settings.ts:122` | ledger |
+| Nome vazio na saudação e avisos | 16-10 | D4, D6, D11 | ledger |
+| CSV de uso e auditoria mascarados | 16-11 | D5, D8 | ledger |
+| Reordenar departamento vazio | 16-12 | D3 | ledger |
+| Excluir conversas em massa dá 404 | 16-13 | `server/bot-visibility.ts:456` | ledger |
+| Subida falha com `section-contexts.json` ilegível | 16-14 | A3 | ledger |
+| Captura pendente e arrumação da memória da pessoa e da sala | 16-15 | B8, B3b, A10 | ledger |
+| Lista de fatos aprendidos no perfil | 16-16 | `AboutMeSettings.tsx:46` | ledger |
+| Galeria e edição de avatar desligadas | 16-17 | `server/identity/service.ts:173` | lido no ledger |
+| `dmzbot send` em bot sem dono | 16-18 | B2 | ledger |
+| Publicar página (`publish_page`) | 16-19 (não bloqueia o 4b) | `server/pages/access.ts` | ledger |
+| Preparo do motor ao abrir a conversa; lista de motores lenta | 16-20 | `server/engine-prestart.ts` | ledger |
+| Avisos do DmzBot; folga do teto de gasto | 16-21, 16-22 (entregues) | — | registro |
+| Fim de chamada com bot excluído | 16-23 | A11 | ledger |
+| Diagnóstico, tema e ajustes pedidos ao bot | 17-01 | `server/app-settings/host.ts:103` | ledger (C2) |
+| Notas por conversa | 17-02 | `server/index.ts` (`createThreadScope`) | ledger (C5) |
+| Parar sala cancela a fila dos outros; repasse perde a pessoa no reinício | 17-03 | `server/index.ts:4214` | lido |
+| Rotina e webhook agem sem pessoa | 14-28 | `server/host/turn-actor.ts` | ledger (A8) |
+| Assinaturas e outros provedores no broker; login do plano ChatGPT a partir do código-fonte (A4) | 14-27 (A4 só no ledger) | Q306, Q357 | registro |
+| agent-browser e logins salvos | 14-23 | — | ledger |
+| Conectores de rede | 14-25 | — | registro |
+| Conexões próprias e webhooks sem `bots.manage` | 13-12 | `shared/identity/permissions.ts` (`effectivePermissions`) | lido |
+| Composer visível para quem gerencia sem ler | 14-30 | `ChatView.tsx:742` | registro |
+
+### Itens que o pedido mandou conferir
+
+- "Sobre você" em salas: (b).
+- Histórico e desfazer da memória: C-10.
+- Resumo do dia: C-08; dispensar e abrir: (b) Q351.
+- Publicar página: (d) 16-19.
+- Cartão do X: C-02.
+- Foto: C-06.
+- Backup do workspace: (a) Q305.
+- Importação: C-15 (a de pacotes de bot e de modelos de equipe continua, com permissão).
+- Recuperação de conversa apagada: **não achei diferença**. Não encontrei no produto lixeira nem restauração de conversa em nenhum modo (busca no servidor e nos textos da tela; não é prova de ausência). O que existe é a 16-08 e a 15-12.
+- Vários Chiefs por departamento: C-09.
+- Preparo do motor: (d) 16-20.
+
+### Limites deste inventário
+
+- Nada visto na tela. A varredura de chamadas de `src/` erra o método em parte dos casos; só usei os vereditos reconferidos um a um.
+- "Membro comum" significa alguém sem as permissões administrativas; o que cada perfil da empresa recebe pode mudar o alcance de C-03, C-04 e C-11 a C-14.
+- Não conferi, uma a uma, todas as chaves da ponte `ogb` que saem nem as telas de sites autenticados e de anexos por arrastar.

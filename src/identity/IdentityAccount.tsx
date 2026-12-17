@@ -65,6 +65,39 @@ function PasswordForm({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   );
 }
 
+function NameForm({ me }: { me: MeResponse }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(me.person.name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !name.trim()) return;
+    setBusy(true);
+    setError(null);
+    const result = await identityPost("/api/identity/me/name", { name });
+    setBusy(false);
+    if (!result.ok) { setError(refusalText(result.refusal)); return; }
+    setOpen(false);
+    void reloadIdentity({ keepServer: true });
+  }
+  return (
+    <SettingRow title={t("identity.field.name")} subtitle={<span dir="auto" data-account-name="">{me.person.name}</span>}>
+      {!open && <button type="button" className={smallButton} onClick={() => { setName(me.person.name); setOpen(true); }}>{t("identity.account.changeName")}</button>}
+      {open && (
+        <form data-name-form="" onSubmit={(event) => void submit(event)} className="flex w-full max-w-[320px] flex-col gap-3" noValidate>
+          <TextField label={t("identity.field.name")} value={name} onChange={setName} autoComplete="name" disabled={busy} />
+          <Notice text={error} error />
+          <div className="flex gap-2">
+            <button type="submit" disabled={busy || !name.trim()} className={`${smallButton} ui-button-primary`}>{t("identity.account.saveName")}</button>
+            <button type="button" className={smallButton} onClick={() => { setOpen(false); setError(null); }}>{t("common.cancel")}</button>
+          </div>
+        </form>
+      )}
+    </SettingRow>
+  );
+}
+
 function EmailForm({ me, ask }: { me: MeResponse; ask: ReturnType<typeof useReauth>["ask"] }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -230,7 +263,7 @@ export function IdentityAccount({ me, advanced }: { me: MeResponse; advanced: bo
   return <>
     <SettingsGroup block="you">
       <SettingsRows>
-        <SettingRow title={t("identity.field.name")} subtitle={<span dir="auto">{me.person.name}</span>}>{null}</SettingRow>
+        <NameForm me={me} />
         <EmailForm me={me} ask={ask} />
         <SettingRow title={t("identity.account.profile")} subtitle={profileLabel(me.person.profile)}>{null}</SettingRow>
         <PasswordForm ask={ask} />
@@ -241,7 +274,7 @@ export function IdentityAccount({ me, advanced }: { me: MeResponse; advanced: bo
     {advanced && <Tokens me={me} ask={ask} />}
     <SettingsGroup block="sign-out">
       <SettingsRows>
-        <SettingRow title={t("settings.account.signOutBrowser")}>
+        <SettingRow title={t(window.ogb ? "settings.account.signOutShort" : "settings.account.signOutBrowser")}>
           <button type="button" data-danger="" className="settings-quiet cursor-pointer" onClick={() => void api("/api/auth/logout", { method: "POST" }).finally(() => location.reload())}>{t("settings.account.signOutShort")}</button>
         </SettingRow>
       </SettingsRows>

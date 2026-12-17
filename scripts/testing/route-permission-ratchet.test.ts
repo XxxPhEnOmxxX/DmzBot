@@ -32,8 +32,9 @@ describe("the route-permission table", () => {
   });
 
   // Server mode gives any person these on purpose, which local mode keeps to its admin (2026-12-17-02: a conversation's
-  // notes, its own person's alone, checked by server/routes/bot-memory.ts).
-  const RELEASED = new Set(["/api/bots/:id/memory/thread/:id"]);
+  // notes, its own person's alone, checked by server/routes/bot-memory.ts; 2026-12-16-16: what bots learned about the
+  // person who asks, found from their own session by server/routes/me.ts).
+  const RELEASED = new Set(["/api/bots/:id/memory/thread/:id", "/api/me/learned", "/api/me/learned/:id/remove"]);
 
   it("never gives a person more than the scope gate does", () => {
     const wrong: string[] = [];
