@@ -122,6 +122,17 @@ describe("an owner configuring their own bot, on a server", () => {
     expect(answer).not.toMatch(/permission/);
   }, 150_000);
 
+  it("changes a saved Skill Burger for whoever saved it, and for nobody else's", async () => {
+    const workflow = { version: 1, summary: "Report", args: {}, steps: [
+      { id: "s1", kind: "file", label: "Write one", path: "one.txt", content: "one" }, { id: "s2", kind: "file", label: "Write two", path: "two.txt", content: "two" }] };
+    const save = (cookie: string, name: string, from: Bot) => server.answer("POST", "/api/skill-burgers", cookie, {}, { workflow, name, botId: from.id });
+    expect((await save(ana, "hers-report", hers)).status).toBeLessThan(300);
+    expect((await save(beto, "his-report", his)).status).toBeLessThan(300);
+    const edit = (name: string) => ask(ana, hers, hers.threadId, `Change ${name}.`, { tool: "workflow_edit", args: { action: "set_when", name, step: "s2", when: { $step: "s1", op: "exists" } } });
+    expect(await edit("hers-report")).toContain("Changed the Skill Burger hers-report");
+    expect(await edit("his-report")).toContain("can't change a saved Skill Burger");
+  }, 150_000);
+
   it("no longer undoes for someone who stopped being the owner", async () => {
     await set(ana, hers, hers.threadId, "bots.settings", { botId: second.id, voiceNotes: false });
     const card = (await cards(ana, hers.threadId)).at(-1)!;
