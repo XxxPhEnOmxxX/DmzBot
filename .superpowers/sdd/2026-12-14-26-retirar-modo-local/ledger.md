@@ -840,6 +840,15 @@ Instáveis, cada um passou ao repetir: "did not seed exactly one starter bot (40
 
 **Achado à parte, igual sem a mudança do lançador:** `server/control-dmz.test.ts` ("launches, drives a real fake-engine turn, and removes only its test data") falha na VM: a lista de motores vem com `deepseek` a mais. Causa não verificada.
 
+### Depois da junção (17/12)
+
+Sobre a junção `85960623`, na branch `dev/2026-12-14-26-p3c-fim-a`.
+
+- **C1 da executora B, corrigido pelo PR #80:** `room-steer-addressee.e2e` passou ao modo servidor. No trabalho delegado, a linha de quem pediu fica `blockedBy: addressee` e vai ao líder; a de outra pessoa leva 403 `waits_its_turn`, e ela não para o trabalho (403 `stop_not_yours`).
+- **Caso que faltava (nota da B):** turno comum de sala pedido por uma pessoa; a outra leva 403 `waits_its_turn` e `stop_not_yours`, o turno termina sem a linha dela, que roda depois em turno próprio. Meta e trabalho repassado já estavam em `identity/room-authorship.e2e` (#80).
+- Nenhum achado novo. O C2 espera o PR da 2026-12-17-01.
+- Verificação: o arquivo 2/2, catraca 13/13 regenerada, lint e typecheck com exit 0.
+
 ## Inventário de paridade: modo local → modo servidor
 
 Lido em `dev/2026-12-16-07-autor-nas-salas` (6f347588), 17/12, só leitura. Nada de produto, commit ou push.
