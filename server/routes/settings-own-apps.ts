@@ -43,8 +43,12 @@ export function createSettingsApps(deps: SettingsAppsDeps) {
       const who = own(auth);
       if (!who) {
         if (!strict) return { services: team };
-        return { services: Object.fromEntries(Object.entries(team).flatMap(([slug, state]) => (!personal(slug) ? [[slug, state]]
-          : listing ? [] : [[slug, { ...NOT_CONNECTED, own: true as const }]]))) };
+        const shown: Record<string, S | SettingsAppState> = {};
+        for (const [slug, state] of Object.entries(team)) {
+          if (!personal(slug)) shown[slug] = state;
+          else if (!listing) shown[slug] = { ...NOT_CONNECTED, own: true };
+        }
+        return { services: shown };
       }
       const mine = listing ? deps.host.personApps() : Object.keys(team).filter(personal);
       const access = mine.length ? deps.host.people.appsAccess(who.person) : null;
