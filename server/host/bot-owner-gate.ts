@@ -38,7 +38,7 @@ export function createBotOwnerGate(deps: BotOwnerGateDeps) {
   return function ownerRefusal(req: IncomingMessage, res: ServerResponse | undefined, auth: RequestAuth, method: string, path: string, visible: VisibleSet) {
     if (auth.kind !== "session" || !auth.principal || !findRoute(method, path)?.ownerToo) return null;
     const roomId = /^\/api\/groups\/([\w-]+)$/.exec(path)?.[1];
-    const botId = /^\/api\/bots\/([\w-]+)\//.exec(path)?.[1] ?? "";
+    const botId = /^\/api\/bots\/([\w-]+)(?:\/|$)/.exec(path)?.[1] ?? "";
     // Removing a skill from every bot is the company's, not one bot's.
     const everyBot = new URL(req.url ?? "/", "http://local").searchParams.get("scope") === "all-bots";
     const judge = () => {

@@ -17,7 +17,7 @@ import { userBotMenu } from "@/lib/own-team-bot";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botUnreadThreadIds, markBotRead } from "@/lib/folder-read";
 import { ownerMenuLabel, pickOwnerOf } from "./TeamOwner";
-import { mayChangeOwner, mayRename, offersChief, useTeamPeople } from "@/state/team-people";
+import { mayChangeOwner, mayRename, offersChief, offersOwnDelete, useTeamPeople } from "@/state/team-people";
 import { MENU_ITEM, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { submenuPosition } from "./SidebarPopoverMenu";
@@ -202,7 +202,8 @@ export function BotContextMenu({
   const cloud = team?.perPerson ? null : team;
   const user = userBotMenu(bot, cloud?.me?.email), ownEdit = Boolean(cloud) && user.duplicate;
   const canDuplicate = canCustomizeNewBot && (!member || ownEdit);
-  const ownDelete = () => !cloud || !user.delete ? []
+  const ownDelete = () => offersOwnDelete(bot, team) ? [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />]
+    : !cloud || !user.delete ? []
     : user.delete === "shared" ? [item(<Trash2 size={16} />, t("common.delete"), undefined, { danger: true, disabled: true, hint: t("sidebar.bot.deleteSharedAdminOnly") })]
       : [<BotDeleteMenuItem key="delete" deleting={deleting} className={MENU_ITEM} onClick={() => { onClose(); onDelete(bot); }} />];
   const chiefItem = () => item(
