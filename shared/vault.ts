@@ -18,6 +18,8 @@ export interface VaultSecret {
   bots: LoginBots;
   /** Given on a card for DmzBot's own tools only, so it is never written to a file a bot's commands read. */
   refOnly?: true;
+  /** A server: only whoever reads this list may use it, in their own private chats. */
+  own?: true;
   createdAt: number;
   updatedAt: number;
   lastUsedAt?: number;

@@ -456,6 +456,14 @@ export function onLiveStreamConnected(connected: boolean): void {
   if (!connected) void checkLiveSignIn();
 }
 
+/** The call's bot or conversation left this window: stop capturing now, whatever the server or the provider still says. */
+export function endLiveCallWithoutTarget(botId: string, threadId: string): void {
+  if (!isLiveCallRunning(state.phase) || state.botId !== botId || state.threadId !== threadId) return;
+  const { callId } = state;
+  endQuietly();
+  if (callId) void endOnServer(callId);
+}
+
 export function onServerCall(call: LiveCallState | null): void {
   serverCall = call;
   applyServerCall(call);
