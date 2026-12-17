@@ -727,3 +727,57 @@ it("tells a teammate the person's job is its task, and a routine's handoff is no
   expect(f.child(april, kai.id, "EXPORT-APRIL")).toMatchObject({ status: "completed", result: "APRIL-EXPORTED" });
   expect(f.turns(f.clive.id).map((record: any) => record.planKey).sort()).toEqual(["S0", "S1", "S2", "S3"]);
 }), hostTimeout(90_000));
+
+it("on a server, takes the person's answer from the card's copy in the Chief's chat, and tells the Chief when it is denied or nobody answers", () => chiefJob(async (f) => {
+  f.script(f.clive.id,
+    { key: "B0", match: ["PHASE-APPROVALS-JOB"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "CHECK-HISTORY: check the export module's recent history." } }], reply: "B0: Mira is checking." },
+    { key: "B1", match: [SETTLED, "HISTORY-RESULT"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "PUSH-BRANCH: push the export branch.", rework: true } }], reply: "B1: pushing." },
+    { key: "B2", match: [SETTLED, "PUSH-RESULT"], steps: [{ arguments: { bot_ids: [f.mira.id], message: "RUN-TESTS: run the test suite.", rework: true } }], reply: "B2: testing." },
+    { key: "B3", match: [SETTLED, "TESTS-RESULT"], reply: "APPROVALS-FINAL: history checked, push not done, tests not run." },
+    // Mira's parked ask can resume Clive before the person answers it; whether it does is a race, so the entry is optional.
+    { key: "BQ", match: ["Let it try again?"], reply: "BQ: Mira is waiting on the person." });
+  f.script(f.mira.id,
+    { key: "MA", match: ["CHECK-HISTORY"], approve: { tool_name: "Bash", input: { command: "git log --oneline -5 -- src/export" } },
+      reply: "HISTORY-RESULT: checked the history.", replyIfDenied: "HISTORY-RESULT: not checked." },
+    { key: "MB", match: ["PUSH-BRANCH"], approve: { tool_name: "Bash", input: { command: "git push origin export" } },
+      reply: "PUSH-RESULT: pushed.", replyIfDenied: "PUSH-RESULT: not pushed; the push was denied." },
+    { key: "MC", repeat: true, match: ["RUN-TESTS"], approve: { tool_name: "Bash", input: { command: "pnpm test" } },
+      reply: "TESTS-RESULT: tests pass.", replyIfDenied: "TESTS-RESULT: I could not run the tests." });
+  const job = await f.newJob("Approvals");
+  await f.say(job, "PHASE-APPROVALS-JOB: check the export history, push the branch, and run the tests.");
+  await expect.poll(() => f.child(job, f.mira.id, "CHECK-HISTORY")?.threadId, { timeout: 20_000 }).toBeTruthy();
+  const work = f.child(job, f.mira.id, "CHECK-HISTORY").threadId;
+  // The card is copied into the Chief's chat: the person answers it there.
+  const fromChief = async (behavior: "allow" | "deny") => f.respond(f.clive.id, job, await f.openCard(job), behavior);
+  await fromChief("allow");
+  await expect.poll(() => f.child(job, f.mira.id, "PUSH-BRANCH")?.status, { timeout: 20_000 }).toBe("running");
+  await fromChief("deny");
+  await expect.poll(() => f.child(job, f.mira.id, "RUN-TESTS")?.status, { timeout: 20_000 }).toBe("running");
+  await f.openCard(work);
+  await f.expireApprovals(() => f.child(job, f.mira.id, "RUN-TESTS")?.status === "waiting");
+  const parked = f.child(job, f.mira.id, "RUN-TESTS");
+  expect(parked.question).toContain("“Bash: pnpm test”");
+  // Nobody answered: the hand-off's question reaches the person as a card in the Chief's chat too.
+  const ask = await f.openCard(job);
+  expect(ask.card).toMatchObject({ requestType: "question", options: ["Try again"] });
+  expect(ask.card.requestId).toMatch(/^needs-input-/);
+  expect(JSON.stringify(ask)).toContain("pnpm test");
+  expect((await f.api("POST", `/api/bots/${f.clive.id}/respond`, { threadId: job, requestId: ask.card.requestId, behavior: "answer", message: "Try again" })).status).toBe(200);
+  await fromChief("deny");
+  await f.final(job, "APPROVALS-FINAL");
+
+  expect(f.turns(f.clive.id).map((record: any) => record.planKey)).toEqual(expect.arrayContaining(["B0", "B1", "B2", "B3"]));
+  expect(f.turns(f.mira.id).map((record: any) => [record.planKey, record.approval?.behavior])).toEqual([["MA", "allow"], ["MB", "deny"], ["MC", "deny"], ["MC", "deny"]]);
+  // What happened to each approval stays readable in the Chief's chat, on the copied card.
+  const copies = (await f.cards(job)).filter((message: any) => message.card.subtitle).map((message: any) => [message.card.subtitle, message.card.answered, message.card.dismissed]);
+  expect(copies).toEqual(expect.arrayContaining([["git log --oneline -5 -- src/export", "allow", false], ["git push origin export", "deny", false], ["pnpm test", "deny", true]]));
+  expect(f.child(job, f.mira.id, "CHECK-HISTORY").result).toBe("HISTORY-RESULT: checked the history.");
+  expect(f.child(job, f.mira.id, "PUSH-BRANCH").result).toBe("PUSH-RESULT: not pushed; the push was denied.");
+  expect(f.child(job, f.mira.id, "RUN-TESTS")).toMatchObject({ status: "completed", result: "TESTS-RESULT: I could not run the tests." });
+  expect(f.prompt(f.turn("B3"))).toContain("[From @Mira (bot) · report on assignment ");
+  const answered = (await f.cards(work)).map((message: any) => [message.card.subtitle, message.card.answered, message.card.dismissed]);
+  expect(answered).toEqual(expect.arrayContaining([["git log --oneline -5 -- src/export", "allow", false], ["git push origin export", "deny", false], ["pnpm test", "deny", true]]));
+  await expect.poll(() => f.notifications.some((notification: any) => notification.kind === "done"), { timeout: 10_000 }).toBe(true);
+  expect(f.notifications.some((notification: any) => notification.kind === "question" && String(notification.body).includes("pnpm test")), "the parked ask reaches the person").toBe(true);
+  expect(f.notifications.filter((notification: any) => notification.kind === "done").map((notification: any) => notification.body)).toEqual([expect.stringContaining("APPROVALS-FINAL")]);
+}), hostTimeout(120_000));
