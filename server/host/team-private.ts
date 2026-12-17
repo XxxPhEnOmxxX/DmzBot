@@ -15,13 +15,15 @@ const CALL_ROUTE = "/api/live/session";
 
 /** "no such conversation" when the request names someone else's private chat in its path or query. Its JSON body is
  * checked as a route reads it: one that names such a chat, or leaves out the conversation on a route that then acts on a
- * selected conversation that is someone else's, fails the read with 404. Nothing at all in local mode. */
+ * selected conversation that is someone else's, fails the read with 404. Nothing at all in local mode.
+ * `now` is the viewer's set once the body is here: what they manage may have changed while it arrived. */
 export function hiddenThreadRefusal(req: IncomingMessage, path: string, query: URLSearchParams, visible: VisibleSet,
-  selectedThread: (botId: string) => string | undefined): string | null {
+  selectedThread: (botId: string) => string | undefined, now: () => VisibleSet = () => visible): string | null {
   if (!visible.filtersThreads) return null;
   if (requestThreadIds(path, query).some((id) => visible.hides(id))) return NO_SUCH_CONVERSATION;
   const selectedRoute = SELECTED_THREAD_ROUTE.exec(path);
   onParsedBody(req, (body) => {
+    const visible = now();
     if (bodyThreadIds(body).some((id) => visible.hides(id))) return { status: 404, error: NO_SUCH_CONVERSATION };
     const { threadId, botId } = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as { threadId?: unknown; botId?: unknown };
     const bot = selectedRoute ? selectedRoute[1]! : path === CALL_ROUTE && typeof botId === "string" ? botId : undefined;
