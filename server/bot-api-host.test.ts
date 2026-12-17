@@ -120,9 +120,9 @@ async function harness(script: Script, options: { waitMs?: number; full?: boolea
     discard: (botId, threadId) => { const bot = fake.bots.get(botId)!; bot.tasks = bot.tasks.filter((task) => task.threadId !== threadId); },
     ...(options.included ? { included: options.included } : {}),
     hooksBaseUrl: () => "https://bots.example.test",
-    manageRefusal: (auth) => (auth.scopes.includes("admin") ? null : "Only people who can edit Scout can change this."),
+    manageRefusal: (auth) => ((auth.kind !== "turn" && auth.scopes.includes("admin")) ? null : "Only people who can edit Scout can change this."),
     record: (_auth, row) => recorded.push(row),
-    ...(options.owner ? { actsAsOwner: { available: () => options.owner!.available(), refusal: (auth: RequestAuth) => !options.owner!.available() ? "Not on this server." : auth.scopes.includes("admin") ? null : "Only the owner." } } : {}),
+    ...(options.owner ? { actsAsOwner: { available: () => options.owner!.available(), refusal: (auth: RequestAuth) => !options.owner!.available() ? "Not on this server." : (auth.kind !== "turn" && auth.scopes.includes("admin")) ? null : "Only the owner." } } : {}),
   });
   const webhooks = { authorize: () => false, recordUnauthorized: () => null } as unknown as WebhookManager;
   const handle = createWebhookIngressHandler(webhooks, undefined, host.door);

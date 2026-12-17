@@ -204,7 +204,7 @@ describe("server mode: who reaches a bot's internal routes", () => {
 
   it("takes a live turn's bearer, wherever the connection comes from", () => {
     for (const from of [PROXIED, HERE]) {
-      expect(ask(path, { authorization: TURN_BEARER }, { method: "POST", from })).toMatchObject({ auth: { kind: "loopback", trust: "service" } });
+      expect(ask(path, { authorization: TURN_BEARER }, { method: "POST", from })).toMatchObject({ auth: { kind: "turn" } });
     }
   });
 

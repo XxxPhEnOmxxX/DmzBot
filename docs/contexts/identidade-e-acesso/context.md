@@ -94,7 +94,7 @@ Consumidos:
 As credenciais de SMTP são só de escrita, também as guardadas no `identity.db`.
 
 Riscos abertos, com dono:
-- o auth do turno de um bot ainda sai marcado `trust: "service"` (`server/request-auth.ts`, rota de regra `turn`) em vez de ter representação própria: [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service). Falha fechado, porque o turno nunca é dono, e a 2026-12-14-26 o fecha no passo 4a.1. No modo servidor o shell de um bot já não é chamador de loopback `service` nem alcança `SERVICE_ALLOW` (2026-12-13-05, Tarefa 4);
+- o auth do turno de um bot é próprio (`{ kind: "turn" }`, sem escopo nem confiança, recusado fora de `/api/internal/`; 2026-12-14-26, passo 4a.1, fechando [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service)). Onde um código pergunta só "não é sessão?", ainda trataria o turno como o chamador local: quem impede é o portão. No modo servidor o shell de um bot já não é chamador de loopback `service` nem alcança `SERVICE_ALLOW` (2026-12-13-05, Tarefa 4);
 - quem tem `bots.trust` pode chegar aos arquivos do servidor até a caixa ser obrigatória na partida: a recusa de partida existe (`server/bot-box/server-mode-box.ts`), mas a partida ainda não a chama, e o resto da 2026-12-13-05 passou à 2026-12-14-28.
 Nenhuma instalação vai à internet antes da 2026-12-14-28 e da 2026-12-12-09.
 

@@ -27,6 +27,8 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
   const store = { get bots() { return deps.store().bots; }, get groups() { return deps.store().groups; }, bot: (id: string) => deps.store().bot(id),
     group: (id: string) => deps.store().group(id), botByThread: (id: string) => deps.store().botByThread(id), groupByThread: (id: string) => deps.store().groupByThread(id) };
   function viewerFor(auth: RequestAuth): Viewer {
+    // A turn is no person, so it is nobody here; the request gate does not ask this of a turn (index.ts).
+    if (auth.kind === "turn") return { kind: "member" };
     if (auth.kind === "loopback" || (!deps.perPerson && may(auth, "bots.manage"))) return SEES_EVERYTHING;
     const email = auth.session.email ? { email: auth.session.email } : {};
     if (!deps.perPerson) return { kind: "member", ...email };
