@@ -3802,6 +3802,7 @@
   "engineCliReason.cliVersionEmptyRecheck": "`{cli}` returned no version. Check the configured executable with --version, then try again.",
   "engineCliReason.cliVersionPermission": "`{cli}` could not run --version. Check its file permissions.",
   "engineCliReason.cliVersionSlow": "`{cli}` took longer than {seconds} seconds to answer --version. The machine may be busy; check again.",
+  "engineCliReason.engineChecking": "Still checking this AI. This list updates when the check finishes.",
   "engineCliReason.cliVersionNoReport": "`{cli}` could not report its version. Check that it starts in a terminal, then check again.",
   "engineCliReason.cliNotEngine": "`{cli}` is not {engineName}'s CLI: it answered --version as another program.",
   "engineCliReason.cliTestOutputLimit": "`{cli}` produced more than {kilobytes} KiB of output during its version check. Run it with --version on the server, then try again.",
