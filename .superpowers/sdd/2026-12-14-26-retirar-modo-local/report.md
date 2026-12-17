@@ -216,3 +216,14 @@ As duas branches entraram em `dev/2026-12-14-26-passo-3b`; os conflitos foram s�
 - **Conferência:** três testes deixaram de existir com o nome antigo porque foram divididos entre os dois modos (upload do Google Drive, quadros por conversa e `askedAt`). Nenhum `skip`, `only` ou `todo` novo; `runIf` só separa os modos no `live-call`.
 - **Achados:** registrados como 2026-12-16-13 a 23. A8 não é achado novo: é a Tarefa 10 da 2026-12-13-05, hoje na 2026-12-14-28, e precisa de decisão de ordem, porque afeta respostas. A4 (só quem roda do código-fonte), A5, A6, A7 e B3c são desenho ou alcance restrito e ficam só no ledger.
 - **Pendências de segurança antes do 4b:** as listadas nas duas seções acima.
+
+## PR 3c — executora A
+
+Branch `dev/2026-12-14-26-p3c-testes`, sem push. Só testes e a catraca.
+
+- 53 arquivos de teste passaram ao modo servidor, inteiros ou em parte; 35 do lote seguem locais, cada um com o motivo no ledger (seção "PR 3c — executora A").
+- **O que afeta respostas:** E3 e E4, por desenho; E1 e E2 não verificados.
+- **Falta antes do 4b:** a cerca read-and-draft das rotinas proativas, os tetos de `post_to_room`, a aprovação de ferramenta por API, o envelope forjado e o token do desktop em `request-auth`.
+- **Decisão em aberto:** E5 (`notification-routing`).
+
+Etapa 3: o "401 na semente" era porta tomada por outro servidor e foi corrigido no lançador. Os tetos de `post_to_room`, a cerca read-and-draft, o envelope forjado e a aprovação de ferramenta por API já têm prova no modo servidor; `notification-routing`, `openai-tools`, `parallel-threads`, `person-first`, `openai-compat-vm` e a memória do bot migraram. A lista "Falta antes do 4b" acima deixa de valer: sobram o token do desktop em `request-auth` (sai com o desktop no passo 4) e a marca `unattended`, que o servidor não tem como produzir. Detalhes e causas de `postiz` e `openai-boat` no ledger.

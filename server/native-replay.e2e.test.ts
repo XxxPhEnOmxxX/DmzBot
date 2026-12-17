@@ -2,7 +2,6 @@ import { createServer } from "node:http";
 import { writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { fixtureApi } from "../scripts/testing/preview-fixture.ts";
 import { isTitleCall } from "./testing/title-call.ts";
 
 it("sends history once through the real OpenAI-compatible server route after a rewind", async () => {
@@ -29,10 +28,14 @@ it("sends history once through the real OpenAI-compatible server route after a r
   let fixture: Awaited<ReturnType<typeof launchVerificationServer>> | undefined;
   const evidence: unknown[] = [];
   try {
-    fixture = await launchVerificationServer();
-    const api = fixtureApi(fixture.info.url);
+    fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+    const api = async (method: string, path: string, body?: unknown) => {
+      const answer = await fixture!.api!(method, path, body);
+      if (answer.status >= 300) throw new Error(`${method} ${path}: ${JSON.stringify(answer.body)}`);
+      return answer.body;
+    };
     const cli = async (...args: string[]) => {
-      const result = await runControlDmz([...args, "--url", fixture!.info.url]) as any;
+      const result = await runControlDmz(args, { env: fixture!.auth!.env }) as any;
       evidence.push({ command: args, result });
       return result;
     };
