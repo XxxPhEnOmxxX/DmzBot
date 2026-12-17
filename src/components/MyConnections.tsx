@@ -82,7 +82,9 @@ export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }
   useEffect(() => { onApps?.(listed ? listed.split(",") : []); }, [listed, onApps]);
 
   if (!mine || mine.available === undefined) return null;
-  const blocked = mine.checking ? t("serverError.connections.checking") : !mine.available ? t("serverError.connections.unavailable") : mine.ownApps === "needs-key" ? t("myConnections.needsKey") : null;
+  const blocked = mine.checking ? t("serverError.connections.checking") : !mine.available ? t("serverError.connections.unavailable") : null;
+  // With no Composio key there is no app to connect, but which bots her own sign-ins serve is still hers to choose.
+  const needsKey = mine.ownApps === "needs-key";
   return (
     <div data-my-connections className="@container mb-5 flex flex-col gap-4">
       {error && <div role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</div>}
@@ -93,28 +95,35 @@ export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }
         </section>
       ) : (
         <>
-          <AppsSection id="my-connections-apps" title={t("myConnections.title")} after={<p className={`${NOTE} mt-1.5`}>{t("myConnections.companyAccount")}</p>}>
-            <p className={`${NOTE} col-span-full`}>{t("myConnections.yours")}</p>
-            {(mine.apps ?? []).map((app) => (
-              <div key={app.slug} data-app-tile={app.slug} className="flex min-w-0 flex-col rounded-xl px-2 py-2">
-                <div className="flex items-center gap-3">
-                  <ServiceIcon card={{ logo: null, domain: null, label: app.name }} className="size-10 shrink-0 rounded-[8px]" />
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                    <span className="truncate text-[14px] font-semibold leading-5 text-ink">{app.name}</span>
-                    {app.connected && !app.reconnect && <Check size={13} strokeWidth={2.5} className="shrink-0 text-success" aria-label={t("apps.connected")} />}
+          {needsKey ? (
+            <section>
+              <h3 className="mb-1.5 px-2 text-[14px] font-semibold leading-5 text-ink">{t("myConnections.title")}</h3>
+              <p className={NOTE}>{t("myConnections.needsKey")}</p>
+            </section>
+          ) : (
+            <AppsSection id="my-connections-apps" title={t("myConnections.title")} after={<p className={`${NOTE} mt-1.5`}>{t("myConnections.companyAccount")}</p>}>
+              <p className={`${NOTE} col-span-full`}>{t("myConnections.yours")}</p>
+              {(mine.apps ?? []).map((app) => (
+                <div key={app.slug} data-app-tile={app.slug} className="flex min-w-0 flex-col rounded-xl px-2 py-2">
+                  <div className="flex items-center gap-3">
+                    <ServiceIcon card={{ logo: null, domain: null, label: app.name }} className="size-10 shrink-0 rounded-[8px]" />
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <span className="truncate text-[14px] font-semibold leading-5 text-ink">{app.name}</span>
+                      {app.connected && !app.reconnect && <Check size={13} strokeWidth={2.5} className="shrink-0 text-success" aria-label={t("apps.connected")} />}
+                    </div>
+                    <button type="button" disabled={busy !== null} className={ACTION}
+                      onClick={() => (app.connected && !app.reconnect ? disconnect(app.slug) : connect(app.slug))}>
+                      {busy === app.slug ? <Loader2 size={14} className="animate-spin" />
+                        : app.reconnect ? t("connectors.action.reconnect") : app.connected ? t("connectors.disconnect") : t("connectors.action.connect")}
+                    </button>
                   </div>
-                  <button type="button" disabled={busy !== null} className={ACTION}
-                    onClick={() => (app.connected && !app.reconnect ? disconnect(app.slug) : connect(app.slug))}>
-                    {busy === app.slug ? <Loader2 size={14} className="animate-spin" />
-                      : app.reconnect ? t("connectors.action.reconnect") : app.connected ? t("connectors.disconnect") : t("connectors.action.connect")}
-                  </button>
+                  {signIn?.slug === app.slug && <a href={signIn.url} target="_blank" rel="noopener noreferrer" className="ms-[52px] mt-1.5 inline-block text-[12px] text-accent-text underline underline-offset-2">
+                    {t("connectors.openAuthorizationPage")}
+                  </a>}
                 </div>
-                {signIn?.slug === app.slug && <a href={signIn.url} target="_blank" rel="noopener noreferrer" className="ms-[52px] mt-1.5 inline-block text-[12px] text-accent-text underline underline-offset-2">
-                  {t("connectors.openAuthorizationPage")}
-                </a>}
-              </div>
-            ))}
-          </AppsSection>
+              ))}
+            </AppsSection>
+          )}
           <section aria-labelledby="my-connections-bots">
             <h3 id="my-connections-bots" className="mb-1.5 px-2 text-[14px] font-semibold leading-5 text-ink">{t("myConnections.bots")}</h3>
             {(mine.bots ?? []).map((bot) => (

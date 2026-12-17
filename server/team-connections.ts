@@ -434,12 +434,13 @@ export class PeopleConnections {
       if (PERSON.test(person)) this.oauth(person).forget(name);
     }
   }
-  /** Everyone something is kept for here. */
+  /** Everyone something is kept for here. `github/<person>/` is their own GitHub sign-in (2026-12-17-21, PR 4). */
   held(): string[] {
+    const github = existsSync(join(this.dir, "github")) ? readdirSync(join(this.dir, "github")) : [];
     const oauth = existsSync(join(this.dir, "mcp-oauth")) ? readdirSync(join(this.dir, "mcp-oauth")).map((name) => name.replace(/\.json$/, "")) : [];
     return [...new Set([
       ...Object.keys(this.stored("project-apps.json", projectAppsSchema)?.people ?? {}),
-      ...Object.keys(this.keys().people), ...Object.keys(this.grants()?.people ?? {}), ...oauth,
+      ...Object.keys(this.keys().people), ...Object.keys(this.grants()?.people ?? {}), ...oauth, ...github,
     ])].filter((person) => PERSON.test(person));
   }
 
@@ -460,6 +461,7 @@ export class PeopleConnections {
     this.managers.get(person)?.dispose();
     this.managers.delete(person);
     rmSync(join(this.dir, "mcp-oauth", `${person}.json`), { force: true });
+    if (PERSON.test(person)) rmSync(join(this.dir, "github", person), { recursive: true, force: true });
     if (left) await this.finishRemovals();
   }
 }

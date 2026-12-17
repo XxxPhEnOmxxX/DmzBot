@@ -143,6 +143,23 @@ describe("a person who may not act any more", () => {
   });
 });
 
+describe("whether her own sign-ins serve a bot, for another kind of connection", () => {
+  it("is the same answer as for her apps: available, active, a bot she talks to, and allowed", () => {
+    const { host, state } = setup();
+    expect(host.serves(ADA, "adas")).toBe(true);
+    expect(host.serves(ADA, "bens"), "another person's bot, not yet allowed").toBe(false);
+    host.people.setBot(ADA, "bens", BEN, true);
+    expect(host.serves(ADA, "bens")).toBe(true);
+    state.unreadable.add(`${ADA}:bens`);
+    expect(host.serves(ADA, "bens")).toBe(false);
+    state.disabled.add(ADA);
+    expect(host.serves(ADA, "adas")).toBe(false);
+    state.disabled.clear();
+    state.available = false;
+    expect(host.serves(ADA, "adas")).toBe(false);
+  });
+});
+
 describe("a server that may not hold connections", () => {
   it("takes no account, writes nothing for the person and hands no access to any caller", async () => {
     const { host, state, connect, dataDir } = setup();

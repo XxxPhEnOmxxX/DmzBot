@@ -1,4 +1,4 @@
-import { mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -52,5 +52,27 @@ describe("which bots a person's connections serve", () => {
     await people.forgetPerson(ADA);
     expect(people.allows(ADA, "bens", BEN)).toBe(false);
     expect(people.allows(CARLA, "bens", BEN)).toBe(true);
+  });
+});
+
+describe("what another sign-in of hers keeps here (github/<person>/)", () => {
+  it("is counted as hers to take away, and goes with everything else, nobody else's with it", async () => {
+    const { people, dataDir } = setup();
+    for (const person of [ADA, CARLA]) {
+      mkdirSync(join(dataDir, "people-connections", "github", person), { recursive: true });
+      writeFileSync(join(dataDir, "people-connections", "github", person, "token.json"), "{}");
+    }
+    expect(people.held().sort()).toEqual([ADA, CARLA].sort());
+    await people.forgetPerson(ADA);
+    expect(existsSync(join(dataDir, "people-connections", "github", ADA))).toBe(false);
+    expect(existsSync(join(dataDir, "people-connections", "github", CARLA, "token.json"))).toBe(true);
+    expect(people.held()).toEqual([CARLA]);
+  });
+
+  it("is never a path out of its folder", async () => {
+    const { people, dataDir } = setup();
+    mkdirSync(join(dataDir, "people-connections", "github"), { recursive: true });
+    await people.forgetPerson("..");
+    expect(existsSync(join(dataDir, "people-connections", "github"))).toBe(true);
   });
 });

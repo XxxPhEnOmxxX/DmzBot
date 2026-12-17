@@ -314,6 +314,9 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     personMcp,
     link,
     turnPerson,
+    /** Server mode: whether a person's own sign-ins serve a bot now, for a connection kept elsewhere (GitHub). Whose
+     * turn it is and where it is read are the caller's to check, or `turnPerson` does it all. */
+    serves: (person: string, botId: string): boolean => Boolean(rules) && !blocked(person, botId),
     nameOf,
     via,
     ownAppsNeedKey,

@@ -73,11 +73,14 @@ describe("My connections", () => {
     }
   });
 
-  it("says why when the company has no Composio key, and offers no Connect", async () => {
+  it("says why when the company has no Composio key, offers no Connect, and still lets her choose the bots", async () => {
     mine = { ...ready(), ownApps: "needs-key" };
     await show();
     expect(host.textContent).toContain("Composio key");
-    expect(host.querySelectorAll("button")).toHaveLength(0);
+    expect(host.querySelectorAll("[data-app-tile] button")).toHaveLength(0);
+    expect(bot("bens").textContent).toContain("Its owner configures it");
+    await act(async () => { (bot("bens").querySelector('[role="switch"]') as HTMLElement).click(); });
+    expect(calls()).toContain('PUT /api/team/my-connections/bots/bens {"allowed":true}');
   });
 
   it("says whose accounts these are and who else reaches them, before Connect", async () => {
