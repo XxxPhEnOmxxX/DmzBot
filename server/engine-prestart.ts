@@ -181,7 +181,8 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
       if (!botId) return input;
       const shape = person && startsAhead(input) ? deps.shape(botId, input.threadId) : null;
       if (shape === null) {
-        if (person && launches.delete(botId)) kept.save(() => launches);
+        // A turn with its person's own apps says nothing about how others' conversations launch.
+        if (person && !input.integrations?.composioOwn && launches.delete(botId)) kept.save(() => launches);
         return input;
       }
       const { text: _text, images: _images, transcript: _transcript, recalled: _recalled, recoveryText: _recovery, resumeCursor: _cursor, sessionReset: _reset,
