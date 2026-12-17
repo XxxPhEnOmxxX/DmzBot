@@ -80,4 +80,29 @@ describe("an engine started ahead on a server", () => {
     await expect.poll(() => alive(spare.pid), { timeout: 5_000, interval: 100 }).toBe(false);
     expect((await server.answer("POST", `/api/bots/${botId}/messages`, ana, {}, { text: "ANA_3", threadId: fresh })).status).toBeGreaterThanOrEqual(400);
   }, 90_000);
+
+  it("starts nothing for a room, whoever opens it", async () => {
+    expect((await server.answer("PUT", `/api/bots/${botId}/access`, admin, {}, { everyone: "chat", people: {} })).status).toBe(200);
+    const made = await server.answer("POST", "/api/groups", server.ownerCookie(), {}, { name: "Hall", memberIds: [botId] });
+    const room = made.body.group as { id: string; threadId: string };
+    const before = launches().length;
+    for (const cookie of [ana, bia]) await server.answer("POST", `/api/groups/${room.id}/tasks/${room.threadId}?messages=0`, cookie);
+    await pause();
+    expect(launches()).toHaveLength(before);
+  }, 60_000);
+
+  it("is thrown away when Ana is deactivated before her message", async () => {
+    const before = launches().length;
+    await newThread(ana);
+    await expect.poll(() => launches().length, { timeout: 15_000 }).toBe(before + 1);
+    const spare = launches().at(-1)!;
+    expect(alive(spare.pid)).toBe(true);
+    const owner = server.ownerCookie();
+    const people = (await server.answer("GET", "/api/identity/people", owner)).body.people as { id: string; email: string }[];
+    // `ana` is the second person the fixture seeded.
+    const id = people.find((one) => one.email === "person2@example.test")!.id;
+    expect((await server.answer("PATCH", `/api/identity/people/${id}`, owner, {}, { state: "disabled" })).status).toBe(200);
+    expect((await server.answer("GET", "/api/bots", ana)).status).toBe(401);
+    await expect.poll(() => alive(spare.pid), { timeout: 5_000, interval: 100 }).toBe(false);
+  }, 90_000);
 });

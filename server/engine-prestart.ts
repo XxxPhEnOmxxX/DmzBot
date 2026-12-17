@@ -70,6 +70,8 @@ export interface EnginePrestartDeps {
   cursor(botId: string, threadId: string, instanceId: string): SendTurnInput["resumeCursor"];
   /** Wall-clock time: timers stand still while the machine sleeps. */
   now?: () => number;
+  /** How often waiting engines are looked at again; unset, only when told (local mode). */
+  recheckMs?: number;
   /** Where each bot's last launch is kept across restarts; absent: memory only. */
   file?: string;
 }
@@ -114,6 +116,25 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
   /** Opened conversations whose engine went unused, and when. */
   const unused = new Map<string, number>();
   let settling: { threadId: string; timer: ReturnType<typeof setTimeout> } | null = null;
+  let sweep: ReturnType<typeof setInterval> | null = null;
+
+  const recheck = () => {
+    for (const [threadId, held] of reserved) {
+      if (deps.busy(held.botId, threadId) || deps.shape(held.botId, threadId) === held.shape) continue;
+      release(threadId, true);
+      deps.credentials.delete(threadId);
+    }
+  };
+  /** Not every loss of access says so (a deactivation, a session ended elsewhere): while engines wait, they are looked
+   * at again. */
+  const watch = () => {
+    if (sweep || !deps.recheckMs) return;
+    sweep = setInterval(() => {
+      recheck();
+      if (!reserved.size && sweep) { clearInterval(sweep); sweep = null; }
+    }, deps.recheckMs);
+    sweep.unref?.();
+  };
 
   const release = (threadId: string, retire: boolean) => {
     const held = reserved.get(threadId);
@@ -166,6 +187,7 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
     timer.unref?.();
     const reservation = { botId, shape: from.shape, instanceId: from.instanceId, timer, opened, at: now(), waitMs };
     reserved.set(threadId, reservation);
+    watch();
     const releaseOwn = (retire: boolean) => { if (reserved.get(threadId) === reservation) release(threadId, retire); };
     void adapter.start(launch, waitMs).then((up) => { if (!up && !deps.busy(botId, threadId)) releaseOwn(true); },
       () => releaseOwn(!deps.busy(botId, threadId)));
@@ -220,13 +242,7 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
 
     /** Who may use a bot changed: an engine waiting for a conversation that would not be started now goes, its bearers
      * with it. */
-    recheck(): void {
-      for (const [threadId, held] of reserved) {
-        if (deps.busy(held.botId, threadId) || deps.shape(held.botId, threadId) === held.shape) continue;
-        release(threadId, true);
-        deps.credentials.delete(threadId);
-      }
-    },
+    recheck,
 
     /** A person is typing in the conversation: an engine that went unused there before may start again. */
     typedIn(threadId: string): void {
