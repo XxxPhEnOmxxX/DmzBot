@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { redactSecretsInText } from "../../shared/redact.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
@@ -184,12 +185,24 @@ describe("the offer to switch models after the AI keeps failing", () => {
     expect((await failing.answer("PUT", `/api/bots/${made.id}/access`, boss, {}, { everyone: "chat", people: {} })).status).toBe(200);
     for (const [cookie, said] of [[boss, "offer to switch you to another model"], [member, "say the owner of this place can switch you"]] as const) {
       const { threadId } = (await failing.answer("POST", `/api/bots/${made.id}/tasks`, cookie, {}, { title: "Alone" })).body.task as { threadId: string };
-      const failures = async () => ((await failing.answer("GET", `/api/threads/${threadId}/messages`, cookie)).body.messages as { tool?: unknown }[]).filter((line) => line.tool).length;
-      for (const [sent, text] of ["first try", "second try", "third try"].entries()) {
-        expect((await failing.answer("POST", `/api/bots/${made.id}/messages`, cookie, {}, { text, threadId, sendId: randomUUID() })).status).toBeLessThan(300);
-        await vi.waitFor(async () => expect(await failures()).toBeGreaterThan(sent), { timeout: 30_000, interval: 100 });
+      const lines = async () => (await failing.answer("GET", `/api/threads/${threadId}/messages`, cookie)).body.messages as { role?: string; kind?: string; text?: string; tool?: { name?: string } }[];
+      const failures = async () => (await lines()).filter((line) => line.tool).length;
+      const turns: string[] = [];
+      let began = Date.now();
+      try {
+        for (const [sent, text] of ["first try", "second try", "third try"].entries()) {
+          began = Date.now();
+          expect((await failing.answer("POST", `/api/bots/${made.id}/messages`, cookie, {}, { text, threadId, sendId: randomUUID() })).status).toBeLessThan(300);
+          await vi.waitFor(async () => expect(await failures()).toBeGreaterThan(sent), { timeout: 30_000, interval: 100 });
+          turns.push(`${text}: ${Date.now() - began} ms`);
+        }
+        expect(JSON.stringify((JSON.parse(readFileSync(failing.dumpPath, "utf8")) as { prompt: unknown }).prompt)).toContain(said);
+      } catch (error) {
+        // A failure here has been seen only once, under a parallel run: say enough to explain the next one.
+        const seen = await lines().then((all) => all.map((line) => `${line.role}/${line.kind}: ${line.tool?.name ?? line.text ?? ""}`.slice(0, 200)), (failed: Error) => [`unreadable: ${failed.message}`]);
+        throw new Error(redactSecretsInText([(error as Error).message.slice(0, 500), `asked by: ${said}`, `turns: ${turns.join(", ") || "none finished"}; the last one started ${Date.now() - began} ms ago`,
+          "conversation:", ...seen, "server output (end):", failing.output().slice(-3_000)].join("\n")), { cause: error });
       }
-      expect(JSON.stringify((JSON.parse(readFileSync(failing.dumpPath, "utf8")) as { prompt: unknown }).prompt)).toContain(said);
     }
   }, 180_000);
 });
