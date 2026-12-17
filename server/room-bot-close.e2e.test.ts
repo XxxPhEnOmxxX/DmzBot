@@ -6,16 +6,33 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { GroupTask } from "../shared/wire.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { DmzBotApiError } from "../scripts/mcp-base-url.ts";
+
+/** `request` of scripts/mcp-server.ts, as the fixture's owner through the proxy: the server takes nobody's. */
+const ownerRequest = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, path: string, options: RequestInit = {}): Promise<any> => {
+  const response = await fixtureFetch(session.info.url + path, { ...options, headers: { "content-type": "application/json" } }, session.auth!);
+  const text = await response.text();
+  if (!response.ok) throw new DmzBotApiError(response.status, `DmzBot API error (${response.status}): ${text}`);
+  return JSON.parse(text);
+};
+
+/** `new-bot --section` is the administrator's, which the fixture's script token is not: the owner's session makes it. */
+const cliAs = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, args: string[]): Promise<any> => {
+  if (args[0] !== "new-bot" || !args.includes("--section")) return runControlDmz(args, { env: session.auth!.env });
+  const flag = (name: string) => args[args.indexOf(name) + 1];
+  const { bot } = await ownerRequest(session, "/api/bots", { method: "POST", body: JSON.stringify({ name: flag("--name"), section: flag("--section") }) });
+  return { bot: { ...bot, activeTaskId: bot.threadId } };
+};
 
 it("closes its room thread with its final reply, and a person's next line opens it again", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const env = { DMZBOT_URL: session.info.url };
-  const cli = (...args: string[]) => runControlDmz(args, { env }) as Promise<any>;
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => cliAs(session, args);
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${session.info.url}${path}`, {
+    const response = await fixtureFetch(`${session.info.url}${path}`, {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, session.auth!);
     const result = await response.json() as any;
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result;

@@ -7,17 +7,36 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { handleToolCall, request } from "../scripts/mcp-server.ts";
+import { handleToolCall } from "../scripts/mcp-server.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { DmzBotApiError } from "../scripts/mcp-base-url.ts";
+
+/** `request` of scripts/mcp-server.ts, as the fixture's owner through the proxy: the server takes nobody's. */
+const ownerRequest = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, path: string, options: RequestInit = {}): Promise<any> => {
+  const response = await fixtureFetch(session.info.url + path, { ...options, headers: { "content-type": "application/json" } }, session.auth!);
+  const text = await response.text();
+  if (!response.ok) throw new DmzBotApiError(response.status, `DmzBot API error (${response.status}): ${text}`);
+  return JSON.parse(text);
+};
+
+/** `new-bot --section` is the administrator's, which the fixture's script token is not: the owner's session makes it. */
+const cliAs = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, args: string[]): Promise<any> => {
+  if (args[0] !== "new-bot" || !args.includes("--section")) return runControlDmz(args, { env: session.auth!.env });
+  const flag = (name: string) => args[args.indexOf(name) + 1];
+  const { bot } = await ownerRequest(session, "/api/bots", { method: "POST", body: JSON.stringify({ name: flag("--name"), section: flag("--section") }) });
+  return { bot: { ...bot, activeTaskId: bot.threadId } };
+};
+
+
 
 it("with parallel room jobs off, tells the requester and the room that three same-room jobs run in turn", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const env = { DMZBOT_URL: session.info.url };
-  const cli = (...args: string[]) => runControlDmz(args, { env }) as Promise<any>;
-  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, headers: { Origin: session.info.url }, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
-  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
-  const events = await openSse(`${session.info.url}/api/events`, { Origin: session.info.url });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => cliAs(session, args);
+  const api = (path: string, body?: unknown, method = "POST") => ownerRequest(session, path, body === undefined ? {} : { method, body: JSON.stringify(body) }) as Promise<any>;
+  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => ownerRequest(session, path, options)) as Promise<any>;
+  const events = await openSse(`${session.info.url}/api/events`, {}, { as: session.auth! });
   try {
     expect((await api("/api/config", { features: { parallelRoomJobs: false } }, "PATCH")).features.parallelRoomJobs).toBe(false);
     const lead = (await cli("new-bot", "--name", "Lead", "--section", "A")).bot;
@@ -67,11 +86,10 @@ it("with parallel room jobs off, tells the requester and the room that three sam
 }, 90_000);
 
 it("shows a round of @mentioned members waiting on the one replying", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const env = { DMZBOT_URL: session.info.url };
-  const cli = (...args: string[]) => runControlDmz(args, { env }) as Promise<any>;
-  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
-  const events = await openSse(`${session.info.url}/api/events`, { Origin: session.info.url });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => cliAs(session, args);
+  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => ownerRequest(session, path, options)) as Promise<any>;
+  const events = await openSse(`${session.info.url}/api/events`, {}, { as: session.auth! });
   try {
     const first = (await cli("new-bot", "--name", "First", "--section", "A")).bot;
     const second = (await cli("new-bot", "--name", "Second", "--section", "A")).bot;
@@ -94,11 +112,10 @@ it("shows a round of @mentioned members waiting on the one replying", async () =
 }, 90_000);
 
 it("by default, runs each member's job in its own thread at once and posts the results back into the room", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const env = { DMZBOT_URL: session.info.url };
-  const cli = (...args: string[]) => runControlDmz(args, { env }) as Promise<any>;
-  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, headers: { Origin: session.info.url }, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
-  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => cliAs(session, args);
+  const api = (path: string, body?: unknown, method = "POST") => ownerRequest(session, path, body === undefined ? {} : { method, body: JSON.stringify(body) }) as Promise<any>;
+  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => ownerRequest(session, path, options)) as Promise<any>;
   try {
     expect((await api("/api/config")).features.parallelRoomJobs).toBe(true);
     const lead = (await cli("new-bot", "--name", "Lead", "--section", "A")).bot;
@@ -165,19 +182,18 @@ it("by default, runs each member's job in its own thread at once and posts the r
   }
 }, 120_000);
 
-const setThreadsPerBot = async (url: string, maxConcurrentPerBot: number) => {
-  const response = await fetch(`${url}/api/config`, { method: "PATCH", headers: { "content-type": "application/json", origin: url },
-    body: JSON.stringify({ threads: { maxConcurrentPerBot } }), signal: AbortSignal.timeout(30_000) });
+const setThreadsPerBot = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, maxConcurrentPerBot: number) => {
+  const response = await fixtureFetch(`${session.info.url}/api/config`, { method: "PATCH", headers: { "content-type": "application/json", },
+    body: JSON.stringify({ threads: { maxConcurrentPerBot } }), signal: AbortSignal.timeout(30_000) }, session.auth!);
   expect(response.status).toBe(200);
 };
 
 it("runs a job for a member busy in another room at once, within its thread limit", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const env = { DMZBOT_URL: session.info.url };
-  const cli = (...args: string[]) => runControlDmz(args, { env }) as Promise<any>;
-  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => cliAs(session, args);
+  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => ownerRequest(session, path, options)) as Promise<any>;
   try {
-    await setThreadsPerBot(session.info.url, 4);
+    await setThreadsPerBot(session, 4);
     const lead = (await cli("new-bot", "--name", "Lead", "--section", "A")).bot;
     const worker = (await cli("new-bot", "--name", "Worker", "--section", "A")).bot;
     const lab = (await tool("create_channel", { name: "Lab", member_ids: [worker.id] })).channel;
@@ -205,14 +221,13 @@ it("runs a job for a member busy in another room at once, within its thread limi
 }, 120_000);
 
 it("names the other room a queued member is busy in when its thread limit is reached", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const env = { DMZBOT_URL: session.info.url };
-  const cli = (...args: string[]) => runControlDmz(args, { env }) as Promise<any>;
-  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => cliAs(session, args);
+  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => ownerRequest(session, path, options)) as Promise<any>;
   let events: SseRecorder | undefined;
   try {
-    await setThreadsPerBot(session.info.url, 1);
-    events = await openSse(`${session.info.url}/api/events`, { Origin: session.info.url });
+    await setThreadsPerBot(session, 1);
+    events = await openSse(`${session.info.url}/api/events`, {}, { as: session.auth! });
     const lead = (await cli("new-bot", "--name", "Lead", "--section", "A")).bot;
     const worker = (await cli("new-bot", "--name", "Worker", "--section", "A")).bot;
     const lab = (await tool("create_channel", { name: "Lab", member_ids: [worker.id] })).channel;
@@ -250,10 +265,9 @@ it("names the other room a queued member is busy in when its thread limit is rea
 }, 120_000);
 
 it("tells a one-way sender its room notice is queued, not sent", async () => {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const env = { DMZBOT_URL: session.info.url };
-  const cli = (...args: string[]) => runControlDmz(args, { env }) as Promise<any>;
-  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => cliAs(session, args);
+  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => ownerRequest(session, path, options)) as Promise<any>;
   try {
     const lead = (await cli("new-bot", "--name", "Lead", "--section", "A")).bot;
     const worker = (await cli("new-bot", "--name", "Worker", "--section", "A")).bot;

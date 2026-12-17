@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { scanFiles } from "./testing/file-scan.ts";
 
 const dailyLogs = (root: string): Array<{ path: string; text: string }> => scanFiles(root, (path, bytes) => ({ path, text: bytes.toString("utf8") }),
   { skipDirs: ["node_modules"], include: (path) => /[\\/]memory[\\/]log[\\/]\d{4}-\d{2}-\d{2}\.md$/.test(path) });
 
+// serverMode: false. A private chat's work reaches a room only where one person reads both: on a server the room turn
+// gets none of it (ADR 0011), as the server-mode case below proves; step 3c of the removal plan leaves this one here.
 it("carries a bot's recent 1:1 work into a room turn, tells the room, logs the turn, and carries the room back", async () => {
   const fixture = await launchVerificationServer();
   const env = { DMZBOT_URL: fixture.info.url };
@@ -80,6 +83,35 @@ it("carries a bot's recent 1:1 work into a room turn, tells the room, logs the t
     // SAFETY: /api/bots lists every bot with its main thread
     const leadThread = ((await api("GET", "/api/bots")) as { bots: Array<{ id: string; threadId: string }> }).bots.find((bot) => bot.id === lead.id)!.threadId;
     expect(logRows.map((row) => row.threadId).sort()).toEqual([leadThread, leadThread, group.threadId].sort());
+  } finally {
+    await fixture.close();
+  }
+}, 180_000);
+
+it("on a server, keeps a private chat's work out of a room turn", async () => {
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
+  const env = fixture.auth!.env;
+  const post = async (path: string, body: unknown) => {
+    const response = await fixtureFetch(fixture.info.url + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }, fixture.auth!);
+    const result = await response.json() as { group: { id: string } };
+    expect(response.ok, JSON.stringify(result)).toBe(true);
+    return result;
+  };
+  const given = () => {
+    try { return readFileSync(fixture.fixtureDumpPath, "utf8"); } catch { return ""; }
+  };
+  try {
+    // SAFETY: control-dmz returns the created bot record under `bot`
+    const { bot: lead } = await runControlDmz(["new-bot", "--name", "Lead"], { env }) as { bot: { id: string } };
+    await runControlDmz(["send", "--bot", lead.id, "--text", "Please reconcile the PRIVATE_SEPTEMBER_INVOICES."], { env });
+    await runControlDmz(["wait", "--bot", lead.id, "--timeout", "30"], { env });
+
+    const { group } = await post("/api/groups", { name: "Standup", memberIds: [lead.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: lead.id } } });
+    await post(`/api/groups/${group.id}/messages`, { text: "Lead, what did you do today?" });
+    await expect.poll(() => given().includes("Reply to the conversation above as"), { timeout: 30_000 }).toBe(true);
+    await runControlDmz(["wait", "--bot", lead.id, "--timeout", "30"], { env });
+    expect(given()).not.toContain("Your recent work");
+    expect(given()).not.toContain("PRIVATE_SEPTEMBER_INVOICES");
   } finally {
     await fixture.close();
   }

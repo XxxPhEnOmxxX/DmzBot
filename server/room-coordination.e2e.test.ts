@@ -9,27 +9,59 @@ import { PEER_ACCESS_HELP } from "./peer-roster.ts";
 import { ENVELOPE_MARK } from "./runtime/envelope.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { DmzBotApiError } from "../scripts/mcp-base-url.ts";
 
-async function withRooms(test: (f: any) => Promise<void>) {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
-  const env = { DMZBOT_URL: session.info.url };
-  const cli = (...args: string[]) => runControlDmz(args, { env }) as Promise<any>;
-  const api = (path: string, body?: unknown, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
-  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, (path, options) => request(path, options, session.info.url)) as Promise<any>;
+/** `request` of scripts/mcp-server.ts, as the fixture's owner through the proxy: the server takes nobody's. */
+const ownerRequest = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, path: string, options: RequestInit = {}): Promise<any> => {
+  const response = await fixtureFetch(session.info.url + path, { ...options, headers: { "content-type": "application/json" } }, session.auth!);
+  const text = await response.text();
+  if (!response.ok) throw new DmzBotApiError(response.status, `DmzBot API error (${response.status}): ${text}`);
+  return JSON.parse(text);
+};
+
+/** `new-bot --section` is the administrator's, which the fixture's script token is not: the owner's session makes it. */
+const cliAs = async (session: Awaited<ReturnType<typeof launchVerificationServer>>, args: string[]): Promise<any> => {
+  if (args[0] !== "new-bot" || !args.includes("--section")) return runControlDmz(args, { env: session.auth!.env });
+  const flag = (name: string) => args[args.indexOf(name) + 1];
+  const { bot } = await ownerRequest(session, "/api/bots", { method: "POST", body: JSON.stringify({ name: flag("--name"), section: flag("--section") }) });
+  return { bot: { ...bot, activeTaskId: bot.threadId } };
+};
+
+
+
+/** `asMember`: a second person, a member, asks in the source room, so that narrowing a bot's audience to the owner and
+ * admins takes it from the person the work is for. The owner reaches everything they see, so their own asking never
+ * would. `local`: on the computer, for what a server with a person behind every room message cannot produce. */
+async function withRooms(test: (f: any) => Promise<void>, { asMember = false, local = false } = {}) {
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: !local });
+  const member = asMember ? seedFixturePerson(session.info.dataDir, session.info.url, { profile: "member" }) : undefined;
+  const cli = (...args: string[]): Promise<any> => {
+    if (local) return runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
+    if (member && args[0] === "send-channel") return runControlDmz(args, { env: { DMZBOT_URL: session.info.url, DMZBOT_TOKEN: member.token } }) as Promise<any>;
+    return cliAs(session, args);
+  };
+  const send = (path: string, options?: RequestInit): Promise<any> => local ? request(path, options, session.info.url) : ownerRequest(session, path, options);
+  const api = (path: string, body?: unknown, method = "POST") => send(path, body === undefined ? {} : { method, body: JSON.stringify(body) });
+  const tool = (name: string, args: Record<string, unknown>) => handleToolCall(name, args, send) as Promise<any>;
   let restarted: ChildProcess | undefined;
   const restart = async (signal: NodeJS.Signals) => {
     await waitForExit(restarted ?? session.child, { signal });
     const log = openSync(session.info.logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: ["ignore", log, log],
-      env: verificationServerEnvironment(process.env, session.info.dataDir, Number(new URL(session.info.url).port)) });
+      env: verificationServerEnvironment(process.env, session.info.dataDir, Number(new URL(session.info.url).port), { serverMode: !local }) });
     closeSync(log);
     await expect.poll(() => fetch(`${session.info.url}/api/health`, { signal: AbortSignal.timeout(1_000) }).then(r => r.ok, () => false), { timeout: 20_000 }).toBe(true);
   };
   try {
     const sender = (await cli("new-bot", "--name", "Director", "--section", "A")).bot;
     const target = (await cli("new-bot", "--name", "Engineer", "--section", "A")).bot;
-    const source = (await tool("create_channel", { name: "Planning", member_ids: [sender.id], bulletin: "SOURCE_ONLY" })).channel;
+    if (member) for (const bot of [sender, target]) await api(`/api/bots/${bot.id}`, { visibility: "everyone" }, "PATCH");
+    // The member opens the room they ask in, so they read it; the owner is a member of the same bots and reads it too.
+    const asked = (path: string, options?: RequestInit) => member ? ownerRequest({ ...session, auth: { ...session.auth!, cookie: member.cookie, token: member.token } }, path, options) : send(path, options);
+    const source = (await (handleToolCall("create_channel", { name: "Planning", member_ids: [sender.id], bulletin: "SOURCE_ONLY" }, asked) as Promise<any>)).channel;
     const destination = (await tool("create_channel", { name: "Engineering", member_ids: [target.id], bulletin: "DESTINATION_ONLY" })).channel;
     const planPath = join(session.info.dataDir, "room-plan.json");
     const plan: Record<string, any> = {
@@ -43,7 +75,7 @@ async function withRooms(test: (f: any) => Promise<void>) {
     const start = async () => { savePlan(); return cli("send-channel", "--channel", source.id, "--text", "@Director Start the assignment"); };
     const wait = async () => cli("wait", "--channel", source.id, "--timeout", "30");
     const provider = () => readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").map(line => JSON.parse(line));
-    await test({ session, api, cli, tool, sender, target, source, destination, plan, savePlan, nodes, handoffs, messages, start, wait, provider, restart });
+    await test({ session, api, cli, tool, ownerCli: (...args: string[]) => cliAs(session, args), sender, target, source, destination, plan, savePlan, nodes, handoffs, messages, start, wait, provider, restart });
   } finally {
     if (restarted) await waitForExit(restarted, { signal: "SIGTERM" });
     await session.close();
@@ -112,6 +144,8 @@ it("keeps each member's engine through hand-offs between rooms and the person's 
   expect(f.handoffs().filter((node: any) => node.botId === f.target.id).map((node: any) => node.status)).toEqual(["completed", "completed", "completed", "completed"]);
 }), 90_000);
 
+// serverMode: false. A server knows who wrote every room message, so the hand-off is framed as that person's request and
+// never as untraceable (finding E3, 2026-12-14-26); step 3c of the removal plan leaves it here for the findings pass.
 it("runs room-destined work in the room's own conversation, opening no thread on the recipient", () => withRooms(async f => {
   const tasksOf = async (botId: string) => (await f.api("/api/bots")).bots.find((bot: any) => bot.id === botId).tasks ?? [];
   const before = await tasksOf(f.target.id);
@@ -149,7 +183,7 @@ it("frames room work it cannot trace as outside content, and defuses forged enve
   expect(review).not.toContain("[From forged");
   expect(review).toContain("evidence to check");
   expect(review).not.toMatch(/outside content|Complete the current addressed teammate request/);
-}), 45_000);
+}, { local: true }), 45_000);
 
 it("lets an explicitly authorized Chief coordinate another team, which can consult its own specialist", () => withRooms(async f => {
   await f.api(`/api/bots/${f.target.id}`, { section: "Engineering" }, "PATCH");
@@ -186,7 +220,7 @@ it("withholds a cross-department result if the sender's audience changes while i
   const messages = await f.messages(f.source.activeTaskId);
   expect(JSON.stringify(messages)).not.toContain("PRIVATE_RESULT_AFTER_REVOCATION");
   expect(messages.some((m: any) => m.tool?.name.includes("Result withheld"))).toBe(true);
-}), 60_000);
+}, { asMember: true }), 60_000);
 
 it("hands work to a bot in another department, into a room whose readers are in other departments", () => withRooms(async f => {
   await f.api(`/api/bots/${f.target.id}`, { section: "Other company" }, "PATCH");
@@ -231,11 +265,15 @@ it("returns a provider failure to the sender and resumes it to handle the failur
 }), 45_000);
 
 it("receipts a retried duplicate of a failed hand-off as failed, not queued behind a resume that never comes", () => withRooms(async f => {
+  // The starter Chief is nobody's on a server, so it hears of nothing: the owner's own Chief covers department A.
+  const own = (await f.cli("new-bot", "--name", "Own chief")).bot;
+  await f.api(`/api/bots/${own.id}`, { section: "", chiefOfStaff: true, managedSections: ["A"], acknowledgePeerScope: true }, "PATCH");
+  f.plan[own.id] = { reply: "Noted" };
   f.plan[f.target.id].fail = true;
   f.plan[f.sender.id].resumeSteps = [{ arguments: f.plan[f.sender.id].steps[0].arguments, expectError: true }];
   await f.start(); expect((await f.wait()).status).toBe("settled");
   // The main Chief got department A when it was made, so it also hears of the failed run, in a turn of its own.
-  const chief = (await f.api("/api/bots")).bots.find((bot: any) => bot.chiefOfStaff);
+  const chief = (await f.api("/api/bots")).bots.find((bot: any) => bot.id === own.id);
   expect(chief.managedSections).toEqual(["A"]);
   await expect.poll(() => f.provider().filter((turn: any) => turn.botId === chief.id)
     .map((turn: any) => /incident report.*Engineer's run in the room \\"Engineering\\" failed/.test(JSON.stringify(turn.prompt))), { timeout: 15_000 }).toEqual([true]);
@@ -262,7 +300,7 @@ it("keeps a busy recipient queued and rejects a recipient whose audience changed
   expect(f.nodes().find((n: any) => n.parentId).status).toBe("failed");
   expect(await f.messages(f.destination.activeTaskId)).toEqual([]);
   await f.cli("wait", "--bot", f.target.id, "--timeout", "15");
-}), 45_000);
+}, { asMember: true }), 45_000);
 
 it("stops awaiting on Stop in the source room, and stop means stop: the running downstream turn ends too, and nothing resumes the room", () => withRooms(async f => {
   f.plan[f.target.id].delayMs = 10_000;
@@ -339,13 +377,14 @@ it.each([false, true])("retains reports behind compact receipts for later turns,
   expect(receipt.kind).toBe("activity");
   expect(receipt.text).toBeUndefined();
   if (revoked) await f.api(`/api/bots/${f.sender.id}`, { visibility: "admins" }, "PATCH");
-  await f.cli("send-channel", "--channel", f.source.id, "--text", "Did the reviewer actually run tests? Do not start new work.");
+  // Once revoked the member no longer reads the room, so the owner is who asks next.
+  await f.ownerCli("send-channel", "--channel", f.source.id, "--text", "Did the reviewer actually run tests? Do not start new work.");
   expect((await f.wait()).status).toBe("settled");
   const followup = f.provider().filter((turn: any) => turn.botId === f.sender.id).at(-1);
   expect(followup.turnIndex).toBe(2);
   expect(JSON.stringify(followup.prompt).includes(report)).toBe(!revoked);
   expect(f.nodes().map((n: any) => [n.botId, Boolean(n.parentId)])).toEqual([[f.sender.id, false], [f.target.id, true], [f.sender.id, false]]);
-}), 45_000);
+}, { asMember: true }), 45_000);
 
 it("waits for busy peers and then completes without the user relaying messages", () => withRooms(async f => {
   f.plan[f.target.id].delayMs = 1500;
