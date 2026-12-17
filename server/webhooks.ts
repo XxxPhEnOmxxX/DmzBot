@@ -68,8 +68,7 @@ export interface WebhookManagerOptions {
   canChooseEventThread?: (botId: string, threadId: string, author?: string) => boolean;
   botState: (botId: string) => "ready" | "busy" | "missing";
   enqueue: (input: {
-    createdBy?: string;
-    webhookId: string;
+    createdBy?: string; webhookId: string;
     webhookName: string;
     prompt: string;
     botId: string;
