@@ -72,6 +72,24 @@ describe("share", () => {
   });
 });
 
+describe("skills/stage", () => {
+  it("asks for the right to edit the bot only when the change is to the skills on all of the person's bots", () => {
+    const own = [{ edits: "nova" }];
+    for (const body of [{ action: "create", all_bots: true }, { action: "import", all_bots: true }, { action: "update", all_bots: true, skill_name: "x" },
+      { action: "patch", all_bots: true, skill_name: "x" }, { action: "delete", all_bots: true, skill_name: "x" }]) {
+      expect([body, asked("skills/stage", body)]).toEqual([body, own]);
+    }
+  });
+
+  it("keeps every other change to a bot's skills for whoever manages bots", () => {
+    for (const body of [{}, null, { action: "create" }, { action: "create", all_bots: "true" }, { action: "update", skill_name: "x" }, { action: "delete", skill_name: "x" },
+      { action: "teammates", all_bots: true }, { action: "enable", all_bots: true }, { action: "rename", all_bots: true },
+      { action: "create", all_bots: true, skills: [] }, { action: "update", all_bots: true, changes: [] }]) {
+      expect([body, asked("skills/stage", body)]).toEqual([body, ["bots.manage"]]);
+    }
+  });
+});
+
 describe("a change to a bot", () => {
   it("is for who may edit that bot, the turn's own when none is named", () => {
     for (const route of ["profile-requests", "model-requests"]) {

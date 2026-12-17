@@ -79,7 +79,7 @@ afterEach(async () => {
 describe("each person's own all my bots", () => {
   it("reaches that person's bots, one made later too, and nobody else's", async () => {
     const hers = bot("Hers", ANA), other = bot("Other", ANA), his = bot("His", BETO), nobody = bot("Nobody", null);
-    expect((await host(true, ANA).call(hers, create("onboarding"))).status).toBe(201);
+    expect((await host(true, ANA).call(hers, create("onboarding")))!.status).toBe(201);
     const later = bot("Later", ANA), hisLater = bot("HisLater", BETO);
     for (const one of [hers, other, later]) expect(on(one.id)).toEqual(["onboarding"]);
     for (const one of [his, hisLater, nobody]) expect(names(one.id)).toEqual([]);
@@ -175,7 +175,7 @@ describe("a skill the security check flagged", () => {
   it("waits on a card even where changes apply directly, and arrives turned off everywhere but where it was asked", async () => {
     const asked = bot("Asked", ANA), other = bot("Other", ANA);
     const { call, answer, messages } = host(true, ANA);
-    expect((await call(asked, create("risky", FLAGGED))).body).toMatchObject({ state: "pending" });
+    expect((await call(asked, create("risky", FLAGGED)))!.body).toMatchObject({ state: "pending" });
     expect(names(asked.id)).toEqual([]);
     expect(answer(asked)).toMatchObject({ outcome: "allowed-once" });
     expect(on(asked.id)).toEqual(["risky"]);
