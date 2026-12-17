@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DataDirLeaseError } from "./data-dir-lease.mjs";
+import { DataDirLeaseError } from "../shared/data-dir-lease.mjs";
 import { reviveAfterFailedSwitch, switchLocalEnvironment, validateTargetDir } from "./environment-switch.mjs";
 
 function realDir() {
