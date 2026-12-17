@@ -129,6 +129,14 @@ loopback traffic through it too (`--proxy-bypass-list=<-loopback>`), and
 WebRTC sends no UDP around it. If the gate is not running, the browser
 connects nowhere.
 
+In server mode the gate also needs to know whose each connection is, and
+refuses one it cannot attribute. A turn holding the browser answers for it,
+with its bot and the person who asked. With no turn holding it, a person who
+took control from a live view browses as themselves, with that view's bot,
+while they may still send messages to it: watching alone gives nothing. After
+both, pages the last turn left loading stay that bot's, with no person. A
+browser that no turn has held and nobody is driving connects nowhere.
+
 The owner can set an optional unauthenticated SOCKS5 upstream in Settings →
 Bot desktops → Built-in browser. The gate still resolves and checks every
 destination locally, then passes only a checked public IP to that proxy; local,

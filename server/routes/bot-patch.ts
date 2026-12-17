@@ -130,7 +130,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         return json(res, 400, { error: "body must be a JSON object" });
       }
       const pairedDevice = req.headers["x-dmzbot-companion"] === "1";
-      if ((auth.kind === "session" && !may(auth, "bots.manage")) || pairedDevice) {
+      if ((auth.kind !== "loopback" && !may(auth, "bots.manage")) || pairedDevice) {
         const session = auth.kind === "session" ? auth.session : undefined;
         const level = pairedDevice ? "chat" : deps.levelOf(auth, m[1]);
         const field = pairedDevice && ownerOrAdmin(auth) ? pairedDeviceBotPatchViolation(body)

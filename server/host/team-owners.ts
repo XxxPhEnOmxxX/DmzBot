@@ -32,7 +32,7 @@ export function createTeamOwners(deps: TeamOwnersDeps) {
   const viewer = (auth: RequestAuth): AskViewer => ({
     person: auth.kind === "session" && (auth.session.identityPerson || auth.session.email) ? personKey(auth.session) : null,
     admin: auth.kind === "loopback" || may(auth, "bots.manage"),
-    ...(serverPeople && auth.kind === "loopback" ? { service: true as const } : {}),
+    ...(serverPeople && auth.kind !== "session" ? { service: true as const } : {}),
   });
   /** Whom a room's conversation may be given to in server mode: the active people who read it. */
   const choices = (threadId: string) => serverPeople!.active().filter((one) => deps.sees(one, threadId)).map(({ key, email, name }) => ({ key, email, name }));

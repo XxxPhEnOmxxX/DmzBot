@@ -137,7 +137,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         const trusted = trustRefusal(auth, body);
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
-      if (auth.kind === "session" && !may(auth, "bots.manage")) {
+      if (auth.kind !== "loopback" && !may(auth, "bots.manage")) {
         const makes = deps.serverPeople ? may(auth, "bots.create") : false;
         if (!makes) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
         const field = memberBotCreateViolation(body);

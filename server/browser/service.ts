@@ -95,6 +95,8 @@ interface Running {
 type Reopened = { kind: "idle" | "restart" | "crash"; pages: string[] } | null;
 
 export class ProfileState {
+  /** The bot of the view whose person last took control. */
+  driverBot = "";
   readonly key: string;
   readonly session: string;
   readonly tabs = new TabRegistry();
@@ -795,6 +797,14 @@ export class BrowserService {
     return this.#bySession(session)?.control.owner ?? null;
   }
 
+  /** Who is driving the session's browser right now, and the bot of the view they took it from: only a granted hold,
+   * gone as soon as they start handing it back. */
+  driver(session: string): { person: string; bot: string } | null {
+    const profile = this.#bySession(session);
+    const person = profile?.control.ready ? profile.control.owner : null;
+    return person && profile?.driverBot ? { person, bot: profile.driverBot } : null;
+  }
+
   /** The address of the tab in front of this session's running browser; never starts one, and none while it closes or is cut off. */
   pageUrl(session: string): string | null {
     const profile = this.#bySession(session);
@@ -878,9 +888,10 @@ export class BrowserService {
       used: () => { profile.lastUsed = Date.now(); },
       pageLimit: () => (profile.run && !profile.run.closing ? profile.run.opened.pageLimit ?? null : null),
       desktop: () => Boolean(profile.run?.opened.display),
-      take: async (owner: string): Promise<TakeResult> => {
+      take: async (owner: string, bot: string): Promise<TakeResult> => {
         await this.running(profile);
         const taken = await profile.control.take(owner);
+        profile.driverBot = bot;
         for (const tab of profile.tabs.list()) await tab.page.releaseInput().catch(() => undefined);
         return taken;
       },
