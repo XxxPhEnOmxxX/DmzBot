@@ -90,7 +90,8 @@ async function bodyOf(req: IncomingMessage, readBody: RouteContext["readBody"]):
   } catch (error) {
     // Security: the gates refuse someone else's conversation, and a bot one may only view, as the body is read.
     const { status } = error as { status?: unknown };
-    if (status === 403 || status === 404) throw error;
+    // 401: the session ended while the body arrived.
+    if (status === 401 || status === 403 || status === 404) throw error;
     return undefined;
   }
 }

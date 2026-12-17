@@ -10,11 +10,12 @@ import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
 import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
 import { denyReason as companionDenial, isCompanionNotice } from "../companion/src/routes.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
-import { userError, type UserError, type UserErrorKey } from "./user-errors.ts";
+import { userError, userErrorFields, type UserError, type UserErrorKey } from "./user-errors.ts";
 import { IDENTITY_SESSION_COOKIE, readServerMode } from "./identity/server-mode.ts";
 import { findRoute, judgeRoute } from "./identity/route-gate.ts";
 import { denyRoute } from "./identity/route-refusal.ts";
 import type { Principal } from "./identity/sessions.ts";
+import { onParsedBody } from "./harness/http.ts";
 import type { Permission } from "../shared/identity/permissions.ts";
 
 /** `owner`: the machine's owner. `service`: a shared server where every bot's shell is a loopback caller too,
@@ -800,6 +801,28 @@ function secureTokenMatch(actual: string | undefined, expected: string): boolean
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/** What each admitted session's request was let in as, and how to judge it the same way again. */
+const admitted = new WeakMap<IncomingMessage, { auth: RequestAuth; again: () => RequestAuthResult }>();
+
+/** Security invariant: a body can take minutes to arrive, however small, and what is written or spent from it is asked
+ * of the sender again once it is here: the gate's own judgement (session live, person active, the route still theirs;
+ * 401 or 403 thrown). The request's own `auth` then takes what the profile holds now, in place, so every later `may`
+ * on it answers for now; who is asking does not change. In server mode every JSON body read with `readBody` is asked
+ * this on arrival; a handler that reads the bytes itself calls it (late-body-ratchet.test.ts). */
+export function requireSender(req: IncomingMessage, auth: RequestAuth): RequestAuth {
+  const found = admitted.get(req);
+  if (!found) return auth;
+  const again = found.again();
+  if (!again.auth) throw Object.assign(new Error(again.error), { status: again.status }, userErrorFields(again));
+  const held = found.auth;
+  if (held.kind === "session" && again.auth.kind === "session") {
+    held.scopes = again.auth.scopes;
+    const now = again.auth.principal;
+    if (held.principal && now) Object.assign(held.principal, { profile: now.profile, permissions: now.permissions });
+  }
+  return held;
+}
+
 export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions): RequestAuthResult {
   const method = req.method ?? "GET";
   const path = options.url.pathname;
@@ -883,7 +906,13 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     // Redeeming a stream ticket does not renew: an unattended open stream must not keep a session alive.
     if (via !== "ticket") (serverMode ? identity! : options.sessions).renew(session.id);
     const scopes: readonly Scope[] = session.installation ? ["client"] : session.scopes;
-    return { auth: { kind: "session", session, via, scopes, ...(principal ? { principal } : {}) }, status: 401, error: "" };
+    const auth: RequestAuth = { kind: "session", session, via, scopes, ...(principal ? { principal } : {}) };
+    // The first judgement is the gate's own; a later caller with narrower options does not replace it.
+    if (!admitted.has(req)) {
+      admitted.set(req, { auth, again: () => resolveRequestAuth(req, options) });
+      if (serverMode) onParsedBody(req, () => { requireSender(req, auth); return null; });
+    }
+    return { auth, status: 401, error: "" };
   }
 
   // A removed member's invalid credential must not fall back to loopback owner.
