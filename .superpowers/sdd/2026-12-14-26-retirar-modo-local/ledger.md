@@ -711,6 +711,18 @@ Branch `dev/2026-12-14-26-p3c-testes-aux`. Lote: L6 (sem `runtime-roots.e2e`) e 
 | `team-setup.e2e` | nomeia um segundo Chief em outro departamento; há um Chief por pessoa (`shared/bot-owner.ts:25`). O modo servidor afirma isso em `team-map-api.test.ts`, "keeps one Chief per person across teams" | passo 4 |
 | `verification-fixture.e2e` | afirma o fixture local; no servidor o dono ganha um segundo bot inicial | passo 4 |
 | `usage-attribution.e2e` | enfileira e orienta uma conversa privada com duas pessoas, o que não há no servidor; a tentativa de dois servidores no mesmo arquivo não subiu o segundo (causa não achada) | passo 4 |
+| `trust-controls.e2e` (envio com arquivo revogado, 2 casos, em bloco local no próprio arquivo) | no modo servidor o servidor não alcança o link de upload em loopback do fixture | passo 4 |
+| `vps-routing` (visor na troca de servidor; prévia cancelada) | os dois afirmam o endereço do túnel nesta máquina; no modo servidor o visor é repassado em `/desktop-viewer` | passo 4 |
+| `surface-pins.e2e` | fixa turnos na área de trabalho deste computador, que o app de mesa empresta | passo 4 (4a.7) |
+| `session-credentials.e2e` | usa o app de mesa e o agent-browser, desligado no modo servidor | 4a.8 |
+| `sign-in-code.e2e` | agent-browser desligado no modo servidor | 4a.8 |
+| `self-hosted-lent-pc.e2e`, `shared-computers.e2e`, `shared-computers.gate` | testam o empréstimo de computador, que sai | 4a.4 |
+| `self-hosted-speaker-labels.e2e` | servidor sem lista de e-mails, com pessoas pareadas; o pareamento sai | 4a.8 |
+| `setup-import.e2e` | só existe no servidor do app de mesa | 4a.5 |
+| `talk-server.e2e` | "Perguntas rápidas" do app de mesa | 4a.7 |
+| `tailnet-listener.e2e` | Tailscale | 4a.9 |
+| `two-places.e2e` | noticiar bots em dois lugares | passo 4 |
+| `workspace-backup-workflow` | backup do workspace | 4a.3 |
 
 ### Asserções trocadas
 
@@ -726,12 +738,29 @@ Branch `dev/2026-12-14-26-p3c-testes-aux`. Lote: L6 (sem `runtime-roots.e2e`) e 
 - `thread-page-frames`: a sala recebe um segundo quadro sem página (audiência); conta-se o quadro com página.
 - `tested-ai` e os demais com servidor próprio: a pessoa é o dono semeado, pela sessão.
 
+- `thread-aware-bots`: a pergunta do colega avisa na conversa do Chief da pessoa (título "Sage has a question", com cartão de opções), não na conversa de Sage, onde o cartão continua; o link do aviso muda de destino. No caso do colega, os dois primeiros bots são de todos e o terceiro só dos administradores, com os mesmos 403.
+- `trust-controls`: o membro é uma pessoa semeada, e os bots que ele tenta mudar são vistos por ele (o teste afirma que ele os vê antes de ser recusado). Fatos de equipe são propostos numa sala do bot, porque conversa privada não publica no modo servidor.
+- `steer-e2e`: conversa privada é de uma pessoa só, então os casos de fila privada são do dono; nas salas, orientar um turno também, porque a fala de outra pessoa espera a vez (403 `waits_its_turn`). A segunda pessoa (membro) fica no caso da rajada de imagens, que agora afirma o autor. O caso `followUp: queue` desliga a tela do bot.
+- `vps-routing`, `steer-queue`, `speech-generation`: só a sessão do dono.
+
+### Q318 (pareamento → sessão)
+
+Já existe; nada foi escrito. Lido, não rodado aqui: sem sessão, 401 em toda rota (`server/identity/server-mode.e2e.test.ts`, "opens only the public routes…"); com a sessão, é a pessoa (`routes.e2e.test.ts`, "sets up the owner…"; `per-person.e2e.test.ts`, autor das falas); sessão encerrada volta a 401 (`routes.e2e.test.ts`, "ends a session on logout…"; `per-person.e2e.test.ts`, pessoa desativada).
+
+### Diferenças para o preparo
+
+- `trust-controls`, `vps-routing` e `steer-e2e` ficaram mistos ou pediram pessoa semeada além do que o preparo previa; `surface-pins` não migrou.
+- `speech-generation` estava em "não migra" [?]; pelo critério do M1 §3.2 o módulo fica, então migrou. `self-hosted-speaker-labels` não migra.
+
 ### Notas
 
 - `verification-fixture.e2e`: o caso das CLIs falha igual nos dois modos nesta VM (`deepseek` lido como disponível); o teste não foi ajustado. No modo servidor falha também o caso do bot inicial (dois bots). Decide o CI.
+- O servidor do fixture uma vez não ficou saudável (`thread-aware-bots`; a saída parou na linha `processes:`), e o segundo servidor de `usage-attribution` parou depois de `bot box: off`. Passou na repetição; causa não achada.
+- Nenhum teste cobre a recusa `waits_its_turn` à fala de outra pessoa numa sala (achado ao migrar `steer-e2e`); não foi escrito.
 - `teammate-follow-ups.e2e`, caso F4: falhou uma vez por tempo com o arquivo inteiro e passou nas duas repetições; uma vez o fixture não semeou o bot inicial (401), sem log guardado.
 
 ### Pendências antes do 4b
 
 - Equivalente de `DMZ_LOOPBACK_TRUST=service` (não é desta executora).
 - A recusa de `onBehalfOf` a membro só existe na rota guardada, que o modo servidor não tem; sai com ela.
+- Só em bloco local: a revogação antes do upload de um envio com arquivo (`trust-controls`); a credencial da conversa só vale enquanto o turno roda e cai com Stop, aprovação menor e exclusão do bot (`session-credentials`); a corrida entre prévia cancelada e ação destrutiva no VPS (`vps-routing`). Falta equivalente no modo servidor, ou a prova de que já existe (não verificado).
