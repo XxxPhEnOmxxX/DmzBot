@@ -319,7 +319,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
   function fileCandidates(botId: string, candidates: readonly Candidate[], filed: { source: string; via: string; threadId?: string }): { added: number; topics: number; kept: { text: string; where: string }[] } {
     const before = readRaw(botId, "MEMORY.md");
     const archiveBefore = readRaw(botId, ARCHIVE_PATH);
-    const fresh = newCandidates(candidates, before ?? "").filter((candidate) => !isForgotten(candidate.text));
+    const fresh = newCandidates(candidates, before ?? "").filter((candidate) => !isForgotten(candidate.text, botId));
     const { source, via, threadId } = filed;
     const kept: { text: string; where: string }[] = [];
     let added = 0;
@@ -434,7 +434,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     const skillTexts = deps.skillTexts?.(id) ?? [];
     const filed = attribute(parseCandidates(answer, today, captureItemLimit(conversations.length)), conversations, still).flatMap((item) => {
       const turns = conversations[item.at]!.turns;
-      if (isForgotten(item.candidate.text) || !statedInConversation(item.candidate, turns, false)) return [];
+      if (isForgotten(item.candidate.text, id) || !statedInConversation(item.candidate, turns, false)) return [];
       if (item.candidate.kind === "preference" && heldBySkill([item.candidate.evidence ?? "", item.candidate.text], skillTexts)) return [];
       return [{ ...item, aboutMe: item.aboutMe && statedInConversation(item.candidate, turns, true) }];
     });
@@ -763,8 +763,8 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     }
     const dreamt = parseDream(answer, conversations.length, notebook.length);
     const skillTexts = deps.skillTexts?.(botId) ?? [];
-    dreamt.learned = dreamt.learned.filter((item) => checkDreamFacts(item.text, item.from, item.evidence, conversations) && !isForgotten(item.text) && !heldBySkill([...item.evidence ?? [], item.text], skillTexts));
-    dreamt.outdated = dreamt.outdated.filter((item) => checkDreamFacts(item.now, item.from, item.evidence, conversations) && !isForgotten(item.now));
+    dreamt.learned = dreamt.learned.filter((item) => checkDreamFacts(item.text, item.from, item.evidence, conversations) && !isForgotten(item.text, botId) && !heldBySkill([...item.evidence ?? [], item.text], skillTexts));
+    dreamt.outdated = dreamt.outdated.filter((item) => checkDreamFacts(item.now, item.from, item.evidence, conversations) && !isForgotten(item.now, botId));
     const source = `dream across ${conversations.length} chats`;
     // Re-read inside the write: if the notes changed after the prompt, its line numbers are stale.
     const written = await writing(botId, () => {
