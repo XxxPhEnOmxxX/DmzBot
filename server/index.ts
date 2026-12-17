@@ -121,7 +121,7 @@ import { signInCardText } from "./connector-card-text.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts"; import { createBotHolds } from "./host/bot-holds.ts"; import { createBotHoldRoutes } from "./routes/bot-holds.ts"; import { createCliLogin } from "./routes/cli-login.ts"; import { createExtensionLogin } from "./routes/extension-login.ts"; import { extensionOrigins } from "../shared/dmzbot-protocol.ts"; import { heldKind } from "./perf/turn-record.ts"; import { chiefOfStaffPrompt, chiefOfStaffSystemPrompt } from "./chief-of-staff.ts"; import { coordinateMessageMax, coordinateTooLong, reportBackTooLong } from "./too-long.ts"; import { chiefAbsentFrom, createChiefRooms } from "./host/chief-rooms.ts"; import { chiefLevel, readPersonChiefWith } from "./chief-level.ts"; import { createOwnDmzBot } from "./host/own-dmzbot.ts"; import { isPersonKey } from "../shared/bot-access.ts"; import { defaultBotRefusal, ensureDefaultBot } from "./default-bot.ts";
 import { buildRecall, recallRooms, recallThreadIds, withRecalled } from "./recall.ts";
 import { hostTimeZone, takesTurnClock, turnClockLine, withTurnClock } from "./turn-clock.ts";
-import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-upkeep.ts";
+import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-upkeep.ts"; import { createMemoryLayers } from "./memory-layers.ts";
 import { createCacheKeepWarm, keepWarmBusy, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
 import { createSkillReview, REVIEW_SOURCE, turnToolSteps } from "./skill-review.ts"; import { reviewSignal } from "./review-signals.ts"; import { createRoutineReviewGate, reviewApplyLevel } from "./routine-review-gate.ts";
 import { createSideJobs, helperSelection } from "./side-jobs.ts";
@@ -4847,8 +4847,8 @@ const personPreference = createPersonPreference<InternalCapability>({ team: PER_
 const setupSuggestions = setupSuggestionsFor({ store, config: () => cfg, shared: sharedMembership, languageCode: personLanguages.forPlace, engine: (bot) => registry.get(bot.modelSelection.instanceId)?.adapter.capabilities, browserOn: () => builtInBrowserEnabled(cfg),
   withinBudget: () => { try { assertWithinBudget(cfg, DATA_DIR); return true; } catch { return false; } }, writer: (botId) => sideJobs.text("setup-suggestions", botId), apps: { configured: () => composio.configured(cfg), mode: () => composio.connectionMode(cfg), connected: () => composio.connectedServices(cfg) }, log: (line) => console.log(line) });
 
-const memoryUpkeep = createMemoryUpkeep({
-  bots: () => store.bots.filter((bot) => !botHolds.held(bot.id)),
+const memoryLayers = createMemoryLayers({ people: identity?.people, audienceOf: (threadId) => teamHost.audienceOf(threadId), sees: (person, threadId) => visibleTo({ kind: "member", email: person.email, person: person.key }).thread(threadId), roomExists: (id) => store.groups.some((group) => group.id === id) }); const memoryUpkeep = createMemoryUpkeep({
+  bots: () => store.bots.filter((bot) => !botHolds.held(bot.id)), layers: memoryLayers.of,
   bot: (id) => store.bot(teamHost.baseBotId(id)) ?? undefined,
   engine: (botId) => sideJobs.text("memory", teamHost.baseBotId(botId)),
   busy: (botId) => botHasActiveTurn(teamHost.baseBotId(botId)),
@@ -4859,12 +4859,12 @@ const memoryUpkeep = createMemoryUpkeep({
     if (outsideLineage.confinedWork(threadId)) return false;
     return !room || roomCaptureAllowed(room, store.bot(teamHost.baseBotId(botId)));
   },
-  restoreTurn: (botId, threadId, turnId) => {
-    if (routines?.runForThread(threadId)) return null;
+  restoreTurn: (saved, threadId, turnId) => {
+    const botId = memoryLayers.restored(saved, threadId); if (botId === null || routines?.runForThread(threadId) || outsideLineage.confinedWork(threadId)) return null;
     const room = store.groupByThread(threadId);
     if (room) return roomCaptureAllowed(room, store.bot(botId)) ? captureRoomTurnFor(threadId, botId, turnId) : null;
-    if (store.botByThread(threadId)?.id !== botId) return null;
-    return captureTurnFor(threadId, turnId);
+    if (store.botByThread(threadId)?.id !== botId || threadScoped(botId, threadId)) return null;
+    const turn = captureTurnFor(threadId, turnId); return turn && teamHost.ownTurn(threadId) ? { ...turn, owner: true } : turn;
   },
   conversations: (botId, since) => teamHost.dreamSources(() => dreamConversations(store, teamHost.baseBotId(botId), since, (threadId) => !routines?.runForThread(threadId) && !threadScoped(teamHost.baseBotId(botId), threadId))),
   quietMs: () => captureQuietMs(cfg), tidyHour: () => tidyHour(cfg), dreamer: () => proactive.dreamer(),
