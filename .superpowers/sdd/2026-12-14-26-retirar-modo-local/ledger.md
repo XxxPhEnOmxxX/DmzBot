@@ -786,7 +786,7 @@ Correção do registro: os arquivos de `fe9cca74` e `aa0918c3` **não foram todo
 | --- | --- | --- | --- |
 | C8 | "coloque esta skill em todos os meus bots" é recusado no modo servidor mesmo com uma pessoa só: `skill_manage` responde "Several people use this server without it being a Team Cloud", e a rota de tela usa a mesma condição | `server/index.ts:807` (`sharedMembership()` sempre verdadeiro com `PER_PERSON`), `server/index.ts:10836`, `server/skills-for-all-bots.ts:42` | **sim**: o bot não faz o que foi pedido |
 
-O teste segue no modo servidor e vermelho, à espera da decisão do orquestrador. Depois do 4b o recurso deixa de existir se nada mudar.
+Registrado como **2026-12-17-27**. O teste voltou inteiro a um bloco local (`serverMode: false`) até a correção. Depois do 4b o recurso deixa de existir se nada mudar.
 
 ## PR 3c — executora A
 
