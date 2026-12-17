@@ -11,7 +11,7 @@
 // Security: 0600 files in a 0700 folder that no backup carries and no bot box binds; a member's key and sign-in are pinned
 // to the server's address, so an admin re-pointing a server never sends them on.
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -434,6 +434,15 @@ export class PeopleConnections {
       if (PERSON.test(person)) this.oauth(person).forget(name);
     }
   }
+  /** Everyone something is kept for here. */
+  held(): string[] {
+    const oauth = existsSync(join(this.dir, "mcp-oauth")) ? readdirSync(join(this.dir, "mcp-oauth")).map((name) => name.replace(/\.json$/, "")) : [];
+    return [...new Set([
+      ...Object.keys(this.stored("project-apps.json", projectAppsSchema)?.people ?? {}),
+      ...Object.keys(this.keys().people), ...Object.keys(this.grants()?.people ?? {}), ...oauth,
+    ])].filter((person) => PERSON.test(person));
+  }
+
   /** Test seam and deletion: everything a person connected here. What they connected in the team's own Composio project
    * is removed there too, at once when Composio answers, else by `finishRemovals`. */
   async forgetPerson(person: string): Promise<void> {

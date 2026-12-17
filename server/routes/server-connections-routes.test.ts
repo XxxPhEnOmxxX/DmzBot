@@ -169,3 +169,34 @@ describe("Settings → Apps", () => {
     expect(await settings.remove(admin(), "slack")).toBeNull();
   });
 });
+
+describe("a deactivated person", () => {
+  it("loses every connection in Composio, and nobody else does", async () => {
+    const { host, call, state } = setup();
+    for (const person of [ada(), ben()]) await call(person, "POST", `${GMAIL}/connect`);
+    project.connect(ADA_USER, "gmail");
+    project.connect(memberComposioUser(INSTALL.id, BEN), "gmail");
+    host.people.setBot(ADA, "bens", BEN, true);
+    state.available = false; // revoking never waits for the server to be able to hold connections
+    await host.revoke((person) => person === ADA);
+    expect(project.accounts.map((account) => account.user_id)).toEqual([memberComposioUser(INSTALL.id, BEN)]);
+    state.available = true;
+    expect(host.people.appsAccess(ADA)).toBeNull();
+    expect(host.people.appsAccess(BEN)).not.toBeNull();
+    expect(host.people.allows(ADA, "bens", BEN)).toBe(false);
+  });
+
+  it("is removed at the next start when Composio was down", async () => {
+    const { host, call } = setup();
+    await call(ada(), "POST", `${GMAIL}/connect`);
+    project.connect(ADA_USER, "gmail");
+    project.down = true;
+    await host.revoke(() => true);
+    expect(project.accounts).toHaveLength(1);
+    expect(host.people.appsAccess(ADA), "nothing runs for her meanwhile").toBeNull();
+    project.down = false;
+    await host.revoke(() => false);
+    await host.people.finishRemovals();
+    expect(project.accounts).toEqual([]);
+  });
+});

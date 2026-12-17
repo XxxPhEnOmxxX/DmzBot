@@ -560,6 +560,11 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     ownAppsServices,
     /** A person who left the team (host/team-member-left.ts): every connection, key and sign-in of theirs goes. */
     forgetPerson: (person: string) => people.forgetPerson(person),
+    /** Takes away everything of whoever may no longer act: at a deactivation and at start. */
+    async revoke(gone: (person: string) => boolean): Promise<void> {
+      for (const person of people.held()) if (gone(person)) await people.forgetPerson(person);
+      await people.finishRemovals();
+    },
     /** For the Admin's signed read: what is `person`, and who has connected each (addresses, never a secret). */
     async adminExtras(): Promise<{ scopes: { apps: string[]; mcp: string[] }; people: { apps: Record<string, string[]>; mcp: Record<string, string[]> } } | Record<string, never>> {
       // Server mode: an administrator sees nobody's connections.
