@@ -61,8 +61,8 @@ export interface EnginePrestartDeps {
   refused(botId: string, threadId: string): boolean;
   /** How long a started engine waits; the bearers made for it are retired a little after. */
   idleMs?: number;
-  /** This server runs under the desktop app, for the person at that computer: only there does opening a conversation
-   * start its engine. */
+  /** Opening a conversation starts its engine here: under the desktop app, for the person at that computer, and on a
+   * server, where `shape` keeps each person's launch their own. */
   desktop(): boolean;
   /** The bot whose conversation this is; null for anything else (a room). */
   botOf(threadId: string): string | null;
@@ -110,7 +110,7 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
   const launches: Map<string, SavedLaunch> = kept.load();
   /** Conversations given an engine ahead of any turn, until a turn uses it or it is retired. `opened`: one that had
    * messages already, whose bearers are its own. */
-  const reserved = new Map<string, { botId: string; instanceId: string; timer: ReturnType<typeof setTimeout>; opened: boolean; at: number; waitMs: number }>();
+  const reserved = new Map<string, { botId: string; shape: string; instanceId: string; timer: ReturnType<typeof setTimeout>; opened: boolean; at: number; waitMs: number }>();
   /** Opened conversations whose engine went unused, and when. */
   const unused = new Map<string, number>();
   let settling: { threadId: string; timer: ReturnType<typeof setTimeout> } | null = null;
@@ -164,7 +164,7 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
       release(threadId, !deps.busy(botId, threadId));
     }, waitMs + RELEASE_AFTER_MS);
     timer.unref?.();
-    const reservation = { botId, instanceId: from.instanceId, timer, opened, at: now(), waitMs };
+    const reservation = { botId, shape: from.shape, instanceId: from.instanceId, timer, opened, at: now(), waitMs };
     reserved.set(threadId, reservation);
     const releaseOwn = (retire: boolean) => { if (reserved.get(threadId) === reservation) release(threadId, retire); };
     void adapter.start(launch, waitMs).then((up) => { if (!up && !deps.busy(botId, threadId)) releaseOwn(true); },
@@ -216,6 +216,16 @@ export function createEnginePrestart(deps: EnginePrestartDeps) {
       }, OPENED_SETTLE_MS);
       timer.unref?.();
       settling = { threadId, timer };
+    },
+
+    /** Who may use a bot changed: an engine waiting for a conversation that would not be started now goes, its bearers
+     * with it. */
+    recheck(): void {
+      for (const [threadId, held] of reserved) {
+        if (deps.busy(held.botId, threadId) || deps.shape(held.botId, threadId) === held.shape) continue;
+        release(threadId, true);
+        deps.credentials.delete(threadId);
+      }
     },
 
     /** A person is typing in the conversation: an engine that went unused there before may start again. */
