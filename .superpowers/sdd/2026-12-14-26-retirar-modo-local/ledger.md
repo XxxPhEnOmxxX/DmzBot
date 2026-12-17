@@ -1025,3 +1025,13 @@ Perguntam só "é sessão?". Só rotas de pessoa os alcançam, e o portão não 
 - Unidade: 204 arquivos (com catracas), 202 verdes na primeira corrida. As duas falhas eram a entrada ainda ausente em `ci-scope` e a expectativa antiga do turno; corrigidas e reexecutadas.
 - Ponta a ponta: 79 arquivos antigos e o novo, em lotes. `server/surface-pins.e2e.test.ts` falha nos mesmos 3 testes na base ff8294367e. `group-local-vm` e `prepared-threads` falharam em corridas carregadas e passam sozinhos.
 - Testes antigos alterados: em `request-auth-identity.test.ts`, o turno em modo servidor passa a esperar `{ kind: "turn" }` (o de modo local segue `loopback`). Os demais mudaram só o tipo ou a comparação das montagens, porque `scopes` deixou de existir em todos os membros de `RequestAuth`.
+
+### 4a.1: junção com a main (17/12)
+
+Junção com #107, #111, #112, #114 e #115, sem conflitos; `server/index.ts` segue em 14505 linhas. Leitores de auth que chegaram:
+
+- Recusam o turno por exigirem `session`: `email-draft-host`, `server-connections.pageViewer`, `routes/team-connections.sessionPerson` (e, por ele, `mcp-servers` e `settings-own-apps`), o dono do cartão de login MCP (`mayAuthorize`), `vault-readers.viewer` (sem pessoa e sem time).
+- Ainda o tratam como chamador local, atrás do bloqueio do portão: `routes/mcp-servers.ts` (dono `"loopback"` do login MCP) e `mcp-sign-in-cards.browserFor`.
+- Nenhuma rota `/api/internal/*` lê o auth.
+
+Verde depois da junção: typecheck, lint, `i18n:check`, 46 arquivos direcionados (698 testes, 1 pulado) e catracas e guardas (39 arquivos, 123 testes, 3 todo).
