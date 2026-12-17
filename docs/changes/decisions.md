@@ -2620,3 +2620,31 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Modelo confirmado pelo usuário na mesma conversa:**
   - "Não existe essa do dono do Bot compartilhar o acesso ao mesmo bot para outra pessoa"; bot usado por várias pessoas é da organização, do setor ou da equipe, e "quem define isso é o admin";
   - o admin "pode permitir que bots pessoais de outras pessoas possam conversar com o bot da organização, do setor". Hoje só o DmzBot de cada pessoa alcança esses bots; para os outros bots pessoais falta plano próprio.
+
+<a id="webhooks-chief-e-sites-internos"></a>
+
+## 2026-12-17 — Webhooks só do autor, tentativas em nome de quem pediu e sites internos no navegador
+
+- **Pergunta:** "Posso seguir com as quatro propostas acima?" As propostas: (1) tirar da tela a opção de sites internos, que não tem efeito, e desenhar a liberação por endereço exato junto com a do Postiz; (2) webhooks e gatilhos de app com a mesma regra das rotinas; (3) a segunda tentativa automática de quem tem Chief próprio em nome de quem fez o pedido; (4) preparar o desenho da tentativa mandada pelo próprio Chief.
+- **Citação:** "Sim"
+- **Escopo:** 2026-12-17-46 a 2026-12-17-49 e 2026-12-17-44.
+- **Validade:** até a entrega de cada uma, todas antes do passo 4b da 2026-12-14-26; a regra dos webhooks e gatilhos é permanente no modo servidor.
+- **Efeito:**
+  - **2026-12-17-46:** nome, instruções e estado de webhook e gatilho de app aparecem só ao autor e a quem tem `bots.manage`;
+  - **2026-12-17-47:** a tentativa automática age por quem fez o pedido que falhou;
+  - **2026-12-17-48:** só o desenho está aprovado; ele volta ao usuário antes do código;
+  - **2026-12-17-49:** a chave sem efeito sai da tela já; a liberação do endereço exato, inclusive a prévia do site que o bot está montando, é desenhada com a da 2026-12-17-44 e volta ao usuário antes do código. Até lá, o bloqueio dos [contratos da Tarefa 14](#contratos-da-tarefa-14-da-05) continua.
+
+<a id="navegador-e-biblioteca"></a>
+
+## 2026-12-17 — O navegador do bot volta a navegar no modo servidor, e a biblioteca da organização sai
+
+- **Pergunta:** "Posso fazer a correção do navegador como descrita e deixar a biblioteca da organização sair junto com o modo local?"
+- **Citação:** "Prossiga com as ecomendações"
+- **Escopo:** 2026-12-17-50 e 2026-12-14-26.
+- **Validade:** a regra do navegador é permanente no modo servidor, e a correção vem antes do passo 4b; a retirada vale até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - o portão de rede do navegador e a conferência de quem conecta usam a mesma identificação, a da sessão em uso;
+  - sem turno em andamento, quem tem o controle no visor responde pela conexão; só assistir não dá esse direito, e conexão sem dono conhecido continua recusada;
+  - as regras de rede de cada bot e os bloqueios fixos não mudam;
+  - a biblioteca da organização (`docs/org-library.md`), que só chega pelo aplicativo de computador ligado a um portal de administração externo, sai com o modo local. Importar modelos por arquivo continua.
