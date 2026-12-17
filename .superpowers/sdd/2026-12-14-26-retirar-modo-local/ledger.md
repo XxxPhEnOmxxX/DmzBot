@@ -711,8 +711,8 @@ Branch `dev/2026-12-14-26-p3c-testes-aux`. Lote: L6 (sem `runtime-roots.e2e`) e 
 | `team-setup.e2e` | nomeia um segundo Chief em outro departamento; há um Chief por pessoa (`shared/bot-owner.ts:25`). O modo servidor afirma isso em `team-map-api.test.ts`, "keeps one Chief per person across teams" | passo 4 |
 | `verification-fixture.e2e` | afirma o fixture local; no servidor o dono ganha um segundo bot inicial | passo 4 |
 | `usage-attribution.e2e` | enfileira e orienta uma conversa privada com duas pessoas, o que não há no servidor; a tentativa de dois servidores no mesmo arquivo não subiu o segundo (causa não achada) | passo 4 |
-| `trust-controls.e2e` (envio com arquivo revogado, 2 casos, em bloco local no próprio arquivo) | no modo servidor o servidor não alcança o link de upload em loopback do fixture | passo 4 |
-| `vps-routing` (visor na troca de servidor; prévia cancelada) | os dois afirmam o endereço do túnel nesta máquina; no modo servidor o visor é repassado em `/desktop-viewer` | passo 4 |
+| `trust-controls.e2e` (envio com arquivo que chega inteiro ao destino, 2 casos, em bloco local no próprio arquivo) | no modo servidor o servidor não alcança o link de upload em loopback do fixture; a revogação é provada no modo servidor | passo 4 |
+| `vps-routing` (visor na troca de servidor) | afirma o endereço do túnel nesta máquina; no modo servidor o visor é repassado em `/desktop-viewer` | passo 4 |
 | `surface-pins.e2e` | fixa turnos na área de trabalho deste computador, que o app de mesa empresta | passo 4 (4a.7) |
 | `session-credentials.e2e` | usa o app de mesa e o agent-browser, desligado no modo servidor | 4a.8 |
 | `sign-in-code.e2e` | agent-browser desligado no modo servidor | 4a.8 |
@@ -763,7 +763,16 @@ Já existe; nada foi escrito. Lido, não rodado aqui: sem sessão, 401 em toda r
 
 - Equivalente de `DMZ_LOOPBACK_TRUST=service` (não é desta executora).
 - A recusa de `onBehalfOf` a membro só existe na rota guardada, que o modo servidor não tem; sai com ela.
-- Só em bloco local: a revogação antes do upload de um envio com arquivo (`trust-controls`); a credencial da conversa só vale enquanto o turno roda e cai com Stop, aprovação menor e exclusão do bot (`session-credentials`); a corrida entre prévia cancelada e ação destrutiva no VPS (`vps-routing`). Falta equivalente no modo servidor, ou a prova de que já existe (não verificado).
+- As três garantias que só rodavam em bloco local têm prova no modo servidor (abaixo).
+
+### Provas antes do 4b (no modo servidor)
+
+Na branch `dev/2026-12-14-26-p3c-fim-b`, a partir de `85960623`. Nenhum produto mudado; nenhum defeito encontrado.
+
+- Envio por app conectado com escopo mudado ou turno revogado depois da aprovação e antes do upload: nada sobe nem é enviado (`trust-controls.e2e`, 2 casos). Sobe aqui quer dizer o pedido de upload ao Composio: o link que ele devolve está em loopback e o servidor o recusa. O envio permitido do mesmo caso faz o pedido, então a ausência dele nos revogados vale.
+- Credencial da conversa só durante o turno: recusada entre turnos, após Stop, após baixar o nível de aprovação e após excluir o bot (`identity/internal-routes.e2e`, "the credential a conversation's turns carry"). O reuso do processo quente com o navegador montado segue só em `session-credentials.e2e` (local).
+- Prévia cancelada contra ação destrutiva no VPS: o caso inteiro passou a rodar no modo servidor (`vps-routing`); só mudou o endereço esperado do visor.
+- Outra prova, fora do pedido: acesso perdido ou sessão encerrada enquanto o corpo de um arquivo chega a `POST /api/attachments`. Não achei teste que cubra (busca por nome nos testes; não verificado se o servidor confere de novo depois do corpo).
 
 ## PR 3c — executora A
 
