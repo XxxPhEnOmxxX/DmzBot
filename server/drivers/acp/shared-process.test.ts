@@ -9,6 +9,8 @@ import type { ProviderInstance, RuntimeEvent, SendTurnInput } from "../../contra
 import { TurnNotStartedError } from "../../contracts.ts";
 import { botBox } from "../../bot-box/box.ts";
 import { engineHomes } from "../../engine-homes/engine-homes.ts";
+import { provideGitAudience } from "../../github/git-access.ts";
+import { provideGithubSignIn } from "../../github/token.ts";
 import * as procs from "../../procs.ts";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
@@ -115,6 +117,23 @@ describe("ACP threads sharing one agent process", () => {
     const g = await fixture({ shareProcess: false });
     await Promise.all([g.run("thread-a"), g.run("thread-b")]);
     expect(g.spawned).toHaveLength(2);
+  });
+
+  it("keeps a conversation whose git carries its person's sign-in in a process of its own, so GitHub works there", async () => {
+    provideGithubSignIn({ signedIn: () => true, token: async () => null, reportAuthFailure: () => {} });
+    provideGitAudience((threadId) => (threadId.startsWith("ana") ? `p_${"a".repeat(22)}` : null));
+    try {
+      const f = await fixture();
+      await f.run("thread-a");
+      await f.run("thread-b");
+      expect(f.spawned).toHaveLength(1);
+      await f.run("ana-1");
+      await f.run("ana-2");
+      expect(f.spawned).toHaveLength(3);
+    } finally {
+      provideGitAudience(null);
+      provideGithubSignIn(null);
+    }
   });
 
   it("gives each folder in a process to one thread for the process's life, since the agent keeps MCP servers per folder", async () => {

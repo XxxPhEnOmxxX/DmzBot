@@ -46,6 +46,13 @@ export function gitAudience(threadId: string | null): string | null {
   }
 }
 
+/** In server mode, a conversation whose git carries a person's sign-in runs in a process of its own: one that several
+ * conversations share gets no GitHub at all (boxGithubGit), since a request there names no conversation. */
+export function gitNeedsOwnProcess(threadId: string): boolean {
+  const person = memberOf ? gitAudience(threadId) : null;
+  return person !== null && githubSignedIn(person);
+}
+
 let processes = 0;
 
 /** The github grant and git env for one boxed spawn, or null when its audience has no sign-in. The audience is asked
