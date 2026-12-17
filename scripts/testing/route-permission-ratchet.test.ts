@@ -40,6 +40,9 @@ describe("the route-permission table", () => {
     "/api/live/call", "/api/live/call/end", "/api/live/relay", "/api/live/session", "/api/tts/transcribe",
     // 2026-12-16-16, what bots learned about the person who asks, found from their session: server/routes/me.ts
     "/api/me/learned", "/api/me/learned/:id/remove",
+    // 2026-12-17-13, history, undo and tidy-up of a person's own layer and of a room's: server/routes/memory-history.ts
+    "/api/bots/:id/memory/mine/journal", "/api/bots/:id/memory/mine/journal/:id/revert", "/api/bots/:id/memory/mine/upkeep", "/api/bots/:id/memory/mine/tidy",
+    "/api/groups/:id/memory/:id/journal", "/api/groups/:id/memory/:id/upkeep",
   ]);
 
   it("never gives a person more than the scope gate does", () => {
