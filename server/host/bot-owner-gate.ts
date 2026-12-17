@@ -26,7 +26,8 @@ const refuse = (status: number, error: string): never => {
   throw Object.assign(new Error(error), { status });
 };
 const hiddenRow = (visible: VisibleSet, row: Row): boolean => {
-  if (typeof row.threadId === "string" && visible.hides(row.threadId)) return true;
+  // An empty id is no conversation at all (a page's connector call, connector-gate.ts).
+  if (typeof row.threadId === "string" && row.threadId && visible.hides(row.threadId)) return true;
   const notes = typeof row.path === "string" ? /^memory\/threads\/([\w-]+)\.md$/.exec(row.path)?.[1] : undefined;
   return notes !== undefined && row.path === threadNotesPath(notes) && visible.hides(notes);
 };

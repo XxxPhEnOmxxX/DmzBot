@@ -331,11 +331,13 @@ export function readBotActivity(input: {
   botId: string;
   threadIds: string[];
   limit: number;
+  /** Security: whether the reader may see a conversation; a decision from any other is left out, words and all. */
+  shown?: (threadId: string) => boolean;
 }): ActivityRow[] {
-  const { dataDir, eventsDir, botId, threadIds, limit } = input;
+  const { dataDir, eventsDir, botId, threadIds, limit, shown = () => true } = input;
 
   const runs = threadIds.flatMap((threadId) => readToolRuns(eventsDir, threadId));
-  const decisions = foldDecisions(readDecisions(dataDir, DECISION_SCAN).filter((row) => row.botId === botId));
+  const decisions = foldDecisions(readDecisions(dataDir, DECISION_SCAN).filter((row) => row.botId === botId && (!row.threadId || shown(row.threadId))));
 
   const matched = new Set<ActivityRow>();
   const rows: ActivityRow[] = [...runs];
