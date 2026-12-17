@@ -1451,7 +1451,7 @@ const MAX_CREATED_BOT_INSTRUCTIONS = 4_000;
 const INTERNAL_CAPABILITY_ORPHAN_MS = 30 * 24 * 60 * 60_000;
 const internalCapabilities = new Map<string, InternalCapability>(); const lateToolResults = createLateToolResults();
 const activeInternalGenerationByThread = new Map<string, string>();
-const automationAuthority = identity ? createAutomationAuthority({ people: identity.people, mayEdit: (person, botId) => identity.people.canManageBots(person) || visibleTo({ kind: "member", email: identity.people.byKey(person)?.email, person }).level(botId) === "edit", homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null), watch: [identity.onPermissionsChanged, identity.onPersonChanged], report: createAutomationReport({ people: identity.people, audit: identity.recordAudit, deliver: (to, delivery) => teamMessages.inbox.deliver(to, delivery), language: (person) => personLanguages.forLine(person), homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null) }) }) : undefined; const turnActors = createTurnActors({
+const automationAuthority = identity ? createAutomationAuthority({ people: identity.people, level: (person, botId) => visibleTo({ kind: "member", email: identity.people.byKey(person)?.email, person, ...(identity.people.canManageBots(person) ? { manages: true as const } : {}) }).level(botId), homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null), watch: [identity.onPermissionsChanged, identity.onPersonChanged], report: createAutomationReport({ people: identity.people, audit: identity.recordAudit, deliver: (to, delivery) => teamMessages.inbox.deliver(to, delivery), language: (person) => personLanguages.forLine(person), homeOf: (kind, id) => (kind === "routine" ? teamRoutines.homeOf(id) : null) }) }) : undefined; const turnActors = createTurnActors({
   enabled: PER_PERSON, lines: (threadId) => store.messagesFor(threadId), handedFor: (workId) => actingPeople.handedRun(workId)?.person,
   root: (workId) => { const node = coordinator.node(workId); return node && coordinator.node(node.rootId); }, runAuthor: (runId) => automationAuthority?.authorOfRun(runId),
 });
@@ -4271,7 +4271,7 @@ const threadPages = createThreadPagesHost({
   armedThreads: (botId) => [...checkBacks.threads(botId), ...botWaits.list(botId).map((wait) => wait.threadId)],
 });
 store.onChange((change) => {
-  if (change.type !== "message" && change.type !== "message.patch" && change.type !== "thread" && change.type !== "sections") forgetVisibility();
+  if (change.type !== "message" && change.type !== "message.patch" && change.type !== "thread" && change.type !== "sections") forgetVisibility(); if (change.type === "bot") automationAuthority?.botChanged(store.bot(change.botId));
   personRooms.forgetDeleted(change);
   switch (change.type) {
     case "sections":

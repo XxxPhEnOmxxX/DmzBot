@@ -133,7 +133,7 @@ describe("changing an automation that is someone else's", () => {
     const homes = new Map<string, string>();
     const authority = createAutomationAuthority({
       people: { permissionsOf: (key) => held.get(key) ?? null },
-      mayEdit: (person) => editors.has(person), homeOf: (_kind, id) => homes.get(id) ?? null,
+      level: (person) => (editors.has(person) ? "edit" : "chat"), homeOf: (_kind, id) => homes.get(id) ?? null,
     });
     const n = ++files;
     const routines = new RoutineManager({ file: join(folder, `tr-${n}.json`), authority, botState: () => "ready", createTask: () => null, startTurn: async () => {} });

@@ -2,6 +2,7 @@
 // from the server's own records and never from a request's fields. Its turns act with what that person may do, and it
 // is paused while they may not. Security invariant: nothing here keeps a permission; every answer reads identity.db again.
 import type { AutomationPause } from "../../shared/routines.ts";
+import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AutomationEvent } from "./automation-notices.ts";
 import { personKey } from "../person-key.ts";
@@ -10,7 +11,7 @@ import type { RequestAuth } from "../request-auth.ts";
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
 export interface Editor { person: string; viaBot?: true }
 export type AutomationKind = "routine" | "webhook" | "app";
-export interface AutomationItem { id: string; name: string; botId: string; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause }
+export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause }
 /** How a manager lets its items be paused and resumed. */
 export interface AutomationSource {
   kind: AutomationKind;
@@ -36,7 +37,7 @@ export const botEditor = (actor: string | undefined): Editor => ({ person: actor
 export const savedAuthor = (value: unknown): string | undefined =>
   typeof value === "string" && PERSON.test(value) ? value : undefined;
 export const savedPause = (value: unknown): AutomationPause | undefined =>
-  value === "no-author" || value === "author-inactive" || value === "author-lacks-permission" ? value : undefined;
+  value === "no-author" || value === "author-inactive" || value === "author-lacks-permission" || value === "author-lacks-access" ? value : undefined;
 export const PAUSED_FOR_AUTHORITY = "This is paused until someone with the permission takes it over on screen.";
 export const AUTHOR_ONLY = "Only its author, or someone who may take it over, can do this: it takes the permission and edit access to the bot, and another person's private routine is never taken over.";
 export const refusal = (message: string): Error => Object.assign(new Error(message), { status: 403 });
@@ -44,8 +45,8 @@ export const refusal = (message: string): Error => Object.assign(new Error(messa
 export interface AutomationAuthorityDeps {
   /** identity.db's people as they are now (identity/people-directory.ts). */
   people: { permissionsOf(key: string): ReadonlySet<Permission> | null };
-  /** Whether this person may manage the bot: bots.manage, or edit access to it. */
-  mayEdit?(person: string, botId: string): boolean;
+  /** What this person may do with the bot, by the same visibility that decides whether they talk to it. */
+  level?(person: string, botId: string): BotAccessLevel;
   /** Whose private chat the item lives in; null when it is in a shared place. */
   homeOf?(kind: AutomationKind, id: string): string | null;
   /** What was paused, resumed or taken over (host/automation-notices.ts). */
@@ -54,20 +55,22 @@ export interface AutomationAuthorityDeps {
   watch?: ReadonlyArray<(listener: () => void) => unknown>;
 }
 
-export function createAutomationAuthority({ people, mayEdit, homeOf, report, watch }: AutomationAuthorityDeps) {
+export function createAutomationAuthority({ people, level, homeOf, report, watch }: AutomationAuthorityDeps) {
   const sources: AutomationSource[] = [];
   const holds = (person: string, kind: AutomationKind) => people.permissionsOf(person)?.has(AREA[kind]) === true;
   /** Why the item may not run now; undefined when it may. */
-  const blocked = (kind: AutomationKind, item: { createdBy?: string }): AutomationPause | undefined => {
+  const blocked = (kind: AutomationKind, item: { createdBy?: string; botId: string; botIds?: readonly string[] }): AutomationPause | undefined => {
     if (!item.createdBy) return "no-author";
     const permissions = people.permissionsOf(item.createdBy);
     if (!permissions) return "author-inactive";
-    return permissions.has(AREA[kind]) ? undefined : "author-lacks-permission";
+    if (!permissions.has(AREA[kind])) return "author-lacks-permission";
+    const author = item.createdBy, talks = !level || (item.botIds ?? [item.botId]).every((botId) => atLeast(level(author, botId), "chat"));
+    return talks ? undefined : "author-lacks-access";
   };
   /** Whether this person may become the author of it, over these bots. */
   const mayTake = (kind: AutomationKind, id: string, botIds: readonly string[], person: string) => {
     const home = homeOf?.(kind, id) ?? null;
-    return holds(person, kind) && (home === null || home === person) && botIds.every((botId) => mayEdit?.(person, botId) === true);
+    return holds(person, kind) && (home === null || home === person) && botIds.every((botId) => level?.(person, botId) === "edit");
   };
   type Change = AutomationEvent["items"][number];
   const about = (kind: AutomationKind, item: AutomationItem, reason?: AutomationPause): Change =>
@@ -99,7 +102,16 @@ export function createAutomationAuthority({ people, mayEdit, homeOf, report, wat
     tell(paused);
   };
   for (const subscribe of watch ?? []) subscribe(() => reconcile());
+  const sharing = new Map<string, string>();
   return {
+    /** A bot changed: checked again only when who may use it did, since bots change with every turn. */
+    botChanged(bot: { id: string; access?: unknown; visibility?: unknown } | null | undefined): void {
+      if (!bot) return;
+      const now = JSON.stringify([bot.access, bot.visibility]);
+      if (sharing.get(bot.id) === now) return;
+      sharing.set(bot.id, now);
+      queueMicrotask(reconcile);
+    },
     reconcile,
     register(source: AutomationSource): void { sources.push(source); },
     blocked,

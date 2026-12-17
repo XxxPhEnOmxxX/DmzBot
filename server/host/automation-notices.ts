@@ -54,7 +54,9 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       ];
       if (!lines.length) continue;
       deps.deliver(person, {
-        kind: "message", from: { name: "DmzBot", ...(named.length === 1 && !homes.size ? { botId: named[0]!.botId } : {}) },
+        kind: "message", from: { name: "DmzBot",
+        // A bot its author may no longer use is not pointed at.
+        ...(named.length === 1 && !homes.size && named[0]!.reason !== "author-lacks-access" ? { botId: named[0]!.botId } : {}) },
         text: lines.join("\n\n"), title: serverLine(language, "server.automations.pausedTitle"), notify: "incident",
       });
     }

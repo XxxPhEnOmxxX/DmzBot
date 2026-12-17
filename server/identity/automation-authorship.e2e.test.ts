@@ -157,4 +157,26 @@ describe("an author on a server", () => {
     await server.restart();
     expect((await inbox(ana)).split("orphan").length).toBe(before);
   }, 120_000);
+
+  it("stops when its author may no longer use the bot, and comes back only with the access", async () => {
+    const bia = server.cookieFor(["routines.create"]);
+    const hers = await keyOf(bia);
+    const theirs = (await server.answer("POST", "/api/bots", owner, {}, { name: "Ledger of Ana" })).body.bot as { id: string };
+    const access = async (people: Record<string, string>) => expect((await server.answer("PUT", `/api/bots/${theirs.id}/access`, owner, {}, { everyone: "none", people })).status).toBe(200);
+    await access({ [hers]: "chat" });
+    const made = await server.answer("POST", "/api/routines", bia, {}, { name: "digest", prompt: "Read the ledger aloud.", botId: theirs.id, enabled: true, schedule: LATER() });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const id = (made.body.routine as Item).id;
+    await access({});
+    await vi.waitFor(async () => expect(await routineOf(owner, id)).toMatchObject({ enabled: false, pausedReason: "author-lacks-access" }));
+    expect((await server.answer("POST", `/api/routines/${id}/run`, bia)).status).toBeGreaterThanOrEqual(400);
+    const runs = ((await server.answer("GET", "/api/routines", owner)).body.runs ?? []) as { routineId: string }[];
+    expect(runs.filter((run) => run.routineId === id)).toEqual([]);
+    const told = await inbox(bia);
+    expect(told).not.toContain("Ledger of Ana");
+    expect(told).not.toContain("Read the ledger");
+    expect(told).not.toContain(theirs.id);
+    await access({ [hers]: "chat" });
+    await vi.waitFor(async () => expect(await routineOf(owner, id)).toMatchObject({ enabled: true, createdBy: await keyOf(bia) }));
+  });
 });
