@@ -11,6 +11,7 @@ import { launchVerificationServer, verificationServerArgs, verificationServerEnv
 import type { EmailDraftEdit } from "../shared/email-draft.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { COMPANY_APPS } from "./testing/company-apps.ts";
 
 const key = "isolated-email-draft-capability";
 type Draft = EmailDraftEdit;
@@ -118,7 +119,7 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => broker.listen(0, "127.0.0.1", resolve));
   brokerOrigin = `http://127.0.0.1:${(broker.address() as { port: number }).port}`;
-  fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
+  fixture = await launchVerificationServer({ ...process.env, ...COMPANY_APPS }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const created = await api("POST", "/api/bots", { name: "Draft card fixture" });
   expect(created.status).toBe(201);
   ({ id: botId, threadId } = created.body.bot);
@@ -133,7 +134,7 @@ beforeAll(async () => {
   config.composio = { apiKey: "ak_isolated_fixture", userId: "fixture-user", sessionId: "fixture-session" };
   writeFileSync(configFile, JSON.stringify(config));
   const log = openSync(fixture.info.logPath, "a", 0o600);
-  const env = { ...verificationServerEnvironment({}, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }),
+  const env = { ...verificationServerEnvironment(COMPANY_APPS, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }),
     DMZ_TEST_INTERNAL_CAPABILITY_KEY: key, DMZ_COMPOSIO_API: brokerOrigin + "/api", DMZ_COMPOSIO_TOOLKITS_API: brokerOrigin + "/api" };
   child = spawn(process.execPath, verificationServerArgs(env), {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
