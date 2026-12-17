@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { handleToolCall } from "../../scripts/mcp-server.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 let server: IdentityServer;
@@ -94,6 +95,30 @@ describe("changing the model of a bot with several conversations (2026-12-16-09)
     expect((await server.answer("PATCH", `/api/bots/${botId}/model`, ana, {}, selection(MODELS[2]!))).status).toBe(403);
     expect((await server.answer("PATCH", `/api/bots/${botId}`, ana, {}, { modelSelection: selection(MODELS[2]!), keepThreadModels: true })).status).toBe(403);
   });
+});
+
+describe("sending to a bot where the sender has no conversation yet (2026-12-16-18)", () => {
+  type Sent = { taskId: string };
+  const toolAs = (cookie: string, args: Record<string, unknown>) => handleToolCall("send_bot_message", args, async (path, options) => {
+    const answer = await server.answer(options?.method ?? "GET", path, cookie, {}, options?.body ? JSON.parse(String(options.body)) : {});
+    if (answer.status >= 300) throw new Error(`${answer.status} ${String(answer.body.error)}`);
+    return answer.body;
+  }) as Promise<Sent>;
+
+  it("opens the sender's own private conversation, which another person neither reads nor writes into", async () => {
+    const admin = server.cookieFor(["bots.manage", "bots.create"]), bia = server.cookieFor([]);
+    const made = await server.answer("POST", "/api/bots", admin, {}, { name: "Ownerless", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+    const botId = (made.body.bot as { id: string }).id;
+    expect((await server.answer("PUT", `/api/bots/${botId}/access`, admin, {}, { everyone: "chat", people: {} })).status).toBe(200);
+
+    const hers = (await toolAs(ana, { bot_id: botId, text: "from Ana" })).taskId;
+    expect((await server.answer("GET", `/api/threads/${hers}/messages`, ana)).status).toBe(200);
+    for (const other of [bia, admin]) expect((await server.answer("GET", `/api/threads/${hers}/messages`, other)).status).toBe(404);
+    await expect(toolAs(bia, { bot_id: botId, task_id: hers, text: "from Bia" })).rejects.toThrow("does not belong");
+    expect((await toolAs(bia, { bot_id: botId, text: "from Bia" })).taskId).not.toBe(hers);
+    // Her next message goes to the same conversation, not to a new one.
+    expect((await toolAs(ana, { bot_id: botId, text: "again" })).taskId).toBe(hers);
+  }, 60_000);
 });
 
 // Last in the file: it damages the departments' file of this server.
