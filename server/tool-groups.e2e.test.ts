@@ -1,6 +1,6 @@
-// End to end on a disposable server and the real agents proxy: a bot's person turns Meetings and Pages off, and that
-// bot's next turn is listed neither while its teammate keeps both; turning Data off takes its server out of the turn.
-// One loopback stub stands in for Boat (so this server has meetings) and for the image provider. No network.
+// End to end on a disposable server and the real agents proxy: a bot's person turns Pages off, and that
+// bot's next turn is listed none of it while its teammate keeps it; turning Data off takes its server out of the turn.
+// One loopback stub stands in for Boat (a cloud computer can be had) and for the image provider. No network.
 import { createServer } from "node:http";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +16,6 @@ const request = async (path: string, options: RequestInit, auth: { cookie: strin
   return body;
 };
 
-const MEETINGS = ["join_meeting", "meeting_status", "post_in_meeting_chat", "leave_meeting", "post_meeting_notes"];
 const PAGES = ["show_html", "publish_page", "unpublish_page", "share"];
 
 it("lists a bot none of the groups its person turned off, from its next turn, and leaves other bots alone", async () => {
@@ -42,21 +41,25 @@ it("lists a bot none of the groups its person turned off, from its next turn, an
   };
   try {
     const groups = (await api("/api/config", undefined, "GET")).toolGroups as string[];
-    expect(groups).toEqual(expect.arrayContaining(["meetings", "pages", "images"]));
+    expect(groups).toEqual(expect.arrayContaining(["pages", "images"]));
+    expect(groups).not.toContain("meetings");
     expect(groups).not.toContain("email");
     const quiet = (await cli("new-bot", "--name", "Quiet")).bot, busy = (await cli("new-bot", "--name", "Busy")).bot;
     for (const bot of [quiet, busy]) await api(`/api/bots/${bot.id}`, { computer: "off" }, "PATCH");
 
     const before = await turn(quiet);
-    expect(before.tools).toEqual(expect.arrayContaining([...MEETINGS, ...PAGES, "generate_image"]));
+    expect(before.tools).toEqual(expect.arrayContaining([...PAGES, "generate_image"]));
+    expect(before.tools).toContain("reset_cloud_computer");
+    expect(before.tools).not.toContain("join_meeting");
+    expect(before.launch.systemPrompt).toContain("Meeting notes aren't available on this server.");
     expect(before.launch.systemPrompt).not.toContain("turned off some of your tools");
 
-    const saved = await api(`/api/bots/${quiet.id}`, { toolsOff: ["pages", "meetings"] }, "PATCH");
-    expect(saved.bot.toolsOff).toEqual(["meetings", "pages"]);
+    const saved = await api(`/api/bots/${quiet.id}`, { toolsOff: ["pages"] }, "PATCH");
+    expect(saved.bot.toolsOff).toEqual(["pages"]);
     const after = await turn(quiet);
-    for (const tool of [...MEETINGS, ...PAGES]) expect(after.tools).not.toContain(tool);
-    expect(after.tools).toEqual(before.tools.filter((tool) => !MEETINGS.includes(tool) && !PAGES.includes(tool)));
-    expect(after.launch.systemPrompt).toContain("turned off some of your tools to keep requests small: Meetings, Pages and apps.");
+    for (const tool of PAGES) expect(after.tools).not.toContain(tool);
+    expect(after.tools).toEqual(before.tools.filter((tool) => !PAGES.includes(tool)));
+    expect(after.launch.systemPrompt).toContain("turned off some of your tools to keep requests small: Pages and apps.");
 
     const other = await turn(busy);
     expect(other.tools).toEqual(before.tools);
@@ -67,7 +70,7 @@ it("lists a bot none of the groups its person turned off, from its next turn, an
       await api(`/api/bots/${quiet.id}`, { toolsOff: ["data"] }, "PATCH");
       const dataOff = await turn(quiet);
       expect(Object.keys(dataOff.launch.mcpConfig.mcpServers)).not.toContain("data");
-      expect(dataOff.tools).toEqual(expect.arrayContaining([...MEETINGS, ...PAGES]));
+      expect(dataOff.tools).toEqual(expect.arrayContaining(PAGES));
     }
 
     await api(`/api/bots/${quiet.id}`, { toolsOff: [] }, "PATCH");
