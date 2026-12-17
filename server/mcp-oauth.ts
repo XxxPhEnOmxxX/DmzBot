@@ -24,6 +24,8 @@ export interface McpSignInStatus {
 export interface McpSignInBrowser {
   remote: boolean;
   origin?: string | null;
+  /** On a server, the person who started the sign-in: only their browser may finish it at the public callback. */
+  person?: string | null;
 }
 
 export type McpOAuthFailure = "not-oauth" | "no-registration" | "port-busy";
@@ -78,6 +80,7 @@ interface Flow {
   meta: McpAuthMetadata;
   listener: Listener | null;
   consumed: boolean;
+  startedBy: string | null;
   expiry: ReturnType<typeof setTimeout>;
 }
 
@@ -125,7 +128,7 @@ export function mcpOAuthRedirectUri(url: string): string {
   return `http://127.0.0.1:${preferredPort(url)}${CALLBACK_PATH}`;
 }
 
-function httpsOrigin(value: string | null | undefined): string | null {
+export function httpsOrigin(value: string | null | undefined): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);
@@ -338,11 +341,12 @@ export class McpOAuthManager {
     }
     if (current?.status.phase === "waiting") {
       if (current.owner !== owner) return Promise.reject(new McpSignInError("A sign-in is already in progress in another browser.", 409));
-      if (current.url === url) return Promise.resolve({ ...current.status });
+      // The same card pressed by someone else starts over: a link made for one person never finishes as another's.
+      if (current.url === url && current.startedBy === (browser.person ?? null)) return Promise.resolve({ ...current.status });
     }
     const pending = this.starting.get(name);
     if (pending) {
-      if (pending.owner !== owner || pending.url !== url || pending.cancelled) {
+      if (pending.owner !== owner || pending.url !== url || (pending.browser.person ?? null) !== (browser.person ?? null) || pending.cancelled) {
         return Promise.reject(new McpSignInError("A sign-in is still starting. Try again shortly.", 409));
       }
       return pending.promise;
@@ -403,14 +407,26 @@ export class McpOAuthManager {
     return { ...flow.status };
   }
 
-  /** The scheme is the redirect URI's: a proxy in front of this server may end TLS. */
-  async publicCallback(host: string | undefined, search: string): Promise<{ status: number; text: string }> {
+  /** The sign-in this public callback would finish, if one of this manager's. Nothing is spent by asking. */
+  private pending(host: string | undefined, search: string): Flow | undefined {
     const state = new URLSearchParams(search).get("state") ?? "";
     let match: Flow | undefined;
     for (const flow of this.flows.values()) {
       const expected = new URL(flow.redirectUri);
       if (!flow.listener && expected.host === host?.trim().toLowerCase() && sameSecret(state, flow.state)) match = flow;
     }
+    return match;
+  }
+
+  /** Who started the sign-in this public callback would finish; null when it isn't one of this manager's. */
+  awaiting(host: string | undefined, search: string): { startedBy: string | null } | null {
+    const flow = this.pending(host, search);
+    return flow ? { startedBy: flow.startedBy } : null;
+  }
+
+  /** The scheme is the redirect URI's: a proxy in front of this server may end TLS. */
+  async publicCallback(host: string | undefined, search: string): Promise<{ status: number; text: string }> {
+    const match = this.pending(host, search);
     if (!match) return { status: 400, text: "Invalid sign-in callback. Return to DmzBot and try again." };
     return this.answer(match, new URL(`${new URL(match.redirectUri).origin}${CALLBACK_PATH}${search.startsWith("?") ? search : ""}`));
   }
@@ -421,8 +437,15 @@ export class McpOAuthManager {
     this.store.delete(name);
     const token = record?.tokens?.refresh ?? record?.tokens?.access;
     if (record?.revocationEndpoint && token) {
-      await postForm(record.revocationEndpoint, { token }, this.recordClient(name, record) ?? undefined).catch(() => undefined);
+      const told = await postForm(record.revocationEndpoint, { token }, this.recordClient(name, record) ?? undefined).then(({ status }) => status < 400, () => false);
+      // Security: the name alone; the address and the token stay out of the log.
+      if (!told) console.warn(`[mcp] couldn't revoke the sign-in to ${name} at its provider; it was deleted here`);
     }
+  }
+
+  /** Every sign-in this manager holds: each is deleted before the first provider is told. */
+  async signOutAll(): Promise<void> {
+    await Promise.all(this.store.entries().map(([name, url]) => this.signOut(name, url)));
   }
 
   forget(name: string): void {
@@ -758,7 +781,7 @@ export class McpOAuthManager {
       ...(listener && starting.browser.remote ? { pasteBack: true } : {}),
     };
     const flow: Flow = {
-      owner: starting.owner, name, url, status, state, verifier, redirectUri, client, meta, listener, consumed: false,
+      owner: starting.owner, name, url, status, state, verifier, redirectUri, client, meta, listener, consumed: false, startedBy: starting.browser.person ?? null,
       expiry: setTimeout(() => this.finish(flow, "expired", "Sign-in expired. Start again."), this.lifetimeMs),
     };
     flow.expiry.unref();

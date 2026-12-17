@@ -182,23 +182,23 @@ export function PostizCard({ refreshKey = 0, onConnection }: {
 
   const connectWithKey = async () => {
     const value = cleanKey(key);
-    const target = person || onlyMe ? "" : address.trim();
+    const target = person ? "" : address.trim();
     if (busy) return;
     if (!looksLikeKey(value)) return setError(t("keys.notAKey"));
     setBusy("key");
     setError(null);
     try {
       await api(`${POSTIZ_API}/key-check`, { method: "POST", body: JSON.stringify({ key: value, ...(target ? { address: target } : {}) }) });
+      // The address is the company's, also when the key is this person's alone.
+      const saved = store.state().config?.postiz?.url ?? "";
+      const wanted = target && postizHost(target) !== postizHost(POSTIZ_CLOUD) ? target : "";
+      if (!person && (!onlyMe || target) && wanted !== saved) applied(await api("/api/config", { method: "PUT", body: JSON.stringify({ postiz: { url: wanted } }) }));
       if (onlyMe || person) {
         await api(`${POSTIZ_API}/sign-in`, { method: "POST" });
         if (!person) await makeOwn();
-        const listed = await api(`/api/mcp/servers`) as { servers?: Array<{ name: string; url?: string }> };
-        const url = listed.servers?.find((server) => server.name === POSTIZ_SERVER)?.url;
-        await api(`/api/team/my-connections/mcp/${SERVER}/key`, { method: "PUT", body: JSON.stringify({ value, url }) });
+        // The server sends a key to Postiz's key address, not to the entry's.
+        await api(`/api/team/my-connections/mcp/${SERVER}/key`, { method: "PUT", body: JSON.stringify({ value }) });
       } else {
-        const saved = store.state().config?.postiz?.url ?? "";
-        const wanted = target && postizHost(target) !== postizHost(POSTIZ_CLOUD) ? target : "";
-        if (wanted !== saved) applied(await api("/api/config", { method: "PUT", body: JSON.stringify({ postiz: { url: wanted } }) }));
         applied(await saveCredential("postiz", value, store.state().config?.postiz?.configured !== true));
       }
       keySaved("postiz", "apps", "ok");
@@ -287,7 +287,7 @@ export function PostizCard({ refreshKey = 0, onConnection }: {
         ) : connected ? menu : offerConnect && !keyMode ? (
           <div className="flex shrink-0 items-center gap-1.5">
             <button type="button" aria-label={t(needsSignIn || refused ? "postiz.reconnect" : "postiz.connect")} disabled={busy !== null}
-              onClick={() => refused ? (setKeyMode(true), setError(null)) : void connect()} className={pill}>
+              onClick={() => refused || (person && status.selfHosted) ? (setKeyMode(true), setError(null)) : void connect()} className={pill}>
               {t(needsSignIn || refused ? "connectors.action.reconnect" : "connectors.action.connect")}
             </button>
             {menu}
@@ -327,11 +327,11 @@ export function PostizCard({ refreshKey = 0, onConnection }: {
           <form data-postiz-key-form className="mt-2 flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void connectWithKey(); }}>
             <input type="password" autoComplete="off" spellCheck={false} aria-label={t("postiz.keyField")} placeholder={t("keys.postiz.placeholder")}
               value={key} disabled={busy === "key"} onChange={(event) => { setError(null); setKey(event.target.value); }} className={field} />
-            {!person && !onlyMe && (
+            {!person && (
               <input type="url" autoComplete="off" spellCheck={false} aria-label={t("postiz.addressField")} placeholder={POSTIZ_CLOUD}
                 value={address} disabled={busy === "key"} onChange={(event) => { setError(null); setAddress(event.target.value); }} className={field} />
             )}
-            <p className="text-[12px] leading-relaxed text-ink-secondary">{t(person || onlyMe ? "postiz.keyHelp" : "postiz.keyAndAddressHelp")}</p>
+            <p className="text-[12px] leading-relaxed text-ink-secondary">{t(person ? "postiz.keyHelp" : "postiz.keyAndAddressHelp")}</p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <button type="submit" disabled={busy !== null || !key.trim()} className={pill}>
                 {busy === "key" ? <Loader2 size={14} className="animate-spin" /> : t("connectors.action.connect")}

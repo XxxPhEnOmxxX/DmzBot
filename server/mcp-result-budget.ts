@@ -1,4 +1,4 @@
-import { brokerRemoteMcp, type BrokerTurn } from "./bot-box/broker-mcp.ts";
+import { brokerRemoteMcp, withoutGuarded, type BrokerTurn } from "./bot-box/broker-mcp.ts";
 import type { AppConfig } from "./config.ts";
 import type { McpServerSpec, SendTurnInput } from "./contracts.ts";
 import { parseStoredMcpServer } from "./mcp-registry.ts";
@@ -26,7 +26,7 @@ export function attachCustomMcp(
   appFor?: (name: string, url: string) => McpServerApp | null,
 ): void {
   if (!Object.keys(custom).length) return;
-  integrations.custom = turn ? brokerRemoteMcp(custom, turn, undefined, appFor) : custom;
+  integrations.custom = turn ? brokerRemoteMcp(custom, turn, undefined, appFor) : withoutGuarded(custom);
   const budgets = customMcpResultBudgets(cfg, Object.keys(custom));
   if (Object.keys(budgets).length) integrations.customResultBudgets = budgets;
 }

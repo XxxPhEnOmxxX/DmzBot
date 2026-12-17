@@ -4,6 +4,7 @@ import { reserveConnectionPage } from "@/lib/connector-oauth";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 import { AppsSection } from "./AppsSection";
+import { MyServers, type MyServer } from "./MyServers";
 import { ServiceIcon } from "./ServiceIcon";
 import { Switch } from "./SettingsPrimitives";
 
@@ -15,6 +16,7 @@ interface Mine {
   ownApps?: "needs-key";
   apps?: Array<{ slug: string; name: string; connected: boolean; reconnect?: boolean }>;
   bots?: Array<{ id: string; name: string; own: boolean; allowed: boolean; sharedFolder: boolean }>;
+  mcp?: MyServer[];
 }
 
 const ACTION = "inline-flex h-7 min-w-[64px] shrink-0 items-center justify-center gap-2 rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink transition-colors hover:bg-raised-hover disabled:opacity-40";
@@ -142,6 +144,7 @@ export function MyConnections({ onApps, standalone }: { onApps?: (slugs: string[
               ))}
             </AppsSection>
           )}
+          <MyServers path={PATH} servers={mine.mcp ?? []} reload={load} />
           <section aria-labelledby="my-connections-bots">
             <h3 id="my-connections-bots" className="mb-1.5 px-2 text-[14px] font-semibold leading-5 text-ink">{t("myConnections.bots")}</h3>
             {(mine.bots ?? []).map((bot) => (
