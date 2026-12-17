@@ -14,12 +14,14 @@ import { createAutomationAuthority } from "./automation-authority.ts";
 import { createProactive } from "./proactive.ts";
 
 const ANA = `p_${"a".repeat(22)}`;
+const BIA = `p_${"b".repeat(22)}`;
 const selection = () => ({ instanceId: "claude", model: "claude-sonnet-5" });
 
-function start(options: { dreamt?: { threads?: string[] } } = {}) {
+function start(options: { dreamt?: { threads?: string[] }; others?: string[] } = {}) {
   const store = new Store(selection);
-  const bot = store.bots.find((one) => one.defaultBot?.person === ANA) ?? ensureDefaultBot(store, { dataDir: DATA_DIR, person: ANA })!;
-  const state = { active: true, permissions: new Set<Permission>(["routines.create"]), reads: [] as string[], unreadable: new Set<string>(), capped: false };
+  const botFor = (person: string) => store.bots.find((one) => one.defaultBot?.person === person) ?? ensureDefaultBot(store, { dataDir: DATA_DIR, person })!;
+  const bot = botFor(ANA), others = (options.others ?? []).map(botFor);
+  const state = { active: true, permissions: new Set<Permission>(["routines.create"]), reads: [] as string[], turns: 0, unreadable: new Set<string>(), capped: false };
   let routines: RoutineManager | null = null;
   const proactive = createProactive({
     store, cfg: {} as AppConfig, dataDir: DATA_DIR, routines: () => routines,
@@ -33,25 +35,26 @@ function start(options: { dreamt?: { threads?: string[] } } = {}) {
     },
     registry: { get: () => ({ driverKind: "claudeAgent", adapter: {} as never }) },
     mainThread: (botId) => store.bot(botId)?.threadId, threadBusy: () => false, notify: () => {},
-    engineName: () => "Claude", needsYou: () => [], hostTimeZone: () => "UTC", decide: () => {}, stale: () => false, release: () => {}, owned: () => {},
+    engineName: () => "Claude", needsYou: () => [], hostTimeZone: () => "UTC", decide: () => { state.turns++; }, stale: () => false, release: () => {}, owned: () => {},
     ideas: () => ({ ideas: ["Make the weekly orchid note a routine"], conversations: 2, ...options.dreamt }),
     people: {
-      active: () => (state.active ? [ANA] : []),
+      active: () => (state.active ? [ANA, ...(options.others ?? [])] : []),
       may: (_person, permission) => state.permissions.has(permission),
       isActive: () => state.active,
       visible: () => ({ everything: false, thread: (id: string) => !state.unreadable.has(id), bot: () => true, group: () => true, routineShown: () => true, goneRoom: () => false }) as never,
       needsYou: () => [],
-      privateTo: () => ANA,
+      privateTo: (threadId) => [bot, ...others].find((one) => one.threadId === threadId)?.defaultBot?.person ?? null,
       maySpend: () => !state.capped,
     },
   });
   const authority = createAutomationAuthority({ people: { permissionsOf: () => (state.active ? state.permissions : null) } });
-  routines = new RoutineManager({ authority, file: join(DATA_DIR, "routines.json"), botState: () => "ready", createTask: () => ({ threadId: "t" }), startTurn: async () => {}, checks: proactive.checks });
+  routines = new RoutineManager({ authority, file: join(DATA_DIR, "routines.json"), botState: () => "ready", createTask: () => ({ threadId: "t" }), startTurn: async () => { state.turns++; }, checks: proactive.checks });
   const manager = routines;
+  const cardsIn = (threadId: string) => JSON.stringify(store.messagesFor(threadId).filter((message) => message.serverCard).map((message) => message.widget?.root));
   return {
-    bot, state, proactive, routines: manager, people: proactive.people!,
+    bot, others, state, proactive, routines: manager, people: proactive.people!, cardsIn,
     mine: () => manager.listRoutines().filter((routine) => routine.deliver === "brief"),
-    cards: () => JSON.stringify(store.messagesFor(bot.threadId).filter((message) => message.serverCard).map((message) => message.widget?.root)),
+    cards: () => cardsIn(bot.threadId),
     arrive: () => proactive.people!.arrive(ANA, "desktop", "UTC", "en"),
   };
 }
@@ -111,5 +114,39 @@ describe("a person's brief", () => {
     server.state.unreadable.add("chat-2");
     server.people.changed();
     await vi.waitFor(() => expect(server.cards()).not.toContain("weekly orchid note"));
+  });
+
+  /** A failed run of Ana's own brief routine, in both people's sight, and the word that it settled. */
+  async function failAnas(options: { paused?: boolean; capped?: boolean; inactive?: boolean } = {}) {
+    const server = start({ others: [BIA] });
+    await server.arrive();
+    await server.people.arrive(BIA, "desktop", "UTC", "en");
+    const mine = server.mine().find((one) => one.createdBy === ANA)!;
+    if (options.paused) server.routines.update(mine.id, { enabled: false });
+    server.state.capped = options.capped === true;
+    server.state.active = options.inactive !== true;
+    const run = { id: "run-failed", routineId: mine.id, routineName: "Orchid check", botId: server.bot.id, status: "failed", deliver: "brief", checkKey: "k", error: "no orchids", createdAt: Date.now(), finishedAt: Date.now() };
+    vi.spyOn(server.routines, "listRuns").mockReturnValue([run as never]);
+    server.proactive.checks.settled(run as never);
+    await new Promise((done) => setTimeout(done, 100));
+    return server;
+  }
+
+  it("shows a failure of its own routine at once, and changes nobody else's card", async () => {
+    const server = await failAnas();
+    expect(server.cards()).toContain("Orchid check");
+    expect(server.cardsIn(server.others[0]!.threadId)).not.toContain("Orchid check");
+  });
+
+  it("says so with the cap reached too, with no model call", async () => {
+    const server = await failAnas({ capped: true });
+    expect(server.cards()).toContain("Orchid check");
+    expect(server.state.turns).toBe(0);
+  });
+
+  it.each(["paused", "inactive"] as const)("leaves the card as it was when the brief is %s", async (why) => {
+    const server = await failAnas({ [why]: true });
+    expect(server.cards()).not.toContain("Orchid check");
+    expect(server.cardsIn(server.others[0]!.threadId)).not.toContain("Orchid check");
   });
 });
