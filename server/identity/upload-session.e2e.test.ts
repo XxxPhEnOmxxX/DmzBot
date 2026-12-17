@@ -181,6 +181,35 @@ describe.each(ROUTES)("$what whose sender loses access while it arrives", (row) 
 const onDisk = <T>(file: string) => JSON.parse(readFileSync(join(data(), file), "utf8")) as T;
 const bot = () => onDisk<{ id: string; name: string; alwaysAllow?: string[]; modelSelection?: unknown }[]>("bots.json").find((one) => one.id === botId)!;
 
+/** A person's key, as ownership names them. */
+const keyOf = async (id: string) => {
+  const email = ((await get("/api/identity/people")).people as { id: string; email: string }[]).find((one) => one.id === id)!.email;
+  return ((await get("/api/team/people")).people as { key: string; email: string }[]).find((one) => one.email === email)!.key;
+};
+
+it("does not hand a bot on for who loses bots.manage while the body arrives", async () => {
+  await share("chat");
+  const { cookie, profile } = await person(["bots.manage"]);
+  const heir = await keyOf((await person([])).id);
+  const before = bot();
+  expect(await upload("PUT", `/api/bots/${botId}/reports-to`, "application/json", json({ person: heir }), cookie,
+    async () => expect(await setPermissions(profile, [])).toMatchObject({ status: 200 }))).toBe(403);
+  expect(bot()).toEqual(before);
+}, 30_000);
+
+it("does not make a routine on a bot a manager may only view, once they stop managing bots while the body arrives", async () => {
+  await share("view");
+  const { cookie, profile } = await person(["routines.create", "bots.manage"]);
+  const routines = async () => ((await get("/api/routines")).routines as unknown[]).length;
+  const body = () => json({ name: `Daily ${++n}`, prompt: "Report.", botId, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 }, enabled: false });
+  // While they manage bots, it is theirs to make.
+  expect(await upload("POST", "/api/routines", "application/json", body(), cookie, async () => {})).toBe(201);
+  const before = await routines();
+  expect(await upload("POST", "/api/routines", "application/json", body(), cookie,
+    async () => expect(await setPermissions(profile, ["routines.create"])).toMatchObject({ status: 200 }))).toBe(403);
+  expect(await routines()).toBe(before);
+}, 30_000);
+
 /** Routes the gate asks nothing of (`base`), or less than their handler does: `full` is what the body below takes,
  * `less` what a profile short of it holds. */
 const HANDLERS: (Pick<Row, "what" | "method" | "path" | "body" | "state"> & { full: readonly Permission[]; less: readonly Permission[] })[] = [
