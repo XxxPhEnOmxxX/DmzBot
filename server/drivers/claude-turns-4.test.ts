@@ -1,4 +1,5 @@
 // Claude turns on the fake CLI, part 4; the fixture is server/testing/claude-driver-turns.ts.
+import { githubConnection } from "../testing/github-connection.ts";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -836,6 +837,27 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const second = await fx.instance.adapter.sendTurn({ threadId: "t-custom-reconnect", text: "two", integrations: { custom } });
     await fx.recorder.until((e) => e.type === "turn.completed" && e.turnId === second.turnId);
     expect(dumpedPid(dump)).not.toBe(failedLaunch);
+  });
+
+  it("starts the next turn in a new process when the person connects or disconnects their GitHub", async () => {
+    const github = githubConnection();
+    try {
+      await fx.create();
+      const dump = join(fx.scratch, "dump.json");
+      process.env.FAKE_CLAUDE_DUMP = dump;
+      const pids: number[] = [];
+      for (const connected of [false, true, true, false]) {
+        github.set(connected);
+        const { turnId } = await fx.instance.adapter.sendTurn({ threadId: "t-github", text: "one" });
+        await fx.recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+        pids.push(dumpedPid(dump));
+      }
+      expect(pids[1]).not.toBe(pids[0]);
+      expect(pids[2]).toBe(pids[1]);
+      expect(pids[3]).not.toBe(pids[2]);
+    } finally {
+      github.clear();
+    }
   });
 
   it("books each turn of a retained process at its own cost, not the process's running total", async () => {

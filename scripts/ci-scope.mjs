@@ -84,6 +84,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/own-dmzbot-notifications.e2e.test.ts",
   "server/identity/notices-in-the-room.e2e.test.ts",
   "server/identity/own-dmzbot.e2e.test.ts",
+  "server/identity/github-per-person.e2e.test.ts",
   "server/identity/own-name.e2e.test.ts",
   "server/identity/person-name.e2e.test.ts",
   "server/identity/personal-connections.e2e.test.ts", "server/identity/personal-connections-use.e2e.test.ts",
