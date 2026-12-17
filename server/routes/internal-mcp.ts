@@ -22,6 +22,8 @@ import type { BotRecord } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const PATH = "/api/internal/mcp-servers";
+type OwnKey = { person: string; item: string; header: string };
+const NOT_THEIRS = "That key is the person's own, and it can only be saved in their private chat, with a bot they let use their connections (Apps → My connections).";
 const ACTIONS = ["list", "add", "update", "enable", "disable", "restart", "test", "sign_in", "sign_out", "remove"] as const;
 type McpAction = (typeof ACTIONS)[number];
 const MAX_TOOL_NAMES = 100;
@@ -65,7 +67,10 @@ export interface InternalMcpDeps {
   /** The person this turn acts for, testing their own connection to a personal server. */
   testAs(name: string, url: string): { oauth: McpOAuthManager; key?: { header: string; value: string } } | null;
   /** `server`: the name the redeemed keys are for. A ref kept in the Vault comes back as a `vault:<id>` pointer, never its value. */
-  redeem(body: Record<string, unknown>, server: string): { ok: true; value: Record<string, unknown>; commit(): void } | { ok: false; error: string };
+  /** `own`: the person's own key may be redeemed, for a server that is each person's. */
+  redeem(body: Record<string, unknown>, server: string, own?: boolean): { ok: true; value: Record<string, unknown>; commit(): void; own?: OwnKey } | { ok: false; error: string };
+  /** Keeps a person's own key for a server; null when this turn can't act for them with this bot. */
+  ownKey?(name: string, own: OwnKey): ((url: string) => void) | null;
   addToBotList(name: string): void;
   botAdd(current: Record<string, unknown>, body: unknown): BotMcpServerAdd;
   /** The add path's folder rules for a command server the bot changes. */
@@ -176,13 +181,15 @@ async function act(deps: Ctx, body: unknown, signal: AbortSignal): Promise<Outco
   if (!parsed.ok) return { status: 400, error: parsed.error };
   const server = parsed.server;
   const owner = mcpOwner(name, server, deps.sender.id, deps.personal());
+  // A person's own key for a server that is each person's: it changes nothing anyone else reaches.
+  if (action === "update" && owner === "person" && isRemoteMcpServer(server) && Object.keys(fields).join() === "headers") return ownHeader(deps, name, server, fields.headers);
   const may = botMayChange(owner, server);
   if (owner === "theirs" && !may.ok) return { status: 403, error: may.error };
   if (action === "sign_in") return signIn(deps, name, server, owner);
   if (action === "test") return test(deps, name, server, signal);
 
   // The person's own answer to the card for a server this bot added turns it on, wherever it runs.
-  const theirAnswer = deps.approved === true && action === "enable" && owner === "elsewhere";
+  const theirAnswer = deps.approved === true && action === "enable" && (owner === "elsewhere" || owner === "person");
   if (!may.ok && !theirAnswer) return { status: 403, error: may.error };
   if (owner === "shared" && !deps.teamAdmin()) return { status: 403, error: ASK_ADMIN };
   if (action === "disable") return disable(deps, name);
@@ -195,6 +202,17 @@ async function act(deps: Ctx, body: unknown, signal: AbortSignal): Promise<Outco
   if (action === "update") return update(deps, name, server, fields, signal);
   if (action === "enable") return enable(deps, name, server, signal);
   return remove(deps, name, server);
+}
+
+function ownHeader(deps: Deps, name: string, server: StoredRemoteMcpServer, headers: unknown): Outcome {
+  const redeemed = deps.redeem(trimmedRefs({ url: server.url, headers }), name, true);
+  if (!redeemed.ok) return { status: 400, error: redeemed.error };
+  const header = Object.keys(server.headers)[0] ?? redeemed.own?.header;
+  const keep = redeemed.own && header ? deps.ownKey?.(name, { ...redeemed.own, header }) : null;
+  if (!keep) return { status: 403, error: NOT_THEIRS };
+  keep(server.url);
+  redeemed.commit();
+  return { status: 200, text: `Saved the person's own key for ${name}. Only they use it. ${WHEN.live.arrive}` };
 }
 
 function list(deps: Deps): Outcome {
@@ -221,24 +239,31 @@ async function add(deps: Deps, name: string, fields: Record<string, unknown>, si
   if (managed) return { status: 403, error: managed };
   if (!deps.teamAdmin()) return { status: 403, error: ASK_ADMIN };
   if (Object.hasOwn(deps.cfg().mcpServers ?? {}, name)) return { status: 409, error: `${name} already exists. Use update, or pick another name.` };
-  const redeemed = deps.redeem(trimmedRefs({ name, ...fields }), name);
+  const redeemed = deps.redeem(trimmedRefs({ name, ...fields }), name, true);
   if (!redeemed.ok) return { status: 400, error: redeemed.error };
+  const keep = redeemed.own ? deps.ownKey?.(name, redeemed.own) : undefined;
+  if (redeemed.own && !keep) return { status: 403, error: NOT_THEIRS };
   const added = deps.botAdd(deps.cfg().mcpServers ?? {}, redeemed.value);
   if (!added.ok) return { status: added.status, error: added.error };
   const placed = deps.place ? await deps.place(added.server, computer) : { ok: true as const, server: added.server };
   if (!placed.ok) return { status: 409, error: placed.error };
-  const server = placed.server;
+  if (redeemed.own && (!isRemoteMcpServer(placed.server) || placed.server.runsOn)) return { status: 400, error: NOT_THEIRS };
+  // Their key stays in their Vault: the company's configuration names only the header.
+  const server = redeemed.own ? { ...placed.server, headers: { [redeemed.own.header]: "" } } as StoredMcpServer : placed.server;
   const saved = deps.config.add(name, server);
   if ("error" in saved) return refused(saved);
   redeemed.commit();
+  if (keep && isRemoteMcpServer(server)) keep(server.url);
   const where = folderText(deps, server, added.moved ?? []);
 
   // Security: below Full access, only a server at a public https address turns on without the person's yes. A command
   // server runs a program, and a URL on their computer or network (loopback, a LAN address, a local name) reaches it.
-  const open = deps.fullAccess() || (isRemoteMcpServer(server) && !server.runsOn && await publicMcpUrl(server.url, deps.lookupHost));
+  // Who will use a server born with their own key is told so on the card, and says yes, at any level.
+  const open = !keep && (deps.fullAccess() || (isRemoteMcpServer(server) && !server.runsOn && await publicMcpUrl(server.url, deps.lookupHost)));
   if (!open) {
     say(deps, { action: "add", name }, ["server.mcp.added", { name }], ["server.mcp.switchedOff"]);
-    const card = deps.requestApproval({ action: "enable", name, subtitle: turnOnText(deps, server), targetHash: targetHash(server) });
+    const subtitle = keep ? `${turnOnText(deps, server)}\n${serverLine(deps.language(), "server.mcp.card.ownKey")}` : turnOnText(deps, server);
+    const card = deps.requestApproval({ action: "enable", name, subtitle, targetHash: targetHash(server) });
     return { status: 201, text: `Saved MCP server ${name} switched off.${where} ${card.text}` };
   }
   const on = deps.config.setEnabled(name, true);

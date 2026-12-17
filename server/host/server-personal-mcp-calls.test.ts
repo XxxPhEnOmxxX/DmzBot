@@ -159,7 +159,8 @@ describe.skipIf(process.platform === "win32")("a call to a person's own server",
       vi.spyOn(botBox, "broker").mockReturnValue(broker);
       const integrations: Parameters<typeof attachCustomMcp>[0] = {};
       // As server/index.ts hands a turn's servers over.
-      attachCustomMcp(integrations, { ...await turn(), ...{} }, cfg, { botId: "bias", threadId: "ada-chat" });
+      const lent = {};
+      attachCustomMcp(integrations, { ...await turn(), ...lent }, cfg, { botId: "bias", threadId: "ada-chat" });
       mounted = integrations.custom!;
       expect(JSON.stringify(mounted)).not.toContain(KEY);
       state.active = false;

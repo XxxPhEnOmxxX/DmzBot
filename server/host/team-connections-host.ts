@@ -32,7 +32,7 @@ import { POSTIZ_SERVER } from "../../shared/postiz.ts";
 import { postizCloud, postizEntryMethod, postizKeyUrl, postizSignInUrl, savedPostizAddress } from "../postiz/connection.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
 import { projectApiKey } from "../composio-session.ts";
-import { APP_SLUG, appLabel, asPerson, ConnectionScopes, isProjectAccess, PeopleConnections, personAppOf, SCOPES_FILE, type PersonAppsAccess } from "../team-connections.ts";
+import { APP_SLUG, appLabel, asPerson, ConnectionScopes, isProjectAccess, PeopleConnections, personAppOf, SCOPES_FILE, type PersonAppsAccess, type PeopleConnectionsOptions } from "../team-connections.ts";
 import { APP_TOOL_NAMES_ENV, APP_TOOLS_ENV, appToolsFor } from "../connector-app-tools.ts";
 import type { ConnectorScopes } from "../../shared/connector-scopes.ts";
 import { allowsTool, canUseMcpServer, type ToolScope } from "../../shared/tool-scope.ts";
@@ -103,6 +103,8 @@ export interface TeamConnectionsHostDeps {
   /** Whether this bot's turn in this conversation runs at Full access: its tools/list then offers the apps' sandbox, unless its
    * scopes limit its apps. */
   fullAccess?(botId: string, threadId: string): boolean;
+  /** A Vault item, for a person's key that is kept there. */
+  vaultSecret?: PeopleConnectionsOptions["vaultSecret"];
   composio: Pick<typeof Composio, "configured" | "mcpIntegration" | "connectedServices" | "verifiedConnectedServiceSlugs" | "authorizeService" | "removeService" | "listToolkits">;
 }
 
@@ -133,6 +135,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     ...(deps.onSettled ? { onSettled: deps.onSettled } : {}),
     ...(deps.onRefresh ? { onRefresh: deps.onRefresh } : {}),
     ...(deps.onPersonChanged ? { onChanged: deps.onPersonChanged } : {}),
+    ...(deps.vaultSecret ? { vaultSecret: deps.vaultSecret } : {}),
   });
   const personApps = () => (!team ? [] : rules ? [...new Set([...PERSONAL_APPS, ...scopes.person("app")])].sort() : scopes.person("app"));
   const via = (access?: PersonAppsAccess | null) => asPerson(deps.cfg(), access);
@@ -318,14 +321,14 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     return { signIn: address === postizCloud() ? postizSignInUrl() : null, key: postizKeyUrl(address) };
   };
 
-  const personSpec = async (person: string, name: string, spec: Extract<McpServerSpec, { url: string }>): Promise<McpServerSpec | null> => {
+  const personSpec = async (person: string, name: string, spec: Extract<McpServerSpec, { url: string }>, botId: string): Promise<McpServerSpec | null> => {
     const manager = people.oauth(person);
     const at = ownTargets(name, spec.url);
     if (at.signIn && manager.authState(name, at.signIn) === "signed-in") {
       const token = await manager.accessToken(name, at.signIn);
       if (token) return { ...spec, url: at.signIn, headers: { Authorization: `Bearer ${token}` } };
     }
-    const key = people.key(person, name, at.key);
+    const key = people.key(person, name, at.key, botId);
     // The team's own headers never ride along: only this person's.
     return key ? { ...spec, url: at.key, headers: { [key.header]: key.value } } : null;
   };
@@ -343,7 +346,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       return (wasSignedIn ? at.signIn : at.key) === url;
     };
     const holds = () => turnPerson(threadId, undefined, botId) === person && scopes.scope("mcp", name) === "person" && atThatAddress()
-      && (wasSignedIn ? signedIn() : !signedIn() && JSON.stringify(((key) => (key ? { [key.header]: key.value } : {}))(people.key(person, name, url))) === sent);
+      && (wasSignedIn ? signedIn() : !signedIn() && JSON.stringify(((key) => (key ? { [key.header]: key.value } : {}))(people.key(person, name, url, botId))) === sent);
     return Object.assign(own, { [MCP_CALL_CHECK]: holds } satisfies GuardedMcp);
   };
 
@@ -522,7 +525,7 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
       for (const name of names) {
         const spec = all[name];
         if (!spec || !("url" in spec)) continue;
-        const own = await personSpec(person, name, spec);
+        const own = await personSpec(person, name, spec, bot.id);
         if (own && "url" in own) out[name] = rules ? checkedAtEachCall(own, person, name, own.url, threadId, bot.id) : own;
       }
       return out;

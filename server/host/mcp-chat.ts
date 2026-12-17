@@ -100,9 +100,17 @@ export function createMcpChat(deps: McpChatDeps) {
       signOut: async (name, url) => { await mcpOAuth.signOut(name, url); broadcast({ kind: "mcp.changed" }); },
       testAs: (name, url) => {
         const person = teamConnections.turnPerson(threadId, generation, sender.id);
-        return person ? teamConnections.people.connection(person, name, url) : null;
+        return person ? teamConnections.people.connection(person, name, url, sender.id) : null;
       },
-      redeem: (body, server) => deps.secretCards().redeemMcpServer(body, sender.id, threadId, server),
+      redeem: (body, server, own) => deps.secretCards().redeemMcpServer(body, sender.id, threadId, server, own),
+      ownKey: (name, { person, item, header }) => {
+        // Security: theirs only while this turn is theirs, in their chat, with a bot they let use their connections.
+        if (teamConnections.turnPerson(threadId, generation, sender.id) !== person) return null;
+        return (url) => {
+          teamConnections.scopes.set("mcp", name, "person");
+          teamConnections.people.putKey(person, teamConnections.people.emailOf(person) ?? "", name, { url: teamConnections.ownTargets(name, url).key, header, value: "", vaultItem: item });
+        };
+      },
       addToBotList: (name) => { const bot = store.bot(sender.id); if (bot?.mcpServers) store.patchBot(bot.id, { mcpServers: [...new Set([...bot.mcpServers, name])] }); },
       botAdd: (current, body) => mcpServersHost.botAdd(current, body, sender.id),
       botKeep: (server) => mcpServersHost.botKeep(server, sender.id),

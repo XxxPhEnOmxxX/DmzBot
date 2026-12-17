@@ -10,6 +10,7 @@
 //     nothing of theirs is sent to the connected-apps service.
 // Security: 0600 files in a 0700 folder that no backup carries and no bot box binds; a member's key and sign-in are pinned
 // to the server's address, so an admin re-pointing a server never sends them on.
+import { loginUsableBy, type LoginBots } from "../shared/logins.ts";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -134,7 +135,7 @@ const keysSchema = z.object({
   v: z.literal(1),
   people: z.record(z.string(), z.object({
     email: z.string(),
-    servers: z.record(z.string(), z.object({ url: z.string(), header: z.string(), value: z.string() })).default({}),
+    servers: z.record(z.string(), z.object({ url: z.string(), header: z.string(), value: z.string(), vaultItem: z.string().optional() })).default({}),
   })).default({}),
 });
 /** Which bots a person let their connections serve. `owner`: the bot's owner when they chose, whose bot they chose it for. */
@@ -154,7 +155,8 @@ const projectAppsSchema = z.object({
 });
 type ProjectAppsFile = z.infer<typeof projectAppsSchema>;
 type KeysFile = z.infer<typeof keysSchema>;
-export interface PersonKey { url: string; header: string; value: string }
+/** `vaultItem`: the key is in the person's Vault and nowhere else (`value` stays empty); read at each use. */
+export interface PersonKey { url: string; header: string; value: string; vaultItem?: string }
 export interface BrokerAccess { url: string; token: string }
 /** A member's own Composio user in the team's project: what `cfg.composio` is for a call made as them. */
 export interface ProjectAccess { composio: { apiKey: string; userId: string; sessionId?: string } }
@@ -194,6 +196,8 @@ export interface PeopleConnectionsOptions {
   /** A member signed in again, saved a key or started connecting an app: what was known about their old one is stale. */
   onChanged?: (person: string, kind: ConnectionKind, id: string) => void;
   fetchImpl?: typeof fetch;
+  /** A Vault item a saved key points at. */
+  vaultSecret?: (id: string) => { value: string; person?: string; bots: LoginBots } | null | undefined;
 }
 
 /** Each member's own connections: never read by a route that answers with them, never copied into a turn but theirs. */
@@ -346,9 +350,15 @@ export class PeopleConnections {
     });
   }
 
-  key(person: string, name: string, url: string): PersonKey | null {
+  /** `botId`: the bot it is for, when it is for one. */
+  key(person: string, name: string, url: string, botId?: string): PersonKey | null {
     const held = this.keys().people[person]?.servers[name];
-    return held && held.url === url ? held : null;
+    if (!held || held.url !== url) return null;
+    if (!held.vaultItem) return held;
+    const secret = this.options.vaultSecret?.(held.vaultItem);
+    // Security: only the person's own item, and only for a bot the Vault lets use it.
+    if (!secret || secret.person !== person || (botId !== undefined && !loginUsableBy(secret, botId))) return null;
+    return { ...held, value: personKeyHeader([held.header], secret.value).value };
   }
   putKey(person: string, email: string, name: string, key: PersonKey): void {
     if (!PERSON.test(person)) throw new Error("invalid person");
@@ -393,8 +403,8 @@ export class PeopleConnections {
     return manager;
   }
   /** The member's own sign-in and key for a personal server, to test it as them. */
-  connection(person: string, name: string, url: string): { oauth: McpOAuthManager; key?: PersonKey } {
-    const key = this.key(person, name, url);
+  connection(person: string, name: string, url: string, botId?: string): { oauth: McpOAuthManager; key?: PersonKey } {
+    const key = this.key(person, name, url, botId);
     return { oauth: this.oauth(person), ...(key ? { key } : {}) };
   }
   /** Managers with a flow that may be waiting for its callback (made in this process). */
