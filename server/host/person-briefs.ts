@@ -174,10 +174,10 @@ export function createPersonBriefs(deps: PersonBriefsDeps) {
       const person = found.routine.createdBy;
       if (person && personOf(found.routine.botId) === person && deps.isActive(person)) await briefOf(person).report(found);
     },
-    /** A check of a person's briefing routine failed: their card says so now, while it is on and may spend. */
+    /** A check of a person's briefing routine failed: their card says so now, while it is on. It calls no model, so no cap holds it. */
     async failed(routineId: string): Promise<void> {
       const routine = deps.routines()?.routineById(routineId), person = routine?.createdBy;
-      if (!routine || !person || personOf(routine.botId) !== person || !watching(person) || !deps.maySpend(routine.botId)) return;
+      if (!routine || !person || personOf(routine.botId) !== person || !watching(person)) return;
       await briefOf(person).refresh().catch((error: unknown) => console.warn("brief: a card was not made again", error));
     },
     tick(): void {
