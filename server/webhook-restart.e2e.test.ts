@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import type { RoutineRun } from "./routines.ts";
 import { waitForExit } from "./testing/cleanup.ts";
-import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 
 it("does not run a delivery twice after a process dies between the queue and ingress commits", async () => {
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
@@ -39,6 +39,8 @@ it("does not run a delivery twice after a process dies between the queue and ing
       TEMP: join(dataDir, "tmp"), TMP: join(dataDir, "tmp"), TMPDIR: join(dataDir, "tmp"),
       DMZ_PORT: new URL(url).port, DMZ_WEBHOOK_PORT: String(Number(new URL(url).port) + 1),
       PATH: dirname(process.execPath), FAKE_CLAUDE_MODE: "happy",
+      // The restarted server is the launched one again: in server mode, where identity.db keeps the owner's session.
+      ...serverModeEnvironment(process.env),
     });
     // This disposable child runs the real enqueue, then exits before the WebhookManager can record acceptance.
     const crash = spawnSync(process.execPath, ["--input-type=module", "-e", `

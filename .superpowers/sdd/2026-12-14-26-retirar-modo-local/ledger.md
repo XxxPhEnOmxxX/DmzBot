@@ -774,6 +774,20 @@ Na branch `dev/2026-12-14-26-p3c-fim-b`, a partir de `85960623`. Nenhum produto 
 - Prévia cancelada contra ação destrutiva no VPS: o caso inteiro passou a rodar no modo servidor (`vps-routing`); só mudou o endereço esperado do visor.
 - Outra prova, fora do pedido: acesso perdido ou sessão encerrada enquanto o corpo de um arquivo chega a `POST /api/attachments`. Não achei teste que cubra (busca por nome nos testes; não verificado se o servidor confere de novo depois do corpo).
 
+### CI do PR #86 (17/12): cinco casos meus que eu não tinha rodado
+
+Correção do registro: os arquivos de `fe9cca74` e `aa0918c3` **não foram todos rodados** antes do commit, e eu os dei como verdes. Rodei os grupos com `--bail`; o Vitest parou nas primeiras falhas e não rodou os demais, e eu não os rodei de novo. O `commit.sh` só conferia catraca, typecheck e lint. A frase "os arquivos do lote rodados na VM", no relatório, era falsa para esses dois commits.
+
+- Rodados depois da junção de `632a2de6`, os 76 arquivos dos dois commits, sem `--bail` e sem retry: falharam os cinco do CI e o caso `#2035` de `verification-fixture` (CLI `deepseek` desta VM).
+- Corrigidos, só em teste: `room-turns-per-member` (bots com departamento criados pelo dono), `stop-stops-helpers` (leituras com a sessão do dono), `webhook-restart` (o servidor reiniciado sobe no modo servidor), `webhook-address` (no modo servidor há um Chief por pessoa: Vera passou a ser criada por Ada, administradora, e é Ada quem faz o passo 6; a asserção é a mesma).
+- **Sem correção, achado C8:** `skills-for-all-bots`.
+
+| Achado | Comportamento | Onde | Afeta respostas |
+| --- | --- | --- | --- |
+| C8 | "coloque esta skill em todos os meus bots" é recusado no modo servidor mesmo com uma pessoa só: `skill_manage` responde "Several people use this server without it being a Team Cloud", e a rota de tela usa a mesma condição | `server/index.ts:807` (`sharedMembership()` sempre verdadeiro com `PER_PERSON`), `server/index.ts:10836`, `server/skills-for-all-bots.ts:42` | **sim**: o bot não faz o que foi pedido |
+
+Registrado como **2026-12-17-27**. O teste voltou inteiro a um bloco local (`serverMode: false`) até a correção. Depois do 4b o recurso deixa de existir se nada mudar.
+
 ## PR 3c — executora A
 
 Lote: L5, L8 e `server/runtime-roots.e2e.test.ts`. Só testes e a catraca; nenhum código de produto. 53 arquivos de teste mudados; 35 do lote seguem na `STILL_LOCAL`. O preparo listava 74; a lista foi refeita pela `STILL_LOCAL` sobre o 3b e o 3a.
