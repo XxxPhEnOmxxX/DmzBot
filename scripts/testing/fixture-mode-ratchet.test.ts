@@ -144,7 +144,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/paired-thread-targets-api.test.ts",
   "server/parent-port.e2e.test.ts",
   "server/people-invite.test.ts",
-  "server/person-first.e2e.test.ts",
   "server/person-names.e2e.test.ts",
   "server/phone-claim.e2e.test.ts",
   "server/phone-shared-vm.e2e.test.ts",
