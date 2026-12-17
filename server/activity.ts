@@ -333,11 +333,13 @@ export function readBotActivity(input: {
   limit: number;
   /** Security: whether the reader may see a conversation; a decision from any other is left out, words and all. */
   shown?: (threadId: string) => boolean;
+  /** Each decision as the reader may see it (host/private-records.ts). */
+  redact?: (row: DecisionRow) => DecisionRow;
 }): ActivityRow[] {
-  const { dataDir, eventsDir, botId, threadIds, limit, shown = () => true } = input;
+  const { dataDir, eventsDir, botId, threadIds, limit, shown = () => true, redact = (row) => row } = input;
 
   const runs = threadIds.flatMap((threadId) => readToolRuns(eventsDir, threadId));
-  const decisions = foldDecisions(readDecisions(dataDir, DECISION_SCAN).filter((row) => row.botId === botId && (!row.threadId || shown(row.threadId))));
+  const decisions = foldDecisions(readDecisions(dataDir, DECISION_SCAN).filter((row) => row.botId === botId && (!row.threadId || shown(row.threadId))).map(redact));
 
   const matched = new Set<ActivityRow>();
   const rows: ActivityRow[] = [...runs];

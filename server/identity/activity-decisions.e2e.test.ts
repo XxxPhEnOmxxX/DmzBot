@@ -42,14 +42,16 @@ beforeAll(async () => {
   }
   // Oldest first: Ana's are the newest, so a cut made before the filter would leave the others an empty page.
   const rows: [threadId: string, summary: string][] = [
-    ["", "no conversation"], [(room.body.group as { threadId: string }).threadId, "room"], [managerChat, "manager's"],
+    ["", "no conversation"], ["", "own, no conversation"], [(room.body.group as { threadId: string }).threadId, "room"], [managerChat, "manager's"],
     ["0f0f0f0f-gone-and-unknown", "nobody's"], [managerGone, "manager's deleted"], [biaChat, "bia's"], [anaGone, "ana's deleted"], [anaChat, "ana's"],
   ];
   await server.restart((dataDir) => {
     const file = decisionFileFor(dataDir, new Date());
     mkdirSync(dirname(file), { recursive: true });
     rows.forEach(([threadId, summary], index) => {
-      const row: DecisionRow = { at: new Date(Date.now() - (rows.length - index) * 1000).toISOString(), threadId, botId, requestId: `r${index}`, tool: "Bash", summary, decision: "auto-denied", source: "routine" };
+      // Only the last of the two of no conversation records who acted: the manager.
+      const actor = summary === "own, no conversation" ? { kind: "session" as const, sessionId: "gone", label: "Manager", email: "person3@example.test" } : undefined;
+      const row: DecisionRow = { ...(actor ? { actor } : {}), summaryCode: "secret.code", summaryParams: { detail: summary }, rule: "outside-turn:gmail", at: new Date(Date.now() - (rows.length - index) * 1000).toISOString(), threadId, botId, requestId: `r${index}`, tool: "Bash", summary, decision: "auto-denied", source: "routine" };
       appendFileSync(file, JSON.stringify(row) + "\n");
     });
   });
@@ -58,8 +60,18 @@ afterAll(async () => { await server?.stop(); });
 
 describe("the decisions in a bot's activity", () => {
   it("are the reader's own conversations', deleted ones too, the rooms they read and those of no conversation", async () => {
-    expect(await activity(manager)).toEqual(["manager's", "manager's deleted", "no conversation", "room"]);
-    expect(await activity(admin)).toEqual(["no conversation", "room"]);
+    expect(await activity(manager)).toEqual(["", "manager's", "manager's deleted", "own, no conversation", "room"]);
+    expect(await activity(admin)).toEqual(["", "", "room"]);
+  });
+
+  it("of no conversation keep when, which tool and what was decided, their words only for who is on record", async () => {
+    const res = await server.answer("GET", `/api/bots/${botId}/activity`, admin);
+    const bare = (res.body.rows as Record<string, unknown>[]).filter((row) => row.threadId === "");
+    expect(bare).toHaveLength(2);
+    for (const row of bare) {
+      expect(row).toMatchObject({ tool: "Bash", outcome: "denied" });
+      for (const words of ["summary", "summaryCode", "summaryParams", "rule", "requestId"]) expect(row).not.toHaveProperty(words);
+    }
   });
 
   it("are cut to the limit only after what the reader may not see is left out", async () => {
@@ -67,7 +79,7 @@ describe("the decisions in a bot's activity", () => {
   });
 
   it("are the same for the bot's owner without bots.manage, their own deleted conversation included", async () => {
-    expect(await activity(ana)).toEqual(["ana's", "ana's deleted", "no conversation", "room"]);
+    expect(await activity(ana)).toEqual(["", "", "ana's", "ana's deleted", "room"]);
     expect((await server.answer("GET", `/api/bots/${botId}/activity`, bia)).status).toBe(403);
   });
 });
