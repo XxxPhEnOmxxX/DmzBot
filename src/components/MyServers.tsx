@@ -96,7 +96,7 @@ export function MyServers({ path, servers, reload }: { path: string; servers: My
                     <span className="truncate text-[14px] font-semibold leading-5 text-ink">{server.name}</span>
                     {server.connected && <Check size={13} strokeWidth={2.5} className="shrink-0 text-success" aria-label={t("apps.connected")} />}
                   </div>
-                  <p className="truncate text-[13px] leading-[18px] text-ink-secondary">{server.host}</p>
+                  <p className="truncate text-[13px] leading-[18px] text-ink-secondary" title={server.host ?? undefined}>{server.host}</p>
                 </div>
                 {waiting ? <button type="button" className={ACTION} onClick={() => setPending(null)}>{t("mcp.auth.cancel")}</button>
                   : keyFor === server.name ? <button type="button" className={ACTION} onClick={() => setKeyFor(null)}>{t("mcp.auth.cancel")}</button>
