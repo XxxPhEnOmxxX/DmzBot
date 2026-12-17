@@ -674,3 +674,55 @@ A8 não é achado novo: está nas pendências, abaixo.
 - Junção com `--no-ff` das branches `p3b-testes` e `p3b-testes-aux` sobre a `origin/main` `a90bc369`. Ledger e relatório somam as duas seções (conferido: nenhuma linha de nenhum dos lados ficou de fora); a catraca saiu de `DMZ_FIXTURE_RATCHET_WRITE=1`.
 - Delegação a duas sessões executoras, a pedido do usuário; 24 arquivos do lote da B passaram à A para encurtar o prazo.
 - Achados sem número próprio no registro: ver o relatório. As letras A e B ficam como identificadores; não há renumeração.
+
+## PR 3c — executora A
+
+Lote: L5, L8 e `server/runtime-roots.e2e.test.ts`. Só testes e a catraca; nenhum código de produto. 53 arquivos de teste mudados; 35 do lote seguem na `STILL_LOCAL`. O preparo listava 74; a lista foi refeita pela `STILL_LOCAL` sobre o 3b e o 3a.
+
+### Mudanças de sentido ou de montagem
+
+- **Chief inicial não é de ninguém** (mesma família do E1): o relatório de falha ou de travamento só chega a um Chief do dono. `room-coordination` e `runtime-roots` (três casos T12) criam um. Asserções iguais, sobre o Chief criado.
+- **Conversa privada não escreve em sala** (ADR 0011): `room-missing-folder` pede de outra sala.
+- **Revogação** (`room-coordination`, três casos): quem pede passou a ser um membro; o dono alcança tudo o que vê, e o pedido dele nunca é retirado. Depois de revogado, o membro deixa de ver a sala e a pergunta seguinte é do dono. Asserções iguais.
+- `--section` em `new-bot` é do admin, que o token de script não é: o bot é criado pela sessão do dono.
+- `openai-compat-*`, `provider-key-flow`, `presets`: só o mecanismo de entrada.
+- `person-waits` (grupo 2): o cartão entregue avisa na caixa do DmzBot da pessoa, e a asserção passou a exigir `forPerson`, a conversa da caixa e o `needs-you` apontando para o trabalho.
+- `recent-work`: caso novo no modo servidor, "keeps a private chat's work out of a room turn". O caso original fica local no mesmo arquivo. Unidade que já cobria: `host/cloud-team-host.test.ts` (`readableFrom`).
+- Q318: já provado em `server/identity/desktop-token.e2e.test.ts` (recusa de subir sob o desktop; o cabeçalho não dá acesso sem sessão; 403 com sessão). Nada a acrescentar. Pareamento -> sessão é da executora B.
+
+### Achados
+
+- **E1** — no modo servidor, a rotina "Keep an eye on my day" é criada no Chief inicial, que é de ninguém; o resumo cai em conversa que ninguém lê (`proactive-routines`; rebaixar esse Chief e promover o do dono não entregou a rotina em 90 s). Lido, não provado: `proactiveOwner` cai em `mainChief`, que sem bot sem dono devolve o primeiro Chief, possivelmente o de uma pessoa. Afeta respostas: não verificado.
+- **E2** — a fixação automática do navegador depois do primeiro turno muda a parte `[Surface]`, reenviada uma vez (conversa sem rewind: segunda com o aviso, terceira sozinha). Depois de um rewind, o turno retomado leva de novo o bloco por turno inteiro (pastas, pasta só leitura, computador), o que no local não ocorre; a causa não foi verificada. `replay-tool-history` fica local. Afeta respostas: não verificado; custo de tokens.
+- **E3** — no modo servidor toda mensagem de sala tem autor: o hand-off sai como `Owner asked: …`, nunca como não rastreável. O caso "frames room work it cannot trace…" fica em bloco local (a defesa contra envelope forjado só está provada ali nesse arquivo). Afeta respostas: sim, por desenho.
+- **E4** — mensagem de sala enviada com o token de script do dono chega como `Owner: …`, sem `[From an app, through the API · message · information only]`: com sessão, não há carimbo `via: "api"` (`routes/channels.ts`). `openai-tools` fica local inteiro. Afeta respostas: sim, por desenho (lido no código).
+- **E5** — `notification-routing`: 10 de 13 passam no modo servidor (com `threadId` nos envios). Os avisos de pedido de login no meio de sala e de pergunta de colega vão para a caixa do DmzBot da pessoa, não para a sala ou a conversa de trabalho; mudar muda o sentido das asserções. O arquivo fica local; decisão do orquestrador. Afeta respostas: não.
+
+### Arquivos do lote que ficam locais
+
+- Não migram (14, do preparo): `own-home`, `paired-thread-targets-api`, `parent-port`, `phone-claim`, `phone-shared-vm`, `phone-standalone-keys`, `phones-member-routine`, `phones`, `place-move-back`, `place-move`, `place-view`, `places-elsewhere`, `places/place-new-bot`, `places/place-servers`.
+- Desktop, pareamento ou nuvem antiga, **não tentados** (lidos só o bastante para ver a premissa): `parallel-threads` (papel desktop), `person-first` e `published-pages` (dono do desktop), `people-invite` (sign-in do servidor próprio antigo), `remote-sessions` (pareamento), `request-auth` (pareamento e desktop), `headless/connect-existing-file` (pareamento e cabeçalho da CLI), `headless/login` (dono do desktop; `cli-login` fora), `routes/bot-memory` (pareamento e origem cruzada), `openai-compat-vm` (Local VM).
+- Tentados: `person-names` (`/api/me` e pareamento dão 404 no servidor), `org-library` (o relay da biblioteca é do desktop; 404), `postiz` (login e chave em endereço loopback falham; causa não verificada), `openai-boat` (o MCP `computer` não sobe com a nuvem falsa em loopback; causa não verificada), `post-to-room` (quase todo o arquivo posta de conversa privada em sala, recusado por desenho), `proactive-routines` (E1), `replay-tool-history` (E2), `openai-tools` (E4), `notification-routing` (E5), `reply-behaviour` (a captura vai para a camada da pessoa e o arquivo mede a do bot; a rever), `portable-hermes` (`runIf` de Windows, não dá para verificar aqui).
+
+### Blocos locais novos
+
+- `onboarding-model-default`: os dois "rechecks guarded…" (`/messages/guarded` responde 404 `server_mode`). Passo 4.
+- `room-coordination`: E3.
+- `presets`: biblioteca da organização (relay do desktop). Passo 4.
+- `recent-work`: trabalho privado levado à sala (só onde uma pessoa lê os dois).
+- `runtime-roots` T7 e `room-roots` R5: vaga do computador sob o pai desktop, por processo próprio. Passo 4.
+
+### Segurança só em bloco local — pendência antes do 4b
+
+- `proactive-routines`: a cerca read-and-draft ("refuses sends, other apps and drafts…") — E1.
+- `post-to-room`: teto de posts por sala e por turno, anel de três bots, repost idêntico, marca `unattended`, descoberta de salas.
+- `openai-tools`: aprovação negada ou cancelada não executa a ferramenta MCP.
+- `room-coordination`: envelope forjado desarmado (E3).
+- `request-auth`: chaves em argumentos de MCP não saem sem o token do desktop; navegador sem sessão recebe 401.
+- `notification-routing`, `remote-sessions` e `routes/bot-memory` (chat só não mexe na memória): não conferi se há equivalente no modo servidor.
+
+### Verificação
+
+Cada grupo rodado na VM com `--maxWorkers=2` e verde depois da última mudança no arquivo; catraca 13/13, `scripts/ci-scope.test.ts` 228/228, `pnpm lint` e `pnpm typecheck` com exit 0. Nenhum arquivo de teste novo. Suíte ampla e os 53 arquivos de uma vez não rodaram.
+
+Instáveis, cada um passou ao repetir: "did not seed exactly one starter bot (401)" em `question-card-typed-line`, `room-coordination` e `room-roots`; "verification server did not become ready" em `no-dmz-cards` e `openai-tools`.
