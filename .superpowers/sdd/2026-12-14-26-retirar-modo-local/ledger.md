@@ -1020,3 +1020,11 @@ Os 35 e2e de UI migrados no L9 não rodaram na VM (precisam de agent-browser). D
 - Token de mutação do desktop: `server/identity/desktop-token.e2e.test.ts`, "gives the desktop's owner header no authority".
 
 A regra "todo lançamento diz o modo" saiu da catraca na virada: o padrão agora é o modo servidor, e a lista conta quem pede o local pelo nome.
+
+## Passo 4a.2: módulos usados pelo servidor saem de `electron/` (17/12)
+
+- `data-dir-lease`, `device-link-protocol`, `egress-addresses` e `skill-folder-plan` passam de `electron/` para `shared/`, com os testes; a leitura do endereço do servidor que os dois lados usam fica em `shared/server-origin.mjs`. Só muda o lugar: o desktop os importa de lá.
+- `scripts/testing/electron-import-ratchet.test.ts`: lista fechada dos imports de `electron/` vindos de `server/`, `shared/`, `src/` e `scripts/`; só diminui.
+- A guarda contra chamadas bloqueantes (`electron/cua-launch.test.mjs`) passa a cobrir também `shared/`.
+- Depois de juntar a `main` com o 4a.0: 372 testes em 10 arquivos (catraca, `ci-scope`, tamanho de arquivo, `safe-fetch`, portão de rede, vínculo de aparelhos, textos), limites de camada e typecheck sem erro. A suíte ampla fica no CI.
+- Limite: Windows não verificado (`docs/changes/decisions.md#windows-fora-do-ci`), inclusive os casos de Windows de `data-dir-lease`.

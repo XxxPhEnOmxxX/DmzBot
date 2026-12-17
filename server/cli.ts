@@ -42,7 +42,7 @@ import { readServerMode } from "./identity/server-mode.ts";
 import { cliCommand, cliPrefix } from "./cli-invocation.ts"; import { defaultDataDir, type DataHomes } from "./data-dir.ts";
 import { checkReach, envPublicUrl, lanProblem, localLinkBase, noRouteLines, publicUrlProblem, reachLines, waitForReach, type Route } from "./cli-reach.ts";
 import { lanUrl } from "./lan-address.ts";
-import { isLoopbackHost } from "../electron/server-address.mjs";
+import { isLoopbackHost } from "../shared/server-origin.mjs";
 import { describeMs, parseDuration, serveReadyTimeoutMs } from "./headless/args.ts";
 import { signInFromEnv, type AppConfig } from "./config.ts";
 

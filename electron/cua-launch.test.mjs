@@ -289,10 +289,13 @@ it("does not add blocking subprocess calls to Electron runtime modules", () => {
   const root = dirname(fileURLToPath(import.meta.url));
   // These synchronous ownership checks need separate lifecycle work: the boot ID read, the Windows creation-time query, Linux group validation.
   const allowed = { "data-dir-lease.mjs": 3, "cua-linux.cjs": 2 };
-  for (const entry of readdirSync(root, { recursive: true })) {
-    const name = String(entry).replaceAll("\\", "/");
-    if (!/\.(?:mjs|cjs)$/.test(name) || /(?:\.test\.|\.node-test\.|^vendor\/|^build-)/.test(name)) continue;
-    const matches = readFileSync(join(root, name), "utf8").match(/\b(?:spawnSync|execFileSync|execSync)\b/g) ?? [];
-    expect(matches.length, name).toBeLessThanOrEqual(allowed[name] ?? 0);
+  // The desktop app also runs the modules it shares with the server.
+  for (const folder of [root, join(root, "..", "shared")]) {
+    for (const entry of readdirSync(folder, { recursive: true })) {
+      const name = String(entry).replaceAll("\\", "/");
+      if (!/\.(?:mjs|cjs)$/.test(name) || /(?:\.test\.|\.node-test\.|^vendor\/|^build-)/.test(name)) continue;
+      const matches = readFileSync(join(folder, name), "utf8").match(/\b(?:spawnSync|execFileSync|execSync)\b/g) ?? [];
+      expect(matches.length, name).toBeLessThanOrEqual(allowed[name] ?? 0);
+    }
   }
 });
