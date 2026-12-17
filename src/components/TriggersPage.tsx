@@ -231,14 +231,14 @@ function usePauseAll(listed: readonly Automation[], everyAutomation: readonly Au
   const latest = useRef({ everyAutomation, actions });
   latest.current = { everyAutomation, actions };
   const switchable = listed.filter((automation) => automationStatus(automation).state !== "done");
-  const toResume = switchable.filter((automation) => !automation.enabled && pausedByAll.includes(automation.id));
+  const toResume = switchable.filter((automation) => !automation.enabled && !automation.pausedReason && pausedByAll.includes(automation.id));
   const toPause = switchable.filter((automation) => automation.enabled);
   const offer = switchable.length < 2 ? null : toResume.length ? "resume" : toPause.length ? "pause" : null;
 
   /** Turns back on those of `ids` still off, and keeps in the list's set only the ones that could not be. Looks them up
    * among all automations, so Undo still finds them after a search or filter change hid them from the list. */
   const resume = async (ids: readonly string[]) => {
-    const off = latest.current.everyAutomation.filter((automation) => !automation.enabled && ids.includes(automation.id) && automationStatus(automation).state !== "done");
+    const off = latest.current.everyAutomation.filter((automation) => !automation.enabled && !automation.pausedReason && ids.includes(automation.id) && automationStatus(automation).state !== "done");
     const resumed = await latest.current.actions.setAllEnabled(off, true);
     remember(off.map((automation) => automation.id).filter((id) => !resumed.includes(id)));
   };
