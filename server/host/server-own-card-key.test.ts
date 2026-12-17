@@ -60,7 +60,7 @@ function setup(options: { fullAccess?: boolean; servers?: Record<string, unknown
     team: { id: "in_0123", name: "this server" },
     server: { available: () => true, manages: (person: string) => managers.has(person), active: () => true, canChat: () => true, botOwner: () => ADA, bots: () => [] },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
-    audienceOf: (threadId) => (CHATS[threadId] ? `member:${CHATS[threadId]}` : "team"), requester: (threadId) => CHATS[threadId] ?? null, mint: () => "tok", mcpOAuth,
+    audienceOf: (threadId) => (CHATS[threadId] ? `member:${CHATS[threadId]}` : "team"), requester: (threadId) => CHATS[threadId] ?? null, turnActor: (threadId) => CHATS[threadId] ?? null, mint: () => "tok", mcpOAuth,
     botMcp: () => Object.fromEntries(Object.entries(cfg.mcpServers ?? {}).map(([name, raw]) => [name, { type: "http", ...(raw as object) } as McpServerSpec])),
     isOwnerLive: () => true, vaultSecret: (id) => vaultStore.secret(id),
     composio: { configured: () => false, mcpIntegration: async () => null, connectedServices: async () => ({}) } as never,

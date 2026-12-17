@@ -18,7 +18,7 @@ import { startFakeOAuth, type FakeOAuth } from "../testing/fake-oauth-server.ts"
 import { createTeamConnectionsHost } from "./team-connections-host.ts";
 
 const ADA = personKeyOf("id-ada"), BIA = personKeyOf("id-bia"), ADM = personKeyOf("id-admin");
-const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}`, "bia-chat": `member:${BIA}`, "adm-chat": `member:${ADM}`, "room-chat": "room:launch" };
+const AUDIENCES: Record<string, Audience> = { "ada-chat": `member:${ADA}`, "bia-chat": `member:${BIA}`, "adm-chat": `member:${ADM}`, "room-chat": "room:launch", "adm-routine": `member:${ADM}` };
 const OWNERS: Record<string, string | null> = { adas: ADA, bias: BIA, shared: null };
 const notes = (headers: Record<string, string> = {}, extra: Record<string, unknown> = {}) => ({ type: "http", url: "https://notes.example/mcp", headers, enabled: true, ...extra });
 
@@ -41,6 +41,8 @@ function setup(servers: Record<string, unknown> = { notes: notes() }, extra: Par
     },
     dataDir, cfg: () => cfg, adminOrigin: null, harnessUrl: "http://127.0.0.1:1",
     audienceOf: (threadId) => AUDIENCES[threadId] ?? "team", requester: (threadId) => requester[threadId] ?? null,
+    // A routine's turn: nobody asked for it in the chat, and it acts for its author.
+    turnActor: (threadId) => (threadId === "adm-routine" ? ADM : requester[threadId] ?? null),
     mint: () => "tok", mcpOAuth: new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") }),
     botMcp: () => Object.fromEntries(Object.entries(cfg.mcpServers ?? {}).map(([name, raw]) => {
       const server = raw as { url: string; headers: Record<string, string> };
@@ -76,6 +78,18 @@ describe("choosing who connects a server", () => {
     for (const [bot, thread] of [["adas", "bia-chat"], ["adas", "adm-chat"], ["bias", "bia-chat"], ["adas", "room-chat"], ["adas", "routine-chat"]] as const) {
       expect((await turn(bot, thread)).notes, `${bot} ${thread}`).toBeUndefined();
     }
+  });
+
+  it("lets an author's routine manage the company's servers without receiving the author's own", async () => {
+    const { choose, key, turn, host } = setup({ notes: notes(), docs: notes() });
+    await choose("person");
+    await key(admin(), "adm-own-key-000000");
+    host.people.setBot(ADM, "shared", null, true);
+    expect((await turn("shared", "adm-chat")).notes, "in the author's own chat it serves").toBeDefined();
+    expect(host.actsForAdmin("adm-routine", "gen")).toBe(true);
+    const routine = await turn("shared", "adm-routine");
+    expect(routine.docs).toBeDefined();
+    expect(routine.notes).toBeUndefined();
   });
 
   it("lists it in each person's My connections, only once chosen", async () => {
