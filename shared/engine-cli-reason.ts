@@ -10,6 +10,7 @@ export const ENGINE_CLI_REASON_CODES = [
   "cli-version-empty-recheck",
   "cli-version-permission",
   "cli-version-slow",
+  "engine-checking",
   "cli-version-no-report",
   "cli-not-engine",
   "cli-test-output-limit",
