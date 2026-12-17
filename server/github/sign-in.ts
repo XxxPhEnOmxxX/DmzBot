@@ -2,10 +2,11 @@
 // github.com; nothing is registered by the person or by DmzBot), or a pasted fine-grained token, or on This computer
 // the person's own GitHub CLI sign-in, which is only ever read.
 //
-// One sign-in per audience: `owner` off a Team Cloud (the server's one), a member's person key on one, each in its own
-// folder <data>/github/<audience>/ (config/: gh's config with the token, home/: gh's HOME). The data folder is never in a
-// bot's box, and this folder is kept out of backups (workspace-backup-policy.ts). A token is never logged, never in a
-// route's answer and never in a bot's environment: server code asks githubToken() for it.
+// One sign-in per audience: `owner` in local mode (the server's one), in <data>/github/owner/; in server mode (`team`)
+// each person's own, by their person key, in <data>/people-connections/github/<key>/, with a pasted token beside it
+// (person-tokens.ts). config/ is gh's config with the token, home/ gh's HOME. The data folder is never in a bot's box, and
+// both places are kept out of backups (workspace-backup-policy.ts). A token is never logged, never in a route's answer and
+// never in a bot's environment: server code asks githubToken() for it.
 //
 // Nothing here runs at start-up and nothing runs on a timer. A login lives in memory only: after a restart it is gone
 // (a gh that outlived the old server can still finish it, and then the folder simply shows signed in). Whether a saved
@@ -19,6 +20,7 @@ import type { VaultStore } from "../vault-store.ts";
 import { GH_SIGN_IN_FLOOR, loginArgs, ownGhEnv, personalGhEnv, type GhChild, type GhTools } from "./gh-cli.ts";
 import { hostsFileLogin, hostsFileToken, loginFailure, parseDeviceCode, parseScopes, parseStatusJson, parseStatusText, plain, tokenFrom, versionAtLeast, type GhAccount } from "./gh-output.ts";
 import { personalGhLogin } from "./personal-hosts.ts";
+import { personTokens } from "./person-tokens.ts";
 
 /** GitHub's device codes last 15 minutes (its `expires_in`, 900 s); gh does not print it. */
 export const DEVICE_CODE_TTL_MS = 15 * 60_000;
@@ -94,9 +96,9 @@ export interface GithubSignIn {
   forgetPerson(person: string): void;
 }
 
-export function githubFolders(dataDir: string, audience: string): { root: string; config: string; home: string } {
+export function githubFolders(dataDir: string, audience: string, team = false): { root: string; config: string; home: string } {
   if (!AUDIENCE.test(audience)) throw new GithubSignInError(403, "Sign in to this server to connect GitHub.");
-  const root = join(dataDir, "github", audience);
+  const root = team ? join(dataDir, "people-connections", "github", audience) : join(dataDir, "github", audience);
   return { root, config: join(root, "config"), home: join(root, "home") };
 }
 
@@ -104,6 +106,8 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
   const now = deps.now ?? Date.now;
   const fetchImpl = deps.fetchImpl ?? fetch;
   const audiences = new Map<string, Audience>();
+  const folders = (audience: string) => githubFolders(deps.dataDir, audience, deps.team);
+  const vault = deps.team ? personTokens((person) => folders(person).root) : deps.vault;
   const of = (audience: string): Audience => {
     let found = audiences.get(audience);
     if (!found) {
@@ -122,7 +126,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
     if (!key) throw new GithubSignInError(403, "Sign in to this server to connect GitHub.");
     return key;
   };
-  const hostsFile = (audience: string) => join(githubFolders(deps.dataDir, audience).config, "hosts.yml");
+  const hostsFile = (audience: string) => join(folders(audience).config, "hosts.yml");
   const ownLogin = (audience: string): string | null | undefined => {
     try {
       return hostsFileLogin(readFileSync(hostsFile(audience), "utf8"));
@@ -142,9 +146,9 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
   const ownGh = async (audience: string): Promise<string | null> => of(audience).attempt?.gh ?? (await personalForLogin()) ?? deps.tools.pinnedReady()
     ?? (deps.tools.pinnedOnDisk() ? await deps.tools.install().catch(() => null) : null);
   const ownEnv = (audience: string) => {
-    const folders = githubFolders(deps.dataDir, audience);
-    for (const folder of [folders.config, folders.home, join(folders.home, ".run")]) mkdirSync(folder, { recursive: true, mode: 0o700 });
-    return ownGhEnv(folders);
+    const own = folders(audience);
+    for (const folder of [own.config, own.home, join(own.home, ".run")]) mkdirSync(folder, { recursive: true, mode: 0o700 });
+    return ownGhEnv(own);
   };
 
   async function ghAccount(file: string, env: Record<string, string>): Promise<GhAccount | "signed-out" | null> {
@@ -272,7 +276,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       }
       return state.known;
     }
-    const saved = deps.vault.githubToken(audience);
+    const saved = vault.githubToken(audience);
     if (saved) {
       if (ask || state.known?.source !== "token") {
         const checked = await checkToken(saved.token, saved.login);
@@ -307,7 +311,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       state.last = undefined;
       state.stale = true;
       // One source at a time: a pasted token steps aside for the sign-in just made.
-      if (deps.vault.githubToken(audience)) deps.vault.setGithubToken(audience, null);
+      if (vault.githubToken(audience)) vault.setGithubToken(audience, null);
       return;
     }
     const failure = loginFailure(attempt.output);
@@ -420,8 +424,9 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
     if (checked.state !== "signed-in") throw new GithubSignInError(400, "GitHub did not accept this token. Check it and paste it again.");
     stopAttempt(audience);
     // One source at a time: the pasted token replaces DmzBot's own gh sign-in.
-    rmSync(githubFolders(deps.dataDir, audience).root, { recursive: true, force: true });
-    deps.vault.setGithubToken(audience, { token, login: checked.login });
+    rmSync(folders(audience).root, { recursive: true, force: true });
+    deps.remember?.(token);
+    vault.setGithubToken(audience, { token, login: checked.login });
     const state = of(audience);
     Object.assign(state, { known: checked, stale: false, last: undefined });
     return checked;
@@ -430,7 +435,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
   async function signOut(audienceIn: string): Promise<GithubSignInStatus> {
     const audience = must(audienceIn);
     stopAttempt(audience);
-    const ours = ownSignedIn(audience) || existsSync(githubFolders(deps.dataDir, audience).root) || deps.vault.githubToken(audience) !== null;
+    const ours = ownSignedIn(audience) || existsSync(folders(audience).root) || vault.githubToken(audience) !== null;
     if (!ours) {
       const shown = await readStatus(audience, {});
       if (shown.state !== "signed-out" && "source" in shown && shown.source === "cli") {
@@ -441,8 +446,8 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
     // Never `gh auth logout`: it also deletes the OS credential store's entries for github.com, which on This computer are
     // the person's own (gh-cli.ts). The token was only ever in this folder, so removing the folder forgets it; neither
     // revokes it on GitHub (docs: GitHub sign-in).
-    rmSync(githubFolders(deps.dataDir, audience).root, { recursive: true, force: true });
-    if (deps.vault.githubToken(audience)) deps.vault.setGithubToken(audience, null);
+    rmSync(folders(audience).root, { recursive: true, force: true });
+    if (vault.githubToken(audience)) vault.setGithubToken(audience, null);
     Object.assign(of(audience), { known: undefined, stale: false, last: undefined });
     return readStatus(audience, {});
   }
@@ -463,7 +468,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
         const result = await deps.tools.run(file, ["auth", "token", "--hostname", "github.com"], ownEnv(audience));
         return remember(result.code === 0 ? tokenFrom(result.stdout) : null);
       }
-      const saved = deps.vault.githubToken(audience);
+      const saved = vault.githubToken(audience);
       if (saved) return remember(saved.token);
       const own = deps.team ? null : deps.tools.personal();
       if (!own) return null;
@@ -484,7 +489,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
       const audience = resolve(audienceIn);
       if (!audience) return false;
       try {
-        return ownSignedIn(audience) || deps.vault.githubToken(audience) !== null || (!deps.team && deps.tools.personal() !== null && personalGhLogin() !== null);
+        return ownSignedIn(audience) || vault.githubToken(audience) !== null || (!deps.team && deps.tools.personal() !== null && personalGhLogin() !== null);
       } catch {
         return false;
       }
@@ -497,7 +502,7 @@ export function createGithubSignIn(deps: GithubSignInDeps): GithubSignIn {
         state.attempt.child?.kill("SIGTERM");
       }
       audiences.delete(person);
-      rmSync(githubFolders(deps.dataDir, person).root, { recursive: true, force: true });
+      rmSync(folders(person).root, { recursive: true, force: true });
     },
   };
 }
