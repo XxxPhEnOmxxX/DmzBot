@@ -10275,7 +10275,7 @@
   "serverError.department.confirmResponsibility": "Confirme por quais outras equipes este chefe de gabinete é responsável (acknowledgePeerScope)",
   "serverError.owner.teamOnly": "Só os bots de uma equipe respondem a alguém.",
   "serverError.owner.choose": "Escolha alguém de {team}.",
-  "serverError.owner.chiefConflict": "{name} já tem um chefe de gabinete. Remova a coroa de um deles primeiro.",
+  "serverError.owner.chiefConflict": "{name} já tem um chefe de gabinete nessa equipe (ou entre os bots sem equipe). Remova a coroa de um deles primeiro.",
   "serverError.owner.unassignedChiefConflict": "Essa pessoa já tem um chefe de gabinete. Remova a coroa de um deles primeiro.",
   "serverError.owner.departmentAdmin": "Só os administradores de {team} podem definir a quem os bots de uma equipe respondem.",
   "serverError.owner.unavailable": "Um ou mais bots estão indisponíveis.",
