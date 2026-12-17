@@ -73,9 +73,9 @@ Lido no código; nenhum dos quatro tem teste.
 
 ## PR 2: achado fora do plano
 
-`server/routes/internal-mcp.ts:419` (`applyMcpChange`) responde o cartão com `teamAdmin: () => true`. Para servidor da empresa, quem responde o cartão (inclusive "ligar") não tem `connectors.manage` conferido na resposta: só quem pode responder o cartão (`cardAnswerRefusal`, `server/index.ts:911`). Não corrigido. Para servidor "de cada pessoa" a permissão é conferida na resposta.
+Corrigido em 32db08a457: responder "sim" a um cartão que muda um servidor MCP (da empresa ou de cada pessoa) exige `connectors.manage` na sessão de quem responde, naquele momento, em conversa privada ou sala; recusar o cartão continua livre e o cartão fica aberto para quem pode. Servidor num computador emprestado segue como antes (a resposta é de quem o empresta). Testes: `routes/bot-messages-mcp.test.ts`.
 
-`server/identity/internal-route-permissions.ts:67`: qualquer mudança por `mcp_server` pede `connectors.manage`. Um membro não consegue, pelo bot, ligar a chave do cartão a um servidor já "de cada pessoa"; ele a põe em Minhas conexões.
+`server/identity/internal-route-permissions.ts:67`: qualquer mudança por `mcp_server` pede `connectors.manage`. Um membro não consegue, pelo bot, ligar a chave do cartão a um servidor já "de cada pessoa"; ele a põe em Minhas conexões. A recusa sai do portão de rotas (`server/host/internal-turn-gate.ts`), que só conhece a permissão que falta e não distingue o servidor: ela não manda a pessoa a Minhas conexões. Não mudado.
 
 ## PR 2: não provado
 

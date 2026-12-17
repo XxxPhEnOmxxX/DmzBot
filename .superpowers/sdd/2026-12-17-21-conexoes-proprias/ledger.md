@@ -61,3 +61,4 @@ Próximo: merge do PR 1 após o CI. PRs 2 e 3 em sessão nova, pela passagem do 
 | Chave dada por cartão em conversa privada | 78830591e9 | `server-own-card-key.test.ts` |
 | Bots de Minhas conexões; permissão ao responder o cartão | ed012713e7 | `server-own-card-key.test.ts` (vermelho antes) |
 | e2e no servidor real | d03fc1cfcd | `identity/personal-mcp.e2e.test.ts`; sem a ligação `vaultSecret` do `index.ts`, o caso da chave cai |
+| Cartão que muda servidor MCP pede a permissão de quem responde | 32db08a457 | `routes/bot-messages-mcp.test.ts` (vermelho antes), `server-own-card-key.test.ts` |
