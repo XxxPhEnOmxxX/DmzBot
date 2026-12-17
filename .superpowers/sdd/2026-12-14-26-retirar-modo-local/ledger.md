@@ -1036,3 +1036,7 @@ A regra "todo lançamento diz o modo" saiu da catraca na virada: o padrão agora
 
 - Biblioteca da organização: o usuário deixou a função sair com o modo local (decisão `#navegador-e-biblioteca`). Sai o
   teste de tela `org-library-ui.e2e.test.ts`; o código do produto sai no passo próprio.
+- `routine-run-feedback-ui`: procurava a lista antiga (`article`) e um diálogo com o resultado exato. Reescrito contra o
+  painel da página Automações, que é o mesmo nos dois modos, então não é perda da retirada. O diálogo (`EventDetails`)
+  só abre para chamadas: no calendário, clicar numa rotina abre o mesmo painel (`AutomationsCalendar.tsx`, `openItem`).
+  Não executado na VM, que não tem Chrome.

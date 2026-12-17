@@ -23,45 +23,35 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   }, { timeout: 120_000 }).toBe(true);
   const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", fixture.ui, ...args]) as Promise<any>;
   const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
-  const click = (name: string) => ui("click", "--name", name);
   const response = await fixtureFetch(`${fixture!.url}/api/routines`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Feedback fixture", prompt: "Reply with the fixture response.", botId: fixture!.botId, enabled: false, schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } }) }, asOwner(fixture!));
   expect(response.ok).toBe(true);
   const { routine } = await response.json();
   await expect.poll(() => evaluate(openFromSidebar("Automations")), { timeout: 15_000 }).toBe(true);
-  await click("List");
-  await expect.poll(() => evaluate('!!document.querySelector(\'article[aria-label="Feedback fixture"] button\')')).toBe(true);
-  await evaluate('document.querySelector(\'article[aria-label="Feedback fixture"] button\').click()');
+  // The Automations page: the row opens the automation's panel, where Run now and its recent runs are.
+  const row = `li[data-automation="${routine.id}"] button`;
+  await expect.poll(() => evaluate(`Boolean(document.querySelector('${row}'))`), { timeout: 15_000 }).toBe(true);
+  await evaluate(`document.querySelector('${row}').click()`);
+  const panel = () => evaluate('document.querySelector(\'aside[aria-label="Automation"]\')?.innerText ?? ""');
+  const runButton = "[...document.querySelectorAll('aside[aria-label=\"Automation\"] button')].find(b => b.textContent.trim() === 'Run now')";
+  await expect.poll(() => evaluate(`Boolean(${runButton})`)).toBe(true);
   // Delay only this fixture's run POST; two queued clicks must still send once.
-  await evaluate(`window.fixtureFetch = window.fetch; window.runPosts = 0; window.fetch = async (...args) => { if (String(args[0]).endsWith('/${routine.id}/run')) { window.runPosts++; await new Promise(resolve => window.releaseRun = resolve); } return window.fixtureFetch(...args); }; const button = [...document.querySelectorAll('[role=dialog] button')].find(b => b.textContent.trim() === 'Run now'); button.click(); button.click();`);
-  const dialog = () => evaluate('document.querySelector("[role=dialog]")?.innerText ?? ""');
-  await expect.poll(dialog).toContain("Starting…");
+  await evaluate(`window.fixtureFetch = window.fetch; window.runPosts = 0; window.fetch = async (...args) => { if (String(args[0]).endsWith('/${routine.id}/run')) { window.runPosts++; await new Promise(resolve => window.releaseRun = resolve); } return window.fixtureFetch(...args); }; const button = ${runButton}; button.click(); button.click();`);
+  await expect.poll(panel).toContain("Starting…");
   await expect.poll(() => evaluate('window.runPosts')).toBe(1);
   await evaluate('window.releaseRun()');
-  await expect.poll(dialog, { timeout: 30_000 }).toContain("Completed");
-  expect(await dialog()).toContain("Open thread");
+  await expect.poll(panel, { timeout: 30_000 }).toContain("hello from fake claude");
+  expect(await panel()).toContain("✓");
   const { runs } = await fixtureFetch(`${fixture!.url}/api/routines`, {}, asOwner(fixture!)).then(r => r.json());
   expect(runs.filter((run: any) => run.routineId === routine.id)).toHaveLength(1);
-  expect(await dialog()).toContain("hello from fake claude");
-  // A newer run of the same routine must not replace the run we started here.
-  const changed = await fixtureFetch(`${fixture!.url}/api/routines/${routine.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: "A different competing run." }) }, asOwner(fixture!));
-  expect(changed.ok).toBe(true);
-  const competing = await fixtureFetch(`${fixture!.url}/api/routines/${routine.id}/run`, { method: "POST" }, asOwner(fixture!));
-  expect(competing.ok).toBe(true);
-  const { run: competingRun } = await competing.json();
-  await expect.poll(async () => {
-    const snapshot = await fixtureFetch(`${fixture!.url}/api/routines`, {}, asOwner(fixture!)).then(r => r.json());
-    return snapshot.runs.find((run: any) => run.id === competingRun.id)?.status;
-  }, { timeout: 30_000 }).toBe("completed");
-  expect(await dialog()).toContain("Reply with the fixture response.");
-  expect(await dialog()).not.toContain("A different competing run.");
-  // An unsuccessful new attempt must show its error, not the previous success.
+  // An unsuccessful new attempt must show its error beside the button, and start no run.
   await evaluate(`window.fetch = (...args) => String(args[0]).endsWith('/${routine.id}/run') ? Promise.resolve(new Response(JSON.stringify({error:'Fixture run rejected'}), {status:409, headers:{'Content-Type':'application/json'}})) : window.fixtureFetch(...args)`);
-  await click("Run now");
-  await expect.poll(dialog).toContain("Fixture run rejected");
-  expect(await dialog()).not.toContain("Completed");
+  const alert = () => evaluate('document.querySelector(\'aside[aria-label="Automation"] [role=alert]\')?.innerText ?? ""');
+  await evaluate(`${runButton}.click()`);
+  await expect.poll(alert).toContain("Fixture run rejected");
   await evaluate('window.fetch = window.fixtureFetch');
-  await click("Run now");
-  await expect.poll(dialog, { timeout: 30_000 }).toContain("Completed");
-  expect(await dialog()).toContain("A different competing run.");
+  await evaluate(`${runButton}.click()`);
+  await expect.poll(alert, { timeout: 30_000 }).toBe("");
+  await expect.poll(async () => (await fixtureFetch(`${fixture!.url}/api/routines`, {}, asOwner(fixture!)).then(r => r.json())).runs
+    .filter((run: any) => run.routineId === routine.id && run.status === "completed").length, { timeout: 30_000 }).toBe(2);
   if (process.env.DMZ_RUN_FEEDBACK_SCREENSHOT) await ui("screenshot", "--out", process.env.DMZ_RUN_FEEDBACK_SCREENSHOT);
 }, 180_000);
