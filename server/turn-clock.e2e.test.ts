@@ -51,7 +51,7 @@ it("stamps every direct and room turn with the time it was sent", async () => {
     const prompt = promptWith(marker);
     expect(prompt, marker).toBeDefined();
     // A resumed session may be told first that its instructions changed; the stamp leads the person's words after that.
-    const match = CLOCK.exec(prompt!.replace(/^<system-reminder>[\s\S]*?<\/system-reminder>\n\n/, ""));
+    const match = CLOCK.exec(prompt!.replace(/^<system-reminder>\nThese parts of your instructions changed\.[\s\S]*?<\/system-reminder>\n\n/, ""));
     expect(match, prompt).not.toBeNull();
     expect([minute(from), minute(to)]).toContain(match![1]);
     expect(prompt!.match(/Current time when this message was sent/g)).toHaveLength(1);

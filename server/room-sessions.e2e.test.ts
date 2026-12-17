@@ -114,8 +114,7 @@ async function build(session: Awaited<ReturnType<typeof launchVerificationServer
     },
     /** Send one line to the room and wait for the round to end. */
     async send(channel: { id: string }, text: string, expected: string | null = "settled") {
-      // Typed in the person's session: a script token's line is shown to the bots as an app's.
-      expect((await api("POST", `/api/groups/${channel.id}/messages`, { text })).status).toBeLessThan(300);
+      await control("send-channel", "--channel", channel.id, "--text", text);
       if (expected) expect(await control("wait", "--channel", channel.id, "--timeout", "40")).toMatchObject({ status: expected });
     },
     messages: async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages`)).body.messages as Array<{ kind: string; role: string; text?: string; tool?: { name: string }; peerPost?: unknown }>,

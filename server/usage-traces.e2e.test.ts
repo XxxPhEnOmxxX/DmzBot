@@ -34,8 +34,7 @@ it("traces a person's message to the Chief through the teammate it delegated to 
       [chief.id]: { steps: [{ arguments: { bot_ids: [researcher.id], message: "Compare the pricing pages" } }], reply: "Assigned", resumeReply: "Pricing compared" },
       [researcher.id]: { steps: [{ tool: "list_bots", arguments: {} }, { tool: "list_rooms", arguments: {} }], reply: "Two pages compared" },
     }));
-    // The person asks in their session: a script's line is the API's, not theirs.
-    expect((await session.api!("POST", `/api/bots/${chief.id}/messages`, { threadId: chief.activeTaskId, text: "Launch the new pricing page by Friday" })).status).toBeLessThan(300);
+    await cli("send", "--bot", chief.id, "--task", chief.activeTaskId, "--text", "Launch the new pricing page by Friday");
     expect((await cli("wait", "--bot", chief.id, "--task", chief.activeTaskId, "--timeout", "30")).status).toBe("settled");
     const today = new Date().toISOString().slice(0, 10);
     const settled = async () => {

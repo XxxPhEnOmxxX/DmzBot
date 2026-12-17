@@ -684,15 +684,54 @@ Branch `dev/2026-12-14-26-p3c-testes-aux`. Lote: L6 (sem `runtime-roots.e2e`) e 
 | Id | O que acontece no modo servidor | Evidência | Afeta respostas |
 | --- | --- | --- | --- |
 | C1 | enquanto um trabalho delegado roda numa sala, a execução não é de ninguém: quem pediu não adianta linha nela (403 `waits_its_turn`) e, pela regra de `mayStop`, qualquer um que converse na sala pode pará-la (lido no código, não provado) | `server/room-steer-addressee.e2e.test.ts` no modo servidor, com o pedido pela sessão do dono: `POST …/queue/:id/steer` → 403. `server/index.ts:3551` cria a operação do trabalho delegado com `handedFor`, sem `requestMessageId`; `askerOf`, em `server/host/run-owner.ts`, só lê `requestMessageId` em sala | sim: a correção de quem pediu não entra no turno em andamento, só no seguinte |
+| C2 | nenhum turno é "do dono": `phones.turnOwner` é sempre nulo onde há login, e três usos dependem dele: o doctor pedido ao bot pula as verificações do servidor (provado); a ferramenta de tema recusa todos (provado); as configurações do app pelo bot recusam (lido, não provado) | `server/index.ts:11874` (`createSelfHelpHost` e `createThemeTool`); `server/app-settings/host.ts:103,170,213` (`notOwners`); `self-help.e2e` e `themes.tool.e2e` no modo servidor | sim |
+| C3 | nenhuma rota declara `GET /api/x/status`: o cartão X recebe 403 `route_undeclared`, o dono incluso | `server/routes/x-connector.ts:9,36`; `x-research.e2e` no modo servidor | não |
+| C4 | `GET /api/bots` omite departamento vazio, para o dono também; `GET /api/sidebar-sections` o lista | `server/routes/threads.ts:136`, `server/bot-visibility.ts:383`; `team-lifecycle.e2e` no modo servidor | não |
+| C5 | nenhuma conversa tem notas próprias: cada pessoa tem uma camada da memória (desenho no código; vai ao usuário como plano) | `server/index.ts:8274` (`team: PER_PERSON`), `server/thread-notes.ts:46`; `thread-memory.e2e` → `scoped: false` | sim |
+| C6 | `PATCH /api/bots/:id/model` não aceita `threadId`, mas recusa (409) sessão em bot com várias conversas | `server/routes/bot-settings.ts:122`, `server/routes/bot-patch.ts:170`, `server/routes/pinned-client-thread.ts:13` | não |
+| C7 | nenhum stream recebe `thread.deleted`: a conversa apagada já não é vista por ninguém e o filtro retira o id (provável raiz da 2026-12-16-08) | `server/bot-visibility.ts:658`; `thread-pages.e2e`, caso de exclusão | não |
 
 ### Ficam locais
 
 | Arquivo | Motivo | Sai com |
 | --- | --- | --- |
 | `server/room-steer-addressee.e2e.test.ts` | achado C1 | correção do C1 |
+| `self-help.e2e` (caso do doctor) | C2 | correção do C2 |
+| `themes.tool.e2e` | C2 | correção do C2 |
+| `x-research.e2e` (2 casos) | C3 | correção do C3 |
+| `team-lifecycle.e2e` | C4 | correção do C4 |
+| `thread-memory.e2e` | C5 | plano do usuário sobre o C5 |
+| `thread-pages.e2e` (caso de exclusão) | C7 | correção do C7 |
+| `routine-same-conversation.e2e` | 2026-12-16-13 (`threads delete` usa a rota em lote, 404) | 2026-12-16-13 |
+| `routine-results.e2e` (1º caso) | 2026-12-16-08 | 2026-12-16-08 |
+| `spend-cap-api` (caso dos auxiliares de memória) | 2026-12-16-15 | 2026-12-16-15 |
+| `shared-user-profile.e2e` (nome e endereço) | 2026-12-16-10; o endereço é o da conta por desenho | passo 4 |
+| `saved-login.e2e` | agent-browser desligado no modo servidor | passo 4 |
+| `tool-scope.e2e` (mudança durante turnos) | o caminho guardado de ampliar é o do chamador loopback (`server/routes/bot-patch.ts`) | passo 4 |
+| `team-setup.e2e` | nomeia um segundo Chief em outro departamento; há um Chief por pessoa (`shared/bot-owner.ts:25`). O modo servidor afirma isso em `team-map-api.test.ts`, "keeps one Chief per person across teams" | passo 4 |
+| `verification-fixture.e2e` | afirma o fixture local; no servidor o dono ganha um segundo bot inicial | passo 4 |
+| `usage-attribution.e2e` | enfileira e orienta uma conversa privada com duas pessoas, o que não há no servidor; a tentativa de dois servidores no mesmo arquivo não subiu o segundo (causa não achada) | passo 4 |
 
 ### Asserções trocadas
 
 - `skill-commands.e2e`: o shell do bot, sem sessão, deixava a linha chegar ao motor sem rodar a skill; no modo servidor a rota responde 401 e nada chega ao motor. A pessoa pareada virou o dono, pela sessão.
 - `usage-ledger-api`: não há `kind: "owner"` no modo servidor; a linha do dono é `kind: "user"` com o endereço dele. A pessoa do celular pareado virou uma administradora com quem o bot é compartilhado, em conversa própria; o cliente `client` virou um membro, com os mesmos 403.
 - `task-cwd-api`: a sessão `client` virou um membro com quem o bot é compartilhado; os dois 403 e o 201 ficam iguais.
+- `shared-user-profile`: o "Sobre mim" só vai em turno privado da própria pessoa; sala e prévia passam a afirmar que não vai.
+- `runtime-coordination`: a pergunta do colega chega ao Chief como cartão, não como linha "needs your input".
+- `room-sessions`: conversa privada não posta em sala; o pedido vem de outra sala. `voice-notes`, igual.
+- `spend-cap-api`: o aviso de gasto vai sem conversa (`threadId: ""`), decidido em `server/index.ts:1211` (quem pode ver gasto não precisa poder ler a conversa); vai só a quem tem `usage.manage`, e o teste já afirma que o membro não o recebe.
+- `usage-traces`: a origem é `person`, não `owner`. `turn-clock`: ignora só o aviso "These parts of your instructions changed" antes do carimbo.
+- `tool-scope` e `thread-only-model-pick`: o cliente pareado virou um membro com o bot compartilhado, que lê o bot; no segundo, `/model` é exercitado em bot de uma conversa só.
+- `thread-page-frames`: a sala recebe um segundo quadro sem página (audiência); conta-se o quadro com página.
+- `tested-ai` e os demais com servidor próprio: a pessoa é o dono semeado, pela sessão.
+
+### Notas
+
+- `verification-fixture.e2e`: o caso das CLIs falha igual nos dois modos nesta VM (`deepseek` lido como disponível); o teste não foi ajustado. No modo servidor falha também o caso do bot inicial (dois bots). Decide o CI.
+- `teammate-follow-ups.e2e`, caso F4: falhou uma vez por tempo com o arquivo inteiro e passou nas duas repetições; uma vez o fixture não semeou o bot inicial (401), sem log guardado.
+
+### Pendências antes do 4b
+
+- Equivalente de `DMZ_LOOPBACK_TRUST=service` (não é desta executora).
+- A recusa de `onBehalfOf` a membro só existe na rota guardada, que o modo servidor não tem; sai com ela.
