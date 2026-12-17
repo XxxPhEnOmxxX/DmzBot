@@ -32,7 +32,7 @@ const bot = (owner: string, extra: Partial<Bot> = {}): Bot => ({
   id: "scout", threadId: "thread-scout", name: "Scout", title: "", description: "", soul: "", createdBy: owner,
   notifications: true, color: "green", unread: false, messages: [], modelSelection: { instanceId: "claude", model: "claude-opus-5-5" }, ...extra,
 });
-const ana = { key: "p_ana", email: "ana@example.test", name: "Ana", role: "member" as const, you: true };
+const ana = { key: "p_ana", email: "ana@example.test", name: "Ana", role: "member" as const, you: true as const };
 const server = { people: [ana], me: ana, admin: false, needsYou: [], perPerson: true } satisfies TeamPeople;
 
 let host: HTMLDivElement;

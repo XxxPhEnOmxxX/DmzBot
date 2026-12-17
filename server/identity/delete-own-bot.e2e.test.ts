@@ -40,7 +40,6 @@ const remove = async (cookie: string, botId: string) => {
     await new Promise((done) => setTimeout(done, 200));
   }
 };
-const exists = async (botId: string) => ((await ok("GET", "/api/bots", gestor, undefined)).bots as { id: string }[]).some((bot) => bot.id === botId);
 const refused = async (botId: string) => {
   const res = await remove(ana, botId);
   expect({ status: res.status, body: res.body }).toEqual({ status: 403, body: REFUSAL });
