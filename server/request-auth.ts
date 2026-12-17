@@ -10,7 +10,7 @@ import { BOT_PROFILE_PATCH_FIELDS } from "./bot-profile.ts";
 import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
 import { denyReason as companionDenial, isCompanionNotice } from "../companion/src/routes.ts";
 import type { ServerTextParams } from "../shared/server-text.ts";
-import { userError, type UserError, type UserErrorKey } from "./user-errors.ts";
+import { userError, userErrorFields, type UserError, type UserErrorKey } from "./user-errors.ts";
 import { IDENTITY_SESSION_COOKIE, readServerMode } from "./identity/server-mode.ts";
 import { findRoute, judgeRoute } from "./identity/route-gate.ts";
 import { denyRoute } from "./identity/route-refusal.ts";
@@ -800,6 +800,19 @@ function secureTokenMatch(actual: string | undefined, expected: string): boolean
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/** How each admitted session's request was judged, to judge it the same way again. */
+const admitted = new WeakMap<IncomingMessage, () => RequestAuthResult>();
+
+/** Security invariant: a body can take minutes, so a handler that writes or spends from one asks this once the body is
+ * here. It puts the request to the gate again: the session still live, its person active, the route still theirs (401 or
+ * 403 thrown). Returns who the sender is now, for a handler that asks more than the route does. */
+export function requireSender(req: IncomingMessage, auth: RequestAuth): RequestAuth {
+  const again = admitted.get(req)?.();
+  if (!again) return auth;
+  if (!again.auth) throw Object.assign(new Error(again.error), { status: again.status }, userErrorFields(again));
+  return again.auth;
+}
+
 export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions): RequestAuthResult {
   const method = req.method ?? "GET";
   const path = options.url.pathname;
@@ -883,6 +896,8 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     // Redeeming a stream ticket does not renew: an unattended open stream must not keep a session alive.
     if (via !== "ticket") (serverMode ? identity! : options.sessions).renew(session.id);
     const scopes: readonly Scope[] = session.installation ? ["client"] : session.scopes;
+    // The first judgement is the gate's own; a later caller with narrower options does not replace it.
+    if (!admitted.has(req)) admitted.set(req, () => resolveRequestAuth(req, options));
     return { auth: { kind: "session", session, via, scopes, ...(principal ? { principal } : {}) }, status: 401, error: "" };
   }
 
