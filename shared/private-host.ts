@@ -1,1 +1,1 @@
-export { isLoopbackHost, isPrivateHost } from "../electron/server-address.mjs";
+export { isLoopbackHost, isPrivateHost } from "./server-origin.mjs";

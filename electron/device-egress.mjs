@@ -5,7 +5,7 @@ import { lookup } from "node:dns/promises";
 import { BlockList, connect as tcpConnect, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 
-import { addressClass, listed, ownAddresses, ownSubnets } from "./egress-addresses.mjs";
+import { addressClass, listed, ownAddresses, ownSubnets } from "../shared/egress-addresses.mjs";
 
 export const DEVICE_PORTS = Object.freeze([80, 443]);
 const CONNECT_MS = 10_000;

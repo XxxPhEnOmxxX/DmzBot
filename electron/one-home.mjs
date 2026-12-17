@@ -27,6 +27,7 @@
 // opens again what was on of them at My Cloud is switched on here (`back` with `kept`). The Admin is then told this
 // computer no longer counts as moved. Choosing otherwise again moves it again, as anyone's first move.
 import nativeText from "./native-text.cjs";
+import { QUIET_MS } from "./update-when-quiet.mjs";
 
 import { failureOf, rateLimited } from "./move-failure.mjs";
 import { gapKey, gapSummary, stayedBehind } from "./move-gaps.mjs";
@@ -36,8 +37,9 @@ export { rateLimited };
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const sentence = (value) => (typeof value === "string" && value.trim() ? value.trim().replace(/\s+/gu, " ").slice(0, 300) : null);
 
+export { QUIET_MS };
+
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
-export const QUIET_MS = 30_000;
 const BUSY_POLL_MS = 5_000;
 /** The longest a timer waits before it looks again: longer ones overflow Node's timers. */
 const LONGEST_WAIT_MS = 6 * HOUR;
