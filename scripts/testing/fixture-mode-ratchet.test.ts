@@ -169,7 +169,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/room-steer-addressee.e2e.test.ts",
   "server/room-stop-id.e2e.test.ts",
   "server/room-turns-per-member.e2e.test.ts",
-  "server/routes/bot-memory.test.ts",
   "server/routine-continuity.e2e.test.ts",
   "server/routine-cron.e2e.test.ts",
   "server/routine-delegation.e2e.test.ts",
