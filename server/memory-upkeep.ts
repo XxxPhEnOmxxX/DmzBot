@@ -1,13 +1,16 @@
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { MemoryModelRun, MemoryModelStatus } from "../shared/memory-model.ts";
 import { writeFileAtomic } from "./atomic.ts";
+import { baseBotId, isLayerId } from "./audience.ts";
 import { DATA_DIR } from "./config.ts";
 import { CaptureBuffer, captureItemLimit, capturePrompt, captureSize, heldBySkill, newCandidates, parseCandidates, statedInConversation, worthCapturing, type Candidate, type CaptureBatch, type CaptureTurn } from "./memory-capture.ts";
 import { DREAM_FIRST_LOOKBACK_MS, DREAM_MIN_CONVERSATIONS, dreamPrompt, parseDream, type DreamConversation } from "./memory-dream.ts";
 import { checkDreamFacts } from "./memory-fact-checks.ts";
 import { factIdentity, isExpired, lineFactIdentity, notebookIdentities, parseMemoryEntries } from "./memory-entries.ts";
+import { CAPTURE_MAX_TURNS, dropPending, savePending, takePending } from "./memory-capture-pending.ts";
 import { mergeTopicText } from "./memory-topics.ts";
 import { isForgotten } from "./profile-learned.ts";
 import { applyMoves, MAX_MOVES, organizeCandidates, organizePrompt, parseMoves } from "./memory-organize.ts";
@@ -17,8 +20,8 @@ import type { SideJobTextOptions } from "./side-jobs.ts";
 import { appendMemoryArchive, ARCHIVE_TOPIC, ensureWorkspace, listMemoryTopics, memoryDate, memoryEntry, memoryTopicIndex, readMemoryText, updateMemory, workspaceDir, writeMemoryFile, writeMemoryTopic } from "./workspace.ts";
 
 export { dreamConversations } from "./memory-dream.ts";
+export { CAPTURE_MAX_TURNS, MAX_PENDING_THREADS } from "./memory-capture-pending.ts";
 
-export const CAPTURE_MAX_TURNS = 6;
 /** One capture call reads at most this much of one bot's waiting chats; the rest wait for the next call. */
 export const CAPTURE_CALL_MAX_TURNS = 2 * CAPTURE_MAX_TURNS;
 export const CAPTURE_CALL_MAX_BYTES = 24_000;
@@ -31,7 +34,6 @@ export const MAX_TOPIC_CHECKS = 4;
 export const TIDY_CHECK_MS = 10 * 60_000;
 export const MIN_ENTRIES_FOR_CONTRADICTIONS = 5;
 const ARCHIVE_PATH = `memory/${ARCHIVE_TOPIC}`;
-export const MAX_PENDING_THREADS = 50;
 export const TOPIC_MAX_BYTES = 64 * 1024;
 
 export interface UpkeepEngine {
@@ -58,6 +60,8 @@ export function upkeepEnabled(bot: Pick<UpkeepBot, "memoryUpkeep" | "memoryEnabl
 
 export interface UpkeepDeps {
   bots: () => readonly UpkeepBot[];
+  /** The bot's memory layers the daily tidy-up also reads, each on its own (memory-layers.ts). */
+  layers?: (botId: string) => readonly string[];
   bot: (id: string) => UpkeepBot | undefined;
   engine: (botId: string) => UpkeepEngine | null;
   busy: (botId: string) => boolean;
@@ -122,6 +126,8 @@ interface UpkeepState {
     lastModel?: MemoryModelRun;
     /** The last time a dream's model call answered: the next dream reads the chats after it. */
     dreamedTo?: number;
+    /** A layer's notes as the last complete tidy-up left them, as a digest: unchanged, it makes no model call. */
+    tidied?: string;
   }>;
 }
 
@@ -151,80 +157,20 @@ function saveState(state: UpkeepState): boolean {
   }
 }
 
-interface PendingCapture {
-  batches: { botId: string; threadId: string; turnIds: string[] }[];
-}
-
-function pendingPath(): string {
-  return join(DATA_DIR, "memory-capture-pending.json");
-}
-
-function savePending(batches: readonly CaptureBatch[]): void {
-  const byThread = new Map<string, { botId: string; threadId: string; turnIds: string[] }>();
-  for (const batch of batches) {
-    const ids = batch.turns.map((turn) => turn.turnId).filter((id): id is string => typeof id === "string" && id.length > 0);
-    if (!ids.length) continue;
-    const key = `${batch.botId}\n${batch.threadId}`;
-    const entry = byThread.get(key) ?? { botId: batch.botId, threadId: batch.threadId, turnIds: [] };
-    entry.turnIds.push(...ids.filter((id) => !entry.turnIds.includes(id)));
-    byThread.set(key, entry);
-  }
-  if (!byThread.size) return;
-  const state: PendingCapture = {
-    batches: [...byThread.values()].slice(-MAX_PENDING_THREADS).map((entry) => ({ ...entry, turnIds: entry.turnIds.slice(-CAPTURE_MAX_TURNS) })),
-  };
-  try {
-    mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-    writeFileAtomic(pendingPath(), `${JSON.stringify(state)}\n`, { mode: 0o600 });
-  } catch {
-  }
-}
-
-/** Removed before replay, so a start that fails part way never replays them twice. */
-function takePending(): PendingCapture["batches"] {
-  let raw: string;
-  try {
-    raw = readFileSync(pendingPath(), "utf8");
-  } catch {
-    return [];
-  }
-  rmSync(pendingPath(), { force: true });
-  try {
-    const parsed = JSON.parse(raw) as Partial<PendingCapture>;
-    if (!Array.isArray(parsed?.batches)) return [];
-    return parsed.batches
-      .filter((batch) => batch && typeof batch.botId === "string" && typeof batch.threadId === "string" && Array.isArray(batch.turnIds))
-      .slice(-MAX_PENDING_THREADS)
-      .map((batch) => ({ botId: batch.botId, threadId: batch.threadId, turnIds: batch.turnIds.filter((id): id is string => typeof id === "string").slice(-CAPTURE_MAX_TURNS) }));
-  } catch {
-    return [];
-  }
-}
-
-function dropPending(botId: string): void {
-  let parsed: Partial<PendingCapture>;
-  try {
-    parsed = JSON.parse(readFileSync(pendingPath(), "utf8")) as Partial<PendingCapture>;
-  } catch {
-    return;
-  }
-  if (!Array.isArray(parsed?.batches)) return;
-  const kept = parsed.batches.filter((batch) => batch?.botId !== botId);
-  if (kept.length === parsed.batches.length) return;
-  try {
-    if (kept.length) writeFileAtomic(pendingPath(), `${JSON.stringify({ batches: kept })}\n`, { mode: 0o600 });
-    else rmSync(pendingPath(), { force: true });
-  } catch {
-    // best effort: a deleted bot's saved turns are refused at capture anyway
-  }
-}
-
 function readRaw(botId: string, relative: string): string | null {
   try {
     return readMemoryText(join(workspaceDir(botId), relative));
   } catch {
     return null;
   }
+}
+
+/** What a tidy-up reads: MEMORY.md and the topic files, never the archive or a folder. */
+function notesDigest(botId: string): string {
+  const hash = createHash("sha256");
+  const topics = listMemoryTopics(botId).map((topic) => topic.name).filter((name) => name !== ARCHIVE_TOPIC).map((name) => `memory/${name}`);
+  for (const path of ["MEMORY.md", ...topics]) hash.update(JSON.stringify([path, readRaw(botId, path)]));
+  return hash.digest("hex");
 }
 
 async function askModel(engine: UpkeepEngine, prompt: string, timeoutMs = MODEL_TIMEOUT_MS, onMemoryModel?: SideJobTextOptions["onMemoryModel"]): Promise<string | null> {
@@ -350,11 +296,15 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     for (const batch of open) batch.dirty = true;
   };
 
-  const ask = (botId: string, engine: UpkeepEngine, prompt: string, timeoutMs?: number) => {
+  /** Whose last model call got no answer, so a layer's tidy-up is not taken as complete. */
+  const unanswered = new Set<string>();
+  const ask = async (botId: string, engine: UpkeepEngine, prompt: string, timeoutMs?: number) => {
     const started = generation;
-    return askModel(engine, prompt, timeoutMs, engine.memoryModel?.model ? (lastModel) => {
+    const answer = await askModel(engine, prompt, timeoutMs, engine.memoryModel?.model ? (lastModel) => {
       if (!cancelled(started) && upkeepEnabled(deps.bot(botId))) record(botId, { lastModel });
     } : undefined);
+    if (answer === null) unanswered.add(botId);
+    return answer;
   };
 
   const track = <T>(promise: Promise<T>): Promise<T> => {
@@ -662,15 +612,19 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     const stopped: TidyReport = { at, expired: 0, duplicates: 0, superseded: 0, deferred: 0, contradictionsChecked: false, note: "Memory upkeep is off or paused; no further changes were made." };
     if (cancelled(started) || !upkeepEnabled(bot)) return stopped;
     ensureWorkspace(botId);
-    const organized = await organize(botId);
+    const layer = isLayerId(botId);
+    // A layer nothing changed in gets only what needs no model: expired notes and exact duplicates.
+    const quiet = layer && loaded().bots[botId]?.tidied === notesDigest(botId);
+    unanswered.delete(botId);
+    const organized = quiet ? 0 : await organize(botId);
     if (cancelled(started) || !upkeepEnabled(deps.bot(botId))) return stopped;
     const first = readRaw(botId, "MEMORY.md") ?? "";
-    const engine = deps.engine(botId);
+    const engine = quiet ? null : deps.engine(botId);
     const candidates = contradictionCandidates(first, today);
     let contradictions: Contradiction[] = [];
     let contradictionsChecked = false;
     let note: string | undefined;
-    if (!engine?.generateText) note = NO_TEXT_ENGINE;
+    if (!engine?.generateText) note = quiet ? undefined : NO_TEXT_ENGINE;
     else if (candidates.length < MIN_ENTRIES_FOR_CONTRADICTIONS) note = `Contradictions are checked from ${MIN_ENTRIES_FOR_CONTRADICTIONS} notes on.`;
     else {
       const answer = await ask(botId, engine, contradictionPrompt(candidates));
@@ -758,7 +712,8 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
       topicsDeferred,
       ...(note ? { note } : {}),
     };
-    record(botId, { lastTidy: report, topicCursor });
+    const complete = quiet || (Boolean(engine?.generateText) && !unanswered.has(botId) && !topicsDeferred && before === first);
+    record(botId, { lastTidy: report, topicCursor, ...(layer ? { tidied: complete ? notesDigest(botId) : undefined } : {}) });
     if (report.expired || report.duplicates || report.superseded || organized) log(`memory upkeep: tidied ${bot?.name ?? botId} — ${report.expired} expired, ${report.duplicates} duplicate(s), ${report.superseded} contradicted`);
     return report;
   }
@@ -875,6 +830,21 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     return !last || memoryDate(new Date(last)) < memoryDate(current);
   }
 
+  /** One layer at a time, after its bot; one that fails waits for tomorrow and never holds up the next. */
+  async function tidyLayers(botId: string, started: number): Promise<void> {
+    for (const layer of deps.layers?.(botId) ?? []) {
+      // Asked again for each: a pause or a switch can come while an earlier layer is being read.
+      if (cancelled(started) || !deps.bots().some((bot) => bot.id === botId) || !upkeepEnabled(deps.bot(layer))) return;
+      if (deps.busy(layer) || !due(layer)) continue;
+      try {
+        await tidy(layer);
+      } catch (error) {
+        log(`memory upkeep: tidy failed for ${layer}: ${(error as Error).message}`);
+        record(layer, { lastTidy: { at: now().getTime(), expired: 0, duplicates: 0, superseded: 0, deferred: 0, contradictionsChecked: false, note: "The tidy-up failed." } });
+      }
+    }
+  }
+
   async function tick(): Promise<void> {
     const started = generation;
     if (cancelled(started)) return;
@@ -890,6 +860,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
             log(`memory upkeep: tidy failed for ${bot.id}: ${(error as Error).message}`);
           }
         }
+        await tidyLayers(bot.id, started);
         if (cancelled(started)) return;
         try {
           if (deps.busy(bot.id) || !dreamDue(bot.id)) continue;
@@ -917,8 +888,9 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
       dropQueued(botId);
       dropPending(botId);
       const state = loaded();
-      if (!state.bots[botId]) return;
-      delete state.bots[botId];
+      const gone = Object.keys(state.bots).filter((id) => baseBotId(id) === botId);
+      if (!gone.length) return;
+      for (const id of gone) delete state.bots[id];
       unsaved = true;
       flush();
     },
