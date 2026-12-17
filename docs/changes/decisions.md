@@ -2532,3 +2532,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - no modo servidor, quando a pessoa não tem Chief, o turno falho de um bot dela ganha a tentativa automática única que o modo local dá, e o DmzBot dela recebe o aviso de como terminou;
   - o DmzBot da pessoa continua sem nascer Chief ([decisão](#respostas-antes-do-4b)) e não ganha outro poder de Chief;
   - vale só para os bots da própria pessoa; o que falhou na conversa de outra pessoa não chega a ele.
+
+<a id="postiz-na-rede-da-empresa"></a>
+
+## 2026-12-17 — O Postiz na rede da empresa, liberado por um administrador
+
+- **Pergunta:** "Posso registrar essa mudança, com a liberação do endereço do Postiz feita só por administrador?"
+- **Citação:** "POde"
+- **Escopo:** 2026-12-17-44.
+- **Validade:** até a entrega da 2026-12-17-44.
+- **Efeito:**
+  - está aprovado registrar e desenhar; por abrir exceção num bloqueio fixo da ADR 0012, o desenho volta ao usuário antes do código;
+  - direção do desenho: só um administrador libera, e só o endereço exato do Postiz da empresa; o resto da máquina e da rede privada segue bloqueado.
