@@ -1,5 +1,6 @@
 // Wires app-event automations into the server: the manager, the routes the app and the bot tools use, and the chat
 // receipts. No event service is connected, so they are unavailable. index.ts builds it once and hands it what it needs.
+import { editorOf, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { ServerResponse } from "node:http";
 
 import { botMayWatchApp, type AppEventCatalog } from "../shared/app-triggers.ts";
@@ -24,6 +25,8 @@ type Bot = RosterMember & {
 type Connected = Record<string, { connected: boolean; accounts: Array<{ id: string; alias?: string; status: string }> }>;
 
 export interface AppTriggerHostDeps {
+  /** Server mode only. */
+  authority?: AutomationAuthority;
   file?: string;
   store: AppTriggerRequestStore & { bot(id: string): Bot | null | undefined };
   /** "self-hosted" when the owner saved their own Composio key, which app events do not support. */
@@ -53,6 +56,8 @@ export interface InternalTriggerContext {
   canCommit: () => boolean;
   /** Whether this turn may know of the routine: on a Team Cloud one that lives in someone's private chat only in theirs. */
   routineShown?: (routine: Routine) => boolean;
+  /** Server mode: whoever asked for this turn. */
+  by?: Editor;
 }
 
 const GUEST_REFUSAL = "Only the Cloud's owner can make a bot watch their connected apps. Tell the person to ask from their own conversation.";
@@ -68,7 +73,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     return { available: false as const, reason: mode === "self-hosted" ? "self-hosted" as const : "unavailable" as const };
   };
   const manager = new AppTriggerManager({
-    file: deps.file,
+    file: deps.file, authority: deps.authority,
     broker,
     service,
     connectedApps: deps.connectedApps,
@@ -134,14 +139,14 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
           ...(body.config && typeof body.config === "object" ? { config: body.config as Record<string, unknown> } : {}),
           ...(body.runOn === "cloud" ? { runOn: "cloud" as const } : {}),
           ...(body.sameConversation === true ? { sameConversation: true } : {}),
-        });
+        }, editorOf(auth));
         return json(res, 201, { trigger });
       }
       const match = path.match(/^\/api\/app-triggers\/([\w-]+)(?:\/(test))?$/);
       if (!match) return PASS;
       const id = match[1]!;
       if (match[2] === "test" && method === "POST") {
-        const result = await manager.runNow(id);
+        const result = await manager.runNow(id, editorOf(auth));
         return result ? json(res, 202, result) : json(res, 404, { error: "no such automation" });
       }
       if (!match[2] && method === "PATCH") {
@@ -156,7 +161,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
           ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
           ...(typeof body.sameConversation === "boolean" ? { sameConversation: body.sameConversation } : {}),
         };
-        const trigger = await manager.update(id, patch);
+        const trigger = await manager.update(id, patch, {}, editorOf(auth));
         return trigger ? json(res, 200, { trigger }) : json(res, 404, { error: "no such automation" });
       }
       if (!match[2] && method === "DELETE") {
@@ -191,7 +196,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     if (url.searchParams.get("includeAddress") !== "1" || !shown) return json(res, 200, listing);
     if (shown.kind !== "webhook") return json(res, 200, { ...listing, trigger: { ...shown, addressRefused: "Only an automation another app sends to (a webhook) has an address." } });
     const owner = deps.store.bot(ownerId);
-    const address = owner ? addressFor({ from: context.from, owner, guestDriven: context.guestDriven, outsideDriven: context.outsideDriven() }, deps.webhooks, shown.id, deps.webhookBase()) : {};
+    const address = owner ? addressFor({ from: context.from, owner, guestDriven: context.guestDriven, outsideDriven: context.outsideDriven(), by: context.by }, deps.webhooks, shown.id, deps.webhookBase()) : {};
     return json(res, 200, { ...listing, trigger: { ...shown, ...address } });
   };
 
@@ -210,7 +215,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
       return json(res, 403, { error: `${owner.name} has not been given access to ${appLabel(app)}. Ask the person to allow it under the bot's Access settings; do not retry until they have.` });
     }
     try {
-      const applied = await requests.submit({ botId: input.from.id, threadId: input.threadId, operation: { ...input.operation, forBot: input.forBot }, from: input.sender, canCommit: input.canCommit });
+      const applied = await requests.submit({ botId: input.from.id, threadId: input.threadId, operation: { ...input.operation, forBot: input.forBot }, from: input.sender, canCommit: input.canCommit, by: input.by });
       deps.audit({ threadId: input.threadId, requestId: applied.requestId, botId: input.from.id, botName: input.from.name,
         tool: applied.action === "create" ? "create_trigger" : "manage_trigger", summary: applied.summary });
       return json(res, 201, applied);
@@ -225,7 +230,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     routes,
     internalRoutes,
     submit,
-    undo: (args: { botId: string; threadId: string; requestId: string }) => requests.undo(args),
+    undo: (args: { botId: string; threadId: string; requestId: string; by?: Editor }) => requests.undo(args),
     isApp: (id: string) => manager.get(id) !== null,
     /** For the run scheduler, right before a queued run starts: why this app-event run may not. */
     runRefusal,
