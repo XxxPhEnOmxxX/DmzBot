@@ -9,7 +9,7 @@ import { isJson, parseBots, type LoginRouteDeps } from "./logins.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface VaultRouteDeps {
-  logins: Pick<LoginRouteDeps, "list" | "botExists" | "onePassword" | "bitwarden" | "bitwardenSecrets">;
+  logins: Pick<LoginRouteDeps, "list" | "remove" | "botExists" | "onePassword" | "bitwarden" | "bitwardenSecrets">;
   secrets: Pick<VaultStore, "listSecrets" | "saveSecret" | "receiveSecret" | "updateSecret" | "removeSecret">;
   /** A linked password manager's secrets, listed beside the saved ones and changed only in the manager. */
   linked?: () => LinkedSecret[];
@@ -20,6 +20,7 @@ export interface VaultRouteDeps {
 }
 
 const SECRETS = "/api/vault/secrets";
+const LOGINS = "/api/vault/logins/";
 const ID = /^[\w-]{1,128}$/u;
 
 export const VAULT_ERRORS = {
@@ -52,12 +53,19 @@ export function createVaultRoutes(deps: VaultRouteDeps): RouteHandler {
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
       const { bitwarden, bitwardenSecrets } = deps.logins;
       if (!reader.team) {
-        return json(res, 200, { logins: [], secrets: deps.secrets.listSecrets(reader), onePassword: { connected: false }, ...(bitwarden ? { bitwarden: { connected: false } } : {}),
+        return json(res, 200, { logins: deps.logins.list(reader), secrets: deps.secrets.listSecrets(reader), onePassword: { connected: false }, ...(bitwarden ? { bitwarden: { connected: false } } : {}),
           ...(bitwardenSecrets ? { bitwardenSecrets: { connected: false } } : {}) });
       }
-      return json(res, 200, { logins: [...deps.logins.list(), ...deps.logins.onePassword.list(), ...(bitwarden?.list() ?? []), ...(bitwardenSecrets?.list() ?? [])],
+      return json(res, 200, { logins: [...deps.logins.list(reader), ...deps.logins.onePassword.list(), ...(bitwarden?.list() ?? []), ...(bitwardenSecrets?.list() ?? [])],
         secrets: [...deps.secrets.listSecrets(reader), ...(deps.linked?.() ?? [])], onePassword: deps.logins.onePassword.status(),
         ...(bitwarden ? { bitwarden: bitwarden.status() } : {}), ...(bitwardenSecrets ? { bitwardenSecrets: bitwardenSecrets.status() } : {}) });
+    }
+    // A person's own logins: theirs to delete without the permission the company's take (routes/logins.ts).
+    if (path.startsWith(LOGINS)) {
+      if (method !== "DELETE") return json(res, 405, { error: "method not allowed" });
+      const id = path.slice(LOGINS.length);
+      const own = deps.logins.list(reader).some((login) => login.id === id && login.own);
+      return own && deps.logins.remove(id) ? json(res, 200, { ok: true }) : json(res, 404, { error: "no such login" });
     }
     if (path !== SECRETS && !path.startsWith(`${SECRETS}/`)) return json(res, 404, { error: "not found" });
     if (!reader.team && method !== "DELETE") return json(res, 403, { error: "Only an admin can add or change a secret in the Vault." });

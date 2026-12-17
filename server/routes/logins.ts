@@ -3,12 +3,15 @@ import { LOGIN_FIELD_MAX, loginPlace, normalizeLoginHost, onePasswordKeyShape, t
 import { parseAccessToken } from "../host/bitwarden-secrets-api.ts";
 import { bitwardenServerUrl } from "../host/bitwarden-vault.ts";
 import { ONE_PASSWORD_NO_VAULTS, onePasswordKeyProblem } from "../onepassword.ts";
-import type { LoginPatch, NewLogin } from "../vault-store.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import type { LoginPatch, NewLogin, VaultReader } from "../vault-store.ts";
 import { parseTotpKey, type TotpKey } from "../totp.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface LoginRouteDeps {
-  list(): LoginSummary[];
+  /** Whose logins this session lists and changes (host/vault-readers.ts); the company's alone when absent. */
+  reader?(auth: RequestAuth): VaultReader;
+  list(reader?: VaultReader): LoginSummary[];
   create(input: NewLogin): LoginSummary;
   update(id: string, patch: LoginPatch): LoginSummary | null | "taken";
   remove(id: string): boolean;
@@ -157,7 +160,7 @@ export function createLoginRoutes(deps: LoginRouteDeps): RouteHandler {
     if (path !== "/api/logins" && !path.startsWith("/api/logins/")) return PASS;
     res.setHeader("cache-control", "no-store");
     if (path === "/api/logins" && method === "GET") {
-      return json(res, 200, { logins: [...deps.list(), ...deps.onePassword.list(), ...(deps.bitwarden?.list() ?? []), ...(deps.bitwardenSecrets?.list() ?? [])],
+      return json(res, 200, { logins: [...deps.list(deps.reader?.(ctx.auth)), ...deps.onePassword.list(), ...(deps.bitwarden?.list() ?? []), ...(deps.bitwardenSecrets?.list() ?? [])],
         onePassword: deps.onePassword.status(), ...(deps.bitwarden ? { bitwarden: deps.bitwarden.status() } : {}),
         ...(deps.bitwardenSecrets ? { bitwardenSecrets: deps.bitwardenSecrets.status() } : {}) });
     }
@@ -248,6 +251,8 @@ export function createLoginRoutes(deps: LoginRouteDeps): RouteHandler {
     if (/^bitwarden(?::|%3a)/iu.test(id)) return json(res, 409, { error: LOGIN_ERRORS.bitwardenReadOnly });
     if (/^bitwarden-secrets(?::|%3a)/iu.test(id)) return json(res, 409, { error: LOGIN_ERRORS.bitwardenSecretsReadOnly });
     if (!ID.test(id)) return json(res, 404, { error: "no such login" });
+    // Security: another person's own login is answered exactly as one that does not exist, an admin included.
+    if (!deps.list(deps.reader?.(ctx.auth)).some((login) => login.id === id)) return json(res, 404, { error: "no such login" });
     if (method === "DELETE") {
       return deps.remove(id) ? json(res, 200, { ok: true }) : json(res, 404, { error: "no such login" });
     }
