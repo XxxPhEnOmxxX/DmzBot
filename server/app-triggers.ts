@@ -1,7 +1,8 @@
 // App-event automations: the store (DATA_DIR/app-triggers.json), their copies on the connected-apps service kept in
 // step without the person (reconciliation), and the long-poll that turns each queued event into a routine run. One
 // path on desktop, headless and Cloud: Composio posts to the service, this server collects from it.
-import { savedAuthor, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import { savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import type { AutomationPause } from "../shared/routines.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -108,6 +109,7 @@ const storedSchema = z.object({
   ]).optional().catch(undefined),
   sourceThreadId: z.string().optional(),
   createdBy: z.string().transform(savedAuthor).optional().catch(undefined),
+  pausedReason: z.string().transform(savedPause).optional().catch(undefined),
   preferredThreadId: z.string().min(1).optional(),
   lastReportedThreadId: z.string().min(1).optional(),
   sameConversation: z.boolean().optional().catch(undefined),
@@ -246,6 +248,10 @@ export class AppTriggerManager {
         console.error(`app triggers: ignoring unreadable ${this.file}: ${error instanceof SyntaxError ? "invalid JSON" : error instanceof Error ? error.message : "unreadable"}`);
       }
     }
+    options.authority?.register({
+      kind: "app", list: () => this.triggers, pause: (id, reason) => this.pauseForAuthority(id, reason), resume: (id) => this.pauseForAuthority(id, undefined),
+      cancelQueued: (id) => this.options.runs.cancelQueued(id, "The automation was paused before this event's run started"),
+    });
   }
 
   list(): AppTrigger[] {
@@ -338,6 +344,19 @@ export class AppTriggerManager {
       }
       throw error;
     }
+  }
+
+  /** Pauses it for want of authority, or with no reason takes such a pause away (host/automation-authority.ts). */
+  pauseForAuthority(id: string, reason: AutomationPause | undefined): void {
+    const trigger = this.triggers.find((candidate) => candidate.id === id);
+    if (!trigger) return;
+    this.assertWritable();
+    Object.assign(trigger, { pausedReason: reason, enabled: !reason, updatedAt: this.now() });
+    if (reason) this.options.runs.cancelQueued(trigger.id, "The automation was paused before this event's run started");
+    this.save();
+    this.emitTrigger(trigger);
+    // The service copy follows in turn; events that still arrive are skipped while it is off.
+    void this.exclusive(() => this.applyEnabled(trigger.remote.triggerId)).catch((error: unknown) => this.log(`could not set ${id} at the connected-apps service: ${String(error)}`));
   }
 
   async update(id: string, patch: AppTriggerPatch, options: { protectInstructions?: boolean } = {}): Promise<AppTrigger | null> {
@@ -549,6 +568,7 @@ export class AppTriggerManager {
     }
     const data = event.event.data ?? {};
     for (const trigger of this.bound(event.triggerId)) {
+      this.options.authority?.check("app", trigger.id);
       if (!trigger.enabled) {
         this.record(trigger, event, "skipped", { reason: "paused" });
         continue;

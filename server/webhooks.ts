@@ -1,4 +1,5 @@
-import { savedAuthor, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import { savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import type { AutomationPause } from "../shared/routines.ts";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -166,6 +167,7 @@ const storedWebhookSchema = z.object({
   maxPendingRuns: maxPendingRunsSchema.optional().catch(undefined),
   sameConversation: z.boolean().optional().catch(undefined),
   createdBy: z.string().transform(savedAuthor).optional().catch(undefined),
+  pausedReason: z.string().transform(savedPause).optional().catch(undefined),
   secretHash: z.string().regex(/^[a-f0-9]{64}$/),
   /** The current secret, sealed under WEBHOOK_KEY_FILE beside this file, so the person and the owning bot get the same
    * address back. Never in a public trigger or a workspace backup; absent for a webhook made before it was kept. */
@@ -422,6 +424,10 @@ export class WebhookManager {
         console.error(`webhooks: ignoring unreadable ${this.file}: ${reason}`);
       }
     }
+    options.authority?.register({
+      kind: "webhook", list: () => this.list(), pause: (id, reason) => this.pauseForAuthority(id, reason), resume: (id) => this.pauseForAuthority(id, undefined),
+      cancelQueued: (id) => this.options.cancelQueued?.(id, "The webhook was paused before this delivery started"),
+    });
   }
 
   list(): WebhookTrigger[] {
@@ -514,6 +520,17 @@ export class WebhookManager {
     this.save();
     this.emit(trigger);
     return publicTrigger(trigger);
+  }
+
+  /** Pauses it for want of authority, or with no reason takes such a pause away (host/automation-authority.ts). */
+  pauseForAuthority(id: string, reason: AutomationPause | undefined): void {
+    const trigger = this.webhooks.find((candidate) => candidate.id === id);
+    if (!trigger) return;
+    this.assertWritable();
+    Object.assign(trigger, { pausedReason: reason, enabled: !reason, updatedAt: this.now() });
+    if (reason) this.options.cancelQueued?.(trigger.id, "The webhook was paused before this delivery started");
+    this.save();
+    this.emit(trigger);
   }
 
   update(id: string, value: JsonValue): WebhookTrigger | null {
@@ -710,6 +727,7 @@ export class WebhookManager {
   /** Everything a delivery must clear before it can touch anything: pause, bot, event type, duplicates, queue depth, rate.
    *  An ignored or duplicate event comes back as its finished receipt. */
   private admit(trigger: StoredWebhookTrigger, event: WebhookEvent, byPerson: boolean, now: number): { deliveryId: string } | { receipt: WebhookReceiveResult } {
+    if (this.options.authority?.check("webhook", trigger.id) && byPerson) fail(409, "This webhook is paused until someone with the permission takes it over");
     if (!trigger.enabled && !byPerson) fail(409, "This webhook is paused");
     if (this.options.botState(trigger.botId) === "missing") fail(410, "The assigned bot no longer exists");
 

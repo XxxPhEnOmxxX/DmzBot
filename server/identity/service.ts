@@ -139,6 +139,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
 
     /** Told with the people of a profile whenever its permissions or code rule change. */
     onPermissionsChanged: services.administration.onPermissionsChanged,
+    onPersonChanged: services.administration.onPersonChanged,
 
     /** The registry of local mode answers the server's questions about sessions; here they are identity.db's. */
     takeOverSessions(registry: SessionRegistry): void {

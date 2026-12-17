@@ -36,7 +36,7 @@ import { attachmentPathsOf } from "./routine-attachments.ts"; import { cloneRout
 import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from "./routine-load.ts";
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
 import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts"; import { refuseKeptComputer } from "./routine-computer.ts";
-import { sanitizeInput } from "./routine-input.ts"; import type { AutomationAuthority, Editor } from "./host/automation-authority.ts"; import { dropRoutineBot, earliestLanePlan, occurrenceRoutineId, freeLaneBots, lanesPaused, occurrenceRow, onLane, routineBots, runLane, updatedRoutineBots } from "./routine-lanes.ts";
+import { sanitizeInput } from "./routine-input.ts"; import { PAUSED_FOR_AUTHORITY, refusal, type AutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { holdRoutine, routineSource } from "./routine-authority.ts"; import type { AutomationPause } from "../shared/routines.ts"; import { dropRoutineBot, earliestLanePlan, occurrenceRoutineId, freeLaneBots, lanesPaused, occurrenceRow, onLane, routineBots, runLane, updatedRoutineBots } from "./routine-lanes.ts";
 import { applyCheckResult, codedLine, keptRunOutput, nothingNewLine, routineLine, runLineFields, type RoutineLine, type RoutineLineCodes, type RoutineTroubleCode } from "./routine-lines.ts";
 import { checkHold, CHECK_BOOT_HOLD_MS, codeFirst, type CheckHold } from "./routine-check-pacing.ts";
 import type { RoutineScriptInput } from "./routine-script.ts";
@@ -56,7 +56,7 @@ export type RoutineTarget = "bot" | "room-goal";
 export type RoutineGoalStatus = Exclude<GroupGoalRunStatus, "working">;
 
 export interface Routine extends RoutineTroubleCode {
-  id: string; /** Server mode: the person it belongs to (host/automation-authority.ts). */ createdBy?: string;
+  id: string; /** Server mode (host/automation-authority.ts). */ createdBy?: string; pausedReason?: AutomationPause;
   name: string;
   prompt: string;
   target: RoutineTarget;
@@ -304,7 +304,7 @@ export class RoutineManager {
     this.file = options.file ?? join(DATA_DIR, "routines.json"); this.disk = new OwnedFile(this.file, { mode: 0o600 });
     this.now = options.now ?? Date.now;
     this.bootedAt = this.now(); this.ledger = new Occurrences(this.file, this.now, options.home?.machine); this.watch = new RunWatch(options.turnLive);
-    this.load();
+    this.load(); options.authority?.register(routineSource(this));
   }
 
   /** Reads routines.json into memory; false while it is there but cannot be read, when nothing in memory is trusted or saved. */
@@ -505,6 +505,13 @@ export class RoutineManager {
     this.saveLater();
     this.emitRun(run);
     return cloneRun(run);
+  }
+
+  /** Pauses it for want of authority, or with no reason takes such a pause away (routine-authority.ts). */
+  pauseForAuthority(id: string, reason: AutomationPause | undefined): void {
+    const routine = this.routines.find((one) => one.id === id); if (!routine) return; this.assertWritable(); let stopped: ReturnType<typeof holdRoutine>;
+    this.commitMutation(() => { stopped = holdRoutine(routine, this.runs, reason, this.now(), (schedule) => this.initialOccurrence(schedule, this.now())); });
+    for (const run of stopped?.cancelled ?? []) this.emitRun(run); interruptRunTurns(stopped?.waited ?? [], this.options); this.emitRoutine(routine);
   }
 
   create(input: RoutineInput, request?: RoutineRequestCommitFor<"create">, by?: Editor): Routine {
@@ -708,7 +715,7 @@ export class RoutineManager {
         return committed ? cloneRun(committed) : null;
       }
     }
-    const routine = this.routines.find((r) => r.id === id);
+    if (this.options.authority?.check("routine", id)) throw refusal(PAUSED_FOR_AUTHORITY); const routine = this.routines.find((r) => r.id === id);
     if (!routine) return null;
     let run!: RoutineRun;
     const allocations: ResultsThreadAllocation[] = [], others: RoutineRun[] = [];
@@ -990,7 +997,7 @@ export class RoutineManager {
         this.options.onReadable?.(); for (const routine of this.routines) this.emitRoutine(routine);
       }
       for (const threadId of this.slowStops.sweep()) interruptRunTurns(this.runs.filter((run) => run.threadId === threadId).slice(-1), this.options);
-      this.ledger.beat(); for (const run of this.watch.lost(this.runs, now)) this.settleFailure(run, ROUTINE_TURN_GONE, {});
+      this.options.authority?.reconcile(); this.ledger.beat(); for (const run of this.watch.lost(this.runs, now)) this.settleFailure(run, ROUTINE_TURN_GONE, {});
       for (const run of this.runs) {
         const over = runOverLimit(run, this.clock, now), ended = wakeRetryEnded(run, now, this.routines.find((routine) => routine.id === run.routineId)); if (ended !== null) { this.failRun(run, ended); continue; }
         if (over) await this.stopRun(Object.assign(run, over.codes), over.text, "limit-reached");
