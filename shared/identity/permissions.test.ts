@@ -45,14 +45,14 @@ describe("permission catalog", () => {
     expect(holdsAll(new Set<Permission>(), [])).toBe(true);
   });
 
-  it("takes away what waits for per-person connections when bots.manage is missing, and leaves a member their own bots", () => {
+  it("takes away what waits for per-person data when bots.manage is missing, and leaves a member their own connections and bots", () => {
     const held = new Set<Permission>(PERMISSIONS);
     expect(effectivePermissions(held).size).toBe(18);
     held.delete("bots.manage");
     const effective = effectivePermissions(held);
-    for (const p of ["connections.own", "webhooks.create"] as const) expect(effective.has(p)).toBe(false);
-    for (const p of ["bots.create", "rooms.create"] as const) expect(effective.has(p)).toBe(true);
-    expect(effective.size).toBe(15);
+    expect(effective.has("webhooks.create")).toBe(false);
+    for (const p of ["connections.own", "bots.create", "rooms.create"] as const) expect(effective.has(p)).toBe(true);
+    expect(effective.size).toBe(16);
   });
 
   it("names and explains every permission and group in both catalogs", () => {
