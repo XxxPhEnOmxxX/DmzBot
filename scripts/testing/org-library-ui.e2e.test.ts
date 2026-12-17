@@ -11,6 +11,7 @@ import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner, ownerRequest } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const FIXTURES = join(ROOT, "shared", "package-fixtures");
@@ -59,6 +60,7 @@ describe("the organization library in the real renderer", () => {
     child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
       cwd: ROOT, env: { ...process.env, DMZ_TEST_ORG_LIBRARY_KEY: key }, stdio: ["ignore", "pipe", "pipe"],
     });
+    stopAfterTest(child);
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
     child.stderr!.on("data", (chunk: Buffer) => { stderr += String(chunk); });
     child.on("error", (error) => { stderr += error.message; });

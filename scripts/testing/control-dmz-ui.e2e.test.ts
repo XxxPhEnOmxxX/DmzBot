@@ -16,6 +16,7 @@ import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner, previewOf } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CLI = join(ROOT, "scripts", "control-dmz.ts");
@@ -53,6 +54,7 @@ function launch(args: string[]): Promise<Launched> {
     const child = spawn(process.execPath, ["--experimental-strip-types", CLI, "ui", "launch", "--server-mode", ...args], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32",
     });
+    stopAfterTest(child);
     const killGroup = (signal: NodeJS.Signals) => {
       if (child.pid && process.platform !== "win32") {
         try { process.kill(-child.pid, signal); return; } catch { /* group already gone */ }

@@ -13,6 +13,7 @@ import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR, agentBrowser, sessionEnv, type UiHandle } from "./control-dmz-ui.ts";
 import { asOwner } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const forced = process.env.DMZ_UI_E2E === "1";
@@ -85,6 +86,7 @@ afterAll(async () => {
   child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--server-mode"], {
     cwd: ROOT, env: { ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, stdio: ["ignore", "pipe", "pipe"],
   });
+  stopAfterTest(child);
   let stdout = "", stderr = "";
   child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
   child.stderr!.on("data", (chunk: Buffer) => { stderr += String(chunk); });

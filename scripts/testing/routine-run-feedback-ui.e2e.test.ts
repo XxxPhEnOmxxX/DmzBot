@@ -5,6 +5,7 @@ import { runControlDmz } from "../control-dmz.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner } from "./ui-owner.ts";
+import { stopAfterTest } from "./ui-launcher.ts";
 
 let child: ChildProcess | undefined;
 afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
@@ -13,6 +14,7 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   const root = fileURLToPath(new URL("../..", import.meta.url));
   let output = "";
   child = spawn(process.execPath, ["--experimental-strip-types", "scripts/control-dmz.ts", "ui", "launch", "--server-mode"], { cwd: root, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+  stopAfterTest(child);
   child.stdout!.on("data", chunk => { output += chunk; });
   let fixture: { ui: string; url: string; botId: string };
   await expect.poll(() => {

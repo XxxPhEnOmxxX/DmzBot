@@ -9,6 +9,7 @@ import { expect, it } from "vitest";
 
 import { launchRestartableServer, type RestartableServer } from "../../server/testing/restartable-server.ts";
 import { runControlDmz } from "../control-dmz.ts";
+import { closeBrowserSession } from "../../server/browser-engine.ts";
 import { agentBrowser, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-dmz-ui.ts";
 import { mountPreview } from "./preview-fixture.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
@@ -97,8 +98,18 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   const handle: UiHandle = { url: server.url, previewUrl: preview.previewUrl, session: `dmz-journey-${server.port}`, binary: tools.binary, home: server.dataDir, botId: Object.values(options.bots)[0]!, logPath: server.logPath, chrome: tools.chrome, cookie: server.auth!.cookie, token: server.auth!.token };
   const browserEnv = sessionEnv(handle);
   const browser = (...args: string[]) => agentBrowser(tools.binary, browserEnv, args, 120_000);
-  await browser("set", "viewport", "1280", "800");
-  await browser("open", preview.previewUrl);
+  const close = async () => {
+    await closeBrowserSession(tools.binary, browserEnv);
+    await preview.close();
+  };
+  // An open that fails hands the caller nothing to close.
+  try {
+    await browser("set", "viewport", "1280", "800");
+    await browser("open", preview.previewUrl);
+  } catch (error) {
+    await close();
+    throw error;
+  }
   const handlePath = join(server.dataDir, "ui.json");
   writeFileSync(handlePath, JSON.stringify(handle));
   const ui = (verb: string, ...args: string[]) => runControlDmz(["ui", verb, "--ui", handlePath, ...args]) as Promise<Record<string, any>>;
@@ -147,10 +158,6 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   };
   const say = async (bot: string, message: string, thread?: string) => { await openChat(bot, thread); await ui("type", "--name", `Message ${bot}`, "--text", message); await ui("press", "--keys", "Enter"); };
   const noOverflow = async (where: string) => expect(await evaluate("document.scrollingElement.scrollWidth - window.innerWidth"), `horizontal overflow on ${where}`).toBeLessThanOrEqual(1);
-  const close = async () => {
-    await browser("close").catch(() => {});
-    await preview.close();
-  };
   return { ui, evaluate, click, screenshot, text, clickIn, fill, select, rowText, rowStatus, flip, switchState, openRow, panel, card, cardText, clickCard, reload, openAutomations, openChat, say, noOverflow, browser, close };
 }
 
