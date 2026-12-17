@@ -1,3 +1,4 @@
+import { agentPermissionRefusal } from "./internal-turn-gate.ts";
 import type { McpChangeRequest } from "../../shared/mcp-request.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
@@ -38,6 +39,9 @@ export function mcpDecisionText(request: McpChangeRequest): string {
 
 type CardLine = { id: string; card?: OptionCardData };
 
+/** `manages`: whether the session answering holds connectors.manage now. */
+export type McpCardAnswer = { botId: string; threadId: string; requestId: string; behavior: string; manages?: boolean };
+
 export interface McpRequestOptions {
   store: {
     messagesFor(threadId: string): readonly CardLine[];
@@ -49,6 +53,8 @@ export interface McpRequestOptions {
   answer(threadId: string, messageId: string, text: string): boolean;
   decide(row: { threadId: string; requestId: string; botId: string; summary: string; decision: Decision }): void;
   language?(threadId: string): string | undefined;
+  /** Whether turning the card's change on takes connectors.manage: it changes what the company's bots reach. */
+  needsManager?(request: McpChangeRequest): boolean;
 }
 
 type Respond = { status: number; body: Record<string, unknown> };
@@ -84,7 +90,7 @@ export class McpRequestService {
   }
 
   /** Null when no MCP card has this id. */
-  async respond(args: { botId: string; threadId: string; requestId: string; behavior: string }, ownerReview: boolean): Promise<Respond | null> {
+  async respond(args: McpCardAnswer, ownerReview: boolean): Promise<Respond | null> {
     const message = this.find(args.threadId, args.requestId);
     const card = message?.card, request = card?.mcpRequest;
     if (!message || !card || !request) return null;
@@ -94,6 +100,10 @@ export class McpRequestService {
       return { status: 403, body: { error: "Approve MCP server changes from the desktop app or a paired Full-access device. In a local browser, wait until every bot is idle." } };
     }
     const duplicate = Boolean(card.answered || card.dismissed || card.expired);
+    // Security: whoever answers, not whoever asked or whose chat it is, holds the permission now. The card stays for them.
+    if (args.behavior === "allow" && !duplicate && args.manages !== true && this.options.needsManager?.(request)) {
+      return { status: 403, body: agentPermissionRefusal("connectors.manage") };
+    }
     let settled = request;
     if (!duplicate) {
       if (this.resolving.has(request.requestId)) return { status: 409, body: { error: "This change is already being applied." } };

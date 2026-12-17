@@ -49,3 +49,49 @@ Plano: `docs/contexts/provedores-e-ferramentas/plans/2026-12-17-conexoes-propria
 - `server/index.ts` não pode crescer em linhas.
 
 **Adiantamento do motor (parte 2, fora do PR 1).** A parte 1 está feita: o turno de quem tem apps próprios não apaga o lançamento salvo do bot (`server/engine-prestart.ts`, `note`). Falta pôr `composioOwn` em `STARTS_AHEAD`, e só com e2e provando que um motor adiantado nunca serve outra pessoa: bearer, cache da lista MCP, desligar, desconectar, concessão retirada e pessoa desativada entre o adiantamento e o turno. Commit próprio, com o PR 2 ou sozinho. Se algum caso não fechar, fica sem adiantamento e mede-se a demora.
+
+## PR 2: o que entrou
+
+Quem tem `connectors.manage` escolhe, por servidor, "cada pessoa conecta o seu" (nada muda sozinho). A pessoa entra com o próprio login ou põe a própria chave em Apps → Minhas conexões (Postiz incluído), e só os bots que ela liberou usam, nas conversas privadas dela, com conferência a cada chamada. Chave dada por cartão em conversa privada fica no Cofre dela; o servidor guarda só o ponteiro. Só com a caixa ligada e aprovada.
+
+## PR 2: para o corpo do PR
+
+- Ao tornar um servidor "de cada pessoa", salas, rotinas e webhooks deixam de usá-lo (a tela confirma antes). Voltar para a empresa guarda as credenciais das pessoas sem uso; remover o servidor apaga.
+- O retorno do login usa `DMZ_PUBLIC_URL`; sem ele a tela diz o motivo. Quem usa o DmzBot por outro endereço não tem o cookie no retorno: o login é recusado ali e a saída é colar o endereço de retorno na tela.
+- "Desconectar" uma chave dada por cartão apaga só o ponteiro; o segredo é da pessoa e sai em Settings → Vault.
+- A chave dada por cartão serve aos bots liberados em Minhas conexões; a lista de bots do item do Cofre vale só para os outros usos dele.
+
+## PR 2: o que a pessoa não tem com servidor próprio (decidir antes do 4b)
+
+`engineMcp` (`server/host/team-connections-host.ts:541`) deixa de fora os servidores de cada pessoa. Com isso, comparado ao servidor da empresa e ao modo local:
+
+- **Telas de MCP App:** `server/chat-apps-mcp.ts:211`, `:273`, `:356` e `:396` leem `mountedServers` (`server/index.ts:11624`), que é `engineMcp`: a tela não abre.
+- **Skills de MCP:** `server/mcp-skills.ts:260` e `:272`, mesma origem: não são listadas nem lidas.
+- **"Sempre permitir":** `server/index.ts:6200-6206` e `:11358` montam a chave da permissão com `engineMcp`: o pedido de ferramenta dele não casa com um servidor configurado, e a permissão não é oferecida por servidor.
+- **Lista de servidores no prompt da prévia:** `server/index.ts:2748`.
+
+Lido no código; nenhum dos quatro tem teste.
+
+## PR 2: achado fora do plano
+
+Corrigido em 32db08a457: responder "sim" a um cartão que muda um servidor MCP (da empresa ou de cada pessoa) exige `connectors.manage` na sessão de quem responde, naquele momento, em conversa privada ou sala; recusar o cartão continua livre e o cartão fica aberto para quem pode. Servidor num computador emprestado segue como antes (a resposta é de quem o empresta). Testes: `routes/bot-messages-mcp.test.ts`.
+
+`server/identity/internal-route-permissions.ts:67`: qualquer mudança por `mcp_server` pede `connectors.manage`. Um membro não consegue, pelo bot, ligar a chave do cartão a um servidor já "de cada pessoa"; ele a põe em Minhas conexões. A recusa sai do portão de rotas (`server/host/internal-turn-gate.ts`), que só conhece a permissão que falta e não distingue o servidor: ela não manda a pessoa a Minhas conexões. Não mudado.
+
+## PR 2: não provado
+
+- Caixa real (bubblewrap): os testes usam broker real sem a caixa; o e2e põe o broker no lugar dela.
+- O e2e abre ao processo do servidor as portas dos fakes em loopback (`server/testing/loopback-fakes-hooks.mjs`, via `--import`); o produto não tem essa chave, e a trava de endereço é provada em `bot-box/broker-fixed-blocks.test.ts`.
+- Com login OAuth, trocar de conta no meio da conversa não recusa as chamadas (só sair); resposta já em curso não é cortada.
+- "Testar" um Postiz pessoal na tela de servidores sonda o endereço cadastrado, não o da chave da pessoa.
+- Admin com o Postiz já em "cada pessoa" não muda o endereço dele pelo cartão.
+- Nada com Composio, Postiz ou MCP reais.
+
+## PR 2: scripts de verificação (ainda no modo local, passo 3d)
+
+- `scripts/verify-mcp-sign-in.ts` deve passar a provar, no modo servidor: o administrador escolhe "cada pessoa"; duas pessoas entram em Minhas conexões; o retorno só termina no navegador de quem começou; o bot de uma não usa o login da outra; sem `DMZ_PUBLIC_URL` a tela diz o motivo; o login da empresa continua para os outros servidores.
+- `scripts/verify-postiz.ts` deve provar: a empresa define o endereço; cada pessoa escolhe login (só Postiz Cloud) ou chave; a chave de uma vai ao endereço de chave e nunca serve a outra; a credencial não volta à tela.
+
+## 2026-12-17-45 (junto no PR 2): login da empresa só de quem começou
+
+No modo servidor, o login da empresa num servidor MCP só termina no navegador de quem o começou, enquanto ainda tiver `connectors.manage`; o colar do endereço vale só na sessão que começou; sessão sem pessoa não começa (409). Vale para a tela e o cartão. Commit 76c255e39a; `server/routes/server-company-mcp-sign-in.test.ts` e o terceiro caso de `identity/personal-mcp.e2e.test.ts` (cookie real: outro administrador 403, quem começou 200).

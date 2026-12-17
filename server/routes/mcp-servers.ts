@@ -4,14 +4,13 @@ import { McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp-oauth.t
 import { isRemoteMcpServer, mcpServerBody, mcpServerNotFound, mcpServerServes, parseMcpServerMutation, parseMcpServersImport, parseStoredMcpServer, type StoredMcpServer } from "../mcp-registry.ts";
 import type { McpProbeResult } from "../mcp-probe.ts";
 import { isVaultItemId } from "../vault/mcp-keys.ts";
-import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { toolBudgetOf } from "../tool-budgets.ts";
 import { isLoopbackHost, isProxied, provesSameOrigin, requestOrigin } from "../request-auth.ts";
+import { sessionPerson } from "./team-connections.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type { json } from "../harness/http.ts";
-import { sessionMember } from "./team-phone.ts";
 
 type ListedMcpServer = { name: string; enabled: boolean; bot?: string; offFor?: readonly string[] };
 
@@ -107,8 +106,8 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
         const result = await config.test(name, {
           signal: controller.signal,
           person: (url) => {
-            const member = auth.kind === "session" ? sessionMember(auth.session) : null;
-            return member ? deps.teamConnections.people.connection(personKey({ id: "", email: member.member.email }), name, url) : null;
+            const who = sessionPerson(auth);
+            return who ? deps.teamConnections.people.connection(who.person, name, url) : null;
           },
           lender: deps.lender?.(auth) ?? null,
         });
@@ -158,7 +157,10 @@ export function createMcpServerRoutes(deps: McpServerRouteDeps): RouteHandler {
             ? mcpCallbackOrigin(provesSameOrigin(req) ? requestOrigin(req) : null,
               [savedCustomDomain(), FALLBACK_PUBLIC_URL])
             : null;
-          const started = await mcpOAuth.start(name!, url, undefined, owner, { remote, origin });
+          const person = auth.kind === "session" ? sessionPerson(auth)?.person ?? null : null;
+          // A sign-in nobody is known to have started could never be finished (team-connections-host.ts mcpCallback).
+          if (deps.teamConnections.rules && !person) return json(res, 409, { ...userError("serverError.mcp.signInNoPerson") });
+          const started = await mcpOAuth.start(name!, url, undefined, owner, { remote, origin, person });
           if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
             mcpOAuth.revokeOwner(owner);
             return json(res, 401, { error: "Your session ended. Start a new sign-in." });

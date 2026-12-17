@@ -2621,6 +2621,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - "Não existe essa do dono do Bot compartilhar o acesso ao mesmo bot para outra pessoa"; bot usado por várias pessoas é da organização, do setor ou da equipe, e "quem define isso é o admin";
   - o admin "pode permitir que bots pessoais de outras pessoas possam conversar com o bot da organização, do setor". Hoje só o DmzBot de cada pessoa alcança esses bots; para os outros bots pessoais falta plano próprio.
 
+<a id="porta-443-no-ci"></a>
+
+## 2026-12-17 — O teste do instalador libera a porta 443 na máquina do GitHub
+
+- **Pergunta:** "Posso abrir esse ajuste no teste do instalador (2026-12-17-53)?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-53.
+- **Validade:** enquanto o CI usar máquinas hospedadas pelo GitHub.
+- **Efeito:** o teste para o serviço que ocupa a porta 80 ou 443 da máquina temporária e o inicia de novo no fim; o instalador do produto e a conferência de portas dele não mudam.
+
 <a id="webhooks-chief-e-sites-internos"></a>
 
 ## 2026-12-17 — Webhooks só do autor, tentativas em nome de quem pediu e sites internos no navegador

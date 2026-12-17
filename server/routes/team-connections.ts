@@ -5,6 +5,7 @@ import { userError } from "../user-errors.ts";
 //   POST /api/team/my-connections/apps/:slug/connect            → { url }   their own sign-in to the app (a new tab)
 //   DELETE /api/team/my-connections/apps/:slug
 //   POST /api/team/my-connections/mcp/:name/sign-in             → { auth }  their own sign-in to the server (a new tab)
+//   POST /api/team/my-connections/mcp/:name/sign-in/:flow { callbackUrl }  → { auth }  the redirect they pasted back
 //   PUT /api/team/my-connections/mcp/:name/key { value, url? }              their own key, never read back
 //   DELETE /api/team/my-connections/mcp/:name
 // The Admin's Cloud page calls these with a session it opened for the person asking (a User's is a client session).
@@ -13,12 +14,13 @@ import type { AdminActionRow } from "../admin-activity.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
 import type { AppConfig } from "../config.ts";
 import { PERSONAL_APPS, type TeamConnectionsHost } from "../host/team-connections-host.ts";
-import { McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp-oauth.ts";
+import { httpsOrigin, McpOAuthError, McpSignInError, mcpCallbackOrigin } from "../mcp-oauth.ts";
 import { isRemoteMcpServer, mcpServerNotFound, parseStoredMcpServer } from "../mcp-registry.ts";
 import { personKey } from "../person-key.ts";
-import { provesSameOrigin, requestOrigin, type RequestAuth } from "../request-auth.ts";
+import { provesSameOrigin, requestOrigin, type RequestAuth, signedInBrowser } from "../request-auth.ts";
 import { APP_SLUG, appLabel, MCP_NAME, personKeyHeader } from "../team-connections.ts";
 import { sessionMember } from "./team-phone.ts";
+import type { IncomingMessage } from "node:http";
 import { PASS, type RouteHandler } from "./table.ts";
 import type * as Composio from "../composio.ts";
 
@@ -47,6 +49,12 @@ export function sessionPerson(auth: RequestAuth): { person: string; email: strin
   const member = identityPerson && userId && email ? { email } : sessionMember(auth.session)?.member;
   return member ? { person: personKey(auth.session), email: member.email } : null;
 }
+
+export const callbackBrowser = (req: IncomingMessage) => ({
+  person: () => { const session = signedInBrowser(req)?.record; return session?.identityPerson ? personKey(session) : null; },
+  manages: () => signedInBrowser(req)?.principal?.permissions.has("connectors.manage") === true,
+  language: req.headers["accept-language"],
+});
 
 export const UNAVAILABLE = (rules: TeamConnectionsHost["rules"]) =>
   ({ status: 409, body: { ...userError(rules?.checking?.() ? "serverError.connections.checking" : "serverError.connections.unavailable"), code: "connections_unavailable" } });
@@ -94,7 +102,12 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
       if (kind === "mcp") {
         const found = server(id);
         if (!found) return json(res, 404, { error: mcpServerNotFound(id) });
-        if (scope === "person" && !isRemoteMcpServer(found)) return json(res, 409, { error: "Only a server reached by its address can be connected by each person." });
+        if (scope === "person" && deps.host.rules) {
+          // Taking a server from the company while nobody can hold a connection would leave everyone without it.
+          if (!deps.host.rules.available()) { const off = UNAVAILABLE(deps.host.rules); return json(res, off.status, off.body); }
+          const refusal = deps.host.personalRefusal(id, found);
+          if (refusal) return json(res, 409, { ...userError(refusal) });
+        } else if (scope === "person" && !isRemoteMcpServer(found)) return json(res, 409, { error: "Only a server reached by its address can be connected by each person." });
       }
       if (deps.host.rules && kind === "app" && scope === "team" && PERSONAL_APPS.includes(id)) {
         return json(res, 409, { error: `${appLabel(id)} reads a person's mail or calendar, so each person connects their own.` });
@@ -113,6 +126,8 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
     if (!who || auth.kind !== "session") return json(res, 403, { error: `Sign in to ${team.name} to connect your own apps.` });
     const { person, email } = who;
     const rules = deps.host.rules;
+    // On a server a sign-in comes back to its public address: without one, the browser would go to the person's own computer.
+    const noAddress = Boolean(rules) && httpsOrigin(deps.publicOrigin) === null;
 
     if (path === MY_CONNECTIONS_PATH) {
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
@@ -138,10 +153,13 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
         mcp: deps.host.personMcp().flatMap((name) => {
           const stored = server(name);
           if (!stored || !isRemoteMcpServer(stored)) return [];
-          const signedIn = deps.host.people.oauth(person).authState(name, stored.url) === "signed-in";
-          const key = deps.host.people.key(person, name, stored.url) !== null;
-          return [{ name, host: host(stored.url), connected: signedIn || key, how: signedIn ? "sign-in" : key ? "key" : null,
-            offers: stored.oauth || !Object.keys(stored.headers).length ? "sign-in" : "key" }];
+          const at = deps.host.ownTargets(name, stored.url);
+          const signedIn = at.signIn !== null && deps.host.people.oauth(person).authState(name, at.signIn) === "signed-in";
+          const key = deps.host.people.key(person, name, at.key) !== null;
+          const offers = at.signIn !== null && (stored.oauth || !Object.keys(stored.headers).length) ? "sign-in" : "key";
+          return [{ name, host: host(at.signIn ?? at.key), connected: signedIn || key, how: signedIn ? "sign-in" : key ? "key" : null, offers,
+            // A server with a second address for keys takes either.
+            ...(offers === "sign-in" && at.key !== at.signIn ? { key: true as const } : {}), ...(noAddress ? { signIn: "no-public-address" as const } : {}) }];
         }),
       });
     }
@@ -177,22 +195,37 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
       return json(res, 405, { error: "method not allowed" });
     }
 
-    const mcp = /^\/api\/team\/my-connections\/mcp\/([a-z][a-z0-9_-]{0,31})(\/sign-in|\/key)?$/.exec(path);
+    const mcp = /^\/api\/team\/my-connections\/mcp\/([a-z][a-z0-9_-]{0,31})(\/sign-in(?:\/([0-9a-f-]{36}))?|\/key)?$/.exec(path);
     if (mcp) {
-      const name = mcp[1]!, stored = server(name);
+      const name = mcp[1]!, flowId = mcp[3], action = flowId ? "/paste" : mcp[2], stored = server(name);
       if (!stored || !deps.host.personMcp().includes(name) || !isRemoteMcpServer(stored)) {
         return json(res, 409, { error: `${name} is ${team.name}'s, connected once for everyone by an admin.` });
       }
       deps.host.people.remember(person, email);
-      if ((mcp[2] === "/sign-in" || mcp[2] === "/key") && method !== "DELETE") {
+      const at = deps.host.ownTargets(name, stored.url);
+      if (action && method !== "DELETE") {
         const refused = deps.policy?.mcpRefusal(name, stored.url);
         if (refused) return json(res, 403, { error: refused, code: "managed_policy" });
       }
-      if (mcp[2] === "/sign-in" && method === "POST") {
+      if (action === "/paste" && method === "POST") {
+        const body = await readBody(req, 20_480);
+        if (typeof body?.callbackUrl !== "string") return json(res, 400, { error: "A complete callbackUrl is required." });
+        try {
+          res.setHeader("Cache-Control", "no-store");
+          return json(res, 200, { auth: await deps.host.people.oauth(person).completeCallback(name, flowId!, body.callbackUrl, auth.session.id) });
+        } catch (error) {
+          if (error instanceof McpSignInError) return json(res, error.status, { error: error.message });
+          if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code });
+          throw error;
+        }
+      }
+      if (action === "/sign-in" && method === "POST") {
+        if (at.signIn === null) return json(res, 400, { error: "This server doesn't offer a sign-in. Add your own key instead.", code: "not-oauth" });
+        if (noAddress) return json(res, 409, { ...userError("serverError.connections.noPublicAddress") });
         const origin = mcpCallbackOrigin(provesSameOrigin(req) ? requestOrigin(req) : null, [deps.publicOrigin]);
         try {
           res.setHeader("Cache-Control", "no-store");
-          return json(res, 200, { auth: await deps.host.people.oauth(person).start(name, stored.url, undefined, auth.session.id, { remote: origin !== null, origin }) });
+          return json(res, 200, { auth: await deps.host.people.oauth(person).start(name, at.signIn, undefined, auth.session.id, { remote: origin !== null, origin, person }) });
         } catch (error) {
           if (error instanceof McpOAuthError && error.code === "not-oauth") return json(res, 400, { error: "This server doesn't offer a sign-in. Add your own key instead.", code: error.code });
           if (error instanceof McpOAuthError) return json(res, 400, { error: error.message, code: error.code });
@@ -200,19 +233,19 @@ export function createTeamConnectionRoutes(deps: TeamConnectionRouteDeps): Route
           return json(res, 502, { error: error instanceof Error ? error.message : "Sign-in could not start." });
         }
       }
-      if (mcp[2] === "/key" && method === "PUT") {
+      if (action === "/key" && method === "PUT") {
         const body = await readBody(req, 4096);
         const value = typeof body?.value === "string" ? body.value.trim() : "";
         if (value.length < 8 || value.length > 512 || !/^[\x21-\x7e]+(?: [\x21-\x7e]+)?$/.test(value)) return json(res, 400, { error: "Paste the key alone." });
         if (body?.url !== undefined && (typeof body.url !== "string" || !body.url)) return json(res, 400, { ...userError("serverError.mcp.addressAsText") });
         const current = server(name);
-        if (!current || !isRemoteMcpServer(current) || (body?.url !== undefined && current.url !== body.url)) return json(res, 409, { ...userError("serverError.mcp.addressChanged") });
+        if (!current || !isRemoteMcpServer(current) || (body?.url !== undefined && deps.host.ownTargets(name, current.url).key !== body.url)) return json(res, 409, { ...userError("serverError.mcp.addressChanged") });
         const headerKeys = Object.keys(current.headers);
-        deps.host.people.putKey(person, email, name, { url: current.url, ...personKeyHeader(headerKeys, value) });
+        deps.host.people.putKey(person, email, name, { url: deps.host.ownTargets(name, current.url).key, ...personKeyHeader(headerKeys, value) });
         return json(res, 200, { ok: true });
       }
-      if (!mcp[2] && method === "DELETE") {
-        await deps.host.people.oauth(person).signOut(name, stored.url);
+      if (!action && method === "DELETE") {
+        await deps.host.people.oauth(person).signOut(name, at.signIn ?? stored.url);
         deps.host.people.deleteKey(person, name);
         return json(res, 200, { ok: true });
       }
