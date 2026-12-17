@@ -127,6 +127,25 @@ start_stopped_units() {
   local unit
   for unit in "${STOPPED_UNITS[@]}"; do sudo systemctl start "$unit" || echo "CI host: $unit did not start again"; done
 }
+probe_port_443() {
+  # TEMPORÁRIO (sonda da porta 443, não vai para a main): só observa a máquina do GitHub.
+  [ "${GITHUB_ACTIONS:-}" = true ] || return 0
+  echo "::group::sonda 443"
+  sudo ss -Hltnp || true
+  for u in $(sudo ss -Hltnp "sport = :443" | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | sort -u); do
+    unit=$(ps -o unit= -p "$u" | tr -d ' '); echo "unit=$unit"; systemctl cat "$unit" 2>/dev/null | grep -vE 'Environment=.*(TOKEN|KEY|SECRET|PASS)' || true
+  done
+  sudo iptables -t nat -S 2>/dev/null | head -60 || true
+  sudo nft list ruleset 2>/dev/null | grep -nE 'dport|redirect|dnat|127\.0\.0\.2|443' | head -60 || true
+  ip -4 addr | grep -E 'inet ' || true; ip route || true
+  env | cut -d= -f1 | grep -i proxy || echo "sem variáveis de proxy"
+  for a in 0.0.0.0 :: "$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"; do
+    sudo python3 -c 'import socket,sys; a=sys.argv[1]; s=socket.socket(socket.AF_INET6 if ":" in a else socket.AF_INET); s.bind((a,443)); s.listen(); print("bind ok",a)' "$a" 2>&1 | tail -1
+  done
+  curl -sS -o /dev/null -w 'github via rede: %{http_code} %{remote_ip}\n' --max-time 15 https://api.github.com/ || true
+  echo "::endgroup::"
+}
+probe_port_443
 free_the_ports() {
   local port line pid unit
   [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || return 0
