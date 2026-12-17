@@ -96,9 +96,11 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
       host: "127.0.0.1", port, method, path, timeout: 15_000,
       headers: {
         host: "dmz.example.test", "x-forwarded-for": "203.0.113.7", "x-forwarded-proto": "https",
-        origin: PUBLIC_URL, "sec-fetch-site": "same-origin", ...(cookie ? { cookie } : {}), ...extra,
+        origin: PUBLIC_URL, "sec-fetch-site": "same-origin", ...(cookie ? { cookie } : {}),
         // Node sends a DELETE body unframed unless told its length.
         ...(method === "GET" ? {} : { "content-type": "application/json", "content-length": String(Buffer.byteLength(JSON.stringify(sent))) }),
+        // Last, so a test may send another content type.
+        ...extra,
       },
     }, (res) => {
       // Read whole, so what the handler does before its last byte has happened; a stream is cut after a moment.
