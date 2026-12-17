@@ -2672,3 +2672,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - o Chief acordado pelo aviso do servidor sobre aquela conversa conta como agindo por ela, uma vez por falha, repetindo só o pedido original, sem a nota do Chief, e nunca depois de parada pedida, recusa, limite ou travamento;
   - quem é a pessoa vem do registro do servidor, nunca do Chief nem do modelo.
 - **Efeito (2026-12-17-51):** o servidor abre a conversa privada da pessoa com o bot, se ela puder usá-lo, e entrega a mensagem nela; se o envio falhar, a tela diz que falhou.
+
+<a id="mcp-proprio-completo"></a>
+
+## 2026-12-17 — O servidor MCP de cada pessoa com o que o da empresa tem
+
+- **Pergunta:** "Posso registrar e fazer essa correção, para o servidor MCP de cada pessoa ter telas de app, skills, "sempre permitir" por pessoa e entrada na prévia?"
+- **Citação:** "Sim"
+- **Escopo:** 2026-12-17-55.
+- **Validade:** permanente no modo servidor; a correção vem antes do passo 4b da 2026-12-14-26, depois do PR 3 da 2026-12-17-21.
+- **Efeito:**
+  - as telas de MCP App e as skills de um servidor "de cada pessoa" usam a conta dela, só na conversa privada dela e com a conferência a cada chamada que as ferramentas já têm; outra pessoa que abrir a tela recebe recusa;
+  - "sempre permitir" de um servidor "de cada pessoa" vale só para quem o deu;
+  - a prévia do prompt lista o servidor como de cada pessoa;
+  - o servidor da empresa não muda.
