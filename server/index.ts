@@ -3864,7 +3864,7 @@ function readCursor(threadId: string): { lastReadMessageId?: string } {
 
 function publicGroupState(record: GroupRecord): WireGroup {
   // The organization library's part hashes stay server-side.
-  const { installedPackage: _installedPackage, ...group } = record;
+  const { installedPackage: _installedPackage, createdBy: _createdBy, ...group } = record;
   let usage: WireGroup["usage"];
   try { usage = groupUsageReader.forThread(group.threadId); } catch {}
   const openHandoffs = coordinator.active().filter(n => n.groupId === group.id && !ENDED.has(n.status) && !(n.status === "waiting" && n.cards?.length));

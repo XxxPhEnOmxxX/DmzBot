@@ -867,8 +867,8 @@ export interface WireGroup {
   /** A direct-message channel's turn limit (minutes without progress). Null on the wire means the global group limit. Channel conversations store theirs on each task. */
   turnTimeoutMinutes?: number | null;
   /** Turns each member who answers a person's message takes, in order, before the room waits again; absent = 1. The last of several is marked final. */ turnsPerMember?: number;
-  /** The person key of who created the room: they may delete it. A default room, and one from before, has none. */
-  createdBy?: string;
+  /** Server mode: the person asking created this room, so they may delete it. Who did is never sent. */
+  createdByMe?: true;
   /** Members the person stopped in this room ("stop @Bot"), by bot id. A
    * held member gets no turn until it is @mentioned again or resumed. */
   holds?: Record<string, RoomHold>;

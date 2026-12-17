@@ -45,10 +45,19 @@ describe("a room", () => {
     expect((await remove(bia, hers.id)).status).toBe(403);
     expect((await remove(ana, hers.id)).status).toBe(200);
     // The creator is read from the session, whatever the body says.
-    const forged = await room(bia, "Forged", { createdBy: hers.createdBy });
-    expect(forged.createdBy).not.toBe(hers.createdBy);
+    const forged = await room(bia, "Forged", { createdBy: "someone-else" });
     expect((await remove(ana, forged.id)).status).toBe(403);
-    expect((await remove(admin, forged.id)).status).toBe(200);
+    expect((await remove(bia, forged.id)).status, "the session's person is the creator").toBe(200);
+    const kept = await room(bia, "Kept");
+    expect((await remove(admin, kept.id)).status).toBe(200);
+  });
+
+  it("tells each person only whether it is theirs, never who made it", async () => {
+    const id = (await room(ana, "Whose")).id;
+    const shown = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.groups as { id: string; createdByMe?: boolean; createdBy?: string }[]).find((group) => group.id === id)!;
+    const hers = await shown(ana), his = await shown(bia);
+    expect([hers.createdByMe, his.createdByMe]).toEqual([true, undefined]);
+    expect([hers.createdBy, his.createdBy]).toEqual([undefined, undefined]);
   });
 
   it("is ordered by each person for themselves", async () => {
