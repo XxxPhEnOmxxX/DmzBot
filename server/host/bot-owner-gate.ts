@@ -1,0 +1,59 @@
+// What a bot's owner sets up without bots.manage in server mode (2026-12-17-09): the lines of route-permissions.ts marked
+// `ownerToo`. Security: the route gate lets any person reach them, so this is where everyone but the owner, read from the
+// bot as it is now, is refused; and nothing of another person's conversation on a shared bot reaches the owner through them.
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+import { botOwner, type OwnedBot } from "../../shared/bot-owner.ts";
+import type { VisibleSet } from "../bot-visibility.ts";
+import { onJsonBody } from "../harness/http.ts";
+import { permissionRefusal } from "../identity/trust-fields.ts";
+import { findRoute } from "../identity/route-gate.ts";
+import { readMemoryJournal } from "../memory-journal.ts";
+import { threadNotesPath } from "../memory-store.ts";
+import { personKey } from "../person-key.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
+
+export interface BotOwnerGateDeps {
+  bot(botId: string): OwnedBot | undefined;
+  /** Throws the refusal of new spending a reached budget or usage cap holds. */
+  assertBudget?(botId: string): void;
+}
+
+type Row = { threadId?: unknown; path?: unknown };
+
+const refuse = (status: number, error: string): never => {
+  throw Object.assign(new Error(error), { status });
+};
+const hiddenRow = (visible: VisibleSet, row: Row): boolean => {
+  if (typeof row.threadId === "string" && visible.hides(row.threadId)) return true;
+  const notes = typeof row.path === "string" ? /^memory\/threads\/([\w-]+)\.md$/.exec(row.path)?.[1] : undefined;
+  return notes !== undefined && row.path === threadNotesPath(notes) && visible.hides(notes);
+};
+
+export function createBotOwnerGate(deps: BotOwnerGateDeps) {
+  /** Null to let the request through, else the refusal (403). Throws the 404 of what names another person's conversation. */
+  return function ownerRefusal(req: IncomingMessage, res: ServerResponse | undefined, auth: RequestAuth, method: string, path: string, visible: VisibleSet) {
+    if (auth.kind !== "session" || !auth.principal || !findRoute(method, path)?.ownerToo || may(auth, "bots.manage")) return null;
+    const botId = /^\/api\/bots\/([\w-]+)\//.exec(path)?.[1] ?? "";
+    const bot = deps.bot(botId);
+    const owns = bot !== undefined && botOwner(bot) === personKey(auth.session);
+    // Removing a skill from every bot is the company's, not one bot's.
+    const everyBot = new URL(req.url ?? "/", "http://local").searchParams.get("scope") === "all-bots";
+    if (!owns || everyBot) return permissionRefusal("bots.manage");
+    const named = /\/(?:memory\/thread|prepared-tasks)\/([\w-]+)$/.exec(path)?.[1];
+    if (named && visible.hides(named)) refuse(404, "no such conversation");
+    const revert = /\/memory\/journal\/([\w-]+)\/revert$/.exec(path)?.[1];
+    if (revert && readMemoryJournal(botId, Number.MAX_SAFE_INTEGER).some((row) => row.id === revert && hiddenRow(visible, row))) {
+      refuse(404, "no such memory change");
+    }
+    if (path.endsWith("/avatar/generate")) deps.assertBudget?.(botId);
+    if (res && /\/(?:activity|memory\/journal)$/.test(path)) {
+      onJsonBody(res, (body) => {
+        const record = body as { rows?: Row[]; entries?: Row[] };
+        const narrow = (rows: Row[]) => rows.filter((row) => !hiddenRow(visible, row));
+        return { ...record, ...(record.rows ? { rows: narrow(record.rows) } : {}), ...(record.entries ? { entries: narrow(record.entries) } : {}) };
+      });
+    }
+    return null;
+  };
+}

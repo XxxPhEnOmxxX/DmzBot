@@ -20,12 +20,15 @@ export interface RouteEntry {
   path: string;
   rule: RouteRule;
   why?: string;
+  /** The bot's owner passes too, without the permission (server/host/bot-owner-gate.ts, which refuses everyone else). */
+  ownerToo?: true;
 }
 
 const ALL: readonly Method[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const row = (methods: readonly Method[], path: string, rule: RouteRule, extra: { why?: string } = {}): RouteEntry => ({ methods, path, rule, ...extra });
 const base = (methods: readonly Method[], path: string): RouteEntry => row(methods, path, "base");
 const need = (permission: Permission | readonly Permission[], path: string, methods: readonly Method[] = ALL, why?: string): RouteEntry => row(methods, path, permission, why ? { why } : {});
+const ownerToo = (methods: readonly Method[], path: string): RouteEntry => ({ ...row(methods, `/api/bots/:id/${path}`, "bots.manage"), ownerToo: true });
 const off = (path: string, why: string): RouteEntry => row(ALL, path, "off", { why });
 
 /** What a server in server mode answers without a session (spec 2026-12-12, "Rotas públicas"), besides the app's static
@@ -335,6 +338,34 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("server.manage", "/api/auth/sessions/*"),
   need("server.manage", "/api/files", ["GET", "PUT", "PATCH", "DELETE"]),
   need("server.manage", "/api/me/*"),
+  // A bot's own setup, which its owner makes too (2026-12-17-09).
+  ownerToo(["GET", "PUT"], "memory"),
+  ownerToo(["GET"], "memory/capacity"),
+  ownerToo(["GET", "PUT", "DELETE"], "memory/file"),
+  ownerToo(["GET"], "memory/journal"),
+  ownerToo(["POST"], "memory/journal/:id/revert"),
+  ownerToo(["GET", "PUT", "DELETE"], "memory/thread/:id"),
+  ownerToo(["GET"], "memory/upkeep"),
+  ownerToo(["POST"], "memory/tidy"),
+  ownerToo(["GET"], "soul"),
+  ownerToo(["POST"], "soul/apply-file"),
+  ownerToo(["POST"], "soul/discard-file"),
+  ownerToo(["GET"], "system-prompt"),
+  ownerToo(["GET"], "overview"),
+  ownerToo(["GET"], "history"),
+  ownerToo(["POST"], "history/rollback"),
+  ownerToo(["GET", "POST"], "skills"),
+  ownerToo(["GET", "PATCH", "DELETE"], "skills/:name"),
+  ownerToo(["POST"], "skill-template"),
+  ownerToo(["PUT"], "skills-library"),
+  ownerToo(["DELETE"], "skills-library/:name"),
+  ownerToo(["GET"], "activity"),
+  ownerToo(["POST"], "avatar/generate"),
+  ownerToo(["POST"], "projects"),
+  ownerToo(["PATCH"], "projects/order"),
+  ownerToo(["PATCH", "DELETE"], "projects/:id"),
+  ownerToo(["DELETE"], "saved-steps/:id"),
+  ownerToo(["DELETE"], "prepared-tasks/:id"),
   need("bots.manage", "/api/bots/*"),
   need("bots.manage", "/api/bot-presets/*"),
   need("bots.manage", "/api/team-memory/*"),
