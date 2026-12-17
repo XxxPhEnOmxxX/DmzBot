@@ -19,11 +19,12 @@ import { PersonFace } from "./TeamOwner";
 import { HereDot } from "./TeamPresence";
 import { useTeamInviteLink } from "./InvitePeople";
 
-/** The bot that is this person's inbox: their own Chief, else their own DmzBot. `me`: how bots name them (personId). */
+/** The bot that is this person's inbox: their own Chief (of no department, else any), else their own DmzBot. `me`: how bots name them (personId). */
 export function inboxBotOf(bots: readonly Bot[], me: string | undefined): Bot | undefined {
   if (!me) return undefined;
   const own = (bot: Bot) => !bot.hidden && sameId(botOwner(bot) ?? "", me);
-  return bots.find((bot) => bot.chiefOfStaff && own(bot)) ?? bots.find((bot) => Boolean(bot.defaultBot?.person) && own(bot));
+  const chiefs = bots.filter((bot) => bot.chiefOfStaff && own(bot));
+  return chiefs.find((bot) => !bot.section?.trim()) ?? chiefs[0] ?? bots.find((bot) => Boolean(bot.defaultBot?.person) && own(bot));
 }
 
 /** The composer on screen: the open room's or bot's conversation. */
