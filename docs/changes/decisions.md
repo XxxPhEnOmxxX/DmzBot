@@ -2423,3 +2423,61 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a 2026-12-16-19 (`publish_page`) deixa de bloquear o 4b: nada no desktop atual envia o acesso, e a ferramenta já não funciona no modo local;
   - cada correção em branch e PR próprios, teste vermelho antes, sem migração nem dependência nova; a 17-02 começa depois da 16-15, porque as duas mexem na memória;
   - o Chief inicial sem dono (E1) e o reenvio do bloco por turno (E2) ainda vão ao usuário.
+
+<a id="retirada-nao-perde-funcionalidade"></a>
+
+## 2026-12-17 — A retirada do modo local não tira funcionalidade
+
+- **Pergunta:** parar de criar a rotina "Keep an eye on my day" no modo servidor, onde ela nasce num bot sem dono, e deixar o resumo por pessoa para uma mudança futura?
+- **Citação:** "Sim, basicamente não devemos perder nenhuma funcionalidade de experiência de uso. Toda essa mudança é para exclusivamente tirarmos o modo local."
+- **Escopo:** 2026-12-14-26 e as correções que saem antes do passo 4b.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - amplia `#retirada-nao-piora-respostas`: o que a pessoa usa no modo local e falta no modo servidor precisa de solução antes do 4b, que apaga o modo local;
+  - a rotina automática deixa de nascer no bot sem dono. Como o critério não admite perder o resumo do dia, o resumo por pessoa vem antes do 4b, com plano próprio para aprovação;
+  - um inventário compara os dois modos; cada falta ganha linha no registro e proposta;
+  - o que o usuário já aprovou retirar no grilling da 2026-12-14-26 continua saindo.
+
+<a id="paridade-antes-do-4b"></a>
+
+## 2026-12-17 — Paridade do modo servidor antes do passo 4b
+
+- **Pergunta:** "Você aprova executar A, B e E, preparar os planos de C e D, e aceitar a perda da importação de cookies e do painel nativo do navegador?", sobre as 21 perdas do inventário de paridade.
+- **Citação:** "Aprovo".
+- **Escopo:** o inventário no [ledger da 2026-12-14-26](../../.superpowers/sdd/2026-12-14-26-retirar-modo-local/ledger.md); as mudanças 2026-12-17-05 a 2026-12-17-17 e as abertas entre a 2026-12-16-08 e a 2026-12-16-20, menos a 2026-12-16-19.
+- **Validade:** até a entrega da 2026-12-14-26; tudo isto vem antes do passo 4b.
+- **Efeito:**
+  - **A, correções pequenas:** 17-05 (conta no desktop e o próprio nome), 17-06 (cartão do X), 17-07 (avisos na sala); conversa apagada em todas as janelas entra na 16-08, e departamento vazio, na 16-12;
+  - **B, o que hoje só um administrador consegue:** 17-08 (chamada de voz e transcrição), 17-09 (configurar o próprio bot), 17-10 (salas que a pessoa criou, retornos e limite do provedor), 17-11 (nível de aprovação "Custom", só para quem tem `bots.trust`); cada PR com revisão de segurança;
+  - **C e D, só o plano curto por enquanto:** 17-12 (foto), 17-13 (histórico, desfazer e arrumar da memória), 17-14 (um Chief por departamento), 17-15 (chamada pelo Codex), 17-16 (resumo do dia por pessoa) e 17-17 (importar do Claude Code e do Codex); o código espera a aprovação de cada plano;
+  - **E, já registradas:** 16-08 a 16-18 e 16-20 que seguem abertas;
+  - **perdas aceitas:** importar cookies do navegador da pessoa (C-16) e o painel nativo do navegador no desktop, com passkeys e "meu Chrome" (C-17); fica a tela transmitida do navegador do servidor.
+
+<a id="planos-de-paridade"></a>
+
+## 2026-12-17 — Planos de paridade e conexões próprias antes do passo 4b
+
+- **Pergunta:** "Você aprova executar os planos da foto, do Chief por departamento, do histórico da memória, da importação e do resumo do dia sem e-mail e agenda, preparar o plano das conexões próprias para antes do 4b, deixar só quem gerencia bots desfazer e arrumar a memória da sala, e ficar sem a chamada pelo Codex até a 2026-12-14-27?"
+- **Citação:** "Aprovo, mas vamos perder alguma coisa relevante?" (a pergunta foi respondida na conversa).
+- **Escopo:** 2026-12-17-12, 13, 14, 16 (opção A), 17 e 21; a 2026-12-17-15 fica para depois da 2026-12-14-27.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - o código da 17-12, 17-13, 17-14, 17-16 (opção A) e 17-17 está aprovado, conforme cada plano;
+  - 2026-12-17-21: só o plano por enquanto; o código espera aprovação própria, e a entrega vem antes do passo 4b;
+  - memória da sala: os membros veem o histórico, e só `bots.manage` desfaz e arruma;
+  - perda temporária aceita: a chamada de voz pelo plano do Codex, até a 2026-12-14-27.
+
+<a id="conexoes-proprias"></a>
+
+## 2026-12-17 — Conexões próprias da pessoa antes do passo 4b
+
+- **Pergunta:** "Você aprova executar as conexões próprias em 4 PRs antes do 4b, com essas quatro recomendações?", sobre o [plano da 2026-12-17-21](../contexts/provedores-e-ferramentas/plans/2026-12-17-conexoes-proprias.md).
+- **Citação:** "Aprovam."
+- **Escopo:** 2026-12-17-21, PRs 1 a 4 do plano.
+- **Validade:** até a entrega da 2026-12-14-26; os quatro PRs vêm antes do passo 4b.
+- **Efeito:**
+  - a conexão vale nos bots da própria pessoa e no DmzBot dela; em bot de outra pessoa, só depois de ela liberar aquele bot, com aviso de que o dono o configura;
+  - e-mail e agenda são sempre conectados por cada pessoa, nunca pela empresa para todos; caixa compartilhada volta com a 2026-12-13-12;
+  - desativar a pessoa revoga as conexões dela;
+  - a instalação usa um id próprio, sorteado uma vez e mantido pela 2026-12-13-12 (emenda à Q270);
+  - a tela avisa a quem conecta que quem controla a conta Composio da empresa alcança as conexões por fora do DmzBot.
