@@ -2662,3 +2662,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - o Chief acordado pelo aviso do servidor sobre aquela conversa conta como agindo por ela, uma vez por falha, repetindo só o pedido original, sem a nota do Chief, e nunca depois de parada pedida, recusa, limite ou travamento;
   - quem é a pessoa vem do registro do servidor, nunca do Chief nem do modelo.
 - **Efeito (2026-12-17-51):** o servidor abre a conversa privada da pessoa com o bot, se ela puder usá-lo, e entrega a mensagem nela; se o envio falhar, a tela diz que falhou.
+
+<a id="controle-do-navegador"></a>
+
+## 2026-12-17 — Só quem conversa com o bot ou o edita controla o navegador dele
+
+- **Pergunta:** "Posso abrir a correção para que só quem pode conversar com o bot ou editá-lo consiga controlar o navegador dele?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-52.
+- **Validade:** permanente no modo servidor.
+- **Efeito:**
+  - nos dois visores ao vivo e no visor desktop, tomar o controle, clicar, digitar, navegar, abrir aba, enviar arquivo e responder a login pedem acesso `chat` ou `edit` ao bot, conferido na hora do uso, pela mesma regra do portão de rede da 2026-12-17-50;
+  - quem só pode ver assiste, e a tela não oferece o controle e diz o motivo;
+  - quem é rebaixado perde o controle e continua assistindo; quem perde o acesso tem o visor fechado.
