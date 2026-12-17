@@ -46,7 +46,7 @@ function engines(options: RuntimeRouterOptions = {}) {
       answerFileChooser: vi.fn(async () => true),
       download: vi.fn(() => ({ id: "d1" })),
     },
-    live: { open: vi.fn(async () => undefined), action: vi.fn(async () => "chrome"), has: vi.fn((viewerId: string) => viewerId === "v-chrome"), handBack: vi.fn(), closeForSession: vi.fn(), closeForOwner: vi.fn(), closeForBot: vi.fn(), closeAll: vi.fn() },
+    live: { recheck: vi.fn(), open: vi.fn(async () => undefined), action: vi.fn(async () => "chrome"), has: vi.fn((viewerId: string) => viewerId === "v-chrome"), handBack: vi.fn(), closeForSession: vi.fn(), closeForOwner: vi.fn(), closeForBot: vi.fn(), closeAll: vi.fn() },
     stream: { open: vi.fn(), closeForSession: vi.fn(), closeForOwner: vi.fn(), closeForBot: vi.fn(), closeAll: vi.fn(), recheck: vi.fn() },
     desktop: { open: vi.fn(), closeForSession: vi.fn(), closeForOwner: vi.fn(), closeForBot: vi.fn(), closeAll: vi.fn(), recheck: vi.fn() },
     desktopView: vi.fn(() => true),
@@ -281,6 +281,7 @@ describe("the live view router", () => {
     live.closeAll();
     live.recheck();
     expect(chrome.stream.recheck).toHaveBeenCalledOnce();
+    expect(chrome.live.recheck, "the v1 views lose a hold their person may now only watch").toHaveBeenCalledOnce();
     expect(chrome.live.closeForSession).toHaveBeenCalledWith("s");
     expect(chrome.stream.closeForSession).toHaveBeenCalledWith("s");
     expect(chrome.stream.closeForOwner).toHaveBeenCalledWith("o");

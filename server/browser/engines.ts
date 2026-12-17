@@ -410,7 +410,7 @@ export class RuntimeRouter {
   }
 }
 
-type OpenOptions = Parameters<BrowserLive["open"]>[0];
+type OpenOptions = Parameters<BrowserLive["open"]>[0] & { mayOperate?: () => boolean };
 type SessionSpec = { session: string; spec: { command: string; args?: readonly string[] } };
 
 /**
@@ -480,5 +480,5 @@ export class LiveRouter {
   /** `stopping`: the server is stopping, and the panels' streams reconnect to the one that starts next. */
   closeAll({ stopping = false }: { stopping?: boolean } = {}): void { this.#chrome.live.closeAll(); this.#chrome.stream.closeAll({ stopping }); this.#chrome.desktop.closeAll(); this.#old.closeAll(); }
   /** Who may see what changed: every v2 or desktop view that no longer shows its browser to a person allowed to see it closes now. */
-  recheck(): void { this.#chrome.stream.recheck(); this.#chrome.desktop.recheck(); }
+  recheck(): void { this.#chrome.live.recheck(); this.#chrome.stream.recheck(); this.#chrome.desktop.recheck(); }
 }
