@@ -208,7 +208,7 @@ describe("a line that asks for a second permission too (`also`)", () => {
   it("asks nothing more of a member's own connections, their GitHub among them", () => {
     expect(status("GET", "/api/github/sign-in", MEMBER)).toBe("allow");
     expect(status("POST", "/api/github/sign-in/token", MEMBER)).toBe("allow");
-    expect(status("GET", "/api/github/sign-in", person(["bots.manage"]))).toBe("allow");
+    expect(status("GET", "/api/github/sign-in", person(["bots.manage"]))).toBe(403);
     expect(status("GET", "/api/team/my-connections", MEMBER)).toBe("allow");
     expect(status("PUT", "/api/team/my-connections/bots/x", MEMBER)).toBe("allow");
   });
