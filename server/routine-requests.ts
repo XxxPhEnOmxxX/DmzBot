@@ -1116,7 +1116,7 @@ export class RoutineRequestService {
           const patch = operation.action === "update"
             ? restorePatch(undo.before!, now)
             : { enabled: undo.before?.enabled ?? (operation.action === "pause") };
-          if (!this.routines.update(routineId, patch)) return stale;
+          if (!this.routines.update(routineId, patch, undefined, args.by)) return stale;
           break;
         }
         case "delete": {
@@ -1394,7 +1394,7 @@ export class RoutineRequestService {
             action: "update",
             fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
             fingerprint,
-          },
+          }, botEditor(payload.askedBy),
         );
         if (!updated) throw new RoutineRequestError("That routine no longer exists", 404);
         return updated.id;
@@ -1410,7 +1410,7 @@ export class RoutineRequestService {
           action: operation.action,
           fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
           fingerprint,
-        });
+        }, botEditor(payload.askedBy));
         if (!updated) throw new RoutineRequestError("That routine no longer exists", 404);
         return updated.id;
       }
@@ -1424,7 +1424,7 @@ export class RoutineRequestService {
           action: "run_now",
           fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
           fingerprint,
-        });
+        }, botEditor(payload.askedBy));
         if (!run) throw new RoutineRequestError("That routine no longer exists", 404);
         return run.id;
       }

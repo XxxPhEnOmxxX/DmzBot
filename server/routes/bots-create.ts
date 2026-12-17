@@ -297,7 +297,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         }
       }
       for (const routine of createdRoutines) if (routine.enabled) {
-        try { routines!.update(routine.id, { enabled: true }); }
+        try { routines!.update(routine.id, { enabled: true }, undefined, editorOf(auth)); }
         catch { warnings.push(`Bot created; routine ${routine.id} could not be activated.`); }
       }
       deps.personaliseSetupCard?.(bot);

@@ -124,3 +124,96 @@ describe("an automation whose author may no longer", () => {
     expect(apps.get(made.id)).toMatchObject({ enabled: false, pausedReason: "author-lacks-permission" });
   });
 });
+
+describe("changing an automation that is someone else's", () => {
+  const all = ["routines.create", "webhooks.create"] as const;
+  function team() {
+    const held = new Map<string, ReadonlySet<(typeof all)[number]> | null>([[DIEGO, new Set(all)], [ANA, new Set(all)]]);
+    const editors = new Set([ANA]);
+    const homes = new Map<string, string>();
+    const authority = createAutomationAuthority({
+      people: { permissionsOf: (key) => held.get(key) ?? null },
+      mayEdit: (person) => editors.has(person), homeOf: (_kind, id) => homes.get(id) ?? null,
+    });
+    const n = ++files;
+    const routines = new RoutineManager({ file: join(folder, `tr-${n}.json`), authority, botState: () => "ready", createTask: () => null, startTurn: async () => {} });
+    const webhooks = new WebhookManager({ file: join(folder, `tw-${n}.json`), authority, botState: () => "ready", enqueue: () => ({ id: "run" }) });
+    const mine = () => routines.create({ ...input, enabled: true }, undefined, { person: DIEGO });
+    const made = () => webhooks.create(hook, { person: DIEGO }).webhook;
+    return { held, editors, homes, authority, routines, webhooks, mine, made };
+  }
+  const ana = { person: ANA }, anaBot = { person: ANA, viaBot: true as const };
+
+  it("makes whoever changes what it does the author", () => {
+    const { routines, webhooks, mine, made } = team();
+    const routine = mine();
+    expect(routines.update(routine.id, { name: "Renamed" }, undefined, ana)).toMatchObject({ createdBy: DIEGO });
+    expect(routines.update(routine.id, { enabled: false }, undefined, ana)).toMatchObject({ createdBy: DIEGO, enabled: false });
+    expect(routines.update(routine.id, { prompt: "Something else." }, undefined, ana)).toMatchObject({ createdBy: ANA });
+    expect(webhooks.update(made().id, { prompt: "Something else." }, ana)).toMatchObject({ createdBy: ANA });
+  });
+
+  it("is refused, and nothing changes, without the permission or the bot", () => {
+    const { held, editors, routines, webhooks, mine, made } = team();
+    const routine = mine(), trigger = made();
+    editors.delete(ANA);
+    expect(() => routines.update(routine.id, { prompt: "Mine now." }, undefined, ana)).toThrow(/author/);
+    expect(() => webhooks.update(trigger.id, { prompt: "Mine now." }, ana)).toThrow(/author/);
+    editors.add(ANA);
+    held.set(ANA, new Set([]));
+    expect(() => routines.update(routine.id, { prompt: "Mine now." }, undefined, ana)).toThrow(/author/);
+    expect(routines.routineById(routine.id)).toMatchObject({ prompt: "Summarise.", createdBy: DIEGO });
+    expect(webhooks.list()[0]).toMatchObject({ prompt: "Read the lead.", createdBy: DIEGO });
+  });
+
+  it("never takes over a routine of another person's private chat", () => {
+    const { homes, routines, mine } = team();
+    const routine = mine();
+    homes.set(routine.id, DIEGO);
+    expect(() => routines.update(routine.id, { prompt: "Mine now." }, undefined, ana)).toThrow(/author/);
+    expect(() => routines.runNow(routine.id, undefined, ana)).toThrow(/author/);
+    expect(routines.update(routine.id, { prompt: "Still mine." }, undefined, { person: DIEGO })).toMatchObject({ createdBy: DIEGO });
+  });
+
+  it("takes over a paused one when a person turns it on, and never through a bot or a card", () => {
+    const { held, authority, routines, mine } = team();
+    const routine = mine();
+    held.set(DIEGO, null);
+    authority.reconcile();
+    expect(() => routines.update(routine.id, { enabled: true }, undefined, anaBot)).toThrow(/on screen/);
+    expect(routines.routineById(routine.id)).toMatchObject({ enabled: false, createdBy: DIEGO });
+    const taken = routines.update(routine.id, { enabled: true }, undefined, ana)!;
+    expect(taken).toMatchObject({ enabled: true, createdBy: ANA });
+    expect(taken.pausedReason).toBeUndefined();
+  });
+
+  it("does not turn a paused one on just because it was edited", () => {
+    const { held, authority, routines, mine } = team();
+    const routine = mine();
+    held.set(DIEGO, null);
+    authority.reconcile();
+    routines.update(routine.id, { prompt: "Ana's words." }, undefined, ana);
+    authority.reconcile();
+    expect(routines.routineById(routine.id)).toMatchObject({ enabled: false, createdBy: ANA });
+  });
+
+  it("loses its author when the server itself rewrites what it does", () => {
+    const { routines, mine } = team();
+    const routine = mine();
+    const after = routines.update(routine.id, { prompt: "A release's words." })!;
+    expect(after).toMatchObject({ enabled: false, pausedReason: "no-author" });
+    expect(after.createdBy).toBeUndefined();
+    expect(routines.update(routine.id, { enabled: true })).toMatchObject({ enabled: false });
+  });
+
+  it("runs now for another only if they could take it over, and stays its author's", () => {
+    const { editors, routines, webhooks, mine, made } = team();
+    const routine = mine(), trigger = made();
+    expect(routines.runNow(routine.id, undefined, ana)).not.toBeNull();
+    editors.delete(ANA);
+    expect(() => routines.runNow(routine.id, undefined, ana)).toThrow(/author/);
+    expect(() => webhooks.test(trigger.id, {}, ana)).toThrow(/author/);
+    expect(() => webhooks.rotateSecret(trigger.id, ana)).toThrow(/author/);
+    expect(routines.routineById(routine.id)!.createdBy).toBe(DIEGO);
+  });
+});

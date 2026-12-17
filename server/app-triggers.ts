@@ -1,7 +1,7 @@
 // App-event automations: the store (DATA_DIR/app-triggers.json), their copies on the connected-apps service kept in
 // step without the person (reconciliation), and the long-poll that turns each queued event into a routine run. One
 // path on desktop, headless and Cloud: Composio posts to the service, this server collects from it.
-import { savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import { claim, differs, PAUSED_FOR_AUTHORITY, refusal, savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { AutomationPause } from "../shared/routines.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -359,7 +359,7 @@ export class AppTriggerManager {
     void this.exclusive(() => this.applyEnabled(trigger.remote.triggerId)).catch((error: unknown) => this.log(`could not set ${id} at the connected-apps service: ${String(error)}`));
   }
 
-  async update(id: string, patch: AppTriggerPatch, options: { protectInstructions?: boolean } = {}): Promise<AppTrigger | null> {
+  async update(id: string, patch: AppTriggerPatch, options: { protectInstructions?: boolean } = {}, by?: Editor): Promise<AppTrigger | null> {
     this.assertWritable();
     const trigger = this.triggers.find((candidate) => candidate.id === id);
     if (!trigger) return null;
@@ -376,6 +376,8 @@ export class AppTriggerManager {
       const base = patch.config ?? (trigger.app === GMAIL_APP ? { ...trigger.config, query: undefined } : trigger.config);
       config = triggerConfig(type, Object.fromEntries(Object.entries(base).filter(([, value]) => value !== undefined)), filter);
     }
+    const next = { ...patch, config: patch.restoreConfig ?? (patch.config === undefined ? trigger.config : config) };
+    const claimed = this.options.authority?.editing("app", trigger, { botIds: [trigger.botId], enabled: patch.enabled, changed: differs(trigger, { ...trigger, ...next }, ["prompt", "runOn", "filter", "config", "sameConversation", "preferredThreadId"].filter((key) => (next as Record<string, unknown>)[key] !== undefined)) }, by);
     await this.exclusive(async () => {
       if (options.protectInstructions) {
         const refusal = instructionsUpdateRefusal(trigger.prompt, patch.prompt);
@@ -394,6 +396,7 @@ export class AppTriggerManager {
         config,
         updatedAt: this.now(),
       });
+      if (claimed) claim(trigger, claimed);
       if (filter) trigger.filter = filter;
       else delete trigger.filter;
       if (patch.sameConversation === true) trigger.sameConversation = true;
@@ -452,11 +455,12 @@ export class AppTriggerManager {
   }
 
   /** Brings back one deleted in the last week, with its settings; the service copy is made again. */
-  async restore(id: string): Promise<AppTrigger | null> {
+  async restore(id: string, by?: Editor): Promise<AppTrigger | null> {
     this.assertWritable();
     return this.exclusive(async () => {
       const entry = this.deleted.find((candidate) => candidate.trigger.id === id && candidate.at >= this.now() - RESTORE_WINDOW_MS);
       if (!entry || this.triggers.some((trigger) => trigger.id === id)) return null;
+      this.options.authority?.mayFire("app", entry.trigger, by);
       if (this.options.botState(entry.trigger.botId) === "missing") throw new AppTriggerError("The assigned bot no longer exists.", 410);
       if (!this.botMayUse(entry.trigger.botId, entry.trigger.app, entry.trigger.accountId)) throw new AppTriggerError(ACCOUNT_NOT_ALLOWED, 403);
       const trigger: StoredTrigger = { ...structuredClone(entry.trigger), remote: { state: "pending" }, updatedAt: this.now() };
@@ -478,9 +482,10 @@ export class AppTriggerManager {
   }
 
   /** A test event marked as one, sent through the service's real queue when the automation has its copy there. */
-  async runNow(id: string): Promise<{ via: "service" | "here"; runId?: string } | null> {
+  async runNow(id: string, by?: Editor): Promise<{ via: "service" | "here"; runId?: string } | null> {
     const trigger = this.triggers.find((candidate) => candidate.id === id);
     if (!trigger) return null;
+    if (this.options.authority?.check("app", id)) throw refusal(PAUSED_FOR_AUTHORITY); this.options.authority?.mayFire("app", trigger, by);
     if (!this.botMayUse(trigger.botId, trigger.app, trigger.accountId)) throw new AppTriggerError(ACCOUNT_NOT_ALLOWED, 403);
     const data = { dmz_test: true, note: "A test run started from DmzBot." };
     if (trigger.remote.triggerId && trigger.remote.state === "active" && this.options.service().available) {

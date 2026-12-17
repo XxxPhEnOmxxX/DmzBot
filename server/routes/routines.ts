@@ -72,7 +72,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     }
     let routineMatch = path.match(/^\/api\/routines\/([\w-]+)\/run$/);
     if (routineMatch && method === "POST") {
-      const run = routines.runNow(routineMatch[1]!);
+      const run = routines.runNow(routineMatch[1]!, undefined, editorOf(auth));
       if (run && deps.ownerOrAdmin(auth)) deps.recordOwnerStartedRun(run.id);
       return run ? json(res, 201, { run }) : json(res, 404, { error: "no such routine" });
     }
@@ -86,7 +86,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const before = authors ? routines.listRoutines().find((candidate) => candidate.id === id) : undefined;
       const wasOwners = Boolean(before && authors?.authored(before.id, before));
       const writer = auth.kind === "session" && !deps.cloudOwnerSession(auth) ? deps.actorKey(auth) : deps.cloudNobodyKey;
-      const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never));
+      const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never, undefined, editorOf(auth)));
       if (routine) deps.phonesRoutineEdited(auth, routine, wasOwners || Boolean(body && typeof body === "object" && "prompt" in body));
       return routine ? json(res, 200, { routine }) : json(res, 404, { error: "no such routine" });
     }

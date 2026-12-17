@@ -41,16 +41,16 @@ export function createWebhookRoutes({ webhooks, ingress, visible }: WebhookRoute
     const known = webhooks.list().find((webhook) => webhook.id === id);
     if (known && !webhookVisible(known, visible(auth))) return json(res, 404, { error: "no such webhook" });
     if (match[2] === "test" && method === "POST") {
-      const result = webhooks.test(id, await readBody(req));
+      const result = webhooks.test(id, await readBody(req), editorOf(auth));
       return result ? json(res, 202, result) : json(res, 404, { error: "no such webhook" });
     }
     if (match[2] === "rotate" && method === "POST") {
-      const rotated = webhooks.rotateSecret(id);
+      const rotated = webhooks.rotateSecret(id, editorOf(auth));
       return rotated ? json(res, 200, { webhook: rotated.webhook, ...withCredential(rotated.webhook, rotated.secret) }) : json(res, 404, { error: "no such webhook" });
     }
     // The address as it is now, which the owning bot may already have given an app: reading it never replaces it.
     if (match[2] === "address" && method === "GET") {
-      const current = webhooks.currentSecret(id, false);
+      const current = webhooks.currentSecret(id, false, editorOf(auth));
       if (!current || !webhookVisible(current.webhook, visible(auth))) return json(res, 404, { error: "no such webhook" });
       if (!current.secret) return json(res, 404, { error: "this address was made before addresses were kept", kept: false });
       return json(res, 200, { webhook: current.webhook, ...withCredential(current.webhook, current.secret) });
@@ -66,7 +66,7 @@ export function createWebhookRoutes({ webhooks, ingress, visible }: WebhookRoute
         const next = { botId: cleaned(asked.botId ?? known.botId), groupId: cleaned(asked.groupId === undefined ? known.groupId : asked.groupId) };
         if (!webhookVisible(next, visible(auth))) return json(res, 404, { error: "no such webhook" });
       }
-      const webhook = webhooks.update(id, patch);
+      const webhook = webhooks.update(id, patch, editorOf(auth));
       return webhook ? json(res, 200, { webhook }) : json(res, 404, { error: "no such webhook" });
     }
     if (!match[2] && method === "DELETE") {

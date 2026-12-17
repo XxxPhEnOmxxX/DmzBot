@@ -1,8 +1,9 @@
 // How routines are paused and resumed for want of authority (host/automation-authority.ts).
 import type { AutomationPause } from "../shared/routines.ts";
-import type { AutomationSource } from "./host/automation-authority.ts";
+import { differs, type AutomationAuthority, type AutomationSource, type Editor } from "./host/automation-authority.ts";
+import { routineBots } from "./routine-lanes.ts";
 import { cancelUnfinishedRuns } from "./routine-stops.ts";
-import type { Routine, RoutineManager, RoutineRun } from "./routines.ts";
+import type { Routine, RoutineInput, RoutineManager, RoutineRun } from "./routines.ts";
 
 export function routineSource(manager: RoutineManager): AutomationSource {
   return {
@@ -33,4 +34,18 @@ export function holdRoutine(routine: Routine, runs: readonly RoutineRun[], reaso
   routine.enabled = false;
   routine.nextRunAt = null;
   return cancelUnfinishedRuns(runs, routine.id, now, "paused");
+}
+
+/** What a routine does: changing any of it takes its author, or someone who may take it over. */
+const BEHAVIOUR = ["prompt", "target", "botId", "botIds", "groupId", "runOn", "useLentComputer", "schedule", "durationMinutes", "timeoutMinutes",
+  "attachments", "continuity", "sameConversation", "modelSelection", "overlap", "runOnStartup", "checks", "accounts", "script", "access", "deliver", "computer"];
+
+/** What an edit does to the routine's author; throws when this editor may not make it. */
+export function routineClaim(authority: AutomationAuthority | undefined, routine: Routine, clean: Pick<Routine, "botId" | "botIds"> & { enabled?: boolean },
+  patch: Partial<RoutineInput>, by: Editor | undefined): ReturnType<AutomationAuthority["editing"]> | undefined {
+  if (!authority) return undefined;
+  // A script absent from the patch is removed, so it counts too. The results chat only counts when a person picks it.
+  const keys = BEHAVIOUR.filter((key) => key === "script" || Object.hasOwn(patch, key));
+  const changed = differs(routine, clean, keys) || (Boolean(by) && patch.resultsThreadId !== undefined && differs(routine, patch, ["resultsThreadId"]));
+  return authority.editing("routine", routine, { botIds: [...routineBots(routine), ...routineBots(clean as Routine)], changed, enabled: patch.enabled }, by);
 }

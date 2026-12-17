@@ -179,14 +179,14 @@ export class WebhookRequestService {
         after = webhooks.create({ ...managerInput(operation.webhook), name: operation.webhook.name, prompt: operation.webhook.instructions, botId: owner, enabled: true }, args.by).webhook;
         break;
       case "update":
-        after = webhooks.update(operation.webhookId, managerInput(operation.changes));
+        after = webhooks.update(operation.webhookId, managerInput(operation.changes), args.by);
         break;
       case "pause":
       case "resume":
-        after = webhooks.update(operation.webhookId, { enabled: operation.action === "resume", verificationPending: false });
+        after = webhooks.update(operation.webhookId, { enabled: operation.action === "resume", verificationPending: false }, args.by);
         break;
       case "run_now": {
-        const result = webhooks.test(operation.webhookId);
+        const result = webhooks.test(operation.webhookId, undefined, args.by);
         runId = result?.runId;
         after = before ?? null;
         break;
@@ -263,11 +263,11 @@ export class WebhookRequestService {
           const patch = operation.action === "update"
             ? before ? { ...managerInput(before), eventTypes: before.eventTypes ?? [], payloadFilter: before.payloadFilter ?? null, sameConversation: before.sameConversation === true, enabled: before.enabled } : undefined
             : { enabled: before?.enabled ?? (operation.action === "pause") };
-          if (!patch || !webhooks.update(webhookId, patch)) return stale;
+          if (!patch || !webhooks.update(webhookId, patch, args.by)) return stale;
           break;
         }
         case "delete":
-          if (current || !webhooks.restore(webhookId)) return stale;
+          if (current || !webhooks.restore(webhookId, args.by)) return stale;
           break;
       }
     } catch (error) {

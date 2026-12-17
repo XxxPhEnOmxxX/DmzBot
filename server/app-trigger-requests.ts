@@ -141,15 +141,15 @@ export class AppTriggerRequestService {
       }
       case "update": {
         const { instructions, ...changes } = operation.changes;
-        after = await triggers.update(operation.triggerId, { ...changes, ...(instructions !== undefined ? { prompt: instructions } : {}) }, { protectInstructions: true });
+        after = await triggers.update(operation.triggerId, { ...changes, ...(instructions !== undefined ? { prompt: instructions } : {}) }, { protectInstructions: true }, args.by);
         break;
       }
       case "pause":
       case "resume":
-        after = await triggers.update(operation.triggerId, { enabled: operation.action === "resume" });
+        after = await triggers.update(operation.triggerId, { enabled: operation.action === "resume" }, {}, args.by);
         break;
       case "run_now":
-        runId = (await triggers.runNow(operation.triggerId))?.runId;
+        runId = (await triggers.runNow(operation.triggerId, args.by))?.runId;
         after = before ?? null;
         break;
       case "delete":
@@ -227,11 +227,11 @@ export class AppTriggerRequestService {
             ? before ? { name: before.name, prompt: before.prompt, runOn: before.runOn, enabled: before.enabled, filter: before.filter ?? null, restoreConfig: before.config,
               sameConversation: before.sameConversation === true } : undefined
             : { enabled: before?.enabled ?? (operation.action === "pause") };
-          if (!patch || !await triggers.update(triggerId, patch)) return stale;
+          if (!patch || !await triggers.update(triggerId, patch, {}, args.by)) return stale;
           break;
         }
         case "delete":
-          if (current || !await triggers.restore(triggerId)) return stale;
+          if (current || !await triggers.restore(triggerId, args.by)) return stale;
           break;
       }
     } catch (error) {

@@ -28,6 +28,8 @@ const PERSON = /^p_[\w-]{22}$/;
 
 export const editorOf = (auth: RequestAuth): Editor | undefined =>
   auth.kind === "session" ? { person: personKey(auth.session) } : undefined;
+/** A button on a chat card: it changes things as a bot does, never reactivating. */
+export const cardEditor = (auth: RequestAuth): Editor => botEditor(editorOf(auth)?.person);
 export const botEditor = (actor: string | undefined): Editor => ({ person: actor ?? "", viaBot: true });
 /** A saved author as it may be trusted: a person key, or nothing. */
 export const savedAuthor = (value: unknown): string | undefined =>
@@ -35,16 +37,21 @@ export const savedAuthor = (value: unknown): string | undefined =>
 export const savedPause = (value: unknown): AutomationPause | undefined =>
   value === "no-author" || value === "author-inactive" || value === "author-lacks-permission" ? value : undefined;
 export const PAUSED_FOR_AUTHORITY = "This is paused until someone with the permission takes it over on screen.";
+export const AUTHOR_ONLY = "Only its author, or someone who may take it over, can do this: it takes the permission and edit access to the bot, and another person's private routine is never taken over.";
 export const refusal = (message: string): Error => Object.assign(new Error(message), { status: 403 });
 
 export interface AutomationAuthorityDeps {
   /** identity.db's people as they are now (identity/people-directory.ts). */
   people: { permissionsOf(key: string): ReadonlySet<Permission> | null };
+  /** Whether this person may manage the bot: bots.manage, or edit access to it. */
+  mayEdit?(person: string, botId: string): boolean;
+  /** Whose private chat the item lives in; null when it is in a shared place. */
+  homeOf?(kind: AutomationKind, id: string): string | null;
   /** Told when a profile or a person changes. */
   watch?: ReadonlyArray<(listener: () => void) => unknown>;
 }
 
-export function createAutomationAuthority({ people, watch }: AutomationAuthorityDeps) {
+export function createAutomationAuthority({ people, mayEdit, homeOf, watch }: AutomationAuthorityDeps) {
   const sources: AutomationSource[] = [];
   const holds = (person: string, kind: AutomationKind) => people.permissionsOf(person)?.has(AREA[kind]) === true;
   /** Why the item may not run now; undefined when it may. */
@@ -53,6 +60,11 @@ export function createAutomationAuthority({ people, watch }: AutomationAuthority
     const permissions = people.permissionsOf(item.createdBy);
     if (!permissions) return "author-inactive";
     return permissions.has(AREA[kind]) ? undefined : "author-lacks-permission";
+  };
+  /** Whether this person may become the author of it, over these bots. */
+  const mayTake = (kind: AutomationKind, id: string, botIds: readonly string[], person: string) => {
+    const home = homeOf?.(kind, id) ?? null;
+    return holds(person, kind) && (home === null || home === person) && botIds.every((botId) => mayEdit?.(person, botId) === true);
   };
   const settle = (source: AutomationSource, item: AutomationItem) => {
     const reason = blocked(source.kind, item);
@@ -75,6 +87,36 @@ export function createAutomationAuthority({ people, watch }: AutomationAuthority
     reconcile,
     register(source: AutomationSource): void { sources.push(source); },
     blocked,
+    /** Running it, or reading its address, is its author's, or someone's who could take it over. It stays the author's. */
+    mayFire(kind: AutomationKind, item: AutomationItem & { botId: string }, by: Editor | undefined): void {
+      if (by && by.person !== item.createdBy && !mayTake(kind, item.id, [item.botId], by.person)) throw refusal(AUTHOR_ONLY);
+    },
+    /** The rules for changing an item: what comes back is assigned over it (an undefined value removes the field). It
+     * throws, and nothing may change, when this editor may not. `botIds` are the bots before and after. */
+    editing(kind: AutomationKind, item: AutomationItem, change: { botIds: readonly string[]; changed: boolean; enabled?: boolean }, by: Editor | undefined):
+      { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean } {
+      const off = item.pausedReason || blocked(kind, item);
+      if (!by) {
+        // The server's own rewrite has no person behind it, so what it leaves behind has no author.
+        if (change.changed && item.createdBy) return { createdBy: undefined, pausedReason: "no-author", enabled: false };
+        return change.enabled === true && off ? { enabled: false } : {};
+      }
+      const own = by.person === item.createdBy;
+      const must = () => { if (!mayTake(kind, item.id, change.botIds, by.person)) throw refusal(AUTHOR_ONLY); };
+      if (change.enabled === true && off) {
+        if (by.viaBot) throw refusal(PAUSED_FOR_AUTHORITY);
+        must();
+        return { createdBy: by.person, pausedReason: undefined };
+      }
+      // Turning off one that was paused for its author makes it a person's pause: it does not come back alone.
+      const stays = change.enabled === false && item.pausedReason !== "no-author" ? { pausedReason: undefined } : {};
+      if (change.changed && !own) {
+        must();
+        return { createdBy: by.person, ...(item.pausedReason ? { pausedReason: undefined } : {}) };
+      }
+      if (change.enabled === true && !item.enabled && !own) must();
+      return stays;
+    },
     /** Brings one item up to date right before it fires, and says why it may not. */
     check(kind: AutomationKind, id: string): AutomationPause | undefined {
       const source = sources.find((one) => one.kind === kind);
@@ -96,5 +138,15 @@ export function createAutomationAuthority({ people, watch }: AutomationAuthority
     },
   };
 }
+
+/** Assigns what `editing` answered. */
+export function claim(item: { createdBy?: string; pausedReason?: AutomationPause; enabled: boolean }, fields: { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean }): void {
+  Object.assign(item, fields);
+  if (!item.createdBy) delete item.createdBy;
+  if (!item.pausedReason) delete item.pausedReason;
+}
+/** Whether any of these fields differs between the two. */
+export const differs = (before: object, after: object, keys: readonly string[]): boolean =>
+  keys.some((key) => JSON.stringify((before as Record<string, unknown>)[key] || null) !== JSON.stringify((after as Record<string, unknown>)[key] || null));
 
 export type AutomationAuthority = ReturnType<typeof createAutomationAuthority>;

@@ -146,7 +146,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
       if (!match) return PASS;
       const id = match[1]!;
       if (match[2] === "test" && method === "POST") {
-        const result = await manager.runNow(id);
+        const result = await manager.runNow(id, editorOf(auth));
         return result ? json(res, 202, result) : json(res, 404, { error: "no such automation" });
       }
       if (!match[2] && method === "PATCH") {
@@ -161,7 +161,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
           ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
           ...(typeof body.sameConversation === "boolean" ? { sameConversation: body.sameConversation } : {}),
         };
-        const trigger = await manager.update(id, patch);
+        const trigger = await manager.update(id, patch, {}, editorOf(auth));
         return trigger ? json(res, 200, { trigger }) : json(res, 404, { error: "no such automation" });
       }
       if (!match[2] && method === "DELETE") {
@@ -196,7 +196,7 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     if (url.searchParams.get("includeAddress") !== "1" || !shown) return json(res, 200, listing);
     if (shown.kind !== "webhook") return json(res, 200, { ...listing, trigger: { ...shown, addressRefused: "Only an automation another app sends to (a webhook) has an address." } });
     const owner = deps.store.bot(ownerId);
-    const address = owner ? addressFor({ from: context.from, owner, guestDriven: context.guestDriven, outsideDriven: context.outsideDriven() }, deps.webhooks, shown.id, deps.webhookBase()) : {};
+    const address = owner ? addressFor({ from: context.from, owner, guestDriven: context.guestDriven, outsideDriven: context.outsideDriven(), by: context.by }, deps.webhooks, shown.id, deps.webhookBase()) : {};
     return json(res, 200, { ...listing, trigger: { ...shown, ...address } });
   };
 
