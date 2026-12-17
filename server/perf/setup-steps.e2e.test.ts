@@ -1,10 +1,11 @@
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../../scripts/control-dmz.ts";
+import { fixtureFetch } from "../testing/fixture-fetch.ts";
 
 it("a direct turn's setup shows in the diagnostics: its total over the hour and on the turn's own line", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json", origin: fixture.info.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json", }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture.auth!);
     expect(response.ok).toBe(true);
     return response.json() as Promise<Record<string, never>>;
   };
