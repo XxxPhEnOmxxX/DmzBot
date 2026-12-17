@@ -56,6 +56,7 @@ describe("Import & export, in server mode", () => {
   it("is there for every person, with what brings their own AI apps in", () => {
     expect(ids(person([]))).toContain("transfer");
     expect(resolveSettingsTarget("import", person([]))).toEqual({ page: "transfer", anchor: "bring-in" });
+    expect(resolveSettingsTarget("transfer", person([]))).toEqual({ page: "transfer" });
   });
   // Backups are the infrastructure's there.
   it("sends the backups link to the Overview, and not as a missing permission", () => {
@@ -74,5 +75,55 @@ describe("a search in server mode", () => {
     expect(found("export")).toEqual(["page:transfer"]);
     expect(found("import")).toEqual(expect.arrayContaining(["page:transfer", "ai-apps", "bring-in"]));
     expect(found("import")).not.toContain("backup-import");
+  });
+});
+
+describe("a link to a page the person cannot use", () => {
+  it("opens the Overview and says which page was missing", () => {
+    expect(resolveSettingsTarget("audit", person([]))).toEqual({ page: "overview", missing: "audit" });
+    expect(resolveSettingsTarget("profiles", person(["people.manage"]))).toEqual({ page: "overview", missing: "profiles" });
+  });
+  it("opens the page for who may", () => {
+    expect(resolveSettingsTarget("audit", person(["audit.view"]))).toEqual({ page: "audit" });
+  });
+});
+
+describe("a missing page is called no access only when a permission is what is missing", () => {
+  it.each(PAGE_BY_PERMISSION)("%s without %s", (page, permission) => {
+    expect(deniedByPermission(page, person([]))).toBe(true);
+    expect(deniedByPermission(page, person([permission]))).toBe(false);
+  });
+  it("not for a page this place simply does not have", () => {
+    expect(deniedByPermission("installations", person([]))).toBe(false);
+    expect(deniedByPermission("app", person([]))).toBe(false);
+    expect(deniedByPermission("storage", person(["server.manage"], { storage: false }))).toBe(false);
+  });
+  it("never in the local mode", () => {
+    expect(deniedByPermission("audit", fullContext())).toBe(false);
+    expect(deniedByPermission("ai", fullContext({ admin: false }))).toBe(false);
+  });
+});
+
+describe("the Devices page, in server mode", () => {
+  it("is not there for connectors.manage alone: a server never has the office network", () => {
+    expect(ids(person(["connectors.manage"]))).not.toContain("devices");
+  });
+  it.each(["devices", "phone", "companion", "remote"] as const)("answers the %s link with no access", (link) => {
+    expect(resolveSettingsTarget(link, person([]))).toEqual({ page: "overview", missing: "devices" });
+  });
+  it("stays on every place of the local mode, admin or not", () => {
+    expect(ids(fullContext({ admin: false }))).toContain("devices");
+    expect(ids(fullContext({ client: true }))).not.toContain("devices");
+  });
+});
+
+describe("the local mode", () => {
+  it("shows the same pages as before, by the old admin rule", () => {
+    expect(ids(fullContext())).toEqual(["overview", "devices", "ai", "bots", "desktops", "vault", "usage", "transfer", "data", "features", "account", "app", "general", "appearance", "privacy"]);
+    expect(ids(fullContext({ can: () => false }))).toContain("ai");
+  });
+  it("never shows Profiles or Audit", () => {
+    expect(ids(fullContext({ desktop: false, here: false, admin: true }))).not.toEqual(expect.arrayContaining(["profiles"]));
+    expect(ids(fullContext({ desktop: false, here: false, admin: true }))).not.toContain("audit");
   });
 });
