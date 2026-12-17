@@ -502,6 +502,8 @@ export function notFoundFor(subject: PathSubject): string {
 export interface StreamSeen {
   bots: Set<string>;
   groups: Set<string>;
+  /** Live calls this stream was sent while it could see them, so it can be told they ended. */
+  calls?: Set<string>;
 }
 
 export interface FrameContext {
@@ -672,6 +674,21 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
     }
     case "bot.deleted":
       return seen.bots.delete(str(payload.botId)) ? payload : undefined;
+    case "live.call": {
+      // A call is hung up after its bot or conversation is gone: whoever was on its stream still hears it end.
+      const call = field("call");
+      const callId = str(call.callId);
+      const ended = call.status === "ended";
+      if (visible.thread(str(payload.threadId)) && visible.bot(str(payload.botId))) {
+        if (ended) seen.calls?.delete(callId);
+        else (seen.calls ??= new Set()).add(callId);
+        return payload;
+      }
+      if (!ended && call.status !== "ending") return undefined;
+      const known = seen.calls?.has(callId);
+      if (ended) seen.calls?.delete(callId);
+      return known ? payload : undefined;
+    }
     case "thread.deleted": {
       const botId = str(payload.botId);
       if (!visible.bot(botId)) return undefined;

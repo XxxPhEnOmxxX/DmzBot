@@ -15,6 +15,8 @@ export interface InternalTurnGateDeps {
   bot(id: string): OwnedBot | null | undefined;
   /** What the rules for a body read (internal-body-needs.ts). */
   body: Omit<BodyNeedsDeps, "section">;
+  /** Whether this person reads the room now. */
+  readsRoom?(person: string, groupId: string): boolean;
 }
 
 /** The body of a 403 for a permission the turn does not have. The app names the permission by its id. */
@@ -22,7 +24,7 @@ export function agentPermissionRefusal(permission: Permission) {
   return { ...userError("serverError.agents.permission", { permission }), code: "agent_permission" as const, permission };
 }
 
-export function createInternalTurnGate({ people, bot, body }: InternalTurnGateDeps) {
+export function createInternalTurnGate({ people, bot, body, readsRoom }: InternalTurnGateDeps) {
   const turns = people && createTurnAuthority({
     permissionsOf: (key) => people.permissionsOf(key),
     ownerOf: (id) => { const found = bot(id); return found ? botOwner(found) : null; },
@@ -44,7 +46,13 @@ export function createInternalTurnGate({ people, bot, body }: InternalTurnGateDe
       const needs = needsOf(line.path, await readBody(), capability);
       if (!needs) return undeclared;
       for (const need of needs) {
-        const answer = typeof need === "string" ? turns.mayTurn(capability, need) : turns.mayEdit(capability, need.edits);
+        let answer;
+        if (typeof need === "string") answer = turns.mayTurn(capability, need);
+        else if ("edits" in need) answer = turns.mayEdit(capability, need.edits);
+        else {
+          answer = turns.mayTurn(capability, "bots.manage");
+          if (!answer.ok && capability.actor && readsRoom?.(capability.actor, need.room) && turns.mayJoinIn(capability)) continue;
+        }
         if (!answer.ok) return agentPermissionRefusal(answer.permission);
       }
       return null;
