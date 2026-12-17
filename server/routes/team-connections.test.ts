@@ -23,7 +23,7 @@ function setup() {
   const people = new PeopleConnections({ dataDir: join(DATA_DIR, randomUUID()),clients: () => undefined, isOwnerLive: () => true });
   const route = createTeamConnectionRoutes({
     cfg: () => cfg,
-    host: { team: { id: "team-acme-1", name: "Acme" }, people, personMcp: () => ["mail"] } as TeamConnectionsHost,
+    host: { team: { id: "team-acme-1", name: "Acme" }, people, personMcp: () => ["mail"], ownTargets: (_name: string, url: string) => ({ signIn: url, key: url }) } as unknown as TeamConnectionsHost,
     composio: {} as TeamConnectionRouteDeps["composio"], publicOrigin: null,
   });
   const auth: RequestAuth = { kind: "session", via: "bearer", scopes: ["client"], session: {
