@@ -167,7 +167,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/replay-tool-history.e2e.test.ts",
   "server/reply-behaviour.e2e.test.ts",
   "server/request-auth.e2e.test.ts",
-  "server/room-coordination.e2e.test.ts",
   "server/room-sessions.e2e.test.ts",
   "server/room-steer-addressee.e2e.test.ts",
   "server/room-stop-id.e2e.test.ts",
@@ -322,6 +321,8 @@ const MIXED_LOCAL: readonly string[] = [
   "server/long-running-chief.e2e.test.ts: 1",
   "server/main-thread.e2e.test.ts: 2",
   "server/memory-layer.e2e.test.ts: 1",
+  "server/onboarding-model-default.e2e.test.ts: 1",
+  "server/room-coordination.e2e.test.ts: 1",
 ];
 
 const writing = process.env.DMZ_FIXTURE_RATCHET_WRITE === "1";

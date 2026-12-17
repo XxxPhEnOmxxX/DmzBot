@@ -26,7 +26,7 @@ type Fixture = {
 
 /** `local`: on the computer, for the guarded send, a route a server does not have (code "server_mode"). */
 async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>, { local = false } = {}) {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: !local });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, local ? { serverMode: false } : { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   const configPath = join(dataDir, "config.json");
   const botsPath = join(dataDir, "bots.json");

@@ -35,7 +35,7 @@ const cliAs = async (session: Awaited<ReturnType<typeof launchVerificationServer
  * admins takes it from the person the work is for. The owner reaches everything they see, so their own asking never
  * would. `local`: on the computer, for what a server with a person behind every room message cannot produce. */
 async function withRooms(test: (f: any) => Promise<void>, { asMember = false, local = false } = {}) {
-  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: !local });
+  const session = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, local ? { serverMode: false } : { serverMode: true });
   const member = asMember ? seedFixturePerson(session.info.dataDir, session.info.url, { profile: "member" }) : undefined;
   const cli = (...args: string[]): Promise<any> => {
     if (local) return runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
