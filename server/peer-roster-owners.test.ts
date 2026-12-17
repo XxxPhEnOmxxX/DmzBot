@@ -18,7 +18,7 @@ const bot = (id: string) => team.find((one) => one.id === id)!;
 const ids = (bots: ReadonlyArray<{ id: string }>) => bots.map((one) => one.id).sort();
 const everyoneBut = (id: string) => ids(team.filter((one) => one.id !== id));
 
-describe("one Chief per person on a Team Cloud", () => {
+describe("a person's Chief where bots have owners", () => {
   it("reaches every bot, but has authority over exactly the bots its person owns, in every department", () => {
     expect(ids(reachablePeers(team, bot("ada-chief")))).toEqual(everyoneBut("ada-chief"));
     expect(ids(team.filter((one) => one.id !== "ada-chief" && hasAuthority(bot("ada-chief"), one)))).toEqual(["lead", "seo"]);

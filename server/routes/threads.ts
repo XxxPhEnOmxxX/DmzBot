@@ -12,7 +12,7 @@ import {
 } from "../attachments.ts";
 import { saveXmindUpload, XMIND_MIME } from "../xmind.ts";
 import { deliveredCopy } from "../bot-attachment.ts";
-import { memberGroup, type Viewer, type VisibleSet } from "../bot-visibility.ts";
+import { roomForViewer, type Viewer, type VisibleSet } from "../bot-visibility.ts";
 import { readDepartmentMeta } from "../section-context.ts";
 import { pageBotTasks } from "../thread-paging.ts";
 import { asksForThreadPages, narrowedBot } from "./thread-pages.ts";
@@ -138,7 +138,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         groups: store.groups.filter((g) => visible.group(g.id)).map((g) => {
           const group = publicGroupState(g);
           const room = { ...(deps.groupFor?.(auth, group) ?? group), ...messagePage(g.threadId, limit) };
-          return visible.everything || !visible.member ? room : memberGroup(room);
+          return visible.everything ? room : roomForViewer(room, visible);
         }),
         computerControl: Object.fromEntries(
           shownBots.map((bot) => {
