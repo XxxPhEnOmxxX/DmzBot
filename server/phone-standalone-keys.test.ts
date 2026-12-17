@@ -24,7 +24,7 @@ async function provider() {
 it("a phone through the standalone companion changes only keys, keeps them in config.json, and tests only the key it pasted", async () => {
   const saved = await provider();
   const elsewhere = await provider();
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const send = async (method: string, path: string, body: unknown, headers: Record<string, string> = PHONE) =>
     (await fetch(`${fixture.info.url}${path}`, { method, headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })).status;
   const disk = () => JSON.parse(readFileSync(join(fixture.info.dataDir, "config.json"), "utf8"));

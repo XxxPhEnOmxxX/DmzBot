@@ -8,7 +8,7 @@ import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { mountPreview } from "./testing/preview-fixture.ts";
 import { agentBrowser, ensureUiBrowser, sessionEnv } from "./testing/control-dmz-ui.ts";
 
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
 const home = mkdtempSync(join(tmpdir(), "dmz-vmr-")); // Keep macOS browser sockets below their path limit.
 let preview: Awaited<ReturnType<typeof mountPreview>> | undefined;
 let browser: { binary: string; env: NodeJS.ProcessEnv } | undefined;

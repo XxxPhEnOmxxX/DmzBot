@@ -7,7 +7,7 @@ import { FIXTURE_STARTER_BOT_NAME, launchVerificationServer } from "../scripts/c
 it("pins the fixture starter bot's name deterministically (#1257)", async () => {
   // The first-run seed draws a random name from server/names.ts, which includes "Quill": both launches must see the pinned name.
   for (let launch = 0; launch < 2; launch++) {
-    const fixture = await launchVerificationServer({});
+    const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
     try {
       const response = await fetch(fixture.info.url + "/api/bots", {
         headers: { origin: fixture.info.url },
@@ -41,7 +41,7 @@ function machineInstalledCli(): string | undefined {
 
 it("keeps the fixture blind to this machine's installed CLIs (#2035)", async () => {
   const cli = machineInstalledCli();
-  const fixture = await launchVerificationServer({});
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   try {
     const get = async (path: string) => {
       const response = await fetch(fixture.info.url + path, {

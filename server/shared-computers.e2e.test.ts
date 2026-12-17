@@ -50,7 +50,7 @@ const commandAlive = (marker: string) => {
 };
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" });
+  fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   // Computer sharing ships off: turn it on before anything is paired, since routes, capability and agent tools read one gate.
   expect((await api("PATCH", "/api/config", { features: { sharedComputers: true } })).status).toBe(200);
   env = { id: "hosted-fixture", name: "Hosted fixture", origin: fixture.info.url };

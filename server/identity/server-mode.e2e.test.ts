@@ -32,7 +32,7 @@ async function start(extra: NodeJS.ProcessEnv, stdin?: string, files: Record<str
     instances: { claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(ROOT, "server", "testing", "fake-claude-cli.ts") } } },
   }));
   const port = await freePortBlock([0, 1]);
-  const env = { ...verificationServerEnvironment(process.env, dataDir, port), ...extra };
+  const env = { ...verificationServerEnvironment(process.env, dataDir, port, { serverMode: false }), ...extra };
   const child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"] });
   child.stdin?.end(stdin);
   let output = "";

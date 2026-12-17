@@ -50,7 +50,7 @@ const run = async (key: string, text: string, steps: unknown[]) => {
 
 // The whole file stays in local mode: in server mode no turn is "the owner's", so the theme tool refuses everyone (finding C2 of PR 3c).
 beforeAll(async () => {
-  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true });
+  fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, undefined, { serverMode: false });
   ({ url, dataDir } = fixture.info);
   planPath = join(dataDir, "room-plan.json");
   const created = (await api("POST", "/api/bots", { name: "Painter" })).body.bot;
@@ -64,7 +64,7 @@ beforeAll(async () => {
   painter.approvalMode = "full"; painter.autoApprove = false;
   for (const task of painter.tasks) { task.approvalMode = "full"; task.autoApprove = false; }
   writeRegistry(dataDir, { bots: saved });
-  const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port));
+  const env = verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: false });
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
   closeSync(log);

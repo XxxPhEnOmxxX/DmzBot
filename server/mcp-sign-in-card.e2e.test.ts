@@ -16,7 +16,7 @@ async function onSignInCard(run: (f: {
   const provider = await startFakePostiz();
   const scratch = mkdtempSync(join(tmpdir(), "dmz-mcp-sign-in-"));
   const gate = join(scratch, "finish");
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const api = async (method: string, path: string, body?: unknown, expected = 200, token?: string) => {
     const response = await fetch(fixture.info.url + path, {
       method, headers: { "content-type": "application/json", origin: fixture.info.url, ...(token ? { authorization: `Bearer ${token}` } : {}) },

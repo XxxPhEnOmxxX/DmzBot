@@ -25,7 +25,7 @@ describe("Slack management in agent settings", () => {
     let output = "";
     let errors = "";
     let info: { ui: string; url: string; botId: string; dataDir: string; logPath: string } | undefined;
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-dmz.ts"), "ui", "launch", "--local-mode"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { output += String(chunk); });

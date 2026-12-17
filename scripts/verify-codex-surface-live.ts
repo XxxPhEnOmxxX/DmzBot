@@ -13,7 +13,7 @@ const model = process.env.DMZ_VERIFY_CODEX_MODEL;
 if (!cli || !auth || !model) throw new Error("Supply DMZ_VERIFY_CODEX_CLI, DMZ_VERIFY_CODEX_AUTH and DMZ_VERIFY_CODEX_MODEL explicitly. This test uses real model quota.");
 const browser = await ensureUiBrowser(process.env, console.error);
 const fixture = await launchVerificationServer({ DMZ_BROWSER_TIMING: process.env.DMZ_BROWSER_TIMING }, undefined, undefined,
-  { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, undefined, ["codex"]);
+  { binaryPath: browser.binary, executablePath: browser.chrome ?? "" }, undefined, ["codex"], undefined, undefined, undefined, { serverMode: false });
 let preview: Awaited<ReturnType<typeof mountPreview>> | undefined;
 try {
   const codexHome = join(fixture.info.dataDir, ".codex");

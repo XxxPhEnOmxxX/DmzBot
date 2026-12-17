@@ -411,7 +411,7 @@ if (process.versions.electron && process.argv.includes(flag)) {
   const { default: tailwindcss } = await import("@tailwindcss/vite");
   const { launchVerificationServer, runControlDmz } = await import("./control-dmz.ts");
   const { waitForExit } = await import("../server/testing/cleanup.ts");
-  const fixture = await launchVerificationServer({});
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   let runtime = fixture.child, child, ui, restartTask;
   const output = mkdtempSync(join(tmpdir(), "dmz-company-backup-ui-"));
   for (const name of ["home", "user-data"]) mkdirSync(join(output, name));

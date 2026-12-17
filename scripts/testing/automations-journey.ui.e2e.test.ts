@@ -41,7 +41,7 @@ function plan(bots: Array<{ id: string }>) {
 type App = Awaited<ReturnType<typeof openApp>>;
 
 (enabled ? it : it.skip)("explains an old automation notification and keeps it cleared after restart", async () => {
-  const server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP });
+  const server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP, serverMode: false });
   let app: App | undefined;
   try {
     const api = async (method: string, path: string, body?: unknown) => {
@@ -157,7 +157,7 @@ async function openApp(server: { url: string; port: number; dataDir: string; log
   let server: RestartableServer | undefined;
   let app: App | undefined;
   try {
-    server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP });
+    server = await launchRestartableServer({ scripted: true, dataDirRoot: SHORT_TMP, serverMode: false });
     const live = server;
     const api = async (method: string, path: string, body?: unknown) => {
       const response = await fetch(`${live.url}${path}`, { method, headers: { "content-type": "application/json", origin: live.url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });

@@ -64,7 +64,7 @@ beforeAll(async () => {
   own = await startFakePostiz();
   scratch = mkdtempSync(join(tmpdir(), "dmz-postiz-e2e-"));
   writeFileSync(join(scratch, "tool-calls.json"), "[]");
-  fixture = await launchVerificationServer({ ...process.env, DMZ_POSTIZ_CLOUD_URL: cloud.url, FAKE_CLAUDE_TOOL_CALLS_FILE: join(scratch, "tool-calls.json") });
+  fixture = await launchVerificationServer({ ...process.env, DMZ_POSTIZ_CLOUD_URL: cloud.url, FAKE_CLAUDE_TOOL_CALLS_FILE: join(scratch, "tool-calls.json") }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
 }, 60_000);
 
 afterAll(async () => {

@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { readQwenModelCatalog } from "../server/drivers/acp/qwen.ts";
 
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
 const { url, dataDir } = fixture.info;
 const control = (args: string[]) => runControlDmz([...args, "--url", url]);
 const evidence: unknown[] = [];

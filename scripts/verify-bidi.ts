@@ -66,7 +66,7 @@ const fixture = await launchVerificationServer({
   ...process.env,
   FAKE_CLAUDE_REPLIES: JSON.stringify([ARABIC_REPLY, ENGLISH_REPLY]),
   FAKE_CLAUDE_REPLY_STATE: join(scratch, "bidi-reply-cursor"),
-}).catch(async (error) => {
+}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false }).catch(async (error) => {
   await removeTempDir(scratch);
   throw error;
 });

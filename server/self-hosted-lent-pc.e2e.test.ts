@@ -27,7 +27,7 @@ async function api(method: string, path: string, body?: unknown, headers: Record
 const asOwner = { authorization: "" };
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const opened = await api("POST", "/api/auth/pairing", { label: "Windows desktop", scopes: ["admin", "client"] });
   expect(opened.status, JSON.stringify(opened.body)).toBe(200);
   owner = (await api("POST", "/api/auth/pair", { code: opened.body.code })).body.token;

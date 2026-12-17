@@ -9,7 +9,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { commitPendingWorkspaceRestore, createWorkspaceBackup, stageWorkspaceBackup } from "./workspace-backup.ts";
 
 it("starts the server with the original workspace after an interrupted restore preparation", async () => {
-  const fixture = await launchVerificationServer({});
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const source = mkdtempSync(join(tmpdir(), "dmz-restore-prepare-"));
   let restarted: ChildProcess | undefined;
   try {
@@ -22,7 +22,7 @@ it("starts the server with the original workspace after an interrupted restore p
     const staged = await stageWorkspaceBackup(target, exported.path, { password });
     commitPendingWorkspaceRestore(target, staged.id);
     mkdirSync(join(target, ".backups", `safety-${staged.id}`, "data"), { recursive: true });
-    const env = verificationServerEnvironment({}, join(source, "home"), Number(new URL(fixture.info.url).port));
+    const env = verificationServerEnvironment({}, join(source, "home"), Number(new URL(fixture.info.url).port), { serverMode: false });
     env.DMZ_DATA_DIR = target;
     mkdirSync(env.TMPDIR!, { recursive: true });
     const log = openSync(fixture.info.logPath, "a", 0o600);

@@ -15,7 +15,7 @@ const withBrowser = process.platform !== "win32";
 const itAutoThisComputer = process.platform === "linux" ? it.skip : it;
 
 async function fixture(test: (f: any) => Promise<void>, { thisComputer = false } = {}) {
-  const session = await launchVerificationServer();
+  const session = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const { dataDir, url, logPath } = session.info;
   let server: ChildProcess | undefined;
   try {
@@ -66,7 +66,7 @@ async function fixture(test: (f: any) => Promise<void>, { thisComputer = false }
       fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
       env: {
-        ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release }, dataDir, Number(new URL(url).port)),
+        ...verificationServerEnvironment({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release }, dataDir, Number(new URL(url).port), { serverMode: false }),
         ...(withBrowser ? { DMZ_AGENT_BROWSER_PATH: browser } : {}),
         ...(thisComputer ? { DMZ_TEST_DESKTOP_CUA_CONNECTION: join(userData, "cua-connection.json") } : {}),
       },

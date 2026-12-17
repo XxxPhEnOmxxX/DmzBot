@@ -242,7 +242,7 @@ describe("control-dmz isolated verification loop", () => {
   ])("rejects an unsafe live VM fixture endpoint: %s", async (host) => {
     await expect(launchVerificationServer({}, undefined, {
       binDir: "/fixture/bin", host, sshKey: "/fixture/key", staticDir: "/fixture/dist",
-    })).rejects.toThrow("explicit loopback Podman machine");
+    }, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false })).rejects.toThrow("explicit loopback Podman machine");
   });
 
   it("launches, drives a real fake-engine turn, and removes only its test data", async () => {

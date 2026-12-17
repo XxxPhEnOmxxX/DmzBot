@@ -122,7 +122,7 @@ async function openChrome(profile: string) {
   };
 }
 
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
 let ui: MountedPreview | undefined;
 try {
   const api = fixtureApi(fixture.info.url, { headers: { origin: fixture.info.url } });

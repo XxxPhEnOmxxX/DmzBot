@@ -9,7 +9,7 @@ import { mountPreview, parkUntilSignal, type MountedPreview } from "./testing/pr
 const binaryPath = process.env.DMZ_VERIFY_BROWSER_BINARY;
 const executablePath = process.env.DMZ_VERIFY_BROWSER_CHROME;
 if (!binaryPath || !executablePath) throw new Error("Set DMZ_VERIFY_BROWSER_BINARY and DMZ_VERIFY_BROWSER_CHROME to explicit installed binaries.");
-const fixture = await launchVerificationServer(process.env, undefined, undefined, { binaryPath, executablePath });
+const fixture = await launchVerificationServer(process.env, undefined, undefined, { binaryPath, executablePath }, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
 let ui: MountedPreview | undefined;
 try {
   await runControlDmz(["new-bot", "--name", "Pepper", "--url", fixture.info.url]);

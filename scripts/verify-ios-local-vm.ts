@@ -172,7 +172,7 @@ process.stdout.write(typeof result === 'string' ? result : JSON.stringify(result
 
   launching = launchVerificationServer(process.env, startup.signal, {
     binDir: bin, host: "ssh://127.0.0.1:1", sshKey: join(scratch, "unused-key"), staticDir: join(root, "dist"),
-  });
+  }, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   fixture = await launching;
   const api = fixtureApi(fixture.info.url);
   const { bot } = await api("POST", "/api/bots", {

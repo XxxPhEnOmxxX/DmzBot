@@ -23,7 +23,7 @@ const api = async (method: string, path: string, body?: unknown, token?: string)
 const bot = async (name: string) => (await api("GET", "/api/bots")).body.bots.find((candidate: any) => candidate.name === name);
 
 beforeAll(async () => {
-  fixture = await launchVerificationServer();
+  fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const port = Number(new URL(fixture.info.url).port);
   for (const [name, section] of [["Dept Chief", "Work"], ["Editor", "Editing"], ["Desk", "Editing"], ["Payroll", "Private"]]) {
     const created = await api("POST", "/api/bots", { name, section });
@@ -40,7 +40,7 @@ beforeAll(async () => {
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...verificationServerEnvironment({}, fixture.info.dataDir, port), DMZ_TEST_INTERNAL_CAPABILITY_KEY: key },
+    env: { ...verificationServerEnvironment({}, fixture.info.dataDir, port, { serverMode: false }), DMZ_TEST_INTERNAL_CAPABILITY_KEY: key },
     stdio: ["ignore", log, log],
   });
   closeSync(log);

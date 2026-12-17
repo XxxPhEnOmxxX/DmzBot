@@ -16,7 +16,7 @@ const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
   const temporary = mkdtempSync(join(tmpdir(), "dmz-direct-ui-plan-"));
   const planPath = join(temporary, "plan.json");
   writeFileSync(planPath, "{}");
-  const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/control-dmz.ts", "ui", "launch"], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/control-dmz.ts", "ui", "launch", "--local-mode"], {
     cwd: ROOT, env: { ...process.env, FAKE_CLAUDE_ROOM_PLAN: planPath }, stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";

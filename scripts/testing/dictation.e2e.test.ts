@@ -18,7 +18,7 @@ describe("dictation in the isolated real browser", () => {
     let output = "";
     let errors = "";
     let info: { ui: string; url: string; botId: string };
-    child = spawn(process.execPath, ["--experimental-strip-types", join(root, "scripts/control-dmz.ts"), "ui", "launch", "--entry", "dictation"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(root, "scripts/control-dmz.ts"), "ui", "launch", "--local-mode", "--entry", "dictation"], {
       cwd: root, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", chunk => { output += String(chunk); });

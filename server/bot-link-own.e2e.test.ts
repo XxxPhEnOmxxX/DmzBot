@@ -5,7 +5,7 @@ import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { PAIR_PATH, SYNC_PATH } from "./bot-link/protocol.ts";
 
 it("a server that is one person's alone takes their links, and ends them once someone else can sign in", async () => {
-  const fixture = await launchVerificationServer({});
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   try {
     const base = fixture.info.url;
     const post = async (path: string, body: unknown, token?: string, more: Record<string, string> = {}) => {

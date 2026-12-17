@@ -14,6 +14,7 @@
 // counts as moved once it says `serverMode: true`, calls startIdentityServer or sets `DMZ_MODE: "server"`.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { parseAst, transformWithEsbuild } from "vite";
 import { describe, expect, it } from "vitest";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -190,6 +191,7 @@ const STILL_LOCAL: readonly string[] = [
 /** "file: n" of each file that runs in server mode and still launches n local servers. */
 // prettier-ignore
 const MIXED_LOCAL: readonly string[] = [
+  "scripts/control-dmz.test.ts: 1",
   "server/bot-api-as-owner.e2e.test.ts: 1",
   "server/bot-thread-frames.e2e.test.ts: 1",
   "server/bot-usage.e2e.test.ts: 1",
@@ -202,13 +204,17 @@ const MIXED_LOCAL: readonly string[] = [
   "server/computer-engine-removal.e2e.test.ts: 1",
   "server/config-reload.e2e.test.ts: 1",
   "server/connected-app-tools.e2e.test.ts: 1",
-  "server/control-dmz.test.ts: 1",
+  "server/control-dmz.test.ts: 2",
   "server/default-bot.e2e.test.ts: 1",
+  "server/delta-context.e2e.test.ts: 1",
   "server/direct-coordination.e2e.test.ts: 1",
-  "server/doctor/doctor.e2e.test.ts: 3",
+  "server/doctor/doctor.e2e.test.ts: 4",
   "server/folder-pages.e2e.test.ts: 1",
   "server/full-access-workflows.e2e.test.ts: 1",
   "server/helper-model.e2e.test.ts: 1",
+  "server/identity/authorization.e2e.test.ts: 1",
+  "server/identity/routes.e2e.test.ts: 2",
+  "server/identity/server-mode.e2e.test.ts: 1",
   "server/incidents.e2e.test.ts: 1",
   "server/index-11.test.ts: 1",
   "server/index-12.test.ts: 1",
@@ -223,18 +229,80 @@ const MIXED_LOCAL: readonly string[] = [
   "server/index-9.test.ts: 1",
   "server/index.test.ts: 1",
   "server/live-call.e2e.test.ts: 1",
-  "server/long-running-chief.e2e.test.ts: 1",
+  "server/long-running-chief.e2e.test.ts: 2",
   "server/main-thread.e2e.test.ts: 2",
   "server/memory-layer.e2e.test.ts: 1",
   "server/onboarding-model-default.e2e.test.ts: 1",
   "server/parallel-threads.e2e.test.ts: 1",
   "server/presets.e2e.test.ts: 1",
   "server/recent-work.e2e.test.ts: 1",
+  "server/registry-c2-start.e2e.test.ts: 1",
   "server/room-coordination.e2e.test.ts: 1",
+  "server/routes/bot-memory.test.ts: 1",
   "server/routine-results.e2e.test.ts: 1",
   "server/shared-user-profile.e2e.test.ts: 1",
   "server/spend-cap-api.test.ts: 1",
 ];
+
+const LAUNCH_NAMES = new Set(["launchVerificationServer", "launchRestartableServer", "useIndexServer", "verificationServerEnvironment", "launchUi"]);
+const MODE_FLAGS = new Set(["--server-mode", "--local-mode"]);
+const MENTIONS_A_LAUNCH = /\b(?:launchVerificationServer|launchRestartableServer|useIndexServer|verificationServerEnvironment|launchUi)\b|["']launch["']/;
+
+type Node = { type: string; [key: string]: any };
+
+function walk(node: unknown, visit: (node: Node) => void): void {
+  if (Array.isArray(node)) return node.forEach((each) => walk(each, visit));
+  if (!node || typeof node !== "object") return;
+  if (typeof (node as Node).type === "string") visit(node as Node);
+  Object.values(node).forEach((each) => walk(each, visit));
+}
+
+function some(node: unknown, test: (node: Node) => boolean): boolean {
+  let found = false;
+  walk(node, (each) => { found ||= test(each); });
+  return found;
+}
+
+const saysFlag = (node: unknown): boolean => some(node, (each) => each.type === "Literal" && MODE_FLAGS.has(each.value));
+const namesMode = (node: Node): boolean => node.type === "Property" && node.key?.name === "serverMode";
+/** The last argument is the option, however it is chosen, or the variable that holds it. */
+const saysOption = (args: Node[]): boolean => some(args.at(-1), namesMode) || args.at(-1)?.name === "mode";
+
+/** The launches of a module's code that do not say which mode they start in. Code a test hands to another process as a
+ * template is read too. */
+export function unsaidLaunches(code: string): string[] {
+  const unsaid: string[] = [];
+  walk(parseAst(code), (node) => {
+    if (node.type === "TemplateLiteral") {
+      const text = node.quasis.map((quasi: Node) => quasi.value.cooked ?? "").join('""');
+      if (/\blaunchUi\(/.test(text)) unsaid.push(...unsaidLaunches(text));
+    }
+    if (node.type !== "CallExpression" || node.callee.type !== "Identifier") return;
+    const name: string = node.callee.name, args: Node[] = node.arguments;
+    if (name === "spawn" || name === "spawnSync") {
+      const argv = args.find((arg) => arg.type === "ArrayExpression");
+      if (argv?.elements.some((element: Node | null) => element?.value === "launch") && !saysFlag(argv)) unsaid.push("ui launch");
+      return;
+    }
+    if (!LAUNCH_NAMES.has(name)) return;
+    // The executable hands `ui launch` what was typed.
+    const said = name === "launchUi" ? saysFlag(args) || some(args, (each) => each.type === "Identifier" && each.name === "argv") : saysOption(args);
+    if (!said) unsaid.push(name);
+  });
+  return unsaid;
+}
+
+async function unsaidNow(): Promise<string[]> {
+  const sources = execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0")
+    .filter((file) => /\.(?:ts|tsx|mts|mjs|js)$/.test(file) && !file.endsWith(".d.ts") && !file.endsWith(".d.mts") && file !== "scripts/testing/fixture-mode-ratchet.test.ts");
+  const found = await Promise.all(sources.map(async (file) => {
+    const source = readFileSync(new URL(file, ROOT), "utf8");
+    if (!MENTIONS_A_LAUNCH.test(source)) return [];
+    const { code } = await transformWithEsbuild(source, file, {});
+    return unsaidLaunches(code).map((name) => `${file}: ${name}`);
+  }));
+  return found.flat().sort();
+}
 
 const writing = process.env.DMZ_FIXTURE_RATCHET_WRITE === "1";
 if (writing) {
@@ -328,5 +396,21 @@ describe("what counts as a local launch in a server-mode file", () => {
     expect(grownMixed(list, ["server/a.test.ts: 1", "server/b.test.ts: 1"])).toEqual([]);
     expect(grownMixed(list, ["server/a.test.ts: 2", "server/b.test.ts: 2"])).toEqual(["server/a.test.ts: 2"]);
     expect(grownMixed(list, [...list, "server/c.test.ts: 1"])).toEqual(["server/c.test.ts: 1"]);
+  });
+});
+
+describe("every launch of the fixture says its mode", () => {
+  it("has no launch left to the default", async () => {
+    expect(await unsaidNow(), "say serverMode: true or false (--server-mode or --local-mode for ui launch)").toEqual([]);
+  }, 60_000);
+
+  it("finds a launch without it, also in code written for another process", () => {
+    expect(unsaidLaunches(`useIndexServer(); useIndexServer({ starterChief: false }); await launchVerificationServer(process.env);`))
+      .toEqual(["useIndexServer", "useIndexServer", "launchVerificationServer"]);
+    expect(unsaidLaunches(`spawn(process.execPath, [CLI, "ui", "launch", ...args]); launchUi(["--mode", "hang"]);`)).toEqual(["ui launch", "launchUi"]);
+    expect(unsaidLaunches("const script = `await launchUi([]);`;")).toEqual(["launchUi"]);
+    expect(unsaidLaunches(`useIndexServer({ serverMode: false }); launchRestartableServer({ serverMode }); verificationServerEnvironment(a, b, c, mode);
+      spawn(process.execPath, [CLI, "ui", "launch", "--local-mode"]); launchUi(["--server-mode"]); launchUi(process.argv.slice(4));
+      runControlDmz(["ui", "launch"]); function useIndexServer() {}`)).toEqual([]);
   });
 });

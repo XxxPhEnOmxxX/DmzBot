@@ -42,7 +42,7 @@ const provider = createServer(async (req, res) => {
 await new Promise<void>((done) => provider.listen(0, "127.0.0.1", done));
 
 try {
-  fixture = await launchVerificationServer({});
+  fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const { url, dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(url + path, {

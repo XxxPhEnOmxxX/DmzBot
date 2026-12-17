@@ -118,7 +118,7 @@ const SKINS = [{ id: "daylight", look: "light", dark: false }, { id: "midnight",
 mkdirSync(shots, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), "dmz-lend-auto-chrome-"));
 const chrome = await openChrome(profile);
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
 let ui: MountedPreview | undefined;
 try {
   for (const skin of SKINS) {

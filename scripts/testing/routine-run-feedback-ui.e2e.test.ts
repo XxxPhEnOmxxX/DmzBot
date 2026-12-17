@@ -10,7 +10,7 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
 (process.env.DMZ_UI_E2E === "1" ? it : it.skip)("Run now shows pending, its exact result, and retryable request errors", async () => {
   const root = fileURLToPath(new URL("../..", import.meta.url));
   let output = "";
-  child = spawn(process.execPath, ["--experimental-strip-types", "scripts/control-dmz.ts", "ui", "launch"], { cwd: root, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+  child = spawn(process.execPath, ["--experimental-strip-types", "scripts/control-dmz.ts", "ui", "launch", "--local-mode"], { cwd: root, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
   child.stdout!.on("data", chunk => { output += chunk; });
   let fixture: { ui: string; url: string; botId: string };
   await expect.poll(() => {

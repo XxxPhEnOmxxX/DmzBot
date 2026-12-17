@@ -277,7 +277,7 @@ if (process.versions.electron && process.argv.includes(flag)) {
   const { default: react } = await import("@vitejs/plugin-react");
   const { default: tailwindcss } = await import("@tailwindcss/vite");
   const { launchVerificationServer } = await import("./control-dmz.ts");
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const output = mkdtempSync(join(tmpdir(), "dmz-organization-ui-"));
   for (const name of ["home", "user-data"]) mkdirSync(join(output, name));
   const ui = await createServer({ configFile: false, root, resolve: { alias: { "@": join(root, "src") } },

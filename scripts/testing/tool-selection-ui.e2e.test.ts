@@ -21,7 +21,7 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     child = spawn(process.execPath, ["--experimental-strip-types", "--input-type=module", "-e", `
       import { launchUi } from ${JSON.stringify(launcher)};
       process.on('message', message => { if (message === 'stop') process.emit('SIGINT'); });
-      try { await launchUi(['--entry', 'settings', '--mode', 'hang']); } finally { process.disconnect(); }
+      try { await launchUi(["--local-mode", '--entry', 'settings', '--mode', 'hang']); } finally { process.disconnect(); }
     `], { cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
     child.stdout!.on("data", chunk => { stdout += String(chunk); });
     child.stderr!.on("data", chunk => { stderr += String(chunk); });

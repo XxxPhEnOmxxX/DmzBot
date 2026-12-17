@@ -23,7 +23,7 @@ process.once("SIGINT", cancel);
 process.once("SIGTERM", cancel);
 const fixture = await launchVerificationServer(process.env, controller.signal, {
   binDir: dirname(podman), host: connection.URI, sshKey: connection.Identity, staticDir: join(ROOT, "dist"),
-});
+}, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
 async function api(path: string, body?: unknown, method = body === undefined ? "GET" : "POST", cleanup = false): Promise<any> {
   if (!cleanup) controller.signal.throwIfAborted();
   const timeout = AbortSignal.timeout(120_000);

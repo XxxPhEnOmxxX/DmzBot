@@ -4,7 +4,7 @@
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
 import { mountPreview, parkUntilSignal, type MountedPreview } from "./testing/preview-fixture.ts";
 
-const fixture = await launchVerificationServer();
+const fixture = await launchVerificationServer(undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
 let ui: MountedPreview | undefined;
 try {
   await runControlDmz(["new-bot", "--name", "Boat Preview Test", "--url", fixture.info.url]);

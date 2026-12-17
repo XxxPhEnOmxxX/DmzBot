@@ -128,7 +128,7 @@ export async function launchTeamComputersPreview(options: { frames?: boolean; ma
     );
   } });
   try {
-    await launchUi(options.map ? ["--mode", "hang"] : [], process.env, { stdout, stderr: process.stderr }, { boatFixtureApi });
+    await launchUi(options.map ? ["--local-mode", "--mode", "hang"] : ["--local-mode"], process.env, { stdout, stderr: process.stderr }, { boatFixtureApi });
   } finally {
     provider.closeAllConnections();
     await new Promise<void>((done, reject) => provider.close((error) => error ? reject(error) : done()));

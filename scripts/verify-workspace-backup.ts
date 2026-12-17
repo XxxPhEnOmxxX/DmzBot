@@ -64,7 +64,7 @@ async function restartFixture(fixture: VerificationServer): Promise<ChildProcess
 }
 
 async function launchBackupFixture(): Promise<VerificationServer> {
-  const fixture = await launchVerificationServer({});
+  const fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   try {
     // The general fixture uses DATA_DIR as HOME. Backups intentionally reject
     // auth homes among portable files, so keep this fixture's home excluded.

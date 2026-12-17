@@ -83,7 +83,7 @@ let fixture: Awaited<ReturnType<typeof launchVerificationServer>> | undefined;
 let ui: Awaited<ReturnType<typeof createServer>> | undefined;
 const httpServer = createHttpServer();
 try {
-  fixture = await launchVerificationServer(process.env, controller.signal);
+  fixture = await launchVerificationServer(process.env, controller.signal, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   controller.signal.throwIfAborted();
   ui = await createServer({
     root: fileURLToPath(new URL("..", import.meta.url)),
