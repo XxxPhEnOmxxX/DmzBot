@@ -71,7 +71,8 @@ describe("About you in server mode", () => {
     expect(fixture.api.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "PUT")).toEqual([
       ["/api/me", expect.objectContaining({ method: "PUT", body: JSON.stringify({ aboutMe: "Likes mango" }) })],
     ]);
-    expect(fixture.api.mock.calls.every(([path]) => path === "/api/me")).toBe(true);
+    // Their own routes alone: the text, and what bots learned about them.
+    expect(fixture.api.mock.calls.every(([path]) => path === "/api/me" || path === "/api/me/learned")).toBe(true);
     expect(fixture.dispatch).not.toHaveBeenCalled();
     expect(host.querySelector('[role="status"]')!.textContent).toBe("Saved");
   });
