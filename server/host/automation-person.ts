@@ -13,3 +13,34 @@ export const createAutomationPerson = (ownerOfDmzBot: (botId: string) => string 
     if (own) return isPersonKey(own) ? own : personKey({ id: "", email: own });
     return savedAuthor(item.createdBy) ?? CLOUD_NOBODY_KEY;
   };
+
+export interface RunAudienceDeps {
+  /** Server mode. Off, no run is anyone else's. */
+  perPerson: boolean;
+  /** The person whose private chat the routine lives in (team-routines.ts homeOf). */
+  home(routineId: string): string | null;
+  item(routineId: string): { createdBy?: string } | undefined;
+  runPerson(botId: string, item: { createdBy?: string }): string;
+  ownerOf(botId: string): string | null;
+  askedPerson(botId: string, threadId: string): string | null;
+}
+
+/** Whose a run's notices are. Security invariant: nothing of a run of someone else's reaches the bot's owner or their
+ * Chief, even one that failed before it had a conversation of its own to keep it private. */
+export function createRunAudience(deps: RunAudienceDeps) {
+  /** The person this run is for, when that is someone other than the bot's owner; null otherwise, and for one with no author. */
+  function another(run: { routineId: string; botId: string }): string | null {
+    const item = deps.perPerson ? deps.item(run.routineId) : undefined;
+    if (!item) return null;
+    const person = deps.home(run.routineId) ?? deps.runPerson(run.botId, item);
+    return person === CLOUD_NOBODY_KEY || person === deps.ownerOf(run.botId) ? null : person;
+  }
+  return {
+    another,
+    /** Whether a notice about this conversation would go to someone other than the person the run is for. */
+    keptFromOwner(run: { routineId: string; botId: string }, botId: string, threadId: string): boolean {
+      const person = another(run);
+      return person !== null && deps.askedPerson(botId, threadId) !== person;
+    },
+  };
+}

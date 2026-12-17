@@ -13,7 +13,7 @@ import type { Routine } from "../routines.ts";
 import { routineHome } from "../routine-home.ts";
 import type { TaskRecord } from "../store.ts";
 import { createAutomationAuthority } from "./automation-authority.ts";
-import { createAutomationPerson } from "./automation-person.ts";
+import { createAutomationPerson, createRunAudience } from "./automation-person.ts";
 
 const OWNER = `p_${"o".repeat(22)}`, BIA = `p_${"b".repeat(22)}`;
 const folder = mkdtempSync(join(tmpdir(), "dmz-automation-person-"));
@@ -116,5 +116,37 @@ describe("whose chat an automation's run is", () => {
     expect(routineHome(place, { ...deps, ownersChat: () => false })).toBeNull();
     expect(routineHome(place, { ...deps, ownersChat: () => true })).toBe(BIA);
     expect(routineHome(place, deps)).toBe(BIA);
+  });
+});
+
+describe("whose a run's notices are", () => {
+  const item = (createdBy?: string) => ({ createdBy });
+  const items: Record<string, { createdBy?: string }> = { routine: item(BIA), hook: item(BIA), trigger: item(BIA), owners: item(OWNER), authorless: item(), private: item(OWNER) };
+  const audience = createRunAudience({
+    perPerson: true, home: (id) => (id === "private" ? BIA : null), item: (id) => items[id],
+    runPerson: personOf, ownerOf: (botId) => (botId === "shared" || botId === "dmz" ? OWNER : null),
+    askedPerson: (_botId, threadId) => (threadId === "bias" ? BIA : OWNER),
+  });
+  const run = (routineId: string, botId = "shared") => ({ routineId, botId });
+
+  it("is someone else's for a routine, a webhook and an app trigger of another person, on an owned bot or a team one", () => {
+    for (const id of ["routine", "hook", "trigger"]) {
+      expect(audience.another(run(id))).toBe(BIA);
+      expect(audience.another(run(id, "team"))).toBe(BIA);
+    }
+    expect(audience.another(run("private"))).toBe(BIA);
+  });
+
+  it("is not for the owner's own, one with no author, one of their own DmzBot, or one that is gone", () => {
+    expect(audience.another(run("owners"))).toBeNull();
+    expect(audience.another(run("authorless"))).toBeNull();
+    expect(audience.another(run("routine", "dmz"))).toBeNull();
+    expect(audience.another(run("gone"))).toBeNull();
+  });
+
+  it("keeps a push from whoever the conversation would give it to, when that is not its author", () => {
+    expect(audience.keptFromOwner(run("hook"), "shared", "main")).toBe(true);
+    expect(audience.keptFromOwner(run("hook"), "shared", "bias")).toBe(false);
+    expect(audience.keptFromOwner(run("owners"), "shared", "main")).toBe(false);
   });
 });
