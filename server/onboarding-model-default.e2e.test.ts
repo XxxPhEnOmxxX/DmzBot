@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const EMPTY = { instanceId: "", model: "" };
 const DEFAULT = { instanceId: "claude", model: "claude-sonnet-5-5" };
@@ -23,8 +24,9 @@ type Fixture = {
   receipt: () => { model: string; prompt: unknown };
 };
 
-async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>) {
-  const fixture = await launchVerificationServer();
+/** `local`: on the computer, for the guarded send, a route a server does not have (code "server_mode"). */
+async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>, { local = false } = {}) {
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: !local });
   const { dataDir, url, logPath } = fixture.info;
   const configPath = join(dataDir, "config.json");
   const botsPath = join(dataDir, "bots.json");
@@ -32,10 +34,9 @@ async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>)
   const starterId = JSON.parse(readFileSync(botsPath, "utf8"))[0].id;
   let server: ChildProcess | undefined;
   const request: Fixture["request"] = async (method, path, body) => {
-    const response = await fetch(url + path, { method,
-      headers: { "content-type": "application/json", origin: url },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    const init = { method, headers: { "content-type": "application/json", ...(local ? { origin: url } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000) };
+    const response = await (local ? fetch(url + path, init) : fixtureFetch(url + path, init, fixture.auth!));
     return { status: response.status, body: await response.json() };
   };
   const api = async (method: string, path: string, body?: unknown): Promise<any> => {
@@ -60,7 +61,7 @@ async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>)
     const log = openSync(logPath, "a", 0o600);
     server = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("..", import.meta.url)),
-      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port)), stdio: ["ignore", log, log],
+      env: verificationServerEnvironment({}, dataDir, Number(new URL(url).port), { serverMode: !local }), stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {
@@ -69,7 +70,7 @@ async function withUnselectedStarter(check: (fixture: Fixture) => Promise<void>)
   };
   try {
     await check({ api, request, saved, restart,
-      control: (...args) => runControlDmz([...args, "--url", url]) as Promise<any>,
+      control: (...args) => runControlDmz([...args], { env: local ? { DMZBOT_URL: url } : fixture.auth!.env }) as Promise<any>,
       connect: async () => { await api("PATCH", "/api/instances/claude", { cli: FAKE_CLI }); },
       makeCliAvailable: (holdProbe = false) => {
         const gate = join(dataDir, "probe-release");
@@ -167,6 +168,7 @@ it.each(["signed-out", "disabled"] as const)("does not select a %s provider for 
   });
 }, 120_000);
 
+// serverMode: false. POST /messages/guarded is the computer's: step 4 of the removal plan takes these with the route.
 it.each(["permissions", "branch"] as const)("rechecks guarded %s after held first-run provider discovery", async (change) => {
   await withUnselectedStarter(async (fixture) => {
     const starter = (await fixture.api("GET", "/api/bots")).bots[0];
@@ -208,16 +210,16 @@ it.each(["permissions", "branch"] as const)("rechecks guarded %s after held firs
       probe.release();
       await held;
     }
-  });
+  }, { local: true });
 }, 120_000);
 
 it("a genuine first install stays unset until its provider account becomes ready", async () => {
-  const fixture = await launchVerificationServer({ FAKE_CLAUDE_AUTH: "out", FAKE_CLAUDE_MODE: "not-logged-in" });
+  const fixture = await launchVerificationServer({ FAKE_CLAUDE_AUTH: "out", FAKE_CLAUDE_MODE: "not-logged-in" }, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   const api = async (method: string, path: string, body?: unknown): Promise<any> => {
-    const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json", },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(30_000),
-    });
+    }, fixture.auth!);
     const result = await response.json();
     expect(response.ok, JSON.stringify(result)).toBe(true);
     return result;
@@ -231,9 +233,9 @@ it("a genuine first install stays unset until its provider account becomes ready
       { mode: 0o700 });
     await api("PATCH", "/api/instances/claude", { cli: signedInCli });
     expect((await api("GET", "/api/bots")).bots[0].modelSelection).toEqual(DEFAULT);
-    const target = ["--bot", starter.id, "--task", starter.threadId, "--url", url];
-    await runControlDmz(["send", ...target, "--text", "FIRST_INSTALL_PROVIDER_READY_1R"]);
-    expect((await runControlDmz(["wait", ...target, "--timeout", "30"]) as any).status).toBe("settled");
+    const target = ["--bot", starter.id, "--task", starter.threadId, ];
+    await runControlDmz(["send", ...target, "--text", "FIRST_INSTALL_PROVIDER_READY_1R"], { env: fixture.auth!.env });
+    expect((await runControlDmz(["wait", ...target, "--timeout", "30"], { env: fixture.auth!.env }) as any).status).toBe("settled");
     expect((await api("GET", `/api/threads/${starter.threadId}/messages?limit=20`)).messages
       .findLast((message: any) => message.role === "bot" && message.kind === "text")).toMatchObject({ turnSucceeded: true });
   } finally {
