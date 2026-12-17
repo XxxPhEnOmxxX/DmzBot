@@ -18,6 +18,7 @@ import {
 } from "./memory-store.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { memoryFilesOnDisk, readMemoryText, workspaceDir } from "./workspace.ts";
+import { forgetsPerAudience, isForgotten } from "./profile-learned.ts";
 
 export type MemoryActor = "bot" | "person" | "import" | "upkeep";
 export type MemoryChangeKind = "created" | "edited" | "deleted";
@@ -336,7 +337,7 @@ export function recordMemoryChange(botId: string, change: MemoryChangeInput): Me
       }
     }
   }
-  const entry: MemoryJournalEntry = {
+  let entry: MemoryJournalEntry = {
     id: randomUUID(),
     at: Date.now(),
     botId,
@@ -354,8 +355,49 @@ export function recordMemoryChange(botId: string, change: MemoryChangeInput): Me
   };
   if (change.threadId) entry.threadId = change.threadId;
   if (revertUnavailableReason) entry.revertUnavailableReason = revertUnavailableReason;
+  // A row written after a forget, such as the turn's own diff, still starts from the text before it.
+  if (holdsForgotten(botId, before ?? "") || holdsForgotten(botId, diff.text)) entry = withoutText(entry);
   enqueue(botId, entry);
   return entry;
+}
+
+const FORGOTTEN_REASON = "This change held something that was asked to be forgotten, so its text is gone and it cannot be reverted.";
+
+const withoutText = (entry: MemoryJournalEntry): MemoryJournalEntry => ({ ...entry, before: null, diff: "", canRevert: false, revertUnavailableReason: FORGOTTEN_REASON });
+
+// Server mode only: there a journal and the list of what was forgotten belong to the same people.
+const holdsForgotten = (botId: string, text: string): boolean => forgetsPerAudience(botId) && isForgotten(text, botId);
+
+/** Takes the text out of every row of this journal that mentions what was just forgotten, rows still being appended too. */
+export function scrubMemoryJournal(botId: string, mentions: (text: string) => boolean): void {
+  const scrub = () => {
+    let text: string;
+    try {
+      text = readFileSync(journalFile(botId), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    let changed = false;
+    const rows = text.split("\n").map((line) => {
+      let row: unknown;
+      try { row = JSON.parse(line); } catch { return line; }
+      if (!isEntry(row) || !(mentions(row.before ?? "") || mentions(row.diff ?? ""))) return line;
+      changed = true;
+      return JSON.stringify(withoutText(row));
+    });
+    if (changed) writeFileAtomic(journalFile(botId), rows.join("\n"), { mode: 0o600 });
+  };
+  scrub();
+  const pending = writeQueues.get(botId);
+  if (!pending) return;
+  const queued = pending.then(scrub).catch((error: unknown) => {
+    console.error(`memory-journal: could not scrub for ${botId}:`, error instanceof Error ? error.message : error);
+  });
+  writeQueues.set(botId, queued);
+  void queued.finally(() => {
+    if (writeQueues.get(botId) === queued) writeQueues.delete(botId);
+  });
 }
 
 export interface JournaledWriteOptions {
@@ -396,6 +438,7 @@ export function revertMemoryChange(botId: string, entryId: string, opts: { threa
   const entry = readMemoryJournal(botId, MAX_ROWS).find((row) => row.id === entryId);
   if (!entry) return { ok: false, status: 404, error: "no such memory change" };
   if (!entry.canRevert) return { ok: false, status: 400, error: entry.revertUnavailableReason ?? "this change cannot be reverted" };
+  if (holdsForgotten(botId, entry.before ?? "")) return { ok: false, status: 400, error: FORGOTTEN_REASON };
   try {
     if (entry.kind === "created") {
       if (entry.path === MEMORY_INDEX) {
