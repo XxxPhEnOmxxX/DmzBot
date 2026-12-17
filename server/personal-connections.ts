@@ -1,0 +1,37 @@
+// Personal connections in server mode (2026-12-17-21): whether this server may hold them at all, and the installation's own
+// id, from which each person's Composio user is made (Q270, amended: never an e-mail, never the company root's id).
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+
+import { writeFileAtomic } from "./atomic.ts";
+
+/** Security invariant: everything that mounts a person's bridge, takes an account or keeps a person's credential asks
+ * here first. No, until the bots are kept from `people-connections/` and config.json (ADR 0012, section 3). */
+export function personalConnectionsAvailable(): boolean {
+  return false;
+}
+
+export const INSTALLATION_ID_FILE = "installation-id.json";
+const installationSchema = z.object({ v: z.literal(1), id: z.string().regex(/^in_[0-9a-f]{32}$/) });
+
+/** Drawn once and kept in the data folder, which backups carry. A file that can't be read throws rather than being
+ * replaced: another id would leave every person's connections behind. */
+export function installationId(dataDir: string): string {
+  const file = join(dataDir, INSTALLATION_ID_FILE);
+  let raw: string;
+  try {
+    raw = readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    const id = `in_${randomBytes(16).toString("hex")}`;
+    writeFileAtomic(file, `${JSON.stringify({ v: 1, id })}\n`, { mode: 0o600 });
+    return id;
+  }
+  try {
+    return installationSchema.parse(JSON.parse(raw)).id;
+  } catch {
+    throw new Error(`${INSTALLATION_ID_FILE} can't be read: restore it from a backup rather than removing it, or every person has to connect their apps again.`);
+  }
+}
