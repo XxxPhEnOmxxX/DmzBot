@@ -320,7 +320,8 @@ export function createTeamConnectionsHost(deps: TeamConnectionsHostDeps) {
     const sent = JSON.stringify("headers" in own ? own.headers : {});
     const signedIn = () => people.oauth(person).authState(name, url) === "signed-in";
     const wasSignedIn = signedIn();
-    const holds = () => turnPerson(threadId, undefined, botId) === person && scopes.scope("mcp", name) === "person" && teamServer(name) !== null
+    const atThatAddress = () => { const now = teamServer(name); return now !== null && isRemoteMcpServer(now) && now.url === url; };
+    const holds = () => turnPerson(threadId, undefined, botId) === person && scopes.scope("mcp", name) === "person" && atThatAddress()
       && (wasSignedIn ? signedIn() : !signedIn() && JSON.stringify(((key) => (key ? { [key.header]: key.value } : {}))(people.key(person, name, url))) === sent);
     return Object.assign(own, { [MCP_CALL_CHECK]: holds } satisfies GuardedMcp);
   };

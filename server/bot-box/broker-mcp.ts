@@ -22,6 +22,13 @@ export interface BrokerTurn { botId: string; threadId: string }
 export const MCP_CALL_CHECK = Symbol("mcp-call-check");
 export type GuardedMcp = { [MCP_CALL_CHECK]?: () => boolean };
 
+/** `custom` as it may be mounted with no broker in between. Security invariant: a person's own server is mounted only
+ * through the broker, where its check runs and its key stays; anywhere else it leaves the turn. */
+export const withoutGuarded = (custom: Record<string, McpServerSpec>): Record<string, McpServerSpec> => {
+  const open = Object.entries(custom).filter(([, server]) => !(server as GuardedMcp)[MCP_CALL_CHECK]);
+  return open.length === Object.keys(custom).length ? custom : Object.fromEntries(open);
+};
+
 const NAME = /^[a-z0-9][a-z0-9_-]{0,47}$/i;
 const MAX_REMEMBERED = 10_000;
 /** The live token per conversation, the servers it was minted for, their names, and the broker that holds it. */
@@ -69,21 +76,21 @@ export function brokerRemoteMcp(
   broker: BoxBroker | null = botBox.broker(),
   appFor?: (name: string, url: string) => McpServerApp | null,
 ): Record<string, McpServerSpec> {
-  if (!broker) return custom;
+  if (!broker) return withoutGuarded(custom);
   // A turn starting on this conversation keeps its earlier grants alive (a long-lived engine process reuses them).
   broker.touchThread(turn.threadId);
   const out: Record<string, McpServerSpec> = {};
   const grants: Record<string, { upstream: string; headers: Record<string, string>; mcpServer: string; mcpApp?: McpServerApp; allowed?: () => boolean; guarded?: true }> = {};
   const brokered: string[] = [];
   for (const [name, server] of Object.entries(custom)) {
-    if (!("url" in server) || typeof server.url !== "string" || !NAME.test(name)) { out[name] = server; continue; }
+    if (!("url" in server) || typeof server.url !== "string" || !NAME.test(name)) { Object.assign(out, withoutGuarded({ [name]: server })); continue; }
     const app = Object.values(server.headers ?? {}).some((value) => value !== "") ? null : appFor?.(name, server.url);
     const allowed = (server as GuardedMcp)[MCP_CALL_CHECK];
     grants[mcpGrantName(name)] = { upstream: server.url, headers: { ...server.headers }, mcpServer: name, ...(app ? { mcpApp: app } : {}), ...(allowed ? { allowed, guarded: true as const } : {}) };
     brokered.push(name);
   }
   const key = conversation(turn);
-  if (!brokered.length) { revokeRemembered(key); return custom; }
+  if (!brokered.length) { revokeRemembered(key); return out; }
   const fingerprint = createHash("sha256").update(JSON.stringify(Object.entries(grants).sort(([a], [b]) => (a < b ? -1 : 1)))).digest("hex");
   const known = remembered.get(key);
   let token = known && known.fingerprint === fingerprint && broker.lookup(known.token, known.grant).ok ? known.token : null;

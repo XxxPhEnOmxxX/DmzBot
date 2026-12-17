@@ -4,15 +4,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { connect, createServer, type AddressInfo, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Audience } from "../audience.ts";
-import { BOX_BROKER_PORT, type BoxBroker } from "../bot-box/box.ts";
+import { botBox, BOX_BROKER_PORT, type BoxBroker } from "../bot-box/box.ts";
 import { brokerRemoteMcp, forgetBrokeredMcp } from "../bot-box/broker-mcp.ts";
 import { openCredentialBroker, type CredentialBroker } from "../bot-box/broker.ts";
 import type { AppConfig } from "../config.ts";
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { RemoteMcpClient } from "../mcp-http.ts";
+import { attachCustomMcp } from "../mcp-result-budget.ts";
 import { McpOAuthManager } from "../mcp-oauth.ts";
 import { personKeyOf } from "../person-key.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
@@ -26,6 +27,7 @@ describe.skipIf(process.platform === "win32")("a call to a person's own server",
   let dir = "", own: FakeHttpMcp, company: FakeHttpMcp, credentials: CredentialBroker, bridge: Server, broker: BoxBroker;
   const state = { available: true, active: true, canChat: true, requester: ADA as string | null, throws: false };
   let host: ReturnType<typeof createTeamConnectionsHost>;
+  let cfg: AppConfig;
   let mounted: Record<string, McpServerSpec>;
 
   beforeAll(async () => {
@@ -52,11 +54,12 @@ describe.skipIf(process.platform === "win32")("a call to a person's own server",
     rmSync(dir, { recursive: true, force: true });
   });
 
+  afterEach(() => { vi.restoreAllMocks(); });
   beforeEach(async () => {
     forgetBrokeredMcp();
     Object.assign(state, { available: true, active: true, canChat: true, requester: ADA, throws: false });
     const data = mkdtempSync(join(dir, "data-"));
-    const cfg = { mcpServers: {
+    cfg = { mcpServers: {
       notes: { type: "http", url: own.url, headers: {}, enabled: true },
       orders: { type: "http", url: company.url, headers: { Authorization: "Bearer company-orders" }, enabled: true },
     } } as unknown as AppConfig;
@@ -121,6 +124,7 @@ describe.skipIf(process.platform === "win32")("a call to a person's own server",
     ["they disconnected", () => { host.people.deleteKey(ADA, "notes"); }],
     ["they saved another key", () => { host.people.putKey(ADA, "ada@acme.test", "notes", { url: own.url, header: "Authorization", value: "Bearer another-key-000000" }); }],
     ["the server went back to the company", () => { host.scopes.set("mcp", "notes", "team"); }],
+    ["the company moved the server to another address", () => { (cfg.mcpServers!.notes as { url: string }).url = "https://elsewhere.example/mcp"; }],
     ["the check itself can't answer", () => { state.throws = true; }],
   ])("is refused before it leaves this server once %s", async (_why, change) => {
     change();
@@ -128,6 +132,39 @@ describe.skipIf(process.platform === "win32")("a call to a person's own server",
     expect(refused.reached).toBe(false);
     expect(JSON.parse(refused.body)).toMatchObject({ id: 7, result: { isError: true } });
     expect(refused.body).not.toContain(KEY);
+  });
+
+  describe("mounted outside the broker", () => {
+    const turn = () => host.turnMcp({ id: "bias", name: "Scout" }, "ada-chat", "gen");
+    const off: BoxBroker | null = null;
+
+    it.each([
+      ["this server has no broker", async () => brokerRemoteMcp(await turn(), { botId: "bias", threadId: "ada-chat" }, off)],
+      ["its name is one the broker can't grant", async () => {
+        const custom = await turn();
+        return brokerRemoteMcp({ "bad.name": custom.notes!, orders: custom.orders! }, { botId: "bias", threadId: "ada-chat" }, broker);
+      }],
+      ["the mount names no conversation", async () => {
+        const integrations: Parameters<typeof attachCustomMcp>[0] = {};
+        attachCustomMcp(integrations, await turn(), cfg);
+        return integrations.custom!;
+      }],
+    ])("is left out of the turn, key and all, when %s, and the company's stays", async (_why, mount) => {
+      const out = await mount();
+      expect(JSON.stringify(out)).not.toContain(KEY);
+      expect(Object.keys(out)).toEqual(["orders"]);
+    });
+
+    it("keeps its check on the way the server mounts a turn, the lent servers beside it", async () => {
+      vi.spyOn(botBox, "broker").mockReturnValue(broker);
+      const integrations: Parameters<typeof attachCustomMcp>[0] = {};
+      // As server/index.ts hands a turn's servers over.
+      attachCustomMcp(integrations, { ...await turn(), ...{} }, cfg, { botId: "bias", threadId: "ada-chat" });
+      mounted = integrations.custom!;
+      expect(JSON.stringify(mounted)).not.toContain(KEY);
+      state.active = false;
+      expect((await rawCall()).reached).toBe(false);
+    });
   });
 
   it("leaves a company server's calls as they were, whatever changed for the person", async () => {
