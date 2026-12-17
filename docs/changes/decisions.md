@@ -2497,6 +2497,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   4. **Skill em todos os bots (17-27):** volta para os bots da própria pessoa, inclusive os que ela criar depois; nunca alcança bot alheio.
   5. **Memória da sala (17-28):** "lembre disso" de qualquer membro que lê a sala grava na memória da sala; desfazer e arrumar seguem com `bots.manage`. Altera, só para a camada de sala, o item 2 da decisão sobre a Q195 (2026-12-13-05, Tarefa 3).
 
+<a id="fim-da-chamada-de-voz"></a>
+
+## 2026-12-17 — A chamada de voz termina na tela quando o bot ou a conversa é excluído
+
+- **Pergunta:** "Você aprova corrigir o fim da chamada de voz quando o bot ou a conversa é excluído, parando o microfone e avisando só quem estava na chamada?"
+- **Citação:** "Aprovo".
+- **Escopo:** 2026-12-16-23.
+- **Validade:** até a entrega da 2026-12-14-26; vem antes do passo 4b.
+- **Efeito:** o quadro de fim da chamada chega só à conexão que já recebia aquela chamada; o microfone para também quando o bot some da tela; a mensagem com o motivo volta se o modo local a mostra.
+
 <a id="cli-e-avisos-do-chief"></a>
 
 ## 2026-12-17 — O que a linha de comando e os avisos do Chief perdem com a retirada do modo local
