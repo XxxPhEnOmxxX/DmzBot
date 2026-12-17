@@ -224,8 +224,10 @@ describe("a member's own bot on a server", () => {
     }
   }, 60_000);
 
-  it("is deleted only by who manages bots", async () => {
-    expect((await server.answer("DELETE", `/api/bots/${bot.id}`, diego)).status).toBe(403);
+  // Its owner deletes it too while nobody else uses it (delete-own-bot.e2e.test.ts).
+  it("is deleted by who manages bots, and not by a person who can't see it", async () => {
+    expect((await server.answer("DELETE", `/api/bots/${bot.id}`, ana)).status).toBe(403);
+    expect(await sees(diego)).toBe(true);
     expect((await server.answer("DELETE", `/api/bots/${bot.id}`, carla)).status).toBe(200);
     expect(await sees(carla)).toBe(false);
   }, 60_000);

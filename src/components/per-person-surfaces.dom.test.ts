@@ -77,13 +77,15 @@ describe("the bot menu in server mode", () => {
     expect(menu(bot({ reportsTo: BIA_KEY }))).not.toContain("Owner:");
   });
 
-  it("keeps copying and deleting a bot as they were before the people loaded", () => {
+  it("keeps copying a bot as it was before the people loaded, and then offers its owner Delete (2026-12-17-29)", () => {
     const owned = bot({ reportsTo: BIA_KEY });
     setTeamPeople(null);
     const before = menu(owned);
     setTeamPeople(people());
     const after = menu(owned);
-    for (const label of [">Duplicate<", ">Delete<"]) expect(after.includes(label), label).toBe(before.includes(label));
+    expect(after.includes(">Duplicate<")).toBe(before.includes(">Duplicate<"));
+    expect([before.includes(">Delete<"), after.includes(">Delete<")]).toEqual([false, true]);
+    expect(menu(bot({ reportsTo: ADA_KEY }))).not.toContain(">Delete<");
   });
 });
 

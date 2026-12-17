@@ -15,7 +15,7 @@ import { createLentScreenPresence } from "./lent-screen-presence.mjs";
 import { BACKGROUND_HEADERS, CloudAsleepError, asleepAnswer, createCloudPowerGate } from "./cloud-power.mjs";
 import { linkUrl, runDeviceLink } from "./device-link.mjs";
 import { createComputerAsks } from "./computer-asks.mjs";
-import { LINK_ASLEEP, linkPath } from "./device-link-protocol.mjs";
+import { LINK_ASLEEP, linkPath } from "../shared/device-link-protocol.mjs";
 import { isSystemDrive, shareableDrive } from "./shared-drives.mjs";
 import nativeText from "./native-text.cjs";
 import { actingBot } from "./lending-indicator.mjs";

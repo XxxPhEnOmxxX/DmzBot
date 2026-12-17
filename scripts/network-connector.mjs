@@ -12,7 +12,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { createLinkMux, LINK_ASLEEP, MAX_STREAMS, STREAM_WINDOW } from "../electron/device-link-protocol.mjs";
+import { createLinkMux, LINK_ASLEEP, MAX_STREAMS, STREAM_WINDOW } from "../shared/device-link-protocol.mjs";
 import { formatNetworkSite, networkHost, parseNetworkSite, siteMatches } from "../shared/network-sites.ts";
 
 const VERSION = "1";

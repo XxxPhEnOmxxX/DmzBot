@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import { dirname } from "node:path";
-import { DataDirLeaseError } from "./data-dir-lease.mjs";
+import { DataDirLeaseError } from "../shared/data-dir-lease.mjs";
 
 export const DEFAULT_SERVER_PORT = 8799;
 

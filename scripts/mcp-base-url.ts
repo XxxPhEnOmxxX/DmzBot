@@ -1,4 +1,4 @@
-import { allowedServerOrigin, EXAMPLE_ADDRESS } from "../electron/server-address.mjs";
+import { allowedServerOrigin, EXAMPLE_ADDRESS } from "../shared/server-origin.mjs";
 import { defaultDataDir } from "../server/data-dir.ts";
 import { readListenUrl } from "../server/listen-url.ts";
 

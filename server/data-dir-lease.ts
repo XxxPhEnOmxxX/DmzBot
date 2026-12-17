@@ -1,5 +1,5 @@
 // Plain ESM so Electron's main process and the server enforce exactly the same lease protocol.
-import type { DataDirLease } from "../electron/data-dir-lease.mjs";
+import type { DataDirLease } from "../shared/data-dir-lease.mjs";
 
 export {
   acquireDataDirLease,
@@ -8,14 +8,14 @@ export {
   clearRecordsFromOtherMachines,
   DataDirLeaseError,
   describeDataDirLease,
-} from "../electron/data-dir-lease.mjs";
+} from "../shared/data-dir-lease.mjs";
 
 export type {
   DataDirLease,
   DataDirLeaseHolder,
   DelegatedDataDirLease,
   OwnedDataDirLease,
-} from "../electron/data-dir-lease.mjs";
+} from "../shared/data-dir-lease.mjs";
 
 /** The server's release for every exit path (process exit, graceful close, crash guard): the first call releases, later
  * calls do nothing, and a failure is logged, never thrown, so exiting is never stopped by the lease. */

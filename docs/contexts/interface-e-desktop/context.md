@@ -53,7 +53,7 @@ Possuídos:
 
 - Estado do cliente em `src/state/store.tsx` e 48 módulos em `src/state/` (fila otimista de envio, prefetch de threads, inbox, status de turno). Preferências de tela ficam em `localStorage`; não há IndexedDB.
 - No Electron, em `userData`: estado de janela (`electron/window-state-file.mjs`), preferências do desktop (`electron/desktop-prefs.mjs`), ambientes (`electron/environments-file.mjs`) e credenciais cifradas em `credentials.bin` (`electron/secure-credentials.mjs`).
-- O lease do diretório de dados do servidor (`electron/data-dir-lease.mjs`) impede dois processos sobre o mesmo `~/.dmzbot`. Sai com o servidor embutido (2026-12-14-26, passo 6a).
+- O lease do diretório de dados do servidor (`shared/data-dir-lease.mjs`) impede dois processos sobre o mesmo `~/.dmzbot`. Sai com o servidor embutido (2026-12-14-26, passo 6a).
 
 Telemetria: o build não tem destino de eventos de uso (`ANALYTICS_TARGET = null` em `src/lib/analytics-target.ts` e `electron/analytics-target.mjs`). As telas não carregam o `posthog-js`, e o desktop não envia as etapas de abertura nem o check-in diário, nem cria ids para eles. O switch de dados de uso continua valendo para ícones de sites e o pedido aos engines para desligarem a própria telemetria. `scripts/testing/upstream-analytics-key.test.ts` impede a chave do PostHog do projeto de origem em todo o repositório. Sem biblioteca de times no build (`repositoryUrl: null`), a galeria de modelos diz isso e esconde o link do repositório.
 
