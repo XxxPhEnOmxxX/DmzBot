@@ -8,6 +8,7 @@ import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { settingFix } from "../../shared/setting-fixes.ts";
 import { failedNoticeTool } from "../chat-notices.ts";
 import { engineFailure } from "../drivers/engine-errors.ts";
+import { AUTO_RETRY_LEAD } from "../incidents.ts";
 import type { Message } from "../store.ts";
 import { createSettingNudges, type NudgeTurn } from "./setting-nudges.ts";
 
@@ -65,6 +66,15 @@ describe("setting nudges", () => {
     asks(); turn(); failed(credits());
     asks();
     expect(turn()).toBe("");
+  });
+
+  // decisions.md#dmzbot-contido
+  it("count the person's tries only: the automatic retry that failed is the same one again", () => {
+    const { add, asks, failed, turn } = fixture();
+    const retried = () => { add({ role: "user", text: `${AUTO_RETRY_LEAD}, once]` }); expect(turn({ tools: false })).toBe(""); failed(credits()); };
+    asks(); turn(); failed(credits()); retried();
+    asks(); expect(turn()).toBe(""); failed(credits()); retried();
+    asks(); expect(turn()).toContain("your last 2 turns");
   });
 
   it("stay quiet about failures the bot recovered from: a reply since the last failure ends them", () => {

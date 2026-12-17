@@ -70,6 +70,10 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
     if (path === "/api/routines/wake" && method === "GET") {
       return json(res, 200, deps.moveFrozen() ? { hold: false } : routines.wakeHold());
     }
+    // Someone else's routine does not exist for who may not see it, whatever id they kept.
+    const named = path.match(/^\/api\/routines\/([\w-]+)(?:\/run)?$/)?.[1];
+    const theirs = named ? routines.listRoutines().find((candidate) => candidate.id === named) : undefined;
+    if (theirs && visible.anothersRoutine(theirs) && !visible.routineShown(theirs)) return json(res, 404, { error: "no such routine" });
     let routineMatch = path.match(/^\/api\/routines\/([\w-]+)\/run$/);
     if (routineMatch && method === "POST") {
       const run = routines.runNow(routineMatch[1]!, undefined, editorOf(auth));
@@ -88,7 +92,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const writer = auth.kind === "session" && !deps.cloudOwnerSession(auth) ? deps.actorKey(auth) : deps.cloudNobodyKey;
       const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never, undefined, editorOf(auth)));
       if (routine) deps.phonesRoutineEdited(auth, routine, wasOwners || Boolean(body && typeof body === "object" && "prompt" in body));
-      return routine ? json(res, 200, { routine }) : json(res, 404, { error: "no such routine" });
+      return routine ? json(res, 200, { routine: routineForViewer(routine, visible) }) : json(res, 404, { error: "no such routine" });
     }
     if (routineMatch && method === "DELETE") {
       const id = routineMatch[1]!;

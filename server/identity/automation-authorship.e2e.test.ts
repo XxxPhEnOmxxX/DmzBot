@@ -133,8 +133,9 @@ describe("an author on a server", () => {
 
     await holds(diego, []);
     await vi.waitFor(async () => expect((await routineOf(ana, id))!.enabled).toBe(false));
-    // Carla may make routines and does not own this bot: she may not take it over.
-    expect((await server.answer("PATCH", `/api/routines/${id}`, carla, {}, { enabled: true })).status).toBe(403);
+    // Carla may make routines and does not own this bot: she may not take it over, and someone else's routine does not
+    // exist for who does not manage bots (2026-12-17-46).
+    expect((await server.answer("PATCH", `/api/routines/${id}`, carla, {}, { enabled: true })).status).toBe(404);
     const taken = await server.answer("PATCH", `/api/routines/${id}`, ana, {}, { enabled: true });
     expect(taken.body.routine).toMatchObject({ enabled: true, createdBy: await keyOf(ana) });
     expect((taken.body.routine as Item).pausedReason).toBeUndefined();

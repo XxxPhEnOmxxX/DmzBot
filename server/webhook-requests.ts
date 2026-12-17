@@ -165,7 +165,7 @@ export class WebhookRequestService {
       if (refusal) throw new WebhookRequestError(refusal, 409);
     }
     if (operation.action === "create") {
-      const duplicate = webhooks.list().find((webhook) => webhook.botId === owner && webhook.enabled &&
+      const duplicate = webhooks.list().find((webhook) => webhook.botId === owner && webhook.enabled && (!webhook.createdBy || webhook.createdBy === args.by?.person) &&
         webhook.name === operation.webhook.name && webhook.prompt === operation.webhook.instructions);
       if (duplicate) {
         throw new WebhookRequestError(`An enabled webhook trigger with the same name and instructions already exists (${duplicate.id}). Use trigger_info to review it, then change that one instead.`, 409);
