@@ -9,6 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { storedThread } from "./testing/registry.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+
+let owner: FixtureOwner;
 
 // The fake claude CLI's one-shot text mode answers from a file each test rewrites.
 
@@ -24,11 +28,11 @@ let titleFile = "";
 let titleDump = "";
 
 const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const response = await fetch(`${base}${path}`, {
+  const response = await fixtureFetch(`${base}${path}`, {
     method,
     headers: body ? { "content-type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }, owner.auth);
   const text = await response.text();
   return { status: response.status, body: text ? JSON.parse(text) : null };
 };
@@ -66,7 +70,8 @@ beforeAll(async () => {
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home,
       USERPROFILE: home,
-      DMZ_PORT: String(port),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
+        DMZ_PORT: String(port),
       DMZ_WEBHOOK_PORT: String(port + 1),
       DMZ_STATIC_DIR: staticDir,
     },
@@ -84,6 +89,7 @@ beforeAll(async () => {
     if (Date.now() >= deadline) throw new Error(`server never became healthy: ${output}`);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+    owner = seedOwner(data, base);
 }, 30_000);
 
 afterAll(async () => {

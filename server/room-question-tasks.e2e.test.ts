@@ -11,20 +11,21 @@ import { z } from "zod";
 import { launchVerificationServer, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import type { GroupTask, WireBot, WireGroup, WireMessage } from "../shared/wire.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("keeps live room questions fenced but allows task changes after their turn settles and restarts", async () => {
   const gates = mkdtempSync(join(tmpdir(), "dmz-room-question-gates-"));
   const finishGate = join(gates, "finish");
   const env = { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_FINISH_GATE: finishGate };
-  const fixture = await launchVerificationServer(env);
+  const fixture = await launchVerificationServer(env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true });
   const evidence: unknown[] = [{ fixture: fixture.info }];
   let restarted: ChildProcess | undefined;
   let questionSocket: Socket | undefined;
   const api = async <T = unknown>(method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${fixture.info.url}${path}`, {
+    const response = await fixtureFetch(`${fixture.info.url}${path}`, {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const result = { status: response.status, body: await response.json() as T };
     evidence.push({ method, path, body, result });
     return result;
@@ -116,12 +117,13 @@ it("keeps live room questions fenced but allows task changes after their turn se
     const log = openSync(fixture.info.logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
       cwd: fileURLToPath(new URL("../", import.meta.url)),
-      env: verificationServerEnvironment(env, fixture.info.dataDir, Number(new URL(fixture.info.url).port)),
+      env: verificationServerEnvironment(env, fixture.info.dataDir, Number(new URL(fixture.info.url).port), { serverMode: true }),
       stdio: ["ignore", log, log],
     });
     closeSync(log);
     await expect.poll(async () => {
-      try { return (await api<{ pid: number }>("GET", "/api/health")).body.pid; } catch { return undefined; }
+      // Straight at the server, not through the proxy, which is told no more than { ok: true }.
+      try { return (await (await fetch(`${fixture.info.url}/api/health`)).json() as { pid: number }).pid; } catch { return undefined; }
     }, { timeout: 20_000 }).toBe(restarted.pid);
     expect((await roomState()).working).toBe(false);
     expect((await question())!.answered).toBeUndefined();

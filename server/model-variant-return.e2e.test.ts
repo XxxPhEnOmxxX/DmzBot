@@ -5,17 +5,18 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 
 it("blocks direct and group turns when an offline engine returns without support for its saved variant", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { dataDir, url, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(`${url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(5_000),
-    });
+    }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
   try {
@@ -50,6 +51,7 @@ it("blocks direct and group turns when an offline engine returns without support
       TEMP: join(dataDir, "tmp"), TMP: join(dataDir, "tmp"), TMPDIR: join(dataDir, "tmp"),
       DMZ_PORT: new URL(url).port, DMZ_WEBHOOK_PORT: String(Number(new URL(url).port) + 1),
       PATH: dirname(process.execPath), FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_DUMP: fixture.fixtureDumpPath,
+      ...serverModeEnvironment(process.env),
     };
     for (const key of ["SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "LANG", "LC_ALL", "TZ"]) {
       if (process.env[key]) env[key] = process.env[key];

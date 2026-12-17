@@ -8,6 +8,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+
+let owner: FixtureOwner;
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(SERVER_DIR, "..");
@@ -24,10 +28,10 @@ describe("transcript pages on bot and room frames", () => {
   let fences = 0;
 
   const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-    const response = await fetch(base + path, {
+    const response = await fixtureFetch(base + path, {
       method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, owner.auth);
     return { status: response.status, body: await response.json().catch(() => ({})) };
   };
 
@@ -79,7 +83,8 @@ describe("transcript pages on bot and room frames", () => {
         ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
-        HOME: home, USERPROFILE: home, DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
+        HOME: home, USERPROFILE: home, ...serverModeEnvironment(process.env), DMZ_MODE: "server",
+        DMZ_PORT: String(port), DMZ_WEBHOOK_PORT: String(port + 1),
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -92,8 +97,9 @@ describe("transcript pages on bot and room frames", () => {
       if (Date.now() > deadline) throw new Error(`server never came up:\n${output}`);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
+    owner = seedOwner(data, base);
     fenceBot = (await api("POST", "/api/bots", { name: "Fence" })).body.bot.id;
-    stream = await openSse(`${base}/api/events`);
+    stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     await stream.until((frame) => frame.kind === "hello");
   }, 40_000);
 
@@ -179,9 +185,9 @@ describe("transcript pages on bot and room frames", () => {
       frames.filter((frame) => frame.kind === kind && frame[kind]?.id === id && "messages" in frame[kind]);
     expect(imported.bots).toHaveLength(2);
     for (const bot of imported.bots) expect(paged("bot", bot.id)).toHaveLength(1);
-    const roomFrames = frames.filter((frame) => frame.kind === "group" && frame.group?.id === imported.group.id);
-    expect(roomFrames).toHaveLength(1);
-    expect(roomFrames[0].group).toHaveProperty("messages");
+    // The room also gets a frame without a page when its audience is recorded.
+    const roomPages = paged("group", imported.group.id);
+    expect(roomPages).toHaveLength(1);
   });
 
   it("sends a room's page only when its open thread changes", async () => {

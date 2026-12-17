@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const asked = (turn: any): string => JSON.stringify(turn.prompt?.message?.content ?? "");
 const ASKED_REPLY = "I asked you to sign in to example.com; I will continue once you have.";
@@ -17,19 +18,19 @@ async function signInFixture(ask: Record<string, unknown> = { site: "https://www
   const binaryPath = join(tools, "agent-browser");
   // Answers the saved-login check the mount makes; every other command succeeds silently.
   writeFileSync(binaryPath, `#!/bin/sh\nif [ "$1" = session ] && [ "$2" = list ]; then printf '{"success":true,"data":{"sessions":[]}}'; fi\nexit 0\n`, { mode: 0o755 });
-  const fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath, executablePath: join(tools, "chrome") }, { scripted: true });
+  const fixture = await launchVerificationServer({}, undefined, undefined, { binaryPath, executablePath: join(tools, "chrome") }, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const url = fixture.info.url;
   const planPath = join(fixture.info.dataDir, "room-plan.json");
   const evidence = () => existsSync(`${planPath}.evidence.jsonl`)
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(url + path, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(url + path, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     return { status: response.status, body: await response.json() as any };
   };
-  const stream = await openSse(`${url}/api/events`);
+  const stream = await openSse(`${url}/api/events`, {}, { as: fixture.auth! });
   const close = async () => {
     stream.close();
     await fixture.close();
@@ -45,8 +46,8 @@ async function signInFixture(ask: Record<string, unknown> = { site: "https://www
       { reply: SIGNED_IN_REPLY },
     ] } }));
     const messages = async () => (await api("GET", `/api/threads/${bot.threadId}/messages`)).body.messages as any[];
-    const send = (text: string) => runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", text, "--url", url]);
-    const wait = async () => (await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "20", "--url", url]) as any).status;
+    const send = (text: string) => runControlDmz(["send", "--bot", bot.id, "--task", bot.threadId, "--text", text], { env: fixture.auth!.env });
+    const wait = async () => (await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "20"], { env: fixture.auth!.env }) as any).status;
     return { url, bot, api, evidence, messages, send, wait, stream, close };
   } catch (error) {
     await close();

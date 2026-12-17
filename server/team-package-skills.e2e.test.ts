@@ -3,14 +3,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+// The owner's session: an answer outside 2xx throws, as the API client it stands for does.
+const request = async (path: string, options: RequestInit, auth: { cookie: string }, url: string): Promise<any> => {
+  const response = await fixtureFetch(url + path, { ...options, headers: { "content-type": "application/json" } }, auth);
+  const body = await response.json();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(body)}`);
+  return body;
+};
 
 it("a bot template carries its skills, which arrive disabled; originals stay; a failed install rolls back", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   console.log(JSON.stringify({ fixture: fixture.info }));
   const url = fixture.info.url;
-  const post = (path: string, body: unknown) => request(path, { method: "POST", body: JSON.stringify(body) }, url);
-  const command = (...args: string[]) => runControlDmz([...args, "--url", url]);
+  const post = (path: string, body: unknown) => request(path, { method: "POST", body: JSON.stringify(body) }, fixture.auth!, url);
+  const command = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env });
   const instructions = (name: string, body: string) => `---\nname: ${name}\ndescription: Fixture instructions.\n---\n${body}\n`;
   const sharedText = instructions("source-check", "SHARED_SKILL_FIXTURE_MARKER");
   const privateText = instructions("private-notes", "PRIVATE_SKILL_FIXTURE_MARKER");
@@ -31,7 +39,7 @@ it("a bot template carries its skills, which arrive disabled; originals stay; a 
   };
   try {
     expect(await command("doctor")).toMatchObject({ ok: true });
-    const before = await request("/api/bots", {}, url);
+    const before = await request("/api/bots", {}, fixture.auth!, url);
     const workspaces = join(fixture.info.dataDir, "workspaces");
     const beforeWorkspaces = existsSync(workspaces) ? readdirSync(workspaces).sort() : [];
     // Fail the protected skill write after bot creation, using only this fixture's disposable filesystem.
@@ -41,19 +49,19 @@ it("a bot template carries its skills, which arrive disabled; originals stay; a 
     await expect(post("/api/teams/import", document)).rejects.toThrow();
     unlinkSync(obstacle);
     // The live events cursor moves with every frame, even one a rolled-back import sent; everything else is unchanged.
-    const { cursor: _afterCursor, ...afterFailedImport } = await request("/api/bots", {}, url);
+    const { cursor: _afterCursor, ...afterFailedImport } = await request("/api/bots", {}, fixture.auth!, url);
     const { cursor: _before, ...unchanged } = before;
     expect(afterFailedImport).toEqual(unchanged);
     expect(existsSync(workspaces) ? readdirSync(workspaces).sort() : []).toEqual(beforeWorkspaces);
 
     const imported = await post("/api/teams/import", document);
     const source = imported.bots[0];
-    const skills = await request(`/api/bots/${source.id}/skills`, {}, url);
+    const skills = await request(`/api/bots/${source.id}/skills`, {}, fixture.auth!, url);
     expect(skills.skills).toHaveLength(2);
     expect(skills.skills.every((skill: { enabled: boolean }) => !skill.enabled)).toBe(true);
     await request(`/api/bots/${source.id}/skills/source-check`, {
       method: "PATCH", body: JSON.stringify({ enabled: true }),
-    }, url);
+    }, fixture.auth!, url);
     const card = await post("/api/share/export", { botId: source.id });
     expect(card).toMatchObject({ scope: "bot", status: "draft", counts: { bots: 1, skills: 1 } });
     expect(card.skipped).toContain("skills switched off on the bot (skills[private-notes])");
@@ -69,14 +77,14 @@ it("a bot template carries its skills, which arrive disabled; originals stay; a 
     }
     const target = copied.bots.find((bot: { name: string }) => bot.name === "Package skill probe 2");
     expect(target).toBeDefined();
-    expect((await request(`/api/bots/${target.id}/skills`, {}, url)).skills.map((skill: { name: string; enabled: boolean }) => [skill.name, skill.enabled]).sort())
+    expect((await request(`/api/bots/${target.id}/skills`, {}, fixture.auth!, url)).skills.map((skill: { name: string; enabled: boolean }) => [skill.name, skill.enabled]).sort())
       .toEqual([["source-check", false]]);
     await command("send", "--bot", target.id, "--text", "Confirm this isolated copy is ready.");
     expect(await command("wait", "--bot", target.id, "--timeout", "30")).toMatchObject({ status: "settled" });
     const messages = await command("messages", "--bot", target.id, "--limit", "10");
     expect(JSON.stringify(messages)).toContain("hello from fake claude");
     expect(readFileSync(fixture.fixtureDumpPath, "utf8")).not.toContain("SKILL_FIXTURE_MARKER");
-    const after = await request("/api/bots", {}, url);
+    const after = await request("/api/bots", {}, fixture.auth!, url);
     // The main Chief is in charge of every department, so each imported one became its too; nothing else changed.
     expect(before.bots.filter((bot: { chiefOfStaff?: boolean }) => bot.chiefOfStaff)).toHaveLength(1);
     for (const bot of before.bots) expect(after.bots.find((value: { id: string }) => value.id === bot.id))

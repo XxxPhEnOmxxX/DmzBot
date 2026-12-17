@@ -20,6 +20,10 @@ export interface PrivateRecordsDeps {
   routine(routineId: string): RoutineRef | undefined;
 }
 
+/** Whether the decision's record says this reader is who acted. */
+const actedBy = (auth: RequestAuth, { actor }: DecisionRow): boolean => auth.kind === "session" && actor?.kind === "session" &&
+  (actor.sessionId === auth.session.id || Boolean(actor.userId && actor.userId === auth.session.userId) || Boolean(actor.email && actor.email === auth.session.email));
+
 export function createPrivateRecords(deps: PrivateRecordsDeps) {
   /** A bot that is someone else's alone; one since deleted counts when its conversation was theirs. */
   const hidesBot = (visible: VisibleSet, botId: string | undefined, hiddenThread: boolean): boolean =>
@@ -54,7 +58,8 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
     decisionRow(auth: RequestAuth) {
       const visible = deps.visibleFor(auth);
       return (row: DecisionRow): DecisionRow => {
-        if (!visible.hides(row.threadId)) return row;
+        // A row of no conversation may still quote somebody's private one: its words are its actor's alone.
+        if (!visible.hides(row.threadId) || (!row.threadId && actedBy(auth, row))) return row;
         const { summary: _summary, summaryCode: _code, summaryParams: _params, rule: _rule, requestId: _requestId, ...kept } = row;
         return { ...kept, threadId: "", ...(visible.filtersThreads && hidesBot(visible, row.botId, true) ? PRIVATE_BOT : {}) };
       };

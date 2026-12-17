@@ -7,6 +7,7 @@ import { launchVerificationServer, runControlDmz, type VerificationServer } from
 import { waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { storedThread } from "./testing/registry.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 let fixture: VerificationServer | undefined;
 afterEach(async () => {
@@ -22,11 +23,11 @@ const json = (path: string) => {
 };
 
 it.each(["SIGKILL", "SIGTERM"] as const)("a turn and a routine run cut by %s keep everything saved so far", async (signal) => {
-  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" });
+  fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args], { env: fixture!.auth!.env }) as Promise<any>;
   const api = async (method: string, path: string, body?: unknown) => {
-    const response = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json", origin: url }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture!.auth!);
     expect(response.status, path).toBeLessThan(300);
     return await response.json() as any;
   };

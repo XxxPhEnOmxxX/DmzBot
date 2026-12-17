@@ -1,14 +1,15 @@
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 it("opens a new Updates task for a post webhook after the person deleted the old one", async () => {
-  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true });
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
   const { url } = fixture.info;
   const api = async (method: string, path: string, body?: unknown, status = 200) => {
-    const response = await fetch(`${url}${path}`, {
-      method, headers: { "content-type": "application/json", origin: url },
+    const response = await fixtureFetch(`${url}${path}`, {
+      method, headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
+    }, fixture.auth!);
     const value = await response.json() as any;
     expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBe(status);
     return value;
@@ -16,7 +17,7 @@ it("opens a new Updates task for a post webhook after the person deleted the old
   const updates = async (botId: string) => ((await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === botId).tasks as any[])
     .filter((task) => task.title === "Updates");
   try {
-    const { bot } = await runControlDmz(["new-bot", "--name", "Poster", "--url", url]) as any;
+    const { bot } = await runControlDmz(["new-bot", "--name", "Poster"], { env: fixture.auth!.env }) as any;
     const hook = await api("POST", "/api/webhooks", { name: "Deploys", prompt: "", botId: bot.id, delivery: "post" }, 201);
     const deliver = (text: string) => fetch(hook.credential.url, {
       method: "POST", headers: { authorization: `Bearer ${hook.credential.secret}`, "content-type": "application/json" }, body: JSON.stringify({ text }),

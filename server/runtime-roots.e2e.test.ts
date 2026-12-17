@@ -10,6 +10,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { createControlClient } from "./control-client.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
@@ -120,14 +121,14 @@ async function composioStub() {
 
 async function scenario(test: (f: any) => Promise<void>, options: { env?: Record<string, string>; fake?: Record<string, string>; scripted?: boolean } = {}) {
   const parentEnv: NodeJS.ProcessEnv = { ...process.env, ...options.fake };
-  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: options.scripted !== false });
+  const session = await launchVerificationServer(parentEnv, undefined, undefined, undefined, { scripted: options.scripted !== false }, undefined, undefined, undefined, undefined, { serverMode: true });
   const url = session.info.url;
   const dataDir = session.info.dataDir;
   let server: ChildProcess = session.child;
   let restarted = false;
   const restart = async (signal: NodeJS.Signals, extraEnv: Record<string, string> = {}) => {
     await waitForExit(server, { signal });
-    const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port)), ...extraEnv };
+    const env = { ...verificationServerEnvironment(parentEnv, dataDir, Number(new URL(url).port), { serverMode: true }), ...extraEnv };
     const log = openSync(session.info.logPath, "a", 0o600);
     server = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
     restarted = true;
@@ -140,15 +141,21 @@ async function scenario(test: (f: any) => Promise<void>, options: { env?: Record
     // The launcher's environment is hermetic: a loopback backend the server must reach is given on a restart.
     if (options.env) await restart("SIGTERM", options.env);
     const api = async (method: string, path: string, body?: unknown) => {
-      const response = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json", origin: url },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
+      // As the fixture's owner through the proxy: the server takes nobody's request.
+      const response = await fixtureFetch(`${url}${path}`, { method, headers: { "content-type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) }, session.auth!);
       const raw = await response.text();
       let parsed: any = raw;
       try { parsed = JSON.parse(raw); } catch {}
       return { status: response.status, body: parsed };
     };
-    const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
-    const bot = async (name: string, section: string) => (await cli("new-bot", "--name", name, "--section", section)).bot;
+    const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
+    // A section is the administrator's to set, which the fixture's script token is not: the owner's session makes the bot.
+    const bot = async (name: string, section: string) => {
+      const made = await api("POST", "/api/bots", { name, section });
+      expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+      return { ...made.body.bot, activeTaskId: made.body.bot.threadId };
+    };
     const clive = await bot("Clive", "Leadership");
     const planPath = join(dataDir, "room-plan.json");
     const plan: Record<string, { script: unknown[] }> = { [clive.id]: { script: [] } };
@@ -196,7 +203,7 @@ async function scenario(test: (f: any) => Promise<void>, options: { env?: Record
       return { status: response.status, body: await response.json() as any };
     };
     try {
-      await test({ api, cli, clive, dataDir, script, say, db, roots, eventsOf, turns, turn, own, body, messages, chips, said, final, task,
+      await test({ api, cli, bot, clive, dataDir, script, say, db, roots, eventsOf, turns, turn, own, body, messages, chips, said, final, task,
         gate, open, ready, settle, restart, token, internal });
     } catch (error) {
       const summary = {
@@ -405,7 +412,7 @@ it("T6 continues a person's step-capped turn in place on the same root", async (
   const model = await loopbackModel();
   try {
     await scenario(async (f) => {
-      const eli = (await f.cli("new-bot", "--name", "Eli", "--section", "Engineering")).bot;
+      const eli = await f.bot("Eli", "Engineering");
       const compat = { key: "synthetic-fixture-key", url: model.url, model: "loop-model" };
       expect((await f.api("PATCH", "/api/config", { openaiCompat: compat })).status).toBe(200);
       await f.cli("set-model", "--bot", eli.id, "--instance", "openaiCompat", "--model", "loop-model");
@@ -433,6 +440,7 @@ it("T6 continues a person's step-capped turn in place on the same root", async (
 
 // The host fallback (an Auto turn on the person's own desktop) exists on macOS and Windows only.
 const itHost = process.platform === "linux" ? it.skip : it;
+// serverMode: false. T7 is the computer's own seat, under a desktop parent: step 4 of the removal plan takes it.
 itHost("T7 queues a root on the computer seat at the wait ceiling and continues it when the seat frees", async () => {
   const CEILING_MS = 1_500;
   const home = mkdtempSync(join(tmpdir(), "dmz-runtime-roots-seat-"));
@@ -697,7 +705,7 @@ it("T9 parks the root on a sign-in card and runs it again with the signed-in lin
 }), hostTimeout(60_000));
 
 it("T10 parks a teammate's turn on its credential card, tells the Chief at once, and the key answers the teammate", () => scenario(async (f) => {
-  const mira = (await f.cli("new-bot", "--name", "Mira", "--section", "Engineering")).bot;
+  const mira = await f.bot("Mira", "Engineering");
   expect((await f.api("PATCH", `/api/bots/${f.clive.id}`, { chiefOfStaff: true, managedSections: ["Engineering"], acknowledgePeerScope: true })).status).toBe(200);
   const brief = "T10-BRIEF: set up the Grok model for the export; ask for the key you need.";
   f.script(f.clive.id,
@@ -784,7 +792,7 @@ type StallFixture = {
   dataDir: string;
   clive: { id: string };
   roots(): Array<{ status: string; outcome?: string; executions: number; cards?: string[]; assignee: { botId: string } }>;
-  api(method: string, path: string): Promise<{ body: { bots: Array<{ id: string; chiefOfStaff?: boolean; managedSections?: string[] }> } }>;
+  api(method: string, path: string, body?: unknown): Promise<{ body: { bots: Array<{ id: string; chiefOfStaff?: boolean; managedSections?: string[] }> } }>;
   own(record: unknown): string;
   messages(threadId: string): Promise<Array<{ id: string; kind: string; tool?: { name: string }; secret?: CardState; connector?: CardState; signIn?: CardState }>>;
   turns(botId: string): Array<{ planKey?: string }>;
@@ -795,6 +803,9 @@ type StallFixture = {
 };
 
 const stallOverCards = async (f: StallFixture, job: string, ids: string[]) => {
+  // The starter Chief is nobody's on a server, so it hears of nothing: the owner's own Chief covers Clive's department.
+  const made = (await f.api("POST", "/api/bots", { name: "Own chief" })).body as unknown as { bot: { id: string } };
+  await f.api("PATCH", `/api/bots/${made.bot.id}`, { section: "", chiefOfStaff: true, managedSections: ["Leadership"], acknowledgePeerScope: true });
   const marker = join(f.dataDir, "stall-turns");
   writeFileSync(marker, "now");
   try { await expect.poll(() => f.roots()[0]?.status, { timeout: 20_000 }).not.toBe("running"); } finally { rmSync(marker, { force: true }); }
@@ -805,7 +816,7 @@ const stallOverCards = async (f: StallFixture, job: string, ids: string[]) => {
   const cards = (await f.messages(job)).filter((message) => ids.includes(message.id));
   expect(cards.map((message) => (message.secret ?? message.connector ?? message.signIn)?.stopped)).toEqual(ids.map(() => true));
   // The main Chief got Clive's department when it was made, so it also hears of the stall, in a run of its own.
-  const chief = (await f.api("GET", "/api/bots?messages=0")).body.bots.find((bot) => bot.chiefOfStaff)!;
+  const chief = (await f.api("GET", "/api/bots?messages=0")).body.bots.find((bot) => bot.id === made.bot.id)!;
   expect(chief.managedSections).toEqual(["Leadership"]);
   await expect.poll(() => f.roots().filter((row) => row.assignee.botId === chief.id).map((row) => row.status), { timeout: 30_000 }).toEqual(["completed"]);
   expect(f.turns(chief.id).map((record) => /incident report[\s\S]*Clive's run .* stopped after showing no activity/.test(f.own(record)))).toEqual([true]);

@@ -8,6 +8,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { DecisionRow } from "./decision-log.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { workerPort } from "./testing/worker-port.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -21,14 +23,9 @@ let child: ChildProcess;
 let home: string;
 let log = "";
 
-const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    headers: body ? { "content-type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  return { status: res.status, body: await res.json().catch(() => ({})) };
-};
+let owner: FixtureOwner | undefined;
+
+const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => owner!.api(method, path, body);
 
 async function start() {
   child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
@@ -38,6 +35,7 @@ async function start() {
       ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
       HOME: home, USERPROFILE: home, DMZ_PORT: String(PORT), DMZ_WEBHOOK_PORT: String(PORT + 1),
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -46,7 +44,7 @@ async function start() {
   const deadline = Date.now() + 20_000;
   for (;;) {
     try {
-      if ((await fetch(`${BASE}/api/health`)).ok) return;
+      if ((await fetch(`${BASE}/api/health`)).ok) { owner ??= seedOwner(join(home, ".dmzbot"), BASE); return; }
     } catch {
     }
     if (Date.now() > deadline) throw new Error(`server never came up:\n${log}`);

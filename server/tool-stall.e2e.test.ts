@@ -7,6 +7,7 @@ import { afterEach, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlDmz, type VerificationServer } from "../scripts/control-dmz.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const STALLED = "error: no activity for 20 minutes — the turn was stopped";
 
@@ -17,10 +18,9 @@ afterEach(async () => {
 });
 
 it("stops a silent turn but spares one whose tool is still running", async () => {
-  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_STALL_CLOCK: "1", FAKE_CLAUDE_MODE: "hang" },
-    undefined, undefined, undefined, undefined, ["cline"]);
+  fixture = await launchVerificationServer({ ...process.env, DMZ_TEST_STALL_CLOCK: "1", FAKE_CLAUDE_MODE: "hang" }, undefined, undefined, undefined, undefined, ["cline"], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir } = fixture.info;
-  const cli = (...args: string[]) => runControlDmz([...args, "--url", url]) as Promise<any>;
+  const cli = (...args: string[]) => runControlDmz([...args], { env: fixture!.auth!.env }) as Promise<any>;
   const gate = join(dataDir, "tool.gate");
   const wrapper = join(dataDir, "acp-slow-tool.mjs");
   writeFileSync(wrapper, [
@@ -28,9 +28,9 @@ it("stops a silent turn but spares one whose tool is still running", async () =>
     `Object.assign(process.env, ${JSON.stringify({ FAKE_ACP_MODE: "slow-tool", FAKE_ACP_TOOL_GATE: gate })});`,
     `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-acp-cli.ts")).href)});`,
   ].join("\n"), { mode: 0o700 });
-  const patched = await fetch(`${url}/api/instances/cline`, {
-    method: "PATCH", headers: { "content-type": "application/json", origin: url }, body: JSON.stringify({ cli: wrapper }),
-  });
+  const patched = await fixtureFetch(`${url}/api/instances/cline`, {
+    method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ cli: wrapper }),
+  }, fixture!.auth!);
   expect(patched.status, await patched.text()).toBeLessThan(300);
 
   const { bot: quiet } = await cli("new-bot", "--name", "Quiet");
