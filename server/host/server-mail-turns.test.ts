@@ -138,4 +138,17 @@ describe("a person's mailbox in a turn", () => {
     expect(told).toMatch(/Email/);
     expect(connections.prompt("nobodys-chat", "gen", {}, "anas")).toMatch(/Email.*each person's own/);
   });
+
+  // No app or server was made each person's own here: only the box is on.
+  it("is named in a room, a routine and a bot she hasn't allowed, and when the server can't hold it", async () => {
+    const { connections, requester, state } = await setup();
+    const told = (thread: string, botId: string) => connections.prompt(thread, "gen", {}, botId);
+    expect(told("room", "anas"), "room").toMatch(/Email/);
+    expect(told("ana-chat", "bias"), "a bot she hasn't allowed").toMatch(/Email.*My connections/);
+    delete requester["ana-chat"];
+    expect(told("ana-chat", "anas"), "a routine").toMatch(/Email.*each person's own/);
+    requester["ana-chat"] = ANA;
+    state.available = false;
+    expect(told("ana-chat", "anas"), "off").toMatch(/Email.*bot sandbox/);
+  });
 });
