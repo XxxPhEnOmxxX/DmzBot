@@ -44,14 +44,18 @@ describe("the Apps page in server mode", () => {
     await open(["connections.own"]);
     expect(host.querySelector("[data-whole-panel]")).toBeNull();
     expect(host.querySelector("[data-my-connections]")).not.toBeNull();
-    expect(host.querySelector("[data-github]")).toBeNull();
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(f.asked).toEqual(["/api/team/my-connections"]);
   });
 
-  it("keeps the GitHub sign-in for who may use it", async () => {
-    await open(["connections.own", "bots.manage"]);
+  it("gives whoever may connect their own apps their own GitHub too, without managing bots", async () => {
+    await open(["connections.own"]);
     expect(host.querySelector("[data-github]")).not.toBeNull();
+  });
+
+  it("keeps the GitHub sign-in from who may not connect anything, managing bots or not", async () => {
+    await open(["bots.manage"]);
+    expect(host.querySelector("[data-github]")).toBeNull();
   });
 
   it("says why to who may not connect anything", async () => {
