@@ -32,7 +32,7 @@ import { createReauth, requireSensitive } from "./reauth.ts";
 import { createRecovery } from "./recovery.ts";
 import { createScriptTokens } from "./script-tokens.ts";
 import { refused } from "./replies.ts";
-import { IDENTITY_DEVICE_COOKIE } from "./server-mode.ts";
+import { IDENTITY_DEVICE_COOKIE, IDENTITY_SESSION_COOKIE } from "./server-mode.ts";
 import { createIdentityGate, isSessionLive } from "./sessions.ts";
 import { createSignIn } from "./sign-in.ts";
 import { createMailer } from "./smtp-config.ts";
@@ -172,7 +172,12 @@ export function createServerIdentity(options: ServerIdentityOptions) {
       }
       // Through the proxy, a stranger learns that the server is up and what it speaks, not what it runs. This
       // machine's own tools still read the app, and the pid by which `dmzbot serve` knows its own server; never the version.
+      // A signed-in person goes on through the gate: the screen needs to know what the server can do (routes/status.ts).
       if (method === "GET" && path === "/api/health") {
+        const cookie = parseCookies(req.headers.cookie).get(IDENTITY_SESSION_COOKIE);
+        const signedIn = cookie ? gate.session(cookie) : null;
+        // A password change due leaves the gate closed to this route, so it answers as to a stranger.
+        if (signedIn && !signedIn.mustChangePassword) return false;
         json(res, 200, isProxied(req) ? { ok: true } : { app: "dmzbot", pid: process.pid });
         return true;
       }

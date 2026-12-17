@@ -1,6 +1,6 @@
 // A room follows its department's Chief of Staff. When the Chief changes, a room the old one led goes to the new one; a room
 // that can't be changed then, or that never had its Chief, says so to the person instead.
-import { chiefScope } from "../../shared/bot-owner.ts";
+import { botOwner } from "../../shared/bot-owner.ts";
 import type { GroupDefaultResponder } from "../../shared/wire.ts";
 import { chiefLevel } from "../chief-level.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
@@ -22,8 +22,11 @@ const ledBy = (room: Pick<GroupRecord, "defaultResponder">, botId: string): bool
  * member hands out already runs at its level). */
 export function chiefAbsentFrom(room: Pick<GroupRecord, "dm" | "section" | "memberIds">, bots: readonly BotRecord[]): { botId: string; name: string } | undefined {
   if (room.dm) return undefined;
-  const scope = chiefScope({ section: room.section });
-  const chief = bots.find((bot) => bot.chiefOfStaff && !bot.hidden && chiefScope(bot) === scope);
+  // Where bots have owners: the Chief of the one person who owns the room's bots, so no one else's private bot is named.
+  const owners = new Set(bots.filter((bot) => room.memberIds.includes(bot.id)).map(botOwner).filter((owner) => owner !== null));
+  const [owner] = owners.size === 1 ? owners : [];
+  const here = bots.filter((bot) => bot.chiefOfStaff && !bot.hidden && (bot.section?.trim() || "") === (room.section?.trim() || ""));
+  const chief = here.find((bot) => owner && botOwner(bot) === owner) ?? here.find((bot) => !botOwner(bot));
   const chiefHere = bots.some((bot) => !bot.hidden && room.memberIds.includes(bot.id) && chiefLevel(bot));
   return chief && !chiefHere ? { botId: chief.id, name: chief.name } : undefined;
 }

@@ -43,9 +43,12 @@ const sectionKey = (section?: string): string => section?.trim() || "";
 export function chiefForBot<T extends IncidentBot>(bots: readonly T[], bot: IncidentBot): T | null {
   if (bot.chiefOfStaff) return null;
   const chiefs = bots.filter((candidate) => candidate.chiefOfStaff && !candidate.hidden && candidate.id !== bot.id);
-  // A bot someone owns on a Team Cloud has their Chief or none; the department's Chief is not its person's.
+  // A bot someone owns has their Chiefs or none (its department's first): the department's Chief is not its person's.
   const owner = botOwner(bot);
-  if (owner) return chiefs.find((chief) => botOwner(chief) === owner) ?? null;
+  if (owner) {
+    const theirs = chiefs.filter((chief) => botOwner(chief) === owner);
+    return theirs.find((chief) => sectionKey(chief.section) === sectionKey(bot.section)) ?? theirs.find((chief) => !sectionKey(chief.section)) ?? theirs[0] ?? null;
+  }
   const unowned = chiefs.filter((chief) => !botOwner(chief));
   return unowned.find((chief) => sectionKey(chief.section) === sectionKey(bot.section))
     ?? unowned.find((chief) => hasTeamAuthority(chief, bot.section))

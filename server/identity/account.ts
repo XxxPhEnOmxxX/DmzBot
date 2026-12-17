@@ -2,7 +2,9 @@
 import { effectivePermissions } from "../../shared/identity/permissions.ts";
 import type { DeviceInfo, MeResponse } from "../../shared/identity/types.ts";
 import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
+import { appendAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
+import { ipPrefix } from "./devices.ts";
 import { mfaRequirement } from "./mfa-policy.ts";
 import { getPerson } from "./people.ts";
 import { getProfile } from "./profiles.ts";
@@ -32,6 +34,16 @@ export function createAccount(context: IdentityContext) {
         session: { expiresAt: Number(session.expiresAt), maxExpiresAt: Number(session.maxExpiresAt), reauthUntil: until > now() ? until : null },
         sensitiveBlockedUntil: blocked > now() ? blocked : null,
       };
+    },
+
+    /** The person's own name, by themselves: `personId` is their session's, never one the request named. */
+    rename(personId: string, name: string, client: Client): void {
+      withTransaction(db, () => {
+        const from = getPerson(db, personId)!.name;
+        if (from === name) return;
+        db.prepare("UPDATE people SET name = ?, updated_at = ? WHERE id = ?").run(name, now(), personId);
+        appendAudit(db, { actor: personId, event: "person.renamed", target: personId, ipPrefix: ipPrefix(client.origin) ?? undefined, details: { from, to: name } }, now());
+      });
     },
 
     /** The devices with a session still open. */

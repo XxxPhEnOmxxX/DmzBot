@@ -12,7 +12,9 @@ import {
   type EngineLimit, type UsageTone,
 } from "@/lib/limit-resets";
 import type { Routine } from "@/lib/routines";
-import { api, type InstanceInfo, type Message } from "@/state/store";
+import { api, currentTaskBot, type InstanceInfo, type Message } from "@/state/store";
+import { useIdentity } from "@/identity/use-identity";
+import { useServerGrants } from "@/lib/use-permission";
 import { failedTurnNotice } from "@/lib/failed-turn";
 import { codexUsageLimitReached } from "../../shared/codex-usage-limit";
 import { openBotSettings } from "./bot-panel/panel-link";
@@ -157,6 +159,15 @@ function unavailableUsage(instances: readonly InstanceInfo[], limits: readonly E
 export function UsageRows({ limit }: { limit: EngineLimit }) {
   const [checking, setChecking] = useState(false);
   const dispatch = useStoreDispatch();
+  // In server mode, without providers.manage, the server ends a hold only from one's own conversation on that AI.
+  const inServerMode = useIdentity().status === "server", managesProviders = useServerGrants("providers.manage");
+  const member = inServerMode && !managesProviders;
+  const shownThread = useStoreSelector((state) => {
+    const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
+    return bot && currentTaskBot(bot).modelSelection.instanceId === limit.engine ? `${bot.id} ${bot.threadId}` : "";
+  });
+  const [botId, threadId] = shownThread.split(" ");
+  const from = member && botId && threadId ? { botId, threadId } : undefined;
   const now = Date.now();
   const unavailable = isUnavailableUsage(limit);
   const checkedAt = unavailable ? 0 : limit.checkedAt ?? limitsCheckedAt();
@@ -200,10 +211,10 @@ export function UsageRows({ limit }: { limit: EngineLimit }) {
                   className="font-medium text-ink underline underline-offset-2 hover:text-ink-secondary disabled:cursor-wait disabled:opacity-60">
                   {t("common.checkAgain")}
                 </button>
-                {limit.held && <button type="button" data-usage-release disabled={checking} aria-busy={checking}
+                {limit.held && (!member || from) && <button type="button" data-usage-release disabled={checking} aria-busy={checking}
                   onClick={() => {
                     setChecking(true);
-                    void releaseLimit(limit.engine)
+                    void releaseLimit(limit.engine, from)
                       .catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }))
                       .finally(() => setChecking(false));
                   }}

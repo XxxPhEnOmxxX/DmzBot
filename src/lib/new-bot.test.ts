@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ track: vi.fn(), openBot: vi.fn(), denied: [] as string[] }));
-vi.mock("@/lib/use-permission", () => ({ serverDenies: (permission: string) => fixture.denied.includes(permission) }));
+vi.mock("@/lib/use-permission", () => ({ serverDenies: (permission: string) => fixture.denied.includes(permission), serverGrants: () => false }));
 vi.mock("@/lib/analytics", () => ({ track: fixture.track }));
 vi.mock("@/state/thread-navigation", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/thread-navigation")>(), openBot: fixture.openBot,
