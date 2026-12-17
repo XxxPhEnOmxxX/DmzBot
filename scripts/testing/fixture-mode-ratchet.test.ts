@@ -168,7 +168,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/reply-behaviour.e2e.test.ts",
   "server/request-auth.e2e.test.ts",
   "server/room-coordination.e2e.test.ts",
-  "server/room-roots.e2e.test.ts",
   "server/room-sessions.e2e.test.ts",
   "server/room-steer-addressee.e2e.test.ts",
   "server/room-stop-id.e2e.test.ts",
