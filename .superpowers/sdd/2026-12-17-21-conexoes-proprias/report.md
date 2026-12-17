@@ -95,3 +95,19 @@ Corrigido em 32db08a457: responder "sim" a um cartão que muda um servidor MCP (
 ## 2026-12-17-45 (junto no PR 2): login da empresa só de quem começou
 
 No modo servidor, o login da empresa num servidor MCP só termina no navegador de quem o começou, enquanto ainda tiver `connectors.manage`; o colar do endereço vale só na sessão que começou; sessão sem pessoa não começa (409). Vale para a tela e o cartão. Commit 76c255e39a; `server/routes/server-company-mcp-sign-in.test.ts` e o terceiro caso de `identity/personal-mcp.e2e.test.ts` (cookie real: outro administrador 403, quem começou 200).
+
+## PR 4: o que entrou
+
+Em modo servidor, cada pessoa com `connections.own` conecta o próprio GitHub em Apps. O git dos bots usa o login só em turno que age por ela, em conversa privada dela, nos bots dela ou nos que ela liberou, com conferência a cada pedido do git. O login fica em `people-connections/github/<chave>/`, que a caixa não monta e o backup deixa de fora. Só com a caixa de isolamento ligada e aprovada. A linha da rota perdeu o `also: bots.manage`.
+
+## PR 4: limites
+
+- Sala, rotina, webhook e API não usam o GitHub de ninguém; a rotina da própria pessoa é do PR 3.
+- O GitHub que o administrador conectou antes, em nome do servidor, deixa de servir a qualquer bot no modo servidor; nada é apagado.
+- Desconectar apaga só a cópia do servidor; a autorização se revoga no github.com, e a tela diz isso.
+- O bot ainda não mostra o cartão "Conectar GitHub" quando o git falha por falta de login (2026-12-17-33).
+
+## PR 4: não provado
+
+- Nada com o GitHub real, nem com a caixa real (bubblewrap) e um git de verdade.
+- A tela não foi vista num navegador depois da junção.
