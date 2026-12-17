@@ -187,7 +187,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/routines-startup.test.ts",
   "server/runtime-coordination.e2e.test.ts",
   "server/runtime-paths.e2e.test.ts",
-  "server/runtime-roots.e2e.test.ts",
   "server/safety-floor.e2e.test.ts",
   "server/saved-login.e2e.test.ts",
   "server/self-help.e2e.test.ts",
