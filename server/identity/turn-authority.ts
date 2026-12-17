@@ -45,6 +45,10 @@ export function createTurnAuthority(deps: TurnAuthorityDeps) {
       if (!owner) return refuse("owner-inactive", held[0]);
       return held.some((permission) => owner.has(permission)) ? { ok: true } : refuse("owner-lacks", held[0]);
     },
+    /** What a room's readers do together, which takes no permission: whoever asked and the bot's owner are still active. */
+    mayJoinIn(capability: TurnCapability): boolean {
+      return Boolean(capability.actor && deps.permissionsOf(capability.actor) && ownerOf(capability));
+    },
     /** Changing the bot `target`: whoever asked and the owner of the bot that runs must each own it or hold `bots.manage`. A
      * bot nobody owns changes none, whoever asks. */
     mayEdit(capability: TurnCapability, target: string): TurnAnswer {

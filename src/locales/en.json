@@ -8152,6 +8152,7 @@
   "memory.source.organize": "filed into topics",
   "memory.source.capture": "noticed in a chat",
   "memory.source.captureWithTitle": "noticed in chat “{title}”",
+  "memory.requestedBy": "asked by {name}",
   "memory.source.chat": "from chat “{title}”",
   "memory.source.task": "during a task",
   "memory.source.settings": "in Settings",
