@@ -26,7 +26,7 @@ export function createMemberCodeRoutes(deps: MemberCodeRouteDeps): RouteHandler 
     const body = await readBody(req) as Record<string, unknown> | null;
     if (!isInstallation(body?.installation)) return json(res, 400, { error: "Send the installation of the copy of DmzBot this code is for.", code: "member_code_installation" });
     if (session.installation && session.installation !== body.installation) return json(res, 403, { error: "A copy of DmzBot makes a code for itself only.", code: "member_code_not_member" });
-    if (!auth.scopes.includes("client")) return json(res, 403, { error: "This session can't chat here, so it makes no code.", code: "member_code_not_member" });
+    if (auth.kind === "turn" || !auth.scopes.includes("client")) return json(res, 403, { error: "This session can't chat here, so it makes no code.", code: "member_code_not_member" });
     let opened: ReturnType<SessionRegistry["openPairing"]>;
     try {
       opened = deps.sessions.openPairing({

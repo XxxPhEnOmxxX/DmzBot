@@ -145,6 +145,8 @@ export interface DesktopRequest {
   head: Buffer;
   /** False once this view no longer shows the bot's current browser to a live sign-in. */
   isCurrent(): boolean;
+  /** Whether the person may still operate the browser; absent, a view that operates keeps doing so. */
+  mayOperate?(): boolean;
 }
 
 interface View {
@@ -206,7 +208,7 @@ export class DesktopViews {
     let noticed = 0;
     const link: DesktopLink = {
       watch: () => (!request.isCurrent() ? "gone" : control.owner !== null && control.owner !== request.person ? "held" : "ok"),
-      allowInput: () => request.canOperate && control.canControl(request.person),
+      allowInput: () => request.canOperate && request.mayOperate?.() !== false && control.canControl(request.person),
       onInput: () => {
         const now = Date.now();
         if (now - noticed < INPUT_NOTICE_MS) return;

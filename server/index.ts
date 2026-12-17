@@ -193,7 +193,7 @@ import { GroupUsageReader } from "./group-thread-usage.ts";
 import { ledgerCost } from "./model-prices.ts";
 import type { PriceList } from "./prices.ts";
 import type { RequestAuth } from "./request-auth.ts"; import { desktopParent } from "./parent-port.ts";
-import { adminAuditPlan, type AuditPlan } from "./admin-audit-plan.ts"; import { departmentGrants, type DepartmentGrant } from "./department-grants.ts";
+import { adminAuditPlan, type AuditPlan } from "./admin-audit-plan.ts"; import { departmentGrants, type DepartmentGrant } from "./department-grants.ts"; import { createBotOperate } from "./host/bot-operate.ts";
 import { onKeyRejectionChange } from "./key-rejections.ts";
 import { assertWithinBudget, noteSpend, spendAlertText, spendState, takeSpendAlert } from "./spend.ts"; import { personWaiting, personWaitingInRoom, type ThreadStanding } from "./usage-caps.ts"; import { createUsageCapGate, USAGE_CAP_CODE } from "./host/usage-cap-gate.ts"; import { createUsageCapRoutes } from "./routes/usage-caps.ts";
 import { fleetAvailable, fleetSocketPath } from "./fleet-client.ts";
@@ -554,7 +554,7 @@ import {
 } from "./admin-activity.ts";
 import {
   frameForMember,
-  memberBody, memberBot, memberFramePayload,
+  memberBody, memberBot, memberFramePayload, SEES_EVERYTHING,
   noteSeen,
   notFoundFor,
   pathSubject,
@@ -809,7 +809,7 @@ function sharedMembership(): boolean {
 } function composioProjectShared(): boolean { return sharedComposioProject(sharedMembership(), signInAllowList()); } const ownHome = createOwnHome({ dataDir: DATA_DIR, facts: () => ({ managed: false, shared: sharedMembership(), guests: sessions.hasGuests(), admins: signInAllowList().admins }) }); const placesElsewhere = createPlacesElsewhere({ dataDir: DATA_DIR, here: DESKTOP_MANAGED ? "computer" : "server" });
 
 /** Whose reactions a request is, which never changes as others come and go, and the id its own lines carry where several people use the server (see identity/workspace-requester.ts). */
-function requesterOf(auth: RequestAuth): Requester { if (auth.kind === "loopback") return auth.trust === "service" ? { kind: "service" } : { kind: "here" }; const name = messageSender(auth)?.name; return { kind: "session", key: actorKey(auth), ...(name ? { name } : {}), owner: sessionOwnsServer(auth) }; }
+function requesterOf(auth: RequestAuth): Requester { if (auth.kind !== "session") return auth.kind === "loopback" && auth.trust !== "service" ? { kind: "here" } : { kind: "service" }; const name = messageSender(auth)?.name; return { kind: "session", key: actorKey(auth), ...(name ? { name } : {}), owner: sessionOwnsServer(auth) }; }
 function workspaceTeam(): boolean { return sharedMembership() || sharedSignIn(signInAllowList()); }
 function reactorFor(auth: RequestAuth): Reactor { return workspaceReactor(requesterOf(auth), workspaceTeam()); }
 function speakerFor(auth: RequestAuth): string | null { return speakerViewer(requesterOf(auth), isMultiPersonWorkspace({ shared: sharedMembership(), signIn: sharedSignIn(signInAllowList()), others: sessions.hasOtherPeople() }), workspaceTeam()); }
@@ -909,8 +909,8 @@ function cloudOwnerDevice(person: string): boolean {
 
 const skillCardOwner = (threadId: string, requestId: string) => { const id = store.messagesFor(threadId).find((line) => line.card?.requestId === requestId)?.card?.skillRequest?.botId, bot = id ? store.bot(id) : undefined; return bot ? botOwner(bot) : null; }; const cardAskedPerson = (threadId: string, requestId: string) => teamOwners.routing.askedPerson(store.messagesFor(threadId).find((line) => line.card?.requestId === requestId)?.from?.botId ?? store.botByThread(threadId)?.id, threadId); /** Decides only whose answer to an existing card counts; it adds no card, gate or prompt. */
 function cardAnswerRefusal(auth: RequestAuth, threadId: string, requestId: string, behavior: string): string | null {
-  if (auth.kind === "loopback") {
-    return auth.trust === "service" && behavior !== "deny" ? "A local service can only decline this request. Approve or answer it in DmzBot while signed in." : null;
+  if (auth.kind !== "session") {
+    return (auth.kind === "turn" || auth.trust === "service") && behavior !== "deny" ? "A local service can only decline this request. Approve or answer it in DmzBot while signed in." : null;
   }
   if (PER_PERSON) return allBotsSkills.cardRefusal(threadId, requestId, personKey(auth.session)) ?? personCardRefusal(auth, store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card, [threadStarters.get(threadId), cardRequesterKey(threadId, requestId)], { threadId, privateTo: teamHost.privateTo(threadId), asked: cardAskedPerson(threadId, requestId), visible: visibleTo(viewerFor(auth)), skillOwner: skillCardOwner(threadId, requestId) });
   const reviewed = may(auth, "bots.manage") ? undefined : store.messagesFor(threadId).find(message => message.card?.requestId === requestId && (message.card.teamMemoryRequest || message.card.outsideWrite))?.card;
@@ -922,7 +922,7 @@ function cardAnswerRefusal(auth: RequestAuth, threadId: string, requestId: strin
 }
 
 function canManageCommandAllowlist(auth: RequestAuth): boolean {
-  return auth.kind === "loopback" ? auth.trust !== "service" : auth.scopes.includes("admin");
+  return ownerOrAdmin(auth);
 }
 
 const COMMAND_ALLOWLIST_DRIVERS = new Set([
@@ -946,7 +946,7 @@ function commandAllowlistResponse(bot: BotRecord): CommandAllowlistResponse {
 }
 
 function decisionActorFor(auth: RequestAuth): DecisionActor {
-  if (auth.kind === "loopback") return auth.trust === "service" ? { kind: "worker" } : { kind: "loopback" };
+  if (auth.kind !== "session") return auth.kind === "turn" || auth.trust === "service" ? { kind: "worker" } : { kind: "loopback" };
   const session = auth.session;
   return {
     kind: "session", sessionId: session.id, label: session.identityPerson ? identityActorLabel(session, () => identity?.people.nameOf(personKey(session)) ?? null) : session.label,
@@ -957,7 +957,7 @@ function decisionActorFor(auth: RequestAuth): DecisionActor {
 }
 
 function cardAnswererFor(auth: RequestAuth): CardAnswerer {
-  if (auth.kind === "loopback") return auth.trust === "service" ? { kind: "worker" } : { kind: "loopback" };
+  if (auth.kind !== "session") return auth.kind === "turn" || auth.trust === "service" ? { kind: "worker" } : { kind: "loopback" };
   return { kind: "session", name: sessionPersonName(auth.session) || "Signed-in user",
     person: actorKey(auth) };
 }
@@ -975,7 +975,7 @@ async function answeringCardAs(auth: RequestAuth, threadId: string, requestId: s
     const card = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card;
     return Boolean(card && !card.answered && !card.dismissed && !card.expired);
   })();
-  if (open) cloudCardAnswersInFlight.set(requestId, auth.kind === "session" ? actorKey(auth) : auth.trust === "service" ? NOT_THE_OWNER : undefined);
+  if (open) cloudCardAnswersInFlight.set(requestId, auth.kind === "session" ? actorKey(auth) : auth.kind === "turn" || auth.trust === "service" ? NOT_THE_OWNER : undefined);
   try {
     await withDecisionActor(decisionActorFor(auth), work, via);
   } finally {
@@ -1882,8 +1882,8 @@ const ownedRequestMessageId = (threadId: string, turnId?: string): string | unde
 const turnPromptBytes = new Map<string, { stable: number; volatile: number }>();
 let providerFleetReloading = false;
 const turnResources = new TurnResources(); engineMemory.useTurnOrder(createTurnOrder({ turn: (threadId) => directRequestOwners.get(threadId), unattended: (threadId) => isUnattended(store.botByThread(threadId)?.id, threadId), running: (threadId) => coordinator.runningIn(threadId), roomLine: (threadId) => [...(groupTurnOperations.get(store.groupByThread(threadId)?.id ?? "") ?? [])].some((operation) => operation.threadId === threadId && operation.requestMessageId !== undefined) })); const waitWords = createWaitWords({ language: (threadId) => threadLanguage(threadId), held: (threadId, why) => { coordinator.held(threadId, why); perf.noteHeld(threadId, heldKind(why)); }, changed: () => broadcast({ kind: "config", ...configStatus() }) }); engineMemory.useWaits(waitWords);
-const agentNetwork = createAgentNetworkHost({ serverMode: SERVER_MODE, dataDir: DATA_DIR, config: () => cfg, bot: (id) => store.bot(id) ?? undefined, actorOf: (threadId, generation) => turnActors.turnActorOf(threadId, generation), activeGeneration: (threadId) => activeInternalGenerationByThread.get(threadId), holder: (session) => turnResources.holder(`browser:${session}`),
-  mayDrive: (person, bot) => { const who = identity?.people.byKey(person); return who?.state === "active" && ["chat", "edit"].includes(visibleTo({ kind: "member", email: who.email, person }).level(bot)); }, botOfTurn: (turn) => [...internalCapabilities.values()].find((one) => one.threadId === turn.threadId && one.generation === turn.generation)?.botId ?? store.botByThread(turn.threadId)?.id ?? null }); if (agentNetwork) botBox.governNetwork(agentNetwork.box);
+const botOperate = createBotOperate({ people: identity?.people ?? null, viewerFor, visibleTo }); const agentNetwork = createAgentNetworkHost({ serverMode: SERVER_MODE, dataDir: DATA_DIR, config: () => cfg, bot: (id) => store.bot(id) ?? undefined, actorOf: (threadId, generation) => turnActors.turnActorOf(threadId, generation), activeGeneration: (threadId) => activeInternalGenerationByThread.get(threadId), holder: (session) => turnResources.holder(`browser:${session}`),
+  mayDrive: botOperate.byPerson, botOfTurn: (turn) => [...internalCapabilities.values()].find((one) => one.threadId === turn.threadId && one.generation === turn.generation)?.botId ?? store.botByThread(turn.threadId)?.id ?? null }); if (agentNetwork) botBox.governNetwork(agentNetwork.box);
 const sharedComputerControl = new SharedComputerControl(turnResources, (owner) => store.botByThread(owner.threadId)?.name);
 const phoneHold = createPhoneHold({ onChange: (held) => { phoneGate.holdChanged(held); phoneScreen.holdChanged(held); } });
 const phoneGate = createPhoneGate({ enabled: usbPhoneTakeoverOn, hold: phoneHold, resources: turnResources, claim: claimTurnResource }); onConfigSaved((_before, after) => endHoldUnlessOn(phoneHold, after));
@@ -4413,7 +4413,7 @@ function audienceChanged(): void {
 }
 // Before any revocation callback: Cloud boot can revoke sessions before routes are registered.
 const upgrades = createUpgrades(); const networkConnectorStore = new NetworkConnectorStore(join(DATA_DIR, NETWORK_CONNECTORS_FILE)); const networkLinks = new NetworkLinks({ connectors: () => ([]) }); const networkConnectorRoutes = createNetworkConnectorRoutes({ on: () => false, store: networkConnectorStore, links: networkLinks, upgrades, script: () => networkConnectorScript(), origin: (req) => publicUrl() ?? requestOrigin(req) ?? "", actor: ({ auth }) => (auth.kind === "session" ? auth.session.email ?? auth.session.id : "local-owner") }); ROUTES.push(networkConnectorRoutes.routes);
-const phoneScreen = createPhoneScreenRoutes({ upgrades, hold: phoneHold, enabled: usbPhoneTakeoverOn, live: (auth) => auth.kind === "loopback" || sessions.isLive(auth.session.id), dataDir: DATA_DIR });
+const phoneScreen = createPhoneScreenRoutes({ upgrades, hold: phoneHold, enabled: usbPhoneTakeoverOn, live: (auth) => auth.kind === "session" ? sessions.isLive(auth.session.id) : auth.kind === "loopback", dataDir: DATA_DIR });
 const desktopViewer = createDesktopViewer({
   upgrades,
   ...desktopViewerTargets({
@@ -4422,7 +4422,7 @@ const desktopViewer = createDesktopViewer({
     status: (target) => containerComputerStatus(undefined, undefined, target, { probeDesktop: false }),
     touch: (target) => localVmIdleFor(target).touch(), vpsConnection: (botId) => vps.vpsDesktopConnection(botId), levelOf,
   }),
-  live: auth => auth.kind === "loopback" || sessions.isLive(auth.session.id),
+  live: auth => auth.kind === "session" ? sessions.isLive(auth.session.id) : auth.kind === "loopback",
   // A control lease opens only the computer it holds, and only when that is the desktop being viewed.
   lease: (id, botId, controlLeaseId, threadId) => {
     const bot = store.bot(botId);
@@ -4499,7 +4499,7 @@ function streamJson(client: SseClient, event: ReplayFrame, ownGroups?: OwnGroupF
 
 const streamFor = (client: Pick<SseClient, "person">, person: string | undefined) => !person || (client.person !== undefined && personKey(client.person) === person);
 /** What a stream for `auth` is shown. */
-function streamView(auth: RequestAuth, viewer: Viewer = viewerFor(auth)): StreamView { const visibleNow = visibleTo(viewer); return { admin: auth.scopes.includes("admin"), may: (permission) => may(auth, permission), viewer, ask: teamOwners.viewer(auth), seen: viewer.kind === "all" && !visibleNow.filtersThreads ? { bots: new Set(), groups: new Set() } : { bots: new Set(store.bots.filter((bot) => visibleNow.bot(bot.id)).map((bot) => bot.id)), groups: new Set(store.groups.filter((group) => visibleNow.group(group.id)).map((group) => group.id)) }, ...(PER_PERSON && auth.kind === "session" ? { person: auth.session } : {}) }; }
+function streamView(auth: RequestAuth, viewer: Viewer = viewerFor(auth)): StreamView { const visibleNow = visibleTo(viewer); return { admin: auth.kind !== "turn" && auth.scopes.includes("admin"), may: (permission) => may(auth, permission), viewer, ask: teamOwners.viewer(auth), seen: viewer.kind === "all" && !visibleNow.filtersThreads ? { bots: new Set(), groups: new Set() } : { bots: new Set(store.bots.filter((bot) => visibleNow.bot(bot.id)).map((bot) => bot.id)), groups: new Set(store.groups.filter((group) => visibleNow.group(group.id)).map((group) => group.id)) }, ...(PER_PERSON && auth.kind === "session" ? { person: auth.session } : {}) }; }
 function memberPayload(client: StreamView, payload: Record<string, unknown>, ownGroups?: OwnGroupFrames): Record<string, unknown> | null {
   if (client.person && payload.kind === "group") payload = personRooms.ownGroupPayload(ownGroups ?? new Map(), personKey(client.person), payload) ?? payload;
   payload = botOrders?.streamFrame(client, payload) ?? payload;
@@ -11911,7 +11911,7 @@ ROUTES.push(createBrowserViewerRoutes({
     const browser = await browserIntegration(bot.id, bot.browserProfile, undefined, audience);
     return browser ? { botId: bot.id, session: browser.session, spec: browser.spec } : { status: 503, error: "Install the browser first." };
   },
-  authorize: async () => null,
+  authorize: async () => null, mayOperate: botOperate.byAuth,
   current: (botId, session, auth, audience) => {
     const current = store.bot(botId);
     return !!current && current.browser !== false && builtInBrowserEnabled(cfg) && currentBrowserSession(current.id, current.browserProfile, audience) === session
@@ -12251,7 +12251,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (!gate.auth) return json(res, gate.status, { error: gate.error, ...userErrorFields(gate), ...(gate.code ? { code: gate.code } : {}), ...gate.refusal });
     const auth = gate.auth; ownDmzBot?.ensureFor(auth);
     // A member reaches a restricted bot, its threads, rooms, routines and files exactly as an id that does not exist.
-    const viewer = viewerFor(auth), visible = visibleTo(viewer);
+    const viewer = auth.kind === "turn" ? SEES_EVERYTHING : viewerFor(auth), visible = visibleTo(viewer); // what a person sees is not the turn's filter: its permissions and each internal route are
     const subject = visible.everything ? null : pathSubject(path); const namesBuilt = subject?.kind === "attachment" && !visible.attachmentShownWithoutThreads(subject.name) ? attachmentNamesReady() : null; if (namesBuilt) { await namesBuilt; if (auth.kind === "session" && !sessions.isLive(auth.session.id)) return json(res, 401, userError("serverError.auth.sessionExpired")); }
     const hidden = subject && !subjectVisible(subject, visible) ? notFoundFor(subject) : hiddenThreadRefusal(req, path, url.searchParams, visible, (botId) => store.bot(botId)?.threadId, () => visibleTo(viewerFor(auth)));
     if (hidden) return json(res, 404, { error: hidden }); const refused = botAccess.accessRefusal(req, auth, method, path, visible, res); if (refused) return json(res, 403, refused);
@@ -12272,7 +12272,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     // Route modules are tried here, behind the gate; do not add route `if`s below.
     const standInRefused = standInWriteRefusal(store.standIns, method, url); if (standInRefused) { req.resume(); return json(res, 409, standInRefused); } if (await dispatchRoutes(ROUTES, { req, res, url, path, method, auth, json, readBody })) return;
 
-    if (method === "GET" && path === "/api/auth/session") {
+    if (method === "GET" && path === "/api/auth/session" && auth.kind !== "turn") {
       return json(
         res,
         200,
@@ -12293,7 +12293,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
             } satisfies SignedInSessionResponse,
       );
     }
-    if (method === "POST" && path === "/api/auth/stream-ticket") {
+    if (method === "POST" && path === "/api/auth/stream-ticket" && auth.kind !== "turn") {
       if (auth.kind === "loopback") return json(res, 200, { ticket: null, reason: "loopback needs no ticket" });
       return json(res, 200, sessions.issueStreamTicket(auth.session.id));
     }

@@ -105,6 +105,7 @@ async function serve({ attach, current = () => true, download, audience = () => 
   const deps: BrowserViewerRouteDeps = {
     upgrades,
     dataDir: fixture.dataDir,
+    mayOperate: () => true,
     person: (auth) => (auth.kind === "session" ? `person-of-${auth.session.id}` : "local-owner"),
     viewers: {
       open: async (options) => {

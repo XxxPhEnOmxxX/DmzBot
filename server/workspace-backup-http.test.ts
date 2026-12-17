@@ -68,7 +68,7 @@ async function listen(extra: Partial<Parameters<typeof createWorkspaceBackupRout
     },
     authorized: (req, original) => {
       const current = authenticate(req).auth;
-      return Boolean(current?.scopes.includes("admin") && current.kind === original.kind &&
+      return Boolean(current && current.kind !== "turn" && current.scopes.includes("admin") && current.kind === original.kind &&
         (current.kind !== "session" || (original.kind === "session" && current.session.id === original.session.id)));
     },
     status: () => ({ busy: maintenance.active, pendingRestore: maintenance.pendingRestore }),
