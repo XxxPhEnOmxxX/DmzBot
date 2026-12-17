@@ -20,7 +20,11 @@ describe("who a routine on a shared bot is shown to", () => {
   });
   it("stays its author's when its results chat is someone else's", () => {
     expect(routineVisible(mine, see(member("bia"), "carla"))).toBe(true);
-    expect(routineVisible(mine, see(member("boss", true), "carla"))).toBe(false);
+  });
+  it("keeps who manages bots out of one made in a conversation that lives in someone else's chat", () => {
+    expect(routineVisible({ ...mine, sourceThreadId: "bia-chat" }, see(member("boss", true), "bia"))).toBe(false);
+    expect(routineVisible(mine, see(member("boss", true), "bia"))).toBe(true);
+    expect(routineRunVisible(run, see(member("boss", true), "bia"))).toBe(false);
   });
   it("leaves a room's routine and one with no author as they were", () => {
     expect(routineVisible(inRoom, see(member("carla")))).toBe(true);

@@ -92,7 +92,7 @@ export function createRoutineRoutes(deps: RoutineRouteDeps): RouteHandler {
       const writer = auth.kind === "session" && !deps.cloudOwnerSession(auth) ? deps.actorKey(auth) : deps.cloudNobodyKey;
       const routine = deps.withRoutineWriter(writer, () => routines.update(id, deps.teamRoutines.justMe(auth, body, id) as never, undefined, editorOf(auth)));
       if (routine) deps.phonesRoutineEdited(auth, routine, wasOwners || Boolean(body && typeof body === "object" && "prompt" in body));
-      return routine ? json(res, 200, { routine }) : json(res, 404, { error: "no such routine" });
+      return routine ? json(res, 200, { routine: routineForViewer(routine, visible) }) : json(res, 404, { error: "no such routine" });
     }
     if (routineMatch && method === "DELETE") {
       const id = routineMatch[1]!;

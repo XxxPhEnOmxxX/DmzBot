@@ -92,6 +92,56 @@ describe("a routine on a shared bot, on the screens", () => {
     expect(await runs(bia)).toHaveLength(1);
   }, 90_000);
 
+  it("is its author's to change and delete without editing the bot, and not once they lose the bot", async () => {
+    const id = await make(bia, "OWNED");
+    expect((await server.answer("PATCH", `/api/routines/${id}`, bia, {}, { name: "OWNED-RENAMED" })).status).toBe(200);
+    expect((await server.answer("PATCH", `/api/routines/${id}`, carla, {}, { enabled: false })).status).toBeGreaterThanOrEqual(400);
+    expect((await server.answer("PUT", `/api/bots/${bot}/access`, admin, {}, { everyone: "none", people: {} })).status).toBe(200);
+    expect((await server.answer("PATCH", `/api/routines/${id}`, bia, {}, { name: "STILL-MINE" })).status).toBe(404);
+    expect((await server.answer("DELETE", `/api/routines/${id}`, bia)).status).toBe(404);
+    expect((await server.answer("PUT", `/api/bots/${bot}/access`, admin, {}, { everyone: "chat", people: {} })).status).toBe(200);
+    expect((await server.answer("DELETE", `/api/routines/${id}`, bia)).status).toBe(200);
+  }, 60_000);
+
+  type Reporting = Routine & { resultsThreadId?: string; checkTrouble?: string };
+  const found = async (who: string, id: string) => (await listing(who)).routines.find((one) => one.id === id) as Reporting | undefined;
+  /** Runs it once and waits for the conversation of its first report. */
+  async function reported(id: string, author: string) {
+    expect((await server.answer("POST", `/api/routines/${id}/run`, author)).status).toBe(201);
+    const ran = async () => ((await listing(author)).runs as (Listing["runs"][number] & { threadId?: string })[]).find((run) => run.routineId === id)?.threadId;
+    await vi.waitFor(async () => expect(await ran()).toBeTruthy(), { timeout: 40_000 });
+    return (await ran())!;
+  }
+  /** Who manages bots still sees it and pauses it, and is told no conversation and no run. */
+  async function managed(id: string, when: string) {
+    expect(await found(boss, id), when).toBeDefined();
+    const paused = await server.answer("PATCH", `/api/routines/${id}`, boss, {}, { enabled: false });
+    expect(paused.status, `${when}: ${JSON.stringify(paused.body)}`).toBe(200);
+    for (const shown of [paused.body.routine as Reporting, (await found(boss, id))!]) {
+      expect(shown, when).not.toHaveProperty("resultsThreadId");
+      expect(shown, when).not.toHaveProperty("checkTrouble");
+    }
+    expect((await listing(boss)).runs.filter((run) => run.routineId === id), when).toEqual([]);
+  }
+
+  it("made on the screen, stays for who manages bots after its author writes in the report chat", async () => {
+    const id = await make(keeper, "OWNERS");
+    const chat = await reported(id, keeper);
+    expect(await found(boss, id), "after the first report").toBeDefined();
+    await server.answer("POST", `/api/bots/${bot}/interrupt`, keeper, {}, { threadId: chat });
+    expect((await server.answer("POST", `/api/bots/${bot}/messages`, keeper, {}, { text: "thanks", threadId: chat })).status).toBeLessThan(300);
+    await server.answer("POST", `/api/bots/${bot}/interrupt`, keeper, {}, { threadId: chat });
+    await managed(id, "after the author wrote there");
+  }, 120_000);
+
+  it("made on the screen, stays for who manages bots when its author points it at a chat of their own", async () => {
+    const id = await make(bia, "POINTED");
+    const chat = ((await server.answer("POST", `/api/bots/${bot}/tasks`, bia)).body.task as { threadId: string }).threadId;
+    const moved = await server.answer("PATCH", `/api/routines/${id}`, bia, {}, { resultsThreadId: chat });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    await managed(id, "after it reports into the author's chat");
+  }, 90_000);
+
   it("stays in the backup of who manages bots", async () => {
     const backup = async (who: string) => JSON.stringify((await server.answer("POST", "/api/teams/export", who, {}, { format: "backup" })).body);
     // A backup carries a bot only with a conversation its maker may read, so who manages bots opens one.

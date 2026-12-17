@@ -402,6 +402,11 @@ export class VisibleSet {
     return typeof person === "string" && person === this.audiences?.person;
   }
 
+  private ownDmzBot(botId: unknown): boolean {
+    const bot = typeof botId === "string" ? this.bots.get(botId) : undefined;
+    return Boolean(bot && defaultBotPerson(bot));
+  }
+
   /** Server mode: a routine someone else made on a bot. A room's routines are the room's, whoever made them. */
   anothersRoutine(routine: RoutineRef): boolean {
     return typeof routine.createdBy === "string" && !routine.groupId && routine.createdBy !== (this.audiences?.person ?? null);
@@ -413,8 +418,11 @@ export class VisibleSet {
     const author = typeof routine.createdBy === "string" && !routine.groupId ? routine.createdBy : null;
     if (author !== null && author === this.audiences?.person) return true;
     const home = this.audiences?.routineHome?.(routine) ?? null;
-    if (home !== null && home !== this.audiences!.person) return false;
-    return author === null || (typeof routine.routineId !== "string" && this.viewer.kind === "member" && this.viewer.manages === true);
+    const manages = typeof routine.routineId !== "string" && this.viewer.kind === "member" && this.viewer.manages === true;
+    // Someone else's chat keeps out who manages bots only for a routine made in a conversation (13-10): one made on the
+    // screen that came to report into a private chat is still theirs to pause. A person's own DmzBot stays theirs.
+    if (home !== null && home !== this.audiences!.person) return manages && author !== null && !routine.sourceThreadId && !this.ownDmzBot(routine.botId);
+    return author === null || manages;
   }
 
   /** Whether `attachment` answers yes before it asks which conversations name the file: everything is visible, or it is

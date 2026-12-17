@@ -46,8 +46,11 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
   const inTurn = (routine: RoutinePlace & { createdBy?: string; groupId?: string }, threadId: string): boolean => {
     const person = home(routine), at = deps.privateTo(threadId), author = routine.groupId ? undefined : routine.createdBy;
     if (author !== undefined && author === at) return true;
-    if (person !== null && person !== at) return false;
-    return author === undefined || (at !== null && deps.managesBots?.(at) === true);
+    const manages = at !== null && deps.managesBots?.(at) === true;
+    // Someone else's chat keeps out who manages bots only for a routine made in a conversation (13-10): one made on the
+    // screen that came to report into a private chat is still theirs to pause.
+    if (person !== null && person !== at) return manages && author !== undefined && !routine.sourceThreadId && !deps.ownBot?.(routine.botId as string);
+    return author === undefined || manages;
   };
   /** A routine whose writer left runs as `to`'s (a person key; null: nobody's, whose asks go to the Admins), and stops
    * reporting into a chat of the person who left. */
@@ -61,6 +64,13 @@ export function createTeamRoutines(deps: TeamRoutinesDeps) {
   const field = (body: unknown, key: "botId" | "resultsThreadId" | "name" | "target"): unknown => (body && typeof body === "object" ? (body as Record<string, unknown>)[key] : undefined);
   return {
     home,
+    /** Whose a routine is to change without editing its bot: its author's, and a room's or one with no author, its
+     * home's (server mode). */
+    writerOf(id: string): string | null {
+      const routine = heldRoutineOf(deps.routines(), id);
+      if (!routine) return null;
+      return (routine.groupId ? undefined : routine.createdBy) ?? home(routine);
+    },
     /** The home of the routine with this id. */
     homeOf(id: string): string | null {
       const routine = heldRoutineOf(deps.routines(), id);
