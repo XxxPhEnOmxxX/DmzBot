@@ -1,8 +1,11 @@
 /** Webhook wire shapes: triggers and delivery attempts as they ride the REST
  * snapshot and the `webhook` / `webhook.attempt` live frames. */
-import type { RoutineRunOn } from "./routines.ts";
+import type { AutomationPause, RoutineRunOn } from "./routines.ts";
 
 export interface WebhookTrigger {
+  /** Server mode: the key of the person it belongs to. */
+  createdBy?: string;
+  pausedReason?: AutomationPause;
   id: string;
   endpointId: string;
   name: string;

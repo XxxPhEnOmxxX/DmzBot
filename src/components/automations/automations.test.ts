@@ -329,6 +329,20 @@ describe("the Automations list switch", () => {
       expect(statuses()["routine-2"]).toBe("paused");
     });
 
+    it("leaves off one the server paused for want of authority after Pause all", async () => {
+      fixture.state.routines = [routine, evening];
+      mountPage();
+      answerWrites();
+      flushSync(() => setAll()!.click());
+      await vi.waitFor(() => expect(setAll()!.textContent).toBe("Resume all"));
+      await vi.waitFor(() => expect(setAll()!.disabled).toBe(false));
+      fixture.state.routines = (fixture.state.routines as Array<{ id: string }>).map((item) => item.id === "routine-2" ? { ...item, pausedReason: "author-inactive" } : item);
+      flushSync(() => root!.render(createElement(TriggersPage, { onBack: vi.fn(), onOpenRoom: vi.fn() })));
+      flushSync(() => setAll()!.click());
+      await vi.waitFor(() => expect(statuses()["routine-1"]).toBe("working"));
+      expect(writes().slice(3).map(([path]) => path).sort()).toEqual(["/api/routines/routine-1", "/api/webhooks/hook-1"]);
+    });
+
     it("leaves one the person switched by hand in between, and skips one deleted since", async () => {
       fixture.state.routines = [routine, evening, { ...routine, id: "routine-3", name: "Weekly report" }];
       mountPage();
