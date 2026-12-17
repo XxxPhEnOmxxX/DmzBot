@@ -217,3 +217,16 @@ describe("changing an automation that is someone else's", () => {
     expect(routines.routineById(routine.id)!.createdBy).toBe(DIEGO);
   });
 });
+
+describe("an item the server made itself", () => {
+  it("starts paused without an author and is never announced, however often it is checked", () => {
+    const events: unknown[] = [];
+    const authority = createAutomationAuthority({ people: { permissionsOf: () => null }, report: (event) => events.push(event) });
+    const routines = new RoutineManager({ file: join(folder, `own-${++files}.json`), authority, botState: () => "ready", createTask: () => null, startTurn: async () => {} });
+    const made = routines.create({ ...input, enabled: true });
+    authority.reconcile();
+    authority.reconcile();
+    expect(routines.routineById(made.id)).toMatchObject({ enabled: false, pausedReason: "no-author" });
+    expect(events).toEqual([]);
+  });
+});

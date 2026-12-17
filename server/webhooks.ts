@@ -1,4 +1,4 @@
-import { claim, differs, savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import { differs, savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { AutomationPause } from "../shared/routines.ts";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -563,7 +563,7 @@ export class WebhookManager {
     if (patch.preferredThreadId) trigger.preferredThreadId = patch.preferredThreadId;
     else if (patch.preferredThreadId === null || clean.botId !== trigger.botId || clean.groupId) delete trigger.preferredThreadId;
     const claimed = this.options.authority?.editing("webhook", trigger, { botIds: [trigger.botId, clean.botId], enabled: patch.enabled, changed: differs(trigger, { ...clean, preferredThreadId: patch.preferredThreadId === undefined ? trigger.preferredThreadId : patch.preferredThreadId }, ["prompt", "botId", "runOn", "delivery", "groupId", "eventTypes", "payloadFilter", "maxPendingRuns", "sameConversation", "preferredThreadId"].filter((key) => Object.hasOwn(patch, key))) }, by);
-    Object.assign(trigger, clean, { updatedAt: this.now() }); if (claimed) claim(trigger, claimed);
+    Object.assign(trigger, clean, { updatedAt: this.now() }); if (claimed) this.options.authority!.claim("webhook", trigger, claimed);
     if (!clean.eventTypes?.length) delete trigger.eventTypes;
     if (!clean.payloadFilter) delete trigger.payloadFilter;
     if (!clean.groupId) delete trigger.groupId;

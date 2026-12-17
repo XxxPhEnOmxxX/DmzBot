@@ -2,7 +2,7 @@
 // of it. The caller has already asked for the reauthentication an action needs.
 import type { AuditPage, AuditQuery, PersonInfo, PersonPatch, PolicyPatch, PolicyResponse, ProfileInfo, ProfileInputRequest, ProfilePatchRequest, SmtpResponse, SmtpSettingsInput } from "../../shared/identity/types.ts";
 import { loadConfig } from "../config.ts";
-import { readAudit } from "./audit.ts";
+import { appendAudit, readAudit, type AuditEntry } from "./audit.ts";
 import { createAttempts, type Client, type IdentityContext } from "./attempts.ts";
 import { withTransaction } from "./db.ts";
 import { ipPrefix } from "./devices.ts";
@@ -82,6 +82,11 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
     deleteProfile(actor: string, id: string, client: Client) {
       const result = profileOutcome(() => deleteProfile(db, actor, id, now(), ipPrefix(client.origin) ?? undefined));
       return result.status === "done" ? { status: "done" as const } : result;
+    },
+
+    /** A line for something that happened outside identity.db, such as a paused routine. */
+    recordAudit(entry: AuditEntry): void {
+      withTransaction(db, () => appendAudit(db, entry, now()));
     },
 
     /** Told when an administrator changes a person: their profile, or whether they are active. */

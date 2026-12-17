@@ -3,13 +3,14 @@
 // is paused while they may not. Security invariant: nothing here keeps a permission; every answer reads identity.db again.
 import type { AutomationPause } from "../../shared/routines.ts";
 import type { Permission } from "../../shared/identity/permissions.ts";
+import type { AutomationEvent } from "./automation-notices.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
 export interface Editor { person: string; viaBot?: true }
 export type AutomationKind = "routine" | "webhook" | "app";
-export interface AutomationItem { id: string; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause }
+export interface AutomationItem { id: string; name: string; botId: string; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause }
 /** How a manager lets its items be paused and resumed. */
 export interface AutomationSource {
   kind: AutomationKind;
@@ -47,11 +48,13 @@ export interface AutomationAuthorityDeps {
   mayEdit?(person: string, botId: string): boolean;
   /** Whose private chat the item lives in; null when it is in a shared place. */
   homeOf?(kind: AutomationKind, id: string): string | null;
+  /** What was paused, resumed or taken over (host/automation-notices.ts). */
+  report?(event: AutomationEvent): void;
   /** Told when a profile or a person changes. */
   watch?: ReadonlyArray<(listener: () => void) => unknown>;
 }
 
-export function createAutomationAuthority({ people, mayEdit, homeOf, watch }: AutomationAuthorityDeps) {
+export function createAutomationAuthority({ people, mayEdit, homeOf, report, watch }: AutomationAuthorityDeps) {
   const sources: AutomationSource[] = [];
   const holds = (person: string, kind: AutomationKind) => people.permissionsOf(person)?.has(AREA[kind]) === true;
   /** Why the item may not run now; undefined when it may. */
@@ -66,21 +69,34 @@ export function createAutomationAuthority({ people, mayEdit, homeOf, watch }: Au
     const home = homeOf?.(kind, id) ?? null;
     return holds(person, kind) && (home === null || home === person) && botIds.every((botId) => mayEdit?.(person, botId) === true);
   };
-  const settle = (source: AutomationSource, item: AutomationItem) => {
+  type Change = AutomationEvent["items"][number];
+  const about = (kind: AutomationKind, item: AutomationItem, reason?: AutomationPause): Change =>
+    ({ kind, id: item.id, name: item.name, botId: item.botId, ...(item.createdBy ? { author: item.createdBy } : {}), ...(reason ? { reason } : {}) });
+  const settle = (source: AutomationSource, item: AutomationItem, paused: Change[]) => {
     const reason = blocked(source.kind, item);
     if (reason) {
       // An item the person turned off stays without a reason: the permission coming back must not turn it on.
       if (!item.enabled && !item.pausedReason) source.cancelQueued(item.id);
-      else if (item.enabled || item.pausedReason !== reason) source.pause(item.id, reason);
-    } else if (item.pausedReason && item.pausedReason !== "no-author") source.resume(item.id);
+      else if (item.enabled || item.pausedReason !== reason) {
+        const news = item.pausedReason ? undefined : about(source.kind, item, reason);
+        source.pause(item.id, reason);
+        if (news) paused.push(news);
+      }
+    } else if (item.pausedReason && item.pausedReason !== "no-author") {
+      source.resume(item.id);
+      report?.({ type: "resumed", items: [about(source.kind, item)] });
+    }
   };
+  const tell = (items: Change[]) => { if (items.length) report?.({ type: "paused", items }); };
   /** Pauses what lost its authority and resumes what has it back. One item that cannot be saved never stops the rest. */
   const reconcile = () => {
+    const paused: Change[] = [];
     for (const source of sources) {
       for (const item of source.list()) {
-        try { settle(source, item); } catch (error) { console.error(`automations: could not check ${item.id}`, error); }
+        try { settle(source, item, paused); } catch (error) { console.error(`automations: could not check ${item.id}`, error); }
       }
     }
+    tell(paused);
   };
   for (const subscribe of watch ?? []) subscribe(() => reconcile());
   return {
@@ -117,12 +133,25 @@ export function createAutomationAuthority({ people, mayEdit, homeOf, watch }: Au
       if (change.enabled === true && !item.enabled && !own) must();
       return stays;
     },
+    /** Assigns what `editing` answered over the item, and reports a change of author. */
+    claim(kind: AutomationKind, item: AutomationItem, fields: { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean }): void {
+      const before = item.createdBy;
+      Object.assign(item, fields);
+      if (!item.createdBy) delete item.createdBy;
+      if (!item.pausedReason) delete item.pausedReason;
+      if (item.createdBy === before) return;
+      const change = { ...about(kind, item, item.pausedReason), ...(before ? { previous: before } : {}) };
+      if (item.createdBy) report?.({ type: "taken", by: item.createdBy, items: [change] });
+      else report?.({ type: "paused", items: [change] });
+    },
     /** Brings one item up to date right before it fires, and says why it may not. */
     check(kind: AutomationKind, id: string): AutomationPause | undefined {
       const source = sources.find((one) => one.kind === kind);
       const item = source?.list().find((one) => one.id === id);
       if (!source || !item) return undefined;
-      settle(source, item);
+      const paused: Change[] = [];
+      settle(source, item, paused);
+      tell(paused);
       return blocked(kind, item);
     },
     /** The authority fields a new item starts with. A bot's turn makes one only for a person who may. */
@@ -139,12 +168,6 @@ export function createAutomationAuthority({ people, mayEdit, homeOf, watch }: Au
   };
 }
 
-/** Assigns what `editing` answered. */
-export function claim(item: { createdBy?: string; pausedReason?: AutomationPause; enabled: boolean }, fields: { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean }): void {
-  Object.assign(item, fields);
-  if (!item.createdBy) delete item.createdBy;
-  if (!item.pausedReason) delete item.pausedReason;
-}
 /** Whether any of these fields differs between the two. */
 export const differs = (before: object, after: object, keys: readonly string[]): boolean =>
   keys.some((key) => JSON.stringify((before as Record<string, unknown>)[key] || null) !== JSON.stringify((after as Record<string, unknown>)[key] || null));

@@ -1,7 +1,7 @@
 // App-event automations: the store (DATA_DIR/app-triggers.json), their copies on the connected-apps service kept in
 // step without the person (reconciliation), and the long-poll that turns each queued event into a routine run. One
 // path on desktop, headless and Cloud: Composio posts to the service, this server collects from it.
-import { claim, differs, PAUSED_FOR_AUTHORITY, refusal, savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import { differs, PAUSED_FOR_AUTHORITY, refusal, savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { AutomationPause } from "../shared/routines.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -396,7 +396,7 @@ export class AppTriggerManager {
         config,
         updatedAt: this.now(),
       });
-      if (claimed) claim(trigger, claimed);
+      if (claimed) this.options.authority!.claim("app", trigger, claimed);
       if (filter) trigger.filter = filter;
       else delete trigger.filter;
       if (patch.sameConversation === true) trigger.sameConversation = true;
