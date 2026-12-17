@@ -12,7 +12,7 @@ const readers = new Set([ANA, BIA, GONE]);
 const gate = createInternalTurnGate({
   people: { permissionsOf: (key) => (held[key] ? new Set(held[key]) : null) },
   bot: (id) => (id === "diegos" ? { reportsTo: DIEGO } : id === "gones" ? { reportsTo: GONE } : id === "nobodys" ? {} : undefined),
-  body: { triggerKind: () => "webhook", settingNeeds: () => [], mcpServers: () => undefined, conversationOwner: () => null, ownRoom: ({ threadId }) => (threadId === "office" ? "g-office" : null) },
+  body: { triggerKind: () => "webhook", settingNeeds: () => [], mcpServers: () => undefined, conversationOwner: () => null, ownBot: () => null, teamSkill: () => false, ownRoom: ({ threadId }) => (threadId === "office" ? "g-office" : null) },
   readsRoom: (person, groupId) => groupId === "g-office" && readers.has(person),
 });
 const write = (turn: { botId?: string; threadId?: string; actor?: string }, route = "memory", body: unknown = { action: "append", text: "A term" }) =>

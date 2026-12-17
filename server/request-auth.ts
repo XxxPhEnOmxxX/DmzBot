@@ -687,12 +687,21 @@ const EDITOR_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
   ...BOT_PROFILE_SETTINGS, "threadId", "composio", "connectorTools", "connectorScopes", "mcpServers", "toolsOff",
 ]);
 /** A member who can only view a bot marks it read, nothing else. */
+/** What the owner of a bot sets besides, in server mode, without `bots.manage` (2026-12-17-32). The one list: the screen's
+ * PATCH and the bot's own `app_settings` calls both read it. `xResearch` spends the company's key and stays out. */
+const OWNER_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
+  ...EDITOR_BOT_PATCH_FIELDS, "voiceNotes", "voiceNoteEveryReply", "memoryEnabled", "memoryUpkeep", "memoryLearnAboutMe", "browser", "recordBrowserSteps",
+  "cacheKeepWarm", "helperModel", "parkDirectMessages",
+]);
+/** The first field of `body` that the owner of a bot may not set, else null. */
+export const ownerBotPatchViolation = (body: Record<string, unknown>): string | null => Object.keys(body).find((key) => !OWNER_BOT_PATCH_FIELDS.has(key)) ?? null;
 const VIEWER_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set(["unread"]);
 
-export function memberBotPatchViolation(body: unknown, level: "view" | "chat" | "edit", ownDmzBot = false, teamMember = false): string | null {
+/** `owner`: a person of a server in server mode, on their own bot. */
+export function memberBotPatchViolation(body: unknown, level: "view" | "chat" | "edit", ownDmzBot = false, teamMember = false, owner = false): string | null {
   if (level === "chat") return clientBotPatchViolation(body, ownDmzBot, teamMember);
   if (!body || typeof body !== "object" || Array.isArray(body)) return "body";
-  const allowed = level === "edit" ? EDITOR_BOT_PATCH_FIELDS : VIEWER_BOT_PATCH_FIELDS;
+  const allowed = level === "edit" ? (owner ? OWNER_BOT_PATCH_FIELDS : EDITOR_BOT_PATCH_FIELDS) : VIEWER_BOT_PATCH_FIELDS;
   return Object.keys(body).find((key) => !allowed.has(key)) ?? null;
 }
 

@@ -305,7 +305,7 @@ describe("a Team Cloud member's own secrets", () => {
     for (const word of ["sk_test_fake", ADA, "Stripe"]) expect(readFileSync(join(dir, MEMBER_SECRETS_FILE)).includes(Buffer.from(word)), word).toBe(false);
     if (process.platform !== "win32") expect(statSync(join(dir, MEMBER_SECRETS_FILE)).mode & 0o777).toBe(0o600);
     const reopened = new VaultStore({ dataDir: dir });
-    expect(reopened.listSecrets({ person: ADA, team: false })).toEqual([saved]);
+    expect(reopened.listSecrets({ person: ADA, team: false })).toEqual([{ ...saved, own: true }]);
     expect(reopened.secret(saved.id)).toMatchObject({ person: ADA, value: `sk_test_fake-${ADA}` });
     expect(reopened.secretValues()).toContain(`sk_test_fake-${ADA}`);
   });
