@@ -206,7 +206,12 @@ export function createBotPatchQueue(options: BotPatchQueueOptions): BotPatchQueu
         }
         // Deletion may cancel this lane mid-read; folding the result back would resurrect the bot.
         if (disposed || entry.cancelled) return;
-        if (bot) options.onAuthoritative(bot, stateOverlay(entry.pending));
+        if (bot) {
+          // A field at its default is absent from the server's record, so merging the record leaves the refused value
+          // on screen: each one the refused edit set and the record lacks is taken back by name.
+          const refused = Object.keys(stateOverlay(patch)).filter((key) => !(key in bot));
+          options.onAuthoritative(bot, { ...Object.fromEntries(refused.map((key) => [key, undefined])), ...stateOverlay(entry.pending) });
+        }
         options.onError(caught instanceof Error ? caught : new Error(String(caught)));
       }
     } finally {

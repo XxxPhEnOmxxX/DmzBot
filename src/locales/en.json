@@ -4348,6 +4348,7 @@
   "research.planOn": "Included with your DmzBot Cloud plan: this bot can search X and look up companies, people and more within the plan's monthly allowance.",
   "research.off": "Off for this bot. Turn it on to let it search X and look up companies, people and more.",
   "research.addKey": "Add your treg key in Settings → AI → Other services to let bots research X, companies, people and more.",
+  "research.adminsOnly": "Only someone who manages bots changes this, since it spends the company's paid key.",
   "research.openKeys": "Open AI › Other services",
   "research.connecting": "Connecting research to your Cloud plan…",
   "research.switch": "Let this bot use research",

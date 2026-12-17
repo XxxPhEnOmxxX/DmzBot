@@ -1,6 +1,6 @@
 // A Team Cloud's network connectors: a small program the team's IT runs inside their own network, which dials this Cloud
 // and carries the bots' connections to the sites an admin listed (shared/network-sites.ts). The link is the lent
-// computer's (electron/device-link-protocol.mjs): one WebSocket carrying many TCP streams, the connector connecting each.
+// computer's (shared/device-link-protocol.mjs): one WebSocket carrying many TCP streams, the connector connecting each.
 // Security:
 //   - only an admin's listed sites ever go down a connector, never what the connector says it reaches;
 //   - a listed site never falls back to this Cloud's own network while its connector is away: a name that is internal

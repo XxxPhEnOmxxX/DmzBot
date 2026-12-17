@@ -7974,6 +7974,7 @@
   "research.planOn": "Incluída no seu plano do DmzBot Cloud: este bot pode buscar no X e pesquisar sobre empresas, pessoas e outros assuntos dentro da franquia mensal do plano.",
   "research.off": "Desligada para este bot. Ligue para que ele busque no X e pesquise sobre empresas, pessoas e outros assuntos.",
   "research.addKey": "Adicione sua chave do treg em Configurações → IA → Outros serviços para que os bots façam pesquisas no X e sobre empresas, pessoas e outros assuntos.",
+  "research.adminsOnly": "Só quem gerencia bots muda isto, porque usa uma chave paga da empresa.",
   "research.openKeys": "Abrir IA › Outros serviços",
   "research.connecting": "Conectando a pesquisa ao seu plano do Cloud…",
   "research.switch": "Permitir que este bot use a pesquisa",

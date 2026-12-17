@@ -4,7 +4,7 @@ import { isIP, type Socket } from "node:net";
 import type { IncomingMessage } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 
-import { createLinkMux, LINK_ENDED, MAX_CHUNK, type LinkMux, type LinkOpened, type LinkStream } from "../electron/device-link-protocol.mjs";
+import { createLinkMux, LINK_ENDED, MAX_CHUNK, type LinkMux, type LinkOpened, type LinkStream } from "../shared/device-link-protocol.mjs";
 
 export { createLinkMux, MAX_CHUNK, type LinkMux, type LinkOpened, type LinkStream };
 

@@ -11,7 +11,7 @@
 import path from "node:path";
 
 import { cleanWorkspaceDir, PROFILE_ID, profilesDir } from "./clean-workspace.mjs";
-import { acquireDataDirLease, clearRecordsAnotherMachineLeftInOwnFolder } from "./data-dir-lease.mjs";
+import { acquireDataDirLease, clearRecordsAnotherMachineLeftInOwnFolder } from "../shared/data-dir-lease.mjs";
 
 /** `dir` is the clean workspace's folder or a profile's, of the computer whose data folder is `dataDir`. */
 export function ownFolder(dataDir, dir) {

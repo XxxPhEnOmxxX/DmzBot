@@ -25,6 +25,10 @@ export interface ServerTurnDeps {
   requester(threadId: string, generation: string): string | null;
   direct(threadId: string): Request | undefined;
   lines(threadId: string): readonly ActingLine[];
+  /** The person who owns the bot (shared/bot-owner.ts); null for a bot nobody owns. */
+  ownerOf(botId: string): string | null;
+  /** Whether the person may still use the server. */
+  active(person: string): boolean;
   nameOf(person: string): string | null;
 }
 
@@ -53,8 +57,18 @@ export function createServerTurn(deps: ServerTurnDeps) {
     return askedHere(turn, actor) ? null : "server-request";
   };
 
+  /** The person, when they own the bot that runs and asked for this themselves in their own private conversation; else
+   * null (2026-12-17-32). A colleague, a room, a routine and a webhook are each null. */
+  const ownBot = (turn: Turn): string | null => {
+    const actor = reader(turn);
+    return actor && deps.ownerOf(turn.botId) === actor && deps.active(actor) && askedHere(turn, actor) ? actor : null;
+  };
+
   return {
     refusal,
+    ownBot,
+    /** Whose turn it is, when the conversation is theirs alone. */
+    person: reader,
     may: (turn: Turn): boolean => refusal(turn) === null,
     /** Whether a value may be said here; which values is the internal route's own permission check. */
     shows: (turn: Turn): boolean => reader(turn) !== null,

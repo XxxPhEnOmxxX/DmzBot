@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { lstat, open, opendir, readlink, realpath } from "node:fs/promises";
 import { join } from "node:path";
 
-import { planSkillFolder, SKILL_FOLDER_LIMITS, SKILL_IMPORT_SKIP_REPORT_MAX, skillFilePathProblem } from "./skill-folder-plan.mjs";
+import { planSkillFolder, SKILL_FOLDER_LIMITS, SKILL_IMPORT_SKIP_REPORT_MAX, skillFilePathProblem } from "../shared/skill-folder-plan.mjs";
 
 const MAX_ENTRIES = 4096;
 // Darwin rejects links in every path component with O_NOFOLLOW_ANY (Node omits it), and refuses it together with

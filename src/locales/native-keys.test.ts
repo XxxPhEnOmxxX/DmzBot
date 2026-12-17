@@ -8,10 +8,14 @@ import { expect, it } from "vitest";
 import en from "./en.json";
 import { locales } from "./index";
 
-const ELECTRON = fileURLToPath(new URL("../../electron/", import.meta.url));
-const code = readdirSync(ELECTRON)
-  .filter((name) => /\.(?:mjs|cjs)$/.test(name) && !/\.test\.|\.node-test\./.test(name))
-  .map((name) => readFileSync(join(ELECTRON, name), "utf8"))
+// The desktop app runs electron/ and the modules it shares with the server (shared/*.mjs, electron-builder.yml).
+const code = ["../../electron/", "../../shared/"]
+  .map((folder) => fileURLToPath(new URL(folder, import.meta.url)))
+  .flatMap((folder) =>
+    readdirSync(folder)
+      .filter((name) => /\.(?:mjs|cjs)$/.test(name) && !/\.test\.|\.node-test\./.test(name))
+      .map((name) => readFileSync(join(folder, name), "utf8")),
+  )
   .join("\n");
 const used = new Set([...code.matchAll(/["'](native\.[A-Za-z0-9.]+)["']/g)].map((match) => match[1]!));
 const catalog = Object.keys(en).filter((key) => key.startsWith("native."));
