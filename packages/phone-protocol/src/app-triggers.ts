@@ -1,7 +1,7 @@
 /** App-event automations: "when something happens in a connected app, a bot does something". Wire shapes for the
  * REST snapshot (`/api/app-triggers`), the `app-trigger*` live frames and the chat card a bot's change leaves. */
 import type { ConnectorToolGrant } from "./wire.ts";
-import type { RoutineRunOn } from "./routines.ts";
+import type { AutomationPause, RoutineRunOn } from "./routines.ts";
 
 /** Plain words a person or bot gives. Gmail turns them into its own search, so other mail never arrives at all; other
  * apps match them, case-insensitively, against the event's fields. */
@@ -32,6 +32,9 @@ export interface AppTriggerSkipped {
 }
 
 export interface AppTrigger {
+  /** Server mode: the key of the person it belongs to. */
+  createdBy?: string;
+  pausedReason?: AutomationPause;
   id: string;
   name: string;
   prompt: string;

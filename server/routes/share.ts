@@ -1,4 +1,5 @@
 // Templates over HTTP (the department Share modal, the chat card, Import) and behind the bots' `share` tool.
+import { botEditor, editorOf } from "../host/automation-authority.ts";
 import type { ServerResponse } from "node:http";
 import { realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -194,7 +195,7 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
       try {
         const folder = await readImport(source, readers(auth));
         if (url.searchParams.get("preview") === "1") return json(res, 200, { details: host.preview(folder) });
-        return json(res, 201, addTemplate(folder, await deps.importDeps(auth), deps));
+        return json(res, 201, addTemplate(folder, { ...await deps.importDeps(auth), author: editorOf(auth) }, deps));
       } catch (error) {
         return answer(res, json, error);
       }
@@ -245,6 +246,8 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
 }
 
 export interface ShareToolContext {
+  /** Server mode: the key of who asked for this turn. */
+  actor?: string;
   method: string;
   path: string;
   res: ServerResponse;
@@ -328,7 +331,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots"> & { bots
         }
         if (path && !deps.localFolders && !ctx.roots.some((root) => within(root, path))) return reply(403, "That folder isn't one you can read here.");
         const folder = await readImport(link ? { url: link } : { path }, toolReaders(ctx));
-        return reply(201, addedWords(addTemplate(folder, await deps.importDeps(null), deps)));
+        return reply(201, addedWords(addTemplate(folder, { ...await deps.importDeps(null), author: botEditor(ctx.actor) }, deps)));
       }
       if (body.action === "publish_to_repo") {
         const target = repoTarget({ repo: body.repo, folder: body.path, direct: body.direct });

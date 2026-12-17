@@ -3,6 +3,7 @@
 // to fetch the address and send it on. It travels only in that tool result; transcripts and logs mask it (shared/redact.ts).
 import { canManage, type RosterMember } from "./peer-roster.ts"; import { chiefLevel } from "./chief-level.ts";
 import { webhookCredential } from "./webhook-ingress.ts";
+import type { Editor } from "./host/automation-authority.ts";
 import type { WebhookManager } from "./webhooks.ts";
 
 export interface AddressAsk {
@@ -12,6 +13,8 @@ export interface AddressAsk {
   guestDriven: boolean;
   /** A run a webhook or app event started, or work one handed on. */
   outsideDriven: boolean;
+  /** Server mode: whoever asked for this turn. */
+  by?: Editor;
 }
 
 export type WebhookAddress = { url: string; endpoint: string; githubUrl: string; bearer: string; note: string } | { unavailable: string };
@@ -26,8 +29,8 @@ export function addressRefusal(ask: AddressAsk): string | null {
 }
 
 /** Null when no webhook has that id. A webhook from before addresses were kept that an app already reached stays unreadable. */
-export function webhookAddress(webhooks: Pick<WebhookManager, "currentSecret">, id: string, baseUrl: string): WebhookAddress | null {
-  const current = webhooks.currentSecret(id, true);
+export function webhookAddress(webhooks: Pick<WebhookManager, "currentSecret">, id: string, baseUrl: string, by?: Editor): WebhookAddress | null {
+  const current = webhooks.currentSecret(id, true, by);
   if (!current) return null;
   if (!current.secret) {
     return { unavailable: "This automation's address was made before DmzBot kept addresses, and an app already sends to it, so it can't be shown again. Ask the person to use Copy address on the automation's card, or Replace address there for a new one." };
@@ -48,6 +51,12 @@ export function addressFor(ask: AddressAsk, webhooks: Pick<WebhookManager, "curr
   { address: WebhookAddress } | { addressRefused: string } | Record<string, never> {
   const refused = addressRefusal(ask);
   if (refused) return { addressRefused: refused };
-  const address = webhookAddress(webhooks, id, baseUrl);
-  return address ? { address } : {};
+  try {
+    const address = webhookAddress(webhooks, id, baseUrl, ask.by);
+    return address ? { address } : {};
+  } catch (error) {
+    // The turn's person may not fire it: the address would let them.
+    if ((error as { status?: number }).status !== 403) throw error;
+    return { addressRefused: (error as Error).message };
+  }
 }

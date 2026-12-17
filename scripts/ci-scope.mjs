@@ -55,7 +55,9 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/cancelled-turn.e2e.test.ts",
   "server/drafts.test.ts",
   "server/host/session-bearer.e2e.test.ts",
+  "server/identity/automation-authorship.e2e.test.ts",
   "server/identity/authorization.e2e.test.ts",
+  "server/identity/deleted-conversations.e2e.test.ts",
   "server/identity/fixture-port-taken.e2e.test.ts",
   "server/identity/internal-routes.e2e.test.ts",
   "server/identity/owner-turn-tools.e2e.test.ts",
@@ -69,6 +71,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/memory-layer-upkeep.e2e.test.ts",
   "server/model-providers-docs.test.ts",
   "server/task-timeline.test.ts",
+  "server/thread-notes-person.e2e.test.ts",
   "server/thread-page-frames.e2e.test.ts",
 ];
 

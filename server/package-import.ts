@@ -1,5 +1,6 @@
 // Packages are untrusted: import only adds new records, sets every privilege-bearing field itself, and rolls back on any failure.
 import { createHash, randomUUID } from "node:crypto";
+import type { Editor } from "./host/automation-authority.ts";
 
 import { mcpServerNameError, mcpServerRoom, parseStoredMcpServer } from "./mcp-registry.ts";
 import {
@@ -68,6 +69,8 @@ export interface PackageImportDeps {
   presets?: PresetRegistry;
   /** A Team Cloud: the member adding the package, who looks after its bots. */
   createdBy?: string;
+  /** Server mode: whose the routines it brings are. */
+  author?: Editor;
 }
 
 export interface OrgImportContext {
@@ -444,7 +447,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
         ...(routine.continuity && routine.room === undefined ? { continuity: true } : {}),
         ...(routine.runOnStartup ? { runOnStartup: true } : {}),
       };
-      const created = deps.routines.create(input);
+      const created = deps.routines.create(input, undefined, deps.author);
       createdRoutines.push(created);
       if (org) {
         const local = {

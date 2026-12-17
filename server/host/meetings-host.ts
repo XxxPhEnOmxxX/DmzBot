@@ -1,4 +1,5 @@
 // Meeting notes on this server: the meetings, their tools' routes, the Leave button and the computer they keep awake.
+import { botEditor } from "./automation-authority.ts";
 import { MEETING_ROUTINE } from "../../shared/meetings.ts";
 import type { WidgetAction } from "../../shared/widget.ts";
 import * as boat from "../boat.ts";
@@ -120,7 +121,7 @@ export function createMeetingsHost(deps: MeetingsHostDeps, routeDeps: () => Meet
       if (!boat.boatConfigured(cfg)) return { error: MEETINGS_NEED_CLOUD_COMPUTER };
       return deps.computerOwner(bot);
     },
-    createRoutine(botId, threadId) {
+    createRoutine(botId, threadId, actor) {
       const manager = deps.routines();
       if (!manager) return "Routines are not available here right now.";
       const existing = manager.listRoutines().find((routine) => routine.botId === botId && routine.name === MEETING_ROUTINE.name);
@@ -129,7 +130,7 @@ export function createMeetingsHost(deps: MeetingsHostDeps, routeDeps: () => Meet
         name: MEETING_ROUTINE.name, prompt: MEETING_ROUTINE.prompt, botId, enabled: true, timeoutMinutes: 10, overlap: "skip", resultsThreadId: threadId,
         schedule: { type: "interval", everyMinutes: MEETING_ROUTINE.everyMinutes, anchorAt: Date.now() + 60_000, weekdays: [1, 2, 3, 4, 5],
           window: { start: MEETING_ROUTINE.windowStart, end: MEETING_ROUTINE.windowEnd } },
-      });
+      }, undefined, botEditor(actor));
       return `Set up the routine "${MEETING_ROUTINE.name}": every ${MEETING_ROUTINE.everyMinutes} minutes on weekdays (${MEETING_ROUTINE.windowStart}–${MEETING_ROUTINE.windowEnd}) it looks at the person's Google Calendar and joins meetings with a Meet or Teams link as they start. It needs Google Calendar connected. It can be paused or changed in Routines.`;
     },
     async postNotes(threadId, bot, card, path, name) {

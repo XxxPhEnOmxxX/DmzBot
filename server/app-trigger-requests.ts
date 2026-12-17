@@ -1,5 +1,6 @@
 // App-event automations a bot makes or changes from chat. Every change applies at once (DmzBot adds no
 // confirmation card of its own); the conversation gets one receipt card with Pause, Edit and Undo.
+import type { Editor } from "./host/automation-authority.ts";
 import { z } from "zod";
 
 import type { AppTrigger, AppTriggerRequestCardData, AppTriggerRequestOperation } from "../shared/app-triggers.ts";
@@ -117,7 +118,7 @@ export class AppTriggerRequestService {
     return trigger;
   }
 
-  async submit(args: { botId: string; threadId: string; operation: unknown; from?: { botId: string; name: string; color: string }; canCommit?: () => boolean }): Promise<AppTriggerRequestResult> {
+  async submit(args: { botId: string; threadId: string; operation: unknown; from?: { botId: string; name: string; color: string }; canCommit?: () => boolean; by?: Editor }): Promise<AppTriggerRequestResult> {
     const parsed = operationSchema.safeParse(args.operation);
     if (!parsed.success) throw new AppTriggerError(parsed.error.issues[0]?.message ?? "Invalid automation request");
     const operation = parsed.data as AppTriggerRequestOperation;
@@ -135,20 +136,20 @@ export class AppTriggerRequestService {
     switch (operation.action) {
       case "create": {
         const { instructions, ...definition } = operation.trigger;
-        after = await triggers.create({ ...definition, prompt: instructions, botId: owner, sourceThreadId: args.threadId });
+        after = await triggers.create({ ...definition, prompt: instructions, botId: owner, sourceThreadId: args.threadId }, args.by);
         break;
       }
       case "update": {
         const { instructions, ...changes } = operation.changes;
-        after = await triggers.update(operation.triggerId, { ...changes, ...(instructions !== undefined ? { prompt: instructions } : {}) }, { protectInstructions: true });
+        after = await triggers.update(operation.triggerId, { ...changes, ...(instructions !== undefined ? { prompt: instructions } : {}) }, { protectInstructions: true }, args.by);
         break;
       }
       case "pause":
       case "resume":
-        after = await triggers.update(operation.triggerId, { enabled: operation.action === "resume" });
+        after = await triggers.update(operation.triggerId, { enabled: operation.action === "resume" }, {}, args.by);
         break;
       case "run_now":
-        runId = (await triggers.runNow(operation.triggerId))?.runId;
+        runId = (await triggers.runNow(operation.triggerId, args.by))?.runId;
         after = before ?? null;
         break;
       case "delete":
@@ -195,7 +196,7 @@ export class AppTriggerRequestService {
     return { requestId, messageId: message.id, state: "applied", action: operation.action, resultId: subject.id, summary, ...(runId ? { runId } : {}) };
   }
 
-  async undo(args: { botId: string; threadId: string; requestId: string }): Promise<UndoAppTriggerRequestResult> {
+  async undo(args: { botId: string; threadId: string; requestId: string; by?: Editor }): Promise<UndoAppTriggerRequestResult> {
     const message = this.options.store.messagesFor(args.threadId).find((candidate) => candidate.card?.requestId === args.requestId && candidate.card.appTriggerRequest);
     const card = message?.card;
     const payload = card?.appTriggerRequest;
@@ -226,11 +227,11 @@ export class AppTriggerRequestService {
             ? before ? { name: before.name, prompt: before.prompt, runOn: before.runOn, enabled: before.enabled, filter: before.filter ?? null, restoreConfig: before.config,
               sameConversation: before.sameConversation === true } : undefined
             : { enabled: before?.enabled ?? (operation.action === "pause") };
-          if (!patch || !await triggers.update(triggerId, patch)) return stale;
+          if (!patch || !await triggers.update(triggerId, patch, {}, args.by)) return stale;
           break;
         }
         case "delete":
-          if (current || !await triggers.restore(triggerId)) return stale;
+          if (current || !await triggers.restore(triggerId, args.by)) return stale;
           break;
       }
     } catch (error) {
