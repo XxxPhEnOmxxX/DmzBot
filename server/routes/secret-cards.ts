@@ -42,6 +42,8 @@ export interface SecretCardRouteDeps {
   /** A member reaches a card only in a thread shown to them. */
   threadVisible(auth: RequestAuth, threadId: string): boolean;
   answerContext(auth: RequestAuth, botId: string, threadId: string): SecretAnswerContext;
+  /** Server mode: a mailbox's password is taken only from the person whose private chat the card is in. */
+  mailboxSaver?(auth: RequestAuth, threadId: string): boolean;
 }
 
 export function createSecretCardRoutes(deps: SecretCardRouteDeps): RouteHandler {
@@ -74,9 +76,12 @@ export function createSecretCardRoutes(deps: SecretCardRouteDeps): RouteHandler 
       const fields = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
       const threadId = String(fields.threadId ?? "");
       if (!deps.threadVisible(auth, threadId) || !secretMessage(m[1]!, threadId, m[2]!)) return json(res, 404, { ...userError("serverError.secret.missing") });
+      const mailbox = secretMessage(m[1]!, threadId, m[2]!)?.secret?.delivery === "email";
+      // Before anything else reads the caller: only that person's own session passes.
+      if (mailbox && deps.mailboxSaver && !deps.mailboxSaver(auth, threadId)) return json(res, 403, userError("serverError.mailbox.ownOnly"));
       const refusal = codedSecretAnswerRefusal(auth, deps.answerContext(auth, m[1]!, threadId));
       if (refusal) return json(res, 403, refusal);
-      const result = secretMessage(m[1]!, threadId, m[2]!)?.secret?.delivery === "email"
+      const result = mailbox
         ? await deps.cards.saveEmailSecret(m[1]!, threadId, m[2]!, fields)
         : deps.cards.saveCustomSecret(m[1]!, threadId, m[2]!, fields.value);
       return json(res, result.status, result.body);
@@ -102,6 +107,7 @@ export function createSecretCardRoutes(deps: SecretCardRouteDeps): RouteHandler 
       if (parsed.data.target === CUSTOM_SECRET_TARGET) {
         const refusal = codedSecretAnswerRefusal(auth, deps.answerContext(auth, m[1], parsed.data.threadId));
         if (refusal) return json(res, 403, refusal);
+        if (secretMessage(m[1], parsed.data.threadId, m[2]!)?.secret?.delivery === "email" && deps.mailboxSaver && !deps.mailboxSaver(auth, parsed.data.threadId)) return json(res, 403, userError("serverError.mailbox.ownOnly"));
       }
       const state = await provideSecretFromPhone({
         ...parsed.data,
