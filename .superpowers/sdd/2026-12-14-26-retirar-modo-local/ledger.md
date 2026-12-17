@@ -1028,3 +1028,8 @@ A regra "todo lançamento diz o modo" saiu da catraca na virada: o padrão agora
 - A guarda contra chamadas bloqueantes (`electron/cua-launch.test.mjs`) passa a cobrir também `shared/`.
 - Depois de juntar a `main` com o 4a.0: 372 testes em 10 arquivos (catraca, `ci-scope`, tamanho de arquivo, `safe-fetch`, portão de rede, vínculo de aparelhos, textos), limites de camada e typecheck sem erro. A suíte ampla fica no CI.
 - Limite: Windows não verificado (`docs/changes/decisions.md#windows-fora-do-ci`), inclusive os casos de Windows de `data-dir-lease`.
+
+## Sobras para o passo de limpeza (rodada de UI do passo 3d)
+
+- Slack hospedado: a rota `GET /api/bots/:id/slack-management` não tem handler desde a 2026-12-10-07 (`ef3b45cbee`), mas continua em `server/request-auth.ts` e `server/identity/route-permissions.ts`, e o cliente ainda a chama (`src/components/bot-settings/useSlackManagement.ts`, `SlackSection`). Não afeta respostas.
+- Hospedagem incluída: `scripts/testing/included-hosting-ui.e2e.test.ts` saiu, porque a 2026-12-09-10 retirou os serviços incluídos. A lista e a exclusão de app publicado seguem em `published-apps-ui`. Ficam `scripts/control-dmz.ts` repassando `DMZ_CLOUD_HOSTING_*` à fixture e o código e os testes de unidade de `server/host/included-hosting.ts` e `app-publisher.ts`.

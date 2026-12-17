@@ -163,6 +163,9 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
       .toEqual([["allow-scripts allow-same-origin", "-1", "none"]]);
     expect(await evaluate(`[document.querySelector('${card(bakery.siteId)} [data-app-access]').textContent, document.querySelector('${card(rota.siteId)} [data-app-access]').textContent]`))
       .toEqual(["Public", "Only your Netlify team"]);
+    expect(await evaluate(`document.querySelector('${card(bakery.siteId)} [data-app-source]').textContent`)).toBe("Your Netlify");
+    expect(await evaluate(`[...document.querySelectorAll('${card(bakery.siteId)} button')].map((one) => one.getAttribute("aria-label") ?? one.textContent.trim())`))
+      .toEqual(["Preview Bakery order page", "Preview", "Open", "Copy link", "Ask Pepper to change it", "Manage on Netlify", "Delete Bakery order page"]);
     await shot("page-desktop");
 
     // The same page chrome as Automations and its calendar: the sidebar stays, and the header is the one they share.
@@ -287,6 +290,8 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     expect(fake.requests.filter((request) => request.startsWith("DELETE"))).toEqual([`DELETE /api/v1/sites/${rota.siteId}`]);
     expect(fake.refused).toEqual([]);
     expect(existsSync(join(rota.project, SITE_FILE))).toBe(false);
+    // Deleting takes the site off Netlify and forgets its record; the bot's own files stay.
+    expect(existsSync(join(rota.project, "dist", "index.html"))).toBe(true);
     expect(existsSync(join(bakery.project, SITE_FILE))).toBe(true);
     expect(((await api("GET", "/api/published-apps")).apps as unknown[]).length).toBe(1);
 
