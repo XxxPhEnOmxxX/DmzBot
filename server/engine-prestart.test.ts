@@ -457,6 +457,27 @@ describe("starting the engine of a conversation a person opens or types in", () 
   });
 });
 
+describe("on a server, a waiting engine its conversation would no longer start", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("goes with its bearers even when nothing said that access changed, and stays where no sweep is asked", () => {
+    for (const recheckMs of [1_000, undefined]) {
+      const { prestart, credentials, state, dropped, held } = host({ recheckMs });
+      prestart.note("claude", firstTurn(), true);
+      prestart.threadMade("bot", NEXT);
+      expect(held.has(NEXT)).toBe(true);
+      vi.advanceTimersByTime(3_000);
+      expect(dropped).toEqual([]);
+      // The person was deactivated, or lost the bot.
+      state.shape = null;
+      vi.advanceTimersByTime(1_000);
+      expect(dropped).toEqual(recheckMs ? [NEXT] : []);
+      expect(credentials.has(NEXT)).toBe(!recheckMs);
+    }
+  });
+});
+
 describe("what is never started ahead", () => {
   it("an archived bot or conversation, or an engine signed out or unavailable at its last status read", () => {
     const signedIn = { state: "available", authenticated: true };
