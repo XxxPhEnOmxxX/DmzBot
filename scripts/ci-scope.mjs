@@ -57,6 +57,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/host/session-bearer.e2e.test.ts",
   "server/identity/authorization.e2e.test.ts",
   "server/identity/internal-routes.e2e.test.ts",
+  "server/identity/lists-parity.e2e.test.ts",
   "server/identity/own-dmzbot-notifications.e2e.test.ts",
   "server/identity/own-dmzbot.e2e.test.ts",
   "server/identity/per-person.e2e.test.ts",
