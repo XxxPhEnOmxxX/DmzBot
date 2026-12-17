@@ -1,3 +1,4 @@
+import type { Editor } from "./host/automation-authority.ts";
 import { resolveAvatarId } from "../shared/ipe-avatar.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
 import { botBodyId } from "../shared/bot-body.ts";
@@ -148,7 +149,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
 }
 
 /** Always additive: rollback owns only the fresh records and cannot touch an existing bot or chat. */
-export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: { visibility?: BotVisibility; createdBy?: string } = {}) {
+export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: { visibility?: BotVisibility; createdBy?: string; author?: Editor } = {}) {
   const backup = parseTeamBackup(input);
   const bots: BotRecord[] = [];
   const groups: GroupRecord[] = [];
@@ -263,7 +264,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
     }
     for (const source of backup.routines) {
       createdRoutines.push(routines.create({ ...source, botId: botIds.get(source.botId)!, botIds: source.botIds?.map((botId) => botIds.get(botId)!),
-        groupId: source.target === "room-goal" && source.groupId ? groupIds.get(source.groupId) : undefined, enabled: false }));
+        groupId: source.target === "room-goal" && source.groupId ? groupIds.get(source.groupId) : undefined, enabled: false }, undefined, options.author));
     }
     return { name: backup.name, bots, groups, routines: createdRoutines };
   } catch (error) {

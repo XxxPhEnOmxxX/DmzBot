@@ -178,7 +178,15 @@ export type RoutineRunStatusFilter = "all" | "problems" | RoutineRunStatus;
 export type RoutineComputer = "local" | "vm" | "cloud" | "browser";
 export const ROUTINE_COMPUTERS: readonly RoutineComputer[] = ["local", "vm", "cloud", "browser"];
 
+/** Server mode: why a routine, webhook or app event is paused for want of authority (ADR 0012, item 6). */
+export type AutomationPause = "no-author" | "author-inactive" | "author-lacks-permission" | "author-lacks-access";
+
 export interface Routine {
+  /** Server mode: the key of the person it belongs to. */
+  createdBy?: string;
+  pausedReason?: AutomationPause;
+  /** Server mode: the rest of a person's stopped turn, which the server set up; it takes no routines.create. */
+  continuation?: true;
   id: string;
   name: string;
   prompt: string;
