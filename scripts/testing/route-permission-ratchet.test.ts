@@ -11,8 +11,9 @@ import { clientApiPaths } from "../../server/testing/identity-server.ts";
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 const FEATURES = { sharedComputers: true, perBotLocalVm: true };
 
-/** Paths the table lists that no `/api` text of the code names: the app's well-known address, served outside /api. */
-const OUTSIDE_API = new Set(["/.well-known/dmzbot/environment", "/pair/extension"]);
+/** Paths the table lists that the scan finds in no `/api` text of the code: the app's well-known address, served outside
+ * /api, the pairing page, and X's status, whose "x" the client scan takes for a filled-in id (x-connector.ts serves it). */
+const OUTSIDE_API = new Set(["/.well-known/dmzbot/environment", "/pair/extension", "/api/x/status"]);
 
 const server = serverApiRoutes();
 const client = clientApiPaths().filter((path) => !(path in NOT_SERVER_ROUTES));
@@ -31,13 +32,17 @@ describe("the route-permission table", () => {
     expect(unused.map((entry) => `${entry.methods.join(",")} ${entry.path}`)).toEqual([]);
   });
 
+  // Server mode gives any person these on purpose, which local mode keeps to its admin (2026-12-17-06: whether bots have X;
+  // the plan's count is for who manages providers, server/routes/x-connector.ts).
+  const RELEASED = new Set(["/api/x/status"]);
+
   it("never gives a person more than the scope gate does", () => {
     const wrong: string[] = [];
     // The server's own samples only: they take the shape each regex asks of an id, which a client's "x" does not.
     for (const { path } of server) {
       for (const method of METHODS) {
         const entry = findRoute(method, path);
-        if (entry?.rule === "base" && requiredScope(method, path, FEATURES, true) !== "client") wrong.push(`${method} ${path} is base, and local mode asks for admin`);
+        if (entry?.rule === "base" && !RELEASED.has(entry.path) && requiredScope(method, path, FEATURES, true) !== "client") wrong.push(`${method} ${path} is base, and local mode asks for admin`);
       }
     }
     expect(wrong).toEqual([]);
