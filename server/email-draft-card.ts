@@ -314,7 +314,7 @@ export function createEmailDraftRoutes(deps: EmailDraftRouteDeps): RouteHandler 
     if (path !== EMAIL_DRAFT_PATH) return PASS;
     if (method !== "POST") return json(res, 405, { error: "Use POST." });
     let raw: unknown;
-    try { raw = await readBody(req, 256_000); } catch { return json(res, 400, { error: "Send threadId, messageId and action." }); }
+    try { raw = await readBody(req, 256_000); } catch (error) { if ((error as { status?: number }).status) throw error; return json(res, 400, { error: "Send threadId, messageId and action." }); }
     const parsed = press.safeParse(raw);
     if (!parsed.success) return json(res, 400, { error: "Send threadId, messageId and action." });
     const asked = parsed.data;

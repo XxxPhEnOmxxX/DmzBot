@@ -105,8 +105,7 @@ describe("a person's own Gmail on a server", () => {
     const { to, cc, bcc, subject, body, draftId } = card.emailDraft!;
     const press = { threadId: anasBot.threadId, messageId: card.id, action: "send", draftId, base: { to, cc, bcc, subject, body } };
     const calls = fake.toolCalls.length;
-    // The body read refuses Bia the conversation; the draft route answers that as a 400.
-    expect((await server.answer("POST", "/api/email-draft", bia, {}, press)).status).toBe(400);
+    expect(await server.answer("POST", "/api/email-draft", bia, {}, press)).toMatchObject({ status: 404, body: { error: "no such conversation" } });
     expect(fake.toolCalls, "Bia's press reached no account").toHaveLength(calls);
     expect((await server.answer("POST", "/api/email-draft", ana, {}, press)).status).toBe(200);
     expect(sent).toEqual([anasUser]);
