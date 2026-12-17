@@ -56,6 +56,8 @@ const CONTAINER = [{
 }];
 
 const FAKE_DOCKER = `#!/bin/sh
+# The fixture's server has only node's own folder on PATH, which holds cat and sed on some machines and not on others.
+PATH=/usr/bin:/bin
 case "$*" in
   *" version "*) echo "29.0.0" ;;
   *" container ls "*) echo "${CONTAINER_ID}" ;;
@@ -109,17 +111,23 @@ describe.skipIf(process.platform === "win32")("the computer tool of a turn in se
 
   /** The tools of the engine's turn for a new bot set up with `computer`. */
   async function mountedFor(name: string, computer: Record<string, string>): Promise<Record<string, Mount>> {
-    const bot = (await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as { id: string };
+    const bot = (await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as { id: string; threadId: string };
     const patched = await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, computer);
     expect(patched.status, JSON.stringify(patched.body)).toBe(200);
     const text = `open the report ${randomUUID()}`;
     const sent = await server.answer("POST", `/api/bots/${bot.id}/messages`, owner, {}, { text, sendId: randomUUID() });
     expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
     let dump: { prompt: unknown; mcpConfig: { mcpServers: Record<string, Mount> } } | undefined;
-    await vi.waitFor(() => {
-      dump = JSON.parse(readFileSync(server.dumpPath, "utf8"));
-      expect(JSON.stringify(dump!.prompt)).toContain(text);
-    }, { timeout: 45_000, interval: 100 });
+    try {
+      await vi.waitFor(() => {
+        dump = JSON.parse(readFileSync(server.dumpPath, "utf8"));
+        expect(JSON.stringify(dump!.prompt)).toContain(text);
+      }, { timeout: 45_000, interval: 100 });
+    } catch (error) {
+      // The turn stopped before the engine: what the conversation and the server said is the reason.
+      const thread = (await server.answer("GET", `/api/threads/${bot.threadId}/messages`, owner)).body;
+      throw new Error(`the engine never got the turn.\nconversation: ${JSON.stringify(thread).slice(-2000)}\nserver: ${server.output().slice(-3000)}`, { cause: error });
+    }
     return dump!.mcpConfig.mcpServers;
   }
 

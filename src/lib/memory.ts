@@ -55,6 +55,8 @@ export interface MemoryJournalRow {
   via: string;
   threadId?: string;
   threadTitle?: string;
+  /** Who asked for a change to a room's memory, by name. */
+  by?: string;
   kind: "created" | "edited" | "deleted";
   beforeHash: string | null;
   afterHash: string | null;
