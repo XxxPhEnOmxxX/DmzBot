@@ -2,7 +2,7 @@
 
 ## PR 1: o que entrou
 
-Host de conexões ligado por pessoa, apps e "Minhas conexões", concessão por bot, cartões, código de login por e-mail, revogação na desativação, motivo na tela e na rotina quando não dá para usar, tela Apps do membro. Só com a caixa de isolamento ligada e aprovada.
+Host de conexões ligado por pessoa, apps e "Minhas conexões", concessão por bot, cartões, código de login por e-mail, revogação na desativação, motivo na tela e na rotina quando não dá para usar, tela Apps do membro (com carregamento, falha com nova tentativa e foco preso no diálogo, 18c5a96217). Só com a caixa de isolamento ligada e aprovada.
 
 ## Para o corpo do PR
 
@@ -34,6 +34,11 @@ Plano: `docs/contexts/provedores-e-ferramentas/plans/2026-12-17-conexoes-propria
 **PR 3, rotina própria e resumo do dia.** Espera a 2026-12-14-28 (rotina com autor) e o resumo por pessoa (17-16). Arquivos: `server/host/proactive.ts`, `routine-checks.ts` (hoje `personsOwn` só diz o motivo), `brief.ts`, `acting-person.ts` (hoje toda rotina age por ninguém; abrir só a da própria pessoa). Fecha as duas primeiras ressalvas acima: usa a conta de quem criou e nada da empresa para e-mail e agenda. A exec-autoria (17-39, automação na conversa de quem criou) deixa o ponto de encaixe.
 
 **Decisões já tomadas.** Só com a caixa; e-mail, agenda e Outlook sempre de cada pessoa; concessão por bot; bot alheio só depois de liberado; desativar revoga; PR 4 (GitHub) é da exec-autoria.
+
+**Onde encaixar.**
+- Tela do membro: `AppsScreen.tsx` não monta o `PluginsPanel`. O que o PR 2 der a quem não tem `connectors.manage` (MCP, Postiz) precisa entrar no `OwnAppsPanel`, sem pedir rota que responda 403; `MyConnections standalone` trata carregamento e falha só da sua leitura.
+- Testes em uso real: `server/identity/personal-connections-use.e2e.test.ts` (caixa falsa ligada, Composio falsa com `respond` para responder a uma ferramenta).
+- PR 3: a opção escolhida para o PR 1 deixou `proactive.ts` lendo a conta da empresa; a linha `routines.server.needsAccount` e `personsOwn` existem só até a rotina usar a conta de quem a criou. A consulta de livre/ocupado continua sem nunca ler agenda pessoal.
 
 **Armadilhas.**
 - O portão lê `botBox.report()`, não `sandboxStatus()` (nulo quando a caixa não é obrigatória).
