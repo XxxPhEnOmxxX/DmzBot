@@ -10,7 +10,7 @@ const dailyLogs = (root: string): Array<{ path: string; text: string }> => scanF
 // serverMode: false. A private chat's work reaches a room only where one person reads both: on a server the room turn
 // gets none of it (ADR 0011), as the server-mode case below proves; step 3c of the removal plan leaves this one here.
 it("carries a bot's recent 1:1 work into a room turn, tells the room, logs the turn, and carries the room back", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: false });
   const env = { DMZBOT_URL: fixture.info.url };
   const api = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${fixture.info.url}${path}`, {

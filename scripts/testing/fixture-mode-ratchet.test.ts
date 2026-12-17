@@ -322,6 +322,8 @@ const MIXED_LOCAL: readonly string[] = [
   "server/main-thread.e2e.test.ts: 2",
   "server/memory-layer.e2e.test.ts: 1",
   "server/onboarding-model-default.e2e.test.ts: 1",
+  "server/presets.e2e.test.ts: 1",
+  "server/recent-work.e2e.test.ts: 1",
   "server/room-coordination.e2e.test.ts: 1",
 ];
 
