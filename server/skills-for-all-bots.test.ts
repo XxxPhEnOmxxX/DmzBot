@@ -177,6 +177,7 @@ function host(direct: boolean, room = false) {
       appendMessage: ((threadId: string, message: { card: unknown }) => { messages.push({ id: `m${messages.length}`, threadId, card: message.card }); }) as never,
       patchMessage: ((_thread: string, id: string, patch: { card: unknown }) => { messages.find((one) => one.id === id)!.card = patch.card; }) as never,
       groupByThread: (() => (room ? { id: "room" } : undefined)) as never,
+      messagesFor: (() => []) as never,
     },
     dataDir,
     persistence: () => ({ ok: true }),
