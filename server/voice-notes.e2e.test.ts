@@ -6,36 +6,47 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
-import { request } from "../scripts/mcp-server.ts";
 import { lastNonReceipt } from "../src/lib/receipts.ts";
 import { listSystemVoices } from "./tts/system-voices.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
+
+// The owner's session: an answer outside 2xx throws, as the API client it stands for does.
+const request = async (path: string, options: RequestInit, auth: { cookie: string }, url: string): Promise<any> => {
+  const response = await fixtureFetch(url + path, { ...options, headers: { "content-type": "application/json" } }, auth);
+  const body = await response.json();
+  if (!response.ok) throw new Error(`${path}: ${response.status} ${JSON.stringify(body)}`);
+  return body;
+};
 
 const execFileAsync = promisify(execFile);
 
 const MP3 = Buffer.from("ID3 fake mp3 for the voice note fixture");
 
 async function withVoiceFixture(test: (f: any) => Promise<void>, options?: { failFirstAudioAppend?: boolean }) {
-  const session = await launchVerificationServer(
-    {
+  const session = await launchVerificationServer({
       ...process.env,
       ...(options?.failFirstAudioAppend ? { DMZ_TEST_FAIL_AUDIO_APPEND_ONCE: "1" } : {}),
-    },
-    undefined,
-    undefined,
-    undefined,
-    { scripted: true },
-  );
-  const cli = (...args: string[]) => runControlDmz(args, { env: { DMZBOT_URL: session.info.url } }) as Promise<any>;
+    }, undefined, undefined, undefined, { scripted: true }, [], undefined, undefined, undefined, { serverMode: true });
+  const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = (path: string, body?: unknown, method = "POST") =>
-    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.info.url) as Promise<any>;
+    request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.auth!, session.info.url) as Promise<any>;
   let ttsServer: Server | undefined;
   const seen: Array<{ input: string; voice: string }> = [];
+  // A private chat cannot post into a room in server mode: the person asks for the post in another room.
+  const askInDesk = async (bot: any, text: string) => {
+    const clerk = (await cli("new-bot", "--name", "Clerk")).bot;
+    const desk = (await cli("new-channel", "--name", "Desk", "--members", `${bot.id},${clerk.id}`)).channel;
+    expect((await session.api!("POST", `/api/groups/${desk.id}/messages`, { text: `@${bot.name} ${text}` })).status).toBeLessThan(300);
+    expect((await cli("wait", "--channel", desk.id, "--timeout", "40")).status).toBe("settled");
+    return desk;
+  };
   const dataDir = session.info.dataDir;
   const planPath = join(dataDir, "room-plan.json");
   try {
     await test({
       session,
       cli,
+      askInDesk,
       api,
       seen,
       dataDir,
@@ -145,7 +156,7 @@ async function sendWavNote(f: any): Promise<Buffer> {
   expect(audio?.mime).toBe("audio/wav");
   const name = audio.path.split(/[\\/]/).pop();
   expect(name).toMatch(/^[\w-]+\.wav$/);
-  const res = await fetch(f.session.info.url + "/api/attachments/" + name);
+  const res = await fixtureFetch(f.session.info.url + "/api/attachments/" + name, {}, f.session.auth!);
   expect(res.status).toBe(200);
   expect(res.headers.get("content-type")).toBe("audio/wav");
   return Buffer.from(await res.arrayBuffer());
@@ -253,8 +264,7 @@ it("attaches a parked voice note to a room post and delivers it exactly once", a
       reply: "Posted the update to the room with the note attached.",
     },
   });
-  await f.cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "Tell the room how the deploy went.");
-  expect((await f.cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30")).status).toBe("settled");
+  const desk = await f.askInDesk(bot, "Tell the room how the deploy went.");
 
   const post = f.evidence().find((entry: any) => entry.botId === bot.id).evidence.find((entry: any) => entry.step?.tool === "post_to_room");
   expect(post.response.result.isError).toBeFalsy();
@@ -267,7 +277,7 @@ it("attaches a parked voice note to a room post and delivers it exactly once", a
   expect(audio?.mime).toBe("audio/mpeg");
   expect(audio.text).toBe(note);
 
-  const own = await f.messages(bot.activeTaskId);
+  const own = await f.messages(desk.activeTaskId);
   expect(own.some((m: any) => (m.attachments ?? []).some((a: any) => a.kind === "audio"))).toBe(false);
   expect(f.mp3Files()).toHaveLength(1);
   expect(audio.path.endsWith(f.mp3Files()[0])).toBe(true);
@@ -286,8 +296,7 @@ it("refuses a room post that asks to attach a voice note this turn never recorde
       reply: "The post was refused.",
     },
   });
-  await f.cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "Post an update with a note you never recorded.");
-  expect((await f.cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30")).status).toBe("settled");
+  await f.askInDesk(bot, "Post an update with a note you never recorded.");
 
   const post = f.evidence().find((entry: any) => entry.botId === bot.id).evidence.find((entry: any) => entry.step?.tool === "post_to_room");
   expect(post.response.result.isError).toBe(true);
@@ -313,8 +322,7 @@ it("keeps the parked note when the room-post append fails, so a retry can attach
       reply: "Posted the update after one persistence hiccup.",
     },
   });
-  await f.cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "Tell the room how the deploy went.");
-  expect((await f.cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30")).status).toBe("settled");
+  const desk = await f.askInDesk(bot, "Tell the room how the deploy went.");
 
   const posts = f.evidence().find((entry: any) => entry.botId === bot.id).evidence
     .filter((entry: any) => entry.step?.tool === "post_to_room");
@@ -334,7 +342,7 @@ it("keeps the parked note when the room-post append fails, so a retry can attach
   const audio = (posted.attachments ?? []).find((a: any) => a.kind === "audio");
   expect(audio?.mime).toBe("audio/mpeg");
 
-  const own = await f.messages(bot.activeTaskId);
+  const own = await f.messages(desk.activeTaskId);
   expect(own.some((m: any) => (m.attachments ?? []).some((a: any) => a.kind === "audio"))).toBe(false);
   expect(f.mp3Files()).toHaveLength(1);
   expect(audio.path.endsWith(f.mp3Files()[0])).toBe(true);

@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
+import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const REJECTIONS = [
   { status: 429, reason: "quota", state: "RESOURCE_EXHAUSTED", message: "Quota exceeded for metric: generate_content_free_tier_requests, limit: 20. Please retry in 11h32m" },
@@ -28,16 +29,16 @@ it.each(REJECTIONS)("a provider HTTP $status ends the turn as failed, with the p
     upstream.closeAllConnections();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
   };
-  const fixture = await launchVerificationServer().catch(async (error) => {
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, { serverMode: true }).catch(async (error) => {
     await closeUpstream();
     throw error;
   });
-  const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url]) as Promise<any>;
+  const control = (args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   try {
-    const saved = await fetch(`${fixture.info.url}/api/config`, {
-      method: "PATCH", headers: { "content-type": "application/json", origin: fixture.info.url },
+    const saved = await fixtureFetch(`${fixture.info.url}/api/config`, {
+      method: "PATCH", headers: { "content-type": "application/json", },
       body: JSON.stringify({ openaiCompat: { key: "synthetic-fixture-key", url: `http://127.0.0.1:${address.port}/v1`, model: "fixture-model" } }),
-    });
+    }, fixture.auth!);
     expect(saved.ok).toBe(true);
     const { bot } = await control(["new-bot", "--name", `Provider ${status}`]);
     await control(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "fixture-model"]);
@@ -45,7 +46,7 @@ it.each(REJECTIONS)("a provider HTTP $status ends the turn as failed, with the p
     const said = `upstream HTTP ${status}`;
     // The harness retries a failed turn once on its own, so the first turn is read from the top, not as the thread's tail.
     const firstFailedTurn = async () => {
-      const page = await fetch(`${fixture.info.url}/api/threads/${encodeURIComponent(bot.activeTaskId)}/messages?limit=50`, { headers: { origin: fixture.info.url } });
+      const page = await fixtureFetch(`${fixture.info.url}/api/threads/${encodeURIComponent(bot.activeTaskId)}/messages?limit=50`, { }, fixture.auth!);
       const rows = (await page.json() as any).messages as any[];
       const failed = rows.findIndex((row) => row.kind === "activity" && row.tool?.terminal === true && row.tool.ok === false);
       const digest = failed === -1 ? undefined : rows.slice(failed + 1).find((row) => row.kind === "digest");

@@ -8,20 +8,21 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { RoutineManager, type RoutineRun } from "./routines.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 
 it("recovers queued/due work and a waiting routine's imported hand-off after restart", async () => {
-  const fixture = await launchVerificationServer();
+  const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, [], undefined, undefined, undefined, { serverMode: true });
   const { url, dataDir, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
   const api = async (method: string, path: string, body?: unknown) => {
     const startedAt = Date.now();
     try {
-      const response = await fetch(`${url}${path}`, {
+      const response = await fixtureFetch(`${url}${path}`, {
         method,
         headers: { "content-type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(2_000),
-      });
+      }, fixture.auth!);
       expect(response.ok, `${method} ${path}`).toBe(true);
       return await response.json() as any;
     } catch (cause) {
@@ -37,7 +38,7 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
     const reusedBot = (await api("POST", "/api/bots", { name: "Reused routine conversation" })).bot;
     const reusedPeer = (await api("POST", "/api/bots", { name: "New user handoff peer" })).bot;
     await api("POST", `/api/bots/${reusedBot.id}/messages`, { text: "A later user request that owns its own pending handoff." });
-    await runControlDmz(["wait", "--bot", reusedBot.id, "--task", reusedBot.threadId, "--url", url]);
+    await runControlDmz(["wait", "--bot", reusedBot.id, "--task", reusedBot.threadId], { env: fixture.auth!.env });
     const scheduled = (await api("POST", "/api/routines", {
       name: "Due at startup", prompt: "Report after the restart", botId: scheduledBot.id,
       schedule: { type: "once", at: Date.now() + 60 * 60_000 },
@@ -119,6 +120,7 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
       DMZ_PORT: new URL(url).port, DMZ_WEBHOOK_PORT: String(Number(new URL(url).port) + 1),
       PATH: dirname(process.execPath), FAKE_CLAUDE_MODE: "happy",
       DMZ_DESKTOP_LAUNCH_ID: "previous-desktop-launch",
+      ...serverModeEnvironment(process.env), DMZ_MODE: "server",
     });
     const log = openSync(logPath, "a", 0o600);
     restarted = spawn(process.execPath, ["--experimental-strip-types", fileURLToPath(new URL("./index.ts", import.meta.url))], {
@@ -189,8 +191,8 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
     await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === `legacy-${interruptedBot.threadId}`)?.status, { timeout: 15_000 }).toBe("completed");
     await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === `legacy-${reusedBot.threadId}`)?.status, { timeout: 15_000 }).toBe("completed");
     const scheduledRun = runs.find((run) => run.routineId === scheduled.id)!;
-    const wait = await runControlDmz(["wait", "--bot", scheduledBot.id, "--task", scheduledRun.threadId!, "--url", url]);
-    const messages = await runControlDmz(["messages", "--bot", scheduledBot.id, "--task", scheduledRun.threadId!, "--url", url]);
+    const wait = await runControlDmz(["wait", "--bot", scheduledBot.id, "--task", scheduledRun.threadId!], { env: fixture.auth!.env });
+    const messages = await runControlDmz(["messages", "--bot", scheduledBot.id, "--task", scheduledRun.threadId!], { env: fixture.auth!.env });
     expect(wait).toMatchObject({ status: "settled" });
     const evidence = { fixture: fixture.info, restartPid: restarted.pid, runs, wait, messages };
     writeFileSync(`${logPath}.routines-restart.json`, JSON.stringify(evidence, null, 2));

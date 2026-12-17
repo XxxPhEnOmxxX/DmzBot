@@ -1,5 +1,6 @@
 // A routine that fails is told to whoever wrote it, too, on another person's bot (2026-12-17-07): the routine's name and
-// never the cause, once, and nobody else's list holds it.
+// never the cause, once, and nobody else's list holds it. On their own DmzBot the author hears by their brief card alone
+// (2026-12-17-16).
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -55,5 +56,33 @@ describe("a routine that fails on another person's bot", () => {
     }, { timeout: 40_000 });
     expect(`${his.title} ${his.body}`).toContain("weekly numbers");
     expect(await notices(owner)).toHaveLength(before);
+  }, 120_000);
+
+  it("tells a person once, by their card, of a brief routine that fails on their own DmzBot", async () => {
+    const eva = server.cookieFor(["routines.create"]);
+    const all = async () => (await server.answer("GET", "/api/notifications", eva)).body.notifications as Entry[];
+    const own = ((await server.answer("GET", "/api/bots", eva)).body.bots as { id: string; threadId: string; defaultBot?: { person?: string } }[])
+      .find((bot) => bot.defaultBot?.person)!;
+    expect((await server.answer("POST", "/api/presence/active", eva, {}, { source: "desktop", timeZone: "UTC", language: "en" })).status).toBe(200);
+    const made = await server.answer("POST", "/api/routines", eva, {}, {
+      name: "morning tides", prompt: "Read the ledger.", botId: own.id, enabled: true, deliver: "brief",
+      schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 },
+    });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const id = (made.body.routine as { id: string }).id;
+    expect((await server.answer("POST", `/api/routines/${id}/run`, eva)).status).toBe(201);
+    type Listed = { id: string; botId: string; deliver?: string };
+    const listed = async () => (await server.answer("GET", "/api/routines", eva)).body as { routines: Listed[]; runs: { routineId: string; status: string }[] };
+    await vi.waitFor(async () => expect((await listed()).runs.find((run) => run.routineId === id)?.status).toBe("failed"), { timeout: 40_000 });
+
+    // What the brief routine does every few minutes, asked for now.
+    const brief = (await listed()).routines.find((one) => one.botId === own.id && one.deliver === "brief" && one.id !== id)!;
+    expect((await server.answer("POST", `/api/routines/${brief.id}/run`, eva)).status).toBe(201);
+    await vi.waitFor(async () => {
+      const messages = (await server.answer("GET", `/api/threads/${own.threadId}/messages`, eva)).body.messages as { serverCard?: boolean; widget?: unknown }[];
+      expect(JSON.stringify(messages.filter((row) => row.serverCard))).toContain("morning tides");
+      expect((await all()).map((entry) => entry.kind)).toContain("brief");
+    }, { timeout: 30_000, interval: 200 });
+    expect((await all()).map((entry) => entry.kind)).toEqual(["brief"]);
   }, 120_000);
 });

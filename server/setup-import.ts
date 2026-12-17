@@ -419,6 +419,25 @@ function skillInput(machine: SetupMachine, skill: FoundSkill, budget: { bytes: n
   };
 }
 
+/** The skills of an uploaded folder (setup-import-upload.ts) as an import stores them. A SKILL.md holding a credential
+ * keeps its whole skill out, named in `secret`. */
+export function uploadedSkills(machine: SetupMachine): { inputs: ImportedSkillInput[]; filesLeftOut: number; secret: string[] } {
+  const budget = { bytes: 0 };
+  const inputs: ImportedSkillInput[] = [];
+  const secret: string[] = [];
+  let filesLeftOut = 0;
+  for (const skill of findSkills(machine)) {
+    if (holdsCredential(skill.text)) {
+      secret.push(skill.name);
+      continue;
+    }
+    const { input, leftOut } = skillInput(machine, skill, budget);
+    filesLeftOut += leftOut;
+    inputs.push(input);
+  }
+  return { inputs, filesLeftOut, secret };
+}
+
 /** The person's own Claude Code skills, read as an import reads them, for a server that cannot see this computer's
  * ~/.claude/skills: it keeps them as imported skills. */
 export function claudeCodeSkillInputs(machine: SetupMachine = thisMachine()): ImportedSkillInput[] {
@@ -665,7 +684,7 @@ function foundTool(source: SetupSource, rawName: string, raw: Record<string, unk
 
 /** Every server the tools list, normalised and switched off by Paste config's parser, sorted into new, already here,
  * named like a different one here, and refused by the organization; a server two tools list is kept once. */
-function findTools(machine: SetupMachine, current: Record<string, unknown>, host: Pick<SetupHost, "mcpPolicyRefusal" | "claudeUserMcp">) {
+export function findTools(machine: SetupMachine, current: Record<string, unknown>, host: Pick<SetupHost, "mcpPolicyRefusal" | "claudeUserMcp">) {
   const existing = Object.entries(current).flatMap(([name, raw]) => {
     const parsed = parseStoredMcpServer(name, raw);
     return parsed.ok ? [identity(parsed.server)] : [];

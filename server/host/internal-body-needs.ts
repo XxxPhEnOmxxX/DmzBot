@@ -10,10 +10,12 @@ import { readTeamSetupPlan } from "../team-setup-requests.ts";
 import { parseTriggerRequest } from "../trigger-tools.ts";
 
 /** A permission, or the right to edit that bot: owning it or `bots.manage` (turn-authority.ts). Every one is asked for. */
-export type BodyNeed = Permission | { edits: string };
+/** `room`: bots.manage, or being someone who reads that room, whose memory this turn writes (2026-12-17-28). */
+export type BodyNeed = Permission | { edits: string } | { room: string };
 export interface BodyTurn {
   botId: string;
   threadId: string;
+  generation?: string;
   actor?: string;
 }
 export interface BodyNeedsDeps {
@@ -24,6 +26,8 @@ export interface BodyNeedsDeps {
   /** The person a conversation is theirs alone; null for a room's and for the bot's common one. */
   conversationOwner(threadId: string): string | null;
   section(botId: string): string | undefined;
+  /** The room whose memory this turn may write as one of its readers (room-memory.ts); null for every other layer. */
+  ownRoom?(turn: BodyTurn): string | null;
 }
 type Body = Record<string, unknown>;
 type Rule = (body: Body, turn: BodyTurn) => readonly BodyNeed[];
@@ -55,6 +59,12 @@ export function createBodyNeeds(deps: BodyNeedsDeps) {
     return !stored.ok || !isRemoteMcpServer(stored.server);
   };
   const ownLayer = (turn: BodyTurn) => turn.actor !== undefined && deps.conversationOwner(turn.threadId) === turn.actor;
+  /** The asker's own layer, or their room's; the bot's common notes and anyone else's take bots.manage. */
+  const notes = (turn: BodyTurn): readonly BodyNeed[] => {
+    if (ownLayer(turn)) return [];
+    const room = deps.ownRoom?.(turn);
+    return room ? [{ room }] : ["bots.manage"];
+  };
   const editing: Rule = (body, turn) => [{ edits: named(body.forBotId) ?? turn.botId }, ...beyondEditing(asBody(body.changes))];
 
   const rules = new Map<string, Rule>(Object.entries({
@@ -79,8 +89,8 @@ export function createBodyNeeds(deps: BodyNeedsDeps) {
       })];
     },
     // `prefer` goes into the About me of the person whose own words began the work, wherever it is said.
-    "memory": (body, turn) => (body.action === "prefer" || ownLayer(turn) ? [] : ["bots.manage"]),
-    "memory/log": (_body, turn) => (ownLayer(turn) ? [] : ["bots.manage"]),
+    "memory": (body, turn) => (body.action === "prefer" ? [] : notes(turn)),
+    "memory/log": (_body, turn) => notes(turn),
   } satisfies Record<string, Rule>).map(([path, rule]) => [`/api/internal/${path}`, rule]));
 
   /** Null for a route without a rule. */

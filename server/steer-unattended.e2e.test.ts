@@ -9,6 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
+import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+
+let owner: FixtureOwner;
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
@@ -21,11 +25,11 @@ let stderr = "";
 let finishGate = "";
 
 const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
-  const res = await fetch(`${base}${path}`, {
+  const res = await fixtureFetch(`${base}${path}`, {
     method,
     headers: body ? { "content-type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,
-  });
+  }, owner.auth);
   return { status: res.status, body: await res.json() };
 };
 const getBot = async (id: string) => (await api("GET", "/api/bots?messages=0")).body.bots.find((b: { id: string }) => b.id === id);
@@ -89,6 +93,7 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         HOME: home,
         USERPROFILE: home,
+        ...serverModeEnvironment(process.env), DMZ_MODE: "server",
         DMZ_PORT: String(port),
         DMZ_WEBHOOK_PORT: String(port + 1),
       },
@@ -105,6 +110,7 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
       if (Date.now() > deadline) throw new Error(`server never came up. stderr:\n${stderr}`);
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
+    owner = seedOwner(data, base);
   }, 40_000);
 
   afterAll(async () => {

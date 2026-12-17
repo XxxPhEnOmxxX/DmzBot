@@ -222,7 +222,7 @@ export function createProactive(deps: ProactiveDeps) {
     release: checks.release,
     settled: (run) => {
       checks.settled(run);
-      if (run.deliver === "brief" && run.status === "failed") void brief.refresh();
+      if (run.deliver === "brief" && run.status === "failed") void (people ? people.failed(run.routineId) : brief.refresh());
     },
   };
   const fence = createReadAndDraft({
