@@ -2509,3 +2509,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   1. **Equipe por arquivo (2026-12-17-42):** `team apply` e `team export` continuam só dentro do contêiner do servidor, em nome de uma pessoa e com registro na atividade. Está aprovado desenhar; por ser caminho privilegiado novo, o desenho volta ao usuário antes do código. O token de script continua sem permissão administrativa.
   2. **Tokens no CLI:** `token create`, `token list` e `token revoke` saem no passo 5, com mensagem que aponta "Minha conta". Revê o item 5.1 do plano e a lista "Fica" da spec: criar token exige sessão com reautenticação recente, e o `login` do CLI sai no mesmo passo.
   3. **Avisos do Chief:** no modo servidor não voltam as linhas "Waiting on your approval", "got your approval", "request was denied", "Nobody answered" e "needs your input"; o cartão na conversa do Chief mostra o pedido e o desfecho.
+
+<a id="falhas-dos-bots-da-pessoa"></a>
+
+## 2026-12-17 — O DmzBot de cada pessoa cuida das falhas dos bots dela
+
+- **Pergunta:** "Posso abrir essa correção, para entrar antes do passo 4b, com o DmzBot de cada pessoa tentando de novo e avisando sobre falhas só dos bots dela?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-43.
+- **Validade:** até a entrega da 2026-12-14-26; a correção vem antes do passo 4b.
+- **Efeito:**
+  - no modo servidor, quando a pessoa não tem Chief, o turno falho de um bot dela ganha a tentativa automática única que o modo local dá, e o DmzBot dela recebe o aviso de como terminou;
+  - o DmzBot da pessoa continua sem nascer Chief ([decisão](#respostas-antes-do-4b)) e não ganha outro poder de Chief;
+  - vale só para os bots da própria pessoa; o que falhou na conversa de outra pessoa não chega a ele.
