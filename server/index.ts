@@ -11659,7 +11659,7 @@ ROUTES.push(createBotSettingsRoutes({
   canManageCommandAllowlist, commandAllowlistResponse, cardAnswerRefusal, threadRead: teamMessages.seen, personMarkThread: personRooms.personMarkThread, personHeldUnread: personRooms.personHeldUnread,
 }));
 const botOrderRoutes = createBotOrderRoutes({ store, visibleFor: (auth) => visibleTo(viewerFor(auth)), ...(botOrders ? { own: { person: botOrders.personOf, order: botOrders, told: (person, botIds) => broadcast({ kind: "bots.order", botIds }, { person }) } } : {}) }); ROUTES.push(createGroupOrderRoutes({ store, visibleFor: (auth) => visibleTo(viewerFor(auth)), ...(botOrders ? { own: { person: botOrders.personOf, order: botOrders, told: (person, groupIds) => broadcast({ kind: "groups.order", groupIds }, { person }) } } : {}) }), botOrderRoutes, createBotAccessRoutes({ serverPeople: identity?.people ?? null, store, wireBot, publicGroupState, broadcast, audienceChanged, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) })}));
-const botPatchRoutes = createBotPatchRoutes({ turnBots: directTurnBots, vpsServerSwitched,
+const botPatchRoutes = createBotPatchRoutes({ turnBots: directTurnBots, vpsServerSwitched, stopForDowngrade: stopBotForEmergencyApprovalDowngrade,
   store, cfg, registry, sessions, browserRuntime, browserLive, memoryUpkeep, cacheKeepWarm, supportsApprovalMode,
   routines: () => routines, activeVpsThreads,
   desktopManaged: DESKTOP_MANAGED,
@@ -11777,7 +11777,7 @@ const taskRoutes = createTaskRoutes({
   messagePage,
   checkedModelSelection,
   checkedTaskModelSwitch,
-  threadTitleGate,
+  threadTitleGate, approvalChanged: (auth, botId, before, after) => { const bot = store.bot(botId); if (bot && !bot.defaultBot?.person && adminActivityRecording()) for (const row of botChangeRows({ id: botId, name: bot.name }, { approvalMode: before }, { approvalMode: after }, ["approvalMode"], BOT_AUDITED)) appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }); },
   generateThreadTitle,
   settleDirectFollowup,
   clearTurnDigestState,

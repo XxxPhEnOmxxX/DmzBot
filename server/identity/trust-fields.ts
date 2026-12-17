@@ -31,6 +31,12 @@ export function trustRefusal(auth: RequestAuth, body: Record<string, unknown>, c
   return allowsNewTools(body.alwaysAllow, current?.alwaysAllow) || allowsNewTools(nested.alwaysAllow, current?.alwaysAllow) ? "alwaysAllow" : null;
 }
 
+/** Whether this person may move a bot or a conversation into or out of "Custom" over HTTP: server mode, with
+ * `bots.trust`. A bot's turn has no session, so it never may; in local mode it stays with the desktop's channel. */
+export function mayMoveCustom(auth: RequestAuth): boolean {
+  return auth.kind === "session" && Boolean(auth.principal) && may(auth, "bots.trust");
+}
+
 /** Whether the caller may start a program on this server (a provider's executable, an MCP server by command). */
 export function mayRunCommands(auth: RequestAuth): boolean {
   return auth.kind !== "session" || !auth.principal || may(auth, "bots.trust");

@@ -1,6 +1,8 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 
+import { useIdentity } from "@/identity/use-identity";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useServerGrants } from "@/lib/use-permission";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { approvalModeFor, type ApprovalMode } from "../../shared/approval-mode";
@@ -12,7 +14,8 @@ import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 export type ApprovalChoice = ComponentProps<typeof ApprovalModeSelector>;
 
 /** One conversation's approval level as every control offers it (the composer and the bot panel), with the dialogs a
- * choice can open: the warning before Auto on this computer, and the command allowlist. A remote client gets none. */
+ * choice can open: the warning before Auto on this computer, and the command allowlist. A remote client gets none, except
+ * in server mode, where the server decides. */
 export function useThreadApproval(bot: Bot | undefined): { choice: ApprovalChoice | undefined; dialogs: ReactNode } {
   const dispatch = useStoreDispatch(), instances = useStoreSelector((state) => state.instances);
   const { capabilities } = useDesktopCapabilities();
@@ -21,7 +24,8 @@ export function useThreadApproval(bot: Bot | undefined): { choice: ApprovalChoic
   const [warning, setWarning] = useState<{ botId: string; threadId: string } | null>(null);
   const [allowlist, setAllowlist] = useState<{ botId: string; botName: string; threadId: string } | null>(null);
   const engine = bot ? instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId) : undefined;
-  const trusted = Boolean(!remoteClient && window.ogb?.approvals && capabilities.host.packaged);
+  const inServerMode = useIdentity().status === "server", overHttp = useServerGrants("bots.trust");
+  const trusted = overHttp || Boolean(!remoteClient && window.ogb?.approvals && capabilities.host.packaged);
   const onSelect = (mode: ApprovalMode) => {
     if (!bot || mode === approvalModeFor(bot)) return;
     if (mode === "custom" && !trusted) return;
@@ -31,7 +35,7 @@ export function useThreadApproval(bot: Bot | undefined): { choice: ApprovalChoic
     }
     dispatch({ type: "updateTask", botId: bot.id, threadId: bot.threadId, patch: { approvalMode: mode } });
   };
-  const choice: ApprovalChoice | undefined = bot && engine && !remoteClient ? {
+  const choice: ApprovalChoice | undefined = bot && engine && (!remoteClient || inServerMode) ? {
     approvalMode: bot.approvalMode,
     autoApprove: bot.autoApprove,
     providerName: engine.displayName,
