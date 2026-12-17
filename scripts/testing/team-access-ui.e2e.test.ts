@@ -85,8 +85,13 @@ const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBin
     expect((await saved()).managedSections?.toSorted()).toEqual(["Empty delivery", "Research"]);
     await api("/api/sidebar-sections?section=Empty%20delivery", { name: "Empty launch" });
     await expect.poll(async () => (await saved()).managedSections, { timeout: 10_000 }).toEqual(["Research"]);
-    await toggleTeams();
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain('checkbox "Empty launch" [checked=false');
+    // The list remounts closed when the screen hears of the rename, which may be after the server saved it: open it
+    // again on each look rather than toggling once.
+    const openTeams = async () => {
+      await ui("eval", "--js", "document.querySelector('[data-bot-settings-section=permissions] details').open = true; true");
+      return snapshot();
+    };
+    await expect.poll(openTeams, { timeout: 10_000 }).toContain('checkbox "Empty launch" [checked=false');
     expect(await snapshot()).not.toContain('checkbox "Empty delivery"');
     // A new empty team appears in an already-open selector through SSE.
     await api("/api/sidebar-sections", { name: "Empty delivery" }, "POST");
