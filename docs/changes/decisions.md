@@ -2423,3 +2423,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a 2026-12-16-19 (`publish_page`) deixa de bloquear o 4b: nada no desktop atual envia o acesso, e a ferramenta já não funciona no modo local;
   - cada correção em branch e PR próprios, teste vermelho antes, sem migração nem dependência nova; a 17-02 começa depois da 16-15, porque as duas mexem na memória;
   - o Chief inicial sem dono (E1) e o reenvio do bloco por turno (E2) ainda vão ao usuário.
+
+<a id="retirada-nao-perde-funcionalidade"></a>
+
+## 2026-12-17 — A retirada do modo local não tira funcionalidade
+
+- **Pergunta:** parar de criar a rotina "Keep an eye on my day" no modo servidor, onde ela nasce num bot sem dono, e deixar o resumo por pessoa para uma mudança futura?
+- **Citação:** "Sim, basicamente não devemos perder nenhuma funcionalidade de experiência de uso. Toda essa mudança é para exclusivamente tirarmos o modo local."
+- **Escopo:** 2026-12-14-26 e as correções que saem antes do passo 4b.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - amplia `#retirada-nao-piora-respostas`: o que a pessoa usa no modo local e falta no modo servidor precisa de solução antes do 4b, que apaga o modo local;
+  - a rotina automática deixa de nascer no bot sem dono. Como o critério não admite perder o resumo do dia, o resumo por pessoa vem antes do 4b, com plano próprio para aprovação;
+  - um inventário compara os dois modos; cada falta ganha linha no registro e proposta;
+  - o que o usuário já aprovou retirar no grilling da 2026-12-14-26 continua saindo.
