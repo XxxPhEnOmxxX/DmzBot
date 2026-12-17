@@ -185,6 +185,8 @@ export interface Routine {
   /** Server mode: the key of the person it belongs to. */
   createdBy?: string;
   pausedReason?: AutomationPause;
+  /** Server mode: the rest of a person's stopped turn, which the server set up; it takes no routines.create. */
+  continuation?: true;
   id: string;
   name: string;
   prompt: string;

@@ -124,7 +124,7 @@ export function loadRoutine(routine: Routine, now: number): Routine | null {
   const target = loadTarget(routine.target);
   const loaded: Routine = {
     ...routine,
-    createdBy: savedAuthor(routine.createdBy), pausedReason: savedPause(routine.pausedReason),
+    createdBy: savedAuthor(routine.createdBy), pausedReason: savedPause(routine.pausedReason), continuation: routine.continuation === true ? true : undefined,
     schedule,
     target,
     botIds: target === "bot" ? cleanRoutineBots(routine.botId, routine.botIds) : undefined,
@@ -153,7 +153,7 @@ export function loadRoutine(routine: Routine, now: number): Routine | null {
   };
   delete loaded.failureStreak;
   delete loaded.noStartStreak;
-  return withCheckFields(withoutUndefined(loaded, ["botIds", "timeoutMinutes", "runOnStartup", "modelSelection", "installedPackage", "checkedAt", "checkTrouble", "checkTroubleCode", "wakeAt", "heldFor", "computer", "useLentComputer", "script", "scriptRun", "createdBy", "pausedReason"]));
+  return withCheckFields(withoutUndefined(loaded, ["botIds", "timeoutMinutes", "runOnStartup", "modelSelection", "installedPackage", "checkedAt", "checkTrouble", "checkTroubleCode", "wakeAt", "heldFor", "computer", "useLentComputer", "script", "scriptRun", "createdBy", "pausedReason", "continuation"]));
 }
 
 const SCRIPT_OUTCOMES = new Set<RoutineScriptRun["outcome"]>(["quiet", "sent", "held", "failed", "done"]);

@@ -51,6 +51,7 @@ type DirectRequest = { generations: ReadonlySet<string>; messageId?: string; aut
 
 export function createTurnActors(records: TurnRecords) {
   const turns = new Map<string, TurnOrigin>();
+  const latest = new Map<string, TurnOrigin>();
   const keyOf = (threadId: string, generation: string) => `${threadId}\n${generation}`;
   const handedOn = (person: string | undefined): TurnOrigin =>
     person && PERSON.test(person) ? { kind: "handoff", from: { kind: "person", person } } : NOBODY;
@@ -82,11 +83,17 @@ export function createTurnActors(records: TurnRecords) {
     const key = keyOf(threadId, generation);
     if (!records.enabled || turns.has(key)) return;
     turns.set(key, origin);
+    latest.set(threadId, origin);
     if (turns.size > MAX_TURNS) turns.delete(turns.keys().next().value!);
   }
 
   return {
     registerTurnActor,
+    /** Whom this conversation's latest turn acted for; after a restart, whoever wrote its latest line of a person. */
+    lastActorOf(threadId: string): string | null {
+      if (!records.enabled) return null;
+      return actorOf(latest.get(threadId) ?? personOrigin([records.lines(threadId).findLast((line) => line.role === "user")]));
+    },
     /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
     workActorOf: (workId: string): string | null => (records.enabled ? actorOf(chainOrigin(workId)) : null),
     turnActorOf(threadId: string, generation: string): string | null {

@@ -56,7 +56,7 @@ export type RoutineTarget = "bot" | "room-goal";
 export type RoutineGoalStatus = Exclude<GroupGoalRunStatus, "working">;
 
 export interface Routine extends RoutineTroubleCode {
-  id: string; /** Server mode (host/automation-authority.ts). */ createdBy?: string; pausedReason?: AutomationPause;
+  id: string; /** Server mode (host/automation-authority.ts). */ createdBy?: string; pausedReason?: AutomationPause; continuation?: true;
   name: string;
   prompt: string;
   target: RoutineTarget;

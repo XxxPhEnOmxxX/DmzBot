@@ -230,3 +230,39 @@ describe("an item the server made itself", () => {
     expect(events).toEqual([]);
   });
 });
+
+describe("the rest of a stopped turn", () => {
+  function stopped(permissions: readonly ("routines.create" | "webhooks.create")[] | null = []) {
+    const held = new Map([[DIEGO, permissions && new Set(permissions)]]);
+    const authority = createAutomationAuthority({ people: { permissionsOf: (key) => held.get(key) ?? null }, level: () => "chat" });
+    const routines = new RoutineManager({ file: join(folder, `c-${++files}.json`), authority, botState: () => "ready", createTask: () => null, startTurn: async () => {} });
+    return { held, authority, routines };
+  }
+  const rest = { person: DIEGO, continuation: true as const };
+
+  it("needs no permission of its person, only that they are active", () => {
+    const { held, authority, routines } = stopped();
+    const made = routines.create({ ...input, enabled: true }, undefined, rest);
+    expect(made).toMatchObject({ enabled: true, createdBy: DIEGO, continuation: true });
+    authority.reconcile();
+    expect(routines.routineById(made.id)!.enabled).toBe(true);
+    held.set(DIEGO, null);
+    authority.reconcile();
+    expect(routines.routineById(made.id)).toMatchObject({ enabled: false, pausedReason: "author-inactive" });
+  });
+
+  it("is never made one by a request's words, and stays paused with no person", () => {
+    const { routines } = stopped(["routines.create"]);
+    expect(routines.create({ ...input, continuation: true } as typeof input, undefined, { person: DIEGO }).continuation).toBeUndefined();
+    expect(routines.create({ ...input, enabled: true }, undefined, { person: "", continuation: true })).toMatchObject({ enabled: false, pausedReason: "no-author" });
+  });
+
+  it("becomes an ordinary routine once it is made to do something else", () => {
+    const { held, routines } = stopped();
+    const made = routines.create({ ...input, enabled: true }, undefined, rest);
+    expect(() => routines.update(made.id, { prompt: "Something new every hour." }, undefined, { person: DIEGO })).toThrow(/permission/);
+    held.set(DIEGO, new Set(["routines.create"]));
+    const changed = routines.update(made.id, { prompt: "Something new every hour." }, undefined, { person: DIEGO })!;
+    expect(changed.continuation).toBeUndefined();
+  });
+});

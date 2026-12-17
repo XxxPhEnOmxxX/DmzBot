@@ -9,9 +9,9 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
-export interface Editor { person: string; viaBot?: true }
+export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true }
 export type AutomationKind = "routine" | "webhook" | "app";
-export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause }
+export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
 /** How a manager lets its items be paused and resumed. */
 export interface AutomationSource {
   kind: AutomationKind;
@@ -32,6 +32,7 @@ export const editorOf = (auth: RequestAuth): Editor | undefined =>
   auth.kind === "session" ? { person: personKey(auth.session) } : undefined;
 /** A button on a chat card: it changes things as a bot does, never reactivating. */
 export const cardEditor = (auth: RequestAuth): Editor => botEditor(editorOf(auth)?.person);
+export const continuationEditor = (person: string | undefined): Editor => ({ person: person ?? "", continuation: true });
 export const botEditor = (actor: string | undefined): Editor => ({ person: actor ?? "", viaBot: true });
 /** A saved author as it may be trusted: a person key, or nothing. */
 export const savedAuthor = (value: unknown): string | undefined =>
@@ -59,11 +60,12 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
   const sources: AutomationSource[] = [];
   const holds = (person: string, kind: AutomationKind) => people.permissionsOf(person)?.has(AREA[kind]) === true;
   /** Why the item may not run now; undefined when it may. */
-  const blocked = (kind: AutomationKind, item: { createdBy?: string; botId: string; botIds?: readonly string[] }): AutomationPause | undefined => {
+  const blocked = (kind: AutomationKind, item: { createdBy?: string; botId: string; botIds?: readonly string[]; continuation?: true }): AutomationPause | undefined => {
     if (!item.createdBy) return "no-author";
     const permissions = people.permissionsOf(item.createdBy);
     if (!permissions) return "author-inactive";
-    if (!permissions.has(AREA[kind])) return "author-lacks-permission";
+    // A continuation is the person's own turn going on, not an automation they made.
+    if (!item.continuation && !permissions.has(AREA[kind])) return "author-lacks-permission";
     const author = item.createdBy, talks = !level || (item.botIds ?? [item.botId]).every((botId) => atLeast(level(author, botId), "chat"));
     return talks ? undefined : "author-lacks-access";
   };
@@ -122,35 +124,39 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     /** The rules for changing an item: what comes back is assigned over it (an undefined value removes the field). It
      * throws, and nothing may change, when this editor may not. `botIds` are the bots before and after. */
     editing(kind: AutomationKind, item: AutomationItem, change: { botIds: readonly string[]; changed: boolean; enabled?: boolean }, by: Editor | undefined):
-      { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean } {
+      { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean; continuation?: undefined } {
       const off = item.pausedReason || blocked(kind, item);
       if (!by) {
         // The server's own rewrite has no person behind it, so what it leaves behind has no author.
-        if (change.changed && item.createdBy) return { createdBy: undefined, pausedReason: "no-author", enabled: false };
+        if (change.changed && item.createdBy) return { createdBy: undefined, pausedReason: "no-author", enabled: false, continuation: undefined };
         return change.enabled === true && off ? { enabled: false } : {};
       }
       const own = by.person === item.createdBy;
       const must = () => { if (!mayTake(kind, item.id, change.botIds, by.person)) throw refusal(AUTHOR_ONLY); };
+      // Made to do something else, a continuation is an ordinary routine, with the permission one takes.
+      const ordinary = change.changed && item.continuation ? { continuation: undefined } : {};
+      if (change.changed && item.continuation && !holds(by.person, kind)) throw refusal(AUTHOR_ONLY);
       if (change.enabled === true && off) {
         if (by.viaBot) throw refusal(PAUSED_FOR_AUTHORITY);
         must();
-        return { createdBy: by.person, pausedReason: undefined };
+        return { createdBy: by.person, pausedReason: undefined, ...ordinary };
       }
       // Turning off one that was paused for its author makes it a person's pause: it does not come back alone.
       const stays = change.enabled === false && item.pausedReason !== "no-author" ? { pausedReason: undefined } : {};
       if (change.changed && !own) {
         must();
-        return { createdBy: by.person, ...(item.pausedReason ? { pausedReason: undefined } : {}) };
+        return { createdBy: by.person, ...(item.pausedReason ? { pausedReason: undefined } : {}), ...ordinary };
       }
       if (change.enabled === true && !item.enabled && !own) must();
-      return stays;
+      return { ...stays, ...ordinary };
     },
     /** Assigns what `editing` answered over the item, and reports a change of author. */
-    claim(kind: AutomationKind, item: AutomationItem, fields: { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean }): void {
+    claim(kind: AutomationKind, item: AutomationItem, fields: { createdBy?: string; pausedReason?: AutomationPause; enabled?: boolean; continuation?: undefined }): void {
       const before = item.createdBy;
       Object.assign(item, fields);
       if (!item.createdBy) delete item.createdBy;
       if (!item.pausedReason) delete item.pausedReason;
+      if (!item.continuation) delete item.continuation;
       if (item.createdBy === before) return;
       const change = { ...about(kind, item, item.pausedReason), ...(before ? { previous: before } : {}) };
       if (item.createdBy) report?.({ type: "taken", by: item.createdBy, items: [change] });
@@ -167,10 +173,10 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       return blocked(kind, item);
     },
     /** The authority fields a new item starts with. A bot's turn makes one only for a person who may. */
-    born(kind: AutomationKind, by: Editor | undefined): { createdBy?: string; enabled?: false; pausedReason?: AutomationPause } {
+    born(kind: AutomationKind, by: Editor | undefined): { createdBy?: string; enabled?: false; pausedReason?: AutomationPause; continuation?: true } {
       if (by?.viaBot && !holds(by.person, kind)) throw refusal(`Whoever asked for this needs the ${AREA[kind]} permission.`);
       const createdBy = savedAuthor(by?.person);
-      return createdBy ? { createdBy } : { enabled: false, pausedReason: "no-author" };
+      return { ...(createdBy ? { createdBy } : { enabled: false as const, pausedReason: "no-author" as const }), ...(by?.continuation ? { continuation: true as const } : {}) };
     },
     /** Whose the item behind this run is now, read when its turn begins. */
     authorOfRun(runId: string): string | undefined {

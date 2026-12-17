@@ -1,4 +1,4 @@
-import { botEditor, type Editor } from "./host/automation-authority.ts";
+import { botEditor, continuationEditor, type Editor } from "./host/automation-authority.ts";
 import { instructionsUpdateRefusal } from "./automation-instructions.ts";
 import { requestScript, scriptCadenceLine, scriptCardSection, scriptNeedsApproval } from "./routine-request-script.ts";
 import { asSchedule, restorePatch } from "./routine-request-restore.ts";
@@ -967,7 +967,7 @@ export class RoutineRequestService {
       threadId,
       createdAt: cardAt,
       operation,
-      ...(args.by?.person ? { askedBy: args.by.person } : {}),
+      ...(args.by?.person ? { askedBy: args.by.person } : {}), ...(args.by?.continuation ? { continuation: true as const } : {}),
     };
     const definition = effectiveDefinition(operation, this.routines);
     const timeZone = definition?.schedule.type === "cron" ? definition.schedule.timeZone : this.timeZone();
@@ -1379,7 +1379,7 @@ export class RoutineRequestService {
           action: "create",
           fingerprintVersion: ROUTINE_REQUEST_FINGERPRINT_VERSION,
           fingerprint,
-        }, botEditor(payload.askedBy)).id;
+        }, payload.continuation ? continuationEditor(payload.askedBy) : botEditor(payload.askedBy)).id;
       }
       case "update": {
         const current = verifyManageSnapshot(operation, this.routines, operation.forBot?.botId ?? payload.botId);
