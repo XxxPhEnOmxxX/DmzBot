@@ -8,7 +8,7 @@ import { z } from "zod";
 import { startFakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuth } from "./testing/fake-oauth-server.ts";
 import { withFreeSignInPort } from "./testing/ports.ts";
-import { api, BASE, boatPromptBodies, boatRouteCalls, boatSlowRequestCount, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, fx, home, managedBoatCreatedIds, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, ownerAsks, PORT, protectedResourceOf, readJsonFileWhenReady, serverFetch, serverListing, signInThroughBrowser, useIndexServer } from "./testing/index-fixture.ts";
+import { api, BASE, boatPromptBodies, boatRouteCalls, boatSlowRequestCount, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, fx, home, managedBoatCreatedIds, managedBoatNameForFixture, managedBoatRejectedTokens, mintTestCapability, PORT, protectedResourceOf, readJsonFileWhenReady, serverFetch, serverListing, signInThroughBrowser, useIndexServer } from "./testing/index-fixture.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer({ serverMode: true });
@@ -299,7 +299,10 @@ describe("harness HTTP API", () => {
   it("lets a bot below Full access file a command server or a URL on the person's network only as a disabled row", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" })).status).toBe(200);
-    await ownerAsks({ botId: bot.id }, bot.threadId);
+    // The owner's turn still running, as when the engine calls the tool: one that was stopped acts for nobody, and nobody's
+    // turn files no server (2026-12-17-21).
+    expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "stay active", threadId: bot.threadId })).status).toBe(202);
+    await expect.poll(async () => (await api("GET", "/api/bots?messages=0")).body.bots.find((one: { id: string }) => one.id === bot.id)?.busy, { timeout: 10_000 }).toBe(true);
     const token = await mintTestCapability(BASE, bot.id, bot.threadId);
     const secret = "bot-filed-secret-that-must-never-render";
     const headerSecret = "bot-header-secret-that-must-never-render";
