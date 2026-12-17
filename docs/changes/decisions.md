@@ -2544,3 +2544,15 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
 - **Efeito:**
   - está aprovado registrar e desenhar; por abrir exceção num bloqueio fixo da ADR 0012, o desenho volta ao usuário antes do código;
   - direção do desenho: só um administrador libera, e só o endereço exato do Postiz da empresa; o resto da máquina e da rede privada segue bloqueado.
+
+<a id="login-da-empresa-so-de-quem-comecou"></a>
+
+## 2026-12-17 — O login de MCP da empresa só termina com quem o começou
+
+- **Pergunta:** "Posso abrir essa correção, para que o login de MCP da empresa só termine no navegador do administrador que o começou?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-45.
+- **Validade:** até a entrega da 2026-12-14-26; a correção vem antes do passo 4b.
+- **Efeito:**
+  - no modo servidor, o retorno do login só troca o código na sessão do administrador que o começou; em outra sessão, ou sem sessão, nada é pedido ao provedor nem guardado;
+  - quem usa o DmzBot por um endereço diferente do `DMZ_PUBLIC_URL` vê o aviso e refaz o login pelo endereço oficial.
