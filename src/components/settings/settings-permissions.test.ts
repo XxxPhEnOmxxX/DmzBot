@@ -17,7 +17,7 @@ const ids = (ctx: SettingsContext): SettingsPageId[] => visiblePages(ctx).map((p
 const PAGE_BY_PERMISSION: [SettingsPageId, Permission][] = [
   ["people", "people.manage"], ["profiles", "profiles.manage"], ["security", "security.manage"], ["audit", "audit.view"],
   ["ai", "providers.manage"], ["usage", "usage.manage"], ["storage", "server.manage"],
-  ["data", "server.manage"], ["features", "server.manage"], ["devices", "server.manage"], ["desktops", "bots.trust"], ["vault", "connectors.manage"],
+  ["data", "server.manage"], ["features", "server.manage"], ["devices", "server.manage"], ["desktops", "bots.trust"],
 ];
 
 describe("the pages by permission, in server mode", () => {

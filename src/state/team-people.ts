@@ -123,6 +123,11 @@ export function mayChangeOwner(bot: { createdBy?: string; reportsTo?: string; de
   return Boolean(team && !bot.defaultBot?.person && (team.admin || (team.me && sameId(botOwner(bot) ?? "", personId(team.me)))));
 }
 
+/** Server mode: Delete on a person's own bot, without bots.manage. The server says so when others' use keeps it. */
+export function offersOwnDelete(bot: { createdBy?: string; reportsTo?: string; defaultBot?: object }, team: Pick<TeamPeople, "me" | "perPerson"> | null): boolean {
+  return Boolean(team?.perPerson && team.me && !bot.defaultBot && sameId(botOwner(bot) ?? "", personId(team.me)));
+}
+
 /** Who a card in this conversation is asking: the bot's owner in a shared chat; nobody named in a private one, which is
  * the person's own. */
 export function askingWhom(bot: { createdBy?: string; reportsTo?: string }, task: { private?: boolean } | undefined, team: TeamPeople | null): TeamPerson | null {

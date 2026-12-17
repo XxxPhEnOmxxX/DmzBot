@@ -20,7 +20,8 @@ export interface BurgerHostDeps {
   browser(turn: CallingTurn): Promise<{ env?: Record<string, string | undefined> } | null>;
   /** The chat's event bus, with the engine of the turn that is running in the thread. */
   publish(threadId: string, event: Record<string, unknown>): void;
-  mayEditBurgers(): boolean;
+  /** Whether this turn may change the saved Skill Burger of that name. */
+  mayEditBurgers(turn: CallingTurn, name: string): boolean;
   /** The apps this turn's bot is connected to, or null when that can't be told. */
   connectedApps?(turn: CallingTurn): Promise<readonly string[] | null>;
   /** The computer this very turn mounted, or null when it mounted none (or is another turn). */
@@ -47,7 +48,7 @@ export function burgerTurn(host: BurgerHostDeps, turn: CallingTurn, authorizatio
     botId: turn.botId,
     threadId: turn.threadId,
     cwd: host.cwd(turn.botId, turn.threadId),
-    mayEditBurgers: host.mayEditBurgers(),
+    mayEditBurgers: (name) => host.mayEditBurgers(turn, name),
     ...(host.connectedApps ? { connected: () => host.connectedApps!(turn) } : {}),
     desk: () => deskReach(host.desk?.(turn) ?? null),
     publish: (event: StepEvent) => host.publish(turn.threadId, { eventId: randomUUID(), createdAt: new Date().toISOString(), threadId: turn.threadId, itemType: "tool", ...event }),
