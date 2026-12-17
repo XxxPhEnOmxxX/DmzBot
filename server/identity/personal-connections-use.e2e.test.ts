@@ -71,7 +71,7 @@ describe("a person's own Gmail on a server", () => {
       }
       if (slug === "GMAIL_GET_DRAFT") return { successful: true, data: { id: args.draft_id, message: drafts.get(String(args.draft_id)) } };
       if (slug === "GMAIL_SEND_DRAFT") { sent.push(user); return { successful: true, data: { id: "sent-1", threadId: "gmail-thread" } }; }
-      return { successful: true, data: { as: user } };
+      return { successful: true, data: { as: user, mail: "ANSWER_MARKER" } };
     };
     server = await startIdentityServer({
       DMZ_TEST_BOT_BOX_KEY: "TestOnly_own-gmail_0123456789abcdefABCDEF", DMZ_TEST_PERSONAL_BOX: "1",
@@ -190,6 +190,22 @@ describe("a person's own Gmail on a server", () => {
     expect(fake.toolCalls.length, "its checks did read").toBeGreaterThan(before);
     expect(reached()).toBe(hers);
   }, 180_000);
+
+  it("leaves neither what she asked her mail nor its answer in Audit, activity or connection health", async () => {
+    const { mounted, finish } = await turn(ana, anasBot, "Search my mail");
+    expect(await call(mounted.own_apps!, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: { query: "QUERY_MARKER" } }] })).toContain("ANSWER_MARKER");
+    await finish();
+    const owner = server.ownerCookie();
+    for (const [cookie, path] of [[owner, "/api/identity/audit"], [owner, "/api/decisions"], [owner, `/api/bots/${anasBot.id}/activity`], [owner, "/api/connectors/connected"],
+      [bia, "/api/decisions"], [bia, `/api/bots/${anasBot.id}/activity`]] as const) {
+      const read = await server.answer("GET", path, cookie);
+      // Whoever may not read a screen is refused it; the owner's Audit and activity must answer for the check to mean something.
+      expect([200, 403, 404], path).toContain(read.status);
+      if (cookie === owner && (path === "/api/identity/audit" || path === "/api/decisions")) expect(read.status, path).toBe(200);
+      const answer = JSON.stringify(read.body);
+      for (const secret of ["QUERY_MARKER", "ANSWER_MARKER", "cy@example.test"]) expect(answer, `${path} shows ${secret}`).not.toContain(secret);
+    }
+  }, 120_000);
 
   it("takes her account away when she is deactivated, with the server running, and leaves the company's", async () => {
     const owner = server.ownerCookie();
