@@ -124,7 +124,7 @@ export class ChromeEngine {
       locale,
       acceptLanguages: () => languageList(locale() ?? undefined),
       timezone: () => browserTimeZone(env, platform) ?? null,
-      egressPort: (key) => options.egressPort(key),
+      egressPort: (key) => options.egressPort(this.sessionOf(key)),
       registry: this.#registry,
       sandbox,
       ...(options.browserBox ? { box: options.browserBox } : {}),
@@ -144,8 +144,8 @@ export class ChromeEngine {
       maxRunning,
       idleMs: options.idleMs,
       held: options.held,
-      egressNotice: options.egressNotice,
-      ...(options.releaseEgress ? { releaseEgress: options.releaseEgress } : {}),
+      egressNotice: (key) => options.egressNotice(this.sessionOf(key)),
+      ...(options.releaseEgress ? { releaseEgress: (key, how) => options.releaseEgress!(this.sessionOf(key), how) } : {}),
       ...(options.log ? { log: options.log } : {}),
     });
     this.live = new LiveV1({ service: this.service, target: (session) => this.target(session) });
@@ -162,6 +162,14 @@ export class ChromeEngine {
   spec(session: string, key: string): { command: string; args: string[]; env: Record<string, string> } {
     this.#targets.set(session, key);
     return { command: CHROME_ENGINE, args: [key], env: {} };
+  }
+
+  /** The session a profile's browser runs as: its egress gate belongs to it, as the turn's claim on the browser does.
+   * One profile has one session; were there none or two, no connection could be told apart, so none is let through. */
+  sessionOf(key: string): string {
+    const sessions = [...this.#targets].filter(([, target]) => target === key).map(([session]) => session);
+    if (sessions.length !== 1) throw new Error("The browser's network gate could not tell which session this is.");
+    return sessions[0]!;
   }
 
   /** Where a profile's browser takes an imported sign-in: its pane partition, or its launched Chrome (started for it). */
@@ -362,6 +370,11 @@ export class RuntimeRouter {
 
   heldBy(session: string): string | null {
     return this.#chrome.service.heldBy(session) ?? this.#old.heldBy(session);
+  }
+
+  /** The person driving a Chrome-engine session's browser from a view, and the bot that view shows. */
+  driver(session: string): { person: string; bot: string } | null {
+    return this.#chrome.service.driver(session);
   }
 
   working(session: string): boolean {

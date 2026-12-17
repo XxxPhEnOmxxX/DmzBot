@@ -27,6 +27,8 @@ export interface AgentNetworkHostDeps {
   holder(session: string): TurnOwner | undefined;
   /** The bot whose turn that is. */
   botOfTurn(turn: TurnOwner): string | null;
+  /** Whether that person, by their key, may use this bot now: read at each connection, never kept. */
+  mayDrive?(person: string, bot: string): boolean;
 }
 
 export interface AgentNetworkHost {
@@ -34,7 +36,10 @@ export interface AgentNetworkHost {
   /** For botBox.governNetwork. */
   box: BoxAgentNetwork;
   /** For browserEgress.configure. */
-  browser: Required<Pick<EgressSetup, "who" | "agentNetwork">>;
+  browser: Required<Pick<EgressSetup, "agentNetwork">> & {
+    /** For browserEgress's `who`, with the person driving the session's browser from a view, if anyone is. */
+    who(session: string, driver?: { person: string; bot: string } | null): { bot: string; person: string | null } | null;
+  };
 }
 
 export function createAgentNetworkHost(deps: AgentNetworkHostDeps): AgentNetworkHost | null {
@@ -50,10 +55,11 @@ export function createAgentNetworkHost(deps: AgentNetworkHostDeps): AgentNetwork
     const generation = deps.activeGeneration(threadId);
     return generation === undefined ? null : deps.actorOf(threadId, generation);
   };
-  /** A session keeps the bot of the last turn that held it, so its pages still loading after that turn are that bot's. A
-   * turn whose bot is unknown has no identity. */
+  /** A turn holding the session comes first. Without one, the person driving it from a view browses as themselves, while
+   * they may use that bot. Otherwise a session keeps the bot of the last turn that held it, so its pages still loading
+   * after that turn are that bot's. A turn whose bot is unknown has no identity. */
   const lastBot = new Map<string, string>();
-  const who = (session: string) => {
+  const who = (session: string, driver?: { person: string; bot: string } | null) => {
     const turn = deps.holder(session);
     if (turn) {
       const bot = deps.botOfTurn(turn);
@@ -61,6 +67,7 @@ export function createAgentNetworkHost(deps: AgentNetworkHostDeps): AgentNetwork
       lastBot.set(session, bot);
       return { bot, person: deps.actorOf(turn.threadId, turn.generation) };
     }
+    if (driver) return deps.mayDrive?.(driver.person, driver.bot) ? { bot: driver.bot, person: driver.person } : null;
     const last = lastBot.get(session);
     return last ? { bot: last, person: null } : null;
   };
