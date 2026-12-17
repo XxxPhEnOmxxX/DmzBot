@@ -580,6 +580,13 @@ export function memberGroup<T extends object>(group: T): T {
   return rest as T;
 }
 
+/** A room as this viewer receives it: a member's without its floor, and a Chief it lacks named only to who sees that bot. */
+export function roomForViewer<T extends object>(group: T, visible: Pick<VisibleSet, "member" | "bot">): T {
+  const room = visible.member ? memberGroup(group) : group;
+  const chief = (room as { chiefAbsent?: { botId: string } | null }).chiefAbsent;
+  return chief && !visible.bot(chief.botId) ? { ...room, chiefAbsent: null } : room;
+}
+
 export function memberBody(body: unknown, visible: VisibleSet): unknown {
   if (!body || typeof body !== "object" || Array.isArray(body)) return body;
   const narrow = (value: unknown, depth: number): unknown => {
@@ -587,16 +594,17 @@ export function memberBody(body: unknown, visible: VisibleSet): unknown {
     const record = value as Record<string, unknown>;
     let out: Record<string, unknown> | null = null;
     for (const [key, child] of Object.entries(record)) {
-      // A member who can see every bot and room, and an admin, are sent the rooms as they are; bots still narrow.
-      if ((visible.everything || !visible.member) && (key === "group" || key === "groups")) continue;
+      // Who can see every bot and room is sent the rooms as they are; bots still narrow.
+      if (visible.everything && (key === "group" || key === "groups")) continue;
       let next = child;
       if (key === "bot" && child && typeof child === "object" && !Array.isArray(child)) next = memberBot(child, visible);
       else if (key === "bots" && Array.isArray(child)) {
         const shown = child.map((bot) => (bot && typeof bot === "object" ? memberBot(bot as object, visible) : bot));
         if (shown.some((bot, index) => bot !== child[index])) next = shown;
-      } else if (key === "group" && child && typeof child === "object" && !Array.isArray(child)) next = memberGroup(child);
+      } else if (key === "group" && child && typeof child === "object" && !Array.isArray(child)) next = roomForViewer(child, visible);
       else if (key === "groups" && Array.isArray(child)) {
-        next = child.map((group) => (group && typeof group === "object" ? memberGroup(group as object) : group));
+        const rooms = child.map((group) => (group && typeof group === "object" ? roomForViewer(group as object, visible) : group));
+        if (rooms.some((group, index) => group !== child[index])) next = rooms;
       } else if (depth > 0 && key !== "messages" && child && typeof child === "object" && !Array.isArray(child)) next = narrow(child, depth - 1);
       if (next !== child) (out ??= { ...record })[key] = next;
     }
@@ -669,13 +677,13 @@ export function frameForMember(payload: Record<string, unknown>, ctx: FrameConte
         return { kind: "group.deleted", groupId: id };
       }
       // An admin's copy of a room keeps its audience floor.
-      const asSent = (record: Record<string, unknown>) => (visible.member ? memberGroup(record) : record);
       if (!seen.groups.has(id)) {
         seen.groups.add(id);
         const fresh = ctx.freshGroup(id);
-        if (fresh) return { ...payload, group: asSent({ ...fresh, ...group }) };
+        if (fresh) return { ...payload, group: roomForViewer({ ...fresh, ...group }, visible) };
       }
-      return visible.member && "audienceFloor" in group ? { ...payload, group: memberGroup(group) } : payload;
+      const shown = roomForViewer(group, visible);
+      return shown === group ? payload : { ...payload, group: shown };
     }
     case "group.deleted":
       return seen.groups.delete(str(payload.groupId)) ? payload : undefined;
