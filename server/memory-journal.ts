@@ -31,6 +31,8 @@ export interface MemoryJournalEntry {
   actor: MemoryActor;
   via: string;
   threadId?: string;
+  /** Who asked for this write to a room's memory (room-memory.ts): a person's key. */
+  by?: string;
   kind: MemoryChangeKind;
   beforeHash: string | null;
   afterHash: string | null;
@@ -293,6 +295,7 @@ export interface MemoryChangeInput {
   actor: MemoryActor;
   via: string;
   threadId?: string;
+  by?: string;
   before: string | null;
   after: string | null;
 }
@@ -354,6 +357,7 @@ export function recordMemoryChange(botId: string, change: MemoryChangeInput): Me
     canRevert,
   };
   if (change.threadId) entry.threadId = change.threadId;
+  if (change.by) entry.by = change.by;
   if (revertUnavailableReason) entry.revertUnavailableReason = revertUnavailableReason;
   // A row written after a forget, such as the turn's own diff, still starts from the text before it.
   if (holdsForgotten(botId, linesOnlyIn(before, after))) entry = withoutText(entry);
@@ -510,7 +514,7 @@ function currentDocs(botId: string): Map<string, string> {
   return docs;
 }
 
-function reconcile(botId: string, actor: MemoryActor, via: string, threadId: string | undefined, unknownIsNew: boolean): MemoryJournalEntry[] {
+function reconcile(botId: string, actor: MemoryActor, via: string, threadId: string | undefined, unknownIsNew: boolean, by?: string): MemoryJournalEntry[] {
   const baseline = baselineFor(botId);
   const docs = currentDocs(botId);
   const rows: MemoryJournalEntry[] = [];
@@ -521,16 +525,32 @@ function reconcile(botId: string, actor: MemoryActor, via: string, threadId: str
       baseline.set(path, text);
       continue;
     }
-    const row = recordMemoryChange(botId, { path, actor, via, threadId, before: known ?? null, after: text });
+    const row = recordMemoryChange(botId, { path, actor, via, threadId, by, before: known ?? null, after: text });
     if (row) rows.push(row);
   }
   // deleting the current key mid-iteration is defined for a Map
   for (const path of baseline.keys()) {
     if (docs.has(path)) continue;
-    const row = recordMemoryChange(botId, { path, actor, via, threadId, before: baseline.get(path) ?? null, after: null });
+    const row = recordMemoryChange(botId, { path, actor, via, threadId, by, before: baseline.get(path) ?? null, after: null });
     if (row) rows.push(row);
   }
   return rows;
+}
+
+/** One request's write to a memory, entered as it happens and under who asked, whatever files it touched. What the turn
+ * changed before it is entered first, so it is not put down to this person. */
+export function journalRequest<T>(botId: string, threadId: string, by: string | undefined, write: () => T): T {
+  const enter = (who: string | undefined, unknownIsNew: boolean) => {
+    try {
+      reconcile(botId, "bot", "turn", threadId, unknownIsNew, who);
+    } catch (error) {
+      console.error(`memory-journal: could not diff ${botId}:`, error instanceof Error ? error.message : error);
+    }
+  };
+  enter(undefined, baselines.has(botId));
+  const result = write();
+  enter(by, true);
+  return result;
 }
 
 export function beginMemoryTurn(botId: string, threadId: string): void {

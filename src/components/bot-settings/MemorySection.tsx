@@ -721,6 +721,12 @@ export function MemoryJournalList({
                     <span className="text-ink-secondary">{sourceKey ? t(sourceKey, row.threadTitle ? { title: row.threadTitle } : undefined) : source}</span>
                   </>
                 )}
+                {row.by && (
+                  <>
+                    {" · "}
+                    <span className="text-ink-secondary">{t("memory.requestedBy", { name: row.by })}</span>
+                  </>
+                )}
               </div>
               {!onRevert ? null : row.canRevert ? (
                 <button

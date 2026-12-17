@@ -357,6 +357,7 @@
       "server.allBotsSkill.delete.title": "3b9f095bb30af327a0ff25c27a05736b7c50d1505167ffdc32f88320eb0cda11",
       "server.allBotsSkill.delete.done": "e28df336c03f89e33c29fd6b318a83844592e588b92ef018ec2b0437f50a27b7",
       "server.allBotsSkill.body": "708cadee1cefe4a47a99935f4234d1d80bce6ab72a131519a1c1202aecb5e2a9",
+      "server.allBotsSkill.offBody": "79b03ba493ba366684ba1b0c60f7a027350c3210c32b056d3c8f46760b33b6c6",
       "server.allBotsSkill.deleteBody": "e9941c6f96e428bf5c9d61c81b079465fa20d3467d7604484eb58a11823bc1c9",
       "skills.allBots.tag": "0d18b2ead0e123481c308f431c1da969f06d7dfbe6e8eea863a0f2aeeece94f7",
       "skills.allBots.tagHint": "c7a51c643ebf9ae522240f4baeeee7dc9840b034850f6b0c98999d269d78a210",
@@ -364,6 +365,7 @@
       "skills.allBots.useName": "66900bc6680836db328dc90297cbd5bca69191ba555b76dbb91b3a4aa7e0ae80",
       "skills.allBots.removeConfirm": "e8a7bf8231b3cb00b9f17e7bb7cbf882b4df525ed122d5d0d8237edb53d22de8",
       "skills.allBots.kept": "b090954f36113a48fc35be6fb4803457fe74509c6233b8caae419a35b2373d7f",
+      "skills.allBots.flaggedOff": "7efa1cd9220838e9af624d47e347c5d27e2f34467f40548dd403b51c4e5b50ad",
       "skills.allBots.failed": "c4d78dda20d6e69c901fde02c58c5065efb9b7b50ddd068bed09de94781feee8",
       "server.mcp.listed": "5a432073ea94f2309de6b082953093fdc19f5415a5ef6dfc8ffa0a7ca23d1cf7",
       "server.mcp.on": "b1e06e10559352fdd671e93cf64e54f91eeac85826dc6c43540f5d21c6db928f",
@@ -13638,7 +13640,15 @@
       "server.automations.pausedTitle": "c3227057ef742dde6a7ae43e9371a91fa2830da6035244f0cc76dc5a33c2679a",
       "server.automations.pausedNotice": "ddf0d2f6addfab04d5f2a676da58f6021f2e248f964ea131ac5a1ab54dddcce5",
       "server.automations.noAuthorNotice": "5b58179026d9c0ad6de6b66d7d2abecd42c3d7db20dcc819032dbdc7aeaa20af",
-      "server.automations.privatePausedNotice": "ac0880fcdfad44ea54c6928d20e948939fb3fc4338d3425b07eaa1874ef4d1d6"
+      "server.automations.privatePausedNotice": "ac0880fcdfad44ea54c6928d20e948939fb3fc4338d3425b07eaa1874ef4d1d6",
+      "approvalMode.customNeedsAdmin": "c63df80f197283a3eb92c18f52f34b136d2a356f9d6084d86de6ed7be3020643",
+      "approvalMode.customNeedsAdminDot": "ba3b59fa2d449dfc4e6f5c8a2de59fea6431edabfaa42b12d406e04bd6a69262",
+      "engineCliReason.engineChecking": "29216dd12598e3b5ed5fe29aa86755bbd095feb295d05b9b9e711d6ebc86d61b",
+      "room.panel.memory": "c3963aedaac6c83c04cf8fb997b479c61e66b3caeecfadd2f2d4bd5b0aef1778",
+      "room.panel.memory.intro": "e45c80c9fe64612c431563874edfc068ac4a16e01aadb17294d3b78b4f11cfc3",
+      "memory.history.readOnly": "1887cb675bb17825d088c27bf9951c01bc0ece850248054df89506f25d50b31f",
+      "memory.requestedBy": "94a960634f2d0490f4a3f0a2054387d62f4517fa1216bcc39d0f14944c5e25d0",
+      "brief.card.introInternal": "4fa7b126e9faad4bbfb0b7a5c350e1915296d222e96c84801fecf9828063358a"
     }
   }
 }
