@@ -2629,7 +2629,7 @@ for (const pending of startupCatalogs) {
     broadcast({ kind: "config", ...configStatus() });
   }, () => {});
 }
-testedAi.seed({ defaultBot: !PER_PERSON }); moveFreeze.hold(() => { if (!PER_PERSON) ensureDefaultBot(store, { dataDir: DATA_DIR }); }, () => {}); if (identity) { store.newBotSharing = privateUntilShared; store.threadStarted = teamHost.threadStarted; nameSharingByPerson(store, identity.people); readPersonChiefWith((person) => identity.people.canManageBots(person)); } 
+testedAi.seed({ defaultBot: !PER_PERSON }); moveFreeze.hold(() => { if (!PER_PERSON) ensureDefaultBot(store, { dataDir: DATA_DIR }); }, () => {}); if (identity) { store.newBotSharing = privateUntilShared; store.threadStarted = teamHost.threadStarted; store.atStartup(() => nameSharingByPerson(store, identity.people)); readPersonChiefWith((person) => identity.people.canManageBots(person)); } 
 if (skillsLibraryEnabled(cfg) || skillRenameRecoveryPending(skillsLibraryRoot())) {
   try {
     const recovery = recoverLibrarySkillRename({ bots: store.bots, patchAssigned: (id, assignedSkills) => { store.patchBot(id, { assignedSkills }); } }); if ("error" in recovery) throw new Error(recovery.error); const sweep = skillsLibraryEnabled(cfg) ? runSkillsLibraryBootSweep({

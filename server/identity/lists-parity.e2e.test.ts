@@ -1,4 +1,6 @@
 // Lists and reports on the real server in server mode (2026-12-14-26, parity): each case with who may and who may not.
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -92,4 +94,21 @@ describe("changing the model of a bot with several conversations (2026-12-16-09)
     expect((await server.answer("PATCH", `/api/bots/${botId}/model`, ana, {}, selection(MODELS[2]!))).status).toBe(403);
     expect((await server.answer("PATCH", `/api/bots/${botId}`, ana, {}, { modelSelection: selection(MODELS[2]!), keepThreadModels: true })).status).toBe(403);
   });
+});
+
+// Last in the file: it damages the departments' file of this server.
+describe("a start with an unreadable departments file (2026-12-16-14)", () => {
+  it("comes up, names the file in its log, leaves it as it is and keeps Ana's DmzBot hers", async () => {
+    const before = (await server.answer("GET", "/api/bots", ana)).body.bots as { id: string; defaultBot?: { person?: string } }[];
+    const hers = before.find((bot) => bot.defaultBot?.person)!.id;
+    let file = "";
+    await server.restart((dataDir) => {
+      file = join(dataDir, "section-contexts.json");
+      writeFileSync(file, "{ not json");
+    });
+    expect((await server.answer("GET", `/api/bots/${hers}`, ana)).status).toBe(200);
+    expect((await server.answer("GET", `/api/bots/${hers}`, manager)).status).toBe(404);
+    expect(server.output()).toContain(file);
+    expect(readFileSync(file, "utf8")).toBe("{ not json");
+  }, 120_000);
 });
