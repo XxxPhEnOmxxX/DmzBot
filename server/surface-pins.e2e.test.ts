@@ -15,6 +15,7 @@ import { readRegistry, writeRegistry } from "./testing/registry.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
+// The whole file stays in local mode: it pins turns to this computer's desktop, which a desktop parent lends and server mode does not have.
 describe("surface pin provenance against the real server", () => {
   let home = "";
   let data = "";
