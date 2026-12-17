@@ -121,7 +121,7 @@ import { signInCardText } from "./connector-card-text.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts"; import { createBotHolds } from "./host/bot-holds.ts"; import { createBotHoldRoutes } from "./routes/bot-holds.ts"; import { createCliLogin } from "./routes/cli-login.ts"; import { createExtensionLogin } from "./routes/extension-login.ts"; import { extensionOrigins } from "../shared/dmzbot-protocol.ts"; import { heldKind } from "./perf/turn-record.ts"; import { chiefOfStaffPrompt, chiefOfStaffSystemPrompt } from "./chief-of-staff.ts"; import { coordinateMessageMax, coordinateTooLong, reportBackTooLong } from "./too-long.ts"; import { chiefAbsentFrom, createChiefRooms } from "./host/chief-rooms.ts"; import { chiefLevel, readPersonChiefWith } from "./chief-level.ts"; import { createOwnDmzBot } from "./host/own-dmzbot.ts"; import { isPersonKey } from "../shared/bot-access.ts"; import { defaultBotRefusal, ensureDefaultBot } from "./default-bot.ts";
 import { buildRecall, recallRooms, recallThreadIds, withRecalled } from "./recall.ts";
 import { hostTimeZone, takesTurnClock, turnClockLine, withTurnClock } from "./turn-clock.ts";
-import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-upkeep.ts";
+import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-upkeep.ts"; import { createMemoryLayers } from "./memory-layers.ts";
 import { createCacheKeepWarm, keepWarmBusy, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
 import { createSkillReview, REVIEW_SOURCE, turnToolSteps } from "./skill-review.ts"; import { reviewSignal } from "./review-signals.ts"; import { createRoutineReviewGate, reviewApplyLevel } from "./routine-review-gate.ts";
 import { createSideJobs, helperSelection } from "./side-jobs.ts";
@@ -592,7 +592,7 @@ import { createBrowserSiteRoutes } from "./routes/browser-sites.ts";
 import { createInternalSignInRoutes } from "./routes/sign-in.ts";
 import { createInternalMcpRoutes } from "./routes/internal-mcp.ts";
 import { createInternalAppSettingsRoutes, createWindowPrefs } from "./routes/app-settings.ts"; import { createCustomDomainRoutes } from "./routes/custom-domain.ts"; import { createThemeRoutes } from "./themes/routes.ts"; import { createThemeStore } from "./themes/store.ts"; import { createThemeTool } from "./themes/tool.ts";
-import { createAppSettings } from "./app-settings/host.ts"; import { createPictureFiles } from "./app-settings/picture-file.ts";
+import { createAppSettings } from "./app-settings/host.ts"; import { createServerTurn } from "./host/server-turn.ts"; import { createPictureFiles } from "./app-settings/picture-file.ts";
 import { routeBackedRegistry } from "./app-settings/registry.ts";
 import { createTrustAnswers } from "./host/trust-answers.ts";
 import { createInternalThreadRoutes } from "./routes/internal-threads.ts";
@@ -2586,7 +2586,7 @@ const { cloudLendingTurn, cloudLendingRefusal, handedInUnproven, roomTurnStarted
   store, directRequest: (threadId) => directRequestOwners.get(threadId), threadStarter: (threadId) => threadStarters.get(threadId),
   ownerPerson: cloudProvenOwnerPerson, cardAnswerer: cloudCardAnswerer, activeRoutineRun: activeRoutineRunForThread, ownerStartedRun: (runId) => ownerStartedRoutineRuns.has(runId),
   routineRunIsOwners: cloudRoutineRunIsOwners });
-const actingPeople = createActingPeople({ store, direct: (threadId) => directRequestOwners.get(threadId), roomRun, handed: new HandedPeople(join(DATA_DIR, HANDED_PEOPLE_FILE)) });
+const actingPeople = createActingPeople({ store, direct: (threadId) => directRequestOwners.get(threadId), roomRun, handed: new HandedPeople(join(DATA_DIR, HANDED_PEOPLE_FILE)) }); const serverTurn = identity ? createServerTurn({ actorOf: (threadId, generation) => turnActors.turnActorOf(threadId, generation), holds: internalTurnGate.holds, privateTo: (threadId) => teamHost.privateTo(threadId), inRoom: (threadId) => Boolean(store.groupByThread(threadId)), requester: (threadId, generation) => actingPeople.requester(threadId, generation), direct: (threadId) => directRequestOwners.get(threadId), lines: (threadId) => store.messagesFor(threadId), nameOf: (person) => identity.people.nameOf(person) }) : null;
 const { stopThreadForPerson, stopOnTypedCommand, restartForPerson } = createPersonStop({
   store, routines: () => routines, handoffs: () => handoffs, interruptDirectThread, stopping: (botId, threadId) => idleThreads.stopping(botId, threadId), clearUnattended,
   stopGoal: (threadId) => { oneOnOneGoals.stop(threadId); checkWork.stop(threadId); }, markStopped: (threadId, by) => personStops.stop(threadId, liveTurns.running(threadId), directTurnDispatchClaims.has(threadId), by), working: (botId, threadId) => threadBusy(botId, threadId) || coordinator.activeDirect(threadId) || checkWork.holds(threadId), asking: (threadId) => coordinator.awaitingAnswer(threadId) || Boolean(openPersonCard(threadId)), language: threadLanguage, stopRefusal: (threadId, by) => runOwners.stopRefusal(threadId, by),
@@ -4847,8 +4847,8 @@ const personPreference = createPersonPreference<InternalCapability>({ team: PER_
 const setupSuggestions = setupSuggestionsFor({ store, config: () => cfg, shared: sharedMembership, languageCode: personLanguages.forPlace, engine: (bot) => registry.get(bot.modelSelection.instanceId)?.adapter.capabilities, browserOn: () => builtInBrowserEnabled(cfg),
   withinBudget: () => { try { assertWithinBudget(cfg, DATA_DIR); return true; } catch { return false; } }, writer: (botId) => sideJobs.text("setup-suggestions", botId), apps: { configured: () => composio.configured(cfg), mode: () => composio.connectionMode(cfg), connected: () => composio.connectedServices(cfg) }, log: (line) => console.log(line) });
 
-const memoryUpkeep = createMemoryUpkeep({
-  bots: () => store.bots.filter((bot) => !botHolds.held(bot.id)),
+const memoryLayers = createMemoryLayers({ people: identity?.people, audienceOf: (threadId) => teamHost.audienceOf(threadId), sees: (person, threadId) => visibleTo({ kind: "member", email: person.email, person: person.key }).thread(threadId), roomExists: (id) => store.groups.some((group) => group.id === id) }); const memoryUpkeep = createMemoryUpkeep({
+  bots: () => store.bots.filter((bot) => !botHolds.held(bot.id)), layers: memoryLayers.of,
   bot: (id) => store.bot(teamHost.baseBotId(id)) ?? undefined,
   engine: (botId) => sideJobs.text("memory", teamHost.baseBotId(botId)),
   busy: (botId) => botHasActiveTurn(teamHost.baseBotId(botId)),
@@ -4859,12 +4859,12 @@ const memoryUpkeep = createMemoryUpkeep({
     if (outsideLineage.confinedWork(threadId)) return false;
     return !room || roomCaptureAllowed(room, store.bot(teamHost.baseBotId(botId)));
   },
-  restoreTurn: (botId, threadId, turnId) => {
-    if (routines?.runForThread(threadId)) return null;
+  restoreTurn: (saved, threadId, turnId) => {
+    const botId = memoryLayers.restored(saved, threadId); if (botId === null || routines?.runForThread(threadId) || outsideLineage.confinedWork(threadId)) return null;
     const room = store.groupByThread(threadId);
     if (room) return roomCaptureAllowed(room, store.bot(botId)) ? captureRoomTurnFor(threadId, botId, turnId) : null;
-    if (store.botByThread(threadId)?.id !== botId) return null;
-    return captureTurnFor(threadId, turnId);
+    if (store.botByThread(threadId)?.id !== botId || threadScoped(botId, threadId)) return null;
+    const turn = captureTurnFor(threadId, turnId); return turn && teamHost.ownTurn(threadId) ? { ...turn, owner: true } : turn;
   },
   conversations: (botId, since) => teamHost.dreamSources(() => dreamConversations(store, teamHost.baseBotId(botId), since, (threadId) => !routines?.runForThread(threadId) && !threadScoped(teamHost.baseBotId(botId), threadId))),
   quietMs: () => captureQuietMs(cfg), tidyHour: () => tidyHour(cfg), dreamer: () => proactive.dreamer(),
@@ -8041,7 +8041,7 @@ async function beginTurn(
         threadId,
         botId: bot.id,
         startupRecovery,
-        text: withTurnClock(clock, withRecalled(recalled, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.turnText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text + settingNudges.note(threadId, { tools: Boolean(integrations.agents) && personLine && !opts?.unattended, owner: phones.turnOwner({ botId: bot.id, threadId, generation: dispatchClaimId }) !== null && !cloudGuestDriven(threadId), model: `${instanceId}/${model}` }))),
+        text: withTurnClock(clock, withRecalled(recalled, (posted?.text ?? "") + attachmentsForBox(withAttachmentContents(dispatchContext.turnText, opensNoFiles), cwd, { botId: bot.id, threadId }) + shareNote.text + settingNudges.note(threadId, { tools: Boolean(integrations.agents) && personLine && !opts?.unattended, owner: (serverTurn ? serverTurn.may({ botId: bot.id, threadId, generation: dispatchClaimId }) : phones.turnOwner({ botId: bot.id, threadId, generation: dispatchClaimId }) !== null) && !cloudGuestDriven(threadId), model: `${instanceId}/${model}` }))),
         ...(recalled ? { recalled } : {}),
         images: dispatchContext.images, videos: dispatchContext.videos,
         approvalMode: approvalModeForTurn(bot, commsDepth > 0, threadId),
@@ -9000,7 +9000,7 @@ function undoSkillCard(botId: string, threadId: string, messageId: string): Undo
   return { claimed: true, state: "undone" };
 }
 
-async function undoAppliedChange(res: ServerResponse, threadId: string, requestId: string): Promise<void> {
+async function undoAppliedChange(res: ServerResponse, threadId: string, requestId: string, allowed: (permission: Permission) => boolean): Promise<void> {
   const message = store.messagesFor(threadId).find((candidate) => candidate.card?.requestId === requestId);
   const card = message?.card;
   if (!message || !card) return json(res, 404, { error: "this change is no longer in the conversation" });
@@ -9028,7 +9028,7 @@ async function undoAppliedChange(res: ServerResponse, threadId: string, requestI
     result = teamMemoryRequests.undo(threadId, requestId);
   } else if (card.teamSetupRequest) {
     result = await teamSetupRequests.undo({ botId, threadId, requestId });
-  } else if (card.appSettingRequest) { result = await appSettings.undo({ threadId, requestId }); }
+  } else if (card.appSettingRequest) { result = await appSettings.undo({ threadId, requestId, may: allowed }); }
   if (!result.claimed) return json(res, 409, { error: "Only a change that applied on its own can be undone here." });
   if (result.state === "invalid") {
     return json(res, result.status, { error: result.error, ...userErrorFields(result), ...(result.stale ? { code: "changed-since" } : {}) });
@@ -11825,7 +11825,7 @@ ROUTES.push(createThreadModelRoutes({
 }));
 ROUTES.push(createUndoRoutes({
   refusal: (auth, threadId, requestId) => cardAnswerRefusal(auth, threadId, requestId, "allow"),
-  undo: (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId)),
+  undo: (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId, (permission) => may(auth, permission))),
 }));
 ROUTES.push(createAntigravityLeftoverRoutes({
   isAntigravity: (instanceId) => registry.get(instanceId)?.driverKind === "antigravityAgent",
@@ -11871,7 +11871,7 @@ const instanceRoutes = createInstanceRoutes({
   providerConfigBusy: { get: () => providerConfigBusy, set: (busy) => { providerConfigBusy = busy; } },
   providerInstancesChanging, describeInstances, persistProviderInstance, configStatus, broadcast, testCliBinary,
   cliProbeEnvironment, threadBusy, botForThread, activeGroupTurnForBot, checkInstance: testedAi.check,
-}); ROUTES.push(createCustomDomainRoutes({ desktopManaged: DESKTOP_MANAGED, status: customDomainStatus, verify: (domain) => customDomainVerifier.verify(domain), save: (origin) => { saveConfig({ customDomain: origin }); cfg.customDomain = origin; }, sessionEnded: (auth) => auth.kind === "session" && !sessions.isLive(auth.session.id) })); const windowPrefs = createWindowPrefs({ broadcast, ownerOrAdmin, windowOpen: () => [...sseClients].some((client) => client.admin && client.appWindow) }); const themeStore = createThemeStore({ dataDir: DATA_DIR }); const themeChanged = (_person: string, skin?: string) => broadcast({ kind: "theme", ...(skin ? { skin } : {}) }, { permission: "server.manage" as const }); ROUTES.push(createThemeRoutes({ store: themeStore, changed: themeChanged, person: (auth) => (may(auth, "server.manage") ? "owner" : null) })); const themeTool = createThemeTool({ store: themeStore, changed: themeChanged, person: (turn) => (phones.turnOwner(turn) ? "owner" : null), sources: (turn) => ({ roots: messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), attachmentsDir: ATTACHMENTS_DIR, attachments: conversationAttachments(store.messagesFor(turn.threadId)) }) }); const selfHelpHost = createSelfHelpHost({ cfg: () => cfg, dataDir: DATA_DIR, version: serverVersion(), bots: () => store.bots, turnEngine: (turn) => runningTurnEngines.get(turn.threadId)?.instanceId ?? turnSelection(turn.botId, turn.threadId)?.instanceId, instances: () => registry.instances(), snapshot: (id) => registry.knownSnapshot(id), hint: (id) => engineHints.hint(id), latest: serverUpdateChecker({ desktopManaged: DESKTOP_MANAGED, managed: false }), guide: () => availableSkills().find((skill) => skill.manifest.id === "dmzbot-docs")?.instructions ?? null, docsDir: aboutDocsDir(import.meta.dirname), owner: (turn) => !cloudGuestDriven(turn.threadId) && phones.turnOwner(turn) !== null, places: () => placesElsewhere.read()?.places ?? [], computers: (turn) => sharedComputers.known(sharedComputerPrincipal(turn)) }); const appSettings = createAppSettings({ selfHelp: selfHelpHost, themes: themeTool, cards: { here: (id) => id === "ai-sign-in" || DESKTOP_MANAGED, on: () => (tailnetShare.origin() !== null ? true : null) }, store, dataDir: DATA_DIR, entries: routeBackedRegistry({ cfg: () => cfg, store, routes: { config: configRoutes, botOrder: botOrderRoutes, botPatch: botPatchRoutes, sections: sidebarRoutes, instances: instanceRoutes, skills: skillsRoutes }, providers: registry, credentials: () => botLogins.credentialConfig(cfg), window: windowPrefs }), turnOwner: (turn) => phones.turnOwner(turn), ownerRefusal: (turn) => phones.turnOwnerRefusal(turn), guestDriven: cloudGuestDriven, automated: (turn) => { const request = directRequestOwners.get(turn.threadId); return Boolean(request?.automation) && (request!.generation === turn.generation || request!.generations.has(turn.generation)); }, requestCredential: (bot, threadId, body) => secretCards.requestCredential(bot, threadId, body), connectorThread, language: threadLanguage, pictures: createPictureFiles({ attachmentsDir: ATTACHMENTS_DIR, ownFolders: (turn) => messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), inConversation: (turn, name) => threadsReferencing(name).includes(turn.threadId), save: (bytes, mime) => saveImage(bytes, mime).path, remove: deleteAttachment }) }); ROUTES.push(instanceRoutes, windowPrefs.routes);
+}); ROUTES.push(createCustomDomainRoutes({ desktopManaged: DESKTOP_MANAGED, status: customDomainStatus, verify: (domain) => customDomainVerifier.verify(domain), save: (origin) => { saveConfig({ customDomain: origin }); cfg.customDomain = origin; }, sessionEnded: (auth) => auth.kind === "session" && !sessions.isLive(auth.session.id) })); const windowPrefs = createWindowPrefs({ broadcast, ownerOrAdmin, windowOpen: () => [...sseClients].some((client) => client.admin && client.appWindow) }); const themeStore = createThemeStore({ dataDir: DATA_DIR }); const themeChanged = (_person: string, skin?: string) => broadcast({ kind: "theme", ...(skin ? { skin } : {}) }, { permission: "server.manage" as const }); ROUTES.push(createThemeRoutes({ store: themeStore, changed: themeChanged, person: (auth) => (may(auth, "server.manage") ? "owner" : null) })); const themeTool = createThemeTool({ store: themeStore, changed: themeChanged, person: (turn) => ((serverTurn ? serverTurn.may(turn) : phones.turnOwner(turn) !== null) ? "owner" : null), sources: (turn) => ({ roots: messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), attachmentsDir: ATTACHMENTS_DIR, attachments: conversationAttachments(store.messagesFor(turn.threadId)) }) }); const selfHelpHost = createSelfHelpHost({ cfg: () => cfg, dataDir: DATA_DIR, version: serverVersion(), bots: () => store.bots, turnEngine: (turn) => runningTurnEngines.get(turn.threadId)?.instanceId ?? turnSelection(turn.botId, turn.threadId)?.instanceId, instances: () => registry.instances(), snapshot: (id) => registry.knownSnapshot(id), hint: (id) => engineHints.hint(id), latest: serverUpdateChecker({ desktopManaged: DESKTOP_MANAGED, managed: false }), guide: () => availableSkills().find((skill) => skill.manifest.id === "dmzbot-docs")?.instructions ?? null, docsDir: aboutDocsDir(import.meta.dirname), owner: (turn) => !cloudGuestDriven(turn.threadId) && (serverTurn ? serverTurn.may(turn) : phones.turnOwner(turn) !== null), places: () => placesElsewhere.read()?.places ?? [], computers: (turn) => sharedComputers.known(sharedComputerPrincipal(turn)) }); const appSettings = createAppSettings({ selfHelp: selfHelpHost, themes: themeTool, cards: { here: (id) => id === "ai-sign-in" || DESKTOP_MANAGED, on: () => (tailnetShare.origin() !== null ? true : null) }, store, dataDir: DATA_DIR, entries: routeBackedRegistry({ cfg: () => cfg, store, routes: { config: configRoutes, botOrder: botOrderRoutes, botPatch: botPatchRoutes, sections: sidebarRoutes, instances: instanceRoutes, skills: skillsRoutes }, providers: registry, credentials: () => botLogins.credentialConfig(cfg), window: windowPrefs }), turnOwner: (turn) => phones.turnOwner(turn), ...(serverTurn ? { server: serverTurn } : {}), ownerRefusal: (turn) => phones.turnOwnerRefusal(turn), guestDriven: cloudGuestDriven, automated: (turn) => { const request = directRequestOwners.get(turn.threadId); return Boolean(request?.automation) && (request!.generation === turn.generation || request!.generations.has(turn.generation)); }, requestCredential: (bot, threadId, body) => secretCards.requestCredential(bot, threadId, body), connectorThread, language: threadLanguage, pictures: createPictureFiles({ attachmentsDir: ATTACHMENTS_DIR, ownFolders: (turn) => messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), inConversation: (turn, name) => threadsReferencing(name).includes(turn.threadId), save: (bytes, mime) => saveImage(bytes, mime).path, remove: deleteAttachment }) }); ROUTES.push(instanceRoutes, windowPrefs.routes);
 ROUTES.push(createMcpServerRoutes({
   cfg, bot: (id) => store.bot(id), sessions, mcpOAuth, teamConnections,
   fallbackPublicUrl: FALLBACK_PUBLIC_URL,

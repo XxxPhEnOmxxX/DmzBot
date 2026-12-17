@@ -2,7 +2,7 @@
 // reverse proxy, so this machine's own trust never answers for them.
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -68,22 +68,32 @@ export interface EventStreamReader {
   close(): void;
 }
 
+const isFree = (port: number): Promise<boolean> => new Promise((resolve) => {
+  const probe = createServer();
+  probe.once("error", () => resolve(false));
+  probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
+});
+
 export async function startIdentityServer(extraEnv: Record<string, string> = {}): Promise<IdentityServer> {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-identity-ratchet-"));
   mkdirSync(join(dataDir, "tmp"), { recursive: true });
   writeFileSync(join(dataDir, "config.json"), JSON.stringify({
     instances: { claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(ROOT, "server", "testing", "fake-claude-cli.ts") } } },
   }));
-  const port = await freePortBlock([0, 1]);
-  const env = {
+  let port = await freePortBlock([0, 1]);
+  const environment = () => ({
     ...verificationServerEnvironment(process.env, dataDir, port),
     DMZ_MODE: "server", DMZ_PUBLIC_URL: PUBLIC_URL, DMZ_SERVER_NAME: "Fixture office",
     // Nothing here is mailed: the address only has to be configured.
     DMZ_SIGNIN_SMTP_URL: "smtp://127.0.0.1:9", DMZ_SIGNIN_SMTP_FROM: "DmzBot <noreply@example.test>",
     ...extraEnv,
-  };
+  });
   let output = "";
+  /** Where the latest child's own output begins. */
+  let from = 0;
   const launch = () => {
+    from = output.length;
+    const env = environment();
     const started: ChildProcess = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] });
     started.stdout!.on("data", (chunk) => (output += chunk));
     started.stderr!.on("data", (chunk) => (output += chunk));
@@ -179,16 +189,28 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
     await removeTempDir(dataDir);
   };
 
-  const answering = async () => {
-    const deadline = Date.now() + 90_000;
+  // A port is only probed, never reserved (ports.ts), and another DmzBot that took it answers health as this one would.
+  // Only this child's own "listening" line makes the port its own. `elsewhere`: how many other ports it may still try;
+  // a restart keeps its port, which the sessions' clients and open pages know.
+  const answering = async (elsewhere: number) => {
+    let deadline = Date.now() + 90_000;
     for (;;) {
+      const own = output.slice(from);
+      if (new RegExp(`EADDRINUSE: address already in use 127\\.0\\.0\\.1:${port}(?!\\d)`).test(own)) {
+        await waitForExit(child, { signal: "SIGTERM" });
+        if (elsewhere-- <= 0) throw new Error(`port ${port} was taken by another process:\n${own}`);
+        port = await freePortBlock([0, 1]);
+        child = launch();
+        deadline = Date.now() + 90_000;
+        continue;
+      }
       if (child.exitCode !== null) throw new Error(`server exited:\n${output}`);
-      if (await call("GET", "/api/health").catch(() => 0) === 200) return;
+      if (own.includes(`dmzbot server on http://127.0.0.1:${port}\n`) && await call("GET", "/api/health").catch(() => 0) === 200) return;
       if (Date.now() > deadline) { await stop(); throw new Error(`server did not answer:\n${output}`); }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
   };
-  await answering();
+  await answering(2);
 
   let people = 0;
   return {
@@ -213,8 +235,10 @@ export async function startIdentityServer(extraEnv: Record<string, string> = {})
       for (const open of streams.splice(0)) open.close();
       await waitForExit(child, { signal: "SIGTERM" });
       change?.(dataDir);
+      // Asked here: a second boot on a taken port stays up and says nothing, so the child could not tell us.
+      if (!await isFree(port)) throw new Error(`port ${port} was taken by another process before the restart`);
       child = launch();
-      await answering();
+      await answering(0);
     },
     stop,
   };
