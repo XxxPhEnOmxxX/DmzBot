@@ -135,7 +135,6 @@ const STILL_LOCAL: readonly string[] = [
   "server/live-azure-access.e2e.test.ts",
   "server/mcp-sign-in-card.e2e.test.ts",
   "server/memory-capture-restart.e2e.test.ts",
-  "server/notification-routing.e2e.test.ts",
   "server/openai-boat.e2e.test.ts",
   "server/openai-compat-vm.e2e.test.ts",
   "server/openai-tools.e2e.test.ts",
