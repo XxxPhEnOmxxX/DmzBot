@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { nameFromEmail } from "../../shared/bot-owner.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 type Bot = { id: string; threadId: string; name: string; tasks?: { threadId: string }[] };
@@ -86,6 +87,21 @@ describe("a person's name on a server", () => {
     const notice = (await linesOf(server, ana, named.threadId)).map((line) => line.tool?.name ?? "").join("\n");
     expect(notice).toContain("Bia Lima");
   });
+
+  it("says no name at all for someone who chose none, never one made from their address", async () => {
+    const cara = server.cookieFor(["bots.create", "bots.manage"]);
+    const { email } = (await server.answer("GET", "/api/identity/me", cara)).body.person as { email: string };
+    const fromAddress = nameFromEmail(email);
+    expect(((await server.answer("GET", "/api/config", cara)).body.profile as { name: string }).name).toBe("");
+    const made = await makeBot(cara, "Nimbus");
+    expect((await linesOf(server, cara, made.threadId))[0]?.text).toBe("Hi, I'm Nimbus. What would you like me to do?");
+    const turn = await turnOf(cara, made, made.threadId);
+    expect(turn).not.toContain("The person in this conversation is");
+    expect(turn).not.toContain(fromAddress);
+    const twin = await makeBot(cara, fromAddress);
+    // The notice is written as the name is stored: a bot named like a chosen name has it by now (the case above).
+    expect((await linesOf(server, cara, twin.threadId)).map((line) => line.tool?.name ?? "").join("\n")).not.toContain("notice: ");
+  }, 90_000);
 
   it("reaches the person's open windows when they change it, each with their own name", async () => {
     const hers = server.stream(ana), other = server.stream(bia);
