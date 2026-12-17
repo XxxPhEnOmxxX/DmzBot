@@ -266,7 +266,7 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
   }), []);
   useEffect(() => { browserControl.current?.keep(kept || signInOpen); }, [kept, signInOpen]);
   const paneHold = usePaneHold(bot.id, scopedThread ?? null, paneMode, signInOpen);
-  const takeControl = () => { setKept(true); browserControl.current?.keep(true); browserControl.current?.takeControl(); paneHold.set(true); };
+  const takeControl = () => { if (controlRef.current?.canOperate === false) return; setKept(true); browserControl.current?.keep(true); browserControl.current?.takeControl(); paneHold.set(true); };
   const handBack = () => { setKept(false); browserControl.current?.handBack(); paneHold.set(false); };
   const openSignInPage = () => {
     const url = signInPage.current;
@@ -351,7 +351,9 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
   };
 
   const heldElsewhere = control?.controller === "another-viewer";
-  const commandsReady = connected && !heldElsewhere;
+  // The server says so for who may only view the bot: they watch, and the panel offers them no way to act.
+  const watchOnly = control?.canOperate === false;
+  const commandsReady = connected && !heldElsewhere && !watchOnly;
   const you = control?.controller === "you";
   // A page nobody can see keeps the stream off. A viewer holding the browser keeps it: their hold pauses the bot, so
   // closing the view to save frames would hand the browser over while nobody watches.
@@ -365,7 +367,7 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
   const obscured = useNativeViewObscured(showProfiles || showTyping || showImport, paneMode);
   const profile = config?.browserProfiles?.find((candidate) => candidate.id === bot.browserProfile);
   const annotatable = shown && connected && !pageNotFromFrames.current && !asleep && !gone && !starting && !heldElsewhere;
-  const importable = cookieImportAvailable(config) && bot.browserProfile !== "guest"
+  const importable = !watchOnly && cookieImportAvailable(config) && bot.browserProfile !== "guest"
     && !(profile?.browser === "chrome" && config?.browserEngine?.myChrome === true);
   // A page's alert, confirm or prompt is answered in the panel's own card, under where the native pane would be.
   const paneVisible = paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog;
@@ -516,7 +518,7 @@ export function LiveBrowser({ bot, signIn }: { bot: Bot; signIn?: BrowserSignIn 
       /></>}
     />
     </div>
-    {maximized && <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />}
+    {maximized && !watchOnly && <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />}
     <dialog ref={profilesDialog} onClose={() => setShowProfiles(false)} onClick={(e) => { if (e.target === e.currentTarget) setShowProfiles(false); }} className="m-auto w-[min(420px,calc(100%-32px))] max-h-[80vh] overflow-auto rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
       <div className="mb-4 flex items-center justify-between"><h2 className="text-[15px] font-medium">{t("browser.panel.profiles")}</h2><button className={button} aria-label={t("browser.panel.closeProfiles")} onClick={() => setShowProfiles(false)}><X size={16} /></button></div>
       {(heldElsewhere || (you && takeStatus !== "")) && <p className="mb-3 text-[12px] text-ink-secondary">{t(heldElsewhere ? "browser.profiles.heldElsewhere" : "browser.profiles.busy")}</p>}

@@ -193,7 +193,7 @@ import { GroupUsageReader } from "./group-thread-usage.ts";
 import { ledgerCost } from "./model-prices.ts";
 import type { PriceList } from "./prices.ts";
 import type { RequestAuth } from "./request-auth.ts"; import { desktopParent } from "./parent-port.ts";
-import { adminAuditPlan, type AuditPlan } from "./admin-audit-plan.ts"; import { departmentGrants, type DepartmentGrant } from "./department-grants.ts";
+import { adminAuditPlan, type AuditPlan } from "./admin-audit-plan.ts"; import { departmentGrants, type DepartmentGrant } from "./department-grants.ts"; import { createBotOperate } from "./host/bot-operate.ts";
 import { onKeyRejectionChange } from "./key-rejections.ts";
 import { assertWithinBudget, noteSpend, spendAlertText, spendState, takeSpendAlert } from "./spend.ts"; import { personWaiting, personWaitingInRoom, type ThreadStanding } from "./usage-caps.ts"; import { createUsageCapGate, USAGE_CAP_CODE } from "./host/usage-cap-gate.ts"; import { createUsageCapRoutes } from "./routes/usage-caps.ts";
 import { fleetAvailable, fleetSocketPath } from "./fleet-client.ts";
@@ -1882,8 +1882,8 @@ const ownedRequestMessageId = (threadId: string, turnId?: string): string | unde
 const turnPromptBytes = new Map<string, { stable: number; volatile: number }>();
 let providerFleetReloading = false;
 const turnResources = new TurnResources(); engineMemory.useTurnOrder(createTurnOrder({ turn: (threadId) => directRequestOwners.get(threadId), unattended: (threadId) => isUnattended(store.botByThread(threadId)?.id, threadId), running: (threadId) => coordinator.runningIn(threadId), roomLine: (threadId) => [...(groupTurnOperations.get(store.groupByThread(threadId)?.id ?? "") ?? [])].some((operation) => operation.threadId === threadId && operation.requestMessageId !== undefined) })); const waitWords = createWaitWords({ language: (threadId) => threadLanguage(threadId), held: (threadId, why) => { coordinator.held(threadId, why); perf.noteHeld(threadId, heldKind(why)); }, changed: () => broadcast({ kind: "config", ...configStatus() }) }); engineMemory.useWaits(waitWords);
-const agentNetwork = createAgentNetworkHost({ serverMode: SERVER_MODE, dataDir: DATA_DIR, config: () => cfg, bot: (id) => store.bot(id) ?? undefined, actorOf: (threadId, generation) => turnActors.turnActorOf(threadId, generation), activeGeneration: (threadId) => activeInternalGenerationByThread.get(threadId), holder: (session) => turnResources.holder(`browser:${session}`),
-  mayDrive: (person, bot) => { const who = identity?.people.byKey(person); return who?.state === "active" && ["chat", "edit"].includes(visibleTo({ kind: "member", email: who.email, person }).level(bot)); }, botOfTurn: (turn) => [...internalCapabilities.values()].find((one) => one.threadId === turn.threadId && one.generation === turn.generation)?.botId ?? store.botByThread(turn.threadId)?.id ?? null }); if (agentNetwork) botBox.governNetwork(agentNetwork.box);
+const botOperate = createBotOperate({ people: identity?.people ?? null, viewerFor, visibleTo }); const agentNetwork = createAgentNetworkHost({ serverMode: SERVER_MODE, dataDir: DATA_DIR, config: () => cfg, bot: (id) => store.bot(id) ?? undefined, actorOf: (threadId, generation) => turnActors.turnActorOf(threadId, generation), activeGeneration: (threadId) => activeInternalGenerationByThread.get(threadId), holder: (session) => turnResources.holder(`browser:${session}`),
+  mayDrive: botOperate.byPerson, botOfTurn: (turn) => [...internalCapabilities.values()].find((one) => one.threadId === turn.threadId && one.generation === turn.generation)?.botId ?? store.botByThread(turn.threadId)?.id ?? null }); if (agentNetwork) botBox.governNetwork(agentNetwork.box);
 const sharedComputerControl = new SharedComputerControl(turnResources, (owner) => store.botByThread(owner.threadId)?.name);
 const phoneHold = createPhoneHold({ onChange: (held) => { phoneGate.holdChanged(held); phoneScreen.holdChanged(held); } });
 const phoneGate = createPhoneGate({ enabled: usbPhoneTakeoverOn, hold: phoneHold, resources: turnResources, claim: claimTurnResource }); onConfigSaved((_before, after) => endHoldUnlessOn(phoneHold, after));
@@ -11911,7 +11911,7 @@ ROUTES.push(createBrowserViewerRoutes({
     const browser = await browserIntegration(bot.id, bot.browserProfile, undefined, audience);
     return browser ? { botId: bot.id, session: browser.session, spec: browser.spec } : { status: 503, error: "Install the browser first." };
   },
-  authorize: async () => null,
+  authorize: async () => null, mayOperate: botOperate.byAuth,
   current: (botId, session, auth, audience) => {
     const current = store.bot(botId);
     return !!current && current.browser !== false && builtInBrowserEnabled(cfg) && currentBrowserSession(current.id, current.browserProfile, audience) === session

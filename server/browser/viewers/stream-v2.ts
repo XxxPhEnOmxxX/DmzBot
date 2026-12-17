@@ -64,6 +64,8 @@ export interface StreamRequest {
   head: Buffer;
   /** False once this view no longer shows the bot's current browser to a live sign-in. */
   isCurrent(): boolean;
+  /** Whether the person may still operate the browser; absent, a view that operates keeps doing so. */
+  mayOperate?(): boolean;
   /** Why a person may not restart this browser now, or null. */
   restartRefusal(): string | null;
 }
@@ -176,16 +178,22 @@ class StreamSession {
     if (!this.request.canOperate || this.closing) return;
     // Security: every message is checked as every v1 action is, so a person signed out or no longer allowed to see the
     // bot never acts on its browser again.
-    if (!this.request.isCurrent()) {
-      this.close(STREAM_CLOSE.gone, GONE);
-      return;
-    }
+    if (!this.check()) return;
     if (!this.viewer) {
       if (this.#early.length < EARLY_INPUT_LIMIT) this.#early.push(message);
       else browserInputLog.record({ who: "person", reason: "too_many_pending", what: String((message as { type?: unknown } | null)?.type), engine: "chrome", transport: "v2", session: this.request.target.session });
       return;
     }
     this.#input(message, service);
+  }
+
+  /** Closes the view of someone no longer allowed to see the browser. One lowered to watching loses their hold at once:
+   * their view closes and comes straight back, only watching. */
+  check(): boolean {
+    if (!this.request.isCurrent()) this.close(STREAM_CLOSE.gone, GONE);
+    else if (this.request.canOperate && this.request.mayOperate?.() === false) this.close(STREAM_CLOSE.reconnect, "reconnect");
+    else return true;
+    return false;
   }
 
   attached(viewer: Viewer, service: BrowserService): void {
@@ -285,9 +293,7 @@ export class StreamV2 {
       try { ws.ping(); } catch {}
     }, PING_MS);
     ping.unref();
-    const recheck = setInterval(() => {
-      if (!request.isCurrent()) session.close(STREAM_CLOSE.gone, GONE);
-    }, RECHECK_MS);
+    const recheck = setInterval(() => session.check(), RECHECK_MS);
     recheck.unref();
     ws.on("pong", () => { alive = true; });
     ws.on("message", (data, binary) => session.receive(data, binary, this.#service));
@@ -341,7 +347,7 @@ export class StreamV2 {
     for (const session of this.#sessions) session.close(STREAM_CLOSE.reconnect, "The server is restarting.");
   }
   /** Closes now every view the 5 s recheck would close. */
-  recheck(): void { for (const session of this.#sessions) if (!session.request.isCurrent()) session.close(STREAM_CLOSE.gone, GONE); }
+  recheck(): void { for (const session of this.#sessions) session.check(); }
 
   #closeWhere(match: (request: StreamRequest) => boolean): void {
     for (const session of this.#sessions) if (match(session.request)) session.close(STREAM_CLOSE.gone, "This browser view closed.");

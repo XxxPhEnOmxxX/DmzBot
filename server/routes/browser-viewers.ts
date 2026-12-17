@@ -49,6 +49,8 @@ export interface BrowserViewerRouteDeps {
   authorize(req: IncomingMessage, auth: RequestAuth): Promise<Failure | null>;
   /** Whether a view opened for `session` still shows the bot's current browser to a live sign-in. */
   current(botId: string, session: string, auth: RequestAuth, audience: Audience): boolean;
+  /** Whether this sender may operate the bot's browser now, and not only watch it. */
+  mayOperate(auth: RequestAuth, botId: string): boolean;
   /** Why a person may not restart this browser now, or null. */
   restartRefusal(session: string): string | null;
   dataDir: string;
@@ -139,12 +141,13 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
     const owner = ownerOf(auth);
     const person = deps.person(auth);
     const isCurrent = () => deps.audience(auth, threadId) === audience && deps.current(browser.botId, browser.session, auth, audience);
+    const mayOperate = () => deps.mayOperate(auth, browser.botId);
 
     if (live) {
       if (method === "GET" && live[2] === "live") {
         req.socket.setTimeout(0);
         const size = requestedSize(Number(url.searchParams.get("width")), Number(url.searchParams.get("height")));
-        return await deps.viewers.open({ botId: browser.botId, session: browser.session, spec: browser.spec, owner, person, isCurrent, res, resume: url.searchParams.get("resume"), size, drawsSelects: url.searchParams.get("selects") === "1" });
+        return await deps.viewers.open({ botId: browser.botId, session: browser.session, spec: browser.spec, owner, person, isCurrent, mayOperate, res, resume: url.searchParams.get("resume"), size, drawsSelects: url.searchParams.get("selects") === "1" });
       }
       if (method === "POST" && live[2] === "action") {
         const body = await readBody(req, 32_768);
@@ -184,7 +187,7 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
       if (stream[2] === "desktop") {
         const opened = deps.viewers.desktop({
           session: browser.session, spec: browser.spec, botId: browser.botId, owner, person,
-          canOperate: url.searchParams.get("interactive") !== "false",
+          canOperate: url.searchParams.get("interactive") !== "false" && mayOperate(), mayOperate,
           req, socket: pending.socket, head: pending.head, isCurrent,
         });
         if (!opened) return json(res, 409, { error: "This browser has no desktop view." });
@@ -193,7 +196,7 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
       }
       const opened = deps.viewers.stream({
         session: browser.session, spec: browser.spec, botId: browser.botId, owner, person,
-        canOperate: url.searchParams.get("interactive") !== "false",
+        canOperate: url.searchParams.get("interactive") !== "false" && mayOperate(), mayOperate,
         params: url.searchParams, req, socket: pending.socket, head: pending.head,
         isCurrent, restartRefusal: () => deps.restartRefusal(browser.session),
       });
