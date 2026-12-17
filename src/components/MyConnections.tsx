@@ -19,8 +19,9 @@ const ACTION = "inline-flex h-7 min-w-[64px] shrink-0 items-center justify-cente
 const NOTE = "px-2 text-[13px] leading-5 text-ink-secondary";
 const PATH = "/api/team/my-connections";
 
-/** A person's own accounts and the bots they serve. Nothing at all on a server without personal connections. */
-export function MyConnections() {
+/** A person's own accounts and the bots they serve. Nothing at all on a server without personal connections.
+ * `onApps` hears which apps are listed here, so the company's catalog leaves them out: none while there is no section. */
+export function MyConnections({ onApps }: { onApps?: (slugs: string[]) => void }) {
   const [mine, setMine] = useState<Mine | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [signIn, setSignIn] = useState<{ slug: string; url: string } | null>(null);
@@ -67,6 +68,9 @@ export function MyConnections() {
     await api(`${PATH}/bots/${encodeURIComponent(botId)}`, { method: "PUT", body: JSON.stringify({ allowed }) });
     await load();
   });
+
+  const listed = mine?.available === undefined ? "" : (mine.apps ?? []).map((app) => app.slug).join(",");
+  useEffect(() => { onApps?.(listed ? listed.split(",") : []); }, [listed, onApps]);
 
   if (!mine || mine.available === undefined) return null;
   const blocked = !mine.available ? t("serverError.connections.unavailable") : mine.ownApps === "needs-key" ? t("myConnections.needsKey") : null;

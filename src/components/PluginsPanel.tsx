@@ -412,7 +412,8 @@ export function PluginsPanel() {
   };
 
   const search = useDeferredValue(typed);
-  const shownCards = useMemo(() => cards ? withConnectedCards(cards, status, connectedOnlyCard) : null, [cards, status]);
+  const [ownApps, setOwnApps] = useState<readonly string[]>([]);
+  const shownCards = useMemo(() => cards ? withConnectedCards(cards, status, connectedOnlyCard).filter((card) => !ownApps.includes(card.slug)) : null, [cards, status, ownApps]);
   const matching = useMemo(() => (shownCards ?? []).filter((c) => (!managedConnectorUnavailableReason(mode, c.slug) || listedConnection(status[c.slug]))
     && matchesCatalogSearch(`${c.label} ${c.slug} ${connectorDescription(c)} ${(c.categories ?? []).join(" ")}`, search)), [shownCards, mode, status, search]);
   const isConnected = useCallback((slug: string) => listedConnection(status[slug]), [status]);
@@ -667,7 +668,7 @@ export function PluginsPanel() {
           )}
           {error && <div role="alert" className="mb-3 rounded-xl bg-danger/10 px-3 py-2 text-[12px] text-danger">{typeof error === "string" ? error : t(error.key)}</div>}
 
-          {filter !== "mcp" && <MyConnections />}
+          {filter !== "mcp" && <MyConnections onApps={setOwnApps} />}
           {filter !== "mcp" && (
             <div data-apps-grid className="@container flex flex-col gap-7 pt-1">
               {!sections.some((section) => section.kind === "connected") && renderSuggested()}
@@ -790,7 +791,7 @@ export function PluginsPanel() {
   );
 
   function renderSuggested() {
-    const shown = suggestions.cards.filter((card) => !isConnected(card.slug));
+    const shown = suggestions.cards.filter((card) => !isConnected(card.slug) && !ownApps.includes(card.slug));
     if (!sectioned || shown.length === 0) return null;
     const action = suggestions.pick === "available"
       ? { label: t(picking ? "apps.suggested.picking" : "apps.suggested.show"), onClick: pick }
