@@ -24,7 +24,8 @@ directs the bot to carry out its follow-up in that turn.
 ```sh
 W=$(mktemp -d)
 printf '[{"server":"agents","name":"wait_until","input":{"label":"the report","kind":"file_exists","path":"%s/report.txt","follow_up":"Say the report is ready."}}]' "$W" > "$W/calls.json"
-FAKE_CLAUDE_TOOL_CALLS_FILE="$W/calls.json" node --experimental-strip-types scripts/control-dmz.ts launch
+# --local-mode: the steps below call the fixture with no person (README, "Server mode"), until step 4b.
+FAKE_CLAUDE_TOOL_CALLS_FILE="$W/calls.json" node --experimental-strip-types scripts/control-dmz.ts launch --local-mode
 ```
 
 Second terminal (same `W`; `DATA` is the `dataDir` the launcher printed):

@@ -30,9 +30,12 @@ exception: `DMZ_OPENAI_LIVE_URL` crosses when it is a loopback
 and `DMZ_OPENAI_LIVE_KEY` crosses only with it, so that key can only ever
 reach the fake.
 
-Pass the printed URL explicitly from a second terminal:
+The fixture runs in server mode (below), where a request with no person gets
+401. So in a second terminal export the printed `env`, the seeded owner's
+script token, and pass the printed URL explicitly:
 
 ```sh
+export DMZBOT_URL=http://127.0.0.1:PORT DMZBOT_TOKEN=PRINTED_TOKEN
 pnpm control:dmz doctor --url http://127.0.0.1:PORT
 ```
 
@@ -82,8 +85,8 @@ the exception.
 
 **From a shell.** `control-dmz launch` prints the owner's `env` and `cookie`.
 Export `DMZBOT_URL` and `DMZBOT_TOKEN` from `env` for the headless verbs; a
-plain `curl` to the fixture gets 401. The guides below that call the API
-directly need `control-dmz launch --local-mode`, until step 4b removes it.
+plain `curl` to the fixture gets 401. The guides that call the API with no
+person launch with `--local-mode`, until step 4b removes it.
 
 **With `pnpm dev`.** Run the development server as a company's, on a data
 folder of its own:

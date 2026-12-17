@@ -171,7 +171,8 @@ Check these user paths:
    closes the other. `ui click --name "Change how Pepper looks"` (the mascot
    itself) opens the look editor from any tab: pick a color and a body, then
    `GET /api/bots` reports that `color` and `mascotBody`.
-2. Pick a Thinking step, then `GET /api/bots` on the printed fixture URL: the
+2. Pick a Thinking step, then `GET /api/bots` on the printed preview URL (its
+   proxy goes as the fixture's owner): the
    bot's `modelSelection.effort` is that step. Expand Default model: the
    picker shows no second copy of the steps.
 3. Where Pepper works offers Auto, this computer and Cloud computer. Pick
