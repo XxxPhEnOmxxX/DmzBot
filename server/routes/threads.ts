@@ -398,6 +398,11 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       return;
     }
 
+    // A body can take minutes: one sent by a session since ended, or by a person since deactivated, is not kept.
+    const requireSender = () => {
+      if (auth.kind === "session" && !sessions.isLive(auth.session.id)) throw Object.assign(new Error("Your session ended; sign in again"), { status: 401 });
+    };
+
     // Raw bytes, not base64 JSON; retrying a UUID uploadId returns the same committed path.
     if (method === "POST" && path === "/api/attachments") {
       let uploadId: string | undefined;
@@ -443,6 +448,7 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           if (settled) return;
           settled = true;
           try {
+            requireSender();
             resolve(await saveImageUpload(Buffer.concat(chunks), mime, uploadId));
           } catch (e) {
             reject(e instanceof Error ? e : new Error(String(e)));
@@ -485,7 +491,9 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
       }
       try {
         // Returning must not destroy the socket: the caller still sends the 4xx when the byte count crosses the limit.
-        const chunks = req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>;
+        const body = req.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>;
+        // Asked once the last byte is read and before the save commits; a refusal removes the partial file.
+        const chunks = (async function* () { yield* body; requireSender(); })();
         const saved = rawType?.split(";")[0]!.trim().toLowerCase() === XMIND_MIME
           ? await saveXmindUpload(chunks, name, { uploadId })
           : await saveFile(chunks, name, rawType ?? "", { uploadId, expectedBytes: declaredLength, keepOriginal: true });
