@@ -412,6 +412,9 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   off("/api/fleet/*", "no route here: the client still names it (WorkspacesSection), and the line goes with it"),
   off("/api/phones/*", "phones of a Team Cloud"),
   off("/api/usb-phones/*", "phones of a Team Cloud"),
+  // Each person brings their own AI apps' folders into their own bots (2026-12-17-17); the handler decides the rest.
+  base(["POST"], "/api/setup-import/preview"),
+  base(["POST"], "/api/setup-import/apply"),
   off("/api/setup-import/*", "the import of a Cloud's setup"),
   off("/api/places/*", "local mode: the person's other places, 2026-12-14-26"),
   off("/api/desktop/*", "local mode: a lent computer's control, 2026-12-14-26"),
