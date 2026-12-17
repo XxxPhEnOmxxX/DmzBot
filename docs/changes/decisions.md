@@ -2496,3 +2496,16 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   3. **Atividade do bot (17-25):** quem tem `bots.manage` deixa de ver decisões tomadas em conversas privadas de outras pessoas.
   4. **Skill em todos os bots (17-27):** volta para os bots da própria pessoa, inclusive os que ela criar depois; nunca alcança bot alheio.
   5. **Memória da sala (17-28):** "lembre disso" de qualquer membro que lê a sala grava na memória da sala; desfazer e arrumar seguem com `bots.manage`. Altera, só para a camada de sala, o item 2 da decisão sobre a Q195 (2026-12-13-05, Tarefa 3).
+
+<a id="cli-e-avisos-do-chief"></a>
+
+## 2026-12-17 — O que a linha de comando e os avisos do Chief perdem com a retirada do modo local
+
+- **Pergunta:** "Posso seguir as três recomendações: (1) desenhar `team apply`/`export` dentro do contêiner, (2) retirar os comandos de token do CLI e (3) aceitar a saída dos avisos do Chief?"
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-14-26 (passo 5) e 2026-12-17-42.
+- **Validade:** até a entrega da 2026-12-14-26.
+- **Efeito:**
+  1. **Equipe por arquivo (2026-12-17-42):** `team apply` e `team export` continuam só dentro do contêiner do servidor, em nome de uma pessoa e com registro na atividade. Está aprovado desenhar; por ser caminho privilegiado novo, o desenho volta ao usuário antes do código. O token de script continua sem permissão administrativa.
+  2. **Tokens no CLI:** `token create`, `token list` e `token revoke` saem no passo 5, com mensagem que aponta "Minha conta". Revê o item 5.1 do plano e a lista "Fica" da spec: criar token exige sessão com reautenticação recente, e o `login` do CLI sai no mesmo passo.
+  3. **Avisos do Chief:** no modo servidor não voltam as linhas "Waiting on your approval", "got your approval", "request was denied", "Nobody answered" e "needs your input"; o cartão na conversa do Chief mostra o pedido e o desfecho.

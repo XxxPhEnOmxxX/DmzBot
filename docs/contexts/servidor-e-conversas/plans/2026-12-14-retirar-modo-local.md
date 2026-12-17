@@ -246,7 +246,8 @@ Depois das tarefas de `deploy/` da 2026-12-12-09 (Q336). Arquivos: M1 §5.
 1. **5.1:** CLI.
    - Saem `dmzbot`/`start`/`setup`, `service`, `login` e `connect --code` do headless, `cli-usage`, `caddy*`, `custom-domain*` e `cli-reach`.
    - `serve` encolhe.
-   - `token create` passa a criar o token por `POST /api/identity/me/tokens` (`tokens.create`), sem `--scope`: o token leva as permissões do perfil de quem o cria, menos `tokens.create`. Hoje ele chama `/api/auth/pairing` e `/api/auth/pair`, que o servidor já fecha.
+   - `token create`, `token list` e `token revoke` saem, com mensagem que aponta “Minha conta” ([decisão](../../../changes/decisions.md#cli-e-avisos-do-chief), que revê a versão anterior deste item). O 403 do cliente headless (`server/headless/client.ts`) deixa de aconselhar `dmzbot token create`, e `docs/headless-cli.md` acompanha.
+   - `team apply` e `team export` ficam para a 2026-12-17-42.
    - Teste vermelho em `cli-program.test.ts`: os comandos retirados dão “unknown command”, e `serve` não aceita `--lan`, `--tailscale`, `--domain` nem `--no-pair`.
 2. **5.2:** `deploy/`.
    - Saem `deploy/podman/`, `deploy/local/`, o `compose.yaml` da raiz, `deploy/e2e/podman.sh` e `podman-service.yml`, com os testes deles.
