@@ -178,6 +178,10 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       const createdBy = savedAuthor(by?.person);
       return { ...(createdBy ? { createdBy } : { enabled: false as const, pausedReason: "no-author" as const }), ...(by?.continuation ? { continuation: true as const } : {}) };
     },
+    /** The routine, webhook or app trigger with this id, as it is now. */
+    item(id: string): AutomationItem | undefined {
+      return sources.flatMap((source) => source.list()).find((one) => one.id === id);
+    },
     /** Whose the item behind this run is now, read when its turn begins. */
     authorOfRun(runId: string): string | undefined {
       const run = sources.flatMap((source) => source.runs?.() ?? []).find((one) => one.id === runId);

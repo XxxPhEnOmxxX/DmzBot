@@ -9,7 +9,7 @@
 | Escopo | plataforma |
 | Mudanças | 2026-12-13-04; base para 2026-12-13-05, 2026-12-13-10, 2026-12-13-11, 2026-12-13-12 e 2026-12-13-14 |
 | Origem | [grilling](../../../.superpowers/sdd/2026-12-13-04-dados-por-pessoa/grilling.md), Q78 a Q102 |
-| Emenda | 2026-12-14: no modo servidor não há conversa de equipe (itens 2.1 e 2.7), [decisão](../../changes/decisions.md#defeito-1-da-04); a rotina nascida numa conversa privada é da pessoa dessa conversa (item 2.1), [decisão](../../changes/decisions.md#rotinas-da-04); 2026-12-15: a conversa sem pessoa é lida só por quem tem `bots.manage` e lê o bot, e o registro ilegível impede a partida (itens 2.1, 2.7 e 3.3), [plano](../../changes/decisions.md#plano-da-14-16) da 2026-12-14-16 |
+| Emenda | 2026-12-14: no modo servidor não há conversa de equipe (itens 2.1 e 2.7), [decisão](../../changes/decisions.md#defeito-1-da-04); a rotina nascida numa conversa privada é da pessoa dessa conversa (item 2.1), [decisão](../../changes/decisions.md#rotinas-da-04); 2026-12-15: a conversa sem pessoa é lida só por quem tem `bots.manage` e lê o bot, e o registro ilegível impede a partida (itens 2.1, 2.7 e 3.3), [plano](../../changes/decisions.md#plano-da-14-16) da 2026-12-14-16; 2026-12-17: a conversa de rotina, webhook e gatilho de app é do autor, não do dono do bot (item 2.7), [decisão](../../changes/decisions.md#automacao-de-quem-criou) da 2026-12-17-39 |
 | Complementa | [ADR 0005](0005-identidade-e-acesso-e-cliente-servidor.md) (item 2) e [ADR 0010](0010-portao-de-permissoes-por-rota.md) (item 4.2) |
 
 ## Contexto e problema
@@ -39,7 +39,7 @@ Vale só no modo servidor (`DMZ_MODE=server`). Emenda de 2026-12-14 ([ADR 0016](
    - a conversa principal de um bot nasce privada de quem o criou;
    - a conversa que um bot abre a partir de uma sala tem a audiência dessa sala, e a aberta a partir de outra conversa segue a audiência da origem; se a sala ou a conversa de origem não existir mais, ninguém a lê;
    - a rotina nascida numa conversa privada é só da pessoa dessa conversa: ninguém mais a vê ou altera, a conversa de cada execução nasce privada dessa pessoa, e o relatório só vai a conversas dela, nunca à do dono do bot;
-   - a conversa que ninguém iniciou e que não vem de uma sala nem de outra conversa, como a de um webhook ou a de uma rotina sem conversa privada, nasce privada de quem é dono do bot quando ela começa; num bot ainda sem dono, ninguém a lê;
+   - a conversa que ninguém iniciou e que não vem de uma sala nem de outra conversa, nasce privada de quem é dono do bot quando ela começa; num bot ainda sem dono, ninguém a lê. Exceção (emenda de 2026-12-17): a conversa de cada execução, resultado ou mensagem de uma rotina, webhook ou gatilho de app nasce privada de quem criou a automação (ou de quem a assumiu), e o destino só é reaproveitado se for dessa pessoa; no DmzBot próprio, é da pessoa dele; sem autor, não é de ninguém. A troca de dono do bot não muda isso;
    - a pessoa fica gravada na conversa e não muda com a troca de dono;
    - com o registro dessas pessoas (`thread-starters.json`) ilegível, o servidor não sobe e diz o motivo, sem tocar no arquivo: restaurar de uma cópia ou removê-lo, aceitando que as conversas fiquem sem pessoa (item 7).
 2. A conversa privada só é lida pela pessoa. **Nenhuma permissão dá acesso à conversa privada de outra pessoa**, nem o conjunto das permissões administrativas (Q8.4 da 07). A conversa de sala só é lida por quem está na sala.
