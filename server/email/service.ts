@@ -32,11 +32,12 @@ export interface EmailServiceDeps {
 }
 
 /** Server mode's rule for where mail goes: never this machine, a private network or a reserved address, and connected to
- * the address checked, so a name that changes its answer afterwards does not get there. */
+ * the address checked, so a name that changes its answer afterwards does not get there. A name that leads nowhere is
+ * refused in the same words: otherwise the answer would say which internal names exist. */
+const NOT_PUBLIC = "This server connects only to mail servers on the public internet, and that name doesn't lead to one.";
 const fixedBlockGuard: EmailGuard = async ({ host }) => {
   const addresses = await resolveTarget(host);
-  if (!addresses.length) throw new EmailError("network", "The mail server's name could not be found.");
-  if (addresses.some(({ address }) => isFixedBlock(address))) throw new EmailError("refused", "This server never connects to a mail server on its own machine or a private network.");
+  if (!addresses.length || addresses.some(({ address }) => isFixedBlock(address))) throw new EmailError("refused", NOT_PUBLIC);
   return pinned(host, addresses[0]!.address);
 };
 
@@ -229,7 +230,7 @@ export function createEmailService(deps: EmailServiceDeps) {
         return { ok: false, error: passwordHelp(found.provider), ...(found.provider ? { signIn: found.provider.hint } : {}) };
       }
       if (signedIn instanceof EmailError) {
-        if (signedIn.code === "refused") return { ok: false, needsServer: true, error: signedIn.message };
+        if (signedIn.code === "refused" && imapHost) return { ok: false, needsServer: true, error: signedIn.message };
         return { ok: false, needsServer: true, error: imapHost ? "That mail server did not answer over a secure connection. Check its name and port." : "We couldn't find your mail server. Type its name, which your mail provider's help pages list." };
       }
       reading?.(signedIn.imap.host);
