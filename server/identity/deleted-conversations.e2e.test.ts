@@ -1,4 +1,5 @@
-// What belonged to a deleted conversation or room stays its people's and nobody else's in server mode (2026-12-16-08).
+// What belonged to a deleted conversation or room stays its people's and nobody else's in server mode (2026-12-16-08),
+// and deleting many conversations at once works (2026-12-16-13).
 // Two people and the owner, on the real server.
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -182,5 +183,35 @@ describe("a room that was deleted", () => {
     server.database((db) => db.prepare("UPDATE people SET state = 'disabled' WHERE email = ?").run(theirs.email));
     expect((await server.answer("GET", "/api/routines", carla)).status).toBe(401);
     expect((await server.answer("DELETE", `/api/routines/${id}`, owner)).status).toBe(200);
+  });
+});
+
+describe("deleting many conversations at once (2026-12-16-13)", () => {
+  const bulk = (cookie: string, path: string, threadIds: string[]) => server.answer("POST", `${path}/tasks/delete`, cookie, {}, { threadIds });
+
+  it("deletes one's own, and says nothing about another person's", async () => {
+    const [one, two, hers] = [await newTask(ana), await newTask(ana), await newTask(ana)];
+    const refused = await bulk(bia, `/api/bots/${nova.id}`, [hers]);
+    const unknown = await bulk(bia, `/api/bots/${nova.id}`, [randomUUID()]);
+    expect(refused).toMatchObject({ status: 404, body: { error: "no such conversation" } });
+    expect(refused.body).toEqual(unknown.body);
+
+    const done = await bulk(ana, `/api/bots/${nova.id}`, [one, two]);
+    expect(done, JSON.stringify(done.body)).toMatchObject({ status: 200, body: { deleted: [one, two], refused: [] } });
+    // Asked again, as a second window would: its own deleted ones are only not found.
+    // One id that is not hers refuses the whole lot: nothing of it is deleted.
+    const [mine, notMine] = [await newTask(ana), await newTask(bia)];
+    expect(await bulk(ana, `/api/bots/${nova.id}`, [mine, notMine])).toMatchObject({ status: 404, body: { error: "no such conversation" } });
+    for (const [cookie, threadId] of [[ana, mine], [bia, notMine]] as const) expect((await server.answer("GET", `/api/threads/${threadId}/messages`, cookie)).status).toBe(200);
+    expect(await bulk(ana, `/api/bots/${nova.id}`, [one])).toMatchObject({ status: 200, body: { deleted: [], refused: [{ threadId: one, reason: "not-found" }] } });
+  });
+
+  it("works in a room", async () => {
+    const room = (await server.answer("POST", "/api/groups", owner, {}, { name: "Open", memberIds: [nova.id] })).body.group as { id: string };
+    const made = await server.answer("POST", `/api/groups/${room.id}/tasks`, ana, {}, { title: "Aside" });
+    expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
+    const threadId = (made.body.task as { threadId: string }).threadId;
+    const done = await bulk(ana, `/api/groups/${room.id}`, [threadId]);
+    expect(done, JSON.stringify(done.body)).toMatchObject({ status: 200, body: { deleted: [threadId] } });
   });
 });

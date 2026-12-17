@@ -459,10 +459,10 @@ export function pathSubject(path: string): PathSubject | null {
 }
 
 /** The conversations a request names outside `/api/threads/<id>` (pathSubject): a bot's or a room's task in the path,
- * and `?threadId=`. */
+ * and `?threadId=`. `tasks/delete` is the bulk route and names no conversation: its ids are in the body. */
 export function requestThreadIds(path: string, query: URLSearchParams): string[] {
   const ids = query.getAll("threadId").filter(Boolean);
-  const task = /^\/api\/(?:bots|groups)\/[\w-]+\/tasks\/([\w-]+)(?:\/|$)/.exec(path);
+  const task = /^\/api\/(?:bots|groups)\/[\w-]+\/tasks\/(?!delete(?:\/|$))([\w-]+)(?:\/|$)/.exec(path);
   return task ? [task[1]!, ...ids] : ids;
 }
 
