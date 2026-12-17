@@ -2609,3 +2609,17 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - **2026-12-17-47:** a tentativa automática age por quem fez o pedido que falhou;
   - **2026-12-17-48:** só o desenho está aprovado; ele volta ao usuário antes do código;
   - **2026-12-17-49:** a chave sem efeito sai da tela já; a liberação do endereço exato, inclusive a prévia do site que o bot está montando, é desenhada com a da 2026-12-17-44 e volta ao usuário antes do código. Até lá, o bloqueio dos [contratos da Tarefa 14](#contratos-da-tarefa-14-da-05) continua.
+
+<a id="navegador-e-biblioteca"></a>
+
+## 2026-12-17 — O navegador do bot volta a navegar no modo servidor, e a biblioteca da organização sai
+
+- **Pergunta:** "Posso fazer a correção do navegador como descrita e deixar a biblioteca da organização sair junto com o modo local?"
+- **Citação:** "Prossiga com as ecomendações"
+- **Escopo:** 2026-12-17-50 e 2026-12-14-26.
+- **Validade:** a regra do navegador é permanente no modo servidor, e a correção vem antes do passo 4b; a retirada vale até a entrega da 2026-12-14-26.
+- **Efeito:**
+  - o portão de rede do navegador e a conferência de quem conecta usam a mesma identificação, a da sessão em uso;
+  - sem turno em andamento, quem tem o controle no visor responde pela conexão; só assistir não dá esse direito, e conexão sem dono conhecido continua recusada;
+  - as regras de rede de cada bot e os bloqueios fixos não mudam;
+  - a biblioteca da organização (`docs/org-library.md`), que só chega pelo aplicativo de computador ligado a um portal de administração externo, sai com o modo local. Importar modelos por arquivo continua.
