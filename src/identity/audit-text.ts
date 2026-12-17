@@ -32,5 +32,6 @@ function targetText(event: AuditEvent): string {
 export function auditSentence(event: AuditEvent): string {
   if (!KNOWN.has(event.event)) return event.event;
   const own = event.event === "sessions.ended" && event.target === event.actor;
-  return t(`audit.event.${event.event}${own ? ".self" : ""}` as LocaleKey, { actor: actorText(event), target: targetText(event) });
+  const { from, to } = event.details;
+  return t(`audit.event.${event.event}${own ? ".self" : ""}` as LocaleKey, { actor: actorText(event), target: targetText(event), from: String(from ?? ""), to: String(to ?? "") });
 }

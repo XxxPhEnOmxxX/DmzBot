@@ -13609,7 +13609,10 @@
       "serverError.attachments.imageTooLarge": "f5b8a2ddb887a7ad79acd94162ea9958428777ef19923af58e96e470bacfd0c1",
       "chat.error.askOwnerSpendLimit": "66ae2f35b49e9481f2213d3ea6b4b63c728dcf667a1a59ccc7551fb0b1bc6915",
       "chat.notice.spendLimit": "ddd3bbf787385e9b8b84d250c8ea741b074a69a5188f6f24531cdac1d131af56",
-      "serverError.spend.limitReached": "ddd3bbf787385e9b8b84d250c8ea741b074a69a5188f6f24531cdac1d131af56"
+      "serverError.spend.limitReached": "ddd3bbf787385e9b8b84d250c8ea741b074a69a5188f6f24531cdac1d131af56",
+      "identity.account.saveName": "b7297226fd1f468119a6dee837d0ad0afaa04b35d25f3a4c525de6ae8f9e93b1",
+      "identity.account.changeName": "e17a848467985e268244f93fab14ab3f63a4a4e61ab1faf14a1a6dc118717f9c",
+      "audit.event.person.renamed": "82b53cdbabb1789d2a213658b64c560bc90ad74de3f1e17bb5b1120f22f2aaf4"
     }
   }
 }
