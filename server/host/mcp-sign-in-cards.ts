@@ -31,7 +31,11 @@ export interface McpSignInCardDeps {
   /** A Team Cloud's servers each person signs in to themselves; none off a team. */
   personal(): readonly string[];
   /** The member a chat's turns act for, whose own sign-in they mount; null off a team or in a chat others read. */
-  turnPerson(threadId: string): string | null;
+  turnPerson(threadId: string, botId?: string): string | null;
+  /** Where each person signs in to their own, said where a chat can't; DmzBot Cloud's team page unless this is a server. */
+  ownPlace?(): string | undefined;
+  /** Where a person's own sign-in to a personal server goes, when not the server's address; null: it takes only a key. */
+  ownSignInUrl?(name: string, url: string): string | null;
   oauthFor(person: string): McpOAuthManager;
   personName(person: string): string;
   /** The https addresses this home is reached at; unset ones are skipped. */
@@ -98,9 +102,9 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
 
   /** Whose sign-in a card makes: for a personal server the turn's person's own, else the one every bot uses. Null: a
    * personal server in a chat that is nobody's alone. */
-  const signer = (name: string, threadId: string): McpOAuthManager | null => {
+  const signer = (name: string, threadId: string, botId?: string): McpOAuthManager | null => {
     if (!deps.personal().includes(name)) return deps.mcpOAuth;
-    const person = deps.turnPerson(threadId);
+    const person = deps.turnPerson(threadId, botId);
     return person ? deps.oauthFor(person) : null;
   };
 
@@ -112,7 +116,9 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
     if (!isRemoteMcpServer(server)) return { status: 409, reason: () => "Only servers reached by URL can be signed in to." };
     const elsewhere = server.runsOn;
     if (elsewhere) return { status: 409, reason: () => runsElsewhere(elsewhere) };
-    return server;
+    if (!deps.ownSignInUrl || !deps.personal().includes(name)) return server;
+    const url = deps.ownSignInUrl(name, server.url);
+    return url === null ? { status: 409, reason: (language) => serverLine(language, "server.mcp.signIn.keyOnly", { name }) } : { ...server, url };
   }
 
   const signedInTextNow = (name: string) => {
@@ -120,9 +126,12 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
     return "reason" in server ? signedInUnreachableText(name, server.reason(undefined)) : signedInText(name, server.enabled);
   };
 
+  /** The bot that showed a card, where the chat says it. */
+  const cardBot = (threadId: string, id: string) => find(threadId, id)?.from?.botId;
+
   function cancel(name: string, threadId: string, id: string): void {
     try {
-      signer(name, threadId)?.cancelFlow(name, cardOwner(threadId, id));
+      signer(name, threadId, cardBot(threadId, id))?.cancelFlow(name, cardOwner(threadId, id));
     } catch (error) {
       if (!(error instanceof McpSignInError)) throw error;
     }
@@ -130,9 +139,9 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
 
   /** A shared server's sign-in becomes every bot's, so it takes an admin, as Settings does. A personal one is the turn's
    * person's own sign-in, so only they may make it. Null: this asker may; else the sentence the card shows them. */
-  function mayAuthorize(auth: RequestAuth, name: string, label: string, threadId: string, language: string | undefined): string | null {
+  function mayAuthorize(auth: RequestAuth, name: string, label: string, threadId: string, language: string | undefined, botId: string | undefined): string | null {
     if (!deps.personal().includes(name)) return may(auth, "connectors.manage") ? null : serverLine(language, "server.mcp.signIn.adminOnly", { label });
-    const person = deps.turnPerson(threadId);
+    const person = deps.turnPerson(threadId, botId);
     if (person && auth.kind === "session" && personKey(auth.session) === person) return null;
     return person ? serverLine(language, "server.mcp.signIn.onlyPerson", { name: deps.personName(person) }) : serverLine(language, "server.mcp.signIn.onlyOwner");
   }
@@ -153,7 +162,7 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
     const { slug: name, label } = card.connector;
     const language = deps.language(threadId);
     if (card.connector.dismissed) return { status: 409, body: { error: "This sign-in request was set aside. Ask the bot again." } };
-    const denied = mayAuthorize(auth, name, label, threadId, language);
+    const denied = mayAuthorize(auth, name, label, threadId, language, card.from?.botId);
     if (denied) return { status: 409, body: { error: denied } };
     const server = current(name);
     if ("reason" in server) return unreachable(threadId, card, server);
@@ -161,13 +170,16 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
     if ("error" in browser) return { status: browser.status, body: { error: browser.error } };
     // Paste-back needs the address bar of the browser that signed in, which only Settings asks for. A browser elsewhere
     // needs this home's https address, and a pre-registered app always comes back to a fixed loopback port.
-    if (browser.remote && (!browser.origin || server.oauth)) return { status: 409, body: { error: serverLine(language, "server.mcp.signIn.inSettings") } };
-    const manager = signer(name, threadId)!;
+    const elsewhere = () => serverLine(language, deps.ownPlace?.() && deps.personal().includes(name) ? "server.mcp.signIn.inConnections" : "server.mcp.signIn.inSettings");
+    if (browser.remote && (!browser.origin || server.oauth)) return { status: 409, body: { error: elsewhere() } };
+    const person = auth.kind === "session" && auth.session.identityPerson ? personKey(auth.session) : null;
+    if (deps.ownPlace?.() && !person) return { status: 409, body: { error: serverLine(language, "server.mcp.signIn.noPerson") } };
+    const manager = signer(name, threadId, card.from?.botId)!;
     const owner = cardOwner(threadId, card.id);
     if (browser.remote && manager.waiting(name, owner)?.loopback) cancel(name, threadId, card.id);
     let started;
     try {
-      started = await manager.start(name, server.url, undefined, owner, browser);
+      started = await manager.start(name, server.url, undefined, owner, { ...browser, person });
     } catch (error) {
       if (error instanceof McpSignInError) return { status: error.status, body: { error: error.message } };
       if (error instanceof McpOAuthError) {
@@ -182,7 +194,7 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
     // The provider refused to register this home's https address.
     if (started.pasteBack) {
       cancel(name, threadId, card.id);
-      return { status: 409, body: { error: serverLine(language, "server.mcp.signIn.inSettings") } };
+      return { status: 409, body: { error: elsewhere() } };
     }
     if (started.phase !== "waiting" || !started.authorizationUrl) return { status: 409, body: { error: "This sign-in has ended. Start again." } };
     patch(threadId, card.id, { status: "authorizing", error: undefined });
@@ -220,10 +232,10 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
   function status(threadId: string, card: McpCard): Reply {
     const name = card.connector.slug;
     const server = current(name);
-    const connected = !("reason" in server) && signer(name, threadId)?.authState(name, server.url) === "signed-in";
+    const connected = !("reason" in server) && signer(name, threadId, card.from?.botId)?.authState(name, server.url) === "signed-in";
     if (connected) signedIn(threadId, card.id);
     // A card can say "authorizing" with no sign-in behind it: the server restarted while it waited.
-    if (!connected && card.connector.status === "authorizing" && !signer(name, threadId)?.waiting(name, cardOwner(threadId, card.id))) {
+    if (!connected && card.connector.status === "authorizing" && !signer(name, threadId, card.from?.botId)?.waiting(name, cardOwner(threadId, card.id))) {
       patch(threadId, card.id, { status: "required", error: serverLine(deps.language(threadId), "server.mcp.signIn.expired") });
     }
     const pending = !connected && find(threadId, card.id)?.connector.status === "authorizing";
@@ -241,9 +253,9 @@ export function createMcpSignInCards(deps: McpSignInCardDeps) {
   return {
     /** Shows the person a Sign in card for a server the bot can't use until they sign in. An earlier open card this bot
      * showed for the same server is set aside, so the chat shows one. */
-    request(at: { bot: { name: string }; threadId: string; from?: Message["from"] }, name: string, server: StoredRemoteMcpServer): { posted: true } | Refusal {
-      if (!signer(name, at.threadId)) {
-        return { status: 409, error: `${name} is each person's own, and this chat isn't one person's alone, so nobody can sign in to it here. Each person signs in to their own on their team's page in DmzBot Cloud.` };
+    request(at: { bot: { id?: string; name: string }; threadId: string; from?: Message["from"] }, name: string, server: StoredRemoteMcpServer): { posted: true } | Refusal {
+      if (!signer(name, at.threadId, at.bot.id)) {
+        return { status: 409, error: `${name} is each person's own, and this chat isn't one person's alone, so nobody can sign in to it here. Each person signs in to their own ${deps.ownPlace?.() ?? "on their team's page in DmzBot Cloud"}.` };
       }
       const replaced: string[] = [];
       for (const old of store.messagesFor(at.threadId)) {

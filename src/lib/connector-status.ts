@@ -7,6 +7,8 @@ export interface ConnectorStatus {
   accounts?: ConnectorAccount[];
   /** On a Team Cloud: the signed-in person's own connection, used only in their private chats. */
   own?: boolean;
+  /** In server mode: why one's own can't be connected or used here now. */
+  blocked?: "sandbox" | "checking";
 }
 
 export interface ConnectorAccount {

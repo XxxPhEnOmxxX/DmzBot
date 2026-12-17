@@ -46,8 +46,8 @@ describe("Your account", () => {
 
   it("leaves out what does not count without managing everyone's bots", async () => {
     scriptFetch(ROUTES);
-    await mount(createElement(IdentityAccount, { me: me(["connections.own", "rooms.create", "tokens.create"]), advanced: true }));
-    expect(names()).toEqual(["Create rooms"]);
+    await mount(createElement(IdentityAccount, { me: me(["connections.own", "webhooks.create", "rooms.create", "tokens.create"]), advanced: true }));
+    expect(names()).toEqual(["Create rooms", "Connect personal apps"]);
   });
 
   it("creates a token with what was turned on", async () => {

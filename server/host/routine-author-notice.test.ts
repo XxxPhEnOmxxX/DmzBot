@@ -1,7 +1,7 @@
 // Who else is told that a routine failed (2026-12-17-07): its author, once, and only what they may read.
 import { describe, expect, it } from "vitest";
 
-import { tellRoutineAuthor } from "./routine-author-notice.ts";
+import { tellDeferredRun, tellRoutineAuthor } from "./routine-author-notice.ts";
 
 const AUTHOR = "p_anaanaanaanaanaanaanaa", OWNER = "p_oliveoliveoliveoliveo";
 
@@ -27,5 +27,26 @@ describe("a failed routine's author", () => {
     for (const options of [{ told: AUTHOR }, { pausedReason: "author-lacks-access" }, { active: false }, { createdBy: undefined }]) {
       expect(fail(options), JSON.stringify(options)).toEqual({ notified: [], delivered: [] });
     }
+  });
+});
+
+describe("a deferred run", () => {
+  function defer(kept: boolean, reads = false) {
+    const notified: unknown[] = [], delivered: unknown[] = [];
+    tellDeferredRun({ isActive: () => true, reads: () => reads, notify: (one) => { notified.push(one); }, deliver: (to, delivery) => delivered.push({ to, ...delivery }) },
+      { kept, routine: { name: "digest", createdBy: AUTHOR }, bot: { id: "fox", name: "Fox" } as never, threadId: "main", detail: "digest: target busy for 30 minutes" });
+    return { notified, delivered };
+  }
+
+  it("of someone else's is told to its author alone, by its name, and not to whoever the chat would give it to", () => {
+    const inbox = defer(true);
+    expect(inbox.notified).toEqual([]);
+    expect(inbox.delivered).toEqual([expect.objectContaining({ to: AUTHOR, notify: "routine-deferred", text: expect.stringContaining("digest") })]);
+    expect(JSON.stringify(inbox.delivered)).not.toContain("busy");
+    expect(defer(true, true).notified).toEqual([expect.objectContaining({ kind: "routine-deferred", forPerson: AUTHOR })]);
+  });
+
+  it("of one's own is told as before", () => {
+    expect(defer(false)).toEqual({ notified: [expect.objectContaining({ kind: "routine-deferred", body: "digest: target busy for 30 minutes" })], delivered: [] });
   });
 });

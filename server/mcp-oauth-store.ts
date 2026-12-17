@@ -60,6 +60,11 @@ export class McpOAuthStore {
     return record && record.url === url ? record : undefined;
   }
 
+  /** Each server with a sign-in kept here, and the address it is for. */
+  entries(): Array<[name: string, url: string]> {
+    return Object.entries(this.read().servers).map(([name, record]) => [name, record.url]);
+  }
+
   put(name: string, record: McpOAuthRecord): void {
     const data = this.read();
     data.servers[name] = recordSchema.parse(record);

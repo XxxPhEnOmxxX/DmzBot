@@ -11,7 +11,7 @@
 // Security: 0600 files in a 0700 folder that no backup carries and no bot box binds; a member's key and sign-in are pinned
 // to the server's address, so an admin re-pointing a server never sends them on.
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -134,9 +134,16 @@ const keysSchema = z.object({
   v: z.literal(1),
   people: z.record(z.string(), z.object({
     email: z.string(),
-    servers: z.record(z.string(), z.object({ url: z.string(), header: z.string(), value: z.string() })).default({}),
+    servers: z.record(z.string(), z.object({ url: z.string(), header: z.string(), value: z.string(), vaultItem: z.string().optional() })).default({}),
   })).default({}),
 });
+/** Which bots a person let their connections serve. `owner`: the bot's owner when they chose, whose bot they chose it for. */
+const grantsSchema = z.object({
+  v: z.literal(1),
+  people: z.record(z.string(), z.record(z.string(), z.object({ owner: z.string().nullable(), allowed: z.boolean() }))).default({}),
+});
+type GrantsFile = z.infer<typeof grantsSchema>;
+const GRANTS_FILE = "grants.json";
 const projectAppsSchema = z.object({
   v: z.literal(1),
   /** Which project key the Sessions and waiting removals below were made with: a short hash, never the key. */
@@ -147,7 +154,8 @@ const projectAppsSchema = z.object({
 });
 type ProjectAppsFile = z.infer<typeof projectAppsSchema>;
 type KeysFile = z.infer<typeof keysSchema>;
-export interface PersonKey { url: string; header: string; value: string }
+/** `vaultItem`: the key is in the person's Vault and nowhere else (`value` stays empty); read at each use. */
+export interface PersonKey { url: string; header: string; value: string; vaultItem?: string }
 export interface BrokerAccess { url: string; token: string }
 /** A member's own Composio user in the team's project: what `cfg.composio` is for a call made as them. */
 export interface ProjectAccess { composio: { apiKey: string; userId: string; sessionId?: string } }
@@ -175,6 +183,8 @@ export interface PeopleConnectionsOptions {
   /** The team's id and its own Composio project key, when it has one: members' apps then live in that project. */
   teamId?: string;
   projectKey?: () => string | null;
+  /** Server mode: whether this server may hold personal connections at all; while not, no account is made or used. */
+  available?: () => boolean;
   /** The team server's sign-in app for an MCP server, when an admin set one (config.json `oauth`). */
   clients: (name: string, url: string) => McpOAuthClientConfig | undefined;
   isOwnerLive: (owner: string) => boolean;
@@ -185,6 +195,8 @@ export interface PeopleConnectionsOptions {
   /** A member signed in again, saved a key or started connecting an app: what was known about their old one is stale. */
   onChanged?: (person: string, kind: ConnectionKind, id: string) => void;
   fetchImpl?: typeof fetch;
+  /** A Vault item a saved key points at. */
+  vaultSecret?: (id: string) => { value: string; person?: string } | null | undefined;
 }
 
 /** Each member's own connections: never read by a route that answers with them, never copied into a turn but theirs. */
@@ -285,14 +297,46 @@ export class PeopleConnections {
     return Boolean(this.stored("project-apps.json", projectAppsSchema)?.people[person]);
   }
 
+  /** Null while the record is there and can't be read. */
+  private grants(): GrantsFile | null {
+    let raw: string;
+    try {
+      raw = readFileSync(join(this.dir, GRANTS_FILE), "utf8");
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? { v: 1, people: {} } : null;
+    }
+    try { return grantsSchema.parse(JSON.parse(raw)); } catch { return null; }
+  }
+  private grantsToWrite(): GrantsFile {
+    const file = this.grants();
+    if (!file) throw new Error(`${PEOPLE_CONNECTIONS_DIR}/${GRANTS_FILE} can't be read, so no choice of bots can be saved over it`);
+    return file;
+  }
+  /** Whether a person's connections serve a bot: their own bots unless they took one away, another person's only once
+   * they allowed it, and asked again when it changes owner. Security: an unreadable record serves no bot. */
+  allows(person: string, botId: string, botOwner: string | null): boolean {
+    const file = this.grants();
+    if (!file) return false;
+    const own = file.people[person];
+    const chosen = own && Object.hasOwn(own, botId) ? own[botId] : undefined;
+    return chosen && chosen.owner === botOwner ? chosen.allowed : botOwner === person;
+  }
+  setBot(person: string, botId: string, botOwner: string | null, allowed: boolean): void {
+    if (!PERSON.test(person)) throw new Error("invalid person");
+    const file = this.grantsToWrite();
+    file.people[person] = { ...file.people[person], [botId]: { owner: botOwner, allowed } };
+    this.write(GRANTS_FILE, file);
+  }
+
   /** The member's own apps, when they have connected any: their Composio user in the team's project. */
-  appsAccess(person: string): PersonAppsAccess | null {
-    const apiKey = this.projectKey();
+  appsAccess(person: string, purpose?: "removal"): PersonAppsAccess | null {
+    // Taking a connection away never waits for the server to be able to hold one.
+    const apiKey = purpose !== "removal" && this.options.available?.() === false ? null : this.projectKey();
     return apiKey ? this.projectAccess(person, apiKey) : null;
   }
   /** The member's own apps, made now if they have none (the first time they connect an app). */
   ensureAppsAccess(person: string, email: string): Promise<PersonAppsAccess | null> {
-    const apiKey = this.projectKey();
+    const apiKey = this.options.available?.() === false ? null : this.projectKey();
     return PERSON.test(person) && apiKey ? this.ensureProjectAccess(person, email, apiKey) : Promise.resolve(null);
   }
   /** Everyone with apps of their own, with their address (for "who has connected"). */
@@ -305,9 +349,16 @@ export class PeopleConnections {
     });
   }
 
+  /** Which bots it serves is My connections' choice (`allows`), for a key in the Vault too: the Vault item's own list is
+   * for its other uses, and a member can't widen it there. */
   key(person: string, name: string, url: string): PersonKey | null {
     const held = this.keys().people[person]?.servers[name];
-    return held && held.url === url ? held : null;
+    if (!held || held.url !== url) return null;
+    if (!held.vaultItem) return held;
+    const secret = this.options.vaultSecret?.(held.vaultItem);
+    // Security: only the person's own item.
+    if (!secret || secret.person !== person) return null;
+    return { ...held, value: personKeyHeader([held.header], secret.value).value };
   }
   putKey(person: string, email: string, name: string, key: PersonKey): void {
     if (!PERSON.test(person)) throw new Error("invalid person");
@@ -360,6 +411,10 @@ export class PeopleConnections {
   liveManagers(): McpOAuthManager[] {
     return [...this.managers.values()];
   }
+  /** Each live manager with whose it is. */
+  liveByPerson(): Array<[person: string, manager: McpOAuthManager]> {
+    return [...this.managers.entries()];
+  }
   /** Everyone who signed in to a server at this address. */
   signedInPeople(name: string, url: string): Array<{ person: string; email: string }> {
     const folder = join(this.dir, "mcp-oauth");
@@ -393,6 +448,16 @@ export class PeopleConnections {
       if (PERSON.test(person)) this.oauth(person).forget(name);
     }
   }
+  /** Everyone something is kept for here. `github/<person>/` is their own GitHub sign-in (2026-12-17-21, PR 4). */
+  held(): string[] {
+    const github = existsSync(join(this.dir, "github")) ? readdirSync(join(this.dir, "github")) : [];
+    const oauth = existsSync(join(this.dir, "mcp-oauth")) ? readdirSync(join(this.dir, "mcp-oauth")).map((name) => name.replace(/\.json$/, "")) : [];
+    return [...new Set([
+      ...Object.keys(this.stored("project-apps.json", projectAppsSchema)?.people ?? {}),
+      ...Object.keys(this.keys().people), ...Object.keys(this.grants()?.people ?? {}), ...oauth, ...github,
+    ])].filter((person) => PERSON.test(person));
+  }
+
   /** Test seam and deletion: everything a person connected here. What they connected in the team's own Composio project
    * is removed there too, at once when Composio answers, else by `finishRemovals`. */
   async forgetPerson(person: string): Promise<void> {
@@ -405,9 +470,15 @@ export class PeopleConnections {
     }
     const keys = this.keys();
     if (keys.people[person]) { delete keys.people[person]; this.write("mcp-keys.json", keys); }
+    const grants = this.grants();
+    if (grants?.people[person]) { delete grants.people[person]; this.write(GRANTS_FILE, grants); }
+    // Each sign-in is dropped here at once; telling its provider comes after, and its failure keeps nothing.
+    const revoked = PERSON.test(person) && existsSync(join(this.dir, "mcp-oauth", `${person}.json`)) ? this.oauth(person).signOutAll() : null;
     this.managers.get(person)?.dispose();
     this.managers.delete(person);
     rmSync(join(this.dir, "mcp-oauth", `${person}.json`), { force: true });
+    if (PERSON.test(person)) rmSync(join(this.dir, "github", person), { recursive: true, force: true });
+    await revoked;
     if (left) await this.finishRemovals();
   }
 }

@@ -219,4 +219,56 @@ describe("the Postiz card", () => {
     expect(openExternal).toHaveBeenCalledWith(authorizationUrl);
     expect(calls.some(([, path]) => path === "/api/mcp/servers/postiz/sign-in")).toBe(false);
   });
+
+  /** A server where each person connects their own: `mine` is what My connections lists. */
+  const each = (selfHosted: boolean) => {
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      calls.push([init?.method ?? "GET", path, typeof init?.body === "string" ? JSON.parse(init.body) : undefined]);
+      if (path === "/api/postiz") return { ...base, selfHosted, state: "not-connected", how: "sign-in", team: true, scope: "person" };
+      if (path === "/api/team/my-connections") return { mcp: [{ name: "postiz", connected: false, how: null }] };
+      return { ok: true, servers: [{ name: "postiz", url: "https://api.postiz.com/mcp-oauth-dynamic" }] };
+    });
+  };
+
+  it("saves their own key without naming the entry's address, which takes sign-ins", async () => {
+    await mount(notConnected);
+    each(false);
+    await act(async () => root.unmount()); root = createRoot(host);
+    await act(async () => root.render(createElement(PostizCard, { onConnection })));
+    await settle();
+    await act(async () => button("Use an API key instead")!.click());
+    await act(async () => type(host.querySelector<HTMLInputElement>('input[type="password"]')!, "ada-postiz-key-00000001"));
+    await act(async () => host.querySelector("form")!.requestSubmit());
+    await settle();
+    expect(calls).toContainEqual(["PUT", "/api/team/my-connections/mcp/postiz/key", { value: "ada-postiz-key-00000001" }]);
+  });
+
+  it("asks for a key at once on the company's own Postiz, which has no sign-in", async () => {
+    await mount(notConnected);
+    each(true);
+    await act(async () => root.unmount()); root = createRoot(host);
+    await act(async () => root.render(createElement(PostizCard, { onConnection })));
+    await settle();
+    await act(async () => button("Connect Postiz")!.click());
+    expect(host.querySelector('input[type="password"]')).not.toBeNull();
+    expect(calls.some(([, path]) => path.endsWith("/sign-in"))).toBe(false);
+  });
+
+  it("saves the company's own address before the key kept only for me", async () => {
+    await mount({ ...base, state: "not-connected", how: null, team: true });
+    await act(async () => host.querySelector<HTMLInputElement>("[data-postiz-only-me] input")!.click());
+    await act(async () => button("Use an API key instead")!.click());
+    await act(async () => type(host.querySelector<HTMLInputElement>('input[type="password"]')!, "ada-postiz-key-00000001"));
+    await act(async () => type(host.querySelector<HTMLInputElement>('input[type="url"]')!, "https://social.acme.example"));
+    fixture.api.mockImplementation(async (path: string, init?: RequestInit) => {
+      calls.push([init?.method ?? "GET", path, typeof init?.body === "string" ? JSON.parse(init.body) : undefined]);
+      if (path === "/api/postiz") return { ...base, state: "not-connected", how: null, team: true };
+      return { ok: true };
+    });
+    await act(async () => host.querySelector("form")!.requestSubmit());
+    await settle();
+    const order = calls.map(([method, path]) => `${method} ${path}`);
+    expect(calls).toContainEqual(["PUT", "/api/config", { postiz: { url: "https://social.acme.example" } }]);
+    expect(order.indexOf("PUT /api/config")).toBeLessThan(order.indexOf("PUT /api/team/my-connections/mcp/postiz/key"));
+  });
 });
