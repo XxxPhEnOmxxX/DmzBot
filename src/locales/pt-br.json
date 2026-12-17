@@ -3501,6 +3501,8 @@
   "approvalMode.learnMore": "Saber mais",
   "approvalMode.customLocalOnly": "A aprovação personalizada só pode ser alterada no app para computador instalado",
   "approvalMode.customLocalOnlyDot": "A aprovação personalizada só pode ser alterada no app para computador instalado.",
+  "approvalMode.customNeedsAdmin": "Um administrador precisa permitir que você altere a aprovação personalizada",
+  "approvalMode.customNeedsAdminDot": "Um administrador precisa permitir que você altere a aprovação personalizada.",
   "onboarding.meet.otherWays": "Outras formas de conectar",
   "onboarding.welcome.title": "Boas-vindas ao app {app}",
   "onboarding.welcome.connect": "Conecte uma IA para começar.",

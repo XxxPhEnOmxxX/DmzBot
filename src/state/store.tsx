@@ -55,7 +55,7 @@ import {
 import type { Routine, RoutineInput, RoutineRun, RoutineRunLimits, RoutineRunStatusFilter } from "@/lib/routines";
 import type { WebhookAttempt, WebhookIngressStatus, WebhookTrigger } from "@/lib/webhooks";
 import { duplicateBotProfile, restrictedCopyRequest } from "@/lib/bot-duplicate";
-import { serverDenies } from "@/lib/use-permission";
+import { serverDenies, serverGrants } from "@/lib/use-permission";
 import { holdMarkedUnread, launchTagged, markVisibleBotThreadsRead, markVisibleGroupThreadsRead, type ReadReason } from "./read-visible"; import { feedThreadAction, roomFeedShows } from "@/lib/room-feed";
 import { applyWindowPref } from "@/lib/window-prefs"; import { applyThemeFrame } from "@/lib/theme/runtime"; import { appCatalogAnnounced } from "@/lib/app-catalog-signal";
 import { placeUnreadDivider, threadOpensUnread, threadReadCursor, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
@@ -167,7 +167,7 @@ export interface Message extends Pick<import("../../shared/wire").WireMessage, "
 
 export type GroupDefaultResponder = import("../../shared/wire").GroupDefaultResponder;
 
-export interface Group extends Pick<WireGroup, "memberContext" | "queue" | "chiefAbsent" | "farMembers" | "turnsPerMember" | "defaultKind" | "crossDepartment"> {
+export interface Group extends Pick<WireGroup, "memberContext" | "createdByMe" | "queue" | "chiefAbsent" | "farMembers" | "turnsPerMember" | "defaultKind" | "crossDepartment"> {
   usage?: GroupThreadUsage | null;
   id: string;
   threadId: string;
@@ -1811,7 +1811,10 @@ export async function persistTaskApproval(
 ): Promise<BotAnnouncement> {
   const { approvalMode, autoApprove, acknowledgeLocalAuto, ...ordinary } = patch;
   const mode = approvalMode ?? (autoApprove === undefined ? undefined : autoApprove ? "auto" : "ask");
-  if (mode === "custom" && !bridge) throw new Error(t("approvalMode.needsDesktopApp"));
+  // In server mode the server takes it over HTTP; a desktop's channel speaks to its own embedded server.
+  const overHttp = serverGrants("bots.trust");
+  if (overHttp) bridge = undefined;
+  if (mode === "custom" && !bridge && !overHttp) throw new Error(t("approvalMode.needsDesktopApp"));
   if (mode && bridge) {
     if (Object.keys(ordinary).length) await request(`/api/bots/${botId}/tasks/${threadId}`, { method: "PATCH", body: JSON.stringify(ordinary) });
     return bridge.setMode(botId, mode, { threadId, threadOnly: true, acknowledgeLocalAuto: acknowledgeLocalAuto === true });
@@ -1838,8 +1841,8 @@ export async function persistBotUpdate(
   const leavesCustom = approvalMode !== undefined && approvalMode !== "custom" &&
     (approvalModeFor(currentBot ?? {}) === "custom" ||
       (applyToAllThreads === true && threadApprovalModes(currentBot ?? {}).includes("custom")));
-  const viaBridge = approvalMode === "custom" || leavesCustom ||
-    (approvalMode === "full" && trustedApprovals !== undefined);
+  const viaBridge = !serverGrants("bots.trust") && (approvalMode === "custom" || leavesCustom ||
+    (approvalMode === "full" && trustedApprovals !== undefined));
 
   if (!viaBridge) {
     const body = JSON.stringify(
@@ -2566,7 +2569,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const current = approvalModeFor(currentTaskBot(bot, action.threadId));
           const acknowledgeLocalAuto = action.acknowledgeLocalAuto === true;
           const bridge = desktopApprovalBridge();
-          const viaBridge = mode === "custom" || current === "custom" || (mode === "full" && bridge !== undefined);
+          const viaBridge = !serverGrants("bots.trust") && (mode === "custom" || current === "custom" || (mode === "full" && bridge !== undefined));
           const refreshed = viaBridge
             ? bridge
               ? bridge.setMode(action.botId, mode, {

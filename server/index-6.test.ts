@@ -152,7 +152,8 @@ describe("harness HTTP API", () => {
         const scoped = await isolatedApi("PATCH", `/api/bots/${seeded.id}/tasks/${seeded.threadId}`, {
           modelSelection: targetSelection, updateBotDefault: true, approvalMode: "ask",
         });
-        expect(scoped.status, seeded.approvalMode).toBe(403);
+        // The bot's default is still Custom, so moving its engine asks for Ask first.
+        expect(scoped.status, seeded.approvalMode).toBe(400);
         expect(scoped.body.error).toMatch(/Custom approval|resetApprovalToAsk/i);
         const unchanged = (await isolatedApi("GET", "/api/bots?messages=0")).body.bots.find(
           (candidate: { id: string }) => candidate.id === seeded.id,
@@ -190,37 +191,24 @@ describe("harness HTTP API", () => {
         .toMatchObject({ modelSelection: targetSelection, followsBotModel: true, approvalMode: "full" });
       const created = await isolatedApi("POST", `/api/bots/${full.id}/tasks`, { title: "New defaults" });
       expect(created.body.task).toMatchObject({ modelSelection: targetSelection, approvalMode: "ask" });
-      const refusedCustom = trustedBots.find(candidate => candidate.approvalMode === "custom")!;
-      expect((await isolatedApi("PATCH", `/api/bots/${refusedCustom.id}/tasks/${refusedCustom.threadId}`, {
-        modelSelection: targetSelection, resetApprovalToAsk: true,
-      })).status).toBe(403);
-
+      // Leaving Custom takes bots.trust, which the owner holds (2026-12-17-11); who stays
+      // refused is in server/identity/custom-approval.e2e.test.ts.
       const custom = trustedBots.find((candidate) => candidate.approvalMode === "custom")!;
-      for (const body of [
-        { approvalMode: "ask" },
-        { approvalMode: "auto" },
-        { autoApprove: false },
-        { autoApprove: true },
-      ]) {
-        const rejected = await isolatedApi("PATCH", `/api/bots/${custom.id}`, body);
-        expect(rejected.status, JSON.stringify(body)).toBe(403);
-        expect(rejected.body.error).toMatch(/packaged desktop app/i);
-      }
-      const stillCustom = (await isolatedApi("GET", "/api/bots?messages=0")).body.bots.find(
-        (candidate: { id: string }) => candidate.id === custom.id,
-      );
-      expect(stillCustom).toMatchObject({ approvalMode: "custom", autoApprove: false });
-      for (const approvalMode of ["ask", "auto", "full"]) {
-        const rejected = await isolatedApi("PATCH", `/api/bots/${customThread.id}`, { approvalMode, applyToAllThreads: true });
-        expect(rejected.status, approvalMode).toBe(403);
-        expect(rejected.body.error).toMatch(/packaged desktop app/i);
-        expect((await isolatedApi("PATCH", `/api/bots/${custom.id}`, { approvalMode, applyToAllThreads: true })).status, approvalMode).toBe(403);
-      }
-      const keptCustom = (await isolatedApi("GET", "/api/bots?messages=0")).body.bots.find(
+      const left = await isolatedApi("PATCH", `/api/bots/${custom.id}/tasks/${custom.threadId}`, {
+        modelSelection: targetSelection, resetApprovalToAsk: true,
+      });
+      expect(left.status, JSON.stringify(left.body)).toBe(200);
+      expect(left.body.task).toMatchObject({ modelSelection: targetSelection, approvalMode: "ask" });
+      const botLeft = await isolatedApi("PATCH", `/api/bots/${custom.id}`, { approvalMode: "ask" });
+      expect(botLeft.status, JSON.stringify(botLeft.body)).toBe(200);
+      expect(botLeft.body.bot).toMatchObject({ approvalMode: "ask", autoApprove: false });
+      const all = await isolatedApi("PATCH", `/api/bots/${customThread.id}`, { approvalMode: "auto", applyToAllThreads: true });
+      expect(all.status, JSON.stringify(all.body)).toBe(200);
+      const followed = (await isolatedApi("GET", "/api/bots?messages=0")).body.bots.find(
         (candidate: { id: string }) => candidate.id === customThread.id,
       );
-      expect(keptCustom.approvalMode).toBe("ask");
-      expect(keptCustom.tasks.find((task: { threadId: string }) => task.threadId === "custom-thread-own").approvalMode).toBe("custom");
+      expect(followed.approvalMode).toBe("auto");
+      expect(followed.tasks.find((task: { threadId: string }) => task.threadId === "custom-thread-own").approvalMode).toBe("auto");
     } finally {
       await waitForExit(isolatedChild, { signal: "SIGTERM" });
       await removeTempDir(isolatedHome);
