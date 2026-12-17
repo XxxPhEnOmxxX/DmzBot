@@ -406,6 +406,7 @@
   "server.mcp.signIn.card": "O servidor MCP de {label} precisa de login. Abra esta conversa no DmzBot para fazer login.",
   "server.mcp.signIn.description": "{bot} adicionou o servidor MCP de {label} ({host}). Faça login para que {bot} possa usá-lo.",
   "server.mcp.signIn.onYourMac": "Abra este chat no seu Mac para fazer login em {label}.",
+  "server.mcp.signIn.inConnections": "Conclua este login em Apps → Minhas conexões.",
   "server.mcp.signIn.inSettings": "Conclua este login em Apps → Servidores MCP.",
   "server.mcp.signIn.onlyPerson": "Só {name} pode fazer este login.",
   "server.mcp.signIn.onlyOwner": "Só a pessoa a quem este chat se destina pode fazer este login.",

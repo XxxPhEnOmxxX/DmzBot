@@ -63,7 +63,9 @@ export function createMcpChat(deps: McpChatDeps) {
   const mcpSignInCards = createMcpSignInCards({
     store, cfg: () => cfg, mcpOAuth,
     personal: () => teamConnections.personMcp(),
-    turnPerson: (threadId) => teamConnections.turnPerson(threadId),
+    // A private chat's card doesn't name its bot; the chat is that bot's.
+    turnPerson: (threadId, botId) => teamConnections.turnPerson(threadId, undefined, botId ?? store.botByThread(threadId)?.id),
+    ownPlace: () => (teamConnections.rules ? "in the Apps screen, under My connections" : undefined),
     oauthFor: (person) => teamConnections.people.oauth(person),
     personName: (person) => teamConnections.nameOf(person),
     publicOrigins: deps.publicOrigins,
@@ -96,7 +98,7 @@ export function createMcpChat(deps: McpChatDeps) {
       managedBy: mcpManagedBy, policyRefusal: mcpPolicyRefusal, addRefusal: () => managedPolicy.botMcpRefusal(),
       signOut: async (name, url) => { await mcpOAuth.signOut(name, url); broadcast({ kind: "mcp.changed" }); },
       testAs: (name, url) => {
-        const person = teamConnections.turnPerson(threadId, generation);
+        const person = teamConnections.turnPerson(threadId, generation, sender.id);
         return person ? teamConnections.people.connection(person, name, url) : null;
       },
       redeem: (body, server) => deps.secretCards().redeemMcpServer(body, sender.id, threadId, server),
