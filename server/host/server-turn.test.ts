@@ -13,7 +13,7 @@ const turn = { botId: "nova", threadId: THREAD, generation: GENERATION };
 
 type Request = { generation: string; generations: Set<string>; messageId?: string; automation?: unknown; automationRunId?: string; origin?: { kind: "user"; request: string; person?: string } | { kind: "outside" } };
 
-function fixture(options: { request?: Partial<Request>; lines?: ActingLine[]; privateTo?: string | null; room?: boolean; actor?: string | null } = {}) {
+function fixture(options: { request?: Partial<Request>; lines?: ActingLine[]; privateTo?: string | null; room?: boolean; actor?: string | null; owner?: string | null; active?: boolean } = {}) {
   const held = new Set<Permission>(["server.manage"]);
   const request: Request = { generation: GENERATION, generations: new Set([GENERATION]), messageId: "m1", origin: { kind: "user", request: "check" }, ...options.request };
   const lines: ActingLine[] = options.lines ?? [{ id: "m1", at: 1, role: "user", sender: { id: ANA } }];
@@ -21,7 +21,8 @@ function fixture(options: { request?: Partial<Request>; lines?: ActingLine[]; pr
   const acting = createActingPeople({ store: { groupByThread: () => (options.room ? {} : undefined), messagesFor: () => lines }, direct: () => request, roomRun: () => undefined, handed: new HandedPeople("/nonexistent/handed.json") });
   const gate = createInternalTurnGate({ people: { permissionsOf: () => held }, bot: () => ({ createdBy: "owner@example.test" }) as never, body: {} as never });
   const server = createServerTurn({ actorOf: () => actor, holds: gate.holds, privateTo: () => (options.privateTo === undefined ? ANA : options.privateTo), inRoom: () => Boolean(options.room),
-    requester: acting.requester, direct: () => request, lines: () => lines, nameOf: () => "Ana" });
+    requester: acting.requester, direct: () => request, lines: () => lines, nameOf: () => "Ana",
+    ownerOf: () => (options.owner === undefined ? ANA : options.owner), active: () => options.active !== false });
   return { server, held, lines };
 }
 
@@ -64,5 +65,27 @@ describe("a turn that may act on the server", () => {
 
   it("is refused to a turn nobody asked for", () => {
     expect(fixture({ actor: null }).server.refusal(turn)).toBe("server-request");
+  });
+});
+
+describe("a turn in which an owner asks their own bot", () => {
+  it("is the owner's own request in their own conversation, with no permission", () => {
+    const { server, held } = fixture();
+    held.clear();
+    expect(server.ownBot(turn)).toBe(ANA);
+  });
+
+  it.each<[string, Parameters<typeof fixture>[0]]>([
+    ["a colleague on the owner's bot", { owner: BRUNO }],
+    ["a bot nobody owns", { owner: null }],
+    ["a room", { room: true, privateTo: null }],
+    ["a conversation others read", { privateTo: null }],
+    ["a routine", { request: { automation: "schedule" } }],
+    ["a webhook", { request: { origin: { kind: "outside" } } }],
+    ["another bot's handed-on work", { lines: [{ id: "m1", at: 1, role: "user", peerAsk: {} }] }],
+    ["an owner who was deactivated", { active: false }],
+    ["a turn nobody asked for", { actor: null }],
+  ])("is not %s", (_name, options) => {
+    expect(fixture(options).server.ownBot(turn)).toBeNull();
   });
 });

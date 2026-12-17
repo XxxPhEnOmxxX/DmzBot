@@ -1,4 +1,4 @@
-// The data folder's lease (electron/data-dir-lease.mjs): which process may use the folder. A lease a dead process of
+// The data folder's lease (shared/data-dir-lease.mjs): which process may use the folder. A lease a dead process of
 // this machine left is retired by taking the lease, with the lease module's own recovery, which the runner does before
 // any other fix (run.ts); a live one means the server is running, and no fix runs beside it.
 import { describeDataDirLease, type DataDirLeaseHolder } from "../../data-dir-lease.ts";

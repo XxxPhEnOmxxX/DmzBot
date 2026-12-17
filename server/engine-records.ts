@@ -13,7 +13,7 @@ import { execFile, execFileSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { hostBootSession } from "../electron/data-dir-lease.mjs";
+import { hostBootSession } from "../shared/data-dir-lease.mjs";
 
 export const ENGINE_TAG_ENV = "DMZ_ENGINE_TAG";
 /** In the data folder; this machine's own, never backed up or moved. */

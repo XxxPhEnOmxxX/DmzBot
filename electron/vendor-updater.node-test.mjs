@@ -17,7 +17,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { patchAppImageUpdater } from "../scripts/patch-appimage-updater.mjs";
-import { acquireDataDirLease } from "./data-dir-lease.mjs";
+import { acquireDataDirLease } from "../shared/data-dir-lease.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const bundle = readFileSync(join(root, "electron/vendor/electron-updater.cjs"), "utf8");
@@ -254,7 +254,7 @@ test("Electron relaunch waits for deferred cleanup and the replacement acquires 
   const receipt = join(workspace, "restarted.json");
   const fixture = join(workspace, "main.cjs");
   mkdirSync(join(workspace, "user-data"));
-  const leaseModule = new URL("./data-dir-lease.mjs", import.meta.url).href;
+  const leaseModule = new URL("../shared/data-dir-lease.mjs", import.meta.url).href;
   const replacement = `
     const { writeFileSync } = require("node:fs");
     (async () => {

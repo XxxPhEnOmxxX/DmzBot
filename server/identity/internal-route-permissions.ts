@@ -55,7 +55,7 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...post("rooms.create", "create-room", "manage-room"),
 
   // ── What every later turn of the bot gets, whoever asks (Q195, Q196, Q200) ──────────────────────────────────────────
-  ...post("bots.manage", "team-memory", "skills/stage", "skill-burgers/edit", "skill-burgers/undo", "bot-deletion-requests"),
+  ...post("bots.manage", "team-memory", "bot-deletion-requests"),
 
   // ── A computer, and a saved sign-in typed into a page (Q198) ────────────────────────────────────────────────────────
   ...post("bots.trust", "vm-exec", "computer/mcp", "computer/select", "computer/journal", "computer-asks", "cloud-computer/reset", "fill-login"),
@@ -66,6 +66,8 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...byBody("chat", "by the area of the setting", "app-settings"),
   ...byBody("chat", "listing is chat; a change is connectors.manage, and bots.trust for a server that runs a program", "mcp-servers"),
   ...byBody("chat", "publishing, importing or exporting a bot", "share"),
+  ...byBody("chat", "the owner's own bot, when they ask; any other skill change is bots.manage", "skills/stage"),
+  ...byBody("chat", "whoever saved the Skill Burger, when they ask their own bot; else bots.manage", "skill-burgers/edit", "skill-burgers/undo"),
   ...byBody("chat", "it makes bots, changes bots and makes departments", "team-setup-requests"),
   ...byBody("chat", "for the bot's owner or bots.manage; its folder takes bots.trust too", "profile-requests", "model-requests"),
   ...byBody("chat", "the asker's own notes are theirs; the bot's common ones and a room's reach everyone", "memory", "memory/log"),
