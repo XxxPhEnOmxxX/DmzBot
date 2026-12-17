@@ -2702,3 +2702,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a ADR 0012 (§5.1, "Nenhuma política abre um bloqueio fixo") é emendada antes do código;
   - a chave sem efeito (`ServerSitesRow`) sai da tela;
   - a prévia do site que o bot está montando só tem o desenho aprovado: cada bot vê só a própria, sem administrador, e o desenho volta ao usuário antes do código.
+
+<a id="previa-do-bot"></a>
+
+## 2026-12-17 — O navegador do bot vê a prévia do site que o próprio bot monta
+
+- **Pergunta:** "Posso seguir com a prévia do site que o bot está montando? Ela aparece só no painel do DmzBot, fica ligada por até 30 minutos enquanto alguém olha e ainda não funciona em bots que dividem o mesmo navegador, nem em bots com OpenCode usados por várias pessoas."
+- **Citação:** "Pode"
+- **Escopo:** 2026-12-17-54.
+- **Validade:** permanente no modo servidor; antes do passo 4b da 2026-12-14-26.
+- **Efeito:**
+  - `localhost:porta` no navegador do bot chega à caixa da conversa dele por um canal interno (`server/bot-box/relay.ts`), nunca ao servidor nem à internet; só portas 1024 a 65535 da própria caixa, menos as que a caixa já usa;
+  - a prévia aparece só no painel do navegador do DmzBot; o link aberto no navegador da própria pessoa deixa de existir no modo servidor;
+  - enquanto o painel mostra a prévia, o bot conta como em uso por até 30 minutos, cedendo quando faltar memória;
+  - em sala, os participantes veem a prévia; navegador dividido entre bots e OpenCode usado por várias pessoas ficam sem prévia nesta entrega;
+  - antes do código, medir a memória do canal já compilado; se passar muito de 70 MB por bot ligado, usar a alternativa mais leve do desenho (`orquestracao/desenho-17-54.md`).
