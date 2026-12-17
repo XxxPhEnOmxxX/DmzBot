@@ -17,6 +17,8 @@ export const TRANSCRIBE_MAX_BYTES = 12 * 1024 * 1024;
 
 export interface TtsRouteDeps {
   config(): AppConfig;
+  /** Why nothing may be transcribed now (a reached spend cap); null when it may. */
+  refusal?(): { status: number; body: unknown } | null;
 }
 
 export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
@@ -107,6 +109,11 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
       if (deepseekKey === null && !key && !eleven) {
         req.resume();
         return json(res, 409, userError("serverError.voice.fishKeyRequired"));
+      }
+      const refused = deps.refusal?.();
+      if (refused) {
+        req.resume();
+        return json(res, refused.status, refused.body);
       }
       const maxBytes = deepseekKey ? deepseek.ASR_MAX_BYTES : TRANSCRIBE_MAX_BYTES;
       const declared = Number(req.headers["content-length"] ?? 0);

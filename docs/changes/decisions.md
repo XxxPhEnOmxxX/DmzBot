@@ -2466,3 +2466,18 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - 2026-12-17-21: só o plano por enquanto; o código espera aprovação própria, e a entrega vem antes do passo 4b;
   - memória da sala: os membros veem o histórico, e só `bots.manage` desfaz e arruma;
   - perda temporária aceita: a chamada de voz pelo plano do Codex, até a 2026-12-14-27.
+
+<a id="conexoes-proprias"></a>
+
+## 2026-12-17 — Conexões próprias da pessoa antes do passo 4b
+
+- **Pergunta:** "Você aprova executar as conexões próprias em 4 PRs antes do 4b, com essas quatro recomendações?", sobre o [plano da 2026-12-17-21](../contexts/provedores-e-ferramentas/plans/2026-12-17-conexoes-proprias.md).
+- **Citação:** "Aprovam."
+- **Escopo:** 2026-12-17-21, PRs 1 a 4 do plano.
+- **Validade:** até a entrega da 2026-12-14-26; os quatro PRs vêm antes do passo 4b.
+- **Efeito:**
+  - a conexão vale nos bots da própria pessoa e no DmzBot dela; em bot de outra pessoa, só depois de ela liberar aquele bot, com aviso de que o dono o configura;
+  - e-mail e agenda são sempre conectados por cada pessoa, nunca pela empresa para todos; caixa compartilhada volta com a 2026-12-13-12;
+  - desativar a pessoa revoga as conexões dela;
+  - a instalação usa um id próprio, sorteado uma vez e mantido pela 2026-12-13-12 (emenda à Q270);
+  - a tela avisa a quem conecta que quem controla a conta Composio da empresa alcança as conexões por fora do DmzBot.
