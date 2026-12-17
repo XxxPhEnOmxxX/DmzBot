@@ -7,7 +7,7 @@ import { rosterOrEmpty } from "./registry-stop.ts";
 import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts"; import { dropRetiredApps } from "./retired-apps.ts";
 import { reorderInPlace } from "../shared/bot-order.ts"; import { trimOutboundPolicy } from "../shared/outbound.ts";
 import { botOwner, chiefConflict, chiefScope, ownerEmail } from "../shared/bot-owner.ts"; import { reshowWhenMoved } from "../shared/default-bot.ts";
-import { ensureSections, readSections, changeEmptySection, reorderSectionNames } from "./section-context.ts"; import { grantNewDepartments } from "./department-grants.ts";
+import { ensureSections, readSections, changeEmptySection, reorderSectionNames, SECTION_CONTEXTS_FILE } from "./section-context.ts"; import { grantNewDepartments } from "./department-grants.ts";
 import type { TeamComputers } from "./team-computers.ts";
 import { removeBotFolder, soulFile, soulHash, writeSoulMirror } from "./bot-folder.ts"; import { ACTIVITY_BUSY, RoomActivities } from "./room-activities.ts";
 import type { BotProfilePatch } from "./bot-profile.ts";
@@ -650,10 +650,12 @@ export class Store {
       if (added.length) { this.emit({ type: "sections" }); if (!this.registeringInitialSections) grantNewDepartments(this, added); }
     } catch (error) {
       if (!this.registeringInitialSections) throw error;
-      console.warn(`[teams] Startup could not register team names; saved teams and shared instructions were left unchanged: ${(error as Error).message}`);
+      console.warn(`[teams] Startup could not register team names; ${SECTION_CONTEXTS_FILE} could not be read or written and was left unchanged: ${(error as Error).message}`);
     }
   }
 
+  /** Runs a conversion made as the server starts, where an unreadable departments file warns and the server comes up. */
+  atStartup(change: () => void): void { const before = this.registeringInitialSections; this.registeringInitialSections = true; try { change(); } finally { this.registeringInitialSections = before; } }
   renameSection(name: string, nextName: string, computers?: TeamComputers): string | undefined {
     if (!name || !this.sections.includes(name)) return "No such department";
     nextName = nextName.trim();
